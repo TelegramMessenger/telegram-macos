@@ -157,7 +157,7 @@ private func presentExportHeader(on navigation: LoomNavigationHost, session: Exp
         guard let session else { return }
         screen?.view.runtime.set("data", session.state.value())
     }))
-    let height = screen.view.rect(of: banner).height
+    let height = screen.view.layoutEngine.size(banner, CGSize(width: navigation.view.bounds.width, height: .infinity)).height
     navigation.headerOwners[.additional] = screen
     navigation.showHeader(.additional, view: screen.view, height: height)
 }
@@ -195,18 +195,11 @@ private func startFullExport(context: any AccountContextProtocol, settings: Full
     }
 }
 
-private func presentRunningExport(_ session: AnyObject? = runningExport.session) -> Bool {
+func presentRunningExport(_ session: AnyObject? = runningExport.session) -> Bool {
     if let session = session as? ExportSession, let modal = exportProgressScreen(session) {
         LoomScreens.present(modal, for: session.context.hostWindow)
     }
     return session != nil
-}
-
-public func showChatExportModal(context: any AccountContextProtocol, peer: Peer) {
-    if presentRunningExport() {
-        return
-    }
-    LoomScreens.open("chat.export", context: context, state: ChatExportLoomScreens.initialState, presentation: .modal, onResult: { ChatExportLoomScreens.exportChat(context, peer: peer, $0) })
 }
 
 func beginFullExport(context: any AccountContextProtocol, settings: FullExportSettings) {

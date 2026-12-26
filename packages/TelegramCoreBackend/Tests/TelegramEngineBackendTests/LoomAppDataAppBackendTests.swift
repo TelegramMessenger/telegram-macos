@@ -3,6 +3,7 @@ import InAppSettings
 import LoomUI; import FoundationUtils; import Colors
 import LoomCore
 import LoomTelegramAPI
+import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -25,7 +26,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         wait(for: [done], timeout: 1)
     }
 
-    private let records = LoomAppDataRecords(accountPeerId: PeerId(1), avatarName: { "peer:\($0.toInt64())" })
+    private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
     private func user(_ id: Int64, status: PeerEmojiStatus? = nil, icon: Int64? = nil) -> EnginePeer {
         .user(TelegramUser(id: PeerId(id), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon))
     }
@@ -40,14 +41,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
 
     func testChannelDirectMessagesFollowTheBroadcastFlagAndNotTheLink() {
         for enabled in [true, false] {
-            let channel = TelegramChannel(
-                id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(42)), accessHash: nil, title: "Channel", username: nil,
-                photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: enabled ? [.hasMonoforum] : [])),
-                flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-                nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil,
-                subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil,
-                linkedMonoforumId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(43))
-            )
+            let channel = PickerPeers.channel(42, "Channel", broadcastFlags: enabled ? [.hasMonoforum] : [], linked: PickerPeers.id(43, Namespaces.Peer.CloudChannel))
             let record = records.peer(.channel(channel), presence: nil)
             XCTAssertEqual(field(record, "directMessages"), .bool(enabled))
             XCTAssertEqual(field(record, "kind"), "channel")
@@ -80,7 +74,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         let id = ItemCollectionId(namespace: 2, id: 19)
         let info = StickerPackCollectionInfo(id: id, flags: [], accessHash: 42, title: "Ava", shortName: "ava", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 5)
         var files: [TelegramMediaFile] = []
-        let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, name: { _ in "" }, files: &files)
+        let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, files: &files)
         let installed: [String: Value] = ["stored": .int(5), "official": .bool(false), "count": .int(5), "id": .string("19"), "shortName": .string("ava"), "thumbnail": .string(""), "title": .string("Ava")]
         XCTAssertEqual(pack, .record(installed))
     }
@@ -134,7 +128,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         super.tearDown()
     }
 
-    private func backend() -> LoomAppDataAppBackend {
+    private func backend(systemProxy: SystemProxyFollower? = nil) -> LoomAppDataAppBackend {
         initializeAccountManagement()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root.path + "/accounts", isTemporary: false, isReadOnly: false,
                                                                   useCaches: true, removeDatabaseOnError: true,
@@ -149,7 +143,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             copy: { [unowned self] text, toast, _ in copies.append(text + "|" + toast) },
             liteModeChanged: { [unowned self] in liteModeChanges += 1 },
             update: update.get(), updateAction: { [unowned self] in updateActions.append($0) }, features: features.get(),
-            sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts,
+            sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts, systemProxy: systemProxy,
             speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) },
             lockdown: (.single((true, [("links", ["allow", "never"], "never", "allow")])), { [unowned self] in lockdownCommands.append(["enable"]) },
                        { [unowned self] in lockdownCommands.append(["disable", $1, $2, $3]) }, { [unowned self] in lockdownCommands.append(["rule", $0, $1]) })
@@ -199,6 +193,36 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             backend.perform(try XCTUnwrap(LoomActionRequest(action, arguments)), LoomCall(trust: .app) { _, _ in })
         }
         XCTAssertEqual(lockdownCommands, [["enable"], ["disable", "Title", "Text", "Off"], ["rule", "links", "ask"]])
+    }
+
+    private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
+        private(set) var questions = 0
+
+        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
+        func resolve(for url: URL) -> SystemProxyResolution { questions += 1; return .direct }
+        func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? { questions += 1; return nil }
+        func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
+            questions += 1
+            return PlatformBlockObservation {}
+        }
+    }
+
+    func testTheSwitchOfTheSystemProxyIsReadAndSavedWithoutAskingTheSystem() throws {
+        XCTAssertEqual(read(backend(), .systemProxy), [.null])
+        let name = "SystemProxy." + UUID().uuidString, system = QuietSystem()
+        let settings = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { settings.removePersistentDomain(forName: name) }
+        let backend = backend(systemProxy: SystemProxyFollower(service: system, network: system, url: try XCTUnwrap(URL(string: "https://149.154.167.50:443/")), settings: settings))
+        var values: [Value] = []
+        let stop = backend.start(LoomReadRequest(.systemProxy, [])!) { values.append($0.value) }
+        waitUntil { values == [true] }
+        for (on, heard) in [(false, [true, false]), (true, [true, false, true])] as [(Bool, [Value])] {
+            backend.perform(try XCTUnwrap(LoomActionRequest(.useSystemProxy, [.bool(on)])), LoomCall(trust: .app) { _, _ in })
+            waitUntil { values == heard }
+            XCTAssertEqual(SystemProxyFollower.isEnabled(in: settings), on)
+        }
+        stop()
+        XCTAssertEqual(system.questions, 0)
     }
 
     func testShortcutsFollowSavesAndRegisteredCommands() throws {
@@ -388,15 +412,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testShareSlowModeSkipsBoostersWhoRemovedRestrictions() {
-        let group = TelegramChannel(
-            id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(1)),
-            accessHash: nil, title: "Group", username: nil, photo: [], creationDate: 0, version: 0,
-            participationStatus: .member, info: .group(.init(flags: [.slowModeEnabled])), flags: [], restrictionInfo: nil,
-            adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil,
-            nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil,
-            emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil,
-            verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil
-        )
+        let group = PickerPeers.channel(1, "Group", group: true, groupFlags: [.slowModeEnabled])
         func blocker(required: Int32?, applied: Int32?) -> String? {
             let cached = CachedChannelData().withUpdatedBoostsToUnrestrict(required).withUpdatedAppliedBoosts(applied)
             return LoomShareSession.slowModeFailure([(group, cached)], unsentIds: [group.id], hasComment: true, timestamp: 0)?.blocker

@@ -42,8 +42,8 @@ extension ChatInteraction {
     }
 
     public var mediaSendFlight: ChatMediaSendFlight? {
-        get { mediaSendFlightStorage as? ChatMediaSendFlight }
-        set { mediaSendFlightStorage = newValue }
+        get { sendFlight as? ChatMediaSendFlight }
+        set { sendFlight = newValue }
     }
 }
 
@@ -68,15 +68,6 @@ extension ChatInteraction {
             return targets.reduce(current) { current, message in
                 current.isSelectedMessageId(message.id) == selected ? current : current.withToggledSelectedMessage(message.id)
             }
-        }
-    }
-}
-
-extension ChatItemType {
-    var mergedSides: (above: Bool, below: Bool) {
-        switch self {
-        case let .Short(_, _, header): return (header == .short, true)
-        case let .Full(_, _, header): return (header == .short, false)
         }
     }
 }

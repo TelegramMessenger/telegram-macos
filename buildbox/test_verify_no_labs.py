@@ -11,6 +11,9 @@ verifier = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verifier)
 
 
+needs_xcrun = unittest.skipUnless(shutil.which("xcrun"), "reads Mach-O binaries with xcrun strip, lipo and nm: needs a Mac")
+
+
 class LabExclusionTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -20,6 +23,7 @@ class LabExclusionTests(unittest.TestCase):
         self.mac = self.app / "Contents" / "MacOS"
         self.mac.mkdir(parents=True)
 
+    @needs_xcrun
     def compile(self, source, destination=None, debug=False, source_name="fixture.c"):
         path = self.root / source_name
         path.write_text(source)
@@ -35,6 +39,7 @@ class LabExclusionTests(unittest.TestCase):
         self.compile("int main(void) { return 0; }")
         verifier.verify(self.app)
 
+    @needs_xcrun
     def compile_symbol_with_invalid_utf8(self, name):
         source = self.root / "fixture.s"
         symbol = b'"_' + name + b'_\xc3(end"'

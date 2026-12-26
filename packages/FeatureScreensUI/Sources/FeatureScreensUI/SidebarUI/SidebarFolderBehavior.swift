@@ -3,20 +3,13 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
+import TelegramUtils
 
 public func shareFolderPremiumLimits(context: any AccountContextProtocol, current: ChatListFilter, links: [ExportedChatFolderLink]?) -> Signal<(limitFilters: Bool, limitInvites: Bool), NoError> {
-    let limits = context.premiumLimits
-    let filtersLimit = context.isPremium ? limits.communities_joined_limit_premium : limits.communities_joined_limit_default
-    let invitesLimit = context.isPremium ? limits.community_invites_limit_premium : limits.community_invites_limit_default
-    return chatListFilterPreferences(engine: context.engine) |> take(1) |> map {
-        sidebarSharingLimits(filters: $0.list, current: current, links: links, isPremium: context.isPremium, filtersLimit: filtersLimit, invitesLimit: invitesLimit)
+    chatListFilterPreferences(engine: context.engine) |> take(1) |> map {
+        folderSharingLimits($0.list, current: current, links: links, isPremium: context.isPremium, folderLimit: context.limit(.sharedFolders), linkLimit: context.limit(.folderLinks))
     }
-}
-
-func sidebarSharingLimits(filters: [ChatListFilter], current: ChatListFilter, links: [ExportedChatFolderLink]?, isPremium: Bool, filtersLimit: Int, invitesLimit: Int) -> (limitFilters: Bool, limitInvites: Bool) {
-    let sharedCount = (current.data?.isShared == true && current.data?.hasSharedLinks == true) ? 0 : filters.filter { $0.data?.isShared == true }.count
-    let limitFilters = sharedCount >= filtersLimit, invitesExceeded = (links?.count ?? 0) >= invitesLimit
-    return (limitFilters: limitFilters, limitInvites: (!isPremium || !limitFilters) && invitesExceeded)
 }
 
 func sidebarMenuAddingPeers(_ data: ChatListFilterData, peerIds: [PeerId], limit: Int, keepsUnlisted: (PeerId) -> Bool = { _ in false }) -> ChatListFilterData {

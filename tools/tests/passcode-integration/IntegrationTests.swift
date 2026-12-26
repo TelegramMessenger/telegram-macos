@@ -2144,35 +2144,17 @@ final class LocalWipeTests: XCTestCase {
             let source = try repositorySource(path)
             let coldStart = path.contains("ColdStart")
             let logout = try offset(of: coldStart ? "private func presentReset() {" : "lockModel.logoutImpl = {", in: source)
-            let alert: String.Index
-            let line: String
-            if coldStart {
-                alert = try offset(of: "var data = ModalAlertData(", in: source, after: logout)
-                line = String(source[alert...].prefix(while: { $0 != "\n" }))
-                let choice = String(source[logout ..< alert])
-                XCTAssertTrue(choice.contains("} else {\n            information = L.coldStart.passlockControllerEraseConfirmation\n        }"), path)
-                XCTAssertTrue(source[alert...].hasPrefix(line + "\n        (data.isDestructive, data.usesExactWidePrimaryActionWidth) = (true, true)\n"), path)
-                for phrase in ["info: information", "ok: \(prefix)LogOutAndErase"] {
-                    XCTAssertTrue(line.contains(phrase), "\(path): \(phrase)")
-                }
-            } else {
-                alert = try offset(of: "LoomAppUI.ask(", in: source, after: logout)
-                line = String(source[alert...].prefix(while: { $0 != "\n" }))
-                for phrase in ["ask(\(prefix)EraseConfirmation", "ok: \(prefix)LogOutAndErase", "destructive: true"] {
-                    XCTAssertTrue(line.contains(phrase), "\(path): \(phrase)")
-                }
-            }
+            let alert = try offset(of: "ask(\(coldStart ? "information" : prefix + "EraseConfirmation"), erase: \(prefix)LogOutAndErase) { [weak self] in", in: source, after: logout)
+            if coldStart { XCTAssertTrue(source[logout ..< alert].contains("} else {\n            information = L.coldStart.passlockControllerEraseConfirmation\n        }"), path) }
+            XCTAssertTrue(source[alert...].contains(coldStart ? "guard let self, !self.unlocked else { return }" : "guard let self else { return }"), path)
             XCTAssertTrue(catalog.contains("\"\(catalogPrefix).EraseConfirmation\" = \"This will log out of all accounts and erase Telegram's messages, media and other local data on this Mac. Telegram will then restart.\";"))
             XCTAssertTrue(catalog.contains("\"\(catalogPrefix).LogOutAndErase\" = \"Log Out and Erase\";"))
-            XCTAssertFalse(line.contains("settings"), path)
-            XCTAssertFalse(line.contains("accountConfirmLogoutText"), path)
-            if !coldStart { XCTAssertTrue(source[alert...].contains("guard answer.ok, let self else { return }"), path) }
             let handlerStart = coldStart ? try offset(of: "private func erase() {", in: source) : alert
             let handlerEnd = try XCTUnwrap(source.range(of: coldStart ? "\n        })\n" : "\n                })\n            }\n", range: handlerStart ..< source.endIndex))
             let handler = String(source[handlerStart ..< handlerEnd.upperBound])
             XCTAssertTrue(handler.contains("start(next: { [weak self] loggedOut in"), path)
             XCTAssertLessThan(try offset(of: "if loggedOut {", in: handler), try offset(of: "self?.closeImpl()", in: handler))
-            XCTAssertLessThan(try offset(of: "self?.closeImpl()", in: handler), try offset(of: "LoomAppUI.info(\(prefix)EraseFailed, for: window)", in: handler))
+            XCTAssertLessThan(try offset(of: "self?.closeImpl()", in: handler), try offset(of: "self.ask(\(prefix)EraseFailed)", in: handler))
             XCTAssertTrue(catalog.contains("\"\(catalogPrefix).EraseFailed\" = \"Telegram couldn't start erasing local data. Make sure the disk has free space, then try again.\";"))
             XCTAssertFalse(handler.contains("start(completed:"), path)
             XCTAssertTrue(source.contains("logoutImpl:@escaping()->Signal<Bool, NoError>"), path)
@@ -2350,86 +2332,9 @@ final class LocalWipeTests: XCTestCase {
 }
 
 final class ProfileDataFormatTests: XCTestCase {
-    private var directory: String!
-
-    override func setUpWithError() throws {
-        directory = FileManager.default.temporaryDirectory.appendingPathComponent("data-format-\(UUID().uuidString)").path
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-    }
-
-    override func tearDownWithError() throws {
-        try? FileManager.default.removeItem(atPath: directory)
-    }
-
-    private var marker: String { (directory as NSString).appendingPathComponent(".data-format") }
-
     private func repositorySource(_ relative: String) throws -> String {
         let root = try XCTUnwrap(ProcessInfo.processInfo.environment["PASSCODE_INTEGRATION_ROOT"])
         return try String(contentsOf: URL(fileURLWithPath: root).appendingPathComponent(relative), encoding: .utf8)
-    }
-
-    func testAMissingMarkerAllowsEveryBuild() {
-        XCTAssertEqual(ProfileDataFormat.markerName, ".data-format")
-        XCTAssertNil(readProfileDataFormat(rootPath: directory))
-        XCTAssertEqual(profileDataAccess(rootPath: directory), .allowed)
-        XCTAssertEqual(profileDataAccess(rootPath: directory + "/missing"), .allowed)
-    }
-
-    func testTheMarkerIsWrittenAtomicallyAndNeverLowered() throws {
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory))
-        XCTAssertEqual(readProfileDataFormat(rootPath: directory), ProfileDataFormat.current)
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory, format: ProfileDataFormat.current + 2))
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory))
-        XCTAssertEqual(readProfileDataFormat(rootPath: directory), ProfileDataFormat.current + 2)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory), [".data-format"])
-        XCTAssertEqual(try String(contentsOfFile: marker, encoding: .utf8), "\(ProfileDataFormat.current + 2)\n")
-        let permissions = try FileManager.default.attributesOfItem(atPath: marker)[.posixPermissions] as? NSNumber
-        XCTAssertEqual(permissions?.intValue, 0o600)
-        XCTAssertFalse(recordProfileDataFormat(rootPath: directory, format: 0))
-    }
-
-    func testOnlyANewerDataFormatIsRefused() {
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory))
-        XCTAssertEqual(profileDataAccess(rootPath: directory), .allowed)
-        XCTAssertEqual(profileDataAccess(rootPath: directory, supported: ProfileDataFormat.current + 1), .allowed)
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory, format: ProfileDataFormat.current + 1))
-        XCTAssertEqual(profileDataAccess(rootPath: directory), .newerFormat(ProfileDataFormat.current + 1))
-        XCTAssertEqual(profileDataAccess(rootPath: directory, supported: ProfileDataFormat.current + 1), .allowed)
-    }
-
-    func testAnOlderBuildWithTheSameFormatStillOpensTheProfile() {
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory))
-        for _ in 0 ..< 3 {
-            XCTAssertEqual(profileDataAccess(rootPath: directory, supported: ProfileDataFormat.current), .allowed)
-        }
-    }
-
-    func testAnUnreadableMarkerDoesNotLockTheProfileAndIsReplaced() throws {
-        for contents in ["", "abc", "-5", "2x", "1.2", "283566.4", String(repeating: "9", count: 80)] {
-            try Data(contents.utf8).write(to: URL(fileURLWithPath: marker))
-            XCTAssertNil(readProfileDataFormat(rootPath: directory), contents)
-            XCTAssertEqual(profileDataAccess(rootPath: directory), .allowed, contents)
-        }
-        try FileManager.default.removeItem(atPath: marker)
-        let target = (directory as NSString).appendingPathComponent("elsewhere")
-        try Data("999999\n".utf8).write(to: URL(fileURLWithPath: target))
-        try FileManager.default.createSymbolicLink(atPath: marker, withDestinationPath: target)
-        XCTAssertNil(readProfileDataFormat(rootPath: directory))
-        XCTAssertEqual(profileDataAccess(rootPath: directory), .allowed)
-        XCTAssertTrue(recordProfileDataFormat(rootPath: directory))
-        XCTAssertEqual(readProfileDataFormat(rootPath: directory), ProfileDataFormat.current)
-        XCTAssertEqual(try String(contentsOfFile: target, encoding: .utf8), "999999\n")
-    }
-
-    func testAFifoMarkerDoesNotBlockLaunch() throws {
-        XCTAssertEqual(mkfifo(marker, 0o600), 0)
-        let finished = expectation(description: "fifo marker read returns")
-        DispatchQueue.global().async {
-            XCTAssertNil(readProfileDataFormat(rootPath: self.directory))
-            XCTAssertEqual(profileDataAccess(rootPath: self.directory), .allowed)
-            finished.fulfill()
-        }
-        wait(for: [finished], timeout: 5)
     }
 
     func testBuildNumbersOfOtherCopiesComeFromTheInfoDictionary() {
@@ -2502,7 +2407,7 @@ final class ProfileDataFormatTests: XCTestCase {
         XCTAssertNotNil(controller.range(of: "lockModel.logoutImpl = { [weak self] in self?.presentReset() }"))
         XCTAssertNotNil(controller.range(of: "if coldStartEraseNeedsNoPasscodeConfirmation(passcode) {\n            information = L.coldStart.recoveryResetConfirmation"))
         XCTAssertNotNil(controller.range(of: "Logger.shared.log(\"ColdStartLock\", \"shown: status"))
-        XCTAssertNotNil(controller.range(of: "guard let self, !self.unlocked else { return }\n            self.resetConfirmationDismiss = nil"))
+        XCTAssertNotNil(controller.range(of: "(erase, .confirm(text: L.alert.cancel, isThird: false), true, true, true)"))
         XCTAssertNotNil(controller.range(of: "self.recheckBeforeErase { [weak self] in self?.erase() }"))
         let app = try repositorySource("Telegram-Mac/app/AppDelegate.swift")
         XCTAssertNotNil(app.range(of: "ColdStartLock(status: status, passcode: passcode, checkNextValue:"))

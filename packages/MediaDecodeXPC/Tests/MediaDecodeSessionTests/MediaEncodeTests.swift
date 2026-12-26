@@ -25,7 +25,8 @@ final class MediaEncodeTests: MediaDecodeHelperTestCase {
     }
 
     private static func tone(rate: Int, count: Int, channels: Int) -> [Float] {
-        (0 ..< count).flatMap { index in (0 ..< channels).map { Float(0.4 * sin(2 * Double.pi * 440 * Double($0 + 1) * Double(index) / Double(rate))) } }
+        let angle = 2 * Double.pi * 440 / Double(rate)
+        return (0 ..< count).flatMap { index in (0 ..< channels).map { channel in Float(0.4 * sin(angle * Double((channel + 1) * index))) } }
     }
 
     private static func power(_ samples: [Float], at frequency: Double, rate: Int) -> Double {

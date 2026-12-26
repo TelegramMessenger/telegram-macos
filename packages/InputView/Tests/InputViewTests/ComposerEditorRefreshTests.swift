@@ -376,7 +376,7 @@ class ComposerEditorRefreshTests: XCTestCase {
 
         let attachment = Attachment()
         input.emojiLayerProvider = { _, _, _ in attachment }
-        input.updateLayout(size: input.scrollView.frame.size, textHeight: 32, transition: .immediate)
+        input.updateLayout(size: input.scrollView.frame.size, textHeight: 32)
         let storage = try XCTUnwrap(input.textView.textStorage)
         let draft = ChatTextInputState(inputText: "😀", selectionRange: 0 ..< 0, attributes: [
             .animated(0 ..< 2, "😀", 42, nil, nil)
@@ -411,7 +411,7 @@ class ComposerEditorRefreshTests: XCTestCase {
         let emojiPoint = CGPoint(x: viewport.frame.minX + attachment.attachmentLayer.frame.midX,
                                  y: viewport.frame.minY + attachment.attachmentLayer.frame.midY)
         let point = document.convert(emojiPoint, to: input.scrollView.superview)
-        XCTAssertTrue(input.scrollView.hitTest(point) === input.scrollView.contentView)
+        XCTAssertIdentical(input.scrollView.hitTest(point), mounted)
 
         storage.setAttributedString(NSAttributedString(string: ""))
         input.updateTextElements()

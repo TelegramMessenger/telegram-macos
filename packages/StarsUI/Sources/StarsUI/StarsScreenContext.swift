@@ -1,3 +1,4 @@
+import ChatModeTypes
 import PlatformServices
 import AppAnalytics
 import FeatureNavigation
@@ -15,22 +16,23 @@ import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
 
-public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
-    private let context: any AccountContextProtocol
+public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
+    let context: any AccountContextProtocol
     private let source: StarsListSource
     private let onPurchased: (() -> Void)?
     #if APP_STORE || DEBUG
     private var storeProducts: [String: InAppPurchaseManager.Product] = [:]
     #endif
-    private var previews: [String: TelegramMediaFile] = [:]
+    var previews: [String: TelegramMediaFile] = [:]
     private weak var chooser: LoomScreenModal?
-    public let currency: CurrencyAmount.Currency
-    public var starsContext: StarsContext { context.currencyContext(currency) }
+    let currency: CurrencyAmount.Currency
+    var starsContext: StarsContext { context.currencyContext(currency) }
+    var ledger: StarLedger?
     let analytics: AnalyticsContext
     let purchase = StarPurchaseSession()
     private let closed = Atomic(value: false)
 
-    public var active: Bool { !closed.with { $0 } }
+    var active: Bool { !closed.with { $0 } }
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
@@ -82,7 +84,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         _ = purchase.close()
     }
 
-    public let intent: (String, EnginePeer?, Int64?, String)
+    let intent: (String, EnginePeer?, Int64?, String)
     private static func intent(_ source: StarsListSource) -> (String, EnginePeer?, Int64?, String) {
         switch source {
         case .account: ("account", nil, nil, "")
@@ -95,7 +97,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         }
     }
 
-    public var capabilities: (blur: Bool, topUp: Bool, wallet: Bool, invoice: Bool, store: Bool) {
+    var capabilities: (blur: Bool, topUp: Bool, wallet: Bool, invoice: Bool, store: Bool) {
         #if DEBUG || STABLE || BETA
         let topUp = true
         #else
@@ -131,23 +133,22 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         screen.hostModal?.onDeinit = close
     }
 
-    public func bindPreviews(_ files: [String: TelegramMediaFile]) { previews = files }
-    public func giftStars() { action { multigift(context: self.context, type: .stars) }() }
-    public func openAffiliate() { action { _ = LoomScreens.open("affiliate.programs", context: self.context, state: ["peerId": .string(String(self.context.peerId.toInt64()))], presentation: .push) }() }
-    public func revenue(_ stats: StarsRevenueStatsContext) { action { _ = LoomScreens.open("monetization.stars", context: self.context, native: ["peerId": self.context.peerId, "revenueContext": stats], presentation: .push) }() }
-    public func receipt(_ peer: EnginePeer?, _ tx: StarsContext.State.Transaction, _ updates: Signal<StarsContext.State.Transaction, NoError>?, _ row: String, _ call: LoomCall) {
+    func giftStars() { action { multigift(context: self.context, type: .stars) }() }
+    func openAffiliate() { action { _ = LoomScreens.open("affiliate.programs", context: self.context, state: ["peerId": .string(String(self.context.peerId.toInt64()))], presentation: .push) }() }
+    func revenue(_ stats: StarsRevenueStatsContext) { action { _ = LoomScreens.open("monetization.stars", context: self.context, native: ["peerId": self.context.peerId, "revenueContext": stats], presentation: .push) }() }
+    func receipt(_ peer: EnginePeer?, _ tx: StarsContext.State.Transaction, _ updates: Signal<StarsContext.State.Transaction, NoError>?, _ row: String, _ call: LoomCall) {
         action { [self] in
             present(LoomScreens.modal("stars.transaction", context: context, state: ["fromPeerId": .string(String(context.peerId.toInt64()))], native: ["peer": peer as Any, "transaction": tx, "currency": tx.count.currency, "transactionUpdates": updates as Any]), call, row: row)
         }()
     }
-    public func subscription(_ id: String, _ row: String, _ call: LoomCall) {
+    func subscription(_ id: String, _ row: String, _ call: LoomCall) {
         action { [self] in present(Star_SubscriptionScreen(context: context, id: id), call, row: row) }()
     }
-    public func openRecommendedApps(call: LoomCall) {
+    func openRecommendedApps(call: LoomCall) {
         action { [self] in present(LoomScreens.modal("stars.app_examples", context: context), call) }()
     }
 
-    public var products: Signal<[String: (String, Int64)], NoError> {
+    var products: Signal<[String: (String, Int64)], NoError> {
         #if APP_STORE || DEBUG
         return context.inAppPurchaseManager.availableProducts |> deliverOnMainQueue |> map { [weak self] items in
             let products = Dictionary(items.filter { !$0.isSubscription }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -170,7 +171,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         onPurchased?()
     }
 
-    public func checkout(_ source: BotPaymentInvoiceSource, _ invoice: TelegramMediaInvoice, _ count: Int64, _ call: LoomCall, _ finish: @escaping (Bool) -> Void) {
+    func checkout(_ source: BotPaymentInvoiceSource, _ invoice: TelegramMediaInvoice, _ count: Int64, _ call: LoomCall, _ finish: @escaping (Bool) -> Void) {
         guard let attempt = purchase.begin() else { return finish(false) }
         let window = call.window(in: context)
         action { [self, weak window] in
@@ -182,7 +183,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         }()
     }
 
-    public func purchase(_ product: String, _ purpose: AppStoreTransactionPurpose, _ count: Int64, _ call: LoomCall) -> Signal<String, NoError> {
+    func purchase(_ product: String, _ purpose: AppStoreTransactionPurpose, _ count: Int64, _ call: LoomCall) -> Signal<String, NoError> {
         #if APP_STORE
         let manager = context.inAppPurchaseManager, window = call.window(in: context)
         guard active, let item = storeProducts[product] else { return .single("cancelled") }
@@ -206,9 +207,9 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         #endif
     }
 
-    public func destination(_ amount: Int64, _ call: LoomCall) {
+    func destination(_ amount: Int64, _ call: LoomCall) {
         guard let modal = LoomScreens.modal("stars.ton_withdrawal_destination", context: context, state: ["amount": .int(Int(amount))]) else { return }
-        _ = modal.screen.hostObject("ledger") { self }
+        _ = modal.screen.hostObject("page") { self }
         chooser = modal
         present(modal, call)
     }
@@ -224,13 +225,13 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         }
     }
 
-    public func fragment(_ error: RequestStarsRevenueWithdrawalError?, _ call: LoomCall, _ request: @escaping (String) -> Signal<String, RequestStarsRevenueWithdrawalError>) {
+    func fragment(_ error: RequestStarsRevenueWithdrawalError?, _ call: LoomCall) {
         let window = call.window(in: context)
         switch error {
         case .authSessionTooFresh, .twoStepAuthTooFresh, .twoStepAuthMissing: LoomAppUI.info(L.monetization.withdrawErrorText, for: window)
         case .requestPassword, nil:
-            presentPassword(title: L.monetization.withdrawEnterPasswordTitle, desc: L.monetization.withdrawEnterPasswordText, window: window) { password in
-                request(password) |> deliverOnMainQueue |> afterNext { LinkHooks.shared.openExternalLink($0, false) } |> ignoreValues |> mapError {
+            presentPassword(title: L.monetization.withdrawEnterPasswordTitle, desc: L.monetization.withdrawEnterPasswordText, window: window) { [context] password in
+                context.engine.peers.requestStarsRevenueWithdrawalUrl(peerId: context.peerId, ton: true, amount: nil, password: password) |> deliverOnMainQueue |> afterNext { LinkHooks.shared.openExternalLink($0, false) } |> ignoreValues |> mapError {
                     switch $0 {
                     case .invalidPassword: "wrong"
                     case .limitExceeded: L.login.floodWait
@@ -244,11 +245,11 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomBillingHost {
         }
     }
 
-    public func wallet(_ amount: Int64, _ call: LoomCall, _ request: @escaping (String) -> Signal<Void, WithdrawTonRevenueToWalletError>) {
+    func wallet(_ amount: Int64, _ call: LoomCall) {
         guard chooser != nil else { return }
         let window = call.window(in: context)
-        presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(fragmentGiftDisplayPrice(amount)), window: window) { [weak window] password in
-            request(password) |> afterNext { _ in
+        presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(fragmentGiftDisplayPrice(amount)), window: window) { [weak self, weak window] password in
+            (self?.withdraw(amount, password) ?? .fail(.generic)) |> afterNext { _ in
                 if let window { LoomAppUI.toast(L.star.listScreenWithdrawalConfirmationInfo, title: L.star.listScreenWithdrawalSubmitted, forceDark: true, for: window) }
             } |> ignoreValues |> `catch` { error -> Signal<Never, String> in
                 switch error {

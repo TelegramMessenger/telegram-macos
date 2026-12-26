@@ -85,7 +85,7 @@ def exercise(client, app, output):
     listed = call("skin_list")
     assert SKIN in listed["drafts"] and listed["previewing"] is None and "desktop-base" in listed["official"]
     found = call("skin_contracts", query="bubble background", skin=SKIN)["contracts"]
-    assert found[0]["name"] == "BubbleFrame" and found[0]["implementedBy"] == "desktop-base"
+    assert found[0]["name"] == "BubbleFrame" and found[0]["implementedBy"] == "builtin"
 
     broken = call("skin_override", skin=SKIN, component="BubbleFrame", source=SQUARE_BUBBLE.replace("b.h).cornerRadius", "b.h.cornerRadius", 1))
     assert not broken["valid"]

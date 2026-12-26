@@ -139,19 +139,20 @@ func dockLabel(fileName) {
     return name == "" ? l10n("AppearanceSettings.DockIcon") : name
 }
 func skinsShown() = data.skins == true
+func ownSkins() = data.ownSkins == true
 func skinTitle(item) = item.official == true && startsWith(item.name, "Telegram ") ? substring(item.name, 9) : item.name
 func builtinThumbnail() = data.presentationTheme != nil && !data.presentationTheme.hasSettings ? data.presentationTheme.id : data.localThemes[data.parent].id ?? ""
 func skinCards() = [["id": "skin.builtin", "title": l10n("Appearance.Skin.Default"), "kind": "builtin"]]
     + map(skinCatalog.items, item => ["id": "skin." + item.id, "title": skinTitle(item), "kind": "skin", "preview": item.preview])
-    + [["id": "createSkin", "title": l10n("Modal.Create"), "kind": "add"],
-       ["id": "importSkin", "title": l10n("Appearance.Skin.ImportShort"), "kind": "add"]]
+    + (ownSkins() ? [["id": "createSkin", "title": l10n("Modal.Create"), "kind": "add"],
+       ["id": "importSkin", "title": l10n("Appearance.Skin.ImportShort"), "kind": "add"]] : [])
 func skinLook(preview) = data.dark ? preview.night : preview.day
 func skinBubbleRadius(preview) = preview.bubbleRadius != nil ? min(7, round(preview.bubbleRadius * 0.45)) : 7
 func skinRefusal(refused) = contains(refused.message ?? "", "Incompatible skin") ? l10n("Appearance.Skin.Incompatible")
     : (refused.message ?? "") == "" ? l10n("Appearance.Skin.Failed") : l10n("Appearance.Skin.Refused", refused.id, refused.message)
 func skinLoading(id) = skinCatalog.busy && (skinPending == "createSkin" ? skinPending : "skin." + skinPending) == id
 func skinError() = skinCatalog.refused == nil ? nil : skinRefusal(skinCatalog.refused)
-func skinFooter() = (skinCatalog.skipped > 0 ? l10n("Appearance.Skin.Partial") + " " : "") + l10n("Appearance.Skin.Help") + "\n" + l10n("Appearance.Skin.Connect")
+func skinFooter() = (skinCatalog.skipped > 0 ? l10n("Appearance.Skin.Partial") + " " : "") + (ownSkins() ? l10n("Appearance.Skin.Help") + "\n" + l10n("Appearance.Skin.Connect") : "")
 func skinItem(id) = first(skinCatalog.items, item => item.id == id)
 func userSkin(id) = skinItem(id)?.official == false
 func skinNames() = [l10n("Appearance.Skin.Default")] + map(skinCatalog.items, item => skinTitle(item))
@@ -305,7 +306,7 @@ on darkConfirmed() { themes.toggleDark(true) }
 
 on menu(id) {
     if data.ready {
-        if startsWith(id, "skin.") && skinsShown() && !skinCatalog.busy {
+        if startsWith(id, "skin.") && skinsShown() && ownSkins() && !skinCatalog.busy {
             skinTarget = substring(id, 5)
             ui.menu("skinAction", skinActions(skinTarget))
         } else if id == "theme_font_family" {
@@ -398,7 +399,7 @@ SettingsPage(sections: [
         ["kind": "link", "id": "theme_wallpaper", "title": l10n("GeneralSettings.ChatBackground"), "hidden": !data.bubbled],
         ["kind": "nameColor", "id": "name_color"],
         ["kind": "switch", "id": "theme_monochrome_content", "title": l10n("Appearance.Settings.Monochrome"), "on": monochromeContent(), "enabled": data.ready, "hidden": !isMonochrome(data.parent)]]],
-    ["id": "skins", "hidden": !skinsShown(), "header": l10n("Appearance.Skin.Header"), "error": skinError(), "footer": skinFooter()],
+    ["id": "skins", "hidden": !skinsShown(), "header": l10n("Appearance.Skin.Header"), "error": skinError(), "footer": skinFooter() == "" ? nil : skinFooter()],
     ["id": "scale", "header": l10n("Appearance.Settings.InterfaceScale")],
     ["id": "text", "header": l10n("AppearanceSettings.TextSize.Header")],
     ["header": l10n("Appearance.Settings.AutoNightHeader"), "rows": [["kind": "autoNight", "id": "theme_auto_night"]]],
@@ -482,7 +483,7 @@ SettingsPage(sections: [
                             for a in map(availableAccents, (a, i) => swatch(a, i)) key a.id {
                                 AccentSwatch(color: a.color, inner: a.inner, selected: a.selected, ring: "card", busy: busy == a.id).padding(trailing: 20).pressOpacity(1).busy(busy == a.id).onTap { emit("pickAccent", a.id) }.onMenu { if a.cloud { ui.menu("themeMenu", cloudMenu(["cloud": a.cloudId], false)) } }.accessibility(a.label, role: "button", value: a.selected ? l10n("VoiceOver.Common.Selected") : "")
                             }
-                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "group").id("theme_accent_list")
+                        }.padding(v: 12).fillWidth().accessibility(l10n("VoiceOver.Common.Color"), role: "groupWithChildren").id("theme_accent_list")
                     }
                 } else {
                     ZStack(alignment: .bottomLeading) {
@@ -568,7 +569,7 @@ SettingsPage(sections: [
                             AppIconTile(image: d.image, selected: d.selected, locked: d.locked, loading: d.loading).id("dock." + d.id).disabled(d.loading).onTap { if d.locked { navigate.premium("settings") } else if !d.selected { themes.dockIcon(d.id) } }.accessibility(d.label, role: "button", value: d.selected).margin(leading: d.x, top: d.y)
                         }
                     }
-                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "group").id("dock_icon")
+                }.frame(height: dockHeight).fillWidth().accessibility(l10n("AppearanceSettings.DockIcon"), role: "groupWithChildren").id("dock_icon")
             }
         }
     }

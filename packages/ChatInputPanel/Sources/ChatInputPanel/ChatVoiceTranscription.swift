@@ -547,8 +547,8 @@ public enum ChatDictationShortcut: String, CaseIterable {
     private static let key = "kChatDictationShortcut"
 
     public static var current: ChatDictationShortcut {
-        get { UserDefaults.standard.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .automatic }
-        set { UserDefaults.standard.set(newValue == .automatic ? nil : newValue.rawValue, forKey: key) }
+        get { UserDefaults.settings.string(forKey: key).flatMap(Self.init(rawValue:)) ?? .automatic }
+        set { UserDefaults.settings.set(newValue == .automatic ? nil : newValue.rawValue, forKey: key) }
     }
 
     public static func pick(_ id: String) -> Bool {
@@ -562,7 +562,7 @@ enum ChatInputDictationLanguage {
     private static let key = "kChatInputDictationLanguage"
 
     static var selected: String? {
-        get { UserDefaults.standard.string(forKey: key) }
-        set { if selected != newValue { UserDefaults.standard.set(newValue, forKey: key) } }
+        get { UserDefaults.settings.string(forKey: key) }
+        set { if selected != newValue { UserDefaults.settings.set(newValue, forKey: key) } }
     }
 }

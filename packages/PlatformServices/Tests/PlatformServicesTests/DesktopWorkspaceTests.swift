@@ -107,7 +107,7 @@ final class DesktopWorkspaceTests: XCTestCase {
 
         XCTAssertFalse(workspace.open(file))
         XCTAssertFalse(workspace.open(link))
-        XCTAssertFalse(workspace.openSettingsPage(.microphone))
+        XCTAssertFalse(workspace.openSettings(.microphone))
         XCTAssertFalse(workspace.openFile(file.path))
         workspace.activateFileViewerSelecting([file])
         XCTAssertNil(workspace.runningApplication(processIdentifier: 42))
@@ -203,7 +203,7 @@ private final class RecordingBaseWorkspace: PlatformWorkspace {
         calls.append("open:\(url.path)")
         return false
     }
-    func openSettingsPage(_ page: PlatformSettingsPage) -> Bool {
+    func openSettings(_ page: PlatformSettingsPage) -> Bool {
         calls.append("settings:\(page)")
         return false
     }

@@ -1,5 +1,0 @@
-component GiftMessageCaption() {
-    ZStack(alignment: .center) {
-        Label(text: l10n("StarGift.AddMessage.PreviewInChat"), role: .primary, tone: .onColor).markdown("medium").textAlign(.center).padding(h: rowInset)
-    }.frame(height: 30).glass(radius: 15, tint: "#3a624c", appearance: "light").id("caption")
-}

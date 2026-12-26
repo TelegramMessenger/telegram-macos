@@ -46,7 +46,6 @@ public protocol SettingsPeerInfoController: AnyObject {
 public struct SettingsHooks {
     public var makeDrawnChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
     public var makeThemeChatPreview: (any AccountContextProtocol, Bool) -> AppearanceDrawnPreview? = { _, _ in nil }
-    public var makeStatusOverlayEffect: (any AccountContextProtocol, String, _ width: Double, _ height: Double) -> LoomOverlayEffect? = { _, _, _, _ in nil }
     public var makeAvatarVideoLayer: (any AccountContextProtocol, TelegramMediaImage.VideoRepresentation, String) -> (any SettingsAvatarVideoLayer)? = { _, _, _ in nil }
     public var importWallpaperImage: (Account, Data) -> Signal<[TelegramMediaImageRepresentation]?, NoError> = { _, _ in .single(nil) }
     public let themePreviewPNG: (ColorPalette, Wallpaper, TableBackgroundMode) -> Data?
@@ -67,19 +66,11 @@ public struct SettingsHooks {
         self.appUpdateState = appUpdateState
     }
 
-    private static var _shared: SettingsHooks?
-
-    public static var shared: SettingsHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("SettingsHooks.install must be called before settings screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: SettingsHooks) {
         assert(Thread.isMainThread, "SettingsHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
         AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }
     }
 

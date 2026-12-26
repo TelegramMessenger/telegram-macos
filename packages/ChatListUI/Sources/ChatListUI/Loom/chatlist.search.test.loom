@@ -16,10 +16,22 @@ test "loading and empty search are distinct states" {
     set(results: [["id": "loading", "kind": "loading", "height": 350]])
     expect(element("loading").visible)
 
-    set(results: [["id": "empty", "kind": "empty", "height": 100, "title": "No results"]])
+    set(results: [["id": "empty", "kind": "empty", "height": 100, "query": "harbour"]])
     expect(!element("loading").exists)
-    expect(element("empty").text == "No results")
+    expect(contains(element("empty").text, "No Results Found") && contains(element("empty").text, "\"harbour\""))
     expectEvent("open", count: 0)
+}
+
+test "chat search names what was not found, and not while the answer is on its way" {
+    handle("invalidate", args: [false])
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "harbour", "listType": "", "accountPeerId": "1", "loading": true,
+        "messages": [["id": "message.10.0.1", "peerId": "10"]], "visibility": ["isPrivate": false, "hiddenIds": ["10"]]]])
+    expect(element("loading").exists && !element("empty").exists)
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "harbour", "listType": "", "accountPeerId": "1", "loading": false,
+        "messages": [["id": "message.10.0.1", "peerId": "10"]], "visibility": ["isPrivate": false, "hiddenIds": ["10"]]]])
+    expect(!element("loading").exists && contains(element("empty").text, "No Results Found") && contains(element("empty").text, "\"harbour\""))
+    handle("applyRaw", args: [["mode": "active", "target": "common", "query": "harbours", "listType": "", "accountPeerId": "1", "loading": false]])
+    expect(contains(element("empty").text, "\"harbours\""))
 }
 
 test "active search deduplicates saved, link, local, remote and toggles global show more" {
@@ -469,7 +481,7 @@ test "evalRaw emits active results for plain peers, preserves previous on loadin
         "loading": false
     ], true])
     expectEvent("evalResult", count: 1)
-    expect(state("hasContent") == true && state("showingPrevious") == false)
+    expect(state("showingPrevious") == false)
 
     handle("evalRaw", args: [["mode": "active", "target": "common", "query": "wait", "accountPeerId": "1", "loading": true], true])
     expectEvent("evalResult", count: 2)
@@ -500,7 +512,6 @@ test "evalRaw emits active results for plain peers, preserves previous on loadin
     expect(contains(state("excludedAds"), "ad1"))
 
     handle("invalidate", args: [false])
-    expect(state("hasContent") == false)
 
     handle("applyRaw", args: [[
         "mode": "active",
@@ -805,4 +816,13 @@ test "the message-source dropdown still opens its menu" {
     ]])
     expectEvent("revealSection", count: 0)
     expectEvent("separator", count: 0)
+}
+
+test "evalRaw shows the loading row unless it is told to keep the rows" {
+    handle("evalRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "topPeers": [], "recentPeers": []], false])
+    expectEvent("evalResult", count: 1)
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "lab", "accountPeerId": "1", "loading": true], false])
+    expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "lab", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", args: [true, []])
 }

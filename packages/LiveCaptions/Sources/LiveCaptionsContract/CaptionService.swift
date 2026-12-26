@@ -54,7 +54,6 @@ public extension IsolatedHelper {
         var limits = IsolatedLimits()
         limits.maximumRequests = 256
         limits.requestLifetime = 90
-        limits.startupTime = 10
         limits.idleTime = 10
         return IsolatedHelper(name: "LiveCaptionsService", operations: CaptionOperation.allCases.map { operation in
             IsolatedOperation(id: operation.id, maximumRequestBytes: operation.maximumCallBytes, maximumReplyBytes: operation.maximumReplyBytes,

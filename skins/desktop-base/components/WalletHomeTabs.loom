@@ -1,4 +1,0 @@
-component WalletHomeTabs(home) {
-    Segments(titles: [l10n("Wallet.Controller.Transactions"), l10n("Wallet.Controller.Collectibles")], selected: home.tab == "collectibles" ? 1 : 0)
-        .fillWidth().id("tabs").onChange { emit("walletHomeTabsChange", newValue) }
-}

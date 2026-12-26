@@ -267,65 +267,21 @@ struct PhotoJPEGScan {
     @_optimize(speed)
     @inline(never)
     mutating func write(_ tables: [JPEGEncodingTables.Huffman], to file: inout Data) {
-        var codes = [UInt64](repeating: 0, count: Self.plain + 1)
+        var codes = [UInt32](repeating: 0, count: Self.plain + 1)
         for (source, table) in tables.enumerated() {
-            var code: UInt64 = 0, index = 17
-            for length in 1 ... 16 {
-                for _ in 0 ..< table.definition[length] {
-                    codes[source * 256 + Int(table.definition[index])] = code << 8 | UInt64(length)
-                    code += 1
-                    index += 1
-                }
-                code <<= 1
-            }
+            let start = source * 256
+            codes.replaceSubrange(start ..< start + 256, with: table.codes)
         }
-        var bytes = [UInt8](repeating: 0, count: 1 << 12), filled = 0
-        var buffer: UInt64 = 0, pending: UInt64 = 0
+        var writer = JPEGScanWriter(capacity: 1 << 12)
         for part in parts {
             for token in part {
-                let code = codes[Int(token >> 21)], length = UInt64(token >> 16 & 31), size = (code & 255) + length
-                buffer = buffer &<< size | (code &>> 8) &<< length | UInt64(token & 0xffff)
-                pending += size
-                guard pending >= 32 else { continue }
-                pending -= 32
-                Self.append(UInt32(truncatingIfNeeded: buffer &>> pending), to: &bytes, &filled)
-                if filled > bytes.count - 8 {
-                    file.append(contentsOf: bytes[0 ..< filled])
-                    filled = 0
+                let code = codes[Int(token >> 21)]
+                if writer.put(code, bits: token & 0xffff, length: UInt64(token >> 16 & 31)) {
+                    writer.move(to: &file)
                 }
             }
         }
-        let padding = (8 - pending % 8) % 8
-        buffer = buffer << padding | (1 << padding - 1)
-        pending += padding
-        while pending > 0 {
-            pending -= 8
-            Self.append(UInt8(truncatingIfNeeded: buffer >> pending), to: &bytes, &filled)
-        }
-        file.append(contentsOf: bytes[0 ..< filled])
+        writer.finish(to: &file)
         parts = []
-    }
-
-    @inline(__always)
-    private static func append(_ byte: UInt8, to bytes: inout [UInt8], _ filled: inout Int) {
-        bytes[filled] = byte
-        filled += 1
-        guard byte == 0xff else { return }
-        bytes[filled] = 0
-        filled += 1
-    }
-
-    @inline(__always)
-    private static func append(_ word: UInt32, to bytes: inout [UInt8], _ filled: inout Int) {
-        if (~word &- 0x0101_0101) & word & 0x8080_8080 != 0 {
-            for shift: UInt32 in [24, 16, 8, 0] { append(UInt8(truncatingIfNeeded: word >> shift), to: &bytes, &filled) }
-        } else {
-            precondition(filled >= 0 && filled <= bytes.count - 4)
-            bytes[filled] = UInt8(truncatingIfNeeded: word >> 24)
-            bytes[filled &+ 1] = UInt8(truncatingIfNeeded: word >> 16)
-            bytes[filled &+ 2] = UInt8(truncatingIfNeeded: word >> 8)
-            bytes[filled &+ 3] = UInt8(truncatingIfNeeded: word)
-            filled &+= 4
-        }
     }
 }

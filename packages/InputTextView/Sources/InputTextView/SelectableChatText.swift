@@ -23,7 +23,7 @@ public protocol SelectableChatText: ChatTextSelectionHolder {
     func selectAll(at point: NSPoint)
     func selectWord(at point: NSPoint)
     func link(at point: NSPoint) -> (Any, LinkType, NSRange, NSRect)?
-    func formattedDate(at point: NSPoint) -> (TextViewFormattedDateData, NSRect)?
+    func formattedDate(at point: NSPoint) -> TextViewFormattedDateData?
     func drawnSelectedRange(startPoint: NSPoint, currentPoint: NSPoint) -> NSRange
     func drawnCharacterIndex(at point: NSPoint) -> Int
     func drawnSelectionRects(size: CGSize) -> [CGRect]

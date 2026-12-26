@@ -6,11 +6,11 @@ meta modalBackground = "clear"
 meta background = "clear"
 meta header = false
 
-import format
 import time
 import messages
 import app
 import ui
+import timer from "telegram:timer"
 
 let waveformWidth = 150
 let voiceTimerSize = 45
@@ -38,11 +38,6 @@ state frame = 0 from time.frame(0, 0, countdown != nil && !closing, true)
 func usesVoice() = contains(attachment.audioVoiceFlags, true)
 func incoming() = attachment.incoming && !(attachment.supergroup && attachment.own)
 func waveformRemaining() = max(0, waveformWidth * (1 - progress))
-
-func clockText(seconds) {
-    let text = format.duration(seconds)
-    return text == nil ? "" : (seconds < 600 ? "0" + text : text)
-}
 
 func sparkFade() = map([0, 1, 2, 3, 4, 5, 6, 7, 8], k => color(fill, opacity: (1 - k / 8) * (1 - k / 8)))
 
@@ -107,7 +102,7 @@ on finish() {
 }
 
 component RemainingTime() {
-    InkLabel(text: clockText(remaining), role: .callout, ink: .secondary).lineLimit(1).counter(reversed: true).id("duration")
+    InkLabel(text: timer.clock(remaining), role: .callout, ink: .secondary).lineLimit(1).counter(reversed: true).id("duration")
 }
 
 component VoicePlayback() {

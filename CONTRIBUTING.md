@@ -1,16 +1,32 @@
 # Contributing
 
-> **The first round ends on 25 December 2026 at 20:40 UTC.** What was sent by then is reviewed, and what lands counts. After that, new requests become drafts until the next round, which is announced in https://github.com/TelegramMessenger/telegram-macos/issues/1244.
+> **The first round ended on 25 December 2026 at 20:40 UTC.** New requests are still reviewed and landed as usual. The next round is announced in https://github.com/TelegramMessenger/telegram-macos/issues/1244.
 >
 > **From 25 December 2026, 14:00 UTC, until the full Telegram app runs on Linux and Windows, we take only work that brings that closer, refactoring that gives all platforms one implementation, and the removal of code we no longer need. Everything else becomes a draft until after the launch**: https://github.com/TelegramMessenger/telegram-macos/issues/1244
 >
 > **From 25 December 2026, 15:00 UTC, new code is written for the Mac, Linux and Windows at once.** One implementation holds the logic, and each system adds only the smallest step it needs. A request that adds something new for one system and leaves the others for later isn't taken, unless the thing exists only on that system, such as the Windows registry or a Linux desktop portal. Describe the architecture in the request: the shared part, the step for each system, and the existing code it extends or replaces.
+>
+> **From 26 December 2026, 02:10 UTC, the amount of Swift code only goes down.** A request that adds Swift removes at least as much in the same request, by cleaning up the code it touches. Nothing may get slower or break, and all existing tests still pass. See [Less Swift with every request](#less-swift-with-every-request).
 
 Every pull request must use the [pull request template](.github/pull_request_template.md) and include the following information. Complete every section before requesting review.
 
 **One open pull request per person in this repository**, also while it waits for our review (since 24 December 2026). Open the next one when it is merged or closed. Requests that were already open that day stay. Put small fixes that belong together into one request.
 
 💬 **Join the contributors' group on Telegram: [t.me/macswift](https://t.me/macswift).**
+
+## Less Swift with every request
+
+Since 26 December 2026, 02:10 UTC, for every request opened after that:
+
+- **Want to add code? Clean up first.** Your request removes at least as many Swift lines as it adds, tests included. Check it with `git diff --shortstat origin/loom...HEAD -- '*.swift'`.
+- **What to remove:** the code you replace, a second copy for another system, code that nothing calls, a hook or a layer with one implementation, and screen logic in Swift that a `.loom` document can hold. Look first near the code you change.
+- **What doesn't count:** moving code to another file or package, joining lines, shorter names, and code moved into another language only to leave Swift.
+- **Nothing gets slower.** On a path that runs often, such as scrolling, layout, drawing or opening a chat, give the numbers before and after in Release.
+- **Nothing breaks, and the same tests pass.** Don't delete, skip or loosen a test to save lines. A test goes only together with the code that it alone covered, or when another test checks exactly the same.
+- **Say it in the request:** lines added, lines removed, and what went.
+- **Can't find enough to remove?** Ask in the task, we'll name something. Fixes for security problems and crashes don't wait for this; we clean up ourselves.
+
+Requests that were already open are reviewed by the old rules.
 
 ## Files allowed in contributor pull requests
 

@@ -107,13 +107,13 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
 
         let largeTiff = try p3Image("public.tiff", width: 4032, height: 3024)
         XCTAssertGreaterThan(largeTiff.count, 4032 * 3024 * 4)
-        guard case let .decoded(img, tiffType)? = importFile(largeTiff, compress: false) else { return XCTFail("large TIFF paste must convert") }
-        XCTAssertEqual(tiffType, "public.tiff"); XCTAssertEqual(img.width, 4032); XCTAssertEqual(img.height, 3024)
+        guard case let .original(tiffType)? = importFile(largeTiff, compress: false) else { return XCTFail("a pasted TIFF must keep its bytes") }
+        XCTAssertEqual(tiffType, "public.tiff")
         guard case let .decoded(tiffPhoto, _)? = importFile(largeTiff, compress: true) else { return XCTFail("large TIFF photo must convert") }
         XCTAssertEqual(tiffPhoto.width, 4032)
 
         let tiff8 = try p3Image("public.tiff", width: 3500, height: 2625)
-        guard case let .decoded(converted, type8)? = importFile(tiff8, compress: false) else { return XCTFail("TIFF must be converted") }
+        guard case let .decoded(converted, type8)? = importFile(tiff8, compress: true) else { return XCTFail("a TIFF photo must be converted") }
         XCTAssertEqual(type8, "public.tiff"); XCTAssertEqual(converted.width, 3500); XCTAssertEqual(converted.height, 2625)
         XCTAssertEqual(converted.cgImage?.bitsPerComponent, 8); XCTAssertEqual(converted.cgImage?.bitmapInfo.contains(.floatComponents), false)
 
@@ -214,6 +214,26 @@ final class LocalImageImportTests: ImageDecodeLiveTestCase {
                 XCTAssertEqual(headless.typeIdentifier(known, conformsTo: parent), conforms, "\(known) \(parent)")
             }
         }
+    }
+
+    func testADropOfOneSmallImageFileIsTaken() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("drop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func file(_ name: String, bytes: Int) throws -> String {
+            let url = folder.appendingPathComponent(name)
+            try Data(count: bytes).write(to: url)
+            return url.path
+        }
+        let png = try file("a.png", bytes: 100)
+        XCTAssertEqual(droppedImageFile([png], limit: 100)?.path, png)
+        XCTAssertNil(droppedImageFile([png], limit: 99), "a larger file is no avatar")
+        XCTAssertNil(droppedImageFile([png, try file("b.png", bytes: 1)], limit: 100), "two files are no single picture")
+        XCTAssertNil(droppedImageFile([try file("c.txt", bytes: 1)], limit: 100), "a text is no picture")
+        XCTAssertNil(droppedImageFile([folder.appendingPathComponent("gone.png").path], limit: 100))
+        XCTAssertNil(droppedImageFile([], limit: 100))
+        XCTAssertEqual(localFileSize(png), 100)
+        XCTAssertNil(localFileSize(folder.appendingPathComponent("gone.png").path))
     }
 
     func testCamera48MegapixelImportsRemainVisibleWithinOutputBudget() throws {

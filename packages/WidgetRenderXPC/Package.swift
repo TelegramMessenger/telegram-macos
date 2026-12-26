@@ -104,7 +104,7 @@ if portableOnly {
     package.products.removeAll { $0.name == "WidgetRenderServer" }
     package.targets.removeAll { ["WidgetRenderServer", "WidgetRenderXPCTests"].contains($0.name) }
     var missing: [String] = []
-#if os(Linux)
+#if os(Linux) || os(Windows)
     let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path + "/"
     let loom = folder + "../Loom"
     let sandbox = folder + "../../third-party/widget-sandbox"

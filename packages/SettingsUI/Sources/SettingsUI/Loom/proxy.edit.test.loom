@@ -61,3 +61,14 @@ test "the protected editor uses the host layout without relying on a styled prel
     tap("socks5")
     expect(element("password").exists && element("username").exists)
 }
+
+test "a new address counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    set(host: "other.example")
+    expect(hasDraft())
+    set(host: opened[1])
+    expect(!hasDraft())
+    set(port: "8443")
+    expect(hasDraft())
+}

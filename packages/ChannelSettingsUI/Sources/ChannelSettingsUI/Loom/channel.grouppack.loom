@@ -9,7 +9,13 @@ func shortName(text, prefix) {
     return regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
 }
 
-component PackRow(pack, id, checked = false, removable = false) {
+component PackSection() {
+    VStack(spacing: 0) {
+        VStack(spacing: 0, alignment: .leading) { content }.frame(maxWidth: 640)
+    }.pixelCenter().fillWidth()
+}
+
+component PackRow(pack, id, checked = false, removable = false, separator = false) {
     Row(id: id, height: 50) {
         HStack(spacing: 0) {
             if (pack.thumbnail ?? "") != "" {
@@ -33,6 +39,7 @@ component PackRow(pack, id, checked = false, removable = false) {
             }.pixelCenter("round").frame(width: 30, height: 50)
         }.pixelCenter("round").fillWidth()
     }
+    if separator { RowSeparator(inset: 50) }
 }
 
 component LinkNotFound(headerKey, descKey) {

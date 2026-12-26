@@ -1,6 +1,8 @@
 import CallsUI
 import FeatureScreensUI
+import GalleryUI
 import GroupCallScreenUI
+import InAppSettings
 import InputDataUI
 import LoomUI
 import Postbox
@@ -11,6 +13,7 @@ import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
+import WebAppUI
 
 open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public var peerCall: PeerCallScreen?
@@ -27,6 +30,14 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public private(set) lazy var lock = AppLock(self)
     public var lockState: AppLockState { lock.state }
     public var lockStates: Signal<AppLockState, NoError> { lock.states }
+
+    public override init(accountManager: AccountManager<TelegramAccountManagerTypes>) {
+        super.init(accountManager: accountManager)
+        _ = accountManager.transaction { transaction in
+            Logger.shared.logToFile = (transaction.getSharedData(SharedDataKeys.loggingSettings)?.get(LoggingSettings.self) ?? .defaultSettings).logToFile
+            Logger.shared.redactSensitiveData = true
+        }.start()
+    }
 
     open override func baseSettingsChanged() { applyEffects() }
     open override func batteryChanged() { applyEffects() }
@@ -62,6 +73,24 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         _ = groupCall.swap(call)
     }
 
+    public func showRunning(in context: any AppAccountContext) {
+        for call in [getCrossAccountCallSession(), getCrossAccountGroupCall()] as [Any?] { if let call { showNavigationCall(call, in: context) } }
+        getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
+    }
+
+    open override func accountClosed(_ id: AccountRecordId) {
+        FastSettings.clear_uuid(id.int64)
+        BrowserStateContext.cleanup(id)
+        closePipVideo(accountId: id)
+        if viewer?.accountId == id { closeGalleryViewer(false) }
+        if let call = getCrossAccountCallSession(), call.account.id == id {
+            call.setToRemovableState()
+            call.hangUpCurrentCall()
+        }
+        if getCrossAccountGroupCall()?.call.account.id == id { _ = endGroupCall(terminate: false).start() }
+        if getAudioPlayer()?.account.id == id { endInlinePlayer(animated: false) }
+    }
+
     public func updateCurrentGroupCallValue(_ value: GroupCallContext?) { groupCalls.set(.single(groupCall.modify { _ in value })) }
 
     public func endCurrentCall() -> Signal<Bool, NoError> {
@@ -91,7 +120,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     }
 }
 
-public func showNavigationCall(_ call: Any, in context: any AppAccountContext) {
+private func showNavigationCall(_ call: Any, in context: any AppAccountContext) {
     let binding: CallNavigationLoomContent.Binding
     if let group = call as? GroupCallContext {
         binding = .init(facts: group.call.barFacts, audioLevel: group.call.barLevel(isVisible: group.window.window.unoccluded), canBeRemoved: group.call.canBeRemoved, isFlat: group.call.sharedContext.isLite(.blur),

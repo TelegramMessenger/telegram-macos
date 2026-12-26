@@ -3,6 +3,7 @@ import ChatCore
 import ChatPermissions
 import Foundation
 import FeatureNavigation
+import HiddenChats
 import InAppSettings
 import InputDataUI
 import LoomCore
@@ -59,7 +60,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     let directory = usesProfileLayout && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
     let contactMenu = directory && other && bot == nil && peerView.peerIsContact && peerView.peerId == user?.id
     let chatMenu = directory && threadId == nil && (group != nil || channel?.isMonoForum == false)
-    let canExport = (contactMenu || chatMenu) && FeatureHiddenChatsHooks.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { chatExportIsRestricted(peer: $0, cachedData: peerView.cachedData) } == false
+    let canExport = (contactMenu || chatMenu) && HiddenChatsContext.context(for: context.account).current.allowsActivity(from: peerView.peerId) && peer.map { chatExportIsRestricted(peer: $0, cachedData: peerView.cachedData) } == false
     let facts: LoomRecord = [
         "editStories": .bool(channel?.adminRights?.rights.contains(.canEditStories) == true), "direct": .bool(access?.canManageDirect == true),
         "revenue": .bool(cachedChannel?.flags.contains(.canViewRevenue) == true || cachedChannel?.flags.contains(.canViewStarsRevenue) == true),
@@ -149,7 +150,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     func composite(_ id: String) -> (() -> Void)? {
         switch id {
         case "autoDelete": return { LoomScreens.open("settings.chatautodelete", context: context, state: ["onlyDelete": .bool(true), "peerId": .string(String(peerId.toInt64()))], presentation: .modal) }
-        case "exportHistory": return peer.map { peer in { ChatNavigationHooks.shared.showChatExport(context, peer) } }
+        case "exportHistory": return peer.map { peer in { LoomScreens.open("chat.export", context: context, native: ["peer": peer], presentation: .modal) } }
         case "reportUser": return user.flatMap { user in userArguments.map { a in { a.reportUser(user) } } }
         case "giftUser":
             guard let userArguments, let cachedUser else { return nil }

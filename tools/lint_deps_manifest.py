@@ -677,10 +677,10 @@ def _os_term_on_macos(term, condition, start):
     while expression.startswith("!"):
         negated = not negated
         expression = expression[1:].strip()
-    match = re.fullmatch(r"os\(\s*(\w+)\s*\)", expression)
+    match = re.fullmatch(r"(?:os|arch)\(\s*(\w+)\s*\)", expression)
     if match is None:
-        raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) conditions joined by || or && are")
-    return (match.group(1) == "macOS") != negated
+        raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) and arch(...) conditions joined by || or && are")
+    return (match.group(1) in ("macOS", "arm64")) != negated
 
 
 def _active_on_macos(condition, start):

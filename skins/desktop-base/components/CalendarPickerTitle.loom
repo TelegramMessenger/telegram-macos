@@ -1,8 +1,0 @@
-component CalendarPickerTitle(title) {
-    PlainButton {
-        HStack(spacing: 6) {
-            Label(text: title, role: .heading).lineLimit(1)
-            Icon(name: "theme:Icon_GeneralNext:accent")
-        }.pixelCenter()
-    }.pressScale(1.03).pressOpacity(1).accessibility(title, role: "button")
-}

@@ -43,12 +43,22 @@ test "music lighting dims cards only over an active colored cover" {
     expect(sample.from == stops[2] && sample.to == black && sample.fraction == 0.4)
     handle("cardMaterial", args: [[0.65, 0.65, 0.65, 1]])
     expect(sample[0] < 0.6)
-    handle("sampleLight", args: [500])
-    expect(sample.from == stops[2] && sample.to == white && sample.fraction == 0.3)
     handle("music", args: [0.805, true])
     expect(!light.updateCover && !light.updateCards && dimming == 0.4)
     handle("cover", args: [true, true])
     handle("music", args: [0.8, true])
     expect(!light.active && light.updateCover && light.updateCards && dimming == 0)
     expect(!decor.pattern && decor.opacity == 1)
+}
+
+test "the club light covers the backdrop, moves with it and flashes in the cover's colour without gifts" {
+    set(width: 390, height: 640)
+    handle("gradient", args: [[[0.2, 0.4, 0.6, 1]]])
+    handle("club", args: [["avatar": ["x": 140, "y": 20, "w": 120, "h": 120], "beat": 0.4, "bass": 0.2, "zoom": 2, "x": 10, "y": -5, "lights": [100, 80, 40, 1, 0, 0, 1]], 0.6, 20, 0])
+    expect(club.night == 0.6 && club.x == 30 && club.y == -5 && club.count == 1)
+    expect(element("profile-club").frame.width == 195 && element("profile-club").frame.height == 320)
+    handle("club", args: [["avatar": ["x": 140, "y": 20, "w": 120, "h": 120], "beat": 0.4, "bass": 0.2, "zoom": 1, "x": 0, "y": 420, "lights": []], 0.6, 0, 0])
+    expect(club.count == 0 && abs(club.flash[0] - 0.44) < 0.000001 && abs(club.flash[2] - 0.72) < 0.000001)
+    handle("club", args: [[:], 0, 0, 0])
+    expect(club == nil && !element("profile-club").exists)
 }

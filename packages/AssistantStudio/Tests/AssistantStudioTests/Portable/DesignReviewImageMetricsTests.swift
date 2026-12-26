@@ -87,22 +87,4 @@ final class DesignReviewImageMetricsTests: XCTestCase {
         XCTAssertFalse(DesignReviewBlankGrid.isBlank(width: 4, height: 4, bytesPerRow: 16, bytesPerPixel: 4, compareRange: 0..<0, pixels: data))
         XCTAssertFalse(DesignReviewBlankGrid.isBlank(width: 4, height: 4, bytesPerRow: 16, bytesPerPixel: 4, compareRange: 0..<5, pixels: data))
     }
-
-    func testStudioFileImagesPolicyValidatesPathsAndSizes() {
-        let dir = URL(fileURLWithPath: "/tmp/studio-renders")
-        XCTAssertTrue(StudioFileImagesPolicy.handles("studio-file:/tmp/studio-renders/shot.png"))
-        XCTAssertFalse(StudioFileImagesPolicy.handles("other:/tmp/studio-renders/shot.png"))
-
-        let valid = StudioFileImagesPolicy.resolvedPNGURL(for: "studio-file:/tmp/studio-renders/shot.png", in: dir)
-        XCTAssertEqual(valid?.path, "/tmp/studio-renders/shot.png")
-        XCTAssertNil(StudioFileImagesPolicy.resolvedPNGURL(for: "studio-file:/tmp/studio-renders/../other.png", in: dir))
-        XCTAssertNil(StudioFileImagesPolicy.resolvedPNGURL(for: "studio-file:/tmp/studio-renders/sub/shot.png", in: dir))
-        XCTAssertNil(StudioFileImagesPolicy.resolvedPNGURL(for: "studio-file:/tmp/studio-renders/shot.jpg", in: dir))
-        XCTAssertNil(StudioFileImagesPolicy.resolvedPNGURL(for: "/tmp/studio-renders/shot.png", in: dir))
-
-        XCTAssertFalse(StudioFileImagesPolicy.isAllowedFileSize(0))
-        XCTAssertTrue(StudioFileImagesPolicy.isAllowedFileSize(1))
-        XCTAssertTrue(StudioFileImagesPolicy.isAllowedFileSize(8 * 1024 * 1024))
-        XCTAssertFalse(StudioFileImagesPolicy.isAllowedFileSize(8 * 1024 * 1024 + 1))
-    }
 }

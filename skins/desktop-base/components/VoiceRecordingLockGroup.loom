@@ -1,6 +1,0 @@
-component VoiceRecordingLockGroup(s, opacity, duration) {
-    VoiceRecordingLock(s: s, idp: "")
-        .opacity(opacity)
-        .animation(duration: duration, curve: "easeOut")
-        .glassGroup(spacing: 1)
-}

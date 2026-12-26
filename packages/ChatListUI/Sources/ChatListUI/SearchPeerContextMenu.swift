@@ -20,6 +20,9 @@ struct SearchPeerFolderState {
     let communityCategories: [PeerId: ChatListFilterPeerCategories]
 
     var pinGroupId: PeerGroupId { groupId ?? .root }
+    var listed: SearchPeerFolderState {
+        .init(groupId: .root, isMuted: false, isUnread: true, isContact: isContact, hasUnreadMention: hasUnreadMention, communityCategories: communityCategories)
+    }
 }
 
 enum SearchPeerFolderUpdate: Equatable {
@@ -120,7 +123,7 @@ func searchPeerFolderChoices(context: any AccountContextProtocol, peer: Peer) ->
 }
 
 func applySearchPeerFolderClickUpdate(context: any AccountContextProtocol, filterId: Int32, isIncluded: Bool, stateSignal: Signal<(Peer, SearchPeerFolderState)?, NoError>) {
-    let limit = context.isPremium ? context.premiumLimits.dialog_filters_chats_limit_premium : context.premiumLimits.dialog_filters_chats_limit_default
+    let limit = context.limit(.folderChats)
     _ = (stateSignal |> mapToSignal { current -> Signal<SearchPeerFolderUpdate, NoError> in
         guard let (freshPeer, freshState) = current else { return .single(.unchanged) }
         return updateChatListFolder(context: context, filterId: { filterId }) { filter in
@@ -129,11 +132,7 @@ func applySearchPeerFolderClickUpdate(context: any AccountContextProtocol, filte
     } |> deliverOnMainQueue).start(next: { result in
         switch result {
         case .includeLimitReached:
-            if context.isPremium {
-                LoomAppUI.info(L.chatList.filterIncludeLimitReached, for: context.window)
-            } else {
-                AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
-            }
+            AppActions.perform(.featureShowPremiumLimit, context, (.chatInFolders, nil))
         case .excludeLimitReached:
             LoomAppUI.info(L.chatList.filterExcludeLimitReachedNew(limit), for: context.window)
         case .folderWouldBeEmpty:

@@ -1,7 +1,0 @@
-component TintedRichLabel(spans, font = "body", ink = "text", weight = "regular", strike = "") {
-    if strike != "" {
-        Text(spans: spans).font(font).fontWeight(weight).color(ink).strikeStyle(strike)
-    } else {
-        Text(spans: spans).font(font).fontWeight(weight).color(ink)
-    }
-}

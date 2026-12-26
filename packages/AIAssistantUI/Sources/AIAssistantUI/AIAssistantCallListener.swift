@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import TelegramContext
 import LocalAgent
 import Postbox
@@ -16,17 +16,17 @@ public final class AIAssistantCallListener {
     static var speakerPeerStates: [String: [String: Peer]] = [:]
 
     public static var agentId: Int? {
-        let value = UserDefaults.standard.integer(forKey: agentKey)
+        let value = UserDefaults.settings.integer(forKey: agentKey)
         return value > 0 ? value : nil
     }
 
     public static func setAgent(_ agent: LocalAgentCustomAgent?) {
         if let agent {
-            UserDefaults.standard.set(agent.id, forKey: agentKey)
-            UserDefaults.standard.set(agent.name, forKey: agentNameKey)
+            UserDefaults.settings.set(agent.id, forKey: agentKey)
+            UserDefaults.settings.set(agent.name, forKey: agentNameKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: agentKey)
-            UserDefaults.standard.removeObject(forKey: agentNameKey)
+            UserDefaults.settings.removeObject(forKey: agentKey)
+            UserDefaults.settings.removeObject(forKey: agentNameKey)
         }
     }
 
@@ -45,7 +45,7 @@ public final class AIAssistantCallListener {
             return
         }
         let heading = isGroup ? title : L.aiAssistant.callListenerCallWith(title)
-        let name = UserDefaults.standard.string(forKey: agentNameKey) ?? L.aiAssistant.callListenerCallNotes
+        let name = UserDefaults.settings.string(forKey: agentNameKey) ?? L.aiAssistant.callListenerCallNotes
         let journal = AssistantCallJournal(heading: heading, started: Date(), agent: agent, agentName: name, parts: [])
         let listener = AIAssistantCallListener(context: context, title: title, isGroup: isGroup, journal: journal, directory: directory)
         if listener.start(key, in: context) {

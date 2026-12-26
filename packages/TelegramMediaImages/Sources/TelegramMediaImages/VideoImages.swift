@@ -94,18 +94,9 @@ private func chatSecretMessageVideoData(account: Account, fileReference: FileMed
         
         let fetchedThumbnail = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(thumbnailResource), statsCategory: .video)
         
-        let thumbnail = Signal<ImageRenderData, NoError> { subscriber in
-            let fetchedDisposable = fetchedThumbnail.start()
-            let thumbnailDisposable = account.postbox.mediaBox.resourceData(thumbnailResource, attemptSynchronously: synchronousLoad).start(next: { next in
-                subscriber.putNext(ImageRenderData(next.size == 0 ? nil : next.read(), nil, true))
-            }, error: subscriber.putError, completed: subscriber.putCompletion)
-            
-            return ActionDisposable {
-                fetchedDisposable.dispose()
-                thumbnailDisposable.dispose()
-            }
-        }
-        return thumbnail
+        return account.postbox.mediaBox.resourceData(thumbnailResource, attemptSynchronously: synchronousLoad)
+            |> whileFetching(fetchedThumbnail)
+            |> map { ImageRenderData($0.size == 0 ? nil : $0.read(), nil, true) }
     } else {
         return .single(ImageRenderData(nil, nil, false))
     }

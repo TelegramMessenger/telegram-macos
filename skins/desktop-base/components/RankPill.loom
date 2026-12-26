@@ -1,6 +1,0 @@
-component RankPill(text, tint) {
-    HStack(spacing: 0) {
-        TintedLabel(text: text, font: 12, ink: "white", weight: "medium").opacity(0.9).lineLimit(1).padding(h: 7).offsetY(-0.5)
-    }.justify(.center).pixelCenter("round").frame(minWidth: 20, height: 20).cornerRadius(10)
-        .glass(radius: 10, tint: tint, tintAlpha: 0.55, appearance: "dark", border: true, shadow: false, interactive: false, look: "baked")
-}

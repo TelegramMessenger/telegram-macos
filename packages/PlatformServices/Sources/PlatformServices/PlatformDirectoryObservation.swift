@@ -74,8 +74,8 @@ private final class DirectoryWatch {
         directory = Self.opened(CreateFileW(nativePath(path), DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE),
                                             nil, DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_BACKUP_SEMANTICS), nil))
         entries = Self.watch(nativePath(path), FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME)
-        lookAround()
         guard directory != nil, entries != nil, !isRemoved, Self.slots.wait(timeout: .now()) == .success else { return nil }
+        lookAround()
         DispatchQueue(label: "DirectoryWatch").async { [self] in
             serve()
             close()
@@ -157,9 +157,10 @@ private final class DirectoryWatch {
 
     private var hasEntries: Bool {
         var info = WIN32_FIND_DATAW()
-        guard let search = FindFirstFileW(currentPlace + "\\*".utf16 + [0], &info), search != INVALID_HANDLE_VALUE else { return false }
+        let place = currentPlace, isDrive = place.last == 0x5c
+        guard !place.isEmpty, let search = FindFirstFileW(place + (isDrive ? "*" : "\\*").utf16 + [0], &info), search != INVALID_HANDLE_VALUE else { return false }
         defer { FindClose(search) }
-        return FindNextFileW(search, &info) && FindNextFileW(search, &info)
+        return isDrive || FindNextFileW(search, &info) && FindNextFileW(search, &info)
     }
 
     private static func watchParent(of place: [WCHAR]) -> HANDLE? {

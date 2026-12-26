@@ -25,7 +25,7 @@ import "./wallet.collectible.colors.loom"
 import "./wallet.gram-format.loom"
 import "./wallet.collectible.text.loom"
 import "./wallet.collectible.table.loom"
-import "./wallet.rarity.loom"
+import giftrarity from "telegram:giftrarity"
 import "./wallet.collectible.links.loom"
 import "./wallet.collectible.menu.items.loom"
 import "./wallet.sticker.rules.loom"
@@ -441,7 +441,7 @@ func traitRow(key, d) {
                   "symbol": "Wallet.CollectibleDetailsController.Symbol"]
     let trait = d.giftTraits[key]
     return ["id": "trait_" + key, "label": l10n(labels[key]), "value": trait.name ?? first(d.attributes, a => a.key == key).value ?? "—",
-            "badgeText": rarityText(trait.rarity), "badgeColor": trait.rarity == nil ? "" : rarityColor(trait.rarity),
+            "badgeText": giftrarity.giftRarityText(trait.rarity), "badgeColor": trait.rarity == nil ? "" : giftrarity.giftRarityColor(trait.rarity) ?? "accent",
             "tapKind": d.availability != nil || d.hasNftGift ? "openTrait" : "", "tapArg": key]
 }
 
@@ -662,7 +662,7 @@ component DetailsTable() {
                 }
             }.fillWidth()
         }.fillWidth()
-            .accessibility(l10n("VoiceOver.Wallet.Details"), role: "group")
+            .accessibility(l10n("VoiceOver.Wallet.Details"), role: "groupWithChildren")
     }.padding(h: pageInset).fillWidth().id("collectible_details")
 }
 

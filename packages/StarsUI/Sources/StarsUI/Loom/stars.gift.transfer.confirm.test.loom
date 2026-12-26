@@ -54,3 +54,12 @@ test "a transfer checks the balance again after a top-up" {
     handle("done")
     expectCall("ui.publish", args: [true])
 }
+
+test "the rarity of a gift that is passed on is named or given as a percentage" {
+    expect(transferRarity(0) == "<0.1%")
+    expect(transferRarity(3) == "0.3%")
+    expect(transferRarity(15) == "1.5%")
+    expect(transferRarity(1000) == "100%")
+    expect(transferRarity("rare") == "rare")
+    expect(transferRarity(nil) == "")
+}

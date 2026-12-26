@@ -1,4 +1,0 @@
-component SlideDot(selected) {
-    Circle().background("#ffffff").opacity(selected ? 1 : 0.5)
-        .frame(width: 6, height: 6)
-}

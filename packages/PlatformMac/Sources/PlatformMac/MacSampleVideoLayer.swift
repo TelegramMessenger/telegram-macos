@@ -2,6 +2,16 @@ import AVFoundation
 import CoreMedia
 import PlatformServices
 
+extension AVLayerVideoGravity {
+    init(_ gravity: PlatformSampleGravity) {
+        switch gravity {
+        case .resize: self = .resize
+        case .resizeAspect: self = .resizeAspect
+        case .resizeAspectFill: self = .resizeAspectFill
+        }
+    }
+}
+
 final class MacSampleVideoLayer: PlatformSampleVideoLayer {
     private let layer: AVSampleBufferDisplayLayer
 
@@ -26,13 +36,7 @@ final class MacSampleVideoLayer: PlatformSampleVideoLayer {
             default: return .resize
             }
         }
-        set {
-            switch newValue {
-            case .resize: layer.videoGravity = .resize
-            case .resizeAspect: layer.videoGravity = .resizeAspect
-            case .resizeAspectFill: layer.videoGravity = .resizeAspectFill
-            }
-        }
+        set { layer.videoGravity = AVLayerVideoGravity(newValue) }
     }
 
     var preventsCapture: Bool {

@@ -4,12 +4,14 @@ meta analytics = "peer_info.permissions"
 meta ready = "chat"
 meta measureOutsideScrollState = "deferChanges"
 
+import amounts from "telegram:amounts"
 import "telegram:rights"
 import "./peer.moderation.shared.loom"
 import peerInfo from "./peer.presence.loom"
 import navigate
 import peers
 import ui
+import timer from "telegram:timer"
 
 state peerId = ""
 state chat = nil from peers.moderation(peerId)
@@ -27,11 +29,11 @@ state slowShown = nil
 state slowBusy = false
 state deferChanges = profileFieldLayout == 1
 
-func slowSeconds() = slowShown == nil ? data.slowMode ?? 0 : slowValues()[slowShown]
+func slowSeconds() = slowShown ?? data.slowMode ?? 0
 func sendRestricted(seconds) = !isPermissionSelected(banSendText) || !isPermissionSelected(banSendMedia) || seconds > 0
-func slowSteps() = [l10n("Channel.Permissions.SlowMode.Timeout.Off"), l10n("Channel.Permissions.SlowMode.Timeout.10s"), l10n("Channel.Permissions.SlowMode.Timeout.30s"), l10n("Channel.Permissions.SlowMode.Timeout.1m"), l10n("Channel.Permissions.SlowMode.Timeout.5m"), l10n("Channel.Permissions.SlowMode.Timeout.15m"), l10n("Channel.Permissions.SlowMode.Timeout.1h")]
-func slowValues() = [0, 10, 30, 60, 300, 900, 3600]
-func slowDescription(seconds) = seconds > 0 ? l10n("Channel.Permissions.SlowMode.Text.Selected", moderationInterval(seconds, 2419200, false)) : l10n("Channel.Permissions.SlowMode.Text.Off")
+func slowValues() = timer.offered([0, 10, 30, 60, 300, 900, 3600], data.slowMode)
+func slowSteps() = map(slowValues(), seconds => seconds == 0 ? l10n("Channel.Permissions.SlowMode.Timeout.Off") : timer.shortPeriod(seconds))
+func slowDescription(seconds) = seconds > 0 ? l10n("Channel.Permissions.SlowMode.Text.Selected", timer.timerPeriod(seconds)) : l10n("Channel.Permissions.SlowMode.Text.Off")
 func restrictionTitle(kind) = l10n([
     "text": "GroupPermission.NoSendMessages",
     "media": "GroupPermission.NoSendMedia",
@@ -125,15 +127,16 @@ on reveal(id) { mediaRevealed = !mediaRevealed }
 
 on select(id, index) {
     if id == "slowMode" {
+        let seconds = slowValues()[index]
         if deferChanges {
-            if !slowBusy { slowShown = index }
+            if !slowBusy { slowShown = seconds }
         } else if !slowBusy {
-            slowShown = index
+            slowShown = seconds
             slowBusy = true
             if data.kind == "group" { upgrading = true }
             try {
-                let upgradedId = await peers.setSlowMode(peerId, slowValues()[index])
-                if (data.slowMode ?? 0) == slowValues()[index] { slowShown = nil }
+                let upgradedId = await peers.setSlowMode(peerId, seconds)
+                if (data.slowMode ?? 0) == seconds { slowShown = nil }
                 emit("upgraded", upgradedId)
             } catch err {
                 slowShown = nil
@@ -263,10 +266,8 @@ SettingsPage(ready: data.ready, sections: [
     ["id": "exceptions", "hidden": data.gigagroup == true, "gap": data.kind == "channel" ? sectionGap : sectionGap * 2, "header": l10n("GroupInfo.Permissions.Exceptions")]
 ]) {
     slot row(r) {
-        if r.kind == "slowMode" || (r.kind == "slowModeOff" && data.kind == "channel") {
-            StepSliderRow(value: slowShown ?? max(0, findIndex(slowValues(), v => v == (data.slowMode ?? 0))), steps: slowSteps(), id: r.id).busy(slowBusy)
-        } else if r.kind == "slowModeOff" {
-            StepSliderRow(value: slowShown ?? 0, steps: slowSteps(), id: r.id).busy(slowBusy)
+        if r.kind == "slowMode" || r.kind == "slowModeOff" {
+            StepSliderRow(value: findIndex(slowValues(), v => v == slowSeconds()), steps: slowSteps(), id: r.id).busy(slowBusy)
         } else {
             StepSliderRow(value: boosters - 1, steps: ["1", "2", "3", "4", "5"], id: r.id).accessibility(l10n("VoiceOver.Permissions.BoostsRequired"))
         }
@@ -274,8 +275,7 @@ SettingsPage(ready: data.ready, sections: [
     slot section(s) {
         if s.id == "slowHeader" {
             HStack(spacing: 0) {
-                Header(text: l10n("Channel.Permissions.SlowMode.Header"))
-                Spacer()
+                Header(text: l10n("Channel.Permissions.SlowMode.Header")).grow()
                 if slowBusy { HStack(spacing: 0) { RowSpinner(size: 12) }.padding(trailing: headerInset, bottom: 3) }
             }.fillWidth()
         } else if s.id == "rights" {
@@ -289,7 +289,7 @@ SettingsPage(ready: data.ready, sections: [
                 }
             }
         } else if s.id == "price" {
-            Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", str(data.maxStars)], showValue: l10n("Star.List.Item.Count_other", price)).id("price") }
+            Card { PreciseSliderRow(value: (price - 1) / (data.maxStars - 1), id: "price", markers: ["1", str(data.maxStars)], showValue: amounts.starsLabel(price)).id("price") }
             Footer(text: l10n("ChannelPermission.PaidMessages.Setup.Info", commissionText(), paidMessageUsd(price))).id("priceInfo")
         } else {
             Card {
@@ -319,7 +319,7 @@ if deferChanges {
     ChromeFill {
         VStack(spacing: 0) {
             PermissionBody().grow()
-            AlertActions(ok: l10n("Modal.Save"), confirm: ["text": l10n("Modal.Cancel"), "isThird": false], enabled: data.ready && !slowBusy)
+            inline for cancel in [l10n("Modal.Cancel")] { AlertActions(ok: l10n("Modal.Save"), confirm: ["text": cancel, "isThird": false], enabled: data.ready && !slowBusy) }
         }.fillHeight().fillWidth()
     }
 } else {

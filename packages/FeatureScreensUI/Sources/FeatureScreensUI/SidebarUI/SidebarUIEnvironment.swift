@@ -2,6 +2,7 @@ import PlatformServices
 import Foundation
 import AppAnalytics
 import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LocalAnimations
 import LoomCore
@@ -11,6 +12,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -57,32 +59,7 @@ final class FolderSettingsPage: LoomBoundLibrary {
 private let folderDefaultTitle = FeatureStrings("settings.folders.title")
 
 public enum SidebarLoomScreens {
-    public static func host(_ context: any AccountContextProtocol) -> (
-        filterPredicates: (LoomCall) -> Signal<(ChatListFilter?) -> ChatListFilterPredicate?, NoError>?,
-        appearanceTick: () -> Signal<Void, NoError>,
-        isPremium: () -> Bool,
-        limits: () -> (chatsDefault: Int, chatsPremium: Int, sharedDefault: Int, sharedPremium: Int, invitesDefault: Int, invitesPremium: Int),
-        iconInfo: (ChatListFilter) -> (image: String, width: Int, tagColor: String),
-        swatches: () -> [(Int, String)],
-        categoryPeer: (ChatListFilterPeerCategories) -> Peer,
-        categoryForPeer: (PeerId) -> ChatListFilterPeerCategories?,
-        defaultTitle: (String, Bool, Bool) -> String,
-        openEditor: (ChatListFilter, Bool, LoomCall) -> Void,
-        menuAction: (String, ChatListFilter, LoomCall) -> Void,
-        showLimit: (String, LoomCall) -> Void,
-        showTagsPremium: (LoomCall) -> Void,
-        deleteShared: (ChatListFilter, LoomCall) -> Void,
-        showInactiveChannels: (LoomCall) -> Void,
-        peerCanBeShared: (Peer, LoomCall) -> Bool,
-        openPeerInfo: (PeerId, LoomCall) -> Void,
-        openSharedLink: (ChatListFilter, ExportedChatFolderLink?, LoomCall, @escaping (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void) -> Void,
-        pickIcon: (String, LoomCall, @escaping (String?) -> Void) -> Void,
-        selectPeers: (Set<PeerId>, [Peer], Int, Bool, LoomCall, @escaping ([PeerId]) -> Void) -> Void,
-        initialEditor: (LoomCall) -> (filter: ChatListFilter, isNew: Bool)?,
-        sidebarEntry: (LoomCall, Int32) -> ChatListFilter?,
-        sidebarSelect: (ChatListFilter, Bool, LoomCall) -> Void,
-        sidebarEdit: (LoomCall) -> Void
-    ) {
+    public static func host(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.FoldersHost {
         let sidebar: (LoomCall) -> LeftSidebarSession? = { $0.ownerScreen?.hostObject("foldersSidebar") }
         let env: (LoomCall) -> SidebarUIEnvironment? = {
             $0.host(FolderSettingsPage.self)?.environment ?? sidebar($0)?.environment
@@ -90,15 +67,15 @@ public enum SidebarLoomScreens {
         return (
             filterPredicates: { call in
                 guard let preds = (env(call) ?? context as? SidebarUIEnvironment)?.filterPredicates else { return nil }
-                return combineLatest(preds, FeatureHiddenChatsHooks.context(for: context.account).visibility) |> map { p, v in
+                return combineLatest(preds, HiddenChatsContext.context(for: context.account).visibility) |> map { p, v in
                     { filter in p(filter.map { v.isPrivate ? $0 : (v.apply(to: $0) ?? $0) }) }
                 }
             },
             appearanceTick: { appearanceSignal |> map { _ in } },
             isPremium: { context.isPremium },
             limits: {
-                let l = context.premiumLimits
-                return (l.dialog_filters_chats_limit_default, l.dialog_filters_chats_limit_premium, l.communities_joined_limit_default, l.communities_joined_limit_premium, l.community_invites_limit_default, l.community_invites_limit_premium)
+                let limits = context.premiumLimits
+                return (limits.value(.folderChats, premium: false), limits.value(.folderChats, premium: true), context.limit(.folderChats), context.limit(.sharedFolders), context.limit(.folderLinks))
             },
             iconInfo: { filter in
                 let icon = FolderIcon(filter)

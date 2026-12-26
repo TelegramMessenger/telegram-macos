@@ -2,6 +2,7 @@ import ColorPalette
 import LoomCore
 import LoomUI
 import TelegramTheme
+import TelegramUtils
 import XCTest
 @testable import InputDataUI
 
@@ -67,6 +68,88 @@ final class LoomTooltipLifetimeTests: XCTestCase {
         XCTAssertTrue(window.contentView?.isFlipped == true ? tip.maxY <= anchor.minY : tip.minY >= anchor.maxY, "\(tip) is not above \(anchor)")
         anchors[0].removeFromSuperview()
         waitForDismissal()
+    }
+
+    private var shownText: String? { (tooltips.first as? LoomView)?.runtime.value(of: "text")?.asString }
+
+    func testSlowModeSaysHowLongToWaitAndCountsDown() {
+        let anchor = InteractionContentAnchor.Region(view: anchors[0], rect: anchors[0].bounds)
+        showSlowModeTimeoutTooltip(SlowMode(timeout: 0), at: anchor)
+        XCTAssertEqual(tooltips.count, 0)
+        showSlowModeTimeoutTooltip(SlowMode(validUntil: Int32(Date().timeIntervalSince1970) + 65, timeout: 65), at: anchor)
+        XCTAssertEqual(tooltips.count, 1)
+        XCTAssertEqual(shownText, slowModeTooltipText(65))
+        let later = (60 ... 64).map { slowModeTooltipText($0) }, deadline = Date().addingTimeInterval(5)
+        while !later.contains(shownText ?? "") && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(later.contains(shownText ?? ""), shownText ?? "no tooltip")
+    }
+
+    func testSlowModeSaysThatAMessageIsStillBeingSent() {
+        let detached = anchors[1]
+        detached.removeFromSuperview()
+        let waiting = SlowMode(validUntil: Int32(Date().timeIntervalSince1970) + 65, timeout: 65)
+        showSlowModeTimeoutTooltip(waiting, at: .init(view: detached, rect: detached.bounds))
+        XCTAssertTrue(tooltips.isEmpty)
+        showSlowModeTimeoutTooltip(waiting, at: .init(view: anchors[0], rect: anchors[0].bounds))
+        showSlowModeTimeoutTooltip(SlowMode(sendingIds: [.init(peerId: .init(0), namespace: 0, id: 1)]), at: .init(view: anchors[0], rect: anchors[0].bounds))
+        XCTAssertEqual(shownText, SlowMode(sendingIds: [.init(peerId: .init(0), namespace: 0, id: 1)]).errorText)
+        XCTAssertNotNil(shownText)
+        XCTAssertEqual(tooltips.count, 1)
+        anchors[0].removeFromSuperview()
+        waitForDismissal()
+    }
+
+    private func buttonUnderPointer() -> CGRect {
+        let pointer = anchors[0].convert(window.pointerLocation, from: nil)
+        return CGRect(x: pointer.x - 20, y: pointer.y - 10, width: 40, height: 20)
+    }
+
+    private func hover(_ hovering: Bool, _ rect: CGRect) {
+        LoomTooltipCall.show(at: .init(view: anchors[0], rect: rect), text: "Hold to record", options: ["hovering": .bool(hovering), "seconds": 30])
+    }
+
+    func testTooltipOfAHoveredButtonGoesWithItAndDoesNotReturnToAPointerThatStayed() {
+        let button = buttonUnderPointer()
+        hover(true, button)
+        XCTAssertEqual(tooltips.count, 1)
+        hover(false, button.offsetBy(dx: 100, dy: 0))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+        XCTAssertEqual(tooltips.count, 1)
+        hover(false, button)
+        waitForDismissal()
+        hover(true, button)
+        XCTAssertEqual(tooltips.count, 0)
+    }
+
+    func testTooltipDoesNotReturnToAPointerThatMovedInsideTheButtonDuringARecording() {
+        let start = window.pointerLocation, button = buttonUnderPointer(), panel = NSObject()
+        for kind: PlatformEventKind in [.mouseDown, .mouseDragged, .mouseUp, .mouseMoved] { window.set(kind, with: panel, priority: .modal) { _ in .invoked } }
+        hover(true, button)
+        XCTAssertEqual(tooltips.count, 1)
+        #if !os(macOS)
+        UITestBootstrap.mouse(.mouseDown, at: start, in: window)
+        #endif
+        hover(false, button)
+        waitForDismissal()
+        for (step, kind) in [PlatformEventKind.mouseDragged, .mouseUp, .mouseMoved].enumerated() {
+            UITestBootstrap.mouse(kind, at: CGPoint(x: start.x + 2 + CGFloat(step), y: start.y), in: window)
+            hover(true, button)
+            XCTAssertEqual(tooltips.count, 0, "\(kind)")
+        }
+    }
+
+    func testTooltipReturnsToAPointerThatLeftTheButtonAndCameBack() {
+        let start = window.pointerLocation, button = buttonUnderPointer()
+        for kind: PlatformEventKind in [.mouseMoved, .mouseDragged] {
+            hover(true, button)
+            XCTAssertEqual(tooltips.count, 1)
+            hover(false, button)
+            waitForDismissal()
+            UITestBootstrap.mouse(kind, at: CGPoint(x: start.x + 50, y: start.y), in: window)
+            UITestBootstrap.mouse(kind, at: start, in: window)
+        }
+        hover(true, button)
+        XCTAssertEqual(tooltips.count, 1)
     }
 
     func testTooltipIsReleasedAndOthersShowAfterItsAnchorLeaves() {

@@ -97,6 +97,7 @@ public protocol StoryRecordingSession: AnyObject {
     func setHold(_ value: Bool)
     func stop()
     func dispose()
+    func closeRecorderModal()
 }
 
 public enum StoryAttachMediaType {
@@ -257,14 +258,12 @@ public struct StoriesHooks {
     public var makeStoryCanvas: (any AccountContextProtocol, LoomPixelImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
     public var makeStoryCameraInset: ((LoomPixelImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
     public var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
-    public var makeStorySearchMap: ((PlatformCoordinate, TelegramPresentationTheme) -> (any LoomHostProvider)?)?
     public var fixUndefinedEmojies: (String, [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) = { ($0, $1) }
     public var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public var showStoryReactionsWindow: (any AccountContextProtocol, PeerId, [StorySelectedReaction], LoomHost, TelegramPresentationTheme, String, @escaping (TelegramMediaFile, CGRect?) -> Void, @escaping () -> Void) -> Void = { _, _, _, _, _, _, _, _ in }
     public var animatedEmojies: (any AccountContextProtocol, [String]) -> Signal<[String: StickerPackItem], NoError> = { _, _ in .single([:]) }
     public var startStoryRecording: (any AccountContextProtocol, AnalyticsContext, AnalyticsRecordingJourney, Bool, Bool, @escaping ([MediaSenderContainer]) -> Void, (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)?, @escaping () -> Void) -> (any StoryRecordingSession)? = { _, _, _, _, _, _, _, _ in nil }
-    public var closeStoryVideoRecorder: () -> Void = {}
     public var makeStoryChatSession: (any AccountContextProtocol, AnalyticsContext) -> any StoryChatSession = { context, _ in PlaceholderStoryChatSession(context: context) }
     public var makeStoryCaptionSuggestions: (any AccountContextProtocol, @escaping () -> CGFloat, @escaping (Peer) -> Void) -> (any StoryCaptionSuggestionsHost)? = { _, _, _ in nil }
     public var makeStorySendAsView: (any StoryChatSession) -> StorySendAs? = { _ in nil }
@@ -277,20 +276,10 @@ public struct StoriesHooks {
     public var attachPreviewJourney: (ModalPresentable, AnalyticsMediaJourney) -> Void = { _, journey in journey.discard() }
     public init() {}
 
-    private static var _shared: StoriesHooks?
-
-    public static var shared: StoriesHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("StoriesHooks.install must be called before stories screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = StoriesHooks()
 
     public static func install(_ hooks: StoriesHooks) {
         assert(Thread.isMainThread, "StoriesHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
     }
-
-    public static let placeholder = StoriesHooks()
 }

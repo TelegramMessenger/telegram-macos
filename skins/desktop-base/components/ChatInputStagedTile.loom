@@ -1,9 +1,0 @@
-component ChatInputStagedTile(s, id, width) {
-    ZStack(alignment: .topLeading) {
-        content
-    }
-        .id(id)
-        .frame(width: width, height: 64)
-        .background(s.bg)
-        .cornerRadius(12, curve: "continuous")
-}

@@ -1,0 +1,10 @@
+test "a price takes the digits of another keyboard and refuses letters" {
+    set(maximum: 10000, price: "", validInput: "")
+    handle("input", args: ["price", "۵۰۰"])
+    expect(state("price") == "500" && state("canSubmit"))
+    handle("input", args: ["price", "500a"])
+    expect(state("price") == "500")
+    handle("input", args: ["price", "٩٩٩٩٩"])
+    expect(state("price") == "10000")
+    expectCall("ui.shake", args: ["price"], count: 1)
+}

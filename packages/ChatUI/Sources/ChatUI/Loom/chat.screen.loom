@@ -46,6 +46,7 @@ import "./chat.input.actionchips.view.loom"
 import "./chat.input.dictation.enhance.view.loom"
 import "./chat.input.transcription.aura.view.loom"
 import "./chat.input.airewrite.view.loom"
+import amounts from "telegram:amounts"
 
 title "Telegram.ChatController"
 meta background = "clear"
@@ -1656,7 +1657,6 @@ func compactWelcomeEditor() = profileFieldLayout == 1
 
 func quietState(p) = p.st.s.chrome == nil ? p.st : [...p.st, "s": [...p.st.s, "chrome": [...p.st.s.chrome, "hidden": isQuiet(p.key)]]]
 func panelState(st) = composerPanelsFlat(stripMetrics) ? [...st, "flat": true] : st
-func barIconOpacity(kind) = kind == "icon" || kind == "fieldbuttons" || kind == "iconbutton" || kind == "recordmode" ? composerIconOpacity(stripMetrics) : 1
 func rootRect(x, y, w, h) = [x, y, max(0, w), max(0, h)]
 
 on sendAsControl(peers, currentId, previousId) {
@@ -1771,7 +1771,7 @@ on newsBar(enabled, member, muted) {
     emit("composerResult", ["action": action, "title": title, "accent": action == "join"])
 }
 
-func composerPlaceholder(p) = p.stars != nil ? l10n("Message.Placeholder.PaidMessage", l10n("Star.List.Item.Count_other", p.stars))
+func composerPlaceholder(p) = p.stars != nil ? l10n("Message.Placeholder.PaidMessage", amounts.starsLabel(p.stars))
     : p.mode == "comments" ? l10n("Messages.Placeholder.Comment")
     : p.mode == "replies" ? l10n("Messages.Placeholder.Reply")
     : p.mode == "topic" || p.mode == "html" ? l10n("Messages.Placeholder.SentMessage")
@@ -2369,10 +2369,14 @@ on recordingRelease(transcribing, insideSend, paused, insidePreview) {
     emit("composerResult", ["action": recordingReleaseAction(transcribing, insideSend, paused, insidePreview)])
 }
 
+func recordingFailureText(kind) = kind == "microphone" ? l10n("Chat.Input.Dictation.Error.NoInput")
+    : kind == "microphoneDenied" ? l10n("RequestAcces.Error.HaveNotAccess.VoiceMessages")
+    : kind == "failure" ? l10n("UnknownError") : nil
+
 func recordingPrompt(kind, requested) = !requested ? nil
     : kind == "resume" ? ["title": nil, "text": l10n("ChatInput.RecordingView.ResumeDiscardTrimmed"), "ok": l10n("ChatInput.RecordingView.Resume"), "cancel": l10n("Modal.Cancel")]
     : kind == "discard" ? ["title": nil, "text": l10n("Chat.Recording.Cancel"), "ok": l10n("Alert.Discard"), "cancel": l10n("Alert.NO")]
-    : kind == "failure" ? ["title": nil, "text": l10n("UnknownError"), "ok": l10n("Modal.OK"), "single": true] : nil
+    : recordingFailureText(kind) == nil ? nil : ["title": nil, "text": recordingFailureText(kind), "ok": l10n("Modal.OK"), "single": true]
 
 on recordingFeedback(kind, requested) {
     emit("composerResult", ["prompt": recordingPrompt(kind, requested)])

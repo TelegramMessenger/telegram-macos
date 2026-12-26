@@ -1,7 +1,0 @@
-component ChatEdgeBlur(e) {
-    ZStack {}
-        .frame(width: e.bw, height: e.bh)
-        .margin(leading: e.bx, top: e.by)
-        .backdrop(material: "variableBlur", blur: e.br, fade: e.fade, edgeSize: e.be)
-        .animation(duration: e.d, curve: e.c)
-}

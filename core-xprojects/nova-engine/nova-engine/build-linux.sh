@@ -3,6 +3,7 @@
 # Builds nova_embed_ffi as a static library for this machine, or for NOVA_TARGET, and puts it into PACKAGE_DIR/NovaEngineFFI.artifactbundle.
 # SwiftPM 6.2 and newer link that bundle as a binaryTarget, as they link the xcframework on macOS. build-xcframework.sh is its counterpart.
 set -euo pipefail
+unset CDPATH
 
 SOURCE_DIR="$(cd "$1" && pwd)" BUILD_DIR="$(cd "$2" && pwd)" PACKAGE_DIR="$(cd "$3" && pwd)"
 CARGO="${CARGO:-$(command -v cargo)}"

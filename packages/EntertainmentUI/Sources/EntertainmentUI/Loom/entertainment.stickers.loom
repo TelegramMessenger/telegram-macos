@@ -46,8 +46,7 @@ state pickedPack = ""
 state favReached = false
 state packPending = []
 state packs = ["installed": []] from stickers.grid(live)
-state favoriteFree = nil from account.config("stickers_faved_limit_default")
-state favoritePremium = nil from account.config("stickers_faved_limit_premium")
+state limits = nil from account.limits()
 state featured = ["count": 0, "loaded": true, "unread": false] from stickers.featuredState(live && mode == "common")
 state categories = [] from stickers.categories()
 state chat = ["banned": nil] from chats.stickerRestriction()
@@ -207,8 +206,7 @@ func activeTab() {
     return selected != "" ? selected : count(resolved.saved) > 0 ? "saved" : defaultTab(firstCreatable(resolved))
 }
 func isFavorite(id) = contains(map(packs.saved ?? [], "id"), id)
-func favoritePremiumLimit() = favoritePremium ?? packs.favPremiumLimit ?? 200
-func favoriteLimit() = isPremium ? favoritePremiumLimit() : (favoriteFree ?? packs.favLimit ?? 5)
+func favoriteLimit() = limits.current.favedStickers ?? count(packs.saved ?? []) + 1
 func selectionFill() = menuPanel ? color(light: "#858e9933", dark: "#80808040") : color(.surface)
 func sectionTitle(section) = section.kind == "recent" ? l10n("Stickers.Recent") : section.kind == "premium" ? l10n("Stickers.Premium") : section.title
 func tabIcon(tab, active) = tab.kind == "saved" ? (active ? "icon.stickerPanelFavoriteActive" : "icon.stickerPanelFavorite")
@@ -427,9 +425,9 @@ on cellMenuPicked(action) {
         ui.toast(l10n("Chat.Context.Sticker.RemovedFromFavorites"))
         stickers.removeFavorite(picked.media)
     } else if action == "favorite" {
-        favReached = !isPremium && count(packs.saved ?? []) >= favoriteLimit()
+        favReached = offersMore(limits, packs.premiumBlocked, "favedStickers", count(packs.saved ?? []))
         if favReached {
-            ui.toast(l10n("Chat.Context.FavoriteStickers.Limit.Info", str(favoritePremiumLimit())), l10n("Chat.Context.FavoriteStickers.Limit.Title"), ["link": "favoriteLimitLink"])
+            ui.toast(l10n("Chat.Context.FavoriteStickers.Limit.Info", str(limits.max.favedStickers)), l10n("Chat.Context.FavoriteStickers.Limit.Title"), ["link": "favoriteLimitLink"])
         }
         stickers.addFavorite("favoriteAdded", picked.media, favoriteLimit())
     } else if action == "silent" {

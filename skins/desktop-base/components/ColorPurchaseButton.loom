@@ -1,8 +1,0 @@
-component ColorPurchaseButton(title, loading, width) {
-    TextButtonFrame(title: title, loading: loading) {
-        ButtonLoading(loading: loading) {
-            Label(text: title, role: .headline, tone: .onAccent).lineLimit(1).textAlign(.center)
-        }
-    }.spacing(0).justify(.center).pixelCenter("round").frame(width: width, height: 40)
-        .glass(radius: 999, tint: .accent).pressScale(1.03).pressOpacity(1)
-}

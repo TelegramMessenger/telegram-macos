@@ -1,7 +1,5 @@
-import ChatModeTypes
+import AppWiring
 import PlatformServices
-import InputView
-import CoreGraphics
 import SwiftSignalKit
 import ChatListUI
 import FeatureScreensUI
@@ -13,12 +11,7 @@ import InputDataUI
 
 extension PeerInfoSession: @retroactive ChatListPeerInfoController {}
 
-private let crashReportStore = CrashReportStore(handledKey: "crashReports.handledUntil." + ApiEnvironment.prefix)
-
-private let harnessBundleIdentifier = "org.telegram.agent-harness"
-private let harnessCrashReportStore = CrashReportStore(handledKey: "crashReports.teleharness.handledUntil." + ApiEnvironment.prefix, processName: "Dictator", formerNames: ["Teleharness"], bundleIdentifier: harnessBundleIdentifier)
-
-private var crashReportSource: String {
+var crashReportSource: String {
     #if APP_STORE
     return "appstore"
     #elseif STABLE
@@ -34,43 +27,8 @@ private var crashReportSource: String {
     #endif
 }
 
-private func crashReportIcon(bundleIdentifier: String? = nil) -> CGImage? {
-    let workspace = Platform.current.workspace
-    let size = CGSize(width: 60, height: 60)
-    if let application = bundleIdentifier.flatMap(workspace.urlForApplication(withBundleIdentifier:)) {
-        return workspace.iconImage(forFile: application.path, pixelSize: size)?.cgImage
-    }
-    return Platform.current.application.icon?.bitmap(pixelSize: size)?.cgImage
-}
-
-private func sendCrashReports(_ reports: [CrashReport], caption: String, context: AccountContext) {
-    _ = (namedPeer(crashReportsBotUsername, context: context) |> take(1) |> deliverOnMainQueue).start(next: { peer in
-        guard let peer else {
-            LoomAppUI.toast(L.crashReport.couldNotOpenBot(crashReportsBotUsername), for: context.window)
-            return
-        }
-        context.openChat(.peer(peer.id), opened: { page in
-            guard let interaction = ChatController.binding(page)?.chatInteraction else { return }
-            LoomScreens.present("media.preview_sender", context: context, state: ["asMedia": false],
-                native: ["urls": reports.map { $0.url }, "interaction": interaction, "caption": Updated_ChatTextInputState(string: caption)])
-        })
-    })
-}
-
-func makeChatListCrashReportCard(_ context: any AccountContextProtocol) -> Signal<ChatListCrashReportCard?, NoError> {
-    return combineLatest(crashReportStore.reports, harnessCrashReportStore.reports) |> deliverOnMainQueue |> map { reports, harnessReports -> ChatListCrashReportCard? in
-        let harness = reports.isEmpty
-        let pending = harness ? harnessReports : reports
-        guard let newest = pending.first else { return nil }
-        let store = harness ? harnessCrashReportStore : crashReportStore
-        let title = harness ? L.chatListUI.hooksInstallDictatorQuitUnexpectedly(pending.count)
-            : pending.count == 1 ? L.crashReport.cardTitle : L.crashReport.cardTitleTimes(pending.count)
-        let caption = harness ? L.chatListUI.hooksInstallDictatorCrashReport(newest.appVersion, newest.buildVersion)
-            : L.crashReport.caption(newest.appVersion, newest.buildVersion, crashReportSource)
-        let dismiss = { store.markHandled(pending) }
-        return ChatListCrashReportCard(id: newest.incidentId, title: title, info: L.crashReport.cardInfo, icon: crashReportIcon(bundleIdentifier: harness ? harnessBundleIdentifier : nil), action: {
-            dismiss()
-            sendCrashReports(pending, caption: caption, context: context.concrete)
-        }, dismiss: dismiss)
-    }
+func crashedDictator() -> CrashedProgram {
+    let bundleIdentifier = "org.telegram.agent-harness"
+    let reports = CrashReportStore(handledKey: "crashReports.teleharness.handledUntil." + ApiEnvironment.prefix, processName: "Dictator", formerNames: ["Teleharness"], bundleIdentifier: bundleIdentifier)
+    return CrashedProgram(reports: reports, bundleIdentifier: bundleIdentifier, title: L.chatListUI.hooksInstallDictatorQuitUnexpectedly, caption: { L.chatListUI.hooksInstallDictatorCrashReport($0.appVersion, $0.buildVersion) })
 }

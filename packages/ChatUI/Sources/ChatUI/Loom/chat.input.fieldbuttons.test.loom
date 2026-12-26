@@ -19,13 +19,13 @@ test "Composer buttons route clicks and menus according to current chat capabili
     expect(!fieldButtonRoute("secretTimer", false, ["timerMenu": true]).payload.fromPress)
     expect(fieldButtonRoute("secretTimer", true, ["timerMenu": true, "canSetTimer": true, "hasTimer": true]).payload.options == [["title": "Off", "id": "off"]])
     expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[0] == ["title": fieldButtonTimerOptions(["secretChat": true])[0].title, "id": 1])
-    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[44].id == 86400)
-    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[45].id == 86400)
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[44] == ["title": "1 day", "id": 86400])
+    expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "secretChat": true]).payload.options[45].id == 172800)
     expect(fieldButtonRoute("secretTimer", false, ["timerMenu": true, "canSetTimer": true, "hasTimer": false]).payload.options == [])
 }
 
-test "The secret timer lists all legacy durations, including both ways to choose one day" {
-    expect(count(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])) == 53)
+test "The secret timer lists each duration once" {
+    expect(count(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])) == 52)
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[0].seconds == nil)
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[1].seconds == 1)
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[30].seconds == 30)
@@ -33,16 +33,15 @@ test "The secret timer lists all legacy durations, including both ways to choose
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[38].seconds == 1800)
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[39].seconds == 3600)
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[45].seconds == 86400)
-    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[46].seconds == 86400)
-    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[51].seconds == 518400)
-    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[52].seconds == 604800)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[50].seconds == 518400)
+    expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[51].seconds == 604800)
     expect(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[0].title == "Off")
-    expect(count(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": false])) == 52)
+    expect(count(fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": false])) == 51)
     expect(fieldButtonTimerOptions(["secretChat": false, "canSetTimer": false, "hasTimer": true]) == [])
     expect(fieldButtonTimerOptions(["secretChat": false, "canSetTimer": true, "hasTimer": true]) == [fieldButtonTimerOptions(["secretChat": true, "canSetTimer": true, "hasTimer": true])[0]])
 }
 
-test "Timer icon and accessibility label retain their own duration boundaries" {
+test "The timer icon retains its own duration boundaries" {
     expect(fieldButtonTimerIcon(nil) == nil)
     expect(fieldButtonTimerIcon(0) == "1s")
     expect(fieldButtonTimerIcon(59) == "59s")
@@ -55,11 +54,6 @@ test "Timer icon and accessibility label retain their own duration boundaries" {
     expect(fieldButtonTimerIcon(2678400) == "1M")
     expect(fieldButtonTimerIcon(15552000) == "6M")
     expect(fieldButtonTimerIcon(31536000) == "12M")
-    expect(fieldButtonTimerLabel(120) == "2 minutes")
-    expect(fieldButtonTimerLabel(7200) == "2 hours")
-    expect(fieldButtonTimerLabel(172800) == "2 days")
-    expect(fieldButtonTimerLabel(15552000) == "6 months")
-    expect(fieldButtonTimerLabel(31536000) == "1 years")
 }
 
 test "Emoji picker popover preserves window limits and suppresses hover over the sidebar" {

@@ -1,9 +1,0 @@
-component ProfileGradient(space, samples = 0, path = false, sampleAt = nil) {
-    if path {
-        Rect().gradient(space: space).cornerRadius(0.01, curve: "path")
-    } else if samples > 0 {
-        Rect().gradient(space: space, samples: samples, sampleAt: sampleAt)
-    } else {
-        Rect().gradient(space: space)
-    }
-}

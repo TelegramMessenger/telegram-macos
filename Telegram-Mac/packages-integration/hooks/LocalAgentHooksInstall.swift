@@ -177,9 +177,7 @@ func installLocalAgentHooks() {
     registerForAccount(.localAgentOpenLink, localAgentOpenLink)
     registerForAccount(.localAgentSetPhoto, whenUnavailable: .single(false), localAgentSetPhoto)
     AppActions.register(.localAgentJoinVoiceChat) { context, input in
-        openVoiceChat(context: context, peerId: input.0, current: input.1, callJoinPeerId: nil) {
-            LoomAppUI.info(L.error.anError, for: context.window)
-        }
+        openVoiceChat(context: context, peerId: input.0, current: input.1, callJoinPeerId: nil)
     }
     AppActions.register(.localAgentOpenInvoiceCheckout) { context, input in
         guard LoomScreens.present("payments.checkout", context: context, native: ["source": BotPaymentInvoiceSource.message(input.0), "invoice": input.1]) != nil else { return }
@@ -803,6 +801,7 @@ private func makeChatAgentHooks() -> ChatAgentHooks {
         case .send: hookEvent = .beforeSend
         case .edit: hookEvent = .beforeEdit
         case .caption: hookEvent = .beforeCaption
+        case .poll: hookEvent = .beforePollSend
         case .story: hookEvent = .beforeStoryPost
         }
         return agentTextTransform(peerId, hookEvent, text, account: account)
@@ -2475,7 +2474,7 @@ enum LoomAgentScreens {
     static func prepare(_ completion: @escaping (String?) -> Void) {
         let served = LoomUpdater.shared?.store.servedHashes ?? [:]
         guard bundledSources.isEmpty, baseline.isEmpty || preparedFor != served else { completion(nil); return }
-        guard let sources = loomBaselineSources() else { completion("This Telegram build has no screen sources to change; update Telegram."); return }
+        guard let sources = loomScreenUpdates.baseline else { completion("This Telegram build has no screen sources to change; update Telegram."); return }
         if waiting != nil { waiting?.append(completion); return }
         waiting = [completion]
         _ = sources.sources(served: served) { result in
@@ -2525,7 +2524,7 @@ enum LoomAgentRedo {
             let client = LocalAgentClient()
             guard client.isAvailable else { return }
             if case .success = client.startTask(title: "Carry interface changes over to updated screens", prompt: text, chat: chat) {
-                LoomScreenVersions.noteRedoRequested(ids)
+                loomScreenUpdates.versions.noteRedoRequested(ids)
             }
         }
     }
@@ -2546,6 +2545,6 @@ func installLoomAgentScreens() {
     LoomScreenResolver.lockedScreen = { lockedScreens($0) }
     LoomAgentScreens.installSources()
     LoomDeveloperHooks.screenTool = LoomAgentScreens.perform
-    LoomScreenVersions.onPending = LoomAgentRedo.request
+    loomScreenUpdates.versions.onPending = LoomAgentRedo.request
     MainSplitLoomLayout.overrides = { telegramLoomUI.resolver }
 }

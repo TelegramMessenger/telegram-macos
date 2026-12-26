@@ -22,6 +22,12 @@ test "share mode hides the join link" {
     expectCall("calls.joinConference", count: 0)
 }
 
+test "revoking waits for the answer" {
+    handle("linkMenuPicked", args: ["revoke"])
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.revokeConferenceLink", count: 0)
+}
+
 test "revoking replaces the link" {
     scenario("replacement")
     handle("linkMenuPicked", args: ["revoke"])

@@ -53,32 +53,6 @@ public final class AIAssistantAttachment {
         }
     }
 
-    public struct TurnError: Error {
-        public let message: String
-
-        public init(_ message: String) {
-            self.message = message
-        }
-    }
-
-    public struct TurnHandler {
-        public let run: (
-            _ prompt: String,
-            _ onProgress: @escaping ([String: Any]) -> Void,
-            _ onDelta: @escaping (String) -> Void,
-            _ completion: @escaping (Result<String, TurnError>) -> Void
-        ) -> (() -> Void)
-
-        public init(run: @escaping (
-            _ prompt: String,
-            _ onProgress: @escaping ([String: Any]) -> Void,
-            _ onDelta: @escaping (String) -> Void,
-            _ completion: @escaping (Result<String, TurnError>) -> Void
-        ) -> (() -> Void)) {
-            self.run = run
-        }
-    }
-
     public let key: String
     public let title: String
     public let chipLabel: String
@@ -86,7 +60,6 @@ public final class AIAssistantAttachment {
     public let context: () -> String?
     public let commands: [Command]
     public let onDetach: (() -> Void)?
-    public let turnHandler: TurnHandler?
 
     public var chipTitle: String {
         "Working with: \(chipLabel)"
@@ -100,8 +73,7 @@ public final class AIAssistantAttachment {
         zone: AssistantContextZone = .window,
         context: @escaping () -> String?,
         commands: [Command],
-        onDetach: (() -> Void)? = nil,
-        turnHandler: TurnHandler? = nil
+        onDetach: (() -> Void)? = nil
     ) {
         self.key = key
         self.title = title
@@ -111,6 +83,5 @@ public final class AIAssistantAttachment {
         self.context = context
         self.commands = commands
         self.onDetach = onDetach
-        self.turnHandler = turnHandler
     }
 }

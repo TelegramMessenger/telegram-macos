@@ -1,7 +1,0 @@
-component PushButton(title, size = nil) {
-    if size == nil {
-        Button(title)
-    } else {
-        Button(title).font(size: size)
-    }
-}

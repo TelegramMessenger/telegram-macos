@@ -10,6 +10,7 @@ public final class UpdateInstallation {
     }
 
     static let workName = ".telegram-update"
+    static let refusalPeriod: TimeInterval = 24 * 60 * 60
     public static let argument = "--install-update"
     public let folder: URL, program: String
     let work: URL
@@ -44,7 +45,9 @@ public final class UpdateInstallation {
         try handle.synchronize()
     }
 
-    public var refused: Set<String> { read(Set<String>.self, refusedFile) ?? [] }
+    private var refusals: [String: Date] { read([String: Date].self, refusedFile) ?? [:] }
+    public var refused: Set<String> { refused(at: Date()) }
+    func refused(at date: Date) -> Set<String> { Set(refusals.filter { abs(date.timeIntervalSince($0.value)) < Self.refusalPeriod }.keys) }
     var journal: Journal? { read(Journal.self, journalFile) }
 
     public var isWritable: Bool {
@@ -174,7 +177,7 @@ public final class UpdateInstallation {
         }
         if let journal { restore(journal) }
         lock = nil
-        try? write(refused.union([build]), refusedFile)
+        try? write(refusals.merging([build: Date()]) { $1 }, refusedFile)
         _ = try start(arguments)
         throw UpdateFailure.notReplaced
     }

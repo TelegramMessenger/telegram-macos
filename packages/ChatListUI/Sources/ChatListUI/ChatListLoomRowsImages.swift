@@ -53,6 +53,7 @@ extension ChatListLoomRows {
         var previewItem: ((String) -> LoomMediaImages.Item?)?
         private let account: Account
         private let fallback: LoomImageSource?
+        private let themed = ThemedImages()
         private lazy var previewImages = LoomMediaImages(itemForKey: { [weak self] name in self?.previewItem?(name) })
         private static let listIcons: [String: (TelegramIconsTheme.Key, CGFloat)] = [
             myNotesAvatar: (.chat_my_notes, 5), hiddenAuthorAvatar: (.chat_hidden_author, 5),
@@ -127,18 +128,19 @@ extension ChatListLoomRows {
                 return nil
             }
             if let (key, inset) = Self.listIcons[name] {
-                let icon = theme.icons[key]
-                let palette = theme.colors
-                var colors = palette.peerColors(5)
-                if name == archiveAvatar || name == archiveHiddenAvatar {
-                    let normal = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
-                    let fill = name == archiveAvatar ? normal : palette.grayForeground
-                    colors = (fill, fill)
+                return themed.keep {
+                    let icon = theme.icons[key]
+                    let palette = theme.colors
+                    var colors = palette.peerColors(5)
+                    if name == archiveAvatar || name == archiveHiddenAvatar {
+                        let normal = palette.isDark && palette.parent.isMonochrome ? palette.revealAction_neutral2_background : palette.revealAction_accent_background
+                        let fill = name == archiveAvatar ? normal : palette.grayForeground
+                        colors = (fill, fill)
+                    }
+                    let box = NSMakeSize(size.width - inset, size.height - inset)
+                    let type = EmptyAvatartType.icon(colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
+                    DispatchQueue.main.async { update(emptyAvatarImage(size, type: type, bubble: false), false) }
                 }
-                let box = NSMakeSize(size.width - inset, size.height - inset)
-                let type = EmptyAvatartType.icon(colors, icon: icon, iconSize: icon.backingSize.aspectFitted(box), cornerRadius: nil)
-                DispatchQueue.main.async { update(emptyAvatarImage(size, type: type, bubble: false), false) }
-                return LoomImageRequest(cancel: {})
             }
             guard name.hasPrefix(RowImages.avatarName) else { return fallback?.loadImage(name, size: size, scale: scale, update: update) }
             let reference = name.dropFirst(RowImages.avatarName.count)
@@ -159,12 +161,15 @@ extension ChatListLoomRows {
             let side = max(1, size.width - inset)
             let canvas = size
             let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
-            let signal = peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated -> (LoomPixelImage?, Bool) in
-                guard let image else { return (nil, animated) }
-                return (RowImages.place(image, side: side, canvas: canvas, scale: scale), animated)
-            } |> deliverOnMainQueue
-            let disposable = signal.start(next: { image, animated in update(image, animated) })
-            return LoomImageRequest { disposable.dispose() }
+            let disposable = MetaDisposable()
+            let drawing = themed.keep { [account] in
+                let signal = peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated -> (LoomPixelImage?, Bool) in
+                    guard let image else { return (nil, animated) }
+                    return (RowImages.place(image, side: side, canvas: canvas, scale: scale), animated)
+                } |> deliverOnMainQueue
+                disposable.set(signal.start(next: { image, animated in update(image, animated) }))
+            }
+            return LoomImageRequest { drawing.cancel(); disposable.dispose() }
         }
 
         static func place(_ image: LoomPixelImage, side: CGFloat, canvas: CGSize, scale: CGFloat) -> LoomPixelImage? {

@@ -1,6 +1,0 @@
-component ColorChoice(color, selected) {
-    ZStack {
-        Rect().fill(.clear).border(color, 2).cornerRadius(17.5).frame(width: 35, height: 35)
-        Circle().fill(color).frame(width: 35, height: 35).scale(selected ? 0.8 : 1).animation(duration: 0.2, curve: "easeOut")
-    }
-}

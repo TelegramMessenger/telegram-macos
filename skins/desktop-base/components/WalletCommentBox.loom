@@ -1,3 +1,0 @@
-component WalletCommentBox() {
-    ZStack(alignment: .topTrailing) { content }.frame(minHeight: 40).fillWidth().background(.surface).cornerRadius(20, curve: "path").clip()
-}

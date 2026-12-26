@@ -27,7 +27,8 @@ test "recommended emoji tabs follow configuration order and search the sticker t
 test "the saved GIF limit toast formats the premium limit and opens the upgrade screen" {
     set(
         picked: "1_1",
-        saved: ["items": [["id": "1_2"]]], savedLimit: 1, savedPremiumLimit: 425
+        saved: ["items": [["id": "1_2"]]], purchaseBlocked: false,
+        limits: ["premium": false, "current": ["savedGifs": 1], "free": ["savedGifs": 1], "max": ["savedGifs": 425]]
     )
     handle("menuPicked", args: ["save"])
     expectCall("ui.toast", args: [
@@ -218,4 +219,22 @@ test "the restriction note names a timed, permanent or chat-wide GIF ban" {
     expect(restrictionText(["untilDate": 0, "personal": true]) == "The admins of this group have restricted your ability to send GIFs.")
     expect(restrictionText(["untilDate": 2147483647, "personal": true]) == "The admins of this group have restricted your ability to send GIFs.")
     expect(contains(restrictionText(["untilDate": 1798534800, "personal": true]), "restricted your ability to send GIFs until Dec 29, 2026 at "))
+}
+
+test "a saved GIF at the limit offers no Premium where it can't be bought" {
+    set(picked: "1_1", saved: ["items": [["id": "1_2"]]], purchaseBlocked: true, limits: ["premium": false, "free": ["savedGifs": 1], "max": ["savedGifs": 425]])
+    handle("menuPicked", args: ["save"])
+    expectCall("ui.toast", args: ["GIF Saved"])
+    expectCall("gifs.setSaved", args: ["1_1", true])
+}
+
+test "more is offered at the free limit of an account that can buy Premium" {
+    expect(offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], false, "savedGifs", 200))
+    expect(offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], false, "favedStickers", 5))
+    expect(offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], false, "favedStickers", 9))
+    expect(!offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], false, "savedGifs", 199))
+    expect(!offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], true, "savedGifs", 200))
+    expect(!offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], nil, "savedGifs", 200))
+    expect(!offersMore(["premium": true, "free": ["savedGifs": 200, "favedStickers": 5]], false, "savedGifs", 400))
+    expect(!offersMore(nil, false, "savedGifs", 200))
 }

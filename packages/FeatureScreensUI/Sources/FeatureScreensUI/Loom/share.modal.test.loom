@@ -38,20 +38,19 @@ test "other pickers highlight active peers except Saved Messages" {
 }
 
 test "peer badges, status marks and trust labels come from raw peer flags" {
-    expect(rowBadge(["isSelf": false, "isScam": true, "isFake": true, "hasEmojiStatus": true, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerScam")
-    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": true, "hasEmojiStatus": true, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerFake")
-    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "")
-    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": true, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerVerified")
-    expect(rowBadge(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": true, "hasVerificationIcon": false, "peerId": "1"]) == "icon.peerPremium")
-    expect(rowBadge(["isSelf": true, "isScam": true, "isFake": false, "hasEmojiStatus": false, "isVerified": true, "isPremium": true, "hasVerificationIcon": true, "peerId": "1"]) == "")
-    expect(rowMark(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == "peerStatus:7")
-    expect(rowMarkWidth(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == 34)
-    expect(rowMark(["isSelf": false, "isScam": true, "isFake": false, "hasEmojiStatus": true, "isVerified": false, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == "")
-    expect(rowMarkWidth(["isSelf": true, "isScam": false, "isFake": false, "hasEmojiStatus": true, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == 16)
-    expect(rowLeftMark(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": false, "hasVerificationIcon": true, "peerId": "7"]) == "peerStatus:7:left")
-    expect(rowLeftMark(["isSelf": true, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": false, "hasVerificationIcon": true, "peerId": "7"]) == "")
-    expect(trustLabel(["isSelf": false, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": false, "isPremium": false, "hasVerificationIcon": true, "peerId": "7"]) == "Verified")
-    expect(trustLabel(["isSelf": true, "isScam": false, "isFake": false, "hasEmojiStatus": false, "isVerified": true, "isPremium": false, "hasVerificationIcon": false, "peerId": "7"]) == "")
+    expect(rowMarks(["isSelf": false, "isScam": true, "hasEmojiStatus": true, "peerId": "7"]).badge == "icon.peerScam")
+    expect(rowMarks(["isSelf": false, "isVerified": true, "hasEmojiStatus": true, "peerId": "7"]).mark == "peerStatus:7")
+    expect(rowMarks(["isSelf": false, "hasVerificationIcon": true, "peerId": "7"]).trust == "Verified")
+    expect(rowMarks(["isSelf": true, "isScam": true, "isVerified": true, "hasVerificationIcon": true, "peerId": "7"]) == [:])
+}
+
+test "a search for someone to share with names what was not found and cuts a long text" {
+    set(destinations: [], query: "harbour", items: ["ready": false, "scope": "", "communityChildren": [:], "rows": []])
+    expect(!element("empty").exists)
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": []])
+    expect(contains(element("empty").text, "No Results Found") && contains(element("empty").text, "\"harbour\""))
+    set(query: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(contains(element("empty").text, "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…\""))
 }
 
 test "topics and community chats are filtered by the query in the document" {

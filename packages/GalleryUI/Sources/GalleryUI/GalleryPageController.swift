@@ -725,7 +725,7 @@ public final class GalleryPageController: PageStripSource {
         magnify.view.setAccessibilityElement(Platform.accessibilityTreeEnabled)
         magnify.view.setAccessibilityLabel(item.accessibilityText)
         magnify.view.setAccessibilityRole(item.accessibilityIsVideo ? .group : .image)
-        magnify.recognition = GalleryRecognition(item)
+        magnify.recognition = GalleryRecognition(item, isProtected: item.entry.isProtected(cachedData: interactions.cachedPeerData()))
         magnify.recognition?.openLink = { [weak self] in self?.interactions.openLink($0) }
         item.magnify.set(magnify.magnifyUpdaterValue |> deliverOnPrepareQueue)
         if hasInited { item.request() }
@@ -807,16 +807,22 @@ public final class GalleryPageController: PageStripSource {
         .record(["x": .double(Double(rect.minX)), "y": .double(Double(rect.minY)), "w": .double(Double(rect.width)), "h": .double(Double(rect.height))])
     }
 
+    static func flight(in host: LoomPlatformView, from oldRect: CGRect, to newRect: CGRect, opening: Bool) -> (run: [Value], copy: CGRect) {
+        let source = host.measuredFromBottom(oldRect), target = host.measuredFromBottom(newRect)
+        return ([morphRect(source), morphRect(target), .bool(opening)], host.measuredFromBottom(CGRect(origin: source.origin, size: opening ? source.size : target.size)))
+    }
+
     private func animate(oldRect: CGRect, newRect: CGRect, opening: Bool, context: any AccountContextProtocol, contents: GPreviewValue, copy: LoomHost, completion: @escaping () -> Void, stableId: AnyHashable, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
         lockedTransition = true
         guard let copyView = copy as? LoomPlatformView else { lockedTransition = false; completion(); return }
         let newView = LoomLayerSlot(flipped: false).view
         newView.frame = newRect
         newView.wantsLayer = true
-        newView.layer?.contents = contents.image?.identity
+        newView.layer?.contents = contents.image?.cgImage
 
         addAccesoryOnCopiedView?((stableId, copyView))
-        copyView.frame = CGRect(origin: oldRect.origin, size: opening ? oldRect.size : newRect.size)
+        let flight = Self.flight(in: view, from: oldRect, to: newRect, opening: opening)
+        copyView.frame = flight.copy
         copyView.wantsLayer = true
         view.addSubview(newView)
         view.addSubview(copyView)
@@ -830,7 +836,7 @@ public final class GalleryPageController: PageStripSource {
             newView?.removeFromSuperview()
             copyView?.removeFromSuperview()
         }
-        guard let morph = morphScreen(context: context), morph.handle("run", [Self.morphRect(oldRect), Self.morphRect(newRect), .bool(opening)]) else {
+        guard let morph = morphScreen(context: context), morph.handle("run", flight.run) else {
             finish()
             return
         }

@@ -16,6 +16,43 @@ state tone = nil
 state light = ["active": false, "night": 0]
 state decor = ["pattern": false, "opacity": 0]
 state dimming = 0
+state club = nil
+
+shader profileClub """
+float clubDrop(LoomShaderInputs inputs, int i, int k, int count) {
+    return inputs.sample0(float2((float(k) + 0.5) / 7.0, (float(i) + 0.5) / float(count))).r;
+}
+
+LOOM_FILL(profileClub) {
+    float zoom = u.args[1].w;
+    float2 screen = position * zoom - u.args[3].xy;
+    float night = u.args[0].w;
+    float beat = u.args[1].x;
+    float bass = u.args[1].y;
+    int count = int(u.args[1].z);
+    float3 light = float3(0.0);
+    float3 mixed = float3(0.0);
+    float total = 0.0;
+    for (int i = 0; i < count; i++) {
+        float radius = clubDrop(inputs, i, 2, count);
+        if (radius < 0.5) { continue; }
+        float3 tint = float3(clubDrop(inputs, i, 3, count), clubDrop(inputs, i, 4, count), clubDrop(inputs, i, 5, count));
+        mixed += tint;
+        total += 1.0;
+        float2 to = screen - float2(clubDrop(inputs, i, 0, count), clubDrop(inputs, i, 1, count));
+        float reach = radius * 2.6;
+        float far = dot(to, to);
+        if (far > 9.0 * reach * reach) { continue; }
+        light += tint * exp(-far / (reach * reach)) * (0.1 + 0.32 * clubDrop(inputs, i, 6, count));
+    }
+    mixed = total > 0.0 ? mixed / total : u.args[2].rgb;
+    float r = length(screen - u.args[0].xy) / max(u.args[0].z, 1.0);
+    if (beat > 0.001 && r < 8.0) { light += mixed * exp(-r * r * 0.2) * 0.22 * beat; }
+    float2 cell = floor(position * u.scale);
+    float noise = fract(sin(dot(cell, float2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    return half4(float4(max(light * night + noise / 255.0, 0.0), night * (0.5 - 0.14 * bass)));
+}
+"""
 
 let black = [0, 0, 0, 1]
 let white = [1, 1, 1, 1]
@@ -66,8 +103,9 @@ on sampleCard(y) {
 on cardMaterial(color) {
     sample = cardFill(color, tone)
 }
-on sampleLight(y) {
-    sample = count(stops) == 3 ? materialBlend(headerSampleStops(stops, y), white, 0.3) : white
+on club(scene, amount, dx, dy) {
+    club = scene == nil || amount <= 0 ? nil : [...scene, "night": amount, "x": scene.x + dx, "y": scene.y + dy, "count": floor(count(scene.lights) / 7),
+        "flash": count(stops) == 3 ? headerLerp(headerSampleStops(stops, scene.avatar.y + scene.avatar.h / 2 + scene.y), white, 0.3) : white]
 }
 
 on gradient(raw) {
@@ -79,6 +117,18 @@ on sampleColor(y) {
     sample = count(stops) == 3 ? headerSampleStops(stops, y) : nil
 }
 
-if count(colors) == 3 {
-    ProfileBackdrop(colors: colors, width: width, height: max(437, height)).id("profile-gradient")
+component ProfileClub(c) {
+    let half = c.avatar.w / 2
+    MetalView("profileClub", [c.avatar.x + half, c.avatar.y + c.avatar.h / 2, half, c.night], [c.beat, c.bass, c.count, c.zoom], [c.flash[0], c.flash[1], c.flash[2]], [c.x, c.y],
+              textures: [["values": c.count > 0 ? c.lights : [0], "width": c.count > 0 ? 7 : 1, "height": max(1, c.count)]])
+        .frame(width: width / c.zoom, height: height / c.zoom).anchor(.topLeading).scale(c.zoom).id("profile-club")
 }
+
+ZStack(alignment: .topLeading) {
+    if count(colors) == 3 {
+        ProfileBackdrop(colors: colors, width: width, height: max(437, height)).id("profile-gradient")
+    }
+    if club != nil {
+        ProfileClub(c: club)
+    }
+}.fillWidth().fillHeight().accessibility(role: "none")

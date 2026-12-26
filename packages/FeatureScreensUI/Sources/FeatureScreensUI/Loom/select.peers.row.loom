@@ -1,8 +1,12 @@
+import counts from "telegram:counts"
+import people from "telegram:people"
+import nameMark from "telegram:peerStatus"
+
 func orderedEntries(items) = sortBy(items, "index")
 
 func selectedPeer(peerId, title, avatar) = ["peerId": peerId, "tokenId": parseInt(peerId), "title": title, "avatar": avatar]
 
-func compactName(p) = (p.kind == "user" || p.kind == "bot") ? (p.firstName != "" ? p.firstName : p.lastName) : p.title
+func compactName(p) = (p.kind == "user" || p.kind == "bot") ? people.shortName(p) : people.readyTitle(p)
 
 func pickerTokens(selected) = map(selected, s => ["id": s.tokenId, "title": s.title == "" ? l10n("Peer.DeletedUser") : s.title, "avatar": s.avatar])
 
@@ -22,16 +26,7 @@ func removeTokenResult(selected, tokenId) {
     return ["peerId": removed?.peerId, "selected": filter(selected, s => s.tokenId != tokenId)]
 }
 
-func digitGroup(digits, end) = substring(digits, max(0, end - 3), end)
-
-func groupedMembers(n) {
-    let digits = str(n)
-    let length = count(digits)
-    let groups = ceil(length / 3)
-    return n < 1000 ? digits : join(map(range(groups), i => digitGroup(digits, length - 3 * (groups - i - 1))), " ")
-}
-
-func memberStatus(n) = replace(l10n("PrivacySettings.GroupMembersCount_other", n), str(n), groupedMembers(n))
+func memberStatus(n) = counts.grouped(l10n("PrivacySettings.GroupMembersCount_other", n), n)
 
 func botStatus(username) {
     let label = lower(l10n("Presence.bot"))
@@ -40,18 +35,7 @@ func botStatus(username) {
 
 func peerSaved(item) = item.lookSaved == true && item.account == true
 
-func peerStatusEmoji(item) = !peerSaved(item) && item.emojiStatus == true && item.scam != true && item.fake != true
-
-func peerBadge(item) = peerSaved(item) || peerStatusEmoji(item) ? ""
-    : item.verified ? "icon.peerVerified" : item.scam ? "icon.peerScam" : item.fake ? "icon.peerFake" : item.premium ? "icon.peerPremium" : ""
-
-func peerMark(item) = peerStatusEmoji(item) ? "peerStatus:" + item.peerId : ""
-
-func peerMarkWidth(item) = peerStatusEmoji(item) && item.verified ? 34 : 16
-
-func peerLeftMark(item) = !peerSaved(item) && item.verificationIcon == true ? "peerStatus:" + item.peerId + ":left" : ""
-
-func peerTrust(item) = peerSaved(item) ? 0 : (item.verified || item.verificationIcon ? 1 : 0) + (item.fake ? 2 : 0) + (item.scam ? 4 : 0)
+func peerMarks(item) = peerSaved(item) ? [:] : nameMark.row(item, item.peerId)
 
 func peerSavedStatus(item) = item.account ? item.savedStatus : nil
 
@@ -68,13 +52,6 @@ func fallbackAccent(item) = peerSavedStatus(item) != nil ? item.savedStatusAccen
     : item.ignoreStatus || item.group || item.channel ? item.grayAccent
     : item.addressName != nil ? true
     : peerPresenceShown(item) ? item.presenceAccent : item.grayAccent
-
-func trustLabels() {
-    let verified = l10n("VoiceOver.Common.Verified")
-    let fake = l10n("VoiceOver.Common.Fake")
-    let scam = l10n("VoiceOver.Common.Scam")
-    return ["", verified, fake, fake, scam, scam, scam, scam]
-}
 
 func userRequirementLines(req) = req.isPremium == nil ? []
     : [req.isPremium ? l10n("ChoosePeer.Requirements.User.Premium") : l10n("ChoosePeer.Requirements.User.NonPremium")]
@@ -110,19 +87,20 @@ func requirementSpans(req, includeTitle) {
 func botRequestButtonTitle(kind) = kind == "group" ? l10n("ChoosePeer.Requirements.Group.Create")
     : kind == "channel" ? l10n("ChoosePeer.Requirements.Channel.Create") : ""
 
-component PickerPeerRow(item, labels, selectSide, picked, passLeft = false) {
+component PickerPeerRow(item, selectSide, picked, passLeft = false) {
     let showPresence = peerPresenceShown(item) && !item.bot
+    let mark = peerMarks(item)
     PeerRow(
         id: item.peerId,
         avatar: item.avatar,
         title: peerSaved(item) ? l10n("Peer.SavedMessages") : item.title,
         status: showPresence ? item.presence : fallbackStatus(item),
         statusColor: (showPresence ? item.presenceAccent : fallbackAccent(item)) ? "accent" : "secondary",
-        badge: peerBadge(item),
-        mark: peerMark(item),
-        markWidth: peerMarkWidth(item),
-        leftMark: peerLeftMark(item),
-        trust: labels[peerTrust(item)] ?? "",
+        badge: mark.badge ?? "",
+        mark: mark.mark ?? "",
+        markWidth: mark.markWidth ?? 16,
+        leftMark: mark.leftMark ?? "",
+        trust: mark.trust ?? "",
         height: pickerRowHeight,
         photo: pickerRowPhoto,
         enabled: item.enabled,
@@ -133,16 +111,16 @@ component PickerPeerRow(item, labels, selectSide, picked, passLeft = false) {
     )
 }
 
-component PeerEntryRow(item, labels, selectedMap, single) {
+component PeerEntryRow(item, selectedMap, single) {
     let selectSide = single ? "" : (item.selectLeft == true ? "left" : "right")
     let picked = selectedMap[item.peerId] == true
     let passLeft = item.passLeft == true
     VStack(spacing: 0) {
         if count(item.actions) == 0 {
-            PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft)
+            PickerPeerRow(item: item, selectSide: selectSide, picked: picked, passLeft: passLeft)
         } else {
             HStack(spacing: 0) {
-                ZStack { PickerPeerRow(item: item, labels: labels, selectSide: selectSide, picked: picked, passLeft: passLeft) }.grow()
+                ZStack { PickerPeerRow(item: item, selectSide: selectSide, picked: picked, passLeft: passLeft) }.grow()
                 for a in slice(item.actions, 0, 4) key a.id {
                     HStack(spacing: 0) {
                         IconButtonFrame(image: a.icon) {
@@ -181,11 +159,11 @@ component BotRequestEmpty(item) {
     }.padding(top: 20).fillWidth().id(item.id)
 }
 
-component PickerEntryList(items, labels, selectedMap, single = false) {
+component PickerEntryList(items, selectedMap, single = false, query = "") {
     List(spacing: 0) {
         for item in items key item.id {
             if item.kind == "peer" {
-                PeerEntryRow(item: item, labels: labels, selectedMap: selectedMap, single: single)
+                PeerEntryRow(item: item, selectedMap: selectedMap, single: single)
             } else if item.kind == "requirements" {
                 VStack(spacing: 0, alignment: .leading) {
                     Separator()
@@ -197,9 +175,10 @@ component PickerEntryList(items, labels, selectedMap, single = false) {
             } else if item.kind == "separator" {
                 SectionTitle(variant: .picker, title: item.title).pixelCenter("round").id(item.id)
             } else if item.kind == "searchEmpty" {
-                VStack(spacing: 0) {
+                VStack(spacing: 8) {
                     Spacer()
                     Picture(name: item.icon).frame(width: item.iconWidth, height: item.iconHeight)
+                    if trim(query ?? "") != "" { SearchEmptyWords(query: query) }
                     Spacer()
                 }.frame(minHeight: 330).fillWidth().id(item.id)
             } else if item.kind == "botRequestEmpty" {

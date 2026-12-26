@@ -7,6 +7,7 @@ requires account
 import premiumPrivacy
 import peers
 import ui
+import people from "telegram:people"
 
 state readTime = false
 state peerId = ""
@@ -19,17 +20,10 @@ on appear() {
 state submitted = false
 state animateShimmer = true
 
-func userName(user) =
-    user.anonymous ? l10n("ChatList.AuthorHidden") :
-    (user.firstName ?? "") != "" ? user.firstName :
-    (user.lastName ?? "") != "" ? user.lastName :
-    (user.phone ?? "") != "" ? user.phone :
-    user.firstName == nil && user.lastName == nil ? l10n("Peer.DeletedUser") : " "
-
 func peerName(peer) =
     peer == nil ? "" :
-    peer.user != nil ? userName(peer.user) :
-    peer.kind == "user" ? userName(peer) :
+    peer.user != nil ? people.shortName(peer.user) :
+    peer.kind == "user" ? people.shortName(peer) :
     (peer.title ?? "") != "" ? peer.title : " "
 
 on updatePrivacy() {

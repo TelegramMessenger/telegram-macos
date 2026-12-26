@@ -1,4 +1,0 @@
-component WalletTxRowFrame(alignment, topRadius, bottomRadius) {
-    ZStack(alignment: alignment) { content }.pressColor(.highlight)
-        .cornerRadius(topLeading: topRadius, topTrailing: topRadius, bottomLeading: bottomRadius, bottomTrailing: bottomRadius)
-}

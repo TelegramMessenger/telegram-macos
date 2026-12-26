@@ -1,5 +1,0 @@
-component GiftCraftBonusBadge(i, badgeGift) {
-    HStack(spacing: 4) {
-        TintedLabel(text: "+\(badgeGift.bonus)%", font: 11, ink: "#FFFFFF", weight: "semibold").lineLimit(1)
-    }.justify(.center).frame(width: 44, height: 20).glass(radius: 999, appearance: "dark")
-}

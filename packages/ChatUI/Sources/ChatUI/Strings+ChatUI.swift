@@ -135,10 +135,6 @@ enum L {
         static var moreEmoji: String { Localization.translate(key: "EmojiPack.MoreEmoji", hash: 0x46b3b4fe3099310e) }
     }
 
-    enum error {
-        static var anError: String { Localization.translate(key: "Error.AnError", hash: 0x02baddfb944750ae) }
-    }
-
     enum factCheck {
         static func infoSecond(_ p1: String) -> String { Localization.translate(key: "FactCheck.Info.Second", hash: 0x88896d2f8799fb4a, [p1]) }
         static var title: String { Localization.translate(key: "FactCheck.Title", hash: 0xb7785bfbc2756ac1) }

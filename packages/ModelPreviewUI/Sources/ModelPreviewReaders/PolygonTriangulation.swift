@@ -18,8 +18,8 @@ enum PolygonTriangulation {
             let a = points[index], b = points[index + 1 == count ? 0 : index + 1]
             normal += SIMD3((a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y))
         }
-        if count == 4, dot(cross(points[1] - points[0], points[2] - points[0]), normal) > 0,
-           dot(cross(points[2] - points[0], points[3] - points[0]), normal) > 0 {
+        if count == 4, ModelMath.dot(ModelMath.cross(points[1] - points[0], points[2] - points[0]), normal) > 0,
+           ModelMath.dot(ModelMath.cross(points[2] - points[0], points[3] - points[0]), normal) > 0 {
             return nil
         }
         var remaining = Array(0 ..< count)
@@ -33,11 +33,11 @@ enum PolygonTriangulation {
                 let current = remaining[index]
                 let next = remaining[(index + 1) % remaining.count]
                 let a = points[previous], b = points[current], c = points[next]
-                guard dot(cross(b - a, c - a), normal) > 0 else { continue }
+                guard ModelMath.dot(ModelMath.cross(b - a, c - a), normal) > 0 else { continue }
                 let blocked = remaining.contains { other in
                     guard other != previous, other != current, other != next else { return false }
                     let p = points[other]
-                    return dot(cross(b - a, p - a), normal) > 0 && dot(cross(c - b, p - b), normal) > 0 && dot(cross(a - c, p - c), normal) > 0
+                    return ModelMath.dot(ModelMath.cross(b - a, p - a), normal) > 0 && ModelMath.dot(ModelMath.cross(c - b, p - b), normal) > 0 && ModelMath.dot(ModelMath.cross(a - c, p - c), normal) > 0
                 }
                 if !blocked {
                     result.append((previous, current, next))
@@ -53,13 +53,5 @@ enum PolygonTriangulation {
         }
         result.append((remaining[0], remaining[1], remaining[2]))
         return result
-    }
-
-    static func cross(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> SIMD3<Float> {
-        SIMD3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
-    }
-
-    static func dot(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
-        (a * b).sum()
     }
 }

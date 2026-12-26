@@ -276,6 +276,8 @@ final class BundledScreensTests: TelegramLoomTestCase {
         let libraries = LoomTelegramLibraries.registry()
         var checked = 0
         var strict: [String] = []
+        var lost: [String] = []
+        let losses = [" dropped", " is inside the frame", " doesn't know the curve ", " is not a string escape"]
         while let url = walker?.nextObject() as? URL {
             if url.path.contains("/.build/") { walker?.skipDescendants(); continue }
             guard url.pathExtension == "loom", url.deletingLastPathComponent().lastPathComponent == "Loom",
@@ -292,7 +294,9 @@ final class BundledScreensTests: TelegramLoomTestCase {
                 #endif
                 compiled = try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: .app,
                                                     resources: LoomSVG.fileResolver(base: directory), modules: modules, sourceID: file.path, warnings: { warning in
-                    if warning.strict { strict.append("\(warning.file ?? url.lastPathComponent):\(warning.line): \(warning.message)") }
+                    let place = "\(warning.file ?? url.lastPathComponent):\(warning.line): \(warning.message)"
+                    if warning.strict { strict.append(place) }
+                    if losses.contains(where: warning.message.contains) { lost.append(place) }
                 })
             } catch let error as CompileError where error.message == "no views" && LoomCompiler.isModuleSource(source) {
                 continue
@@ -316,6 +320,7 @@ final class BundledScreensTests: TelegramLoomTestCase {
         }
         XCTAssertGreaterThanOrEqual(checked, 2)
         XCTAssertEqual(Set(strict).sorted(), [], "loops over records without an id that move or animate need an explicit key")
+        XCTAssertEqual(Set(lost).sorted(), [], "the compiler leaves out a part of what these lines ask for")
     }
 
     #if !LOOM_PORTABLE

@@ -1,3 +1,0 @@
-component FieldUnderline(error = false) {
-    Rect().background(error ? "red" : "separator")
-}

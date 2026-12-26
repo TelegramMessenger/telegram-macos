@@ -1,3 +1,0 @@
-component VoiceLevel(level, max = 1, animated = false, color = "accent", blobs = [[0, 0], [0.7, 0.8], [0.8, 0.9]]) {
-    VoiceBlob(level: level, max: max, animated: animated, blobs: blobs).color(color)
-}

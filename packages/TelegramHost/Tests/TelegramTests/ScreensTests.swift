@@ -1,3 +1,4 @@
+import BuildConfig
 import Foundation
 import PeerInfoUI
 import PlatformServices
@@ -26,10 +27,10 @@ final class ScreensTests: XCTestCase {
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
-    private func run(_ arguments: [String], environment: [String: String] = [:]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
+    private func run(_ arguments: [String], root: Bool = true, environment: [String: String] = [:]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
         let tree = folder.appendingPathComponent("tree.json"), output = Pipe(), process = Process()
         process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-        process.arguments = ["--root", folder.appendingPathComponent("root").path] + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
+        process.arguments = (root ? ["--root", folder.appendingPathComponent("root").path] : []) + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
         process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }.merging(environment) { $1 }
         process.standardError = output
         try? FileManager.default.removeItem(at: tree)
@@ -66,6 +67,28 @@ final class ScreensTests: XCTestCase {
 
     private func toggles(_ elements: [[String: Any]]) -> [Bool] {
         elements.filter { $0["kind"] as? String == "toggle" }.map { ($0["value"] as? NSNumber)?.boolValue ?? false }
+    }
+
+    private func afterKeys(_ keys: [String], showing marker: String, _ arguments: String...) throws -> Set<String> {
+        var page: Set<String> = []
+        for seconds in [9, 20, 40] where !page.contains(marker) {
+            page = try texts(run(["--day", "--sample", folder.path, "--wait", String(seconds)] + arguments + keys.flatMap { ["--key", $0] } + ["--wait", "3"]).elements)
+        }
+        return page
+    }
+
+    func testTheKeysOfTheMainWindowOpenTheSwitcherTheAccountsAndTheChats() throws {
+        let switcher = "**TAB** or **↑ ↓** to navigate, **⮐** to select, **ESC** to dismiss"
+        for keys in [["ctrl+k"], ["ctrl+shift+m"]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }
+        let chat = try afterKeys(["ctrl+1"], showing: "Leave a Comment")
+        XCTAssertTrue(chat.contains("Leave a Comment") && !chat.contains(switcher), "\(chat)")
+        XCTAssertTrue(try afterKeys(["ctrl+2"], showing: "Send Message").contains("Send Message"))
+        XCTAssertFalse(try texts(run(["--day", "--sample", folder.path, "--wait", "12"]).elements).contains(switcher))
+    }
+
+    func testControlKDoesNothingWhileAWindowIsOpen() throws {
+        let page = try afterKeys(["ctrl+k"], showing: "Add another account", "--open", "settings.logout")
+        XCTAssertTrue(page.contains("Add another account") && !page.contains { $0.hasPrefix("**TAB**") }, "\(page)")
     }
 
     func testTheListOfCountriesIsFoundNextToTheProgram() {
@@ -105,10 +128,9 @@ final class ScreensTests: XCTestCase {
     func testAChangedAppearanceSwitchIsKeptForTheNextStart() throws {
         let screen = ["--day", "--wait", "6", "--sample", folder.path, "--open", "settings.appearance", "--size", "1000x1400"]
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, true])
-        XCTAssertEqual(try Array(toggles(run(screen + ["--click", "914,512", "--wait", "2"]).elements).prefix(2)), [false, false])
+        XCTAssertEqual(try Array(toggles(run(screen + ["--tap", "theme_chat_mode", "--wait", "2"]).elements).prefix(2)), [false, false])
         XCTAssertEqual(try Array(toggles(run(screen).elements).prefix(2)), [false, false])
     }
-
 
     func testARightToLeftInterfacePutsTheSwitchLeftOfItsTitle() throws {
         for (turned, value) in [(false, "0"), (true, "1")] {
@@ -117,6 +139,10 @@ final class ScreensTests: XCTestCase {
             let title = try left { $0["text"] as? String == "Check Spelling While Typing" }, toggle = try left { $0["kind"] as? String == "toggle" }
             XCTAssertEqual(toggle < title, turned, "\(toggle) \(title)")
         }
+    }
+
+    func testGeneralSettingsOpenThePageOfThePlugins() throws {
+        _ = try page("--sample", folder.path, "--size", "900x1650", "--open", "settings.general", "--tap", "plugins", "--wait", "2", shows: "No Plugins")
     }
 
     func testAShortcutIsRecordedFromTheKeyboard() throws {
@@ -141,6 +167,64 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(page.contains("Show Chats"), "\(page)")
     }
 
+    func testAProfileFromANewerVersionIsNotOpenedOrChanged() throws {
+        let root = folder.appendingPathComponent("root"), marker = root.appendingPathComponent(".data-format")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try Data("2\n".utf8).write(to: marker)
+        let refused = try run(["--day", "--wait", "2"]), message = texts(refused.elements)
+        XCTAssertEqual(refused.status, 1, refused.log)
+        XCTAssertTrue(message.isSuperset(of: ["This Telegram data was updated by a newer version.", "Install the latest Telegram to open it.", "Quit"]), "\(message)")
+        XCTAssertTrue(refused.log.contains("This Telegram data was updated by a newer version.\nInstall the latest Telegram to open it."), refused.log)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), [".data-format"])
+        XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "2\n")
+    }
+
+    func testAStartThatFailsSaysWhyAndChangesNothing() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for (file, reason) in [("device-key.id", "The key of the databases is damaged"), ("storage.key", "This folder belongs to the earlier Telegram client for Linux and Windows, choose another one")] {
+            let kept = root.appendingPathComponent(file)
+            try Data("other".utf8).write(to: kept)
+            let failed = try run(["--day", "--wait", "2"]), message = texts(failed.elements)
+            XCTAssertEqual(failed.status, 1, failed.log)
+            XCTAssertTrue(message.isSuperset(of: ["Telegram Can't Open Its Data Folder", reason, "Try Again", "Quit"]), "\(message)")
+            XCTAssertTrue(failed.log.contains(reason), failed.log)
+            XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "other")
+            try FileManager.default.removeItem(at: kept)
+        }
+    }
+
+    func testAnOpenedProfileGetsTheFormatOfThisVersion() throws {
+        let marker = folder.appendingPathComponent("root/.data-format")
+        for _ in 0 ..< 2 {
+            _ = try shown()
+            XCTAssertEqual(try String(contentsOf: marker, encoding: .utf8), "1\n")
+        }
+    }
+
+    private func search(_ steps: String..., shows words: String...) throws -> Set<String> {
+        var page: Set<String> = []
+        for seconds in ["3", "10", "30"] where !page.isSuperset(of: words) {
+            page = try texts(run(["--day", "--wait", seconds, "--sample", folder.path] + steps + ["--wait", "3"]).elements)
+        }
+        XCTAssertTrue(page.isSuperset(of: words), "\(page)")
+        return page
+    }
+
+    func testLettersThatComeBeforeTheSearchIsReadyStillOpenIt() throws {
+        XCTAssertTrue(try search("--type", "lab", shows: "Channels").contains("Files"))
+        XCTAssertTrue(try search("--click", "150,65", "--type", "lab", shows: "Channels", "Lab Group").contains("Files"))
+    }
+
+    func testATabOfTheSearchShowsWhatTheTypedWordFindsThere() throws {
+        let page = try search("--click", "150,65", "--wait", "3", "--type", "lab", "--wait", "3", "--tap", "search-tab.-2", shows: "search-tab.-2", "lab", "CONTACTS AND CHATS")
+        XCTAssertTrue(page.contains("Lab Channel") && page.isDisjoint(with: ["Lab Group", "Saved Messages"]), "\(page)")
+    }
+
+    func testATypedWordTakesTheStartPageOfTheSearchAway() throws {
+        XCTAssertFalse(try search("--click", "150,65", "--wait", "3", "--type", "zzz", shows: "Channels").contains("Start typing to search"))
+    }
+
     func testASecondCopyStopsWithoutTouchingTheFolder() throws {
         let root = folder.appendingPathComponent("root")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -150,6 +234,35 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(second.log.contains("Telegram is already running with this folder"), second.log)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["lock"])
     }
+
+    func testRemovingTheDataEndsWithoutAWindowAndLeavesNothing() throws {
+        let root = folder.appendingPathComponent("root")
+        _ = try shown("--open", "settings.general")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.path))
+        let result = try run(["--remove-data"])
+        XCTAssertEqual(result.status, 0, result.log)
+        XCTAssertTrue(result.elements.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
+    }
+
+    #if os(Linux)
+    func testRemovingTheDataOfTheOwnFolderTakesTheSettingsToo() throws {
+        let names = [StartFolder.home.lastPathComponent, "6N38VWS5BX.ru.keepcoder.Telegram", "Telegram.saved"], file = folder.appendingPathComponent("Telegram.plist"), others = folder.appendingPathComponent("Other.plist")
+        for name in names { try FileManager.default.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true) }
+        for url in [file, others] { try PropertyListSerialization.data(fromPropertyList: ["enablelogs": false], format: .xml, options: 0).write(to: url) }
+        let home = folder.appendingPathComponent(names[0]), arguments = ["--root", home.path, "--remove-data"]
+        XCTAssertNotEqual(try run(arguments, root: false).status, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        try Data().write(to: home.appendingPathComponent("telegram.folder"))
+        let result = try run(arguments, root: false)
+        XCTAssertEqual(result.status, 0, result.log)
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(left.filter { (names + ["Telegram.plist", "Other.plist"]).contains($0) }, ["Other.plist"])
+        try Data(contentsOf: others).write(to: file)
+        XCTAssertEqual(try run(arguments, root: false).status, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    }
+    #endif
 
     func testASecondCopyKeepsTheTemporaryFilesOfTheFirst() throws {
         let root = folder.appendingPathComponent("root"), earlier = root.appendingPathComponent("temp/app/temp-1")
@@ -164,6 +277,36 @@ final class ScreensTests: XCTestCase {
         try FileManager.default.createDirectory(at: earlier, withIntermediateDirectories: true)
         _ = try shown("--open", "settings.general")
         XCTAssertFalse(FileManager.default.fileExists(atPath: earlier.path))
+    }
+
+    private func withSharedTemporaryFolder(_ body: (URL) throws -> Void) throws {
+        let shared = folder.appendingPathComponent("shared")
+        try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        let earlier = ProcessInfo.processInfo.environment["TMPDIR"]
+        setenv("TMPDIR", shared.path, 1)
+        defer { if let earlier { setenv("TMPDIR", earlier, 1) } else { unsetenv("TMPDIR") } }
+        try body(shared)
+    }
+
+    func testTheProgramPutsNothingIntoTheSharedTemporaryFolder() throws {
+        try withSharedTemporaryFolder { shared in
+            _ = try shown("--open", "settings.general")
+            let left = try FileManager.default.contentsOfDirectory(atPath: shared.path)
+            XCTAssertEqual(left.map { $0.hasPrefix("tg-") }, [true], "\(left)")
+            for url in left.map(shared.appendingPathComponent) + [folder.appendingPathComponent("root")] {
+                XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o700, url.lastPathComponent)
+            }
+        }
+    }
+
+    func testAStartThatEndsAtOnceLeavesNoTemporaryFolder() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
+        try withSharedTemporaryFolder { shared in
+            XCTAssertNotEqual(try withExtendedLifetime(lock) { try run(["--wait", "1"]) }.status, 0)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: shared.path), [])
+        }
     }
 
     func testASecondCopyHandsTheLinkOfTheDesktopOverAndEndsWithZero() throws {
@@ -186,6 +329,27 @@ final class ScreensTests: XCTestCase {
             wait(for: [ends, link], timeout: 60)
             XCTAssertEqual(opened, Array(repeating: ["tg://resolve?domain=a"], count: number + 1))
         }
+        withExtendedLifetime(first) {}
+    }
+
+    func testASecondCopyWithoutALinkAsksTheFirstToShowItsWindowAndEndsWithZero() throws {
+        let root = folder.appendingPathComponent("root")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var opened: [[String]] = [], shown = 0
+        let ends = expectation(description: "the second copy ends"), arrives = expectation(description: "the hand-over arrives")
+        let first = try StartLinks.hold(root, links: [], openLinks: { opened.append($0); arrives.fulfill() }, shown: { shown += 1 }, warn: { XCTFail($0) })
+        DispatchQueue.global().async { [self] in
+            do {
+                let second = try run(["--wait", "1"])
+                XCTAssertEqual(second.status, 0, second.log)
+            } catch {
+                XCTFail("\(error)")
+            }
+            ends.fulfill()
+        }
+        wait(for: [ends, arrives], timeout: 60)
+        XCTAssertEqual(opened, [[]])
+        XCTAssertEqual(shown, 1)
         withExtendedLifetime(first) {}
     }
 
@@ -223,6 +387,13 @@ final class ScreensTests: XCTestCase {
         }
     }
 
+    func testManageLinksOpensTheInviteLinksOfAGroupAndOfAChannel() throws {
+        for peer in ["4302737396", "8597704792"] {
+            let links = try page("--sample", folder.path, "--open", "channel.visibility", "--peer", peer, "--wait", "6", "--tap", "manageLinks", "--wait", "3", shows: "Create a New Link")
+            XCTAssertTrue(links.contains("Invite Links"), "\(links)")
+        }
+    }
+
     func testAPopoverOpensAtItsRowAndEscapeClosesIt() throws {
         for (key, expected) in [([], ["Start Page", "Search"] as Set), (["--key", "escape", "--wait", "2"], ["Start Page"])] {
             let page = try texts(run(["--day", "--sample", folder.path, "--wait", "9", "--open", "business.intro", "--tap", "sticker", "--wait", "4"] + key).elements)
@@ -255,7 +426,11 @@ final class ScreensTests: XCTestCase {
         XCTAssertFalse(try page(shows: "Saved Messages").contains(signIn))
     }
 
-    func testAddingAnAccountShowsTheSignIn() throws { _ = try logOutPage(tapping: "addAccount", shows: signIn) }
+    func testAddingAnAccountShowsTheSignInAndClosingItKeepsTheAccount() throws {
+        _ = try logOutPage(tapping: "addAccount", shows: signIn)
+        XCTAssertFalse(try page("--tap", "back", "--wait", "3", shows: "Saved Messages").contains(signIn))
+        XCTAssertFalse(try page(shows: "Saved Messages").contains(signIn))
+    }
 
     func testChangingTheNumberExplainsItAndPointsToThePhone() throws {
         let intro = try logOutPage(tapping: "changePhoneNumber", shows: "You can change your Telegram number here.")
@@ -271,6 +446,12 @@ final class ScreensTests: XCTestCase {
     func testTheAvatarConstructorOpensWithTheScreensOfThePackage() throws {
         let page = try page("--sample", folder.path, "--open", "avatar.constructor", shows: "Monogram")
         XCTAssertTrue(page.isSuperset(of: ["Emoji", "Sticker", "Background"]), "\(page)")
+    }
+
+    func testTheMenuIconsOfAPageAreNoPlaceholders() throws {
+        let result = try run(["--sample", folder.path, "--open", "avatar.constructor", "--day", "--wait", "10", "--verbose"])
+        XCTAssertTrue(texts(result.elements).contains("Monogram"), result.log)
+        XCTAssertFalse(result.log.contains("missing media: lottie:"), result.log)
     }
 
     func testAChangedSwitchIsKeptForTheNextStart() throws {
@@ -335,6 +516,31 @@ final class ScreensTests: XCTestCase {
         XCTAssertTrue(try page(shows: title).contains("Log in by phone number"))
     }
 
+    func testARequestedKeyIsTakenAtTheNextStartAndTheAccountStays() throws {
+        func opened() throws { XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.notifications", shows: "Private Chats").contains("Show Message Text")) }
+        func accounts() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: folder.path + "/root").filter { $0.hasPrefix("account-") }.sorted() }
+        func stored() throws -> (AppEncryptionParameters, DeviceSpecificEncryptionParameters) {
+            let key = try DatabaseKey.open(in: folder.appendingPathComponent("root"), secrets: Platform.current.secrets) { _ in }.key
+            return (key, try XCTUnwrap(key.decrypt()))
+        }
+        try opened()
+        let (key, old) = try stored(), kept = try accounts()
+        XCTAssertFalse(kept.isEmpty)
+        var update: String?
+        AppEncryptionParameters.setTransactionResolver { update }
+        defer { AppEncryptionParameters.setTransactionResolver { nil } }
+        XCTAssertTrue(key.change(AppEncryptionParameters.defaultKey(), requestingRotation: true) { update = $0; return true })
+        XCTAssertTrue(key.rotationRequested())
+        for _ in 0 ..< 2 {
+            try opened()
+            let (key, new) = try stored()
+            XCTAssertNotEqual(new.key, old.key)
+            XCTAssertNil(new.previousKey)
+            XCTAssertFalse(key.rotationRequested())
+            XCTAssertEqual(try accounts(), kept)
+        }
+    }
+
     func testAnOpenedAccountShowsItsSettings() throws {
         for _ in 0 ..< 2 {
             XCTAssertTrue(try page("--sample", folder.path, "--open", "settings.notifications", shows: "Private Chats").contains("Show Message Text"))
@@ -390,5 +596,43 @@ final class ScreensTests: XCTestCase {
     func testTheBackButtonGoesFromTheProfileToTheChat() throws {
         XCTAssertTrue(try ids(of: "7770002").contains("profile-list"))
         XCTAssertFalse(try ids(of: "7770002", after: ["--tap", "navigation.back", "--wait", "3"], waits: [10]).contains("profile-list"))
+    }
+
+    func testAChosenWallpaperIsKeptForTheNextStart() throws {
+        let picker = ["--sample", folder.path, "--day", "--open", "wallpaper.picker", "--wait", "10"]
+        let preview = ["--tap", "accent", "--wait", "3"]
+        func capture(_ steps: [String] = []) throws -> [[String: Any]] {
+            let tree = folder.appendingPathComponent("tree.json")
+            if FileManager.default.fileExists(atPath: tree.path) { try FileManager.default.removeItem(at: tree) }
+            let result = try run(picker + steps)
+            XCTAssertEqual(result.status, 0, result.log)
+            XCTAssertFalse(result.elements.isEmpty, result.log)
+            return result.elements
+        }
+        func accent(_ elements: [[String: Any]]) throws -> (label: String, selected: Bool) {
+            let index = try XCTUnwrap(elements.firstIndex { $0["id"] as? String == "accent" && $0["visible"] as? Bool == true })
+            let depth = try XCTUnwrap(elements[index]["depth"] as? Int)
+            let label = try XCTUnwrap(elements[index]["label"] as? String)
+            let descendants = elements.dropFirst(index + 1).prefix { ($0["depth"] as? Int ?? -1) > depth }
+            let selectionCheckmark = descendants.contains { $0["kind"] as? String == "image" && $0["visible"] as? Bool == true }
+            return (label, selectionCheckmark)
+        }
+        let before = try accent(capture())
+        XCTAssertFalse(before.selected)
+        XCTAssertFalse(before.label.isEmpty)
+
+        let opened = try capture(preview)
+        let ids = Set(opened.filter { $0["visible"] as? Bool == true }.compactMap { $0["id"] as? String })
+        XCTAssertTrue(ids.isSuperset(of: ["chat-preview", "apply"]), "\(ids)")
+
+        let applied = try capture(preview + ["--tap", "apply", "--wait", "3"])
+        XCTAssertFalse(applied.contains { $0["id"] as? String == "apply" && $0["visible"] as? Bool == true })
+        let after = try accent(capture())
+        XCTAssertEqual(after.label, before.label)
+        XCTAssertTrue(after.selected, "The chosen wallpaper must be selected after a new app process")
+    }
+
+    func testAClickOnALinkInAMessageAsksAndNamesItsAddress() throws {
+        _ = try page("--sample", folder.path, "--open", "chat.screen", "--peer", "7770002", "--wait", "10", "--click", "535,562", "--wait", "3", shows: "Do you want to open \"https://example.org/album\"?")
     }
 }

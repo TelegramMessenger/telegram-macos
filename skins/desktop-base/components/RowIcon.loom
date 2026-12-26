@@ -1,7 +1,0 @@
-component RowIcon(name, tile = "") {
-    if tile == "" {
-        Image(name).mask("thumb").padding(top: 2, trailing: 10)
-    } else {
-        ZStack { Image(name).tint(.white) }.frame(width: 24, height: 24).background(tile).cornerRadius(6).clip().mask("thumb").margin(top: 2, trailing: 10)
-    }
-}

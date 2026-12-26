@@ -72,3 +72,24 @@ public final class EmojiesPackRecords {
         return (values, candidates)
     }
 }
+
+public extension StickerPackCollectionInfo {
+    func thumbnailFile(topItem: StickerPackItem? = nil, preview: Bool = false) -> TelegramMediaFile? {
+        guard let thumbnail else { return topItem?.file._parse() }
+        return TelegramMediaFile(
+            fileId: MediaId(namespace: 0, id: id.id),
+            partialReference: nil,
+            resource: thumbnail.resource,
+            previewRepresentations: [thumbnail],
+            videoThumbnails: [],
+            immediateThumbnailData: preview ? immediateThumbnailData : nil,
+            mimeType: thumbnail.typeHint == .video ? "video/webm" : "application/x-tgsticker",
+            size: nil,
+            attributes: [
+                .FileName(fileName: preview && thumbnail.typeHint == .video ? "webm-preview" : "sticker.tgs"),
+                .Sticker(displayText: "", packReference: .id(id: id.id, accessHash: accessHash), maskData: nil),
+            ],
+            alternativeRepresentations: []
+        )
+    }
+}

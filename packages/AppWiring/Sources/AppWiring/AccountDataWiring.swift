@@ -7,14 +7,12 @@ import ChatListUI
 import ChatModeTypes
 import ChatUI
 import DataUsageUI
-import EntertainmentUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
 import FoundationUtils
 import HiddenChats
 import ImageDecodeXPC
-import InAppSettings
 import InputDataUI
 import LockdownDialogs
 import LoomCore
@@ -24,7 +22,6 @@ import PeerInfoUI
 import PlatformServices
 import PollResultsUI
 import Postbox
-import PremiumUI
 import PreviewSenderUI
 import QrStudioUI
 import StarsUI
@@ -34,13 +31,11 @@ import TelegramCallsCore
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
-import TelegramHelpers
 import TelegramMedia
 import TelegramMediaImages
 import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
-import TranslationLanguages
 import UniqueGiftBackground
 import WebAppUI
 
@@ -48,6 +43,12 @@ private let renamedDeviceModel = ValuePromise<String?>(nil, ignoreRepeated: true
 
 public extension HiddenChatsVisibility {
     var readVisibility: LoomTelegramReadVisibility { LoomTelegramReadVisibility(hiddenPeerIds: hiddenPeerIds, isPrivate: isPrivate, isVisible: isVisible) }
+}
+
+public extension AppAccountContext {
+    func loomTelegramReadBackend(visibility: Signal<HiddenChatsVisibility, NoError>) -> LoomTelegramEngineReadBackend {
+        LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: visibility |> map(\.readVisibility))
+    }
 }
 
 public extension LoomAppDataAccountHooks {
@@ -91,7 +92,7 @@ public extension LoomAppDataAccountHooks {
                 }))
             }; return d
         }
-        loginWidget = { call in
+        loginWidget = { [weak context] call in
             let target: LoginWidgetBinding? = call.host() ?? call.ownerScreen?.hostObject("loginWidget")
             return target.map { target in
             let data = target.data
@@ -116,12 +117,6 @@ public extension LoomAppDataAccountHooks {
                 return charts.update("votes", graph: graph, type: .lines)
             }
         }
-        languageCatalog = {
-            appearanceSignal |> map { a in
-                let lang = a.language, code = lang.primaryLanguage.languageCode
-                return LoomLanguageCatalog(current: code, base: lang.baseLanguageCode, rtl: FastSettings.isRightToLeftLanguage([code, lang.baseLanguageCode, lang.pluralizationCode]), translations: Translate.codes.map { ($0.language, $0.code, $0.localizationKey) })
-            }
-        }
         sessionEnvironment = { combineLatest(appearanceSignal, renamedDeviceModel.get()) |> map { a, n in LoomSessionEnvironment(renamed: n, custom: ApiEnvironment.customDeviceModel, limit: ApiEnvironment.deviceModelMaxLength, monochrome: a.presentation.colors.parent.isMonochrome, language: a.language.languageCode) } }
         renameDevice = { [weak context] name, call in
             ApiEnvironment.customDeviceModel = name
@@ -135,7 +130,6 @@ public extension LoomAppDataAccountHooks {
             let window = context.window, clear = L.peerInfo.confirmClear
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
         }
-        countryFlag = emojiFlagForISOCountryCode
         callEntry = CallHistory.entry
         redial = { [weak context] peerId, messageId, conference in
             context.map { CallHistory.redial(context: $0, peerId: peerId, messageId: messageId, conference: conference) } ?? .fail("failed")
@@ -144,6 +138,9 @@ public extension LoomAppDataAccountHooks {
         callIdentities = GroupCallIdentity.records
         newConference = { [weak context] create in
             if let context { showNewCallModal(context: context, create: create) }
+        }
+        joinConference = { [weak context] info, reference in
+            if let context { _ = PhoneCallUIHooks.shared.joinConference(context, info, reference).startStandalone() }
         }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
@@ -215,8 +212,6 @@ public extension LoomAppDataAccountHooks {
                 _ = hidden.unhide([peerId]).startStandalone()
             } else if action == .deleteSaved { AppActions.perform(.chatCloseDeletedSavedChat, context, peerId.toInt64()) }
         }
-        canSend = { $0.canSendMessage($1, threadData: $2) }
-        refreshSelection = { [weak context] in context?.updateGlobalPeer() }
         chartData = { let d = try StatisticsLoomCharts.data($0); return LoomAppDataChartData(x: d.x, series: d.series) }
         messageText = { pullText(from: $0).string as String }
         peerPhotos = { [weak context] id in context.map { TelegramUtils.peerPhotos(context: $0, peerId: id) } ?? .single([]) }
@@ -231,9 +226,6 @@ public extension LoomAppDataAccountHooks {
         func media<T: AnyObject, U: AnyObject>(_ key: String, _ create: @escaping (T) -> U) -> (LoomCall) -> U? {
             { guard let screen = $0.ownerScreen, let source: T = screen.host() ?? screen.hostObject(key) else { return nil }
               return screen.hostObject(key + ".catalog") { create(source) } }
-        }
-        let keywords: LoomEmojiWindow.Keywords = { [weak context, engine = context.engine] query, complete in
-            context.map { InputSources.shared.searchEmoji(postbox: account.postbox, engine: engine, sharedContext: $0.sharedContext, query: query, completeMatch: complete, checkPrediction: false) } ?? .single([])
         }
         savedDialogs = {
             let dialogs = chatListViewForLocation(chatListLocation: .savedMessagesChats(peerId: account.peerId), location: .Initial(0, nil), filter: nil, account: account)
@@ -269,11 +261,6 @@ public extension LoomAppDataAccountHooks {
         giveawayHost = { [weak context] in context.map(BoostLoomScreens.giveawayHost) }
         audioPlaylistHost = { [weak context] in context.map(FeatureLoomScreens.audioPlaylistHost) }
         artwork = media("shareArtwork") { [diceCache = context.diceCache] (surface: QrCard.Session) in LoomShareArtwork(surface.artwork, diceCache.animatedEmojies) }
-        stickerBrowser = media("stickerGrid") { (picker: StickerGridMedia) in LoomStickerBrowser(picker.grid, picker.media, keywords) }
-        stickerSets = media("stickerMedia") { (picker: StickerSetMedia) in LoomStickerSets(picker.binding) }
-        emojiWindow = media("emojiWindow") { (picker: EmojiesLoomSession) in LoomEmojiWindow(picker.binding, keywords) }
-        emojiCatalog = media("emojiMedia") { (picker: EmojiMedia) in LoomEmojiCatalog(picker.inputs, picker.actions, keywords) }
-        gifMedia = binding("pickerMedia", \PickerMediaSession.binding)
         starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
         premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
         paidReaction = binding("paidReaction", \PaidReactionTarget.binding)

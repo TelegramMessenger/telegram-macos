@@ -1,16 +1,26 @@
 test "last seen excludes the account and breaks ties by peer id" {
     set(directory: ["now": 100, "timeDifference": 0, "items": [
-        ["id": "1", "isSelf": true, "presence": ["status": "online", "at": 150]],
-        ["id": "15", "presence": ["status": "recently", "at": 0]],
-        ["id": "10", "presence": ["status": "offline", "at": 50]],
-        ["id": "2", "presence": ["status": "offline", "at": 50]],
-        ["id": "42", "presence": ["status": "online", "at": 120]]
+        ["id": "1", "isSelf": true, "presence": ["status": "present", "timestamp": 150]],
+        ["id": "15", "presence": ["status": "recently", "lastActivity": 0]],
+        ["id": "10", "presence": ["status": "present", "timestamp": 50]],
+        ["id": "2", "presence": ["status": "present", "timestamp": 50]],
+        ["id": "42", "presence": ["status": "present", "timestamp": 120]]
     ]])
     handle("change", args: ["directory"])
     expect(count(data.items) == 4)
     expect([data.items[0].id, data.items[1].id, data.items[2].id, data.items[3].id] == ["42", "2", "10", "15"])
     expect(contactStatus(data.items[0].presence).online)
     expect(!contactStatus(data.items[1].presence).online)
+}
+
+test "a new order sorts the contacts at once" {
+    set(byName: true)
+    set(directory: ["now": 100, "timeDifference": 0, "items": [
+        ["id": "1", "presence": ["status": "present", "timestamp": 50]],
+        ["id": "2", "presence": ["status": "present", "timestamp": 120]]
+    ]])
+    set(byName: false)
+    expect(data.items[0].id == "2" && data.items[1].id == "1")
 }
 
 test "closing a thread preserves the last selected peer until the chat is cleared" {
@@ -23,4 +33,8 @@ test "closing a thread preserves the last selected peer until the chat is cleare
     set(location: ["peer": nil, "thread": false, "revision": 3])
     handle("change", args: ["location"])
     expect(selection == "")
+}
+
+test "A contact with only a number is listed under the number" {
+    expect(contactName(["deleted": true, "title": "", "firstName": "", "lastName": "", "phone": "+1555"]) == "+1555")
 }

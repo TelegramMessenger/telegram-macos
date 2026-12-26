@@ -1,5 +1,0 @@
-component FadingMediaCaption(width, height, fadeFrom, id) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).mask {
-        MediaCaptionFade(width: width, height: height, fadeFrom: fadeFrom, id: id)
-    }
-}

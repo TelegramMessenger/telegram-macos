@@ -7,14 +7,11 @@ import Foundation
 import InputDataUI
 import InputView
 import LoomCore
-import LoomUI
 import PeerMediaUI
 import PlatformServices
 import Postbox
-import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMedia
 import TelegramTheme
 
 public func peerMediaHooks() -> PeerMediaUIHooks {
@@ -22,63 +19,6 @@ public func peerMediaHooks() -> PeerMediaUIHooks {
     hooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
     hooks.profileColors = peerMediaProfileColors
     return hooks
-}
-
-private func mapPeerMediaPresentation(_ presentation: ChatPresentationInterfaceState) -> PeerMediaChatPresentation {
-    PeerMediaChatPresentation(
-        peer: presentation.peer,
-        cachedData: presentation.cachedData,
-        isSelecting: presentation.isSelecting,
-        selectionState: presentation.selectionState.map { PeerMediaChatSelectionState(selectedIds: $0.selectedIds) }
-    )
-}
-
-extension ChatInteraction: @retroactive PeerMediaChatInteraction {}
-
-public extension PeerMediaChatInteraction where Self: ChatInteraction {
-    var presentation: PeerMediaChatPresentation { mapPeerMediaPresentation(self.presentation) }
-    var presentationUpdates: Signal<PeerMediaChatPresentation, NoError> {
-        self.presentationUpdates |> map { mapPeerMediaPresentation($0.value) }
-    }
-    var selectionUpdates: Signal<PeerMediaChatSelectionState?, NoError> {
-        self.selectionUpdates |> map { $0.value.map { PeerMediaChatSelectionState(selectedIds: $0.selectedIds) } }
-    }
-
-    func toggleSelectedMessage(_ id: MessageId) {
-        self.update { $0.withToggledSelectedMessage(id) }
-    }
-
-    func setSelectedMessage(_ id: MessageId, selected: Bool) {
-        self.update { selected ? $0.withUpdatedSelectedMessage(id) : $0.withRemovedSelectedMessage(id) }
-    }
-
-    func forwardMessages(_ messages: [Message]) {
-        self[keyPath: \ChatInteraction.forwardMessages](messages)
-    }
-
-    func deleteMessages(_ messageIds: [MessageId]) {
-        self.deleteMessages(messageIds, nil)
-    }
-
-    func focusMessageId(_ messageId: MessageId, state: TableScrollState) {
-        self.focusMessageId(nil, .init(messageId: messageId, string: nil), state)
-    }
-
-    func inlineAudioPlayer(_ controller: APController) {
-        self[keyPath: \ChatInteraction.inlineAudioPlayer](controller)
-    }
-
-    func openInfo(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?) {
-        self[keyPath: \ChatInteraction.openInfo](peerId, toChat, postId, action)
-    }
-
-    func showPreviewSender(_ urls: [URL], _ asMedia: Bool) {
-        self.showPreviewSender(urls, asMedia, nil)
-    }
-
-    func sendMedias(_ medias: [Media], caption: String, silent: Bool) {
-        self.sendMedias(medias, ChatTextInputState(inputText: caption), medias.count > 1, nil, silent, nil, false, nil, false)
-    }
 }
 
 private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {

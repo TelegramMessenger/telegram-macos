@@ -2,6 +2,7 @@ import ApiCredentials
 import AppWiring
 import BuildConfig
 import EncryptionProvider
+import FeatureScreensUI
 import Foundation
 import LottiePlayer
 import MTProtoRustEngine
@@ -17,42 +18,53 @@ import TelegramMedia
 final class StartFolder {
     static let name = Bundle.main.object(forInfoDictionaryKey: "DataFolder") as? String
     static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(name ?? "Telegram Desktop Loom")
-    private static let own = "telegram.folder", kept: Set<String> = [own, "lock", "links.socket"]
+    private static let own = "telegram.folder"
+    static let kept: Set<String> = [own, "lock", "links.socket"]
 
     let url: URL, key: AppEncryptionParameters, encryption: ValueBoxEncryptionParameters?
+    let share: StartShare
+    let crashFolder: String, previousCrash: CrashMarker?
     var openLink: ((String) -> Void)? { didSet { received([]) } }
     private var waiting: [String]
     private let hold: (lock: PlatformFileLock, listener: AnyObject?), secretsObservation = WalletSecrets.closeOnLock()
 
     init(_ folder: URL, links: [String] = [], warn: @escaping (String) -> Void) throws {
+        guard profileDataAccess(rootPath: folder.path) == .allowed else { throw TelegramStart.NewerProfile() }
         let isNew = PlatformFiles.kind(folder) == .missing || PlatformFiles.entries(folder).map(Self.kept.isSuperset) == true
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let arrivals = ValuePipe<[String]>(), hold = try StartLinks.hold(folder, links: links, openLinks: arrivals.putNext, warn: warn)
+        let arrivals = ValuePipe<[String]>(), share = StartShare(warn: warn)
+        let hold = try StartLinks.hold(folder, links: links, openLinks: arrivals.putNext, openFiles: { share.receive($0) }, shown: { Platform.current.application.activate(ignoringOtherApps: true) }, warn: warn)
         if isNew { _ = PlatformFiles.save([], to: folder.appendingPathComponent(Self.own)) }
-        if Self.isOwn(folder) {
+        let owned = Self.isOwn(folder)
+        if owned {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
             guard performPendingLocalWipe(rootPath: folder.path, keeping: Self.kept, deleteDeviceKey: { _ in DatabaseKey.forget(in: folder, secrets: Platform.current.secrets) }) != .failed else { throw DatabaseKey.Failure.unerased }
             DispatchQueue.global(qos: .utility).async { _ = removeLocalWipeLeftovers(rootPath: folder.path) }
         }
         let temporary = folder.appendingPathComponent("temp/app")
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: temporary.path)
+        crashFolder = owned ? folder.path : temporary.path
+        armCrashMarker(folder: crashFolder)
         (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn)
-        (url, waiting, self.hold) = (folder, links, hold)
+        (url, waiting, self.hold, self.share) = (folder, links, hold, share)
         WalletSecrets.open(in: folder)
         let logger = Logger(rootPath: folder.path, basePath: folder.path + "/logs")
-        TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
-        temporaryMediaFolder = TempBox.shared.tempDirectory().path + "/"
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)
+        previousCrash = takeCrashMarker(folder: crashFolder) { message in
+            logger.log("CrashRecovery", message)
+            warn(message)
+        }
+        TempBox.initializeShared(basePath: folder.path, processType: "app", launchSpecificId: .random(in: 0 ... .max))
+        temporaryMediaFolder = TempBox.shared.tempDirectory().path + "/"
         _ = arrivals.signal().start(next: { [weak self] in self?.received($0) })
     }
 
-    static func isOwn(_ folder: URL) -> Bool { isHome(folder) || PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
+    static func isMarked(_ folder: URL) -> Bool { PlatformFiles.kind(folder.appendingPathComponent(own)) == .file }
 
-    private static func isHome(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path }
-
-    var relaunches: Bool { Self.isHome(url) }
+    static func isOwn(_ folder: URL) -> Bool { folder.standardizedFileURL.path == home.standardizedFileURL.path || isMarked(folder) }
 
     func erase() -> Bool {
         guard Self.isOwn(url), writeLocalWipeMarker(rootPath: url.path) else { return false }
@@ -84,8 +96,11 @@ enum StartAccounts {
         initializeAccountManagement()
         prepareAccountMedia()
         startLottieCacheCleaner()
+        let listCopy = AccountListCopy(in: folder.url.appendingPathComponent("accounts-metadata"))
+        _ = listCopy.restore()
         let manager = AccountManager<TelegramAccountManagerTypes>(basePath: root + "/accounts-metadata", isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true,
                                                                   accessChallenge: accessChallenge(key), encryptionParameters: encryption)
+        _ = manager.accountRecords().start(next: { _ in listCopy.store() })
         let systemProxy = SystemProxyFollower(service: Platform.current.systemProxy, network: Platform.current.network, url: SystemProxyEngineFactory.telegram)
         ApiEnvironment.systemDeviceModel = Platform.current.application.deviceModelName
         let network = NetworkInitializationArguments(
@@ -102,6 +117,7 @@ enum StartAccounts {
         }, signsInToTest: usesTestServers))
         shared.connectSpeech()
         shared.followDeviceName()
+        shared.finishNewKey(encryption)
         return shared
     }
 }

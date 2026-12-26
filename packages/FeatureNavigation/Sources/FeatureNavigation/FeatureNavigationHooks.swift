@@ -58,6 +58,7 @@ public enum InactiveChannelsReason {
 
 public enum DateSelectorRequest {
     case dateAction(title: String, doneTitle: String, action: String, callback: () -> Void)
+    case publishDate(title: String, doneTitleKey: String, info: String, action: String, callback: () -> Void)
     case schedule(PeerId)
     case date(title: String, doneTitle: String)
 }

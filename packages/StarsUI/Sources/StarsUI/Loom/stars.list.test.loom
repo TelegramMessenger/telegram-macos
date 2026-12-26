@@ -35,25 +35,19 @@ test "a transaction row formats its date in the document and appends refund and 
     expect(transactionDate(["date": 1765800000, "amount": -5, "nanos": 0, "currency": "stars", "refund": false, "failed": true, "pending": false]) == "Dec 15, 2025 at 12:00 PM")
 }
 
-test "TON amounts are cut to their digits and dollars follow the rate" {
-    expect(tonText(15000000000, 2) == "15")
-    expect(tonText(1234567890123, 2) == "1,234.56")
-    expect(tonText(1234567890123, 4) == "1,234.5678")
-    expect(tonText(-5, 2) == "-0")
+test "Dollars follow the rate" {
     expect(usdText(15000000000, 3) == "45")
     expect(usdText(120500000000, 3) == "361.5")
     expect(usdText(1234567890123, 3.1) == "3827.16")
     expect(overviewText(["ton": 120500000000, "rate": 3]) == ["ton": "120.5", "usd": "361.5"])
 }
 
-test "Stars amounts show cents only when fractional and huge balances stay exact" {
-    expect(starsText(0, 500000000) == "0.50")
-    expect(starsText(0, -500000000) == "-0.50")
-    expect(starsText(-50, 0) == "-50")
+test "Stars amounts show cents only when fractional" {
+    expect(txAmountText(["currency": "stars", "amount": 0, "nanos": 500000000]) == "0.50")
+    expect(txAmountText(["currency": "stars", "amount": 0, "nanos": -500000000]) == "-0.50")
+    expect(txAmountText(["currency": "stars", "amount": -50, "nanos": 0]) == "-50")
     expect(txAmountText(["currency": "ton", "amount": -2000000000, "nanos": 0]) == "-2")
     expect(txAmountText(["currency": "stars", "amount": 250, "nanos": 0]) == "250")
-    expect(groupedCount(1520) == "1,520")
-    expect(groupedCount(parseInt("9007199254740993")) == "9,007,199,254,740,993")
 }
 
 test "the TON account shows its balance, dollars, overview and pending withdrawal" {

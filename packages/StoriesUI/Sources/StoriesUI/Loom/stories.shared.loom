@@ -1,0 +1,20 @@
+import timer from "telegram:timer"
+import "./stories.spoken.loom"
+
+export func storyMenuEntry(title, id, icon) = ["title": title, "id": id, "icon": icon]
+export func storyMenuDanger(title, id, icon) = ["title": title, "id": id, "icon": icon, "destructive": true]
+export func storyMenuFlagged(title, id, icon, destructive) = ["title": title, "id": id, "icon": icon, "destructive": destructive]
+export func storyMenuItem(title, id, icon) = storyMenuFlagged(title, id, icon, false)
+export func storyMenuSep() = ["separator": true]
+
+export func storyDurationText(seconds) = seconds == nil ? "" : timer.clock(seconds)
+export func spokenStoryDuration(seconds) = seconds == nil || seconds < 1 ? nil : formatDuration(floor(seconds), "full")
+export func storySpokenValue(seconds, views) = spokenValue(["seenCount": views], spokenStoryDuration(seconds))
+export func storyTilePrivacyIcon(audience) = audience == "closeFriends" ? "theme:Icon_PeerStory_CloseFriends:white"
+    : audience == "contacts" ? "theme:Icon_PeerStory_Contacts:white"
+    : audience == "nobody" ? "theme:Icon_PeerStory_SomeUsers:white"
+    : ""
+export func storyArchiveToast(saved, isChannel) = saved
+    ? l10n(isChannel ? "Story.Tooltip.SavedToProfile.Channel" : "Story.Tooltip.SavedToProfile")
+    : l10n(isChannel ? "Story.Tooltip.RemovedFromProfile.Channel" : "Story.Tooltip.RemovedFromProfile")
+export func storyGridTile(side) = ["tileWidth": ceil(side) + 2, "tileHeight": ceil(side * 1.36) + 2]

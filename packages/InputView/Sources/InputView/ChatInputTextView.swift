@@ -70,7 +70,9 @@ public protocol ChatInputTextViewDelegate: AnyObject {
 }
 
 public final class ChatInputTextView: PlatformTextEditorHost {
-    public let scrollView: ScrollView
+    private let viewport: EditableViewport
+    public var scrollView: LoomView { viewport.view }
+    public var shownRect: CGRect { CGRect(origin: CGPoint(x: 0, y: viewport.offset), size: scrollView.bounds.size) }
 
     public var allowsUndoMutation: (() -> Bool)? {
         get { textView.allowsHistoryChanges }
@@ -181,7 +183,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         emojiContent.emojiAttachments
     }
 
-    private var containerView: LoomView { emojiContent.documentView }
+    var containerView: LoomView { emojiContent.documentView }
     
     public var selectedRange: NSRange {
         get {
@@ -191,10 +193,6 @@ public final class ChatInputTextView: PlatformTextEditorHost {
                 self.textView.setSelectedRange(value)
             }
         }
-    }
-    
-    public func highlight(for range: NSRange, whole: Bool) -> CGRect {
-        return self.highlightRect(forRange: range, whole: whole)
     }
     
     public var attributedText: NSAttributedString {
@@ -230,34 +228,23 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         let mount = EditableEditorNativeMount(editorView)
         self.editorMount = mount
         self.emojiContent = EditableEmojiOverlay(editorMount: mount)
-        self.scrollView = ScrollView(frame: frame)
+        self.viewport = EditableViewport(frame: frame, content: emojiContent.documentView)
 
         textView.host = self
         textView.textInset = CGSize(width: defaultTextContainerInset.left, height: 5)
         textView.backgroundColor = PlatformColor(0xff0000).withAlphaComponent(0.01)
 
         self.updateTextElements()
-
-        containerView.frame = scrollView.bounds
+        _ = viewport.layout(for: frame.size, textHeight: frame.height, anchor: nil, allowsAnimation: false, animatedTransition: false, textAttached: false, emojiAttached: false)
         editorMount.view.frame = scrollView.bounds
-        emojiContent.place(at: scrollView.bounds, transition: .immediate)
+        emojiContent.place(at: scrollView.bounds)
 
-        scrollView.documentView = containerView
-        if editorMount.view.superview !== containerView {
-            containerView.addSubview(editorMount.view)
-        }
         Self.owners.setObject(self, forKey: editorResponder)
         Self.owners.setObject(self, forKey: textView)
-        
-        scrollView.backgroundColor = .clear
-        scrollView.layer?.backgroundColor = PlatformColor.clear.cgColor
-        scrollView.hitTestRedirect = { [weak self] target, point in
-            guard let self else { return nil }
-            let documentPoint = self.containerView.convert(point, from: self.scrollView.superview)
-            if target === self.placeholder?.view || self.emojiContent.containsMedia(at: documentPoint) {
-                return self.scrollView.contentView
-            }
-            return nil
+        (editorView.documentTextInput as? LoomTextEditor)?.revealHandler = { [weak self] caret in
+            guard let self else { return false }
+            self.show(caret)
+            return true
         }
     }
 
@@ -279,7 +266,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
 
     private func updateAfterUndo() {
         let width = scrollView.frame.width
-        updateLayout(size: scrollView.frame.size, textHeight: textHeightForWidth(width), transition: .immediate)
+        updateLayout(size: scrollView.frame.size, textHeight: textHeightForWidth(width))
         updatePlaceholder(animated: scrollView.window != nil)
         if textView.isApplyingHistory { pendingHistoryDelegate = delegate }
     }
@@ -342,48 +329,38 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         return rightToLeftInterface ? layout.size.width - caret.maxX : -caret.minX
     }
 
-    private lazy var viewportPresentation = EditableViewportPresentation()
-
-    static func place(_ view: LoomView, at frame: CGRect, transition: ContainedViewLayoutTransition) {
+    static func place(_ view: LoomView, at frame: CGRect, curve: LoomCurve?) {
         if view.frame.size != frame.size {
             view.setFrameSize(frame.size)
         }
         guard view.frame.origin != frame.origin else { return }
-        if !transition.isAnimated { view.layer?.removeAnimation(forKey: "position") }
-        LoomViewSlot(view).move(to: frame, curve: transition.curve)
+        if curve == nil { view.layer?.removeAnimation(forKey: "position") }
+        LoomViewSlot(view).move(to: frame, curve: curve)
     }
 
-    public func updateLayout(size: CGSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition) {
+    public func updateLayout(size: CGSize, textHeight: CGFloat, curve: LoomCurve? = nil) {
         let isEmpty = customTextStorage.length == 0, movingCaret = alignsCaretToText && (isEmpty || laidOutEmpty)
         laidOutEmpty = isEmpty
-        let layout = viewportPresentation?.layout(for: size, textHeight: textHeight, anchor: textAnchorHeight,
-                                                   allowsAnimation: animatesTextPlacement && !movingCaret, animatedTransition: transition.isAnimated,
+        let layout = viewport.layout(for: size, textHeight: textHeight, anchor: textAnchorHeight,
+                                                   allowsAnimation: animatesTextPlacement && !movingCaret, animatedTransition: curve != nil,
                                                    textAttached: textView.surface.hostWindow != nil, emojiAttached: containerView.window != nil)
-        let viewportFrame = CGRect(origin: .zero, size: size)
-        let contentRect = layout?.document ?? viewportFrame
-        var textRect = layout?.text ?? viewportFrame
+        var textRect = layout?.text ?? CGRect(origin: .zero, size: size)
         textRect.origin.x = emptyTextShift
         if alignsCaretToText, isEmpty {
             let caret = textView.caretRect(at: 0)
             textRect.origin.y = round(textRect.midY - caret.height / 2) - caret.minY
         }
-        if containerView.frame != contentRect { containerView.frame = contentRect }
-        ChatInputTextView.place(editorView, at: textRect, transition: layout?.animateText == true ? transition : .immediate)
-        emojiContent.place(at: textRect, transition: layout?.animateEmoji == true ? transition : .immediate)
+        ChatInputTextView.place(editorView, at: textRect, curve: layout?.animateText == true ? curve : nil)
+        emojiContent.place(at: textRect, curve: layout?.animateEmoji == true ? curve : nil)
 
         if let placeholder = self.placeholder, placeholder.isVisible {
             placeholder.resize(size.width)
-            if let frame = placeholderFrame(placeholder, size: size) { LoomViewSlot(placeholder.view).move(to: frame, curve: transition.curve) }
+            if let frame = placeholderFrame(placeholder, size: size) { LoomViewSlot(placeholder.view).move(to: frame, curve: curve) }
         }
 
         updateTextLayout(size: size)
-        
-        if let viewportPresentation {
-            scrollView.verticalScrollElasticity = viewportPresentation.allowsElasticity(documentHeight: scrollView.contentView.documentRect.height,
-                                                                                        viewportHeight: scrollView.frame.height) ? .allowed : .none
-        }
     }
-    
+
     private func placeholderFrame(_ placeholder: EditablePlaceholderLabel, size: CGSize) -> CGRect? {
         placeholder.place(viewport: size, documentHeight: containerView.frame.height, lineLimit: placeholderMaxLines,
                           rightToLeft: rightToLeftInterface, caret: alignsCaretToText)
@@ -425,14 +402,11 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         }
     }
 
-    public func scrollToCursor() {
-        let cursor = NSRange(location: NSMaxRange(selectedRange), length: 0)
-        let lineRect = self.highlightRect(forRange: cursor, whole: true)
-        if let target = viewportPresentation?.cursorTarget(lineOrigin: lineRect.origin, documentHeight: scrollView.contentView.documentRect.height,
-                                                           viewportHeight: scrollView.frame.height, visible: scrollView.documentVisibleRect) {
-            scrollView.contentView.scroll(to: target)
-        }
-    }
+    public func reveal(_ range: NSRange) { show(place(of: range)) }
+    public func scrollToCursor() { show(place(of: NSRange(location: NSMaxRange(selectedRange), length: 0)), by: "scrollToCursor") }
+
+    private func place(of range: NSRange) -> CGRect { range.length == 0 ? textView.caretRect(at: range.location) : highlight(for: range) }
+    private func show(_ rect: CGRect, by handler: String = "reveal") { viewport.show(rect.offsetBy(dx: 0, dy: editorView.frame.minY), by: handler) }
 }
 
 
@@ -1141,19 +1115,14 @@ extension ChatInputTextView {
         }
     }
 
-    fileprivate func highlightRect(forRange aRange: NSRange, whole: Bool) -> CGRect {
+    public func highlight(for aRange: NSRange) -> CGRect {
         let length = self.textView.string.length
         guard length > 0, aRange.location <= length, NSMaxRange(aRange) <= length else {
             return .zero
         }
 
-        var rect = layout.rect(of: aRange)
-        if whole {
-            rect.origin.x = 0
-            rect.size.width = self.textView.surface.bounds.size.width
-        }
         let origin = self.textView.textContainerOrigin
-        return rect.offsetBy(dx: origin.x, dy: origin.y)
+        return layout.rect(of: aRange).offsetBy(dx: origin.x, dy: origin.y)
     }
 
     private static let clipboardRouting = EditableClipboardRouting()
@@ -1221,52 +1190,52 @@ extension ChatInputTextView {
     var isAutomaticBulletListEnabled: Bool {
         get {
             let key = "AutomaticBulletListEnabled\(settingsKey)"
-            if UserDefaults.standard.object(forKey: key) == nil {
+            if UserDefaults.settings.object(forKey: key) == nil {
                 return true
             }
-            return UserDefaults.standard.bool(forKey: key)
+            return UserDefaults.settings.bool(forKey: key)
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: "AutomaticBulletListEnabled\(settingsKey)")
+            UserDefaults.settings.set(newValue, forKey: "AutomaticBulletListEnabled\(settingsKey)")
         }
     }
 
     var isAutomaticNumberedListEnabled: Bool {
         get {
             let key = "AutomaticNumberedListEnabled\(settingsKey)"
-            if UserDefaults.standard.object(forKey: key) == nil {
+            if UserDefaults.settings.object(forKey: key) == nil {
                 return true
             }
-            return UserDefaults.standard.bool(forKey: key)
+            return UserDefaults.settings.bool(forKey: key)
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: "AutomaticNumberedListEnabled\(settingsKey)")
+            UserDefaults.settings.set(newValue, forKey: "AutomaticNumberedListEnabled\(settingsKey)")
         }
     }
 
     var isAutomaticDashConversionEnabled: Bool {
         get {
             let key = "AutomaticDashConversionEnabled\(settingsKey)"
-            if UserDefaults.standard.object(forKey: key) == nil {
+            if UserDefaults.settings.object(forKey: key) == nil {
                 return true
             }
-            return UserDefaults.standard.bool(forKey: key)
+            return UserDefaults.settings.bool(forKey: key)
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: "AutomaticDashConversionEnabled\(settingsKey)")
+            UserDefaults.settings.set(newValue, forKey: "AutomaticDashConversionEnabled\(settingsKey)")
         }
     }
 
     var isAutomaticDateDetectionEnabled: Bool {
         get {
             let key = "AutomaticDateDetectionEnabled1\(settingsKey)"
-            if UserDefaults.standard.object(forKey: key) == nil {
+            if UserDefaults.settings.object(forKey: key) == nil {
                 return false
             }
-            return UserDefaults.standard.bool(forKey: key)
+            return UserDefaults.settings.bool(forKey: key)
         }
         set {
-            UserDefaults.standard.set(newValue, forKey: "AutomaticDateDetectionEnabled1\(settingsKey)")
+            UserDefaults.settings.set(newValue, forKey: "AutomaticDateDetectionEnabled1\(settingsKey)")
         }
     }
 }

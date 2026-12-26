@@ -1,8 +1,0 @@
-component MarketplaceHeaderEdge(height, blur, colors, stops) {
-    ZStack(alignment: .topLeading) {
-        if blur {
-            ZStack {}.frame(height: height - 14).fillWidth().backdrop(material: "variableBlur", blur: 1, fade: "bottom", edgeSize: 26)
-        }
-        ZStack {}.frame(height: height).fillWidth().gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
-    }.frame(height: height).fillWidth()
-}

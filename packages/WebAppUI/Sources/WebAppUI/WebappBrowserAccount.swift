@@ -1,5 +1,5 @@
 import AppAnalytics
-import FeatureNavigation
+import HiddenChats
 import InputDataUI
 import LoomUI
 import PlatformServices
@@ -16,7 +16,7 @@ extension WebappBrowserAccount {
     init(_ context: any AccountContextProtocol) {
         stateContext = { .get(context) }
         origin = { BrowserAnalyticsOrigin(account: context, data: $0, inherited: $1) }
-        store = { .tab($0, account: context.account.id.int64, visibility: FeatureHiddenChatsHooks.context(for: context.account).current) }
+        store = { .tab($0, account: context.account.id.int64, visibility: HiddenChatsContext.context(for: context.account).current) }
         avatars = { LoomPeerAvatars.make(account: context.account, fallback: $0, placeholderFont: { _ in .avatar(8) }) }
     }
 }

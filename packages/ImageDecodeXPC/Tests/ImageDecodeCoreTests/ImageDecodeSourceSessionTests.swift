@@ -100,4 +100,21 @@ final class ImageDecodeSourceSessionTests: XCTestCase {
         XCTAssertTrue(memory.reserveBytes(100))
         memory.releaseBytes(100)
     }
+
+    func testRequireSourceAndTimedLock() throws {
+        let session = session()
+        XCTAssertNil(try session.requireSource(data: Data(count: 61), options: Options()))
+        let film = try XCTUnwrap(try session.requireSource(data: Data(count: 60), options: Options()))
+        XCTAssertThrowsError(try self.session().requireSource(data: Data(count: 41), options: Options())) {
+            XCTAssertEqual($0 as? ImageDecodeWorkingSet.Failure, .busy)
+        }
+        XCTAssertEqual(try film.withTimedLock(timeout: 0.05) { 42 }, 42)
+        let locked = expectation(description: "locked"), release = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async { film.lock.lock(); locked.fulfill(); release.wait(); film.lock.unlock() }
+        wait(for: [locked], timeout: 2)
+        defer { release.signal() }
+        XCTAssertThrowsError(try film.withTimedLock(timeout: 0.02) { 1 }) {
+            XCTAssertEqual($0 as? ImageDecodeWorkingSet.Failure, .busy)
+        }
+    }
 }

@@ -1,9 +1,0 @@
-component GiftCraftDialIcon(d, swatchPath) {
-    ZStack {
-        if d.kind == "backdrop" {
-            Rect().gradient(colors: [d.g.c1, d.g.c2], type: "radial").frame(width: 32, height: 32).mask(path: swatchPath)
-        } else {
-            Icon(name: d.g.symbol.image ?? "", size: 28).contentMode("fill").offset(y: -1)
-        }
-    }.frame(width: 48, height: 48)
-}

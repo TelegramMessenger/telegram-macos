@@ -1,8 +1,0 @@
-component ScrollToBottom(kind, count = 0) {
-    ZStack(alignment: .topLeading) {
-        ZStack { Icon("icon.chatNavigation." + kind) }.frame(width: 40, height: 40)
-        ChatScreenBadge(count: count)
-    }
-        .frame(width: 40, height: 40)
-        .glass(radius: 999, tint: "background@0.3", appearance: "chrome", shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
-}

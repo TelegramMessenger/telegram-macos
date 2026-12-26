@@ -1,3 +1,0 @@
-component WalletTileClip(side, radius) {
-    ZStack(alignment: .topLeading) { content }.frame(width: side, height: side).cornerRadius(radius, curve: "continuous").clip()
-}

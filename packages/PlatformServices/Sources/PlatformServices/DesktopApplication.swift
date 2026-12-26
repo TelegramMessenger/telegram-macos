@@ -198,6 +198,7 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     public var accentColor: PlatformDeviceRGBA? { host.accentColor }
     public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { host.observeAppearance(handler) }
     public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
+    public final var restartArguments: [String] = []
     open func relaunchAfterExit() throws { try host.relaunchAfterExit() }
     public var deviceModelName: String { host.deviceModelName }
     public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {

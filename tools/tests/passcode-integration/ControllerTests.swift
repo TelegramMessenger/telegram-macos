@@ -67,7 +67,7 @@ private final class ControllerFixture {
     lazy var deviceKeyRecovery = DeviceKeyRecovery(now: { [clock] in clock.time }, schedule: clock.schedule)
     var passcodeCheckGeneration: UInt64 = 0
     let passcodeVerificationQueue = Queue(name: "ControllerFixture.verification")
-    var completed = 0
+    var completed = 0, dismissQuestion: (() -> Void)?
 
     init(accountManager: ControllerMetadata) {
         self.accountManager = accountManager

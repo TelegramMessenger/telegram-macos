@@ -3,10 +3,10 @@ enum DocumentMarkdownAutolinks {
 
     static func bracketed(_ bytes: [UInt8], at open: Int) -> (text: Range<Int>, isMail: Bool)? {
         var index = open + 1
-        guard let first = bytes.byte(index), first.isMarkdownAlphanumeric || isMailName(first) else { return nil }
-        while index < bytes.count, bytes[index].isMarkdownAlphanumeric || isMailName(bytes[index]) { index += 1 }
-        if bytes.byte(index) == UInt8(ascii: ":"), first.isMarkdownLetter, (3 ... 33).contains(index - open),
-           bytes[open + 1 ..< index].allSatisfy({ $0.isMarkdownAlphanumeric || "+-.".utf8.contains($0) }) {
+        guard let first = bytes.byte(index), first.isASCIIAlphanumeric || isMailName(first) else { return nil }
+        while index < bytes.count, bytes[index].isASCIIAlphanumeric || isMailName(bytes[index]) { index += 1 }
+        if bytes.byte(index) == UInt8(ascii: ":"), first.isASCIILetter, (3 ... 33).contains(index - open),
+           bytes[open + 1 ..< index].allSatisfy({ $0.isASCIIAlphanumeric || "+-.".utf8.contains($0) }) {
             while index < bytes.count, bytes[index] > 0x20, bytes[index] != UInt8(ascii: "<"), bytes[index] != UInt8(ascii: ">") { index += 1 }
             return bytes.byte(index) == UInt8(ascii: ">") ? (open + 1 ..< index, false) : nil
         }
@@ -15,7 +15,7 @@ enum DocumentMarkdownAutolinks {
         repeat {
             let start = index + 1
             index = start
-            while index < bytes.count, bytes[index].isMarkdownAlphanumeric || bytes[index] == UInt8(ascii: "-") { index += 1 }
+            while index < bytes.count, bytes[index].isASCIIAlphanumeric || bytes[index] == UInt8(ascii: "-") { index += 1 }
             label = index - start
             guard (1 ... 63).contains(label), bytes[start] != UInt8(ascii: "-"), bytes[index - 1] != UInt8(ascii: "-") else { return nil }
         } while bytes.byte(index) == UInt8(ascii: ".")
@@ -36,7 +36,7 @@ enum DocumentMarkdownAutolinks {
     static func address(_ bytes: [UInt8], colon: Int, _ budget: inout DocumentMarkdownBudget) throws -> (start: Int, end: Int)? {
         guard colon + 2 < bytes.count, bytes[colon] == 0x3a, bytes[colon + 1] == 0x2f, bytes[colon + 2] == 0x2f else { return nil }
         var start = colon
-        while start > 0, colon - start < 6, bytes[start - 1].isMarkdownLetter { start -= 1 }
+        while start > 0, colon - start < 6, bytes[start - 1].isASCIILetter { start -= 1 }
         let len = colon - start
         let isScheme: Bool
         if len == 4 {
@@ -92,7 +92,7 @@ enum DocumentMarkdownAutolinks {
                 unopened -= 1
             } else if last == UInt8(ascii: ";") {
                 var name = end - 1
-                while name > range.lowerBound, bytes[name - 1].isMarkdownLetter { name -= 1 }
+                while name > range.lowerBound, bytes[name - 1].isASCIILetter { name -= 1 }
                 if name < end - 1, name > range.lowerBound, bytes[name - 1] == UInt8(ascii: "&") { end = name }
             } else if !Self.trailingPunctuation[Int(last)] {
                 return end
@@ -113,7 +113,7 @@ enum DocumentMarkdownAutolinks {
                 if text[name - 1] == UInt8(ascii: ":"), let scheme = scheme(text, before: name, after: start) {
                     hasScheme = true
                     hasPath = hasPath || scheme == "xmpp:"
-                } else if !text[name - 1].isMarkdownAlphanumeric, !".+-_".utf8.contains(text[name - 1]) {
+                } else if !text[name - 1].isASCIIAlphanumeric, !".+-_".utf8.contains(text[name - 1]) {
                     break
                 }
                 name -= 1
@@ -121,15 +121,15 @@ enum DocumentMarkdownAutolinks {
             guard name < at else { continue }
             var end = at + 1
             while end < text.count {
-                if text[end] == UInt8(ascii: "."), end + 1 < text.count, text[end + 1].isMarkdownAlphanumeric {
+                if text[end] == UInt8(ascii: "."), end + 1 < text.count, text[end + 1].isASCIIAlphanumeric {
                     hasDot = true
-                } else if !text[end].isMarkdownAlphanumeric, text[end] != UInt8(ascii: "-"), text[end] != UInt8(ascii: "_"), !hasPath || text[end] != UInt8(ascii: "/") {
+                } else if !text[end].isASCIIAlphanumeric, text[end] != UInt8(ascii: "-"), text[end] != UInt8(ascii: "_"), !hasPath || text[end] != UInt8(ascii: "/") {
                     break
                 }
                 end += 1
             }
             guard text.byte(end) != UInt8(ascii: "@") else { continue }
-            guard hasDot, text[end - 1].isMarkdownLetter else {
+            guard hasDot, text[end - 1].isASCIILetter else {
                 (hasScheme, hasPath, hasDot) = (false, false, false)
                 continue
             }
@@ -141,7 +141,7 @@ enum DocumentMarkdownAutolinks {
     private static func scheme(_ text: [UInt8], before end: Int, after start: Int) -> String? {
         ["mailto:", "xmpp:"].first {
             let first = end - $0.utf8.count
-            return first >= start && text.starts(with: $0, at: first) && text.byte(first - 1)?.isMarkdownAlphanumeric != true
+            return first >= start && text.starts(with: $0, at: first) && text.byte(first - 1)?.isASCIIAlphanumeric != true
         }
     }
 }

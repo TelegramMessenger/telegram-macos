@@ -1,3 +1,0 @@
-component TextButtonFrame(title, enabled = true, selected = false, loading = false) {
-    Button { slot content() { Text(title).font(.body).color(.accent).lineLimit(1) } }
-}

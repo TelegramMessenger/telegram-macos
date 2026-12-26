@@ -17,6 +17,7 @@ public protocol PlatformFormulaFont: AnyObject {
     func glyph(for character: Character) -> UInt16
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics
+    func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage?
 }
 
 public protocol PlatformFormulaFonts: AnyObject {

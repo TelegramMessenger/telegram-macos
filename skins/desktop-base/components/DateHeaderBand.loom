@@ -1,3 +1,0 @@
-component DateHeaderBand(tinted = false) {
-    HStack(spacing: 0) { content }.background(tinted ? "clear" : "background", opacity: tinted ? 1 : 0.8)
-}

@@ -38,18 +38,13 @@ public struct WindowsLinkHandler {
             ("Software\\RegisteredApplications", "Telegram", capabilities),
         ]
         entries += description(progID)
-        if current == nil || current == registered || registered == nil && !hasUserChoice(scheme) {
+        if current == nil || current == registered {
             entries.append((classKey(scheme), "URL Protocol", ""))
             entries += description(scheme)
             entries.append((commandKey(scheme), "", command))
         }
         entries.append((commandKey(progID), "", command))
         write(entries)
-    }
-
-    private func hasUserChoice(_ scheme: String) -> Bool {
-        let key = "Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\\(scheme)\\UserChoice"
-        return [key, key + "Latest\\ProgId"].contains { registry.string("ProgId", inUserKey: $0)?.isEmpty == false }
     }
 
     private func write(_ entries: [Entry]) {

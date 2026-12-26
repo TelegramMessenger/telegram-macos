@@ -12,22 +12,30 @@ func integer(value, separator) {
 
 func trimFraction(digits) = endsWith(digits, "0") ? trimFraction(substring(digits, 0, count(digits) - 1)) : digits
 
-func gramParts(nanotons, groupingSeparator) {
+func gramAmount(nanotons, decimalSeparator, groupingSeparator, precision) {
     let amount = str(nanotons)
     let negative = startsWith(amount, "-")
     let digits = negative ? substring(amount, 1) : amount
     let split = max(0, count(digits) - 9)
     let whole = split == 0 ? "0" : substring(digits, 0, split)
     let fullFraction = padStart(substring(digits, split), 9, "0")
-    let shortFraction = trimFraction(substring(fullFraction, 0, 2))
+    let shortFraction = trimFraction(substring(fullFraction, 0, precision))
     let fraction = whole == "0" && shortFraction == "" ? trimFraction(fullFraction) : shortFraction
-    return ["whole": (negative ? "-" : "") + grouped(whole, groupingSeparator), "fraction": fraction]
+    return (negative ? "-" : "") + grouped(whole, groupingSeparator) + (fraction == "" ? "" : decimalSeparator + fraction)
 }
 
-func grams(nanotons, groupingSeparator, decimalSeparator) {
-    let parts = gramParts(nanotons, groupingSeparator)
-    return parts.whole + (parts.fraction == "" ? "" : decimalSeparator + parts.fraction)
+func decimalSeparator() = substring(formatUnits(15, 1), 1, 2)
+
+func ton(nanotons, digits) = formatUnits(nanotons, 9, digits)
+
+func stars(value, nanos) {
+    let total = nanos == 0 ? value : (value * 1000000000.0 + nanos) / 1000000000.0
+    return total % 1 == 0 ? formatUnits(total, 0) : formatUnits(replace(fixed(total, 2), ".", ""), 2, 2, 2)
 }
+
+func starsLabel(value) = replace(l10nPlural("Star.List.Item.Count", value), str(value), stars(value, 0))
+
+func plain(label) = (startsWith(label, "-") ? "-" : "") + join(map(split(label, decimalSeparator()), part => join(regexFindAll(part, "[0-9]+", 4096) ?? [], "")), ".")
 
 func sliderSteps(minimum, limit) = filter([minimum, 10, 50, 100, 500, 1000, 2000, 5000, 7500, 10000], step => step < limit) + [limit]
 
@@ -57,8 +65,15 @@ func sliderAmount(position, minimum, limit) {
     return index >= intervals ? limit : steps[index] + floor(singlePrecision((scaled - index) * (steps[index + 1] - steps[index])))
 }
 
+func latinPoint(point) {
+    let zero = first([48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918, 3046, 3174, 3302, 3430, 3558, 3664, 3792, 3872, 4160, 4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088, 7232, 7248, 42528, 43216, 43264, 43472, 43504, 43600, 44016, 65296, 125264], start => point >= start && point < start + 10)
+    return zero == nil ? point : 48 + point - zero
+}
+
+func latinDigits(value) = fromCodepoints(map(codepoints(value), point => latinPoint(point)))
+
 func typedGrams(raw, decimals) {
-    let kept = join(regexFindAll(raw, "[0-9.,]+", 4096) ?? [], "")
+    let kept = join(regexFindAll(latinDigits(raw), "[0-9.,]+", 4096) ?? [], "")
     let whole = regexExtract(kept, "^[0-9]*") ?? ""
     let fraction = join(regexFindAll(substring(kept, count(whole) + 1), "[0-9]+", 4096) ?? [], "")
     return count(whole) == count(kept) ? whole : whole + "." + substring(fraction, 0, min(decimals, count(fraction)))

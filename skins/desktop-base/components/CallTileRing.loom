@@ -1,3 +1,0 @@
-component CallTileRing(kind = "speaking") {
-    Rect().border(callRingInks[kind] ?? "green", 2).cornerRadius(20)
-}

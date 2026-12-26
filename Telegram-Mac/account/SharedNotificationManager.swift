@@ -9,7 +9,6 @@ import LoomUI
 import FeatureScreensUI
 import LocalAgent
 import InputDataUI
-import TelegramTheme
 
 final class SharedNotificationBindings {
     let navigate: (AccountRecordId, LaunchNavigation) -> Void

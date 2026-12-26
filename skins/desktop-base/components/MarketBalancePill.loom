@@ -1,7 +1,0 @@
-component MarketBalancePill(width, caption, single) {
-    VStack(spacing: 1, alignment: .trailing) {
-        if single { Text(caption).font(size: 12).lineLimit(1) }
-        content
-    }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: width, height: 44)
-        .glass(radius: 22, interactive: true)
-}

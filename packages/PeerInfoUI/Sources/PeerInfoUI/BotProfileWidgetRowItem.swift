@@ -4,6 +4,7 @@ import HostedRows
 import PlatformServices
 import LoomUI
 import TelegramCore
+import TelegramLinks
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -109,26 +110,20 @@ public final class BotProfileWidgetLinkHandler {
         switch action {
         case let .openLink(url):
             isLinkPromptShown = true
-            let done: () -> Void = { [weak self] in
+            let header = L.inAppLinks.confirmOpenExternalHeader, information = L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action = L.inAppLinks.confirmOpenExternalOK
+            func open() {
+                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: header, information: information, action: action, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
+                    self?.isLinkPromptShown = false
+                    if confirmed { Platform.current.workspace.open(url) }
+                }
+            }
+            guard LockdownMode.effectiveRule(for: .links, scope: .extended) == .allow else { return open() }
+            LoomAppUI.ask(information, title: header, ok: action, cancel: L.modal.cancel, for: context.window) { [weak self] in
                 self?.isLinkPromptShown = false
-            }
-            if LockdownMode.effectiveRule(for: .links, scope: .extended) != .allow {
-                confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
-                    done()
-                    if confirmed { Platform.current.workspace.open(url) }
-                }
-                return
-            }
-            LoomAppUI.ask(L.inAppLinks.confirmOpenExternalNew(url.absoluteString), title: L.inAppLinks.confirmOpenExternalHeader, ok: L.inAppLinks.confirmOpenExternalOK, cancel: L.modal.cancel, for: context.window) { answer in
-                defer { done() }
-                guard answer.ok else { return }
-                confirmLockdownCategory(for: self.context.window, category: .links, scope: .extended, title: L.inAppLinks.confirmOpenExternalHeader, information: L.inAppLinks.confirmOpenExternalNew(url.absoluteString), action: L.inAppLinks.confirmOpenExternalOK, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { confirmed in
-                    done()
-                    if confirmed { Platform.current.workspace.open(url) }
-                }
+                if $0.ok { open() }
             }
         case let .openTelegramLink(url):
-            if url.host == "t.me", url.path.hasPrefix("/@id"), let rawId = Int64(url.path.dropFirst("/@id".count)), rawId > 0 {
+            if let rawId = telegramPeerIdLink(url) {
                 let peerId = PeerId(rawId)
                 confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: url.absoluteString, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks, useLoomCaption: true) { [weak self] confirmed in
                     if confirmed { self?.openPeer(peerId, peerId.namespace != Namespaces.Peer.CloudUser, nil, nil) }

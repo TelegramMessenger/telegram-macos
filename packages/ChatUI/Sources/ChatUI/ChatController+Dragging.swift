@@ -65,6 +65,7 @@ extension ChatController {
                     Platform.current.application.activate(ignoringOtherApps: true)
                     let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .media, via: .dragDrop, source: self.analyticsScreen)
                     if let selectionBlocker { journey?.blocked(selectionBlocker) }
+                    guard self.acceptsDrop(ofAny: list.flatMap(possibleSendingRights), journey: journey) else { return }
                     self.chatInteraction.showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil, analyticsContext: analyticsContext, journey: journey)
                 }
             }
@@ -74,10 +75,12 @@ extension ChatController {
                 let shift = Platform.current.input.currentEvent?.modifiers.contains(.shift) ?? false
                 let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: .file, via: .dragDrop, source: self.analyticsScreen)
                 if let selectionBlocker { journey?.blocked(selectionBlocker) }
+                let containers = list.map { MediaSenderContainer(path: $0, caption: "", isFile: true) }
+                guard containers.allSatisfy({ self.acceptsDrop(ofAny: [$0.sendingRight], journey: journey) }) else { return }
                 if shift, self.mode.customChatContents?.acceptsStagedFiles != true {
                     journey?.selected(count: list.count, mode: .file)
                     confirmChatPaidMessages(self.chatInteraction, count: list.count, analyticsContext: analyticsContext, invoke: { [weak self] in
-                        self?.chatInteraction.sendMediaObserved(list.map { MediaSenderContainer(path: $0, caption: "", isFile: true) }, journey: journey, analyticsContext: analyticsContext)
+                        self?.chatInteraction.sendMediaObserved(containers, journey: journey, analyticsContext: analyticsContext)
                     }, cancelled: {
                         journey?.discard()
                     })
@@ -105,6 +108,7 @@ extension ChatController {
                 let mode: AnalyticsMediaJourney.Spec.MediaMode = asMedia ? .media : .file
                 let journey = self.chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .dropTarget, mode: mode,
                                                                              via: .dragDrop, source: self.analyticsScreen)
+                guard self.acceptsDrop(ofAny: asMedia ? [.banSendPhotos, .banSendFiles] : [.banSendFiles], journey: journey) else { return }
                 journey?.preparing()
                 let preparedAction = self.chatInteraction.captureDeferredSendAction()
                 _ = analyticsContext.preservingPresentation(putToTemp(imageData: data) |> deliverOnMainQueue).start(next: { [weak self] path in
@@ -119,5 +123,12 @@ extension ChatController {
             }
         }
         return ["file": pasteItem(asMedia: false), "media": pasteItem(asMedia: true)]
+    }
+
+    private func acceptsDrop(ofAny rights: [TelegramChatBannedRightsFlags], journey: AnalyticsMediaJourney?) -> Bool {
+        guard let text = chatInteraction.presentation.restrictionText(ifAllBanned: rights) else { return true }
+        journey?.fail(.permission)
+        LoomAppUI.info(text, for: context.window)
+        return false
     }
 }

@@ -75,7 +75,7 @@ public struct PeerInfoUIHooks {
     public var profileMusicPlayback: (any AccountContextProtocol, PeerId) -> Signal<MediaPlayer?, NoError> = { _, _ in .single(nil) }
     public var profileMusicTrack: (any AccountContextProtocol, PeerId) -> Signal<ProfileMusicTrack?, NoError> = { _, _ in .single(nil) }
     public let activeProfileMusic: (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?
-    public var makeVoiceChat: (any AccountContextProtocol, PeerId, CachedChannelData.ActiveCall?, PeerId?, @escaping () -> Void) -> Void = { _, _, _, _, _ in }
+    public var makeVoiceChat: (any AccountContextProtocol, PeerId, CachedChannelData.ActiveCall?, PeerId?) -> Void = { _, _, _, _ in }
     public var startPhoneCall: (any AccountContextProtocol, PeerId, Bool) -> Signal<Void, NoError> = { _, _, _ in .complete() }
     public var addBotAsMember: (any AccountContextProtocol, Peer, Peer, @escaping (PeerId) -> Void, @escaping (String) -> Void) -> Void = { _, _, _, _, _ in }
     public var webAppLocationPermission: (any AccountContextProtocol, PeerId) -> Signal<Bool?, NoError> = { _, _ in .single(nil) }
@@ -95,35 +95,18 @@ public struct PeerInfoUIHooks {
     public var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> Any? = { _, _, _ in nil }
     public var removeCaptureExclusion: (any AccountContextProtocol, Any, PlatformWindow) -> Void = { _, _, _ in }
     public var diceAnimationEffect: (any AccountContextProtocol, String) -> Signal<[(String, Data?, TelegramMediaFile)], NoError> = { _, _ in .single([]) }
-    public var profileGiftDropSupportsClubLighting: () -> Bool = { false }
-    public var makeProfileGiftDropSurface: (ProfileGiftDropPass) -> (any ProfileGiftDropSurface)? = { _ in nil }
-    public var makeProfileGiftSymbolAtlas: (LoomPixelImage) -> AnyObject? = { _ in nil }
 
     public init(showProfileMusicPlayerList: @escaping (any AccountContextProtocol, EnginePeer, TelegramMediaFile, ProfileSavedMusicContext.State?, ProfileSavedMusicContext) -> Void,
-                activeProfileMusic: @escaping (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?,
-                profileGiftDropSupportsClubLighting: @escaping () -> Bool = { false },
-                makeProfileGiftDropSurface: @escaping (ProfileGiftDropPass) -> (any ProfileGiftDropSurface)? = { _ in nil },
-                makeProfileGiftSymbolAtlas: @escaping (LoomPixelImage) -> AnyObject? = { _ in nil }) {
+                activeProfileMusic: @escaping (any AccountContextProtocol, PeerId) -> (state: ProfileSavedMusicContext.State?, context: ProfileSavedMusicContext, playing: TelegramMediaFile?)?) {
         self.showProfileMusicPlayerList = showProfileMusicPlayerList
         self.activeProfileMusic = activeProfileMusic
-        self.profileGiftDropSupportsClubLighting = profileGiftDropSupportsClubLighting
-        self.makeProfileGiftDropSurface = makeProfileGiftDropSurface
-        self.makeProfileGiftSymbolAtlas = makeProfileGiftSymbolAtlas
     }
 
-    private(set) static var _shared: PeerInfoUIHooks?
-
-    public static var shared: PeerInfoUIHooks {
-        if let value = _shared {
-            return value
-        }
-        assertionFailure("PeerInfoUIHooks.install must be called before peer info screens are used")
-        return .placeholder
-    }
+    public private(set) static var shared = placeholder
 
     public static func install(_ hooks: PeerInfoUIHooks) {
         assert(Thread.isMainThread, "PeerInfoUIHooks.install must be called on the main thread")
-        _shared = hooks
+        shared = hooks
         MediaPlayerAudioFeatureHooks.install { MediaPlayerAudioFeatureTap() }
         AppActions.register(.featureOpenProfile) { openProfile($0, $1) }
         AppActions.register(.featureOpenProfileGifts) { openProfileGifts($0, $1) }

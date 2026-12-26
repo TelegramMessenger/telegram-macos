@@ -13,64 +13,47 @@ import TelegramTheme
 import TelegramUtils
 import TelegramContext
 
-public func saveAs(_ file: TelegramMediaFile, account: Account) {
-    let name = account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> mapToSignal { data -> Signal<(String, String), NoError> in
-        guard data.complete else {
-            return .complete()
-        }
-        if let ext = file.fileName?.pathWithSingleSlashes.pathExtension, !ext.isEmpty {
-            return .single((data.storagePath, ext))
-        }
-        let ext = data.storagePath.nsstring.pathExtension
-        return resourceType(mimeType: file.mimeType) |> map { type in
-            return (data.storagePath, type == "*" || type == nil ? (ext.isEmpty ? "file" : ext) : type!)
-        }
-    } |> deliverOnMainQueue
+private func savedExtension(_ file: TelegramMediaFile, stored: String = "") -> String {
+    if let ext = file.fileName?.pathWithSingleSlashes.pathExtension, !ext.isEmpty { return ext }
+    return fileExt(file.mimeType) ?? (stored.isEmpty ? "file" : stored)
+}
 
+public func saveAs(_ file: TelegramMediaFile, account: Account) {
     let window = InputDataUIHooks.shared.mainWindow()
     confirmLockdownFileExport(file, for: window) { confirmed in
         if confirmed {
-            _ = name.start(next: { path, ext in
-                guard lockdownFileRule(file, scope: .extended) != .never else { return }
-                FeatureFilePanelsHooks.savePanel(file: path, ext: ext, for: window, defaultName: file.fileName)
+            _ = (account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> deliverOnMainQueue).start(next: { data in
+                guard data.complete, lockdownFileRule(file, scope: .extended) != .never else { return }
+                let ext = savedExtension(file, stored: data.storagePath.nsstring.pathExtension)
+                FeatureFilePanelsHooks.savePanel(file: data.storagePath, ext: ext, for: window, defaultName: file.fileName)
             })
         }
     }
 }
 
 public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: Message) {
-    let extSignal: Signal<String, NoError>
-    if let ext = file.fileName?.pathWithSingleSlashes.pathExtension, !ext.isEmpty {
-        extSignal = .single(ext)
-    } else {
-        extSignal = resourceType(mimeType: file.mimeType) |> map { type in
-            return type == "*" || type == nil ? "file" : type!
-        }
-    }
-    _ = (extSignal |> take(1) |> deliverOnMainQueue).start(next: { ext in
-        let save = {
-            guard lockdownFileRule(file, scope: .extended) != .never else {
-                explainLockdownFileBlock(for: context.hostWindow)
-                return
-            }
-            saveMediaAs(resource: file.resource, reference: .message(message: MessageReference(message), media: file), context: context, message: message, ext: ext, defaultName: file.fileName, contentType: .init(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes))
-        }
-        let confirmation = context.account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> mapToSignal { data -> Signal<Bool, NoError> in
-            if lockdownFileRule(file, scope: .extended) == .never {
-                return .single(false)
-            }
-            return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.hostWindow)
-        }
-        if lockdownFileRule(file, scope: .extended) == .never {
+    let save = {
+        guard lockdownFileRule(file, scope: .extended) != .never else {
             explainLockdownFileBlock(for: context.hostWindow)
-        } else if lockdownFileRule(file) != .allow {
-            _ = (confirmation |> deliverOnMainQueue).startStandalone(next: { confirmed in
-                if confirmed { save() }
-            })
-        } else {
-            save()
+            return
         }
-    })
+        saveMediaAs(resource: file.resource, reference: .message(message: MessageReference(message), media: file), context: context, message: message, ext: savedExtension(file), defaultName: file.fileName, contentType: .init(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes))
+    }
+    let confirmation = context.account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> mapToSignal { data -> Signal<Bool, NoError> in
+        if lockdownFileRule(file, scope: .extended) == .never {
+            return .single(false)
+        }
+        return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.hostWindow)
+    }
+    if lockdownFileRule(file, scope: .extended) == .never {
+        explainLockdownFileBlock(for: context.hostWindow)
+    } else if lockdownFileRule(file) != .allow {
+        _ = (confirmation |> deliverOnMainQueue).startStandalone(next: { confirmed in
+            if confirmed { save() }
+        })
+    } else {
+        save()
+    }
 }
 
 public func saveImageAs(_ image: TelegramMediaImage, context: any AccountContextProtocol, message: Message) {

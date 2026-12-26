@@ -1,6 +1,0 @@
-component SidebarFolderSurface() {
-    VStack(spacing: 0) { content }
-        .fillWidth()
-        .fillHeight()
-        .glass(radius: 0, tintAlpha: 0.65, shadow: false, border: false)
-}

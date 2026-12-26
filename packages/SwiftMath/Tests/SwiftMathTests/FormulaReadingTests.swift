@@ -3,6 +3,14 @@ import PlatformServices
 @testable import SwiftMath
 
 final class FormulaReadingTests: XCTestCase {
+    func testSizedDelimitersKeepTheirHeightAndSide() throws {
+        let list = try XCTUnwrap(MTMathListBuilder.buildForAuthoring(fromString: #"\big(\Bigl[\biggm|\Biggr)"#))
+        let delimiters = list.atoms.compactMap { $0 as? MTInner }
+        XCTAssertEqual(delimiters.map { $0.leftBoundary?.nucleus }, ["(", "[", "|", ""])
+        XCTAssertEqual(delimiters.map { $0.rightBoundary?.nucleus }, ["", "", "", ")"])
+        XCTAssertEqual(delimiters.map { $0.delimiterHeight }, [1, 1.4, 1.8, 2.2])
+    }
+
     func testTextAndDelimitersKeepTheirBreakRules() throws {
         let font = try XCTUnwrap(MTFont(fonts: FakeFormulaFonts(), size: 20))
         let word = MTMathAtom(type: .ordinary, value: "ab")
@@ -70,6 +78,22 @@ final class FormulaReadingTests: XCTestCase {
         }
     }
 
+    func testFractionCommandsPreserveStyleAndAlignment() throws {
+        let cases: [(String, MTLineStyle?, String?)] = [
+            ("frac", nil, nil), ("dfrac", .display, nil), ("tfrac", .text, nil), ("cfrac[r]", nil, "r")
+        ]
+        for (command, style, alignment) in cases {
+            let list = MTMathListBuilder.buildForAuthoring(fromString: "\\\(command){1}2")
+            let fraction = try XCTUnwrap(list?.atoms.first as? MTFraction, command)
+            XCTAssertEqual(fraction.isContinuedFraction, alignment != nil, command)
+            XCTAssertEqual(fraction.alignment, alignment ?? "c", command)
+            XCTAssertEqual((fraction.numerator?.atoms.first as? MTMathStyle)?.style, style, command)
+            XCTAssertEqual((fraction.denominator?.atoms.first as? MTMathStyle)?.style, style, command)
+            XCTAssertEqual(fraction.numerator?.atoms.last?.nucleus, "1", command)
+            XCTAssertEqual(fraction.denominator?.atoms.last?.nucleus, "2", command)
+        }
+    }
+
     func testCommonSymbolsAreDrawn() throws {
         try check("1\\impliedby 2", drawnAs: "1\\Longleftarrow 2")
         XCTAssertEqual(try line("1\\bmod 2"), "1mod2")
@@ -79,6 +103,15 @@ final class FormulaReadingTests: XCTestCase {
                                   ("coloneqq", "\u{2254}"), ("nrightarrow", "\u{219B}"), ("bigcirc", "\u{25EF}"), ("blacksquare", "\u{25A0}"), ("S", "\u{00A7}")] {
             XCTAssertEqual(try line("1\\\(name) 2"), "1\(character)2", name)
         }
+    }
+
+    func testLongSumsStayOnOneBaselinePerMatrixRow() throws {
+        let sum = String(repeating: "1+", count: 40) + "2"
+        let parts = try texts("\\begin{matrix}\(sum)\\\\3\\end{matrix}")
+        XCTAssertEqual(parts.map(\.text).joined(), sum + "3")
+        let first = try XCTUnwrap(parts.first)
+        XCTAssertTrue(parts.dropLast().allSatisfy { $0.y == first.y })
+        XCTAssertLessThan(try XCTUnwrap(parts.last).y, first.y)
     }
 
     func testAnArrayAlignsEveryColumnByItsLetter() throws {
@@ -113,6 +146,10 @@ final class FormulaReadingTests: XCTestCase {
 
     func testTextAroundARelationKeepsItsSpaces() throws {
         let relation = try gaps("2=3", around: "="), binary = try gaps("2+3", around: "+")
+        XCTAssertEqual(relation, [5.56, 5.56])
+        XCTAssertEqual(binary, [4.44, 4.44])
+        XCTAssertEqual(try gaps("2=^13", around: "=").first, 0)
+        XCTAssertEqual(try XCTUnwrap(texts(#"2\\3"#).last).x, 21.111, accuracy: 0.001)
         XCTAssertEqual(try gaps("2\\overset{1}{=}3", around: "="), relation)
         XCTAssertEqual(try gaps("2\\underset{1}{=}3", around: "="), relation)
         XCTAssertEqual(try gaps("2\\xrightarrow{1}3", around: "\u{27F6}"), relation)

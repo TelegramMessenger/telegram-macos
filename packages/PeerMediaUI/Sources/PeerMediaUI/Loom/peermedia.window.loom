@@ -93,16 +93,16 @@ func mediaWindow(previous, query, loading, viewport, rows, lineHeight) {
 
 func mediaSection(page) = page.section ?? (page.tinted ? page.secondary : "listGray")
 
-component MediaEmpty(available, search, ink = "text") {
+component MediaEmpty(available, ink = "text") {
     VStack(spacing: 0) {
         VStack(spacing: 0) {
             Spacer()
-            Icon(name: search ? "icon.emptySearch" : "icon.peerMediaEmpty").offset(x: 1)
+            Icon(name: "icon.peerMediaEmpty").offset(x: 1)
         }.fillWidth().grow()
         VStack(spacing: 0) {
-            TintedLabel(text: search ? l10n("PageFind.NoResults") : l10n("Peer.Media.SharedMediaEmptyList"), font: 15, ink: ink)
+            TintedLabel(text: l10n("Peer.Media.SharedMediaEmptyList"), font: 15, ink: ink)
                 .textAlign(.center).frame(maxWidth: max(1, available - 60)).padding(top: 16).offset(x: 1)
             Spacer()
         }.fillWidth().grow()
-    }.fillWidth().fillHeight().id(search ? "searchEmpty" : "empty")
+    }.fillWidth().fillHeight().id("empty")
 }

@@ -71,14 +71,11 @@ extension LoomAppDataAccountBackend {
     }
 
     func onlineCounts(_ id: PeerId, mode: String) -> AppDataSignal {
-        return hooks.onlineCounts(id, mode == "recent")
-            |> distinctUntilChanged(isEqual: { $0?.recent == $1?.recent && $0?.total == $1?.total })
-            |> map { counts in
-                guard let counts else { return .emptyUpdate }
-                return LoomAppDataUpdate(.record([
-                    "recent": .int(Int(counts.recent)),
-                    "total": counts.total.map { .int(Int($0)) } ?? .null,
-                ]))
-            }
+        guard let members = hooks.context?.peerChannelMemberCategoriesContextsManager else { return .single(.emptyUpdate) }
+        guard mode == "recent" else {
+            return members.recentOnlineSmallCounts(peerId: id) |> distinctUntilChanged(isEqual: { $0 == $1 })
+                |> map { LoomAppDataUpdate(["recent": .int(Int($0.recent)), "total": .int(Int($0.total))]) }
+        }
+        return members.recentOnline(peerId: id) |> distinctUntilChanged |> map { LoomAppDataUpdate(["recent": .int(Int($0)), "total": .null]) }
     }
 }

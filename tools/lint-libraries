@@ -9,6 +9,9 @@ import sys
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+
+from lint_common import EXCLUDED, SWIFT_ROOTS, load_json, plural, write_lines
 
 BASELINE = "tools/lint-libraries.baseline.json"
 ALLOWLIST = "tools/lint-libraries.allow.json"
@@ -23,8 +26,6 @@ HINT = ("A screen library only reads engine data and runs side effects, in the s
 POLICY = (f"Owner rule (2026-12-18): --ci fails when a library grows, a banned pattern count grows, a new library carries a banned "
           f"pattern or isn't in {BASELINE}, or a library is over {CAP} lines without a reason in {ALLOWLIST}. --update-baseline only "
           f"lowers ceilings, drops deleted libraries and records new ones within those limits.")
-SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
-EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
 LIBRARY = re.compile(r"LoomLibrar(?:y|ies)[^/]*\.swift$")
 GENERATED = re.compile(r"(?:^|/)Generated/|\.generated\.swift$")
 PATTERNS = (
@@ -176,11 +177,7 @@ def merge_ceilings(now, base):
 
 
 def load_allowlist(root):
-    try:
-        with open(os.path.join(root, ALLOWLIST), encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return {}
+    data = load_json(os.path.join(root, ALLOWLIST), {"allow": []})
     entries = data.get("allow") if isinstance(data, dict) else None
     if not isinstance(entries, list):
         raise ValueError(f"{ALLOWLIST}: expected {{\"allow\": [{{\"path\": ..., \"reason\": ...}}]}}")
@@ -200,11 +197,6 @@ def load_allowlist(root):
     if problems:
         raise ValueError("\n".join(problems))
     return allowed
-
-
-def write_lines(root, name, lines):
-    with open(os.path.join(root, name), "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
 
 
 def write_baseline(root, files):
@@ -286,10 +278,6 @@ def update(root, current, ceilings, allowed, accept_new):
         write_allowlist(root, still)
         notes.append(f"removed allowlist entries for libraries at or under {CAP} lines or deleted: " + ", ".join(sorted(set(allowed) - set(still))))
     return refused, notes
-
-
-def plural(count, word, many=None):
-    return f"{count} {word if count == 1 else many or word + 's'}"
 
 
 def print_failures(failures, uses, revision):

@@ -22,6 +22,7 @@ let deps: [(String, String)] = [
     ("LocalAnimations", "../LocalAnimations"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
     ("InputTextView", "../InputTextView"),
     ("LockdownMode", "../LockdownMode"),
     ("ChatCore", "../ChatCore"),
@@ -66,9 +67,8 @@ let screens: [Target] = [
         name: "PeerInfoUITests",
         dependencies: [
             "PeerInfoUI",
-            "PeerInfoLayout",
             "PeerInfoRules",
-            "PeerInfoHeaderActions",
+            "PeerInfoHeaderActions", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "FeatureNavigation", package: "FeatureNavigation"),
             .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),

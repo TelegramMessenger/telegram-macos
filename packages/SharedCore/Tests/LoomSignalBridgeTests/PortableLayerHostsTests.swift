@@ -83,14 +83,36 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertNil(released)
     }
 
-    func testAnOverlayKeepsItsMarginAroundTheHost() throws {
+    private final class CountingPresenter: LoomWindowPresenter {
+        var presented = 0
+        func present(_ window: LoomPresentedWindow) { presented += 1 }
+        func withdraw(_ window: LoomPresentedWindow) {}
+        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
+        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+    }
+
+    func testAnOverlayIsDrawnInTheWindowOfItsHost() throws {
+        let presenter = CountingPresenter(), former = LoomPresentedWindow.presenter
+        LoomPresentedWindow.presenter = presenter
+        defer { LoomPresentedWindow.presenter = former }
         let host = makeWindow(), overlay = try XCTUnwrap(Hosts.current.overlayWindow(over: host, margin: 20))
-        XCTAssertEqual(overlay.frame, CGRect(x: 10, y: 20, width: 240, height: 140))
-        host.mouseLocationOutsideOfEventStream = CGPoint(x: 5, y: 6)
-        XCTAssertEqual(overlay.pointerLocation, CGPoint(x: 25, y: 26))
+        let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 9, height: 9)"), frame: .zero, trust: .app)
+        overlay.show(view)
+        XCTAssertFalse(overlay.isAttached)
+        overlay.attach()
+        XCTAssertTrue(overlay.isAttached && view.hostWindow === host)
+        XCTAssertEqual(presenter.presented, 0)
         host.setFrame(CGRect(x: 60, y: 70, width: 300, height: 200), display: false)
         overlay.followHost()
-        XCTAssertEqual(overlay.frame, CGRect(x: 40, y: 50, width: 340, height: 240))
+        XCTAssertEqual(overlay.frame, host.frame)
+        XCTAssertEqual(view.convert(view.bounds, to: nil), host.root.bounds)
+        host.mouseLocationOutsideOfEventStream = CGPoint(x: 250, y: 150)
+        XCTAssertEqual(overlay.pointerLocation, CGPoint(x: 250, y: 150))
+        XCTAssertTrue(host.root.hitTest(CGPoint(x: 250, y: 150)) === host.root)
+        overlay.detach()
+        XCTAssertFalse(overlay.isAttached)
+        XCTAssertTrue(host.root.subviews.isEmpty)
     }
 
     func testTheVisibleShareFollowsTheViewsThatClip() {
@@ -185,6 +207,24 @@ final class PortableLayerHostsTests: XCTestCase {
         XCTAssertEqual(picture.cgImage.map { Array($0.pixels) }, Array(pixels.pixels))
         XCTAssertEqual(PlatformImage(LoomImage(size: CGSize(width: 5, height: 5))), .empty)
         XCTAssertEqual(PlatformImage(LoomImage(pixels, size: .zero)), .empty)
+    }
+
+    func testTheDraggedPictureFollowsThePointer() throws {
+        let window = makeWindow(), view = LoomView(document: try LoomCompiler.compile("Rect()"), frame: CGRect(x: 10, y: 5, width: 150, height: 90), trust: .app), size = CGSize(width: 20, height: 16)
+        window.root.addSubview(view)
+        var ended: CGRect?
+        let drag = Hosts.current.dragToken("chat", PlatformPasteboardType("chat"), from: view, owner: view, event: event(.mouseDown, at: CGPoint(x: 20, y: 15), in: window), frame: CGRect(origin: CGPoint(x: 4, y: 6), size: size),
+                                           image: image(20, 16), size: size, moved: { _ in }, ended: { ended = $1 })
+        let picture = try XCTUnwrap(window.root.subviews.last as? LoomLayerView)
+        for (kind, x, y) in [(PlatformEventKind.mouseDragged, 21, 15), (.mouseDragged, 90, 60)] {
+            window.sendEvent(event(kind, at: CGPoint(x: x, y: y), in: window))
+            XCTAssertEqual(picture.frame, CGRect(origin: CGPoint(x: x - 6, y: y - 4), size: size))
+            XCTAssertEqual(picture.hosted.frame, CGRect(origin: .zero, size: size))
+        }
+        window.sendEvent(event(.mouseUp, at: CGPoint(x: 90, y: 60), in: window))
+        XCTAssertNil(picture.superview)
+        XCTAssertEqual(ended, CGRect(origin: CGPoint(x: 114, y: 96), size: size))
+        XCTAssertNotNil(drag)
     }
 
     func testOpenMenusReportTheirScreenFrames() throws {

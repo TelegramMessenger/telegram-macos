@@ -35,7 +35,7 @@ final class ComposerHostingTests: XCTestCase {
 
             XCTAssertIdentical(ChatInputTextView.owner(of: editor), input)
             XCTAssertIdentical(ChatInputTextView.owner(of: view), input)
-            let document = try XCTUnwrap(input.scrollView.documentView)
+            let document = input.containerView
             XCTAssertTrue(view.isDescendant(of: document))
             XCTAssertNotNil((view as? LoomView)?.documentTextInput)
             XCTAssertTrue(window.focus(input.editorResponder))
@@ -48,7 +48,6 @@ final class ComposerHostingTests: XCTestCase {
             XCTAssertTrue(window.focus(nil))
             XCTAssertFalse(window.takesTyping)
             input.scrollView.removeFromSuperview()
-            input.scrollView.documentView = nil
             view.removeFromSuperview()
             XCTAssertNil(view.window)
             retainedEditor = editor
@@ -92,7 +91,7 @@ final class ComposerHostingTests: XCTestCase {
         let input = ChatInputTextView(frame: frame)
         window.add(input.scrollView)
         input.attributedText = NSAttributedString(string: "MMMM", attributes: [.font: LoomFont.systemFont(ofSize: 16), .foregroundColor: PlatformColor(0xff0000).ink])
-        input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width), transition: .immediate)
+        input.updateLayout(size: frame.size, textHeight: input.textHeightForWidth(frame.width))
         XCTAssertTrue(window.focus(input.editorResponder))
         input.textView.caretColor = PlatformColor(0x0000ff)
         var ink = 0

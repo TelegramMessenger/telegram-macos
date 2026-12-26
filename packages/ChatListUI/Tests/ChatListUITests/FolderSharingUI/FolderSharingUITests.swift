@@ -24,7 +24,7 @@ final class FolderSharingUITests: XCTestCase {
         XCTAssertEqual(value.entities, [.init(range: 0..<2, type: .Bold)]); XCTAssertTrue(value.data!.isShared)
         XCTAssertEqual(ChatListFilter.allChats.folderSharingId, -1); XCTAssertEqual(ChatListFilter.allChats.id, 0); XCTAssertNil(ChatListFilter.allChats.data)
 
-        for (peer, ok) in [(group(1) as Peer, true), (group(1, creator: false), false), (channel(1, username: "public"), true), (channel(1), false), (channel(1, flags: [.isCreator]), false), (channel(1, username: "public", flags: [.isCreator, .requestToJoin]), false)] {
+        for (peer, ok) in [(group(1) as Peer, true), (group(1, creator: false), false), (channel(1, username: "public"), true), (channel(1), false), (channel(1, flags: [.isCreator]), true), (channel(1, username: "public", flags: [.isCreator, .requestToJoin]), false)] {
             XCTAssertEqual(peerCanBeSharedInFolder(peer), ok)
         }
         let contents = ChatFolderLinkContents(localFilterId: 10, title: .init(text: "Invite", entities: [.init(range: 0..<6, type: .Italic)], enableAnimations: true), peers: [.legacyGroup(group(2)), .legacyGroup(group(1))], alreadyMemberPeerIds: [group(1).id], memberCounts: [:])

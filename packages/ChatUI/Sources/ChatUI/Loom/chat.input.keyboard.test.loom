@@ -11,7 +11,7 @@ test "one keyboard matches Swift" {
         "rows": [[["title": "Start", "action": "text"]]],
         "track": ["token": "track", "hex": "#3d414dff", "global": "#3d414dff"],
         "text": ["token": "text"],
-        "styles": ["0": ["token": "accent"], "1": ["token": "red"], "2": ["token": "green"]],
+        "styles": ["0": ["token": "accent", "ink": "#ffffff"], "1": ["token": "red", "ink": "#ffffff"], "2": ["token": "green", "ink": "#000000"]],
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
     ], "revision": "one"], 0])
@@ -30,7 +30,7 @@ test "many keyboard matches Swift" {
             [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
         "track": ["token": "track", "hex": "#3d414dff", "global": "#3d414dff"],
         "text": ["token": "text"],
-        "styles": ["0": ["token": "accent"], "1": ["token": "red"], "2": ["token": "green"]],
+        "styles": ["0": ["token": "accent", "ink": "#ffffff"], "1": ["token": "red", "ink": "#ffffff"], "2": ["token": "green", "ink": "#000000"]],
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
     ], "revision": "many"], 0])
@@ -80,7 +80,7 @@ test "custom keyboard matches Swift" {
             [["title": "Pay", "action": "payment"], ["title": "Share", "action": "switchInline"], ["title": "Profile", "action": "openUserProfile"], ["title": "App", "action": "openWebApp"], ["title": "Web", "action": "openWebView"], ["title": "Copy", "action": "copyText"]]],
         "track": ["token": "track", "hex": "#3d414dff", "global": "#e9e9e9ff"],
         "text": ["token": "text", "hex": "#e9e9e9ff"],
-        "styles": ["0": ["token": "accent", "hex": "#0088ffff"], "1": ["token": "red", "hex": "#ec6657ff"], "2": ["token": "green", "hex": "#49ad51ff"]],
+        "styles": ["0": ["token": "accent", "hex": "#0088ffff", "ink": "#ffffff"], "1": ["token": "red", "hex": "#ec6657ff", "ink": "#ffffff"], "2": ["token": "green", "hex": "#49ad51ff", "ink": "#ffffff"]],
         "iconPrefix": "chatKeyboard:1:",
         "icons": ["url": ["width": 8, "height": 8], "payment": ["width": 13, "height": 9], "share": ["width": 10, "height": 10], "profile": ["width": 10, "height": 10], "webapp": ["width": 10, "height": 10], "copy": ["width": 8, "height": 8]]
     ], "revision": "custom"], 0])
@@ -128,9 +128,10 @@ test "keyboard inks keep the token for the global palette" {
     expect(chatInputKbInk(["token": "track", "hex": "#3d414dff", "global": "#e9e9e9ff"]) == "#3d414dff")
     expect(chatInputKbInk(["token": "track", "hex": "#3d414dff"]) == "#3d414dff")
     expect(chatInputKbInk(["token": "accent"]) == "accent")
-    expect(chatInputKbStyleText(["token": "accent", "hex": "#0088ffff"]) == "white")
-    expect(chatInputKbStyleText(["token": "green", "hex": "#e8f5e9ff"]) == "black")
-    expect(chatInputKbStyleText(["token": "red", "hex": "#ccccccff"]) == "white")
-    expect(chatInputKbStyleText(["token": "red", "hex": "#d6d6d6ff"]) == "black")
-    expect(chatInputKbStyleText(["token": "accent"]) == "white")
+}
+
+test "the text of a colored button takes the ink of its color" {
+    expect(chatInputKbTextInk(["text": ["token": "text"]], nil) == "text")
+    expect(chatInputKbTextInk(["text": ["token": "text"]], ["token": "green", "hex": "#63da6eff", "ink": "#000000"]) == "#000000")
+    expect(chatInputKbTextInk(["text": ["token": "text"]], ["token": "red", "hex": "#ff3b30ff", "ink": "#ffffff"]) == "#ffffff")
 }

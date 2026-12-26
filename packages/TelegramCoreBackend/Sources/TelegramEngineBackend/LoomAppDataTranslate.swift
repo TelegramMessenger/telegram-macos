@@ -1,3 +1,4 @@
+import ChatPermissions
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -75,13 +76,16 @@ final class LoomTranslateSession {
         }
     }
 
+    static func canCopyMessage(_ message: Message?, cachedData: CachedPeerData?, peer: Peer?) -> Bool {
+        message.map { !$0.containsSecretMedia && !$0.isCopyProtected(cachedData: cachedData, peer: peer) } == true
+    }
+
     private func readProtection(_ id: MessageId, _ call: LoomCall) {
         let info = engine.data.get(EngineItem.Messages.Message(id: id), EngineItem.Peer.CachedData(id: id.peerId), EngineItem.Peer.Peer(id: id.peerId))
         tasks.add((info |> deliverOnMainQueue).start(next: { [weak self] message, cached, peer in
             guard let self else { return }
-            let flags = (cached as? CachedUserData)?.flags
-            canCopy = message.map { !$0._asMessage().containsSecretMedia && !$0._asMessage().isCopyProtected() } == true && flags?.contains(.copyProtectionEnabled) != true && flags?.contains(.myCopyProtectionEnabled) != true
             let chat = peer?._asPeer()
+            canCopy = Self.canCopyMessage(message?._asMessage(), cachedData: cached, peer: chat)
             let isGroup = (chat as? TelegramGroup) != nil || { if case .group? = (chat as? TelegramChannel)?.info { return true }; return false }()
             call.send("protection", [.bool(canCopy), .string(canCopy ? "" : (chat == nil || chat is TelegramUser ? "chat" : isGroup ? "group" : "channel"))])
         }))

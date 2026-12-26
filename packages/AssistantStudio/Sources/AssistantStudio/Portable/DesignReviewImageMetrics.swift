@@ -23,26 +23,3 @@ enum DesignReviewBlankGrid {
         return true
     }
 }
-
-enum StudioFileImagesPolicy {
-    static let prefix = "studio-file:"
-    static let maxFileSize = 8 * 1024 * 1024
-
-    static func handles(_ name: String) -> Bool {
-        name.hasPrefix(prefix)
-    }
-
-    static func resolvedPNGURL(for name: String, in directory: URL) -> URL? {
-        guard handles(name) else { return nil }
-        let file = URL(fileURLWithPath: String(name.dropFirst(prefix.count))).standardizedFileURL
-        let dir = directory.standardizedFileURL
-        guard file.deletingLastPathComponent().path == dir.path, file.pathExtension == "png" else {
-            return nil
-        }
-        return file
-    }
-
-    static func isAllowedFileSize(_ size: Int) -> Bool {
-        (1...maxFileSize).contains(size)
-    }
-}

@@ -69,34 +69,20 @@ public struct DesktopLinkHandler {
     }
 
     private func writeDesktopFile(_ id: String, type: String) -> String? {
-        guard Self.isPath(executable), !executable.contains("=") else { return nil }
-        let menu = menuIcon.flatMap { Self.isPath($0) ? "Icon=\(Self.escaped($0, ["\\": #"\\"#]))\nCategories=Network;InstantMessaging;\nStartupWMClass=telegram" : nil }
+        guard let executable = DesktopEntryText.executable(executable) else { return nil }
+        let menu = menuIcon.flatMap(DesktopEntryText.path).map { "Icon=\($0)\nCategories=Network;InstantMessaging;\nStartupWMClass=telegram" }
         let entry = Data("""
         [Desktop Entry]
         Type=Application
         Name=Telegram
-        Exec=\(command) %u
-        TryExec=\(Self.escaped(executable, ["\\": #"\\"#]))
+        Exec=\(executable.command) %u
+        TryExec=\(executable.path)
         \(menu ?? "NoDisplay=true")
         MimeType=\(type);
 
         """.utf8)
         let path = directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + id
         return files.contents(atPath: path) == entry || write(entry, to: path) ? id : nil
-    }
-
-    private var command: String {
-        func has(_ characters: String) -> Bool { executable.rangeOfCharacter(from: CharacterSet(charactersIn: characters)) != nil }
-        let argument = Self.escaped(executable, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#])
-        return (has("%") ? "env " : "") + (has(" \"'\\><~|&;$*?#()`") ? "\"\(argument)\"" : argument)
-    }
-
-    private static func isPath(_ text: String) -> Bool {
-        text.hasPrefix("/") && !text.unicodeScalars.contains { $0.value < 32 || $0.value == 127 }
-    }
-
-    private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {
-        text.unicodeScalars.map { replacements[$0] ?? String($0) }.joined()
     }
 
     private func directory(_ variable: String, fallback: String) -> String {
@@ -155,5 +141,24 @@ private struct DesktopAssociations {
             }
         }
         return (applications, entries, end)
+    }
+}
+
+enum DesktopEntryText {
+    static func path(_ text: String) -> String? {
+        guard text.hasPrefix("/"), !text.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }
+        return escaped(text, ["\\": #"\\"#])
+    }
+
+    static func executable(_ text: String, alwaysQuote: Bool = false) -> (command: String, path: String)? {
+        guard let path = Self.path(text), !text.contains("=") else { return nil }
+        func has(_ characters: String) -> Bool { text.rangeOfCharacter(from: CharacterSet(charactersIn: characters)) != nil }
+        let argument = escaped(text, ["%": "%%", "\\": #"\\\\"#, "\"": #"\\""#, "`": #"\\`"#, "$": #"\\$"#])
+        let command = (has("%") ? "env " : "") + (alwaysQuote || has(" \"'\\><~|&;$*?#()`") ? "\"\(argument)\"" : argument)
+        return (command, path)
+    }
+
+    private static func escaped(_ text: String, _ replacements: [Unicode.Scalar: String]) -> String {
+        text.unicodeScalars.map { replacements[$0] ?? String($0) }.joined()
     }
 }

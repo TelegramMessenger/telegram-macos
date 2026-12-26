@@ -430,32 +430,10 @@ extension ChatListLoomRows {
                 place(row, key: key, pinnedChat: false)
                 nextRecords[key] = (entry, row)
             } else {
-                let item: ChatListRow
-                if let cached = cache.legacy[key], cached.0 == entry, cached.2 == width {
-                    item = cached.1
-                } else {
-                    item = makeItem(entry)
-                    item.makeSize(width)
-                }
+                let item = cachedLegacyItem(entry, key: key, width: width, cache: cache, makeItem: makeItem)
                 legacy[key] = item
                 nextLegacy[key] = (entry, item, width)
-                var row: Value?
-                switch route(entry.entry) {
-                case .synthetic:
-                    if let synthetic = synthesized(entry.entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }), let record = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: cache.dates) {
-                        row = applySynthetic(record, synthetic.synthetic)
-                        if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
-                            appendRowPeers(chat, to: &peers, includeAuthors: false)
-                        }
-                    }
-                case .archive:
-                    row = archiveRecord(entry.entry, key: key, item: item, context: context, dates: cache.dates)
-                case .state:
-                    row = notice(entry.entry, key: key, height: item.height, width: width, peers: &peers)
-                case .chat, .space, .none:
-                    row = nil
-                }
-                if let row {
+                if let row = nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, peers: &peers) {
                     place(row, key: key, pinnedChat: false)
                     nextRecords[key] = (entry, row)
                     if dependsOnWidth(entry.entry, record: row) { tagged.insert(key) }
@@ -537,27 +515,34 @@ extension ChatListLoomRows {
             }
             return spaceRecord(key: key)
         }
-        let item: ChatListRow
-        if let cached = cache.legacy[key], cached.0 == entry, cached.2 == width {
-            item = cached.1
-        } else {
-            item = makeItem(entry)
-            item.makeSize(width)
-        }
+        let item = cachedLegacyItem(entry, key: key, width: width, cache: cache, makeItem: makeItem)
         cache.legacy[key] = (entry, item, width)
         upsertedLegacy.append((key, item))
-        switch route(entry.entry) {
+        return nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, peers: &peers)
+    }
+
+    private static func cachedLegacyItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, key: String, width: CGFloat, cache: Cache, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) -> ChatListRow {
+        if let cached = cache.legacy[key], cached.0 == entry, cached.2 == width {
+            return cached.1
+        }
+        let item = makeItem(entry)
+        item.makeSize(width)
+        return item
+    }
+
+    private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, peers: inout [Peer]) -> Value? {
+        switch route(entry) {
         case .synthetic:
-            guard let synthetic = synthesized(entry.entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }),
-                  let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: cache.dates) else { return nil }
+            guard let synthetic = synthesized(entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [$0] } ?? [] }),
+                  let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: dates) else { return nil }
             if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
                 appendRowPeers(chat, to: &peers, includeAuthors: false)
             }
             return applySynthetic(rec, synthetic.synthetic)
         case .archive:
-            return archiveRecord(entry.entry, key: key, item: item, context: context, dates: cache.dates)
+            return archiveRecord(entry, key: key, item: item, context: context, dates: dates)
         case .state:
-            return notice(entry.entry, key: key, height: item.height, width: width, peers: &peers)
+            return notice(entry, key: key, height: item.height, width: width, peers: &peers)
         case .chat, .space, .none:
             return nil
         }

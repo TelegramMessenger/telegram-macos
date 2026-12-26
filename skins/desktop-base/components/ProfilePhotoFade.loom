@@ -1,9 +1,0 @@
-component ProfilePhotoFade(width, height, fade = true) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: width, height: height)
-        .mask {
-            Rect().gradient(colors: fade ? ["#ffffff", "#ffffff", color("#ffffff", opacity: 0.7), "#ffffff00"] : ["#ffffff", "#ffffff", "#ffffff", "#ffffff"],
-                            stops: [0, 0.71, 0.90, 1], start: [0.5, 0], end: [0.5, 1]).fillWidth().fillHeight().transition("none")
-        }
-}

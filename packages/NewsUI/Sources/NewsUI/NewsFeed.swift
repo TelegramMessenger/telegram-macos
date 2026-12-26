@@ -13,6 +13,7 @@ struct NewsPost: Equatable {
     let media: Media?
     let peer: Peer
     var albumMessages: [Message] = []
+    var coveredMedia = Set<MessageId>()
     var recommendations: [EngineFeedRecommendation] = []
     var surface: EngineFeedSurface = .feed
 
@@ -43,7 +44,7 @@ struct NewsPost: Equatable {
 
     var galleryItems: [(Message, Media)] {
         (albumMessages.isEmpty ? [message] : albumMessages).flatMap { message -> [(Message, Media)] in
-            guard !message.containsSecretMedia, message.paidContent == nil, !message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) else { return [] }
+            guard !message.containsSecretMedia, message.paidContent == nil, !coveredMedia.contains(message.id) else { return [] }
             return message.media.compactMap { media in
                 if let image = media as? TelegramMediaImage, !image.representations.isEmpty { return (message, media) }
                 if let file = media as? TelegramMediaFile, file.isVideo, !file.isInstantVideo, !file.isAnimated, !file.isSticker { return (message, media) }
@@ -70,7 +71,7 @@ struct NewsPost: Equatable {
     static func ==(lhs: NewsPost, rhs: NewsPost) -> Bool {
         guard lhs.displayMode == rhs.displayMode, lhs.locksDisplayMode == rhs.locksDisplayMode, lhs.isTextExpanded == rhs.isTextExpanded,
               lhs.translateTo == rhs.translateTo, lhs.translating == rhs.translating, lhs.recommendations == rhs.recommendations, lhs.surface == rhs.surface, lhs.searchQuery == rhs.searchQuery,
-              lhs.albumMessages.elementsEqual(rhs.albumMessages, by: isSameVersion),
+              lhs.albumMessages.elementsEqual(rhs.albumMessages, by: isSameVersion), lhs.coveredMedia == rhs.coveredMedia,
               lhs.identity == rhs.identity, lhs.position == rhs.position, lhs.messageId == rhs.messageId,
               isSameVersion(lhs.message, rhs.message), isSameVersion(lhs.mediaMessage, rhs.mediaMessage) else { return false }
         if let lhsMedia = lhs.media, let rhsMedia = rhs.media {
@@ -120,9 +121,6 @@ func newsPreviewMedia(_ message: Message) -> Media? {
     if message.containsSecretMedia {
         return nil
     }
-    if message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
-        return nil
-    }
     for media in message.media {
         if let image = media as? TelegramMediaImage, largestImageRepresentation(image.representations) != nil {
             return image
@@ -150,8 +148,8 @@ private func newsPost(entry: EngineFeedEntry, resolved: NewsResolvedMessages) ->
         return nil
     }
     let textMessage = items.first(where: { !$0.text.isEmpty }) ?? first
-    let preview = newsPreview(items)
-    return NewsPost(identity: newsPostIdentity(entry), position: entry.position, messageId: first.id, message: textMessage, mediaMessage: preview?.message, media: preview?.media, peer: peer, albumMessages: items, recommendations: entry.recommendations ?? [])
+    let preview = newsPreview(items.filter { !resolved.coveredMedia.contains($0.id) })
+    return NewsPost(identity: newsPostIdentity(entry), position: entry.position, messageId: first.id, message: textMessage, mediaMessage: preview?.message, media: preview?.media, peer: peer, albumMessages: items, coveredMedia: resolved.coveredMedia.intersection(entry.messageIds), recommendations: entry.recommendations ?? [])
 }
 
 func newsPosts(_ entries: [EngineFeedEntry], resolved: NewsResolvedMessages) -> [NewsPost] {

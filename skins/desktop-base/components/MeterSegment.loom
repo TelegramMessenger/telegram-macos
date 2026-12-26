@@ -1,3 +1,0 @@
-component MeterSegment(on, kind = "standard") {
-    Rect().background(on ? "accent" : (kind == "progress" ? "progressTrack" : "track")).cornerRadius(2, curve: "drawn")
-}

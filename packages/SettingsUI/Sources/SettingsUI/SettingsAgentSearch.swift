@@ -16,7 +16,7 @@ public enum SettingsAgentSearch {
     public static func catalog<Context: AccountContextProtocol>(context: Context, recent: Bool) -> Signal<(Value, (LoomCall) -> Void), NoError> {
         let entries = settingsSearchableItems(context: context)
         let menu = recent ? Signal<[SettingsSearchableItem<Context>]?, NoError>.single(nil) |> then(entries |> map(Optional.some)) : entries |> map(Optional.some)
-        let faq: Signal<[SettingsSearchableItem<Context>], NoError> = recent ? (LoomSkinHost.token("accountInfoLayout", screen: "settings.root") == 1 ? .single([]) |> then(faqSearchableItems(context: context)) : .single([])) : faqSearchableItems(context: context)
+        let faq: Signal<[SettingsSearchableItem<Context>], NoError> = .single([]) |> then(recent && LoomSkinHost.token("accountInfoLayout", screen: "settings.root") != 1 ? .complete() : faqSearchableItems(context: context))
         let history: Signal<[SettingsSearchableItemId]?, NoError> = recent ? context.engine.settingsSearchRecentItems() |> map(Optional.some) : .single(nil)
         return combineLatest(menu, faq, history) |> map { items, questions, ids in
             let record: Value = ["items": items.map { .list($0.map(\.value)) } ?? .null,

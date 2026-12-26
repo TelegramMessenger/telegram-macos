@@ -309,7 +309,7 @@ open class WPLayout: Equatable {
             "title": (content.title ?? content.author).map(Value.string) ?? .null,
             "isAd": .bool(parent.adAttribute != nil),
             "ad": parent.adAttribute?.previewButtonText.map(Value.string) ?? .null,
-            "instantPage": .bool(hasInstantPage(content)),
+            "instantPage": .bool(content.showsInstantViewMark),
             "wallpaper": .bool(content.type == "telegram_background"),
             "theme": .bool(content.type == "telegram_theme" && (content.file != nil || content.isCrossplatformTheme)),
         ]
@@ -373,7 +373,7 @@ open class WPLayout: Equatable {
         if let uniqueGift {
             let context = self.context
             _ = chatInteraction.messageWait(context.engine.payments.getUniqueStarGift(slug: uniqueGift.slug), on: parent.id)?.start(next: { gift in
-                ChatNavigationHooks.shared.showCollectibleGift(context, gift, nil, nil, false, morphRegion)
+                showCollectibleGift(gift, context: context, morphRegion: morphRegion)
             }, error: { error in
                 switch error {
                 case .alreadyBurned:
@@ -386,9 +386,9 @@ open class WPLayout: Equatable {
         }
         if self.hasInstantPage {
             self.chatInteraction.reportFeedEvent?(self.parent.id, .openInstantView)
-            ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil))
+            ChatNavigationHooks.shared.openBrowserTab(context, .instantView(url: self.content.url, webPage: parent.media[0] as! TelegramMediaWebpage, anchor: nil), nil)
         } else if let proxyConfig = self.proxyConfig {
-            ChatNavigationHooks.shared.applyExternalProxy(proxyConfig, context.sharedContext.accountManager)
+            showProxy(proxyConfig, context: context)
         } else if let adAttribute = parent.adAttribute {
             Self.openAd(adAttribute, context: context, chatInteraction: chatInteraction)
         } else {
@@ -403,25 +403,9 @@ open class WPLayout: Equatable {
     }
     
     public var hasInstantPage: Bool {
-        WPLayout.hasInstantPage(content)
+        content.showsInstantViewMark
     }
 
-    private static func hasInstantPage(_ content: TelegramMediaWebpageLoadedContent) -> Bool {
-        guard let instantPage = content.instantPage, !["instagram", "twitter"].contains(content.websiteName?.lowercased()), content.type != "telegram_album" else {
-            return false
-        }
-        let blocks = instantPage._parse().blocks
-        if blocks.count == 3 {
-            switch blocks[2] {
-            case let .collage(_, caption), let .slideshow(_, caption):
-                return instantPageText(caption.text, styleStack: InstantPageTextStyleStack()).length > 0
-            default:
-                break
-            }
-        }
-        return true
-    }
-    
     public var isStickerPreview: Bool {
         return content.attributes.contains { attribute in
             switch attribute {

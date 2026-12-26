@@ -1,8 +1,0 @@
-component MarketRecentsPanel(glass) {
-    if glass {
-        VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().glass(radius: 22, tintAlpha: 0.25)
-    } else {
-        VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().background(.card).cornerRadius(22, curve: "continuous")
-            .shadow(color: "#000000", radius: 16, x: 0, y: 4, opacity: 0.14)
-    }
-}

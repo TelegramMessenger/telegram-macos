@@ -83,6 +83,7 @@ public enum KeyboardKey : UInt16  {
     case RightOption = 61
     case RightControl = 62
     case Function = 63
+    case F11 = 103
     
     case Help = 114
     case Home = 115

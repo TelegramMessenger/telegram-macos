@@ -1,4 +1,0 @@
-component WalletSendButtonFrame(enabled) {
-    ButtonFrame { content }.spacing(0).frame(height: 40).fillWidth().pressScale(1.03).pressOpacity(1).disabled(!enabled)
-        .glass(radius: 999, tint: .accent, interactive: true, clip: true)
-}

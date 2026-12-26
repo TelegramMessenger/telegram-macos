@@ -136,7 +136,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
     private var plainGrowing = false
     private var isSecret = false
     private var measurementWidth: MeasurementWidth?
-    private var darkAppearance = false
+    private var isDark = false
     private var topInset: CGFloat = 5
     private var trailingInset: CGFloat = 4
     private var reactionBleed: CGFloat = 0
@@ -154,6 +154,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
 
     func pasteReaction(_ pasteboard: PlatformPasteboard) -> Bool {
         guard reactions, let data = pasteboard.data(forType: PlatformPasteboardType("TelegramTextPboardType")), let decoded = try? AdaptedPostboxDecoder().decode(ChatTextInputState.self, from: data) else { return false }
+        guard textView.allowsInput(decoded.inputText) else { return true }
         textView.insertText(decoded.unique(isPremium: true).textInputState())
         return true
     }
@@ -200,7 +201,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         self.changed = changed
         textView = InputEditingSession(size: NSMakeSize(100, 20))
         textView.richInputControl = self
-        textView.scrollView.applyExternalScroll = { [weak self] event in
+        textView.scrollView.onHostScrollWheel = { [weak self] event in
             guard let self, self.measurementWidth == nil else { return false }
             self.view.superview?.scrollWheel(with: event)
             return true
@@ -214,7 +215,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         textView.interactions.max_height = 500
         textView.interactions.min_height = 20
         textView.interactions.emojiPlayPolicy = .loop
-        textView.interactions.filterEvent = { _ in true }
         textView.interactions.responderDidUpdate = { [weak self] in
             guard let self else { return }
             self.onResponderChange?(self.textView)
@@ -237,7 +237,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             if let measurementWidth = measurementWidth(field) {
                 let width = measurementWidth.resolve(availableWidth: maxWidth)
                 if style.text.isEmpty { return CGSize(width: maxWidth, height: 0) }
-                let inputTheme = field["appearance"]?.asString == "dark" ? TelegramThemeHooks.shared.darkAppearance().inputTheme : theme.inputTheme
+                let inputTheme = field["appearance"]?.asString == "dark" ? darkAppearance.inputTheme : theme.inputTheme
                 let state = ChatTextRecords.state(style.text, options["entities"])
                 let editor = InputEditingSession(size: .zero)
                 editor.inputTheme = inputTheme
@@ -274,7 +274,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         return (size, fitsPlaceholder ? size.height : height)
     }
 
-    func layoutSubviews(transition: ContainedViewLayoutTransition = .immediate) {
+    func layoutSubviews(curve: LoomCurve? = nil) {
         if plainGrowing {
             let (editorSize, height) = inputTextViewSize(textView, width: view.bounds.width)
             var size = editorSize
@@ -282,24 +282,24 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
                 size.height = textView.interactions.max_height
             }
             textView.textAnchorHeight = size.height > editorSize.height ? editorSize.height : nil
-            placeEditor(size: size, textHeight: height, transition: transition)
+            placeEditor(size: size, textHeight: height, curve: curve)
             return
         }
         if let measurementWidth {
             let width = measurementWidth.resolve(availableWidth: view.bounds.width)
             let size = CGSize(width: width, height: view.bounds.height)
-            placeEditor(size: size, textHeight: textView.height(for: width), transition: transition)
+            placeEditor(size: size, textHeight: textView.height(for: width), curve: curve)
             return
         }
         guard let geometry = layoutGeometry(), let editorWidth = geometry["editorWidth"]?.asDouble else { return }
         let width = CGFloat(editorWidth)
         let (size, height) = textSize(width)
-        placeEditor(size: size, textHeight: height, transition: .immediate, geometry: geometry)
+        placeEditor(size: size, textHeight: height, geometry: geometry)
         if let counter { layoutCounter(counter, geometry: geometry) }
         updateDimming()
     }
 
-    private func placeEditor(size: CGSize, textHeight: CGFloat, transition: ContainedViewLayoutTransition, geometry: LoomRecord? = nil) {
+    private func placeEditor(size: CGSize, textHeight: CGFloat, curve: LoomCurve? = nil, geometry: LoomRecord? = nil) {
         let surface = loomSurface
         let asset: Value = surfaceEmoji.map { emoji in
             .record([
@@ -323,11 +323,11 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             surface.updateNow()
         }
         let placedFrame = editor.frame
-        if transition.isAnimated, placedFrame != previousFrame, !previousFrame.isEmpty {
+        if curve != nil, placedFrame != previousFrame, !previousFrame.isEmpty {
             editor.frame = previousFrame
-            LoomViewSlot(editor).move(to: placedFrame, curve: transition.curve)
+            LoomViewSlot(editor).move(to: placedFrame, curve: curve)
         }
-        textView.view.updateLayout(size: size, textHeight: textHeight, transition: transition)
+        textView.view.updateLayout(size: size, textHeight: textHeight, curve: curve)
     }
 
     private func resolveContext() {
@@ -416,9 +416,9 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         return true
     }
 
-    private static func reactionFilter(_ event: PlatformInputEvent) -> Bool {
-        guard let chars = event.characters else { return false }
-        return chars.trimmingCharacters(in: CharacterSet.alphanumerics.inverted).isEmpty
+    private static func reactionFilter(_ chars: String?) -> Bool {
+        guard let chars else { return false }
+        return !chars.unicodeScalars.contains(where: CharacterSet.alphanumerics.contains)
     }
 
     private static func playPolicy(_ field: LoomRecord) -> LottiePlayPolicy {
@@ -439,11 +439,11 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         let measurementWidth = Self.measurementWidth(field)
         let measurementWidthChanged = self.measurementWidth != measurementWidth
         self.measurementWidth = measurementWidth
-        let darkAppearance = field["appearance"]?.asString == "dark"
-        let appearanceChanged = self.darkAppearance != darkAppearance
+        let isDark = field["appearance"]?.asString == "dark"
+        let appearanceChanged = self.isDark != isDark
         if appearanceChanged {
-            self.darkAppearance = darkAppearance
-            textView.inputView.appearance = darkAppearance ? TelegramThemeHooks.shared.darkAppearance().colors.appearance : nil
+            self.isDark = isDark
+            textView.inputView.appearance = isDark ? darkAppearance.colors.appearance : nil
         }
         if plainGrowing {
             textView.allowsContentMutation = { [weak element] in element?.style.disabled == false }
@@ -482,9 +482,9 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         selectsOnShake = field["selectOnShake"]?.isTruthy == true
         textView.interactions.canTransform = field["transforms"]?.isTruthy == true
         switch field["eventFilter"]?.asString {
-        case "reactions": textView.interactions.filterEvent = Self.reactionFilter
-        case "digits": textView.interactions.filterEvent = { digitsOnlyFilterAllows($0.characters) }
-        default: textView.interactions.filterEvent = { _ in true }
+        case "reactions": textView.interactions.filterCharacters = Self.reactionFilter
+        case "digits": textView.interactions.filterCharacters = digitsOnlyFilterAllows
+        default: textView.interactions.filterCharacters = { _ in true }
         }
         textView.interactions.inputIsEnabled = !style.disabled
         if view.alphaValue != style.opacity {
@@ -512,7 +512,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
             emoji: fieldColor("emojiTint")
         )
         let paletteChanged = paletteKey != palette
-        let baseTheme = darkAppearance ? TelegramThemeHooks.shared.darkAppearance().inputTheme : theme.inputTheme
+        let baseTheme = isDark ? darkAppearance.inputTheme : theme.inputTheme
         let fontSize: CGFloat
         switch field["editorFont"]?.asString {
         case "theme": fontSize = baseTheme.fontSize
@@ -586,7 +586,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
         if matchesText(reported?.text, input.inputText) && reported?.entities == entities { return }
         reported = (input.inputText, entities)
         if plainGrowing {
-            layoutSubviews(transition: .animated(duration: 0.2, curve: .easeOut))
+            layoutSubviews(curve: LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0))
         }
         changed(.record(["text": .string(input.inputText), "entities": entities]))
         if isSecret { updateCounter(text: input.inputText) }

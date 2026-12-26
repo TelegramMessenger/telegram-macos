@@ -1,7 +1,0 @@
-component ComposerPill(width, height, tint, appearance, variant = "interactive") {
-    ZStack(alignment: .topLeading) {
-        content
-    }
-        .frame(width: width, height: height)
-        .glass(radius: 20, tint: tint, appearance: appearance, shadow: true, border: true, interactive: variant == "interactive", fadesOut: variant == "fading")
-}

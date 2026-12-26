@@ -1,5 +1,0 @@
-component StorySlider(id, position, min = 0, max = 1, kind = "accent", color = "") {
-    Slider(position, min: min, max: max, lineWidth: 3)
-        .tint(color != "" ? color : storySliderTints[kind]).background("#ffffff38").foreground("#ffffff")
-        .onChange { emit("storySlider", id, newValue) }
-}

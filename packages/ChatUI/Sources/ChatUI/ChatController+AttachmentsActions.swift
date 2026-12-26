@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import Postbox
 import SwiftSignalKit
@@ -19,7 +20,7 @@ extension ChatController {
             case .photo:
                 self?.openAttachmentFiles(asMedia: true, mediaPicker: .photos, exts: FeatureFilePanelsHooks.photoExts)
             case .video:
-                self?.openAttachmentFiles(asMedia: true, mediaPicker: .videos, exts: FeatureFilePanelsHooks.videoExts)
+                self?.openAttachmentFiles(asMedia: true, mediaPicker: .videos, exts: MediaFileKinds.filmExtensions)
             case nil:
                 self?.openAttachmentFiles(asMedia: true, mediaPicker: .photosAndVideos)
             }

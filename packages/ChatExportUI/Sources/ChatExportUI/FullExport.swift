@@ -9,7 +9,7 @@ import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
 import TelegramMedia
-import FeatureNavigation
+import HiddenChats
 import TelegramUtils
 
 func currentExportThemeColors() -> ExportThemeColors {
@@ -133,54 +133,11 @@ func finishTakeoutSession(context: any AccountContextProtocol, success: Bool) {
 }
 
 func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
-    return Signal { subscriber in
-        let queue = Queue(name: "org.telegram.fullExport")
-        let cancelled = Atomic<Bool>(value: false)
+    return deferred { () -> Signal<ExportUpdate, NoError> in
         let sessionsSignal: Signal<ActiveSessionsContextState, NoError>? = settings.sections.contains(.sessions) ? context.activeSessionsContext.state : nil
         let webSessionsSignal: Signal<WebSessionsContextState, NoError>? = settings.sections.contains(.sessions) ? context.webSessions.state : nil
-        queue.async {
-            if settings.encrypted {
-                guard let password = password, !password.isEmpty else {
-                    subscriber.putNext(.failed(ExportFailure(.password)))
-                    subscriber.putCompletion()
-                    return
-                }
-                var failedChats: [ExportFailedChat] = []
-                let result = runEncryptedExport(stagingRoot: exportStagingRoot, destinationPath: settings.path, folderName: FullExportRun.folderName(), password: password, cancelled: cancelled, produce: { folder in
-                    var completed = false
-                    let run = FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, outputURL: folder, emit: { update in
-                        if case let .completed(_, failures, _) = update {
-                            failedChats = failures
-                            completed = true
-                            return
-                        }
-                        subscriber.putNext(update)
-                    })
-                    run.run()
-                    return completed
-                }, progress: { fraction in
-                    subscriber.putNext(.encrypting(fraction))
-                })
-                switch result {
-                case let .exported(url):
-                    subscriber.putNext(.completed(url, failedChats: failedChats, encrypted: true))
-                case let .failed(reason):
-                    if !cancelled.with({ $0 }) {
-                        subscriber.putNext(.failed(reason))
-                    }
-                case .cancelled, .exportFailed:
-                    break
-                }
-            } else {
-                let run = FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, emit: { update in
-                    subscriber.putNext(update)
-                })
-                run.run()
-            }
-            subscriber.putCompletion()
-        }
-        return ActionDisposable {
-            let _ = cancelled.swap(true)
+        return exportUpdates(on: "org.telegram.fullExport", encrypted: settings.encrypted, password: password, stagingRoot: exportStagingRoot, destinationPath: settings.path, folderName: FullExportRun.folderName) { outputURL, cancelled, emit in
+            FullExportRun(context: context, settings: settings, cancelled: cancelled, sessionsSignal: sessionsSignal, webSessionsSignal: webSessionsSignal, outputURL: outputURL, emit: emit).run()
         }
     }
 }
@@ -615,30 +572,17 @@ private final class FullExportRun {
         guard !images.isEmpty else {
             return []
         }
-        let mediaBox = context.account.postbox.mediaBox
-        let directory = baseURL.appendingPathComponent("profile_pictures", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         var result: [String] = []
         for (index, image) in images.enumerated() {
             if isCancelled {
                 break
             }
-            guard let representation = largestImageRepresentation(image.representations) else {
+            guard let resource = largestImageRepresentation(image.representations)?.resource,
+                  let data = download(resource, .avatar(peer: peerReference, resource: resource), for: .peer(user.id), as: .image, timeout: 30.0),
+                  let path = files.save(data, as: index == 0 ? "photo.jpg" : "photo_\(index).jpg", in: "profile_pictures", of: baseURL) else {
                 continue
             }
-            let reference = MediaResourceReference.avatar(peer: peerReference, resource: representation.resource)
-            let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(user.id), userContentType: .image, reference: reference).start()
-            let data = waitForResource(mediaBox: mediaBox, resource: representation.resource, timeout: 30.0)
-            fetchDisposable.dispose()
-            guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
-                continue
-            }
-            let fileName = index == 0 ? "photo.jpg" : "photo_\(index).jpg"
-            let destination = directory.appendingPathComponent(fileName)
-            guard files.save(data, to: destination) else {
-                continue
-            }
-            result.append("profile_pictures/\(fileName)")
+            result.append(path)
         }
         return result
     }
@@ -667,20 +611,11 @@ private final class FullExportRun {
     }
 
     private func copyCachedAvatar(_ peer: Peer, fileName: String) -> String? {
-        guard let representation = largestImageRepresentation(peer.profileImageRepresentations) else {
+        guard let representation = largestImageRepresentation(peer.profileImageRepresentations),
+              let data = blockingFirst(context.account.postbox.mediaBox.resourceData(representation.resource) |> take(1), timeout: 3.0), data.complete else {
             return nil
         }
-        let mediaBox = context.account.postbox.mediaBox
-        guard let data = blockingFirst(mediaBox.resourceData(representation.resource) |> take(1), timeout: 3.0), data.complete, FileManager.default.fileExists(atPath: data.storagePath) else {
-            return nil
-        }
-        let directory = baseURL.appendingPathComponent("avatars", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
-        let destination = directory.appendingPathComponent(fileName)
-        guard files.save(data, to: destination) else {
-            return nil
-        }
-        return "avatars/\(fileName)"
+        return files.save(data, as: fileName, in: "avatars", of: baseURL)
     }
 
     private func gatherSessions(_ signal: Signal<ActiveSessionsContextState, NoError>) -> [RecentAccountSession] {
@@ -704,7 +639,7 @@ private final class FullExportRun {
                 }
             }
             var result: [ChatEntry] = []
-            let visibility = FeatureHiddenChatsHooks.context(for: self.context.account).current
+            let visibility = HiddenChatsContext.context(for: self.context.account).current
             for id in ids where visibility.isVisible(id) {
                 guard let peer = transaction.getPeer(id) else {
                     continue
@@ -791,26 +726,13 @@ private final class FullExportRun {
 
     private func downloadStoryMedia(_ item: EngineStoryItem, index: Int, peerReference: PeerReference) -> (mediaPath: String?, thumbPath: String?) {
         let media = item.media._asMedia()
-        let mediaBox = context.account.postbox.mediaBox
-        let directory = baseURL.appendingPathComponent("stories", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
 
         func fetchCopy(resource: MediaResource, contentType: MediaResourceUserContentType, fileName: String) -> String? {
             if isCancelled {
                 return nil
             }
-            let reference = MediaResourceReference.media(media: .story(peer: peerReference, id: item.id, media: media), resource: resource)
-            let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(context.account.peerId), userContentType: contentType, reference: reference).start()
-            let data = waitForResource(mediaBox: mediaBox, resource: resource, timeout: 120.0)
-            fetchDisposable.dispose()
-            guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
-                return nil
-            }
-            let destination = directory.appendingPathComponent(fileName)
-            guard files.save(data, to: destination) else {
-                return nil
-            }
-            return "stories/\(fileName)"
+            return download(resource, .media(media: .story(peer: peerReference, id: item.id, media: media), resource: resource), for: .peer(context.account.peerId), as: contentType, timeout: 120.0)
+                .flatMap { files.save($0, as: fileName, in: "stories", of: baseURL) }
         }
 
         if let image = media as? TelegramMediaImage {
@@ -868,18 +790,9 @@ private final class FullExportRun {
     }
 
     private func downloadOtherMedia(_ file: TelegramMediaFile, subdir: String, index: Int, contentType: MediaResourceUserContentType, defaultExtension: String) -> String? {
-        let mediaBox = context.account.postbox.mediaBox
-        let reference = MediaResourceReference.standalone(resource: file.resource)
-        let fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: .other, userContentType: contentType, reference: reference).start()
-        let data = waitForResource(mediaBox: mediaBox, resource: file.resource, timeout: 60.0)
-        fetchDisposable.dispose()
-        guard let data = data, FileManager.default.fileExists(atPath: data.storagePath) else {
-            return nil
-        }
-        let directory = baseURL.appendingPathComponent(subdir, isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
         let baseName = file.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "media_\(index).\(defaultExtension)"
-        return files.save(data, as: ChatExportName(baseName, prefix: "\(index)_"), in: directory).map { "\(subdir)/\($0.lastPathComponent)" }
+        return download(file.resource, .standalone(resource: file.resource), for: .other, as: contentType, timeout: 60.0)
+            .flatMap { files.save($0, as: ChatExportName(baseName, prefix: "\(index)_"), in: subdir, of: baseURL) }.map { "\(subdir)/\($0.lastPathComponent)" }
     }
 
     private func gatherFrequentContacts() -> [FrequentContact] {
@@ -930,8 +843,8 @@ private final class FullExportRun {
         return ChatExportName(FullExportRun.folderName(), isDirectory: true).availableURL(in: URL(fileURLWithPath: settings.path, isDirectory: true))
     }
 
-    private func waitForResource(mediaBox: MediaBox, resource: MediaResource, timeout: Double) -> MediaResourceData? {
-        return blockingFirst(mediaBox.resourceData(resource) |> filter { $0.complete } |> take(1), timeout: timeout)
+    private func download(_ resource: MediaResource, _ reference: MediaResourceReference, for location: MediaResourceUserLocation, as type: MediaResourceUserContentType, timeout: Double) -> MediaResourceData? {
+        return downloadedForExport(resource, reference, in: context.account.postbox.mediaBox, for: location, as: type, timeout: timeout, isCancelled: { isCancelled })
     }
 
     private func formatDate(_ timestamp: Int32) -> String {

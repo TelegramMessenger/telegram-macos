@@ -28,8 +28,8 @@ struct MediaDecodeFrames {
         guard let pixels = MediaDecodeLimits.pixels(surface),
               pixels.setColor(matrix: color.matrix, primaries: color.primaries, transfer: color.transfer, chromaLeft: chromaLeft) else { return nil }
         #if LOOM_PORTABLE
-        let size = (width: pixels.width, height: pixels.height)
-        return pixels.bgra(width: size.width, height: size.height, bytesPerRow: size.width * 4, unpremultiply: false).flatMap { MediaPlaneBuffer(format: .bgra, width: size.width, height: size.height, bytes: [UInt8]($0)) }
+        _ = lease()
+        return pixels.bgra(width: pixels.width, height: pixels.height, bytesPerRow: pixels.width * 4, unpremultiply: false).flatMap { MediaPlaneBuffer(format: .bgra, width: pixels.width, height: pixels.height, bytes: [UInt8]($0)) }
         #else
         pixels.keepAlive(lease())
         return pixels

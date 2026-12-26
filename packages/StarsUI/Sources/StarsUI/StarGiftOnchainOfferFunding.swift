@@ -1,15 +1,11 @@
+import ChatModeTypes
 import InputDataUI
 import LoomCore
 import PlatformServices
 import TelegramContext
 import TelegramCore
 
-public struct StarGiftOnchainOfferFundingForm {
-    public let close: () -> Void
-    public let reopen: () -> Void
-    public let isCurrent: () -> Bool
-    public let finishPreparation: () -> Void
-
+extension StarGiftOnchainOfferFundingForm {
     static func present(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ gift: StarGift.UniqueGift, text: String = "", duration: Int32 = 172800) {
         guard let modal = LoomScreens.modal("stars.onchain_offer", context: context, state: [
             "giftTitle": .string(gift.title), "giftNumber": .int(Int(gift.number)),

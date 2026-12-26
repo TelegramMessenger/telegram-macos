@@ -8,38 +8,6 @@ import LottieRenderPortable
 import PlatformServices
 import XCTest
 
-private final class RecordingBackend: IsolatedBackend {
-    private let lock = NSLock()
-    private var frames: [Data] = []
-    private var started = 0
-
-    var launches: Int { lock.withLock { started } }
-    func sent(_ part: Data) -> Int { lock.withLock { frames.filter { $0.range(of: part) != nil }.count } }
-
-    func launch(_ helper: IsolatedHelper, events: @escaping (IsolatedConnectionEvent) -> Void) throws -> IsolatedConnection {
-        let link = try ProcessIsolatedBackend(directory: LottieRenderProcessTests.programs).launch(helper, events: events)
-        lock.withLock { started += 1 }
-        return Connection(link) { [self] frame in lock.withLock { frames.append(frame) } }
-    }
-
-    private final class Connection: IsolatedConnection {
-        private let link: IsolatedConnection
-        private let record: (Data) -> Void
-
-        init(_ link: IsolatedConnection, record: @escaping (Data) -> Void) {
-            self.link = link
-            self.record = record
-        }
-
-        func send(_ frame: Data) {
-            record(frame)
-            link.send(frame)
-        }
-
-        func terminate() { link.terminate() }
-    }
-}
-
 final class LottieRenderProcessTests: XCTestCase {
     private struct Size {
         let width: Int32
@@ -50,14 +18,14 @@ final class LottieRenderProcessTests: XCTestCase {
     }
 
     #if os(Windows)
-    fileprivate static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.lottieRender.name: IsolatedHelper.lottieRender.name])
+    private static let programs = try! IsolatedHelperFolder.make([IsolatedHelper.lottieRender.name: IsolatedHelper.lottieRender.name])
 
     override class func tearDown() { IsolatedHelperFolder.remove(programs) }
     #else
-    fileprivate static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+    private static let programs = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
     #endif
     private static let animations = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../Resources/tgs").standardizedFileURL
-    private let backend = RecordingBackend()
+    private let backend = RecordingBackend(ProcessIsolatedBackend(directory: LottieRenderProcessTests.programs))
     private var earlier: Set<HelperProcesses.ID> = []
     private var services: [IsolatedService] = []
 

@@ -1,3 +1,0 @@
-component GiftCraftInfoSheetClose(tinted, gift) {
-    CraftGlyph(kind: "close").glass(radius: 18, tint: tinted ? gift.c1 : nil, appearance: tinted ? "light" : "chrome", interactive: true, reuse: false).onTap { emit("sheetCloseTap") }.accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("craft.sheetClose")
-}

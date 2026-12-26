@@ -96,7 +96,7 @@ public enum DocumentMarkdownHTML {
                 if !text.isEmpty || (scalar != "\n" && scalar != "\r") {
                     for b in scalar.utf8 { text.append(b) }
                 }
-            } else if let b = scalar.htmlASCII, isWhitespace(b) {
+            } else if let b = scalar.htmlASCII, DocumentHTMLParser.isSpace(b) {
                 space = !text.isEmpty
             } else {
                 if space { text.append(0x20); space = false }
@@ -105,11 +105,11 @@ public enum DocumentMarkdownHTML {
         }
 
         func name(at start: Int) -> (kind: TagKind?, end: Int)? {
-            guard start < count, let first = units[start].htmlASCII, isLetter(first) else { return nil }
+            guard start < count, let first = units[start].htmlASCII, first.isASCIILetter else { return nil }
             var a = UInt64(first | 0x20)
             var b: UInt64 = 0
             var end = start + 1
-            while end < count, let byte = units[end].htmlASCII, isName(byte) {
+            while end < count, let byte = units[end].htmlASCII, byte.isHTMLNameByte {
                 let offset = end - start
                 guard offset < 64 else { return nil }
                 if offset < 8 { a = a << 8 | UInt64(byte | 0x20) } else if offset < 16 { b = b << 8 | UInt64(byte | 0x20) }
@@ -212,7 +212,7 @@ public enum DocumentMarkdownHTML {
                     index = p + 2 < count ? p + 3 : count
                     continue
                 }
-                if index + 2 < count, units[index + 1].htmlASCII == 0x21, let b = units[index + 2].htmlASCII, isLetter(b) {
+                if index + 2 < count, units[index + 1].htmlASCII == 0x21, let b = units[index + 2].htmlASCII, b.isASCIILetter {
                     var p = index + 2
                     while p < count, units[p].htmlASCII != 0x3e { p += 1 }
                     index = p < count ? p + 1 : count
@@ -248,7 +248,7 @@ public enum DocumentMarkdownHTML {
             }
             if code {
                 if !text.isEmpty || (ascii != 0x0a && ascii != 0x0d) { unit.appendUTF8(to: &text) }
-            } else if let b = ascii, isWhitespace(b) {
+            } else if let b = ascii, DocumentHTMLParser.isSpace(b) {
                 space = !text.isEmpty
             } else {
                 if space { text.append(0x20); space = false }
@@ -285,17 +285,5 @@ public enum DocumentMarkdownHTML {
             ends[index] = end
         }
         return ends
-    }
-
-    @inline(__always) private static func isWhitespace(_ byte: UInt8) -> Bool {
-        byte == 0x20 || byte == 0x09 || byte == 0x0a || byte == 0x0d || byte == 0x0c
-    }
-
-    @inline(__always) private static func isLetter(_ byte: UInt8) -> Bool {
-        (byte | 0x20) &- 0x61 < 26
-    }
-
-    @inline(__always) private static func isName(_ byte: UInt8) -> Bool {
-        (byte | 0x20) &- 0x61 < 26 || byte &- 0x30 < 10 || byte == 0x2d || byte == 0x3a
     }
 }

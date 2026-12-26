@@ -18,16 +18,17 @@ public enum LinuxServices {
         public var codeSigning: PlatformCodeSigning?
         public var callSound: PlatformCallSound?
         public var timeZone: LinuxTimeZoneBus?
+        public var screenCast: PortalScreenCastBus?
         public var followsTimeZone: Bool
         public var films: PlatformFilms?
         public var systemProxy: PlatformSystemProxy?
 
         public init(geocoder: URL? = nil, transport: @escaping LinuxGeocoder.Transport = LinuxGeocoder.http,
                     sharing: DesktopShareTransport? = nil, shareSurface: @escaping () -> PlatformShareSurface? = { nil }, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
-                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil) {
+                    timeZone: LinuxTimeZoneBus? = nil, screenCast: PortalScreenCastBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil, systemProxy: PlatformSystemProxy? = nil) {
             (self.geocoder, self.transport, self.sharing, self.shareSurface, self.hyprland) = (geocoder, transport, sharing, shareSurface, hyprland)
             (self.network, self.passkeys, self.captureDevices, self.input, self.codeSigning, self.callSound) = (network, passkeys, captureDevices, input, codeSigning, callSound)
-            (self.timeZone, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, followsTimeZone, films, systemProxy)
+            (self.timeZone, self.screenCast, self.followsTimeZone, self.films, self.systemProxy) = (timeZone, screenCast, followsTimeZone, films, systemProxy)
         }
     }
 
@@ -44,7 +45,13 @@ public enum LinuxServices {
             geocoder: options.geocoder.map { LinuxGeocoder(endpoint: $0, transport: options.transport) },
             sharing: options.sharing.map { DesktopSharing(transport: $0) },
             captureProtection: options.hyprland.map { LinuxCaptureProtection(hyprlandRequest: $0) }, callSound: options.callSound, codeSigning: options.codeSigning,
-            screenSharing: LinuxX11ShareServer().map { LinuxX11ScreenSharing(system: $0, makeSurface: options.shareSurface) }, films: options.films, systemProxy: options.systemProxy)
+            screenSharing: screenSharing(options), films: options.films, systemProxy: options.systemProxy)
+    }
+
+    private static func screenSharing(_ options: Options) -> PlatformScreenSharing? {
+        if let server = LinuxX11ShareServer() { return LinuxX11ScreenSharing(system: server, makeSurface: options.shareSurface) }
+        guard LinuxWaylandScreenSharing.isWaylandSession(), let bus = options.screenCast else { return nil }
+        return LinuxWaylandScreenSharing(bus: bus)
     }
 
     private static let followed = NSLock()

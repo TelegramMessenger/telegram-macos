@@ -421,7 +421,7 @@ Surface(role: .card) {
                         BusyIndicator(variant: .tinted, ink: "accent").frame(width: 24, height: 24)
                     }.frame(height: max(0, listHeight() - 110)).fillWidth().id("loading")
                 } else {
-                    EmptyState().frame(height: max(0, listHeight() - 110)).id("empty")
+                    ZStack { SearchEmpty(query: venues.query) }.frame(height: max(0, listHeight() - 110)).fillWidth().id("empty")
                 }
             }.fillWidth()
         }.frame(height: listHeight()).fillWidth()

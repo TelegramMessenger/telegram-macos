@@ -1,11 +1,12 @@
 import Foundation
 import LoomCore
 import TelegramCore
+import TelegramHelpers
 import TelegramTheme
 
 let emojiesInstance: [Int: [String]] = {
     assert(!Thread.isMainThread)
-    return Dictionary(uniqueKeysWithValues: zip(1...8, EntertainmentUIHooks.shared.emojiPanelCategories()))
+    return Dictionary(uniqueKeysWithValues: zip(1...8, EmojiPanelStore.shared.panel().categories))
 }()
 
 public enum EmojiesControllerMode: String {

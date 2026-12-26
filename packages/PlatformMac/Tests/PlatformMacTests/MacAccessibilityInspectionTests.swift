@@ -14,6 +14,14 @@ final class MacAccessibilityInspectionTests: XCTestCase {
         override func accessibilityFrame() -> NSRect { frame }
     }
 
+    private final class PagedArea: NSAccessibilityElement {
+        var page = 0
+        override func accessibilityRole() -> NSAccessibility.Role? { .scrollArea }
+        override func accessibilityValue() -> Any? { page }
+        override func accessibilityActionNames() -> [NSAccessibility.Action] { ["AXScrollUpByPage", "AXScrollDownByPage"].map(NSAccessibility.Action.init(rawValue:)) }
+        override func accessibilityPerformAction(_ action: NSAccessibility.Action) { page = min(4, max(0, page + (action.rawValue == "AXScrollDownByPage" ? 1 : -1))) }
+    }
+
     private final class Node: PlatformAccessibilityNode {
         let role = PlatformAccessibilityRole.staticText
         let parent: Any? = nil
@@ -86,19 +94,14 @@ final class MacAccessibilityInspectionTests: XCTestCase {
         XCTAssertTrue(element.isVisible(within: nil))
     }
 
-    func testScrollingStopsAtTheEnds() throws {
-        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 100, height: 100)), page = Page(frame: NSRect(x: 0, y: 0, width: 100, height: 1000))
-        let element = try inspect(page)
-        XCTAssertEqual(element.scroll(.down), .unavailable)
-        XCTAssertEqual(try inspect(scroll).scroll(.down), .empty)
-        scroll.documentView = page
-        scroll.tile()
-        let steps: [(PlatformScrollDirection?, PlatformScrollOutcome, CGFloat)] = [
-            (.down, .moved, 85), (.bottom, .moved, 900), (.down, .unmoved, 900), (.up, .moved, 815), (.top, .moved, 0), (.up, .unmoved, 0), (nil, .unknownDirection, 0)
-        ]
-        for (direction, outcome, position) in steps {
-            XCTAssertEqual(element.scroll(direction), outcome)
-            XCTAssertEqual(scroll.contentView.bounds.minY, position)
+    func testScrollingGoesByPagesOfTheAreaAroundAnElement() throws {
+        let area = PagedArea(), item = Item()
+        XCTAssertEqual(try inspect(item).scroll(.down), .unavailable)
+        item.setAccessibilityParent(area)
+        let steps: [(PlatformScrollDirection?, PlatformScrollOutcome, Int)] = [(.down, .moved, 1), (.bottom, .moved, 4), (.down, .atEnd, 4), (.top, .moved, 0), (nil, .unknownDirection, 0)]
+        for (direction, outcome, page) in steps {
+            XCTAssertEqual(try inspect(item).scroll(direction), outcome)
+            XCTAssertEqual(area.page, page)
         }
     }
 

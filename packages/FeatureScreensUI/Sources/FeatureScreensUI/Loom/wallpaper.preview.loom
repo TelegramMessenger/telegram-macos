@@ -94,14 +94,16 @@ func fileLink(d) = d.slug == "" ? "" : d.linkPrefix + "bg/" + d.slug + fileLinkO
 func shareLink(d) = d.wallpaperKind == "color" || d.wallpaperKind == "gradient" ? colorsLink(d) : fileLink(d)
 func patternThumb(id, argb) = "wpPat:" + id + ":" + join(map(argb, c => padStart(hex(c), 8, "0")), "-")
 
-on change(name) {
-    if name == "data" {
-        let key = "\(selectedIndex(data)):\(selectedHex(data))"
-        if key != hexFor {
-            hexFor = key
-            hexText = substring(selectedHex(data), 0, 7)
-        }
+func syncHex(index, force) {
+    let key = "\(index):\(selectedHex(data))"
+    if force || key != hexFor {
+        hexFor = key
+        hexText = substring(selectedHex(data), 0, 7)
     }
+}
+
+on change(name) {
+    if name == "data" { syncHex(selectedIndex(data), false) }
 }
 
 on dismiss() { ui.done() }
@@ -121,8 +123,7 @@ on toggleColor() {
         if mode == "color" {
             mode = "normal"
         } else {
-            hexFor = "\(selectedIndex(data)):\(selectedHex(data))"
-            hexText = substring(selectedHex(data), 0, 7)
+            syncHex(selectedIndex(data), true)
             mode = "color"
         }
     }
@@ -153,8 +154,7 @@ on rotate() {
 on select(id, i) {
     if i >= 0 && i < count(data.argb) {
         selectedColor = i
-        hexFor = "\(i):\(selectedHex(data))"
-        hexText = substring(selectedHex(data), 0, 7)
+        syncHex(i, true)
     }
 }
 
@@ -227,8 +227,11 @@ on apply() {
     }
 }
 
-component PillToggle(id, title, check, colors, tint, tintAlpha, checked) {
-    WallpaperPill(title: title, icon: "", colors: colors, tint: tint, tintAlpha: tintAlpha, check: check)
+component PillToggle(id, title, check, checked, colors = [], tint = nil, tintAlpha = nil) {
+    WallpaperPill(title: title, icon: "", colors: colors,
+        tint: tint ?? (checked ? data.pillTintSelected : data.pillTint),
+        tintAlpha: tintAlpha ?? (checked ? data.pillTintSelectedAlpha : data.pillTintAlpha),
+        check: check)
         .id(id)
         .accessibility(title, role: "checkBox", value: checked)
 }
@@ -279,15 +282,7 @@ ZStack(alignment: .topLeading) {
             let showRotate = (data.wallpaperKind == "gradient" || data.wallpaperKind == "pattern") && count(colors) > 1
             if showColors {
                 let patternActive = mode == "pattern"
-                PillToggle(
-                    id: "toggle-pattern",
-                    title: l10n("Chat.WP.Pattern"),
-                    check: data.hasPattern || patternActive,
-                    colors: [],
-                    tint: patternActive ? data.pillTintSelected : data.pillTint,
-                    tintAlpha: patternActive ? data.pillTintSelectedAlpha : data.pillTintAlpha,
-                    checked: patternActive
-                ).onTap { emit("togglePattern") }
+                PillToggle(id: "toggle-pattern", title: l10n("Chat.WP.Pattern"), check: data.hasPattern || patternActive, checked: patternActive).onTap { emit("togglePattern") }
             }
             if showRotate {
                 let isMultiColor = count(colors) > 2
@@ -302,38 +297,14 @@ ZStack(alignment: .topLeading) {
             }
             if showColors {
                 let colorActive = mode == "color"
-                PillToggle(
-                    id: "toggle-color",
-                    title: l10n("Chat.WP.Color"),
-                    check: nil,
-                    colors: colors,
-                    tint: colorActive ? data.pillTintSelected : data.pillTint,
-                    tintAlpha: colorActive ? data.pillTintSelectedAlpha : data.pillTintAlpha,
-                    checked: colorActive
-                ).onTap { emit("toggleColor") }
+                PillToggle(id: "toggle-color", title: l10n("Chat.WP.Color"), check: nil, checked: colorActive, colors: colors).onTap { emit("toggleColor") }
             }
             if data.wallpaperKind == "photo" {
-                PillToggle(
-                    id: "toggle-blur",
-                    title: l10n("WallpaperPreview.Blurred"),
-                    check: data.isBlurred,
-                    colors: [],
-                    tint: data.isBlurred ? data.pillTintSelected : data.pillTint,
-                    tintAlpha: data.isBlurred ? data.pillTintSelectedAlpha : data.pillTintAlpha,
-                    checked: data.isBlurred
-                ).onTap { emit("toggleBlur") }
+                PillToggle(id: "toggle-blur", title: l10n("WallpaperPreview.Blurred"), check: data.isBlurred, checked: data.isBlurred).onTap { emit("toggleBlur") }
             }
             let forBothTitle = data.chatPeerIsUser && data.chatPeerName != nil ? l10n("Channel.Wallpaper.ApplyBoth", data.chatPeerName) : ""
             if forBothTitle != "" {
-                PillToggle(
-                    id: "toggle-for-both",
-                    title: forBothTitle,
-                    check: forBoth,
-                    colors: [],
-                    tint: forBoth ? data.forBothTintSelected : "#292b36",
-                    tintAlpha: forBoth ? data.forBothTintSelectedAlpha : 0.3,
-                    checked: forBoth
-                ).onTap { emit("toggleForBoth") }
+                PillToggle(id: "toggle-for-both", title: forBothTitle, check: forBoth, checked: forBoth, tint: forBoth ? data.forBothTintSelected : "#292b36", tintAlpha: forBoth ? data.forBothTintSelectedAlpha : 0.3).onTap { emit("toggleForBoth") }
             }
         }
             .pixelCenter()

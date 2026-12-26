@@ -9,6 +9,7 @@ import peers
 import chats
 import ui
 import format
+import amounts from "telegram:amounts"
 
 state peerId = nil
 state data = nil from peers.peer(peerId)
@@ -65,7 +66,7 @@ on qrClosed(value) {}
 on copyLink() { if enabled() && directLink() != "" { ui.copy(directLink(), l10n("Share.Link.Copied")) } }
 on shareLink() { if enabled() && directLink() != "" { ui.share(directLink()) } }
 
-func price() = stars() == 0 ? l10n("ChannelMessages.Paid.Free") : l10n("Star.List.Item.Count_other", stars())
+func price() = stars() == 0 ? l10n("ChannelMessages.Paid.Free") : amounts.starsLabel(stars())
 func usd(amount) {
     let decimal = str(amount)
     let point = indexOf(decimal, ".")

@@ -1,3 +1,0 @@
-component ProfileLabeledValue(part, labelY, textY, textHeight, leading = 14, field = "", ink = "grayText") {
-    ZStack(alignment: .topLeading) { content }.margin(leading: leading, top: part == "label" ? labelY : textY)
-}

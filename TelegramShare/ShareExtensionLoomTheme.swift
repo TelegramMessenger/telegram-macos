@@ -23,7 +23,7 @@ func shareExtensionLoomTheme(_ presentation: TelegramPresentationTheme) -> LoomT
     let theme = presentation
     let colors = theme.colors
     var cg = colors.documentColors.mapValues(\.cgColor)
-    LoomSkinThemeKeys.complete(&cg, dark: colors.isDark)
+    LoomSkinThemeKeys.cascade(&cg)
     let fonts: [String: (CGFloat, String)] = [
         "largeTitle": (18, "semibold"),
         "title": (15, "medium"),

@@ -1,3 +1,0 @@
-component RoundedFill(color, radius = 0) {
-    ZStack { content }.background(color).cornerRadius(radius)
-}

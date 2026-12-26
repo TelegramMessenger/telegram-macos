@@ -101,4 +101,23 @@ func paste(_ text: String, into view: LoomView) throws {
     XCTAssertTrue(Platform.current.pasteboard.setString(text, forType: .string))
     XCTAssertEqual(view.documentTextInput?.performCommand("paste:"), true)
 }
+
+extension LoomInputFactoryTests {
+    func testTabMovesBetweenHostedAndPlainFieldsWithoutEditing() throws {
+        let view = try show(), host = window.window
+        func tab(_ modifiers: DesktopKeyModifiers = []) {
+            host.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: host,
+                                             keyPress: 48, modifiers: modifiers, location: .zero))
+        }
+        XCTAssertTrue(view.focusField(id: "title"))
+        tab()
+        XCTAssertEqual(view.focusedFieldId, "about")
+        tab(.shift)
+        XCTAssertEqual(view.focusedFieldId, "title")
+        tab(.shift)
+        XCTAssertEqual(view.focusedFieldId, "plain")
+        XCTAssertEqual(view.runtime.value(of: "title"), .string("ab"))
+        XCTAssertEqual(view.runtime.value(of: "about"), .string("one"))
+    }
+}
 #endif

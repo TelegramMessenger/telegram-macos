@@ -1,6 +1,7 @@
 import AvatarEditorUI
 import CallsUI
 import ChannelSettingsUI
+import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
 import ChatUI
@@ -16,17 +17,20 @@ import InlineStickerLayer
 import InlineStickers
 import InputDataUI
 import InputView
+import InstantPageUI
 import LocalAnimations
 import LockdownDialogs
 import LoomUI
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices
+import PollResultsUI
 import Postbox
 import PremiumUI
 import PreviewSenderUI
 import QrStudioUI
 import SceneEffects
+import StoriesUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -43,6 +47,8 @@ public extension AppHooks {
         SceneEffectsHooks.install(sceneEffects)
         FeatureNavigationHooks.install(featureNavigation)
         BrowserHooks.install(browserHooks())
+        WebAppLoomScreens.register()
+        InstantPageInlineViews.install()
         GalleryHooks.install(galleryHooks())
         GroupCallScreenUIHooks.install(groupCallHooks())
         AppActions.register(.groupCallShowReactionsWindow) { context, input in
@@ -62,9 +68,13 @@ public extension AppHooks {
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
         BoostHooks.installFeatureInfoAction()
+        CommunityLoomScreens.register()
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
+        PollResultsHooks.install(pollResultsHooks())
+        StoriesHooks.install(storiesHooks())
+        StoriesLoomScreens.register()
         installImageCanvasActions()
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
             guard let picker = AppEmojiPicker(context, mode: .emoji, presentation: input.0, glass: true, staticEmojiFilter: input.1, sendEmoji: { emoji, _ in input.2(nil, emoji) }, sendAnimatedEmoji: { sticker, _, _, _, _ in input.2(sticker.file._parse(), nil) }) else {
@@ -107,7 +117,7 @@ public extension AppHooks {
                         |> take(1)
                         |> map { data in
                             guard data.complete, let bytes = data.read() else { return (file, nil) }
-                            let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: Int(System.backingScale), mirror: false)
+                            let key = LottieAnimationEntryKey(key: .bundle("_status_effect_\(animation.fileId.id)"), size: size, backingScale: System.backingScale.animationScale, mirror: false)
                             return (file, LottieAnimation(compressed: bytes, key: key, cachePurpose: .temporaryLZ4(.effect), playPolicy: .onceEnd))
                         }
                     }
@@ -119,9 +129,6 @@ public extension AppHooks {
                     sticker.isPlayable = true
                     return sticker
                 }
-            },
-            isDefaultStatusesPack: { file in
-                isDefaultStatusesPackId(file.emojiReference)
             }
         )
     }
@@ -158,4 +165,14 @@ extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
         }
         self.update(entries: entries, presentation: presentation)
     }
+}
+
+func pollResultsHooks() -> PollResultsHooks {
+    var hooks = PollResultsHooks()
+    hooks.agentRewrite = { ChatAgentHooks.shared.transformInAccount?($0, $1, .poll, $2) }
+    hooks.agentGlow = { host, rect, radius in
+        let glow = InputDataUIHooks.shared.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
+        return { glow?.finish() }
+    }
+    return hooks
 }

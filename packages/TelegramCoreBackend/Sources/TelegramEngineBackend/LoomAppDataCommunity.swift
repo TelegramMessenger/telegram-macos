@@ -1,4 +1,6 @@
 import Foundation
+import FoundationUtils
+import Localization
 import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
@@ -82,11 +84,10 @@ extension LoomAppDataAccountBackend {
                 return (result, false)
             })
         }
-        let avatar = hooks.avatarName
         return combineLatest(queue: .mainQueue(), peers, messages, hooks.visibility) |> map { peers, page, visibility in
             let contacts = peers.filter { visibility.isVisible($0.id) }, matches = page.result?.messages.filter { visibility.isVisible($0) } ?? []
             let images = contacts.map { $0._asPeer() } + matches.compactMap { $0.peers[$0.id.peerId] }
-            let names = contacts.map { peer -> Value in ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "avatar": .string(avatar(peer.id))] }
+            let names = contacts.map { peer -> Value in ["id": .peerKey(peer.id), "title": .string(peer._asPeer().displayTitle), "avatar": .string(peer.id.avatarName)] }
             return LoomAppDataUpdate(["peers": .list(names), "messages": .list(matches.map(source.message)), "loading": .bool(page.loading),
                                       "completed": page.result.map { .bool($0.completed) } ?? .null, "clock": source.clock()], native: images)
         }
@@ -149,7 +150,7 @@ extension LoomAppDataAccountBackend {
     }
 
     func communityView(_ id: PeerId) -> AppDataSignal {
-        let previewFn = hooks.communityPreview, listDate = hooks.listDate, clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }, store = communityEditStore
+        let previewFn = hooks.communityPreview, clock = { [weak context = hooks.context] in context?.timeDifference ?? 0 }, store = communityEditStore
         let engine = engine
         let signal = communityLinkedData(id, everyMemberCount: false, emptyExtra: [PeerId: ([Message], EnginePeerReadCounters)]()) { [weak self] ids in
             guard let self else { return .single([:]) }
@@ -163,7 +164,7 @@ extension LoomAppDataAccountBackend {
                 guard let peer = peers[link.peerId] else { return .null }
                 let preview = previews[link.peerId], messages = preview?.0 ?? []
                 let timestamp = messages.first?.timestamp
-                let date = timestamp.map { listDate(Int32(clamping: Int64(Double($0) - clock()))) }
+                let date = timestamp.map { DateUtils.string(forMessageListDate: Int32(clamping: Int64(Double($0) - clock()))) ?? "" }
                 var participation: Int32?
                 if case let .channel(channel) = peer { participation = channel.participationStatus.rawValue }
                 let botWebApp: Bool? = if case let .user(u) = peer { u.botInfo?.flags.contains(.hasWebApp) } else { nil }
@@ -189,8 +190,8 @@ extension LoomAppDataAccountBackend {
     }
 
     func communityEdit(_ id: PeerId) -> AppDataSignal {
-        let store = communityEditStore, locRev = hooks.localizationRevision
-        let records = LoomAppDataRecords(accountPeerId: engine.account.peerId, avatarName: hooks.avatarName, entityRecords: hooks.entityRecords)
+        let store = communityEditStore
+        let records = LoomAppDataRecords(accountPeerId: engine.account.peerId, entityRecords: hooks.entityRecords)
         let data = communityLinkedData(id, everyMemberCount: true, emptyExtra: ()) { _ in .single(()) }
         let config = engine.data.subscribe(EngineItem.Configuration.App())
         return combineLatest(data, store.uploadSignal(for: id), config) |> deliverOnMainQueue |> map { data, upload, config in
@@ -213,7 +214,7 @@ extension LoomAppDataAccountBackend {
                     }),
                 ] } ?? .null,
                 "upload": upload.map { ["progress": .double($0.progress), "image": .optionalString($0.image)] } ?? .null,
-                "limit": .int(limit), "localizationRevision": .int(locRev()),
+                "limit": .int(limit), "localizationRevision": .int(ObjectIdentifier(appCurrentLanguage).hashValue),
             ]
             return LoomAppDataUpdate(value, native: peers.values.map { $0._asPeer() } + [community].compactMap { $0 })
         }

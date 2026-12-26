@@ -213,16 +213,12 @@ extension PositionEngine {
             return newestEdgeOffset
         }
         if edges.containsNewest {
-            enterPinned(.tucked)
+            mode = .pinned(.tucked)
             return pinOffset(.tucked)
         }
         let anchor = Anchor(key: first.key, pointPx: 0, line: .top, distancePx: 0)
         mode = .reading(anchor)
         return solve(anchor) ?? 0
-    }
-
-    func enterPinned(_ pin: PinTarget) {
-        mode = .pinned(pin)
     }
 
     func clampAndTransition(_ w: Px, _ out: inout DecisionBuilder) -> Px {
@@ -236,7 +232,7 @@ extension PositionEngine {
                     mode = .held(hold)
                 case .held, .reading:
                     if isHeld { out.release(.yieldAtNewestEdge) }
-                    enterPinned(.tucked)
+                    mode = .pinned(.tucked)
                     return pinOffset(.tucked)
                 case .pinned, .empty:
                     break
@@ -256,15 +252,7 @@ extension PositionEngine {
     }
 
     func rebaseModeAnchor(at w: Px) {
-        switch mode {
-        case .reading(let anchor):
-            mode = .reading(rebase(anchor, at: w))
-        case .held(var hold):
-            hold.anchor = rebase(hold.anchor, at: w)
-            mode = .held(hold)
-        case .empty, .pinned:
-            break
-        }
+        mode = mode.mappingAnchor { rebase($0, at: w) }
     }
 
     func restingMode(at w: Px) -> Mode {
@@ -276,15 +264,7 @@ extension PositionEngine {
                 return .pinned(PinTarget(revealedTrailingPx: min(revealed, trailing)))
             }
         }
-        return capture(at: w).map { .reading($0) } ?? .empty
-    }
-
-    func setMode(_ newMode: Mode) {
-        if case .pinned(let pin) = newMode {
-            enterPinned(pin)
-        } else {
-            mode = newMode
-        }
+        return .readingOrEmpty(capture(at: w))
     }
 
     func solveHeldPrompt(_ hold: Hold, _ out: inout DecisionBuilder) -> Px {
@@ -297,7 +277,7 @@ extension PositionEngine {
         if slack > 0 || needed >= -epsilon {
             slack = 0
             out.release(.promptSlackExhausted)
-            enterPinned(.tucked)
+            mode = .pinned(.tucked)
             return pinOffset(.tucked)
         }
         slack = 0
@@ -311,7 +291,7 @@ extension PositionEngine {
         shrinkSlack()
         if slack == 0, tracking == nil, navigation == nil, case .reading = mode, edges.containsNewest,
            abs(offset - pinOffset(.tucked)) <= epsilon {
-            enterPinned(.tucked)
+            mode = .pinned(.tucked)
         }
     }
 

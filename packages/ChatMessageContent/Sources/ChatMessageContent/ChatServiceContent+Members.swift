@@ -37,12 +37,7 @@ extension ChatServiceContent {
                 "channel": .bool(message.peers[message.id.peerId]?.isChannel == true)
             ])
         case .joinedChannel:
-            let recommendations = entry.additionalData.recommendedChannels
-            let plan = ChatServicePresentation.record("joinedChannel", [
-                "recommended": .int(recommendations?.channels.count ?? 0), "hidden": .bool(recommendations?.isHidden == true)
-            ])
-            if let text = plan?["text"]?.asString { composer.append(string: text, color: grayTextColor, font: font) }
-            if plan?["suggest"]?.isTruthy == true { suggestChannelsData = recommendations }
+            if let text = ChatServicePresentation.text("joinedChannel") { composer.append(string: text, color: grayTextColor, font: font) }
         case let .communityChanged(communityId):
             let community = communityId.flatMap { message.peers[$0] as? TelegramCommunity }
             let added = message.peers[message.id.peerId]

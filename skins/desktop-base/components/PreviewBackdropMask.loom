@@ -1,6 +1,0 @@
-component PreviewBackdropMask(b) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: b.w, height: b.h).background(.previewBackdrop).clip()
-        .mask(image: b.mask, slice: b.slice, assetScale: b.assetScale)
-}

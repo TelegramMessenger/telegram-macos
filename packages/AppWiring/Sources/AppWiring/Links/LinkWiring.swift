@@ -35,7 +35,6 @@ public struct AppLinks {
     public var isClosed: (any AppAccountContext) -> Bool = { _ in false }
     public var window: () -> PlatformWindow
     public var wallet: (any WalletLinks)?
-    public var conference: (any AppAccountContext, GroupCallSummary, String) -> LoomPresentable? = { _, _, _ in nil }
     public var plugin: (String, any AppAccountContext) -> Bool = { _, _ in false }
     public var loginCode: (String) -> Void = { _ in }
     public var update: (Bool) -> Void = { _ in }
@@ -107,7 +106,6 @@ private func installChatLinks() {
     ChatHistoryLink.executeLink = { execute(inapp: $0 as! inAppLink, analyticsContext: $1) }
     ChatHistoryLink.executeTrackedMessageLink = { executeTrackedFeedMessageLink($0, report: $1) }
     ChatHistoryLink.detectedLinks = { detectedLinkValues(in: $0, type: $1, onlyInApp: $2, context: $3 as? any AppAccountContext, openInfo: $4, hashtag: $5, command: $6, applyProxy: $7, dotInMention: $8) }
-    ChatHistoryLink.copyText = copyContextText
 }
 
 private func installLinkActions() {
@@ -234,6 +232,12 @@ public extension AppAccountContext {
 }
 
 public extension AppLinks {
+    static func accepts(_ link: String) -> Bool {
+        if link.lowercased().hasPrefix("tg:") { return true }
+        guard let parts = URLComponents(string: link), ["http", "https"].contains(parts.scheme?.lowercased()), let host = parts.host?.lowercased() else { return false }
+        return ["t.me", "telegram.me", "telegram.dog"].contains(host) || host.hasSuffix(".t.me")
+    }
+
     static func open(_ url: String, startsInteractively: Bool = false, in context: any AppAccountContext) {
         let link = inApp(for: url as NSString, context: context, openInfo: { peerId, _, postId, action in
             var action = action

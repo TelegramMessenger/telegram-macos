@@ -3,7 +3,7 @@ import LoomCore
 import XCTest
 @testable import QrStudioUI
 
-final class QrStudioGiftGradientTests: XCTestCase {
+final class QrStudioGiftGradientTests: QrStudioPictureTestCase {
     private let inner = QrStudioColor(rgb: 0x8fb4ff)
     private let outer = QrStudioColor(rgb: 0x1b2a55)
 

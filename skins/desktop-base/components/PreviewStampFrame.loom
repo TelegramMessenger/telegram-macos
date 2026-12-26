@@ -1,6 +1,0 @@
-component PreviewStampFrame(s) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(width: s.frame[2], height: s.frame[3])
-        .background(.previewStamp).cornerRadius(s.radius, curve: "continuous")
-}

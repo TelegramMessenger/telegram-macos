@@ -128,6 +128,7 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     func activateCooperatively()
     func hide()
     func terminate()
+    var restartArguments: [String] { get set }
     func relaunchAfterExit() throws
     var deviceModelName: String { get }
     var dockBadgeLabel: String? { get set }
@@ -136,6 +137,7 @@ public protocol PlatformApplication: PlatformAppearanceSource {
     func keepDisplayAwake(reason: String) -> PlatformObservation?
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor
     func hasWindow(named name: String) -> Bool
+    var canShowDefinition: Bool { get }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject)
     func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow?
     var signingCertificateDigest: String? { get }
@@ -146,6 +148,7 @@ public protocol PlatformApplication: PlatformAppearanceSource {
 public extension PlatformApplication {
     var activeWindowColorSpace: PlatformColorSpace? { nil }
     var signingCertificateDigest: String? { nil }
+    var canShowDefinition: Bool { false }
     func showDefinition(_ text: String, at pointInWindow: CGPoint, in window: AnyObject) {}
     func openWindow(showing content: AnyObject, title: String, size: CGSize, onClose: @escaping () -> Void) -> PlatformContentWindow? { nil }
 }

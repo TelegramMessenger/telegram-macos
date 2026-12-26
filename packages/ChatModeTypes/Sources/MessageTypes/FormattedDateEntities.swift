@@ -1,5 +1,13 @@
 import Foundation
+import Postbox
 import TelegramCore
+
+public extension Message {
+    var shownText: (text: String, entities: [MessageTextEntity]) {
+        let marks = attributes.lazy.compactMap { $0 as? TextEntitiesMessageAttribute }.first?.entities ?? []
+        return resolveFormattedDateEntities(text, entities: marks)
+    }
+}
 
 public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextEntity]) -> (text: String, entities: [MessageTextEntity]) {
     var dateEntities: [(entityIndex: Int, range: Range<Int>, format: MessageTextEntityType.DateTimeFormat, date: Int32)] = []

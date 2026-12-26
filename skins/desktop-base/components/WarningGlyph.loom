@@ -1,6 +1,0 @@
-component WarningGlyph(line, x, y, scale) {
-    if line != nil {
-        Label(line.text, role: line.role).color(line.color).lineLimit(1).frame(maxWidth: line.maxW).offset(x: x, y: y)
-            .smoothFonts(scale == 1).hitThrough().accessibility(role: "none")
-    }
-}

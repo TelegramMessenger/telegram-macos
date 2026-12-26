@@ -1,3 +1,0 @@
-component SecurityAlertText(key, bold = false) {
-    Text(l10n(key)).font(size: 14, weight: bold ? .semibold : .regular).color(.text).textAlign(.center).lineLimit(10).fillWidth().margin(top: 14)
-}

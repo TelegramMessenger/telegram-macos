@@ -219,19 +219,9 @@ extension ChatController {
             "kind": .string(kind),
         ]
         if canManageTimer, !isServicePeer(peer), !peer.isSecretChat, !paidMessages {
-            var selected: Int32 = 0
-            var values: [Int32] = [0, .secondsInDay, .secondsInWeek, .secondsInMonth]
-            if let timeout = chatInteraction.presentation.messageSecretTimeout?.timeout {
-                if !values.contains(timeout.effectiveValue) {
-                    values.append(timeout.effectiveValue)
-                }
-                selected = timeout.effectiveValue
-            }
-            record["timer"] = .record([
-                "selected": .int(Int(selected)),
-                "values": .list(values.map { .record(["value": .int(Int($0)), "label": .string($0 == 0 ? "" : autoremoveLocalized(Int($0)))]) }),
-            ])
-            for value in values {
+            let selected = chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue ?? 0
+            record["timer"] = .record(["selected": .int(Int(selected))])
+            for value in Set<Int32>([0, .secondsInDay, .secondsInWeek, .secondsInMonth, selected]) {
                 actions["timer:\(value)"] = {
                     _ = pendingToast(context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peerId, timeout: value == 0 ? nil : value), for: context.window).start()
                 }
@@ -251,7 +241,7 @@ extension ChatController {
             self?.showChatThemeSelector()
         }
         actions["export"] = {
-            ChatNavigationHooks.shared.showChatExport(context, mainPeer)
+            LoomScreens.open("chat.export", context: context, native: ["peer": mainPeer], presentation: .modal)
         }
         actions["autoDelete"] = {
             clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
@@ -359,17 +349,7 @@ extension ChatController {
     func groupCallJoiner(_ activeCall: CachedChannelData.ActiveCall, peerId: PeerId, info: GroupCallInfo?, joinHash: String?) -> (PeerId, Date?, Bool) -> Void {
         let context = self.context
         return { joinAs, _, _ in
-            _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start(next: { result in
-                switch result {
-                case let .samePeer(callContext), let .success(callContext):
-                    ChatNavigationHooks.shared.applyGroupCallResult(context.sharedContext, callContext)
-                    if case .samePeer = result, let joinHash {
-                        callContext.joinAsSpeakerIfNeeded(joinHash)
-                    }
-                default:
-                    LoomAppUI.info(L.error.anError, for: context.window)
-                }
-            })
+            _ = ChatUIHooks.shared.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start()
         }
     }
 

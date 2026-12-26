@@ -1,9 +1,0 @@
-component MoreVoters(option, count, enabled) {
-    Row(id: "more-" + option.id, height: 41, enabled: enabled) {
-        ZStack(alignment: .leading) {
-            Icon(name: enabled ? "icon.chatSearchUp" : "icon.chatSearchUpDisabled").mask("thumb").margin(leading: 4)
-        }.frame(width: 52)
-        Label(text: l10n("PollResults.LoadMore_other", count), role: "row", tone: enabled ? "accent" : "secondary").lineLimit(1).margin(top: -1)
-        Spacer()
-    }.pixelCenter("round").onTap { if enabled { emit("moreVoters", option.id) } }
-}

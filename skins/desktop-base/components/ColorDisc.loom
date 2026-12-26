@@ -1,3 +1,0 @@
-component ColorDisc(color, size) {
-    ZStack { content }.frame(width: size, height: size).background(color).cornerRadius(size / 2, curve: "continuous")
-}

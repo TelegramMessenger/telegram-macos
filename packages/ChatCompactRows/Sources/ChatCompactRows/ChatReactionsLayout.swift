@@ -50,7 +50,7 @@ public final class ChatReactionsLayout {
                 if hasWallpaper {
                     background = theme.blurServiceColor
                     text = theme.chatServiceItemTextColor
-                    selectedText = isStars ? PlatformColor(0xffffff) : selection.underTextColor
+                    selectedText = isStars ? PlatformColor(0xffffff) : colors.underSelectedColor
                 } else {
                     background = isStars ? goldBackground : colors.grayIcon.withAlphaComponent(0.3)
                     text = inactiveText
@@ -71,7 +71,7 @@ public final class ChatReactionsLayout {
                 background = isStars ? goldBackground : colors.accent.withAlphaComponent(0.15)
                 text = inactiveText
                 selection = isStars ? GOLD : colors.accent
-                selectedText = selection.underTextColor
+                selectedText = isStars ? PlatformColor(0xffffff) : colors.underSelectedColor
             }
             return .init(bgColor: background, textColor: text, selectedColor: selection,
                          textSelectedColor: selectedText, metrics: .standard, overlay: renderType == .bubble && isOutOfBounds && hasWallpaper)

@@ -6,7 +6,6 @@ import ColorPalette
 import FoundationUtils
 import InputTextView
 import TelegramTheme
-import TelegramUtils
 
 extension MessageReaction.Reaction {
     static var defaultStoryLike: MessageReaction.Reaction {

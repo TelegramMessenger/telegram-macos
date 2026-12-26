@@ -1,4 +1,3 @@
-import ColorPalette
 import Foundation
 import LoomCore
 import LoomUI

@@ -22,6 +22,7 @@ final class LoomPasswordFlowTests: XCTestCase {
         var update = UpdateTwoStepVerificationPasswordError.generic
         var confirm = ConfirmTwoStepRecoveryEmailError.generic
         var recover = PasswordRecoveryError.generic
+        var recoveryCode = RequestTwoStepVerificationPasswordRecoveryCodeError.generic
         var reset = RequestTwoStepPasswordResetResult.declined
         private(set) var current: String?
 
@@ -33,7 +34,7 @@ final class LoomPasswordFlowTests: XCTestCase {
             return .fail(update)
         }
         func confirmTwoStepRecoveryEmail(code: String) -> Signal<Never, ConfirmTwoStepRecoveryEmailError> { .fail(confirm) }
-        func requestTwoStepVerificationPasswordRecoveryCode() -> Signal<String, RequestTwoStepVerificationPasswordRecoveryCodeError> { .fail(.limitExceeded) }
+        func requestTwoStepVerificationPasswordRecoveryCode() -> Signal<String, RequestTwoStepVerificationPasswordRecoveryCodeError> { .fail(recoveryCode) }
         func performPasswordRecovery(code: String, updatedPassword: UpdatedTwoStepVerificationPassword) -> Signal<RecoveredAccountData, PasswordRecoveryError> { .fail(recover) }
         func requestTwoStepPasswordReset() -> Signal<RequestTwoStepPasswordResetResult, NoError> { .single(reset) }
         func declineTwoStepPasswordReset() -> Signal<Never, NoError> { .complete() }
@@ -77,7 +78,10 @@ final class LoomPasswordFlowTests: XCTestCase {
             server.reset = result
             XCTAssertEqual(try answer(.twoStepReset, from: page, server), [["result": name, "at": at]])
         }
-        XCTAssertEqual(try answer(.twoStepRecoveryCode, from: page, server), ["generic", ""])
+        for (error, name) in [(.limitExceeded, "limitExceeded"), (.generic, "generic")] as [(RequestTwoStepVerificationPasswordRecoveryCodeError, Value)] {
+            server.recoveryCode = error
+            XCTAssertEqual(try answer(.twoStepRecoveryCode, from: page, server), [name, ""])
+        }
     }
 
     func testARefusedPasswordIsNotKept() throws {

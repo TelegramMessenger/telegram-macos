@@ -1,6 +1,0 @@
-component MusicToggleButton(image, on, palette = nil) {
-    Button {
-        Image(image).color(on ? (palette == nil ? .white : "#172537") : (palette == nil ? color(.text, opacity: 0.73) : color(.white, opacity: 0.84))).frame(width: 17, height: 17)
-    }.frame(width: 38, height: 36).background(on ? (palette == nil ? color(light: "#176ca5", dark: "#1f82c3") : (palette.control ?? "#f2f8ff")) : .clear)
-        .cornerRadius(12).pressScale(0.94)
-}

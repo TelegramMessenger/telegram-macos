@@ -16,12 +16,7 @@ import Foundation; import FoundationUtils; import Colors
 import InputView
 import Foundation
 
-class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactMediaChromeRow, ChatReactionsRow, ChatCompactListRow {
-    let chatInteraction: ChatInteraction
-    let entry: ChatHistoryEntry
-    let presentation: TelegramPresentationTheme
-    let isIncoming: Bool
-    let itemType: ChatItemType
+class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow {
     let media: Media
     let parent: Message
     let messages: [Message]
@@ -33,7 +28,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     private let payment = ChatPaidMediaPurchase()
     private(set) var caption: ChatHostSelectableText?
     private(set) var forwardHeader: ChatCompactForward.Header?
-    let compactReply: ChatCompactReply?
     private(set) var grid: ChatAlbumGrid?
     private let captionString: ChatCompactCaption.Text?
     private let captionDecorations: ChatCompactTextLayout.Decorations?
@@ -61,12 +55,8 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     private let isRead: Bool
     private let visibilityTitle: String?
     private var visibilityBadge: ChatCompactVisibilityBadge.Layout?
-    let sending: Bool
-    let isFailed: Bool
-    private let stateIcon: LoomPixelImage?
-    let statusLook: ChatHistoryStatus.Look
-    private let readIcon: LoomPixelImage?
-    private let neighbors: MessageBubbleImageNeighbors
+    let stateIcon: LoomPixelImage?
+    let readIcon: LoomPixelImage?
     private(set) var geometry: ChatCompactMediaGeometry
     var leading: Bool { geometry.leading ?? isIncoming }
     private(set) var markup: ChatCompactChrome.Markup?
@@ -88,13 +78,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true || mediaChrome?.botShare == true) }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
     override var height: CGFloat { geometry.height + bubbleGapDelta }
-    override var backdorColor: PlatformColor { .clear }
-    var fullDate: String {
-        ChatMessageFullDate(parent, timeDifference: context.timeDifference, untilOnline: .replacesText,
-                            signature: (listChrome?.channel ?? mediaChrome?.channel)?.signatureName,
-                            editDate: (listChrome?.marks ?? mediaChrome?.marks)?.edit?.date).text
-    }
-
     static func invertsMedia(_ message: Message?) -> Bool {
         message?.attributes.contains(where: { $0 is InvertMediaMessageAttribute }) == true
     }
@@ -218,8 +201,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         let visibilityTitle = ChatCompactVisibilityBadge.title(parent, incoming: incoming)
         self.visibilityTitle = visibilityTitle
         let delivery = ChatCompactChrome.Delivery.state(messages, updating: entry.additionalData.updatingMedia != nil)
-        self.sending = delivery.sending
-        self.isFailed = delivery.failed
         var list = bubbled ? nil : ChatCompactChrome.List(parent, itemType: type, interaction: interaction, presentation: presentation,
                                                          incoming: incoming, read: read, storyAvatar: entry.additionalData.authorStoryStats != nil, delivery: delivery,
                                                          group: messages)
@@ -230,7 +211,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         self.comments = comments
         let overlay = captionMessage == nil || Self.invertsMedia(captionMessage)
         guard let look = ChatHistoryStatus.look(.init(incoming: incoming, overlay: overlay, media: true), presentation: presentation) else { return nil }
-        self.statusLook = look
         self.markupSource = ChatCompactChrome.markupSource(parent, entry: first, presentation: presentation, isIncoming: incoming).source
         var chrome: ChatCompactChrome.Layout?
         if bubbled {
@@ -252,11 +232,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         let dateText = processing == nil ? ChatCompactChrome.stampTime(parent, group: messages, interaction: interaction, date: time) : DateSelectorUtil.chatDateFormatter.string(from: time)
         let string = ChatTextSpans(processing == nil ? dateText : L.chat.videoProccessingMessageTime(dateText), color: look.ink, font: look.font)
 
-        self.entry = entry
-        self.chatInteraction = interaction
-        self.presentation = presentation
-        self.isIncoming = incoming
-        self.itemType = type
         if parent.isScheduledMessage {
             self.isRead = false
         } else if let peer = coreMessageMainPeer(parent) as? TelegramUser, peer.botInfo != nil || peer.id == context.peerId, !peer.flags.contains(.isSupport) {
@@ -270,7 +245,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         self.captionMessage = captionMessage
         let reply = list != nil ? list?.reply : ChatCompactReply(parent, entry: entry, interaction: interaction, presentation: presentation,
                                      incoming: incoming, bubbled: true, hasBubble: messages.count == 1 || captionMessage != nil)
-        self.compactReply = reply
         if let list {
             date = list.date
         } else {
@@ -286,8 +260,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         self.stateIcon = stateIcon
         self.readIcon = readIcon
         let failedSize = delivery.failed ? look.icon("failedIcon")?.backingSize : nil
-        let merged = type.mergedSides
-        neighbors = ChatCompactChrome.neighbors(parent, interaction: interaction, mergedAbove: merged.above, mergedBelow: merged.below, side: false)
+        let neighbors = ChatCompactChrome.neighbors(parent, interaction: interaction, itemType: type)
         let timecodeSink = TimecodeSink()
         let captionString = captionMessage.map {
             ChatCompactCaption.text($0, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled,
@@ -307,11 +280,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         let reactionsMessage = messages.first(where: Self.hasReactions) ?? parent
         let overlaysReactions = bubbled && captionMessage == nil
         let reactions = ChatCompactReactions.layout(reactionsMessage, entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
-                                                    isOutOfBounds: overlaysReactions,
-                                                    canApply: { [weak interaction] in
-            guard let interaction else { return false }
-            return reactionsMessage.peers[reactionsMessage.id.peerId] != nil && !interaction.isPeerSavedMessages && reactionsMessage.adAttribute == nil && !ChatMessageEligibility.isUnsupported(reactionsMessage)
-        })
+                                                    isOutOfBounds: overlaysReactions)
         self.reactionsLayout = reactions
         let prepared = Self.measure(width: size.width, messages: messages, caption: captionString, decorations: captionDecorations, rich: captionRich, incoming: incoming, scale: presentation.scaleFactor,
                                     date: date.layoutSize, state: stateIcon?.backingSize, read: readIcon?.backingSize, sending: delivery.sending,
@@ -319,42 +288,19 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
                                     listMarkup: list == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
                                     visibilityTitle: visibilityTitle, widget: widget)
         guard captionString == nil || prepared.caption != nil else { return nil }
-        forwardHeader = prepared.forward
         geometry = prepared.geometry
-        visibilityBadge = prepared.visibilityBadge
-        listHeader = prepared.header
-        grid = prepared.grid
-        captionLayout = prepared.caption
-        let mayItems = captionMessage.map { !$0.containsSecretMedia && !$0.isCopyProtected(cachedData: interaction.presentation.cachedData) } ?? false
-        caption = prepared.caption?.selectable(interactions: captionInteractions, mayItems: mayItems,
-                                               selectText: presentation.chat.bubble(incoming, bubbled).selectText)
-        let initialScale = System.backingScale
-        let initialMarkupWidth: CGFloat? = self.markupSource != nil ? (list == nil ? prepared.geometry.bubble.width - ChatCompactRowGeometry.additionInset : prepared.geometry.media.width) : nil
         self.invertsCaption = captionString != nil && messages.contains(where: { Self.invertsMedia($0) })
-        self.markup = self.markupSource.flatMap { ChatCompactChrome.markup($0, width: initialMarkupWidth ?? 0, scale: initialScale) }
-        if widget == nil {
-            let initialBlock = max(1, list?.blockWidth(size.width) ?? ChatCompactCardGeometry.blockWidth(rowWidth: size.width, chrome: chrome?.insets ?? .none))
-            let initialGridWidth = Self.albumLayout(block: initialBlock, count: messages.count, list: list != nil, caption: captionString != nil, forward: chrome?.forward != nil, comments: comments != nil)["width"]?.asFiniteDouble ?? 0
-            let initialChromeInsets = chrome?.insets(forward: prepared.forward) ?? .none
-            self.measuredLayoutCache = MeasuredLayoutCache(block: initialBlock, gridWidth: initialGridWidth, mediaSize: prepared.geometry.media.size, chromeInsets: initialChromeInsets, markupWidth: initialMarkupWidth, markupScale: initialScale)
-        }
-        self.layoutWidth = size.width
-        super.init(size, stableId: entry.stableId)
-        captionInteractions.menuItems = { [weak self] type in
-            guard let self, let message = self.captionMessage else { return .single([]) }
-            return chatMenuItems(for: message, entry: self.entry, textLayout: (self.captionMenuText, type), chatInteraction: self.chatInteraction)
-        }
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation,
+                   incoming: incoming, itemType: type, look: look, delivery: delivery, reply: reply, neighbors: neighbors)
+        apply(prepared, width: size.width, widget: widget)
+        captionInteractions.connect(self, menu: { row, type in
+            row.captionMessage.map { chatMenuItems(for: $0, entry: row.entry, textLayout: (row.captionMenuText, type), chatInteraction: row.chatInteraction) } ?? .single([])
+        }, open: { $0.chatInteraction.processMessageLink($1, messageId: ($0.captionMessage ?? $0.parent).id) })
         timecodeSink.handler = { [weak self] timecode in
             guard let self, !self.cellParameters.isEmpty else { return }
             self.cellParameters[0].set_timeCodeInitializer(timecode)
             self.openMedia(at: 0)
         }
-        captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
-        captionInteractions.processURL = { [weak self] link in
-            guard let self else { return }
-            self.chatInteraction.processMessageLink(link, messageId: (self.captionMessage ?? self.parent).id)
-        }
-        captionInteractions.copyToClipboard = { Platform.current.pasteboard.copy($0) }
     }
 
     private static func albumLayout(block: CGFloat, count: Int, list: Bool, caption: Bool, forward: Bool, comments: Bool) -> LoomRecord {
@@ -367,7 +313,7 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     private static func measure(width: CGFloat, messages: [Message], caption: ChatCompactCaption.Text?, decorations: ChatCompactTextLayout.Decorations?, rich: ChatCompactCaption.Rich?, incoming: Bool, scale: CGFloat,
                                 date: CGSize, state: CGSize?, read: CGSize?, sending: Bool, failed: CGSize?, reply: ChatCompactReply?, chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?, reactions: ChatReactionsLayout?, paidGroup: GroupedLayout?, comments: ChatCompactChrome.Comments?, listMarkup: CGFloat = 0,
                                 visibilityTitle: String?, widget: ChatCompactWidgetContent?)
-        -> (geometry: ChatCompactMediaGeometry, grid: ChatAlbumGrid?, caption: ChatCompactCaption.Layout?, forward: ChatCompactForward.Header?, header: ChatCompactChrome.List.Header?, visibilityBadge: ChatCompactVisibilityBadge.Layout?) {
+        -> Measured {
         let invert = caption != nil && messages.contains(where: { Self.invertsMedia($0) })
         let block = max(1, list?.blockWidth(width) ?? ChatCompactCardGeometry.blockWidth(rowWidth: width, chrome: chrome?.insets ?? .none))
         let album = albumLayout(block: block, count: messages.count, list: list != nil, caption: caption != nil, forward: chrome?.forward != nil, comments: comments != nil)
@@ -462,31 +408,37 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
                              listMarkup: self.listChrome == nil ? 0 : self.markupSource.map { $0.height + ChatHistoryMetrics.defaultContentInnerInset } ?? 0,
                              visibilityTitle: self.visibilityTitle, widget: widget)
             }
-            forwardHeader = prepared.forward
             geometry = prepared.geometry
-            visibilityBadge = prepared.visibilityBadge
-            listHeader = prepared.header
-            grid = prepared.grid
-            prepared.caption?.preserveFoldedSelection(from: captionLayout)
-            captionLayout = prepared.caption
-            let scale = System.backingScale
-            let markupWidth: CGFloat? = markupSource != nil ? (listChrome == nil ? geometry.bubble.width - ChatCompactRowGeometry.additionInset : geometry.media.width) : nil
-            markup = markupSource.flatMap { ChatCompactChrome.markup($0, width: markupWidth ?? 0, scale: scale) }
-            let mayItems = captionMessage.map { !$0.containsSecretMedia && !$0.isCopyProtected(cachedData: chatInteraction.presentation.cachedData) } ?? false
-            caption = prepared.caption?.selectable(interactions: captionInteractions, mayItems: mayItems,
-                                                   selectText: presentation.chat.bubble(isIncoming, isBubbled).selectText, replacing: caption)
-            if widget == nil {
-                let block = max(1, listChrome?.blockWidth(width) ?? ChatCompactCardGeometry.blockWidth(rowWidth: width, chrome: mediaChrome?.insets ?? .none))
-                let album = Self.albumLayout(block: block, count: messages.count, list: listChrome != nil, caption: captionString != nil, forward: mediaChrome?.forward != nil, comments: comments != nil)
-                let gridWidth = album["width"]?.asFiniteDouble ?? 0
-                let chromeInsets = mediaChrome?.insets(forward: forwardHeader) ?? .none
-                measuredLayoutCache = MeasuredLayoutCache(block: block, gridWidth: gridWidth, mediaSize: geometry.media.size, chromeInsets: chromeInsets, markupWidth: markupWidth, markupScale: scale)
-            } else {
-                measuredLayoutCache = nil
-            }
-            layoutWidth = width
+            apply(prepared, width: width, widget: widget)
         }
         return super.makeSize(width, oldWidth: oldWidth)
+    }
+
+    private typealias Measured = (geometry: ChatCompactMediaGeometry, grid: ChatAlbumGrid?, caption: ChatCompactCaption.Layout?, forward: ChatCompactForward.Header?, header: ChatCompactChrome.List.Header?, visibilityBadge: ChatCompactVisibilityBadge.Layout?)
+
+    private func apply(_ prepared: Measured, width: CGFloat, widget: ChatCompactWidgetContent?) {
+        forwardHeader = prepared.forward
+        visibilityBadge = prepared.visibilityBadge
+        listHeader = prepared.header
+        grid = prepared.grid
+        prepared.caption?.preserveFoldedSelection(from: captionLayout)
+        captionLayout = prepared.caption
+        let scale = System.backingScale
+        let markupWidth: CGFloat? = markupSource != nil ? (listChrome == nil ? geometry.bubble.width - ChatCompactRowGeometry.additionInset : geometry.media.width) : nil
+        markup = markupSource.flatMap { ChatCompactChrome.markup($0, width: markupWidth ?? 0, scale: scale) }
+        let mayItems = captionMessage.map { !$0.containsSecretMedia && !$0.isCopyProtected(cachedData: chatInteraction.presentation.cachedData) } ?? false
+        caption = prepared.caption?.selectable(interactions: captionInteractions, mayItems: mayItems,
+                                               selectText: presentation.chat.bubble(isIncoming, isBubbled).selectText, replacing: caption)
+        if widget == nil {
+            let block = max(1, listChrome?.blockWidth(width) ?? ChatCompactCardGeometry.blockWidth(rowWidth: width, chrome: mediaChrome?.insets ?? .none))
+            let album = Self.albumLayout(block: block, count: messages.count, list: listChrome != nil, caption: captionString != nil, forward: mediaChrome?.forward != nil, comments: comments != nil)
+            let gridWidth = album["width"]?.asFiniteDouble ?? 0
+            let chromeInsets = mediaChrome?.insets(forward: forwardHeader) ?? .none
+            measuredLayoutCache = MeasuredLayoutCache(block: block, gridWidth: gridWidth, mediaSize: geometry.media.size, chromeInsets: chromeInsets, markupWidth: markupWidth, markupScale: scale)
+        } else {
+            measuredLayoutCache = nil
+        }
+        layoutWidth = width
     }
 
     private func refreshMarkup(width: CGFloat, cache: inout MeasuredLayoutCache) {
@@ -499,23 +451,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         markup = ChatCompactChrome.markup(markupSource, width: width, scale: scale)
         cache.markupWidth = width
         cache.markupScale = scale
-    }
-
-    var statusMarks: [ChatLoomTextBubble.Check] {
-        [(stateIcon, geometry.state), (readIcon, geometry.read)].compactMap { icon, rect in
-            guard let icon, let rect else { return nil }
-            return ChatLoomTextBubble.Check(image: icon, frame: rect.offsetBy(dx: listStampShift, dy: 0))
-        }
-    }
-
-    var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) {
-        messageBubbleMaskImage(incoming: leading, neighbors: neighbors)
-    }
-
-    var backdrop: ChatLoomBubbleBackdrop? {
-        guard hasBubble else { return nil }
-        let (mask, insets) = bubbleMask
-        return ChatLoomBubbleBackdrop.make(mask: mask, insets: insets, frame: geometry.bubble, incoming: isIncoming, presentation: presentation)
     }
 
     var pill: ChatLoomVisualBubble.Pill? {
@@ -594,10 +529,26 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         return messages.indices.map(visualCell)
     }
 
+    private func galleryParameters(_ message: Message, media: Media, show: @escaping (Message) -> Void) -> ChatMediaGalleryParameters {
+        let parameters = ChatMediaGalleryParameters(showMedia: show, showMessage: { [weak chatInteraction] message in
+            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
+        }, isWebpage: false, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
+           media: media, automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message),
+           autoplayMedia: entry.autoplayMedia, isRevealed: entry.isRevealed)
+        parameters.chatLocationInput = chatInteraction.chatLocationInput
+        parameters.chatMode = chatInteraction.mode
+        parameters.revealMedia = { [weak chatInteraction] message in chatInteraction?.revealMedia(message) }
+        if hasBubble {
+            parameters.bubbleCorners = { [weak self, neighbors, isIncoming] in
+                messageBubbleCorners(incoming: self?.leading ?? isIncoming, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
+            }
+        }
+        return parameters
+    }
+
     private(set) lazy var paidParameters: [ChatMediaGalleryParameters] = {
         guard let paid, !Self.isPreview(paid) else { return [] }
         let context = self.context
-        let interaction = chatInteraction
         let message = parent
         let medias = paid.extendedMedia.compactMap { value -> Media? in
             if case let .full(media) = value { return media }
@@ -605,30 +556,19 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
         }
         let automaticDownload = entry.additionalData.automaticDownload.settings
         return paid.extendedMedia.indices.map { index in
-            let parameters = ChatMediaGalleryParameters(showMedia: { [weak self] message in
+            let parameters = galleryParameters(message, media: message.anyMedia!) { [weak self] message in
                 guard let self else { return }
                 context.openGallery(.media(medias, index: index, parent: message), from: self.chatHistory, interactions: self.paidParameters[index])
-            }, showMessage: { [weak interaction] message in
-                interaction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
-            }, isWebpage: false, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
-               media: message.anyMedia!, automaticDownload: automaticDownload.isDownloable(message), autoplayMedia: entry.autoplayMedia, isRevealed: entry.isRevealed)
+            }
             parameters.automaticDownloadFunc = { message in
                 automaticDownload.isDownloable(message, index: index)
             }
             parameters.isProtected = true
-            parameters.revealMedia = { [weak interaction] message in interaction?.revealMedia(message) }
             parameters.cancelOperation = { message, media in
                 if let media = media as? TelegramMediaFile {
                     messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: media)
                 } else if let media = media as? TelegramMediaImage {
                     chatMessagePhotoCancelInteractiveFetch(account: context.account, photo: media)
-                }
-            }
-            parameters.chatLocationInput = interaction.chatLocationInput
-            parameters.chatMode = interaction.mode
-            if hasBubble {
-                parameters.bubbleCorners = { [neighbors, isIncoming] in
-                    messageBubbleCorners(incoming: self.leading, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
                 }
             }
             return parameters
@@ -659,22 +599,11 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
 
     private(set) lazy var cellParameters: [ChatMediaGalleryParameters] = messages.enumerated().map { index, message in
         let media = ChatCompactMediaItem.visualMedia(message) ?? message.media[0]
-        let parameters = ChatMediaGalleryParameters(showMedia: { [weak self] _ in
+        let parameters = galleryParameters(message, media: media) { [weak self] _ in
             self?.openMedia(at: index)
-        }, showMessage: { [weak chatInteraction] message in
-            chatInteraction?.focusMessageId(nil, .init(messageId: message.id, string: nil), .CenterEmpty)
-        }, isWebpage: false, presentation: .make(for: message, account: context.account, renderType: renderType, theme: presentation),
-           media: media, automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message),
-           autoplayMedia: entry.autoplayMedia, isRevealed: entry.isRevealed)
-        parameters.feedInteraction = chatInteraction
-        parameters.chatLocationInput = chatInteraction.chatLocationInput
-        parameters.chatMode = chatInteraction.mode
-        parameters.isProtected = message.containsSecretMedia || message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
-        if hasBubble {
-            parameters.bubbleCorners = { [neighbors, isIncoming] in
-                messageBubbleCorners(incoming: self.leading, neighbors: neighbors, inset: ChatCompactMediaGeometry.cornerInset)
-            }
         }
+        parameters.feedInteraction = chatInteraction
+        parameters.isProtected = message.containsSecretMedia || message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
         parameters.getUpdatingMediaProgress = { [weak self] _ in
             if let updating = self?.entry.additionalData.updatingMedia, case .update = updating.media {
                 return .single(updating.progress)
@@ -691,7 +620,6 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
                 messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
             }
         }
-        parameters.revealMedia = { [weak chatInteraction] message in chatInteraction?.revealMedia(message) }
         let playbackTime = message.attributes.compactMap {
             ($0 as? DerivedDataMessageAttribute)?.data["mps"]?.get(MediaPlaybackStoredState.self)?.timestamp
         }.last
@@ -757,20 +685,10 @@ class ChatCompactMediaItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompac
     override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     private var accessibility: ChatMessageAccessibility {
-        let status: ChatMessageAccessibility.Status
-        if isIncoming {
-            status = .none
-        } else if isFailed {
-            status = .failed
-        } else if sending {
-            status = .sending
-        } else {
-            let played = parent.attributes.compactMap { ($0 as? ConsumableContentMessageAttribute)?.consumed }.first
-            let kind = ChatMessageAccessibility.kind(for: parent)
-            status = .sent(read: isRead, played: ChatMessageAccessibility.isConsumable(kind) ? (played ?? false) : nil)
-        }
+        let kind = ChatMessageAccessibility.kind(for: parent)
+        let status = mediaStatus(read: isRead, consumable: ChatMessageAccessibility.isConsumable(kind))
         let selected = chatInteraction.presentation.selectionState.map { $0.selectedIds.contains(parent.id) }
-        return .init(kind: ChatMessageAccessibility.kind(for: parent), isIncoming: isIncoming, authorName: parent.author?.displayTitle,
+        return .init(kind: kind, isIncoming: isIncoming, authorName: parent.author?.displayTitle,
                      announceAuthor: listChrome?.showsAvatar == true, caption: captionMessage?.text, timestamp: parent.timestamp,
                      untilOnline: parent.timestamp == scheduleWhenOnlineTimestamp, status: status, forward: ChatCompactForward.accessibility(parent, accountPeerId: context.peerId), isSelected: selected)
     }

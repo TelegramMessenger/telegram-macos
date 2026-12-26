@@ -16,6 +16,10 @@ final class BasicEmojiTests: XCTestCase {
         }
     }
 
+    func testCountryFlags() {
+        XCTAssertEqual(["TG", "GB", "XG", "XV", "FT", "GBR"].map(emojiFlagForISOCountryCode), ["🇹🇬", "🇬🇧", "🛰️", "🌍", "💎", ""])
+    }
+
     func testEmojisAreFoundWholeAndInOrder() {
         let cases: [(String, [String])] = [
             ("", []), ("Hello, 12 #tags * and ©", []), ("Привет\r\nмир", []),

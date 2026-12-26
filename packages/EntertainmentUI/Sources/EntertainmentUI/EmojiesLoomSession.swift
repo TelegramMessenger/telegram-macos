@@ -94,29 +94,7 @@ private struct EmojiesMediaSpec {
     let kind: Kind
 }
 
-public final class EmojiesLoomSession: LoomBoundLibrary {
-    public typealias Group = (StickerPackCollectionInfo, [StickerPackItem])
-    public typealias Files = ([ItemCollectionId: Set<MediaId>], @escaping ([MediaId: TelegramMediaFile]) -> Void) -> () -> Void
-    public typealias Lists = (media: [String: [RecentMediaItem]], reactions: [String: [RecentReactionItem]], gifts: [RecentStarGiftItem])
-    public typealias Pack = (info: StickerPackCollectionInfo, first: StickerPackItem?, count: Int, items: [StickerPackItem])
-    public typealias Collections = (observe: ([String], Int?, Bool) -> Signal<([Pack], Lists), NoError>,
-        contents: (ItemCollectionId) -> Signal<[StickerPackItem], NoError>, data: (TelegramMediaFile) -> Signal<Data?, NoError>,
-        thumbnail: (StickerPackCollectionInfo) -> TelegramMediaFile?)
-    public typealias Feed = (collections: Collections, files: Files, group: (PeerId) -> Signal<Group?, NoError>, recent: () -> Signal<RecentUsedEmoji, NoError>,
-        featured: () -> Signal<[FeaturedStickerPackItem], NoError>, categories: (EmojiSearchCategories.Kind) -> Signal<EmojiSearchCategories?, NoError>,
-        effects: () -> Signal<AvailableMessageEffects?, NoError>, peer: () -> Signal<Peer?, NoError>,
-        pack: (StickerPackReference) -> Signal<[StickerPackItem], NoError>)
-    public var binding: (observe: (LoomCall, Feed, @escaping (Value) -> Void) -> () -> Void,
-        file: (String) -> MediaId?,
-        resolve: (String, @escaping (TelegramMediaFile, Bool) -> Void) -> Void,
-        pack: (String) -> (StickerPackCollectionInfo, [StickerPackItem]?, Int)?, language: () -> String,
-        found: (Set<String>, [StickerPackItem], [TelegramMediaFile], FoundStickerSets) -> [String: Value]) {
-        (observe, { self.lookupItem($0)?.fileId }, { key, receive in
-            self.withItemFile(key) { [weak self] _, file in receive(file, self?.context.isPremium == true) }
-        }, prepareInstall, { Platform.current.input.keyboardLocale }, found)
-    }
-    private var group: ((PeerId) -> Signal<Group?, NoError>)?
-
+public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private func apply(_ command: LoomEmojiCommand, _ call: LoomCall) {
         switch command {
         case let .visibility(event):
@@ -177,7 +155,9 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private let glassSurface: Bool
     private let bottomInset: CGFloat
     private let dataLifecycle: EmojiesDataLifecycle
-    private var collections: Collections?
+    private let collectionsCache = Atomic(value: [ItemCollectionId: PickerEmojiData.CachedPack]())
+    private var statusTask: MetaDisposable?
+    private var searchResults: EmojiSearchContext?
     private let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     private let didShow = ValuePromise<Bool>(false, ignoreRepeated: true)
     private let reactionPackPreviewPublished = ValuePromise(false, ignoreRepeated: true)
@@ -307,7 +287,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         let supergroupId = rules.groupPack ? panel.supergroupId : nil
         guard groupPackPeerId != .some(supergroupId) else { return }
         groupPackPeerId = .some(supergroupId)
-        groupPackPromise.set(supergroupId.flatMap { group?($0) } ?? .single(nil))
+        groupPackPromise.set(supergroupId.map { PickerEmojiData.groupPack(context.engine, peerId: $0) } ?? .single(nil))
     }
 
     func visibility(_ event: String) {
@@ -464,25 +444,25 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     }
 
     func devPackAction(action: String, packId: String) {
-        guard let section = pack(packId), let collections else { return }
+        guard let section = pack(packId) else { return }
         let packInfo = section.info
         if action == "copyThumb" {
-            let topItem = collections.thumbnail(packInfo) ?? section.first?.file._parse() ?? section.items.first.flatMap { fileResolver.file(for: $0) }
+            let topItem = packInfo.thumbnailFile(preview: true) ?? section.first?.file._parse() ?? section.items.first.flatMap { fileResolver.file(for: $0) }
             let fileSignal: Signal<TelegramMediaFile?, NoError>
             if let thumbnailId = packInfo.thumbnailFileId {
                 fileSignal = context.inlinePacksContext.load(fileId: thumbnailId)
             } else {
                 fileSignal = .single(topItem)
             }
-            _ = fileSignal.startStandalone(next: { file in
-                if let file { Self.copyThumbnail(collections.data(file)) }
+            _ = fileSignal.startStandalone(next: { [engine = context.engine] file in
+                if let file { Self.copyThumbnail(PickerEmojiData.resourceData(engine, file: file)) }
             })
         } else if action == "saveAll" {
             let packId = section.info.id
             FeatureFilePanelsHooks.filePanel(with: [], canChooseDirectories: true, for: context.window, completion: { [context] paths in
-                let dataSignal: Signal<[String?], NoError> = collections.contents(packId) |> mapToSignal { allItems in
+                let dataSignal: Signal<[String?], NoError> = context.account.postbox.transaction { PickerEmojiData.contents($0, packId, 0) } |> mapToSignal { allItems in
                     combineLatest(allItems.map {
-                        collections.data($0.file._parse()) |> mapToSignal { data in
+                        PickerEmojiData.resourceData(context.engine, file: $0.file._parse()) |> mapToSignal { data in
                             if let data {
                                 return getAnimatedStickerThumb(data: data)
                             }
@@ -504,9 +484,9 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     }
 
     func devItemAction(action: String, itemId: String) {
-        guard action == "copyThumb", let collections else { return }
-        withItemFile(itemId) { _, file in
-            if file.isAnimatedSticker { Self.copyThumbnail(collections.data(file) |> take(1)) }
+        guard action == "copyThumb" else { return }
+        withItemFile(itemId) { [engine = context.engine] _, file in
+            if file.isAnimatedSticker { Self.copyThumbnail(PickerEmojiData.resourceData(engine, file: file) |> take(1)) }
         }
     }
 
@@ -534,7 +514,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
             let singleFrame = parts[3] == "1"
             switch parts[1] {
             case "thumb":
-                return pack(parts[2]).flatMap { collections?.thumbnail($0.info) }.map { EmojiesMediaSpec(kind: .file($0, singleFrame)) }
+                return pack(parts[2]).flatMap { $0.info.thumbnailFile(preview: true) }.map { EmojiesMediaSpec(kind: .file($0, singleFrame)) }
             case "fid":
                 return Int64(parts[2]).map { EmojiesMediaSpec(kind: .emojiId($0, singleFrame)) }
             default:
@@ -702,14 +682,33 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     private var hostedPool: [String: EmojiesHostedLayer] = [:]
     private var hostedPoolOrder: [String] = []
 
-    private func observe(_ call: LoomCall, _ feed: Feed, _ update: @escaping (Value) -> Void) -> () -> Void {
+    public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        switch request.fields {
+        case let .emojiKeywords(query):
+            return PickerEmojiData.observeKeywords(context, query: query, update: update)
+        case let .emojiFound(query, values, tokens, remote):
+            guard !query.isEmpty || !values.isEmpty else {
+                update(.null)
+                return {}
+            }
+            let engine = context.engine
+            let page = remote ? Self.searchRemote(engine, query.isEmpty ? nil : query, values, query.isEmpty ? "" : Platform.current.input.keyboardLocale) |> map(Optional.some) : .single(nil)
+            return combineLatest(queue: .mainQueue(), PickerEmojiData.installedEmoji(engine, tokens: tokens), page).start(next: { [weak self] installed, page in
+                guard let self else { return }
+                self.searchResults = page?.3
+                let found = self.found(Set(tokens), installed, page?.1 ?? [], page?.2 ?? FoundStickerSets())
+                update(.record(LoomRecord(found.merging([
+                    "query": .string(query), "values": .list(values.map(Value.string)),
+                    "loading": .bool(page?.0 ?? false), "more": .bool(page != nil),
+                ]) { $1 })))
+            }).dispose
+        default: break
+        }
         view = (call.origin as? LoomView) ?? view
-        fileResolver.load = feed.files
-        group = feed.group
-        collections = feed.collections
+        fileResolver.load = PickerEmojiData.loadFiles(context.account.postbox)
         groupPackPeerId = nil
         chatUpdated()
-        startPipeline(feed)
+        startPipeline()
         themeDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in
             guard let self else { return }
             host.isDark = cachedTheme.colors.isDark
@@ -727,6 +726,100 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
             self?.publishDisposable.set(nil)
             self?.dataDisposable.set(nil)
             self?.themeDisposable.set(nil)
+        }
+    }
+
+    public func perform(_ request: LoomActionRequest, call: LoomCall) {
+        let engine = context.engine, store = context.account.postbox
+        switch request.fields {
+        case .setEmojiStatus(let inputEvent, let inputItemId):
+            setStatus(inputItemId, event: inputEvent, call: call)
+        case .moreEmoji:
+            searchResults?.loadMore()
+        case .setSkinTone(let inputEmoji, let inputModifier, let inputRecentSource):
+            func nonEmpty(_ value: String?) -> String? { value.flatMap { $0.isEmpty ? nil : $0 } }
+            _ = modifySkinEmoji(inputEmoji, modifier: nonEmpty(inputModifier), recentEmoji: nonEmpty(inputRecentSource), postbox: store).startStandalone()
+        case .forgetEmoji(let inputSource):
+            _ = removeUsedEmoji(inputSource, postbox: store).startStandalone()
+        case .forgetAnimatedEmoji(let inputItemId):
+            guard let fileId = lookupItem(inputItemId)?.fileId else { return }
+            _ = removeAnimatedUsedEmoji(fileId, postbox: store).startStandalone()
+        case .setFocusEmoji(let inputItemId):
+            guard let fileId = lookupItem(inputItemId)?.fileId else { return }
+            PickerEmojiData.setFocusIntentStatus(fileId.id, postbox: store)
+        case .installSets(let inputIds):
+            for key in inputIds {
+                guard let (info, attached, minimum) = prepareInstall(key.text) else { continue }
+                let items: Signal<[StickerPackItem], NoError>
+                if let attached {
+                    items = .single(attached)
+                } else {
+                    items = store.transaction { transaction -> [StickerPackItem] in
+                        PickerEmojiData.contents(transaction, info.id, minimum)
+                    } |> mapToSignal { cached -> Signal<[StickerPackItem], NoError> in
+                        if !cached.isEmpty, cached.count >= minimum { return .single(cached) }
+                        return engine.stickers.loadedStickerPack(reference: .id(id: info.id.id, accessHash: info.accessHash), forceActualized: false)
+                            |> filter { if case .fetching = $0 { return false }; return true } |> take(1)
+                            |> map { if case let .result(_, full, _) = $0, full.count >= minimum { return full }; return [] }
+                    }
+                }
+                _ = (items |> filter { !$0.isEmpty } |> mapToSignal { engine.stickers.addStickerPackInteractively(info: info, items: $0) }).startStandalone()
+            }
+        default: break
+        }
+    }
+
+    private func setStatus(_ id: String, event: String, call: LoomCall) {
+        withItemFile(id) { [weak self] _, file in
+            guard let self, context.isPremium, file.isCustomEmoji, statusTask == nil, !call.isCancelled else { return }
+            let task = MetaDisposable()
+            statusTask = task
+            let engine = context.engine
+            let signal = Signal<Value?, NoError> { subscriber in
+                _ = engine.accountData.setEmojiStatusWithResult(file: file, expirationDate: nil)
+                    .startStandalone(error: { _ in subscriber.putNext(.bool(false)) }, completed: { subscriber.putNext(.bool(true)) })
+                return EmptyDisposable
+            }
+            let request = signal |> take(1) |> deliverOnMainQueue |> afterDisposed { [weak self, weak task] in
+                Queue.mainQueue().justDispatch {
+                    guard let self, let task, self.statusTask === task else { return }
+                    self.statusTask = nil
+                }
+            }
+            let window = call.hostWindow ?? context.hostWindow
+            task.set(pendingToast(request, for: window, shouldPresent: { !call.isCancelled }).start(next: { [weak self, weak task] success in
+                guard let self, let task, self.statusTask === task else { return }
+                self.statusTask = nil
+                if let success, !call.isCancelled { call.send(event, [success]) }
+            }))
+            call.onCancel { [weak task] in task?.dispose() }
+        }
+    }
+
+    private static func searchRemote(_ engine: TelegramEngine, _ query: String?, _ values: [String], _ languageCode: String) -> Signal<(Bool, [TelegramMediaFile], FoundStickerSets, EmojiSearchContext), NoError> {
+        let context = engine.stickers.emojiSearchContext(query: query, emoticon: values, inputLanguageCode: languageCode)
+        let packs: Signal<(FoundStickerSets, Bool), NoError>
+        if let query, !query.isEmpty {
+            let remote = Signal<FoundStickerSets, NoError> { subscriber in
+                var receivedResult = false
+                return engine.stickers.searchEmojiSetsRemotely(query: query).start(next: { result in
+                    receivedResult = true
+                    subscriber.putNext(result)
+                }, completed: {
+                    if !receivedResult {
+                        subscriber.putNext(FoundStickerSets())
+                    }
+                    subscriber.putCompletion()
+                })
+            }
+            packs = engine.stickers.searchEmojiSets(query: query) |> mapToSignal { local in
+                .single((local, true)) |> then(remote |> map { (local.merge(with: $0), false) })
+            }
+        } else {
+            packs = .single((FoundStickerSets(), false))
+        }
+        return combineLatest(context.state, packs) |> map { [context] emoji, packs in
+            (emoji.isLoadingMore || packs.1, emoji.items, packs.0, context)
         }
     }
 
@@ -754,7 +847,10 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         }
     }
 
-    private func startPipeline(_ feed: Feed) {
+    private func startPipeline() {
+        let engine = context.engine
+        let postbox = context.account.postbox
+        let cache = collectionsCache
         let mode = self.mode
         let rules = self.rules
         let orderedTags = self.orderedTags
@@ -764,16 +860,17 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
         let reactionPackPreviewPublished = self.reactionPackPreviewPublished
         let isEffects = mode == .messageEffects
 
-        let categories = rules.categories.map { feed.categories($0) } ?? .single(nil)
-        let effects = isEffects ? feed.effects() : .single(nil)
-        let defaults = rules.extraSource == "iconStatus" ? feed.pack(.iconStatusEmoji) |> take(1) : .single([])
-        let topics = rules.extraSource == "forumTopic" ? feed.pack(.iconTopicEmoji) : .single([])
+        let categories = rules.categories.map { engine.stickers.emojiSearchCategories(kind: $0) } ?? .single(nil)
+        let effects = isEffects ? engine.stickers.availableMessageEffects() : .single(nil)
+        let defaults = rules.extraSource == "iconStatus" ? PickerEmojiData.packItems(engine, reference: .iconStatusEmoji) |> take(1) : .single([])
+        let topics = rules.extraSource == "forumTopic" ? PickerEmojiData.packItems(engine, reference: .iconTopicEmoji) : .single([])
         let extras = combineLatest(queue: prepareQueue, categories, effects, defaults, topics, groupPackPromise.get())
-        let account = combineLatest(queue: prepareQueue, feed.peer(), context.reactions.stateValue, feed.recent())
+        let peer = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId)) |> map { $0?._asPeer() }
+        let account = combineLatest(queue: prepareQueue, peer, context.reactions.stateValue, recentUsedEmoji(postbox: postbox))
         let loading = catalogLoading.load(mode: mode, defersFullSet: defersFullSetUntilShown, hasLists: !rules.orderedLists.isEmpty)
 
         let installed: (Int) -> Signal<EmojiesInstalledView, NoError> = { limit in
-            feed.collections.observe(rules.orderedLists, limit, rules.templateOnly) |> map { entries, lists in
+            PickerEmojiData.observeCollections(postbox, cache: cache, names: rules.orderedLists, limit: limit, templates: rules.templateOnly) |> map { entries, lists in
                 EmojiesInstalledView(packs: entries.map { info, first, _, items in
                     EmojiesPack(kind: .installed, info: info, items: items.map { EmojiesItem(light: $0, collectionId: info.id) }, first: first)
                 }, lists: lists)
@@ -795,12 +892,12 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
                 packs = .single((view: EmojiesInstalledView(packs: [], lists: ([:], [:], [])), featured: [], isPreview: false))
             } else if let previewLimit = loading.reactionPreviewLimit {
                 let complete = reactionPackPreviewPublished.get() |> filter { $0 } |> take(1) |> mapToSignal { _ in
-                    EmojiesDataLifecycle.installedBeforeFeatured(local, featured: feed.featured(), emptyFeatured: [], onStage: onStage.get())
+                    EmojiesDataLifecycle.installedBeforeFeatured(local, featured: engine.account.viewTracker.featuredEmojiPacks(), emptyFeatured: [], onStage: onStage.get())
                         |> map { (view: $0.0, featured: $0.1, isPreview: false) }
                 }
                 packs = installed(previewLimit) |> take(1) |> map { (view: $0, featured: [], isPreview: true) } |> then(complete)
             } else {
-                let featured = EmojiesDataLifecycle.whileOnStage(onStage.get(), full: feed.featured(), loading: loading, queue: prepareQueue,
+                let featured = EmojiesDataLifecycle.whileOnStage(onStage.get(), full: engine.account.viewTracker.featuredEmojiPacks(), loading: loading, queue: prepareQueue,
                                                                  needsFullAtOnce: { linkedPack.with { $0 } })
                 packs = combineLatest(local, featured) |> map { (view: $0.0, featured: $0.1, isPreview: false) }
             }
@@ -830,7 +927,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary {
     }
 
     private typealias Account = (peer: Peer?, reactions: AvailableReactions?, recent: RecentUsedEmoji)
-    private typealias Extras = (categories: EmojiSearchCategories?, effects: AvailableMessageEffects?, defaults: [StickerPackItem], topics: [StickerPackItem], group: Group?)
+    private typealias Extras = (categories: EmojiSearchCategories?, effects: AvailableMessageEffects?, defaults: [StickerPackItem], topics: [StickerPackItem], group: PickerEmojiData.Group?)
 
     private static func frame(_ view: EmojiesInstalledView, _ featuredPacks: [FeaturedStickerPackItem], budget: Int, _ account: Account, _ extras: Extras,
                               mode: EmojiesControllerMode, rules: PanelCatalogLoading.Mode, orderedTags: [RecentReactionItem]?, records: EmojiesPackRecords) -> EmojiesFrame {

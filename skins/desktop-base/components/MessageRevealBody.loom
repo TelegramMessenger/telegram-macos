@@ -1,7 +1,0 @@
-component MessageRevealBody(height, dx, opacity, duration, delay, mask, wipe, pen, penDelay) {
-    ZStack(alignment: .topLeading) {
-        content
-    }.frame(height: height).fillWidth().offset(x: dx).opacity(opacity)
-        .animation(duration: duration, curve: "easeOut", delay: delay)
-        .mask(mask).keyframes(path: wipe, duration: pen, delay: penDelay, curve: "easeIn")
-}

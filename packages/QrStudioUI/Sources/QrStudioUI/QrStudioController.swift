@@ -5,6 +5,7 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomUI
+import LottiePlayer
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -330,7 +331,7 @@ public enum QrCard {
                         layer.contentsScale = scale
                     }
                 case "qrStudio.noGifts":
-                    return QrStudioNoGiftsLayer()
+                    return Bundle.module.url(forResource: "QrStudioNoGifts", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }.map { LottieLoomLayer(name: "qr_studio_no_gifts", data: $0, loops: true, colors: { [] }) }
                 case "qrStudio.pillEffects":
                     let root = qrStudioMakeRootLayer(masksToBounds: false)
                     root.addSublayer(self.pillEffects.layer)
@@ -366,7 +367,7 @@ public enum QrCard {
 
         private static func emojiPresentation(isDark: Bool) -> TelegramPresentationTheme {
             if theme.colors.isDark == isDark { return theme }
-            return isDark ? TelegramThemeHooks.shared.darkAppearance() : theme.withUpdatedColors(dayClassicPalette)
+            return isDark ? darkAppearance : theme.withUpdatedColors(dayClassicPalette)
         }
 
         private func emojiPickerControl(isDark: Bool) -> LoomNativeControl? {

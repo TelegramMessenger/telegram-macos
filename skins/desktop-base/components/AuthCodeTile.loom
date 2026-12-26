@@ -1,4 +1,0 @@
-component AuthCodeTile(emoji = false) {
-    Button { content }.spacing(0).justify(.center).pixelCenter(emoji ? "round" : "floor").frame(width: 60, height: 60).glass(radius: 30)
-        .pressScale(1.03).pressOpacity(1)
-}

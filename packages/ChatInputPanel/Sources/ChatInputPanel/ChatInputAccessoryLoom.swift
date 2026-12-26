@@ -110,7 +110,16 @@ final class ChatInputAccessoryResolution {
         let update: ((ChatInterfaceState) -> ChatInterfaceState) -> Void = { [weak chatInteraction] change in
             chatInteraction?.update { $0.updatedInterfaceState(change) }
         }
-        func allowsAnotherChat() -> Bool { state.peer.map { !$0.isCopyProtected(cachedData: state.cachedData) } ?? false }
+        func allowsAnotherChat() -> Bool {
+            guard let peer = state.peer, !peer.isCopyProtected(cachedData: state.cachedData) else { return false }
+            if panel == "reply", let replied = state.interfaceState.replyMessage {
+                let replyCachedData = replied.id.peerId == peer.id ? state.cachedData : nil
+                if replied.isCopyProtected(cachedData: replyCachedData) {
+                    return false
+                }
+            }
+            return true
+        }
         if panel == "suggestPost", let data = interface.suggestPost {
             model = ChatInputAccessoryPreview(.suggest(data), context: context)
             dismiss = { update { $0.withUpdatedSuggestPost(nil).withoutEditMessage() } }

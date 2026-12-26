@@ -1,9 +1,0 @@
-component WalletStickerClip(overhang, clip) {
-    ZStack(alignment: .topLeading) { content }.fillWidth().fillHeight()
-        .mask {
-            ZStack(alignment: .topLeading) {
-                ColorFill(color: "#000000") {}.opacity(max(0, overhang)).fillWidth().fillHeight()
-                Rect().fill("#000000").cornerRadius(clip[4], curve: "continuous").frame(width: clip[2], height: clip[3]).pixelSnap(false).margin(leading: clip[0], top: clip[1])
-            }.fillWidth().fillHeight()
-        }
-}

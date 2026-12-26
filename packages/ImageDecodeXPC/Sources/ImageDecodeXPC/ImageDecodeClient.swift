@@ -811,7 +811,7 @@ public final class ImageDecodeClient {
         let poisoned = session.contains(key: request.key)
         let result = poisoned ? nil : result
         if cachesResults, let result = result, let sentOptionsKey = request.sentOptionsKey {
-            let cost = request.data.count + ((result.raster?.storage as? PlatformPixelBuffer)?.bytes.count ?? 0) + request.options.svgSlots.reduce(0) { $0 + $1.pixels.count } + (request.options.displayColorSpace?.profile.count ?? 0)
+            let cost = request.options.inputBytes(sourceBytes: request.data.count) + ((result.raster?.storage as? PlatformPixelBuffer)?.bytes.count ?? 0)
             if cost <= 32 * 1024 * 1024 {
                 let cacheKey = CacheKey(data: request.data, options: sentOptionsKey, identity: request.options.sourceIdentity)
                 let indexed = request.options.sourceIdentity == nil && request.data.count > ImageDecodeLimits.maximumMainThreadLookupBytes && request.options.svgSlots.isEmpty
@@ -876,21 +876,13 @@ public final class ImageDecodeClient {
         guard !data.isEmpty, data.count <= ImageDecodeLimits.maximumInputBytes,
               options.maxPixelSize > 0, options.maxPixelSize <= ImageDecodeLimits.maximumSide,
               options.frameIndex >= 0, options.frameIndex < ImageDecodeLimits.maximumFrames,
-              options.svgSlots.count <= 16,
+              options.svgSlots.count <= ImageDecodeRequest.maximumSlots, options.slotBytes <= 16 * 1024 * 1024,
               options.backgroundRGBA == nil || options.backgroundRGBA!.count == 4,
               options.foregroundRGBA == nil || options.foregroundRGBA!.count == 4 else { return nil }
         if options.format.pluginImageType != nil {
-            guard options.format.permitsPluginImageData(data), options.maxPixelSize <= ImageDecodeLimits.maximumPluginImageSide,
-                  options.frameIndex == 0, !options.incremental, !options.gifSession, !options.webPSession,
-                  options.displayColorSpace == nil, !options.preserveSourceColorSpace, !options.preserveSourceBitDepth,
-                  options.svgSlots.isEmpty else { return nil }
+            guard options.format.permitsPluginImageData(data), options.hasValidPluginImage(hasProfile: options.displayColorSpace != nil) else { return nil }
         }
-        var slotBytes = 0
-        for slot in options.svgSlots {
-            guard slot.pixels.count <= 16 * 1024 * 1024 - slotBytes else { return nil }
-            slotBytes += slot.pixels.count
-        }
-        return data.count + slotBytes + (options.displayColorSpace?.profile.count ?? 0)
+        return options.inputBytes(sourceBytes: data.count)
     }
 
     var admittedRequestCount: Int { return admission.count }

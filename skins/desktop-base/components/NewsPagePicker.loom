@@ -1,4 +1,0 @@
-component NewsPagePicker(titles, selected, position) {
-    NewsReaderTabs(titles: titles, selected: selected, position: position)
-        .padding(horizontal: 10, vertical: 10).frame(height: 56).fillWidth().background("clear")
-}

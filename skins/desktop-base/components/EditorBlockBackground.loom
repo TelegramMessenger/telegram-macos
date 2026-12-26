@@ -1,7 +1,0 @@
-component EditorBlockBackground(width, height, quote = false, dark = false) {
-    ZStack(alignment: .topLeading) {
-        Rect().background(.editorBlockAccent).frame(width: 3, height: height).pixelSnap(false)
-    }.frame(width: width, height: height).pixelSnap(false)
-        .background(color(quote || !dark ? .editorBlockBody : .black, quote ? 0.1 : 0.25))
-        .cornerRadius(quote ? 2.5 : 3)
-}

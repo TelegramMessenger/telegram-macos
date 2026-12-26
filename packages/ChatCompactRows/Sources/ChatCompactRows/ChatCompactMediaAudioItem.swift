@@ -15,28 +15,18 @@ import HostedRows
 import LoomCore; import LoomUI; import Colors; import FoundationUtils
 import InputView
 
-public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHostedRow, ChatCompactListRow, ChatReactionsRow {
-    public let entry: ChatHistoryEntry
-    public let chatInteraction: ChatInteraction
-    public let presentation: TelegramPresentationTheme
+public final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow {
     public let parent: Message
     public let file: TelegramMediaFile
     public let kind: ChatLoomDrawnAudio.Kind
-    public let itemType: ChatItemType
-    public let isIncoming: Bool
     public let date: ChatHostSelectableText
     public let listChrome: ChatCompactChrome.List?
     public private(set) var listHeader: ChatCompactChrome.List.Header?
     public let parameters: ChatMediaLayoutParameters
-    public let compactReply: ChatCompactReply?
-    private let stateIcon: LoomPixelImage?
-    public let statusLook: ChatHistoryStatus.Look
-    private let readIcon: LoomPixelImage?
+    public let stateIcon: LoomPixelImage?
+    public let readIcon: LoomPixelImage?
     private let isRead: Bool
-    public let sending: Bool
-    public let isFailed: Bool
     public let reactionsLayout: ChatReactionsLayout?
-    private let neighbors: MessageBubbleImageNeighbors
     private var layoutWidth: CGFloat
     public private(set) var geometry: ChatCompactMediaGeometry
     private let markupSource: ChatCompactChrome.MarkupSource?
@@ -69,7 +59,6 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     private var markupHeight: CGFloat {
         markup.map { $0.source.height + (isBubbled ? ChatCompactChrome.markupInset : ChatHistoryMetrics.defaultContentInnerInset) } ?? 0
     }
-    public override var backdorColor: PlatformColor { .clear }
     public override var accessibilityIsSelected: Bool { isSelectedMessage }
     private var fullDateFacts: ChatMessageFullDate {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference,
@@ -107,14 +96,29 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         }
     }
 
+    public static func audioParameters(_ file: TelegramMediaFile, message: Message, entry: ChatHistoryEntry, interaction: ChatInteraction,
+                                       presentation: TelegramPresentationTheme, incoming: Bool, secret: Bool) -> ChatMediaLayoutParameters {
+        let parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: false, chatInteraction: interaction,
+            presentation: .make(for: message, account: interaction.interactionContext.account, renderType: entry.renderType, theme: presentation),
+            automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message), isIncoming: incoming,
+            autoplayMedia: entry.autoplayMedia)
+        parameters.cancelOperation = { [weak interaction] message, _ in
+            guard let interaction else { return }
+            messageMediaFileCancelInteractiveFetch(context: interaction.interactionContext, messageId: message.id, file: file)
+        }
+        parameters.feedInteraction = interaction
+        parameters.isProtected = secret || message.isCopyProtected(cachedData: interaction.presentation.cachedData)
+        parameters.chatMode = interaction.mode
+        parameters.chatLocationInput = interaction.chatLocationInput
+        return parameters
+    }
+
     private init?(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                   message: Message, file: TelegramMediaFile, kind: ChatLoomDrawnAudio.Kind, read: Bool, type: ChatItemType) {
         let context = interaction.interactionContext
         let bubbled = entry.renderType == .bubble
         let incoming = message.isIncoming(context.account, bubbled)
         let delivery = ChatCompactChrome.Delivery.state([message], updating: entry.additionalData.updatingMedia != nil)
-        self.sending = delivery.sending
-        self.isFailed = delivery.failed
         var list = bubbled ? nil : ChatCompactChrome.List(message, itemType: type, interaction: interaction, presentation: presentation,
                                                          incoming: incoming, read: read, storyAvatar: entry.additionalData.authorStoryStats != nil, delivery: delivery)
         guard bubbled || list?.attach(message, entry: entry, interaction: interaction, presentation: presentation,
@@ -143,12 +147,9 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         self.mediaChrome = chrome
         let string = ChatTextSpans(ChatCompactChrome.stampTime(message, interaction: interaction, date: time), color: look.ink, font: look.font)
         guard let stamp = ChatHostSelectableText(string, width: .greatestFiniteMagnitude, alignment: .leading, mode: .singleLine, alwaysStaticItems: true) else { return nil }
-        self.statusLook = look
 
-        let parameters = ChatMediaLayoutParameters.layout(for: file, isWebpage: false, chatInteraction: interaction,
-            presentation: .make(for: message, account: context.account, renderType: entry.renderType, theme: presentation),
-            automaticDownload: entry.additionalData.automaticDownload.settings.isDownloable(message), isIncoming: incoming,
-            autoplayMedia: entry.autoplayMedia)
+        let parameters = Self.audioParameters(file, message: message, entry: entry, interaction: interaction, presentation: presentation,
+                                              incoming: incoming, secret: message.containsSecretMedia)
         let transcribesLocally = entry.additionalData.usesLocalVoiceTranscription
         if let round = parameters as? ChatMediaVideoMessageLayoutParameters, transcribesLocally || canTranscribeMessage(message, context: context) {
             round.transcribe = { [weak interaction] in interaction?.transcribeAudio(message, .button) }
@@ -172,25 +173,11 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
             round.transcribeData = .init(state: state, transcript: nil, isPending: pending, fontColor: bubbled ? presentation.chatServiceItemTextColor : round.presentation.activityBackground,
                                           backgroundColor: bubbled ? presentation.chatServiceItemColor : presentation.colors.accent.withAlphaComponent(0.1))
         }
-        parameters.cancelOperation = { [weak interaction] message, _ in
-            guard let interaction else { return }
-            messageMediaFileCancelInteractiveFetch(context: interaction.interactionContext, messageId: message.id, file: file)
-        }
-        parameters.feedInteraction = interaction
-        parameters.isProtected = message.containsSecretMedia || message.isCopyProtected(cachedData: interaction.presentation.cachedData)
-        parameters.chatMode = interaction.mode
-        parameters.chatLocationInput = interaction.chatLocationInput
-        self.entry = entry
-        chatInteraction = interaction
-        self.presentation = presentation
         parent = message
         let reply = !bubbled ? list?.reply : ChatCompactReply(message, entry: entry, interaction: interaction, presentation: presentation,
                                      incoming: incoming, bubbled: true, hasBubble: kind == .music)
-        self.compactReply = reply
         self.file = file
         self.kind = kind
-        itemType = type
-        isIncoming = incoming
         isRead = read
         date = list?.date ?? stamp
         self.parameters = parameters
@@ -198,7 +185,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         let readIcon = bubbled ? (incoming || !read || interaction.isLogInteraction || delivery.sending || delivery.failed ? nil : look.icon("readIcon")) : list?.read
         self.stateIcon = stateIcon
         self.readIcon = readIcon
-        neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, itemType: type)
+        let neighbors = ChatCompactChrome.neighbors(message, interaction: interaction, itemType: type)
         let captionString = kind == .music && !message.text.isEmpty
             ? ChatCompactCaption.text(message, entry: entry, interaction: interaction, presentation: presentation, incoming: incoming, bubbled: bubbled) : nil
         let captionDecorations = ChatCompactCaption.decorations(captionString, presentation: presentation, incoming: incoming, bubbled: bubbled, interactions: captionInteractions,
@@ -209,10 +196,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         self.captionDecorations = captionDecorations
         self.captionRich = captionRich
         let reactions = ChatCompactReactions.layout(message, entry: entry, interaction: interaction, presentation: presentation, isIncoming: incoming, isList: !bubbled,
-                                                    isOutOfBounds: overlay, canApply: { [weak interaction] in
-            guard let interaction else { return false }
-            return message.peers[message.id.peerId] != nil && !interaction.isPeerSavedMessages && message.adAttribute == nil && !ChatMessageEligibility.isUnsupported(message)
-        })
+                                                    isOutOfBounds: overlay)
         self.reactionsLayout = reactions
         markupSource = ChatCompactChrome.markupSource(message, entry: entry, presentation: presentation, isIncoming: incoming).source
         let measured = Self.measure(size.width, parameters: parameters, incoming: incoming, date: stamp.layoutSize,
@@ -225,22 +209,14 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         forwardHeader = measured.forward
         listHeader = measured.listHeader
         layoutWidth = size.width
-        super.init(size, stableId: entry.stableId)
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation,
+                   incoming: incoming, itemType: type, look: look, delivery: delivery, reply: reply, neighbors: neighbors)
         markup = measureMarkup(measured.geometry)
         bubbleForward = measureBubbleForward(width: size.width, media: geometry.media, leading: geometry.leading ?? isIncoming)
         setCaption(measured.caption)
-        captionInteractions.menuItems = { [weak self] type in
-            guard let self else { return .single([]) }
-            return ChatCompactRowsHooks.shared.chatMenuItems(self.parent, self.entry, (self.captionMenuText, type), self.chatInteraction)
-        }
-        captionInteractions.topWindow = { [weak self] in self?.menuAdditionView ?? .single(nil) }
-        captionInteractions.processURL = { [weak self] link in
-            guard let self else { return }
-            self.chatInteraction.processMessageLink(link, messageId: self.parent.id)
-        }
-        captionInteractions.copyToClipboard = { text in
-            Platform.current.pasteboard.copy(text)
-        }
+        captionInteractions.connect(self, menu: {
+            ChatCompactRowsHooks.shared.chatMenuItems($0.parent, $0.entry, ($0.captionMenuText, $1), $0.chatInteraction)
+        }, open: { $0.chatInteraction.processMessageLink($1, messageId: $0.parent.id) })
     }
 
     private func measureMarkup(_ geometry: ChatCompactMediaGeometry) -> ChatCompactChrome.Markup? {
@@ -334,23 +310,10 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     }
 
 
-    public var bubbleMask: (LoomPixelImage, PlatformEdgeInsets) { messageBubbleMaskImage(incoming: geometry.leading ?? isIncoming, neighbors: neighbors) }
-    public var backdrop: ChatLoomBubbleBackdrop? {
-        guard hasBubble else { return nil }
-        let (mask, insets) = bubbleMask
-        return ChatLoomBubbleBackdrop.make(mask: mask, insets: insets, frame: geometry.bubble, incoming: isIncoming, presentation: presentation)
-    }
     public var pill: ChatLoomVisualBubble.Pill? {
         guard kind == .round, isBubbled else { return nil }
         return .init(frame: geometry.stamp, blur: !context.isLite(.blur) && (presentation.shouldBlurService || file.isInteractiveMedia))
     }
-    public var statusMarks: [ChatLoomTextBubble.Check] {
-        [(stateIcon, geometry.state), (readIcon, geometry.read)].compactMap { icon, rect in
-            guard let icon, let rect else { return nil }
-            return .init(image: icon, frame: rect.offsetBy(dx: listStampShift, dy: 0))
-        }
-    }
-
     public func audioRow(width: CGFloat, live: ChatLoomDrawnAudioLive?) -> ChatLoomDrawnAudio? {
         guard width == layoutWidth else { return nil }
         let stamp = geometry.stamp.offsetBy(dx: listStampShift, dy: 0)
@@ -382,8 +345,6 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
         return result
     }
 
-    public var historyRowActions: ChatHistoryRowActions { .compactMedia(self, message: parent, sending: sending, isFailed: isFailed) }
-
     public func toggleSelect() { select(at: nil, selected: nil) }
     public func select(at _: CGPoint?, selected: Bool?) { historyRowActions.selectMessage(in: self, selected: selected) }
 
@@ -400,7 +361,7 @@ public final class ChatCompactMediaAudioItem: HostedRowItem, ChatCompactMediaHos
     public override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 
     private var accessibility: ChatMessageAccessibility {
-        let status: ChatMessageAccessibility.Status = isIncoming ? .none : isFailed ? .failed : sending ? .sending : .sent(read: isRead, played: kind == .round ? (parent.consumableContent?.consumed ?? false) : nil)
+        let status = mediaStatus(read: isRead, consumable: kind == .round)
         return .init(kind: ChatMessageAccessibility.kind(for: parent), isIncoming: isIncoming, authorName: parent.author?.displayTitle,
                      announceAuthor: false, caption: captionString?.string, timestamp: parent.timestamp, status: status,
                      forward: bubbleForwardSource == nil ? nil : ChatCompactForward.accessibility(parent, accountPeerId: context.peerId),

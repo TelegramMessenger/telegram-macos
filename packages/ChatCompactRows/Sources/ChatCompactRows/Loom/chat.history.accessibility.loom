@@ -1,4 +1,5 @@
 import "./chat.history.full-date.loom"
+import sizes from "telegram:sizes"
 
 meta background = "clear"
 meta acceptsFocus = false
@@ -46,13 +47,6 @@ func label(a) = join(filter([
 
 func durationLine(seconds) = seconds != nil && seconds > 0 ? l10n("VoiceOver.Chat.Duration", formatDuration(seconds, "full")) : nil
 
-func sizeText(bytes) {
-    let units = ["B", "KB", "MB", "GB", "TB"]
-    let power = bytes >= pow(1024, 4) ? 4 : bytes >= pow(1024, 3) ? 3 : bytes >= pow(1024, 2) ? 2 : bytes >= 1024 ? 1 : 0
-    let scaled = bytes / pow(1024, power)
-    return (scaled == floor(scaled) ? str(floor(scaled)) : fixed(scaled, 1)) + " " + units[power]
-}
-
 func phoneLine(phones) = count(phones) == 1 ? l10n("VoiceOver.Chat.ContactPhoneNumber") + ": " + phones[0]
     : count(phones) > 1 ? l10nPlural("VoiceOver.Chat.ContactPhoneNumberCount", count(phones)) + ": " + join(phones, ", ")
     : nil
@@ -75,7 +69,7 @@ func previewText(k) = l10n("VoiceOver.Chat.PagePreview")
 func kindParts(k) = k.type == "text" ? [k.text]
     : k.type == "video" || k.type == "voice" || k.type == "roundVideo" ? [durationLine(k.duration)]
     : k.type == "music" ? [l10n("VoiceOver.Chat.MusicTitle", k.title ?? l10n("VoiceOver.Chat.Unknown"), k.performer ?? l10n("VoiceOver.Chat.Unknown")), durationLine(k.duration)]
-    : k.type == "file" ? [filled(k.name) ? k.name : nil, k.size != nil && k.size > 0 ? l10n("VoiceOver.Chat.Size", sizeText(k.size)) : nil]
+    : k.type == "file" ? [filled(k.name) ? k.name : nil, k.size != nil && k.size > 0 ? l10n("VoiceOver.Chat.Size", sizes.text(k.size)) : nil]
     : k.type == "sticker" || k.type == "animatedSticker" ? [filled(k.emoji) ? k.emoji : nil]
     : k.type == "contact" ? [filled(k.name) ? k.name : nil, phoneLine(k.phones ?? []), filled(k.organization) ? l10n("VoiceOver.Chat.ContactOrganization", k.organization) : nil]
     : k.type == "poll" ? pollParts(k)

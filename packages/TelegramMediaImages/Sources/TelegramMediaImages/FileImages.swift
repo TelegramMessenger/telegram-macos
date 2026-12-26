@@ -42,18 +42,9 @@ private func chatMessageFileDatas(account: Account, fileReference: FileMediaRefe
         } else {
                 let fetchedThumbnail = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(thumbnailResource))
                 
-                let thumbnail = Signal<(Data?, String?), NoError> { subscriber in
-                    let fetchedDisposable = fetchedThumbnail.start()
-                    let thumbnailDisposable = account.postbox.mediaBox.resourceData(thumbnailResource, pathExtension: pathExtension, attemptSynchronously: synchronousLoad).start(next: { next in
-                        let data = next.size == 0 ? nil : next.read()
-                        subscriber.putNext((data, mediaDecodeIdentity(thumbnailResource, data: data, complete: next.complete)))
-                    }, error: subscriber.putError, completed: subscriber.putCompletion)
-                    
-                    return ActionDisposable {
-                        fetchedDisposable.dispose()
-                        thumbnailDisposable.dispose()
-                    }
-                }
+                let thumbnail = account.postbox.mediaBox.resourceData(thumbnailResource, pathExtension: pathExtension, attemptSynchronously: synchronousLoad)
+                    |> whileFetching(fetchedThumbnail)
+                    |> map { $0.content(of: thumbnailResource) }
                 
                 
                 let fullSizeDataAndPath = account.postbox.mediaBox.resourceData(fullSizeResource, option: !progressive ? .complete(waitUntilFetchStatus: false) : .incremental(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad) |> map { next -> Data? in

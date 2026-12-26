@@ -57,6 +57,20 @@ final class DesktopAppearanceTests: XCTestCase {
         XCTAssertEqual(calls, ["second", "display"])
     }
 
+    func testObserverRegisteredDuringDeliveryWaitsForNextChange() {
+        let appearance = DesktopAppearance<Int>(deliver: { $0() })
+        var calls: [Int] = [], nested: PlatformObservation?
+        let first = appearance.observeAppearance {
+            calls.append(1)
+            if nested == nil { nested = appearance.observeAppearance { calls.append(2) } }
+        }
+        defer { first.cancel(); nested?.cancel() }
+        appearance.apply(DesktopAppearanceState(effectiveAppearance: .dark))
+        XCTAssertEqual(calls, [1])
+        appearance.apply(DesktopAppearanceState(effectiveAppearance: .light))
+        XCTAssertEqual(calls, [1, 1, 2])
+    }
+
     func testCancellingObserverReleasingAnotherDoesNotDeadlock() {
         let appearance = DesktopAppearance<Int>(deliver: { $0() })
         let token = appearance.observeAppearance { [nested = appearance.observeDisplayOptions({ XCTFail("cancelled observer fired") })] in

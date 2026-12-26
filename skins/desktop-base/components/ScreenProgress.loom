@@ -1,9 +1,0 @@
-component ScreenProgress(blur = false) {
-    ZStack(alignment: .topLeading) {
-        Spinner().color("emptyChatServiceText").frame(width: 24, height: 24).margin(leading: 3, top: 3)
-    }
-        .frame(width: 30, height: 30)
-        .backdrop(blur ? ["material": "window", "tint": "#00000040|#00000080"] : nil)
-        .background(blur ? nil : "emptyChatService")
-        .cornerRadius(15)
-}

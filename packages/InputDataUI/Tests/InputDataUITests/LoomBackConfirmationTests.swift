@@ -120,6 +120,68 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertEqual(events, ["asked"])
         XCTAssertFalse(screen.invokeNavigationBack(), "after leaving, the hook is armed again")
     }
+    func testUnsavedInputAsksOnceBeforeEveryWayOut() throws {
+        let window = UITestBootstrap.window(800, 600), present = LoomAsk.presentProvider, libraries = LoomTelegramLibraries.registry()
+        defer { LoomAsk.presentProvider = present; LoomModals.closeAll(in: window); window.close() }
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
+        var replies: [(Value) -> Void] = []
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
+        let source = "import ui\nstate text = \"\"\nstate unsaved = false from ui.unsaved(text != \"\")\n"
+        let plain = try LoomCompiler.compile(source + "Text(text)", prelude: LoomPrelude.telegram, libraries: libraries)
+        let morphing = try LoomCompiler.compile("meta pageTransition = \"morph\"\n" + source + "on close() { ui.done() }\nText(text)", prelude: LoomPrelude.telegram, libraries: libraries)
+        func answer(_ button: String) { if replies.isEmpty { XCTFail("no question to answer") } else { replies.removeFirst()(.record(["button": .string(button)])) } }
+        for way in ["back", "modal", "page", "stack", "escape", "morph"] {
+            func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
+                let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
+                let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
+                let host: ModalPresentable, navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window)
+                if way == "back" || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if way == "back" { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
+                else { host = LoomScreenModal(way == "modal" ? page : try LoomScreenController(self.source, environment: environment)) }
+                if way != "back" { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
+                let card = host as? LoomScreenModal
+                if ["page", "escape", "morph"].contains(way) { card?.push(page, animated: false) }
+                _ = page.view; let modal = host.modal
+                if let card, card.screen !== page {
+                    page.readyOnce()
+                    for _ in 0..<100 where card.currentPage !== page { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+                    XCTAssertTrue(card.currentPage === page, way)
+                    return (type, { if way == "page" { card.close(animationType: .common) } else { _ = card.escapeKeyAction() } }, { modal!.isClosing || card.currentPage !== page }, { page.finish(.null) })
+                }
+                page.onResult = { [weak card] _ in card?.close(animationType: .common) }
+                switch way {
+                case "back": return (type, { navigation.back(animated: false) }, { navigation.controller !== page }, { page.finish(.null) })
+                case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
+                default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
+                }
+            }
+            let clean = try open(); clean.type("a"); clean.type(""); clean.leave()
+            XCTAssertTrue(replies.isEmpty && clean.isGone(), way)
+            let edited = try open(); edited.type("a"); edited.leave(); edited.leave()
+            XCTAssertEqual(replies.count, 1, way); XCTAssertFalse(edited.isGone(), way)
+            answer("cancel"); XCTAssertFalse(edited.isGone(), way)
+            edited.leave(); XCTAssertEqual(replies.count, 1, way); answer("ok"); XCTAssertTrue(edited.isGone(), way)
+            let saved = try open(); saved.type("a"); saved.finish(); XCTAssertTrue(replies.isEmpty && saved.isGone(), way)
+        }
+    }
+    func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
+        let silent = [
+            "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter invite.edit media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
+            "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
+            "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
+            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit calls.feedback channel.create chat.declinesuggestpost chat.rich_editor.ai_compose group.create report.complicated stars.gift.preview wallet.sendComment wallet.transaction",
+        ]
+        let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
+        var found: Set<String> = []
+        for sources in try LoomTestFixtures.packages.children().map({ $0.appendingPathComponent("Sources") }) {
+            for file in try sources.children().flatMap({ try $0.appendingPathComponent("Loom").children() }) where file.pathExtension == "loom" && !["test", "mock"].contains(file.deletingPathExtension().pathExtension) {
+                let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
+                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") }),
+                      lines.contains(where: { !$0.hasPrefix("component ") && $0.range(of: field, options: .regularExpression) != nil }), !lines.contains(where: { $0.hasPrefix("state unsaved = false from ui.unsaved(") }) else { continue }
+                found.insert(file.deletingPathExtension().lastPathComponent)
+            }
+        }
+        XCTAssertEqual(found.sorted(), silent.values.flatMap { $0.components(separatedBy: " ") }.sorted())
+    }
     func testEscapeGoesToOnKeyOnPushedScreensOnly() throws {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         libraries.implementAction("ui.pass") { _, call in
@@ -312,4 +374,11 @@ final class LoomBackConfirmationTests: XCTestCase {
         LoomWindowScale.shared.setPercent(100); try verify(dark: true, "scale-100-dark")
     }
     #endif
+}
+
+private extension URL {
+    func children() throws -> [URL] {
+        guard FileManager.default.fileExists(atPath: path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: self, includingPropertiesForKeys: nil)
+    }
 }

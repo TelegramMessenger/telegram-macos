@@ -29,7 +29,7 @@ extension MediaDecodeReply.Status {
     }
 }
 
-final class MediaDecodeHelperStream {
+final class MediaDecodeHelperStream: MediaDecodeManagedStream {
     private final class Context {
         weak var stream: MediaDecodeHelperStream?
         init(_ stream: MediaDecodeHelperStream) { self.stream = stream }
@@ -61,10 +61,7 @@ final class MediaDecodeHelperStream {
     private var audioEnd: MediaDecodeReply.Status?
     private var hasStartedAudio = false
 
-    var owner: UUID {
-        func byte(_ index: UInt) -> UInt8 { UInt8(truncatingIfNeeded: token >> (8 * index)) }
-        return UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, byte(7), byte(6), byte(5), byte(4), byte(3), byte(2), byte(1), byte(0)))
-    }
+    var owner: UUID { .mediaDecodeOwner(UInt64(token)) }
     var refusal: MediaDecodeAnswer { MediaDecodeAnswer(isRefusedMemory ? .busy : .rejected) }
 
     init(size: Int64, kind: MediaDecodeStreamKind, budget: MediaDecodeSurfaceBudget) {
@@ -142,7 +139,7 @@ final class MediaDecodeHelperStream {
         guard first.reply.status != .rejected, !kind.isAudio || first.reply.status != .busy else { return MediaDecodeAnswer(.rejected) }
         budget.materializeWorking(owner: owner)
         let words = decoder.info.words
-        guard MediaDecodeInfo(wire: MediaDecodeWire.encode(words)) != nil else { return MediaDecodeAnswer(.rejected) }
+        guard MediaDecodeInfo(values: words) != nil else { return MediaDecodeAnswer(.rejected) }
         isOpen = true
         return MediaDecodeAnswer(MediaDecodeReply(.opened, info: words, values: first.reply.values, bytes: first.reply.bytes), surface: first.surface)
     }

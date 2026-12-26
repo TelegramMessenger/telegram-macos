@@ -1,3 +1,0 @@
-component ReceivePage(background = "receiveBackground") {
-    ScrollView { content }.background(background).fillHeight()
-}

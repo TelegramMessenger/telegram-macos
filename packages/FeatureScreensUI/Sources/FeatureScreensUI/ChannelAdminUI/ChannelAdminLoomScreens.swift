@@ -10,6 +10,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 
 final class ChannelAdminCallbacks: LoomBoundLibrary {
     let origin: AnalyticsContext
@@ -41,27 +42,7 @@ final class ChannelAdminCallbacks: LoomBoundLibrary {
 }
 
 public enum ChannelAdminLoomScreens {
-    public static func host(_ context: any AccountContextProtocol) -> (
-        openEventLog: (EnginePeer, LoomCall) -> Void,
-        openAdmin: (PeerId, PeerId, ChannelParticipant?, LoomCall) -> Void,
-        pickCandidate: (PeerId, LoomCall, @escaping (PeerId, ChannelParticipant?) -> Void) -> Void,
-        openPrivacyLimited: (PeerId, PeerId, TelegramForbiddenInvitePeer?) -> Void,
-        openTwoStep: () -> Void,
-        notifyUpdated: (TelegramChatAdminRights?, LoomCall) -> Void,
-        notifyUpgraded: (PeerId, LoomCall, @escaping () -> Void) -> Void,
-        eventLog: (
-            peerId: (LoomCall) -> PeerId?,
-            bind: (LoomCall) -> () -> Void,
-            page: (LoomCall, [ChannelAdminEventLogEntry], Bool, Bool) -> Value,
-            messages: (LoomCall, [String], Set<String>, String, String) -> Void,
-            menu: (LoomCall, Value) -> Void,
-            openFilters: (LoomCall, [RenderedChannelParticipant], Value) -> Void,
-            openPeer: (LoomCall, PeerId) -> Void,
-            focusMessage: (LoomCall, Int) -> Void,
-            playAudio: (LoomCall) -> Void,
-            restoreAudio: (LoomCall) -> Void
-        )
-    ) {
+    public static func host(_ context: any AccountContextProtocol) -> LoomAppDataAccountHooks.ChannelAdminHost {
         let log: (LoomCall) -> ChannelEventLogHost? = { $0.host() }
         return (
             openEventLog: { peer, call in

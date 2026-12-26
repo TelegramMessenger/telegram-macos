@@ -1,5 +1,18 @@
+import newsList
 import "./news.motion.loom"
 import "./news.post.slot.loom"
+
+func newsNonEmpty(v) = v != nil && v != "" ? v : nil
+func newsMatch(row, id) = row.reader ? "" : id
+func newsFadeTransition(row) = row.reader || row.quiet ? "" : "fade|fade/0.2"
+func newsLiftTransition(row) = row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift"
+func newsBlockTransition(row) = row.reader ? "|fade/0.04" : newsFadeTransition(row)
+func newsFeedTabTitles() = [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")]
+func newsModeIcon(expanded) = expanded ? "theme:NewsCompact:text" : "theme:NewsExpanded:text"
+func newsModeLabel(expanded) = expanded ? l10n("News.Controller.Compact") : l10n("News.Controller.Expanded")
+func newsActiveIcon(icon, active) = active ? icon + "Active" : icon
+func newsBurstPop(burst, id) = burst && id == "interesting" ? [1, 1.35, 0.9, 1] : []
+func newsBurstShake(burst, id) = burst && id == "notInterested" ? [0, -14, 11, -7, 4, 0] : []
 
 func newsMenuItem(key, title, action, style) {
     let item = ["id": [action, key], "title": title]
@@ -10,7 +23,7 @@ func newsPostMenu(menu) {
     let key = menu.key
     let separator = ["separator": true]
     let modeTitle = menu.expanded ? l10n("News.PostRowItem.Collapse") : l10n("News.PostRowItem.Expand")
-    let modeImage = menu.expanded ? "theme:NewsCompact:text" : "theme:NewsExpanded:text"
+    let modeImage = newsModeIcon(menu.expanded)
     return key == nil ? menu : menu.linkTarget != nil ? filter([
         newsMenuItem(key, l10n("Chat.Message.OpenLink"), "link:" + menu.linkTarget, ["icon": "menu_link"]),
         !menu.protected ? ["id": ["copyTarget", menu.linkValue], "title": menu.copyTitle, "icon": "menu_copy_link"] : nil
@@ -33,30 +46,19 @@ func newsPostMenu(menu) {
     ], item => item != nil)
 }
 
-func newsPrettyStep(n, i) {
-    let units = ["K", "M", "B", "T"]
-    let tenths = floor(n / 100)
-    let whole = floor(tenths / 10)
-    let frac = tenths % 10
-    return whole < 1000 || i >= 3
-        ? (frac == 0 ? "\(whole)\(units[i])" : "\(whole).\(frac)\(units[i])")
-        : newsPrettyStep(whole, i + 1)
-}
+func newsJoinNotice(title, forNews) = title == nil ? nil : (forNews ? l10n("News.Controller.AddedToNews", title) : l10n("News.Controller.AddedToChats", title))
 
-func newsCompactCount(n) = n == nil ? nil : (str(n) == n ? n : (n <= 0 ? nil : (n < 1000 ? "\(n)" : newsPrettyStep(n, 0))))
+func newsJoinError(err) = err == "requested" ? [l10n("Chat.SendJoinRequest.Info"), l10n("Chat.SendJoinRequest.Title")] : (err != "cancelled" ? [l10n("UnknownError"), nil] : nil)
 
-func newsMediaLabel(kind, fallback) = fallback != nil && fallback != "" ? fallback : (kind == "gif" ? l10n("Chat.List.GIF") : (kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")))
+func newsCompactCount(n) = n == nil ? nil : (str(n) == n ? n : (n <= 0 ? nil : formatCompactNumber(n)))
+
+func newsMediaLabel(kind, fallback) = newsNonEmpty(fallback) ?? (kind == "gif" ? l10n("Chat.List.GIF") : (kind == "video" ? l10n("VoiceOver.Common.Video") : l10n("VoiceOver.Common.Photo")))
 
 func newsStatusSource(row) = row.status != nil ? row.status : (row.statusEmoji != nil ? "peerStatus:\(row.statusEmoji)\(row.active == true ? ":selected" : "")" : "")
 
 func newsStatusIcon(row) {
-    let active = row.active == true ? "Active" : ""
-    return row.statusIcon != nil ? row.statusIcon
-        : row.statusKind == "verified" ? "icon.peerVerified" + active
-        : row.statusKind == "scam" ? "icon.peerScam" + active
-        : row.statusKind == "fake" ? "icon.peerFake" + active
-        : row.statusKind == "premium" ? "icon.peerPremium" + active
-        : ""
+    let base = ["verified": "icon.peerVerified", "scam": "icon.peerScam", "fake": "icon.peerFake", "premium": "icon.peerPremium"][row.statusKind]
+    return row.statusIcon ?? (base != nil ? base + (row.active == true ? "Active" : "") : "")
 }
 
 func newsSwipeOption(id, title, icon, bg, iconColor) = [
@@ -79,42 +81,56 @@ func newsTimeText(row, now, language) {
     let ts = row.timeDate ?? row.date
     let delta = ts == nil || now <= 0 ? -1 : max(0, now - ts)
     let fallback = ts == nil ? "" : (formatDate(ts, "MMMdd", language) ?? "")
-    return row.time != nil && row.time != "" ? row.time
-        : delta < 0 ? fallback
+    return newsNonEmpty(row.time) ?? (delta < 0 ? fallback
         : delta == 0 ? l10n("News.PostRowItem.Now")
         : delta < 60 ? l10nPlural("News.PostRowItem.Seconds", delta)
         : delta < 3600 ? l10nPlural("News.PostRowItem.Minutes", floor(delta / 60))
         : delta < 86400 ? l10nPlural("News.PostRowItem.Hours", floor(delta / 3600))
         : delta < 604800 ? l10nPlural("News.PostRowItem.Days", floor(delta / 86400))
-        : fallback
+        : fallback)
+}
+
+func newsBurstMatches(bar, id) = bar != nil && bar.burst != nil && bar.burst.kind == id
+func newsDislikeActive(row, bar) = row.fading || newsBurstMatches(bar, "notInterested")
+func newsFeedbackChoices(channel, avatar) = [
+    ["id": "hideChannel", "title": l10n("News.PostFeedbackRowItem.HideChannel", channel), "avatar": avatar, "icon": nil],
+    ["id": "fewerLikeThis", "title": l10n("News.PostFeedbackRowItem.HideSimilar"), "avatar": nil, "icon": "icon.newsFeedbackDislike"]
+]
+
+component NewsMediaOverlay(image, w, h, duration, blur, blurId) {
+    if blur != nil {
+        Picture(name: blur).contentMode("fill").frame(width: w, height: h)
+        ColorFill(color: color(light: "#ffffff", dark: "#000000", opacity: 0.18)).frame(width: w, height: h)
+    } else if duration != "" && image != "" {
+        Picture(name: image + "/blur").contentMode("fill").frame(width: w, height: h).id(blurId)
+    }
+    Picture(name: image).contentMode(blur != nil ? "fit" : "fill").frame(width: w, height: h)
+    if duration != "" {
+        TextBadge(variant: .duration, text: duration).margin(leading: 4, bottom: 4)
+    }
 }
 
 component NewsPostThumbnail(row) {
     let side = row.compact.side ?? 72
-    let morph = newsMorphFor(row)
     NewsMediaFrame(kind: .thumb) {
-        if row.thumbDuration != "" && row.thumb != "" {
-            Picture(name: row.thumb + "/blur").contentMode("fill").frame(width: side, height: side).id("news_post_thumb_fill_\(row.key)")
-        }
-        Picture(name: row.thumb).contentMode("fill").frame(width: side, height: side)
-        if row.thumbDuration != "" {
-            TextBadge(variant: .duration, text: row.thumbDuration).margin(leading: 4, bottom: 4)
-        }
+        NewsMediaOverlay(image: row.thumb, w: side, h: side, duration: row.thumbDuration, blur: nil, blurId: "news_post_thumb_fill_\(row.key)")
     }.frame(width: side, height: side).preventsCapture(row.thumbProtected)
         .accessibility(newsMediaLabel(row.thumbKind, row.thumbLabel), role: "image")
-        .matchedGeometry(row.reader ? "" : row.thumbMatch).animation(morph)
+        .matchedGeometry(newsMatch(row, row.thumbMatch)).animation(newsMorphFor(row))
 }
 
 component NewsPostStatus(row, w, priority = 0) {
-    let morph = newsMorphFor(row)
     let source = newsStatusSource(row)
     let icon = newsStatusIcon(row)
-    if source != "" {
-        Media(source).frame(width: w, height: row.statusH).margin(leading: 4).priority(priority)
-            .matchedGeometry(row.reader ? "" : "news_status_\(row.key)").animation(morph).id("news_post_status_\(row.key)")
-    } else if icon != "" {
-        ZStack { Picture(name: icon) }.frame(width: w, height: row.statusH).margin(leading: 4).priority(priority)
-            .matchedGeometry(row.reader ? "" : "news_status_\(row.key)").animation(morph).id("news_post_status_\(row.key)")
+    if source != "" || icon != "" {
+        ZStack {
+            if source != "" {
+                Media(source).frame(width: w, height: row.statusH)
+            } else {
+                Picture(name: icon)
+            }
+        }.frame(width: w, height: row.statusH).margin(leading: 4).priority(priority)
+            .matchedGeometry(newsMatch(row, "news_status_\(row.key)")).animation(newsMorphFor(row)).id("news_post_status_\(row.key)")
     }
 }
 
@@ -131,17 +147,17 @@ component NewsPostCompact(row, now = 0, language = "en") {
     ZStack(alignment: .topTrailing) {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 0, alignment: .center) {
-                Picture(name: row.avatar).frame(width: 18, height: 18).matchedGeometry(row.reader ? "" : "news_avatar_\(row.key)").animation(morph).id("news_post_avatar_\(row.key)")
+                Picture(name: row.avatar).frame(width: 18, height: 18).matchedGeometry(newsMatch(row, "news_avatar_\(row.key)")).animation(morph).id("news_post_avatar_\(row.key)")
                 TintedLabel(text: row.name, font: 13, ink: row.active ? "listSelectionText" : "text", weight: "medium").lineLimit(1).margin(leading: layout.authorGap ?? 6).priority(1)
-                    .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(morph).id("news_post_name_\(row.key)")
+                    .matchedGeometry(newsMatch(row, "news_name_\(row.key)")).animation(morph).id("news_post_name_\(row.key)")
                 NewsPostStatus(row: row, w: row.statusW, priority: 2)
                 TintedLabel(text: newsTimeText(row, now, language), font: 13, ink: gray).lineLimit(1).margin(leading: 6).priority(2)
-                    .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(morph).id("news_post_time_\(row.key)")
+                    .matchedGeometry(newsMatch(row, "news_time_\(row.key)")).animation(morph).id("news_post_time_\(row.key)")
                 Spacer()
             }.pixelCenter().frame(height: row.header).fillWidth()
             if count(row.text) > 0 {
                 NewsCompactBody(spans: row.text, size: row.fontSize, lines: row.thumb != "" ? (layout.lines ?? 3) : 3, active: row.active).margin(top: 4)
-                    .transition(row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(morph).id("news_post_text_\(row.key)")
+                    .transition(newsLiftTransition(row)).animation(morph).id("news_post_text_\(row.key)")
             } else if row.textPH != nil && row.textPH > 0 {
                 NewsTextPlaceholder(w: max(30, row.width - 2 * inset - reserve), h: row.textPH).margin(top: 4).id("news_post_text_\(row.key)")
             }
@@ -160,30 +176,28 @@ component NewsPostCompact(row, now = 0, language = "en") {
         .accessibility(row.label, role: "button", value: row.value)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.focusable(false)
         .margin(horizontal: margin, vertical: spacing)
-        .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(morph)
+        .transition(newsBlockTransition(row)).animation(morph)
         .zIndex(row.reader ? row.switches : 0)
         .id("news_post_block_\(row.key)")
 }
 
 component NewsTile(row, t) {
-    let morph = newsMorphFor(row)
     NewsMediaFrame(kind: t.y != nil ? "flat" : "tile") {
-        if t.blur != nil {
-            Picture(name: t.blur).contentMode("fill").frame(width: t.w, height: t.h)
-            ColorFill(color: color(light: "#ffffff", dark: "#000000", opacity: 0.18)).frame(width: t.w, height: t.h)
-        } else if t.duration != "" {
-            Picture(name: t.image + "/blur").contentMode("fill").frame(width: t.w, height: t.h).id("news_tile_fill_\(row.key)_\(t.id)")
-        }
-        Picture(name: t.image).contentMode(t.blur != nil ? "fit" : "fill").frame(width: t.w, height: t.h)
-        if t.duration != "" {
-            TextBadge(variant: .duration, text: t.duration).margin(leading: 4, bottom: 4)
-        }
+        NewsMediaOverlay(image: t.image, w: t.w, h: t.h, duration: t.duration, blur: t.blur, blurId: "news_tile_fill_\(row.key)_\(t.id)")
     }.frame(width: t.w, height: t.h).preventsCapture(t.protected)
-        .matchedGeometry(t.match).animation(morph)
+        .matchedGeometry(t.match).animation(newsMorphFor(row))
         .margin(leading: t.x, top: t.y != nil ? t.y : 0)
         .accessibility(newsMediaLabel(t.mediaKind, t.label), role: "button")
         .onTap { emit("newsTile", row.key, t.id) }
         .id("news_tile_\(row.key)_\(t.id)")
+}
+
+component NewsTileCanvas(row, tiles, width, height) {
+    ZStack(alignment: .topLeading) {
+        for t in tiles key t.id {
+            NewsTile(row: row, t: t)
+        }
+    }.frame(width: width, height: height)
 }
 
 func newsBurstHappy(i) {
@@ -237,16 +251,12 @@ component NewsPostBurst(row, b) {
 }
 
 component NewsPostBarSegment(row, bar, id, icon, label, title, active, color, pad = 12) {
-    let burst = bar.burst != nil && bar.burst.kind == id
+    let burst = newsBurstMatches(bar, id)
     ZStack(alignment: .topLeading) {
-        NewsBarButton(icon: active ? icon + "Active" : icon, tint: color, title: title, pad: pad, pop: burst && id == "interesting" ? [1, 1.35, 0.9, 1] : [], shake: burst && id == "notInterested" ? [0, -14, 11, -7, 4, 0] : [], since: burst ? bar.burst.at : 0)
+        NewsBarButton(icon: newsActiveIcon(icon, active), tint: color, title: title, pad: pad, pop: newsBurstPop(burst, id), shake: newsBurstShake(burst, id), since: burst ? bar.burst.at : 0)
             .accessibility(label, role: "button", value: active ? "1" : "0")
             .onTap {
-                if id == "forward" {
-                    emit("postMenu", ["forward", row.key])
-                } else {
-                    emit("newsSwipe", row.key, id)
-                }
+                if id == "forward" { emit("postMenu", ["forward", row.key]) } else { emit("newsSwipe", row.key, id) }
             }
             .id("news_post_bar_\(id)_\(row.key)")
         if burst && bar.motion {
@@ -255,20 +265,13 @@ component NewsPostBarSegment(row, bar, id, icon, label, title, active, color, pa
     }
 }
 
-component NewsPostBarDivider() {
-    ColorFill(color: "separator").frame(width: 1, height: 14)
-}
-
 component NewsPostActions(row, bar, open = false) {
+    let tr = "fade/0.18|fade/0.12"
     NewsReactionStrip {
         if bar.feedback && (open || !bar.share) {
-            NewsPostBarSegment(row: row, bar: bar, id: "interesting", icon: "theme:msg_emoji_like:grayIcon", label: l10n("News.PostRowItem.Interesting"), title: nil, active: bar.liked, color: "accent", pad: 9)
-                .transition("fade/0.18|fade/0.12")
-            NewsPostBarSegment(row: row, bar: bar, id: "notInterested", icon: "theme:msg_emoji_dislike:grayIcon", label: l10n("News.PostRowItem.NotInterested"), title: nil, active: row.fading || (bar.burst != nil && bar.burst.kind == "notInterested"), color: "red", pad: 9)
-                .transition("fade/0.18|fade/0.12")
-            if bar.share {
-                NewsPostBarDivider().transition("fade/0.18|fade/0.12")
-            }
+            NewsPostBarSegment(row: row, bar: bar, id: "interesting", icon: "theme:msg_emoji_like:grayIcon", label: l10n("News.PostRowItem.Interesting"), title: nil, active: bar.liked, color: "accent", pad: 9).transition(tr)
+            NewsPostBarSegment(row: row, bar: bar, id: "notInterested", icon: "theme:msg_emoji_dislike:grayIcon", label: l10n("News.PostRowItem.NotInterested"), title: nil, active: newsDislikeActive(row, bar), color: "red", pad: 9).transition(tr)
+            if bar.share { ColorFill(color: "separator").frame(width: 1, height: 14).transition(tr) }
         }
         if bar.share {
             NewsPostBarSegment(row: row, bar: bar, id: "forward", icon: "theme:Icon_MessageActionPanelForward:grayIcon", label: l10n("Message.Context.Forward"), title: open ? bar.forwards : nil, active: false, color: "accent", pad: open ? 9 : 7)
@@ -287,12 +290,12 @@ component NewsReactions(row, r, width) {
 }
 
 component NewsPostActionItem(row, x, id, icon, count, active, color, label, tappable = true) {
-    let burst = x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == id
+    let burst = newsBurstMatches(x.bar, id)
     ZStack(alignment: .topLeading) {
         HStack(spacing: 4, alignment: .center) {
             ZStack(alignment: .center) {
-                Picture(name: active ? icon + "Active" : icon).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2)
-                    .keyframes(scale: burst && id == "interesting" ? [1, 1.35, 0.9, 1] : [], rotation: burst && id == "notInterested" ? [0, -14, 11, -7, 4, 0] : [], duration: 0.5, since: burst ? x.bar.burst.at : 0, curve: "easeOut")
+                Picture(name: newsActiveIcon(icon, active)).contentMode("fit").frame(width: 17, height: 17).crossfade(0.2)
+                    .keyframes(scale: newsBurstPop(burst, id), rotation: newsBurstShake(burst, id), duration: 0.5, since: burst ? x.bar.burst.at : 0, curve: "easeOut")
             }.frame(width: 17, height: 30)
             if count != nil {
                 TintedLabel(text: count, font: 13, ink: active ? color : "secondary").counter().lineLimit(1)
@@ -332,22 +335,33 @@ component NewsPostActionRow(row, x, a) {
         }
         if a.feedback {
             NewsPostActionItem(row: row, x: x, id: "interesting", icon: "theme:msg_emoji_like:grayIcon", count: nil, active: a.liked, color: "accent", label: l10n("News.PostRowItem.Interesting"))
-            NewsPostActionItem(row: row, x: x, id: "notInterested", icon: "theme:msg_emoji_dislike:grayIcon", count: nil, active: row.fading || (x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "notInterested"), color: "red", label: l10n("News.PostRowItem.NotInterested"))
+            NewsPostActionItem(row: row, x: x, id: "notInterested", icon: "theme:msg_emoji_dislike:grayIcon", count: nil, active: newsDislikeActive(row, x.bar), color: "red", label: l10n("News.PostRowItem.NotInterested"))
         }
         Spacer()
     }.frame(width: x.columnW + 12, height: 30).margin(leading: 52, top: a.y - 3).id("news_post_actions_\(row.key)")
 }
 
+component NewsFeedbackHeader(title, titleId = nil) {
+    HStack(spacing: 0, alignment: .center) {
+        Icon(name: "theme:menu_eye_slash:grayIcon").margin(leading: 4)
+        if titleId != nil {
+            TintedLabel(text: title, font: 13, ink: "text", weight: "medium").lineLimit(1).margin(leading: 8).id(titleId)
+        } else {
+            TintedLabel(text: title, font: 13, ink: "text", weight: "medium").lineLimit(1).margin(leading: 8)
+        }
+        Spacer()
+        content
+    }.frame(height: 20).fillWidth()
+}
+
 component NewsPostDragPanel(row) {
     VStack(spacing: 8, alignment: .leading) {
-        HStack(spacing: 0, alignment: .center) {
-            Icon(name: "theme:menu_eye_slash:grayIcon").margin(leading: 4)
-            TintedLabel(text: l10n("News.PostFeedbackRowItem.PostHidden"), font: 13, ink: "text", weight: "medium").lineLimit(1).margin(leading: 8)
-            Spacer()
+        NewsFeedbackHeader(title: l10n("News.PostFeedbackRowItem.PostHidden")) {
             TintedLabel(text: l10n("Chat.UndoManager.Undo"), font: 13, ink: "accent", weight: "medium").lineLimit(1).margin(trailing: 8)
-        }.frame(height: 20).fillWidth()
-        NewsFeedbackChoice(avatar: row.avatar, icon: nil, title: l10n("News.PostFeedbackRowItem.HideChannel", row.name))
-        NewsFeedbackChoice(avatar: nil, icon: "icon.newsFeedbackDislike", title: l10n("News.PostFeedbackRowItem.HideSimilar"))
+        }
+        for c in newsFeedbackChoices(row.name, row.avatar) key c.id {
+            NewsFeedbackChoice(avatar: c.avatar, icon: c.icon, title: c.title)
+        }
     }.padding(12).fillWidth()
 }
 
@@ -369,31 +383,21 @@ func newsPreviewAnchor(p, px, py) {
 component NewsPostPreview(row, p, more) {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
-            for e in p.under key e.i {
-                NewsPreviewShape(e: e)
-            }
+            for e in p.under key e.i { NewsPreviewShape(e: e) }
             for t, i in p.parts key i {
                 MeasuredText(spans: t.s).margin(leading: t.x, top: t.y).id("news_post_preview_text_\(row.key)_\(i)")
             }
-            for e in p.over key e.i {
-                NewsPreviewShape(e: e)
-            }
+            for e in p.over key e.i { NewsPreviewShape(e: e) }
         }.margin(leading: p.ox, top: p.oy)
     }.frame(width: p.w, height: p.h).clip()
         .onLink {
-            if more {
-                emit("newsOpen", row.key)
-            } else {
-                emit("postMenu", ["link:" + url, row.key])
-            }
+            if more { emit("newsOpen", row.key) }
+            else { emit("postMenu", ["link:" + url, row.key]) }
         }
         .onTap {
             let anchor = newsPreviewAnchor(p, x, y)
-            if more || anchor == nil {
-                emit("newsOpen", row.key)
-            } else {
-                emit("postMenu", ["preview:" + anchor, row.key])
-            }
+            if more || anchor == nil { emit("newsOpen", row.key) }
+            else { emit("postMenu", ["preview:" + anchor, row.key]) }
         }
 }
 
@@ -416,14 +420,14 @@ func newsFileKind(it) = it.kind ?? (it.isVoice == true ? "voice" : (it.isMusic =
 func newsFileName(it) {
     let kind = newsFileKind(it)
     return it.name ?? (kind == "voice" ? l10n("News.File.VoiceMessage")
-        : kind == "music" ? (it.title != nil && it.title != "" ? it.title : (it.fileName != nil && it.fileName != "" ? it.fileName : l10n("News.File.Default")))
-        : (it.fileName != nil && it.fileName != "" ? it.fileName : l10n("News.File.Default")))
+        : kind == "music" ? (newsNonEmpty(it.title) ?? newsNonEmpty(it.fileName) ?? l10n("News.File.Default"))
+        : (newsNonEmpty(it.fileName) ?? l10n("News.File.Default")))
 }
 
-func newsFileVoiceSub(it) = newsFileDuration(it.duration ?? 0) + (it.sizeText != nil && it.sizeText != "" ? " · " + it.sizeText : "")
+func newsFileVoiceSub(it) = newsFileDuration(it.duration ?? 0) + (newsNonEmpty(it.sizeText) != nil ? " · " + it.sizeText : "")
 
 func newsFileMusicSub(it) {
-    let perf = it.performer != nil && it.performer != "" ? it.performer : nil
+    let perf = newsNonEmpty(it.performer)
     let dur = (it.duration ?? 0) > 0 ? newsFileDuration(it.duration) : nil
     return perf != nil && dur != nil ? perf + " · " + dur : (perf ?? dur ?? "")
 }
@@ -485,7 +489,10 @@ component NewsPostFileLine(row, gray) {
 
 component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en") {
     let morph = newsMorphFor(row)
+    let fade = newsFadeTransition(row)
+    let lift = newsLiftTransition(row)
     let x = row.x
+    let hasBar = x.bar != nil
     let moreTitle = x.moreTitle ?? l10n("News.ExpandedPostView.ShowMore")
     let moreClip = x.moreClip ?? (x.hasMore ? 26 : 0)
     let dragged = drag != nil && drag.key == row.key ? drag.progress : 0
@@ -493,65 +500,52 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
     let fullHeight = row.height - 6
     let height = fullHeight - max(0, fullHeight - 132) * hiding
     let reveal = hiding > 0.35 ? min(1, (hiding - 0.35) / 0.55) : 0
+    let dislikeBurst = newsBurstMatches(x.bar, "notInterested")
     NewsPostBackground(filled: row.reader && row.fresh == nil) {
         if hiding > 0 {
             NewsPanel().fillWidth().frame(height: height).opacity(hiding).hitThrough().id("news_post_drag_card_\(row.key)")
         }
-        NewsPostFrame(height: row.height - 6, hiding: hiding) {
-            if x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "interesting" && x.bar.motion {
-                NewsLikeGlow(at: x.bar.burst.at).fillWidth().frame(height: row.height - 6)
+        NewsPostFrame(height: fullHeight, hiding: hiding) {
+            if newsBurstMatches(x.bar, "interesting") && x.bar.motion {
+                NewsLikeGlow(at: x.bar.burst.at).fillWidth().frame(height: fullHeight)
                     .hitThrough().accessibility(role: "none").id("news_post_glow_\(row.key)")
             }
-            if x.bar != nil {
-                HStack(spacing: 0, alignment: .center) {
-                    TintedLabel(text: row.name, font: 15, ink: "text", weight: "semibold").lineLimit(1).priority(2)
-                        .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(morph).id("news_post_name_\(row.key)")
-                    NewsPostStatus(row: row, w: x.statusW, priority: 3)
-                    if x.username != nil {
-                        TintedLabel(text: "@" + x.username, font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(1)
-                            .animation(morph).id("news_post_username_\(row.key)")
-                    }
-                    TintedLabel(text: "· " + newsTimeText(row, now, language), font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(3)
-                        .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(morph).id("news_post_time_\(row.key)")
-                    if x.actions == nil && x.bar.views != nil {
-                        HStack(spacing: 3, alignment: .center) {
-                            Icon(name: "theme:Icon_ChannelViews:grayIcon", size: 14)
-                            TintedLabel(text: x.bar.views, font: 12, ink: "secondary").lineLimit(1)
-                        }.margin(leading: 10).priority(3).accessibility(x.bar.views, role: "staticText").id("news_post_bar_views_\(row.key)")
-                    }
-                    Spacer()
-                    if x.actions == nil {
-                        NewsPostActions(row: row, bar: x.bar, open: hover == row.key).margin(leading: 8).priority(2)
-                    }
-                }.pixelCenter().frame(width: x.columnW, height: 28).margin(leading: 52, top: 9 + x.nameH / 2 - 14)
-            } else {
-                HStack(spacing: 0, alignment: .center) {
-                    TintedLabel(text: row.name, font: 15, ink: "text", weight: "semibold").lineLimit(1).priority(1)
-                        .matchedGeometry(row.reader ? "" : "news_name_\(row.key)").animation(morph).id("news_post_name_\(row.key)")
-                    NewsPostStatus(row: row, w: x.statusW, priority: 2)
-                    TintedLabel(text: newsTimeText(row, now, language), font: 15, ink: "secondary").lineLimit(1).margin(leading: 6).priority(2)
-                        .matchedGeometry(row.reader ? "" : "news_time_\(row.key)").animation(morph).id("news_post_time_\(row.key)")
-                    Spacer()
-                }.pixelCenter().frame(width: x.columnW, height: x.nameH).margin(leading: 52, top: 9)
-            }
+            HStack(spacing: 0, alignment: .center) {
+                TintedLabel(text: row.name, font: 15, ink: "text", weight: "semibold").lineLimit(1).priority(hasBar ? 2 : 1)
+                    .matchedGeometry(newsMatch(row, "news_name_\(row.key)")).animation(morph).id("news_post_name_\(row.key)")
+                NewsPostStatus(row: row, w: x.statusW, priority: hasBar ? 3 : 2)
+                if hasBar && x.username != nil {
+                    TintedLabel(text: "@" + x.username, font: 15, ink: "secondary").lineLimit(1).margin(leading: 5).priority(1)
+                        .animation(morph).id("news_post_username_\(row.key)")
+                }
+                TintedLabel(text: (hasBar ? "· " : "") + newsTimeText(row, now, language), font: 15, ink: "secondary").lineLimit(1).margin(leading: hasBar ? 5 : 6).priority(hasBar ? 3 : 2)
+                    .matchedGeometry(newsMatch(row, "news_time_\(row.key)")).animation(morph).id("news_post_time_\(row.key)")
+                if hasBar && x.actions == nil && x.bar.views != nil {
+                    HStack(spacing: 3, alignment: .center) {
+                        Icon(name: "theme:Icon_ChannelViews:grayIcon", size: 14)
+                        TintedLabel(text: x.bar.views, font: 12, ink: "secondary").lineLimit(1)
+                    }.margin(leading: 10).priority(3).accessibility(x.bar.views, role: "staticText").id("news_post_bar_views_\(row.key)")
+                }
+                Spacer()
+                if hasBar && x.actions == nil {
+                    NewsPostActions(row: row, bar: x.bar, open: hover == row.key).margin(leading: 8).priority(2)
+                }
+            }.pixelCenter().frame(width: x.columnW, height: hasBar ? 28 : x.nameH).margin(leading: 52, top: hasBar ? 9 + x.nameH / 2 - 14 : 9)
             if x.body != nil && x.body.s != nil {
                 ZStack(alignment: .topLeading) {
                     MeasuredText(spans: x.body.s).margin(leading: x.body.tx, top: x.body.ty).id("news_post_body_text_\(row.key)")
                 }.frame(width: x.body.w, height: x.body.h).clip()
                     .onLink {
-                        if x.hasMore {
-                            emit("newsOpen", row.key)
-                        } else {
-                            emit("postMenu", ["link:" + url, row.key])
-                        }
+                        if x.hasMore { emit("newsOpen", row.key) }
+                        else { emit("postMenu", ["link:" + url, row.key]) }
                     }
                     .margin(leading: 52, top: x.body.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(morph).id("news_post_body_\(row.key)")
+                    .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_body_\(row.key)")
             } else if x.body != nil && x.body.ph == true {
                 NewsTextPlaceholder(w: x.body.w, h: x.body.h).margin(leading: 52, top: x.body.y + 1).id("news_post_body_\(row.key)")
             } else if x.body != nil {
                 NewsPostSlot(body: x.body, key: row.key).margin(leading: 52, top: x.body.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(morph).id("news_post_body_\(row.key)")
+                    .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_body_\(row.key)")
             }
             if row.translating != nil && x.body != nil {
                 ShimmerBlock().frame(width: x.body.w, height: x.body.h).margin(leading: 52, top: x.body.y - 3).hitThrough().id("news_translation_\(row.key)")
@@ -568,45 +562,36 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
                     TintedLabel(text: moreTitle, font: 13, ink: "accent", weight: "medium").lineLimit(1).frame(height: 22).offset(y: 2)
                         .accessibility(moreTitle, role: "button").onTap { emit("newsOpen", row.key) }.focusable(false).id("news_post_more_title_\(row.key)")
                 }.frame(width: 100, height: moreClip).clip().margin(leading: 52, top: x.moreY - 3)
-                    .transition(row.reader ? "fade/0.2|fade/0.15" : (row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift")).animation(morph).id("news_post_more_\(row.key)")
+                    .transition(row.reader ? "fade/0.2|fade/0.15" : lift).animation(morph).id("news_post_more_\(row.key)")
             }
             if x.preview != nil && x.preview.parts != nil {
                 NewsPostPreview(row: row, p: x.preview, more: x.hasMore).margin(leading: 52, top: x.preview.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(morph).id("news_post_preview_\(row.key)")
+                    .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_preview_\(row.key)")
             } else if x.preview != nil && x.preview.ph == true {
                 SkeletonBlock(radius: 4, tone: .inkSubtle).frame(width: min(x.preview.w, 340), height: max(0, x.preview.h - 13)).margin(leading: 52, top: x.preview.y + 8)
                     .id("news_post_preview_\(row.key)")
             } else if x.preview != nil {
                 Media(x.preview.source).frame(width: x.preview.w, height: x.preview.h).margin(leading: 52, top: x.preview.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(morph).id("news_post_preview_\(row.key)")
+                    .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_preview_\(row.key)")
             }
             if count(x.tiles) > 0 && x.grid == true {
                 NewsMediaFrame(kind: .grid) {
-                    ZStack(alignment: .topLeading) {
-                        for t in x.tiles key t.id {
-                            NewsTile(row: row, t: t)
-                        }
-                    }.frame(width: x.gridW, height: x.galleryH)
+                    NewsTileCanvas(row: row, tiles: x.tiles, width: x.gridW, height: x.galleryH)
                 }.frame(width: x.gridW, height: x.galleryH)
                     .margin(leading: 52, top: x.galleryY - 3)
-                    .transition(row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(morph).id("news_gallery_\(row.key)")
+                    .transition(lift).animation(morph).id("news_gallery_\(row.key)")
             } else if count(x.tiles) > 0 {
                 ScrollView(.horizontal, wheel: "horizontal") {
-                    ZStack(alignment: .topLeading) {
-                        for t in x.tiles key t.id {
-                            NewsTile(row: row, t: t)
-                        }
-                    }.frame(width: x.galleryW, height: x.galleryH)
+                    NewsTileCanvas(row: row, tiles: x.tiles, width: x.galleryW, height: x.galleryH)
                 }.frame(width: row.width, height: x.galleryH).offset(x: -8, y: x.galleryY - 3)
-                    .transition(row.reader || row.quiet ? "" : "fade/0.5+blur8+lift|fade/0.5+blur8+lift").animation(morph).id("news_gallery_\(row.key)")
+                    .transition(lift).animation(morph).id("news_gallery_\(row.key)")
             }
             if x.files != nil {
                 NewsPostFiles(row: row, f: x.files, w: x.columnW).margin(leading: 52, top: x.files.y - 3)
-                    .opacity(row.fading ? 0 : 1).transition(row.reader || row.quiet ? "" : "fade|fade/0.2").animation(morph).id("news_post_files_\(row.key)")
+                    .opacity(row.fading ? 0 : 1).transition(fade).animation(morph).id("news_post_files_\(row.key)")
             }
             if x.reactions != nil {
-                NewsReactions(row: row, r: x.reactions, width: x.columnW).margin(leading: 52, top: x.reactions.y - 3)
-                    .animation(morph)
+                NewsReactions(row: row, r: x.reactions, width: x.columnW).margin(leading: 52, top: x.reactions.y - 3).animation(morph)
             }
             if x.actions != nil {
                 NewsPostActionRow(row: row, x: x, a: x.actions).animation(morph)
@@ -621,8 +606,8 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
                     .id("news_post_avatar_slot_\(row.key)")
             }
         }
-            .opacity(max(0, 1 - hiding / 0.55) * (x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "notInterested" ? 0.6 : 1))
-            .keyframes(opacity: x.bar != nil && x.bar.burst != nil && x.bar.burst.kind == "notInterested" && x.bar.motion ? [1, 0.6] : [], duration: 0.12, since: x.bar != nil && x.bar.burst != nil ? x.bar.burst.at : 0, curve: "easeOut")
+            .opacity(max(0, 1 - hiding / 0.55) * (dislikeBurst ? 0.6 : 1))
+            .keyframes(opacity: dislikeBurst && x.bar.motion ? [1, 0.6] : [], duration: 0.12, since: hasBar && x.bar.burst != nil ? x.bar.burst.at : 0, curve: "easeOut")
         if hiding > 0 {
             NewsPostDragPanel(row: row).opacity(reveal).offset(y: 10 * (1 - reveal)).hitThrough().id("news_post_drag_panel_\(row.key)")
         }
@@ -631,7 +616,7 @@ component NewsPostExpanded(row, hover = -1, drag = nil, now = 0, language = "en"
         .accessibility(row.label, role: row.reader ? "buttonWithChildren" : "button", value: row.value)
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }
         .margin(horizontal: 8, vertical: 3)
-        .transition(row.reader ? "|fade/0.04" : (row.quiet ? "" : "fade|fade/0.2")).animation(morph)
+        .transition(newsBlockTransition(row)).animation(morph)
         .zIndex(row.reader ? row.switches : 0)
         .matchedGeometry(row.cardMatch != nil ? row.cardMatch : "news_post_card_\(row.key)")
         .id("news_post_block_\(row.key)")
@@ -641,12 +626,10 @@ component NewsPostFresh(row) {
     let m = newsPostMotionFor(row)
     if row.fresh != nil {
         let f = row.fresh
-        let top = f.top ?? (f.first == true ? 14 : 0)
-        let bottom = f.bottom ?? (f.last == true ? 14 : 0)
         let firstInset = f.firstInset ?? (f.first == true ? 3 : 0)
         let lastInset = f.lastInset ?? (f.last == true ? 3 : 0)
         ZStack(alignment: .topLeading) {
-            NewsFreshWash(height: row.height - firstInset - lastInset, top: top, bottom: bottom, at: f.at, opacity: m.fresh.opacity, times: m.fresh.times, duration: m.fresh.duration)
+            NewsFreshWash(height: row.height - firstInset - lastInset, top: f.top ?? (f.first == true ? 14 : 0), bottom: f.bottom ?? (f.last == true ? 14 : 0), at: f.at, opacity: m.fresh.opacity, times: m.fresh.times, duration: m.fresh.duration)
                 .margin(leading: 8, trailing: 8, top: firstInset)
         }.fillWidth().frame(height: row.height).id("news_post_fresh_\(row.key)")
     }
@@ -655,12 +638,10 @@ component NewsPostFresh(row) {
 func newsPostLands(row) = row.fresh != nil && (row.fresh.landing == true || row.fresh.kind == "landing" || (row.fresh.kind == nil && row.fresh.landing == nil && row.x != nil && row.x.bar != nil))
 
 component NewsPostLanding(row) {
-    let gentle = row.x != nil && row.x.bar != nil && row.x.bar.motion == false
     let margin = row.compact.margin ?? 8
     let spacing = row.compact.spacing ?? 3
-    let w = row.width != nil ? max(0, row.width - 2 * margin) : 0
     let h = max(0, row.height - 2 * spacing)
-    NewsLandingGlow(key: row.key, width: w, height: h, at: row.fresh.at, gentle: gentle)
+    NewsLandingGlow(key: row.key, width: row.width != nil ? max(0, row.width - 2 * margin) : 0, height: h, at: row.fresh.at, gentle: row.x != nil && row.x.bar != nil && row.x.bar.motion == false)
         .fillWidth().frame(height: h).margin(horizontal: margin, vertical: spacing).hitThrough().id("news_post_landing_\(row.key)")
 }
 
@@ -669,11 +650,7 @@ component NewsPost(row, hover = -1, drag = nil, now = 0, language = "en") {
     let lands = newsPostLands(row)
     let fresh = row.fresh != nil && !lands
     ZStack(alignment: .bottomLeading) {
-        if lands {
-            NewsPostLanding(row: row)
-        } else {
-            NewsPostFresh(row: row)
-        }
+        if lands { NewsPostLanding(row: row) } else { NewsPostFresh(row: row) }
         ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 if row.mode == "expanded" {
@@ -693,7 +670,6 @@ component NewsPost(row, hover = -1, drag = nil, now = 0, language = "en") {
 }
 
 component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = "en") {
-    let morph = newsMorphFor(row)
     let reader = row.x != nil && row.x.bar != nil
     let leading = reader ? [] : (row.leading ?? newsSwipeLeading(row))
     let trailing = reader ? [] : (row.trailing ?? newsSwipeTrailing(row))
@@ -710,8 +686,49 @@ component NewsPostRow(pending, row, hover = -1, drag = nil, now = 0, language = 
         .onTap { emit("newsOpen", row.key) }.onMenu { emit("newsMenu", row.key) }.pressOpacity(1)
         .opacity(row.fading ? 0 : 1)
         .keyframes(opacity: row.fadeAt > 0 ? [1, 0] : [], duration: newsPostMotionFor(row).fade, since: row.fadeAt, curve: "easeOut")
-        .animation(morph)
+        .animation(newsMorphFor(row))
         .busy(pending).id("news_row_\(row.key)")
+}
+
+component NewsFeedEntry(joining, row, hover = -1, drag = nil, now = 0, language = "en") {
+    if row.kind == "post" {
+        NewsPostRow(pending: joining == row.key, row: row, hover: hover, drag: drag, now: now, language: language)
+    } else if row.kind == "stub" {
+        ZStack {}.frame(height: row.height).fillWidth().id("news_row_\(row.key)")
+    }
+}
+
+component NewsPinchLayer(pinch, pinchAnimation, anchorY, pinchId) {
+    ZStack(alignment: .topLeading) {
+        content
+    }.fillWidth().fillHeight().scale(pinch).anchor(x: 0.5, y: anchorY).animation(duration: pinchAnimation, curve: "easeOut").id(pinchId)
+}
+
+component NewsStickyAvatars(avatars, inset = 0) {
+    ZStack(alignment: .topLeading) {
+        for a in avatars key a.key {
+            ZStack(alignment: .topLeading) {
+                Picture(name: a.avatar).frame(width: 36, height: 36)
+                    .matchedGeometry("news_avatar_\(a.match)").animation(newsMorphFor(a))
+                    .accessibility(a.name, role: "button").onTap { newsList.openPeer(a.key) }.id("news_sticky_avatar_\(a.key)")
+            }.frame(width: 36, height: 36).margin(leading: 14 + inset, top: a.y).offset(x: a.x)
+        }
+    }.fillWidth().fillHeight()
+}
+
+component NewsSearchEmptyState(status, query, duckId, statusId, descId, showRetry = false) {
+    if status == "empty" {
+        Media("lottie:duck_empty:once").frame(width: 120, height: 120).id(duckId)
+        TintedLabel(text: l10n("News.SearchController.NoResults"), font: 17, weight: "semibold").textAlign(.center).margin(top: 8).id(statusId)
+        Label(text: l10n("News.SearchController.NoResultsDescription", query), role: .secondary).textAlign(.center).margin(top: 6).id(descId)
+    } else {
+        Label(text: l10n("News.SearchController.LoadFailed"), role: .secondary).textAlign(.center).id(statusId)
+    }
+    if showRetry && status == "failed" {
+        TextButton(title: l10n("News.Controller.Retry"), size: 15, weight: "medium", padH: 12, padV: 8, scale: 1.03)
+            .id("retry")
+            .onTap { emit("retry") }.margin(top: 12)
+    }
 }
 
 component NewsCascade(row) {

@@ -9,4 +9,6 @@ extension MacHosts {
         guard let contents = (host as? LoomHost)?.appKitView?.layer?.contents, CFGetTypeID(contents as CFTypeRef) == CGImage.typeID else { return nil }
         return (contents as! CGImage)
     }
+
+    func windowImage(of window: PlatformWindow) -> LoomPixelImage? { (window as? Window)?.windowImageShot() }
 }

@@ -1,7 +1,0 @@
-component TextSeparator(text, height = 40) {
-    HStack(alignment: .top, spacing: 10) {
-        VStack(spacing: 0) { Rect().background(.separator).frame(width: 60, height: 1) }.padding(top: floor(height / 2))
-        VStack(spacing: 0) { Text(text).font(.body).color(.secondary).lineLimit(1) }.padding(top: round((height - 16) / 2))
-        VStack(spacing: 0) { Rect().background(.separator).frame(width: 60, height: 1) }.padding(top: floor(height / 2))
-    }.justify(.center).pixelCenter("round").fillWidth().frame(height: height)
-}

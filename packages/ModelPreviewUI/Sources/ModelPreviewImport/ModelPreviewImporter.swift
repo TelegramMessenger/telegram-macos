@@ -21,18 +21,7 @@ enum ModelPreviewImporter {
         do {
             return try ModelReader.payload(from: data, format: ext, limits: limits, resources: resources)
         } catch let error as ModelReaderError {
-            switch error {
-            case .unsupportedFormat:
-                throw ModelPreviewImportError.unsupportedFormat
-            case .tooLarge:
-                throw ModelPreviewImportError.tooLarge
-            case .emptyModel:
-                throw ModelPreviewImportError.emptyModel
-            case .tooComplex:
-                throw ModelPreviewImportError.tooComplex
-            case .malformed:
-                throw ModelPreviewImportError.failed
-            }
+            throw error.importError
         }
     }
 
@@ -61,5 +50,17 @@ enum ModelPreviewImporter {
             throw ModelPreviewImportError.tooLarge
         }
         return data
+    }
+}
+
+private extension ModelReaderError {
+    var importError: ModelPreviewImportError {
+        switch self {
+        case .unsupportedFormat: return .unsupportedFormat
+        case .tooLarge: return .tooLarge
+        case .emptyModel: return .emptyModel
+        case .tooComplex: return .tooComplex
+        case .malformed: return .failed
+        }
     }
 }

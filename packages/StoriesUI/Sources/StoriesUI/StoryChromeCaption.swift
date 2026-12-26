@@ -212,15 +212,14 @@ extension StoryChromeView {
     }
 
     func copyCaption(_ text: String) -> Bool {
-        let state = captionState
-        if state.interactions.copy?() == true { return true }
-        if let value = state.value, let range = view.selectedTextRange, value.substring(range) == text,
-           let copy = value.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL) {
-            copyToClipboard(copy.state)
-        } else {
-            Platform.current.pasteboard.copy(text)
-        }
+        let value = captionState.value
+        Self.copy(text, of: value, range: view.selectedTextRange.flatMap { value?.substring($0) == text ? $0 : nil })
         return true
+    }
+
+    private static func copy(_ text: String, of value: ChatTextSpans?, range: NSRange?) {
+        if let range, let copy = value?.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL) { copyToClipboard(copy.state) }
+        else { Platform.current.pasteboard.copy(text) }
     }
 
     func showCaptionMenu(_ request: LoomTextMenu) {
@@ -231,15 +230,7 @@ extension StoryChromeView {
         let translation = resolved == nil ? (view.window as? HandlerWindow).flatMap { interactions.translate?(request.text, $0) } : nil
         let value = captionState.value
         let items = LoomMenuHost.copyItems(linkTitle: title, resolved: resolved != nil, translation: translation) {
-            if let resolved {
-                Platform.current.pasteboard.copy(resolved)
-            } else if let range = request.selectionRange, interactions.copy?() != true {
-                if let copy = value?.copy(range, trims: false, linkURL: LinkHooks.shared.copiedLinkURL) {
-                    copyToClipboard(copy.state)
-                } else {
-                    Platform.current.pasteboard.copy(request.text)
-                }
-            }
+            if let resolved { Platform.current.pasteboard.copy(resolved) } else if let range = request.selectionRange { Self.copy(request.text, of: value, range: range) }
         }
         guard let event = (request.event as LoomInputEvent).platformEvent else { return }
         LoomMenuHost.present(items, event: event, for: surfaceAnchor())

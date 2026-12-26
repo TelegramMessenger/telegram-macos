@@ -32,17 +32,7 @@ public struct InstantViewAppearance: Codable, Equatable {
 }
 
 public func updateInstantViewAppearanceSettingsInteractively(postbox: Postbox, _ f: @escaping (InstantViewAppearance) -> InstantViewAppearance) -> Signal<Void, NoError> {
-    return postbox.transaction { transaction -> Void in
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.instantViewAppearance, { entry in
-            let currentSettings: InstantViewAppearance
-            if let entry = entry?.get(InstantViewAppearance.self) {
-                currentSettings = entry
-            } else {
-                currentSettings = InstantViewAppearance.defaultSettings
-            }
-            return PreferencesEntry(f(currentSettings))
-        })
-    }
+    return postbox.updateSetting(ApplicationSpecificPreferencesKeys.instantViewAppearance, default: .defaultSettings, f)
 }
 
 public func ivAppearance(postbox: Postbox) -> Signal<InstantViewAppearance, NoError> {

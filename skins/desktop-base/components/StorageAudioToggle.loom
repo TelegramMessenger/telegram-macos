@@ -1,5 +1,0 @@
-component StorageAudioToggle(playing, overlay = false) {
-    RadialProgress("icon", image: playing ? "icon.storageMusicPause" : "icon.storageMusicPlay", iconOffset: [3, 3], animated: false)
-        .frame(width: 30, height: 30).background(overlay ? "#00000099" : "accent")
-        .color(overlay ? "white" : "accentText")
-}

@@ -422,6 +422,28 @@ final class SystemProxyFollowerTests: XCTestCase {
         XCTAssertEqual(routes, [.waiting])
     }
 
+    func testWhoWatchesOnlyTheSwitchNeverAsksTheSystem() {
+        var switches: [Bool] = []
+        let watching = follower.observeSwitch { [unowned self] isEnabled in
+            dispatchPrecondition(condition: .onQueue(queue))
+            switches.append(isEnabled)
+        }
+        settle()
+        for isEnabled in [true, false, false, true] { follower.setEnabled(isEnabled) }
+        settle()
+        XCTAssertEqual(switches, [true, false, true])
+        XCTAssertTrue(service.asked.isEmpty)
+        XCTAssertFalse(network.isFollowed || service.isFollowed)
+        observe()
+        reply(0, .socks5(office))
+        XCTAssertEqual(switches, [true, false, true], "an answer of the system doesn't touch the switch")
+        watching.cancel()
+        follower.setEnabled(false)
+        settle()
+        XCTAssertEqual(switches, [true, false, true])
+        XCTAssertEqual(routes, [.waiting, .socks5(office), .direct])
+    }
+
     func testTheSwitchIsOnByDefaultAndSaved() {
         XCTAssertTrue(SystemProxyFollower.isEnabled(in: settings))
         observe()
@@ -523,34 +545,12 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testPlatformInstallSystemProxyAndOverlay() {
-        final class Overlay: PlatformServicing {
+        final class Overlay: ForwardingPlatform {
             let base: PlatformServicing
             init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
-            var workspace: PlatformWorkspace { base.workspace }
-            var accessibility: PlatformAccessibility { base.accessibility }
-            var pasteboard: PlatformPasteboard { base.pasteboard }
-            var screens: PlatformScreens { base.screens }
-            var cursor: PlatformCursor { base.cursor }
-            var haptics: PlatformHaptics { base.haptics }
-            var sounds: PlatformSounds { base.sounds }
-            var notifications: PlatformNotifications { base.notifications }
-            var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
-            var filePanels: PlatformFilePanels { base.filePanels }
-            var sharing: PlatformSharing { base.sharing }
-            var mediaControls: PlatformMediaControls { base.mediaControls }
-            var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-            var location: PlatformLocation { base.location }
-            var userVerification: PlatformUserVerification { base.userVerification }
-            var application: PlatformApplication { base.application }
-            var input: PlatformInput { base.input }
-            var glass: PlatformGlassFactory { base.glass }
-            var fonts: PlatformFonts { base.fonts }
-            var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-            var compositor: PlatformCompositor { base.compositor }
-            func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
         }
 
-        final class Overriding: PlatformServicing {
+        final class Overriding: ForwardingPlatform {
             let base: PlatformServicing
             let own: PlatformSystemProxy
             init(_ base: PlatformServicing = Platform.headless(), own: PlatformSystemProxy) {
@@ -558,28 +558,6 @@ final class SystemProxyFollowerTests: XCTestCase {
                 self.own = own
             }
             var systemProxy: PlatformSystemProxy { own }
-            var workspace: PlatformWorkspace { base.workspace }
-            var accessibility: PlatformAccessibility { base.accessibility }
-            var pasteboard: PlatformPasteboard { base.pasteboard }
-            var screens: PlatformScreens { base.screens }
-            var cursor: PlatformCursor { base.cursor }
-            var haptics: PlatformHaptics { base.haptics }
-            var sounds: PlatformSounds { base.sounds }
-            var notifications: PlatformNotifications { base.notifications }
-            var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
-            var filePanels: PlatformFilePanels { base.filePanels }
-            var sharing: PlatformSharing { base.sharing }
-            var mediaControls: PlatformMediaControls { base.mediaControls }
-            var capturePermissions: PlatformCapturePermissions { base.capturePermissions }
-            var location: PlatformLocation { base.location }
-            var userVerification: PlatformUserVerification { base.userVerification }
-            var application: PlatformApplication { base.application }
-            var input: PlatformInput { base.input }
-            var glass: PlatformGlassFactory { base.glass }
-            var fonts: PlatformFonts { base.fonts }
-            var formulaFonts: PlatformFormulaFonts { base.formulaFonts }
-            var compositor: PlatformCompositor { base.compositor }
-            func pasteboard(named name: String) -> PlatformPasteboard { base.pasteboard(named: name) }
         }
 
         let previous = Platform.current

@@ -42,7 +42,6 @@ public extension IsolatedHelper {
         var limits = IsolatedLimits()
         limits.maximumRequests = 4096
         limits.maximumBytes = 128 << 20
-        limits.startupTime = 10
         limits.maximumRelaunchDelay = 8
         limits.maximumLossesPerMinute = 8
         limits.idleTime = 600

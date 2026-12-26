@@ -1,3 +1,5 @@
+import builtins
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -25,6 +27,20 @@ class IOSIndexTests(unittest.TestCase):
                     index = ios.load(directory, cache=False)
                     self.assertEqual(index["files"], [swift])
                     self.assertEqual(index["guides"], [guide])
+
+    def test_worktree_of_a_non_ascii_checkout_under_a_windows_code_page(self):
+        def cp1252_by_default(path, mode="r", *arguments, **options):
+            if "b" not in mode:
+                options.setdefault("encoding", "cp1252")
+            return builtins.open(path, mode, *arguments, **options)
+
+        with tempfile.TemporaryDirectory() as directory:
+            main = os.path.join(directory, "Проект")
+            worktree = Path(directory, "worktree")
+            worktree.mkdir()
+            (worktree / ".git").write_text(f"gitdir: {main}/.git/worktrees/one\n", encoding="utf-8")
+            with patch.object(ios, "open", cp1252_by_default, create=True):
+                self.assertEqual(ios.main_checkout(str(worktree)), os.path.normpath(main))
 
 
 if __name__ == "__main__":

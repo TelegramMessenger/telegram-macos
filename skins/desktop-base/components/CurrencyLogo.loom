@@ -1,7 +1,0 @@
-component CurrencyLogo(ton, shift = 0) {
-    if ton {
-        Media("lottie:ton_logo:once").color(.accent).frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
-    } else {
-        Media("lottie:star_currency_new:once").frame(width: 20, height: 20).offset(x: shift, y: 0).accessibility(role: "none")
-    }
-}

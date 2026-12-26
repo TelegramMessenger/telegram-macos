@@ -1,5 +1,0 @@
-component ChatListGlyphButton(label, id) {
-    Button {
-        content
-    }.frame(width: 30, height: 30).justify(.center).pressScale(1.03).id(id).accessibility(label, role: "button")
-}

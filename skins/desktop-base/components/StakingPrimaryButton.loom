@@ -1,4 +1,0 @@
-component StakingPrimaryButton(primaryText, primaryEnabled, mode, confirmationAnimation) {
-    ModalWideButton(title: primaryText, color: "accentText", enabled: primaryEnabled, action: "done", image: mode == "position" ? "icon.walletStakingPlus" : "", media: confirmationAnimation)
-        .glass(radius: 999, tint: .accent, interactive: true).id("stakingPrimary")
-}

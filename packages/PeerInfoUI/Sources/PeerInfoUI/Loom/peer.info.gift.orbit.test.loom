@@ -309,7 +309,7 @@ test "A press aims at the front gift the orbit confirms, then the back gift, the
 
 test "The gate shows the bubbles only while attached, expanded, laid out and not waiting for the intro" {
     handle("facts", args: [true, 0, false, 120, 120, 480, 552, 3, false])
-    expect(gate.shows && !gate.cancels && gate.music && !gate.runs && gate.cruise == 0.35 && gate.lens && !gate.reduce && !gate.freezes)
+    expect(gate.shows && !gate.cancels && gate.music && !gate.runs && gate.cruise == 0.35 && gate.lens == lensBends && !gate.reduce && !gate.freezes)
     handle("facts", args: [true, 0.05, false, 120, 120, 480, 552, 3, true])
     expect(gate.shows && gate.cancels && gate.runs)
     handle("facts", args: [true, 1, false, 120, 120, 480, 552, 3, true])
@@ -392,7 +392,8 @@ test "Bubble paints are cached per tint" {
 test "Glass gifts stack the lens, the sticker and the highlight in one group" {
     handle("prepare", args: [440, ["x": 160, "y": 40, "w": 120, "h": 120], ["x": 0, "y": -40, "w": 440, "h": 600], 0, 0, 0, false])
     handle("frame", args: [2, [["id": "a", "x": 100, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true]], [], false])
-    expect(element("giftOrbit:glass:a").frame.width == placements[0].radius * 2 && element("giftOrbit:glass:a").frame.height == placements[0].radius * 2)
+    handle("sparkle", args: [["a"], [[3, -4, 8, 0, 1, 0.5, 0.2, 1]]])
+    expect(element("giftOrbit:glass:a").frame.width == placements[0].drop.side && element("giftOrbit:glass:a").frame.height == placements[0].drop.side)
     expect(element("giftOrbit:front:a").frame.x == element("giftOrbit:glass:a").frame.x && element("giftOrbit:front:a").frame.width == element("giftOrbit:glass:a").frame.width)
     expect(abs(element("giftOrbit:sticker:a").frame.width - placements[0].sticker.size) < 0.01 && element("giftOrbit:sticker:a").frame.width < element("giftOrbit:glass:a").frame.width)
     handle("frame", args: [2.1, [["id": "a", "plain": true]], [], true])
@@ -419,4 +420,22 @@ test "A swallowed gift stays in its plane for the way back, and an open photo hi
     handle("scrolled", args: [nil])
     handle("facts", args: [true, 1, false, 120, 120, 440, 600, 2, true])
     expect(!gate.shows)
+}
+
+test "A glass drop snaps its pictures to pixels and leaves room for what its rim pulls in" {
+    expect(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).side == 128 && giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).bend == 64 && giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).reach == 192)
+    expect(abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).at[0] - (63.8)) < 0.000001 && abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).at[1] - (64.2)) < 0.000001 && abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).x - (-33.8)) < 0.000001 && abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).y - (-34.2)) < 0.000001)
+    expect(abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).flow[0] - (1.5)) < 0.000001 && abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).flow[2] - (1.05)) < 0.000001 && abs(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).flow[3] - (0.04)) < 0.000001)
+    expect(giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).tint == [1, 0.5, 0.25, 1] && giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).glow == 1.4 && giftDropShape(["pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "radius": 30, "grow": 0, "z": -50, "liquid": 1, "r": 1, "g": 0.5, "b": 0.25, "icon": 128], 100.3, 50.2, 30, 3601.5, 2, 2).icon == 128)
+    expect(giftDropShape(["pullX": 20, "pullY": -240, "squashX": 0, "squashY": 0, "radius": 52, "grow": 1.5, "z": 0, "liquid": 0.5, "icon": 0], 0, 0, 34, 0, 0.3, 1).side == 176 && abs(giftDropShape(["pullX": 20, "pullY": -240, "squashX": 0, "squashY": 0, "radius": 52, "grow": 1.5, "z": 0, "liquid": 0.5, "icon": 0], 0, 0, 34, 0, 0.3, 1).pull[1] - (-18.63540387098269)) < 0.000001 && giftDropShape(["pullX": 20, "pullY": -240, "squashX": 0, "squashY": 0, "radius": 52, "grow": 1.5, "z": 0, "liquid": 0.5, "icon": 0], 0, 0, 34, 0, 0.3, 1).tint[3] == 2.2 && abs(giftDropShape(["pullX": 20, "pullY": -240, "squashX": 0, "squashY": 0, "radius": 52, "grow": 1.5, "z": 0, "liquid": 0.5, "icon": 0], 0, 0, 34, 0, 0.3, 1).flow[2] - (0.28875)) < 0.000001)
+}
+
+test "Glass gifts draw a lens only while it is switched on, and take the stars of their id" {
+    handle("prepare", args: [440, ["x": 160, "y": 40, "w": 120, "h": 120], ["x": 0, "y": -40, "w": 440, "h": 600], 0, 0, 0, false, 2])
+    handle("frame", args: [2, [["id": "a", "x": 100, "y": 0, "z": 40, "radius": 30, "pullX": 0, "pullY": 0, "squashX": 0, "squashY": 0, "glow": 0, "grow": 0, "glass": true]], [], false])
+    handle("sparkle", args: [["a"], [[3, -4, 8, 0, 1, 0.5, 0.2, 1]]])
+    expect(count(dropFlakes("a")) == 8 && dropFlakes("b") == [] && spriteGlints("a") == [])
+    expect(!element("giftOrbit:lens:a").exists)
+    set(gate: [...gate, "lens": true])
+    expect(element("giftOrbit:lens:a").frame.width == 192)
 }

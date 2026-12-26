@@ -1,5 +1,6 @@
 import "./wallet.tonconnect.text.loom"
 import "./wallet.gram-format.loom"
+import "./wallet.address.loom"
 
 func connectAddDigit(acc, lhs, rhs, offset) {
     let l = count(lhs) - offset - 1
@@ -21,15 +22,10 @@ func connectAccumulate(total, amount) = total == "all" || total == nil ? total
 func connectTransferTotal(messages) = reduce(messages ?? [], "0", (total, message) =>
     connectAccumulate(total, connectDigits(message.amountNanograms)))
 
-func connectAddressLine(groups) = join(groups, " ")
-
 func connectRecipient(messages) {
     let destinations = unique(map(messages ?? [], message => message.destination))
-    let address = first(destinations) ?? ""
-    let groups = map(range(ceil(count(address) / 4)), index => substring(address, index * 4, index * 4 + 4))
-    let text = connectAddressLine(slice(groups, 0, 6))
-    return count(messages) > 1 && count(destinations) != 1 ? l10nPlural("Wallet.TransferPresentation.Recipients", count(destinations)) :
-        count(groups) > 6 ? text + "\n" + connectAddressLine(slice(groups, 6)) : text
+    return count(messages) > 1 && count(destinations) != 1 ? l10nPlural("Wallet.TransferPresentation.Recipients", count(destinations))
+        : join(walletAddressPairLines(first(destinations) ?? ""), "\n")
 }
 
 func connectTransferLayout(width) {

@@ -1,3 +1,0 @@
-component WalletRatePillFrame(seconds) {
-    ZStack { content }.frame(height: 26).cornerRadius(13).clip().animation(duration: seconds, curve: cubicBezier(0.4, 1, 0.78, 1))
-}

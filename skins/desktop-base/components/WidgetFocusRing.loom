@@ -1,3 +1,0 @@
-component WidgetFocusRing() {
-    Rect().border(.accent, 1.5).cornerRadius(9)
-}

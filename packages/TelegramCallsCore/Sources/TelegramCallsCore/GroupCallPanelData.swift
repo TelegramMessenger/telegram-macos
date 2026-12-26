@@ -2,12 +2,8 @@ import Postbox
 import TelegramContext
 import TelegramCore
 
-public protocol GroupCallContextProtocol: GroupCallHandle {
+public protocol GroupCallContextProtocol: AnyObject {
     var call: PresentationGroupCall { get }
-}
-
-public extension GroupCallContextProtocol {
-    func joinAsSpeakerIfNeeded(_ joinHash: String) { call.joinAsSpeakerIfNeeded(joinHash) }
 }
 
 public extension GroupCallPanelData {

@@ -1,4 +1,5 @@
 import Foundation
+import PathRaster
 
 enum FormulaOutlineElement {
     case move(CGPoint)
@@ -35,7 +36,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     private var drawn: [UInt16: (path: [FormulaOutlineElement], steps: Int)] = [:]
 
     init?(_ bytes: [UInt8]) {
-        let file = FontBytes(bytes: bytes)
+        let file = FontBytes(bytes)
         guard let tables = Self.tables(file), let head = tables["head"], let hhea = tables["hhea"], let hmtx = tables["hmtx"],
               let maxp = tables["maxp"], let cmap = tables["cmap"], let cff = tables["CFF "],
               let units = file.uint(head + 18, 2), units > 0, let count = file.uint(maxp + 4, 2), count > 0,
@@ -120,16 +121,7 @@ final class OpenTypeFormulaFont: PlatformFormulaFont {
     }
 }
 
-struct FontBytes {
-    let bytes: [UInt8]
-
-    func uint(_ offset: Int, _ size: Int) -> Int? {
-        guard offset >= 0, offset <= bytes.count - size else { return nil }
-        var value = 0
-        for at in offset..<offset + size { value = value << 8 | Int(bytes[at]) }
-        return value
-    }
-
+extension FontBytes {
     func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
 
     func index(at start: Int) -> (items: [Range<Int>], end: Int)? {

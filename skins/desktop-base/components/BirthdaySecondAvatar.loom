@@ -1,5 +1,0 @@
-component BirthdaySecondAvatar(image) {
-    Avatar(image: image, size: 30).mask {
-        ChatListBirthdayMask()
-    }
-}

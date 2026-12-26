@@ -1,6 +1,0 @@
-component CallHidePeersButton(image) {
-    IconButtonFrame(image: image) {
-        Image(image).hardEdges().scale(x: -1, y: 1).crossfade(0.2)
-    }.spacing(0).justify(.center).pixelCenter().frame(width: 36, height: 36).pressOpacity(1).clip()
-        .glass(radius: 999, appearance: "dark", interactive: true).pressScale(1.03)
-}

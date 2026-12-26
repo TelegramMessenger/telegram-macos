@@ -97,6 +97,7 @@
         }
     },
     "scenarios": {
+        "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
         "channelEmpty": {
             "libraries": {
                 "peers.inviteLinks": {

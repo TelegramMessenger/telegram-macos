@@ -763,6 +763,7 @@ private final class StoryCreationSession {
 
     private var storyPeriod = 24
     private var embeddedCanvas: LoomScreenHost?
+    private weak var appearedCanvas: LoomScreenHost?
     private var canvasEdits: (any StoryCanvasEdits)?
     private var animatedPhotoBase: PlatformImage?
     private var animatedPhoto: StoryPhotoPreviewAnimation?
@@ -799,7 +800,7 @@ private final class StoryCreationSession {
     private var secondaryCapture: StoryCreationCamera?
     private var dualReady = false
     private var dualSwapped = false
-    private var dualCorner = StoryDualCameraCorner(rawValue: UserDefaults.standard.integer(forKey: "StoryDualCameraCorner")) ?? .topRight
+    private var dualCorner = StoryDualCameraCorner(rawValue: UserDefaults.settings.integer(forKey: "StoryDualCameraCorner")) ?? .topRight
     private var dualTake: StoryDualCameraTake?
     private var dualDeadline: DispatchWorkItem?
 
@@ -1049,6 +1050,7 @@ private final class StoryCreationSession {
             self.publishState()
         }
         canvasHost.backgroundColor = PlatformColor(0x060606).cgColor
+        canvasHost.autoresizesSubviews = true
     }
 
     func register() -> String {
@@ -1097,10 +1099,7 @@ private final class StoryCreationSession {
             }
             return control
         case "storyCreation:canvas":
-            return LoomHostedControl(canvasHost) { [weak self] _ in
-                guard let self, let embedded = self.embeddedCanvas else { return }
-                embedded.view.frame = self.canvasHost.bounds
-            }
+            return LoomHostedControl(canvasHost) { [weak self] _ in DispatchQueue.main.async { self?.canvasMounted() } }
         default:
             return nil
         }
@@ -1111,7 +1110,7 @@ private final class StoryCreationSession {
         captionView.isEditable = canEdit
         captionView.interactions.inputIsEnabled = canEdit
         let (size, textHeight) = inputTextViewSize(captionView, width: max(1, width))
-        captionView.view.updateLayout(size: size, textHeight: textHeight, transition: .immediate)
+        captionView.view.updateLayout(size: size, textHeight: textHeight)
         if hostView?.window?.focusTarget === captionView.responder, textHeight > size.height {
             captionView.scrollToCursor()
         }
@@ -2500,7 +2499,7 @@ private final class StoryCreationSession {
     }
 
     private func editMedia(tool: StoryCreationTool) {
-        guard let context, !busy, embeddedCanvas == nil, let source, let window else { return }
+        guard let context, !busy, embeddedCanvas == nil, let source, window != nil else { return }
         let playback = suspendPreview()
         let frame = source.videoDuration.flatMap { _ in source.videoFrame(at: playback.position) } ?? source.frame
         var values = adjustments
@@ -2530,15 +2529,19 @@ private final class StoryCreationSession {
         }
         embeddedCanvas = controller
         stageLayer.finishDualCameraSwap(revealInset: false)
-        let canvasBounds = CGRect(origin: .zero, size: viewportSize)
-        controller.loadViewIfNeeded(canvasBounds)
+        controller.loadViewIfNeeded(CGRect(origin: .zero, size: viewportSize))
         controller.viewWillAppear(false)
-        canvasHost.subviews.forEach { $0.removeFromSuperview() }
-        controller.view.frame = canvasBounds
         controller.view.autoresizingMask = [.width, .height]
         canvasHost.addSubview(controller.view)
         publishState()
-        window.makeFirstResponder(controller.firstResponder())
+    }
+
+    private func canvasMounted() {
+        guard let controller = embeddedCanvas else { return }
+        controller.view.frame = canvasHost.bounds
+        guard appearedCanvas !== controller else { return }
+        appearedCanvas = controller
+        window?.makeFirstResponder(controller.firstResponder())
         controller.viewDidAppear(true)
     }
 
@@ -2586,7 +2589,7 @@ private final class StoryCreationSession {
         }
         let caption = clips.first?.adjustments.captionState.textInputState()
         let state: [String: Value] = ["initialSender": .string(initialSender), "period": .int(storyPeriod), "caption": .string(caption?.inputText ?? ""), "entities": ChatTextRecords.records(caption?.attributes ?? [])]
-        let post = StoryPostMedia(context: context, presentation: TelegramThemeHooks.shared.darkAppearance(), reason: .create(submission))
+        let post = StoryPostMedia(context: context, presentation: darkAppearance, reason: .create(submission))
         if LoomScreens.present("stories.privacy", context: context, state: state, native: ["post": post], window: window, onResult: { [weak self] result in
             guard result == .bool(true) else { return }
             self?.removeOpenedDraft()
@@ -3006,7 +3009,7 @@ private final class StoryCreationSession {
     func setDualCorner(_ corner: StoryDualCameraCorner) {
         dualCorner = corner
         dualTake?.corner = corner
-        UserDefaults.standard.set(corner.rawValue, forKey: "StoryDualCameraCorner")
+        UserDefaults.settings.set(corner.rawValue, forKey: "StoryDualCameraCorner")
     }
 
     private func updateDualPreview() {
@@ -3453,7 +3456,7 @@ private final class StoryCreationSession {
     private func startRecordingClock(at startedAt: TimeInterval, elapsed: Double = 0) {
         stopRecordingClock()
         updateRecordingClock(elapsed: elapsed + ProcessInfo.processInfo.systemUptime - startedAt)
-        let timer = Foundation.Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+        let timer = PlatformTimer.runLoop(after: 0.1, repeats: true) { [weak self] _ in
             self?.updateRecordingClock(elapsed: elapsed + ProcessInfo.processInfo.systemUptime - startedAt)
         }
         recordingClock = timer

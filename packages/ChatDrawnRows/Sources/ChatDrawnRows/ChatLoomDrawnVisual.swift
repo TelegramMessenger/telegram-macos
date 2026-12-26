@@ -292,10 +292,6 @@ public struct ChatLoomVisualBubble {
     public var timers: [(countdown: Countdown, outer: CGFloat)] = []
     public var texts: [DrawnText] = []
 
-    public static func isCandidate(_ row: HostedRowItem) -> Bool {
-        ChatDrawnRowsHooks.shared.isLocationRow(row)
-    }
-
     public static func progress(_ status: Status?, isVideo: Bool, grouped: Bool, sentGrouped: Bool) -> Progress? {
         guard let status else { return nil }
         let shown: MediaResourceStatus
@@ -365,8 +361,7 @@ public struct ChatLoomVisualBubble {
             return true
         }
         if let file = media as? TelegramMediaFile {
-            return file.isVideo && !file.isInstantVideo && !file.probablySticker
-                && ChatDrawnRowsHooks.shared.isInteractiveVideoContent(file)
+            return file.isVideo && !file.isInstantVideo && !file.probablySticker && !(file.isAnimated && file.hasGifMimeType)
         }
         return false
     }
@@ -493,8 +488,8 @@ public struct ChatLoomVisualBubble {
         let secret = parent.containsSecretMedia
         let autoremove = parent.autoremoveAttribute
         let lite = file.map { $0.isAnimated ? TelegramUtilsHooks.shared.isLite(.gif) : TelegramUtilsHooks.shared.isLite(.video) } ?? false
-        let isSensitive = ChatLoomDrawnWebpageMedia.isSensitive(parent, context: context)
-        let isSpoiler = (parent.isMediaSpoilered || parameters.forceSpoiler || isSensitive) && !parameters.isRevealed
+        let isSensitive = context.isSensitive(parent)
+        let isSpoiler = (context.coversMedia(of: parent) || parameters.forceSpoiler) && !parameters.isRevealed
         guard !isSpoiler || parameters.payAmount == nil else { return nil }
         let isStory = parent.media.first is TelegramMediaStory
         let isHLS = file.map { isHLSVideo(file: $0) } ?? false
@@ -594,7 +589,7 @@ public struct ChatLoomVisualBubble {
                         progress: shown, diameter: diameter, message: parent.id)
         cell.usesAuthenticInteractionStatus = autoplay && lite && !isHLS && !isSpoiler && !secret && !isPaid
         if let file, blur, !isSpoiler {
-            cell.visibleMediaFrame = playerFrame(file: file, size: size, blur: blur)
+            cell.visibleMediaFrame = playerFrame(file.dimensions?.size ?? size, size: size, blur: blur)
         }
         cell.progressIcon = icon
         cell.countdown = countdown
@@ -604,7 +599,7 @@ public struct ChatLoomVisualBubble {
             let reference = FileMediaReference.message(message: MessageReference(parent), media: file)
             store.registerPlayer(ChatLoomVisualPlayerConfig(source: playerSource, file: file, reference: reference, postbox: account.postbox, corners: corners,
                                                             fill: !blur, protected: parameters.isProtected, lite: lite), key: key)
-            cell.player = Player(source: playerSource, frame: playerFrame(file: file, size: size, blur: blur))
+            cell.player = Player(source: playerSource, frame: playerFrame(dimensions, size: size, blur: blur))
         }
 
         if let image, let video = image.video, !secret, !isSpoiler {
@@ -618,11 +613,7 @@ public struct ChatLoomVisualBubble {
                 let reference = FileMediaReference.message(message: MessageReference(parent), media: video)
                 store.registerPlayer(ChatLoomVisualPlayerConfig(source: source, file: video, reference: reference, postbox: account.postbox, corners: corners,
                                                                 fill: true, protected: parameters.isProtected, mode: .live), key: key)
-                let fitted = blur ? dimensions.aspectFitted(size) : size
-                let scale = System.backingScale
-                cell.live = Player(source: source, frame: CGRect(x: floorToScreenPixels(scale, (size.width - fitted.width) / 2),
-                                                                 y: floorToScreenPixels(scale, (size.height - fitted.height) / 2),
-                                                                 width: fitted.width, height: fitted.height))
+                cell.live = Player(source: source, frame: playerFrame(dimensions, size: size, blur: blur))
             }
         }
 
@@ -1167,7 +1158,7 @@ public final class ChatLoomVisualStore: LoomImageSource {
     public func tick(_ key: Int) {
         ticking.insert(key)
         guard ticker == nil else { return }
-        let ticker = Foundation.Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+        let ticker = PlatformTimer.runLoop(after: 1, repeats: true) { [weak self] _ in
             self?.fireTicks()
         }
         RunLoop.main.add(ticker, forMode: .common)

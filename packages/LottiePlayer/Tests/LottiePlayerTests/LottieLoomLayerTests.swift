@@ -181,18 +181,15 @@ final class LottieLoomLayerTests: XCTestCase {
         XCTAssertGreaterThan(frames(of: sticker, for: 0.3).count, 3)
     }
 
-    func testTheFrameHasTheSizeOfItsPlaceTimesTheScale() throws {
-        SimpleLayer.screenScale = 1
-        let one = sticker()
-        try host([one], scale: 1)
-        run(5) { self.image(of: one) != nil }
-        XCTAssertEqual(image(of: one).map { [$0.width, $0.height] }, [100, 100])
-        view?.removeFromSuperview()
-        SimpleLayer.screenScale = 2
-        let two = sticker()
-        try host([two], scale: 2)
-        run(5) { self.image(of: two) != nil }
-        XCTAssertEqual(image(of: two).map { [$0.width, $0.height] }, [200, 200])
+    func testTheFrameHasTheSizeOfItsPlaceTimesTheScaleRoundedUp() throws {
+        for (scale, side) in [(0.7, 100), (0.85, 100), (1, 100), (1.25, 200), (2, 200)] as [(CGFloat, Int)] {
+            view?.removeFromSuperview()
+            SimpleLayer.screenScale = scale
+            let sticker = sticker()
+            try host([sticker], scale: scale)
+            run(2) { self.image(of: sticker) != nil }
+            XCTAssertEqual(image(of: sticker).map { [$0.width, $0.height] }, [side, side], "\(scale)")
+        }
     }
 
     func testTheTintReachesTheRendererAndChangingItStartsOver() throws {

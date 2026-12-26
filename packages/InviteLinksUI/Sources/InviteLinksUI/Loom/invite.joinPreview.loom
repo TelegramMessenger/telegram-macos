@@ -21,14 +21,6 @@ state button = ["loading": false]
 
 func nonemptyTitle(title) = (title ?? "") == "" ? " " : title
 
-func remainingCount(value, separator) {
-    let unit = value >= 1000000000 ? 1000000000 : value >= 1000000 ? 1000000 : 1000
-    let suffix = unit == 1000 ? "K" : unit == 1000000 ? "M" : "B"
-    let tenths = floor(value / (unit / 10))
-    let digit = tenths % 10
-    return value < 1000 ? str(value) : str(floor(tenths / 10)) + (digit == 0 ? "" : separator + str(digit)) + suffix
-}
-
 func userTitle(user) =
     user.anonymous ? l10n("ChatList.AuthorHidden") :
     (user.firstName ?? "") != "" ? user.firstName :
@@ -120,7 +112,7 @@ Screen {
                         Avatar(image: p.avatar ?? avatar, size: 50).id(avatar)
                     }
                     if remaining > 0 {
-                        let label = remainingCount(remaining, locale?.decimalSeparator ?? ".")
+                        let label = formatCompactNumber(remaining)
                         AvatarOverflow(label: label, colors: preview.avatarColors ?? ["accent", "accent"]).id("remaining").accessibility(role: "none")
                     }
                 }

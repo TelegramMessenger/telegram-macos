@@ -1,3 +1,0 @@
-component StudioStageChrome() {
-    VStack(spacing: 10, alignment: .leading) { content }.padding(14).fillWidth().background(.groupedBackground)
-}

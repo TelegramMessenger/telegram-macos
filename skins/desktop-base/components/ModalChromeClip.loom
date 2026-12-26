@@ -1,3 +1,0 @@
-component ModalChromeClip(width, height, corner) {
-    ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).cornerRadius(corner, curve: "continuous").clip().id("modal.clip")
-}

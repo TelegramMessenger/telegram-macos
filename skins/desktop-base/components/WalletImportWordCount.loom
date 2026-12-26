@@ -1,5 +1,0 @@
-component WalletImportWordCount(data) {
-    SegmentBar(titles: [l10n("Wallet.ImportController.TwelveWords"), l10n("Wallet.ImportController.TwentyFourWords")], selected: count(data.words) == 24 ? 1 : 0, width: 320, height: 30, id: "word_count")
-        .background(.surface)
-        .accessibility(l10n("VoiceOver.Segment.RecoveryPhraseLength"), role: "tabGroup")
-}

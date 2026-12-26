@@ -69,4 +69,16 @@ final class PaletteImportTests: XCTestCase {
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
+
+    #if os(Windows)
+    func testAPaletteOnAShareIsImported() throws {
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: "//localhost/C$"), "this computer has no administrative share")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + " #1 100% тема.palette")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("name = Shared\ntext = #112233\n".utf8).write(to: file)
+        for path in [file.path, "//localhost/" + file.path.replacingOccurrences(of: ":", with: "$")] {
+            XCTAssertEqual(importPalette(path)?.name, "Shared", path)
+        }
+    }
+    #endif
 }

@@ -1,7 +1,0 @@
-component ProfileRatingLevel(text, filled) {
-    if filled {
-        Label(text: text, role: .headline, tone: .onAccent).lineLimit(1)
-    } else {
-        Label(text: text, role: .headline).color(.grayIcon).lineLimit(1)
-    }
-}

@@ -1,5 +1,0 @@
-component SidebarSelectionBar(height) {
-    ZStack(alignment: .topLeading) {
-        Rect().background(.accent).cornerRadius(3.5).frame(width: 7, height: height).offset(x: -3)
-    }.frame(width: 4, height: height).clip()
-}

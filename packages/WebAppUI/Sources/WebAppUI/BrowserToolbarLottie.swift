@@ -36,7 +36,7 @@ private final class WebappBrowserLottieSurface: LoomLayerProvider {
         guard size.width > 0, size.height > 0 else { return }
         let parts = source.split(separator: ":")
         let next = parts.count >= 3 ? String(parts[2]) : ""
-        let backing = max(1, Int(scale))
+        let backing = scale.animationScale
         let restyled = self.color != color || self.size != size || self.scale != backing
         let changed = next != value
         let first = value.isEmpty

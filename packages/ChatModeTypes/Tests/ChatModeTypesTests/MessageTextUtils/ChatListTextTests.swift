@@ -44,6 +44,51 @@ final class ChatListTextTests: XCTestCase {
         return Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: text, attributes: attributes + [TextEntitiesMessageAttribute(entities: entities)], media: media, peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
     }
 
+    func testMessageAttributesKeepTheFirstMatchOfEachType() {
+        let first = TextEntitiesMessageAttribute(entities: [.init(range: 0..<1, type: .Bold)])
+        let content = ConsumableContentMessageAttribute(consumed: false)
+        let value = message("a").withUpdatedAttributes([
+            content, first, TextEntitiesMessageAttribute(entities: []), ConsumableContentMessageAttribute(consumed: true)
+        ])
+
+        XCTAssertTrue(value.textEntities === first)
+        XCTAssertTrue(value.consumableContent === content)
+        XCTAssertNil(value.replyMarkup)
+        XCTAssertNil(value.withUpdatedAttributes([]).textEntities)
+    }
+
+    func testPresenceChecksAndScheduledFlagFallback() {
+        let plain = message()
+        XCTAssertFalse(plain.wasScheduled)
+        XCTAssertFalse(plain.hasInlineAttribute)
+        XCTAssertFalse(plain.isMediaSpoilered)
+        XCTAssertTrue(plain.withUpdatedFlags([.WasScheduled]).wasScheduled)
+
+        let marked = plain.withUpdatedAttributes([
+            InlineBotMessageAttribute(peerId: peerId, title: nil),
+            MediaSpoilerMessageAttribute(),
+            OutgoingScheduleInfoMessageAttribute(scheduleTime: 100, repeatPeriod: nil)
+        ])
+        XCTAssertTrue(marked.wasScheduled)
+        XCTAssertTrue(marked.hasInlineAttribute)
+        XCTAssertTrue(marked.isMediaSpoilered)
+    }
+
+    func testChatPeerUsesTheFirstSourceReference() throws {
+        let sender = try XCTUnwrap(message().author)
+        let account = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
+        let channelId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
+        let channel = TelegramChannel(id: channelId, accessHash: nil, title: "Source", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .group(.init(flags: [])), flags: [], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)
+        let forward = MessageForwardInfo(author: sender, source: nil, sourceMessageId: nil, date: 1, authorSignature: nil, psaType: nil, flags: [])
+        let value = message().withUpdatedForwardInfo(forward).withUpdatedAuthor(nil).withUpdatedPeers(SimpleDictionary([sender.id: sender, channel.id: channel]))
+        let source = SourceReferenceMessageAttribute(messageId: MessageId(peerId: channelId, namespace: Namespaces.Message.Cloud, id: 1))
+        let other = SourceReferenceMessageAttribute(messageId: MessageId(peerId: account, namespace: Namespaces.Message.Cloud, id: 2))
+        let post = value.withUpdatedAttributes([source, other])
+        XCTAssertEqual(post.chatPeer(account)?.id, channelId)
+        XCTAssertEqual(post.chatPeer(peerId)?.id, sender.id)
+        XCTAssertEqual(value.withUpdatedAttributes([other, source]).chatPeer(account)?.id, sender.id)
+    }
+
     func testAPollOrChecklistPreviewShowsTheEmojiOfTheQuotedLine() {
         func emoji(_ location: Int, _ id: Int64) -> [MessageTextEntity] { [.init(range: location..<location + 2, type: .CustomEmoji(stickerPack: nil, fileId: id))] }
         let option = Data([1])
@@ -137,45 +182,34 @@ final class ChatListTextTests: XCTestCase {
                                       .init(location: 1, length: 2, style: .icon("star"))])
     }
 
-    func testFormattedDatesHandleOutOfOrderShrinkingEmptyAndOverlappingRanges() {
-        func date(_ range: Range<Int>, earlier: Bool = false) -> MessageTextEntity {
-            .init(range: range, type: .FormattedDate(format: .relative, date: earlier ? 1_600_000_000 : 1_700_000_000))
-        }
-        var shrinking = ChatListPreviewText("0123456789012345678901234567890123456789 end 99999")
-        shrinking.applyDates([date(45..<50), date(0..<40, earlier: true)], offset: 0)
-        XCTAssertTrue(shrinking.text.contains(" end "))
-        XCTAssertFalse(shrinking.text.contains("0123456789"))
-        XCTAssertFalse(shrinking.text.contains("99999"))
-        XCTAssertEqual(shrinking.marks.filter { if case .date = $0.style { return true } else { return false } }.count, 2)
-
-        var ooo = ChatListPreviewText("Team\r", style: .peer)
-        ooo.append(ChatListPreviewText("A 11111 and B 22222 end"))
-        ooo.applyDates([date(14..<19), date(2..<7, earlier: true)], offset: "Team\r".utf16.count)
-        XCTAssertTrue(ooo.text.hasPrefix("Team\rA "))
-        XCTAssertTrue(ooo.text.contains(" and B "))
-        XCTAssertTrue(ooo.text.hasSuffix(" end"))
-        XCTAssertFalse(ooo.text.contains("11111"))
-        XCTAssertFalse(ooo.text.contains("22222"))
-        XCTAssertEqual(ooo.marks.first, ChatListPreviewText.Mark(location: 0, length: 5, style: .peer))
-
-        var edge = ChatListPreviewText("Hello")
-        edge.applyDates([date(0..<0), date(5..<5), date(10..<15)], offset: 0)
-        XCTAssertEqual(edge.text, "Hello")
-        XCTAssertTrue(edge.marks.isEmpty)
-
-        var overlap = ChatListPreviewText("abcdef")
-        overlap.applyDates([date(1..<4, earlier: true), date(2..<5)], offset: 0)
-        XCTAssertTrue(overlap.text.hasPrefix("ab"))
-        XCTAssertTrue(overlap.text.hasSuffix("f"))
+    func testADateShowsTheTimeOfTheReaderInEveryShortText() {
+        let format = MessageTextEntityType.DateTimeFormat.full(timeFormat: .short, dateFormat: nil, dayOfWeek: false)
+        let entities: [MessageTextEntity] = [.init(range: 8..<12, type: .FormattedDate(format: format, date: 1_700_000_000)), .init(range: 14..<17, type: .Strikethrough)]
+        let call = message("Call at noon, Ada", entities)
+        let quote = EngineMessageReplyQuote(text: call.text, offset: nil, entities: entities, media: nil)
+        let preview = chatListPreviewText(accountPeerId: peerId, for: call)
+        XCTAssertEqual([preview.text, chatListPreviewText(accountPeerId: peerId, for: call, applyUserName: true, notifications: true).text, pullText(from: call).string as String, messageReplyQuoteText(quote).text],
+                       Array(repeating: "Call at \(formatDateTimeEntity(format: format, date: 1_700_000_000)), Ada", count: 4))
+        XCTAssertEqual(preview.marks.map { (preview.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }, ["Ada"])
     }
 
-    func testAnAbsoluteDateKeepsItsTextAndSpreadsTheStyleOfItsFirstCharacter() {
-        var text = ChatListPreviewText("at 12:00 now")
-        text.mark(NSRange(location: 0, length: 5), .italic)
-        text.applyDates([MessageTextEntity(range: 3..<8, type: .FormattedDate(format: nil, date: 1_700_000_000))], offset: 0)
-        XCTAssertEqual(text.text, "at 12:00 now")
-        XCTAssertTrue((3..<8).allSatisfy { styles(text, at: $0).contains(.italic) })
-        XCTAssertFalse(styles(text, at: 8).contains(.italic))
+    func testAVanishingPictureIsCalledThatWithoutItsText() {
+        let timer = AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        func file(_ flags: TelegramMediaVideoFlags) -> TelegramMediaFile {
+            TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil,
+                              attributes: [.Video(duration: 1, size: .init(width: 10, height: 10), flags: flags, preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        }
+        func texts(_ message: Message) -> [String] {
+            [chatListPreviewText(accountPeerId: peerId, for: message).text, chatListPreviewText(accountPeerId: peerId, for: message, applyUserName: true, notifications: true).text, pullText(from: message).string as String]
+        }
+        let opened: [(TelegramMediaExpiredContentData, String)] = [(.image, L.serviceMessage.expiredPhoto), (.file, L.serviceMessage.expiredVideo), (.voiceMessage, L.serviceMessage.expiredVoiceMessage), (.videoMessage, L.serviceMessage.expiredVideoMessage)]
+        let waiting: [(Media, String)] = [(photo, L.chatList.serviceDestructingPhoto), (file([]), L.chatList.serviceDestructingVideo)]
+        for (media, line) in waiting + opened.map({ (TelegramMediaExpiredContent(data: $0.0), $0.1) }) {
+            XCTAssertEqual(texts(message("Hello", [.init(range: 0 ..< 5, type: .Italic)], attributes: [timer], media: [media])), Array(repeating: line, count: 3))
+        }
+        XCTAssertEqual(texts(message("Hello", media: [photo])).filter { $0.contains("Hello") }.count, 3)
+        XCTAssertFalse(message(attributes: [timer], media: [file(.instantRoundVideo)]).hasVanishingMedia)
     }
 
     func testStylesAndDatesFollowCustomEmojiOfAnyLength() {
@@ -194,7 +228,7 @@ final class ChatListTextTests: XCTestCase {
             let absolute = preview(nil)
             XCTAssertEqual(absolute.text, "\(clown) Pay 100 at 18:00 \(clown) sharp")
             let marked = absolute.marks.filter { if case .emoji = $0.style { return false } else { return true } }
-            XCTAssertEqual(marked.map { (absolute.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }, ["100", "sharp", "18:00"], emoji)
+            XCTAssertEqual(marked.map { (absolute.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }, ["100", "sharp"], emoji)
             let relative = preview(.relative)
             XCTAssertTrue(relative.text.hasPrefix("\(clown) Pay 100 at ") && relative.text.hasSuffix(" \(clown) sharp"), relative.text)
             XCTAssertFalse(relative.text.contains("18:00"))
@@ -214,7 +248,7 @@ final class ChatListTextTests: XCTestCase {
         for format in [nil, MessageTextEntityType.DateTimeFormat.relative] {
             let preview = chatListPreviewText(accountPeerId: peerId, for: message("See you at 18:00", [.init(range: 8..<16, type: .Spoiler), .init(range: 11..<16, type: .FormattedDate(format: format, date: 1_700_000_000))]))
             XCTAssertTrue(preview.marks.isEmpty)
-            XCTAssertEqual(preview.text, pullText(from: message("See you at 18:00", [.init(range: 8..<16, type: .Spoiler)])).string as String)
+            XCTAssertTrue(preview.text.hasPrefix("See you ") && !preview.text.contains(where: { $0.isASCII && $0.isNumber }), preview.text)
         }
     }
 

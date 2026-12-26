@@ -1,4 +1,4 @@
-import Foundation
+import Foundation; import PlatformServices
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -10,7 +10,7 @@ public enum DeveloperFreshLogin {
     static let backupName = "developer-reset-backup"
 
     public static var isEnabled: Bool {
-        UserDefaults.standard.bool(forKey: defaultsKey)
+        UserDefaults.settings.bool(forKey: defaultsKey)
     }
 
     public static func prepareAccounts(rootPath: String) {

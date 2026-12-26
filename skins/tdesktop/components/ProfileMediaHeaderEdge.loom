@@ -1,3 +1,0 @@
-component ProfileMediaHeaderEdge(width, height) {
-    ZStack {}.frame(width: width, height: height).hitThrough().accessibility(role: "none")
-}

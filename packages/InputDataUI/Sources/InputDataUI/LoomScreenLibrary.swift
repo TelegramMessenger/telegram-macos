@@ -74,7 +74,8 @@ extension LoomScreenConfiguration {
 }
 
 enum LoomScreenIndex {
-    private static let bundled = load(in: Bundle.module.bundleURL.deletingLastPathComponent())
+    static let folder = Bundle.module.bundleURL.deletingLastPathComponent()
+    private static let bundled = load(in: folder)
 
     static var added: [String: LoomScreenEntry] = [:]
 

@@ -129,6 +129,7 @@ class LintLinuxTests(unittest.TestCase):
                 self.assertEqual(dump(folder, True, self.cache, engine), {"engine": engine or ""})
         self.assertEqual(answers, ["", "/engine", "/other"])
 
+    @unittest.skipUnless(shutil.which("swift"), "reads a package manifest with a real Swift toolchain")
     def test_every_host_reads_a_package_with_its_mac_graph(self):
         manifest = """// swift-tools-version:5.5
 import Foundation
@@ -239,6 +240,7 @@ let package = Package(name: portableOnly ? "Portable" : "Mac")
         self.write("packages/Wallet/Sources/Library/module.modulemap", "module Library {}")
         self.assertIn("Wallet/Wallet: compiles", self.run_lint("Wallet")[1])
 
+    @unittest.skipUnless(shutil.which("swift"), "reads a package manifest with a real Swift toolchain")
     def test_a_package_with_a_mac_library_is_read_with_its_mac_graph(self):
         self.write("packages/Base/Package.swift", """// swift-tools-version:5.5
 import PackageDescription

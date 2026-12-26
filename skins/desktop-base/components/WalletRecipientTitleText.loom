@@ -1,3 +1,0 @@
-component WalletRecipientTitleText(title, font, ink, width, height) {
-    Text(title).font(font).color(ink).lineLimit(1).frame(width: width, height: height, alignment: .leading)
-}

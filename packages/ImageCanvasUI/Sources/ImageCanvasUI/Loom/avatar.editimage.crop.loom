@@ -489,6 +489,7 @@ component PastedItem(item, selected) {
         }
     }
         .frame(width: item.w + 26, height: item.h + 26)
+        .accessibility(role: "groupWithChildren")
         .onTap { }
         .onDrag { }
 }

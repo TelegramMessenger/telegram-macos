@@ -3,6 +3,8 @@ import XCTest
 @testable import LoomCore
 import LoomCompiler
 import LoomTelegram
+import TelegramCore
+@testable import InputDataUI
 @_spi(LoomDesktop) import LoomUI
 @testable import FeatureScreensUI
 
@@ -106,14 +108,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         }
 
         static func source() throws -> String {
-            let root: URL
-            if let path = ProcessInfo.processInfo.environment["PASSCODE_INTEGRATION_ROOT"] {
-                root = URL(fileURLWithPath: path)
-            } else {
-                var url = URL(fileURLWithPath: #filePath)
-                for _ in 0..<6 { url.deleteLastPathComponent() }
-                root = url
-            }
+            let root = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() }
             return try String(contentsOf: root.appendingPathComponent("packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/passcode.coldstart.loom"), encoding: .utf8)
         }
 
@@ -186,17 +181,11 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         try fixture.tap("action1")
         try fixture.tap("action0")
         try fixture.tap("retry")
-        XCTAssertEqual(fixture.ran, ["quit", "reset", "retry"])
-    }
-
-    func testARecoveryWithoutAHandlerShowsNoRetryButton() throws {
-        let fixture = Fixture(coldStart: true)
-        try fixture.load()
         fixture.showRecovery(retry: false)
         XCTAssertEqual(fixture.lock("canRetry"), .bool(false))
         XCTAssertNil(fixture.find("retry"))
         try fixture.tap("action0")
-        XCTAssertEqual(fixture.ran, ["reset"])
+        XCTAssertEqual(fixture.ran, ["quit", "reset", "retry", "reset"])
     }
 
     func testSubmitSendsTheTypedPasscodeUnlessACheckRuns() throws {
@@ -235,11 +224,10 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
 
     func testTheLogOutLinkRunsTheViewLogOut() throws {
         let fixture = Fixture(coldStart: true)
-        var logouts = 0
-        fixture.model.logoutImpl = { logouts += 1 }
+        fixture.model.logoutImpl = { fixture.ran.append("reset") }
         try fixture.load()
         try fixture.activateLogoutLink()
-        XCTAssertEqual(logouts, 1)
+        XCTAssertEqual(fixture.ran, ["reset"])
         fixture.model.showRecovery(.opening)
         _ = fixture.runtime.flush()
         XCTAssertNil(fixture.find("logout"))
@@ -279,13 +267,10 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
 
     func testTheLogOutLinkStaysOverTheRecoveryPanelInAppLock() throws {
         let fixture = Fixture()
-        var logouts = 0
         try fixture.load()
-        fixture.model.showRecovery(.deviceKeyMissing)
-        fixture.model.logoutImpl = { logouts += 1 }
-        _ = fixture.runtime.flush()
+        fixture.showRecovery(.deviceKeyMissing, retry: false)
         try fixture.activateLogoutLink()
-        XCTAssertEqual(logouts, 1)
+        XCTAssertEqual(fixture.ran, ["reset"])
     }
 
     func testAnUnlockClosesTheScreenWithTrue() throws {
@@ -295,5 +280,33 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         drainMainQueue()
         _ = fixture.runtime.flush()
         XCTAssertEqual(fixture.calls, ["ui.done:true"])
+    }
+
+    func testTheQuestionOfTheLockStandsOverItAndOtherAlertsStayUnderIt() throws {
+        let window = FeatureTestWindow(CGSize(width: 500, height: 500)), hooks = InputDataUIHooks.current, libraries = LoomTelegramLibraries.registry()
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = libraries
+            return context
+        }
+        InputDataUIHooks.install(InputDataUIHooks(mainWindow: { window }, loomEnvironment: { _ in environment }))
+        defer { if let hooks { InputDataUIHooks.install(hooks) } }
+        let logs = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+        Logger.setSharedLogger(Logger(rootPath: logs, basePath: logs))
+        let session = ColdStartLock(status: .wrongPasscode, passcode: .set, checkNextValue: { _ in .wrongPasscode }, retry: { .wrongPasscode }, passcodeState: { .set }, logoutImpl: { .single(false) })
+        let lock = try XCTUnwrap(LoomScreens.modal("passcode.coldstart", environment: environment, native: ["lock": session]))
+        LoomScreens.present(lock, for: window, style: .overlay)
+        showModalAlert(for: window, data: ModalAlertData(info: "other"), completion: { _ in })
+        session.lockModel.logoutImpl()
+        var places: [Int] = []
+        for _ in 0..<100 where places.count < 3 || places.contains(-1) {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            let views = window.contentHost?.subhosts ?? []
+            places = LoomDocumentModal.presented.filter { $0.isPresented(in: window.native()) }.map { modal in views.firstIndex { $0 === modal.rootView.view } ?? -1 }
+        }
+        XCTAssertEqual(places, [1, 0, 2])
+        XCTAssertEqual(LoomDocumentModal.presented.suffix(3).map { ($0.content as? LoomScreenModal)?.responderPriority }, [.supreme, .modal, .supreme])
+        session.dismissQuestion?()
+        lock.close()
     }
 }

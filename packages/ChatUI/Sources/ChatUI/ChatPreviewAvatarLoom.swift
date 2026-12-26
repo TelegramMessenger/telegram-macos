@@ -137,10 +137,11 @@ final class ChatLoomAvatar {
     private let menuBinding = ChatAvatarMenuBinding()
     private var menu: (() -> LoomMenuHost?)?
     private var pressEvent: PlatformInputEvent?
+    private var colors = theme.colors
     fileprivate private(set) weak var item: (any ChatFloatingAvatarRow)?
 
     init(_ document: Document) {
-        var context = LoomUIContext(theme: theme.colors.isDark ? .dark : .light, localize: _NSLocalizedString)
+        var context = LoomUIContext(theme: .telegram(colors, nextIcon: nil), localize: _NSLocalizedString)
         context.format = { key, args in
             guard key == "VoiceOver.Common.PhotoOf", let name = args.first?.asString else { return nil }
             return L.voiceOver.commonPhotoOf(name)
@@ -213,6 +214,10 @@ final class ChatLoomAvatar {
         }
         self.item = item
         pressEvent = nil
+        if colors !== theme.colors {
+            colors = theme.colors
+            view.theme = .telegram(colors, nextIcon: nil)
+        }
         let context = item.chatInteraction.interactionContext
         artwork.image.setPeer(account: context.account, peer: peer, message: item.message)
         let hasMenu = peer.id.id._internalGetInt64Value() != 0

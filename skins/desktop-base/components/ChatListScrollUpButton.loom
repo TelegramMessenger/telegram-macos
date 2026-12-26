@@ -1,6 +1,0 @@
-component ChatListScrollUpButton() {
-    ZStack {
-        Icon(name: "icon.chatListScrollUp", size: 38).pressImage("icon.chatListScrollUpActive")
-    }.frame(width: 40, height: 40)
-        .glass(radius: 999, shadow: true, border: true, interactive: true, ancestorPress: true, fadesOut: true)
-}

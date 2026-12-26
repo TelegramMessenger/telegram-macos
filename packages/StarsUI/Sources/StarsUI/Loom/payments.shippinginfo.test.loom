@@ -48,3 +48,13 @@ test "a validated form closes with the spinner still in Done" {
     expect(state("button").loading == true)
     expect(state("finished") == true)
 }
+
+test "a changed address counts as unsaved until it is put back" {
+    set(initial: ["requested": ["address": true, "name": true, "email": false, "phone": false], "address": ["streetLine1": "1 Main Street", "city": "Cupertino"], "name": "Nora Quinn", "field": "address"])
+    handle("change", args: ["initial"])
+    expect(city == "Cupertino" && !hasDraft())
+    type("city", "Dubai")
+    expect(hasDraft())
+    set(city: "Cupertino")
+    expect(!hasDraft())
+}

@@ -302,7 +302,7 @@ component SideShade(side, visible) {
 component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil) {
     MeasuredText(spans: spans).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
         .padding(h: 2, v: 3)
-        .margin(leading: x - 2, top: y - 3)
+        .margin(leading: x - 2, trailing: -2, top: y - 3)
         .accessibility(role: "none")
 }
 
@@ -346,38 +346,26 @@ component DateChildren() {
     HeaderText(spans: head.date.spans, x: dateX(), y: 0, limit: head.date.limit, lines: 1)
 }
 
+component DateFrame() {
+    ZStack(alignment: .topLeading) {
+        DateChildren()
+    }.frame(width: dateW(), height: head.date.h)
+        .margin(leading: 42, top: 32 - head.date.h)
+        .id("date")
+        .animation(duration: move(), curve: "easeOut")
+}
+
 component DateRow() {
     if dateOn() {
         if head.date.press {
-            ZStack(alignment: .topLeading) {
-                DateChildren()
-            }.frame(width: dateW(), height: head.date.h)
-                .margin(leading: 42, top: 32 - head.date.h)
-                .pressScale(1.03)
-                .id("date")
+            DateFrame().pressScale(1.03)
                 .accessibility(head.author.dateLabel, role: "button")
-                .animation(duration: move(), curve: "easeOut")
-                .onTap { emit("date", head.date.target) }
-                .onLongPress { emit("noop") }
-                .onMenu { emit("rightDown") }
+                .onTap { emit("date", head.date.target) }.onLongPress { emit("noop") }.onMenu { emit("rightDown") }
         } else if dateSwallows() {
-            ZStack(alignment: .topLeading) {
-                DateChildren()
-            }.frame(width: dateW(), height: head.date.h)
-                .margin(leading: 42, top: 32 - head.date.h)
-                .pressScale(1.03)
-                .id("date")
-                .animation(duration: move(), curve: "easeOut")
-                .onTap { emit("noop") }
-                .onLongPress { emit("noop") }
-                .onMenu { emit("rightDown") }
+            DateFrame().pressScale(1.03)
+                .onTap { emit("noop") }.onLongPress { emit("noop") }.onMenu { emit("rightDown") }
         } else {
-            ZStack(alignment: .topLeading) {
-                DateChildren()
-            }.frame(width: dateW(), height: head.date.h)
-                .margin(leading: 42, top: 32 - head.date.h)
-                .id("date")
-                .animation(duration: move(), curve: "easeOut")
+            DateFrame()
         }
     }
 }
@@ -498,6 +486,11 @@ component MusicBadge() {
     }
 }
 
+component ReactionPlate(name, x, y, w, h, flip, rotation) {
+    Picture(name: name).frame(width: w, height: h).contentMode("stretch")
+        .margin(leading: x, top: y).scale(x: flip, y: 1).rotation(rotation).accessibilityRole("none")
+}
+
 component ReactionArea(a) {
     let countShown = a.count > 0
     let bx = a.w * -0.05
@@ -510,19 +503,8 @@ component ReactionArea(a) {
     let flip = a.flipped ? -1 : 1
     let cover = a.dark ? "theme:Icon_Story_InlineReaction:black:0.5" : "theme:Icon_Story_InlineReaction:white"
     ZStack(alignment: .topLeading) {
-        Picture(name: "theme:Icon_Story_InlineReaction_Shadow").frame(width: bw, height: bh)
-            .contentMode("stretch")
-            .margin(leading: bx, top: by)
-            .scale(x: flip, y: 1)
-            .rotation(a.rotation)
-            .accessibilityRole("none")
-        Picture(name: cover).frame(width: bw, height: bh)
-            .contentMode("stretch")
-            .margin(leading: bx, top: by)
-            .scale(x: flip, y: 1)
-            .rotation(a.rotation)
-            .accessibilityRole("none")
-            .id(a.id + ".cover")
+        ReactionPlate(name: "theme:Icon_Story_InlineReaction_Shadow", x: bx, y: by, w: bw, h: bh, flip: flip, rotation: a.rotation)
+        ReactionPlate(name: cover, x: bx, y: by, w: bw, h: bh, flip: flip, rotation: a.rotation).id(a.id + ".cover")
         if a.sticker != "" {
             Media(a.sticker).frame(width: stickerSide, height: stickerSide)
                 .margin(leading: stickerX, top: stickerY)
@@ -533,7 +515,7 @@ component ReactionArea(a) {
         }
         if countShown {
             ZStack(alignment: .top) {
-                StoryAreaCount(text: compactCount(a.count, locale.decimalSeparator, 0), size: 17 * max(0.01, min(1.8, a.w / 140)), dark: a.dark)
+                StoryAreaCount(text: formatCompactNumber(a.count), size: 17 * max(0.01, min(1.8, a.w / 140)), dark: a.dark)
                     .lineLimit(1)
                     .counter(reversed: true)
                     .margin(top: floor((a.h * 0.765 - 5) * 2) / 2)
@@ -646,29 +628,25 @@ component CaptionBody() {
     .frame(width: width, height: cap.textH + 10)
 }
 
+component CaptionScrollView() {
+    ScrollView(offset: $capOffset) { CaptionBody() }.scrollIndicators(false).fillWidth().fillHeight().id("captionScroll")
+}
+
 component CaptionScroll() {
     ZStack(alignment: .topLeading) {
         if captionRevealable() || cap.revealed {
-            ScrollView(offset: $capOffset) {
-                CaptionBody()
-            }
-            .onChange {
-                if (captionRevealable() && newValue > 5) || (cap.revealed && newValue < -5) {
-                    scroll.toOffset("captionScroll", 0, false)
-                    emit("captionToggle")
+            CaptionScrollView()
+                .onChange {
+                    if (captionRevealable() && newValue > 5) || (cap.revealed && newValue < -5) {
+                        scroll.toOffset("captionScroll", 0, false)
+                        emit("captionToggle")
+                    }
                 }
-            }
-            .scrollIndicators(false).fillWidth().fillHeight()
-            .cursor(captionRevealable() ? "pointingHand" : "arrow")
-            .onTap { emit("captionToggle") }
-            .accessibility(captionRevealable() ? l10n("VoiceOver.Common.Expand") : "", role: captionRevealable() ? "button" : "group")
-            .id("captionScroll")
+                .cursor(captionRevealable() ? "pointingHand" : "arrow")
+                .onTap { emit("captionToggle") }
+                .accessibility(captionRevealable() ? l10n("VoiceOver.Common.Expand") : "", role: captionRevealable() ? "button" : "group")
         } else {
-            ScrollView(offset: $capOffset) {
-                CaptionBody()
-            }
-            .scrollIndicators(false).fillWidth().fillHeight()
-            .id("captionScroll")
+            CaptionScrollView()
         }
     }
     .frame(width: width, height: cap.h)

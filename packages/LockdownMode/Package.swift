@@ -17,6 +17,7 @@ let package = Package(
         .library(name: "LockdownDialogs", targets: ["LockdownDialogs"]),
     ],
     dependencies: [
+        .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
@@ -32,6 +33,7 @@ let package = Package(
             name: "LockdownDialogs",
             dependencies: [
                 "LockdownMode",
+                .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
@@ -64,7 +66,7 @@ let package = Package(
 
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 if portableOnly && hasEngine {
-    package.dependencies = [platformServices] + ["InputDataUI", "Loom", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = [platformServices] + ["ChatModeTypes", "InputDataUI", "Loom", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
     package.targets.removeAll { $0.name == "LockdownDialogsTests" }
     package.targets.first { $0.name == "LockdownDialogs" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
     package.targets.append(.testTarget(

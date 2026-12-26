@@ -66,6 +66,14 @@ enum L {
         static func addBotToGroup(_ p1: String) -> String { Localization.translate(key: "Confirm.AddBotToGroup", hash: 0xa771a2f4652096fc, [p1]) }
     }
 
+    enum crashReport {
+        static func caption(_ p1: String, _ p2: String, _ p3: String) -> String { Localization.translate(key: "CrashReport.Caption", hash: 0xb5fbe224d4939d82, [p1, p2, p3]) }
+        static var cardInfo: String { Localization.translate(key: "CrashReport.CardInfo", hash: 0x52a554764d3de0ae) }
+        static var cardTitle: String { Localization.translate(key: "CrashReport.CardTitle", hash: 0x28f8b6ee6d9838e3) }
+        static func cardTitleTimes(_ p1: Int) -> String { Localization.translate(key: "CrashReport.CardTitleTimes_other", pluralHashes: .init(zeroHolder: 0x87641bf879150e2e, zero: 0xa4b6ccaec6471e5a, one: 0x594e7057a723364c, two: 0x648dccb2fe1d9e0c, few: 0xb54a9507e8b998ac, many: 0x9fb19367467dd304, other: 0xc0421287b2e34153), [p1]) }
+        static func couldNotOpenBot(_ p1: String) -> String { Localization.translate(key: "CrashReport.CouldNotOpenBot", hash: 0xc1de36c5475ae669, [p1]) }
+    }
+
     enum gift {
         static var optionsGiftBuyLimitReached: String { Localization.translate(key: "Gift.Options.Gift.BuyLimitReached", hash: 0xad821925a9ad8fe7) }
         static var sendDisallowError: String { Localization.translate(key: "Gift.Send.Disallow.Error", hash: 0x79a21fcec4a0ad55) }
@@ -182,20 +190,12 @@ enum L {
         static var youHaveEnough: String { Localization.translate(key: "Stars.YouHaveEnough", hash: 0xf5ea18e7c9b4d0c9) }
     }
 
-    enum story {
-        static var errorNotExist: String { Localization.translate(key: "Story.Error.NotExist", hash: 0x7db027312392f5b6) }
+    enum storiesHooksInstall {
+        static var reactionLoadFailed: String { Localization.translate(key: "StoriesHooksInstall.ReactionLoadFailed", hash: 0xb58db697eed95951) }
     }
 
-    enum text {
-        static var contextCopyCode: String { Localization.translate(key: "Text.Context.Copy.Code", hash: 0x78411bebee747183) }
-        static var contextCopyCommand: String { Localization.translate(key: "Text.Context.Copy.Command", hash: 0x4cfb1472a7b56984) }
-        static var contextCopyEmail: String { Localization.translate(key: "Text.Context.Copy.Email", hash: 0x3967acbe0195d6e9) }
-        static var contextCopyEmojiPack: String { Localization.translate(key: "Text.Context.Copy.EmojiPack", hash: 0xdb15d64bb4fa7d04) }
-        static var contextCopyHashtag: String { Localization.translate(key: "Text.Context.Copy.Hashtag", hash: 0xd08f5196bbf1835c) }
-        static var contextCopyInviteLink: String { Localization.translate(key: "Text.Context.Copy.InviteLink", hash: 0x2e524286b105796d) }
-        static var contextCopyLink: String { Localization.translate(key: "Text.Context.Copy.Link", hash: 0x0c06cd57bf649da8) }
-        static var contextCopyStickerPack: String { Localization.translate(key: "Text.Context.Copy.StickerPack", hash: 0x060b790c295f6ffe) }
-        static var contextCopyUsername: String { Localization.translate(key: "Text.Context.Copy.Username", hash: 0x01762f8874e55b61) }
+    enum story {
+        static var errorNotExist: String { Localization.translate(key: "Story.Error.NotExist", hash: 0x7db027312392f5b6) }
     }
 
     enum theme {

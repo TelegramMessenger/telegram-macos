@@ -1,5 +1,5 @@
 import AppAnalytics
-import ChatPermissions
+import ChatInputText; import ChatPermissions
 import FeatureNavigation; import InputDataUI; import LoomUI
 import PlatformServices
 import Postbox
@@ -35,6 +35,15 @@ extension ChatInteraction: ChatInteractionProtocol {
     public func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?) {
         self.sendAppFile(file, silent, query, scheduled, collectionId, nil, nil)
     }
+    public func sendFile(_ file: TelegramMediaFile, silent: Bool, scheduled: Bool, analyticsContext: AnalyticsContext) {
+        sendAppFileObserved(file, silent, nil, scheduled, nil, nil, nil, analyticsContext: analyticsContext)
+    }
+    public func sendCreatedSticker(_ file: TelegramMediaFile, analyticsContext: AnalyticsContext, request: AnalyticsStickerSendRequest?) {
+        if let sendCreatedStickerWithAnalytics { return sendCreatedStickerWithAnalytics(file, analyticsContext, request) }
+        request?.end()
+        let presentation = analyticsContext.beginPresentation()
+        withExtendedLifetime(presentation) { sendFile(file, silent: false, query: nil, scheduled: false, collectionId: nil) }
+    }
     public func setIsEmojiSection(_ value: Bool) {
         self.update({ $0.withUpdatedIsEmojiSection(value) })
     }
@@ -51,6 +60,11 @@ extension ChatInteraction {
             })
         }
     }
+}
+
+extension ChatInteraction: PollChatInteraction {
+    public func sendPoll(_ media: Media, caption: ChatTextInputState) { sendMedias([media], caption, false, nil, false, nil, false, nil, false) }
+    public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption) { addPollOption(messageId, option) }
 }
 
 extension ChatInteraction: LocationChatInteraction {

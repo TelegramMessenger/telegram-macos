@@ -56,6 +56,31 @@ package func runEncryptedExport(stagingRoot: URL, destinationPath: String, folde
     }
 }
 
+package func exportUpdates(on queue: String, encrypted: Bool, password: String?, stagingRoot: URL, destinationPath: String, folderName: @escaping () -> String,
+                           run: @escaping (_ outputURL: URL?, _ cancelled: Atomic<Bool>, _ emit: @escaping (ExportUpdate) -> Void) -> Void) -> Signal<ExportUpdate, NoError> {
+    return Signal { subscriber in
+        let cancelled = Atomic<Bool>(value: false)
+        Queue(name: queue).async {
+            defer { subscriber.putCompletion() }
+            guard encrypted else { return run(nil, cancelled, subscriber.putNext) }
+            guard let password, !password.isEmpty else { return subscriber.putNext(.failed(ExportFailure(.password))) }
+            var failedChats: [ExportFailedChat]?
+            let result = runEncryptedExport(stagingRoot: stagingRoot, destinationPath: destinationPath, folderName: folderName(), password: password, cancelled: cancelled, produce: { folder in
+                run(folder, cancelled) { update in
+                    if case let .completed(_, failures, _) = update { failedChats = failures } else { subscriber.putNext(update) }
+                }
+                return failedChats != nil
+            }, progress: { subscriber.putNext(.encrypting($0)) })
+            switch result {
+            case let .exported(url): subscriber.putNext(.completed(url, failedChats: failedChats ?? [], encrypted: true))
+            case let .failed(reason): if !cancelled.with({ $0 }) { subscriber.putNext(.failed(reason)) }
+            case .cancelled, .exportFailed: break
+            }
+        }
+        return ActionDisposable { _ = cancelled.swap(true) }
+    }
+}
+
 package final class ExportPasswordBox {
     package let password: String
     private let pasteboard: PlatformPasteboard

@@ -1,5 +1,0 @@
-component PluginMonogram(text, size = 32) {
-    ZStack(alignment: .center) {
-        Text(text).font(size: 14, weight: .semibold).color("#FFFFFF")
-    }.frame(width: size, height: size).background(.accent).cornerRadius(size / 2).clip()
-}

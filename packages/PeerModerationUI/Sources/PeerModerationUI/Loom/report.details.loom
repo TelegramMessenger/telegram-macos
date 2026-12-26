@@ -11,6 +11,14 @@ import ui
 
 state comment = ""
 state submitted = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !submitted && opened != nil && comment != opened
+
+on appear() {
+    if opened == nil { opened = comment }
+}
 
 on primary() {
     if !submitted {

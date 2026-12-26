@@ -371,6 +371,7 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
 
     private let account: Account
     private let fallback: LoomImageSource?
+    private let themed = ThemedImages()
 
     public init(account: Account, fallback: LoomImageSource?) {
         self.account = account
@@ -428,10 +429,15 @@ public final class ChatLoomDrawnRichImages: LoomImageSource {
             return nil
         }
         let load = ChatLoomDrawnRichFetch()
-        load.disposable.set((Self.signal(avatar.peer, account: account, size: size, scale: scale, font: avatar.font) |> deliverOnMainQueue).start(next: { image, animated in
-            update(image, animated)
-        }))
-        return LoomImageRequest { load.disposable.dispose() }
+        let drawing = themed.keep { [account] in
+            load.disposable.set((Self.signal(avatar.peer, account: account, size: size, scale: scale, font: avatar.font) |> deliverOnMainQueue).start(next: { image, animated in
+                update(image, animated)
+            }))
+        }
+        return LoomImageRequest {
+            drawing.cancel()
+            load.disposable.dispose()
+        }
     }
 
     public static func signal(_ peer: Peer, message: Message? = nil, account: Account, size: CGSize, scale: CGFloat,

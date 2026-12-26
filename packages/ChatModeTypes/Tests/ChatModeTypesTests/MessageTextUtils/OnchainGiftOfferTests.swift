@@ -53,19 +53,11 @@ final class OnchainGiftOfferTests: XCTestCase {
     }
 
     private func message(_ offer: StarGiftOnchainOffer, id: Int32, peerId: PeerId? = nil, incoming: Bool = true, replyTo: MessageId? = nil) -> Message {
-        let service = TelegramUser(id: servicePeerId, accessHash: nil, firstName: "Telegram", lastName: nil, username: nil,
-                                   phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil,
-                                   usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil,
-                                   profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let service = MessageTextTestFixtures.user(peerId: servicePeerId, firstName: "Telegram")
         let attributes: [MessageAttribute] = replyTo.map {
             [ReplyMessageAttribute(messageId: $0, threadMessageId: nil, quote: nil, isQuote: false, innerSubject: nil)]
         } ?? []
-        return Message(stableId: 1, stableVersion: 0, id: .init(peerId: peerId ?? servicePeerId, namespace: Namespaces.Message.Cloud, id: id),
-                       globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 100,
-                       flags: incoming ? [.Incoming] : [], tags: [], globalTags: [], localTags: [], customTags: [],
-                       forwardInfo: nil, author: service, text: "", attributes: attributes, media: [TelegramMediaAction(action: .starGiftOnchainOffer(offer))],
-                       peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:],
-                       associatedThreadInfo: nil, associatedStories: [:])
+        return MessageTextTestFixtures.message(peerId: peerId ?? servicePeerId, id: id, timestamp: 100, flags: incoming ? [.Incoming] : [], author: service, attributes: attributes, media: [TelegramMediaAction(action: .starGiftOnchainOffer(offer))])
     }
 
     func testBuyerAndSellerUseTheirOwnServiceCardMessageIDs() throws {
@@ -175,10 +167,6 @@ final class OnchainGiftOfferTests: XCTestCase {
     }
 
     private func applyStrings(_ entries: [LocalizationEntry]) {
-        applyUILocalization(.init(primaryComponent: .init(
-            languageCode: "en", localizedName: "English",
-            localization: .init(version: 0, entries: entries),
-            customPluralizationCode: nil
-        ), secondaryComponent: nil))
+        MessageTextTestFixtures.applyStrings(entries)
     }
 }

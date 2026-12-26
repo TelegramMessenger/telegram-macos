@@ -352,13 +352,29 @@ private final class WeakTabLottie {
     init(_ layer: MainTabLottieLayer) { self.layer = layer }
 }
 
+extension LocalAnimatedSticker {
+    var tabStill: TelegramThemeImage? {
+        switch self {
+        case .tab_contacts: .iconTabContacts
+        case .tab_calls: .iconTabRecentCalls
+        case .tab_chats: .iconTabChatList
+        case .tab_settings: .iconTabSettings
+        default: nil
+        }
+    }
+}
+
 final class MainTabLottieLayer: LoomHostedArtwork {
     static let prefix = "mainTab.lottie:"
+    static let patience = 0.5
     private let sticker: LocalAnimatedSticker
     private var context: AnimationPlayerContext?
     private var color: LoomColor?
     private var size: CGSize = .zero
     private var pendingPlay = false
+    private var attempt = 0
+    private var drawnColor: LoomColor?
+    private(set) var isStill = false
 
     init(sticker: LocalAnimatedSticker) {
         self.sticker = sticker
@@ -386,16 +402,34 @@ final class MainTabLottieLayer: LoomHostedArtwork {
     }
 
     private func start(playing: Bool) {
-        guard let data = sticker.data, size.width > 0, size.height > 0, let color else { return }
+        guard size.width > 0, size.height > 0, let color else { return }
+        attempt += 1
+        if isStill { showStill(color) }
+        Queue.mainQueue().after(Self.patience) { [weak self, attempt] in
+            guard let self, self.attempt == attempt, self.drawnColor != color else { return }
+            self.showStill(color)
+        }
+        guard let data = sticker.data else { return }
         let policy: LottiePlayPolicy = playing ? .toEnd(from: 0) : .toEnd(from: .max)
         let colors = [LottieColor(keyPath: "", cgColor: color)]
         let animation = LottieAnimation(compressed: data, key: .init(key: .bundle(sticker.rawValue), size: size), cachePurpose: .none, playPolicy: policy, colors: colors, runOnQueue: .mainQueue())
-        context = AnimationPlayerContext(animation, displayFrame: { [weak layer] frame, _ in
+        context = AnimationPlayerContext(animation, displayFrame: { [weak self] frame, _ in
             let image = frame.image
             Queue.mainQueue().async {
-                layer?.contents = image
+                guard let self else { return }
+                (self.isStill, self.drawnColor) = (false, color)
+                self.layer.contentsGravity = .resizeAspect
+                self.layer.contents = image
             }
         }, release: {}, updateState: { _ in })
+    }
+
+    private func showStill(_ color: LoomColor) {
+        guard let image = sticker.tabStill else { return }
+        (isStill, drawnColor) = (true, color)
+        layer.contentsGravity = .center
+        layer.contentsScale = System.backingScale
+        layer.contents = TelegramThemeHooks.shared.image(image).precomposed(color)
     }
 }
 

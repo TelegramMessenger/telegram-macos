@@ -1,8 +1,0 @@
-component PreviewComposerBox(height) {
-    ZStack {
-        HStack(spacing: 0, alignment: .bottom) {
-            content
-        }.padding(leading: 12).fillWidth().frame(height: height).cornerRadius(20).clip()
-            .animation(duration: 0.2, curve: "easeOut")
-    }.fillWidth().frame(height: height).glass(radius: 20)
-}

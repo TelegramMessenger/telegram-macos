@@ -13,6 +13,23 @@ final class StoryContentRulesTests: StoryTestCase {
         return StoryListContext.State.Item(id: id, storyItem: story(id: number).storyItem, peer: nil)
     }
 
+    func testFullSizeStoryPreviewPreservesMediaReferenceAndDimensions() {
+        let peer = PeerReference.channel(id: 8, accessHash: 9)
+        let small = PixelDimensions(width: 20, height: 40), large = PixelDimensions(width: 120, height: 240)
+        let resource = LocalFileMediaResource(fileId: 1)
+        let representations = [small, large].map { TelegramMediaImageRepresentation(dimensions: $0, resource: resource, progressiveSizes: [], immediateThumbnailData: nil) }
+        let photo = TelegramMediaImage(imageId: .init(namespace: 0, id: 1), representations: representations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let video = TelegramMediaFile(fileId: .init(namespace: 0, id: 2), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1, attributes: [.Video(duration: 5, size: large, flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        guard case let .photo(.story(photoPeer, photoId, photoMedia), photoSize)? = StoryPreviewMedia(peer: peer, storyId: 7, media: photo),
+              case let .video(.story(videoPeer, videoId, videoMedia), videoSize)? = StoryPreviewMedia(peer: peer, storyId: 8, media: video) else { return XCTFail("Missing a full-size preview") }
+        XCTAssertEqual([photoPeer, videoPeer], [peer, peer])
+        XCTAssertEqual([photoId, videoId], [7, 8])
+        XCTAssertTrue(photoMedia === photo && videoMedia === video)
+        XCTAssertEqual([photoSize, videoSize], [small, large])
+        XCTAssertNil(StoryPreviewMedia(peer: peer, storyId: 9, media: TelegramMediaUnsupported()))
+        guard case .photo(_, nil)? = StoryPreviewMedia(peer: peer, storyId: 10, media: story().storyItem.media._asMedia()) else { return XCTFail("An image without dimensions must retain its preview") }
+    }
+
     func testSubscriptionOrderRetainsSeenPeersAndKeepsTheAccountFirst() throws {
         let document = try storyStageDocument()
         func item(_ id: Int64, unseen: Bool = false, pending: Bool = false, marker: Int32 = 0) -> EngineStorySubscriptions.Item {

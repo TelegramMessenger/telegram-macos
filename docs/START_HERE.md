@@ -156,7 +156,7 @@ With the [quickstart](#agent-quickstart) PATH, run `loom new screen demo.send` i
 
 Compose [skin contracts](../packages/LoomTelegram/Sources/LoomTelegram/Resources/contracts.json) and [prelude components](../packages/LoomTelegram/Sources/LoomTelegram/Resources/prelude.loom). Use semantic roles such as `Label(text: title, role: .headline)`. Keep controls, drawing and visual modifiers inside shared components. Never branch on a skin, restyle a contract at its call site or add an NSView. Use a prelude host slot for native input.
 
-If no role fits, follow the [skin architecture](loom/skins/architecture.md). Add the shared component in the matching [family](../packages/LoomTelegram/Sources/LoomTelegram/Resources/families/), its signature, sample, events, IDs, accessibility roles and protection in `contracts.json`, and the [desktop-base implementation](../skins/desktop-base/components/) together.
+If no role fits, follow the [skin architecture](loom/skins/architecture.md). Add the shared component in the matching [family](../packages/LoomTelegram/Sources/LoomTelegram/Resources/families/), its signature, sample, events, IDs, accessibility roles and protection in `contracts.json`, and, when the desktop look differs, its [desktop-base implementation](../skins/desktop-base/components/) together.
 
 ### Where the logic goes
 

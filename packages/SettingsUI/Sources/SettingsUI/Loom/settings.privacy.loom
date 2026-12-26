@@ -4,6 +4,7 @@ meta commandBackKeyPassThrough = true
 meta host = "SettingsUI.AccountPrivacySession"
 requires account
 
+import amounts from "telegram:amounts"
 import globalAutoremove
 import account
 import app
@@ -11,6 +12,7 @@ import archive
 import dataStorage
 import ui
 import dates from "telegram:dates"
+import timer from "telegram:timer"
 
 state data = nil from account.privacyState()
 state defaultTimer = nil from globalAutoremove.current()
@@ -74,13 +76,7 @@ func showEmail() = data.emailPattern != nil || data.phonePrefix == "7" || data.l
 func hasEmail() = data.emailPattern != nil && !contains(data.emailPattern, " ")
 func sensitiveOn() = sensitiveChoice ?? data.sensitiveOverride ?? data.sensitiveContentEnabled ?? false
 func secretPreview() = secretChoice ?? data.secretPreview
-func duration(seconds, monthsOnly) = seconds < 60 ? l10n("Timer.Seconds_other", seconds)
-    : seconds < 3600 ? l10n("Timer.Minutes_other", floor(seconds / 60))
-    : seconds < 86400 ? l10n("Timer.Hours_other", floor(seconds / 3600))
-    : seconds < 7 * 86400 ? l10n("Timer.Days_other", floor(seconds / 86400))
-    : seconds < 30 * 86400 ? l10n("Timer.Weeks_other", floor(seconds / (7 * 86400)))
-    : seconds < 360 * 86400 || monthsOnly ? l10n("Timer.Months_other", floor(seconds / (30 * 86400)))
-    : l10n("Timer.Years_other", max(1, floor(seconds / (365 * 86400))))
+func duration(seconds, monthsOnly) = monthsOnly && seconds >= 30 * 86400 ? l10nPlural("Timer.Months", floor(seconds / (30 * 86400))) : timer.timerPeriod(seconds)
 func monthText(n) = groupedSecurity && n == 1 ? lower(l10n("AutoremoveMessages.Month1")) : l10n("Timer.Months_other", n)
 func weekText(n) = n == 1 ? lower(l10n("AutoremoveMessages.Week1")) : l10n("Timer.Weeks_other", n)
 func dayText(n) = n == 1 ? lower(l10n("AutoremoveMessages.Day1")) : l10n("Timer.Days_other", n)
@@ -128,7 +124,7 @@ func privacyText(raw) {
 }
 func messagesText(setting) = setting.mode == "everyone" ? l10n("PrivacySettings.Messages.All")
     : groupedSecurity ? (setting.mode == "contacts" ? l10n("PrivacySettings.Desktop.ContactsPremium") : l10n("PrivacySettings.Desktop.Paid"))
-    : setting.mode == "contacts" ? l10n("PrivacySettings.Messages.MyContacts") : l10n("Star.List.Item.Count_other", setting.price)
+    : setting.mode == "contacts" ? l10n("PrivacySettings.Messages.MyContacts") : amounts.starsLabel(setting.price)
 func months(n, seconds) = ["title": monthText(n), "id": seconds]
 func shimmerWidth(id) = ["phoneNumber": 74, "presence": 68, "groupInvitations": 64, "voiceCalls": 70, "profilePhoto": 62, "bio": 56, "gifts": 66, "birthday": 72, "savedMusic": 60, "forwards": 68, "voiceMessages": 64][id] ?? 72
 

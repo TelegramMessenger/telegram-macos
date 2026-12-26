@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import MacPixels
 import PlatformServices
 
 public final class MacFormulaFonts: PlatformFormulaFonts {
@@ -51,6 +52,10 @@ final class MacFormulaFont: PlatformFormulaFont {
         let line = line(text, size: size)
         return PlatformGlyphMetrics(advance: CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)),
                                     bounds: CTLineGetBoundsWithOptions(line, .useGlyphPathBounds))
+    }
+
+    func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage? {
+        drawing.bitmap(width: width, height: height, scale: scale, color: color.cgColor).map { PlatformImage($0, scale: scale) }
     }
 
     func line(_ text: String, size: CGFloat, color: CGColor? = nil) -> CTLine {

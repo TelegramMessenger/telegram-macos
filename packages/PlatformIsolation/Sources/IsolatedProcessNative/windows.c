@@ -119,27 +119,36 @@ static void share_file(wchar_t *path, DWORD rights, DWORD inheritance) {
     LocalFree(descriptor);
 }
 
-static BOOL CALLBACK share_libraries(PINIT_ONCE once, void *program, void **context) {
+static void share_libraries(const wchar_t *program) {
+    static SRWLOCK lock = SRWLOCK_INIT;
+    static wchar_t shared[1024];
     wchar_t path[1024];
     const size_t capacity = sizeof(path) / sizeof(*path);
     WIN32_FIND_DATAW found;
     size_t folder = wcslen(program);
-    while (folder && !wcschr(L"\\/", ((const wchar_t *)program)[folder - 1])) folder--;
-    if (!folder || folder + 6 > capacity) return TRUE;
+    while (folder && !wcschr(L"\\/", program[folder - 1])) folder--;
+    if (!folder || folder + 6 > capacity) return;
     wmemcpy(path, program, folder);
     path[folder] = 0;
+    AcquireSRWLockExclusive(&lock);
+    if (!wcscmp(shared, path)) {
+        ReleaseSRWLockExclusive(&lock);
+        return;
+    }
+    wmemcpy(shared, path, folder + 1);
     share_file(path, FILE_READ_ATTRIBUTES | SYNCHRONIZE, NO_INHERITANCE);
     wmemcpy(path + folder, L"*.dll", 6);
     HANDLE search = FindFirstFileW(path, &found);
-    if (search == INVALID_HANDLE_VALUE) return TRUE;
-    do {
-        size_t length = wcslen(found.cFileName) + 1;
-        if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
-        wmemcpy(path + folder, found.cFileName, length);
-        share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
-    } while (FindNextFileW(search, &found));
-    FindClose(search);
-    return TRUE;
+    if (search != INVALID_HANDLE_VALUE) {
+        do {
+            size_t length = wcslen(found.cFileName) + 1;
+            if (found.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) || folder + length > capacity) continue;
+            wmemcpy(path + folder, found.cFileName, length);
+            share_file(path, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
+        } while (FindNextFileW(search, &found));
+        FindClose(search);
+    }
+    ReleaseSRWLockExclusive(&lock);
 }
 
 static wchar_t desktop_name[48];
@@ -172,13 +181,13 @@ static PSID create_container(wchar_t *name, size_t capacity) {
     return SUCCEEDED(result) ? identity : NULL;
 }
 
-static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE job, BOOL shows_window, PROCESS_INFORMATION *helper) {
-    HANDLE inherited[] = { input, output };
+static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE report, HANDLE job, BOOL shows_window, PROCESS_INFORMATION *helper) {
+    HANDLE inherited[] = { input, output, report };
     SECURITY_CAPABILITIES container = { 0 };
     DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
     DWORD64 mitigations = PROCESS_CREATION_MITIGATION_POLICY_PROHIBIT_DYNAMIC_CODE_ALWAYS_ON | PROCESS_CREATION_MITIGATION_POLICY_EXTENSION_POINT_DISABLE_ALWAYS_ON
         | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_REMOTE_ALWAYS_ON | PROCESS_CREATION_MITIGATION_POLICY_IMAGE_LOAD_NO_LOW_LABEL_ALWAYS_ON;
-    static INIT_ONCE desktop = INIT_ONCE_STATIC_INIT, libraries = INIT_ONCE_STATIC_INIT, profiles = INIT_ONCE_STATIC_INIT;
+    static INIT_ONCE desktop = INIT_ONCE_STATIC_INIT, profiles = INIT_ONCE_STATIC_INIT;
     STARTUPINFOEXW startup = { 0 };
     wchar_t name[64], root[MAX_PATH], environment[2 * MAX_PATH + 128];
     const size_t capacity = sizeof(environment) / sizeof(*environment);
@@ -186,14 +195,14 @@ static BOOL create_helper(wchar_t *program, HANDLE input, HANDLE output, HANDLE 
     if (!length || length >= MAX_PATH) return FALSE;
     int count = swprintf(environment, capacity, L"LOCALAPPDATA=%ls", root) + 1;
     count += swprintf(environment + count, capacity - count, L"SystemRoot=%ls", root) + 1;
-    count += swprintf(environment + count, capacity - count, L"%ls=%llu,%llu,%d", channel_variable,
-                      (unsigned long long)(uintptr_t)input, (unsigned long long)(uintptr_t)output, shows_window) + 1;
+    count += swprintf(environment + count, capacity - count, L"%ls=%llu,%llu,%d,%llu", channel_variable,
+                      (unsigned long long)(uintptr_t)input, (unsigned long long)(uintptr_t)output, shows_window, (unsigned long long)(uintptr_t)report) + 1;
     environment[count] = 0;
     SIZE_T size = 0;
     BOOL started = FALSE;
     if (!InitOnceExecuteOnce(&profiles, wait_at_exit, NULL, NULL)) return FALSE;
     if (!shows_window && !InitOnceExecuteOnce(&desktop, create_desktop, NULL, NULL)) return FALSE;
-    InitOnceExecuteOnce(&libraries, share_libraries, program, NULL);
+    share_libraries(program);
     share_file(program, FILE_GENERIC_READ | FILE_GENERIC_EXECUTE, NO_INHERITANCE);
     InitializeProcThreadAttributeList(NULL, 5, 0, &size);
     startup.StartupInfo.cb = sizeof(startup);
@@ -244,24 +253,28 @@ void isolated_process_share_file(const char *path) {
 static isolated_process launch(const char *program, int32_t cpu_seconds, BOOL shows_window) {
     isolated_process process = { 0, 0, 0, 0, ERROR_INVALID_PARAMETER };
     PTP_TIMER memory_watch = NULL;
-    HANDLE child_input = NULL, child_output = NULL, input = NULL, output = NULL, job = NULL;
+    HANDLE child_input = NULL, child_output = NULL, child_report = NULL, input = NULL, output = NULL, report = NULL, job = NULL;
     PROCESS_INFORMATION helper = { 0 };
     wchar_t *path = wide_path(program);
     if (!path) return process;
-    if (CreatePipe(&child_input, &output, NULL, 1 << 16) && CreatePipe(&input, &child_output, NULL, 1 << 16)
+    SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX);
+    if (CreatePipe(&child_input, &output, NULL, 1 << 16) && CreatePipe(&input, &child_output, NULL, 1 << 16) && CreatePipe(&report, &child_report, NULL, 64)
+        && SetHandleInformation(child_report, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
         && SetHandleInformation(child_input, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) && SetHandleInformation(child_output, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
-        && (job = create_job(cpu_seconds)) && (memory_watch = watch_memory(job)) && create_helper(path, child_input, child_output, job, shows_window, &helper)) {
-        process = (isolated_process){ (intptr_t)helper.hProcess, (intptr_t)job, (intptr_t)input, (intptr_t)output, 0, (intptr_t)memory_watch, shows_window };
+        && (job = create_job(cpu_seconds)) && (memory_watch = watch_memory(job)) && create_helper(path, child_input, child_output, child_report, job, shows_window, &helper)) {
+        process = (isolated_process){ (intptr_t)helper.hProcess, (intptr_t)job, (intptr_t)input, (intptr_t)output, 0, (intptr_t)memory_watch, shows_window, (intptr_t)report };
         if (shows_window) AllowSetForegroundWindow(helper.dwProcessId);
     } else {
         process.failure = GetLastError() ? (int32_t)GetLastError() : ERROR_ACCESS_DENIED;
         if (input) CloseHandle(input);
         if (output) CloseHandle(output);
+        if (report) CloseHandle(report);
         stop_watching(memory_watch);
         if (job) CloseHandle(job);
     }
     if (child_input) CloseHandle(child_input);
     if (child_output) CloseHandle(child_output);
+    if (child_report) CloseHandle(child_report);
     free(path);
     return process;
 }
@@ -289,10 +302,19 @@ void isolated_process_kill(isolated_process process) {
 
 void isolated_process_wait(isolated_process process) { WaitForSingleObject(handle_of(process.process), INFINITE); }
 
+uint64_t isolated_process_culprit(isolated_process process) {
+    uint64_t request = 0;
+    DWORD available = 0, received = 0;
+    BOOL is_named = PeekNamedPipe(handle_of(process.report), NULL, 0, NULL, &available, NULL) && available >= sizeof(request)
+        && ReadFile(handle_of(process.report), &request, sizeof(request), &received, NULL) && received == sizeof(request);
+    return is_named ? request : 0;
+}
+
 void isolated_process_close(isolated_process process) {
     stop_watching((PTP_TIMER)(intptr_t)process.memory_watch);
     CloseHandle(handle_of(process.input));
     CloseHandle(handle_of(process.output));
+    CloseHandle(handle_of(process.report));
     CloseHandle(handle_of(process.process));
     CloseHandle(handle_of(process.job));
 }
@@ -300,18 +322,18 @@ void isolated_process_close(isolated_process process) {
 isolated_process isolated_process_enter(void) {
     isolated_process process = { 0, 0, 0, 0, ERROR_ACCESS_DENIED };
     wchar_t channel[64];
-    unsigned long long input = 0, output = 0;
+    unsigned long long input = 0, output = 0, report = 0;
     int shows_window = 0;
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     DWORD length = GetEnvironmentVariableW(channel_variable, channel, 64);
-    if (!length || length >= 64 || swscanf_s(channel, L"%llu,%llu,%d", &input, &output, &shows_window) != 3) return process;
-    HANDLE handles[] = { (HANDLE)(uintptr_t)input, (HANDLE)(uintptr_t)output };
-    for (int index = 0; index < 2; index++) {
+    if (!length || length >= 64 || swscanf_s(channel, L"%llu,%llu,%d,%llu", &input, &output, &shows_window, &report) != 4) return process;
+    HANDLE handles[] = { (HANDLE)(uintptr_t)input, (HANDLE)(uintptr_t)output, (HANDLE)(uintptr_t)report };
+    for (int index = 0; index < 3; index++) {
         if (GetFileType(handles[index]) != FILE_TYPE_PIPE || !SetHandleInformation(handles[index], HANDLE_FLAG_INHERIT, 0)) return process;
     }
     if (!is_contained(GetCurrentProcess(), NULL)) return process;
-    process = (isolated_process){ (intptr_t)GetCurrentProcess(), 0, (int64_t)input, (int64_t)output, 0, 0, shows_window };
+    process = (isolated_process){ (intptr_t)GetCurrentProcess(), 0, (int64_t)input, (int64_t)output, 0, 0, shows_window, (int64_t)report };
     return process;
 }
 

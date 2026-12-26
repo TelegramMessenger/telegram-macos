@@ -9,6 +9,20 @@ test "admins keep the fixed add action during inline directory search only" {
     expect(element("close").exists == element("directorySearch").exists)
 }
 
+test "a search among removed users waits for the server and then names what was not found" {
+    set(chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true, "canBan": true])
+    set(main: ["id": "1", "kind": "group", "title": "Group"])
+    set(searching: true, query: "harbour")
+    set(banned: ["loading": true, "more": false, "members": []])
+    handle("change", args: ["banned"])
+    expect(data.loading && !element("searchEmpty").exists && !element("empty").exists)
+    set(banned: ["loading": false, "more": false, "members": []])
+    handle("change", args: ["banned"])
+    expect(!data.loading && contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
+    set(query: "")
+    expect(!element("searchEmpty").exists)
+}
+
 test "a chat that isn't a channel shows the empty text" {
     set(data: ["ready": true, "channel": false, "loading": false, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []])
     expect(element("empty").exists)
@@ -78,7 +92,7 @@ test "directory close, bar toggle, deleted titles and presence mapping work thro
     expectCall("navigate.back", count: 1)
     handle("barButton", args: ["edit"])
     expect(element("directorySearch").exists ? count(bar) == 0 : bar[1].title == "Navigation.Done")
-    set(banned: ["loading": false, "more": false, "members": [["peer": ["id": "11", "kind": "bot", "title": "Old", "avatar": "peer:11", "deleted": true, "presence": ["status": "longAgo", "at": 0]], "bannedBy": nil, "blocked": false, "botAccess": nil, "invitedAt": 1], ["peer": ["id": "12", "kind": "user", "title": "Eve", "avatar": "peer:12", "deleted": false, "presence": ["status": "recently", "at": 42]], "bannedBy": nil, "blocked": false, "botAccess": nil, "invitedAt": 2]]])
+    set(banned: ["loading": false, "more": false, "members": [["peer": ["id": "11", "kind": "bot", "title": "Old", "avatar": "peer:11", "deleted": true, "presence": ["status": "none"]], "bannedBy": nil, "blocked": false, "botAccess": nil, "invitedAt": 1], ["peer": ["id": "12", "kind": "user", "title": "Eve", "avatar": "peer:12", "deleted": false, "presence": ["status": "recently", "lastActivity": 42]], "bannedBy": nil, "blocked": false, "botAccess": nil, "invitedAt": 2]]])
     handle("change", args: ["banned"])
     expect(data.peers[0].title == "Deleted Account" && data.peers[0].status.presence.status == "none" && data.peers[1].status.presence.status == "recently" && data.peers[1].status.presence.lastActivity == 42)
 }

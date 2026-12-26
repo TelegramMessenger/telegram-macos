@@ -9,12 +9,14 @@ meta ready = "details"
 meta titleState = "heading"
 meta analytics = "peer_info.invite_links.link"
 
+import amounts from "telegram:amounts"
 import app
 import invite from "./invite.shared.loom"
 import navigate
 import peers
 import time
 import ui
+import removals from "telegram:removals"
 
 state appLocale = nil from app.locale()
 state peerId = ""
@@ -31,11 +33,7 @@ func canShare() = !details.revoked && !expired() && !exhausted()
 func status(peer) = peer.viaFolder ? l10n("ExportedInvitation.JoinedViaFolder") : formatDate(peer.date, "dateTime", appLocale.language)
 func peerTitle(peer) = invite.peerTitle(peer)
 func usdPerStar() = 0.013
-func monthlyPrice(pricing) {
-    let stars = parseDouble(pricing.stars)
-    let total = pricing.nanos == 0 ? stars : (stars * 1000000000 + pricing.nanos) / 1000000000
-    return fixed(total, total % 1 == 0 ? 0 : 2)
-}
+func monthlyPrice(pricing) = amounts.stars(parseInt(pricing.stars), pricing.nanos)
 func trimFraction(text, point, end) =
     end == point + 1 ? substring(text, 0, point)
         : substring(text, end - 1, end) == "0" ? trimFraction(text, point, end - 1)
@@ -85,11 +83,12 @@ on linkAction(id) {
             "expires": details.expiresAt, "limit": details.usageLimit, "joined": details.usedCount, "price": details.pricing]], "edited")
     }
     else if id == "revoke" && !details.revoked && !details.admin.bot && !revoking {
-        ui.confirm("revokeConfirmed", l10n("Channel.RevokeLink.Confirm.Header"), l10n("Channel.RevokeLink.Confirm.Text"), l10n("Channel.RevokeLink.Confirm.OK"), false, l10n("Modal.Cancel"))
+        let answer = await ui.ask(removals.inviteLink(false))
+        if answer.ok { emit("revoke") }
     }
 }
 
-on revokeConfirmed() {
+on revoke() {
     if !revoking {
         revoking = true
         try {

@@ -3,9 +3,4 @@ import shades from "telegram:colors"
 func hexDigit(text, i) = indexOf("0123456789ABCDEF", upper(substring(text, i, i + 1)))
 func hexComponents(color) = map([1, 3, 5], i => (hexDigit(color, i) * 16 + hexDigit(color, i + 1)) / 255)
 
-func colorLightness(color) {
-    let rgb = hexComponents(color)
-    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
-}
-
 func hueKey(color) = shades.nameKey(hexComponents(color))

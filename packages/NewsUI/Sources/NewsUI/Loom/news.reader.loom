@@ -45,16 +45,16 @@ state requestedQuery = ""
 state readerMatches = nil from newsHome.readerMatches(requestedQuery)
 state rows = [] from newsList.rows(0)
 state avatars = [] from newsList.avatars(0)
-state chrome = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(0)
-state pill = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(0)
-state edge = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(0)
-state refresh = ["phase": "idle", "gap": 0, "at": 0] from newsList.refresh(0)
+state chrome = newsEmptyChrome from newsList.chrome(0)
+state pill = newsEmptyPill from newsList.pill(0)
+state edge = newsEmptyEdge from newsList.edge(0)
+state refresh = newsEmptyRefresh from newsList.refresh(0)
 state rows1 = [] from newsList.rows(1)
 state avatars1 = [] from newsList.avatars(1)
-state chrome1 = ["top": 0, "bottom": 0, "blur": false, "jump": nil, "fades": [], "offset": 0] from newsList.chrome(1)
-state pill1 = ["unreadAbove": nil, "phase": "idle", "animated": false] from newsList.pill(1)
-state edge1 = ["distance": 0, "previous": 0, "extent": 20, "canAnimate": false] from newsList.edge(1)
-state refresh1 = ["phase": "idle", "gap": 0, "at": 0] from newsList.refresh(1)
+state chrome1 = newsEmptyChrome from newsList.chrome(1)
+state pill1 = newsEmptyPill from newsList.pill(1)
+state edge1 = newsEmptyEdge from newsList.edge(1)
+state refresh1 = newsEmptyRefresh from newsList.refresh(1)
 
 on readerQuery(text) {
     let term = trim(text)
@@ -166,15 +166,13 @@ on postMenu(id) {
             joiningPost = id[1]
             let forNews = id[0] == "addToNews"
             try {
-                let title = await newsList.join(id[1], forNews)
+                let notice = newsJoinNotice(await newsList.join(id[1], forNews), forNews)
                 joiningPost = nil
-                if title != nil {
-                    ui.toast(forNews ? l10n("News.Controller.AddedToNews", title) : l10n("News.Controller.AddedToChats", title))
-                }
+                if notice != nil { ui.toast(notice) }
             } catch err {
                 joiningPost = nil
-                if err == "requested" { ui.toast(l10n("Chat.SendJoinRequest.Info"), l10n("Chat.SendJoinRequest.Title")) }
-                else if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+                let notice = newsJoinError(err)
+                if notice != nil { if notice[1] != nil { ui.toast(notice[0], notice[1]) } else { ui.toast(notice[0]) } }
             }
         }
     } else {
@@ -223,39 +221,26 @@ on tabSwipe(phase, progress, velocity, translation) {
     }
 }
 
-on newsUndo(key) {
-    withAnimation(0.35) {
-        drag = ["key": key, "progress": 0.2]
-    }
-    after(0.36) {
-        newsList.feedback(key, "undoMorph")
-    }
+func scheduleUndoMorph(key, delay) {
+    after(delay) { newsList.feedback(key, "undoMorph") }
     after(1.2) {
-        if drag != nil && drag.key == key {
-            drag = nil
-        }
+        if drag != nil && drag.key == key { drag = nil }
     }
+}
+
+on newsUndo(key) {
+    withAnimation(0.35) { drag = ["key": key, "progress": 0.2] }
+    scheduleUndoMorph(key, 0.36)
 }
 
 on newsPanelDrag(key, phase, progress, velocity, translation) {
     if phase == "began" || phase == "changed" {
         drag = ["key": key, "progress": max(0, progress)]
     } else if dragCommits(phase, progress, velocity, translation) && translation > 0 {
-        withAnimation(0.25) {
-            drag = ["key": key, "progress": 0.2]
-        }
-        after(0.26) {
-            newsList.feedback(key, "undoMorph")
-        }
-        after(1.2) {
-            if drag != nil && drag.key == key {
-                drag = nil
-            }
-        }
+        withAnimation(0.25) { drag = ["key": key, "progress": 0.2] }
+        scheduleUndoMorph(key, 0.26)
     } else {
-        withAnimation(0.3) {
-            drag = nil
-        }
+        withAnimation(0.3) { drag = nil }
     }
 }
 
@@ -274,12 +259,18 @@ on newsDrag(key, phase, progress, velocity, translation) {
     }
 }
 
+component ReaderFeedPage(tab, rows, avatars, chrome, edge, refresh, pill) {
+    NewsFeedPage(joining: joiningPost, tab: tab, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
+        .offset(x: pageShift(tab) + swipeX).animation(duration: sliding ? slideDuration : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
+        .zIndex(shownPage == tab ? 1 : 0).disabled(shownPage != tab).id("readerPage\(tab)")
+}
+
 ZStack(alignment: .top) {
     VStack(spacing: 0, alignment: .leading) {
         HStack(spacing: 8, alignment: .center) {
             TintedLabel(text: l10n("News.Controller.News"), font: 20, ink: "text", weight: "semibold").lineLimit(1)
-            ImageButton(image: mode == 1 ? "theme:NewsCompact:text" : "theme:NewsExpanded:text", width: 30, height: 30, scale: 1.03)
-                .accessibility(mode == 1 ? l10n("News.Controller.Compact") : l10n("News.Controller.Expanded"), role: "button", value: mode == 1 ? "1" : "0")
+            ImageButton(image: newsModeIcon(mode == 1), width: 30, height: 30, scale: 1.03)
+                .accessibility(newsModeLabel(mode == 1), role: "button", value: mode == 1 ? "1" : "0")
                 .id("readerMode").tapOnPress()
                 .onHover {
                     if hovering {
@@ -293,35 +284,25 @@ ZStack(alignment: .top) {
             Spacer()
         }.frame(height: 48).fillWidth().margin(leading: -sideBleed() + rowInset, trailing: -sideBleed() + 6)
         HStack(spacing: 12, alignment: .center) {
-            NewsReaderTabs(titles: [l10n("News.Controller.ForYou"), l10n("News.Controller.Added")], selected: shownTab(), position: swipeX != 0 ? swipePosition() : shownTab())
+            NewsReaderTabs(titles: newsFeedTabTitles(), selected: shownTab(), position: swipeX != 0 ? swipePosition() : shownTab())
                 .frame(width: 210, height: 32).id("readerTabs")
                 .opacity(feed == 2 ? 0.4 : 1).animation(0.2).disabled(feed == 2)
                 .onChange { chooseTab(newValue) }
             BorderedSearchInput(text: $query, loading: searchStatus == "loading")
                 .frame(height: 30).fillWidth().id("readerSearch")
                 .onChange { emit("readerQuery", newValue) }
-        }.frame(height: 44).fillWidth().margin(leading: -sideBleed(), trailing: -sideBleed()).padding(bottom: 8)
+        }.padding(bottom: 8).frame(height: 44).fillWidth().margin(leading: -sideBleed(), trailing: -sideBleed())
         ZStack(alignment: .top) {
             Surface(role: .card, shape: .card).fillWidth().fillHeight()
             NewsReaderPages {
-                NewsFeedPage(joining: joiningPost, tab: 0, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
-                    .offset(x: pageShift(0) + swipeX).animation(duration: sliding ? slideDuration : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
-                    .zIndex(shownPage == 0 ? 1 : 0).disabled(shownPage != 0).id("readerPage0")
-                NewsFeedPage(joining: joiningPost, tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1, hidden: false, gone: false, fade: 0, pinch: 1, pinchAnimation: 0, anchorY: 0.5, inset: contentInset, hover: barHover, drag: drag, now: now, language: appLocale.language)
-                    .offset(x: pageShift(1) + swipeX).animation(duration: sliding ? slideDuration : 0, curve: cubicBezier(0.2, 0.9, 0.3, 1))
-                    .zIndex(shownPage == 1 ? 1 : 0).disabled(shownPage != 1).id("readerPage1")
+                ReaderFeedPage(tab: 0, rows: rows, avatars: avatars, chrome: chrome, edge: edge, refresh: refresh, pill: pill)
+                ReaderFeedPage(tab: 1, rows: rows1, avatars: avatars1, chrome: chrome1, edge: edge1, refresh: refresh1, pill: pill1)
             }.fillWidth().fillHeight().geometry($cardSize)
                 .onSwipeDrag(leading: true, trailing: true) { emit("tabSwipe", phase, progress, velocity, translation) }
                 .id("readerPages")
             if trim(query) != "" && (searchStatus == "empty" || searchStatus == "failed") {
                 VStack(spacing: 0, alignment: .center) {
-                    if searchStatus == "empty" {
-                        Media("lottie:duck_empty:once").frame(width: 120, height: 120).id("readerSearchDuck")
-                        TintedLabel(text: l10n("News.SearchController.NoResults"), font: 17, weight: "semibold").textAlign(.center).margin(top: 8).id("readerSearchStatus")
-                        Label(text: l10n("News.SearchController.NoResultsDescription", trim(query)), role: .secondary).textAlign(.center).margin(top: 6).id("readerSearchDescription")
-                    } else {
-                        Label(text: l10n("News.SearchController.LoadFailed"), role: .secondary).textAlign(.center).id("readerSearchStatus")
-                    }
+                    NewsSearchEmptyState(status: searchStatus, query: trim(query), duckId: "readerSearchDuck", statusId: "readerSearchStatus", descId: "readerSearchDescription", showRetry: false)
                 }.padding(horizontal: 32, top: 80).fillWidth().id("readerSearchEmpty")
             }
         }.fillWidth().fillHeight().margin(leading: -sideBleed(), trailing: -sideBleed(), bottom: pageInset)

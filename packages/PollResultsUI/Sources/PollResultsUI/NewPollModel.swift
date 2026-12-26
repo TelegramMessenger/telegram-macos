@@ -8,11 +8,6 @@ import PollDraftRules
 private let maxRewriteQuestionLength = 255
 private let maxRewriteOptionLength = 100
 
-public enum NewPollSource {
-    case new
-    case addOption(messageId: MessageId, existingOptions: [String])
-}
-
 enum NewPollMedia: Equatable {
     case file(path: String, media: Media)
     case sticker(TelegramMediaFile)

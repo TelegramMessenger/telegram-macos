@@ -1,5 +1,6 @@
 #!/bin/bash
 set -euo pipefail
+unset CDPATH
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 engine="${TELEGRAM_ENGINE_SOURCES:-$root/submodules/telegram-ios/submodules/TelegramCore/Sources/TelegramEngine}"
 if [[ -d "$engine/TelegramEngine" ]]; then

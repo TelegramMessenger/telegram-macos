@@ -1,7 +1,0 @@
-component HeaderCountBadge(text, color, minWidth, height, inset) {
-    ZStack {
-        Label(text: text, role: .smallStrong, tone: .onColor).lineLimit(1).padding(h: inset)
-    }.pixelCenter("round").frame(minWidth: minWidth, height: height)
-        .background(color)
-        .cornerRadius(8)
-}

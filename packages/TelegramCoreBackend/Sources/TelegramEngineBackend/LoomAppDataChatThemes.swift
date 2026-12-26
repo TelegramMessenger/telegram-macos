@@ -36,7 +36,7 @@ extension LoomAppDataAccountBackend {
                 let id = Self.chatThemeId(tile.theme)
                 wallpapers[id] = .int(tile.wallpaper)
                 var fields: LoomRecord = ["id": .string(id), "image": .string(tile.image), "sticker": .string(tile.sticker),
-                    "avatar": .string(Self.themeOwner(tile.theme).map(hooks.avatarName) ?? "")]
+                    "avatar": .string(Self.themeOwner(tile.theme)?.avatarName ?? "")]
                 if let emoji = tile.emoji { fields["emoji"] = .string(emoji) }
                 if case let .gift(.unique(gift), _) = tile.theme {
                     fields["ownerId"] = .string(gift.themePeerId.map { String($0.toInt64()) } ?? "")

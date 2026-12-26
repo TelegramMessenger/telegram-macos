@@ -7,12 +7,14 @@ meta cancelButton = "Navigation.Close"
 
 import app
 import chats
+import nameMark from "telegram:peerStatus"
 import contacts
-import presence from "telegram:presence"
+import dates from "telegram:dates"
 import theme
 import navigate
 import time
 import ui
+import people from "telegram:people"
 
 state visible = false
 state openOnPress = false
@@ -24,9 +26,9 @@ state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)
 state location = nil from chats.location()
 state selection = ""
 
-func contactName(peer) = peer.deleted == true ? l10n("Peer.DeletedUser") : peer.title
+func contactName(peer) = people.readyTitle(peer)
 
-func contactRank(p) = p == nil ? 5 : p.status == "online" || p.status == "offline" ? -p.at :
+func contactRank(p) = p == nil ? 5 : p.status == "present" ? -p.timestamp :
     (["recently": 1, "lastWeek": 2, "lastMonth": 3][p.status] ?? 4)
 
 func contactsInOrder(items, names) {
@@ -36,10 +38,14 @@ func contactsInOrder(items, names) {
 }
 
 on primary() { ui.open("contacts.add") }
-on change(slot) {
-    if (slot == "directory" || slot == "byName") && directory != nil {
+func showDirectory() {
+    if directory != nil {
         data = ["ready": true, "items": contactsInOrder(directory.items, byName), "now": directory.now, "timeDifference": directory.timeDifference]
     }
+}
+
+on change(slot) {
+    if slot == "directory" { showDirectory() }
     if slot == "location" && !location.thread { selection = location.peer ?? "" }
 }
 
@@ -76,25 +82,14 @@ on moveSelection(direction, wraps) {
     }
 }
 
-func contactTrust(peer) =
-    peer.scam ? l10n("VoiceOver.Common.Scam") :
-    peer.fake ? l10n("VoiceOver.Common.Fake") :
-    peer.verified || peer.hasVerificationIcon ? l10n("VoiceOver.Common.Verified") : ""
-
-func contactStatus(p) {
-    let kind = p == nil ? "recently" : (p.status == "online" || p.status == "offline" ? "present" : p.status)
-    return presence.status(["kind": kind, "until": p.at ?? 0, "lastActivity": p.at ?? 0], data.now + minute * 60, data.timeDifference ?? 0)
-}
-
-func contactMarkWidth(peer) = 16 + (peer.scam || peer.fake ? 20 : 0) + (peer.verified && peer.hasEmojiStatus ? 18 : 0)
+func contactStatus(p) = dates.userStatus(p, data.now + minute * 60, data.timeDifference ?? 0)
 
 component ContactRow(peer, divider) {
     let status = contactStatus(peer.presence)
+    let mark = nameMark.row(peer, peer.id)
     ContactListRow(id: peer.id, avatar: peer.avatar, title: contactName(peer), status: status.text,
                    statusColor: status.online || (count(colors) == 2 && colors[0] == colors[1]) ? "accent" : "secondary", selected: peer.id == selection, divider: divider,
-                   leftMark: peer.hasVerificationIcon ? "peerStatus:\(peer.id):left" : "",
-                   mark: peer.scam || peer.fake || peer.verified || peer.premium || peer.hasEmojiStatus ? "peerStatus:\(peer.id)" : "",
-                   markWidth: contactMarkWidth(peer), trust: contactTrust(peer), pressOpens: openOnPress)
+                   leftMark: mark.leftMark, mark: mark.status, markWidth: mark.statusWidth, trust: mark.trust, pressOpens: openOnPress)
 }
 
 TrailingRuleScroll {
@@ -103,4 +98,4 @@ TrailingRuleScroll {
             ContactRow(peer: peer, divider: index + 1 < count(data.items))
         }
     }
-}.fillHeight()
+}.fillHeight().onChange(of: byName) { showDirectory() }

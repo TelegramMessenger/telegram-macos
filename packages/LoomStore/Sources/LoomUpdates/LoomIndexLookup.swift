@@ -101,11 +101,7 @@ final class LoomIndexLookup {
     }
 
     static func read(download url: URL, size expected: Int) throws -> Data {
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard let size = (attributes[.size] as? NSNumber)?.intValue, size == expected, size <= LoomUpdateFormat.maxIndex else {
-            throw LoomUpdateError("the downloaded index is not \(expected) bytes")
-        }
-        return try Data(contentsOf: url)
+        try LoomUpdateFormat.readDownload(url, size: expected, limit: LoomUpdateFormat.maxIndex, what: "index")
     }
 
     private func finish(_ data: Data?) {

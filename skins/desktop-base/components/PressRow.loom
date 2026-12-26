@@ -1,3 +1,0 @@
-component PressRow(kind = "highlight") {
-    ZStack { content }.pressColor(pressRowInks[kind] ?? "highlight").mask(pressRowMasks[kind] == true ? "row" : nil)
-}

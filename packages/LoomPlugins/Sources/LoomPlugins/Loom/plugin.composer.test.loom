@@ -1,0 +1,6 @@
+test "The picture of a composer has the first letter of its title" {
+    set(title: "weather")
+    expect(element("composer-avatar").text == "W")
+    set(title: "")
+    expect(element("composer-avatar").text == "")
+}

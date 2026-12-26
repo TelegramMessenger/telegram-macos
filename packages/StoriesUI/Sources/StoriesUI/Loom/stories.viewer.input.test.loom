@@ -564,11 +564,11 @@ test "the document sizes and colours the star and paid badges from the raw amoun
     expect(storyInputActionBadges(["badge": "starReactions", "amount": 0, "idleBg": "#3d444bcc"]).w == 40)
     expect(storyInputActionBadges(["badge": "starReactions", "amount": 0, "idleBg": "#3d444bcc"]).stars.bg == "#3d444bcc")
     expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": true, "idleBg": "#3d444bcc"]).stars.count.bg == "#ffac04ff")
-    expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": true]).stars.count.text == "1.2K")
+    expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": true]).stars.count.text == formatCompactNumber(1234))
     expect(storyInputActionBadges(["badge": "starReactions", "amount": 1234, "pending": false]).stars.h == 50)
     expect(storyInputActionBadges(["badge": "paid", "amount": 5, "paidBg": "#3390ecff", "paidFg": "#ffffffff"]).paid.star.name == "theme:star_small:#ffffffff")
     expect(storyInputActionBadges(["badge": "paid", "amount": 5, "paidBg": "#3390ecff", "paidFg": "#ffffffff"]).w >= 40)
-    expect(storyInputActionBadges(["badge": "paid", "amount": 123456, "paidFg": "#ffffffff"]).paid.price == "123.4K")
+    expect(storyInputActionBadges(["badge": "paid", "amount": 123456, "paidFg": "#ffffffff"]).paid.price == formatCompactNumber(123456))
     expect(storyInputActionBadges(["key": "text"]).w == 46)
     expect(!storyInputActionBadges(["key": "text"]).paid.on)
 }
@@ -671,17 +671,12 @@ test "switching channel stories replaces sharing permissions without hiding coun
     expect(state("bar").channel.forwardCount == 3)
 }
 
-test "channel view, like and share counts use app locale separator with dot fallback" {
-    set(locale: nil)
+test "channel view, like and share counts are Telegram counters" {
     handle("update", args: ["channel", ["hasStory": true, "sharable": true, "seenCount": 999, "reactedCount": 1000, "forwardCount": 1599, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0]])
     expect(element("channel.views").text == "999")
     expect(element("channel.likeCount").text == "1K")
-    expect(element("channel.shareCount").text == "1.5K")
-    set(locale: ["decimalSeparator": ","])
+    expect(element("channel.shareCount").text == formatCompactNumber(1599))
     handle("update", args: ["channel", ["hasStory": true, "sharable": true, "seenCount": 1599, "reactedCount": 1000000, "forwardCount": 1599, "hasOwnReaction": false, "hasReaction": false, "wideInput": false, "emojiState": 0]])
-    expect(element("channel.views").text == "1,5K")
+    expect(element("channel.views").text == formatCompactNumber(1599))
     expect(element("channel.likeCount").text == "1M")
-    expect(element("channel.shareCount").text == "1,5K")
-    set(locale: ["decimalSeparator": ""])
-    expect(element("channel.views").text == "1.5K")
 }

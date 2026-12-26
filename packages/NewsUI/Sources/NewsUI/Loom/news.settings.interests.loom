@@ -27,18 +27,14 @@ on appear() {
 on refreshInterests(attempt) {
     try { await newsSettings.refreshInterests() } catch err { }
     if interests == nil {
-        if attempt < 3 {
-            let next = attempt + 1
-            after(next * 1.5) { emit("refreshInterests", next) }
-        } else {
-            interestAttemptsExhausted = true
-        }
+        let delay = newsSettingsRetryDelay(attempt)
+        if delay != nil { after(delay) { emit("refreshInterests", attempt + 1) } }
+        else { interestAttemptsExhausted = true }
     }
 }
 
 on interest(id) {
-    let current = newsSettingsSelectedInterests(topics(), picked)
-    picked = contains(current, id) ? filter(current, c => c != id) : current + [id]
+    picked = newsSettingsToggle(newsSettingsSelectedInterests(topics(), picked), id)
     newsSettings.setInterests(picked)
 }
 

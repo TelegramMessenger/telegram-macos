@@ -9,7 +9,7 @@ let deps: [(String, String)] = [
     ("TelegramContext", "../TelegramContext"),
     ("TelegramUtils", "../TelegramUtils"),
     ("InputDataUI", "../InputDataUI"),
-    ("FeatureNavigation", "../FeatureNavigation"),
+    ("HiddenChats", "../HiddenChats"),
     ("ChatHistoryModel", "../ChatHistoryModel"),
     ("ChatModeTypes", "../ChatModeTypes"),
     ("TelegramMedia", "../TelegramMedia"),
@@ -37,7 +37,7 @@ let chatExport: Target = .target(
     resources: [.copy("Templates")])
 let chatExportTests: Target = .testTarget(
     name: "ChatExportTests",
-    dependencies: ["ChatExport", "ExportArchive", .product(name: "SharedCore", package: "SharedCore")],
+    dependencies: ["ChatExport", "ExportArchive", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "SharedCore", package: "SharedCore")],
     path: "Tests/ChatExportTests")
 let chatExportUITests: Target = .testTarget(
     name: "ChatExportUITests",

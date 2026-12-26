@@ -1,5 +1,6 @@
 import text
 import "./wallet.collectible.text.loom"
+import "./wallet.address.loom"
 
 let recipientAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 let recipientTextWidth = 218
@@ -30,15 +31,11 @@ func recipientPlaceholder(r) = r.hasPeer && (r.isLoading || r.address == "")
 
 func recipientAddressText(r) = recipientPlaceholder(r) ? padEnd("", 48, "0") : (r.address != "" ? r.address : "—")
 
-func recipientGroups(address) = map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4)))
-
 func recipientGroupsSample(n) = join(map(range(n), i => "0000"), " ")
 
 func recipientGroupsPerLine(menlo) = reduce(range(6), 1, (best, i) => ceil(text.size(recipientGroupsSample(i + 1), menlo)[0]) <= recipientTextWidth ? i + 1 : best)
 
-func recipientGridSpans(address, columns) = reduce(recipientGroups(address), [], (spans, group, position) =>
-    spans + (position > 0 ? [["text": position % columns == 0 ? "\n" : " ", "color": "text"]] : [])
-        + [["text": group, "color": (floor(position / columns) + position % columns) % 2 == 0 ? "text" : "secondary"]])
+func recipientGridSpans(address, columns) = walletAddressSpans(address, columns, "text", "secondary", [:])
 
 func recipientLayout(r) {
     let nameFont = collectibleFont(r.fontFamily, 14, "medium")

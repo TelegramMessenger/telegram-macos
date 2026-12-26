@@ -1,3 +1,0 @@
-component Checkbox(selected, selectedImage = "icon.chatToggleSelected", unselectedImage = "icon.chatToggleUnselected", role = "checkBox") {
-    Image(unselectedImage).checkmark(selectedImage).selected(selected).accessibility(role: role)
-}

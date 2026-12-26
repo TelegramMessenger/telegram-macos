@@ -19,9 +19,9 @@ public protocol WindowsApplicationHost: DesktopApplicationHost {
 
 public final class WindowsApplication: DesktopApplication, PlatformApplication {
     var program: String?
-    var start: (String) throws -> WindowsRestart = { program in
+    var start: (String, [String]) throws -> WindowsRestart = { program, arguments in
 #if os(Windows)
-        try WindowsRestart(program: program)
+        try WindowsRestart(program: program, programArguments: arguments)
 #else
         throw CocoaError(.featureUnsupported)
 #endif
@@ -88,11 +88,10 @@ public final class WindowsApplication: DesktopApplication, PlatformApplication {
     public override func relaunchAfterExit() throws {
         guard restart?.isWaiting != true else { return }
         restart = nil
-        let path = program
         var isDirectory: ObjCBool = false
-        guard let path, !path.isEmpty, FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), !isDirectory.boolValue else {
+        guard let program, !program.isEmpty, FileManager.default.fileExists(atPath: program, isDirectory: &isDirectory), !isDirectory.boolValue else {
             throw CocoaError(.executableNotLoadable)
         }
-        restart = try start(path)
+        restart = try start(program, restartArguments)
     }
 }

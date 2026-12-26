@@ -1,3 +1,0 @@
-component ChatNavigationTarget() {
-    ZStack(alignment: .topLeading) { content }
-}

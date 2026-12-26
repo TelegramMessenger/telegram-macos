@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import InAppSettings
 import Postbox
@@ -32,7 +33,7 @@ final class ChatTranslationContextTests: XCTestCase {
             StoreMessage(id: id(index), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: index, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
                          authorId: group.id, text: german[Int(index) % german.count], attributes: [], media: [])
         }
-        offline = try OfflineAccount.open(at: root.path, server: server, in: self) { transaction in
+        offline = try OfflineAccount.open(at: root.path, server: server) { transaction in
             transaction.updatePeersInternal([own, group]) { $1 }
             transaction.updatePeerCachedData(peerIds: [group.id]) { _, _ in CachedGroupData().withUpdatedFlags(flags) }
             _ = transaction.addMessages(stored, location: .UpperHistoryBlock)

@@ -55,7 +55,7 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
 
     private func open(_ file: MediaDecodeFile, audio: Bool) -> MediaDecodeStream? {
         MediaDecodeWait.value {
-            self.client.open(input: MediaDecodeFileInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, prefetchVideo: true, completion: $0)
+            self.client.open(input: MediaDecodeChunkInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, prefetchVideo: true, completion: $0)
         }
     }
 }
@@ -143,6 +143,10 @@ final class MediaDecodeCursor {
 private extension PlatformVideoFrame {
     init?(_ pixels: MediaPlaneBuffer) {
         guard pixels.format != .bgra else { return nil }
+        if pixels.color.primaries == 3 {
+            self.init(width: pixels.width, height: pixels.height, pixels: pixels.bgra(processors: ProcessInfo.processInfo.activeProcessorCount), blueFirst: true)
+            return
+        }
         let look = Look(matrix: pixels.color.matrix == 2 || pixels.color.matrix == 3 ? .bt709 : .bt601, isFullRange: pixels.format == .fullRange)
         let luma = pixels.width * pixels.height, chroma = (pixels.width + 1) / 2 * ((pixels.height + 1) / 2)
         var planes = Array(pixels.bytes.prefix(luma))

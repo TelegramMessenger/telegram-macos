@@ -58,3 +58,15 @@ test "device icons are theme assets that the document greys in a monochrome them
     set(data: ["loading": false, "deviceModel": nil, "ttlDays": 180, "monochrome": true, "sessions": [["id": "0", "current": true, "deviceModel": "MacBook Pro", "appName": "Telegram", "appVersion": "12.1", "platform": "macOS", "systemVersion": "15.1", "ip": "", "country": "", "activityDate": 2000, "passwordPending": false]]])
     expect(sessionIcon(["current": true, "platform": "macOS", "deviceModel": "MacBook Pro", "systemVersion": "15.1"]) == "theme:Icon_Device_Apple")
 }
+
+test "a session in the list waits for the answer" {
+    handle("revoke", args: ["2"])
+    expectCall("ui.ask", count: groupedDevices ? 1 : 0)
+    expectCall("session.terminate", count: 0)
+}
+
+test "a session in the list goes after a yes" {
+    scenario("confirmed")
+    handle("revoke", args: ["2"])
+    expectCall("session.terminate", count: groupedDevices ? 1 : 0)
+}

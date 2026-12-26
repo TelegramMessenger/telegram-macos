@@ -13,7 +13,7 @@ if portableOnly && engine.isEmpty {
     exit(1)
 }
 let mac: TargetDependencyCondition? = .when(platforms: [.macOS])
-let coreLibraries = Context.packageDirectory + "/../../core-xprojects"
+let coreLibraries: [String] = ["openssl/build/openssl/lib", "Mozjpeg/build", "libwebp/build/libwebp/lib"].map { "-L\(Context.packageDirectory)/../../core-xprojects/\($0)" }
 let package = Package(
     name: "SharedCore",
     platforms: [.macOS(.v10_13)],
@@ -119,11 +119,7 @@ let package = Package(
             path: "Sources/SharedCore",
             linkerSettings: [
                 .unsafeFlags(["-Xlinker", "-dead_strip"], .when(configuration: .release)),
-                .unsafeFlags([
-                    "-L" + coreLibraries + "/openssl/build/openssl/lib",
-                    "-L" + coreLibraries + "/Mozjpeg/build",
-                    "-L" + coreLibraries + "/libwebp/build/libwebp/lib",
-                ]),
+                .unsafeFlags(coreLibraries),
                 .linkedLibrary("ssl"),
                 .linkedLibrary("crypto"),
                 .linkedLibrary("jpeg"),

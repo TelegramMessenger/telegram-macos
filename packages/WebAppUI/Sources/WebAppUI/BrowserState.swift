@@ -1,5 +1,5 @@
 import InlineStickerLayer; import PlatformServices
-import FeatureNavigation
+import HiddenChats
 import Foundation
 import AppAnalytics
 import Strings
@@ -183,7 +183,7 @@ public final class BrowserStateContext {
             peers: { ids in
                 context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init))) |> map { $0.compactMapValues { $0 } }
             },
-            allowsActivity: { FeatureHiddenChatsHooks.context(for: context.account).visibility |> map { visibility in { visibility.allowsActivity(from: $0) } } }
+            allowsActivity: { HiddenChatsContext.context(for: context.account).visibility |> map { visibility in { visibility.allowsActivity(from: $0) } } }
         ))
     }
 

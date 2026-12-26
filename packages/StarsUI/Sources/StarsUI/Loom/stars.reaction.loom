@@ -17,6 +17,7 @@ import format
 import navigate
 import text
 import ui
+import people from "telegram:people"
 
 state live = false
 state maximum = 1
@@ -39,15 +40,8 @@ func position() = slider ?? sliderPosition(initialAmount(), maximum)
 func sliderRatio() = maximum > 1 ? max(0, min(1, (position() - 1) / (maximum - 1))) : 0
 func amount() = slider == nil ? initialAmount() : amountAt(slider, maximum)
 func reactionPeer(peer) {
-    let user = peer.user ?? [:]
-    let firstName = user.firstName ?? ""
-    let lastName = user.lastName ?? ""
-    let deleted = user.firstName == nil && user.lastName == nil
-    let phone = (user.phone ?? "") != "" ? user.phone : " "
-    let fallback = deleted ? l10n("Peer.DeletedUser") : phone
-    let joined = trim(firstName + " " + lastName)
-    let title = peer.user == nil ? peer.title ?? " " : user.anonymous ? l10n("ChatList.AuthorHidden") : joined == "" ? fallback : joined
-    let name = peer.user == nil || user.anonymous ? title : firstName != "" ? firstName : lastName != "" ? lastName : phone != " " ? phone : fallback
+    let title = peer.user == nil ? peer.title ?? " " : people.longName(peer.user)
+    let name = peer.user == nil ? title : people.shortName(peer.user)
     return peer == nil ? nil : [...peer, "title": title, "name": name]
 }
 func leaders() = map(details.leaders ?? [], row => [...row, "peer": reactionPeer(row.peer)])

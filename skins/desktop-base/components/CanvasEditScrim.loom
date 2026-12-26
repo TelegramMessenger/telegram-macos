@@ -1,4 +1,0 @@
-component CanvasEditScrim() {
-    Rect()
-        .background("#00000066")
-}

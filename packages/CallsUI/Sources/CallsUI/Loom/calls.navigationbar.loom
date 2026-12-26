@@ -6,6 +6,7 @@ meta structuralAnimation = 0
 import "./calls.clock.loom"
 import time
 import text
+import timer from "telegram:timer"
 
 state callStatus = [:]
 state callVisible = false
@@ -13,12 +14,6 @@ state clockAt = 0
 state clockNow = 0 from time.now(500, callVisible && (callStatus.kind == "duration" || callStatus.kind == "scheduled"))
 
 func wholeSeconds(value) = value < 0 ? ceil(value) : floor(value)
-
-func elapsedCall(seconds) {
-    let hours = wholeSeconds(seconds / 3600)
-    let minutes = wholeSeconds(seconds / 60) % 60
-    return (seconds >= 3600 ? twoDigits(hours) + ":" : "") + twoDigits(minutes) + ":" + twoDigits(seconds % 60)
-}
 
 func callPhaseText(phase, account) =
     phase == "connecting" ? l10n("Call.StatusConnecting") :
@@ -36,7 +31,7 @@ func participantsText(count, isStream) =
 
 func callStatusAt(status, now) =
     status.kind == "scheduled" ? l10n("Chat.Header.VoiceChat.StartsIn", countdown(status.start - wholeSeconds(now))) :
-    status.kind == "duration" ? elapsedCall(wholeSeconds(now - status.start)) :
+    status.kind == "duration" ? timer.clock(wholeSeconds(now - status.start)) :
     status.kind == "phase" ? callPhaseText(status.phase, status.account) :
     status.kind == "speaker" ? speakerName(status.name) :
     status.kind == "participants" ? participantsText(status.count, status.isStream) : ""

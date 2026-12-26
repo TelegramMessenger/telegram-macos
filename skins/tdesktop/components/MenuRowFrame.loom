@@ -106,7 +106,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                     }
                 }.frame(width: 27, height: 27)
             } else if plain.checked == true && !check && orderIcon == nil {
-                Path("M0 5 L4 9 L13 0").border(enabled ? "accent" : "secondary", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9).padding(leading: 12)
+                Path("M0 5 L4 9 L13 0").border(enabled ? "accent" : "secondary", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9).margin(leading: 12)
             }
             if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 14).color("secondary").lineLimit(1).padding(leading: 10) }
             if plain.submenu == true {

@@ -18,8 +18,13 @@ public struct ChatBoosts {
     public let required: Int32, applied: Int32
 
     public init?(_ cachedData: CachedPeerData?) {
-        guard let data = cachedData as? CachedChannelData, let required = data.boostsToUnrestrict, required > 0 else { return nil }
-        (self.required, applied) = (required, data.appliedBoosts ?? 0)
+        let data = cachedData as? CachedChannelData
+        self.init(required: data?.boostsToUnrestrict, applied: data?.appliedBoosts)
+    }
+
+    public init?(required: Int32?, applied: Int32?) {
+        guard let required, required > 0 else { return nil }
+        (self.required, self.applied) = (required, applied ?? 0)
     }
 
     public var isEnough: Bool { applied >= required }

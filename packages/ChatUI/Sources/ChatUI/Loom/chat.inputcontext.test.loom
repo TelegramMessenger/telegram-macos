@@ -106,7 +106,10 @@ test "Raw usernames, commands and hashtags produce their displayed and spoken fo
     expect(suggestionAccessibilityValue(["kind": "peer"]) == "")
     expect(mentionLabel(["title": "Paul", "scam": true, "fake": true]) == "Paul, Scam")
     expect(mentionLabel(["title": "Paul", "verified": true]) == "Paul, Verified")
-    expect(mentionTitleInset(["scam": true, "fake": true]) == 40)
+    expect(mentionLabel(["title": "Paul", "verificationIcon": true]) == "Paul, Verified")
+    expect(mentionMark(["scam": true, "fake": true], false) == "icon.peerScam")
+    expect(mentionMark(["fake": true], true) == "icon.peerFakeActive")
+    expect(mentionMark(["title": "Paul"], true) == "")
     expect(suggestionAccessibilityValue(["kind": "message", "detail": "  News ", "timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "News, " + messageDate(["timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]))
     expect(suggestionAccessibilityValue(["kind": "message", "detail": "  ", "timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == messageDate(["timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]))
 }

@@ -1,3 +1,0 @@
-component WalletConnectionRow() {
-    HStack(spacing: 0) { content }.padding(leading: 14, top: 2, trailing: 14).frame(minHeight: 48).fillWidth().pressColor(.highlight).mask("row")
-}

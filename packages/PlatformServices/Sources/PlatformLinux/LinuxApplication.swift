@@ -20,7 +20,11 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         badgeDidChange()
     }
 
-    public override func runLoop() { host.run(self) }
+    public override func runLoop() {
+        LinuxEndSignals.follow { [weak self] in self?.terminate() }
+        host.run(self)
+    }
+
     public override func didRun() { launcher?.update(nil) }
     public override func badgeDidChange() { launcher?.update(host.badge) }
 
@@ -49,7 +53,7 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
               socketpair(AF_UNIX, streamSocket, 0, &ends) == 0 else { throw CocoaError(.executableNotLoadable) }
         let process = Process(), exit = FileHandle(fileDescriptor: ends[1], closeOnDealloc: true)
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
-        process.arguments = ["-c", "read -r line; exec \"$1\" </dev/null", "telegram-restart", program]
+        process.arguments = ["-c", "read -r line; exec \"$@\" </dev/null", "telegram-restart", program] + restartArguments
         process.standardInput = FileHandle(fileDescriptor: ends[0], closeOnDealloc: true)
         restart = (try start(process), exit)
     }

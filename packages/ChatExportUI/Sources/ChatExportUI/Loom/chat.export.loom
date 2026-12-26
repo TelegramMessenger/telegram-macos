@@ -1,5 +1,6 @@
 title "ChatExport.Title"
 meta presentation = "modal"
+meta host = "ChatExportUI.ChatExportScreen"
 meta button = "ChatExport.Export"
 meta closeButton = true
 meta returnKey = "primary"

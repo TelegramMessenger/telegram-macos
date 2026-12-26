@@ -1,5 +1,0 @@
-component StarsTxCaption(caption, x, y) {
-    Text(spans: caption.spans)
-        .padding(h: 2, v: 3).frame(width: caption.width + 4, height: caption.height + 6)
-        .margin(leading: x - 2, top: y - 3)
-}

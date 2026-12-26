@@ -57,14 +57,12 @@ internal func cachedAvatarPlaceholder(displayDimensions: NSSize, foregroundColor
     return image
 }
 
-#if !SHARE
-private func isDefaultStatusesPack(_ reference: StickerPackReference?) -> Bool {
+public func isDefaultStatusesPackId(_ reference: StickerPackReference?) -> Bool {
     if case let .id(id, _) = reference, id == 773947703670341676 || id == 2964141614563343 {
         return true
     }
     return reference == .iconStatusEmoji
 }
-#endif
 
 private func emptyAvatarCacheKey(letters: [String], font: LoomFont, cornerRadius: CGFloat?, bottomColor: PlatformColor) -> String {
     let prefix = letters.prefix(2).joined()
@@ -229,7 +227,7 @@ public func peerAvatarImage(account: Account, photo: PeerPhoto, displayDimension
 
         return file |> mapToSignal { file in
             let reference = FileMediaReference.standalone(media: file)
-            let emptyColor: TransformImageEmptyColor? = isDefaultStatusesPack(file.emojiReference) ? .fill(theme.colors.accent.cgColor) : nil
+            let emptyColor: TransformImageEmptyColor? = isDefaultStatusesPackId(file.emojiReference) ? .fill(theme.colors.accent.cgColor) : nil
             let aspectSize = file.dimensions?.size.aspectFilled(displayDimensions) ?? displayDimensions
             let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: aspectSize, boundingSize: displayDimensions, emptyColor: emptyColor)
             let signal: Signal<ImageDataTransformation, NoError>

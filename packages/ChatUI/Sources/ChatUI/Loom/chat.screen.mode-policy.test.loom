@@ -192,6 +192,13 @@ test "pushed chats, pinned and scheduled routes keep the parent page on the stac
     expect(!output)
 }
 
+test "welcome, greeting and quick reply pages and business links keep the page that opened them" {
+    handle("format", args: [["kind": "primary", "mode": "custom"]])
+    expect(!output)
+    handle("format", args: [["kind": "primary", "mode": "customLink"]])
+    expect(!output)
+}
+
 test "stack back shows on nested comments and one column history, hides on split root" {
     expect(headerBack(["stackBack": true, "depth": 3, "empty": false]) == "back")
     expect(headerBack(["stackBack": true, "depth": 2, "empty": true, "single": false]) == nil)

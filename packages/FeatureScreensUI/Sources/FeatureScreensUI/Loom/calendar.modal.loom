@@ -197,7 +197,7 @@ Surface(role: "page") {
                 }
             }.fillWidth()
             if selecting {
-                ActionButton(title: clearTitle(daysSelected()), ink: "badgeOnAccent", enabled: canClear() || busy != "", loading: busy != "", variant: .action)
+                ActionButton(title: clearTitle(daysSelected()), ink: "accentText", enabled: canClear() || busy != "", loading: busy != "", variant: .action)
                     .id("clear").onTap {
                         if canClear() {
                             emit("prepareRange")

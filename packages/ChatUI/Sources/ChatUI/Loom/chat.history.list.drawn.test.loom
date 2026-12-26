@@ -31,18 +31,7 @@ test "Group checks follow the media corner or the file thumbnail" {
     expect(checkInset(22, 19, nil, 1.5) == 1.5)
 }
 
-test "topic icons retain static artwork and choose a tint only for animated templates" {
-    expect(topicEmojiMedia(["animated": false, "template": true, "image": "topic-still"]) == nil)
-    expect(topicEmojiMedia(["animated": true, "template": false, "media": "chatservice-topic-icon:3:9223372036854775807:4280295456"]) == "chatservice-topic-icon:3:9223372036854775807:4280295456:original")
-    expect(topicEmojiMedia(["animated": true, "template": true, "media": "chatservice-topic-icon:3:9223372036854775807:4280295456"]) == "chatservice-topic-icon:3:9223372036854775807:4280295456:template")
-}
-
 test "Voice playback derives its icon, pixel-aligned progress and elapsed text" {
-    expect(audioClock(0) == "00:00")
-    expect(audioClock(59.49) == "00:59")
-    expect(audioClock(59.5) == "01:00")
-    expect(audioClock(3599.5) == "1:00:00")
-    expect(audioClock(3607) == "1:00:07")
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).w == 40.5)
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "playing", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 2]]).ic == "pause")
     expect(audioVoicePresentation(["play": "play", "pause": "pause"], ["transfer": ["state": "local"], "playback": ["state": "paused", "time": 7.2, "progress": 0.3375, "width": 120, "scale": 1]]).w == 40)
@@ -149,6 +138,7 @@ test "Transfer text matches the single precision percent and byte counts of the 
 test "Round videos derive status, ring, duration and mute from raw playback" {
     expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).st == nil)
     expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).d == "01:15")
+    expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 3.6, "consumed": true]).d == "00:04")
     expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).mute)
     expect(!audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).unread)
     expect(audioRoundPresentation(["transfer": ["state": "local"], "duration": 75, "consumed": true]).ring == nil)
@@ -301,9 +291,9 @@ test "A folded quote shows its arrow inside the block that toggles it" {
 }
 
 test "An auction counts down, finishes and formats its stock" {
-    expect(auctionTime(["start": nil, "end": 3725], 0) == "01:02:05")
+    expect(auctionTime(["start": nil, "end": 3725], 0) == "1:02:05")
     expect(auctionTime(["start": 60, "end": 3725], 0) == "starts in 01:00")
-    expect(auctionTime(["start": 60, "end": 3725], 60) == "01:01:05")
+    expect(auctionTime(["start": 60, "end": 3725], 60) == "1:01:05")
     expect(auctionTime(["start": nil, "end": 3725], 3725) == "finished")
     expect(auctionStock(["sold": false, "left": 120]) == "120 left" && auctionStock(["sold": true, "left": 120]) == "sold out")
     expect(auctionSecond(["now": 50, "skew": 5], 0) == 50 && auctionSecond(["now": 50, "skew": 5], 100.5) == 105)

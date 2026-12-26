@@ -35,6 +35,8 @@ import "./wallet.send.text.loom"
 import "./wallet.comment.plate.loom"
 import text
 import "./wallet.send.recipient.loom"
+import "telegram:avatar"
+import amounts from "telegram:amounts"
 
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state data = [
@@ -141,7 +143,6 @@ state appliedRevision = -1
 state button = ["title": "Wallet.SendController.Continue", "enabled": false]
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More"]
 
-func avatarLetters(name, points) = contains(name, "peer:") && !contains(name, ":letters:") ? name + ":letters:" + str(points) : name
 func amountColors() = ["text": sendInk[0] ?? [0, 0, 0, 1], "gram": sendInk[1] ?? [0, 0.5, 1, 1], "fiat": sendInk[2] ?? [0.13, 0.6, 0.29, 1], "rate": sendInk[3] ?? [0.55, 0.55, 0.58, 1], "button": [1, 1, 1, 1], "buttonSub": [1, 1, 1, 0.8]]
 func form() = [...data, "decimalSeparator": locale.decimalSeparator, "groupingSeparator": locale.groupingSeparator, "mode": mode, "gramSuffix": l10n("Wallet.AmountRowItem.Gram")]
 func recipientShown() = data.recipient == nil || (!data.recipient.hasPeer && data.recipient.address == "") ? nil : [...data.recipient,
@@ -174,7 +175,7 @@ func groupedAmountText(text, decimalSeparator, groupingSeparator) {
     let point = indexOf(text, decimalSeparator)
     let whole = point >= 0 ? substring(text, 0, point) : text
     return groupingSeparator == "" || groupingSeparator == decimalSeparator || count(whole) <= 3 ? text
-        : groupGrams(whole, groupingSeparator) + (point >= 0 ? substring(text, point) : "")
+        : amounts.grouped(whole, groupingSeparator) + (point >= 0 ? substring(text, point) : "")
 }
 func typedAmount(d) = amountInputText(d.amount, d.mode, d.rate, d.fiatDigits, d.decimalSeparator)
 func fiatAmount(d) = d.mode == "fiat" && d.rate != nil && d.rate > 0 ? groupedAmountText(typedAmount(d), d.decimalSeparator, d.groupingSeparator) : nil
@@ -838,7 +839,7 @@ component FundsStatusRow(isInsufficient, showsDeposit, height, id, buttonId, ris
         if showsDeposit {
             TextButton(title: l10n("Wallet.SendController.DepositFundsLink"), size: 13, color: "accent", height: height, scale: 1.03).onTap { navigate.walletReceive(buttonId) }.id(buttonId)
         }
-    }.justify(.center).pixelCenter().frame(height: height).fillWidth().accessibility(isInsufficient ? l10n("Wallet.SendController.InsufficientFunds") : (showsDeposit ? l10n("Wallet.SendController.DepositFundsLink") : ""), role: !isInsufficient && !showsDeposit ? "none" : "group").offset(y: rise).id(id)
+    }.justify(.center).pixelCenter().frame(height: height).fillWidth().accessibility(isInsufficient ? l10n("Wallet.SendController.InsufficientFunds") : (showsDeposit ? l10n("Wallet.SendController.DepositFundsLink") : ""), role: !isInsufficient && !showsDeposit ? "none" : "groupWithChildren").offset(y: rise).id(id)
 }
 
 func plate() = plateLook(plateInk[0], plateInk[1], plateInk[2][0] > 0.5)
@@ -936,7 +937,7 @@ component RecipientCard(r, L, scramble, since, track) {
         }.frame(width: 44, height: 44).spacing(0).pressScale(1.03).pressOpacity(1).disabled(!canInfo).onTap { navigate.transferDetails() }.accessibility(l10n("VoiceOver.Common.Info"), role: canInfo ? "button" : "none").margin(trailing: 6).id("recipient_info")
     }.offset(y: since == 0 ? 26 : 0).scale(since == 0 ? 0.93 : 1)
         .keyframes(y: track.y, scale: track.scale, times: track.times, duration: track.since > 0 ? 0.15 : 2.1, curve: "linear", since: track.since > 0 ? track.since : since)
-        .accessibility(trim(r.name), role: "group", value: recipientAccessibilityValue(r, L))
+        .accessibility(trim(r.name), role: "groupWithChildren", value: recipientAccessibilityValue(r, L))
 }
 
 component RecipientRow(r, L, plan, scramble, since, finish, stage) {

@@ -7,7 +7,6 @@ import SwiftSignalKit
 import Postbox
 import TelegramCore
 import TelegramContext
-import TelegramEngineBackend
 import LottiePlayer
 
 final class QrStudioExportSticker {
@@ -128,11 +127,25 @@ private func qrStudioExportFrames(file: TelegramMediaFile, path: String, pixelSi
     return frames.isEmpty ? nil : QrStudioExportSticker(frames: frames, period: frames.count > 1 ? period : 0.0)
 }
 
+private func qrStudioStickerResourcePath(_ engine: TelegramEngine, _ file: TelegramMediaFile) -> Signal<String?, NoError> {
+    let box = engine.account.postbox.mediaBox
+    let reference = FileMediaReference.standalone(media: file).resourceReference(file.resource)
+    return Signal { subscriber in
+        let work = DisposableSet()
+        work.add(fetchedMediaResource(mediaBox: box, userLocation: .other, userContentType: .sticker, reference: reference).start())
+        work.add((box.resourceData(file.resource) |> filter(\.complete) |> take(1)).start(next: {
+            subscriber.putNext($0.storagePath)
+            subscriber.putCompletion()
+        }))
+        return work
+    }
+}
+
 func qrStudioDecodeExportSticker(context: any AccountContextProtocol, file: TelegramMediaFile, pixelSide: Int, tint: PlatformColor?, firstFrameOnly: Bool) -> Signal<QrStudioExportSticker?, NoError> {
     guard pixelSide > 0 else { return .single(nil) }
     let paint: PlatformColor? = tint ?? (file.isCustomTemplateEmoji ? .white : nil)
     let queue = firstFrameOnly ? qrStudioPreviewDecodeQueue : qrStudioExportDecodeQueue
-    return LoomStickerBrowser.resourcePath(context.engine, file)
+    return qrStudioStickerResourcePath(context.engine, file)
         |> timeout(10.0, queue: queue, alternate: .single(nil))
         |> deliverOn(queue)
         |> map { $0.flatMap { qrStudioExportFrames(file: file, path: $0, pixelSide: pixelSide, tint: paint, firstFrameOnly: firstFrameOnly) } }

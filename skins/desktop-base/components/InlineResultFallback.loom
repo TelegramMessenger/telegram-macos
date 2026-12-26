@@ -1,5 +1,0 @@
-component InlineResultFallback(text, color) {
-    ZStack {
-        TintedLabel(text: text, font: 25, ink: "white", weight: "medium").lineLimit(1)
-    }.frame(width: 50, height: 50).background(color).cornerRadius(4)
-}

@@ -58,10 +58,10 @@ final class MessageTypesTests: XCTestCase {
     }
 
     func testARowKeepsItsIdWhenTheMessageIsSent() {
-        XCTAssertEqual(message(-1).chatStableId, message(100).chatStableId)
+        XCTAssertTrue(Set([message(-1).chatStableId]).contains(message(100).chatStableId))
         XCTAssertNotEqual(message(1).chatStableId, message(1, stableId: 8).chatStableId)
         XCTAssertNotEqual(ChatHistoryEntryId.unread, .bottom)
-        XCTAssertEqual(ChatHistoryEntryId.mediaId(1, message(1)), .mediaId(1, message(2)))
+        XCTAssertTrue(Set([ChatHistoryEntryId.mediaId(1, message(1))]).contains(.mediaId(1, message(2))))
     }
 
     func testATopicIsNamedByItsFirstMessage() {

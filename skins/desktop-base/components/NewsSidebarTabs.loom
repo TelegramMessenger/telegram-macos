@@ -1,3 +1,0 @@
-component NewsSidebarTabs() {
-    NewsPanel { content }.margin(leading: 10, trailing: 10, top: 6, bottom: 6).fillWidth()
-}

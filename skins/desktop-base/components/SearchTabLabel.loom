@@ -1,3 +1,0 @@
-component SearchTabLabel(title, selected = false) {
-    Label(text: title, role: selected ? "primary" : "secondary").lineLimit(1)
-}

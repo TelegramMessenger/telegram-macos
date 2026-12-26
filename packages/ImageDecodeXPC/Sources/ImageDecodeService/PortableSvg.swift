@@ -25,14 +25,13 @@ extension PortableImageDecodeService {
         try workingSet.reserve(parserBytes * 2)
         SvgSetWorkingMemoryLimit(UInt(parserBytes))
         defer { SvgSetWorkingMemoryLimit(0) }
-        guard isSVGMarkup(data), ImageDecodeSVGText.isValid(data, allowsDoctype: options.format == .automatic), !isCancelled() else { return nil }
-        let width: Int, height: Int, draw: () -> SvgImage?
-        var reply: ImageDecodeReply
+        guard isSVGMarkup(data), SvgPreflight.isAcceptable(data, allowsDoctype: options.format == .automatic), !isCancelled() else { return nil }
+        let width: Int, height: Int, draw: () -> SvgImage?, reply: ImageDecodeReply
         if options.format == .automatic {
             guard let vector = SvgColorPicture(data, fonts: PortableFonts.fonts), !isCancelled(), !SvgWorkingMemoryLimitExceeded(),
                   let w = Int(exactly: vector.size.width.rounded(.up)), let h = Int(exactly: vector.size.height.rounded(.up)),
                   let maximum = ImageDecodeLimits.thumbnailMaximum(width: w, height: h, requested: options.maxPixelSize) else { return nil }
-            reply = described("public.svg-image", width: w, height: h, orientation: 1)
+            reply = ImageDecodeReply.described(type: "public.svg-image", width: w, height: h)
             if options.probeOnly { return reply }
             let side = max(vector.size.width, vector.size.height)
             let scale = side > CGFloat(maximum) ? (CGFloat(maximum) / side).nextDown : 1
@@ -42,8 +41,7 @@ extension PortableImageDecodeService {
         } else {
             width = Int(ceil(options.outputSize.width * options.scale))
             height = Int(ceil(options.outputSize.height * options.scale))
-            reply = ImageDecodeReply(width: width, height: height)
-            reply.type = "public.svg-image"
+            reply = ImageDecodeReply(width: width, height: height, type: "public.svg-image")
             draw = { createSvgImageNano(data, CGSize(width: width, height: height), nil) }
         }
         guard max(width, height) <= options.maxPixelSize, ImageDecodeLimits.validOutput(width: width, height: height),
@@ -53,9 +51,6 @@ extension PortableImageDecodeService {
               ImageDecodeLimits.validPixels(width: image.width, height: image.height, rowBytes: image.bytesPerRow,
                                             byteCount: image.pixels.count, maximumPixelSize: options.maxPixelSize),
               image.pixels.count <= IsolatedInlineBulk.maximumBytes else { return nil }
-        reply.namedColorSpace = options.preserveSourceColorSpace ? ImageDecodeNamedColorSpace.sRGB.rawValue : nil
-        (reply.pixelWidth, reply.pixelHeight, reply.rowBytes) = (image.width, image.height, image.bytesPerRow)
-        reply.pixels = Data(image.pixels)
-        return reply
+        return reply.withPixels(Data(image.pixels), width: image.width, height: image.height, rowBytes: image.bytesPerRow, preserveSourceColorSpace: options.preserveSourceColorSpace)
     }
 }

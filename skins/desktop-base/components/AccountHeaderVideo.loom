@@ -1,3 +1,0 @@
-component AccountHeaderVideo(source, side) {
-    Media(source).frame(width: side, height: side).cornerRadius(side / 2).clip()
-}

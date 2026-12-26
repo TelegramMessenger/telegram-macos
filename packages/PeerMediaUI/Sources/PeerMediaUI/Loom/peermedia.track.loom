@@ -1,4 +1,5 @@
-import format
+import sizes from "telegram:sizes"
+import timer from "telegram:timer"
 
 func trackTitle(track) {
     let title = trim(track.title ?? "")
@@ -6,32 +7,9 @@ func trackTitle(track) {
     return title != "" ? title : fileName != "" ? fileName : l10n("Audio.UntitledSong")
 }
 
-func durationUnits(value, unit) {
-    let seconds = floor(value)
-    return (seconds - seconds % unit) / unit
-}
-
-func durationText(seconds) {
-    let magnitude = abs(seconds)
-    let label = magnitude < 3600 ? padStart(format.duration(magnitude), 5, "0")
-        : magnitude < 86400 ? padStart(format.duration(magnitude), 8, "0")
-        : magnitude < 7 * 86400 ? l10n("Timer.Days_other", durationUnits(magnitude, 86400))
-        : magnitude < 30 * 86400 ? l10n("Timer.Weeks_other", durationUnits(magnitude, 7 * 86400))
-        : magnitude < 360 * 86400 ? l10n("Timer.Months_other", durationUnits(magnitude, 30 * 86400))
-        : l10n("Timer.Years_other", max(1, durationUnits(magnitude, 365 * 86400)))
-    return seconds <= -1 ? "-" + label : label
-}
-
-func sizeText(value, unit) {
-    let units = ["B", "KB", "MB", "GB", "TB"]
-    return value >= 1024 && unit < count(units) - 1
-        ? sizeText(value / 1024, unit + 1)
-        : fixed(value, value % 1 == 0 ? 0 : 1) + " " + units[unit]
-}
-
 func trackSubtitle(track) {
     let performer = trim(track.performer ?? "")
     return performer != ""
-        ? (track.duration == nil ? performer : durationText(track.duration) + " • " + performer)
-        : (track.size == nil ? nil : sizeText(track.size, 0))
+        ? (track.duration == nil ? performer : timer.timerText(track.duration) + " • " + performer)
+        : (track.size == nil ? nil : sizes.text(track.size))
 }

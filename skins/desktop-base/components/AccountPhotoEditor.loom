@@ -1,4 +1,0 @@
-component AccountPhotoEditor(image, progress, upload, label) {
-    EditablePhoto(image: image, size: 60, progress: progress, upload: upload,
-        camera: "icon.editAccountCamera", label: label, overlay: "#00000066", press: 1).cornerRadius(30).clip()
-}

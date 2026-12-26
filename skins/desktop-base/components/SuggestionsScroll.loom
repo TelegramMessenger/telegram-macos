@@ -1,5 +1,0 @@
-component SuggestionsScroll(radius) {
-    ScrollView {
-        content
-    }.background("clear|elevatedBackground").cornerRadius(radius)
-}

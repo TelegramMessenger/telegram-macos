@@ -1,6 +1,4 @@
-import MediaDecodeXPC
 import Postbox
-import TelegramCore
 
 public final class ChunkMediaPlayerPart {
     public enum Id: Hashable {
@@ -29,44 +27,8 @@ public final class ChunkMediaPlayerPart {
 }
 
 public final class ChunkMediaPlayerPartsState {
-    public final class DirectReader {
-        public struct Stream {
-            public let mediaBox: MediaBox
-            public let resource: MediaResource
-            public let size: Int64
-            public let index: Int
-            public let seek: (streamIndex: Int, pts: Int64)
-            public let maxReadablePts: (streamIndex: Int, pts: Int64, isEnded: Bool)?
-            public let codecName: String?
-
-            public init(mediaBox: MediaBox, resource: MediaResource, size: Int64, index: Int, seek: (streamIndex: Int, pts: Int64), maxReadablePts: (streamIndex: Int, pts: Int64, isEnded: Bool)?, codecName: String?) {
-                (self.mediaBox, self.resource, self.size, self.index) = (mediaBox, resource, size, index)
-                (self.seek, self.maxReadablePts, self.codecName) = (seek, maxReadablePts, codecName)
-            }
-        }
-
-        public final class Impl {
-            public let video: Stream?
-            public let audio: Stream?
-
-            public init(video: Stream?, audio: Stream?) { (self.video, self.audio) = (video, audio) }
-        }
-
-        public let id: Int
-        public let seekPosition: Double
-        public let availableUntilPosition: Double
-        public let bufferedUntilEnd: Bool
-        public let impl: Impl?
-
-        public init(id: Int, seekPosition: Double, availableUntilPosition: Double, bufferedUntilEnd: Bool, impl: Impl?) {
-            (self.id, self.seekPosition, self.availableUntilPosition) = (id, seekPosition, availableUntilPosition)
-            (self.bufferedUntilEnd, self.impl) = (bufferedUntilEnd, impl)
-        }
-    }
-
     public enum Content {
         case parts([ChunkMediaPlayerPart])
-        case directReader(DirectReader)
     }
 
     public let duration: Double?

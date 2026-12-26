@@ -6,6 +6,7 @@ meta modalBackground = "card"
 meta ready = "preview"
 meta analytics = "affiliate.program"
 
+import amounts from "telegram:amounts"
 import format
 import navigate
 import peers
@@ -22,11 +23,6 @@ func trimTitle(s) = count(s) == 0 ? "" : isTrimChar(substring(s, 0, 1)) ? trimTi
 func cutAt(s, i) = i >= 0 ? substring(s, 0, i) : s
 func revenueTitle(raw) = trimTitle(trim(cutAt(raw, findIndex(range(count(raw)), i => substring(raw, i, i + 1) == "\n"))))
 func subtitleText(p) = l10n("AffiliateProgram.JoinSubtitle", affiliateBotTitle(p.bot), "\(fixed(p.commission / 10, 1))%", affiliateDuration(p.months))
-func revenueText(amount) {
-    let total = amount.nanos == 0 ? amount.whole : (amount.whole * 1000000000.0 + amount.nanos) / 1000000000.0
-    return fixed(total, total % 1 == 0 ? 0 : 2)
-}
-
 on join() {
     if preview != nil && !joining {
         joining = true
@@ -67,7 +63,7 @@ Surface(role: .card) {
             SectionGap()
             if preview != nil {
                 let revLabel = revenueTitle(l10n("AffiliateProgram.DailyRevenueText", "\n"))
-                let revenue = revenueText(preview.revenue)
+                let revenue = amounts.stars(preview.revenue.whole, preview.revenue.nanos)
                 VStack(spacing: 0) {
                     AffiliateStatsTable(
                         monthlyLabel: l10n("AffiliateProgram.MonthlyText"),

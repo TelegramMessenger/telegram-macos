@@ -1,3 +1,0 @@
-component ChatInputStagedThumb(name) {
-    Picture(name: name).frame(width: 64, height: 64).contentMode("fill").cornerRadius(12, curve: "continuous").clip()
-}

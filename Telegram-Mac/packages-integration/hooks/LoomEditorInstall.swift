@@ -1,4 +1,5 @@
 import QuartzCore
+import AppWiring
 import AssistantStudio
 import ColorPalette
 import ImageDecodeXPC
@@ -34,13 +35,13 @@ enum LoomEditorTools {
             let empty = bundledSources.isEmpty
             DispatchQueue.main.async {
                 if empty {
-                    loomBaselineSources()?.cached { catalog in baseline = catalog }
+                    loomScreenUpdates.baseline?.cached { catalog in baseline = catalog }
                 }
             }
         }
         #else
         if bundledSources.isEmpty {
-            loomBaselineSources()?.cached { catalog in baseline = catalog }
+            loomScreenUpdates.baseline?.cached { catalog in baseline = catalog }
         }
         #endif
     }
@@ -109,7 +110,7 @@ enum LoomEditorTools {
     }
 
     private static func fetchScreens(_ done: @escaping () -> Void) {
-        guard bundledSources.isEmpty, let sources = loomBaselineSources() else { return done() }
+        guard bundledSources.isEmpty, let sources = loomScreenUpdates.baseline else { return done() }
         sources.cached { catalog in
             if let catalog {
                 baseline = catalog

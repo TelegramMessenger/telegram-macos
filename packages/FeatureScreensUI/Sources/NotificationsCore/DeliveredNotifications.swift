@@ -50,14 +50,19 @@ public enum DeliveredNotifications {
         }
     }
 
-    public static func clear(_ messageIds: [MessageId]) {
+    static func clear(_ messageIds: [MessageId], accountId: AccountRecordId) {
         let messageIds = Set(messageIds)
-        remove { getNotificationMessageId(userInfo: $0.userInfo, for: "reply").map(messageIds.contains) ?? false }
+        remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 && getNotificationMessageId(userInfo: $0.userInfo, for: "reply").map(messageIds.contains) ?? false }
     }
 
-    public static func clearRead(of account: Account) -> Disposable {
+    static func clear(accountId: AccountRecordId) {
+        remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 }
+    }
+
+    static func clearRead(of account: Account) -> Disposable {
         let subscriptions = DisposableSet(), id = account.id, postbox = account.postbox
-        subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { clear($0) }))
+        subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { clear($0, accountId: id) }))
+        subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         subscriptions.add(postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         return subscriptions
     }

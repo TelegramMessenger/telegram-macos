@@ -1,6 +1,5 @@
+import AccountTestSupport
 import AppWiring
-import ChatHistoryModel
-import EncryptionProvider
 import Foundation
 @testable import GalleryUI
 import InAppSettings
@@ -9,7 +8,6 @@ import IsolatedProcess
 import LoomNavigation
 import LoomSignalBridge
 import LoomUI
-import NetworkPrimitives
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -22,21 +20,6 @@ import TelegramMediaResources
 import XCTest
 
 final class GalleryWiringTests: XCTestCase {
-    private final class NoServer: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
-        let kind: NetworkEngineKind = .rust
-        let datacenterId = 2
-        var requestService: NetworkEngineRequestService { self }
-
-        func makeEngine(context: MTContext) -> NetworkEngine { self }
-        func makeSession(datacenterId: Int, role: NetworkEngineSessionRole, usageCalculationInfo: MTNetworkUsageCalculationInfo?, delegate: NetworkEngineSessionDelegate?) -> NetworkEngineSession { self }
-        func setPaused(_ paused: Bool) {}
-        func setOnline(_ online: Bool) {}
-        func awaitLaunchLead() {}
-        func addUpdateSink(_ sink: NetworkEngineUpdateSink) {}
-        func stop() {}
-        func add(_ request: NetworkEngineRequest) -> Disposable { EmptyDisposable }
-    }
-
     private final class Recorder: LoomWindowSystem {
         var hidden: [CGRect?] = []
         func isOccluded(_: LoomViewWindow) -> Bool? { false }
@@ -109,20 +92,17 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     private static func hostWithoutServer(_ manager: AccountManager<TelegramAccountManagerTypes>) -> OpenAccounts.Host {
-        let encryption = ValueBoxEncryptionParameters(forceEncryptionIfNoSet: false, key: .init(data: Data(repeating: 7, count: 32))!, salt: .init(data: Data(repeating: 9, count: 16))!)
-        let network = NetworkInitializationArguments(apiId: 1, apiHash: "", languagesCategory: "macos", appVersion: "TelegramTests", voipMaxLayer: 92, voipVersions: [], appData: .single(nil),
-                                                     externalRequestVerificationStream: .single([:]), externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil),
-                                                     encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false, networkEngineFactory: NoServer())
+        let network = OfflineAccount.network()
         let open = { (entry: AccountEntry) in
-            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: encryption, supplementary: true, isSupportUser: false, rootPath: folder.path,
+            accountWithId(accountManager: manager, networkArguments: network, id: entry.id, encryptionParameters: OfflineAccount.encryption, supplementary: true, isSupportUser: false, rootPath: folder.path,
                           beginWithTestingEnvironment: entry.isTesting, backupData: nil, auxiliaryMethods: telegramAccountAuxiliaryMethods)
         }
         return OpenAccounts.Host(open: open, openSignIn: open, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true)
     }
 
     override func setUp() {
+        StartTheme.install { .standart }
         AppHooks.install { nil }
-        ChatHistoryModelHooks.install(.placeholder)
     }
 
     private func openContext(_ window: PortableWindow = PortableWindow(size: CGSize(width: 800, height: 600))) throws -> StartContext {
@@ -195,9 +175,15 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    private static func photo(_ id: Int64) -> TelegramMediaImage {
+        let file = programs.appendingPathComponent("Logo_64.png").resolvingSymlinksInPath()
+        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
+                                  representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
+                                  immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    }
+
     private func withScreens(_ check: (Screens, StartContext) throws -> Void) throws {
         let screens = Screens()
-        StartTheme.install { .standart }
         LoomPresentedWindow.presenter = screens
         defer {
             closeGalleryViewer(false)
@@ -224,13 +210,9 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testClosingTheWindowOfTheViewerClosesTheViewerAndAnotherPhotoOpens() throws {
-        let file = Self.programs.appendingPathComponent("Logo_64.png").resolvingSymlinksInPath()
         try withScreens { screens, context in
             for id in 1 ... 2 as ClosedRange<Int64> {
-                let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                                               representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
-                                               immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-                XCTAssertTrue(try closes(open(photo, context, on: screens)), "photo \(id) closes")
+                XCTAssertTrue(try closes(open(Self.photo(id), context, on: screens)), "photo \(id) closes")
             }
         }
     }
@@ -247,6 +229,18 @@ final class GalleryWiringTests: XCTestCase {
             XCTAssertTrue(closes(film))
             XCTAssertTrue(film.root.subviews.isEmpty)
             XCTAssertTrue(closes(window))
+        }
+    }
+
+    func testThePhotoOfTheViewerIsDrawnAboveItsDarkBackground() throws {
+        func drawn(_ view: LoomHostView) -> [String] {
+            (view.paintedPicture == nil ? [] : ["photo"]) + view.paintedSubviews.flatMap(drawn) + view.paintedOverlays.filter { $0 is LoomLayerHostRootLayer }.map { _ in "background" }
+        }
+        try withScreens { screens, context in
+            _ = try open(Self.photo(1), context, on: screens)
+            let pages = try XCTUnwrap(viewer).pager.view
+            XCTAssertTrue(Self.wait(10) { drawn(pages).contains("photo") }, "\(drawn(pages))")
+            XCTAssertEqual(drawn(pages), ["background", "photo"])
         }
     }
 

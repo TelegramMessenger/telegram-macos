@@ -106,4 +106,51 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(base.reactionsFrame == nil && item.reactionsLayout?.reactions.flatMap { $0.avatars.map(\.id) } == [peer.id] && frame.minY >= max(item.geometry.media.maxY, item.geometry.caption?.maxY ?? 0) && frame.maxY <= item.height + 0.5 && frame.size == item.reactionsLayout?.size && item.height > base.height)
         }
     }
+
+    func testCardsKeepTheirContentAndMakeRoomForReactionsInBothModes() throws {
+        try cardContext { context, peer, interaction in
+            context.reactions.installAvailable(testAvailableReactions())
+            let options = ["Yes", "No"].enumerated().map { TelegramMediaPollOption(text: $1, entities: [], opaqueIdentifier: Data([UInt8($0)]), date: nil, addedBy: nil) }
+            let cards: [(String, Media)] = [
+                ("poll", TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Shall we?", textEntities: [], options: options, correctAnswers: nil, results: TelegramMediaPollResults(voters: nil, totalVoters: 0, recentVoters: [], solution: nil, hasUnseenVotes: false, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)),
+                ("todo", TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])),
+                ("contact", TelegramMediaContact(firstName: "Ada", lastName: "Lovelace", phoneNumber: "+15550100", peerId: nil, vCardData: nil)),
+                ("call", TelegramMediaAction(action: .phoneCall(callId: 1, discardReason: .busy, duration: nil, isVideo: false))),
+                ("giveaway", TelegramMediaGiveaway(flags: [], channelPeerIds: [peer.id], countries: [], quantity: 3, prize: .premium(months: 3), untilDate: 1_900_000_000, prizeDescription: nil))
+            ]
+            let reactions = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: ["👍", "❤", "🔥", "😁", "🎉"].map { .init(value: .builtin($0), count: 2, chosenOrder: nil) }, recentPeers: [], topPeers: [])
+            let buttons = ReplyMarkupMessageAttribute(rows: [.init(buttons: [.init(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com"), style: nil)])], flags: [.inline], placeholder: nil)
+            for render: ChatItemRenderType in [.bubble, .list] {
+                for (name, media) in cards {
+                    for width: CGFloat in [260, 460, 900] {
+                        for extra in [[], [buttons]] as [[MessageAttribute]] {
+                            func row(_ attributes: [MessageAttribute]) throws -> ChatCompactCardItem {
+                                let message = makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000, flags: [.Incoming], author: peer, attributes: attributes, media: [media], peers: SimpleDictionary([peer.id: peer]))
+                                let entry = ChatHistoryEntry.MessageEntry(message, message.index, true, render, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
+                                let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: width, height: 0), entry: entry, interaction: interaction, presentation: theme), name)
+                                _ = item.makeSize(width, oldWidth: 0)
+                                return item
+                            }
+                            let label = "\(name) \(render) \(width) \(extra.count)"
+                            let plain = try row(extra), item = try row(extra + [reactions])
+                            let geometry = try XCTUnwrap(item.geometry, label)
+                            let frame = try XCTUnwrap(item.reactionsFrame(geometry), label)
+                            XCTAssertNotNil(plain.drawnBubble(width: width, textOffset: 0, backingScale: 2), label)
+                            let drawn = try XCTUnwrap(item.drawnBubble(width: width, textOffset: 0, backingScale: 2), label)
+                            XCTAssertTrue(frame.width > 0 && frame.height > 0, label)
+                            XCTAssertGreaterThanOrEqual(frame.minY, geometry.contentFrame.maxY, label)
+                            XCTAssertGreaterThan(item.height, plain.height, label)
+                            XCTAssertLessThanOrEqual(frame.maxY, item.height + 0.5, label)
+                            let shown = drawn.extras.anchors.filter { $0.id.hasPrefix("markup:") }.map(\.frame)
+                            if render == .list {
+                                XCTAssertGreaterThanOrEqual(item.height - plain.height, frame.height, label)
+                                XCTAssertEqual(shown.count, extra.count, label)
+                                XCTAssertTrue(shown.allSatisfy { $0.minY >= frame.maxY && $0.maxY <= item.height + 0.5 }, label)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

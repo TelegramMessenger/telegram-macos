@@ -1,14 +1,16 @@
 import "./stars.gift.transfer.labels.loom"
 import format
 import giftcard from "telegram:giftcard"
+import giftrarity from "telegram:giftrarity"
 import text
+import people from "telegram:people"
 
 func transferRecord(gift, peer, stars) {
     let self = peer != nil && peer.isSelf
     return [
         "name": gift.name, "number": gift.number, "stars": stars,
-        "peer": peer == nil ? "" : (peer.deleted ? l10n("Peer.DeletedUser") : peer.title),
-        "attributes": map(gift.attributes ?? [], row => [...row, "rarityColor": giftcard.giftRarityColor(row.rarity)]),
+        "peer": peer == nil ? "" : people.readyTitle(peer),
+        "attributes": map(gift.attributes ?? [], row => [...row, "rarityColor": giftrarity.giftRarityColor(row.rarity)]),
         "value": gift.value == nil ? nil : format.currency(gift.value.amount, gift.value.currency),
         "header": [
             "withdraw": peer == nil ? nil : self,
@@ -22,15 +24,7 @@ func transferRecord(gift, peer, stars) {
 func transferGiftName(gift) = gift.name + " #" + str(gift.number)
 func transferGiftLabel(gift) = transferGiftName(gift) + ", " + gift.peer
 
-func transferRarity(rarity) {
-    let name = [
-        "uncommon": "Gift.Unique.Rarity.Uncommon",
-        "rare": "Gift.Unique.Rarity.Rare",
-        "epic": "Gift.Unique.Rarity.Epic",
-        "legendary": "Gift.Unique.Rarity.Legendary"
-    ][str(rarity)]
-    return name != nil ? l10n(name) : rarity == nil ? "" : rarity == 0 ? "<0.1%" : fixed(rarity / 10, rarity % 10 == 0 ? 0 : 1) + "%"
-}
+func transferRarity(rarity) = giftrarity.giftRarityText(rarity) ?? ""
 
 func transferAttribute(row) {
     let badge = transferRarity(row.rarity)

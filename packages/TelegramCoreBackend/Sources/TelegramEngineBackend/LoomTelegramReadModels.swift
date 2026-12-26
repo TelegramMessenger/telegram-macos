@@ -4,6 +4,7 @@ import LoomCore
 import LoomTelegramAPI
 import PeerDisplayName
 import Postbox
+import TelegramContext
 import TelegramCore
 func project(_ value: Bool) -> Value { .bool(value) }
 func project(_ value: String) -> Value {
@@ -243,6 +244,23 @@ func projectThreadData(_ data: MessageHistoryThreadData) -> Value {
 private let presenceShape = LoomShape.builder(["isHidden", "isOnline", "lastSeenAt", "status"])
 private let offlinePresence = TelegramReadRecords.presence(status: "offline", isOnline: false)
 
+enum PresenceClock {
+    private final class Source: @unchecked Sendable {
+        private let lock = NSLock()
+        private var difference: () -> TimeInterval? = { nil }
+        private var last: TimeInterval = 0
+        func follow(_ source: @escaping () -> TimeInterval?) { lock.lock(); difference = source; lock.unlock() }
+        var timeDifference: TimeInterval {
+            lock.lock(); defer { lock.unlock() }
+            if let value = difference() { last = value }
+            return last
+        }
+    }
+    private static let source = Source()
+    static func follow(_ source: @escaping () -> TimeInterval?) { self.source.follow(source) }
+    static var timeDifference: TimeInterval { source.timeDifference }
+}
+
 private struct PresenceVariants {
     let visible: Value, hidden: Value
     init(_ status: String) {
@@ -252,19 +270,28 @@ private struct PresenceVariants {
     static let recently = PresenceVariants("recently"), lastWeek = PresenceVariants("lastWeek"), lastMonth = PresenceVariants("lastMonth")
 }
 func projectPresence(_ presence: EnginePeer.Presence) -> Value {
-    switch presence.status {
-    case .longTimeAgo: return offlinePresence
-    case let .present(until):
-        let online = Int(until) >= Int(Date().timeIntervalSince1970)
-        return presenceShape.make([false, .bool(online), .int(Int(until)), .string(online ? "online" : "lastSeen")])
-    case let .recently(isHidden): return isHidden ? PresenceVariants.recently.hidden : PresenceVariants.recently.visible
-    case let .lastWeek(isHidden): return isHidden ? PresenceVariants.lastWeek.hidden : PresenceVariants.lastWeek.visible
-    case let .lastMonth(isHidden): return isHidden ? PresenceVariants.lastMonth.hidden : PresenceVariants.lastMonth.visible
+    projectPresence(presence, timeDifference: PresenceClock.timeDifference, relativeTo: Int32(clamping: Int64(Date().timeIntervalSince1970)))
+}
+private func serverSecond(_ local: Int32, _ timeDifference: TimeInterval) -> Int {
+    Int(local) + Int(timeDifference)
+}
+func projectPresence(_ presence: EnginePeer.Presence, timeDifference: TimeInterval, relativeTo now: Int32) -> Value {
+    let reading = readUserPresence(presence, timeDifference: timeDifference, relativeTo: now)
+    switch reading.kind {
+    case .longAgo: return offlinePresence
+    case .online: return presenceShape.make([.bool(false), .bool(true), .int(serverSecond(reading.at, timeDifference)), .string("online")])
+    case .lastSeen: return presenceShape.make([.bool(false), .bool(false), .int(serverSecond(reading.at, timeDifference)), .string("lastSeen")])
+    case .recently: return reading.isHidden ? PresenceVariants.recently.hidden : PresenceVariants.recently.visible
+    case .lastWeek: return reading.isHidden ? PresenceVariants.lastWeek.hidden : PresenceVariants.lastWeek.visible
+    case .lastMonth: return reading.isHidden ? PresenceVariants.lastMonth.hidden : PresenceVariants.lastMonth.visible
     }
 }
 func projectRawPresence(_ raw: PeerPresence) -> Value {
+    projectRawPresence(raw, timeDifference: PresenceClock.timeDifference, relativeTo: Int32(clamping: Int64(Date().timeIntervalSince1970)))
+}
+func projectRawPresence(_ raw: PeerPresence, timeDifference: TimeInterval, relativeTo now: Int32) -> Value {
     guard let presence = raw as? TelegramUserPresence else { return TelegramReadRecords.presence(status: "unknown", isOnline: false) }
-    return projectPresence(EnginePeer.Presence(presence))
+    return projectPresence(EnginePeer.Presence(presence), timeDifference: timeDifference, relativeTo: now)
 }
 private let contactShape = LoomShape.builder(["peer", "presence"])
 private func projectContacts<Peers: Collection>(_ peers: Peers, presences: [PeerId: EnginePeer.Presence]?) -> Value where Peers.Element == EnginePeer {

@@ -10,6 +10,7 @@ requires account
 
 import ui
 import peers
+import people from "telegram:people"
 
 state botId = ""
 state accountId = ""
@@ -18,7 +19,7 @@ state bot = nil from peers.peer(botId)
 state owner = nil from peers.peer(accountId)
 state result = nil
 
-func statusPeerTitle(peer) = peer.deleted ? l10n("Peer.DeletedUser") : (peer.title != "" ? peer.title : (peer.phone != "" ? peer.phone : " "))
+func statusPeerTitle(peer) = people.readyTitle(peer)
 
 on primary() {
     if emojiFileId != nil && bot != nil { emit("complete", true) }

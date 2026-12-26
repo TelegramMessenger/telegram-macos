@@ -135,7 +135,7 @@ enum DocumentMarkdownLinks {
 
     private static let allowedURLByte: [Bool] = (0 ..< 256).map { code in
         let byte = UInt8(code)
-        return byte.isMarkdownAlphanumeric || "-._~!$&'()*+,;=:@/?".utf8.contains(byte)
+        return byte.isASCIIAlphanumeric || "-._~!$&'()*+,;=:@/?".utf8.contains(byte)
     }
 
     private static func isHex(_ byte: UInt8) -> Bool {

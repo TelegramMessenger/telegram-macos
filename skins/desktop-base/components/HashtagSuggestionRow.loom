@@ -1,6 +1,0 @@
-component HashtagSuggestionRow(title, titleColor, limit, height, fill) {
-    ZStack(alignment: .leading) {
-        HashtagIcon(inset: 7)
-        InputContextLine(title, "regular", titleColor, limit).margin(leading: 47)
-    }.pixelCenter("round").frame(height: height).fillWidth().background(fill)
-}

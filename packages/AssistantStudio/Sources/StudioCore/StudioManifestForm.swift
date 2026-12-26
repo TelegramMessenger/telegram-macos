@@ -35,14 +35,6 @@ public struct StudioManifestForm {
         object["permissions"] = list
     }
 
-    public mutating func addNetworkHost(_ raw: String) -> String? {
-        let host = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !host.isEmpty else { return nil }
-        let id = "network:" + host
-        if !permissions.contains(where: { $0.id == id }) { toggle(permission: id) }
-        return id
-    }
-
     public mutating func setAuthor(_ author: String) {
         object["author"] = author
     }

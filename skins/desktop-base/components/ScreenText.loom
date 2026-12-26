@@ -1,7 +1,0 @@
-component ScreenText(r, x, y, id) {
-    if r.center {
-        Text(r.t).font(size: r.s, weight: r.w).color(r.c).lineLimit(r.n > 0 ? r.n : 1000).textAlign(.center).frame(width: r.tw, height: r.th).margin(leading: r.x ?? x, top: r.y ?? y).id(id)
-    } else {
-        Text(r.t).font(size: r.s, weight: r.w).color(r.c).lineLimit(r.n > 0 ? r.n : 1000).frame(width: r.tw, height: r.th).margin(leading: r.x ?? x, top: r.y ?? y).id(id)
-    }
-}

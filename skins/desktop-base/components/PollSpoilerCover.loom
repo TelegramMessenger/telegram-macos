@@ -1,7 +1,0 @@
-component PollSpoilerCover(e) {
-    ZStack(alignment: .topLeading) {
-        ZStack(alignment: .topLeading) {
-            Rect().frame(width: 0, height: 0)
-        }.particles(style: "spoiler", revealed: false).fillWidth().fillHeight()
-    }.frame(width: e.w, height: e.h).cornerRadius(e.r).clip().offset(x: e.x, y: e.y).id(e.i)
-}

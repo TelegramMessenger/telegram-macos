@@ -39,6 +39,7 @@
   }
  },
  "scenarios": {
+  "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
   "channel": {
    "state": {
     "data": {

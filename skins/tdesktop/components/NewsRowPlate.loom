@@ -1,6 +1,0 @@
-component NewsRowPlate(active = false, filled = false) {
-    ZStack(alignment: .topLeading) { content }
-        .background(active ? "listSelection" : "card")
-        .hoverColor(active ? "listSelection" : "chatListHover")
-        .ripple(active ? "accentHighlight" : "track")
-}

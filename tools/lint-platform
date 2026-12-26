@@ -11,18 +11,19 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import swift_masking
+from lint_common import CountBaseline, SWIFT_PATHS, grown_totals, lowered_counts, plural, production_swift, source_owner as package_of
+from swift_masking import mask_source as masked_source
 
 BASELINE = "tools/lint-platform.baseline.json"
-SWIFT_ROOTS = ("packages/", "Telegram-Mac/", "TelegramShare/")
-EXCLUDED = ("submodules/", "third-party/", "packages/Loom/", "tools/agent-harness/")
 PLATFORM_LAYER = ("packages/PlatformMac/",)
+MAC_HOSTS = ("Telegram-Mac/", "TelegramShare/")
+SETTINGS_OUTSIDE = (*MAC_HOSTS, "packages/PlatformServices/")
 POLICY = ("Owner rule (2026-12-18): platform services (NSWorkspace, NSPasteboard, NSScreen, NSCursor, NSHapticFeedbackManager, NSSound, "
-          "user notifications, open and save panels, sharing, now playing and media keys, location, network state, battery level, system search, application state, input and event monitors) go through the PlatformServices "
+          "user notifications, open and save panels, sharing, now playing and media keys, location, network state, battery level, system search, application state, input and event monitors, and the settings of packages (UserDefaults.settings, never .standard)) go through the PlatformServices "
           "protocols (Platform.current) so the app can be ported; only PlatformMac calls them. "
           "--update-baseline only lowers ceilings; --accept-new records moved uses without letting a service's total grow.")
 HINT = ("Call the protocol instead: Platform.current.workspace, .accessibility, .pasteboard, .screens, .cursor, .haptics, .sounds, "
-        ".notifications, .filePanels, .sharing, .mediaControls, .location, .network, .power, .searchIndex, .userVerification, .application, .input (packages/PlatformServices). A service the protocols lack goes into "
+        ".notifications, .filePanels, .sharing, .mediaControls, .location, .network, .power, .searchIndex, .userVerification, .application, .input (packages/PlatformServices). Settings are read and written through UserDefaults.settings: Linux and Windows save only what goes through it. Run loop timers come from PlatformTimer.runLoop(after:repeats:block:): the first call of Timer(timeInterval:repeats:block:) comes at once on Linux and Windows. A service the protocols lack goes into "
         "PlatformServices with its AppKit implementation in PlatformMac.")
 
 WINDOW_MEMBERS = r"(?:keyWindow|mainWindow|modalWindow|window|windows|orderedWindows)\b"
@@ -43,11 +44,12 @@ def native_signature(source, match):
 
 
 class Service:
-    def __init__(self, name, title, needles, regex):
+    def __init__(self, name, title, needles, regex, outside=()):
         self.name = name
         self.title = title
         self.needles = needles
         self.regex = re.compile(regex)
+        self.outside = outside
 
 
 SERVICES = (
@@ -78,18 +80,16 @@ SERVICES = (
             APP_SINGLETON + r"(?:currentEvent|postEvent)\b|"
             r"\bNSEvent\s*\.\s*(?:mouseLocation|pressedMouseButtons|modifierFlags|doubleClickInterval|keyRepeatDelay|keyRepeatInterval|"
             r"addLocalMonitorForEvents|addGlobalMonitorForEvents|removeMonitor)\b"),
+    Service("settings", "UserDefaults.standard in a package", ("UserDefaults",),
+            r"\bUserDefaults\s*\.\s*standard\b|:\s*UserDefaults\??\s*=\s*\.standard\b", SETTINGS_OUTSIDE),
+    Service("timers", "Timer(timeInterval:repeats:block:) in a package", ("timeInterval",),
+            r"\bTimer\s*(?:\.\s*init\s*)?\(\s*timeInterval\s*:", MAC_HOSTS),
 )
 SERVICE_NAMES = tuple(s.name for s in SERVICES)
-def masked_source(text):
-    return swift_masking.mask_source(text)
 
 
 def counted(path):
-    if not path.endswith(".swift") or not path.startswith(SWIFT_ROOTS) or path.startswith(EXCLUDED):
-        return False
-    if path.startswith(PLATFORM_LAYER):
-        return False
-    return "/Tests/" not in path and not path.endswith("Tests.swift")
+    return production_swift(path) and not path.startswith(PLATFORM_LAYER)
 
 
 def windows_path(path):
@@ -136,7 +136,7 @@ def candidate_files(root, paths=None):
     for needle in sorted({n for s in SERVICES for n in s.needles}):
         command += ["-e", needle]
     if paths is None:
-        command += ["--"] + [r + "*.swift" for r in SWIFT_ROOTS] + [":!" + e for e in EXCLUDED]
+        command += ["--"] + SWIFT_PATHS
         return grep_files(command)
     selected = [path for path in selected_paths(root, paths) if not os.path.isdir(os.path.join(root, path))]
     return grep_files(command + ["--"], [":(literal)" + path for path in selected]) if selected else []
@@ -167,6 +167,8 @@ def scan(root, paths=None):
         source = masked_source(text)
         lines = text.split("\n")
         for service in SERVICES:
+            if path.startswith(service.outside):
+                continue
             for match in service.regex.finditer(source):
                 if native_signature(source, match):
                     continue
@@ -176,69 +178,18 @@ def scan(root, paths=None):
     return uses
 
 
-def counts_of(uses):
-    files = {}
-    for use in uses:
-        found = files.setdefault(use["path"], {})
-        found[use["service"]] = found.get(use["service"], 0) + 1
-    return {path: dict(sorted(found.items())) for path, found in sorted(files.items())}
-
-
-def totals_of(files):
-    totals = {name: 0 for name in SERVICE_NAMES}
-    for found in files.values():
-        for name, count in found.items():
-            totals[name] = totals.get(name, 0) + count
-    return totals
-
-
-def load_baseline(root):
-    try:
-        with open(os.path.join(root, BASELINE), encoding="utf-8") as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return None
-    files = data.get("files")
-    if not isinstance(files, dict) or not all(isinstance(v, dict) and all(isinstance(n, int) for n in v.values()) for v in files.values()):
-        raise ValueError(f"{BASELINE}: \"files\" must map a path to {{service: count}}")
-    unknown = sorted({name for found in files.values() for name in found} - set(SERVICE_NAMES))
-    if unknown:
-        raise ValueError(f"{BASELINE}: unknown services {', '.join(unknown)}")
-    totals = totals_of(files)
-    if data.get("total") != sum(totals.values()) or data.get("services") != totals:
-        raise ValueError(f"{BASELINE}: \"total\" and \"services\" don't add up to \"files\"; change it only with --update-baseline")
-    return files
-
-
-def write_baseline(root, files):
-    files = {path: {name: n for name, n in sorted(found.items()) if n > 0} for path, found in sorted(files.items())}
-    files = {path: found for path, found in files.items() if found}
-    totals = totals_of(files)
-    lines = ["{", f"  \"total\": {sum(totals.values())},", "  \"services\": {"]
-    for index, name in enumerate(SERVICE_NAMES):
-        lines.append(f"    {json.dumps(name)}: {totals[name]}{',' if index + 1 < len(SERVICE_NAMES) else ''}")
-    lines.append("  },")
-    lines.append("  \"files\": {")
-    paths = list(files)
-    for index, path in enumerate(paths):
-        lines.append(f"    {json.dumps(path)}: {json.dumps(files[path])}{',' if index + 1 < len(paths) else ''}")
-    lines.append("  }")
-    lines.append("}")
-    with open(os.path.join(root, BASELINE), "w", encoding="utf-8") as handle:
-        handle.write("\n".join(lines) + "\n")
+baseline = CountBaseline(BASELINE, "service", SERVICE_NAMES)
+counts_of = baseline.counts
+totals_of = baseline.totals
+write_baseline = baseline.write
+load_baseline = baseline.load
 
 
 def evaluate(uses, ceilings):
-    current = counts_of(uses)
-    new = []
-    for path, found in current.items():
-        for name, count in found.items():
-            ceiling = ceilings.get(path, {}).get(name, 0)
-            if count > ceiling:
-                lines = [u for u in uses if u["path"] == path and u["service"] == name]
-                new.append({"path": path, "service": name, "uses": count, "ceiling": ceiling,
-                            "lines": [{"line": u["line"], "text": u["text"]} for u in lines]})
-    fixed = sum(max(0, ceiling - current.get(path, {}).get(name, 0)) for path, found in ceilings.items() for name, ceiling in found.items())
+    current, new, fixed = baseline.evaluate(uses, ceilings)
+    for entry in new:
+        entry["lines"] = [{"line": u["line"], "text": u["text"]} for u in uses
+                          if u["path"] == entry["path"] and u["service"] == entry["service"]]
     return current, new, fixed
 
 
@@ -247,29 +198,14 @@ def update(root, current, ceilings, accept_new):
         write_baseline(root, current)
         return None
     if not accept_new:
-        kept = {}
-        for path, found in ceilings.items():
-            for name, ceiling in found.items():
-                count = min(ceiling, current.get(path, {}).get(name, 0))
-                if count:
-                    kept.setdefault(path, {})[name] = count
-        write_baseline(root, kept)
+        write_baseline(root, lowered_counts(current, ceilings))
         return None
     before, after = totals_of(ceilings), totals_of(current)
-    grown = [f"{name} {before.get(name, 0)} -> {after[name]}" for name in SERVICE_NAMES if after[name] > before.get(name, 0)]
+    grown = grown_totals(SERVICE_NAMES, before, after)
     if grown:
         return "--accept-new records moved uses (a renamed or split file) only; these totals would grow: " + ", ".join(grown)
     write_baseline(root, current)
     return None
-
-
-def plural(count, word):
-    return f"{count} {word}" if count == 1 else f"{count} {word}s"
-
-
-def package_of(path):
-    parts = path.split("/")
-    return parts[1] if parts[0] == "packages" and len(parts) > 1 else parts[0]
 
 
 def main(argv):
@@ -296,9 +232,8 @@ def main(argv):
     except (RuntimeError, ValueError, OSError) as error:
         print(f"error: {error}")
         return 1
-    current = counts_of(uses)
     if args.update_baseline:
-        refusal = update(root, current, ceilings, args.accept_new)
+        refusal = update(root, counts_of(uses), ceilings, args.accept_new)
         if refusal:
             print(f"error: {refusal}")
             return 1

@@ -158,7 +158,7 @@ Every edit (`create`, `set_tokens`, `override`, `add_screen`, `import`) returns 
 Ask: “Make Telegram look like a desktop app with violet accents and square message bubbles.” The agent:
 
 1. Starts from the desktop base: `loom_skin_create {"skin": "square-desk", "template": "desktop-base"}`.
-2. Finds the bubble contract: `loom_skin_contracts {"query": "bubble", "skin": "square-desk"}` returns `BubbleFrame(b, m, flip = true, torn = false, fly = nil)`, implemented by `desktop-base`. `loom_component {"name": "BubbleFrame"}` prints the default.
+2. Finds the bubble contract: `loom_skin_contracts {"query": "bubble", "skin": "square-desk"}` returns `BubbleFrame(b, m, flip = true, torn = false, fly = nil)`, implemented by `builtin`. `loom_component {"name": "BubbleFrame"}` prints the default.
 3. Sets the accent: `loom_skin_set_tokens {"skin": "square-desk", "style": {"palette": {"day": {"accent": "#7347BE"}, "night": {"accent": "#C3A4FF"}}}}`.
 4. Writes the shape: `loom_skin_override` with `BubbleFrame` drawing the host's fill in a 4-point rounded rectangle instead of the tail mask. If it doesn't compose, `problems` names the line and column; the agent fixes it and writes again.
 5. Applies it: `loom_skin_preview {"skin": "square-desk"}`. Every window re-renders; later valid edits re-apply on their own. Colours change at once everywhere; the message history takes a new bubble component when a chat opens.

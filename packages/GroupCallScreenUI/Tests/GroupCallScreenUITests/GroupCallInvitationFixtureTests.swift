@@ -1,6 +1,6 @@
 import Foundation
 import ColorPalette
-import FeatureNavigation
+import HiddenChats
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -45,7 +45,7 @@ final class GroupCallInvitationFixtureTests: XCTestCase {
         let st = presenceStatus(presence)
         return .record(["id": .string(rowId), "kind": .string("peer"), "peerId": .string(String(peer.id.toInt64())), "title": .string(peer.displayTitle), "shortTitle": .string(peer.compactDisplayTitle), "avatar": .string("peer:\(peer.id.toInt64())"), "enabled": .bool(enabled), "presence": st.map { .string($0.text) } ?? .null, "presenceAccent": .bool(st?.accent == true), "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel), "group": .bool(peer.isGroup || peer.isSupergroup), "account": .bool(peer.id == accountPeerId), "ignoreStatus": .bool(ignoreStatus), "selectLeft": .bool(selectLeft), "passLeft": .bool(passLeft), "actions": .list(actions)])
     }
-    private func record(_ facts: GroupCallInvitationFacts, visibility: FeatureHiddenChatsVisibility = GroupCallInvitationScenarios.visibility) -> Value {
+    private func record(_ facts: GroupCallInvitationFacts, visibility: HiddenChatsVisibility = GroupCallInvitationScenarios.visibility) -> Value {
         let p = facts.pickerFacts(); var rec = p.fields; rec["request"] = .string(p.request)
         rec["icons"] = .record(p.icons.keys.reduce(into: [:]) { $0[$1] = .record(["name": .string("icon:\($1)"), "width": .double(20), "height": .double(18)]) })
         for (k, rows) in p.groups {

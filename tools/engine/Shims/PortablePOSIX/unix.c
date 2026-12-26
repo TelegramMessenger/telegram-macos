@@ -23,6 +23,8 @@
 #include <unistd.h>
 #include <utime.h>
 
+int32_t posix_errno(int32_t system_error) { return system_error; }
+
 int32_t posix_open(const char *path, int32_t flags, uint32_t mode) {
     int native = (flags & 3) == 0 ? O_RDONLY : (flags & 3) == 1 ? O_WRONLY : O_RDWR;
     native |= (flags & POSIX_O_APPEND ? O_APPEND : 0) | (flags & POSIX_O_CREAT ? O_CREAT : 0) | (flags & POSIX_O_TRUNC ? O_TRUNC : 0) | (flags & POSIX_O_EXCL ? O_EXCL : 0) | O_CLOEXEC;

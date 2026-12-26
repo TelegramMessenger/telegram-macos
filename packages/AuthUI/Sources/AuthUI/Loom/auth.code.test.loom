@@ -10,10 +10,36 @@ test "a locked challenge ignores the submit button" {
     expect(element("next").disabled)
 }
 
+test "the wait for a message counts minutes and padded seconds" {
+    set(data: ["nextType": "sms"])
+    expect(countdown(0) == "" && countdown(-5) == "" && countdown(59) == "Sending you an SMS in 0:59" && countdown(60) == "Sending you an SMS in 1:00")
+    expect(countdown(3599) == "Sending you an SMS in 59:59" && countdown(3600) == "Sending you an SMS in 60:00" && countdown(86399) == "Sending you an SMS in 1439:59")
+    set(data: ["nextType": "call"])
+    expect(countdown(65) == "Telegram will call you in 1:05")
+}
+
 test "the number is bold and Edit is a link, while an e-mail pattern keeps its stars" {
     set(data: ["ready": true, "locked": false, "kind": "sms", "length": 5, "number": "+1 415 555 0100"])
     expect(first(where(infoSpans(), "text", "+1 415 555 0100")) == ["text": "+1 415 555 0100", "size": 15, "weight": "medium"])
     expect(last(infoSpans()) == ["text": "Edit", "size": 13.5, "weight": "regular", "color": "link", "link": "edit"])
     set(data: ["ready": true, "locked": false, "kind": "email", "length": 5, "emailPattern": "a**b**@example.com"])
     expect(count(infoSpans()) == 1 && contains(infoSpans()[0].text, "a**b**@example.com"))
+}
+
+test "a refused code says what the server said" {
+    set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "kind": "sms", "length": 5])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Invalid code. Please try again.")
+    set(data: ["ready": true, "locked": false, "error": "codeExpired", "errorRevision": 2, "kind": "sms", "length": 5])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Code expired, please start over.")
+    set(data: ["ready": true, "locked": false, "error": "limitExceeded", "errorRevision": 3, "kind": "sms", "length": 5])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Attempts exceeded, please try again later.")
+    set(data: ["ready": true, "locked": false, "error": "generic", "errorRevision": 4, "kind": "sms", "length": 5])
+    handle("change", args: ["data"])
+    expect(element("error").text == "An error occurred, please try again later.")
+    set(data: ["ready": true, "locked": false, "error": "invalidEmailAddress", "errorRevision": 5, "kind": "sms", "length": 5])
+    handle("change", args: ["data"])
+    expect(element("error").text == "Sorry, this email can't be used.")
 }

@@ -33,12 +33,13 @@ let package = Package(
             .product(name: "LoomAppKit", package: "LoomAppKit", condition: .when(platforms: [.macOS])),
         ], exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(name: "InputDataUITests", dependencies: [.product(name: "PlatformMac", package: "PlatformMac"),
-            "InputDataUI",
+            "InputDataUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
             .product(name: "LoomCompiler", package: "Loom"),
             .product(name: "LoomTools", package: "Loom"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "TelegramTheme", package: "TelegramTheme"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomAppKit", package: "LoomAppKit"),
         ], linkerSettings: [windowsStack])
     ]

@@ -1,9 +1,0 @@
-component StoryStageBackdrop(width, height) {
-    ZStack(alignment: .topLeading) {
-        Rect().gradient(colors: ["#4a758c", "#2e4057", "#172438"], start: [0.05, 0.12], end: [0.9, 0.93])
-            .frame(width: width, height: height)
-        Rect().gradient(colors: ["#bd8f7a8c", "#00000000"], type: "radial")
-            .frame(width: width * 1.18, height: height * 1.16)
-            .offset(x: width * 0.17, y: height * -0.38)
-    }.frame(width: width, height: height).clip()
-}

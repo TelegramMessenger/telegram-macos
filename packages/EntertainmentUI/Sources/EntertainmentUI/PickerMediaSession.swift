@@ -4,14 +4,16 @@ import Foundation
 import GifPickerState
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
+import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMedia
 import TelegramUtils
 
-public final class PickerMediaSession: LoomBoundLibrary {
+public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     private let context: any AccountContextProtocol
     private let chat: StickersPanelChat
     private let lifecycle = EmojiesDataLifecycle()
@@ -28,11 +30,56 @@ public final class PickerMediaSession: LoomBoundLibrary {
         lifecycle.invalidate()
     }
 
-    public var binding: ((String) -> TelegramMediaFile?, (String, [String: TelegramMediaFile], Bool) -> Void, (String, Disposable?) -> Void, () -> (Int32, Bool)?) {
-        ({ self.gifFiles.file($0) }, { [weak self] in self?.gifFiles.bind($0, $1, $2) }, request, { [weak chat] in
-            guard let interaction = chat?.chatInteraction else { return nil }
-            return bannedPermission(from: interaction.presentationPeer, for: .banSendGifs, cachedData: interaction.presentationCachedData)
-        })
+    public func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        if request.operation == .gifRestriction {
+            let banned = chat.chatInteraction.flatMap { bannedPermission(from: $0.presentationPeer, for: .banSendGifs, cachedData: $0.presentationCachedData) }
+            update(banned.map { ["untilDate": .int(Int($0.until)), "personal": .bool($0.personal)] } ?? .null)
+            return {}
+        }
+        guard case .savedGifs(true) = request.fields else {
+            update(["items": []])
+            return {}
+        }
+        let saved = PickerEmojiData.orderedMedia(context.account.postbox, listId: Namespaces.OrderedItemList.CloudRecentGifs)
+        return (saved |> deliverOnMainQueue).start(next: { [weak self] entries in
+            var page = AnimationPage()
+            for entry in entries { page.append(entry.media._parse(), type: "gif", photo: false, media: true) }
+            self?.gifFiles.bind("recent", page.files, true)
+            update(["items": .list(page.items)])
+        }).dispose
+    }
+
+    public func perform(_ request: LoomActionRequest, call: LoomCall) {
+        switch request.fields {
+        case .setGifSaved(let inputId, let inputSaved):
+            guard let file = gifFiles.file(inputId) else { return }
+            if inputSaved {
+                _ = toggleGifSaved(account: context.account, fileReference: .savedGif(media: file), saved: true).startStandalone()
+            } else {
+                _ = removeSavedGif(postbox: context.account.postbox, mediaId: file.fileId).startStandalone()
+            }
+        case .cancelGifSearch(let inputKey):
+            self.request(inputKey, nil)
+        case .searchGifs(let inputEvent, let inputKey, let inputQuery, let inputCursor, let generation, let seconds):
+            var search = context.engine.stickers.searchGifs(query: inputQuery, nextOffset: inputCursor)
+            if seconds > 0 { search = search |> delay(seconds, queue: .mainQueue()) }
+            let task = MetaDisposable()
+            self.request(inputKey, task)
+            task.set((search |> then(.single(nil)) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] collection in
+                var page = AnimationPage()
+                for result in collection?.results ?? [] {
+                    switch result {
+                    case let .externalReference(item):
+                        page.append(nil, result: result.id, type: item.type, photo: item.content?.dimensions != nil, media: item.content != nil)
+                    case let .internalReference(item):
+                        page.append(item.file, result: result.id, type: item.type, photo: item.image?.representations.isEmpty == false, media: item.file != nil)
+                    }
+                }
+                self?.gifFiles.bind(inputKey, page.files, inputCursor.isEmpty)
+                call.send(inputEvent, [.string(inputKey), .string(inputQuery), .string(inputCursor), .int(generation), .list(page.items), .string(collection?.nextOffset ?? "")])
+            }))
+        default: break
+        }
     }
 
     private func request(_ key: String, _ task: Disposable?) {
@@ -77,7 +124,7 @@ public final class PickerMediaSession: LoomBoundLibrary {
                 }
                 let scheduled = args[2].isTruthy
                 if !scheduled, let interaction = chat.chatInteraction, let cell {
-                    EntertainmentUIHooks.shared.launchSendFlight(interaction, cell, cell.bounds, cell.layer, file.fileId)
+                    interaction.sendFlight?.launch(from: cell, cell.layer, mediaId: file.fileId)
                 }
                 chat.interactions?.sendGIF(file, args[1].isTruthy, scheduled)
                 screen.handle("sent", [true])
@@ -124,5 +171,18 @@ private final class AnimationPlayback: EntertainmentHostedPageControl, LoomNativ
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
         gif.update(with: reference, size: size, context: context)
+    }
+}
+
+private struct AnimationPage {
+    var items: [Value] = []
+    var files: [String: TelegramMediaFile] = [:]
+    private var seen = Set<String>()
+
+    mutating func append(_ file: TelegramMediaFile?, result: String = "", type: String, photo: Bool, media: Bool) {
+        let id = file.map { "\($0.fileId.namespace)_\($0.fileId.id)" } ?? "result_" + result
+        guard seen.insert(id).inserted else { return }
+        files[id] = file
+        items.append(["id": .string(id), "file": .bool(file != nil), "type": .string(type), "hasPhoto": .bool(photo), "hasMedia": .bool(media)])
     }
 }

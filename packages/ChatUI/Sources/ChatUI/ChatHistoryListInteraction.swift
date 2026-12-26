@@ -242,6 +242,8 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
 
     var drawnRoot: LoomView? { root }
 
+    var drawnSelectManager: any ChatDrawnSelectManager { selectManager }
+
     var drawnKeys: [Int] {
         order.filter { item(for: $0) is ChatHistoryMessageRow }
     }

@@ -14,6 +14,7 @@ import ChatModeTypes
 import ChatHistoryModel
 import InputDataUI
 import ChatInputText
+import TelegramEngineBackend
 
 extension ChatEditState {
     var hasCaptionedMedia: Bool {
@@ -505,12 +506,8 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var sendPaidMessageStars: StarsAmount? {
         if let _sendPaidMessageStars {
             return _sendPaidMessageStars.value > 0 ? _sendPaidMessageStars : nil
-        } else if let cachedData = cachedData as? CachedUserData, chatLocation.peerId.namespace != Namespaces.Peer.SecretChat {
-            return cachedData.sendPaidMessageStars.flatMap { $0.value > 0 ? $0 : nil }
-        } else if let peer = peer as? TelegramChannel, !peer.isAdmin, let stars = peer.sendPaidMessageStars, stars.value > 0 {
-            return stars
         } else {
-            return nil
+            return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
         }
     }
     
@@ -557,6 +554,11 @@ public final class ChatPresentationInterfaceState: Equatable {
 
     public func attachRestrictionText(_ picker: ChatAttachmentPicker) -> String? {
         return takesAttachments ? picker.rights.lazy.compactMap { permissionText(from: self.peer, for: $0, cachedData: self.cachedData) }.first : nil
+    }
+
+    public func restrictionText(ifAllBanned rights: [TelegramChatBannedRightsFlags]) -> String? {
+        let texts = rights.map { permissionText(from: peer, for: $0, cachedData: cachedData) }
+        return texts.contains(nil) ? nil : texts.first ?? nil
     }
 
     public var allowedSendingKinds: [String] {

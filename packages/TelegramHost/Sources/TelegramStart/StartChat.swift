@@ -1,7 +1,6 @@
 import AppWiring
 import Foundation
 import ChatCore
-import ChatHistoryModel
 import ChatInputPanel
 import ChatModeTypes
 import ChatUI
@@ -9,7 +8,6 @@ import EntertainmentUI
 import InAppSettings
 import InputDataUI
 import LoomUI
-import MediaRecorder
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -21,10 +19,9 @@ enum StartChat {
                                                   isEntertainmentSidebarAvailable: { StartContext.panes(in: $0)?.offersEmoji == true },
                                                   updateEntertainmentSidebar: { StartContext.current?.panes?.focusEmoji(FastSettings.sidebarShown, animated: $0) },
                                                   isEntertainmentSidebarVisible: { StartContext.panes(in: $0)?.showsEmoji == true }))
-        installEntertainment { _, _, _, _, _ in }
+        installEntertainment()
         ChatNavigationHooks.install(AppHooks.navigation)
-        ChatHistoryModelHooks.installChat()
-        MediaRecorderHooks.installChat()
+        AppHooks.installMediaRecorder()
         var chat = AppHooks.chat
         chat.updateForumSidebarPane = { [weak windows] context, owner, page, open in
             if context.isExternal { windows?.setForumSidebar(context: context, owner: owner, controller: page, open: open) } else { StartContext.current?.panes?.setTopics(owner: owner, page: page, open: open) }

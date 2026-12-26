@@ -1,7 +1,0 @@
-component ChatListCard(fill = "card", stroke = "separator", clamp = true) {
-    if clamp {
-        ZStack(alignment: .topLeading) { content }.background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous")
-    } else {
-        ZStack(alignment: .topLeading) { content }.background(fill).border(stroke, 1).cornerRadius(10, curve: "continuous", clamp: false)
-    }
-}
