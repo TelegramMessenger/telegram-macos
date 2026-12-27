@@ -237,7 +237,7 @@ final class DesktopLinkHandlerTests: XCTestCase {
     }
 
     func testTheWorkspaceRegistersThroughItsHandlerOrItsBase() {
-        let bus = SilentBus()
+        let bus = SilentPortalWorkspaceBus()
         let inner = PortalWorkspace(bus: bus, base: Platform.current.workspace)
         let outer = PortalWorkspace(bus: bus, base: inner)
         outer.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
@@ -246,12 +246,5 @@ final class DesktopLinkHandlerTests: XCTestCase {
         outer.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
         XCTAssertTrue(files.fileExists(atPath: list))
     }
-}
-
-private final class SilentBus: PortalWorkspaceBus {
-    func openURI(_ uri: String) -> Bool { false }
-    func openFile(_ path: String) -> Bool { false }
-    func showItems(_ uris: [String]) -> Bool { false }
-    func openDirectory(containing path: String) {}
 }
 #endif
