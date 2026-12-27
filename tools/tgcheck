@@ -147,16 +147,30 @@ def target_chunks(text):
 
 def targets_of(package_dir):
     import tgdocs_modules as tm
-    from lint_deps_manifest import ManifestError, mac_graph
+    from lint_deps_manifest import Call, ManifestError, SList, evaluate, mac_graph
     manifest = os.path.join(package_dir, "Package.swift")
     text = read(manifest)
     try:
         text = mac_graph(text)
     except ManifestError:
         pass
+    source_lists = {}
+    try:
+        package = evaluate(text).get("package")
+        targets = package.arg("targets") if isinstance(package, Call) else None
+        if isinstance(targets, SList):
+            for item in targets.values():
+                if isinstance(item, Call) and isinstance(item.arg("sources"), SList):
+                    values = item.arg("sources").values()
+                    if all(isinstance(v, str) for v in values):
+                        source_lists[item.arg("name")] = values
+    except ManifestError:
+        pass
     info = tm.parse_manifest(ROOT, manifest, text)
     chunks = target_chunks(text)
     for target in info["targets"]:
+        if target["name"] in source_lists:
+            target["sources"] = source_lists[target["name"]]
         chunk = chunks.get(target["name"], "")
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
@@ -243,12 +257,15 @@ def changed_files(base):
 def sources(target):
     top = os.path.normpath(os.path.join(ROOT, target["path"]))
     excluded = [os.path.normpath(os.path.join(top, e)) for e in target.get("exclude", [])]
+    roots = [os.path.normpath(os.path.join(top, p)) for p in target.get("sources", ["."])]
+    if not roots:
+        return []
     files = []
     for directory, dirs, names in os.walk(top):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and os.path.join(directory, d) not in excluded]
         for name in names:
             full = os.path.join(directory, name)
-            if name.endswith(".swift") and full not in excluded:
+            if name.endswith(".swift") and full not in excluded and any(full == r or full.startswith(r + os.sep) for r in roots):
                 files.append(full)
     return sorted(files)
 
