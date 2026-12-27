@@ -75,7 +75,7 @@ public struct ChatHistoryWalletHooks {
     public var withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void = { $1(false) }
     public var walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)? = { _ in nil }
     public var showWalletTransaction: (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool, LoomModalSource) -> Void = { _, _, _, _, _, _ in }
-    public var resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError> = { _, _, _ in .single(nil) }
+    public var resolveTonAddress: (any AccountContextProtocol, String) -> Signal<(owner: EnginePeer?, send: (() -> Void)?)?, NoError> = { _, _ in .single((nil, nil)) }
     public var normalizeTransferAddress: (String) -> String? = { _ in nil }
 
     public init() {}

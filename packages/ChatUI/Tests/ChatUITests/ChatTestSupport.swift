@@ -73,7 +73,8 @@ final class AssistantContents: ChatCustomContentsProtocol {
 }
 
 final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding, LoomAppDataAccountProviding {
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
+    var loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+    let mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
     private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
     var storiesBlockedPeersContext: BlockedPeersContext { blockedPeersContext }
 }
