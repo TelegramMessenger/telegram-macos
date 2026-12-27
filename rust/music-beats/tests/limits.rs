@@ -64,3 +64,26 @@ fn silence_has_no_beat() {
     beats.append(&(0..3000).map(silent).collect::<Vec<_>>());
     assert!(beats.tempo().is_none() && beats.sample(20.0).is_none());
 }
+
+#[test]
+fn one_long_append_keeps_its_clock_and_finishes_a_pending_window() {
+    let rate = 44100.0;
+    let start = 2.125;
+    let pcm: Vec<_> = (0..150_001).map(|i| (i as i16).wrapping_mul(193)).collect();
+    let mono: Vec<_> =
+        pcm.as_chunks::<2>().0.iter().map(|&[left, right]| (f32::from(left) + f32::from(right)) / 65536.0).collect();
+    let mut reference = Features::new(rate).unwrap();
+    let mut stereo = Features::new(rate).unwrap();
+    reference.reset(start);
+    stereo.reset(start);
+    let first = 2 * (LENGTH - 1);
+    assert!(stereo.append_whole(&pcm[..first], 2).is_empty());
+    let frames = stereo.append_whole(&pcm[first..], 2);
+    assert_eq!(frames, reference.append(&mono));
+    assert_eq!(frames.len(), (mono.len() - LENGTH) / HOP + 1);
+    for (index, frame) in frames.iter().enumerate() {
+        assert_eq!(frame.time, start + (index * HOP) as f64 / rate);
+    }
+    assert_eq!(stereo.buffered(), mono.len() - frames.len() * HOP);
+    assert_eq!(stereo.append_whole(&pcm[..LENGTH], 1), reference.append_whole(&pcm[..LENGTH], 1));
+}
