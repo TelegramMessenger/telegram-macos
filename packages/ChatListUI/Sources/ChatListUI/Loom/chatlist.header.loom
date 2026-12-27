@@ -126,7 +126,7 @@ component ScrollUp(rect) {
     ChatNavigationTarget {
         ZStack { ChatListScrollUpButton() }.frame(width: rect[2], height: rect[3])
     }.frame(width: rect[2], height: rect[3]).onTap { emit("activate", "scrollUp") }
-        .swallowsScroll()
+        .swallowsScroll(panels.searching)
         .accessibility(l10n("VoiceOver.Common.ScrollUp"), role: "button").id("scroll-up")
         .margin(leading: rect[0], top: rect[1])
         .animation(duration: moveSeconds(dockMove), curve: moveCurve(dockMove))
