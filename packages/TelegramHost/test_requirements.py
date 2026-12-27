@@ -1,11 +1,28 @@
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 import requirements
+
+
+@unittest.skipUnless(sys.platform == "linux" and shutil.which("pkg-config"), "requires Linux and pkg-config")
+class LinuxRequirementsTests(unittest.TestCase):
+    def test_pkg_config_launch_failure_does_not_recommend_libraries(self) -> None:
+        import resource
+
+        limits = resource.getrlimit(resource.RLIMIT_NOFILE)
+        try:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (0, limits[1]))
+            problems = requirements.linux_problems([], requirements.APP_LIBRARIES)
+        finally:
+            resource.setrlimit(resource.RLIMIT_NOFILE, limits)
+
+        self.assertTrue(any("pkg-config could not check" in problem for problem in problems), problems)
+        self.assertFalse(any("missing development files" in problem or "install them with" in problem for problem in problems), problems)
 
 class CheckoutTests(unittest.TestCase):
     paths = ("packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox/Package.swift",

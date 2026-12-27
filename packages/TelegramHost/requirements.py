@@ -110,7 +110,17 @@ def linux_problems(tools, libraries):
         problems.append("pkg-config is not on PATH, so the libraries could not be looked for; the command below installs all of them")
         packages.append(TOOL_PACKAGES["pkg-config"])
     else:
-        missing = [name for name in libraries if answer("pkg-config", "--exists", name) is None]
+        missing = []
+        for name in libraries:
+            try:
+                result = subprocess.run(["pkg-config", "--exists", name], capture_output=True)
+                if result.returncode == 1:
+                    missing.append(name)
+                else:
+                    result.check_returncode()
+            except (OSError, subprocess.CalledProcessError) as error:
+                problems.append(f"pkg-config could not check {name}: {error}")
+                break
         if missing:
             problems.append(f"missing development files: {', '.join(missing)}")
     packages += [libraries[name] for name in missing]
