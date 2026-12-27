@@ -30,18 +30,6 @@ public enum Placement: Hashable, Codable {
             return k
         }
     }
-
-    public func replacingKey(_ key: RowKey) -> Placement {
-        switch self {
-        case .newestEdge, .oldestEdge: self
-        case .top(_, let gap): .top(key, gapPx: gap)
-        case .bottom(_, let gap): .bottom(key, gapPx: gap)
-        case .center: .center(key)
-        case .rect(_, let rect): .rect(key, rect)
-        case .minimalVisible: .minimalVisible(key)
-        case .keep: .keep(key)
-        }
-    }
 }
 
 enum EdgeClamp: UInt8, Hashable {

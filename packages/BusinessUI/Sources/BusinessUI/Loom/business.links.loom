@@ -86,6 +86,11 @@ on renamed(name) {
         business.renameLink(link, name)
     }
 }
+on renameRefused(link) {
+    let saved = first(source ?? [], l => l.link == link)
+    if saved != nil { links["items"] = map(links.items, l => l.link == link ? mergeRecord(l, ["name": saved.name]) : l) }
+    ui.info(l10n("UnknownError"))
+}
 on removeConfirmed() {
     if removing != "" {
         let link = removing
