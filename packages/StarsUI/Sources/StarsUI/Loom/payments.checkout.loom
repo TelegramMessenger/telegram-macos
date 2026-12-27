@@ -109,7 +109,7 @@ on open(id) {
 on offerSave(version, canSaveCredentials, passwordMissing) {
     if !finished && canSaveCredentials && !passwordMissing {
         methodToSave = version
-        ui.confirm("saveMethod", nil, l10n("CheckoutInfo.SaveInfoHelp"), l10n("Modal.Yes"), false, l10n("Modal.NotNow"))
+        ui.confirm("saveMethod", nil, l10n("Checkout.NewCard.SaveInfoHelp"), l10n("Modal.Yes"), false, l10n("Modal.NotNow"))
     }
 }
 
