@@ -6,7 +6,7 @@ mod turn;
 use telegram_tiff_pictures::{Painter, Profile};
 
 use convert::{Chroma, Conversion};
-use scale::Scaler;
+use scale::{Part, Scaler};
 use turn::Turner;
 
 const MAXIMUM_SIDE: usize = 65536;
@@ -82,7 +82,7 @@ pub struct Canvas {
     painter: Option<Painter>,
     line: usize,
     block: Vec<u8>,
-    scratch: Vec<Scratch>,
+    scratch: Vec<(Scratch, Part)>,
     scaler: Scaler,
     turner: Turner,
 }
@@ -176,24 +176,29 @@ impl Canvas {
                 }
                 lines += 1;
             }
-            let first = layout.area.y + self.line;
-            self.block.resize(lines * row_bytes, 0);
+            let (first, last) = (self.line, self.line + lines);
             let each = lines.div_ceil(self.scratch.len()).max(1);
-            let rows = self.block.chunks_mut(each * row_bytes).zip(&mut self.scratch);
-            parts::share(rows.enumerate(), |(part, (rows, scratch))| {
-                for (line, row) in rows.chunks_exact_mut(row_bytes).enumerate() {
-                    source.line(first + part * each + line, row, scratch);
-                }
-            });
             if self.scaler.is_whole() {
+                self.block.resize(lines * row_bytes, 0);
+                let rows = self.block.chunks_mut(each * row_bytes).zip(&mut self.scratch);
+                parts::share(rows.enumerate(), |(part, (rows, (scratch, _)))| {
+                    for (line, row) in rows.chunks_exact_mut(row_bytes).enumerate() {
+                        source.line(layout.area.y + first + part * each + line, row, scratch);
+                    }
+                });
                 self.turner.place_lines(&self.block, self.scratch.len());
             } else {
-                for row in self.block.chunks_exact(row_bytes) {
-                    let turner = &mut self.turner;
-                    self.scaler.append(row, |row| turner.push(row));
+                let lines_of = |part: usize| first + part * each..last.min(first + (part + 1) * each);
+                let used = lines.div_ceil(each);
+                parts::share(self.scratch[..used].iter_mut().enumerate(), |(part, (scratch, shrunk))| {
+                    let draw = |line, row: &mut [u8]| source.line(layout.area.y + line, row, scratch);
+                    self.scaler.shrink(lines_of(part), shrunk, draw);
+                });
+                for (part, (_, shrunk)) in self.scratch[..used].iter().enumerate() {
+                    self.scaler.join(lines_of(part).len(), shrunk, |row| self.turner.push(row));
                 }
             }
-            self.line += lines;
+            self.line = last;
         }
         true
     }
@@ -209,8 +214,8 @@ struct Scratch {
     opacity: Vec<u8>,
 }
 
-fn scratch(threads: usize) -> Vec<Scratch> {
-    (0..threads).map(|_| Scratch::default()).collect()
+fn scratch(threads: usize) -> Vec<(Scratch, Part)> {
+    (0..threads).map(|_| Default::default()).collect()
 }
 
 fn threads_for(area: Area) -> usize {
