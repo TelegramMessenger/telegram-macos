@@ -415,5 +415,8 @@ TELEGRAM_RUST_ANSWER(telegram_notification_call);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_open);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_copy);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
+TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
+TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
+TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
 
 #endif

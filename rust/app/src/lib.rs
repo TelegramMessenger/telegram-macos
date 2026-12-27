@@ -81,6 +81,7 @@ mod text_fields;
 mod text_runs;
 mod video_thumbnail;
 mod video_trim;
+mod heif_canvas;
 
 pub use loom_bridge;
 
@@ -308,4 +309,7 @@ loom_bridge::border! {
 loom_bridge::border! {
     answer telegram_skin_folder_pack = skin_folder::packed;
     answer telegram_skin_folder_split = skin_folder::parts;
+    answer telegram_images_heif_canvas_open = heif_canvas::open;
+    answer telegram_images_heif_canvas_draw = heif_canvas::draw;
+    answer telegram_images_heif_canvas_pixels = heif_canvas::pixels;
 }
