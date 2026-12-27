@@ -17,3 +17,15 @@ test "A new caption draws the preview again" {
     set(label: "Another caption")
     expectCall("ui.publish")
 }
+
+test "a typed address or caption counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    type("address", "telegram.org")
+    handle("appear")
+    expect(hasDraft())
+    set(address: "")
+    expect(!hasDraft())
+    set(label: "Telegram")
+    expect(hasDraft())
+}
