@@ -1,0 +1,450 @@
+gate|0|	0 true|
+gate|9223372036854775808|	9223372036854775808 true|
+gate|9218868437227405312|	9218868437227405312 false|
+gate|18442240474082181120|	0 true|
+gate|9221120237041090560|	0 true|
+words|0|1.\r\nONE 2\r\n.two	one/.two|
+words|0|1:\r\nONE 2\r\n:two	one/:two|
+words|0|1)\r\nONE 2\r\n)two	one/)two|
+words|0|1[\r\nONE 2\r\n[two	1[/one/[two|
+words|0|1]\r\nONE 2\r\n]two	1]/one/]two|
+words|0|1(\r\nONE 2\r\n(two	1(/one/(two|
+words|0|1,\r\nONE 2\r\n,two	one/two|
+words|0|1;\r\nONE 2\r\n;two	one/two|
+words|0|1"\r\nONE 2\r\n"two	one/two|
+words|0|1-\r\nONE 2\r\n-two	1-/one/two|
+words|0|1#\r\nONE 2\r\n#two	1#/one/#two|
+words|0|1/\r\nONE 2\r\n/two	1//one//two|
+send|2267|0|9007199254740993|	false false false false false -|
+hash|0|9+8PD07UGFlUDrBDxyh+cVz3/+L/oU5nwLnhahHX7kX=	f7ef0f0f4ed41859540eb043c7287e715cf7ffe2ffa14e67c0b9e16a11d7ee45|
+id|0|:nft:out:0:0	0|
+slug|0|Gift 0#a0	|
+words|0|1 2 bad (8)W8 2: W2 10: W10 (6)W6 5)W5 [1]W1 12: W12 4)W4 9.W9 3: W3 11.W11	bad/w8/w2/w10/w6/w5/w1/w12/w4/w9/w3/w11|
+send|3785|1|1|👩‍💻	false true false false false -|
+hash|0|mP0ku2x9Wb84H2arJazzQ86O2dJztNGHGDIQ5Z6FZA	|
+id|0|::1:0	|
+slug|0|Gift 1#1#1	Gift11-1|
+words|0|​	​|
+send|2508|8992009734863708883|-1|• “Á”	false false false false false -|
+hash|0|Tqog8GmTvP+xnPWqI3rxhtsiuKOyPEcFJBtCzrp3IYX=	4eaa20f06993bcffb19cf5aa237af186db22b8a3b23c4705241b42ceba772185|
+id|0|:ton:in:2:0	2|
+slug|0|Gift 2 # 2	Gift2-2|
+words|0|1)W1	w1|
+hash|0|F1FA7733C097E02B1B4B82C9FC5621CA9997F66BA838DC62134AEDE499E2F039	f1fa7733c097e02b1b4b82c9fc5621ca9997f66ba838dc62134aede499e2f039|
+id|0|3:0	|
+slug|0|Gift 3 3	|
+words|0|👩‍💻\r\n[2]W2\r\n(7)W7\r\n6: W6\r\n5: W5\r\n[23]W23\r\n(21)W21\r\n[24]W24\r\n(18)W18\r\n17)W17\r\n15: W15\r\n12)W12\r\n4: W4\r\n14)W14\r\n16)W16\r\n10)W10\r\n19: W19\r\n[1]W1\r\n(8)W8\r\n3: W3\r\n13.W13\r\n(9)W9\r\n11)W11\r\n22: W22	👩‍💻/w2/w7/w6/w5/w23/w21/w24/w18/w17/w15/w12/w4/w14/w16/w10/w19/w1/w8/w3/w13/w9/w11/w22|
+send|3456|0|0|	false false false false false -|
+hash|0|D2BC4E426FDE235FD42D4E6CB81B64F80F8D4D46AA7470FECC879DE5A45C3F40	d2bc4e426fde235fd42d4e6cb81b64f80f8d4d46aa7470fecc879de5a45c3f40|
+id|0|:ton:out:::4:0	4|
+slug|0|Gift 4#1#4	Gift41-4|
+words|0|[3]W3;[2]W2;1)W1	w3/w2/w1|
+hash|0|LIJR13S9hqfmq0kehA/RG9OUd/K5DZyqnnfwwXObKtfq	|
+id|0|:ton:out:5:0	5|
+slug|0|Gift 5 5	|
+words|0|17.W17 (16)W16 [10]W10 19)W19 18)W18 (4)W4 20.W20 21: W21 7.W7 6.W6 8)W8 9.W9 1: W1 13: W13 14.W14 [2]W2 23: W23 11)W11 (24)W24 12.W12 22)W22 3.W3 [15]W15 (5)W5	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12/w13/w14/w15/w16/w17/w18/w19/w20/w21/w22/w23/w24|
+send|3488|0|0|​	false false false false false -|
+hash|0|8vhnC/ui1IR046TSkeIJMua2gAcogkKPs8iz971CxRX=	f2f8670bfba2d48474e3a4d291e20932e6b680072882428fb3c8b3f7bd42c515|
+id|0|:nft:out:6:0	6|
+slug|0|Gift 6#a6	|
+words|0|5: W5,[10]W10,11: W11,[12]W12,8: W8,3: W3,2: W2,6)W6,4.W4,(1)W1,[7]W7,[9]W9	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|772|1|1|á	false false true false false -|
+hash|0|CjJI1RNtjqt5XATwbHzO5vuUEf1xvFMZhI/8hM7aSw=	|
+id|0|:ton:in:a:ton:in:7:0	7|
+slug|0|Gift 7 # 7	Gift7-7|
+words|0|1.W1	w1|
+send|5966|9007199254740993|1| 	false false false false false n|
+hash|0|QfwJF5bCI0ZSZLBPxbu54LsZLTfBiO6bMY6D0da0yIX=	41fc091796c223465264b04fc5bbb9e0bb192d37c188ee9b318e83d1d6b4c885|
+id|0|:nft:in:::8:0	8|
+slug|0|Gift 8#a8	|
+send|5205|-9223372036854775808|0|a\r\nb	false false false false true -|
+hash|0|R-cyTsQzJMo4kygLlzc78xbM-SoLgFbFdB7tQbOoPrY	47e7324ec43324ca3893280b97373bf316ccf92a0b8056c5741eed41b3a83eb6|
+id|0|:ton:in:9:0	9|
+slug|0|Gift 9#1#9	Gift91-9|
+words|0|1 2 bad	bad|
+hash|0|I-rW-iSYkBNIcma7fTzPagS_wVrPY0i34tZdU3gqsKCP	|
+id|0|:nft:out:a:ton:in:10:0	10|
+slug|0|Gift 10#a10	|
+words|0|;[17]W17;(4)W4;12)W12;22.W22;13: W13;7)W7;[9]W9;20)W20;[19]W19;(3)W3;(16)W16;14)W14;(6)W6;18: W18;15: W15;2.W2;10.W10;24: W24;1.W1;8: W8;21)W21;5)W5;11.W11	w17/w4/w12/w22/w13/w7/w9/w20/w19/w3/w16/w14/w6/w18/w15/w2/w10/w24/w1/w8/w21/w5/w11|
+send|2079|9223372036854775807|9223372036854775807|a\r\nb	false false true false false -|
+hash|0|0Xbe8065e4f05b93c564f66e81424022f6350661938cf2353c0ad4021583aca23d	be8065e4f05b93c564f66e81424022f6350661938cf2353c0ad4021583aca23d|
+id|0|:ton:out:::11:0	11|
+slug|0|Gift 11 11	|
+words|0|ΣΟΣ 2.W2 1: W1	σοσ/w2/w1|
+send|7203|-9223372036854775808|-1|ΣΟΣ	false false true false false -|
+hash|0|q5plHd5ORr+1jSDrT9H2dRe6Mn/S/0PFrYRt96o1eg==	|
+id|0|a:ton:in:12:0	12|
+slug|0|Gift 12 # 12	Gift12-12|
+words|0|;12: W12;7.W7;[6]W6;5)W5;3: W3;1.W1;9.W9;[11]W11;(10)W10;4.W4;2)W2	w12/w7/w6/w5/w3/w1/w9/w11/w10/w4/w2|
+send|927|-9223372036854775808|-9223372036854775808|​	false false false false false -|
+hash|0|35F6645F603F614CF4794FABA8E4263A0B19F06FF1C554B6D861F6FAF6A1C7C17E	|
+id|0|:ton:out:a:ton:in:13:0	13|
+slug|0|Gift 13#1#13	Gift131-13|
+words|0|99999999999999999999999. big (21)W21 20: W20 [11]W11 13: W13 (24)W24 14)W14 12: W12 23: W23 [22]W22 18)W18 7.W7 2.W2 [8]W8 (17)W17 6: W6 4.W4 [5]W5 [16]W16 9)W9 10.W10 19: W19 [15]W15 [1]W1	big/w21/w20/w11/w13/w24/w14/w12/w23/w22/w18/w7/w2/w8/w17/w6/w4/w5/w16/w9/w10/w19/w15/w1|
+send|3738|5225973913317441977|-9223372036854775808|👩‍💻	false false false false false -|
+hash|0|0Xfd75f4ecc47b40c4c3bf8c42f0d0ddfcf950d78657010d59f57bb4731d4873cd	fd75f4ecc47b40c4c3bf8c42f0d0ddfcf950d78657010d59f57bb4731d4873cd|
+id|0|:nft:out:::14:0	14|
+slug|0|Gift 14 14	|
+words|0|[6]W6;[5]W5;1.W1;12: W12;(11)W11;3)W3;7: W7;[2]W2;9: W9;8)W8;[4]W4;10)W10	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|6841|9007199254740993|1|a\r\nb	false false false true false -|
+hash|0|+nyUbNBaiE3Jy0H9tNafK3c+p4fqtU/64JWH8jayqnX=	fa7c946cd05a884dc9cb41fdb4d69f2b773ea787eab54ffae09587f236b2aa75|
+id|0|:nft:out:15:0	15|
+slug|0|Gift 15 15	|
+words|0|1 2 bad,(5)W5,[12]W12,6: W6,4)W4,[9]W9,[2]W2,(3)W3,10: W10,7: W7,8: W8,[11]W11	bad/w5/w12/w6/w4/w9/w2/w3/w10/w7/w8/w11|
+send|5294|9007199254740993|-1|ΣΟΣ	false false false false false -|
+hash|0|WV5SlTUyh75ZKNh6Z4yjDDUkh8YQPcj8D07jTt5X6zg	595e5295353287be5928d87a678ca30c352487c6103dc8fc0f4ee34ede57eb38|
+id|0|:nft:in:a:ton:in:16:0	16|
+slug|0|Gift 16 # 16	Gift16-16|
+words|0|2: W2,[3]W3,1)W1	w2/w3/w1|
+hash|0|b2xPWrR1laVwBIbjQn8TcrEGPIVStufkOYWbKsEPrdU	6f6c4f5ab47595a5700486e3427f1372b1063c8552b6e7e439859b2ac10fadd5|
+id|0|:nft:out:17:0	17|
+slug|0|Gift 17#17	Gift17-17|
+words|0|99999999999999999999999. big	big|
+send|7800|9007199254740993|9007199254740993|á	false false false false false -|
+hash|0|0X8d3f4135f0178aa8cc7affaf96e1be5bb19089484f10ce212bdd39dd3bd0dfe00a	|
+id|0|a:ton:in:18:0	18|
+slug|0|Gift 18#1#18	Gift181-18|
+words|0|	|
+send|8019|9007199254740993|9007199254740993|á	false false false false false -|
+hash|0|wyMfl8gKGAIZcESVxoAOvSupcVSu+j6toeRLnl3G2oX=	c3231f97c80a180219704495c6800ebd2ba97154aefa3eada1e44b9e5dc6da85|
+id|0|:nft:out:::19:0	19|
+slug|0|Gift 19#19	Gift19-19|
+words|0|a\r\nb;[14]W14;12: W12;2: W2;20.W20;(18)W18;(1)W1;17.W17;[16]W16;(4)W4;(10)W10;8: W8;[19]W19;[6]W6;11)W11;[13]W13;7)W7;24)W24;[3]W3;21: W21;(23)W23;22: W22;5: W5;(15)W15	a/b/w14/w12/w2/w20/w18/w1/w17/w16/w4/w10/w8/w19/w6/w11/w13/w7/w24/w3/w21/w23/w22/w5/w15|
+send|1367|-9223372036854775808|0|• “Á”	false false false false true -|
+hash|0|glO1SfXtyRdNHT7oS1pWdnrx0y9WNKYxrpid0X8c+AX=	8253b549f5edc9174d1d3ee84b5a56767af1d32f5634a631ae989dd17f1cf805|
+id|0|::20:0	|
+slug|0|Gift 20#1#20	Gift201-20|
+words|0|99999999999999999999999. big	big|
+send|3454|8381828840283212655|0|👩‍💻	false false false false false -|
+hash|0|0X0d1d57d3d5dc1893adda024991be6ddaa9bcf87e65a6081d47bb612351416b3b	0d1d57d3d5dc1893adda024991be6ddaa9bcf87e65a6081d47bb612351416b3b|
+id|0|a:ton:in:21:0	21|
+slug|0|Gift 21#21	Gift21-21|
+words|0|99999999999999999999999. big	big|
+send|5987|9007199254740993|9223372036854775807| 	false false false false false n|
+hash|0|06BB2AADEE302362DF5DC1A8795CEEE8B589CB96F26A620744D0B90A369F5F29	06bb2aadee302362df5dc1a8795ceee8b589cb96f26a620744d0b90a369f5f29|
+id|0|:nft:out:a:ton:in:22:0	22|
+slug|0|Gift 22 22	|
+words|0|1 2 bad;3.W3;1)W1	bad/w3/w1|
+send|2103|-1|0|• “Á”	false false true false false -|
+hash|0|D5EEA2DE537F8DDC8B48FAD656D6D2319258E18AA9F0D2EC35E92BAD15D91C61	d5eea2de537f8ddc8b48fad656d6d2319258e18aa9f0d2ec35e92bad15d91c61|
+id|0|a:ton:in:23:0	23|
+slug|0|Gift 23#a23	|
+words|0|1 2 bad,15: W15,12)W12,8.W8,20)W20,17.W17,21: W21,(16)W16,23.W23,11: W11,18.W18,[14]W14,2)W2,4)W4,[19]W19,24: W24,[22]W22,1: W1,(3)W3,10: W10,(9)W9,5: W5,6.W6,(7)W7	bad/w15/w12/w8/w20/w17/w21/w16/w23/w11/w18/w14/w2/w4/w19/w24/w22/w1/w3/w10/w9/w5/w6/w7|
+send|2992|-1|9223372036854775807|ΣΟΣ	false false false false false -|
+hash|0|35733D93F1EA9DA44BDC543F93E069795E80C53D846C1E4E605F03AA459511C40D	|
+id|0|:nft:in:24:0	24|
+slug|0|Gift 24#a24	|
+words|0|1 2 bad\r\n9: W9\r\n[5]W5\r\n2: W2\r\n6)W6\r\n3: W3\r\n12)W12\r\n4: W4\r\n11)W11\r\n1.W1\r\n8: W8\r\n7)W7	bad/w9/w5/w2/w6/w3/w12/w4/w11/w1/w8/w7|
+send|839|9223372036854775807|9223372036854775807|• “Á”	false false false false false -|
+hash|0|0jpmvTrFTdpEQUfD1viGNnyHCMukVm10usstMgg9PD9V	|
+id|0|:ton:out:a:ton:in:25:0	25|
+slug|0|Gift 25#1#25	Gift251-25|
+words|0|99999999999999999999999. big,24.W24,(22)W22,8.W8,[11]W11,13)W13,(3)W3,20: W20,10)W10,(15)W15,[9]W9,21.W21,[17]W17,19.W19,14: W14,16)W16,2: W2,[5]W5,6)W6,(12)W12,4: W4,7.W7,[1]W1,23: W23	big/w24/w22/w8/w11/w13/w3/w20/w10/w15/w9/w21/w17/w19/w14/w16/w2/w5/w6/w12/w4/w7/w1/w23|
+send|380|2502818467540755925|-1|​	false false false true false -|
+hash|0|B832543DB998BA030BB0832C829623C08BDAB8E9AC3DFB4938C1C9E202062658CC	|
+id|0|::26:0	|
+slug|0|Gift 26 # 26	Gift26-26|
+words|0|1 2 bad;1.W1;10: W10;8: W8;11: W11;3)W3;9.W9;(6)W6;12.W12;7)W7;(2)W2;4.W4	bad/w1/w10/w8/w11/w3/w9/w6/w12/w7/w2/w4|
+send|8055|-9223372036854775808|9007199254740993|• “Á”	false false false false false -|
+hash|0|X2eb3OQRH3f+3XQ/+VtMDLk+MP/2PYETvlWASNYFVm/4	|
+id|0|:nft:out:a:ton:in:27:0	27|
+slug|0|Gift 27#1#27	Gift271-27|
+words|0|1 2 bad\r\n3.W3\r\n(1)W1	bad/w3/w1|
+send|8123|0|0| 	false false false false false -|
+hash|0|QtrEnzyr23jBLgj2tap0fDN10gHcxqvk72RfIkBztYpY	|
+id|0|:ton:out:a:ton:in:28:0	28|
+slug|0|Gift 28 28	|
+words|0|1)W1	w1|
+send|1742|-9223372036854775808|0|	false false false false false n|
+hash|0|tr0vBnTeSTDomcHGaVSrqrOZcyMNAeVIyFNMecM3ow==	|
+id|0|:nft:in:::29:0	29|
+slug|0|Gift 29 29	|
+words|0|(2)W2 10: W10 4)W4 [3]W3 [6]W6 5)W5 (9)W9 7.W7 1)W1 12.W12 (11)W11 (8)W8	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|3702|-9216372275838152509|0|á	false false false false false -|
+hash|0|bTvwAiPS/nPHtN9l/H41QyEukh1P0ZuUtkaB4YGXwX+	6d3bf00223d2fe73c7b4df65fc7e3543212e921d4fd19b94b64681e18197c17f|
+id|0|:nft:out:a:ton:in:30:0	30|
+slug|0|Gift 30 # 30	Gift30-30|
+words|0|5.W5 12.W12 9: W9 11)W11 6)W6 (24)W24 7)W7 [16]W16 [15]W15 17)W17 (18)W18 1.W1 3)W3 [10]W10 23: W23 [20]W20 2.W2 22: W22 8: W8 (13)W13 21)W21 14)W14 19.W19 [4]W4	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12/w13/w14/w15/w16/w17/w18/w19/w20/w21/w22/w23/w24|
+send|2171|0|9007199254740993|שלום	false false false true false -|
+hash|0|yBegkx2O/W4Df+qLAZ+2+hAfbp7Te2uZwk9CR8tn9Q==	|
+id|0|:nft:in:31:0	31|
+slug|0|Gift 31#1#31	Gift311-31|
+words|0|1.W1\r\n11.W11\r\n(9)W9\r\n[5]W5\r\n6.W6\r\n(10)W10\r\n2)W2\r\n[7]W7\r\n(4)W4\r\n12)W12\r\n[3]W3\r\n8: W8	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+hash|0|08E3AAB88B7358FC5A209358787FAA325B024817C36BEF16E1C925260BF152F587	|
+id|0|:ton:in:32:0	32|
+slug|0|Gift 32#32	Gift32-32|
+words|0|1 2 bad	bad|
+send|2098|-9223372036854775808|-9223372036854775808|👩‍💻	false false true false false -|
+hash|0|C1B14784E501D0D028CF68D3DAE38023D3CDD7A0D094DFDABDF5FEE9F41D1A	|
+id|0|:ton:in:a:ton:in:33:0	33|
+slug|0|Gift 33 33	|
+words|0|• “Á”;5)W5;(23)W23;22.W22;14: W14;[18]W18;11: W11;2)W2;12: W12;[13]W13;8)W8;16)W16;[19]W19;(6)W6;[15]W15;[4]W4;3)W3;(20)W20;[10]W10;[21]W21;7.W7;1.W1;9: W9;24.W24	á/w5/w23/w22/w14/w18/w11/w2/w12/w13/w8/w16/w19/w6/w15/w4/w3/w20/w10/w21/w7/w1/w9/w24|
+hash|0|nCjnq8xF1/UdfI9XHmIRdVZrvhV2MD1jW8iY+Gec1QX=	9c28e7abcc45d7f51d7c8f571e621175566bbe1576303d635bc898f8679cd505|
+id|0|a:ton:in:34:0	34|
+slug|0|Gift 34#a34	|
+words|0|1: W1	w1|
+send|6585|9007199254740993|9007199254740993|​	false true false true false -|
+hash|0|0X88f5697cb1c839618297439ba39d5f9b0894e55d5a27bfc926b8a3fc5eff5409	88f5697cb1c839618297439ba39d5f9b0894e55d5a27bfc926b8a3fc5eff5409|
+id|0|:nft:out:::35:0	35|
+slug|0|Gift 35#a35	|
+words|0|  [17]W17 12)W12 13: W13 [15]W15 (7)W7 [22]W22 [14]W14 5)W5 (24)W24 23.W23 [4]W4 9.W9 8: W8 (6)W6 [3]W3 18: W18 [10]W10 2: W2 11.W11 20: W20 (1)W1 [21]W21 19.W19	w17/w12/w13/w15/w7/w22/w14/w5/w24/w23/w4/w9/w8/w6/w3/w18/w10/w2/w11/w20/w1/w21/w19|
+send|1217|-9223372036854775808|-9223372036854775808|• “Á”	false false false false true -|
+hash|0|nxzWZvlX4Q1za_IgSGVZPJ0R3M5jQquRWzg2Z8i5Yov8	|
+id|0|:ton:in:a:ton:in:36:0	36|
+slug|0|Gift 36#a36	|
+words|0|ΣΟΣ;1.W1;2)W2	σοσ/w1/w2|
+send|3030|1|-9223372036854775808|​	false false false false false -|
+hash|0|PR3Yt5Fm/MzO6KYmkc+qLlTRl1Kykc7jtNNjNO5UeaX=	3d1dd8b79166fccccee8a62691cfaa2e54d19752b291cee3b4d36334ee5479a5|
+id|0|:ton:out:37:0	37|
+slug|0|Gift 37#a37	|
+words|0|1 2 bad	bad|
+send|2435|9007199254740993|9007199254740993|á	false false false false false -|
+hash|0|Nfy-7RSXBBJWFyXDsaiRQHsMt3176FmZ_3BWPGHtrg	|
+id|0|38:0	|
+slug|0|Gift 38 38	|
+words|0|99999999999999999999999. big 12.W12 8.W8 (10)W10 [1]W1 [4]W4 11)W11 [5]W5 7: W7 6)W6 3: W3 9)W9	big/w12/w8/w10/w1/w4/w11/w5/w7/w6/w3/w9|
+send|4414|1|1|ΣΟΣ	false false true true false -|
+hash|0|mxP+pZqLYVM4jw08aK9sxDLKLksfR9vZR6m7RTSpBX5d	|
+id|0|:nft:in:::39:0	39|
+slug|0|Gift 39#a39	|
+words|0|(13)W13 [14]W14 20.W20 11: W11 [12]W12 10)W10 [6]W6 15: W15 1: W1 22.W22 [9]W9 (3)W3 5: W5 16.W16 19.W19 [8]W8 (24)W24 (21)W21 23: W23 4.W4 18)W18 2)W2 17)W17 [7]W7	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12/w13/w14/w15/w16/w17/w18/w19/w20/w21/w22/w23/w24|
+send|975|-1|1|	false false false false false -|
+hash|0|f-V8_2Bu_b8YwL0ZBrs05FGWwOI9coDi67E7d6CWJvWj	|
+id|0|:nft:in:::40:0	40|
+slug|0|Gift 40#40	Gift40-40|
+words|0|99999999999999999999999. big 2)W2 (3)W3	big/w2/w3|
+hash|0|5LF0jgSxG1E16PFtRJCbAnb2AquLQuipiPX9VVtPUg=	|
+id|0|:nft:in:41:0	41|
+slug|0|Gift 41#41	Gift41-41|
+words|0|1 2 bad	bad|
+send|219|9007199254740993|9007199254740993|a\r\nb	false false false false false -|
+hash|0|KWKqh7mmd1V43UTarQGWfX4AZeezOG2WEyYmTZm_BQk	2962aa87b9a6775578dd44daad01967d7e0065e7b3386d961326264d99bf0509|
+id|0|42:0	|
+slug|0|Gift 42#42	Gift42-42|
+words|0|99999999999999999999999. big	big|
+send|3056|-9223372036854775808|9223372036854775807| 	false false false false false -|
+hash|0|tbIsuhXMChcZpTAxDK+d220/x4R1k92luty8YKODyhw=	b5b22cba15cc0a1719a530310caf9ddb6d3fc7847593dda5badcbc60a383ca1c|
+id|0|:ton:in:::43:0	43|
+slug|0|Gift 43 # 43	Gift43-43|
+words|0|👩‍💻,22: W22,[14]W14,1)W1,15: W15,(6)W6,3)W3,24)W24,(7)W7,(8)W8,[13]W13,16: W16,5)W5,(20)W20,23.W23,[2]W2,17)W17,[10]W10,[11]W11,4.W4,(21)W21,9: W9,18)W18,19)W19	👩‍💻/w22/w14/w1/w15/w6/w3/w24/w7/w8/w13/w16/w5/w20/w23/w2/w17/w10/w11/w4/w21/w9/w18/w19|
+send|1551|9223372036854775807|9223372036854775807|שלום	true false true false false 8|
+hash|0|JeZud2y9dllrYztAeVC_OsLliyJiWbPQz_LO19jjH14	25e66e776cbd76596b633b407950bf3ac2e58b226259b3d0cff2ced7d8e31f5e|
+id|0|a:ton:in:44:0	44|
+slug|0|Gift 44#a44	|
+words|0|1 2 bad\r\n3)W3\r\n1)W1	bad/w3/w1|
+send|5118|-1|-9223372036854775808|á	false false false true false -|
+hash|0|lbi2aSlrtgqHeZluVY2Id2kogz4glBa-X50-w6YUXW0	95b8b669296bb60a8779996e558d88776928833e209416be5f9d3ec3a6145d6d|
+id|0|:nft:in:::45:0	45|
+slug|0|Gift 45 # 45	Gift45-45|
+words|0|99999999999999999999999. big;1.W1;3: W3	big/w1/w3|
+send|1240|9223372036854775807|9223372036854775807|​	false false false false false -|
+hash|0|sSFapacyzKC59lO4MyqbHyRX0lsA5y8hudM3NCxiXK8=	b1215aa5a732cca0b9f653b8332a9b1f2457d25b00e72f21b9d337342c625caf|
+id|0|:ton:in:46:0	46|
+slug|0|Gift 46#1#46	Gift461-46|
+words|0|• “Á”	á|
+send|5448|0|-1|ΣΟΣ	false false false false false -|
+hash|0|LrAU+fkWCk8C42UgqzXffAguPk2bjVv1j+xYFxk0eg==	|
+id|0|:nft:in:::47:0	47|
+slug|0|Gift 47 # 47	Gift47-47|
+words|0|3: W3,2)W2,[1]W1	w3/w2/w1|
+send|7836|1|1|ΣΟΣ	false false false false false -|
+hash|0|V2E+uvHESZ9Rz61QsUEspDlvJv16ZzR8+g9wYWAjzEE	57613ebaf1c4499f51cfad50b1412ca4396f26fd7a67347cfa0f70616023cc41|
+id|0|:ton:out:a:ton:in:48:0	48|
+slug|0|Gift 48 48	|
+words|0|1 2 bad	bad|
+send|4056|1|1|á	false false false false false -|
+hash|0|lTQUTYQzAhJClmbJa1cu76qXtJ7m5npX3I7yTRaiLMQ	9534144d84330212429666c96b572eefaa97b49ee6e67a57dc8ef24d16a22cc4|
+id|0|:nft:in:::49:0	49|
+slug|0|Gift 49#a49	|
+words|0|8: W8\r\n3.W3\r\n4.W4\r\n2.W2\r\n[1]W1\r\n6.W6\r\n(10)W10\r\n5.W5\r\n9)W9\r\n[11]W11\r\n12)W12\r\n[7]W7	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+hash|0|28zttN0GrexS0-RSN7H2m1XLFkxEY56RYrsPxVEL8rk	dbccedb4dd06adec52d3e45237b1f69b55cb164c44639e9162bb0fc5510bf2b9|
+id|0|50:0	|
+slug|0|Gift 50#50	Gift50-50|
+words|0|,2: W2,(1)W1	w2/w1|
+send|2217|9223372036854775807|9223372036854775807|á	false true false true false -|
+hash|0|DCA65768241BB382F6223B2D80E9752AE0B09D7EC09D0AA34F6FDD6460DE2276	dca65768241bb382f6223b2d80e9752ae0b09d7ec09d0aa34f6fdd6460de2276|
+id|0|:ton:in:::51:0	51|
+slug|0|Gift 51#51	Gift51-51|
+words|0|24)W24\r\n3.W3\r\n16.W16\r\n17: W17\r\n13: W13\r\n(5)W5\r\n12.W12\r\n8)W8\r\n9.W9\r\n1)W1\r\n2.W2\r\n23.W23\r\n14.W14\r\n(10)W10\r\n(22)W22\r\n(6)W6\r\n19: W19\r\n[4]W4\r\n20.W20\r\n15.W15\r\n7)W7\r\n18.W18\r\n(11)W11\r\n21: W21	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12/w13/w14/w15/w16/w17/w18/w19/w20/w21/w22/w23/w24|
+send|5907|3316485341201046485|3316485341201046485|​	false false true false true n|
+hash|0|0X8aace4c659cfadabf28db1651b98c06ff8736ae1eae648a6052e248c886452ae33	|
+id|0|:nft:out:a:ton:in:52:0	52|
+slug|0|Gift 52#a52	|
+words|0|11)W11 6)W6 (7)W7 (2)W2 4.W4 10: W10 12)W12 3)W3 [5]W5 9.W9 [8]W8 1)W1	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|6359|0|-9223372036854775808|שלום	false false false false false -|
+hash|0|3XoQ6hIoaIExc93WEdqrL28axj6qS/u52toJvu8TpIX=	dd7a10ea122868813173ddd611daab2f6f1ac63eaa4bfbb9dada09beef13a485|
+id|0|:nft:in:53:0	53|
+slug|0|Gift 53#a53	|
+words|0|99999999999999999999999. big,(7)W7,15: W15,9)W9,4: W4,14)W14,5: W5,1: W1,17)W17,13: W13,(18)W18,22: W22,[2]W2,16)W16,[3]W3,(10)W10,(24)W24,8: W8,6: W6,[20]W20,(19)W19,(11)W11,[12]W12,[21]W21	big/w7/w15/w9/w4/w14/w5/w1/w17/w13/w18/w22/w2/w16/w3/w10/w24/w8/w6/w20/w19/w11/w12/w21|
+send|4386|9007199254740993|1|á	false false true false false -|
+hash|0|ceWN01XvTjagR4UnOQYKRo6Z6B1fQ/i/BwehzoZGgVX=	71e58dd355ef4e36a047852739060a468e99e81d5f43f8bf0707a1ce86468155|
+id|0|:ton:out:54:0	54|
+slug|0|Gift 54#1#54	Gift541-54|
+words|0|1 2 bad,4)W4,[9]W9,2: W2,7)W7,(11)W11,1: W1,[10]W10,8)W8,5.W5,[6]W6,3)W3	bad/w4/w9/w2/w7/w11/w1/w10/w8/w5/w6/w3|
+send|4296|-9223372036854775808|-9223372036854775808|👩‍💻	false false false false false -|
+hash|0|d9+oCCD5EPet8ZxrndFyymzhQ6nz7J2FCQgAVtJA5HI=	77dfa80820f910f7adf19c6b9dd172ca6ce143a9f3ec9d8509080056d240e472|
+id|0|:nft:in:a:ton:in:55:0	55|
+slug|0|Gift 55#a55	|
+words|0|ΣΟΣ [21]W21 4.W4 7.W7 17.W17 1.W1 2.W2 3: W3 (15)W15 9.W9 6.W6 13)W13 (18)W18 22.W22 14)W14 5: W5 (24)W24 (23)W23 19)W19 10)W10 [11]W11 12)W12 16)W16 [20]W20	σοσ/w21/w4/w7/w17/w1/w2/w3/w15/w9/w6/w13/w18/w22/w14/w5/w24/w23/w19/w10/w11/w12/w16/w20|
+send|3910|9223372036854775807|9007199254740993|	false false false false false -|
+hash|0|0Xa39289c210556420ad09b9b03210100bb99fd3799f10eea0532dba6600df1bab40	|
+id|0|:nft:out:56:0	56|
+slug|0|Gift 56 56	|
+words|0|• “Á”\r\n20: W20\r\n2.W2\r\n3.W3\r\n18: W18\r\n5)W5\r\n1: W1\r\n[22]W22\r\n11.W11\r\n14)W14\r\n16: W16\r\n(6)W6\r\n23: W23\r\n8)W8\r\n4)W4\r\n15.W15\r\n24)W24\r\n17.W17\r\n21.W21\r\n19)W19\r\n13.W13\r\n10)W10\r\n7: W7\r\n9)W9	á/w20/w2/w3/w18/w5/w1/w22/w11/w14/w16/w6/w23/w8/w4/w15/w24/w17/w21/w19/w13/w10/w7/w9|
+send|7914|-1|1|a\r\nb	false false false false false -|
+hash|0|1EF386264B5AA7A949E1B58F83FE244145A0BE08D219190EDC472B451506258995	|
+id|0|::57:0	|
+slug|0|Gift 57#1#57	Gift571-57|
+words|0|1 2 bad	bad|
+send|60|-9223372036854775808|1|• “Á”	false false true true false -|
+hash|0|7CD974E756A2C2A24FB3EA35015329E9030280907692CBFBAC6E725AAC54DC9A	7cd974e756a2c2a24fb3ea35015329e9030280907692cbfbac6e725aac54dc9a|
+id|0|:nft:out:58:0	58|
+slug|0|Gift 58 # 58	Gift58-58|
+words|0|(1)W1,3)W3,[2]W2	w1/w3/w2|
+send|13|6019183318029114909|-1|שלום	false false true false false -|
+hash|0|19uht9GN6fWu_to00wuePeBNPI0dj6tnPgJqWB9CoVk	d7dba1b7d18de9f5aefeda34d30b9e3de04d3c8d1d8fab673e026a581f42a159|
+id|0|:ton:in:::59:0	59|
+slug|0|Gift 59 59	|
+words|0|[1]W1\r\n3.W3\r\n[2]W2	w1/w3/w2|
+send|5250|0|9007199254740993|ΣΟΣ	false false false false true -|
+hash|0|VbrcmWZHJUo2C+ALwhGqQeo9Oo2aNUZK7euAU2fg0Q=	|
+id|0|60:0	|
+slug|0|Gift 60#a60	|
+words|0|[10]W10\r\n8.W8\r\n(2)W2\r\n3.W3\r\n5.W5\r\n7: W7\r\n12: W12\r\n11)W11\r\n[4]W4\r\n9: W9\r\n1.W1\r\n6: W6	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|3432|9223372036854775807|9223372036854775807| 	false false false false false -|
+hash|0|0X3e65859fa6adfe1a80079e98dc0182e1abe029d13c644e6722b16dd6c88c0f5b	3e65859fa6adfe1a80079e98dc0182e1abe029d13c644e6722b16dd6c88c0f5b|
+id|0|a:ton:in:61:0	61|
+slug|0|Gift 61#1#61	Gift611-61|
+words|0|👩‍💻 2)W2 [1]W1	👩‍💻/w2/w1|
+send|2388|9007199254740993|9007199254740993|• “Á”	false false false false false -|
+hash|0|FrFL3msF-riGEgSi2Pz0Pa7hIkodvOsP1CfOU-kqobc	16b14bde6b05fab8861204a2d8fcf43daee1224a1dbceb0fd427ce53e92aa1b7|
+id|0|:nft:out:62:0	62|
+slug|0|Gift 62 62	|
+words|0|1.W1	w1|
+send|3415|5625876072552843330|0|שלום	false false false false false -|
+hash|0|4gFRxPXu9i4YVnZC/qBrYZuSdvzYO0OtFIrXEyEYklX=	e20151c4f5eef62e18567642fea06b619b9276fcd83b43ad148ad71321189255|
+id|0|:nft:in:a:ton:in:63:0	63|
+slug|0|Gift 63#63	Gift63-63|
+words|0|	|
+send|3666|-1|-1|• “Á”	false false false false false -|
+hash|0|ZEZllxycajmwBAS+/4zLEIhasv38wTqFeHkfVR+cPzI=	644665971c9c6a39b00404beff8ccb10885ab2fdfcc13a8578791f551f9c3f32|
+id|0|:ton:in:a:ton:in:64:0	64|
+slug|0|Gift 64#64	Gift64-64|
+words|0|[3]W3;[1]W1;[2]W2	w3/w1/w2|
+hash|0|SgIcJ8XkoDppzXC97V6uN1MAGXCbzMWGMNOFjyfXvz9	4a021c27c5e4a03a69cd70bded5eae37530019709bccc58630d3858f27d7bf3f|
+id|0|a:ton:in:65:0	65|
+slug|0|Gift 65 # 65	Gift65-65|
+words|0|6.W6\r\n(12)W12\r\n5: W5\r\n3: W3\r\n[10]W10\r\n1: W1\r\n7: W7\r\n11)W11\r\n2.W2\r\n9: W9\r\n[8]W8\r\n4)W4	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|6796|9223372036854775807|9007199254740993|​	false false false false false -|
+hash|0|1608400866C0F66A312007ACBF1CBA76E081DFB92858FCFE91C6A11F1E1B80	|
+id|0|:nft:out:66:0	66|
+slug|0|Gift 66#1#66	Gift661-66|
+words|0|שלום	שלום|
+send|4403|1|9223372036854775807|	false false true false false -|
+hash|0|qKVs7nGRaT3EDTXxT3etCb9S2GUvh5nG5LjCWOWINw==	|
+id|0|:ton:out:67:0	67|
+slug|0|Gift 67 # 67	Gift67-67|
+words|0|שלום	שלום|
+send|3274|9007199254740993|1|• “Á”	false false false false false -|
+hash|0|Y3Ov8xqi0RH3n7BPVclCSZUQTHiI64DnAiWW/QSLWFs=	6373aff31aa2d111f79fb04f55c9424995104c7888eb80e7022596fd048b585b|
+id|0|a:ton:in:68:0	68|
+slug|0|Gift 68 68	|
+words|0|1 2 bad;18: W18;16: W16;22: W22;10.W10;2.W2;6)W6;(20)W20;(13)W13;14)W14;4: W4;8)W8;(5)W5;17: W17;(1)W1;19.W19;[23]W23;21.W21;15.W15;12)W12;3)W3;[9]W9;24: W24;(11)W11	bad/w18/w16/w22/w10/w2/w6/w20/w13/w14/w4/w8/w5/w17/w1/w19/w23/w21/w15/w12/w3/w9/w24/w11|
+send|7207|9007199254740993|0| 	false false true false false -|
+hash|0|0Xf690bc9e8edd599429b0c053a9e4023f3538f58922386754d0d84514ea1b016a	f690bc9e8edd599429b0c053a9e4023f3538f58922386754d0d84514ea1b016a|
+id|0|:ton:in:a:ton:in:69:0	69|
+slug|0|Gift 69#a69	|
+words|0|1 2 bad 5: W5 (11)W11 [2]W2 10: W10 13)W13 (20)W20 15)W15 14.W14 19.W19 [9]W9 16.W16 18)W18 7: W7 (17)W17 [22]W22 23.W23 3)W3 21: W21 [12]W12 24: W24 (6)W6 8)W8 1.W1	bad/w5/w11/w2/w10/w13/w20/w15/w14/w19/w9/w16/w18/w7/w17/w22/w23/w3/w21/w12/w24/w6/w8/w1|
+send|4897|9223372036854775807|-1|​	false false true false false -|
+hash|0|21919C0CBA3EFECE1EBC110C31BD93079151C570B8DC7CB41FDF109E66A45A2F44	|
+id|0|:ton:out:a:ton:in:70:0	70|
+slug|0|Gift 70 # 70	Gift70-70|
+words|0|👩‍💻	👩‍💻|
+send|159|-1|9223372036854775807|a\r\nb	false false false false false -|
+hash|0|WTY4C-nMKZ_WHmJwNmzUsuXL6RT5dhoxMR1wR0eEfgsd	|
+id|0|:nft:in:::71:0	71|
+slug|0|Gift 71#a71	|
+words|0|a\r\nb	a/b|
+send|4041|0|-1|á	false false false false false -|
+hash|0|91D6B456A5F9F49C9728D06B527AED0368BC96179473B55C82DA06A76BC20C4C	91d6b456a5f9f49c9728d06b527aed0368bc96179473b55c82da06a76bc20c4c|
+id|0|:ton:out:::72:0	72|
+slug|0|Gift 72 # 72	Gift72-72|
+words|0|a\r\nb\r\n3: W3\r\n2)W2	a/b/w3/w2|
+hash|0|FC87BB2AC25E4B479A908F5CEC3CC09DE116A854A78E35AAA8775CD1AF1F28	|
+id|0|73:0	|
+slug|0|Gift 73 73	|
+words|0|99999999999999999999999. big;[10]W10;(2)W2;3.W3;8.W8;(4)W4;9)W9;[6]W6;[1]W1;[7]W7;5)W5;[11]W11	big/w10/w2/w3/w8/w4/w9/w6/w1/w7/w5/w11|
+send|2674|-9223372036854775808|9007199254740993|​	false false false false false -|
+hash|0|xstx9HXlfEqIGrgFJPS+MX8kNYjARnb/eLuEG/2QDg==	|
+id|0|:ton:in:::74:0	74|
+slug|0|Gift 74#74	Gift74-74|
+words|0|(1)W1	w1|
+hash|0|CF06D5D4247B85053EE92C238D9A0F4EAAF78EFC9686C3BF19DE2FAF1742AE	|
+id|0|::75:0	|
+slug|0|Gift 75 # 75	Gift75-75|
+words|0|1: W1 3.W3 (2)W2	w1/w3/w2|
+send|7231|9223372036854775807|0| 	false false true false false -|
+hash|0|302CC8402E1F95924805EA25E783DAF8D9F54CDC7235789F8CFDAD5777053C3B	302cc8402e1f95924805ea25e783daf8d9f54cdc7235789f8cfdad5777053c3b|
+id|0|:nft:out:::76:0	76|
+slug|0|Gift 76 # 76	Gift76-76|
+words|0|1 2 bad	bad|
+send|6205|-7919956285660346604|-1|שלום	false false true true false -|
+hash|0|E9E-jjdh2TgRYlYPpNT-fk40ATKqdV8LRn-uNNPT2A8	13d13e8e3761d9381162560fa4d4fe7e4e340132aa755f0b467fae34d3d3d80f|
+id|0|:ton:out:::77:0	77|
+slug|0|Gift 77#77	Gift77-77|
+words|0|99999999999999999999999. big 4: W4 9)W9 7)W7 [10]W10 2: W2 6.W6 8)W8 [1]W1 11)W11 [5]W5 3)W3	big/w4/w9/w7/w10/w2/w6/w8/w1/w11/w5/w3|
+send|5513|0|0|• “Á”	false false false false false -|
+hash|0|0Xd80fbc41b967b0bf0d568d7004981f8d51b67bd17f5bf19ee21272af1f3647f076	|
+id|0|:ton:in:a:ton:in:78:0	78|
+slug|0|Gift 78 78	|
+words|0|ΣΟΣ;1)W1;14.W14;(6)W6;17)W17;[5]W5;3)W3;(7)W7;11: W11;(12)W12;[24]W24;22.W22;4.W4;19: W19;9)W9;20.W20;(13)W13;[18]W18;16.W16;15)W15;[2]W2;23.W23;(8)W8;10)W10	σοσ/w1/w14/w6/w17/w5/w3/w7/w11/w12/w24/w22/w4/w19/w9/w20/w13/w18/w16/w15/w2/w23/w8/w10|
+send|7524|-1|-1|שלום	false false false false false -|
+hash|0|F5156442D11357A32193A18AD79B03678EB3B25F33F32A74FBA64DFC5FA14880C4	|
+id|0|:ton:in:::79:0	79|
+slug|0|Gift 79 # 79	Gift79-79|
+words|0|1)W1 (3)W3 2)W2	w1/w3/w2|
+send|5925|5389124125430867518|5389124125430867518|á	true true true false false 3|
+hash|0|tmEeUm5TqhfLFUL2gQwpElLKBFRReDLL6UJJCnUYMMQ	b6611e526e53aa17cb1542f6810c291252ca0454517832cbe942490a751830c4|
+id|0|:ton:out:a:ton:in:80:0	80|
+slug|0|Gift 80#1#80	Gift801-80|
+words|0|2)W2;4.W4;(12)W12;[9]W9;1: W1;6: W6;(3)W3;5: W5;[7]W7;(10)W10;[8]W8;11)W11	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+hash|0|ZwAOhQFTLO2jnlf/5kW6tSOk9g/O3VAei0bbRGyuyzw	67000e8501532ceda39e57ffe645bab523a4f60fcedd501e8b46db446caecb3c|
+id|0|:ton:out:::81:0	81|
+slug|0|Gift 81#a81	|
+words|0|3)W3;1: W1;2.W2	w3/w1/w2|
+hash|0|gISGcWSihky45HXz+t99JKuknZocy/PqL7wO44Zu7Dw=	8084867164a2864cb8e475f3fadf7d24aba49d9a1ccbf3ea2fbc0ee3866eec3c|
+id|0|:ton:out:82:0	82|
+slug|0|Gift 82 82	|
+words|0|99999999999999999999999. big	big|
+send|4815|1|-1|	false false false false false -|
+hash|0|8OR8VaRIneLoMC34fv-IlzvMZm3lS88y2Zfui28jtN8	f0e47c55a4489de2e8302df87eff88973bcc666de54bcf32d997ee8b6f23b4df|
+id|0|a:ton:in:83:0	83|
+slug|0|Gift 83#a83	|
+words|0|a\r\nb,7: W7,10: W10,11: W11,1)W1,8)W8,6.W6,4.W4,[5]W5,3.W3,[2]W2,(9)W9	a/b/w7/w10/w11/w1/w8/w6/w4/w5/w3/w2/w9|
+send|2056|-9223372036854775808|9223372036854775807|שלום	false false true false false -|
+hash|0|0X0dfa02842c0c5e3da4663722dd3dcb373305a6790d495355e9126371792e4267	0dfa02842c0c5e3da4663722dd3dcb373305a6790d495355e9126371792e4267|
+id|0|:nft:in:84:0	84|
+slug|0|Gift 84 # 84	Gift84-84|
+words|0|שלום,1: W1,2.W2	שלום/w1/w2|
+send|6438|7887139299613097701|-1|👩‍💻	false false true false false -|
+hash|0|0Xc929cbdf2d67c5b908db038b6f0ff12303140485992b680a93736fefc71569cc	c929cbdf2d67c5b908db038b6f0ff12303140485992b680a93736fefc71569cc|
+id|0|:nft:out:85:0	85|
+slug|0|Gift 85 # 85	Gift85-85|
+words|0|1.W1\r\n2.W2\r\n3)W3	w1/w2/w3|
+hash|0|0X5f9ea8ad9db53a7c82e1e474f5a8344838585b508d39b767834c1e4d3f45394b	5f9ea8ad9db53a7c82e1e474f5a8344838585b508d39b767834c1e4d3f45394b|
+id|0|:nft:in:a:ton:in:86:0	86|
+slug|0|Gift 86#86	Gift86-86|
+words|0|2.W2 (1)W1 [3]W3	w2/w1/w3|
+send|5750|9223372036854775807|0|ΣΟΣ	false false false false false 6|
+hash|0|0X5a297a5ae0060072516ad3b0a050b51ebc8928a809f4332a755e834aea94cb2a	5a297a5ae0060072516ad3b0a050b51ebc8928a809f4332a755e834aea94cb2a|
+id|0|:ton:out:87:0	87|
+slug|0|Gift 87#87	Gift87-87|
+words|0|99999999999999999999999. big\r\n3: W3\r\n2: W2	big/w3/w2|
+send|2640|0|9007199254740993|ΣΟΣ	false false false false false -|
+hash|0|mX5EkUwhHWpWyAx6fHOdCz2Rw2qto4pTrimsl1Pj2Rk	997e44914c211d6a56c80c7a7c739d0b3d91c36aada38a53ae29ac9753e3d919|
+id|0|:ton:out:a:ton:in:88:0	88|
+slug|0|Gift 88#1#88	Gift881-88|
+words|0|5: W5 (4)W4 (12)W12 10.W10 [6]W6 7)W7 [9]W9 (11)W11 2)W2 8)W8 [1]W1 (3)W3	w1/w2/w3/w4/w5/w6/w7/w8/w9/w10/w11/w12|
+send|6317|-9223372036854775808|9223372036854775807|​	false false false true false -|
+hash|0|0Xe7bd74ac3fbc59134c61a940d770b383769de5167dfb579f77078ebf9e4a2678	e7bd74ac3fbc59134c61a940d770b383769de5167dfb579f77078ebf9e4a2678|
+id|0|:ton:in:a:ton:in:89:0	89|

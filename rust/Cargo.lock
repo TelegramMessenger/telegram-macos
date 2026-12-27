@@ -1023,6 +1023,14 @@ name = "telegram-voice-pcm"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-wallet-rules"
+version = "0.1.0"
+dependencies = [
+ "loom-wire-bytes",
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
 
