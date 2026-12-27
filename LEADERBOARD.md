@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20848 | Legend | 926 | 142 | 3574 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19859 | Legend | 279 | 142 | 4877 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19897 | Legend | 280 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10845 | Legend | 172 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -63,8 +63,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@scarexx](https://github.com/scarexx) | 3747 | Legend | 113 | 37 | 154 |
 | 15 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3591 | Legend | 93 | 28 | 57 |
-| 17 | [@null00x](https://github.com/null00x) | 3407 | Legend | 64 | 26 | 651 |
-| 18 | [@vezmenov](https://github.com/vezmenov) | 3400 | Legend | 104 | 15 | 154 |
+| 17 | [@vezmenov](https://github.com/vezmenov) | 3415 | Legend | 105 | 15 | 154 |
+| 18 | [@null00x](https://github.com/null00x) | 3407 | Legend | 64 | 26 | 651 |
 | 19 | [@Ampermetorka](https://github.com/Ampermetorka) | 3190 | Legend | 77 | 26 | 76 |
 | 20 | [@Zebatuq](https://github.com/Zebatuq) | 3082 | Legend | 78 | 18 | 30 |
 | 21 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
