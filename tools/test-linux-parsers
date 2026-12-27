@@ -185,6 +185,8 @@ SUITES = [
     {"package": "TelegramIconsTheme", "suite": "TelegramIconsThemeTests", "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedMemoryTests", "submodules": []},
     {"package": "EntertainmentUI", "suite": "GifPickerStateTests", "submodules": []},
+    {"package": "FoundationUtils", "suite": "AppUpdatesTests", "submodules": []},
+    {"package": "FoundationUtils", "suite": "FastBlurTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
