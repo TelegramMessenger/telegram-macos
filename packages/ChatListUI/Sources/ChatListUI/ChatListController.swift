@@ -696,7 +696,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                       !self.context.window.hasTextResponder, !LoomModals.has(in: self.context.window),
                       !self.hasSearchSection, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return .rejected }
                 let page = key == .PageUp || key == .PageDown ? rows.visiblePage(in: view) : 0
-                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page)).asInt else { return .rejected }
+                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(view.firstScroll()?.scrollOffset.y ?? 0 <= 0)).asInt else { return .rejected }
                 rows.moveHighlight(step, in: view) { id in
                     guard let item = rows.item(for: id, makeItem: makeLoomItem) else { return false }
                     return self.selectionWillChange(item: item, byClick: false)

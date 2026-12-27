@@ -237,16 +237,31 @@ test "Return opens the marked chat only while nobody types on a page beside the 
 }
 
 test "chat list page keys move a screen and boundary keys cover every row" {
-    handle("highlightStep", args: ["pageDown", 40, 10])
+    handle("highlightStep", args: ["pageDown", 40, 10, true, false])
     expect(state("decision") == 10)
-    handle("highlightStep", args: ["pageUp", 40, 10])
+    handle("highlightStep", args: ["pageUp", 40, 10, true, false])
     expect(state("decision") == -10)
-    handle("highlightStep", args: ["pageDown", 40, 4])
+    handle("highlightStep", args: ["pageDown", 40, 4, true, false])
     expect(state("decision") == 4)
-    handle("highlightStep", args: ["home", 40, 10])
+    handle("highlightStep", args: ["home", 40, 10, true, false])
     expect(state("decision") == -40)
-    handle("highlightStep", args: ["end", 40, 10])
+    handle("highlightStep", args: ["end", 40, 10, true, false])
     expect(state("decision") == 40)
+}
+
+test "with nothing highlighted the page keys never leave the rows on screen" {
+    handle("highlightStep", args: ["pageUp", 40, 10, false, true])
+    expect(state("decision") == nil)
+    handle("highlightStep", args: ["pageUp", 40, 10, false, false])
+    expect(state("decision") == nil)
+    handle("highlightStep", args: ["pageDown", 40, 10, false, false])
+    expect(state("decision") == nil)
+    handle("highlightStep", args: ["pageDown", 40, 10, false, true])
+    expect(state("decision") == 10)
+    handle("highlightStep", args: ["down", 40, 10, false, false])
+    expect(state("decision") == 1)
+    handle("highlightStep", args: ["home", 40, 10, false, false])
+    expect(state("decision") == -40)
 }
 
 test "shortcut skips every row above the first shown chat" {
