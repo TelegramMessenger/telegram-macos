@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19597 | Legend | 268 | 142 | 4877 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19612 | Legend | 269 | 142 | 4877 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19513 | Legend | 880 | 140 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
@@ -114,15 +114,15 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 65 | [@ivan-magda](https://github.com/ivan-magda) | 675 | Legend | 24 | 2 | – |
 | 66 | [@RealMidnightman](https://github.com/RealMidnightman) | 666 | Legend | 15 | 8 | – |
 | 67 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 68 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
-| 69 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
-| 70 | [@Kapuletti27](https://github.com/Kapuletti27) | 626 | Legend | 19 | 3 | – |
-| 71 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
-| 72 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
-| 73 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
-| 74 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
-| 75 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
-| 76 | [@tempalov](https://github.com/tempalov) | 558 | Core | 12 | 4 | – |
+| 68 | [@tempalov](https://github.com/tempalov) | 633 | Legend | 13 | 5 | – |
+| 69 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
+| 70 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
+| 71 | [@Kapuletti27](https://github.com/Kapuletti27) | 626 | Legend | 19 | 3 | – |
+| 72 | [@BayDACK777](https://github.com/BayDACK777) | 616 | Legend | 15 | 9 | 3 |
+| 73 | [@aghasigrigorian](https://github.com/aghasigrigorian) | 616 | Legend | 18 | 5 | 9 |
+| 74 | [@ded-achtung](https://github.com/ded-achtung) | 607 | Legend | 23 | 6 | – |
+| 75 | [@DemidPT](https://github.com/DemidPT) | 604 | Legend | 12 | 7 | – |
+| 76 | [@vexi1es](https://github.com/vexi1es) | 600 | Legend | 15 | 4 | – |
 | 77 | [@weeik28](https://github.com/weeik28) | 536 | Core | 25 | 3 | 37 |
 | 78 | [@Devilumen](https://github.com/Devilumen) | 528 | Core | 20 | 10 | 3 |
 | 79 | [@Tomato1337](https://github.com/Tomato1337) | 526 | Core | 13 | 7 | – |
