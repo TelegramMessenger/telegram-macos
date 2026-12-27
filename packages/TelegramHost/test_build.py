@@ -235,6 +235,66 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(self.helpers(), ["FilmService"])
             self.assertEqual(self.helpers(), ["FilmService"])
 
+    def check_copied_directory(self):
+        docs = self.root / "packages/Loom/Sources/Interface/Docs"
+        local = docs / "build/Local Guide.md"
+        self.write(docs / "guide.md", "public")
+        self.git("add", "packages/Loom/Sources/Interface/Docs/guide.md")
+        self.git("config", "core.autocrlf", "true")
+
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Loom":
+                next(target for target in answer["targets"] if target["name"] == "Interface")["resources"] = [{"path": str(docs), "rule": {"copy": {}}}]
+            return answer
+
+        def rebuild():
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            self.helpers()
+            self.write(docs.parent / "build/notes.log", "not copied")
+            self.assertEqual(self.helpers(), [])
+            local.parent.mkdir()
+            local.write_bytes(b"draft")
+            rebuild()
+            local.unlink()
+            rebuild()
+            local.write_bytes(b"one\n")
+            rebuild()
+            local.write_bytes(b"one\r\n")
+            rebuild()
+            self.git("add", "-f", "--", str(local))
+            self.assertEqual(self.helpers(), [])
+            local.write_bytes(b"one\n")
+            rebuild()
+            local.unlink()
+            rebuild()
+            self.assertEqual(self.helpers(), [])
+
+    def test_an_ignored_file_in_a_copied_directory_is_an_input(self):
+        self.check_copied_directory()
+
+    def test_windows_tracks_ignored_files_in_copied_directories(self):
+        self.shared_windows_build()
+        self.check_copied_directory()
+
+    def test_an_ignored_resource_file_can_be_reused_until_its_contents_change(self):
+        self.write(".gitignore", "build\nbin\nlocal.txt\n")
+        asset = "packages/Films/Sources/FilmService/local.txt"
+        prefix = "x" * (256 * 1024)
+        self.write(asset, prefix + "a")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        self.write(asset, prefix + "b")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+
     def test_declared_resources_are_inputs_even_when_stamp_leaves_out_their_extension(self):
         def describe(folder):
             answer = self.describe(folder)
