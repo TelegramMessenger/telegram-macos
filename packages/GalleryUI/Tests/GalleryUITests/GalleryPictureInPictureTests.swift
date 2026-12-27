@@ -55,7 +55,7 @@ final class GalleryPictureInPictureTests: XCTestCase {
     private func replace(_ type: NSObject.Type, _ name: String, _ body: Any) throws {
         let method = try XCTUnwrap(class_getInstanceMethod(type, NSSelectorFromString(name)))
         let usual = method_setImplementation(method, imp_implementationWithBlock(body))
-        addTeardownBlock { method_setImplementation(method, usual) }
+        addTeardownBlock { imp_removeBlock(method_setImplementation(method, usual)) }
     }
 
     private func returnFilm(from another: Bool, active: Bool = false) throws {
@@ -69,14 +69,14 @@ final class GalleryPictureInPictureTests: XCTestCase {
         try replace(NSWindow.self, "orderOut:", { [unowned self] window, _ in steps.append(window.animationBehavior == .none ? "vanish" : "leave") } as @convention(block) (NSWindow, AnyObject?) -> Void)
         try replace(NSWindow.self, "makeKeyAndOrderFront:", { [unowned self] window, _ in
             steps.append("show")
-            if window === viewer?.window { shown?.fulfill() }
+            if window === viewer?.window, !steps.dropLast().contains("show") { shown?.fulfill() }
         } as @convention(block) (NSWindow, AnyObject?) -> Void)
         try replace(NSApplication.self, "isActive", { [unowned self] _ in isActive } as @convention(block) (NSApplication) -> Bool)
         try replace(NSApplication.self, "activateIgnoringOtherApps:", { [unowned self] application, _ in
             steps.append(hasPictureInPicture ? "call too early" : "call")
             NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: application)
         } as @convention(block) (NSApplication, Bool) -> Void)
-        shown = expectation(description: "The gallery is shown")
+        (steps, shown) = ([], expectation(description: "The gallery is shown"))
         openGallery(context: context, .media(chats.open.media, index: 0, parent: chats.open, closed: nil), from: nil, nil)
         waitForExpectations(timeout: 5)
         let gallery = try XCTUnwrap(viewer), item = try XCTUnwrap(gallery.pager.selectedItem), panel = try XCTUnwrap(Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: ""))
@@ -117,19 +117,27 @@ final class GalleryPictureInPictureTests: XCTestCase {
         XCTAssertEqual(steps, ["vanish", "call", "show"])
     }
 
-    func testAReturningFilmIsNotLostWhenTheDesktopStays() throws {
-        try returnFilm(from: true)
-        waitForExpectations(timeout: 3)
-        XCTAssertEqual(steps, ["vanish", "call", "show"])
+    func testAReturningFilmOpensTheGalleryOnceWhenItsDesktopIsReachedEarlyOrStays() throws {
+        for isEarly in [true, false] {
+            try returnFilm(from: true)
+            if isEarly { changeDesktop(arriving: true) }
+            waitForExpectations(timeout: 3)
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.3))
+            XCTAssertEqual(steps, ["vanish", "call", "show"])
+            closeGalleryViewer(false)
+        }
     }
 
     func testAGalleryClosedWhileItsDesktopIsAwaitedStaysClosed() throws {
-        try returnFilm(from: true)
-        shown?.isInverted = true
-        closeGalleryViewer(false)
-        changeDesktop(arriving: true)
-        waitForExpectations(timeout: 1.5)
-        XCTAssertFalse(steps.contains("show"))
+        for isCalled in [false, true] {
+            try returnFilm(from: true)
+            if isCalled { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3)) }
+            shown?.isInverted = true
+            closeGalleryViewer(false)
+            changeDesktop(arriving: true)
+            waitForExpectations(timeout: 1.5)
+            XCTAssertEqual(steps, isCalled ? ["vanish", "call", "leave"] : ["vanish", "leave"])
+        }
     }
     #endif
 }
