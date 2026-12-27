@@ -4,6 +4,7 @@ import BuildConfig
 import ColorPalette
 import Foundation
 import Localization
+import LockdownMode
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -127,6 +128,13 @@ class WiringTestCase: XCTestCase {
             return nil
         }
         (OpenedScreen.opened, OpenedScreen.answer) = ([], nil)
+    }
+
+    func restoreLockdown(_ category: LockdownMode.Category) {
+        addTeardownBlock { [enabled = LockdownMode.isEnabled, rule = LockdownMode.rule(for: category)] in
+            LockdownMode.setRule(rule, for: category)
+            LockdownMode.isEnabled = enabled
+        }
     }
 
     override func tearDown() {
