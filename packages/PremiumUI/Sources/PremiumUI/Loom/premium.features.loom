@@ -224,6 +224,12 @@ on prev(id, p) {
     if p > 0 { turn(p - 1, "pushFromLeft") }
 }
 
+func flip(forward) {
+    after(0.03) {
+        if forward { emit("next", "slides", current()) } else { emit("prev", "slides", current()) }
+    }
+}
+
 func swipe(dx, dy, phase, momentum) {
     if phase == "began" || (phase == "" && !momentum) {
         carouselAxis = 0
@@ -236,11 +242,7 @@ func swipe(dx, dy, phase, momentum) {
         if phase == "changed" {
             carouselSwipe = carouselSwipe + dx
         } else if phase == "ended" {
-            if carouselSwipe > 50 {
-                emit("prev", "slides", current())
-            } else if carouselSwipe < -50 {
-                emit("next", "slides", current())
-            }
+            if abs(carouselSwipe) > 50 { flip(carouselSwipe < 0) }
         }
     }
 }
@@ -254,7 +256,7 @@ on pageScroll(dx, dy, phase, momentum, precise, t) {
     swipe(dx, dy, phase, momentum)
     if !precise && dy != 0 && t - turnedAt > 0.35 {
         turnedAt = t
-        if dy < 0 { emit("next", "slides", current()) } else { emit("prev", "slides", current()) }
+        flip(dy < 0)
     }
 }
 
