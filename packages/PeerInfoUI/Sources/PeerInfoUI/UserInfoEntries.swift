@@ -30,6 +30,10 @@ struct UserInfoEditingState: Equatable {
     var editingFirstName: String?
     var editingLastName: String?
     var editingNotes: CachedUserData.Note?
+    var texts: LoomRecord {
+        ["firstName": editingFirstName.map(Value.string) ?? .null, "lastName": editingLastName.map(Value.string) ?? .null,
+         "note": editingNotes.map { .string($0.text) } ?? .null, "entities": ChatTextRecords.records(editingNotes?.entities ?? [])]
+    }
 }
 
 func userInfoEditingFirstName(_ user: TelegramUser, bot: Bool) -> String {
@@ -397,12 +401,12 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     private var editsBot: Bool { (peer as? TelegramUser)?.botInfo?.flags.contains(.canEdit) == true }
 
     private func changes(_ view: PeerView) -> LoomRecord {
-        let draft = (state as? UserInfoState)?.editingState, contact = peer as? TelegramUser, cached = view.cachedData as? CachedUserData
+        let draft = (state as? UserInfoState)?.editingState, user = peerViewMainPeer(view) as? TelegramUser, cached = view.cachedData as? CachedUserData
         return PeerInfoStructure.record("userChanges", [
-            "bot": .bool(editsBot), "originalFirst": ((peerViewMainPeer(view) as? TelegramUser)?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
-            "contactFirst": contact?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : contact?.lastName).map(Value.string) ?? .null,
-            "first": draft?.editingFirstName.map(Value.string) ?? .null, "last": draft?.editingLastName.map(Value.string) ?? .null,
-            "noteChanged": .bool(draft?.editingNotes != nil && draft?.editingNotes != (cached?.note ?? .init(text: "", entities: [])))
+            "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
+            "contactFirst": user?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : user?.lastName).map(Value.string) ?? .null,
+            "first": draft?.editingFirstName.map(Value.string) ?? .null, "last": draft?.editingLastName.map(Value.string) ?? .null, "opened": .record(opened),
+            "noteChanged": .bool(draft?.editingNotes != nil && ["note", "entities"].contains { opened[$0] != draft?.texts[$0] } && draft?.editingNotes != (cached?.note ?? .init(text: "", entities: [])))
         ])
     }
 
@@ -412,11 +416,10 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         guard let current = peerViewMainPeer(peerView) as? TelegramUser else { dismissEdition(); return true }
         let bot = editsBot
         if editable {
-            let cached = peerView.cachedData as? CachedUserData, lastName = bot ? cached?.about : (peer as? TelegramUser)?.lastName
-            updateState {
-                $0.savingData = false
-                $0.editingState = .init(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
-            }
+            let cached = peerView.cachedData as? CachedUserData, lastName = bot ? cached?.about : current.lastName
+            let draft = UserInfoEditingState(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
+            opened = draft.texts
+            updateState { ($0.savingData, $0.editingState) = (false, draft) }
             return true
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
@@ -434,7 +437,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             requests = contactRequests(first, last, changes["note"] == .bool(true) ? draft.editingNotes : nil)
         }
         updateState { $0.savingData = true }
-        submitEdits(requests, controller: controller, progress: !bot) { [weak self] in self?.updateState { $0.savingData = false } }
+        submitEdits(requests, of: draft.texts, controller: controller, progress: !bot) { [weak self] in self?.updateState { $0.savingData = false } }
         return true
     }
 

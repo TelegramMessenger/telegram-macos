@@ -121,6 +121,8 @@ final class PeerInfoEntryTests: XCTestCase {
                     let state = PeerInfoManagedState(editingState: name.map { .init(editingName: $0, editingDescriptionText: about) })
                     let arguments: PeerInfoArguments = peerId == groupId ? testGroupArgs(peerId: peerId, state: state) : testChannelArgs(peerId: peerId, state: state)
                     XCTAssertEqual(arguments.hasEdits(view), edited, "\(name ?? "nil") \(about)")
+                    arguments.opened = state.editingState?.texts ?? [:]
+                    XCTAssertFalse(arguments.hasEdits(view))
                 }
                 for includesBasic in [true, false] {
                     let clear = peerInfoManagedChanges(.init(editingName: "Title", editingDescriptionText: ""), view: view, includesBasicGroups: includesBasic)
