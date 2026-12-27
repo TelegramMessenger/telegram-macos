@@ -1,8 +1,10 @@
 @testable import ChatCore
 import ChatHistoryModel
 import ChatModeTypes
+import InputDataUI
 import InputView
 import LoomUI
+import MediaRecorder
 import Postbox
 import SwiftSignalKit
 @testable import TelegramCore
@@ -745,17 +747,28 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testDraftOfTheLeftTopicStaysOutOfTheNextOne() throws {
-        let (chat, direct, topics) = try makeDirect()
+        let (chat, direct, topics) = try makeDirect(), provider = LoomAsk.presentProvider, recording = ChatRecordingState(autohold: true)
+        defer { LoomAsk.presentProvider = provider }
         for (topic, text) in zip(topics, ["first", "second"]) { chat.phone(draft(text, at: longAgo), in: direct.id, topic: topic) }
         chat.open(direct)
         chat.pick(0, of: topics)
         chat.expectField("first")
-        chat.chat.chatInteraction.updateChatLocationThread(topics[1])
-        chat.focus(true)
-        XCTAssertTrue(chat.reach { chat.state.chatLocation.threadId == topics[1] })
+        MediaRecorderHooks.installChat()
+        for button in ["cancel", "ok"] {
+            var answer: (() -> Void)?
+            LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in answer = { reply(LoomAsk.answer(button: button, checked: false)) } }
+            chat.chat.chatInteraction.updateChatLocationThread(topics[1])
+            chat.focus(true)
+            chat.type("first, typed on")
+            chat.chat.chatInteraction.update { $0.withRecordingState(recording) }
+            XCTAssertTrue(chat.reach(within: 2) { answer != nil }, "nothing asked before \(button)")
+            XCTAssertEqual(chat.state.chatLocation.threadId, topics[0])
+            answer?()
+        }
+        XCTAssertTrue(chat.reach { recording.isCancelled && chat.state.chatLocation.threadId == topics[1] })
         chat.pause()
         XCTAssertEqual(chat.field, "second")
-        XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["first", "second"])
+        XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["first, typed on", "second"])
     }
 
     func testTextTypedHereSurvivesThePhone() throws {

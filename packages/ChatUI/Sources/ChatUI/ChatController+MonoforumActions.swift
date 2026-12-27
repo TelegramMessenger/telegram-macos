@@ -15,13 +15,11 @@ private struct TopicMenu: LoomEncodableRecord {
 }
 
 extension ChatController {
-    func openTopic(_ threadId: Int64?) {
+    func openTopic(_ threadId: Int64?, carriesComposer: Bool = false) {
         cancel(.topic)
         cancelMessageFocus()
         guard chatLocation.threadId != threadId else { return scrollup() }
-        let context = self.context, peerId = chatInteraction.peerId, isMonoforum = chatInteraction.isMonoforum, carriesComposer = carryComposerOnThreadSwitch
-        carryComposerOnThreadSwitch = false
-        if !carriesComposer { chatInteraction.saveState(true, detached: true) }
+        let context = self.context, peerId = chatInteraction.peerId, isMonoforum = chatInteraction.isMonoforum
         let composer: Signal<ChatInterfaceState?, NoError> = carriesComposer ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
             |> map { ChatInterfaceState.parse($0, peerId: peerId, threadId: threadId, context: context) }
         let location: Signal<ChatLocation, FetchChannelReplyThreadMessageError>
@@ -32,7 +30,8 @@ extension ChatController {
             location = .single(threadId.map { .makeSaved(peerId, threadId: $0, isMonoforum: isMonoforum) } ?? .peer(peerId))
         }
         run(.topic, (combineLatest(location, composer |> castError(FetchChannelReplyThreadMessageError.self)) |> deliverOnMainQueue).start(next: { [weak self] location, stored in
-            guard let self else { return }
+            guard let self, carriesComposer || self.page?.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.openTopic(threadId) }) != true else { return }
+            if !carriesComposer { self.chatInteraction.saveState(true, detached: true) }
             self.readMark = .init()
             _ = self.chatLocationContextHolder.swap(nil)
             self.chatInteraction.update { present in
@@ -46,8 +45,7 @@ extension ChatController {
     func followNewTopics() {
         show(context.account.pendingMessageManager.newTopicEvents(peerId: chatLocation.peerId)) { chat, event in
             guard case .didMove(EngineMessage.newTopicThreadId, let threadId) = event, [nil, EngineMessage.newTopicThreadId].contains(chat.chatLocation.threadId) else { return }
-            chat.carryComposerOnThreadSwitch = true
-            chat.openTopic(threadId)
+            chat.openTopic(threadId, carriesComposer: true)
         }
     }
 
@@ -57,22 +55,12 @@ extension ChatController {
         let peerId: PeerId = self.chatInteraction.peerId
         chatInteraction.updateChatLocationThread = { [weak self] in self?.openTopic($0) }
         chatInteraction.openMonoforum = { [weak self] peerId in
-            guard let self else {
-                return
-            }
-            
             let peer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue
-            
             _ = peer.startStandalone(next: { [weak self] peer in
-                
-                guard let peer, let self else {
-                    return
-                }
+                guard let peer, let self else { return }
                 self.chatInteraction.saveState(scrollState: self.immediateScrollState())
-                
                 let location: ChatLocation = peer._asPeer().groupAccess.canManageDirect ? .makeSaved(peerId, peerId: context.peerId, isMonoforum: true) : .peer(peerId)
                 if let navigation = self.navigationController { LoomScreens.open("chat.screen", context: context, native: ["location": location], presentation: .push, navigation: navigation) }
-
             })
         }
 
