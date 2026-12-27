@@ -3136,12 +3136,16 @@ test "Typing sends the control from the microphone to the send button and retire
     handle("composerSettle")
     expect(sendControl.shown && sendSettled == nil)
     expect(element("send.icon.send").exists)
+    expect(element("send.glyph.voice").exists && !element("send.voice.tap").exists)
     expect(element("send.send").frame == element("send.send.tap").frame)
     expect(element("send.send").frame.width == 40 && element("send.send").frame.height == 32)
     advance(100)
     expect(!sendControl.c.voice.vis && sendControl.c.send.vis)
     tap("send.send.tap")
     expectEvent("partTap", args: ["send", "send"], count: 1)
+    handle("sendUpdate", args: [["text": false], ["animated": true, "window": true, "normal": true], 30])
+    handle("composerSettle")
+    expect(element("send.icon.send").exists && !element("send.send.tap").exists && element("send.voice.tap").exists)
 }
 
 test "A control that returns before it retires stays visible" {
