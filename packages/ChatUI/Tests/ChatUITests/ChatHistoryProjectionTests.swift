@@ -277,6 +277,11 @@ final class ChatHistoryProjectionTests: XCTestCase {
         for i in 1 ..< merged.count { XCTAssertFalse(merged[i] < merged[i - 1]) }
         let groups = merged.compactMap { if case let .groupedPhotos(items, _) = $0 { return items }; return nil }
         XCTAssertEqual(groups.map(\.count), [3, 2])
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/png", size: 1, attributes: [], alternativeRepresentations: [])
+        for media in [[photo, file, photo], [file, file, photo], [file, file, file]] as [[Media]] {
+            let rows = messageEntries(zip(raw[1 ... 3], media).map { wrap($0.message.withUpdatedMedia([$1])) }, groupingPhotos: true, accountPeerId: accountId)
+            XCTAssertEqual(rows.map(\.messages.count), media.last is TelegramMediaFile ? [3] : [1, 1, 1])
+        }
         XCTAssertTrue(groups[0].allSatisfy { if case .MessageEntry(_, _, _, _, .Short(_, _, .short), _, _) = $0 { return true }; return false })
         XCTAssertTrue(groups[1].allSatisfy { if case .MessageEntry(_, _, _, _, .Full(_, _, .normal), _, _) = $0 { return true }; return false })
 
