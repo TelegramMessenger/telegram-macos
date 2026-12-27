@@ -99,23 +99,14 @@ final class GMagnifyView: HostedPage {
     deinit { statusDisposable.dispose() }
 
     private let fillFrame: (GMagnifyView) -> CGRect
-    private let prevAction: () -> Void
-    private let nextAction: () -> Void
-    private let hasPrev: () -> Bool
-    private let hasNext: () -> Bool
-    private let dismiss: () -> Void
+    fileprivate weak var pager: GalleryPageController?
     private let navigation: GalleryNavigationArrows?
 
-    init(_ contentView: LoomHost, contentSize: CGSize, progressContext: LoomUIContextProviding?, navigation: GalleryNavigationArrows?, fillFrame: @escaping (GMagnifyView) -> CGRect, prevAction: @escaping () -> Void, nextAction: @escaping () -> Void, hasPrev: @escaping () -> Bool, hasNext: @escaping () -> Bool, dismiss: @escaping () -> Void) {
+    init(_ contentView: LoomHost, contentSize: CGSize, progressContext: LoomUIContextProviding?, navigation: GalleryNavigationArrows?, fillFrame: @escaping (GMagnifyView) -> CGRect) {
         self.view = GMagnifyView.makeMagnifyView(contentView, contentSize: contentSize)
         self.progressContext = progressContext
         self.fillFrame = fillFrame
-        self.prevAction = prevAction
-        self.nextAction = nextAction
         self.navigation = navigation
-        self.hasPrev = hasPrev
-        self.hasNext = hasNext
-        self.dismiss = dismiss
         view.onLayout = { [weak self] in self?.viewDidLayout() }
         view.onRelease = { [weak self] in $0.platformEvent.map { self?.mouseUp(with: $0) } }
         view.onMagnify = { [weak self] value in
@@ -139,11 +130,11 @@ final class GMagnifyView: HostedPage {
         guard !wasDragged else { return }
         let point = view.convert(theEvent.locationInWindow, from: nil)
         let action = interactionPolicy.decide("pagerContentClick", .double(Double(point.x)), .double(Double(view.frame.width)),
-                                              .bool(hasPrev()), .bool(hasNext()), .bool(recognition?.hasSelectedText == true))
+                                              .bool(pager?.hasPrev == true), .bool(pager?.hasNext == true), .bool(recognition?.hasSelectedText == true))
         switch action.asString {
-        case "next": nextAction()
-        case "prev": prevAction()
-        case "dismiss": dismiss()
+        case "next": pager?.next()
+        case "prev": pager?.prev()
+        case "dismiss": if let event = Platform.current.input.currentEvent { _ = pager?.interactions.dismiss(event) }
         default: break
         }
     }
@@ -213,7 +204,7 @@ public final class GalleryPageController: PageStripSource {
     private var navigation: GalleryNavigationArrows?
     private var navigationInstalled = false
     private var hasInited = false
-    private let interactions: GalleryInteractions
+    fileprivate let interactions: GalleryInteractions
     private var isClosing = false
     private var afterTransaction: (() -> Void)? = nil
     private var currentPage: GMagnifyView?
@@ -298,8 +289,7 @@ public final class GalleryPageController: PageStripSource {
 
         window.set(.mouseDragged, with: self, priority: .low) { [weak self] event in
             self?.cancelPendingLivePhotoHold(event)
-            guard dragged == nil else { return .rejected }
-            dragged = event.locationInWindow
+            dragged = dragged ?? event.locationInWindow
             return .rejected
         }
 
@@ -316,8 +306,7 @@ public final class GalleryPageController: PageStripSource {
                 let point = document.convert(event.locationInWindow, from: nil)
                 _ = document.handle("pointerMoved", [.bool(document.bounds.contains(point))])
             }
-            let selectedView = self.selectedMagnifyView
-            if let view = selectedView, let captionView = self.captionPanel?.view {
+            if let view = self.selectedMagnifyView, let captionView = self.captionPanel?.view {
                 let point = view.view.convert(event.locationInWindow, from: nil)
                 let frame = captionView.frame
                 let opacity = self.interactionPolicy.decide("pagerCaptionHover", .double(Double(point.x)), .double(Double(point.y)),
@@ -325,8 +314,8 @@ public final class GalleryPageController: PageStripSource {
                     .bool(self.lockedTransition))
                 if opacity != .null { _ = captionView.handle("hover", [opacity]) }
             }
-            self.configureTextAutohide(for: selectedView)
-            selectedView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
+            self.configureTextAutohide()
+            self.selectedMagnifyView?.hideOrShowControls(hasPrev: self.hasPrev, hasNext: self.hasNext, animated: true)
             return .rejected
         }
 
@@ -361,16 +350,13 @@ public final class GalleryPageController: PageStripSource {
         return panel
     }
 
-    private func configureTextAutohide(for view: GMagnifyView?) {
-        if let panel = captionPanel, panel.hasContent, panel.view.superview != self.view {
-            panel.view.removeFromSuperview()
-            self.view.addSubview(panel.view)
-        }
-        for overlay in [publicPhotoBadge?.view, adButton?.view, livePhotoButton?.view].compactMap({ $0 }) where overlay.superview != nil {
+    private func configureTextAutohide() {
+        let caption = captionPanel.flatMap { $0.hasContent && $0.view.superview != self.view ? $0.view : nil }
+        for overlay in [caption, publicPhotoBadge?.view, adButton?.view, livePhotoButton?.view].compactMap({ $0 }) where overlay === caption || overlay.superview != nil {
             overlay.removeFromSuperview()
             self.view.addSubview(overlay)
         }
-        _ = captionPanel?.view.handle("waitForIdle", [.bool(view?.mouseInContent == true)])
+        _ = captionPanel?.view.handle("waitForIdle", [.bool(selectedMagnifyView?.mouseInContent == true)])
     }
 
     private var awaitingPress = false
@@ -394,9 +380,9 @@ public final class GalleryPageController: PageStripSource {
     public func enqueueTransitions() -> Bool {
         guard !lockedTransition else { return false }
         let wasInited = !controller.arrangedObjects.isEmpty
-        let currentItem: MGalleryItem? = wasInited ? item(at: controller.selectedIndex) : nil
+        let currentItem = selectedItem
         var items = controller.arrangedObjects as! [MGalleryItem]
-        items = reversed ? items.reversed() : items
+        if reversed { items.reverse() }
         while !queuedTransitions.isEmpty {
             let transition = queuedTransitions.removeFirst()
             var removedItems: [MGalleryItem] = []
@@ -424,9 +410,8 @@ public final class GalleryPageController: PageStripSource {
                 if idx < items.count { items[idx] = item }
             }
         }
-        items = reversed ? items.reversed() : items
+        if reversed { items.reverse() }
         if !items.isEmpty, !self.items.elementsEqual(items, by: ===) {
-            let previousSelected = selectedItem
             controller.arrangedObjects = items
             controller.completeTransition()
             if let currentItem, let index = items.firstIndex(where: { $0.identifier == currentItem.identifier }), controller.selectedIndex != index {
@@ -434,7 +419,7 @@ public final class GalleryPageController: PageStripSource {
             }
             if wasInited {
                 items[controller.selectedIndex].request(immediately: false)
-                if previousSelected !== selectedItem {
+                if currentItem !== selectedItem {
                     appearSelectedItem(for: selectedMagnifyView?.view)
                 }
             }
@@ -458,9 +443,8 @@ public final class GalleryPageController: PageStripSource {
             boundaryReached?(backward)
         }
         let target = backward ? max(controller.selectedIndex - 1, 0) : min(controller.selectedIndex + 1, controller.arrangedObjects.count - 1)
-        let item = item(at: target)
-        item.request()
-        if let index = items.firstIndex(where: { $0 === item }) { set(index: index, animated: false) }
+        item(at: target).request()
+        set(index: target, animated: false)
     }
 
     public var currentIndex: Int { controller.selectedIndex }
@@ -469,9 +453,8 @@ public final class GalleryPageController: PageStripSource {
 
     private func gotoLastItem() {
         guard !lockedTransition, (selectedItem as? MGalleryVideoItem)?.isFullscreen != true else { return }
-        let item = item(at: controller.arrangedObjects.count - 1)
-        item.request()
-        if let index = items.firstIndex(where: { $0 === item }) { set(index: index, animated: true) }
+        item(at: controller.arrangedObjects.count - 1).request()
+        set(index: controller.arrangedObjects.count - 1, animated: true)
     }
 
     public func decreaseSpeed() {}
@@ -497,8 +480,7 @@ public final class GalleryPageController: PageStripSource {
         if animated {
             controller.animateSelection(to: index)
         } else {
-            let updated = controller.selectedIndex != index
-            if updated {
+            if controller.selectedIndex != index {
                 controller.selectedIndex = index
                 finishTransition(force: true)
             } else if currentPage == nil {
@@ -605,7 +587,8 @@ public final class GalleryPageController: PageStripSource {
                 button.update(title: adAttribute.buttonText)
             }
         } else {
-            removeSponsoredButton()
+            adButton?.leave()
+            adButton = nil
         }
         GalleryControlsOverlayLayout.place(badge: publicPhotoBadge?.view, caption: nextHasCaption ? panel?.view : nil,
                                            in: pager, above: controlsView, isPhotoCaption: item.photoCaption != nil, sponsored: adButton, policy: interactionPolicy)
@@ -626,22 +609,11 @@ public final class GalleryPageController: PageStripSource {
                 badge.view.setFrameOrigin(interactionPolicy.liveBadgeOrigin(frame: rect, size: badge.view.frame.size, in: view))
             }
         } else {
-            removeLivePhotoButton()
+            livePhotoButtonDisposable.set(nil)
+            livePhotoButton?.leave()
+            livePhotoButton = nil
         }
-        configureTextAutohide(for: selectedMagnifyView)
-    }
-
-    private func removeSponsoredButton() {
-        guard let button = adButton else { return }
-        button.leave()
-        adButton = nil
-    }
-
-    private func removeLivePhotoButton() {
-        guard let badge = livePhotoButton else { return }
-        livePhotoButtonDisposable.set(nil)
-        badge.leave()
-        livePhotoButton = nil
+        configureTextAutohide()
     }
 
     private func startLivePhotoHold(_ event: PlatformInputEvent) {
@@ -667,11 +639,9 @@ public final class GalleryPageController: PageStripSource {
     }
 
     private func cancelPendingLivePhotoHold(_ event: PlatformInputEvent) {
-        guard let timer = livePhotoHoldTimer, let location = livePhotoHoldLocation,
+        guard livePhotoHoldTimer != nil, let location = livePhotoHoldLocation,
               abs(location.x - event.locationInWindow.x) >= 10 || abs(location.y - event.locationInWindow.y) >= 10 else { return }
-        timer.invalidate()
-        livePhotoHoldTimer = nil
-        livePhotoHoldLocation = nil
+        _ = finishLivePhotoHold()
     }
 
     private func finishLivePhotoHold() -> Bool {
@@ -719,11 +689,8 @@ public final class GalleryPageController: PageStripSource {
         let item = identifiers[identifier]!
         let magnify = GMagnifyView(item.singleView(), contentSize: item.sizeValue, progressContext: item.context as? LoomUIContextProviding, navigation: ensureNavigation(context: item.context), fillFrame: { [weak self] _ in
             self?.pagerLayout().presentation ?? .zero
-        }, prevAction: { [weak self] in self?.prev() }, nextAction: { [weak self] in self?.next() },
-           hasPrev: { [weak self] in self?.hasPrev ?? false }, hasNext: { [weak self] in self?.hasNext ?? false },
-           dismiss: { [weak self] in
-               if let event = Platform.current.input.currentEvent { _ = self?.interactions.dismiss(event) }
-           })
+        })
+        magnify.pager = self
         magnify.view.setAccessibilityElement(Platform.accessibilityTreeEnabled)
         magnify.view.setAccessibilityLabel(item.accessibilityText)
         magnify.view.setAccessibilityRole(item.accessibilityIsVideo ? .group : .image)
@@ -772,27 +739,41 @@ public final class GalleryPageController: PageStripSource {
         lockedTransition = true
         if !direct, let anchor = from(item.stableId), anchor.isAttached {
             selectedView.view.isHidden = true
-            ioDisposabe.set((item.image.get() |> take(1) |> timeout(0.7, queue: Queue.mainQueue(), alternate: .single(.image(nil, nil)))).start(next: { [weak self, weak selectedView] value in
+            ioDisposabe.set(Self.cover(anchor, in: view, until: item.image.get()) { [weak self, weak selectedView] value, copyView in
                 guard let self else { return }
                 let layout = self.pagerLayout(for: item.sizeValue)
-                let newRect = layout.presentation
                 selectedView?.contentSize = layout.media
-                if value.hasValue, !newRect.isEmpty, let source = anchor.resolve(),
-                   let oldRect = source.frame(in: self.view), let copyView = source.snapshotView() {
-                    self.animate(oldRect: oldRect, newRect: newRect, opening: true, context: item.context, contents: value, copy: copyView, completion: { [weak self, weak selectedView] in
+                if let copyView, !layout.presentation.isEmpty {
+                    self.animate(oldRect: copyView.frame, newRect: layout.presentation, opening: true, context: item.context, contents: value, copy: copyView, completion: { [weak self, weak selectedView] in
                         self?.revealPage(selectedView)
                     }, stableId: item.stableId)
                 } else {
+                    copyView?.removeFromSuperview()
                     self.revealPage(selectedView)
                     self.lockedTransition = false
                 }
-            }))
+            })
         } else {
             selectedView.view.swapView(selectedView.view.contentView)
             revealPage(selectedView)
             lockedTransition = false
             window.refocus()
         }
+    }
+
+    private static func copy(of anchor: InteractionContentAnchor, in host: LoomPlatformView) -> LoomPlatformView? {
+        guard let source = anchor.resolve(), let frame = source.frame(in: host), let copy = source.snapshotView() else { return nil }
+        copy.frame = frame
+        host.addSubview(copy)
+        return copy
+    }
+
+    static func cover(_ anchor: InteractionContentAnchor, in host: LoomPlatformView, until picture: Signal<GPreviewValue, NoError>, then: @escaping (GPreviewValue, LoomPlatformView?) -> Void) -> Disposable {
+        let copy = copy(of: anchor, in: host)
+        return (picture |> take(1) |> timeout(0.7, queue: .mainQueue(), alternate: .single(.image(nil, nil)))).start(next: { value in
+            if !value.hasValue { copy?.removeFromSuperview() }
+            then(value, value.hasValue ? copy : nil)
+        })
     }
 
     private func morphScreen(context: any AccountContextProtocol) -> LoomEmbeddedScreen? {
@@ -814,9 +795,8 @@ public final class GalleryPageController: PageStripSource {
         return ([morphRect(source), morphRect(target), .bool(opening)], host.measuredFromBottom(CGRect(origin: source.origin, size: opening ? source.size : target.size)))
     }
 
-    private func animate(oldRect: CGRect, newRect: CGRect, opening: Bool, context: any AccountContextProtocol, contents: GPreviewValue, copy: LoomHost, completion: @escaping () -> Void, stableId: AnyHashable, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
+    private func animate(oldRect: CGRect, newRect: CGRect, opening: Bool, context: any AccountContextProtocol, contents: GPreviewValue, copy copyView: LoomPlatformView, completion: @escaping () -> Void, stableId: AnyHashable, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
         lockedTransition = true
-        guard let copyView = copy as? LoomPlatformView else { lockedTransition = false; completion(); return }
         let newView = LoomLayerSlot(flipped: false).view
         newView.frame = newRect
         newView.wantsLayer = true
@@ -851,13 +831,12 @@ public final class GalleryPageController: PageStripSource {
     public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
         lockedTransition = true
         _ = captionPanel?.view.handle("show", [0])
-        if let badge = publicPhotoBadge {
-            badge.leave()
-            publicPhotoBadge = nil
-        }
-        removeSponsoredButton()
         _ = finishLivePhotoHold()
-        removeLivePhotoButton()
+        livePhotoButtonDisposable.set(nil)
+        publicPhotoBadge?.leave()
+        adButton?.leave()
+        livePhotoButton?.leave()
+        (publicPhotoBadge, adButton, livePhotoButton) = (nil, nil, nil)
 
         let fade: (AnyHashable?) -> Void = { [view] id in
             LoomHostMotion.host.play("fade", [1, 0, 0.2], [.hold("fade", on: view.layer)]) { completion?((false, id)) }
@@ -868,10 +847,9 @@ public final class GalleryPageController: PageStripSource {
         ioDisposabe.set((item.image.get() |> take(1) |> timeout(0.1, queue: Queue.mainQueue(), alternate: .single(.image(nil, nil)))).start(next: { [weak self, weak selectedView, weak item] value in
             guard let self, let item else { return }
             let oldRect = self.pagerLayout(for: item.sizeValue).presentation
-            guard value.hasValue, !oldRect.isEmpty, let source = anchor.resolve(),
-                  let newRect = source.frame(in: self.view), let copyView = source.snapshotView() else { return fade(item.stableId) }
+            guard value.hasValue, !oldRect.isEmpty, let copyView = Self.copy(of: anchor, in: self.view) else { return fade(item.stableId) }
             selectedView?.view.isHidden = true
-            self.animate(oldRect: oldRect, newRect: newRect, opening: false, context: item.context, contents: value, copy: copyView, completion: { [weak item] in
+            self.animate(oldRect: oldRect, newRect: copyView.frame, opening: false, context: item.context, contents: value, copy: copyView, completion: { [weak item] in
                 if let item { completion?((true, item.stableId)) }
             }, stableId: item.stableId, addAccesoryOnCopiedView: addAccesoryOnCopiedView)
         }))

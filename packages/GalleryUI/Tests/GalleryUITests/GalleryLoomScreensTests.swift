@@ -24,7 +24,7 @@ final class GalleryLoomScreensTests: XCTestCase {
         let window = TestWindow.make(CGSize(width: 400, height: 300)), frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         let content = LoomHostView(frame: .zero), player = LoomHostView(frame: CGRect(x: 0, y: 0, width: 100, height: 75))
         content.addSubview(player)
-        let page = GMagnifyView(content, contentSize: CGSize(width: 200, height: 150), progressContext: nil, navigation: nil, fillFrame: { _ in frame }, prevAction: {}, nextAction: {}, hasPrev: { false }, hasNext: { false }, dismiss: {})
+        let page = GMagnifyView(content, contentSize: CGSize(width: 200, height: 150), progressContext: nil, navigation: nil, fillFrame: { _ in frame })
         page.view.frame = frame
         window.contentHost?.attachSlot(page.view, below: nil)
         page.view.layoutSubtreeIfNeeded()
