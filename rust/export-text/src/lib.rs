@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod assets;
+mod bodies;
 mod escape;
 mod json;
 mod name;
@@ -10,6 +11,7 @@ mod parts;
 mod template;
 
 pub use assets::{Colors, script, style, userpic};
+pub use bodies::{BodyFormat, BodyPage, BodyRanges, message_bodies};
 pub use escape::{Marks, escape};
 pub use json::{JsonText, Node};
 pub use name::{ExportName, LengthUnit, Names};
