@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 @testable import MessageTypes
 import TelegramCore
 import XCTest
@@ -28,8 +29,8 @@ final class DateTimeEntityFormatTests: XCTestCase {
     func testShortDateFollowsTheOrderOfTheRegion() {
         var date = tm()
         (date.tm_year, date.tm_mon, date.tm_mday) = (126, 4, 7)
-        for (template, expected) in [("Y-MM-dd", "2026-05-07"), ("Y. M. d.", "2026.05.07."), ("M/d/Y", "05/07/26"), ("d. M. Y", "07.05.2026.")] {
-            XCTAssertEqual(stringForEntityShortDate(timeinfo: date, template: template), expected)
+        for (template, expected) in [("y-MM-dd", "2026-05-07"), ("y. M. d.", "2026.05.07."), ("M/d/y", "05/07/26"), ("d. M. y", "07.05.2026.")] {
+            XCTAssertEqual(stringForEntityShortDate(timeinfo: date, format: DateUtils.ShortDate(template)), expected)
         }
     }
 }
