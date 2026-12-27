@@ -83,7 +83,7 @@ class Module:
 
     def inputs(self):
         found = {(os.path.relpath(path, self.path), path) for path in self.files() if path.endswith(".swift")}
-        for start in dict.fromkeys([self.path, *(flag[2:] for flag in self.settings("c", "cxx", "swift") if flag.startswith("-I"))]):
+        for start in dict.fromkeys([self.path, *self.include_paths("c", "cxx", "swift")]):
             for folder, folders, names in os.walk(start, followlinks=True):
                 folders[:] = [name for name in folders if not name.startswith(".")]
                 paths = [os.path.join(folder, name) for name in names if name.endswith((*HEADERS, *CLANG_SOURCES))]
@@ -114,11 +114,17 @@ class Module:
                 flags += ["-enable-experimental-feature", value]
         return flags
 
+    def include_paths(self, *tools):
+        flags = iter(self.settings(*tools))
+        for flag in flags:
+            if flag.startswith("-I"):
+                folder = flag[2:] or next(flags, "")
+                if folder:
+                    yield folder
+
 
 def missing_headers(module, root):
-    flags = module.settings("c", "cxx")
-    folders = [following if flag == "-I" else flag[2:] for flag, following in zip(flags, flags[1:] + [""]) if flag.startswith("-I") and flag + following != "-I"]
-    return [f"the headers in {os.path.relpath(folder, root)}" for folder in folders if not os.path.isdir(folder)]
+    return [f"the headers in {os.path.relpath(folder, root)}" for folder in module.include_paths("c", "cxx") if not os.path.isdir(folder)]
 
 
 def submodule_of(path, root):

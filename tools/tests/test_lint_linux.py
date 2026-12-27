@@ -375,6 +375,20 @@ let package = Package(name: "Base", targets: [library])
         self.write("native/include/whole.c", "int first;\n")
         self.assertEqual(self.compiled_after(lambda: self.write("native/include/whole.c", "int second;\n")), ["Base", "Feature"])
 
+    def test_a_split_include_flag_tracks_headers_and_invalidates_only_its_users(self):
+        folder = Path(self.root, "external headers")
+        setting = {"tool": "cxx", "kind": {"unsafeFlags": {"_0": ["-I", str(folder)]}}}
+        self.package("Base", [target("Base", settings=[setting]), target("Other")])
+        self.package("Feature", [target("Feature", product("Base", "Base"))], [("packages", "Base")])
+        header = Path(self.write("external headers/detail/Rules.h", "int first;"))
+        self.assertEqual(self.compiled_after(lambda: header.write_text("int second;")), ["Base", "Feature"])
+        self.assertEqual(self.compiled_after(header.unlink), ["Base", "Feature"])
+        self.assertEqual(self.run_lint("--update-baseline")[0], 0)
+        shutil.rmtree(folder)
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 0, output)
+        self.assertIn("skipped 2 recorded modules that need the headers in external headers", output)
+
     def test_a_module_that_moves_to_another_package_is_compiled_again(self):
         self.package("Rows", [target("Hits")])
 
