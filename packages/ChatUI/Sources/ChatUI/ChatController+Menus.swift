@@ -255,18 +255,21 @@ extension ChatController {
 
     func openPhotoFromHeader() {
         let bubbles = genericView.bubblesView
-        if bubbles.hasStories {
-            guard uiState.header.stories != nil else { return }
+        if bubbles.hasStories, uiState.header.stories != nil {
             let peerId = chatInteraction.peerId
             ChatUIHooks.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
                 return self?.chatInteraction.peerId == peerId ? self?.genericView.bubblesView.storyTransitionSlot : nil
             }, setProgress: { [weak self] signal in
-                guard let self else { return }
-                SetOpenStoryDisposable(self.genericView.bubblesView.pushStoryLoading(signal: signal))
+                self?.genericView.bubblesView.pushStoryLoading(signal: signal)
+            }, unavailable: { [weak self] in
+                guard let self, self.navigationController?.controller === self.page else { return }
+                self.openPeerInfoFromHeader()
             }), true, analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: peerId))
         } else if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
                   let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage {
             chatInteraction.interactionContext.openGallery(.photos(peer.id, stableId: large.resource.id.stringRepresentation), from: bubbles)
+        } else {
+            openPeerInfoFromHeader()
         }
     }
 

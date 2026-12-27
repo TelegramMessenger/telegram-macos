@@ -211,28 +211,14 @@ extension ChatListLoomRows {
         return .avatar(points < 47 ? 19.5 : 22)
     }
 
-    static func openStory(_ item: ChatListRowItem, key: String, view: LoomView?, loading: @escaping (Bool) -> Void) {
+    static func openStory(_ item: ChatListRowItem, key: String, view: LoomView?, loading: @escaping (Bool) -> Void, unavailable: @escaping () -> Void) {
         let archive = item.peerId == nil
         guard let peerId = item.peerId ?? item.storyState?.items.first?.peer.id else { return }
         item.openStory(StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak view] _, _, _ in
             view?.interactionView(id: "avatar-" + key).map(ObjectIdentifier.init)
         }, setProgress: { signal in
-            updateStoryOpeningProgress(signal, update: loading)
-        }), !archive, archive)
-    }
-
-    static func updateStoryOpeningProgress(_ signal: Signal<Never, NoError>, update: @escaping (Bool) -> Void) {
-        let show = DispatchWorkItem { update(true) }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: show)
-        let finish = {
-            show.cancel()
-            update(false)
-        }
-        let disposable = (signal |> deliverOnMainQueue).start(completed: finish)
-        SetOpenStoryDisposable(ActionDisposable {
-            disposable.dispose()
-            Queue.mainQueue().async(finish)
-        })
+            trackStoryOpening(signal, update: loading)
+        }, unavailable: unavailable), !archive, archive)
     }
 }
 
