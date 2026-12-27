@@ -24,7 +24,6 @@ enum GalleryAppActions {
 }
 
 public enum GalleryHooks {
-    public static var executeLink: (Any, @escaping (Bool) -> Void) -> Void = { _, _ in }
     public static var previewLoomFile: (any AccountContextProtocol, Media) -> Bool = { _, _ in false }
 
     public static func install() {

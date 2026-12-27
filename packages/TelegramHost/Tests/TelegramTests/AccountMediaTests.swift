@@ -1036,7 +1036,6 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         installLinks(AppLinks(window: { window }))
         installChatListActions()
-        installLinks(AppLinks(window: { window }))
         StartChat.install(StartChatWindows.make())
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")

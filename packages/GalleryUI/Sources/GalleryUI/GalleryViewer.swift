@@ -301,7 +301,7 @@ public class GalleryViewer {
         }
         interactions.openLink = { [weak self] url in
             guard let self else { return }
-            context.openLink(url, confirm: true, completed: { [weak self] in if $0 { self?.close() } }) { self.openInfo($0, $1, $2, $3) }
+            context.openLink(url, from: self.window, confirm: true, completed: { [weak self] in if $0 { self?.close() } }) { self.openInfo($0, $1, $2, $3) }
         }
         interactions.canShare = { [weak self] in
             guard self?.pager.selectedItem?.entry.message?.isCopyProtected(cachedData: self?.cachedPeerData) != true, let chatMode else { return false }
