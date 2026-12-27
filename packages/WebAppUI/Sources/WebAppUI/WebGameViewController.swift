@@ -9,22 +9,18 @@ import TelegramEngineBackend
 import TelegramUtils
 import LockdownDialogs
 import LoomCore
-import LoomUI
+import LoomTelegramAPI; import LoomUI
 import MiniAppSecurity
+import TelegramMediaImages
 import PlatformServices
 
 func WebGamePage(context: any AccountContextProtocol, messageId: MessageId, gameUrl: String, browser: BrowserLinkManager) -> WebpageModalPage? {
     guard let webViews = Platform.current.webViews else { return nil }
-    let page = WebGameSession(context: context, gameUrl: gameUrl, browser: browser, webViews: webViews)
-    guard let source = (context as? any LoomAppDataAccountProviding)?.loomAppData.game(messageId: messageId, present: { [weak page] game, peer in
-        page?.start(with: game, peer: peer)
-    }, recipients: { [weak page] callback in
-        page?.chooseRecipients(callback)
-    }) else { return nil }
-    page.releaseSource = source.close
+    let page = WebGameSession(context: context, messageId: messageId, gameUrl: gameUrl, browser: browser, webViews: webViews)
     guard let controller = LoomScreens.controller("webapp.game", context: context,
-        state: ["source": .string(source.key)], native: ["media": page.mediaFactory],
-        onResult: { [weak page] value in if value == "close" { page?.close() } }) as? LoomScreenHost else { return nil }
+        state: ["source": "game"], native: ["media": page.mediaFactory],
+        onResult: { [weak page] value in if value == "close" { page?.close() } }) as? LoomScreenController else { return nil }
+    _ = controller.hostObject("page") { WebPageBackend(page) }
     page.attach(controller: controller)
     return WebpageModalPage(controller: controller, page: page)
 }
@@ -37,7 +33,8 @@ final class WebGameSession: BrowserPage {
 
     private let statePromise = ValuePromise<WebpageModalState>(ignoreRepeated: true)
     private var state = WebpageModalState() { didSet { statePromise.set(state) } }
-    var releaseSource: (() -> Void)?
+    private let messageId: MessageId
+    private var shared: (threadId: Int64?, update: LoomAppDataUpdate)?
     private var pendingLoad = false
 
     private var changed: ((Value) -> Void)?
@@ -46,15 +43,15 @@ final class WebGameSession: BrowserPage {
     private weak var controller: LoomScreenHost?
     private weak var window: HandlerWindow?
 
-    init(context: any AccountContextProtocol, gameUrl: String, browser: BrowserLinkManager, webViews: PlatformWebViews) {
+    init(context: any AccountContextProtocol, messageId: MessageId, gameUrl: String, browser: BrowserLinkManager, webViews: PlatformWebViews) {
         self.context = context
+        self.messageId = messageId
         self.gameUrl = gameUrl
         self.browser = browser
         self.webViews = webViews
     }
 
     deinit {
-        releaseSource?()
         window?.removeAllHandlers(for: self)
         view?.close()
     }
@@ -149,4 +146,33 @@ final class WebGameSession: BrowserPage {
     }
 
     func close() { browser.close(confirm: false) }
+}
+
+extension WebGameSession: LoomPageBackend {
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case .game = read.fields else { return nil }
+        if let shared { emit(shared.update); return {} }
+        let prefix = Value.string(context.meUrlPrefix)
+        emit(LoomAppDataUpdate(["ready": false, "shareUser": "", "gameName": "", "linkPrefix": prefix]))
+        let loading = (context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).start(next: { [weak self] value in
+            guard let self, let message = value?._asMessage(), let game = message.anyMedia as? TelegramMediaGame else { return }
+            let peer = message.inlinePeer
+            let update = LoomAppDataUpdate(["ready": true, "shareUser": .string(peer?.addressName ?? ""), "gameName": .string(game.name), "linkPrefix": prefix])
+            self.shared = (message.threadId, update)
+            self.start(with: game, peer: peer)
+            emit(update)
+        })
+        return { loading.dispose() }
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case .shareGameScore = action.fields else { return false }
+        guard let shared else { return true }
+        chooseRecipients { [engine = context.engine, messageId = messageId, threadId = shared.threadId] peerIds in
+            _ = combineLatest(peerIds.map { engine.messages.forwardGameWithScore(messageId: messageId, to: $0, threadId: threadId, as: nil) }).startStandalone()
+        }
+        return true
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
