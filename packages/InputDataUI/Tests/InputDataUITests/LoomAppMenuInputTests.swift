@@ -68,10 +68,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         oldest.items.append(ContextMenuItem("Copy Older", handler: { received.append("older-copy") }, keyEquivalent: .cmdc))
         let newest = LoomMenuHost()
         let copied = expectation(description: "The newest menu receives Edit → Copy")
-        newest.items.append(ContextMenuItem("Copy Newest", handler: {
-            received.append("newest-copy")
-            copied.fulfill()
-        }, keyEquivalent: .cmdc))
+        newest.items.append(ContextMenuItem("Copy Newest", handler: { received.append("newest-copy"); copied.fulfill() }, keyEquivalent: .cmdc))
         LoomAppMenu(menu: oldest).show(event: openingEvent, view: anchor)
         LoomAppMenu(menu: newest).show(event: openingEvent, view: anchor)
         XCTAssertTrue(oldest.isShown)
@@ -97,6 +94,15 @@ final class LoomAppMenuInputTests: XCTestCase {
         UITestBootstrap.press(.K, "k", .command, in: window)
         XCTAssertEqual(received, ["paste", "search"])
     }
+    func testArrowKeysOpenAndLeaveASubmenu() {
+        let (window, anchor) = menuWindow(), menu = LoomMenuHost(), forward = ContextMenuItem("Forward"), chats = LoomMenuHost()
+        var picked = 0
+        chats.items.append(ContextMenuItem("Saved Messages", handler: { picked += 1 }))
+        (forward.documentSubmenu, menu.items) = (chats, [forward])
+        LoomAppMenu(menu: menu).show(event: UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180)), view: anchor)
+        for (key, text) in [(KeyboardKey.DownArrow, "\u{f701}"), (.RightArrow, "\u{f703}"), (.Escape, "\u{1b}"), (.RightArrow, "\u{f703}"), (.LeftArrow, "\u{f702}"), (.RightArrow, "\u{f703}"), (.Return, "\r")] { UITestBootstrap.press(key, text, in: window) }
+        XCTAssertEqual(picked, 1)
+    }
     #endif
     func testLoomMenuRequiresOptInToOpenOverAnotherMenu() throws {
         let (window, _) = menuWindow()
@@ -110,11 +116,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         let opening = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         let parentOptions = LoomMenuOptions(topPanel: .init(view: top, size: CGSize(width: 180, height: 55)))
         weak var parent: LoomMenuPresenter?
-        parentView.withMenu(parentOptions) {
-            parent = parentView.showMenu([LoomMenuItem(title: "Parent", reply: .string("parent"))], context: context, media: nil, hasIcon: { _ in false }, event: opening) { _ in
-                XCTFail("Picking the nested menu must not select the parent item")
-            }
-        }
+        parentView.withMenu(parentOptions) { parent = parentView.showMenu([LoomMenuItem(title: "Parent", reply: .string("parent"))], context: context, media: nil, hasIcon: { _ in false }, event: opening) { _ in XCTFail("Picking the nested menu must not select the parent item") } }
         XCTAssertEqual(parent?.isClosed, false)
         let menuWindow = try XCTUnwrap(top.hostWindow)
         let point = anchor.convert(CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
@@ -125,13 +127,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         options.allowsNestedPresentation = true
         var selections: [String] = []
         var child: LoomMenuPresenter?
-        func presentChild() {
-            top.withMenu(options) {
-                child = top.showMenu(children, context: context, media: nil, hasIcon: { _ in false }, event: nestedOpening) { item in
-                    selections.append(item.reply.text)
-                }
-            }
-        }
+        func presentChild() { top.withMenu(options) { child = top.showMenu(children, context: context, media: nil, hasIcon: { _ in false }, event: nestedOpening) { selections.append($0.reply.text) } } }
         presentChild()
         XCTAssertEqual(child?.isClosed, false)
         #if os(macOS)
