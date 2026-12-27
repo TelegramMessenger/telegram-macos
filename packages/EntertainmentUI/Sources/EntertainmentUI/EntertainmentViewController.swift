@@ -369,9 +369,9 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
     }
 
     private func installPagingHandlers() {
-        window?.set(.Tab, nil, with: self, priority: .high) { [weak self] _ -> KeyHandlerResult in
+        window?.set(.Tab, nil, with: self, priority: .high) { [weak self] event -> KeyHandlerResult in
             guard let self, self.sections.count > 1 else { return .rejected }
-            return self.panelScreen?.handle("nextTab") == true ? .invoked : .rejected
+            return self.panelScreen?.handle("nextTab", [.bool(event.modifiers.contains(.shift))]) == true ? .invoked : .rejected
         }
         window?.set(.All, nil, with: self, priority: .modal) { [weak self] event in self?.followMessage(event) ?? .rejected }
         window?.set(.mouseDown, with: self, priority: .modal) { [weak self] event in self?.followMessage(event) ?? .rejected }
