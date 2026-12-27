@@ -1,5 +1,6 @@
 import LoomCore
-import LoomUI
+import LoomUI; import PlatformServices
+import UITestSupport
 import XCTest
 @testable import InputDataUI
 
@@ -26,6 +27,16 @@ final class LoomPopoverLifetimeTests: XCTestCase {
         let handle = try XCTUnwrap(LoomPopovers.show(LoomScreenHost(frame: NSRect(x: 0, y: 0, width: 120, height: 80)), in: anchor, rect: { NSRect(x: 0, y: 0, width: 40, height: 20) }, isStatic: true))
         XCTAssertTrue(handle.isActive)
         return handle
+    }
+
+    func testAPageOpensTheNextOneInItsOwnWindowUnlessThatIsClosed() {
+        let call = LoomCall(origin: anchor, trust: .app) { _, _ in }, context = TestAccountContext(window: windows[1])
+        let usual = Platform.current, state = HeadlessWindows()
+        Platform.install(Platform.headless(windows: state))
+        defer { Platform.install(usual) }
+        XCTAssertTrue(call.window(in: context) === windows[1])
+        state.update(windows[0]) { $0.isOrderedIn = true }
+        XCTAssertTrue(call.window(in: context) === windows[0])
     }
 
     func testPopoverClosesWhenItsAnchorLeavesOrChangesWindow() throws {

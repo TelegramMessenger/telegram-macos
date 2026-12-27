@@ -38,6 +38,8 @@ public protocol LoomPresentable: AnyObject {
 }
 extension LoomScreenHost: LoomPresentable {}
 public extension AccountContextProtocol { var window: HandlerWindow { hostWindow as! HandlerWindow } }
+public extension LoomCall { func window(in context: any AccountContextProtocol) -> PlatformWindow { (hostWindow as? HandlerWindow).flatMap { Platform.current.application.windowState($0).isClosed ? nil : $0 } ?? context.window } }
+private extension PlatformWindowState { var isClosed: Bool { !isOrderedIn && !isMinimized } }
 public func bestWindow(_ context: any AccountContextProtocol, _ controller: LoomScreenHost?) -> HandlerWindow { controller?.window ?? context.window }
 public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, window: PlatformWindow?, delay: Double = LoomSpinnerBinding.link, cancellable: Bool = true) -> Signal<T, E> {
     if let progress { return progress.track(signal, delay: delay) }
