@@ -13,6 +13,12 @@ pub struct QrPicture {
     pub(crate) thresholds: Vec<u8>,
 }
 
+fn rows_per_job(width: usize, height: usize) -> usize {
+    let count = (width.saturating_mul(height) / (1 << 19)).min(height / 64).min(6);
+    let jobs = if count < 2 { 1 } else { std::thread::available_parallelism().map_or(1, usize::from).min(count) };
+    height.div_ceil(jobs)
+}
+
 fn gray(pixel: &[u8]) -> u8 {
     let color = u16::from(pixel[0]) * 77 + u16::from(pixel[1]) * 150 + u16::from(pixel[2]) * 29;
     ((color >> 8) as u8).saturating_add(255 - pixel[3])
@@ -39,23 +45,36 @@ impl QrPicture {
         (self.width + 7) >> 3
     }
 
-    fn build(
+    fn build<State: Default>(
         width: usize,
         height: usize,
         scale: f64,
         mut repeats: impl FnMut(usize) -> bool,
-        mut draw: impl FnMut(usize, &mut [u8]),
+        draw: impl Fn(usize, &mut [u8], &mut State) + Sync,
     ) -> Self {
         let mut offsets = vec![0usize; height];
         for y in 1..height {
             offsets[y] = offsets[y - 1] + if repeats(y) { 0 } else { width };
         }
         let mut gray = vec![0u8; offsets[height - 1] + width];
-        for y in 0..height {
-            if y == 0 || offsets[y] != offsets[y - 1] {
-                let start = offsets[y];
-                draw(y, &mut gray[start..start + width]);
+        let chunk = rows_per_job(width, gray.len() / width) * width;
+        let fill = |(index, part): (usize, &mut [u8])| {
+            let start = index * chunk;
+            let mut y = offsets.partition_point(|&offset| offset < start);
+            let mut state = State::default();
+            for row in part.chunks_exact_mut(width) {
+                draw(y, row, &mut state);
+                let current = offsets[y];
+                y += 1;
+                while y < height && offsets[y] == current {
+                    y += 1;
+                }
             }
+        };
+        if chunk == gray.len() {
+            fill((0, &mut gray));
+        } else {
+            crate::parts::share(gray.chunks_mut(chunk).enumerate(), fill);
         }
         Self { width, scale, gray, offsets, thresholds: Vec::new() }
     }
@@ -94,7 +113,6 @@ impl QrPicture {
         if width.min(height) < MINIMUM_SIDE {
             return Vec::new();
         }
-        let mut sums = vec![0u64; if step > 2 { width } else { 0 }];
         let mut level = Self::build(
             width,
             height,
@@ -109,7 +127,7 @@ impl QrPicture {
                 }
                 true
             },
-            |y, out_row| {
+            |y, out_row, sums: &mut Vec<u64>| {
                 if step == 1 {
                     let row = &pixels[y * row_bytes..y * row_bytes + width * 4];
                     let mut out_chunks = out_row.chunks_exact_mut(8);
@@ -130,7 +148,8 @@ impl QrPicture {
                         *dst = ((pair(top) + pair(bottom)) / 4) as u8;
                     }
                 } else {
-                    sums.fill(0);
+                    sums.clear();
+                    sums.resize(width, 0);
                     let denom = (step * step) as u64;
                     let row_len = width * step * 4;
                     for part in 0..step {
@@ -152,19 +171,9 @@ impl QrPicture {
             },
         );
         let mut levels = Vec::new();
-        let mut scratch_w = Vec::new();
-        let mut scratch_s = Vec::new();
-        let mut scratch_h = [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
         loop {
             let half = level.halved();
-            level.thresholds = Self::thresholds_with_scratch(
-                &half.gray,
-                half.width,
-                Some(&half.offsets),
-                &mut scratch_w,
-                &mut scratch_s,
-                &mut scratch_h,
-            );
+            level.thresholds = Self::thresholds(&half.gray, half.width, Some(&half.offsets));
             let done = level.width.min(level.height()) < 2 * MINIMUM_SIDE;
             levels.push(level);
             if done {
@@ -185,7 +194,7 @@ impl QrPicture {
             new_height,
             self.scale * 2.0,
             |y| bottom_row(y) == self.offsets[y * 2 - 2],
-            |y, out_row| {
+            |y, out_row, _: &mut ()| {
                 let top = self.offsets[y * 2];
                 let bottom = bottom_row(y);
                 let top_slice = &self.gray[top..top + width];
@@ -219,13 +228,6 @@ impl QrPicture {
         )
     }
 
-    pub fn thresholds(gray: &[u8], width: usize, offsets: Option<&[usize]>) -> Vec<u8> {
-        let mut scratch_w = Vec::new();
-        let mut scratch_s = Vec::new();
-        let mut scratch_h = [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
-        Self::thresholds_with_scratch(gray, width, offsets, &mut scratch_w, &mut scratch_s, &mut scratch_h)
-    }
-
     #[inline(always)]
     fn edge_u32(a: u8, b: u8) -> (u32, u32) {
         let d = u32::from(a.abs_diff(b));
@@ -247,50 +249,33 @@ impl QrPicture {
         }
     }
 
-    fn thresholds_with_scratch(
+    fn edges(
         gray: &[u8],
         width: usize,
         offsets: Option<&[usize]>,
-        w_grid: &mut Vec<u32>,
-        s_grid: &mut Vec<u32>,
-        h_bufs: &mut [Vec<u32>; 6],
-    ) -> Vec<u8> {
-        if width == 0 {
-            return Vec::new();
-        }
-        let height = match offsets {
-            Some(o) => o.len(),
-            None => gray.len() / width,
-        };
-        if height == 0 {
-            return Vec::new();
-        }
-        let columns = (width + 3) >> 2;
-        let rows = (height + 3) >> 2;
-        let total = columns * rows;
-        w_grid.clear();
-        w_grid.resize(total, 0);
-        s_grid.clear();
-        s_grid.resize(total, 0);
-        let mut copies = 0u32;
+        lines: std::ops::Range<usize>,
+        w_row: &mut [u32],
+        s_row: &mut [u32],
+    ) {
+        let height = offsets.map_or_else(|| gray.len() / width, <[usize]>::len);
         let start_of = |y: usize| match offsets {
             Some(o) => o[y],
             None => y * width,
         };
         let full_cells = width.saturating_sub(1) >> 2;
         let tail_start = full_cells << 2;
-        for y in 0..height {
+        w_row.fill(0);
+        s_row.fill(0);
+        let mut copies = 0u32;
+        for y in lines {
             copies += 1;
             let first = start_of(y);
             let below = start_of((y + 1).min(height - 1));
             if (y & 3) != 3 && y + 1 < height && first == below {
                 continue;
             }
-            let row = (y >> 2) * columns;
             let cur_row = &gray[first..first + width];
             let below_row = &gray[below..below + width];
-            let w_row = &mut w_grid[row..row + columns];
-            let s_row = &mut s_grid[row..row + columns];
             for cx in 0..full_cells {
                 let base = cx << 2;
                 let c0 = cur_row[base];
@@ -321,41 +306,62 @@ impl QrPicture {
             }
             copies = 0;
         }
-        for buf in h_bufs.iter_mut() {
-            buf.resize(columns, 0);
+    }
+
+    pub fn thresholds(gray: &[u8], width: usize, offsets: Option<&[usize]>) -> Vec<u8> {
+        if width == 0 {
+            return Vec::new();
         }
-        let (hw, hs) = h_bufs.split_at_mut(3);
-        Self::spread_h_u32(&w_grid[..columns], &mut hw[0]);
-        Self::spread_h_u32(&s_grid[..columns], &mut hs[0]);
-        if rows > 1 {
-            Self::spread_h_u32(&w_grid[columns..2 * columns], &mut hw[1]);
-            Self::spread_h_u32(&s_grid[columns..2 * columns], &mut hs[1]);
+        let height = offsets.map_or_else(|| gray.len() / width, <[usize]>::len);
+        if height == 0 {
+            return Vec::new();
         }
+        let columns = width.div_ceil(4);
+        let rows = height.div_ceil(4);
+        let total = columns * rows;
         let mut out = vec![0u8; total];
-        for row in 0..rows {
-            if row >= 1 && row + 1 < rows {
-                let next_start = (row + 1) * columns;
-                let slot = (row + 1) % 3;
-                Self::spread_h_u32(&w_grid[next_start..next_start + columns], &mut hw[slot]);
-                Self::spread_h_u32(&s_grid[next_start..next_start + columns], &mut hs[slot]);
+        let chunk = rows_per_job(width, height).div_ceil(4);
+        let run = |(index, output): (usize, &mut [u8])| {
+            let start = index * chunk;
+            let mut w_row = vec![0u32; columns];
+            let mut s_row = vec![0u32; columns];
+            let mut hw = [(); 3].map(|_| vec![0; columns]);
+            let mut hs = [(); 3].map(|_| vec![0; columns]);
+            let mut fill = |row: usize, w: &mut [u32], s: &mut [u32]| {
+                Self::edges(gray, width, offsets, row * 4..height.min(row * 4 + 4), &mut w_row, &mut s_row);
+                Self::spread_h_u32(&w_row, w);
+                Self::spread_h_u32(&s_row, s);
+            };
+            for row in start.saturating_sub(1)..=start {
+                fill(row, &mut hw[row % 3], &mut hs[row % 3]);
             }
-            let p = if row == 0 { 0 } else { (row - 1) % 3 };
-            let c = row % 3;
-            let n = if row + 1 < rows { (row + 1) % 3 } else { c };
-            let dst = &mut out[row * columns..(row + 1) * columns];
-            let wp = &hw[p];
-            let wc = &hw[c];
-            let wn = &hw[n];
-            let sp = &hs[p];
-            let sc = &hs[c];
-            let sn = &hs[n];
-            for col in 0..columns {
-                let w = wp[col] + wc[col] + wn[col];
-                if w >= MINIMUM_CONTRAST {
-                    let s = sp[col] + sc[col] + sn[col];
-                    dst[col] = ((s / w + 1) / 2).min(255) as u8;
+            for (row, dst) in (start..).zip(output.chunks_exact_mut(columns)) {
+                if row + 1 < rows {
+                    let slot = (row + 1) % 3;
+                    fill(row + 1, &mut hw[slot], &mut hs[slot]);
+                }
+                let p = row.saturating_sub(1) % 3;
+                let c = row % 3;
+                let n = (row + 1).min(rows - 1) % 3;
+                let wp = &hw[p];
+                let wc = &hw[c];
+                let wn = &hw[n];
+                let sp = &hs[p];
+                let sc = &hs[c];
+                let sn = &hs[n];
+                for col in 0..columns {
+                    let w = wp[col] + wc[col] + wn[col];
+                    if w >= MINIMUM_CONTRAST {
+                        let s = sp[col] + sc[col] + sn[col];
+                        dst[col] = (s / w).div_ceil(2).min(255) as u8;
+                    }
                 }
             }
+        };
+        if chunk == rows {
+            run((0, &mut out));
+        } else {
+            crate::parts::share(out.chunks_mut(chunk * columns).enumerate(), run);
         }
         out
     }
@@ -435,5 +441,61 @@ impl QrPicture {
         let s_bot =
             f64::from(self.gray[bot_off + left]) * (1.0 - across) + f64::from(self.gray[bot_off + right]) * across;
         s_top * (1.0 - along) + s_bot * along
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parts::tests::with_threads;
+
+    #[test]
+    fn padded_rows_share_the_first_copy_even_across_jobs() {
+        let (width, height) = (1025, 2101);
+        let stride = width * 4 + 1;
+        let mut pixels = vec![255; height * stride];
+        for (y, row) in pixels.chunks_exact_mut(stride).enumerate() {
+            for pixel in row.as_chunks_mut::<4>().0 {
+                pixel[..3].fill((y / 2) as u8);
+            }
+            row[width * 4] = y as u8;
+        }
+        let levels = QrPicture::levels_from_rgba_strided(&pixels, width, height, stride);
+        let first = &levels[0];
+        assert_eq!(first.gray.len(), height.div_ceil(2) * width);
+        for (y, &offset) in first.offsets.iter().enumerate() {
+            assert_eq!(offset, y / 2 * width);
+            assert!(first.gray[offset..offset + width].iter().all(|&b| b == (y / 2) as u8));
+        }
+    }
+
+    #[test]
+    fn halving_keeps_the_odd_edges_when_helpers_are_refused() {
+        let width = 2049;
+        let mut source = QrPicture {
+            width,
+            scale: 1.0,
+            gray: (0..width * width).map(|i| i as u8).collect(),
+            offsets: (0..width).map(|y| y * width).collect(),
+            thresholds: Vec::new(),
+        };
+        *source.gray.last_mut().unwrap() = 219;
+        let half = source.halved();
+        assert_eq!((half.width, half.height()), (1025, 1025));
+        assert_eq!(half.gray.last(), source.gray.last());
+        assert_eq!(with_threads(0, || source.halved()).gray, half.gray);
+    }
+
+    #[test]
+    fn contrast_crosses_the_boundary_between_bands() {
+        let mut gray = vec![0; 2048];
+        gray[1024..].fill(240);
+        let mut offsets = vec![0; 1024];
+        offsets[512..].fill(1024);
+        let mut expected = vec![0; 256 * 256];
+        expected[126 * 256..129 * 256].fill(120);
+        let thresholds = || QrPicture::thresholds(&gray, 1024, Some(&offsets));
+        assert_eq!(thresholds(), expected);
+        assert_eq!(with_threads(0, thresholds), expected);
     }
 }
