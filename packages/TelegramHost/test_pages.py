@@ -45,6 +45,22 @@ class PagesTests(unittest.TestCase):
         code.mac = {}
         self.assertEqual(code.unset()[3], {"old.open", "new.get"})
 
+    def test_hook_summary_keeps_mac_only_members_of_partially_wired_types(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            "Hooks.swift": "enum ChatHooks {}\nenum GalleryHooks {}\nenum PluginHooks {}",
+            "Wiring.swift": "ChatHooks.call = shared\nGalleryHooks.install()\nif ChatHooks.wallet == nil {}",
+        }
+        code.mac = {"Mac.swift": """ChatHooks.call = native
+ChatHooks.wallet = allowed
+ChatHooks.wallet = other
+GalleryHooks.preview = open
+PluginHooks.start = start
+PluginHooks.stop = stop
+OtherHooks.run = run"""}
+        report = pages.table({}, {}, {"day": {}}, {}, code)
+        self.assertIn("| `ChatHooks.wallet`, `GalleryHooks.preview`, `PluginHooks` |", report)
+
     def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
         program = pages.Program("Telegram", "day", requests, 1)
