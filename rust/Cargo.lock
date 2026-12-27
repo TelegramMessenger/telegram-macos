@@ -735,6 +735,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-plugin-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-png-pixels"
 version = "0.1.0"
 dependencies = [
