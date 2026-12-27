@@ -197,7 +197,7 @@ final class ChatInputAccessoryResolution {
             }
         } else if panel == "reply", let replyMessageId = interface.replyMessageId {
             dismiss = { update { $0.withUpdatedReplyMessageId(nil).withUpdatedDismissedForceReplyId($0.replyMessageId?.messageId) } }
-            model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: state.interfaceState.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: dismiss, forceClassic: true)
+            model = ReplyModel(message: nil, replyMessageId: replyMessageId.messageId, context: chatInteraction.interactionContext, replyMessage: state.interfaceState.replyMessage, quote: replyMessageId.quote, innerSubject: replyMessageId.innerSubject, dismissReply: chatInteraction.mode.customChatContents == nil ? nil : dismiss, forceClassic: true)
 
             tap = { [weak chatInteraction] in
                 chatInteraction?.focusMessageId(nil, .init(messageId: replyMessageId.messageId, quote: replyMessageId.quote), .CenterEmpty)

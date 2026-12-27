@@ -867,7 +867,7 @@ component MoreActionsButton(size = 20, ink = "grayIcon.darker", scale = 1, press
 }
 component ImageButton(image, width = 0, height = 0, background = "", hover = "", highlight = "", radius = 0, scale = 1, enabled = true, selected = false, hardImage = false, hoverImage = "", highlightImage = "", tint = "", hoverTint = "", cursor = "", animated = true) {
     IconButtonFrame(image: image, enabled: enabled, selected: selected) {
-        Image(selected && enabled && highlightImage != "" ? highlightImage : image).hardEdges(hardImage).hoverImage(selected ? "" : hoverImage).pressImage(highlightImage).hoverTint(selected ? "" : hoverTint).pressTint(tint).crossfade(animated ? 0.2 : 0)
+        Image(selected && enabled && highlightImage != "" ? highlightImage : image).hardEdges(hardImage).tint(tint).hoverImage(selected ? "" : hoverImage).pressImage(highlightImage).hoverTint(selected ? "" : hoverTint).pressTint(tint).crossfade(animated ? 0.2 : 0)
     }.spacing(0).justify(.center).pixelCenter()
         .frame(width: width > 0 ? width : nil, height: height > 0 ? height : nil)
         .background(selected && enabled && highlight != "" ? highlight : background).hoverColor(selected ? "" : hover).pressColor(highlight)

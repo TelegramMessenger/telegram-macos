@@ -295,3 +295,16 @@ test "loading quotes keep the excerpt clear and story placeholders fit narrow pl
     expect(!element("reply-tile-0").exists)
     expect(element("reply-text-placeholder-0").frame.width == 140)
 }
+
+test "an inline avatar and its story ring fit the supplied diameter" {
+    set(avatarDiameter: 33)
+    handle("showAvatar", args: [["title": "Sender", "storyStats": true, "groupMessage": true]])
+    handle("showAvatarVideo", args: ["clip"])
+    expect(element("preview-avatar-ring").frame.width == 33 && element("preview-avatar-ring").frame.height == 33)
+    expect(element("preview-avatar-image").frame.width == 27 && element("preview-avatar-image").frame.y == 3)
+    expect(element("preview-avatar-video").frame.width == 27 && element("preview-avatar-video").frame.x == 3)
+    handle("showAvatar", args: [["title": "Sender"]])
+    expect(element("preview-avatar-image").frame.width == 33 && element("preview-avatar-image").frame.x == 0)
+    set(avatarDiameter: 42)
+    expect(element("preview-avatar-video").frame.width == 42)
+}

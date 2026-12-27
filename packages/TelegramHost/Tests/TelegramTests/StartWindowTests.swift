@@ -12,8 +12,8 @@ final class StartWindowTests: XCTestCase {
 
     func testThePlaceIsKeptInTheFolderOfTheAccounts() {
         let folder = URL(fileURLWithPath: "/tmp/one")
-        XCTAssertEqual(TelegramStart.windowArguments(["--verbose"], keptIn: folder), ["--min-size", "380,550", "--place", "/tmp/one/window.json", "--verbose"])
-        XCTAssertEqual(TelegramStart.windowArguments(["--size", "400,600"], keptIn: folder), ["--min-size", "380,550", "--size", "400,600"])
+        XCTAssertEqual(TelegramStart.windowArguments(["--verbose"], keptIn: folder), ["--place", "/tmp/one/window.json", "--verbose"])
+        XCTAssertEqual(TelegramStart.windowArguments(["--size", "400,600"], keptIn: folder), ["--size", "400,600"])
     }
 
     private func keptSize(after seconds: [UInt32]) throws -> [Double] {

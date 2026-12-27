@@ -326,7 +326,7 @@ final class ScreensTests: XCTestCase {
         try withSharedTemporaryFolder { shared in
             _ = try shown("--open", "settings.general")
             let left = try FileManager.default.contentsOfDirectory(atPath: shared.path)
-            XCTAssertEqual(left.map { $0.hasPrefix("tg-") }, [true], "\(left)")
+            XCTAssertEqual(left.map { $0.hasPrefix("telegram-session-") }, [true], "\(left)")
             for url in left.map(shared.appendingPathComponent) + [folder.appendingPathComponent("root")] {
                 XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o700, url.lastPathComponent)
             }

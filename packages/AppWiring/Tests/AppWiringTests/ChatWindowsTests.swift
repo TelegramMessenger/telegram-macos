@@ -183,6 +183,7 @@ final class ChatWindowsTests: WiringTestCase {
 
     func testPasscodeSetupOpensInTheChatWindow() throws {
         try open(accounts: 1)
+        parents[0].sharedContext.lock.start(.init(windows: { [unowned self] in windows.contexts }, hideContent: { _ in }, erase: { false }))
         request(friend)
         watch("settings.passcode_settings")
         XCTAssertEqual(made[0].perform(shortcut: "lock_passcode"), .invoked)
@@ -192,6 +193,7 @@ final class ChatWindowsTests: WiringTestCase {
 
     func testLockShortcutLeavesTheHiddenSpaceFromItsChatWindow() throws {
         try open(accounts: 1)
+        parents[0].sharedContext.lock.start(.init(windows: { [unowned self] in windows.contexts }, hideContent: { _ in }, erase: { false }))
         let hidden = HiddenChatsContext.context(for: parents[0].account), slot = HiddenSlot(try folder())
         hidden.enterPrivate(slot: slot)
         defer {

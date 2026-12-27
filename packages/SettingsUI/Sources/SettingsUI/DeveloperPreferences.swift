@@ -138,7 +138,7 @@ final class DeveloperPreferences: LoomAppDataHost, LoomBoundLibrary {
         switch request.fields {
         case .developerSet(let key, let on): set(key, on: on)
         case .developerLogs:
-            if let logs = ApiEnvironment.containerURL?.appendingPathComponent("logs") { Platform.current.workspace.activateFileViewerSelecting([logs]) }
+            if let logs = ApiEnvironment.logsURL { Platform.current.workspace.activateFileViewerSelecting([logs]) }
         case .developerPlugins: SettingsPluginHooks.open?(context)
         case .developerMockups: DeveloperLoomTools.openMockups?()
         case .developerWorkspace: LoomDeveloperWindow.open(context: context)

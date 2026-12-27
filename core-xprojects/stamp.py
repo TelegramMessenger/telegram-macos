@@ -26,7 +26,7 @@ def link_bytes(path):
     return os.fsencode(target)
 
 
-def contents(path, exclude=LEFT_OUT):
+def contents(path, exclude=LEFT_OUT, *, required=()):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() and not path.is_symlink() else (path.parent, f":(literal){path.name}")
     found, nested, changed = {}, set(), set()
@@ -46,6 +46,7 @@ def contents(path, exclude=LEFT_OUT):
         if tag == b"C":
             changed.add(name)
     written = []
+    changed.update(name for name in required if name not in found)
     for name in sorted(nested | changed):
         place = folder / name
         if name in changed and place.is_symlink():

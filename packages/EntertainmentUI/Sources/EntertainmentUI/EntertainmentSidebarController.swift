@@ -9,9 +9,7 @@ private final class EntertainmentSidebarPicker: LoomScreenLibrary {
 
     lazy var slot = LoomViewSlot(entertainment.view)
 
-    init(entertainment: LoomScreenHost) {
-        self.entertainment = entertainment
-    }
+    init(entertainment: LoomScreenHost) { self.entertainment = entertainment }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         if #available(macOS 26.0, *) { screen.state["macOS26"] = true } else { screen.state["macOS26"] = false }
@@ -63,11 +61,13 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
 
     public var splitPaneSlot: LoomSplitSlot { LoomSplitSlot(screen.view) }
     public var splitPaneIsLoaded: Bool { screen.isLoaded() }
-    public var splitPaneInsets: NSEdgeInsets { Self.geometry?.sidebarInsets ?? NSEdgeInsets() }
-
-    public func splitPanePrepare(frame: CGRect) {
-        screen._frameRect = frame
+    public var splitPaneInsets: NSEdgeInsets {
+        guard let value = LoomSkinHost.token("emojiSidebarInset", screen: "entertainment.sidebar") else { return Self.geometry?.sidebarInsets ?? NSEdgeInsets() }
+        let inset = CGFloat(value)
+        return NSEdgeInsets(top: inset, left: 0, bottom: inset, right: inset)
     }
+
+    public func splitPanePrepare(frame: CGRect) { screen._frameRect = frame }
 
     public func canShow(inChat chatEligible: Bool) -> Bool {
         screen.loadViewIfNeeded()

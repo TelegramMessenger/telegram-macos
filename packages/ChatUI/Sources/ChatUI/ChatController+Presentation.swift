@@ -72,9 +72,14 @@ extension ChatController {
             showHistory(content, tag: filter == "tag" ? value.searchMode.tag : nil)
         }
 
-        if value.interfaceState.forwardMessageIds != oldValue.interfaceState.forwardMessageIds {
-            run(.forwards, (context.engine.chatMessages(value.interfaceState.forwardMessageIds) |> deliverOnMainQueue).start(next: { [weak self] messages in
-                self?.chatInteraction.update(animated: animated) { $0.updatedInterfaceState { $0.withUpdatedForwardMessages(messages) } }
+        let composer = value.interfaceState, ids = composer.composerMessageIds, engine = context.engine
+        if ids != oldValue.interfaceState.composerMessageIds, mode.customChatContents == nil {
+            let known = ids.compactMap { $0 }, asked = Set(known.filter { $0.namespace == Namespaces.Message.Cloud })
+            let found: Signal<Set<MessageId>, NoError> = engine.messages.getMessagesLoadIfNecessary(Array(asked)) |> map { result -> Set<MessageId> in if case let .result(found) = result { Set(found.map(\.id)) } else { asked } } |> `catch` { _ in .single([]) }
+            var seen = Set((composer.forwardMessages + [composer.replyMessage].compactMap { $0 }).map(\.id))
+            run(.composerMessages, (combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(known))), .single(asked) |> then(asked.isEmpty ? .complete() : found)) |> deliverOnMainQueue).start(next: { [weak self] messages, expected in
+                seen.formUnion(messages.keys)
+                self?.chatInteraction.update(animated: animated) { $0.updatedInterfaceState { $0.composerMessageIds == ids ? $0.withComposerMessages(messages, kept: expected.subtracting(seen).union(messages.keys)) : $0 } }
             }))
         }
 

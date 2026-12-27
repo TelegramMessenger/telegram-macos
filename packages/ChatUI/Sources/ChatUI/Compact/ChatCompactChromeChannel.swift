@@ -26,6 +26,11 @@ extension ChatCompactChrome {
         return info.flags.contains(.messagesShouldHaveProfiles)
     }
 
+    static func namesPosts(_ message: Message) -> Bool {
+        guard ChatHistoryMetrics.current.channelPostName, let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info else { return false }
+        return !hasProfiles(message)
+    }
+
     static func views(_ message: Message, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, isList: Bool) -> Channel?? {
         guard message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) else { return .some(nil) }
         guard var channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: isList) else { return nil }

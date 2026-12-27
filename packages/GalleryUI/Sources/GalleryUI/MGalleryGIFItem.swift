@@ -15,12 +15,9 @@ final class MGalleryGIFContainerView {
     private static let policy = GalleryInteractionPolicy()
     private(set) var player = MediaPlayerView()
 
-    let binding = MetaDisposable()
     var rotation: GalleryTurn? {
         didSet { if oldValue != rotation { layout() } }
     }
-
-    deinit { binding.dispose() }
 
     func replacePlayerView() -> MediaPlayerView {
         let previous = player
@@ -100,7 +97,7 @@ class MGalleryGIFItem: MGalleryItem {
         slot.view.addSubview(container.player)
         slot.onResize = { _ in container.layout() }
         let active = view.get() |> map { [weak container] view in container?.player.superview === view }
-        container.binding.set((combineLatest(rotate.get(), active) |> deliverOnMainQueue).start(next: { [weak self, weak container] orientation, active in
+        disposable.set((combineLatest(rotate.get(), active) |> deliverOnMainQueue).start(next: { [weak self, weak container] orientation, active in
             guard active, let self, let container, let view = container.player.superview else { return }
             if self.containerView !== container {
                 self.containerView = container
@@ -113,20 +110,10 @@ class MGalleryGIFItem: MGalleryItem {
     override var sizeValue: NSSize { galleryVideoSize(media.dimensions?.size) }
 
     var media: TelegramMediaFile {
-        switch entry {
-        case let .message(entry):
-            let resolved = entry.message!.media.first ?? entry.message!.effectiveMedia.first
-            if let file = resolved as? TelegramMediaFile { return file }
-            if let webpage = resolved as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content { return content.file! }
-            fatalError("")
-        case let .instantMedia(media, _):
-            return media.media as! TelegramMediaFile
-        case let .photo(_, _, photo, _, _, _, _, _, _):
-            let video = photo.videoRepresentations.last!
-            return TelegramMediaFile(fileId: photo.imageId, partialReference: nil, resource: video.resource, previewRepresentations: photo.representations, videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: video.resource.size, attributes: [.Video(duration: 0, size: PixelDimensions(640, 640), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
-        case let .media(media, _, _):
-            return media as! TelegramMediaFile
-        }
+        if let file = entry.file { return file }
+        let photo = entry.photo!
+        let video = photo.videoRepresentations.last!
+        return TelegramMediaFile(fileId: photo.imageId, partialReference: nil, resource: video.resource, previewRepresentations: photo.representations, videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: video.resource.size, attributes: [.Video(duration: 0, size: PixelDimensions(640, 640), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
     }
 
     override func releaseResources() {

@@ -1,0 +1,4 @@
+{
+    global: telegram_android_main; _CFIsMainThread;
+    local: *;
+};

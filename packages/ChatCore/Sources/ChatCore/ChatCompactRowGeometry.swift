@@ -289,6 +289,8 @@ public struct ChatCompactRowGeometry: Equatable {
     }
 
     public static func monoforumLeadingInset(vertical: Bool, isIncoming: Bool, isList: Bool) -> CGFloat {
-        vertical && (isIncoming || isList) ? 89 : 0
+        guard vertical else { return 0 }
+        let metrics = ChatHistoryMetrics.current
+        return isIncoming || isList || metrics.historyWideWidth > 0 ? metrics.serviceTopicInset : 0
     }
 }

@@ -164,6 +164,7 @@ The integer keys in `style.tokens` follow these ranges.
 | bubbleLinkUnderline | 0–1 | 0 shows links in message bubbles without a line under them. A link in the same colour as the text keeps its line. 1 by default |
 | metaFontSize | 9–16 | Size of the time, edited mark, views and admin rank in bubbles, 11 by default |
 | nameFontWeight | 400–700 | Weight of the author name and the "via @bot" line at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
+| channelPostName | 0–1 | 1 puts the name of the channel at the top of each of its posts, above "Forwarded from". 0 by default |
 | bubblePadding | 4–24 | Horizontal text padding inside a message bubble, 11 by default |
 | chatHeaderHeight | 40–80 | Height of the chat header bar when `chatHeader.layout` is bar, 54 by default |
 | pinnedPanelHeight | 32–64 | Height of the pinned message panel under the chat header, 40 by default |
@@ -198,6 +199,7 @@ The integer keys in `style.tokens` follow these ranges.
 | emojiPanelHeightRatio | 30–100 | Popover height as a percent of the space above the emoji button, less 20 points; without it the popover is the window height less 250 |
 | emojiPanelOverhang | −40–80 | How far the popover's right edge passes the emoji button's right edge; without it the popover's right edge is 5 points past the text field |
 | emojiPanelGap | −40–40 | Space between the top of the emoji button and the bottom of the popover, 17 by default |
+| emojiSidebarInset | 0–16 | Top, bottom and trailing margin of the docked emoji, sticker and GIF panel, 8 by default. |
 | emojiPanelReveal | 0–1 | Reveal the emoji, sticker and GIF panel from the bottom right (1) or use the default spring zoom (0). |
 | historyInset | 0–32 | Message history margin on the leading side (and on the trailing side of outgoing bubbles), 13 by default |
 | bubbleMaxWidth | 320–600 | Widest text column of a message bubble, 450 by default |
@@ -436,7 +438,7 @@ The top-level `slots` map binds chatList.leading or settings to an id in `screen
 | Function | Capability |
 | --- | --- |
 | skin.account() | Subscribe to account ids and display names, current identity, username, premium and status flags, night mode, whether News is available (`news`) and app version |
-| skin.open(destination) | Open profile, news (tab), newsFeed (chat pane), group, channel, contacts, calls, saved, wallet or settings |
+| skin.open(destination) | Open profile, news (tab), newsFeed (dialogs sidebar), group, channel, contacts, calls, saved, wallet or settings |
 | skin.switchAccount(id) | Switch to an account in the current account list |
 | skin.night() | Toggle the app appearance |
 | skin.status() | Present the native picker at the element with id status |

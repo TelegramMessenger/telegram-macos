@@ -80,7 +80,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersShare(let id): menu(.share, id)
         case .foldersDeleteShared(let id): menu(.delete, id)
         case .foldersCreate:
-            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": ChatListFilter.new(excludeIds: filters.map(\.sidebarId)), "isNew": true], presentation: .push)
+            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": ChatListFilter.new(excludeIds: filters.map(\.sidebarId)), "isNew": true])
         case .foldersLimitReached: AppActions.perform(.featureShowPremiumLimit, context, (.folders, nil))
         case .foldersAddRecommended(let index):
             guard featured.indices.contains(index) else { return }

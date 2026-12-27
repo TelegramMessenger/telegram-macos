@@ -50,7 +50,6 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
 
     open override func navigationChanged() -> Bool {
         let navigation = context.bindings.rootNavigation()
-        if let feed = newsFeed, !navigation.stack.contains(where: { $0 === feed.controller }) { newsFeed = nil }
         guard canShowNewsReader, navigation.controller === newsReturnController, !navigation.stack.contains(where: { $0 === newsReaderEntry }) else { return false }
         tabController.select(index: newsReturnTab.flatMap { tabController.index(of: $0) } ?? chatIndex)
         return true
@@ -142,13 +141,14 @@ open class AppShell<Context: AppAccountContext>: MainShellCore<Context> {
         }
     }
 
-    public func showNews(inChatPane: Bool) {
+    public func showNews(standalone: Bool) {
         guard let index = tabController.index(of: news.controller) else { return }
-        guard inChatPane else { return tabController.select(index: index) }
+        guard standalone else { return tabController.select(index: index) }
         if tabController.current !== navigation { showChatList() }
-        let root = context.bindings.rootNavigation(), feed = newsFeed ?? news.makeStandaloneFeed()
+        if let feed = newsFeed, let index = navigation.stack.firstIndex(of: feed.controller) { return navigation.to(index: index) }
+        let feed = news.makeStandaloneFeed()
         newsFeed = feed
-        guard root.controller !== feed.controller else { return }
-        if let index = root.stack.firstIndex(of: feed.controller) { root.to(index: index) } else { root.push(feed.controller, clearStack: true) }
+        (feed.controller as? LoomScreenController)?.onClose = { [weak self, weak feed] in if self?.newsFeed === feed { self?.newsFeed = nil } }
+        navigation.push(feed.controller)
     }
 }

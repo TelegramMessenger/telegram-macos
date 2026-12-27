@@ -143,7 +143,7 @@ final class AuthorizedApplicationContext: NSObject {
         subscriptions.add(showLimitedAccountNotices(context) { [weak context] in
             context != nil && appDelegate?.currentContext === context
         })
-        installShortcuts(context, window: window)
+        panes.installKeys(in: window)
         subscriptions.add(applyUpdateTextIfNeeded(context.account.postbox).start())
         if let folders { panes.show(folders, layout: context.layout) }
         split.layout()
@@ -172,14 +172,6 @@ final class AuthorizedApplicationContext: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(handleFullScreenDidChange(_:)), name: NSWindow.didExitFullScreenNotification, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleScaleLayout), name: LoomWindowScale.didLayout, object: window)
         NotificationCenter.default.addObserver(self, selector: #selector(handleSidebarWindowResize(_:)), name: NSWindow.didResizeNotification, object: window)
-    }
-
-    private func installShortcuts(_ context: AccountContext, window: Window) {
-        panes.installKeys(in: window)
-        context.sharedContext.lock.installShortcut(in: context, for: self)
-        #if DEBUG
-        window.set(handler: { _ in .invoked }, with: self, for: .Y, priority: .supreme, modifierFlags: [.command])
-        #endif
     }
 
     func setLoomPluginDock(_ content: LoomView?, peer: LoomPluginPeer?) -> Bool {
