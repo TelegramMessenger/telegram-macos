@@ -820,3 +820,45 @@ test "a new search starts at the top of the results" {
     set(query: "an")
     expectCall("scroll.to", args: [element("directory-scroll").exists ? "directory-scroll" : "search-scroll", "top", false], count: 1)
 }
+
+test "the arrows mark a found setting, Return opens the marked one or the first" {
+    set(data: ["ready": true], hasResponder: true, searching: true, query: "sticker", results: ["query": "sticker", "recentIds": nil, "faq": [], "items": [
+        ["id": "1", "title": ["text": "Archived Stickers"], "icon": "stickers", "breadcrumbs": []],
+        ["id": "2", "title": ["text": "Sticker Animations"], "icon": "general", "breadcrumbs": []],
+        ["id": "3", "title": ["text": "Emoji Animations"], "icon": "general", "breadcrumbs": []]
+    ]])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["1", nil], count: 1)
+    expect(state("marked") == "")
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(state("marked") == "2")
+    handle("key", args: ["return", [], true])
+    expectCall("account.openSetting", args: ["2", nil], count: 0)
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", args: ["2", nil], count: 1)
+    handle("key", args: ["pageDown"])
+    expect(state("marked") == "3")
+    handle("key", args: ["up"])
+    expect(state("marked") == "2")
+    set(query: "stickers")
+    expect(state("marked") == "")
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    expect(state("marked") == "")
+    expectCall("account.openSetting", count: 2)
+}
+
+test "keys outside the settings search and Return without a word open nothing" {
+    set(data: ["ready": true], hasResponder: true, searching: true, recentOrder: ["7"], results: ["recentIds": ["7"], "faq": [], "items": [["id": "7", "title": ["text": "Privacy"], "icon": "privacy", "breadcrumbs": []]]])
+    handle("key", args: ["return"])
+    expectCall("account.openSetting", count: 0)
+    set(hasResponder: false)
+    handle("key", args: ["down"])
+    expect(state("marked") == "")
+    set(hasResponder: true)
+    handle("key", args: ["up"])
+    handle("key", args: ["return"])
+    expect(state("marked") == "7")
+    expectCall("account.openSetting", args: ["7", nil], count: 1)
+}

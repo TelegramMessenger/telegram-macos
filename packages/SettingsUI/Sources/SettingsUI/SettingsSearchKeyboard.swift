@@ -6,7 +6,7 @@ final class SettingsSearchKeyboard {
     private weak var input: LoomFocusTarget?
     private var generation = 0
 
-    func activate(in window: HandlerWindow, input: LoomFocusTarget?, dismiss: @escaping () -> Void) {
+    func activate(in window: HandlerWindow, input: LoomFocusTarget?, submit: @escaping () -> KeyHandlerResult = { .invokeNext }, dismiss: @escaping () -> Void) {
         guard self.window !== window || self.input !== input else { return }
         deactivate()
         self.window = window
@@ -19,6 +19,7 @@ final class SettingsSearchKeyboard {
             window.set(key, nil, with: self, priority: .modal) { _ in
                 switch SettingsSearchKeyRoute(key, isFocused: activeInput() != nil) {
                 case .dismiss: dismiss(); return .invoked
+                case .submit: return submit()
                 case .editor: return .invokeNext
                 case .rejected: return .rejected
                 }

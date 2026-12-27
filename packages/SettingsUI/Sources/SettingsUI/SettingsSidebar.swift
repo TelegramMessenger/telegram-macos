@@ -269,9 +269,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             searchKeyboard.deactivate()
             return
         }
-        searchKeyboard.activate(in: window, input: field.textInput) { [weak self, weak field] in
-            guard let field else { return }
-            _ = self?.handleSearchEscape(field, editor: true)
+        searchKeyboard.activate(in: window, input: field.textInput, submit: { [weak self] in self?.screen?.returnKeyAction() ?? .rejected }) { [weak self, weak field] in
+            field.map { _ = self?.handleSearchEscape($0, editor: true) }
         }
     }
 
