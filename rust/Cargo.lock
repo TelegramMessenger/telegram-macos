@@ -330,6 +330,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-security-key-cbor"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-selection-copy"
 version = "0.1.0"
 dependencies = [
