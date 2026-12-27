@@ -396,4 +396,8 @@ TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_scroll);
 TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_suspend);
 TELEGRAM_RUST_RAW_FILL(telegram_news_changes);
 
+TELEGRAM_RUST_FILL(telegram_currency_digits);
+TELEGRAM_RUST_FILL(telegram_currency_price);
+TELEGRAM_RUST_FILL(telegram_currency_short_price);
+
 #endif

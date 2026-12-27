@@ -1,8 +1,6 @@
 mod common;
 
-use telegram_currency_format::{
-    Form, NonAsciiCode, append_grouped_unsigned_integer, currency, language_hash, plural_form,
-};
+use telegram_currency_format::{Form, append_grouped_unsigned_integer, currency, language_hash, plural_form};
 
 #[test]
 fn recorded_prices_and_plural_forms() {
@@ -24,11 +22,11 @@ fn keeps_signed_remainders_and_the_low_four_language_bytes() {
 
 #[test]
 fn minor_units_round_away_from_zero_and_reject_overflow() {
-    let usd = currency("usd").unwrap();
+    let usd = currency("usd");
     assert_eq!(usd.minor_units(-1.125), Some(-113));
     assert_eq!(usd.minor_units(1.125), Some(113));
     assert_eq!(usd.minor_units(-0.0), Some(0));
-    let stars = currency("XTR").unwrap();
+    let stars = currency("XTR");
     let top = i64::MAX as f64;
     assert_eq!(stars.minor_units(-top), Some(i64::MIN));
     assert_eq!(stars.minor_units(top.next_down()), Some(i64::MAX - 1023));
@@ -46,7 +44,9 @@ fn grouping_appends_and_codes_keep_their_spelling() {
     append_grouped_unsigned_integer(1234, "::", &mut text);
     append_grouped_unsigned_integer(5678, "", &mut text);
     assert_eq!(text, "-1::2345678");
-    assert_eq!(currency("ZzZ").unwrap().format(-123456, false), "-1,234.56 ZzZ");
-    assert_eq!(currency("").unwrap().format(100, true), "1");
-    assert_eq!(currency("KWD").unwrap_err(), NonAsciiCode);
+    assert_eq!(currency("ZzZ").format(-123456, false), "-1,234.56 ZzZ");
+    assert_eq!(currency("").format(100, true), "1");
+    assert_eq!(currency("\u{212a}wd").format(1234, false), "د.ك.\u{200f} 1.234");
+    assert_eq!(currency("\u{17f}ek").format(1999, false), "19,99 kr");
+    assert_eq!(currency("руб").format(1999, false), "19.99 руб");
 }
