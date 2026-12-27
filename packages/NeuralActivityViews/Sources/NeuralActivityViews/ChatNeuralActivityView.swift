@@ -93,7 +93,6 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     private let started = PlatformClock.now - Double.random(in: 0 ... 10)
     private var tint: ChatNeuralTint?
     private var mask: ChatNeuralMask?
-    private var skips = false
     private var holds = 0
     private var engaged = false
     private let raster = NeuralRaster()
@@ -115,14 +114,6 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
     func setReach(_ value: CGFloat?) {
         lock.lock()
         cloud.reach = value.flatMap { $0 > 0 ? Float($0) : nil }
-        lock.unlock()
-    }
-
-    func setAnchor(_ value: CGPoint?) {
-        lock.lock()
-        cloud.anchor = value.map { SIMD2(Float($0.x), Float($0.y)) }
-        generation += 1
-        holds = 2
         lock.unlock()
     }
 
@@ -168,12 +159,6 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
             generation += 1
         }
         configureGeometry(size: size, scale: scale)
-        lock.unlock()
-    }
-
-    func setQuiet(_ value: Bool) {
-        lock.lock()
-        cloud.quiet = value
         lock.unlock()
     }
 
@@ -233,13 +218,6 @@ private final class ChatNeuralDriver: ChatNeuralFrameDriver<ChatNeuralRasterOutp
                 holds -= 1
                 lock.unlock()
                 return nil
-            }
-            if cloud.quiet, cloud.resting {
-                skips.toggle()
-                if skips {
-                    lock.unlock()
-                    return nil
-                }
             }
         }
         let size = self.size
@@ -375,20 +353,12 @@ public final class ChatNeuralActivitySurface: ChatNeuralSurface {
         set { driver.landed = newValue }
     }
 
-    public func setQuiet(_ quiet: Bool) {
-        driver.setQuiet(quiet)
-    }
-
     public func excite() {
         driver.excite()
     }
 
     public func setReach(_ reach: CGFloat?) {
         driver.setReach(reach)
-    }
-
-    public func setAnchor(_ center: CGPoint?) {
-        driver.setAnchor(center)
     }
 
     public func flush() {
