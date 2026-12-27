@@ -42,13 +42,25 @@ pub struct Spot<'a> {
     window: Option<[Point; 4]>,
     opacity: f32,
     is_clip: bool,
+    is_masked: bool,
     veil: Option<Rc<Sheet>>,
     depth: usize,
 }
 
 impl Spot<'_> {
     fn new(look: Look, matrix: Affine, view: [f32; 2]) -> Self {
-        Self { look, matrix, view, room: [None; 2], window: None, opacity: 1.0, is_clip: false, veil: None, depth: 0 }
+        Self {
+            look,
+            matrix,
+            view,
+            room: [None; 2],
+            window: None,
+            opacity: 1.0,
+            is_clip: false,
+            is_masked: false,
+            veil: None,
+            depth: 0,
+        }
     }
 }
 
@@ -214,7 +226,7 @@ impl<'a> Painter<'a> {
         let (opacity, veil) = (part.spot.opacity, part.spot.veil.clone());
         let layer = self.begin(part);
         if layer != Layer::None {
-            (part.spot.opacity, part.spot.veil) = (1.0, None);
+            (part.spot.opacity, part.spot.is_masked, part.spot.veil) = (1.0, false, None);
         }
         for &child in &part.children {
             self.paint(child, &part.spot);
@@ -229,7 +241,7 @@ impl<'a> Painter<'a> {
 
     fn begin(&mut self, part: &Part<'a>) -> Layer {
         let own = &part.spot.look.own;
-        let is_faded = part.spot.opacity < 1.0;
+        let is_faded = part.spot.opacity < 1.0 || part.spot.is_masked;
         if part.count > 1 && is_faded {
             self.canvas.begin();
             return Layer::Usual;
@@ -263,7 +275,7 @@ impl<'a> Painter<'a> {
             }
         }
         if let Some(clip) = self.target(part.spot.look.own.clip, Kind::ClipPath) {
-            let veil = self.clip(clip, &part.spot);
+            let veil = self.mask(clip, &part.spot, true);
             if !cover(part, veil) {
                 return false;
             }
@@ -272,8 +284,12 @@ impl<'a> Painter<'a> {
             let veil = self.attempt(|painter| painter.clip_shape(painter.tree.text(shape), &part.spot));
             cover(part, veil);
         }
-        if !part.spot.is_clip && self.target(part.spot.look.own.mask, Kind::Mask).is_some() {
-            self.canvas.budget.leave_out();
+        if !part.spot.is_clip
+            && let Some(mask) = self.target(part.spot.look.own.mask, Kind::Mask)
+        {
+            part.spot.is_masked = true;
+            let veil = self.mask(mask, &part.spot, false);
+            return cover(part, veil);
         }
         true
     }
@@ -281,40 +297,92 @@ impl<'a> Painter<'a> {
     fn veil(&mut self, rule: Rule, veil: Option<&Sheet>) -> Option<Sheet> {
         self.canvas.begin();
         self.canvas.paint(&self.pieces, rule, &Shade::solid(tint::WHITE, 1.0), None);
-        self.canvas.end_as_veil(veil)
+        self.canvas.end_as_veil(true, veil)
     }
 
-    fn clip(&mut self, target: usize, user: &Spot<'a>) -> Option<Sheet> {
+    fn mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
         if self.path[..user.depth].contains(&target) {
             return None;
         }
         let look = self.inherited(target);
-        let mut spot = Spot { is_clip: true, depth: user.depth, ..Spot::new(look, user.matrix, user.view) };
+        let mut spot = Spot { is_clip, depth: user.depth, ..Spot::new(look, user.matrix, user.view) };
         spot = self.enter(target, &spot)?;
-        let is_box = |units: &[u8]| units.eq_ignore_ascii_case(b"objectBoundingBox");
-        if self.tree.attribute(target, Name::ClipPathUnits).is_some_and(is_box) {
+        let units = if is_clip { Name::ClipPathUnits } else { Name::MaskContentUnits };
+        if self.tree.attribute(target, units).is_some_and(|value| value.eq_ignore_ascii_case(b"objectBoundingBox")) {
             let bounds = self.box_of(user)?;
             self.path.truncate(user.depth);
             self.path.push(target);
             spot.matrix = Affine::from(bounds).followed_by(&spot.matrix);
         }
-        let inner = self.target(spot.look.own.clip, Kind::ClipPath);
+        let inner = is_clip.then(|| self.target(spot.look.own.clip, Kind::ClipPath)).flatten();
         let mut part =
             Part { spot, children: Vec::new(), inks: Vec::new(), count: 0, blend: Blend::Normal, veils: Vec::new() };
         let mut result = None;
-        let is_cut = inner.is_none_or(|inner| {
-            let veil = self.clip(inner, &part.spot);
-            cover(&mut part, veil)
-        });
+        let is_cut = if is_clip {
+            inner.is_none_or(|inner| {
+                let veil = self.mask(inner, &part.spot, true);
+                cover(&mut part, veil)
+            })
+        } else {
+            self.cut_mask_region(target, user, &mut part)
+        };
         if is_cut {
             self.canvas.begin();
             for child in self.children(&part.spot) {
                 self.paint(child, &part.spot);
             }
-            result = self.canvas.end_as_veil(user.veil.as_deref());
+            result = self.canvas.end_as_veil(is_clip || part.spot.look.own.is_alpha_mask, user.veil.as_deref());
         }
         self.release(part);
         result
+    }
+
+    fn cut_mask_region(&mut self, target: usize, user: &Spot<'a>, part: &mut Part<'a>) -> bool {
+        self.attempt(|painter| {
+            let region = painter.mask_region(target, user);
+            painter.path.truncate(user.depth);
+            painter.path.push(target);
+            let Some(region) = region else {
+                return Some(false);
+            };
+            if painter.canvas.is_covered_by(&region) {
+                return Some(true);
+            }
+            painter.pieces.clear();
+            painter.pieces.push(region);
+            let veil = painter.veil(Rule::NonZero, part.spot.veil.as_deref());
+            Some(cover(part, veil))
+        })
+        .unwrap_or(true)
+    }
+
+    fn mask_region(&mut self, target: usize, user: &Spot<'a>) -> Option<[Point; 4]> {
+        let tree = self.tree;
+        let attribute = |name| tree.attribute(target, name);
+        let is_box = !attribute(Name::MaskUnits).is_some_and(|units| units.eq_ignore_ascii_case(b"userSpaceOnUse"));
+        let bounds = if is_box { self.box_of(user)? } else { Bounds::default() };
+        if !self.canvas.budget.allows(tree.elements()[target].cost as usize) {
+            return None;
+        }
+        let origin = [bounds.left, bounds.top].map(f64::from);
+        let high = [bounds.right, bounds.bottom].map(f64::from);
+        let size = if is_box { [high[0] - origin[0], high[1] - origin[1]] } else { user.view.map(f64::from) };
+        let standard_low = [0, 1].map(|axis| origin[axis] - size[axis] * 0.1);
+        let standard_size = [0, 1].map(|axis| (standard_low[axis] + size[axis] * 1.2) - standard_low[axis]);
+        let length = |name, axis: usize| {
+            let value = attribute(name).filter(|value| starts_number(byte(value, 0)))?;
+            let reach = Reach::of(if is_box { 1.0 } else { user.view[axis] });
+            let result = f64::from(pixels(value, user.look.font_size, reach));
+            result.is_finite().then(|| if is_box { result * size[axis] } else { result })
+        };
+        let low = [0, 1].map(|axis| {
+            length([Name::X, Name::Y][axis], axis).map_or(standard_low[axis], |value| value + origin[axis])
+        });
+        let high = [0, 1]
+            .map(|axis| low[axis] + length([Name::Width, Name::Height][axis], axis).unwrap_or(standard_size[axis]));
+        let [x, y] = low;
+        let [right, bottom] = high;
+        (right > x && bottom > y).then(|| [[x, y], [right, y], high, [x, bottom]].map(|point| user.matrix.point(point)))
     }
 
     fn clip_shape(&mut self, text: &[u8], spot: &Spot<'a>) -> Option<Sheet> {
@@ -391,10 +459,12 @@ impl<'a> Painter<'a> {
         let mut spot = Spot { depth: parent.depth + 1, room: [None; 2], window: None, ..parent.clone() };
         spot.look.read(tree, &declarations, parent.view);
         let kind = self.kind(index);
-        if !spot.look.own.is_shown && kind != Kind::ClipPath {
+        if !spot.look.own.is_shown && !matches!(kind, Kind::ClipPath | Kind::Mask) {
             return None;
         }
-        if let Some(matrix) = spot.look.own.matrix {
+        if kind != Kind::Mask
+            && let Some(matrix) = spot.look.own.matrix
+        {
             spot.matrix = Affine::from(matrix).followed_by(&spot.matrix);
         }
         let font_size = spot.look.font_size;
@@ -445,7 +515,7 @@ impl<'a> Painter<'a> {
                 };
                 return tree.link(index).filter(is_drawn).into_iter().collect();
             }
-            Kind::Group | Kind::Svg | Kind::Symbol | Kind::Anchor | Kind::Switch | Kind::ClipPath => {}
+            Kind::Group | Kind::Svg | Kind::Symbol | Kind::Anchor | Kind::Switch | Kind::ClipPath | Kind::Mask => {}
             _ => return Vec::new(),
         }
         if !self.canvas.budget.allows(tree.children(index).count()) {

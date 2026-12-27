@@ -3,7 +3,7 @@ use super::pixels::{Color, Covers, byte, cover, lay, share};
 use super::shade::Shade;
 use super::words::Blend;
 use crate::memory::Error;
-use path_raster::{Contours, Coverage, Ink, Part, Rule};
+use path_raster::{Contours, Coverage, Ink, Part, Point, Rule};
 use std::ops::Range;
 
 const LONGEST_SIDE: f64 = 16384.0;
@@ -212,7 +212,20 @@ impl Canvas {
         is_allowed.then_some(if has_room { blend } else { Blend::Normal })
     }
 
-    pub fn end_as_veil(&mut self, veil: Option<&Sheet>) -> Option<Sheet> {
+    pub fn is_covered_by(&self, corners: &[Point; 4]) -> bool {
+        let (width, height) = (self.width as f64, self.height as f64);
+        let own = [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]];
+        let mut gaps = (0..4).flat_map(|index| {
+            let [x, y] = corners[index];
+            let [right, bottom] = corners[(index + 1) % 4];
+            let (across, down) = (right - x, bottom - y);
+            let length = (across * across + down * down).sqrt();
+            own.map(move |[column, row]| (across * (row - y) - down * (column - x)) / length)
+        });
+        gaps.clone().all(|gap| gap > -0.01) || gaps.all(|gap| gap < 0.01)
+    }
+
+    pub fn end_as_veil(&mut self, is_alpha: bool, veil: Option<&Sheet>) -> Option<Sheet> {
         if self.budget.is_full() {
             return None;
         }
@@ -226,10 +239,16 @@ impl Canvas {
                 let range = start + sheet.area.columns().start..start + sheet.area.columns().end;
                 let (pixels, _) = sheet.values[range.start * 4..range.end * 4].as_chunks::<4>();
                 let values = result.values[range.clone()].iter_mut().zip(pixels);
-                match veil.map(|veil| &veil.values[range]) {
-                    None => values.for_each(|(value, pixel)| *value = pixel[3]),
-                    Some(veil) => values.zip(veil).for_each(|((value, pixel), &veil)| {
+                let light =
+                    |pixel: &[u8; 4]| share(pixel[2]) * 0.2125 + share(pixel[1]) * 0.7154 + share(pixel[0]) * 0.0721;
+                match (is_alpha, veil.map(|veil| &veil.values[range])) {
+                    (true, None) => values.for_each(|(value, pixel)| *value = pixel[3]),
+                    (true, Some(veil)) => values.zip(veil).for_each(|((value, pixel), &veil)| {
                         *value = byte(share(pixel[3]) * f32::from(veil));
+                    }),
+                    (false, None) => values.for_each(|(value, pixel)| *value = (light(pixel) * 255.0).round() as u8),
+                    (false, Some(veil)) => values.zip(veil).for_each(|((value, pixel), &veil)| {
+                        *value = (light(pixel) * f32::from(veil)).round() as u8;
                     }),
                 }
             }
