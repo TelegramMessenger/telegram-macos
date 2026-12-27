@@ -63,3 +63,12 @@ fn damaged_bytes_are_repaired_before_the_limit() {
     assert_eq!(text.len(), 4 << 20);
     assert!(text.starts_with("�x"));
 }
+
+#[test]
+fn quoted_markup_and_false_closing_tags() {
+    let source = "é <fake> \" ".repeat(512);
+    let html = format!("<style>a < b </styles></STYLE ><div data-src='{source}' class='widget'>yes</div>");
+    let preview = summarize(html.as_bytes());
+    assert_eq!(preview.text, "yes");
+    assert!(preview.widget);
+}

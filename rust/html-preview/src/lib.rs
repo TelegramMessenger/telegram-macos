@@ -13,7 +13,11 @@ pub struct Summary {
 }
 
 pub fn summarize(bytes: &[u8]) -> Summary {
-    let source = String::from_utf8_lossy(&bytes[..bytes.len().min(LIMIT)]);
+    let bytes = &bytes[..bytes.len().min(LIMIT)];
+    let source = match std::str::from_utf8(bytes) {
+        Ok(html) => Cow::Borrowed(html),
+        Err(_) => String::from_utf8_lossy(bytes),
+    };
     let bounded = if source.len() > LIMIT {
         String::from_utf8_lossy(&source.as_bytes()[..LIMIT])
     } else {
@@ -67,29 +71,26 @@ fn next_tag(html: &str) -> Option<Tag<'_>> {
         }
         let end = 1 + rest.as_bytes()[1..].iter().position(|b| space(b) || matches!(b, b'/' | b'<' | b'>'))?;
         let (name, tail) = rest.split_at(end);
-        let mut quote = None;
-        for (index, byte) in tail.bytes().enumerate() {
-            if let Some(active) = quote {
-                if byte == active {
-                    quote = None;
+        let mut bytes = tail.bytes().enumerate();
+        while let Some((index, byte)) = bytes.next() {
+            match byte {
+                b'"' | b'\'' => {
+                    let end = tail[index + 1..].find(byte as char)?;
+                    bytes.nth(end)?;
                 }
-            } else {
-                match byte {
-                    b'"' | b'\'' => quote = Some(byte),
-                    b'>' => {
-                        return Some(Tag {
-                            before,
-                            name,
-                            attributes: &tail.as_bytes()[..index],
-                            after: &tail[index + 1..],
-                        });
-                    }
-                    b'<' => {
-                        cursor += end + index;
-                        continue 'scan;
-                    }
-                    _ => {}
+                b'>' => {
+                    return Some(Tag {
+                        before,
+                        name,
+                        attributes: &tail.as_bytes()[..index],
+                        after: &tail[index + 1..],
+                    });
                 }
+                b'<' => {
+                    cursor += end + index;
+                    continue 'scan;
+                }
+                _ => {}
             }
         }
         return None;
@@ -98,7 +99,9 @@ fn next_tag(html: &str) -> Option<Tag<'_>> {
 }
 
 fn after_block<'a>(mut html: &'a str, name: &str) -> &'a str {
-    while let Some((_, rest)) = html.split_once("</") {
+    while let Some((_, tail)) = html.split_once('<') {
+        html = tail;
+        let Some(rest) = html.strip_prefix('/') else { continue };
         html = rest;
         if let Some(prefix) = rest.get(..name.len())
             && prefix.eq_ignore_ascii_case(name)
