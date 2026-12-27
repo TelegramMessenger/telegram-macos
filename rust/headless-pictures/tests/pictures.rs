@@ -68,6 +68,22 @@ fn pictures_keep_their_geometry() {
 }
 
 #[test]
+fn almost_singular_transforms_match_foundations_inversion_limit() {
+    let picture = flat(2, 2, RED);
+    let limit = 2.22045e-16_f64;
+    for sign in [-1.0, 1.0] {
+        for scale in [1e-300, limit] {
+            let collapsed = picture.transformed(moved(1.0, sign * scale, 0.0, 0.0));
+            assert_eq!(collapsed.extent(), missing());
+            assert!(!is_drawn(&collapsed));
+        }
+        let narrow = picture.transformed(moved(1.0, sign * limit.next_up(), 0.0, 0.0));
+        assert_ne!(narrow.extent(), missing());
+        assert!(is_drawn(&narrow));
+    }
+}
+
+#[test]
 fn rows_start_at_the_top_and_coordinates_at_the_bottom() {
     let picture = asymmetric();
     for renderer in [PLAIN, LINEAR] {
