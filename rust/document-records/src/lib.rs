@@ -14,6 +14,7 @@ mod marks;
 mod messages;
 mod pages;
 mod pictures;
+pub mod recognition;
 mod records;
 mod signs;
 mod units;
