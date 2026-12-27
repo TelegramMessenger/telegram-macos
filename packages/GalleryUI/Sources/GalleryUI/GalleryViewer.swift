@@ -275,10 +275,9 @@ public class GalleryViewer {
         if #available(macOS 12.0, *) { topInset = screen?.safeAreaInsets.top ?? 0 }
         self.pager = GalleryPageController(frame: bounds, contentInset: PlatformEdgeInsets(top: topInset, left: 0, bottom: chrome.bottom, right: 0), interactions: interactions, window: window, reversed: reversed)
 
-
         interactions.close = { [weak self] in
             guard let pager = self?.pager else { return }
-            if pager.isFullScreen { pager.exitFullScreen(); return }
+            if pager.isFullScreen { pager.toggleFullScreen(); return }
             self?.close(true)
         }
         interactions.dismiss = { [weak self] _ in self?.interactions.close(); return .invoked }
@@ -358,13 +357,16 @@ public class GalleryViewer {
 
         chrome.install(in: pager.view)
         self.window.contentHost?.attachSlot(self.pager.view, below: nil)
-        if let controlsView = self.controlsController?.view {
-            if let content = self.window.contentHost {
-                controlsView.frame = content.measuredFromBottom(controlsView.frame)
-                content.attachSlot(controlsView, below: nil)
-            }
-            self.pager.controlsView = controlsView
-        }
+        pager.controlsView = controlsController?.view
+        pager.controlsView.map { window.contentHost?.attachSlot($0, below: nil) }
+        layoutForWindow()
+    }
+
+    func layoutForWindow() {
+        guard let content = window.contentHost else { return }
+        pager.view.frame = content.bounds
+        pager.controlsView?.frame = content.measuredFromBottom(CGRect(x: 0, y: 0, width: content.bounds.width, height: chrome.height))
+        pager.layoutSelectedPage()
     }
 
     private var keyObservers: [NSObjectProtocol] = []
@@ -373,8 +375,9 @@ public class GalleryViewer {
         if Platform.current.application.isActive, Self.keyOwner(for: window) === window { window.makeKeyAndOrderFront(self) }
     }
 
-    private func observeKeyWindow() {
+    func observeKeyWindow() {
         keyObservers = [
+            NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResize), object: window, queue: nil) { [weak self] _ in self?.layoutForWindow() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidResignKey), object: window, queue: nil) { [weak self] _ in self?.windowDidResignKey() },
             NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.didBecomeActive), object: nil, queue: nil) { [weak self] _ in
                 if let self { Self.keyOwner(for: self.window).makeKeyAndOrderFront(self) }
@@ -415,7 +418,7 @@ public class GalleryViewer {
         observeMediaSelection()
     }
 
-    fileprivate convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
+    convenience init(context: any AccountContextProtocol, media: [Media], firstIndex: Int, parent: Message, cachedPeerData: CachedPeerData?, _ delegate: InteractionContentViewProtocol? = nil, _ contentInteractions: (any GalleryContentInteractions)? = nil) {
         self.init(context: context, delegate, contentInteractions, type: .history, chatMode: nil, chatLocation: nil, cachedPeerData: cachedPeerData)
         let size = pager.contentFrame.size
         loadInitialMedia(at: firstIndex, of: Array(media.enumerated())) { index, media in
@@ -1038,7 +1041,7 @@ public class GalleryViewer {
         return ignoreStableId != stableId ? delegate?.contentInteractionAnchor(for: stableId, animateIn: animateIn) : nil
     }
 
-    fileprivate func show(ignoreStableId: AnyHashable? = nil) {
+    func show(ignoreStableId: AnyHashable? = nil) {
         pager.prepareForShow(direct: direct)
         presentationGeneration += 1
         viewer = self
@@ -1142,10 +1145,6 @@ public class GalleryViewer {
 
 public func closeGalleryViewer(_ animated: Bool) {
     viewer?.close(animated)
-}
-
-func showGalleryFromPip(item: MGalleryItem, gallery: GalleryViewer) {
-    if viewer == nil { gallery.show(ignoreStableId: item.stableId) }
 }
 
 func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening, from source: InteractionContentViewProtocol?, _ interactions: (any GalleryContentInteractions)?) {

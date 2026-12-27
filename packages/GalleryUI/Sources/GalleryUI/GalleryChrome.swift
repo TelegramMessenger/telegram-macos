@@ -22,6 +22,7 @@ struct GalleryChrome {
         guard let backdrop else { return }
         let place = LoomLayerSlot(flipped: false).view
         place.frame = pager.bounds
+        place.autoresizingMask = [.width, .height]
         place.layer?.addSublayer(backdrop.layer)
         pager.addSubview(place, positioned: .below, relativeTo: nil)
     }

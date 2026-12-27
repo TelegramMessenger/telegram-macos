@@ -12,7 +12,7 @@ import XCTest
 @testable import GalleryUI
 
 final class GalleryAdReportTests: XCTestCase {
-    private final class Context: TestAccountContext {
+    final class Context: TestAccountContext {
         lazy var offline = try! OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path).account
         override var account: Account { offline }
         override var engine: TelegramEngine { TelegramEngine(account: offline) }
