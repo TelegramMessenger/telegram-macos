@@ -1,6 +1,7 @@
 use crate::Stop;
 
 const DIRECTIONS: usize = 8;
+pub const HALF: usize = DIRECTIONS / 2;
 const ROOT: u32 = u32::MAX - 1;
 const NONE: u32 = u32::MAX;
 const SOURCE: u8 = 1;
@@ -63,7 +64,7 @@ impl<'a> Flow<'a> {
         }
     }
 
-    pub fn cut(&mut self, terminals: &[f32], links: &[f32], stop: Stop) -> Option<Vec<bool>> {
+    pub fn cut(&mut self, terminals: &[f32], links: &[[f32; HALF]], stop: Stop) -> Option<Vec<bool>> {
         self.start(terminals, links);
         while self.head != self.tail {
             let index = self.queue[self.head] as usize;
@@ -83,10 +84,16 @@ impl<'a> Flow<'a> {
         Some(self.states.iter().map(|state| state & TREE == TREE).collect())
     }
 
-    fn start(&mut self, terminals: &[f32], links: &[f32]) {
+    fn start(&mut self, terminals: &[f32], links: &[[f32; HALF]]) {
         (self.time, self.head, self.tail) = (0, 0, 0);
-        self.room.clear();
-        self.room.extend_from_slice(links);
+        self.room.resize(links.len() * DIRECTIONS, 0.0);
+        for (index, links) in links.iter().enumerate() {
+            self.room[index * DIRECTIONS..][..HALF].copy_from_slice(links);
+            for (direction, &link) in links.iter().enumerate().filter(|(_, link)| **link > 0.0) {
+                let other = index.wrapping_add_signed(self.offsets[direction]);
+                self.room[other * DIRECTIONS + direction + HALF] = link;
+            }
+        }
         self.ends.clear();
         self.ends.extend_from_slice(terminals);
         self.ages.clear();

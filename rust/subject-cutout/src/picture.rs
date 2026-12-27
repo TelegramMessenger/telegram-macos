@@ -1,3 +1,4 @@
+use crate::colors::Samples;
 use crate::grid::{Grid, Regions, STEPS};
 use crate::number::cube_root;
 use crate::work;
@@ -61,8 +62,8 @@ impl Picture {
         picture
     }
 
-    pub fn labs_where(&self, is_wanted: impl Fn(usize) -> bool) -> Vec<[f32; 3]> {
-        self.labs.iter().enumerate().filter(|(index, _)| is_wanted(*index)).map(|(_, lab)| *lab).collect()
+    pub fn samples(&self, is_wanted: impl Fn(usize) -> bool) -> Samples {
+        Samples::new(&self.labs, is_wanted)
     }
 
     pub fn contrast(&self, regions: &Regions, region: usize) -> f32 {

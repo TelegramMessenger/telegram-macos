@@ -43,6 +43,9 @@ pub fn objects(picture: &Picture, place: Option<usize>, stop: Stop) -> Option<Ve
         }
     }
     let hint = mean(&whole, |layer| layer.values(None));
+    if place.is_none() {
+        whole.clear();
+    }
     let mut labels = regions(picture, &hint, ANYWHERE.contact, stop)?;
     if confidence(picture, &labels, &hint) < ANYWHERE.confidence {
         labels = nothing();
@@ -88,13 +91,14 @@ fn confidence(picture: &Picture, labels: &[u32], hint: &[f32]) -> f32 {
         both += u32::from(label > 0 && value > threshold);
     }
     let share = both as f32 / either.max(1) as f32;
-    let inside = picture.labs_where(|index| labels[index] > 0);
-    let outside = picture.labs_where(|index| labels[index] == 0 && !picture.is_clear[index]);
+    let inside = picture.samples(|index| labels[index] > 0);
+    let outside = picture.samples(|index| labels[index] == 0 && !picture.is_clear[index]);
     let (Some(front), Some(behind)) = (Colors::new(&inside), Colors::new(&outside)) else { return share + 1.0 };
-    let costs = behind.costs(&inside).into_iter().zip(front.costs(&inside));
+    let costs =
+        inside.blocks().flat_map(|(block, count)| behind.costs(block).into_iter().zip(front.costs(block)).take(count));
     share
         + costs.fold(0.0_f32, |sum, (behind, front)| sum + (behind - front).clamp(-6.0, 6.0))
-            / inside.len() as f32
+            / inside.count() as f32
             / 8.0
 }
 
