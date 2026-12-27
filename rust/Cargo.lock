@@ -381,6 +381,10 @@ name = "telegram-duck-wire"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-editor-geometry"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-emoji-glyphs"
 version = "0.1.0"
 
