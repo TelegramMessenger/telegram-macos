@@ -1,3 +1,4 @@
+use crate::block::batch::Batch;
 use crate::block::{Block, Quantizer};
 use crate::coefficients::cost;
 use crate::planes::Planes;
@@ -100,19 +101,20 @@ impl Planes {
     }
 }
 
-fn busiest<const N: usize>(tiles: &[Tile<'_>]) -> i32 {
+fn busiest<const N: usize, const BLOCKS: usize, const TILES: usize>(tiles: &[Tile<'_>; TILES]) -> i32 {
     let mut histograms = [[0i32; 32]; 2];
-    for tile in tiles {
-        let edges = tile.edges::<N>();
-        let average = edges.average();
-        for i in 0..N * N {
-            let source = tile.block(i % N, i / N);
-            for (mode, counts) in histograms.iter_mut().enumerate() {
-                let block = source.residual(edges.predict(mode, average, i));
-                for v in block.0.into_iter().flatten() {
-                    counts[(v.unsigned_abs() >> 3).min(31) as usize] += 1;
-                }
-            }
+    let edges = tiles.each_ref().map(Tile::edges::<N>);
+    let averages = edges.each_ref().map(Edges::average);
+    let blocks: [Block; BLOCKS] = array::from_fn(|i| tiles[i / (N * N)].block(i % N, i / N % N));
+    let source = Batch::from_blocks(&blocks);
+    for (mode, counts) in histograms.iter_mut().enumerate() {
+        let predictions = array::from_fn(|i| {
+            let t = i / (N * N);
+            edges[t].predict(mode, averages[t], i % (N * N))
+        });
+        let residuals = source.residual(&Batch::from_blocks(&predictions));
+        for &v in residuals.0.as_flattened().as_flattened() {
+            counts[(v.unsigned_abs() >> 3).min(31) as usize] += 1;
         }
     }
     let mut largest = 0;
@@ -142,8 +144,8 @@ impl Segments {
         for row in 0..planes.height.div_ceil(16) {
             for column in 0..planes.width.div_ceil(16) {
                 let (y, uv) = planes.tiles(column, row);
-                let l = busiest::<4>(&[y]);
-                let c = busiest::<2>(&uv);
+                let l = busiest::<4, 16, 1>(&[y]);
+                let c = busiest::<2, 8, 2>(&uv);
                 let activity = (255 - ((3 * l + c + 2) >> 2)).clamp(0, 255) as u8;
                 map.push(activity);
                 histogram[activity as usize] += 1;
