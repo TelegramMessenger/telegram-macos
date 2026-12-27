@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod caption;
 pub mod links;
 pub mod replacements;
+pub mod segments;
 
 use std::collections::BinaryHeap;
 
