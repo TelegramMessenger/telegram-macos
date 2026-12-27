@@ -1,8 +1,18 @@
 //! Rules about messages of the app, over the plain facts that the Swift rules read.
 
 mod bubble;
+mod edit;
+mod permissions;
 
 pub use bubble::{BubbleRunRule, is_same_list_author, should_merge_bubbles};
+pub use edit::{
+    ChannelRights, EditAttribute, EditFacts, EditMedia, EditRequest, can_edit_message, can_manage_own_channel_post,
+    has_fixed_content,
+};
+pub use permissions::{
+    ChatContents, ChatPeer, ContentsKind, MainPeer, Mode, PermissionFacts, ThreadKind, can_delete, can_delete_message,
+    can_edit_in_chat, can_fact_check, can_forward_message, can_reply_message, can_report_message, is_copy_protected,
+};
 
 /// `Namespaces.Peer.CloudChannel`.
 pub const CLOUD_CHANNEL: i32 = 2;

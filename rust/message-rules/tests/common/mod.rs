@@ -108,6 +108,159 @@ fn media(parts: &Parts) -> Vec<Media<'_>> {
         .collect()
 }
 
+fn edit_media(numbers: &mut Numbers) -> Option<EditMedia> {
+    Some(match numbers.next() {
+        0 => EditMedia::File {
+            static_sticker: numbers.flag(),
+            animated_sticker: numbers.flag(),
+            instant_video: numbers.flag(),
+        },
+        1 => EditMedia::Contact,
+        2 => EditMedia::Action,
+        3 => EditMedia::Map,
+        4 => EditMedia::Dice,
+        5 => EditMedia::Poll,
+        6 => EditMedia::Story,
+        7 => EditMedia::Todo,
+        8 => EditMedia::Other,
+        _ => return None,
+    })
+}
+
+/// The answers of the edit rules about `message`, read from the end of a case.
+fn edit(numbers: &mut Numbers, message: &Message, account: PeerId) -> String {
+    let (unsent, failed, first_media) = (numbers.flag(), numbers.flag(), edit_media(numbers));
+    let secret_chat = numbers.flag();
+    let rights = ChannelRights {
+        send_text: numbers.flag(),
+        edit_all_messages: numbers.flag(),
+        pin_messages: numbers.flag(),
+        delete_all_messages: false,
+        send_something: false,
+    };
+    let attributes: Vec<_> = (0..numbers.next())
+        .map(|_| match numbers.next() {
+            0 => EditAttribute::InlineBot,
+            1 => EditAttribute::Autoremove { timeout: numbers.next() as i32 },
+            2 => EditAttribute::SuggestedPost { has_state: numbers.flag() },
+            _ => EditAttribute::Other,
+        })
+        .collect();
+    let facts = EditFacts { unsent, failed, first_media, secret_chat, rights, attributes: &attributes };
+    let request = EditRequest {
+        media: edit_media(numbers),
+        is_animated_emoji: numbers.flag(),
+        account,
+        timestamp: numbers.next() as i32,
+        interval: numbers.next() as i32,
+        ignore_poll: numbers.flag(),
+    };
+    let is_channel = message.peers.iter().any(|peer| peer.id == message.peer_id && peer.channel.is_some());
+    let permitted = permissions(numbers, message, facts, &request);
+    format!(
+        "{}{}{}{permitted}",
+        u8::from(can_edit_message(message, &facts, &request)),
+        u8::from(request.media.is_some_and(|media| has_fixed_content(media, request.is_animated_emoji))),
+        u8::from(is_channel && !secret_chat && can_manage_own_channel_post(message, &facts)),
+    )
+}
+
+/// The answers of the permission rules, read from the end of a case.
+fn permissions(numbers: &mut Numbers, message: &Message, mut edit: EditFacts, request: &EditRequest) -> String {
+    edit.rights.delete_all_messages = numbers.flag();
+    edit.rights.send_something = numbers.flag();
+    let (message_id, sending, copy_protected) = (numbers.next() as i32, numbers.flag(), numbers.flag());
+    // The type of the chat's peer: a channel or a secret chat of the case wins over `kind`.
+    let (kind, is_user, flag, enabled) = (numbers.next(), numbers.flag(), numbers.flag(), numbers.flag());
+    let cached_user_protects = numbers.flag();
+    let (regular, can_send, channel_or_group) = (numbers.flag(), numbers.flag(), numbers.flag());
+    let channel = message.peers.iter().any(|peer| peer.id == message.peer_id && peer.channel.is_some());
+    let channel = channel && !edit.secret_chat;
+    let present = channel || edit.secret_chat || kind != 0;
+    let user = kind == 1 && !channel && !edit.secret_chat;
+    let chat_peer = ChatPeer {
+        user,
+        is_user: user && is_user,
+        flag_protects: flag && !edit.secret_chat && (channel || kind == 2),
+        protection_enabled: present && enabled,
+    };
+    let main_peer = (present && (!edit.secret_chat || regular)).then_some(MainPeer {
+        can_send,
+        channel_sends_something: channel && edit.rights.send_something,
+        channel_or_group,
+    });
+    let chat_peer_is_bot = numbers.flag();
+    let (forwarding_disabled, expired_story, consumable_content) = (numbers.flag(), numbers.flag(), numbers.flag());
+    let timeout = |value: i64| (value != -2).then_some(value as i32);
+    let (autoclear_timeout, autoremove_timeout) = (timeout(numbers.next()), timeout(numbers.next()));
+    let (is_ad, extended_media_is_action, screenshot_note) = (numbers.flag(), numbers.flag(), numbers.flag());
+    // The note about a screenshot is a media of the message: the first one when there is no other.
+    if screenshot_note && edit.first_media.is_none() {
+        edit.first_media = Some(EditMedia::Action);
+    }
+    let (any_media, any_media_is_emoji) = (edit_media(numbers), numbers.flag());
+    // `isEmojiAnimatedSticker` is a property of a file.
+    let any_media_is_emoji = any_media_is_emoji && matches!(any_media, Some(EditMedia::File { .. }));
+    let mode = numbers.next();
+    let contents = ChatContents {
+        kind: match numbers.next() {
+            0 => ContentsKind::WelcomeMessages,
+            1 => ContentsKind::SearchHashtag,
+            2 => ContentsKind::AiAssistant,
+            _ => ContentsKind::Other,
+        },
+        can_forward_messages: numbers.flag(),
+        allows_replies: numbers.flag(),
+    };
+    let threads =
+        [ThreadKind::Replies, ThreadKind::Comments, ThreadKind::Topic, ThreadKind::SavedMessages, ThreadKind::Saved];
+    let thread = threads[numbers.next() as usize];
+    let mode = match mode {
+        0 => Mode::History,
+        1 => Mode::Scheduled,
+        2 => Mode::Pinned,
+        3 => Mode::Preview,
+        4 => Mode::Thread(thread),
+        5 => Mode::Custom(contents),
+        _ => Mode::CustomLink,
+    };
+    let (is_thread_head, peer_id) = (numbers.flag(), numbers.peer().unwrap());
+    let thread_id = Some(numbers.next()).filter(|&id| id >= 0);
+    let facts = PermissionFacts {
+        edit,
+        message_id,
+        sending,
+        copy_protected,
+        chat_peer,
+        cached_user_protects,
+        main_peer,
+        chat_peer_is_bot,
+        forwarding_disabled,
+        expired_story,
+        consumable_content,
+        autoclear_timeout,
+        autoremove_timeout,
+        is_ad,
+        extended_media_is_action,
+        screenshot_note,
+        any_media,
+        any_media_is_emoji,
+    };
+    let account = request.account;
+    [
+        can_delete_message(message, &facts, account, is_thread_head, mode),
+        can_forward_message(message, &facts, mode),
+        can_reply_message(message, &facts, peer_id, thread_id, mode),
+        can_edit_in_chat(message, &facts, mode, request),
+        can_fact_check(&facts),
+        can_report_message(message, &facts, account),
+        is_copy_protected(&facts),
+    ]
+    .iter()
+    .map(|&yes| if yes { '1' } else { '0' })
+    .collect()
+}
+
 /// The answers about one case, as `compare.py` prints them for Swift.
 pub fn answer(line: &str) -> String {
     let mut numbers = Numbers(line.split_ascii_whitespace());
@@ -120,12 +273,13 @@ pub fn answer(line: &str) -> String {
     let (upper_media, lower_media) = (media(&first), media(&second));
     let upper = Message { attributes: &first.attributes, media: &upper_media, peers: &first.peers, ..upper };
     let lower = Message { attributes: &second.attributes, media: &lower_media, peers: &second.peers, ..lower };
-    [
+    let merged: String = [
         should_merge_bubbles(&upper, &lower, account, replies, rule),
         is_same_list_author(&upper, &lower, Some(account)),
         is_same_list_author(&upper, &lower, None),
     ]
     .iter()
     .map(|&yes| if yes { '1' } else { '0' })
-    .collect()
+    .collect();
+    merged + &edit(&mut numbers, &upper, account)
 }
