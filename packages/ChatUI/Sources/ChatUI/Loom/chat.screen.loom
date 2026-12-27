@@ -773,7 +773,7 @@ func placeScreen(facts, g, plan, next, d, c) {
         groupCallMotionState.tickAnimation = nil
     }
     emit("anchor", plan.anchor, d, c)
-    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "slide": placeMotion(d, slideCurve(c))])
+    emit("screenResult", [...plan, "head": barPlaced.plan, "widths": panelWidths(g, plan), "motion": placeMotion(d, c), "panelMotion": placeMotion(panelDuration(), "easeOut"), "slide": placeMotion(d, slideCurve(c))])
 }
 
 on open(w, h, wallpaper) {

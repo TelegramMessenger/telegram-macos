@@ -967,6 +967,17 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.savedText(in: secret), "def")
     }
 
+    func testALetterInTheSameLineDoesNotLayOutTheChatAgain() throws {
+        let chat = try openAnna(30), view = chat.chat.genericView
+        var layouts = 0
+        view.screenHost.onEvent = { name, _ in layouts += name == "anchor" ? 1 : 0 }
+        for letter in "letters" {
+            view.inputView.textView.inputView.insertText(String(letter), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        XCTAssertEqual(chat.text, "letters")
+        XCTAssertLessThan(layouts, 14)
+    }
+
     func testTheNewestMessageStaysAboveAFieldThatANarrowWindowMakesTaller() throws {
         let chat = try openAnna(30), view = chat.chat.genericView
         func inset(width: CGFloat) -> CGFloat {
