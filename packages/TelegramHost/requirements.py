@@ -89,12 +89,13 @@ def distribution():
         return {}
 
 
-def install_command(packages):
-    release = distribution()
+def install_command(packages: list[tuple[str, str]], release: dict[str, str]) -> str | None:
     family = {release.get("ID", ""), *release.get("ID_LIKE", "").split()}
     if family & {"fedora", "rhel"}:
         return "sudo dnf install " + " ".join(sorted({dnf for _, dnf in packages}))
-    return "sudo apt-get install " + " ".join(sorted({apt for apt, _ in packages}))
+    if family & {"debian", "ubuntu"}:
+        return "sudo apt-get install " + " ".join(sorted({apt for apt, _ in packages}))
+    return None
 
 
 def linux_problems(tools, libraries):
@@ -107,7 +108,7 @@ def linux_problems(tools, libraries):
         packages += [TOOL_PACKAGES[tool] for tool in missing]
     if shutil.which("pkg-config") is None:
         missing = list(libraries)
-        problems.append("pkg-config is not on PATH, so the libraries could not be looked for; the command below installs all of them")
+        problems.append("pkg-config is not on PATH; after installing it, check development files for: " + ", ".join(missing))
         packages.append(TOOL_PACKAGES["pkg-config"])
     else:
         missing = [name for name in libraries if answer("pkg-config", "--exists", name) is None]
@@ -115,8 +116,10 @@ def linux_problems(tools, libraries):
             problems.append(f"missing development files: {', '.join(missing)}")
     packages += [libraries[name] for name in missing]
     if packages:
-        problems.append(f"install them with: {install_command(packages)}")
         release = distribution()
+        command = install_command(packages, release)
+        if command:
+            problems.append(f"install them with: {command}")
         if (release.get("ID"), release.get("VERSION_ID")) == ("debian", "12") and any(apt.endswith("-18") for apt, _ in packages):
             problems.append("Debian 12 has no LLVM 18: add it from https://apt.llvm.org first")
     return problems
