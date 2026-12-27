@@ -227,3 +227,14 @@ test "the name and the page stay as they are while the folder is saved" {
     tap("addInclude")
     expectCall("folderEditor.addInclude", count: 0)
 }
+
+test "the page closes when its folder is deleted, but not while it is being saved" {
+    handle("change", args: ["data"])
+    expectCall("ui.done", count: 0)
+    set(data: [...data, "gone": true], saving: true)
+    handle("change", args: ["data"])
+    expectCall("ui.done", count: 0)
+    set(saving: false)
+    handle("change", args: ["data"])
+    expectCall("ui.done", count: 1)
+}

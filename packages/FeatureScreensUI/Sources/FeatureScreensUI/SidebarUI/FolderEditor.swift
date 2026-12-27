@@ -18,8 +18,8 @@ import TelegramUtils
 
 final class FolderEditor {
     private struct Draft: Equatable {
-        var filter: ChatListFilter, stored: ChatListFilter, isNew: Bool
-        var isCreatingLink = false, links: [ExportedChatFolderLink]?, savingLink: String?
+        var filter: ChatListFilter, stored: ChatListFilter, isNew: Bool, isStored: Bool
+        var isCreatingLink = false, isGone = false, links: [ExportedChatFolderLink]?, savingLink: String?
     }
     private let context: any AccountContextProtocol, environment: SidebarUIEnvironment
     private let promise: ValuePromise<Draft>, disposables = DisposableSet()
@@ -30,10 +30,11 @@ final class FolderEditor {
 
     init(_ context: any AccountContextProtocol, _ environment: SidebarUIEnvironment, filter: ChatListFilter, isNew: Bool) {
         (self.context, self.environment) = (context, environment)
-        draft = Draft(filter: filter, stored: filter, isNew: isNew, links: isNew ? [] : nil)
+        draft = Draft(filter: filter, stored: filter, isNew: isNew, isStored: !isNew, links: isNew ? [] : nil)
         promise = ValuePromise(draft, ignoreRepeated: true)
+        disposables.add((peers.updatedChatListFilters() |> deliverOnMainQueue).start(next: { [weak self] in self?.follow($0) }))
         guard !isNew else { return }
-        disposables.add((context.engine.peers.getExportedChatFolderLinks(id: filter.sidebarId) |> deliverOnMainQueue).start(next: { [weak self] in self?.draft.links = $0 ?? [] }))
+        disposables.add((peers.getExportedChatFolderLinks(id: filter.sidebarId) |> deliverOnMainQueue).start(next: { [weak self] in self?.draft.links = $0 ?? [] }))
     }
     deinit { disposables.dispose() }
 
@@ -56,7 +57,7 @@ final class FolderEditor {
             .list(peers.map { ["id": .peerKey($0.id), "title": .string($0.chatTitle(for: context.peerId)), "avatar": .string(LoomPeerAvatars.savedLookName($0.id, accountPeerId: context.peerId))] })
         }
         return [
-            "ready": true, "isNew": .bool(draft.isNew), "changed": .bool(draft.filter != draft.stored), "isPremium": .bool(context.isPremium),
+            "ready": true, "gone": .bool(draft.isGone), "isNew": .bool(draft.isNew), "changed": .bool(draft.filter != draft.stored), "isPremium": .bool(context.isPremium),
             "isShared": .bool(data?.isShared == true), "isAllChats": .bool(draft.filter.isAllChats),
             "defaultLimit": .int(limits.value(.folderChats, premium: false)), "premiumLimit": .int(limits.value(.folderChats, premium: true)),
             "title": .optionalString(title?.text), "titleEntities": ChatTextRecords.records(title?.entities ?? []), "animated": .bool(title?.enableAnimations == true),
@@ -112,28 +113,41 @@ final class FolderEditor {
         }
     }
     private func pick(include: Bool) {
-        guard let data = draft.filter.data else { return }
+        guard case let opened = draft.filter, let data = opened.data else { return }
         environment.pickFolderPeers(data, context: context, categories: folderCategories.map(\.value).filter { ChatListFilterPeerCategories.all.contains($0) == include }, include: include) { [weak self] update in
-            self?.change { $0 = update($0) }
+            if let self { draft.filter = Self.changes(of: opened.withUpdatedData(update(data)), since: opened, in: draft.filter) }
             return .complete()
         }
     }
 
-    static func storing(_ filter: ChatListFilter, replacing stored: ChatListFilter?, in filters: [ChatListFilter]) -> [ChatListFilter] {
-        guard filter != stored else { return filters }
-        var filters = filters
-        if let index = filters.firstIndex(where: { $0.sidebarId == filter.sidebarId }) { filters[index] = filter } else { filters.append(filter) }
-        return filters
+    static func changes(of filter: ChatListFilter, since stored: ChatListFilter, in live: ChatListFilter) -> ChatListFilter {
+        func latest<T: Equatable>(_ edited: T, _ opened: T, _ live: T) -> T { edited == opened ? live : edited }
+        guard case let .filter(_, title, icon, new) = filter, case let .filter(_, oldTitle, oldIcon, old) = stored, case .filter(let id, let liveTitle, let liveIcon, var data) = live, live != stored else { return filter }
+        (data.isShared, data.color) = (latest(new.isShared, old.isShared, data.isShared), latest(new.color, old.color, data.color))
+        data.allCategories = data.allCategories.subtracting(old.allCategories.subtracting(new.allCategories)).union(new.allCategories.subtracting(old.allCategories))
+        for id in old.includePeers.peers where !new.includePeers.peers.contains(id) { _ = data.includePeers.removePeer(id) }
+        data.excludePeers.removeAll { old.excludePeers.contains($0) && !new.excludePeers.contains($0) }
+        for id in new.includePeers.peers.reversed() where !old.includePeers.peers.contains(id) { _ = data.addIncludePeer(peerId: id) }
+        for id in new.excludePeers where !old.excludePeers.contains(id) { _ = data.addExcludePeer(peerId: id) }
+        return .filter(id: id, title: latest(title, oldTitle, liveTitle), emoticon: latest(icon, oldIcon, liveIcon), data: data)
     }
-    private func store(_ filter: ChatListFilter, replacing stored: ChatListFilter? = nil) {
+    static func storing(_ filter: ChatListFilter, replacing stored: ChatListFilter?, in filters: [ChatListFilter]) -> [ChatListFilter] {
+        guard let stored else { return filters + [filter] }
+        return filters.map { $0.sidebarId == filter.sidebarId ? changes(of: filter, since: stored, in: $0) : $0 }
+    }
+    private func store(_ filter: ChatListFilter, replacing stored: ChatListFilter?) {
         _ = peers.updateChatListFiltersInteractively { Self.storing(filter, replacing: stored, in: $0) }.start()
+        (draft.stored, draft.isNew) = (filter, false)
+    }
+    private func follow(_ filters: [ChatListFilter]) {
+        guard let live = filters.first(where: { $0.sidebarId == draft.filter.sidebarId }) else { return draft.isGone = draft.isStored }
+        (draft.filter, draft.stored, draft.isStored) = (Self.changes(of: draft.filter, since: draft.stored, in: live), live, true)
     }
     private func sync(failed: @escaping () -> Void, done: @escaping (FolderEditor) -> Void) -> Disposable {
         let filter = draft.filter, stored = draft.isNew ? nil : draft.stored
-        let request: Signal<Never, RequestUpdateChatListFilterError> = filter == draft.stored ? .complete() : peers.requestUpdateChatListFilter(id: filter.id, filter: filter) |> deliverOnMainQueue
+        let request: Signal<Never, RequestUpdateChatListFilterError> = filter == draft.stored || draft.isGone ? .complete() : peers.requestUpdateChatListFilter(id: filter.id, filter: filter) |> deliverOnMainQueue
         return request.start(error: { _ in failed() }, completed: { [weak self] in
             guard let self else { return }
-            (draft.stored, draft.isNew) = (filter, false)
             store(filter, replacing: stored)
             done(self)
         })
@@ -155,26 +169,24 @@ final class FolderEditor {
             editor.disposables.add((combineLatest(shareFolderPremiumLimits(context: editor.context, current: filter, links: editor.draft.links), shared) |> deliverOnMainQueue).start(next: { [weak editor] limits, peers in
                 guard let editor else { return }
                 if !peers.contains(where: { $0.map { editor.environment.peerCanBeSharedInFolder($0._asPeer()) } == true }) {
-                    editor.draft.isCreatingLink = false
                     editor.showLink(filter, nil)
                 } else if limits.limitFilters || limits.limitInvites {
                     editor.draft.isCreatingLink = false
                     editor.showLimit(limits.limitFilters ? .sharedFolders : .sharedInvites)
-                } else { editor.export(filter, data, failed: failed) }
+                } else { editor.export(data.includePeers.peers, failed: failed) }
             }))
         })
     }
-    private func export(_ filter: ChatListFilter, _ data: ChatListFilterData, failed: @escaping (Value) -> Void) {
-        disposables.add((peers.exportChatFolder(filterId: filter.sidebarId, title: "", peerIds: data.includePeers.peers) |> deliverOnMainQueue).start(next: { [weak self] link in
+    private func export(_ ids: [PeerId], failed: @escaping (Value) -> Void) {
+        disposables.add((peers.exportChatFolder(filterId: draft.filter.sidebarId, title: "", peerIds: ids) |> deliverOnMainQueue).start(next: { [weak self] link in
             guard let self else { return }
-            var shared = data
-            shared.isShared = true
-            for id in link.peerIds.reversed() { _ = shared.includePeers.addPeer(id) }
-            let updated = draft.filter.withUpdatedData(shared)
+            change { data in
+                data.isShared = true
+                for id in link.peerIds.reversed() { _ = data.includePeers.addPeer(id) }
+            }
             draft.links?.append(link)
-            (draft.isCreatingLink, draft.filter, draft.stored) = (false, updated, updated)
-            store(updated)
-            showLink(updated, link)
+            store(draft.filter, replacing: draft.stored)
+            showLink(draft.filter, link)
         }, error: { [weak self] error in
             guard let self else { return }
             draft.isCreatingLink = false
@@ -190,9 +202,9 @@ final class FolderEditor {
     }
     private func showLimit(_ kind: PremiumLimitKind) { AppActions.perform(.featureShowPremiumLimit, context, (kind, nil)) }
     private func showLink(_ filter: ChatListFilter, _ link: ExportedChatFolderLink?) {
+        draft.isCreatingLink = false
         environment.openSharedFolderLink(filter: filter, link: link) { [weak self] old, new in
             guard let self else { return }
-            draft.isCreatingLink = false
             if let index = draft.links?.firstIndex(where: { $0.link == old.link }) { draft.links?.replaceSubrange(index ... index, with: new.map { [$0] } ?? []) }
         }
     }

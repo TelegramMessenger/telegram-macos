@@ -19,6 +19,7 @@ import navigate
 
 state data = [
     "ready": false,
+    "gone": false,
     "isNew": false,
     "isAllChats": false,
     "changed": false,
@@ -132,7 +133,7 @@ on appear() {
 }
 
 on change(name) {
-    if name == "data" { emit("syncData") }
+    if name == "data" { if data.gone && !saving { ui.done() } else { emit("syncData") } }
 }
 
 on input(id, raw, list) {

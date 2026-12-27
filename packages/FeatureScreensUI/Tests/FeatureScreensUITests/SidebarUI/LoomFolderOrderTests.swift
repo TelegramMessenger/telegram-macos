@@ -4,10 +4,6 @@ import XCTest
 
 final class LoomFolderOrderTests: XCTestCase {
     func testMoveFollowsTheShownRowsWhereverAllChatsIsStored() {
-        let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil)
-        func folder(_ id: Int32) -> ChatListFilter {
-            .filter(id: id, title: ChatFolderTitle(text: "\(id)", entities: [], enableAnimations: false), emoticon: nil, data: data)
-        }
         let a = folder(2), b = folder(3), all = ChatListFilter.allChats
         func move(_ filters: [ChatListFilter], _ from: Int, _ to: Int, isPremium: Bool = false) -> [ChatListFilter] {
             movingFolder(in: filters, from: from, to: to, showsAllChats: isPremium)
