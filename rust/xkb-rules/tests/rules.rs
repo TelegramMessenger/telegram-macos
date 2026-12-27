@@ -62,9 +62,10 @@ fn markup_and_entities() {
         "<configItem popularity='a > b' label=\"&quot;\"><shortDescription />
         <name> a&amp;&lt;&gt;&quot;&apos;&#98;&#x63; </name>
         <languageList><!-- > <iso639Id>spa</iso639Id> --><iso639Id>e<!-- -->n&#103;</iso639Id>
+        <iso639Id>ignored<!-- -->fra</iso639Id>
         <iso639Id><![CDATA[rus]]></iso639Id></languageList></configItem>",
     );
-    assert_eq!(r.languages("a&<>\"'bc"), ["en", "ru"]);
+    assert_eq!(r.entries()["a&amp;&lt;&gt;&quot;&apos;&#98;&#x63;"], ["fr"]);
 }
 
 #[test]
@@ -88,35 +89,84 @@ fn rejects_partial_unrelated_and_damaged_input() {
         Registry::parse(b"<rules/>").unwrap_err(),
         Error::EmptyRegistry
     );
-    let mut bytes = xml.into_bytes();
-    bytes.push(0xff);
-    assert_eq!(Registry::parse(&bytes).unwrap_err(), Error::InvalidUtf8);
     for bad in [
         "<",
         "<>",
+        "</>",
+        "< tag>",
         "</variant>",
         "<tag",
         "<!--",
-        "<!-- -- bad -->",
         "<tag / >",
         "<a></b>",
-        "<tag a='x/>",
-        "<tag a='b' a='c'/>",
-        "<tag x/>",
-        "<tag a='&bad;'/>",
-        "&bad;",
-        "&#0;",
-        "\0",
-        "<?pi>",
     ] {
         assert_eq!(
-            Registry::parse(rules(&format!("{US}{bad}")).as_bytes()).unwrap_err(),
+            Registry::parse(format!("{xml}{bad}").as_bytes()).unwrap_err(),
             Error::InvalidXml,
             "{bad}"
         );
     }
-    for tail in ["<", "<another/>", "junk", "<!--", "</layout>"] {
-        assert!(Registry::parse((rules(US) + tail).as_bytes()).is_err());
+    for accepted in [
+        "<!-- -- bad -->",
+        "<tag a='x/>",
+        "<tag a='b' a='c'/>",
+        "<tag x/>",
+        "<tag a='&bad;'/>",
+        "<tag/x></tag ignored>",
+        "<tag\x01x></tag>",
+        "&bad;",
+        "&#0;",
+        "\0",
+        "<?pi>",
+        "<another/>",
+        "junk",
+    ] {
+        assert_eq!(
+            Registry::parse(format!("{xml}{accepted}").as_bytes())
+                .unwrap()
+                .entries()["us"],
+            ["en"],
+            "{accepted}"
+        );
+    }
+}
+
+#[test]
+fn damaged_files_match_swift() {
+    let cases: &[(&str, &[u8], &[u8], Option<&str>)] = &[
+        ("", b"u\xffs", b"", Some("u�s")),
+        ("<!DOCTYPE other [<!ENTITY x 'y'>]>", b"us", b"", Some("us")),
+        (
+            "<?xml version='1.0' encoding='UTF-16'?>",
+            b"us",
+            b"",
+            Some("us"),
+        ),
+        ("", b"u&bad; & s", b"A & B", Some("u&bad; & s")),
+        ("", b"us", b"broken \xff & &#0; ]]> \0", Some("us")),
+        ("", b"us", b"<bad>", None),
+        ("", b"us", b"<!-- unfinished", None),
+        ("", "\u{200b}".as_bytes(), b"", None),
+    ];
+    for &(prefix, name, description, expected) in cases {
+        let input = [
+            prefix.as_bytes(),
+            b"<xkbConfigRegistry><layoutList><layout><configItem><name>",
+            name,
+            b"</name><description>",
+            description,
+            b"</description><languageList><iso639Id>eng</iso639Id></languageList>",
+            b"</configItem></layout></layoutList></xkbConfigRegistry>",
+        ]
+        .concat();
+        let result = Registry::parse(&input);
+        if let Some(id) = expected {
+            let registry = result.unwrap();
+            assert_eq!(registry.entries().len(), 1);
+            assert_eq!(registry.entries()[id], ["en"]);
+        } else {
+            assert!(result.is_err(), "{input:?}");
+        }
     }
 }
 

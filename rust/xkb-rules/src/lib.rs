@@ -7,7 +7,6 @@ use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
-    InvalidUtf8,
     InvalidXml,
     EmptyRegistry,
 }
@@ -19,9 +18,9 @@ pub struct Registry {
 
 impl Registry {
     pub fn parse(data: &[u8]) -> Result<Self, Error> {
-        let input = std::str::from_utf8(data).map_err(|_| Error::InvalidUtf8)?;
+        let input = String::from_utf8_lossy(data);
         let mut reader = RulesReader::default();
-        xml::read(input, &mut reader)?;
+        xml::read(&input, &mut reader)?;
         if reader.registry.languages.is_empty() {
             return Err(Error::EmptyRegistry);
         }
@@ -85,7 +84,7 @@ impl RulesReader {
     }
 
     fn finish(&mut self, path: &[&str], tag: &str, text: &str) {
-        let value = text.trim();
+        let value = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         match tag {
             "name" if path.last() == Some(&"configItem") => value.clone_into(&mut self.name),
             "iso639Id" if path.last() == Some(&"languageList") => {
