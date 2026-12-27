@@ -41,6 +41,7 @@ final class HistoryHeightTests: XCTestCase {
         model.positionBridge.inputStep(.wheel, settleAfter: 1)
         for height: CGFloat in [500, 800] {
             model.container.frame.size.height = height
+            XCTAssertEqual(surface.height, height)
             XCTAssertEqual(model.positionBridge.engine.offsetPx, model.positionBridge.engine.lines.scale.px(Double(2000 - height)))
         }
     }
