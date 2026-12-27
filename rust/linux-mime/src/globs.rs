@@ -17,8 +17,12 @@ pub(super) struct Globs {
     lengths: HashSet<usize>,
 }
 
+fn lowercased(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
 fn folded(text: &str) -> String {
-    let lower = text.to_lowercase();
+    let lower = lowercased(text);
     if lower.is_ascii() { lower } else { canonical(&lower).into_owned() }
 }
 
@@ -70,7 +74,7 @@ impl Globs {
             if let Some(value) = suffix {
                 if let Some(ext) = value.strip_prefix('.').filter(|_| cluster_end(value, 0) == 1) {
                     if self.extensions.get(&mime).is_none_or(|(old, _)| *old < weight) {
-                        let ext = if sensitive { ext.to_owned() } else { ext.to_lowercase() };
+                        let ext = if sensitive { ext.to_owned() } else { lowercased(ext) };
                         self.extensions.insert(mime.clone(), (weight, ext));
                     }
                 } else {
