@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+mod recognition;
+pub use recognition::{GrayPicture, linux_text_picture, windows_text_picture};
+
 use std::borrow::Cow;
 
 const OVERLAY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
