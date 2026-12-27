@@ -183,7 +183,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     private var observers: [PlatformObservation] = []
     private var attached: [PortableWindow] = []
     private var wasKeyBeforeResign = false
-    private var keyboardContentInsetBottom: CGFloat = -1
 
     public override init(size: CGSize) {
         super.init(size: size)
@@ -255,11 +254,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public var exposure: Signal<Bool, NoError> { shown.get() }
     public var keyWindowUpdater: Signal<Bool, NoError> { key.get() }
     public var mainNavigation: LoomNavigationHost? { rootController as? LoomNavigationHost }
-    open override func applyKeyboardContentInset(bottom: CGFloat) {
-        guard bottom != keyboardContentInsetBottom else { return }
-        keyboardContentInsetBottom = bottom
-        mainNavigation?.updateContainerContentInsets(NSEdgeInsets(top: 0, left: 0, bottom: bottom, right: 0))
-    }
     public func matchLevel(of window: PlatformWindow) {}
     public func onCloseModals(_ close: @escaping (HandlerWindow) -> Void) { closeModals = close }
     public func dimControls(alpha: CGFloat, for owner: ObjectIdentifier) {}
