@@ -893,6 +893,10 @@ name = "telegram-storage-usage"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-story-reveal"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-studio-snapshot"
 version = "0.1.0"
 
