@@ -736,6 +736,13 @@ name = "telegram-quote-slices"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-reveal-plan"
+version = "0.1.0"
+dependencies = [
+ "telegram-text-reveal",
+]
+
+[[package]]
 name = "telegram-rich-reveal"
 version = "0.1.0"
 
