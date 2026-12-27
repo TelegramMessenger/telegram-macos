@@ -5,10 +5,15 @@
     "peers.checkPublicName": {"value": {"username": "designnews", "availability": "available"}}
   },
   "scenarios": {
-    "pending": {"state": {"creating": true, "bar": {"loading": true}}},
+    "pending": {"state": {"creating": true, "submitted": {"name": "Design News", "about": "Daily links about interface design.", "username": ""}, "bar": {"loading": true}}},
     "error": {"state": {"creating": false, "bar": {"loading": false}}},
-    "done": {"state": {"creating": true, "bar": {"loading": true}}},
+    "done": {"state": {"creating": true, "submitted": {"name": "Design News", "about": "Daily links about interface design.", "username": ""}, "bar": {"loading": true}}},
     "empty": {"state": {"name": "", "about": ""}},
+    "slow": {"libraries": {"peers.createChannel": {"value": "55", "delayMs": 500}}},
+    "retry": {"state": {"username": "designnews"}, "libraries": {
+      "peers.publicChannels": {"value": {"ready": true, "requiresUsername": true, "prefix": "t.me/", "channels": []}},
+      "peers.createChannel": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": "55"}]}
+    }},
     "longName": {"state": {"name": "A channel name that keeps going and going until it is long enough to show the character counter"}},
     "username": {
       "state": {"username": "designnews"},
