@@ -1028,6 +1028,44 @@ test "the byline and the repost share the date row and leave the name its width"
     expect(head.date.limit == storyWidth(154, false, true, false, head.repost.w, head.byline.w))
 }
 
+test "texts of the header and the music badge are as high as they were measured" {
+    handle("setHeader", args: [["title": "Anna", "authorName": "Boris", "authorId": "3", "date": "4 minutes ago"], 360, false, [:]])
+    expect(head.date.h < head.title.h)
+    expect(element("date.text").frame.height == head.date.h + 6)
+    expect(element("date.text").frame.y + 3 == element("date").frame.y)
+    expect(element("byline.name").frame.height == head.byline.nameH + 6)
+    handle("setMusic", args: ["Song title", "Artist name", nil])
+    expect(element("music.title").frame.height == music.titleH + 6)
+    expect(element("music.artist").frame.height == music.artistH + 6)
+}
+
+test "a long author keeps to one line, and a repost or a live story stands without the author" {
+    handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "date": "today"], 360, false, [:]])
+    expect(head.byline.on && head.author.value == "• today" && head.date.target == "3")
+    handle("setHeader", args: [["title": "Lab", "authorName": "Alexandra Constantinopolskaya", "authorId": "3", "date": "today"], 360, false, [:]])
+    expect(head.byline.on && head.byline.nameH < 20 && head.byline.w <= 115)
+    handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "repostName": "Sam", "repostId": "8", "date": "today"], 360, false, [:]])
+    expect(head.repost.on && !head.byline.on && head.author.value == "Sam • today")
+    expect(head.date.target == "8" && head.author.dateLabel == "Sam")
+    expect(head.date.limit == storyWidth(360, false, true, false, head.repost.w, 0) && head.date.w < head.date.limit)
+    expect(element("date").frame.width == head.repost.w + 3 + head.date.w)
+    tap("date", x: head.repost.w + 6, y: 6)
+    expectEvent("date", args: ["8"], count: 1)
+    handle("setHeader", args: [["title": "Lab", "authorName": "Bob", "authorId": "3", "isLive": true, "broadcasting": true, "watchers": 12, "date": "today"], 360, false, [:]])
+    expect(head.live.on && !head.byline.on && !head.date.press && !contains(head.author.value, "•"))
+}
+
+test "a caption keeps its lines while it unfolds and folds, and fades only into other words" {
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 1, "appear": true, "textW": 336, "textH": 34, "text": [["text": "One two"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "One two three"], 360])
+    expect(cap.appear)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": true, "overflows": true, "serial": 2, "appear": true, "textW": 336, "textH": 136, "text": [["text": "One two three"]], "headers": [], "more": nil, "spoken": "One two three"], 360])
+    expect(!cap.appear && cap.animated && cap.h == 156 && element("captionText").text == "One two three")
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 3, "appear": true, "textW": 336, "textH": 34, "text": [["text": "One two"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "One two three"], 360])
+    expect(!cap.appear && cap.animated && cap.h == 54 && element("captionMore").exists)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 4, "appear": true, "textW": 336, "textH": 34, "text": [["text": "Four five"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "Four five six"], 360])
+    expect(cap.appear)
+}
+
 test "music reads title and artist without premeasured host text" {
     handle("setMusic", args: ["Song", "Name", nil])
     expect(music.titleSpans[0].text == "Song" && music.artistSpans[0].text == "Name")
@@ -1061,6 +1099,24 @@ test "a concealed caption that overflows sits on the bottom edge, shows Show mor
     expectEvent("captionToggle", count: 1)
     tap("captionScroll")
     expectEvent("captionToggle", count: 2)
+}
+
+test "Show more stands at the end of the last line, on the left when that line runs from right to left" {
+    set(height: 500)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم."]], "spoken": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16]], 360])
+    expect(element("captionMore").frame.x == 10 && element("captionText").frame.x == 28 && element("captionCode.0").frame.x == 34)
+    tap("captionMore")
+    expectEvent("captionToggle", count: 1)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": false, "overflows": false, "serial": 1, "appear": false, "textW": 330, "textH": 51, "text": [["text": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم."]], "spoken": "امروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": nil], 360])
+    expect(!element("captionMore").exists && element("captionText").frame.x == 18)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake."]], "spoken": "We got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16]], 360])
+    expect(element("captionMore").frame.x == 280 && element("captionText").frame.x == 8 && element("captionCode.0").frame.x == 14)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "A day outside\nامروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم."]], "spoken": "A day outside\nامروز صبح زود از خواب بیدار شدیم و به کوه رفتیم. هوا بسیار خوب بود و از بالا تمام شهر دیده میشد. بعد کنار دریاچه چای درست کردیم.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16]], 360])
+    expect(element("captionMore").frame.x == 10)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": true, "serial": 1, "appear": false, "textW": 320, "textH": 34, "text": [["text": "امروز\nWe got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake."]], "spoken": "امروز\nWe got up early in the morning and went up the hill, and from there you could see the whole city. Then we made tea by the lake.", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": ["text": [["text": "Show more"]], "w": 70, "h": 16]], 360])
+    expect(element("captionMore").frame.x == 280)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "overflows": false, "serial": 1, "appear": false, "textW": 60, "textH": 17, "text": [["text": "סוף"]], "spoken": "סוף", "headers": [["index": 0, "x": 4, "y": 0, "w": 100, "h": 20]], "more": nil], 360])
+    expect(element("captionText").frame.x == 8)
 }
 
 test "a revealed caption is capped at 228 pt, scrolls without toggling, and a short caption takes no taps" {

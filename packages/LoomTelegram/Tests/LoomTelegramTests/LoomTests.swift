@@ -268,20 +268,14 @@ final class PreludeTests: TelegramLoomTestCase {
 
 final class BundledScreensTests: TelegramLoomTestCase {
     func testTheBuildToolCompilesEveryBundledScreenLikeTheCompiler() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { root.deleteLastPathComponent() }
-        let packages = root.appendingPathComponent("packages")
-        let walker = FileManager.default.enumerator(at: packages, includingPropertiesForKeys: nil)
         let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
         let libraries = LoomTelegramLibraries.registry()
         var checked = 0
         var strict: [String] = []
         var lost: [String] = []
         let losses = [" dropped", " is inside the frame", " doesn't know the curve ", " is not a string escape"]
-        while let url = walker?.nextObject() as? URL {
-            if url.path.contains("/.build/") { walker?.skipDescendants(); continue }
-            guard url.pathExtension == "loom", url.deletingLastPathComponent().lastPathComponent == "Loom",
-                  !url.lastPathComponent.hasSuffix(".test.loom"), !url.lastPathComponent.hasSuffix(".mock.loom") else { continue }
+        for url in featureLoomFiles() where url.deletingLastPathComponent().lastPathComponent == "Loom" {
+            guard !url.lastPathComponent.hasSuffix(".test.loom"), !url.lastPathComponent.hasSuffix(".mock.loom") else { continue }
             let source = try String(contentsOf: url, encoding: .utf8)
             var compiled: Document
             do {
@@ -325,9 +319,8 @@ final class BundledScreensTests: TelegramLoomTestCase {
 
     #if !LOOM_PORTABLE
     func testBundledScreenFixtures() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { root.deleteLastPathComponent() }
-        let packages = root.appendingPathComponent("packages")
+        let packages = featureLoomFile("")
+        let root = packages.deletingLastPathComponent()
         let starters = packages.appendingPathComponent("AssistantStudio/Sources/StudioCore/StudioResources/Starters")
         let widget = packages.appendingPathComponent("Loom/Devkit/Templates/widget")
         let ownHosts = [starters, widget].map { $0.path + "/" }

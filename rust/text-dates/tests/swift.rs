@@ -82,3 +82,53 @@ fn a_period_allows_one_hour_either_side_only_if_there_is_no_exact_fit() {
     assert!(resolve(1 << 23 | 1 << 11).unwrap().is_empty());
     assert_eq!(resolve(1 << 24), Err(Refusal::InvalidPeriod));
 }
+
+fn timed(range: std::ops::Range<usize>) -> Timed {
+    Timed {
+        range,
+        day: Some(Day::Relative(1)),
+        clock: Some(Clock { written: 14, minute: 0, colon_or_hour_unit: true, evening: false, periods: [None; 3] }),
+        unclear: Default::default(),
+    }
+}
+
+#[test]
+fn ordered_matches_skip_only_resolved_overlaps_but_check_every_range() {
+    let mut days = [timed(0..3), timed(0..12), timed(2..7), timed(3..8)];
+    days[1].day = Some(Day::Weekday(8));
+    days[3].day = None;
+    let times = [timed(3..6), timed(5..10), timed(6..8)];
+    let run = |days: &[Timed]| extract(12, NOW, &Utc, days, &times, &[]);
+    let ranges = run(&days).unwrap().into_iter().map(|d| d.range).collect::<Vec<_>>();
+    assert_eq!(ranges, [0..3, 3..6, 6..8]);
+    days[1].unclear[0] = Some(8..13);
+    assert_eq!(run(&days), Err(Refusal::InvalidRange));
+}
+
+#[test]
+fn earlier_matches_keep_priority_when_the_second_pass_starts_before_them() {
+    let days = [timed(8..12), timed(16..20)];
+    let times = [timed(0..2), timed(12..16), timed(7..18), timed(20..21), timed(2..9)];
+    let relative = [21..24, 4..9, 3..5, 2..4, 9..11].map(|range| Relative {
+        range,
+        amount: Amount::One,
+        unit: Unit::Hours,
+        dimension_label: false,
+    });
+    let dates = extract(24, NOW, &Utc, &days, &times, &relative).unwrap();
+    let ranges = dates.into_iter().map(|d| d.range).collect::<Vec<_>>();
+    assert_eq!(ranges, [0..2, 2..4, 8..12, 12..16, 16..20, 20..21, 21..24]);
+}
+
+#[test]
+fn relative_matches_alone_still_respect_input_priority() {
+    let items = [6..9, 1..7, 0..6, 8..10, 9..11].map(|range| Relative {
+        range,
+        amount: Amount::One,
+        unit: Unit::Hours,
+        dimension_label: false,
+    });
+    let dates = extract(11, NOW, &Utc, &[], &[], &items).unwrap();
+    let ranges = dates.into_iter().map(|d| d.range).collect::<Vec<_>>();
+    assert_eq!(ranges, [0..6, 6..9, 9..11]);
+}

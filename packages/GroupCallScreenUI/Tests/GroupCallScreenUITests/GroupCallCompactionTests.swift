@@ -190,7 +190,7 @@ final class GroupCallCompactionTests: XCTestCase {
 
     func testShortcutIsNamedOnTheMainThread() {
         let shortcut = PushToTalkValue(keyCodes: [0], otherMouse: [], modifierFlags: [], string: "")
-        let settings = VoiceCallSettings.defaultSettings.withUpdatedPushToTalk(shortcut)
+        let settings = VoiceCallSettings.defaultSettings.with(\.pushToTalk, shortcut)
         let named = expectation(description: "named")
         let disposable = GroupCallSettingsInput.named(.single(settings) |> runOn(prepareQueue), by: { value in
             XCTAssertTrue(Thread.isMainThread)

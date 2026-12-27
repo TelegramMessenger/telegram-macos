@@ -47,8 +47,8 @@ public struct PreviewSenderSendCheck {
 
     public func payment(price: Int64?, balance: Int64?, commentParts: Int = 1) -> (messages: Int, stars: Int, isCovered: Bool)? {
         let messages = count + (sendsTextApart ? commentParts : 0)
-        guard messages > 0, let price, let balance else { return nil }
+        guard messages > 0, let price else { return nil }
         let stars = Int(price * Int64(messages))
-        return (messages, stars, balance >= stars)
+        return (messages, stars, balance.map { $0 >= stars } ?? true)
     }
 }

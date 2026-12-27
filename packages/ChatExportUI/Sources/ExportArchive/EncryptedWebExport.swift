@@ -43,10 +43,6 @@ public enum EncryptedWebExport {
         ExportFiles.availableCapacity(url)
     }
 
-    static func chunkCount(size: UInt64, chunkSize: Int) -> Int {
-        max(1, Int((size + UInt64(chunkSize) - 1) / UInt64(chunkSize)))
-    }
-
     public static func requiredSpace(fileSizes: [UInt64], chunkSize: Int = defaultChunkSize) -> Int64 {
         var input: [UInt8] = []
         input.reserveCapacity(fileSizes.count * 8)
@@ -79,19 +75,6 @@ public enum EncryptedWebExport {
             return false
         }
         return out[0] != 0
-    }
-
-    @discardableResult
-    static func removePartialIfStale(_ url: URL, now: Date = Date()) -> Bool {
-        var input: [UInt8] = []
-        ExportWire.appendU64(now.timeIntervalSince1970.bitPattern, to: &input)
-        let pool = (try? ExportPassword.secureRandomBytes(64)) ?? []
-        ExportWire.appendBytes(pool, to: &input)
-        input.append(contentsOf: url.path.utf8)
-        guard let bytes = telegram_export_sweep(2, input, input.count).bytes, let first = bytes.first else {
-            return false
-        }
-        return first != 0
     }
 
     @discardableResult
@@ -131,7 +114,7 @@ public enum EncryptedWebExport {
     }
 
     public static func write(folder: URL, destinationDirectory: URL, baseName: String, password: String, removesSourceFiles: Bool = true, chunkSize: Int = defaultChunkSize, iterations: Int = defaultIterations, spaceCheckInterval: UInt64 = EncryptedWebExport.spaceCheckInterval, availableCapacity: @escaping (URL) -> Int64? = EncryptedWebExport.availableCapacity, onPartial: ((URL?) -> Void)? = nil, isCancelled: @escaping () -> Bool, progress: @escaping (Double) -> Void) throws -> URL {
-        precondition(chunkSize > 0 && chunkSize <= ExportCrypto.maximumChunkSize)
+        precondition(chunkSize > 0 && chunkSize <= 1 << 30)
         guard !password.isEmpty else {
             throw ExportArchiveError.invalidPassword
         }
@@ -207,110 +190,6 @@ public enum EncryptedWebExport {
             default:
                 throw ExportArchiveError.io(operation: "export", path: destinationDirectory.path, code: EIO)
             }
-        }
-    }
-}
-
-final class EncryptedWebExportWriter {
-    let data: URL
-    let keys: ExportKeys
-    let exportId: [UInt8]
-    let chunkSize: Int
-    let isCancelled: () -> Bool
-    let spaceCheckInterval: UInt64
-    let checkSpace: () throws -> Void
-    private var usedIds = Set<[UInt8]>()
-    private var sinceSpaceCheck: UInt64 = 0
-
-    init(root: URL, keys: ExportKeys, exportId: [UInt8], chunkSize: Int, isCancelled: @escaping () -> Bool, spaceCheckInterval: UInt64, checkSpace: @escaping () throws -> Void) throws {
-        self.data = root.appendingPathComponent(EncryptedWebExport.dataFolderName, isDirectory: true)
-        self.keys = keys
-        self.exportId = exportId
-        self.chunkSize = chunkSize
-        self.isCancelled = isCancelled
-        self.spaceCheckInterval = spaceCheckInterval
-        self.checkSpace = checkSpace
-        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: false)
-    }
-
-    func newFileId() throws -> [UInt8] {
-        while true {
-            let candidate = try ExportPassword.secureRandomBytes(ExportCrypto.fileIdLength)
-            if usedIds.insert(candidate).inserted {
-                return candidate
-            }
-        }
-    }
-
-    func chunkPath(fileId: String, index: Int) throws -> String {
-        let shard = String(fileId.prefix(2))
-        let directory = data.appendingPathComponent(shard, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appendingPathComponent("\(fileId).\(index).js").path
-    }
-
-    func encryptFile(at url: URL, expectedSize: UInt64, fileId: [UInt8], progress: (Int) -> Void) throws -> Int {
-        let input = Array(url.path.utf8)
-        guard let result = telegram_export_read_file(expectedSize, input, input.count).bytes, !result.isEmpty else {
-            throw ExportArchiveError.io(operation: "read", path: url.path, code: EIO)
-        }
-        if result[0] != 0 {
-            var offset = 0
-            throw ExportWire.decodeError(result, at: &offset)
-        }
-        let bytes = Array(result[1...])
-        let chunks = EncryptedWebExport.chunkCount(size: UInt64(bytes.count), chunkSize: chunkSize)
-        let idText = ExportCrypto.hex(fileId)
-        for index in 0 ..< chunks {
-            if isCancelled() {
-                throw ExportArchiveError.cancelled
-            }
-            let start = index * chunkSize
-            let end = min(bytes.count, start + chunkSize)
-            let part = Array(bytes[start ..< end])
-            try writeChunk(part, count: part.count, fileId: fileId, idText: idText, index: index, isLast: index == chunks - 1)
-            progress(part.count)
-        }
-        return chunks
-    }
-
-    func encryptData(_ content: Data, fileId: [UInt8]) throws -> Int {
-        let chunks = EncryptedWebExport.chunkCount(size: UInt64(content.count), chunkSize: chunkSize)
-        let idText = ExportCrypto.hex(fileId)
-        let bytes = [UInt8](content)
-        for index in 0 ..< chunks {
-            if isCancelled() {
-                throw ExportArchiveError.cancelled
-            }
-            let start = index * chunkSize
-            let end = min(bytes.count, start + chunkSize)
-            let part = Array(bytes[start ..< end])
-            try writeChunk(part, count: part.count, fileId: fileId, idText: idText, index: index, isLast: index == chunks - 1)
-        }
-        return chunks
-    }
-
-    private func writeChunk(_ plaintext: [UInt8], count: Int, fileId: [UInt8], idText: String, index: Int, isLast: Bool) throws {
-        let sealed = try ExportCrypto.seal(plaintext, count: count, keys: keys, exportId: exportId, fileId: fileId, index: index, isLast: isLast)
-        let script = ExportCrypto.chunkScript(fileId: idText, index: index, sealed: sealed)
-        try writeFile(at: try chunkPath(fileId: idText, index: index), bytes: script)
-    }
-
-    func writeFile(at path: String, bytes content: [UInt8]) throws {
-        var input: [UInt8] = []
-        ExportWire.appendString(path, to: &input)
-        input.append(contentsOf: content)
-        guard let result = telegram_export_write_file(0, input, input.count).bytes, !result.isEmpty else {
-            throw ExportArchiveError.io(operation: "write", path: path, code: EIO)
-        }
-        if result[0] != 0 {
-            var offset = 0
-            throw ExportWire.decodeError(result, at: &offset)
-        }
-        sinceSpaceCheck += UInt64(content.count)
-        if sinceSpaceCheck >= spaceCheckInterval {
-            sinceSpaceCheck = 0
-            try checkSpace()
         }
     }
 }

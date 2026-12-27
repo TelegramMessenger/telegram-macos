@@ -1,5 +1,5 @@
 import Foundation; import PlatformServices
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import LoomCore
 import FoundationUtils; import Colors
 import SwiftSignalKit
@@ -119,11 +119,12 @@ public final class LoomPopoverHandle {
             if !isShown { maximumHeight = size.height }
             size.height = min(maximumHeight, CGFloat(height))
         }
+        size.width = min(size.width, max(0, parent.bounds.width - 22))
         var point = source.view.point(source.rect.origin, toHost: parent)
         if edge == .maxX { point.x -= size.width }
         let bottom = (parent.isFlipped ? parent.bounds.height - point.y : point.y) - (edge == .maxY || edge == .minX ? size.height : 0)
         let y = round(min(max(5, bottom + inset.y), parent.bounds.height - size.height - 17)) + 7
-        point = NSPoint(x: round(min(max(5, point.x + inset.x), parent.bounds.width - size.width - 17)) + 7, y: parent.isFlipped ? parent.bounds.height - y - size.height : y)
+        point = NSPoint(x: round(min(max(5, point.x + inset.x), max(5, parent.bounds.width - size.width - 17))) + 7, y: parent.isFlipped ? parent.bounds.height - y - size.height : y)
         let view = controller.view
         let frame = NSRect(origin: point, size: size)
         let corner = min(animation == .bottomRight ? 8 : 18, min(size.width, size.height) / 2)
@@ -151,13 +152,43 @@ public final class LoomPopoverHandle {
         window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in if self?.controller?.escapeKeyAction() == .rejected { self?.close() }; return .invoked }
         window.set(responder: { [weak self] in self?.controller?.firstResponder() }, with: self, priority: .high, ignoreKeys: [.Return, .Delete])
         for event in [PlatformEventKind.mouseDown, .mouseUp, .scroll] {
-            window.set(event, with: self, priority: .high) { [weak self] _ in
+            window.set(event, with: self, priority: .high) { [weak self] input in
                 guard let self else { return .invokeNext }
-                if !self.containsPointer() { self.close() } else if event == .mouseDown { return .rejected }
+                if !self.containsPointer() {
+                    if event == .mouseDown { self.swallowRestOfPress(input) }
+                    self.close()
+                    return event == .scroll ? .invokeNext : .invoked
+                }
+                if event == .mouseDown { return .rejected }
                 return .invokeNext
             }
         }
         if !isStatic { window.set(.mouseMoved, with: self, priority: .high) { [weak self] _ in self?.checkExit(); return .invokeNext } }
+    }
+
+    private static var swallowPress: LoomEventMonitor?
+
+    private static func clearSwallowPress() {
+        swallowPress?.cancel()
+        swallowPress = nil
+    }
+
+    //TODOLOOM(popover): keep in sync with LoomMenuMonitor.followPress and LoomMenuEventPolicy.outsideClickMonitor
+    private func swallowRestOfPress(_ event: PlatformInputEvent) {
+        Self.clearSwallowPress()
+        guard let began = event.loomEvent else { return }
+        let kinds: [LoomEventKind: [LoomEventKind]] = [.primaryDown: [.primaryDown, .primaryDragged, .primaryUp], .secondaryDown: [.secondaryDown, .secondaryDragged, .secondaryUp],
+                                                      .otherDown: [.otherDown, .otherDragged, .otherUp]]
+        guard let own = kinds[began.eventKind] else { return }
+        Self.swallowPress = LoomView.input.monitor(Set(kinds.values.joined())) { next in
+            let same = own.contains(next.eventKind)
+            let drag = [.primaryDragged, .secondaryDragged, .otherDragged].contains(next.eventKind)
+            let up = [.primaryUp, .secondaryUp, .otherUp].contains(next.eventKind)
+            let swallows = same && (drag || up)
+            let ends = same && !drag
+            if ends { Self.clearSwallowPress() }
+            return swallows
+        }
     }
 
     private func checkExit() {

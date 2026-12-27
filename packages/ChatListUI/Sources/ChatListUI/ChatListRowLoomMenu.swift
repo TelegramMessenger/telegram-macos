@@ -93,16 +93,9 @@ final class ChatListRowLoomMenu {
 
 struct ChatListRowMenu {
     let record: Value
-    let opened: () -> Void
+    var opened: () -> Void = {}
     let perform: (Value) -> Void
-    let hover: (Value) -> Void
-
-    init(record: Value, opened: @escaping () -> Void = {}, perform: @escaping (Value) -> Void, hover: @escaping (Value) -> Void = { _ in }) {
-        self.record = record
-        self.opened = opened
-        self.perform = perform
-        self.hover = hover
-    }
+    var hover: (Value) -> Void = { _ in }
 
     static func birthdays(_ peers: [Peer], accountId: PeerId, open: @escaping (PeerId) -> Void) -> ChatListRowMenu {
         let records: [Value] = peers.enumerated().map { index, peer in

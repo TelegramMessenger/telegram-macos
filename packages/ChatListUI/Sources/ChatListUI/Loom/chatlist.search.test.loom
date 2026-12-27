@@ -881,3 +881,16 @@ test "while the answer is on its way, chats found on this device for the old tex
     handle("evalRaw", args: [["mode": "active", "target": "common", "query": "farz", "accountPeerId": "1", "loading": true], true])
     expectEvent("evalResult", args: [true, []])
 }
+
+test "a loading story ring turns only on the pressed row when results share a token" {
+    handle("setResults", args: [[
+        ["id": "local.10", "kind": "peer", "height": 50, "title": "Anna", "ring": "chatlist-ring:2:1:0", "token": 1],
+        ["id": "local.11", "kind": "peer", "height": 50, "title": "Boris", "ring": "chatlist-ring:2:1:0", "token": 1]
+    ]])
+    expect(state("storyLoading") == "")
+    expect(!ringLoading(state("results")[0]) && !ringLoading(state("results")[1]))
+    set(storyLoading: "local.10")
+    expect(ringLoading(state("results")[0]) && !ringLoading(state("results")[1]))
+    set(storyLoading: "")
+    expect(!ringLoading(state("results")[0]) && !ringLoading(state("results")[1]))
+}

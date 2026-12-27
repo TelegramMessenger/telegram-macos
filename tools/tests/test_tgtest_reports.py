@@ -1,19 +1,25 @@
 import json
 import os
+import runpy
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tgtest"
+sys.path.insert(0, str(SCRIPT.parent))
 
 DRIVER = '''
-import pathlib, runpy, subprocess, sys
+import pathlib, runpy, shutil, subprocess, sys
+real_which = shutil.which
+shutil.which = lambda command: "bash" if command == "bash" else real_which(command)
 real = subprocess.Popen
 fixture = pathlib.Path(sys.argv[1])
 script = sys.argv[2]
+sys.path.insert(0, str(pathlib.Path(script).parent))
 class FixtureProcess(real):
     def __init__(self, args, *more, **options):
         if args == ["bash", str(pathlib.Path(script).resolve().parents[1] / "rust/app/build.sh")]:
@@ -55,6 +61,50 @@ for backend, records in reports.items():
     ET.ElementTree(suite).write(path, encoding="utf-8")
 sys.exit(data.get("status", 0) if not retry else 0)
 '''
+
+
+class BridgeBashTests(unittest.TestCase):
+    resolve = staticmethod(runpy.run_path(str(SCRIPT))["bridge_bash"])
+
+    def test_native_bash_is_used_on_posix(self):
+        with mock.patch.object(sys, "platform", "linux"), mock.patch("shutil.which", return_value="/bin/bash"):
+            self.assertEqual(self.resolve(), "/bin/bash")
+
+    def test_windows_uses_git_bash_when_wsl_launcher_is_first(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            wsl = root / "Windows/System32/bash.exe"
+            native = root / "Git/bin/bash.exe"
+            native.parent.mkdir(parents=True)
+            native.touch()
+            for git_path in ("Git/cmd/git.exe", "Git/bin/git.exe", "Git/mingw64/bin/git.exe"):
+                with self.subTest(git=git_path):
+                    git = root / git_path
+                    with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(os.environ, PATH=str(wsl.parent)), \
+                            mock.patch("shutil.which", side_effect=lambda name: str(wsl if name == "bash" else git)):
+                        self.assertEqual(self.resolve(), str(native))
+
+    def test_windows_uses_native_bash_later_on_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            wsl = root / "WindowsApps/bash.exe"
+            native = root / "MSYS2/usr/bin/bash.exe"
+            native.parent.mkdir(parents=True)
+            native.touch()
+            path = os.pathsep.join((str(wsl.parent), str(native.parent)))
+            with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(os.environ, PATH=path), \
+                    mock.patch("shutil.which", side_effect=lambda name: str(wsl) if name == "bash" else None):
+                self.assertEqual(self.resolve(), str(native))
+
+    def test_windows_does_not_use_wsl_without_native_bash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for alias in ("System32", "SysWOW64", "WindowsApps"):
+                with self.subTest(alias=alias):
+                    wsl = root / alias / "bash.exe"
+                    with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(os.environ, PATH=str(wsl.parent)), \
+                            mock.patch("shutil.which", side_effect=lambda name: str(wsl) if name == "bash" else None):
+                        self.assertIsNone(self.resolve())
 
 
 class ParallelReportTests(unittest.TestCase):

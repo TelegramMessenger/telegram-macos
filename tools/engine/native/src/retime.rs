@@ -2,6 +2,7 @@ use std::{collections::VecDeque, f32::consts::TAU};
 
 pub(crate) const SLOWEST: f64 = 0.2;
 pub(crate) const FASTEST: f64 = 4.;
+const LANES: usize = 16;
 
 pub(crate) struct Retime {
     channels: usize,
@@ -117,17 +118,25 @@ impl Retime {
         if self.frames() < high + self.half * 2 {
             return None;
         }
-        let score = |start: usize| {
-            let (mut dot, mut energy) = (0f32, 1f32);
-            for (offset, reference) in self.follow.iter().enumerate() {
-                let value = self.mono(start + offset);
-                dot += value * reference;
-                energy += value * value;
-            }
-            dot / energy.sqrt()
-        };
-        (low..=high).map(|start| (start, score(start))).max_by(|a, b| a.1.total_cmp(&b.1)).map(|best| best.0)
+        let count = high - low + 1;
+        let blocks = count.div_ceil(LANES);
+        let mut heard = Vec::with_capacity(blocks * LANES + self.half);
+        heard.extend((low..high + self.half).map(|frame| self.mono(frame)));
+        heard.resize(blocks * LANES + self.half, 0.);
+        let scores = (0..blocks).map(|block| scores(&heard[block * LANES..], &self.follow)).collect::<Vec<_>>();
+        (low..).zip(&scores.as_flattened()[..count]).max_by(|a, b| a.1.total_cmp(b.1)).map(|best| best.0)
     }
+}
+
+fn scores(heard: &[f32], follow: &[f32]) -> [f32; LANES] {
+    let (mut dots, mut energies) = ([0f32; LANES], [1f32; LANES]);
+    for (values, reference) in heard.windows(LANES).zip(follow) {
+        for lane in 0..LANES {
+            dots[lane] += values[lane] * reference;
+            energies[lane] += values[lane] * values[lane];
+        }
+    }
+    std::array::from_fn(|lane| dots[lane] / energies[lane].sqrt())
 }
 
 #[cfg(test)]
@@ -163,6 +172,32 @@ mod tests {
             assert!((fed as f64 / 48_000. / seconds - speed).abs() < 0.02 * speed, "{speed}: fed {fed}");
             let pitch = crossings(&output[2 * 48_000..], 2) as f64 / (seconds - 1.);
             assert!((pitch - 440.).abs() < 6., "{speed}: {pitch}");
+        }
+    }
+
+    #[test]
+    fn the_first_best_places_are_the_ones_of_the_plain_formula() {
+        let mut noise = 7u32;
+        for (rate, channels) in [(4_000, 1), (8_000, 2), (44_100, 1), (48_000, 2)] {
+            let mut retime = Retime::new(rate, channels);
+            let samples = (0..rate as usize * channels).map(|index| {
+                noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                if index % 9_000 < 6_000 { (noise >> 17) as i16 - 16_384 } else { 0 }
+            });
+            retime.push(&samples.collect::<Vec<_>>());
+            for speed in [1.5, 0.5, 2., 4.] {
+                for _ in 0..4 {
+                    assert!(retime.block(speed));
+                    let nominal = retime.next.round() as usize;
+                    let score = |start: usize| {
+                        let heard = (start..).map(|frame| retime.mono(frame)).zip(&retime.follow);
+                        let (dot, energy) = heard.fold((0f32, 1f32), |(dot, energy), (value, reference)| (dot + value * reference, energy + value * value));
+                        dot / energy.sqrt()
+                    };
+                    let places = nominal.saturating_sub(retime.reach)..=nominal + retime.reach;
+                    assert_eq!(retime.choose(), places.max_by(|a, b| score(*a).total_cmp(&score(*b))), "{rate} {channels} {speed}");
+                }
+            }
         }
     }
 

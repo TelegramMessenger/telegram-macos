@@ -1,3 +1,10 @@
+test "a saved messages search with no result doesn't say there are no saved messages" {
+    set(data: ["ready": true, "query": "", "hasHistory": true, "hasSearchResult": false, "rows": []])
+    expect(element("saved_empty").text == "No Saved Messages")
+    set(data: ["ready": true, "query": "harbour", "hasHistory": true, "hasSearchResult": true, "rows": []])
+    expect(element("saved_empty").text == "No Results")
+}
+
 test "Retracting a poll tracks each pending row independently" {
     handle("pollRetraction", args: [17, true])
     handle("pollRetraction", args: [22, true])
@@ -5,6 +12,17 @@ test "Retracting a poll tracks each pending row independently" {
     expect(state("retracting") == [22])
     handle("pollRetraction", args: [22, false])
     expect(count(state("retracting")) == 0)
+}
+
+test "the end of the found messages asks for more of them" {
+    set(search: ["active": true, "query": "plan", "responder": false], data: ["query": "plan", "hasHistory": true, "hasSearchResult": false, "rows": []])
+    handle("scrollEnd")
+    expectCall("peerMediaSavedMessages.page", count: 0)
+    set(data: ["query": "plan", "hasHistory": true, "hasSearchResult": true, "rows": []])
+    handle("savedScrollTop")
+    expectCall("peerMediaSavedMessages.page", count: 0)
+    handle("scrollEnd")
+    expectCall("peerMediaSavedMessages.page", args: ["older"])
 }
 
 test "vote restriction countries are named in the locale from their codes" {

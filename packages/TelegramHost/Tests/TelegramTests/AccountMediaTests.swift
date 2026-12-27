@@ -126,8 +126,13 @@ final class AccountMediaTests: XCTestCase {
         usual = Platform.current
         Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted]), films: StartFilms.make()))
         MediaBox.migrationDelay = 0
+        #if os(Windows)
+        _putenv_s("TG_OFFLINE_SEED_MESSAGES", "1")
+        defer { _putenv_s("TG_OFFLINE_SEED_MESSAGES", "") }
+        #else
         setenv("TG_OFFLINE_SEED_MESSAGES", "1", 1)
         defer { unsetenv("TG_OFFLINE_SEED_MESSAGES") }
+        #endif
         do {
             let left = [leftFilm, note, leftExport.appendingPathComponent(".lock"), copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
             for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
@@ -697,12 +702,23 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertTrue(try sent("missing.mp4", LocalFileVideoMediaResource(randomId: 13, path: "/missing.mp4"), "video/mp4").hasFailed)
         XCTAssertTrue(try sent("missing.zip", LocalFileArchiveMediaResource(randomId: 14, path: "/missing"), "application/zip").hasFailed)
+        XCTAssertTrue(try sent("missing.ogg", LocalFileMediaResource(fileId: 15), "audio/ogg").hasFailed)
     }
 
     func testAReadThatIsCancelledLeavesNothingInTheTemporaryFolder() throws {
         for id in 100 ..< 150 { box.fetchedResource(LocalFileVideoMediaResource(randomId: Int64(id), path: Self.film.path), parameters: nil).start().dispose() }
         XCTAssertEqual(read(LocalFileVideoMediaResource(randomId: 149, path: Self.film.path)).value, try Data(contentsOf: Self.film))
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
+    }
+
+    func testAFileThatWaitsToBeSentIsNotFiledUnderItsChat() throws {
+        let resource = LocalFileMediaResource(fileId: 16), attribute = TelegramMediaFileAttribute.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)
+        box.storeResourceData(resource.id, data: Data("voice".utf8), synchronous: true)
+        _ = Self.outcome(Self.send("waits.ogg", resource, "audio/ogg"))
+        let message = try XCTUnwrap(message("waits.ogg")).withUpdatedMedia([Self.file("waits.ogg", resource, "audio/ogg").withUpdatedAttributes([attribute])])
+        XCTAssertFalse(AutomaticMediaDownloadSettings.defaultSettings.isDownloable(message))
+        XCTAssertEqual(APSongItem(.song(message), Self.account).userLocation, .other)
+        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) })
     }
 
     func testSaveAsAndShowInFinderCopyAFile() throws {

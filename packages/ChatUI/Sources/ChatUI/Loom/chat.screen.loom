@@ -1372,7 +1372,12 @@ func flatCluster(p, metrics) = p.saved && (headerTokens(metrics).peerSidebarWidt
 component FlatBar() {
     if doc.back.shown {
         ZStack(alignment: .topLeading) {
-            HeaderBack(p: back.icons == nil ? back : doc.back.close ? back.icons.close : back.icons.back, ns: "back|", close: back.icons != nil && doc.back.close)
+            ChatIconTarget() {
+                HeaderBack(p: back.icons == nil ? back : doc.back.close ? back.icons.close : back.icons.back, ns: "back|", close: back.icons != nil && doc.back.close)
+            }.frame(width: 40, height: 40)
+                .pressOpacity(1)
+                .accessibility(role: "none")
+                .onTap { emit("goBack", "bar|") }
                 .margin(leading: 7, top: (doc.back.h - 40) / 2)
         }.frame(width: doc.back.w, height: doc.back.h)
             .opacity(headerIconOpacity(stripMetrics))
@@ -1822,7 +1827,7 @@ func forwardAccessoryMenu(f) {
 
 func forwardAccessoryText(f) {
     let messages = forwardAccessoryGroups(f.messages)
-    let title = f.hidden ? l10nPlural("Chat.Accessory.Hidden", count(messages)) : l10nPlural("Chat.Accessory.Forward", count(messages))
+    let title = accessoryNamesHidden(f) ? l10nPlural("Chat.Accessory.Hidden", count(messages)) : l10nPlural("Chat.Accessory.Forward", count(messages))
     let single = count(messages) == 1 && messages[0].text && !messages[0].media
     let prefix = !single ? "" : messages[0].you ? l10n("Chat.Accessory.Forward.You") + ": " : messages[0].authorId != nil ? messages[0].author + ": " : ""
     return ["title": title, "single": single, "prefix": prefix,
@@ -1914,6 +1919,10 @@ on stateLayout(raw, style, additions, previous, data) {
     } else {
         emit("composerResult", statePanelLayout(raw, style, additions, [:], []))
     }
+}
+
+on accessoryPick(m, id, preferred) {
+    emit("composerResult", m.kind == "edit" ? accessoryEditChange(m, id) : accessoryForwardChange(m, id, preferred))
 }
 
 on accessoryText(kind, facts) {

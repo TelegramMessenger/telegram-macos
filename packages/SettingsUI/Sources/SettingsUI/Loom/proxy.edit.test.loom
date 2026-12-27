@@ -91,3 +91,37 @@ test "a new address counts as unsaved until it is put back" {
     set(port: "8443")
     expect(hasDraft())
 }
+
+test "Tab goes to the next field and Shift+Tab to the one before" {
+    set(kind: "socks5")
+    focus("username")
+    handle("key", args: ["tab", []])
+    expectCall("ui.focus", args: ["password"])
+    focus("password")
+    handle("key", args: ["tab", ["shift"]])
+    expectCall("ui.focus", args: ["username"])
+    focus("username")
+    handle("key", args: ["tab", ["shift"]])
+    expectCall("ui.focus", args: ["port"])
+    focus("port")
+    handle("key", args: ["tab", ["shift"]])
+    expectCall("ui.focus", args: ["host"])
+    focus("host")
+    handle("key", args: ["tab", ["shift"]])
+    expectCall("ui.focus", args: ["password"], count: 2)
+    focus("password")
+    handle("key", args: ["tab", []])
+    expectCall("ui.focus", args: ["host"], count: 2)
+    focus("host")
+    set(kind: "mtp")
+    handle("key", args: ["tab", ["shift"]])
+    expectCall("ui.focus", args: ["secret"])
+}
+
+test "Return on a form with a gap puts the cursor where something is missing" {
+    set(kind: "socks5", host: "proxy.example.com", port: "")
+    handle("checked", args: [["host": "proxy.example.com", "port": "", "kind": "socks5", "passwordEmpty": true]])
+    expectCall("ui.focus", args: ["port"])
+    handle("checked", args: [["host": "", "port": "1080", "kind": "socks5", "passwordEmpty": true]])
+    expectCall("ui.focus", args: ["host"])
+}

@@ -95,7 +95,7 @@ on toggleConfirmed() {
             await peers.setUsernameActive(me.id, u.username, change.active)
         } catch err {
             pending[u.username] = nil
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
         }
     }
 }

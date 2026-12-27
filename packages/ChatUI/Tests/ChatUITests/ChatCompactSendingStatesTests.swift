@@ -128,24 +128,28 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(secretIn), interaction: secretInteraction))
             XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(cloud, highlight: "Ada"), interaction: history))
 
-            for ns in [Namespaces.Message.ScheduledCloud, Namespaces.Message.ScheduledLocal] {
-                let msg = deliveryMessage(id: 1, namespace: ns, chat: regular, media: [contact])
-                XCTAssertTrue(ChatCompactCardItem.eligible(highlightedEntry(msg), interaction: scheduled), "ns \(ns)")
+            let poll = TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 1), publicity: .public, kind: .poll(multipleAnswers: false), text: "Lunch?", textEntities: [], options: [.init(text: "Yes", entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)],
+                                         correctAnswers: nil, results: .init(voters: nil, totalVoters: nil, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: 600, deadlineDate: nil, pollHash: 0)
+            let todo = TelegramMediaTodo(flags: [], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
+            let untilOnline = translate(key: "Chat.Date.ScheduledUntilOnline", []), online = scheduleWhenOnlineTimestamp, later = Int32(1_800_000_000)
+            var votes: [MessageId] = []; for chat in [history, scheduled] { chat.vote = { id, _, _ in votes.append(id) } }
+            for msg in [secretOut, secretIn] { XCTAssertEqual(ChatCompactCardItem.make(size, entry: highlightedEntry(msg), interaction: secretInteraction, presentation: theme).map { _ = $0.makeSize(460, oldWidth: 0); return $0.geometry?.drawable == true && $0.height > 0 }, true) }
+            for (media, ns) in ([contact, poll, todo] as [Media]).flatMap({ [($0, Namespaces.Message.ScheduledCloud), ($0, Namespaces.Message.ScheduledLocal)] }) {
+                for (time, attributes) in [(later, []), (online, []), (later, [ScheduledRepeatAttribute(repeatPeriod: 86400)])] {
+                    let entry = highlightedEntry(deliveryMessage(id: 3, namespace: ns, chat: regular, media: [media], timestamp: time, attributes: attributes))
+                    XCTAssertFalse(ChatCompactCardItem.eligible(entry, interaction: history))
+                    let item = try XCTUnwrap(ChatCompactCardItem.make(size, entry: entry, interaction: scheduled, presentation: theme), "\(media) \(ns)")
+                    _ = item.makeSize(460, oldWidth: 0)
+                    XCTAssertTrue(item.geometry?.drawable == true && item.height > 0 && (item.fullDate == untilOnline) == (time == online), "\(media) \(time)")
+                    XCTAssertEqual(item.activate("poll:option:AQ=="), media is TelegramMediaPoll)
+                }
             }
-            let pending = deliveryMessage(namespace: Namespaces.Message.ScheduledLocal, flags: [.Unsent], chat: regular, media: []).withUpdatedText("Later")
-            XCTAssertTrue(ChatCompactTextEntry.eligible(highlightedEntry(pending), interaction: scheduled, context: context))
-            let schedCloud = deliveryMessage(id: 3, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact])
-            XCTAssertFalse(ChatCompactCardItem.eligible(highlightedEntry(schedCloud), interaction: history))
-
-            let whenOnline = deliveryMessage(id: 4, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact], timestamp: scheduleWhenOnlineTimestamp)
-            let repeating = deliveryMessage(id: 5, namespace: Namespaces.Message.ScheduledCloud, chat: regular, media: [contact], attributes: [ScheduledRepeatAttribute(repeatPeriod: 86400)])
-            for (msg, target, label) in [(secretOut, secretInteraction, "secret local"), (secretIn, secretInteraction, "secret in"),
-                                         (schedCloud, scheduled, "scheduled"), (whenOnline, scheduled, "when online"), (repeating, scheduled, "repeating")] {
-                let item = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(msg), interaction: target, presentation: theme), label)
-                _ = item.makeSize(460, oldWidth: 0)
-                let geometry = try XCTUnwrap(item.geometry, label)
-                XCTAssertTrue(geometry.drawable, label)
-                XCTAssertGreaterThan(geometry.height, 0, label)
+            let sent = deliveryMessage(id: 3, namespace: Namespaces.Message.Cloud, chat: regular, media: [poll])
+            XCTAssertTrue(ChatCompactCardItem.make(size, entry: highlightedEntry(sent), interaction: history, presentation: theme)?.activate("poll:option:AQ==") == true && votes == [sent.id])
+            for time in [later, online] {
+                let pending = deliveryMessage(namespace: Namespaces.Message.ScheduledLocal, flags: [.Unsent], chat: regular, media: [], timestamp: time).withUpdatedText("Later")
+                let row = try XCTUnwrap(prepareRows([highlightedEntry(pending)], interaction: scheduled).first as? ChatCompactTextItem)
+                XCTAssertTrue((row.dateText?.string == untilOnline) == (time == online) && (row.fullDate == untilOnline) == (time == online), "\(time)")
             }
 
             let withTimer = deliveryMessage(id: 6, namespace: Namespaces.Message.Local, chat: secret, extraPeers: [regular], media: [contact],
@@ -157,9 +161,6 @@ extension ChatHistoryMediaModeTests {
             let fullDate = try XCTUnwrap(timerCard.fullDate)
             XCTAssertTrue(countdown.hasPrefix(fullDate))
             XCTAssertGreaterThan(countdown.count, fullDate.count + 2)
-
-            let onlineCard = try XCTUnwrap(ChatCompactCardItem.make(size, entry: highlightedEntry(whenOnline), interaction: scheduled, presentation: theme))
-            XCTAssertEqual(onlineCard.fullDate, translate(key: "Chat.Date.ScheduledUntilOnline", []))
 
             let voice = localTestFile(1, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let doc = localTestFile(2, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])

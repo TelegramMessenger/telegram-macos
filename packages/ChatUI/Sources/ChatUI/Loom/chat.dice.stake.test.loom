@@ -131,6 +131,52 @@ test "previous stake and the first dice face arrive with their data" {
     expect(state("sticker") >= 1 && state("sticker") <= 2)
 }
 
+test "a typed stake stays when the previous stake changes" {
+    scenario("the-previous-stake-changes")
+    advance(25)
+    expect(state("stake") == "1")
+    type("stake", "5")
+    expect(state("stake") == "15")
+    advance(500)
+    expect(state("game").previousStake == 20000000000)
+    expect(state("stake") == "15")
+    handle("primary")
+    expectEvent("send", args: [15000000000], count: 1)
+}
+
+test "a chosen preset stays when the previous stake changes" {
+    scenario("the-previous-stake-changes")
+    advance(25)
+    tap("preset.2")
+    advance(500)
+    expect(state("stake") == "2")
+    handle("primary")
+    expectEvent("send", args: [2000000000], count: 1)
+}
+
+test "a stake typed before the previous one arrives stays" {
+    scenario("the-previous-stake-changes")
+    type("stake", "5")
+    advance(25)
+    expect(state("stake") == "5")
+}
+
+test "an emptied stake stays empty when the previous stake changes" {
+    scenario("the-previous-stake-changes")
+    advance(25)
+    handle("input", args: ["stake", ""])
+    advance(500)
+    expect(state("stake") == "")
+}
+
+test "an untouched stake follows the previous stake" {
+    scenario("the-previous-stake-changes")
+    advance(25)
+    expect(state("stake") == "1")
+    advance(500)
+    expect(state("stake") == "20")
+}
+
 test "the next dice face never repeats the shown one" {
     set(faces: 3)
     expect(nextSticker(0, nil) >= 1 && nextSticker(0, nil) <= 2)
@@ -215,7 +261,7 @@ test "a stake of a thousand and more goes into the field without its grouping co
     expectCall("ui.toast", args: ["Maximum stake is 5,000 TON"], count: 1)
     handle("input", args: ["stake", "1"])
     expect(state("stake") == "1000" && amount() == 1000000000000)
-    set(stake: "", game: ["parameters": [], "previousStake": 1250000000000])
+    set(stake: "", typed: false, game: ["parameters": [], "previousStake": 1250000000000])
     handle("change", args: ["game"])
     expect(state("stake") == "1250" && amount() == 1250000000000)
 }

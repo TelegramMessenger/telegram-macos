@@ -99,8 +99,7 @@ private func installLinkActions() {
             context.window.makeKeyAndOrderFront(nil)
         }, confirm: false)
         parsed.open(analyticsContext: current)
-        if case .external = parsed { return false }
-        return true
+        if case .external = parsed { return false } else { return true }
     }
     AppHooks.register(.browserClassifyLink, or: .other) { context, url in
         if AppLinks.shared.wallet?.isConnect(normalizedTelegramLinkQuery(url)) == true { return .tonConnect }
@@ -200,9 +199,7 @@ public extension AppLinks {
 
     static func open(_ url: String, startsInteractively: Bool = false, in context: any AppAccountContext) {
         let link = inApp(for: url as NSString, context: context, openInfo: { peerId, _, postId, action in
-            var action = action
-            if startsInteractively, case let .start(parameter, _)? = action { action = .start(parameter: parameter, behavior: .interactive) }
-            let initialAction = action
+            let initialAction: ChatInitialAction? = if startsInteractively, case let .start(parameter, _)? = action { .start(parameter: parameter, behavior: .interactive) } else { action }
             confirmLockdownChat(context: context, peerId: peerId) {
                 LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))], native: ["focus": ChatFocusTarget(messageId: postId) as Any, "action": initialAction as Any], presentation: .push)
             }

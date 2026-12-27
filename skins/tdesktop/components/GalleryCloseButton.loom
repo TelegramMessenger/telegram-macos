@@ -1,0 +1,6 @@
+component GalleryCloseButton() {
+    ZStack {
+        Image("viewer_close_shadow").frame(width: 44, height: 32).tint("#00000033")
+        Image("viewer_close").frame(width: 44, height: 32).tint("#ffffffe6").hoverTint("#ffffff").pressTint("#ffffff")
+    }.frame(width: 44, height: 32).hoverColor("#99999947").pressColor("#99999947").pressScale(1).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+}

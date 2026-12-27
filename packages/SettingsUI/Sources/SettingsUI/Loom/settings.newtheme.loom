@@ -17,6 +17,7 @@ state name = ""
 state initialized = false
 state invalid = false
 state creating = false
+state submitted = ""
 state created = false
 state button = ["loading": false]
 state appearance = nil from app.theme()
@@ -258,7 +259,10 @@ func themeName(input) {
     return nearest == nil ? "" : adjective + " " + nearest.name
 }
 
-on input(id, value) { invalid = false }
+on input(id, value) {
+    if creating { name = submitted; return }
+    invalid = false
+}
 on submit(id) { emit("primary") }
 
 on primary() {
@@ -269,7 +273,7 @@ on primary() {
         } else if utf16(name) > 100 {
             ui.shake("name")
         } else {
-            let submitted = name
+            submitted = name
             creating = true
             button = ["loading": true]
             try {
@@ -300,7 +304,7 @@ on change(slot) {
 
 FormPage(sections: [["id": "name", "footer": l10n("NewTheme.Desc")]]) {
     slot section(s) {
-        Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: 100, counter: true) }
+        Card { InputRow(text: $name, id: "name", placeholder: l10n("NewTheme.Placeholder"), limit: 100, counter: true).busy(creating) }
         if invalid { InputError(text: l10n("NewTheme.EmptyTextError")).padding(bottom: 1) }
     }
 }

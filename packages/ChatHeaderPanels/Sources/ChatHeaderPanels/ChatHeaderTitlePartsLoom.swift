@@ -43,7 +43,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         push(.record(next))
     }
 
-    private func setStoryLoading(_ loading: Bool) {
+    fileprivate func setStoryLoading(_ loading: Bool) {
         guard var fields = published, fields["storyLoading"] != .bool(loading) else { return }
         fields["storyLoading"] = .bool(loading)
         published = fields
@@ -378,22 +378,6 @@ extension ChatHeaderTitleLoomView {
         guard drawsAvatar else { return avatarInteractionView }
         return document?.view.interactionView(id: "avatar.image")
     }
-
-    func pushStoryLoading(_ signal: Signal<Never, NoError>) -> Disposable {
-        let show = DispatchWorkItem { [weak self] in
-            self?.setStoryLoading(true)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: show)
-        let finish: () -> Void = { [weak self] in
-            show.cancel()
-            self?.setStoryLoading(false)
-        }
-        let disposable = (signal |> deliverOnMainQueue).start(completed: finish)
-        return ActionDisposable {
-            disposable.dispose()
-            Queue.mainQueue().async(finish)
-        }
-    }
 }
 
 public extension ChatHeaderBubblesView {
@@ -401,7 +385,7 @@ public extension ChatHeaderBubblesView {
         titleLoom.avatarInteractionView.map(ObjectIdentifier.init)
     }
 
-    func pushStoryLoading(signal: Signal<Never, NoError>) -> Disposable {
-        titleLoom.drawsAvatar ? titleLoom.pushStoryLoading(signal) : signal.start()
+    func pushStoryLoading(signal: Signal<Never, NoError>) {
+        trackStoryOpening(signal) { [weak self] in self?.titleLoom.setStoryLoading($0) }
     }
 }

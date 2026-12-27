@@ -99,7 +99,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
             self.page?.handle("focusSearch")
             return .invoked
         }
-        context.window.set(.Return, [], with: page, priority: .modal) { [weak self] _ in self?.key("return") ?? .rejected }
+        context.window.set(.Return, nil, with: page, priority: .modal) { [weak self] _ in self?.key("return") ?? .rejected }
     }
 
     func update(owner: ChatController<Context>, items: [EngineChatList.Item], selected: Int64?, title: String, kind: ChatSidebarKind, parent: EngineRenderedPeer) {

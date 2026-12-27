@@ -99,6 +99,7 @@ final class ChatListLoomBody {
         let cache = ChatListLoomRows.Cache()
         let opsSynced = Atomic<Bool>(value: false)
         let firstWindow: Atomic<Int>
+        let viewWidth = Atomic<CGFloat>(value: 0)
 
         init(context: any AccountContextProtocol, groupId: EngineChatList.Group, savedMessages: Bool, window: Int) {
             self.context = context
@@ -107,8 +108,8 @@ final class ChatListLoomBody {
             cache.savedMessages = savedMessages
         }
 
-        func prepareLatest(refresh: Bool, scrollToTop: Bool?, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) {
-            guard let input = lastInput else { return }
+        func prepareLatest(refresh: Bool = false, resized: Bool = false, scrollToTop: Bool? = nil, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) {
+            guard let input = lastInput, !resized || !cache.tagged.isEmpty && viewWidth.with({ $0 > 0 && $0 != input.width }) else { return }
             if refresh {
                 let now = Date()
                 cache.invalidateExpired(now: now.timeIntervalSince1970, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
@@ -117,6 +118,7 @@ final class ChatListLoomBody {
         }
 
         func prepare(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], width: CGFloat, folderId: Int32 = ChatListFilter.allChats.folderSharingId, pagingSnapshot: ChatListPagingSnapshot? = nil, deferring: Bool = true, animated: Bool = true, scrollToTop: Bool? = nil, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) {
+            let width = viewWidth.with { $0 > 0 ? $0 : width }
             lastInput = (entries, width, folderId, pagingSnapshot)
             let window = firstWindow.with { $0 }
             let useOps = ChatListLoomBody.useListOps
@@ -306,9 +308,9 @@ final class ChatListLoomBody {
                     if let item = row(key), item.canPreviewChat { item.previewChat() }
                 case .story:
                     guard let item = row(key) else { return }
-                    ChatListLoomRows.openStory(item, key: key, view: self.screen.loomView) { [weak self] on in
+                    ChatListLoomRows.openStory(item, key: key, view: self.screen.loomView, loading: { [weak self] on in
                         self?.screen.set("storyLoading", .string(on ? key : ""))
-                    }
+                    }, unavailable: { [weak self] in self?.onOpen?(key) })
                 case .topic:
                     guard let entry = self.entries[key]?.entry,
                           let topic = ChatListLoomRows.fastTrackTopic(in: entry, context: self.context) else { return }
@@ -415,16 +417,7 @@ final class ChatListLoomBody {
     private func completeDeferred() {
         guard !completing else { return }
         completing = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self, let makeItem = self.makeItem else {
-                self?.completing = false
-                return
-            }
-            self.prepareLatest(makeItem: makeItem) { [weak self] in
-                self?.completing = false
-                self?.flush()
-            }
-        }
+        DispatchQueue.main.async { [weak self] in self?.prepareLatest { self?.completing = false } }
     }
 
     private func updateWindow(_ list: Element? = nil) {
@@ -573,18 +566,20 @@ final class ChatListLoomBody {
         }
     }
 
-    private func prepareLatest(refresh: Bool = false, scrollToTop: Bool? = nil, makeItem: @escaping (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow, done: @escaping () -> Void) {
-        let preparation = self.preparation
-        prepareQueue.async { [weak preparation] in
-            preparation?.prepareLatest(refresh: refresh, scrollToTop: scrollToTop, makeItem: makeItem)
-            Queue.mainQueue().async(done)
+    private func prepareLatest(refresh: Bool = false, resized: Bool = false, scrollToTop: Bool? = nil, done: @escaping () -> Void = {}) {
+        guard let makeItem else { return done() }
+        prepareQueue.async { [weak self, weak preparation] in
+            preparation?.prepareLatest(refresh: refresh, resized: resized, scrollToTop: scrollToTop, makeItem: makeItem)
+            Queue.mainQueue().async {
+                done()
+                self?.flush()
+            }
         }
     }
 
     private func resyncFull(scrollToTop: Bool?) {
         _ = preparation.opsSynced.swap(false)
-        guard let makeItem else { return }
-        prepareLatest(scrollToTop: scrollToTop, makeItem: makeItem) { [weak self] in self?.flush() }
+        prepareLatest(scrollToTop: scrollToTop)
     }
 
     private func scheduleRefresh(at time: Double) {
@@ -593,8 +588,7 @@ final class ChatListLoomBody {
         screenResources.refreshTimer?.invalidate()
         let delay = max(1, time - Date().timeIntervalSince1970)
         screenResources.refreshTimer = Foundation.Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
-            guard let self, let makeItem = self.makeItem else { return }
-            self.prepareLatest(refresh: true, makeItem: makeItem) { [weak self] in self?.flush() }
+            self?.prepareLatest(refresh: true)
         }
     }
 
@@ -847,7 +841,9 @@ final class ChatListLoomBody {
     }
 
     private func publishStateRows() {
-        screen.set("viewportWidth", .double(Double(screen.loomView?.bounds.width ?? 0)))
+        let width = screen.loomView?.bounds.width ?? 0
+        screen.set("viewportWidth", .double(Double(width)))
+        if preparation.viewWidth.swap(width) != width { prepareLatest(resized: true) }
     }
 
     private func setViewportHeight(_ height: CGFloat) {

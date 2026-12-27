@@ -18,9 +18,7 @@ extension ChatInteraction: ChatInteractionProtocol {
     public var presentationSlowMode: SlowMode? {
         return self.presentation.slowMode
     }
-    public var presentationSendPaidMessageStars: StarsAmount? {
-        return self.presentation.sendPaidMessageStars
-    }
+    public var presentationCanSchedule: Bool { peerId.toInt64() != 0 && presentation.canSchedule }
     public var presentationIsNormalState: Bool {
         return self.presentation.state == .normal
     }
@@ -29,7 +27,7 @@ extension ChatInteraction: ChatInteractionProtocol {
             let state = update.value
             let restriction = state.peer.flatMap { permissionText(from: $0, for: .banSendStickers, cachedData: state.cachedData) }
             return ChatStickerPresentation(restriction: restriction,
-                                           canSchedule: state.sendPaidMessageStars == nil)
+                                           canSchedule: state.canSchedule)
         }
     }
     public func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?) {
@@ -50,9 +48,15 @@ extension ChatInteraction: ChatInteractionProtocol {
 }
 
 extension ChatInteraction {
+    public func sendPaidMedias(_ medias: [Media], _ caption: ChatTextInputState = ChatTextInputState(), silent: Bool = false, sent: @escaping () -> Void = {}) {
+        let send: () -> Void = { [weak self] in self?.sendMedias(medias, caption, medias.count > 1, nil, silent, nil, false, nil, false) }
+        guard medias.allSatisfy({ peer?.canSendMessage(mode.isThreadMode, media: $0, threadData: presentation.threadInfo, cachedData: presentation.cachedData) != false }) else { return send() }
+        confirmChatPaidMessages(self, count: medias.count, analyticsContext: captureAnalyticsContext(), invoke: { send(); sent() })
+    }
+
     public var photoStickerSender: ((String) -> Void)? {
         let sticker = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 0), partialReference: nil, resource: LocalFileMediaResource(fileId: 0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)], alternativeRepresentations: [])
-        guard let peer, peer.canSendMessage(mode.isThreadMode, media: sticker, threadData: presentation.threadInfo, cachedData: presentation.cachedData) else { return nil }
+        guard peer != nil, presentation.sendRefusal(for: sticker) == nil else { return nil }
         return { [weak self] path in
             guard let self else { return }
             confirmChatPaidMessages(self, count: 1, analyticsContext: captureAnalyticsContext(), invoke: { [weak self] in
@@ -63,7 +67,7 @@ extension ChatInteraction {
 }
 
 extension ChatInteraction: PollChatInteraction {
-    public func sendPoll(_ media: Media, caption: ChatTextInputState) { sendMedias([media], caption, false, nil, false, nil, false, nil, false) }
+    public func sendPoll(_ media: Media, caption: ChatTextInputState, sent: @escaping () -> Void) { sendPaidMedias([media], caption, sent: sent) }
     public func appendPollOption(_ messageId: MessageId, _ option: TelegramMediaPollOption) { addPollOption(messageId, option) }
 }
 
@@ -71,12 +75,8 @@ extension ChatInteraction: LocationChatInteraction {
     public func sendPickedLocation(_ coordinate: PlatformCoordinate, _ venue: MapVenue?) { sendLocation(coordinate, venue) }
 
     public func confirmLocationSend(analyticsContext: AnalyticsContext, _ invoke: @escaping () -> Void) {
-        let origin = { [context, peerId] in Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext) }
-        let question = origin().beginPresentation()
-        defer { question.end() }
-        confirmLocationSendPayment(self, presentation: presentation, context: context, analyticsContext: origin, showPurchase: { [context] in
-            context.showStars(.buy(amount: $0), analyticsContext: $1)
-        }, invoke: invoke)
+        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext)
+        origin.withPresentation { confirmChatPaidMessages(self, count: 1, analyticsContext: origin, invoke: invoke) }
     }
 }
 

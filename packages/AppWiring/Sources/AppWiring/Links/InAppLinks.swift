@@ -295,7 +295,7 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, c
         let referrer = affiliateReferrer(in: link, startPrefixes: context.appConfiguration.affiliateStartPrefixes)
         let origin = InAppLinkOrigin(analyticsContext).restricting(context: context, peerId: context.peerId)
         resolver.follow(username: username, referrer: referrer, postId: postId, forceProfile: forceProfile, action: action, origin: origin, callback: callback)
-    case let .botCommand(value, interaction), let .hashtag(value, interaction), let .callback(value, interaction), let .code(value, interaction): interaction(value)
+    case let .botCommand(value, interaction), let .hashtag(value, interaction), let .callback(value, interaction, _), let .code(value, interaction): interaction(value)
     case let .socks(_, settings, _, applyProxy): applyProxy(settings)
     case .nothing: break
     case let .passportUnavailable(_, context, cancellationURL):

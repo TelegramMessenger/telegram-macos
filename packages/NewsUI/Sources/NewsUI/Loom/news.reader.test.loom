@@ -643,7 +643,7 @@ test "formats relative post times identically to Swift base fixtures" {
     expect(element("news_post_time_243").text == "2d")
     expect(element("news_post_time_244").text == "6d")
     expect(element("news_post_time_245").text == "6d")
-    expect(element("news_post_time_246").text == "Nov 17")
+    expect(element("news_post_time_246").text == formatDate(1763395200, "MMMdd", "en"))
 }
 
 test "Pending join ignores repeated menu choices" {

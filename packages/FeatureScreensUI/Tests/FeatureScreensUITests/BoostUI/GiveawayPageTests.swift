@@ -10,7 +10,7 @@ import TelegramEngineBackend
 import XCTest
 @testable import FeatureScreensUI
 
-final class GiveawayPageTests: XCTestCase {
+final class GiveawayPageTests: OfflinePageTestCase {
     private final class Server: OfflineServer {
         struct Launch { let request: NetworkEngineRequest; var isCancelled = false }
         let launches = Atomic<[Launch]>(value: [])
@@ -27,27 +27,9 @@ final class GiveawayPageTests: XCTestCase {
         }
     }
 
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-
-    override func setUp() {
-        super.setUp()
-        _ = OfflineAccount.environment
-    }
-
-    override func tearDown() {
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
-        super.tearDown()
-    }
-
-    private func wait(line: UInt = #line, until isDone: () -> Bool) throws {
-        let end = Date().addingTimeInterval(15)
-        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
-    }
-
     func testAClosedGiveawayStopsItsLaunchAndIsReleased() throws {
-        let server = Server(), channel = testChannel(7, accessHash: .genericPublic(1)), context = FeatureTestAccountContext()
-        context.offline = try OfflineAccount.open(at: root.path, server: server) { $0.updatePeersInternal([channel]) { $1 } }.account
+        let server = Server(), channel = testChannel(7, accessHash: .genericPublic(1))
+        try open(server) { $0.updatePeersInternal([channel]) { $1 } }
         let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .never()))
         let prepaid = PrepaidGiveaway(id: 5, prize: .stars(stars: 500, boosts: 3), quantity: 10, date: 1)
         var page = GiveawayPage(LoomScreenArguments(account: context, native: ["peerId": channel.id, "prepaid": prepaid]))

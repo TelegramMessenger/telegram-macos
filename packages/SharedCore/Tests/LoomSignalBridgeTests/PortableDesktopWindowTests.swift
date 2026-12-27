@@ -9,16 +9,20 @@ import Strings
 @testable import LoomSignalBridge
 import XCTest
 
-final class PortableDesktopWindowTests: XCTestCase {
-    private final class Presenter: LoomWindowPresenter {
-        var presented: [LoomPresentedWindow] = []
-        func present(_ window: LoomPresentedWindow) { presented.append(window) }
-        func withdraw(_ window: LoomPresentedWindow) {}
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+final class TestWindowPresenter: LoomWindowPresenter {
+    var presentations = 0
+    private var shown: [LoomPresentedWindow] = []
+    func present(_ window: LoomPresentedWindow) {
+        presentations += 1
+        if window.canBecomeKey { for other in shown where other !== window { other.isKeyWindow = false } }
+        if !shown.contains(where: { $0 === window }) { shown.append(window) }
     }
+    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
+    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
+}
 
+final class PortableDesktopWindowTests: XCTestCase {
     private let second = PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 100, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 100, width: 1280, height: 680), backingScaleFactor: 1)
 
     private final class Laid: LoomHostView {
@@ -139,13 +143,13 @@ final class PortableDesktopWindowTests: XCTestCase {
     }
 
     func testAttachingAChildAgainDoesNotAddASecondOne() {
-        let presenter = Presenter(), window = PortableWindow(size: CGSize(width: 400, height: 300))
+        let presenter = TestWindowPresenter(), window = PortableWindow(size: CGSize(width: 400, height: 300))
         LoomPresentedWindow.presenter = presenter
         defer { LoomPresentedWindow.presenter = nil }
         let child = window.makeOverlay(nil, size: CGSize(width: 100, height: 50))
         window.attach(child)
         window.attach(child)
-        XCTAssertEqual(presenter.presented.count, 1)
+        XCTAssertEqual(presenter.presentations, 1)
         window.detach(child)
         window.orderOut(nil)
         XCTAssertTrue(child.isVisible)
@@ -176,10 +180,7 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertFalse(window.hasTypedText)
     }
 
-    private final class PlainLines: PlatformTextLineRules {
-        func adjustLine(_ rect: inout CGRect, at index: Int, in text: NSAttributedString) {}
-        func spacing(at index: Int, before: Bool, in text: NSAttributedString) -> CGFloat { 0 }
-    }
+    private final class PlainLines: PlatformTextEditorHost {}
 
     private func focusedEditor(in window: PortableWindow) -> PortableTextEditor {
         let editor = PortableTextEditor(size: CGSize(width: 200, height: 60), attributes: [:], rules: PlainLines())
@@ -263,25 +264,13 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertTrue(history.canUndo)
     }
 
-    func testAPlaybackWindowPassesTheKeysItDoesNotTakeToItsParent() {
-        let parent = PortableWindow(size: CGSize(width: 400, height: 300))
-        let window = Hosts.current.playbackWindow(CGRect(x: 0, y: 0, width: 1280, height: 720), on: second, routingKeysTo: parent)
-        XCTAssertEqual(window.frame, second.frame)
-        var log: [String] = []
-        for (key, name) in [(escape, "escape"), (space, "space"), (letter, "letter")] {
-            parent.router.setKey(key, with: self, priority: .low) { _ in log.append("parent \(name)"); return .invoked }
+    func testAFilmGrowsInTheWindowOfItsViewer() throws {
+        let viewer = PortableWindow(size: CGSize(width: 400, height: 300))
+        defer { viewer.close() }
+        for _ in 0 ..< 2 {
+            XCTAssertTrue(Hosts.current.playbackWindow(second.frame, on: second, routingKeysTo: viewer) === viewer)
+            XCTAssertTrue(viewer.isShownFullScreen)
         }
-        window.set(.Escape, nil, with: self, priority: .modal) { _ in log.append("player"); return .invoked }
-        window.set(.Space, nil, with: self) { _ in log.append("refused"); return .rejected }
-        press(space, in: window)
-        XCTAssertEqual(log, [])
-        parent.orderOut(nil)
-        window.makeKeyAndOrderFront(nil)
-        press(escape, in: window)
-        press(space, in: window)
-        press(letter, in: window)
-        press(right, in: window)
-        XCTAssertEqual(log, ["player", "refused", "parent space", "parent letter"])
     }
 
     func testAPlaybackWindowOpensInFullScreenAndStretchesItsFilm() throws {
@@ -297,17 +286,24 @@ final class PortableDesktopWindowTests: XCTestCase {
         }
     }
 
-    func testAPlaybackWindowDoesNotKeepItsParent() {
-        weak var left: PortableWindow?
-        var window: StageWindow?
-        do {
-            let parent = PortableWindow(size: CGSize(width: 400, height: 300))
-            left = parent
-            window = Hosts.current.playbackWindow(second.frame, on: second, routingKeysTo: parent)
+    func testVisibleScreenFrameUsesTheWindowsMonitorInDownwardCoordinates() {
+        let primary = PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 48, width: 1920, height: 1032), backingScaleFactor: 1)
+        let above = PlatformScreen(displayID: 2, frame: CGRect(x: 0, y: 1080, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 1128, width: 1920, height: 992), backingScaleFactor: 1)
+        let below = PlatformScreen(displayID: 3, frame: CGRect(x: 0, y: -1440, width: 2560, height: 1440), visibleFrame: CGRect(x: 0, y: -1392, width: 2560, height: 1392), backingScaleFactor: 1)
+        let displays = [primary, above, below], previous = Platform.current, window = PortableWindow(size: .zero)
+        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: displays, readLayout: { displays }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        defer { Platform.install(previous) }
+        for (frame, expected) in [
+            (CGRect(x: 100, y: 140, width: 900, height: 600), CGRect(x: 0, y: 0, width: 1920, height: 1032)),
+            (CGRect(x: 0, y: 0, width: 1920, height: 1080), CGRect(x: 0, y: 0, width: 1920, height: 1032)),
+            (CGRect(x: 200, y: -800, width: 900, height: 600), CGRect(x: 0, y: -1040, width: 1920, height: 992)),
+            (CGRect(x: 100, y: 1200, width: 1200, height: 800), CGRect(x: 0, y: 1080, width: 2560, height: 1392)),
+            (CGRect(x: 0, y: 0, width: 2000, height: 900), nil),
+            (CGRect(x: 0, y: 0, width: 1200, height: 1200), nil),
+        ] as [(CGRect, CGRect?)] {
+            window.frame = frame
+            XCTAssertEqual(window.visibleScreenFrame, expected)
         }
-        XCTAssertNil(left)
-        window?.makeKeyAndOrderFront(nil)
-        window.map { press(space, in: $0) }
     }
 }
 #endif

@@ -68,22 +68,12 @@ enum LoomAlertsBackend {
         return find(root)
     }
 
-    private final class ToastIconSource: LoomImageSource {
-        private let icon: LoomPixelImage
-        init(icon: LoomPixelImage) { self.icon = icon }
-        func handles(_ name: String) -> Bool { name == "toast:icon" }
-        func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
-            guard name == "toast:icon" else { return nil }; update(icon, false); return nil
-        }
-    }
-
     private final class NoticeModal: LoomScreenModal {
-        private let bordered: Bool
-        init(_ screen: LoomScreenController, size: CGSize, bordered: Bool) { self.bordered = bordered; super.init(screen, size: size) }
+        private let clickable: Bool
+        init(_ screen: LoomScreenController, size: CGSize, clickable: Bool) { self.clickable = clickable; super.init(screen, size: size) }
         override var background: PlatformColor { .clear }
         override var containerBackground: PlatformColor { .clear }
         override var contentBelowBackground: Bool { true }
-        override var hasBorder: Bool { bordered }
         override var redirectMouseAfterClosing: Bool { true }
         override var shouldCloseAllTheSameModals: Bool { true }
         override var responderPriority: HandlerPriority { .modal }
@@ -95,6 +85,7 @@ enum LoomAlertsBackend {
             super.viewDidLoad()
             view.autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
             for host in [view, screen.view, screen.loomView].compactMap({ $0 }) { host.layer?.masksToBounds = false }
+            if !clickable { screen.loomView?.hostHitTest = { _, _ in nil }; (view as? LoomHostView)?.isEventLess = true }
         }
     }
 
@@ -131,7 +122,7 @@ enum LoomAlertsBackend {
         let measured = bounds.isEmpty ? view.layoutEngine.size(view.runtime.root, maxSize) : bounds.size
         let size = CGSize(width: ceil(measured.width), height: ceil(measured.height))
         controller.view.setFrameSize(size)
-        let notice = NoticeModal(controller, size: size, bordered: true); modal = notice
+        let notice = NoticeModal(controller, size: size, clickable: request.button != nil || request.callback != nil); modal = notice
         LoomScreens.present(notice, for: window, style: (LoomSkinHost.toast(screen: "alerts.toast").fadeIn > 0 ? LoomModalStyle.fade : .alert).overlaid)
         return { [weak notice] in notice?.close() }
     }
@@ -142,13 +133,13 @@ enum LoomAlertsBackend {
         let state: [String: Value] = ["timing": timing.record, "kind": .string("success"), "seconds": .double(seconds), "icon": .record(LoomRecord(["name": .string("toast:icon"), "width": .double(Double(icon.backingSize.width)), "height": .double(Double(icon.backingSize.height))]))]
         var close: (() -> Void)?
         guard let env = InputDataUIHooks.loomEnvironment(theme),
-              let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": ToastIconSource(icon: icon)], onResult: { _ in close?() }) as? LoomScreenController,
+              let controller = LoomScreens.controller("alerts.toast", environment: env, state: state, native: ["libraries": toastLibraries(), "images": FixedImages(["toast:icon": icon])], onResult: { _ in close?() }) as? LoomScreenController,
               let notice = presentNotice(controller, size: CGSize(width: 80, height: 80), for: window, closable: true, fades: timing.fadeIn > 0) else { return nil }
         close = notice
         return notice
     }
 
-    private final class TableIcons: LoomImageSource {
+    private final class FixedImages: LoomImageSource {
         let images: [String: LoomPixelImage]
         init(_ images: [String: LoomPixelImage]) { self.images = images }
         func handles(_ name: String) -> Bool { images[name] != nil }
@@ -167,7 +158,7 @@ enum LoomAlertsBackend {
         runtime?.handle("prepare", [.list(records), titleColor.map { .string($0.loomValue) } ?? .null])
         return ModalAlertData.LoomRegion(source: source, state: ["table": runtime?.value(of: "table") ?? .null], height: { proposed in
             runtime?.handle("measure", [.double(Double(proposed))]); return CGFloat(runtime?.value(of: "measuredHeight")?.asDouble ?? 0)
-        }, images: icons.isEmpty ? nil : TableIcons(icons), onEvent: onEvent)
+        }, images: icons.isEmpty ? nil : FixedImages(icons), onEvent: onEvent)
     }
 
     static func presentProgress(_ window: HandlerWindow, cancellable: Bool, cancel: @escaping () -> Void) -> (() -> Void)? {

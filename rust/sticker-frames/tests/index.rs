@@ -63,3 +63,25 @@ fn an_index_with_impossible_places_or_a_cut_file_is_refused() {
         assert_eq!(Index::decode(&file[file.len() - size..], FRAME_SIZE), None);
     }
 }
+
+#[test]
+fn wider_offset_tables_accept_padding_but_never_truncate_an_offset() {
+    let index = index([(3, Entry { offset: 6, length: 8, finished: true })]);
+    let file = index.encode();
+    let (data, trailer) = file.split_last_chunk::<32>().unwrap();
+    assert_eq!(trailer[6], 1);
+    let table = u64::from_be_bytes(trailer[24..].try_into().unwrap()) as usize;
+    for width in [2, 3, 4, 8, 9] {
+        let mut bytes = data[..table].to_vec();
+        for &offset in &data[table..] {
+            bytes.extend_from_slice(&[0; 8][..width - 1]);
+            bytes.push(offset);
+        }
+        let mut trailer = *trailer;
+        trailer[6] = width as u8;
+        bytes.extend_from_slice(&trailer);
+        assert_eq!(Index::decode(&bytes, FRAME_SIZE).as_ref(), Some(&index));
+        bytes[table] = 1;
+        assert_eq!(Index::decode(&bytes, FRAME_SIZE), None);
+    }
+}

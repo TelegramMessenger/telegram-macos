@@ -44,7 +44,6 @@ public protocol PlatformWorkspace: AnyObject {
     var revealsFiles: Bool { get }
     func activateFileViewerSelecting(_ urls: [URL])
     func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL?
-    func urlsForApplications(withBundleIdentifier bundleIdentifier: String) -> [URL]
     func urlForApplication(toOpen url: URL) -> URL?
     func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage?
     func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage?
@@ -62,7 +61,6 @@ public extension PlatformWorkspace {
     @discardableResult func openSettings(_ page: PlatformSettingsPage) -> Bool { false }
     var isScreenLocked: Bool? { nil }
     func runningApplications(withBundleIdentifier bundleIdentifier: String) -> [PlatformRunningApplication] { [] }
-    func urlsForApplications(withBundleIdentifier bundleIdentifier: String) -> [URL] { urlForApplication(withBundleIdentifier: bundleIdentifier).map { [$0] } ?? [] }
     func becomeDefaultApplication(toOpenURLsWithScheme scheme: String) {}
     func trash(_ item: URL) throws -> URL? { throw CocoaError(.featureUnsupported) }
     func thumbnail(for url: URL, size: CGSize, scale: CGFloat, completion: @escaping (PlatformImage?) -> Void) { completion(nil) }

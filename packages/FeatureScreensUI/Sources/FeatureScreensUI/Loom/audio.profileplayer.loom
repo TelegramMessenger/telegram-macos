@@ -21,7 +21,6 @@ import "./feature.shared.loom"
 import audioPlayer
 import audioPlaylist
 import playlist from "./audio.playlist.presentation.loom"
-import media
 import scroll
 import ui
 
@@ -238,11 +237,8 @@ component Track(item) {
     let row = playlist.trackRow(item, playback.trackId == item.id && playback.hasBars ? facts.timeline.played : nil, compact)
     MusicTrackRow(item: row, active: playback.trackId == item.id, playing: playback.playing, palette: shownPalette(palette))
         .id(item.id).moveDisabled(!tracks.movable)
-        .accessibility(item.title, role: "button", value: row.subtitle)
-        .onTap {
-            if tracks.mode == "chat" { media.playOrPause(item.id) }
-            else { audioPlaylist.play(item.id) }
-        }
+        .accessibility(row.title, role: "button", value: row.subtitle)
+        .onTap { audioPlaylist.play(item.id) }
         .onMenu { emit("trackMenu", item.id, item.saveId) }
 }
 

@@ -18,6 +18,7 @@ state edited = false
 state picked = nil
 state lookup = ""
 state saving = false
+state submitted = ""
 state ready = false
 state canSave = false
 state bar = ["title": "Navigation.Done", "enabled": false, "loading": false]
@@ -27,8 +28,9 @@ state resolution = nil from stickers.resolve(lookup)
 
 func urlPrefix() = meUrlPrefix ?? "https://t.me/"
 func resolving() = lookup != "" && (resolution == nil || resolution.shortName != lookup || resolution.status == "fetching")
-func loaded() = picked != nil ? picked : (lookup != "" && !resolving() ? resolution.pack : nil)
-func failed() = lookup != "" && !resolving() && resolution.pack == nil
+func found() = lookup != "" && !resolving() && resolution.pack != nil && resolution.pack.kind == "stickers" ? resolution.pack : nil
+func loaded() = picked ?? found()
+func failed() = lookup != "" && !resolving() && found() == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))
@@ -54,6 +56,10 @@ on change(name) {
 }
 
 on input(id, text) {
+    if saving {
+        input = submitted
+        return
+    }
     if id == "packLink" { emit("editLink", packShortName(text, stickerLink(groupPack.displayPrefix(urlPrefix())))) }
 }
 
@@ -81,6 +87,7 @@ on link(url) { navigate.username("stickers") }
 on done() {
     if savable() {
         saving = true
+        submitted = input
         syncBar()
         try {
             await stickers.setGroupPack(peerId, loaded() != nil ? loaded().id : "")
@@ -103,7 +110,7 @@ FillScreen(bottom: 0) {
             ZStack(alignment: .bottomLeading) {
                 ZStack(alignment: .topTrailing) {
                     HStack(spacing: 0) {
-                        PlainTextInput(text: $input).limit(55).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
+                        PlainTextInput(text: $input).limit(utf16(stickerLink(urlPrefix())) + 64).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
                             .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
                             .onChange { emit("input", "packLink", newValue) }
                             .onTap { emit("submit", "packLink") }
@@ -146,4 +153,4 @@ FillScreen(bottom: 0) {
         }.frame(height: total * 50).padding(h: pageInset).fillWidth()
     }
     Spacer().frame(height: sectionGap)
-}
+}.busy(saving)

@@ -9,7 +9,9 @@ import InputDataUI
 import TelegramContext
 import LoomUI
 import LoomCore
+import LoomTelegramAPI
 import PlatformServices
+import TelegramEngineBackend
 
 public final class LoomThemeThumbnails: LoomLayeredImageSource {
     private final class Load {
@@ -137,21 +139,28 @@ public final class LoomThemeThumbnails: LoomLayeredImageSource {
 }
 
 extension LoomThemeThumbnails {
-    public static func preferredTheme(_ call: LoomCall, _ id: String) -> DefaultTheme? {
-        guard let images = call.ownerScreen?.images as? LoomThemeThumbnails, let source = images.installSource(id) else { return nil }
-        switch source {
-        case let .local(palette): return DefaultTheme(local: palette.parent, cloud: nil)
-        case let .cloud(theme, cached):
-            guard let cached else { return nil }
-            let wallpaper = AssociatedWallpaper(cloud: cached.cloudWallpaper, wallpaper: cached.wallpaper)
-            return DefaultTheme(local: cached.palette.parent, cloud: DefaultCloudTheme(cloud: theme, palette: cached.palette, wallpaper: wallpaper))
-        }
+    static func cloudKey(_ theme: TelegramTheme) -> String { "c\(theme.id)" }
+}
+
+public final class AutoNightThemesPage: LoomBoundLibrary, LoomPageBackend {
+    private let context: any AccountContextProtocol
+    private let thumbnails: LoomThemeThumbnails
+
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+        self.thumbnails = LoomThemeThumbnails(context: context, presentation: theme, fallback: (context as? LoomUIContextProviding)?.loomImages)
     }
 
-    public static func catalog(_ input: Signal<(AutoNightThemePreferences, [TelegramTheme]), NoError>, context: any AccountContextProtocol) -> Signal<(Value, (LoomCall) -> Void), NoError> {
-        let thumbnails = LoomThemeThumbnails(context: context, presentation: theme, fallback: (context as? LoomUIContextProviding)?.loomImages)
+    public func bind(_ screen: inout LoomScreenConfiguration) { screen.images = thumbnails }
+
+    public func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .nightThemes else { return nil }
+        let manager = context.sharedContext.accountManager
+        let input = combineLatest(autoNightSettings(accountManager: manager), backend.engine.themes.themes(accountManager: manager))
         let palettes = [dayClassicPalette, whitePalette, darkPalette, nightAccentPalette, systemPalette, monochromePalette, monochromeDarkPalette]
-        let local: [Value] = palettes.map { ["id": .string($0.name), "parent": .string($0.parent.rawValue), "image": .string(name($0.name))] }
+        let local: [Value] = palettes.map { ["id": .string($0.name), "parent": .string($0.parent.rawValue), "image": .string(LoomThemeThumbnails.name($0.name))] }
+        let thumbnails = self.thumbnails
         let loaded = Signal<Void, NoError> { subscriber in
             subscriber.putNext(())
             thumbnails.onLoad = { _ in subscriber.putNext(()) }
@@ -162,12 +171,12 @@ extension LoomThemeThumbnails {
             let (settings, themes) = data
             let selected = settings.theme.cloud?.cloud
             let cloud = [selected].compactMap { $0 } + themes.filter { $0.file != nil }
-            let sources: [(key: String, source: ThemeSource)] = palettes.map { ($0.name, .local($0, nil)) } + cloud.map { (cloudKey($0), .cloud($0)) }
+            let sources: [(key: String, source: ThemeSource)] = palettes.map { ($0.name, .local($0, nil)) } + cloud.map { (LoomThemeThumbnails.cloudKey($0), .cloud($0)) }
             thumbnails.update(sources, presentation: appearance.presentation)
             return loaded |> map {
                 func entry(_ theme: TelegramTheme) -> Value {
-                    let key = cloudKey(theme)
-                    return ["id": .string(key), "title": .string(theme.title), "hasFile": .bool(theme.file != nil), "image": .string(name(key)),
+                    let key = LoomThemeThumbnails.cloudKey(theme)
+                    return ["id": .string(key), "title": .string(theme.title), "hasFile": .bool(theme.file != nil), "image": .string(LoomThemeThumbnails.name(key)),
                             "thumbnail": .bool(thumbnails.hasThumbnail(key)), "installed": .bool(thumbnails.installSource(key) != nil)]
                 }
                 return ["local": .list(local), "thumbnailPalettes": thumbnails.palettes(sources), "bubbled": .bool(appearance.presentation.bubbled),
@@ -175,8 +184,21 @@ extension LoomThemeThumbnails {
                         "cloudSelection": selected.map(entry) ?? .null]
             }
         } |> distinctUntilChanged
-        return catalog |> map { value in (value, { call in call.ownerScreen?.images = thumbnails }) }
+        return catalog.start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
 
-    static func cloudKey(_ theme: TelegramTheme) -> String { "c\(theme.id)" }
+    public func perform(_ action: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setNightTheme(id) = action.fields else { return false }
+        guard let source = thumbnails.installSource(id) else { return true }
+        let chosen: DefaultTheme
+        switch source {
+        case let .local(palette): chosen = DefaultTheme(local: palette.parent, cloud: nil)
+        case let .cloud(theme, cached):
+            guard let cached else { return true }
+            let wallpaper = AssociatedWallpaper(cloud: cached.cloudWallpaper, wallpaper: cached.wallpaper)
+            chosen = DefaultTheme(local: cached.palette.parent, cloud: DefaultCloudTheme(cloud: theme, palette: cached.palette, wallpaper: wallpaper))
+        }
+        _ = updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedTheme(chosen) }.startStandalone()
+        return true
+    }
 }

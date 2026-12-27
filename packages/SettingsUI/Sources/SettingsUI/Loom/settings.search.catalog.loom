@@ -139,10 +139,18 @@ func appearanceEntries() {
     ]
 }
 
-func generalEntries() =
-    [entry("general", 0, "LiteMode.Title", "PowerSaving", ["AccountSettings.General"], page("settings.litemode"))]
-    + map(["animations", "stickers", "emoji", "menu_animations"], (name, i) =>
-        entry("general", i + 1, "LiteMode.Key." + name + ".Title", nil, ["AccountSettings.General", "LiteMode.Title"], page("settings.litemode")))
+func generalEntries() {
+    let root = ["AccountSettings.General"]
+    return [
+        [...entry("general", 5, "AccountSettings.General", nil, [], page("settings.general")), "alternate": texts(["AccountSettings.Advanced"])],
+        entry("general", 0, "LiteMode.Title", "PowerSaving", root, page("settings.litemode"))
+    ] + map(["animations", "stickers", "emoji", "menu_animations"], (name, i) =>
+        entry("general", i + 1, "LiteMode.Key." + name + ".Title", nil, root + ["LiteMode.Title"], page("settings.litemode"))) + [
+        entry("general", 6, "GeneralSettings.Shortcuts", nil, root, page("settings.shortcuts")),
+        [...entry("general", 7, "GeneralSettings.CallSettings.Text", nil, root, page("calls.settings")), "alternate": texts(["AccountSettings.SpeakersAndCamera"])],
+        [...entry("general", 8, "AccountSettings.Filters", nil, [], page("settings.folders")), "icon": "filters"]
+    ]
+}
 
 func languageEntries(languages) =
     [entry("language", 0, "AccountSettings.Language", "AppLanguage", [], page("settings.language"))]

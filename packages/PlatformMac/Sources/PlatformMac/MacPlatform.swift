@@ -95,8 +95,12 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     public func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage? { InstantPageWebEmbed(embed).webView }
 
-    private static let distanceFormatter: MKDistanceFormatter = { let formatter = MKDistanceFormatter(); formatter.unitStyle = .full; return formatter }()
-    public func distanceString(meters: Double) -> String { MacPlatform.distanceFormatter.string(fromDistance: meters) }
+    public func distanceString(meters: Double, locale: Locale) -> String {
+        let formatter = MKDistanceFormatter()
+        formatter.locale = locale
+        formatter.unitStyle = .full
+        return formatter.string(fromDistance: meters)
+    }
 
     public let mediaFiles: PlatformMediaFiles? = MacMediaFiles()
     public let videoMessageMovies: PlatformVideoMessageMovies? = MacVideoMessageMovies()

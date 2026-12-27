@@ -1,5 +1,4 @@
 import Foundation
-import PlatformServices
 import TelegramCore
 @testable import TelegramUtils
 import XCTest
@@ -8,23 +7,11 @@ final class BirthdayFormattingTests: XCTestCase {
     func testBirthdaysKeepTheirCalendarDayAcrossViewerTimeZones() throws {
         let previous = NSTimeZone.default
         defer { NSTimeZone.default = previous }
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
-        let reference = DateFormatter()
-        reference.locale = SystemLanguage.formats
-        reference.calendar = calendar
-        reference.timeZone = calendar.timeZone
-        reference.dateStyle = .medium
-        let december = try XCTUnwrap(calendar.date(from: DateComponents(year: 2011, month: 12, day: 30)))
-        let expectedDate = reference.string(from: december)
-        reference.setLocalizedDateFormatFromTemplate("MMMd")
-        let leapDay = try XCTUnwrap(calendar.date(from: DateComponents(year: 2000, month: 2, day: 29)))
-        let expectedDay = reference.string(from: leapDay)
-
+        let locale = Locale(identifier: "en_US")
         for zone in ["UTC", "Pacific/Chatham", "Pacific/Apia", "Pacific/Kiritimati", "America/Los_Angeles"] {
             NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
-            XCTAssertEqual(formatBirthdayToString(day: 30, month: 12, year: 2011), expectedDate, zone)
-            XCTAssertEqual(formatBirthdayToString(day: 29, month: 2, year: nil), expectedDay, zone)
+            XCTAssertEqual(formatBirthdayToString(day: 30, month: 12, year: 2011, locale: locale), "Dec 30, 2011", zone)
+            XCTAssertEqual(formatBirthdayToString(day: 29, month: 2, year: nil, locale: locale), "Feb 29", zone)
             XCTAssertNil(formatBirthdayToString(day: 29, month: 2, year: 2001), zone)
             XCTAssertNil(formatBirthdayToString(day: 31, month: 4, year: nil), zone)
         }

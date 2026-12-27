@@ -58,8 +58,7 @@ public struct DesktopNotificationStore {
         func copy() -> Rules { Rules(telegram_notification_store_copy(id, [], 0)) }
 
         func ask(_ step: String, _ values: [String?]) -> [[String]] {
-            let input = telegramRustFields([step] + values)
-            return telegram_notification_store_step(id, input, input.count).lines
+            DesktopNotificationCall.lines([step] + values) { telegram_notification_store_step(id, $0, $0.count) }
         }
     }
 

@@ -9,6 +9,19 @@ test "Traditional Chinese variants select the right menu item and preserve the s
     expectCall("language.doNotTranslate", args: ["zh-Hant-TW"], count: 1)
 }
 
+test "the implicit base language cannot be added by unchecking it" {
+    expect(first(ignoreMenu()).id == "en" && first(ignoreMenu()).icon == "menu_check_selected")
+    expect(first(ignoreMenu()).enabled == false && ignoreMenu()[1].enabled)
+    handle("ignore", args: ["en"])
+    expectCall("language.doNotTranslate", count: 0)
+    handle("ignore", args: ["de"])
+    expectCall("language.doNotTranslate", args: ["de"], count: 1)
+    set(data: [...data, "ignoredCodes": ["de"]])
+    expect(first(ignoreMenu()).enabled && first(ignoreMenu()).icon == "")
+    handle("ignore", args: ["en"])
+    expectCall("language.doNotTranslate", args: ["en"], count: 1)
+}
+
 test "the selected pack does not start another download" {
     handle("apply", args: ["en"])
     expectCall("language.apply", count: 0)

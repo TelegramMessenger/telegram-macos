@@ -70,6 +70,17 @@ final class CanvasCharacterFormatTests: AppKitTestCase {
         XCTAssertEqual(cellRuns(vr, 1, 1).filter { $0.attributes.italic }.map(\.text).joined(), "Eng")
     }
 
+    func test_codeTakesNoMarks() throws {
+        let v = makeCanvas([para("p", "word"), codeBlock("c", language: nil, "secret")])
+        let code = try XCTUnwrap(region(v, .code(BlockID("c")))), word = try XCTUnwrap(region(v, .paragraph(BlockID("p"))))
+        v.selectedGlobalRange = (word.globalStart, code.globalStart + code.length)
+        v.toggleSpoiler(); v.setLink("https://telegram.org")
+        XCTAssertEqual(text(v, "p", matching: \.spoiler), "word")
+        v.setCaret(global: code.globalStart); v.toggleSpoiler(); v.commitText("X")
+        let marks = code.layout.attributedString.attributes(at: 0, effectiveRange: nil).merging(code.layout.attributedString.attributes(at: 3, effectiveRange: nil)) { $1 }
+        XCTAssertTrue(code.layout.attributedString.string == "Xsecret" && marks[.rtSpoiler] == nil && marks[.link] == nil)
+    }
+
     func test_pendingTypingAttributesCaretMoveAndNotification() throws {
         let v = canvas()
         selectParagraph(v, "h", 2, 2); v.toggleBold(); v.toggleItalic(); v.toggleSpoiler()

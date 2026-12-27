@@ -5,6 +5,7 @@ import EntertainmentUI
 import FeatureNavigation
 import Foundation
 import GroupCallScreenUI
+import HiddenChats
 import InputDataUI
 import LockdownDialogs
 import LoomUI
@@ -56,9 +57,7 @@ public final class ChatWindow<Context: AppAccountContext>: WindowPanes {
 
 public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol, Context: AppContext<Shared> & AppAccountContext> {
     private let content: (_ parent: Context, _ size: CGSize, _ minimum: CGSize) -> Context?, show: (ChatWindow<Context>) -> Void, account: (AccountRecordId) -> Context?
-    private struct Key: Hashable {
-        let peerId: PeerId, accountId: AccountRecordId
-    }
+    private struct Key: Hashable { let peerId: PeerId, accountId: AccountRecordId }
 
     private var windows: [Key: ChatWindow<Context>] = [:]
     var page: (Context, PeerId) -> LoomScreenController = { LoomScreens.controller("chat.screen", context: $0, state: ["peerId": .int(Int($1.toInt64()))]) as! LoomScreenController }
@@ -94,16 +93,11 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         let key = Key(peerId: peerId, accountId: parent.account.id)
         guard !bringToFront(key) else { return }
         confirmLockdownChatNavigation(context: parent, peerId: peerId) { [weak self] in
-            guard let self, !bringToFront(key) else { return }
-            make(key, from: parent)
+            if let self, !bringToFront(key) { make(key, from: parent) }
         }
     }
 
-    private func bringToFront(_ key: Key) -> Bool {
-        guard let chat = windows[key] else { return false }
-        chat.context.window.makeKeyAndOrderFront(nil)
-        return true
-    }
+    private func bringToFront(_ key: Key) -> Bool { windows[key].map { $0.context.window.makeKeyAndOrderFront(nil) } != nil }
 
     private func make(_ key: Key, from parent: Context) {
         guard let context = content(parent, CGSize(width: 500, height: 600), CGSize(width: 400, height: 550)) else { return }
@@ -121,7 +115,8 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         chat.split.layoutSubtreeIfNeeded()
         chat.subscriptions.add(page.ready.get().start(next: { [weak window] _ in window?.makeKeyAndOrderFront(nil) }))
         window.closeInterceptor = { [weak self] in
-            self?.close(key)
+            guard let chat = self?.windows[key], !chat.context.sharedContext.lockState.isLocked else { self?.close(key); return true }
+            chat.navigation.replacing(under: LoomModals.controllers(in: chat.context.window)) { self?.close(key) }
             return true
         }
         window.set(shortcut: "global_search", with: chat.navigation) { event in
@@ -160,8 +155,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             guard let chat, !LoomModals.has(in: chat.context.window) else { return .rejected }
             return inMainWindow { $0.window.perform(shortcut: "quick_search", event: event) }
         }
-        let closed = LoomNavigationHost(LoomScreenHost.self, LoomScreenHost(), chat.context.window.native())
-        chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? closed },
+        chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? LoomNavigationHost(LoomScreenHost(), nil) },
                                                        mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() },
                                                        globalSearch: { query, peer, cached in
                                                            _ = inMainWindow {
@@ -185,6 +179,19 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         window.orderOut(nil)
         chat.split.view.removeFromSuperview()
     }
+}
+
+public func mainWindowTitle(_ context: any AppAccountContext) -> Signal<String, NoError> {
+    let shared = context.sharedContext, engine = context.engine
+    let chat = context.globalPeerHandler.get() |> map { $0?.peerId } |> distinctUntilChanged |> mapToSignal { id in
+        id.map { engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: $0)) } ?? .single(nil)
+    }
+    let account = combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)), shared.activeAccounts) |> map { $1.accounts.count > 1 ? $0 : nil }
+    let hidden = HiddenChatsContext.context(for: context.account).visibility
+    return combineLatest(queue: .mainQueue(), chat, account, shared.isPasscodeLocked, hidden) |> map { [own = context.peerId] chat, account, isLocked, hidden in
+        guard let chat, !isLocked, !hidden.isPrivate, !hidden.hiddenPeerIds.contains(chat.id) else { return appName }
+        return chatWindowTitle(chat: chat, account: account, isSavedMessages: chat.id == own, isLocked: false)
+    } |> distinctUntilChanged
 }
 
 func chatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, isLocked: Bool) -> String {

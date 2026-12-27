@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use telegram_characters::{canonical, cluster_end};
 
 const COMPONENT_LIMIT: usize = 255;
+const SMALL_EXTENSION_LIMIT: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rules {
@@ -23,9 +24,26 @@ pub fn label(text: &str) -> Option<&str> {
 }
 
 pub fn media_kinds(types: &[&str]) -> Option<Vec<usize>> {
-    let types: HashSet<Cow<str>> = types.iter().map(|kind| canonical(kind)).collect();
-    let kinds: Vec<usize> = (0..MEDIA.len()).filter(|&place| types.contains(MEDIA[place].0)).collect();
-    Some(kinds).filter(|kinds| !kinds.is_empty() && kinds.len() == types.len())
+    let mut mask = 0u8;
+    for &kind in types {
+        let bit = match canonical(kind).as_ref() {
+            "public.image" => 1,
+            "public.movie" => 2,
+            "public.audio" => 4,
+            _ => return None,
+        };
+        mask |= bit;
+    }
+    if mask == 0 {
+        return None;
+    }
+    let mut kinds = Vec::with_capacity(mask.count_ones() as usize);
+    for place in 0..MEDIA.len() {
+        if mask & (1 << place) != 0 {
+            kinds.push(place);
+        }
+    }
+    Some(kinds)
 }
 
 fn clusters(text: &str) -> impl Iterator<Item = &str> {
@@ -54,50 +72,124 @@ fn is_control(letter: char) -> bool {
             | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}')
 }
 
+fn is_unsafe_ascii(byte: u8) -> bool {
+    byte <= b' '
+        || byte == 0x7f
+        || matches!(byte, b'<' | b'>' | b':' | b'"' | b'/' | b'\\' | b'|' | b'?' | b'*' | b';' | b'[' | b']')
+}
+
+fn is_illegal_windows_ascii(byte: u8) -> bool {
+    byte < b' ' || byte == 0x7f || matches!(byte, b'<' | b'>' | b':' | b'"' | b'/' | b'\\' | b'|' | b'?' | b'*')
+}
+
 fn units(rules: Rules, text: &str) -> usize {
     match rules {
-        Rules::Windows => text.encode_utf16().count(),
-        Rules::Linux => text.len(),
+        Rules::Windows if !text.is_ascii() => text.encode_utf16().count(),
+        _ => text.len(),
     }
 }
 
 fn folded(rules: Rules, text: &str) -> Cow<'_, str> {
-    match rules {
-        Rules::Windows => {
-            let lower: String = text.chars().flat_map(char::to_lowercase).collect();
-            canonical(&lower).into_owned().into()
-        }
-        Rules::Linux => text.to_ascii_lowercase().into(),
+    if rules == Rules::Linux || text.is_ascii() {
+        return if text.as_bytes().iter().any(u8::is_ascii_uppercase) {
+            text.to_ascii_lowercase().into()
+        } else {
+            text.into()
+        };
     }
+    let lower: String = text.chars().flat_map(char::to_lowercase).collect();
+    canonical(&lower).into_owned().into()
 }
 
 fn ends_with_a_dot(item: &str) -> bool {
+    let bytes = item.as_bytes();
+    if bytes.last() != Some(&b'.') {
+        return false;
+    }
+    if bytes.len() == 1 || (0x20..=0x7e).contains(&bytes[bytes.len() - 2]) {
+        return true;
+    }
     let start = clusters(item).last().map_or(0, |last| item.len() - last.len());
     &item[start..] == "."
 }
 
 pub fn usable<'a>(rules: Rules, extensions: &[&'a str]) -> Vec<&'a str> {
-    let mut seen = HashSet::new();
-    let usable = |item: &&'a str| {
-        let is_unsafe = |letter: char| {
-            letter == ' ' || is_control(letter) || "<>:\"/\\|?*;[]".contains(letter) || is_bidi_control(letter)
-        };
-        !item.is_empty()
-            && !ends_with_a_dot(item)
-            && !item.chars().any(is_unsafe)
-            && seen.insert(folded(rules, item).into_owned())
+    let is_unsafe = |letter: char| {
+        letter == ' ' || is_control(letter) || "<>:\"/\\|?*;[]".contains(letter) || is_bidi_control(letter)
     };
-    extensions.iter().map(|item| item.trim_start_matches('.')).filter(usable).collect()
+    let mut small: Vec<Cow<'a, str>> = Vec::new();
+    let mut large: Option<HashSet<Cow<'a, str>>> = None;
+    let mut kept = Vec::with_capacity(extensions.len().min(SMALL_EXTENSION_LIMIT));
+    for &raw in extensions {
+        let item = raw.trim_start_matches('.');
+        if item.is_empty() || ends_with_a_dot(item) {
+            continue;
+        }
+        let unsafe_char = if item.is_ascii() {
+            item.as_bytes().iter().copied().any(is_unsafe_ascii)
+        } else {
+            item.chars().any(is_unsafe)
+        };
+        if unsafe_char {
+            continue;
+        }
+        let key = folded(rules, item);
+        if let Some(seen) = &mut large {
+            if seen.insert(key) {
+                kept.push(item);
+            }
+        } else if !small.iter().any(|existing| existing == &key) {
+            if small.len() == SMALL_EXTENSION_LIMIT {
+                let mut seen = HashSet::with_capacity(extensions.len());
+                seen.extend(small.drain(..));
+                seen.insert(key);
+                large = Some(seen);
+            } else {
+                small.push(key);
+            }
+            kept.push(item);
+        }
+    }
+    kept
 }
 
 pub fn filter<'a>(rules: Rules, extensions: &[&'a str]) -> Option<(String, Vec<&'a str>)> {
     let extensions = usable(rules, extensions);
-    let patterns: Vec<String> = extensions.iter().map(|extension| format!("*.{extension}")).collect();
-    Some((patterns.join(", "), extensions)).filter(|(_, extensions)| !extensions.is_empty())
+    if extensions.is_empty() {
+        return None;
+    }
+    let capacity = extensions.iter().map(|ext| ext.len() + 2).sum::<usize>() + (extensions.len() - 1) * 2;
+    let mut label = String::with_capacity(capacity);
+    for (place, &extension) in extensions.iter().enumerate() {
+        if place != 0 {
+            label.push_str(", ");
+        }
+        label.push_str("*.");
+        label.push_str(extension);
+    }
+    Some((label, extensions))
 }
 
 fn is_reserved_on_windows(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or("").trim_end_matches(' ');
+    if stem.is_ascii() {
+        return match stem.len() {
+            3 => {
+                stem.eq_ignore_ascii_case("CON")
+                    || stem.eq_ignore_ascii_case("PRN")
+                    || stem.eq_ignore_ascii_case("AUX")
+                    || stem.eq_ignore_ascii_case("NUL")
+            }
+            4 => {
+                let last = stem.as_bytes()[3];
+                matches!(last, b'1'..=b'9')
+                    && (stem[..3].eq_ignore_ascii_case("COM") || stem[..3].eq_ignore_ascii_case("LPT"))
+            }
+            6 => stem.eq_ignore_ascii_case("CONIN$"),
+            7 => stem.eq_ignore_ascii_case("CONOUT$"),
+            _ => false,
+        };
+    }
     let upper: String = stem.chars().flat_map(char::to_uppercase).collect();
     match upper.as_str() {
         "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" => true,
@@ -108,10 +200,39 @@ fn is_reserved_on_windows(name: &str) -> bool {
 }
 
 fn windows_component(raw: &str) -> Option<String> {
+    if raw.is_ascii() && !raw.as_bytes().contains(&b'\r') {
+        let mut bytes = Vec::with_capacity(raw.len());
+        let mut kept = 0;
+        for &byte in raw.as_bytes() {
+            let clean = if is_illegal_windows_ascii(byte) { b'_' } else { byte };
+            bytes.push(clean);
+            if clean != b' ' && clean != b'.' {
+                kept = bytes.len();
+            }
+        }
+        if kept == 0 {
+            return None;
+        }
+        bytes.truncate(kept);
+        let cleaned = String::from_utf8(bytes).expect("ascii");
+        if is_reserved_on_windows(&cleaned) {
+            let mut out = String::with_capacity(cleaned.len() + 1);
+            out.push('_');
+            out.push_str(&cleaned);
+            return Some(out);
+        }
+        return Some(cleaned);
+    }
     let is_illegal =
         |letter: char| letter < ' ' || letter == '\u{7f}' || "<>:\"/\\|?*".contains(letter) || is_bidi_control(letter);
-    let cleaned: String =
-        clusters(raw).map(|cluster| if cluster.chars().any(is_illegal) { "_" } else { cluster }).collect();
+    let mut cleaned = String::with_capacity(raw.len());
+    for cluster in clusters(raw) {
+        if cluster.chars().any(is_illegal) {
+            cleaned.push('_');
+        } else {
+            cleaned.push_str(cluster);
+        }
+    }
     let mut kept = 0;
     let mut end = 0;
     for cluster in clusters(&cleaned) {
@@ -120,32 +241,90 @@ fn windows_component(raw: &str) -> Option<String> {
             kept = end;
         }
     }
-    let cleaned = &cleaned[..kept];
-    let prefix = if is_reserved_on_windows(cleaned) { "_" } else { "" };
-    (!cleaned.is_empty()).then(|| format!("{prefix}{cleaned}"))
+    if kept == 0 {
+        return None;
+    }
+    cleaned.truncate(kept);
+    if is_reserved_on_windows(&cleaned) {
+        let mut out = String::with_capacity(cleaned.len() + 1);
+        out.push('_');
+        out.push_str(&cleaned);
+        return Some(out);
+    }
+    Some(cleaned)
 }
 
-fn component(rules: Rules, name: &str) -> Option<String> {
+fn component(rules: Rules, name: &str) -> Option<Cow<'_, str>> {
     if rules == Rules::Windows {
-        return windows_component(name);
+        return windows_component(name).map(Cow::Owned);
     }
     let is_illegal = |letter: char| letter == '/' || letter == '\0' || is_bidi_control(letter);
-    let name = name.replace(is_illegal, "_");
-    Some(name).filter(|name| !matches!(name.as_str(), "" | "." | ".."))
+    let has_illegal = if name.is_ascii() {
+        name.as_bytes().iter().any(|&byte| byte == b'/' || byte == 0)
+    } else {
+        name.chars().any(is_illegal)
+    };
+    let name: Cow<'_, str> = if has_illegal { name.replace(is_illegal, "_").into() } else { name.into() };
+    Some(name).filter(|name| !matches!(name.as_ref(), "" | "." | ".."))
 }
 
 fn ending(rules: Rules, name: &str, extensions: &[&str]) -> Option<usize> {
-    let endings: HashSet<String> =
-        extensions.iter().map(|extension| folded(rules, &format!(".{extension}")).into_owned()).collect();
-    let lengths: HashSet<usize> = endings.iter().map(String::len).collect();
-    let longest = lengths.iter().copied().max().unwrap_or(0);
+    if extensions.is_empty() {
+        return None;
+    }
+    if extensions.iter().all(|ext| ext.is_ascii()) {
+        let max_len = extensions.iter().map(|ext| ext.len() + 1).max().unwrap_or(0);
+        let bytes = name.as_bytes();
+        let tail_start = bytes.len().saturating_sub(max_len);
+        if rules == Rules::Linux || bytes[tail_start..].is_ascii() {
+            let mut found = None;
+            let mut best_len = 0;
+            for &extension in extensions {
+                let need = extension.len() + 1;
+                if need <= best_len || need > bytes.len() {
+                    continue;
+                }
+                let start = bytes.len() - need;
+                if bytes[start] == b'.' && bytes[start + 1..].eq_ignore_ascii_case(extension.as_bytes()) {
+                    best_len = need;
+                    found = Some(start);
+                }
+            }
+            return found;
+        }
+    }
+    let mut endings = HashSet::with_capacity(extensions.len());
+    let mut length_mask = 0u64;
+    let mut long_lengths: HashSet<usize> = HashSet::new();
+    let mut longest = 0;
+    for &extension in extensions {
+        let folded_ext = folded(rules, extension);
+        let mut entry = String::with_capacity(folded_ext.len() + 1);
+        entry.push('.');
+        entry.push_str(&folded_ext);
+        let len = entry.len();
+        longest = longest.max(len);
+        if len < 64 {
+            length_mask |= 1u64 << len;
+        } else {
+            long_lengths.insert(len);
+        }
+        endings.insert(entry);
+    }
+    let matches_length = |len: usize| {
+        if len < 64 { (length_mask >> len) & 1 != 0 } else { !long_lengths.is_empty() && long_lengths.contains(&len) }
+    };
     let (mut length, mut found) = (0, None);
     for (place, letter) in name.char_indices().rev() {
-        length += folded(rules, &name[place..place + letter.len_utf8()]).len();
+        length += if rules == Rules::Linux || letter.is_ascii() {
+            letter.len_utf8()
+        } else {
+            folded(rules, &name[place..place + letter.len_utf8()]).len()
+        };
         if length > longest {
             break;
         }
-        if lengths.contains(&length) && endings.contains(folded(rules, &name[place..]).as_ref()) {
+        if matches_length(length) && endings.contains(folded(rules, &name[place..]).as_ref()) {
             found = Some(place);
         }
     }
@@ -153,31 +332,50 @@ fn ending(rules: Rules, name: &str, extensions: &[&str]) -> Option<usize> {
 }
 
 fn shortened(rules: Rules, name: &str, extensions: &[&str]) -> Option<String> {
-    let dot = || name.char_indices().skip(1).filter(|&(_, letter)| letter == '.').last().map(|(place, _)| place);
+    let dot = || name.rfind('.').filter(|&place| place > 0);
     let start = ending(rules, name, extensions).or_else(dot).unwrap_or(name.len());
     let (stem, suffix) = name.split_at(start);
     let mut room = COMPONENT_LIMIT.checked_sub(units(rules, suffix))?;
-    let mut end = 0;
-    for cluster in clusters(stem) {
-        let Some(left) = room.checked_sub(units(rules, cluster)) else { break };
-        (room, end) = (left, end + cluster.len());
+    let end = if stem.is_ascii() && !stem.as_bytes().contains(&b'\r') {
+        room.min(stem.len())
+    } else {
+        let mut kept = 0;
+        for cluster in clusters(stem) {
+            let Some(left) = room.checked_sub(units(rules, cluster)) else { break };
+            (room, kept) = (left, kept + cluster.len());
+        }
+        kept
+    };
+    if end == 0 {
+        return None;
     }
-    (end != 0).then(|| format!("{}{suffix}", &stem[..end]))
+    let mut out = String::with_capacity(end + suffix.len());
+    out.push_str(&stem[..end]);
+    out.push_str(suffix);
+    Some(out)
+}
+
+fn complete<'a>(rules: Rules, name: &'a str, extensions: &[&str]) -> Option<Cow<'a, str>> {
+    let name = component(rules, name)?;
+    match extensions.first() {
+        Some(first) if ending(rules, &name, extensions).is_none() => {
+            let mut out = String::with_capacity(name.len() + 1 + first.len());
+            out.push_str(&name);
+            out.push('.');
+            out.push_str(first);
+            Some(Cow::Owned(out))
+        }
+        _ => Some(name),
+    }
 }
 
 pub fn suggested_name(rules: Rules, wished: &str, extensions: &[&str]) -> Option<String> {
     let extensions = usable(rules, extensions);
-    let complete = |name: &str| {
-        let name = component(rules, name)?;
-        match extensions.first() {
-            Some(first) if ending(rules, &name, &extensions).is_none() => Some(format!("{name}.{first}")),
-            _ => Some(name),
-        }
-    };
-    let name = complete(wished)?;
+    let name = complete(rules, wished, &extensions)?;
     if units(rules, &name) <= COMPONENT_LIMIT {
-        return Some(name);
+        return Some(name.into_owned());
     }
-    let name = complete(&shortened(rules, &name, &extensions)?)?;
-    Some(name).filter(|name| units(rules, name) <= COMPONENT_LIMIT)
+    let trimmed = shortened(rules, &name, &extensions)?;
+    let name = complete(rules, &trimmed, &extensions)?;
+    Some(name.into_owned()).filter(|name| units(rules, name) <= COMPONENT_LIMIT)
 }

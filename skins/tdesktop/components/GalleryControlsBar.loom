@@ -18,11 +18,17 @@ component GalleryControlsBar(author, tools, hover = "") {
             if author.name != "" && author.date != "" {
                 Text("•").font(size: 13).color("#ffffff").opacity(0.8).accessibility("", role: "none")
             }
-            Text(spans: [["text": author.date, "underline": hover == "date"]]).font(size: 13).color("#ffffff").lineLimit(1)
-                .opacity(hover == "date" ? 1 : 0.8)
-                .onHover { emit("galleryHover", "date", hovering) }
-                .onTap { emit("galleryDate") }
-                .accessibility(author.date, role: "button").id("date")
+            if author.dateLink == false {
+                ZStack {
+                    Text(author.date).font(size: 13).color("#ffffff").lineLimit(1).opacity(0.8).id("date")
+                }.cursor("arrow").onTap {}.accessibility(role: "none")
+            } else {
+                Text(spans: [["text": author.date, "underline": hover == "date"]]).font(size: 13).color("#ffffff").lineLimit(1)
+                    .opacity(hover == "date" ? 1 : 0.8)
+                    .onHover { emit("galleryHover", "date", hovering) }
+                    .onTap { emit("galleryDate") }
+                    .accessibility(author.date, role: "button").id("date")
+            }
         }.frame(maxWidth: stacked ? max(0, tools.width - 6 * 46 - 28) : ((tools.stripWidth ?? 0) > 0 ? 320 : nil), height: 17).margin(leading: 14, bottom: 9)
         ZStack { content }.alignSelf(.bottom).margin(bottom: stacked ? 54 : 0)
         HStack(spacing: 0) {

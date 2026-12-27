@@ -206,7 +206,7 @@ test "only the days belong to the month that slides, title and arrows stay" {
     expect(element("month.1769904000").frame.y >= element("previous").frame.y + element("previous").frame.height)
     tap("previous")
     expect(displayMonth == 1 && transitionDirection == "pushFromLeft")
-    expect(element("month.1767225600").exists && !element("month.1769904000").exists)
+    expect(month < 1769904000 && element("month." + str(month)).exists && !element("month.1769904000").exists)
     tap("next")
     expect(displayMonth == 2 && transitionDirection == "pushFromRight")
 }

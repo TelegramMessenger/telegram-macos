@@ -12,9 +12,14 @@ public enum MessageTextMediaViewType {
     case text
 }
 
-public func pullText(from message:Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (string: NSString, justSpoiled: String) {
-    let pulled = pullTextComponents(from: message, mediaViewType: mediaViewType, messagesCount: messagesCount, notifications: notifications, innerSubject: innerSubject, showsSpoilers: showsSpoilers)
+public func pullText(from message:Message, mediaViewType: MessageTextMediaViewType = .emoji, album: [Message] = [], notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (string: NSString, justSpoiled: String) {
+    let pulled = pullTextComponents(from: message, mediaViewType: mediaViewType, album: album, notifications: notifications, innerSubject: innerSubject, showsSpoilers: showsSpoilers)
     return (string: pulled.text.nsstring, justSpoiled: pulled.justSpoiled)
+}
+
+private func albumLabel(_ album: [Message], same: (Int) -> String) -> String {
+    let photos = album.filter { $0.media.first is TelegramMediaImage }.count
+    return photos > 0 && photos < album.count ? L.sharedMedia.mediaCount(album.count) : same(max(1, album.count))
 }
 
 func listPreview(_ media: Media?, innerSubject: EngineMessageReplyInnerSubject?) -> (label: String, text: String, entities: [MessageTextEntity])? {
@@ -31,7 +36,7 @@ func listPreview(_ media: Media?, innerSubject: EngineMessageReplyInnerSubject?)
     return ("☑️ ", todo.text, todo.textEntities)
 }
 
-func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaViewType = .emoji, messagesCount: Int = 1, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (text: String, justSpoiled: String) {
+func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaViewType = .emoji, album: [Message] = [], notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil, showsSpoilers: Bool = false) -> (text: String, justSpoiled: String) {
     let shown = message.shownText
     var messageText = shown.text
     if messageText.isEmpty {
@@ -64,10 +69,10 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                 if mediaViewType == .emoji {
                     messageText = ("🖼 " + messageText)
                 }
-            } else if messagesCount == 1, image.video != nil {
+            } else if album.count <= 1, image.video != nil {
                 messageText = L.chatList.livePhoto
             } else {
-                messageText = L.chat.listPhoto1(messagesCount)
+                messageText = albumLabel(album, same: L.chat.listPhoto1)
             }
         case let dice as TelegramMediaDice:
             messageText = dice.emoji
@@ -79,19 +84,13 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
             }
         case let media as TelegramMediaPaidContent:
             if message.text.isEmpty {
-                let hasVideo = media.extendedMedia.contains {
-                    switch $0 {
-                    case let .full(media):
-                        return media is TelegramMediaFile
-                    case let .preview(_, _, videoDuration):
-                        return videoDuration != nil
-                    }
-                }
-                if hasVideo {
-                    messageText = L.chat.listVideo1(media.extendedMedia.count)
-                } else {
-                    messageText = L.chat.listPhoto1(media.extendedMedia.count)
-                }
+                let count = media.extendedMedia.count
+                let videos = media.extendedMedia.filter {
+                    if case let .preview(_, _, videoDuration) = $0 { return videoDuration != nil }
+                    if case let .full(media) = $0 { return media is TelegramMediaFile }
+                    return false
+                }.count
+                messageText = videos == 0 ? L.chat.listPhoto1(count) : videos == count ? L.chat.listVideo1(count) : L.sharedMedia.mediaCount(count)
             }
         case _ as TelegramMediaGiveawayResults:
             messageText = L.message.giveawayResult
@@ -113,14 +112,10 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                     } else {
                         messageText = L.chat.listGIF
                     }
-                } else {
-                    if !message.text.isEmpty {
-                        if mediaViewType == .emoji {
-                            messageText = ("📹 " + messageText)
-                        }
-                    } else {
-                        messageText = L.chat.listVideo1(messagesCount)
-                    }
+                } else if message.text.isEmpty {
+                    messageText = albumLabel(album, same: L.chat.listVideo1)
+                } else if mediaViewType == .emoji {
+                    messageText = ("📹 " + messageText)
                 }
             } else if fileMedia.isMusic {
                 var tags: [String] = []
@@ -130,7 +125,7 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                 }
                 messageText = "🎵 " + (tags.isEmpty ? fileMedia.fileName ?? "" : tags.joined(separator: " - "))
             } else if message.text.isEmpty {
-                messageText = fileMedia.fileName ?? "File"
+                messageText = fileMedia.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "File"
             } else if mediaViewType == .emoji {
                 messageText = "📎 " + messageText
             }

@@ -255,13 +255,13 @@ on removeToken(removed) {
     finishSelectionChange()
 }
 
-on togglePeer(peerId, title, countsTowardLimit, threadId) {
+on togglePeer(peerId, title, countsTowardLimit, threadId, secret) {
     if pickedIds[peerId] == true {
         removePickedPeer(peerId)
     } else if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
         share.limitReached()
     } else {
-        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit]) }
+        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true]) }
         pickedIds[peerId] = true
         if threadId != "" { threadIds[peerId] = threadId }
         if query != "" { emit("clearSearch") }
@@ -280,7 +280,7 @@ func selectPeerRow(row, forceMultiple, activation) {
         emit("premiumRequired", row)
     } else if forceMultiple || (multipleSelection && row.selectable) {
         if forceMultiple { multipleSelection = true }
-        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "")
+        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret")
     } else if !forceMultiple && !submitting {
         submitting = true
         share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
@@ -350,7 +350,10 @@ on mentionPicked(newComment, newEntities) {
 }
 
 on shareSendOptions() {
-    if canConfirm { ui.menu("sendMenu", [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute"), featureMenuEntry(l10n("Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]) }
+    if canConfirm {
+        ui.menu("sendMenu", [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")]
+            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n("Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
+    }
 }
 
 on sendMenu(choice) {
@@ -391,6 +394,8 @@ on key(name, modifiers, repeated) {
     let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
     if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
+    } else if name == "escape" && (query != "" || searchText != "" || tokenText != "") && count(modifiers ?? []) == 0 {
+        emit("clearSearch")
     } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
         ui.pass()
     } else {

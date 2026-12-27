@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 private typealias Ink = SIMD4<Float>
 private typealias Sample = (CGFloat, CGFloat) -> Ink
@@ -36,8 +37,8 @@ private func mix(_ a: Ink, _ b: Ink, _ amount: Float) -> Ink {
 }
 
 private final class PictureSpace {
-    enum Conversion {
-        case unchanged, toSRGB, toP3
+    enum Conversion: UInt64 {
+        case unchanged = 0, toP3 = 1, toSRGB = 2
 
         func apply(_ r: Float, _ g: Float, _ b: Float) -> Ink {
             switch self {
@@ -78,7 +79,7 @@ private final class PictureSpace {
     func buffer(_ image: PlatformImage) -> Buffer? {
         let id = ObjectIdentifier(image.storage)
         if let buffer = buffers[id] { return buffer }
-        guard let pixels = image.pixels, let conversion = conversion(from: pixels.colorSpace),
+        guard let pixels = image.pixels, let conversion = Self.conversion(from: pixels.colorSpace, to: output, linear: linear),
               pixels.premultipliedRGBA.count <= inputBytesLeft else { return nil }
         let buffer: Buffer = (Array(pixels.premultipliedRGBA), conversion)
         inputBytesLeft -= buffer.bytes.count
@@ -86,7 +87,7 @@ private final class PictureSpace {
         return buffer
     }
 
-    func conversion(from source: PlatformColorSpace) -> Conversion? {
+    static func conversion(from source: PlatformColorSpace, to output: PlatformColorSpace, linear: Bool) -> Conversion? {
         if source == output, !linear || source == .sRGB || source == .displayP3 { return .unchanged }
         if source == .sRGB, output == .displayP3 { return .toP3 }
         if source == .displayP3, output == .sRGB { return .toSRGB }
@@ -122,7 +123,7 @@ private final class PictureSpace {
 
     func color(_ color: PlatformColor) -> Ink? {
         let c = color.components
-        guard let conversion = conversion(from: color.space), c.count == 4, c.allSatisfy({ (0...1).contains($0) }) else { return nil }
+        guard let conversion = Self.conversion(from: color.space, to: output, linear: linear), c.count == 4, c.allSatisfy({ (0...1).contains($0) }) else { return nil }
         return input(Ink(Float(c[0]), Float(c[1]), Float(c[2]), 1) * Float(c[3]), conversion)
     }
 
@@ -661,40 +662,41 @@ private final class PictureRenderer: PlatformPictureRenderer {
 }
 
 extension PlatformPixels {
-    private func forEachBatch(in target: PlatformColorSpace, _ consume: ([UInt8]) -> Void) -> Bool {
-        let space = PictureSpace(output: target, linear: true)
-        guard let conversion = space.conversion(from: colorSpace), premultipliedRGBA.count <= Self.byteLimit,
+    private func forEachBatch(in target: PlatformColorSpace, _ consume: (UInt64, [UInt8]) -> Bool) -> Bool {
+        guard let direction = PictureSpace.conversion(from: colorSpace, to: target, linear: true), premultipliedRGBA.count <= Self.byteLimit,
               premultipliedRGBA.count.isMultiple(of: 4) else { return false }
-        forEachRGBABatch { bytes in
-            if conversion != .unchanged {
-                for i in stride(from: 0, to: bytes.count, by: 4) {
-                    let pixel = space.bytes(space.pixel(bytes, at: i, conversion))
-                    (bytes[i], bytes[i + 1], bytes[i + 2]) = (pixel.x, pixel.y, pixel.z)
-                }
-            }
-            consume(bytes)
-        }
-        return true
+        if premultipliedRGBA.count <= 65_536 { return premultipliedRGBA.isEmpty || consume(direction.rawValue, Array(premultipliedRGBA)) }
+        var valid = true
+        forEachRGBABatch(size: direction == .unchanged ? 65_536 : 1 << 20) { valid = valid && consume(direction.rawValue, $0) }
+        return valid
     }
 
     public func converted(to target: PlatformColorSpace) -> PlatformPixels? {
         if colorSpace == target { return self }
         var result = Data()
-        guard forEachBatch(in: target, { result.append(contentsOf: $0) }) else { return nil }
-        return PlatformPixels(premultipliedRGBA: result, colorSpace: target)
+        let converted = forEachBatch(in: target) { direction, bytes in
+            var output = [UInt8](repeating: 0, count: bytes.count)
+            guard telegram_picture_convert(direction, bytes, bytes.count, &output, output.count) == TELEGRAM_RUST_DONE else { return false }
+            if output.count == premultipliedRGBA.count { result = Data(output); return true }
+            if result.isEmpty { result.reserveCapacity(premultipliedRGBA.count) }
+            result.append(contentsOf: output)
+            return true
+        }
+        return converted ? PlatformPixels(premultipliedRGBA: result, colorSpace: target) : nil
     }
 
     func averageColor(in target: PlatformColorSpace) -> PlatformColor? {
         let count = premultipliedRGBA.count / 4
         guard count > 0 else { return nil }
-        var sums = [Int](repeating: count / 2, count: 3)
-        let matched = forEachBatch(in: target) { bytes in
-            for i in stride(from: 0, to: bytes.count, by: 4) {
-                for c in 0 ..< 3 { sums[c] += Int(min(bytes[i + c], bytes[i + 3])) }
-            }
+        var sums = SIMD3<UInt64>(repeating: UInt64(count / 2)), part = SIMD3<UInt64>.zero
+        let matched = forEachBatch(in: target) { direction, bytes in
+            guard telegram_picture_color_sums(direction, bytes, bytes.count, &part, 24) == TELEGRAM_RUST_DONE else { return false }
+            sums &+= part
+            return true
         }
         guard matched else { return nil }
-        return PlatformColor(space: target, components: sums.map { CGFloat($0 / count) / 255 } + [1])
+        func level(_ sum: UInt64) -> CGFloat { CGFloat(sum / UInt64(count)) / 255 }
+        return PlatformColor(space: target, components: [level(sums.x), level(sums.y), level(sums.z), 1])
     }
 }
 

@@ -49,3 +49,14 @@ fn diagonal_squares_at_the_alpha_threshold_keep_the_first_outline() {
     let corners = [(0.5, 0.0), (0.5, 0.5), (0.0, 0.5), (0.0, 0.0)];
     assert_eq!(trace(&rgba, 4), points(&corners));
 }
+
+#[test]
+fn the_only_pixel_can_start_on_either_side_of_a_block_or_in_the_tail() {
+    for (x, y) in [(14, 1), (15, 1), (15, 15)] {
+        let mut rgba = vec![0; 16 * 16 * 4];
+        rgba[4 * (y * 16 + x) + 3] = 255;
+        let (left, top) = (x as f64 / 16.0, y as f64 / 16.0);
+        let (right, bottom) = (left + 1.0 / 16.0, top + 1.0 / 16.0);
+        assert_eq!(trace(&rgba, 16), points(&[(right, top), (right, bottom), (left, bottom), (left, top)]));
+    }
+}

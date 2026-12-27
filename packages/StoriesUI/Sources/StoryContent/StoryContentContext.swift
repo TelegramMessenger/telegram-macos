@@ -315,6 +315,12 @@ public protocol StoryContentContext: AnyObject {
     func markAsSeen(id: StoryId)
 }
 
+public extension StoryContentContext {
+    func firstSlice(within seconds: Double) -> Signal<StoryContentContextState.FocusedSlice?, NoError> {
+        state |> map(\.slice) |> filter { $0 != nil } |> take(1) |> timeout(seconds, queue: .mainQueue(), alternate: .single(nil))
+    }
+}
+
 public final class StorySubscriptionOrder {
     private let runtime: LoomRuntime?
 

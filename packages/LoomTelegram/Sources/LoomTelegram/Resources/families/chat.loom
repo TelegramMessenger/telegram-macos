@@ -2289,6 +2289,9 @@ component StickerPreviewArtwork(layer, revision) {
 component ChatNavigationTarget() {
     ZStack(alignment: .topLeading) { content }
 }
+component ChatIconTarget() {
+    ZStack { content }
+}
 component ScrollToBottom(kind, count = 0) {
     ZStack(alignment: .topLeading) {
         ZStack { Icon("icon.chatNavigation." + kind) }.frame(width: 40, height: 40)

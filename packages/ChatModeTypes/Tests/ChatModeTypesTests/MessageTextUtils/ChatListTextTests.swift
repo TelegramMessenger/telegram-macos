@@ -156,11 +156,11 @@ final class ChatListTextTests: XCTestCase {
 
     func testPreviewPrefixKeepsStyleAndEmojiWhenDroppingExcessAccents() {
         let emoji = ChatListPreviewText.Style.emoji(fileId: 7, text: "🎉", file: nil)
-        var preview = ChatListPreviewText("a" + String(repeating: "\u{301}", count: 5) + "b🤡cd", style: .italic)
+        var preview = ChatListPreviewText("a" + String(repeating: "\u{301}", count: 5) + "b🤡" + String(repeating: "c", count: 398), style: .italic)
         preview.mark(NSRange(location: 7, length: 2), emoji)
-        let prefix = preview.previewPrefix(visibleCharacters: 4, markBudget: 5)
-        XCTAssertEqual(prefix.text, "a" + String(repeating: "\u{301}", count: 4) + "b🤡c")
-        XCTAssertEqual(prefix.marks, [.init(location: 0, length: 9, style: .italic),
+        let prefix = preview.previewPrefix(lines: 1)
+        XCTAssertEqual(prefix.text, "a" + String(repeating: "\u{301}", count: 4) + "b🤡" + String(repeating: "c", count: 397))
+        XCTAssertEqual(prefix.marks, [.init(location: 0, length: 405, style: .italic),
                                      .init(location: 6, length: 2, style: emoji)])
     }
 
@@ -191,6 +191,17 @@ final class ChatListTextTests: XCTestCase {
         XCTAssertEqual([preview.text, chatListPreviewText(accountPeerId: peerId, for: call, applyUserName: true, notifications: true).text, pullText(from: call).string as String, messageReplyQuoteText(quote).text],
                        Array(repeating: "Call at \(formatDateTimeEntity(format: format, date: 1_700_000_000)), Ada", count: 4))
         XCTAssertEqual(preview.marks.map { (preview.text as NSString).substring(with: NSRange(location: $0.location, length: $0.length)) }, ["Ada"])
+    }
+
+    func testAnAlbumOfPhotosAndVideosIsCalledMedia() {
+        let photo = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 1, size: .init(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
+        func label(_ media: [Media], _ caption: String = "") -> String {
+            pullText(from: message(caption, media: [media[0]]), album: media.map { message(caption, media: [$0]) }).string as String
+        }
+        func paid(_ durations: Int32?...) -> Media { TelegramMediaPaidContent(amount: 1, extendedMedia: durations.map { .preview(dimensions: nil, immediateThumbnailData: nil, videoDuration: $0) }) }
+        XCTAssertEqual([label([photo, photo]), label([video, video]), label([photo, photo, video, video]), label([video, photo])], [ChatModeTypes.L.chat.listPhoto1(2), ChatModeTypes.L.chat.listVideo1(2), ChatModeTypes.L.sharedMedia.mediaCount(4), ChatModeTypes.L.sharedMedia.mediaCount(2)])
+        XCTAssertEqual([label([photo, video], "Hi"), label([paid(nil, nil)]), label([paid(1, 1)]), label([paid(nil, 1)])], ["\u{1F5BC} Hi", ChatModeTypes.L.chat.listPhoto1(2), ChatModeTypes.L.chat.listVideo1(2), ChatModeTypes.L.sharedMedia.mediaCount(2)])
     }
 
     func testAVanishingPictureIsCalledThatWithoutItsText() {

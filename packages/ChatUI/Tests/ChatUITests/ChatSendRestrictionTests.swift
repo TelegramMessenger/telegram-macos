@@ -145,11 +145,11 @@ final class ChatSendRestrictionTests: XCTestCase {
         let filesBanned = channel(defaults: [.banSendFiles, .banSendVideos, .banSendGifs])
         let stickersBanned = channel(defaults: [.banSendStickers])
         for item in [file(mimeType: "image/webp", attributes: [sticker]), file(mimeType: "application/x-tgsticker", attributes: [.FileName(fileName: "sticker.tgs"), sticker]), file(mimeType: "video/webm", attributes: [sticker, video, .Animated])] {
-            XCTAssertNil(checkMediaPermission(item, for: filesBanned))
-            XCTAssertNotNil(checkMediaPermission(item, for: stickersBanned))
+            XCTAssertNil(state(filesBanned).sendRefusal(for: item))
+            XCTAssertNotNil(state(stickersBanned).sendRefusal(for: item))
         }
-        XCTAssertNotNil(checkMediaPermission(file(), for: filesBanned))
-        XCTAssertNil(checkMediaPermission(file(), for: stickersBanned))
+        XCTAssertNotNil(state(filesBanned).sendRefusal(for: file()))
+        XCTAssertNil(state(stickersBanned).sendRefusal(for: file()))
 
         let admin = state(channel(defaults: sendingRightsFlags, personal: sendingRightsFlags, admin: true))
         XCTAssertEqual(admin.state, .normal)
@@ -157,7 +157,7 @@ final class ChatSendRestrictionTests: XCTestCase {
         XCTAssertTrue(admin.canAttach(.media))
 
         let kicked = channel(defaults: sendingRightsFlags, status: .kicked)
-        XCTAssertFalse(kicked.canSendMessage(media: photo(), cachedData: cached(required: 2, applied: 2)))
+        XCTAssertNotNil(state(kicked, required: 2, applied: 2).sendRefusal(for: photo()))
         XCTAssertFalse(state(kicked, required: 2, applied: 2).canAttach(.media))
     }
 }

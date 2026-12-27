@@ -37,7 +37,7 @@ func stampTime(f) {
     let ordinary = (label == "" ? "" : label + " · ") + (f.scheduled ? bot : "") + f.clock
     let media = f.untilOnline ? l10n("Chat.Date.ScheduledUntilOnline") : edited ?? ordinary
     return f.queued ? l10n("AIAssistant.ChatContents.QueuedMessage")
-        : f.text ? edited ?? (bot + (f.period == nil ? "" : label + " ") + f.clock)
+        : f.text && !f.untilOnline ? edited ?? (bot + (f.period == nil ? "" : label + " ") + f.clock)
         : f.sticker ? bot + media : media
 }
 

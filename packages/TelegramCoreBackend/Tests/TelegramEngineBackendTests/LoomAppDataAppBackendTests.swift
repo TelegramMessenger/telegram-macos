@@ -12,21 +12,6 @@ import XCTest
 @testable import TelegramEngineBackend
 
 final class LoomAppDataAppBackendTests: XCTestCase {
-    func testApplyingTheTimerToExistingChatsSetsTheTimerOnThePickedChats() {
-        var presented: [Int32] = []
-        var pick: (([PeerId]) -> Signal<Never, NoError>)?
-        var set: [([PeerId], Int32)] = []
-        let done = expectation(description: "applied")
-        LoomAppDataAccountBackend.applyToExisting(timeout: 172800, present: { presented.append($0); pick = $1 }, setTimeouts: { set.append(($0, $1)) }, applied: { done.fulfill() })
-        XCTAssertEqual(presented, [172800]); XCTAssertTrue(set.isEmpty)
-        let chats = [PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))]
-        var completed = false
-        _ = pick?(chats).start(completed: { completed = true })
-        XCTAssertTrue(completed)
-        XCTAssertEqual(set.map(\.0), [chats]); XCTAssertEqual(set.map(\.1), [172800])
-        wait(for: [done], timeout: 1)
-    }
-
     private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
     private func user(_ id: Int64, status: PeerEmojiStatus? = nil, icon: Int64? = nil) -> EnginePeer {
         .user(TelegramUser(id: PeerId(id), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon))
@@ -63,11 +48,11 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testInstalledPackRowsCarryThePackFields() {
-        let id = ItemCollectionId(namespace: 2, id: 19)
+        let id = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: 19)
         let info = StickerPackCollectionInfo(id: id, flags: [], accessHash: 42, title: "Ava", shortName: "ava", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 5)
         var files: [TelegramMediaFile] = []
         let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, files: &files)
-        let installed: [String: Value] = ["stored": .int(5), "official": .bool(false), "count": .int(5), "id": .string("19"), "shortName": .string("ava"), "thumbnail": .string(""), "title": .string("Ava")]
+        let installed: [String: Value] = ["stored": .int(5), "official": .bool(false), "count": .int(5), "id": .string("19"), "kind": "emoji", "shortName": .string("ava"), "thumbnail": .string(""), "title": .string("Ava")]
         XCTAssertEqual(pack, .record(installed))
     }
 

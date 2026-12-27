@@ -31,7 +31,7 @@ func searchingPacks() = searching && query != ""
 func searchLoading() = results.query != query
 func linkLoading() = shortName != "" && (resolution.shortName != shortName || resolution.status == "fetching")
 func appliedPack() = applied != nil && applied.id == initial.id ? initial : applied
-func resolvedPack() = resolution.pack != nil && resolution.pack.stored > 0 ? resolution.pack : nil
+func resolvedPack() = resolution.pack != nil && resolution.pack.kind == "emoji" && resolution.pack.stored > 0 ? resolution.pack : nil
 func shownPack() = shortName == "" ? appliedPack() : (linkLoading() ? nil : resolvedPack())
 func listedPack() = linkLoading() ? appliedPack() : shownPack()
 func localPacks() {

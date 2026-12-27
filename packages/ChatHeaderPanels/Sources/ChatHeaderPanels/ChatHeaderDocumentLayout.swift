@@ -4,7 +4,7 @@ import LoomUI
 
 enum ChatHeaderDocumentLayout {
     static func route(_ id: String) -> (key: String, id: String)? {
-        guard let bar = id.firstIndex(of: "|") else { return nil }
+        guard let bar = id.utf8.firstIndex(of: UInt8(ascii: "|")) else { return nil }
         return (String(id[..<bar]), String(id[id.index(after: bar)...]))
     }
 }

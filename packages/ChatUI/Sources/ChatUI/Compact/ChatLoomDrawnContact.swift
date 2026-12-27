@@ -11,6 +11,7 @@ enum ChatLoomDrawnContact {
     static let avatarFrame = CGRect(x: 10, y: 8, width: 40, height: 40)
     static let textX: CGFloat = 60
     static let actionHeight: CGFloat = 30
+    static let actionInset: CGFloat = 10
     private static let actionLayouts = MemoryCache<String, TelegramTextLayout>(maximumCount: 64)
 
     struct Card {
@@ -24,9 +25,9 @@ enum ChatLoomDrawnContact {
         let context: any AccountContextProtocol
     }
 
-    static func actionLayout(_ text: String, color: PlatformColor) -> TelegramTextLayout {
-        actionLayouts.value("\(text)|\(color.argb)|\(System.backingScale)") {
-            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.text), color: color.cgColor), lineLimit: 1, alignment: .center)
+    static func actionLayout(_ text: String, color: PlatformColor, maxWidth: CGFloat = .greatestFiniteMagnitude) -> TelegramTextLayout {
+        actionLayouts.value("\(text)|\(color.argb)|\(System.backingScale)|\(maxWidth)") {
+            TelegramTextLayout(LoomCoreTextBackend.Label(text, font: .medium(.text), color: color.cgColor), width: maxWidth, lineLimit: 1, alignment: .center)
         }
     }
 
@@ -57,10 +58,14 @@ enum ChatLoomDrawnContact {
 
         chrome.anchor("contact", container)
         if let actionText = card.actionText {
-            let action = actionLayout(actionText, color: color.main)
+            let maxWidth = size.width - actionInset * 2
+            var action = actionLayout(actionText, color: color.main)
+            if action.layoutSize.width > maxWidth {
+                action = actionLayout(actionText, color: color.main, maxWidth: maxWidth)
+            }
             let buttonY = avatar.maxY + 8
             if card.hasPeerId {
-                let border = CGRect(x: origin.x + 10, y: buttonY, width: size.width - 20, height: .borderSize)
+                let border = CGRect(x: origin.x + actionInset, y: buttonY, width: maxWidth, height: .borderSize)
                 guard chrome.element(.rect("contactBorder", border, color: color.main.withAlphaComponent(color.main.alphaComponent * 0.1))) else { return nil }
             }
             let textSize = action.layoutSize

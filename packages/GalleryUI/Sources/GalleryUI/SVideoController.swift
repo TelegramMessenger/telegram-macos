@@ -542,17 +542,17 @@ public final class SVideoController {
 
     public func toggleFullScreen() {
         guard let screen = Platform.current.screens.main else { return }
-        if let window = fullScreenWindow, let state = fullScreenRestoreState {
+        if let state = fullScreenRestoreState {
             let layout = GalleryVideoLayout.restoring(video: LoomRect(state.rect), screen: LoomRect(screen.frame), topInset: screen.safeAreaInsets.top)
-            window.setFrame(layout.frame.cgRect, display: true, animate: true)
-            window.orderOut(nil)
+            fullScreenWindow?.setFrame(layout.frame.cgRect, display: true, animate: true)
+            fullScreenWindow?.orderOut(nil)
+            window?.removeAllHandlers(for: self)
             view.autoresizingMask = []
             view.frame = state.rect
             state.restore(view)
             view.set(isInFullScreen: false)
             mediaPlayer.view.setVideoGravity(layout.gravity)
-            window.removeAllHandlers(for: self)
-            if let window = self.window {
+            if let window {
                 setHandlersOn(window: window)
                 window.makeKeyAndOrderFront(nil)
             }
@@ -563,24 +563,26 @@ public final class SVideoController {
             let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
             mediaPlayer.view.setVideoGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
-            let fsWindow = Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
-            fullScreenWindow = fsWindow
-            setHandlersOn(window: fsWindow)
-            fsWindow.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
+            let viewer = window as? StageWindow, covering = viewer?.isFullScreen == true ? viewer : nil
+            let stage = covering ?? Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: viewer)
+            window?.removeAllHandlers(for: self)
+            setHandlersOn(window: stage)
+            stage.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
                 self?.toggleFullScreen()
                 return .invoked
             }
-            fsWindow.closeInterceptor = { [weak self] in
+            view.frame = stage.contentHost?.bounds ?? view.bounds
+            stage.contentHost?.attachSlot(view, below: nil)
+            view.autoresizingMask = [.width, .height]
+            view.set(isInFullScreen: true)
+            guard stage !== viewer else { return }
+            fullScreenWindow = stage
+            stage.closeInterceptor = { [weak self] in
                 self?.toggleFullScreen()
                 return true
             }
-            window?.removeAllHandlers(for: self)
-            view.frame = view.bounds
-            fsWindow.contentHost?.attachSlot(view, below: nil)
-            view.autoresizingMask = [.width, .height]
-            view.set(isInFullScreen: true)
-            fsWindow.makeKeyAndOrderFront(nil)
-            fsWindow.setFrame(screen.frame, display: true, animate: true)
+            stage.makeKeyAndOrderFront(nil)
+            stage.setFrame(screen.frame, display: true, animate: true)
         }
     }
 

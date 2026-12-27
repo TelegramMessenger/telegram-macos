@@ -10,6 +10,9 @@ enum StartMenuKeys {
         #if os(macOS)
         keys[.H] = hide
         #endif
+        keys[.Comma] = {
+            if let main = StartContext.current?.window, main.perform(shortcut: "show_settings") == .invoked { main.makeKeyAndOrderFront(nil) }
+        }
         for (key, step) in [(KeyboardKey.Zero, 0), (.Minus, -1), (.Equal, 1)] {
             keys[key] = { FastSettings.interfaceScale = FastSettings.steppedScale(FastSettings.interfaceScale, displayed: 100, step: step) }
         }
@@ -19,13 +22,13 @@ enum StartMenuKeys {
     static func install(_ keys: [KeyboardKey: () -> Void] = usual, in window: PortableWindow) {
         for (key, action) in keys {
             window.set(key, .command, with: window) { event in
-                guard event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
+                guard !Shortcuts.shared.belongsToCall(event), event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
                 action()
                 return .invoked
             }
         }
         window.set(.F11, nil, with: window) { [weak window] event in
-            if !event.isARepeat { window?.toggleFullScreen(nil) }
+            if !event.isARepeat, !Shortcuts.shared.belongsToCall(event) { window?.toggleFullScreen(nil) }
             return .invoked
         }
     }

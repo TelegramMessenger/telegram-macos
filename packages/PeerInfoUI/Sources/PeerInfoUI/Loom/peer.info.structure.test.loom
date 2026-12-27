@@ -16,6 +16,8 @@ test "The profile page treats a typed name like the windows" {
     expect(!result.changed && !result.invalid)
     handle("userChanges", args: [["originalFirst": " Ada", "contactFirst": " Ada", "first": " Ada", "originalLast": nil, "last": nil]])
     expect(!result.changed && !result.invalid)
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "Ada", "originalLast": nil, "last": ""]])
+    expect(!result.changed && !result.invalid)
     handle("userChanges", args: [["bot": true, "originalFirst": "Helper", "first": "  ", "originalLast": "About", "last": "About"]])
     expect(result.invalid)
 }
@@ -31,6 +33,15 @@ test "A group or channel can't be renamed to spaces or to more than 128 letters"
     expect(result.invalid)
     handle("managedChanges", args: [["title": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx", "originalTitle": "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx", "cached": true, "description": "New"]])
     expect(!result.invalid && result.title == nil && result.description == "New")
+}
+
+test "A text nobody touched never undoes what somebody else changed meanwhile" {
+    handle("managedChanges", args: [["title": "News", "originalTitle": "Daily News", "description": "Old", "originalDescription": "New", "cached": true, "opened": ["title": "News", "about": "Old"]]])
+    expect(!result.changed && !result.invalid)
+    handle("managedChanges", args: [["title": "News", "originalTitle": "Daily News", "description": "Mine", "originalDescription": "New", "cached": true, "opened": ["title": "News", "about": "Old"]]])
+    expect(result.title == nil && result.description == "Mine")
+    handle("userChanges", args: [["originalFirst": "Ada", "contactFirst": "Ada", "first": "Grace", "originalLast": "Hopper", "last": "Lovelace", "opened": ["firstName": "Ada", "lastName": "Lovelace"]]])
+    expect(result.first == "Grace" && result.last == "Hopper")
 }
 
 test "A profile orders business and safety rows before the action card" {
@@ -293,6 +304,8 @@ test "Profile editors save only changed fields and can clear a cached descriptio
     expect(result.title == nil && result.description == nil)
     handle("managedChanges", args: [["originalTitle": "Same", "description": "Draft", "cached": true]])
     expect(result.title == nil && result.description == "Draft")
+    handle("managedChanges", args: [["title": "Same", "originalTitle": "Same", "description": "Old\n", "originalDescription": "Old", "cached": true]])
+    expect(result.description == nil && !result.changed)
 }
 
 test "Profile edit eligibility separates topic ownership, topic-admin rights, and linked topic peers" {

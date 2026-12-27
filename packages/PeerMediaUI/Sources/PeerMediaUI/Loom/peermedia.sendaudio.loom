@@ -53,6 +53,13 @@ func collapsedMusic(scope, size) {
 }
 func chatMatches() = clamp(results.chatCount ?? count(results.tracks), 0, count(results.tracks))
 func collapseChats() { expanded = filter(expanded, scope => scope != "chats") }
+on key(name) {
+    if name == "escape" && query != "" {
+        query = ""
+    } else {
+        ui.pass()
+    }
+}
 on loadMore(id) {
     if id == "saved" || id == "shared" {
         if !searching() && (id != "saved" || !collapsedMusic(id, count(browse.saved))) { messages.loadAudio(source, false, id) }
@@ -69,7 +76,7 @@ func toggled(ids, id) = contains(ids, id) ? filter(ids, x => x != id) : count(id
 on sendTrack(id) {
     if mediaSendDialog == 1 {
         emit("toggleMusic", id)
-    } else { ui.done(["track": id]) }
+    } else { ui.publish(["tracks": [id]]) }
 }
 on toggleMusic(id) {
     let first = count(picks) == 0
@@ -86,7 +93,7 @@ on toggleMusic(id) {
     ui.publish(picks)
 }
 on submitMusic(silent) {
-    if count(picks) > 0 { ui.done(["tracks": picks, "caption": comment, "silent": silent]) }
+    if count(picks) > 0 { ui.publish(["tracks": picks, "caption": comment, "silent": silent]) }
 }
 
 component Track(track, separator) {
@@ -179,7 +186,7 @@ if mediaSendDialog == 1 {
         HStack(spacing: 0) {
             Label(text: l10n("PeerMedia.Music"), role: .coverName)
             Spacer()
-            SheetIconButton(image: "icon.glassClose").id("dismiss").onTap { ui.done(nil) }
+            SheetIconButton(image: "icon.glassClose").accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("dismiss").onTap { ui.done(nil) }
         }.padding(leading: 24, trailing: 10).fillWidth().frame(height: 48)
         AudioSearchInput(text: $query).id("search").onChange(of: query) { collapseChats() }.margin(h: 17)
         Separator().fillWidth()

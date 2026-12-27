@@ -1,3 +1,7 @@
+import DocumentRecords
+#if canImport(IsolatedBulk)
+import IsolatedBulk
+#endif
 import PlatformServices
 import XCTest
 @testable import DocumentXPC
@@ -23,6 +27,35 @@ final class DocumentPoisonRecoveryTests: XCTestCase {
         XCTAssertEqual(helper.receivedPayloads(of: name).count, 1)
         open(next, "second")
         XCTAssertEqual(helper.receivedPayloads(of: name).count, 2)
+    }
+
+    func testAReplyOutsideTheRulesOfItsRequestIsRefusedAndRemembered() throws {
+        let helper = HeadlessIsolatedHelpers(), name = IsolatedHelper.document.name, service = IsolatedTransport(helper: .document, backend: helper)
+        let client = DocumentClient { service }, labels = DocumentMarkdownLockdown(imageWithAlt: "{alt}", image: "{host}")
+        var reply = IsolatedMessage(Data())
+        helper.handle(name) { _, answer in answer(.message(reply)) }
+        func check<Value: Encodable>(_ value: Value, _ isAccepted: Bool, _ start: (@escaping (Value?) -> Void) -> DocumentCancellation) throws {
+            let sent = helper.receivedPayloads(of: name).count
+            reply = try XCTUnwrap(DocumentWire.encode(value).flatMap { IsolatedMessage(bulk: $0) })
+            for _ in 0 ..< 2 {
+                let done = expectation(description: "\(value)")
+                _ = start {
+                    XCTAssertEqual($0 != nil, isAccepted, "\(value)")
+                    done.fulfill()
+                }
+                wait(for: [done], timeout: 5)
+            }
+            XCTAssertEqual(helper.receivedPayloads(of: name).count - sent, isAccepted ? 2 : 1, "\(value)")
+        }
+        for (link, isSafe) in [("https://example.org", true), ("file:///etc/passwd", false)] {
+            try check(DocumentAttributedText(text: "a", runs: [.init(location: 0, length: 1, link: link)]), isSafe) { client.importSanitizedText(data: Data(link.utf8), format: .html, completion: $0) }
+        }
+        let bold = DocumentInlineMarkdown(text: "a", entities: [.init(range: 0 ..< 1, type: .Bold)], wantsPage: false)
+        let link = DocumentInlineMarkdown(text: "a", entities: [.init(range: 0 ..< 1, type: .TextUrl(url: "https://example.org"))], wantsPage: false)
+        for (index, (value, isLocked)) in [(bold, true), (link, false), (DocumentInlineMarkdown(text: "a", entities: [], wantsPage: true), false)].enumerated() {
+            try check(value, true) { client.importInlineMarkdown(data: Data("an open message \(index)".utf8), completion: $0) }
+            try check(value, isLocked) { client.importInlineMarkdown(data: Data("a locked message \(index)".utf8), lockdown: labels, completion: $0) }
+        }
     }
 
     func testLockedInitFailedDirAndBuildUpdatesPreserveSafePoisonBehavior() throws {

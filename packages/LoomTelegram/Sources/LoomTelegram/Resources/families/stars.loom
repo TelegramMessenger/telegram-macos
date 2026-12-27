@@ -1506,8 +1506,8 @@ component AffiliateStatsTable(monthlyLabel, revenueLabel, users, revenue, spoken
                     }.justify(.start).padding(h: 10).frame(height: 40).border(.separator, bottom: 1)
                 }
                 HStack(spacing: 0) {
-                    Label(text: revenueLabel).lineLimit(1).padding(bottom: 1)
-                }.justify(.start).padding(h: 10).frame(height: 40)
+                    Label(text: revenueLabel).lineLimit(2).padding(bottom: 1)
+                }.justify(.start).padding(h: 10).frame(height: 48)
             }.frame(maxWidth: 206).background(.separator, opacity: 0.3).border(.separator, trailing: 1)
             VStack(spacing: 0, alignment: .leading) {
                 if users != nil {
@@ -1518,7 +1518,7 @@ component AffiliateStatsTable(monthlyLabel, revenueLabel, users, revenue, spoken
                 HStack(spacing: 4) {
                     Label(text: revenue).lineLimit(1).padding(bottom: 1)
                     Media("lottie:star_currency_new").frame(width: 20, height: 20).accessibility(role: "none")
-                }.justify(.start).padding(h: 10).frame(height: 40).fillWidth()
+                }.justify(.start).padding(h: 10).frame(height: 48).fillWidth()
                     .accessibility(spoken, role: "staticText")
             }.grow()
         }.fillWidth()
@@ -1535,7 +1535,7 @@ component AuctionPreviewHeader(title, intro, badge, backdrop, artwork) {
                 Label(text: badge, role: .headline, tone: .onColor).padding(h: 7, v: 4)
                     .background("black@0.4").cornerRadius(999).margin(bottom: 10).id("status")
             }
-            Label(text: title, role: .heading).textAlign(.center).id("title")
+            Label(text: title, role: .heading, tone: backdrop != nil ? .onColor : .primary).textAlign(.center).id("title")
             TintedRichLabel(spans: intro, font: "body", ink: "white@0.8").textAlign(.center).margin(top: 5).id("intro")
                 .onLink { emit("link", url) }
         }.pixelCenter("round").padding(h: infoInset, bottom: 20).fillWidth()

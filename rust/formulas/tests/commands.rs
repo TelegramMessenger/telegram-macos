@@ -1,0 +1,214 @@
+use std::ops::Range;
+
+use telegram_formulas::*;
+
+const FONT: &str = "/../../packages/SwiftMath/Sources/SwiftMath/Resources/latinmodern-math.otf";
+
+fn font() -> Font {
+    Font::read(&std::fs::read(format!("{}{FONT}", env!("CARGO_MANIFEST_DIR"))).unwrap()).unwrap()
+}
+
+fn laid_out(latex: &str) -> Layout {
+    render(latex, &font(), 20.0, Mode::Display, &[]).unwrap_or_else(|error| panic!("{latex}: {error:?}"))
+}
+
+fn drawn(latex: &str) -> Drawing {
+    laid_out(latex).drawing.unwrap_or_else(|| panic!("{latex}"))
+}
+
+fn words(latex: &str) -> String {
+    let layout = laid_out(latex);
+    let text = |shape: &Shape| match shape {
+        Shape::Text { text, .. } => &layout.text[text.start as usize..text.end as usize],
+        _ => "",
+    };
+    layout.drawing.iter().flat_map(|drawing| &drawing.shapes).map(text).collect()
+}
+
+fn assert_same(latex: &str, other: &str) {
+    let [first, second] = [latex, other].map(drawn);
+    let sizes = |drawing: &Drawing| [drawing.width, drawing.ascent, drawing.descent];
+    assert_eq!(sizes(&first), sizes(&second), "{latex} {other}");
+    assert_eq!((words(latex), signs(latex)), (words(other), signs(other)));
+}
+
+fn lines(latex: &str) -> Vec<[f64; 4]> {
+    let line = |shape: &Shape| match shape {
+        Shape::Line { from, to, .. } => Some([from.x, from.y, to.x, to.y]),
+        _ => None,
+    };
+    drawn(latex).shapes.iter().filter_map(line).collect()
+}
+
+fn signs(latex: &str) -> Vec<(Range<u32>, Point)> {
+    let sign = |shape: &Shape| match shape {
+        Shape::Sign { pieces, at, .. } => Some((pieces.clone(), *at)),
+        _ => None,
+    };
+    drawn(latex).shapes.iter().filter_map(sign).collect()
+}
+
+fn refused(latex: &str) -> ErrorCode {
+    read(latex).map(|_| latex).unwrap_err().code
+}
+
+fn is_near(first: f64, second: f64) -> bool {
+    (first - second).abs() < 1e-6
+}
+
+#[test]
+fn a_brace_is_as_wide_as_its_formula() {
+    let long = "a+b+c+d+e+f+g+h+i+j+k+l+m+n+o+p+q+r+s+t";
+    for name in ["overbrace", "underbrace"] {
+        let plain = drawn(long);
+        let braced = drawn(&format!("\\{name}{{{long}}}"));
+        assert!(is_near(plain.width, braced.width), "{} {}", plain.width, braced.width);
+        assert_eq!(braced.descent > plain.descent, name == "underbrace");
+        assert_eq!(braced.ascent > plain.ascent, name == "overbrace");
+        assert!(signs(&format!("\\{name}{{{long}}}")).len() > 3);
+        assert_eq!(signs(&format!("\\{name}{{x}}")).len(), 1);
+    }
+}
+
+#[test]
+fn a_note_is_below_or_above_its_brace() {
+    let below = drawn("\\underbrace{a+b}_{n}");
+    assert!(below.descent > drawn("\\underbrace{a+b}").descent);
+    assert!(is_near(below.width, drawn("\\underbrace{a+b}").width));
+    let above = drawn("\\overbrace{a+b}^{n}");
+    assert!(above.ascent > drawn("\\overbrace{a+b}").ascent);
+    let sum = drawn("\\underbrace{a+b}+c").width - drawn("\\underbrace{a+b}").width;
+    assert!(is_near(sum, drawn("b+c").width - drawn("b").width));
+}
+
+#[test]
+fn a_phantom_takes_space_without_ink() {
+    let inner = drawn("\\frac{1}{x}");
+    let sizes = |latex: &str| drawn(latex);
+    let whole = sizes("\\phantom{\\frac{1}{x}}");
+    assert_eq!((whole.width, whole.ascent, whole.descent), (inner.width, inner.ascent, inner.descent));
+    let wide = sizes("\\hphantom{\\frac{1}{x}}");
+    assert_eq!((wide.width, wide.ascent, wide.descent), (inner.width, 0.0, 0.0));
+    let tall = sizes("\\vphantom{\\frac{1}{x}}");
+    assert_eq!((tall.width, tall.ascent, tall.descent), (0.0, inner.ascent, inner.descent));
+    assert!([whole, wide, tall].iter().all(|drawing| drawing.shapes.is_empty()));
+}
+
+#[test]
+fn a_crossed_formula_has_its_lines_over_it() {
+    let [[left, bottom, right, top]] = lines("\\cancel{x+y}")[..] else { panic!() };
+    assert!(left < right && bottom < top);
+    let [[left, top, right, bottom]] = lines("\\bcancel{x+y}")[..] else { panic!() };
+    assert!(left < right && bottom < top);
+    assert_eq!(lines("\\xcancel{x+y}").len(), 2);
+    assert_eq!(drawn("\\cancel{x+y}").width, drawn("x+y").width);
+    assert!(drawn("a\\cancel{}").shapes.len() == 1);
+}
+
+#[test]
+fn a_rule_goes_over_the_whole_table() {
+    let latex = "\\begin{array}{cc} \\hline a & b \\\\ \\hline \\hline c & d \\\\ e & f \\\\ \\hline \\end{array}";
+    let rules = lines(latex);
+    let drawing = drawn(latex);
+    assert_eq!(rules.len(), 3);
+    for [left, y, right, end] in &rules {
+        assert_eq!((*left, y), (0.0, end));
+        assert!(is_near(*right, drawing.width));
+    }
+    assert!(rules[0][1] > rules[1][1] && rules[1][1] > rules[2][1]);
+    assert_eq!(words(latex), words("abcdef"));
+    assert_eq!(lines("\\begin{matrix} a \\\\\\hline b \\end{matrix}").len(), 1);
+    assert_eq!(words("\\text{\\begin{gather} a \\\\ b \\end{gather}}"), " a  b ");
+    assert_eq!(refused("\\hline"), ErrorCode::InvalidCommand);
+    assert_eq!(refused("\\begin{matrix} a \\hline \\end{matrix}"), ErrorCode::InvalidCommand);
+    assert_eq!(refused("\\begin{matrix} a & \\hline b \\end{matrix}"), ErrorCode::InvalidCommand);
+}
+
+#[test]
+fn a_delimiter_in_the_middle_is_as_tall_as_its_sides() {
+    let fraction = "\\frac{\\frac{a}{b}}{\\frac{c}{d}}";
+    let latex = format!("\\left| x \\middle| {fraction} \\middle. y \\right|");
+    let layout = laid_out(&latex);
+    let pieces = |range: &Range<u32>| layout.pieces[range.start as usize..range.end as usize].to_vec();
+    let [left, middle, right] = &signs(&latex)[..] else { panic!("{latex}") };
+    assert_eq!(pieces(&left.0), pieces(&middle.0));
+    assert_eq!(pieces(&left.0), pieces(&right.0));
+    assert!(left.1.x < middle.1.x && middle.1.x < right.1.x);
+    assert_eq!((left.1.y, middle.1.y), (middle.1.y, right.1.y));
+    let without = drawn(&format!("\\left| x {fraction} y \\right|"));
+    assert!(drawn(&latex).width > without.width);
+    for wrong in [
+        "\\middle|",
+        "\\left( {a \\middle| b} \\right)",
+        "\\left( \\frac{a \\middle| b}{c} \\right)",
+        "\\left( a \\middle| b & c \\right)",
+        "\\left( a \\middle| b \\over c \\right)",
+        "\\left( \\begin{matrix} a \\middle| b \\end{matrix} \\right)",
+    ] {
+        assert_eq!(refused(wrong), ErrorCode::MissingLeft, "{wrong}");
+    }
+    drawn("\\left( a \\middle| \\left[ b \\middle/ c \\right] \\middle| d \\right)");
+}
+
+#[test]
+fn a_number_stands_behind_its_formula() {
+    assert_eq!(words("x \\tag{1.2 a}"), format!("{}(1.2 a)", words("x")));
+    assert_eq!(words("x \\tag*{A}"), format!("{}A", words("x")));
+    assert!(is_near(drawn("x\\tag*{A}").width, drawn("x\\qquad\\text{A}").width));
+    for quiet in ["x\\label{eq:a_b^{c}", "x\\nonumber", "x\\notag", "\\label{}x"] {
+        assert_same(quiet, "x");
+    }
+    assert_eq!(refused("x\\label{a"), ErrorCode::MismatchedBraces);
+}
+
+#[test]
+fn a_space_has_the_given_length() {
+    let width = |latex: &str| drawn(latex).width - drawn("xx").width;
+    for (space, ems) in [
+        ("\\hspace{1em}", 1.0),
+        ("\\hspace*{ 2.5 em }", 2.5),
+        ("\\hspace{-0.5em}", -0.5),
+        ("\\mspace{9mu}", 0.5),
+        ("\\kern1em", 1.0),
+        ("\\mkern18mu", 1.0),
+        ("\\hskip 20pt", 2.0),
+        ("\\mskip+.5em", 0.5),
+        ("\\hspace{99999999999cm}", 100.0),
+    ] {
+        assert!(is_near(width(&format!("x{space}x")), 20.0 * ems), "{space}");
+    }
+    for wrong in ["\\hspace{}", "\\hspace{1}", "\\hspace{em}", "\\kern", "\\kern 1.2.3em", "\\hspace{1px}"] {
+        assert_eq!(refused(wrong), ErrorCode::InvalidCommand, "{wrong}");
+    }
+}
+
+#[test]
+fn cases_open_to_both_sides() {
+    let rows = "\\frac{1}{x} & a \\\\ b & c";
+    let around = |name: &str| drawn(&format!("\\begin{{{name}}} {rows} \\end{{{name}}}"));
+    let is_brace_first = |name: &str| matches!(around(name).shapes[0], Shape::Sign { .. });
+    assert!(is_brace_first("cases") && is_brace_first("dcases"));
+    assert!(!is_brace_first("rcases") && !is_brace_first("drcases"));
+    assert!(is_near(around("cases").width, around("rcases").width + 20.0 / 6.0));
+    assert!(around("dcases").ascent > around("cases").ascent);
+    assert!(around("drcases").ascent > around("rcases").ascent);
+}
+
+#[test]
+fn other_names_and_signs_are_known() {
+    assert_same("\\mathscr{L}", "\\mathcal{L}");
+    assert_same("\\left\\lbrack x \\right\\rbrack", "\\left[ x \\right]");
+    assert_same("\\intop_0", "\\int_0");
+    for name in NAMES.split_whitespace() {
+        let layout = laid_out(&format!("\\{name}"));
+        let is_drawn =
+            layout.letters.iter().map(|letter| letter.glyph).chain(layout.pieces.iter().map(|piece| piece.glyph));
+        assert!(layout.foreign.is_empty() && layout.drawing.is_some(), "{name}");
+        assert!(is_drawn.clone().count() > 0 && is_drawn.min() > Some(0), "{name}");
+    }
+}
+
+const NAMES: &str = "varGamma varDelta varTheta varLambda varXi varPi varSigma varUpsilon varPhi varPsi varOmega \
+    lbrack rbrack lparen rparen oiint oiiint intop iddots adots blacktriangleleft blacktriangleright Colon dblcolon \
+    eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless lesseqqgtr eqslantgtr eqslantless curlyeqprec \
+    curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup doublecup ldotp";

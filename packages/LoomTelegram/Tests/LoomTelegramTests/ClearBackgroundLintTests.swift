@@ -44,9 +44,7 @@ final class ClearBackgroundLintTests: XCTestCase {
     }
 
     func testShippedClearDocumentsDoNotUseScreen() throws {
-        var packages = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { packages.deleteLastPathComponent() }
-        let files = FileManager.default.enumerator(at: packages, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL }.filter { $0.pathExtension == "loom" && !$0.path.contains("/.build/") } ?? []
+        let files = featureLoomFiles()
         XCTAssertFalse(files.isEmpty)
         let wrapper = try NSRegularExpression(pattern: #"^\s*(Screen|FillScreen)\s*(\{|\()"#, options: .anchorsMatchLines)
         for file in files {

@@ -7,7 +7,6 @@ import InputDataUI
 import IsolatedProcess
 import LockdownMode
 import LoomNavigation
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
@@ -118,13 +117,14 @@ final class GalleryWiringTests: XCTestCase {
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func stored(_ media: Media, in context: StartContext) throws -> Message {
-        let id = MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1)
+    private func stored(_ media: Media, in context: StartContext, of group: TelegramGroup? = nil) throws -> Message {
+        let id = MessageId(peerId: group?.id ?? context.peerId, namespace: Namespaces.Message.Cloud, id: 1)
         if let resource = (media as? TelegramMediaFile)?.resource as? LocalFileReferenceMediaResource {
             try context.account.postbox.mediaBox.storeResourceData(resource.id, data: Data(contentsOf: URL(fileURLWithPath: resource.localFilePath)), synchronous: true)
         }
         var message: Message?
         _ = (context.account.postbox.transaction { transaction -> Message? in
+            if let group { transaction.updatePeersInternal([group]) { $1 } }
             _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: nil, text: "", attributes: [], media: [media])], location: .Random)
             return transaction.getMessage(id)
         } |> deliverOnMainQueue).start(next: { message = $0 })
@@ -304,7 +304,10 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testTheGalleryShowsAPictureOfAnSVGFileAndTakesItAwayWhenItIsClosed() throws {
-        let folders = Folders(base: Platform.current.workspace)
+        let folders = Folders(base: Platform.current.workspace), toast = LoomToast.presentProvider
+        var notices = 0
+        LoomToast.presentProvider = { _, _ in notices += 1; return nil }
+        defer { LoomToast.presentProvider = toast }
         let source = Self.folder.appendingPathComponent("plan.svg"), downloads = Self.folder.appendingPathComponent("downloads").path
         try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8).write(to: source)
         try FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
@@ -313,8 +316,12 @@ final class GalleryWiringTests: XCTestCase {
         let pictures = { Set((try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "png" } ?? []) }, before = pictures()
         try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), workspace: folders)) { _, context in
             _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.with(\.downloadFolder, downloads) }.start()
-            try context.openGallery(.file(file, stored(file, in: context)))
             defer { QuickLookPreview.current.hide() }
+            let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9)), title: "Group", photo: [], participantCount: 2, role: .member, membership: .Member, flags: [.copyProtectionEnabled], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+            try context.openGallery(.file(file, stored(file, in: context, of: group)))
+            XCTAssertTrue(Self.wait(60) { notices == 1 })
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: downloads), [])
+            try context.openGallery(.file(file, stored(file, in: context)))
             XCTAssertTrue(Self.wait(60) { !folders.shown.isEmpty })
             XCTAssertEqual(folders.shown.map(\.path), [downloads + "/plan.svg"])
             try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: Self.programs.appendingPathComponent("DocumentFastService").path), "needs DocumentFastService")

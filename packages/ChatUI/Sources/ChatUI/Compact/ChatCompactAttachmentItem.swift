@@ -37,7 +37,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
         let finder: ChatHostSelectableText
 
         init?(file: TelegramMediaFile, width: CGFloat, download: ChatTextSpans, finder: ChatTextSpans, color: PlatformColor) {
-            let title = ChatTextSpans(file.fileName ?? "Unknown.file", color: color, font: .medium(.text))
+            let title = ChatTextSpans(file.shownFileName, color: color, font: .medium(.text))
             guard let name = title.layout(width: width, lines: 1, alignment: .leading, mode: .standard, truncation: .middle)?.host,
                   let download = ChatCompactAttachmentItem.text(download, width: width),
                   let finder = ChatCompactAttachmentItem.text(finder, width: width) else { return nil }
@@ -103,7 +103,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
     override var instantlyResize: Bool { kind == .voice }
     override var accessibilityLabel: String? {
         let forward: Value = if case let .from(sender)? = ChatCompactForward.accessibility(attachment) { .string(sender) } else { .null }
-        return Self.accessibility.value("describeAttachment", [["file": .bool(kind == .file), "fileName": .string(file.fileName ?? "Unknown.file"), "forwardedFrom": forward]], slot: "attachmentLabel")?.asString
+        return Self.accessibility.value("describeAttachment", [["file": .bool(kind == .file), "fileName": .string(file.shownFileName), "forwardedFrom": forward]], slot: "attachmentLabel")?.asString
     }
     private static let accessibility = ChatPresentationDocument("chat.history.accessibility", bundle: .module)
     var finderLabel: ChatTextValue? { layout.file?.finder.value }
@@ -134,8 +134,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
             }
             return nil
         }
-        guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message),
-              file.fileName?.isEmpty != true else { return nil }
+        guard !file.isMusic, !file.isVideo, !file.isAnimated, !ChatCompactChrome.showsSticker(file, in: message) else { return nil }
         return .file
     }
 

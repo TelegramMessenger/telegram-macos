@@ -20,6 +20,8 @@ on change(name) {
         lastError = nextLastError(data.error, lastError)
         if data.error != nil && data.errorRevision != lastErrorRevision {
             ui.shake("code")
+            auth.clearSecret("email")
+            ui.focus("code")
         }
         lastErrorRevision = data.errorRevision
     }

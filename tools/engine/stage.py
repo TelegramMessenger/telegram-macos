@@ -76,35 +76,43 @@ DROPPED = [
 
 POSIX_CALLS = "open close read write pread pwrite lseek ftruncate fsync fcntl flock lstat fstat unlink rename mkdir rmdir opendir readdir closedir link utime chmod usleep gettimeofday localtime_r gmtime_r timegm getpid getuid".split()
 POSIX_TYPES = "dirent DIR utimbuf timeval".split()
+POSIX_ALIASES = "mode_t dev_t ino_t off_t useconds_t".split()
 POSIX_VALUES = "O_RDONLY O_WRONLY O_RDWR O_APPEND O_CREAT O_TRUNC O_EXCL S_IFMT S_IFDIR S_IFREG S_IFLNK S_IRWXU S_IRUSR S_IWUSR S_IXUSR LOCK_SH LOCK_EX LOCK_NB LOCK_UN F_GETFD F_GETPATH F_FULLFSYNC DT_UNKNOWN DT_DIR DT_REG DT_LNK".split()
 POSIX_MODULES = {"Postbox", "ManagedFile", "TelegramCore", "SwiftSignalKit", "PasscodeCore"}
 
 RENAMES = [
-    (re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
-    (re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
-    (re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
-    (re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
-    (re.compile(r"(?<=: )(stat|statfs|tm)\b(?=\s*(?:[,){=]|$))", re.M), r"posix_\1"),
-    (re.compile(r"(?<![\w.])(" + "|".join(POSIX_TYPES) + r")\b(?=[()>?]|$)", re.M), r"posix_\1"),
-    (re.compile(r"(?<![\w.])(mode_t|dev_t|ino_t|off_t|useconds_t)\b"), r"posix_\1"),
-    (re.compile(r"\b__darwin_ino64_t\b"), "posix_ino_t"),
-    (re.compile(r"(?<![\w.])truncate(?=\(self\.partialPath)"), "posix_truncate"),
-    (re.compile(r"(?<![\w.])(" + "|".join(POSIX_VALUES) + r")\b"), r"POSIX_\1"),
+    (tuple(name + "(" for name in POSIX_CALLS), re.compile(r"(?<![\w.])(?<!func )(?<!case )(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (("Darwin.",), re.compile(r"(?<![\w.])Darwin\.(" + "|".join(POSIX_CALLS) + r")(?=\((?!\w+:))"), r"posix_\1"),
+    (("stat()", "statfs()", "tm()"), re.compile(r"(?<![\w.])(?<!func )(stat|statfs|tm)\(\)"), r"posix_\1()"),
+    (("stat(", "statfs("), re.compile(r"(?<![\w.])(?<!func )(stat|statfs)(?=\([^)])"), r"posix_\1Path"),
+    ((": stat", ": tm"), re.compile(r"(?<=: )(stat|statfs|tm)\b(?=\s*(?:[,){=]|$))", re.M), r"posix_\1"),
+    (POSIX_TYPES, re.compile(r"(?<![\w.])(" + "|".join(POSIX_TYPES) + r")\b(?=[()>?]|$)", re.M), r"posix_\1"),
+    (POSIX_ALIASES, re.compile(r"(?<![\w.])(" + "|".join(POSIX_ALIASES) + r")\b"), r"posix_\1"),
+    (("__darwin_ino64_t",), re.compile(r"\b__darwin_ino64_t\b"), "posix_ino_t"),
+    (("truncate(",), re.compile(r"(?<![\w.])truncate(?=\(self\.partialPath)"), "posix_truncate"),
+    (POSIX_VALUES, re.compile(r"(?<![\w.])(" + "|".join(POSIX_VALUES) + r")\b"), r"POSIX_\1"),
 ]
 
 COMMON_RENAMES = [
-    (re.compile(r"^import CryptoKit$", re.M), "import PortableCrypto"),
-    (re.compile(r"^import LocalAuthentication\n", re.M), ""),
-    (re.compile(r"^import (Darwin|Security)$", re.M), r"#if canImport(\1)\nimport \1\n#endif"),
-    (re.compile(r"^import CoreGraphics$", re.M), "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nimport Foundation\n#endif"),
-    (re.compile(r"\blet thread = pthread_self\(\)"), "let thread: pthread_t! = pthread_self()"),
-    (re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
-    (re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
-    (re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
-    (re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
-    (re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
-    (re.compile(r"\bdata\.write\((to: URL\(fileURLWithPath: self\.atomicStatePath\)), options: \[\.atomic\]\)"), r"(PlatformFiles.save([UInt8](data), \1) ? () : { throw CocoaError(.fileWriteUnknown) }())"),
+    (("import CryptoKit",), re.compile(r"^import CryptoKit$", re.M), "import PortableCrypto"),
+    (("import LocalAuthentication",), re.compile(r"^import LocalAuthentication\n", re.M), ""),
+    (("import Darwin", "import Security"), re.compile(r"^import (Darwin|Security)$", re.M), r"#if canImport(\1)\nimport \1\n#endif"),
+    (("import CoreGraphics",), re.compile(r"^import CoreGraphics$", re.M), "#if canImport(CoreGraphics)\nimport CoreGraphics\n#else\nimport Foundation\n#endif"),
+    (("pthread_self(",), re.compile(r"\blet thread = pthread_self\(\)"), "let thread: pthread_t! = pthread_self()"),
+    (("clock_gettime_nsec_np(",), re.compile(r"\bclock_gettime_nsec_np\((CLOCK_\w+)\)"), r"posix_clock_nanoseconds(POSIX_\1)"),
+    (("NSMutableString(",), re.compile(r"\bNSMutableString\(\)"), "NSMutableString(capacity: 0)"),
+    ((".mappedRead",), re.compile(r"(?<=options: )\.mappedRead\b"), ".mappedIfSafe"),
+    (("desktopSound",), re.compile(r"#elseif os\(macOS\)(?=\n\s+sound = desktopSound)"), "#else"),
+    (("printOpenFiles(",), re.compile(r"(?<=^public func printOpenFiles\(\) \{\n).*?(?=^\})", re.M | re.S), ""),
+    (("atomicStatePath",), re.compile(r"\bdata\.write\((to: URL\(fileURLWithPath: self\.atomicStatePath\)), options: \[\.atomic\]\)"), r"(PlatformFiles.save([UInt8](data), \1) ? () : { throw CocoaError(.fileWriteUnknown) }())"),
 ]
+
+
+def renamed(text, rules):
+    for literals, pattern, replacement in rules:
+        if any(literal in text for literal in literals):
+            text = pattern.sub(replacement, text)
+    return text
 
 
 def run(*command, cwd=None, **options):
@@ -140,10 +148,17 @@ def reduced_lean_io(source):
     source.unlink()
 
 
-def generated_api(cache):
+def generated_api(cache, *, jobs=None):
     tree = cache / "generator"
     revision = extended(tree / "revision.stamp")
-    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode()
+    companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode() or not extended(companion).is_file()
+    scheme = read(SUB / "TelegramApi/swift_scheme.tl")
+    inputs = GENERATOR_REVISION + "\0" + scheme
+    output = cache / "api"
+    stamp = cache / "api.stamp"
+    if not changed and stamp.is_file() and stamp.read_text() == source_stamp(inputs, output):
+        return output, companion
     if changed:
         if os.path.lexists(extended(tree)):
             files.remove(extended(tree))
@@ -152,7 +167,7 @@ def generated_api(cache):
         except subprocess.CalledProcessError:
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
     package = tree / "build-system/SwiftTL"
-    build = ["swift", "build", "-c", "release", "--package-path", package]
+    build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
     if changed or not program.is_file():
         revision.unlink(missing_ok=True)
@@ -160,10 +175,6 @@ def generated_api(cache):
         if not program.is_file():
             sys.exit("SwiftTL did not build its program")
         write(revision, GENERATOR_REVISION)
-    scheme = read(SUB / "TelegramApi/swift_scheme.tl")
-    inputs = GENERATOR_REVISION + "\0" + scheme
-    output = cache / "api"
-    stamp = cache / "api.stamp"
     if not stamp.is_file() or stamp.read_text() != source_stamp(inputs, output):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
@@ -175,10 +186,10 @@ def generated_api(cache):
             sys.exit("SwiftTL did not generate the TelegramApi sources")
         write(source, source_stamp(inputs, output))
         files.rename(source, stamp)
-    return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
+    return output, companion
 
 
-def copy_generated(base, cache):
+def copy_generated(base, cache, *, jobs=None):
     prepared = {
         "Sources/FlatSerialization": (SUB / "TelegramCore/FlatSerialization/Sources", "FlatSerialization"),
         "Sources/LeanSyncCoreC": (SUB / "TelegramCore/SyncCore/SwiftPMGenerated", "SyncCore"),
@@ -188,7 +199,7 @@ def copy_generated(base, cache):
     if all(source.is_dir() and any(source.iterdir()) for source, _ in prepared.values()):
         chosen = {target: source for target, (source, _) in prepared.items()}
     else:
-        generated = generated_sources(IOS, cache)
+        generated = generated_sources(IOS, cache, jobs=jobs)
         chosen = {target: generated / name for target, (_, name) in prepared.items()}
     for target, source in chosen.items():
         shutil.rmtree(base / target, ignore_errors=True)
@@ -202,7 +213,7 @@ def check_sources():
         sys.exit("the MTProto engine is not checked out: git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")
 
 
-def build_engine(base, cache):
+def build_engine(base, cache, *, jobs=None):
     check_sources()
     for name in (".cargo", "Tests", "native"):
         copy(HERE / name, base / name)
@@ -212,10 +223,10 @@ def build_engine(base, cache):
         copy(source, base / name)
     for name, source in FILES.items():
         copy(source, base / name)
-    copy_generated(base, cache)
+    copy_generated(base, cache, jobs=jobs)
     api = base / "Sources/TelegramApi"
     api.mkdir(parents=True, exist_ok=True)
-    generated, functions = generated_api(cache)
+    generated, functions = generated_api(cache, jobs=jobs)
     for source in generated.glob("*.swift"):
         write(api / source.name, re.sub(r"\bguard(?=!\.)|(?<=\()guard(?=\))", "`guard`", read(source)))
     copy(functions, api / functions.name)
@@ -229,11 +240,10 @@ def build_engine(base, cache):
         if shim.is_dir():
             copy(shim, base / "Sources" / shim.name)
     for module in [*SWIFT_SOURCES, "FlatSerialization", "TelegramApi"]:
+        rules = COMMON_RENAMES + RENAMES if module in POSIX_MODULES else COMMON_RENAMES
         for path in (base / "Sources" / module).rglob("*.swift"):
             text = read(path)
-            changed = text
-            for pattern, replacement in COMMON_RENAMES + (RENAMES if module in POSIX_MODULES else []):
-                changed = pattern.sub(replacement, changed)
+            changed = renamed(text, rules)
             for name in set(re.findall(r"^ {4,}func (\w+)\(", text, re.M)) & set(POSIX_CALLS):
                 if f" {name}(" in text and not re.search(rf"\b{name}\((?:fd|self\.fd|descriptor)\b", text):
                     changed = changed.replace(f"posix_{name}(", f"{name}(")
@@ -315,11 +325,11 @@ def check_tools():
             sys.exit(f"{tool} is not on PATH: {hint} and open a new terminal")
 
 
-def stage(output, cache):
+def stage(output, cache, *, jobs=None):
     with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
-        build_engine(base, cache)
+        build_engine(base, cache, jobs=jobs)
         patch(base, cache / "base")
         write(output / "Package.swift", manifest())
         for name in PARTS:
@@ -331,7 +341,10 @@ def main():
     parser = argparse.ArgumentParser(description="Stage Postbox, TelegramCore and the modules they need as a Swift package for Linux and Windows, for TELEGRAM_ENGINE")
     parser.add_argument("output", type=Path)
     parser.add_argument("--save", action="store_true", help="record edits made in the staged folder as Patches/engine.patch")
+    parser.add_argument("--jobs", type=int, metavar="N", help="parallel source-generation jobs (a positive integer, defaults to each tool’s own limit)")
     options = parser.parse_args()
+    if options.jobs is not None and options.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     output = options.output.resolve()
     cache = output / "cache"
     if options.save:
@@ -350,7 +363,7 @@ def main():
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
-    stage(output, cache)
+    stage(output, cache, jobs=options.jobs)
     print(output)
 
 

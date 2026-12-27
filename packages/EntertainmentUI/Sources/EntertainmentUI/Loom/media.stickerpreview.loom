@@ -4,6 +4,7 @@ import ui
 requires account, preview
 meta background = "clear"
 meta acceptsFocus = false
+meta autoFocus = false
 meta size = "fixed"
 meta header = false
 meta modalBackground = "clear"

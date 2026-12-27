@@ -192,7 +192,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             }
             var chrome = ChatCompactChrome.Layout(chat: chat, peer: peer, header: nil, avatarInset: 0)
             if chat == .channel {
-                let channel = ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true, profiles: profiles)
+                let channel = ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true, profiles: profiles,
+                                                       showsAuthor: profiles && peer?.id != message.id.peerId)
                 if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
                 chrome.channel = channel
             }
@@ -255,30 +256,23 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             self.factCheckLayout = nil
         }
 
-        if let content = ChatCompactTextEntry.editedOriginal(message, entry: entry, interaction: interaction) {
-            self.original = WPArticleLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wpPresentation(),
-                                            approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings,
-                                            autoplayMedia: entry.autoplayMedia, theme: presentation, mayCopyText: !message.isCopyProtected(cachedData: interaction.presentation.cachedData))
-        } else {
-            self.original = nil
+        let originalEntities: [MessageTextEntity]? = if case let .editMessage(previous, _)? = entry.additionalData.eventLog?.action { previous.textEntitiesAttribute?.entities } else { nil }
+        func article(_ content: TelegramMediaWebpageLoadedContent) -> WPArticleLayout {
+            WPArticleLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wpPresentation(),
+                            approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings, autoplayMedia: entry.autoplayMedia, theme: presentation,
+                            mayCopyText: !message.isCopyProtected(cachedData: interaction.presentation.cachedData), entities: originalEntities)
         }
+        self.original = ChatCompactTextEntry.editedOriginal(message, entry: entry, interaction: interaction).map(article)
         if case let .content(loaded)? = ChatCompactTextEntry.webpage(message, entry: entry, interaction: interaction) {
             let preview = ChatWebpagePreview(loaded, message: message)
-            let content = preview.content
-            let wp = wpPresentation()
             let mayCopy = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
-            let settings = entry.additionalData.automaticDownload.settings
-            let layout: WPLayout?
-            switch preview.kind {
-            case .article?:
-                layout = WPArticleLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wp,
-                                         approximateSynchronousValue: false, downloadSettings: settings, autoplayMedia: entry.autoplayMedia, theme: presentation, mayCopyText: mayCopy)
+            let layout: WPLayout? = switch preview.kind {
+            case .article?: article(preview.content)
             case .media?:
-                layout = WPMediaLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wp,
-                                       approximateSynchronousValue: false, downloadSettings: settings, autoplayMedia: entry.autoplayMedia, theme: presentation, mayCopyText: mayCopy,
-                                       uniqueGift: preview.uniqueGift)
-            case nil:
-                layout = nil
+                WPMediaLayout(with: preview.content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wpPresentation(),
+                              approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings, autoplayMedia: entry.autoplayMedia, theme: presentation,
+                              mayCopyText: mayCopy, entities: originalEntities, uniqueGift: preview.uniqueGift)
+            case nil: nil
             }
             (layout as? WPMediaLayout)?.parameters?.isProtected = !mayCopy || message.containsSecretMedia
             self.webpageLayout = layout.flatMap { layout in
@@ -549,7 +543,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
 
     private var fullDateFacts: ChatMessageFullDate? {
         guard let message, dateText != nil else { return nil }
-        return ChatMessageFullDate(message, timeDifference: context.timeDifference, signature: chrome.channel?.signatureName, editDate: edit?.date)
+        return ChatMessageFullDate(message, timeDifference: context.timeDifference, untilOnline: .replacesTime, signature: chrome.channel?.signatureName, editDate: edit?.date)
     }
 
     var fullDate: String? { fullDateFacts?.text }
@@ -1332,7 +1326,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if richPage != nil {
             guard let richLayout, let richTheme, let message else { return nil }
             let richOrigin = CGPoint(x: content.minX, y: content.minY + (richStreaming ? 2 : 0))
-            var drawn = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
+            var drawn = ChatLoomDrawnChrome(rowItem: self, rowContext: context, backdrop: backdrop, content: content, stamp: stamp,
                                             time: nil, state: nil, read: nil, fillMode: fillMode, families: .richDocument)
             var rich = ChatLoomDrawnRichTextContent(theme: richTheme, item: self,
                                                     photo: .init(message: message, account: context.account, copyProtected: message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)),
@@ -1438,8 +1432,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard state.map({ ChatLoomTextBubble.valid($0.frame) }) ?? true, read.map({ ChatLoomTextBubble.valid($0.frame) }) ?? true else { return nil }
         var chrome = ChatLoomDrawnRowChrome(families: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat ? [.secret] : [], account: context.account, stamp: stamp)
         let delivery = ChatCompactChrome.Delivery.make(right, stamp: stamp, look: statusLook)
-        guard right.sending == nil || delivery?.clock.map({ ChatLoomDrawnRowChrome.valid($0.frame) }) == true,
-              right.failed == nil || delivery?.failed.map({ ChatLoomDrawnRowChrome.valid($0.frame) }) == true else { return nil }
+        guard right.sending == nil || delivery?.clock.map({ ChatLoomDrawnChrome.valid($0.frame) }) == true,
+              right.failed == nil || delivery?.failed.map({ ChatLoomDrawnChrome.valid($0.frame) }) == true else { return nil }
         delivery?.append(to: &chrome)
         if let visibilityBadge, let frame = geometry.visibilityBadgeFrame {
             visibilityBadge.add(frame: frame, to: &chrome)
@@ -1476,7 +1470,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard addOriginal(original, frame: rect, families: &families, extras: &extras, chrome: &chrome) else { return nil }
         }
         if let webpageLayout, let message, let rect = webpageFrame(content: content) {
-            let empty = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
+            let empty = ChatLoomDrawnChrome(rowItem: self, rowContext: context, backdrop: backdrop, content: content, stamp: stamp,
                                             time: nil, state: nil, read: nil, fillMode: fillMode, families: [])
             var drawn = empty
             if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, to: &drawn) {

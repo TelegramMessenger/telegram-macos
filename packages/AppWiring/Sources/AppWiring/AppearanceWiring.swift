@@ -15,12 +15,13 @@ import ThemeSettings
 extension AppTheme {
     private struct Assets: Equatable { let scale: CGFloat, icons = ThemeIconRoles.generation, bubbles = MessageBubbleStyle.generation }
 
-    public static func follow(_ accountManager: AccountManager<TelegramAccountManagerTypes>, launch launchTheme: LaunchThemeSettings? = nil, scale: Signal<CGFloat, NoError>,
+    public static func follow(_ accountManager: AccountManager<TelegramAccountManagerTypes>, launch launchTheme: LaunchThemeSettings, scale: Signal<CGFloat, NoError>,
                               show: @escaping (_ apply: @escaping ((any PlatformAppearanceWindow)?) -> Void) -> Void) -> Disposable {
-        let stored = launchTheme?.settings ?? .defaultTheme, launch = TelegramSkins.shared.resolve(stored)
+        let stored = launchTheme.settings, launch = TelegramSkins.shared.resolve(stored)
         LoomSkinHost.unskinned = launch.skinned ? skinBaseColors(stored.palette) : nil
+        show { telegramUpdateTheme(updateTheme(with: launch.settings, resolvedSystemPalette: launch.skinned ? launch.settings.palette : nil), window: $0, animated: false) }
         var previous = launch.settings.withUpdatedPalette(theme.colors), inputs = (stored, System.backingScale), revision = 0
-        var applied = launchTheme.map { _ in Assets(scale: System.backingScale) }, initialTheme = launchTheme
+        var applied = Assets(scale: System.backingScale), initialTheme: LaunchThemeSettings? = launchTheme
         let themeKey = ApplicationSharedPreferencesKeys.themeSettings
         let liveTheme = accountManager.sharedData(keys: [themeKey]) |> map { view in
             LaunchThemeSettings.resolve(view.entries[themeKey], initial: &initialTheme)
@@ -30,10 +31,10 @@ extension AppTheme {
                 $0.skin?.id == id ? $0 : $0.applyingSkin(id, dark: dark)
             }.start()
         }
-        if launchTheme != nil, stored.skin != nil || launch.skinned { TelegramSkins.shared.syncTheme() }
+        if stored.skin != nil || launch.skinned { TelegramSkins.shared.syncTheme() }
         func display(_ next: TelegramPresentationTheme, settings: ThemePaletteSettings, scale: CGFloat, base: ColorPalette?, switching: Bool) {
             let chat = previous.bubbled != settings.bubbled
-            let animated = !switching && applied != nil && settings.changesLook(from: previous)
+            let animated = !switching && settings.changesLook(from: previous)
             previous = settings
             LoomSkinHost.unskinned = base.map(skinBaseColors)
             let assets = Assets(scale: scale)
@@ -43,22 +44,14 @@ extension AppTheme {
             if animated { LoomAppearance.change(commit) } else { commit() }
         }
         func refresh() {
-            let (stored, scale) = inputs, isFirst = applied == nil
-            let (settings, skinned) = TelegramSkins.shared.resolve(stored)
+            let (stored, scale) = inputs, (settings, skinned) = TelegramSkins.shared.resolve(stored)
             revision &+= 1
             guard previous.palette != settings.palette || previous.bubbled != settings.bubbled || previous.wallpaper != settings.wallpaper ||
                   previous.fontSize != settings.fontSize || previous.cloudTheme != settings.cloudTheme || previous.contentFilter != settings.contentFilter ||
                   previous.fontFamily != settings.fontFamily || applied != Assets(scale: scale) else { return }
-            func make() -> TelegramPresentationTheme { updateTheme(with: settings, resolvedSystemPalette: settings.palette, scaleFactor: scale) }
-            func show(_ next: TelegramPresentationTheme) { display(next, settings: settings, scale: scale, base: skinned ? stored.palette : nil, switching: false) }
-            if isFirst {
-                show(make())
-                if stored.skin != nil || skinned { TelegramSkins.shared.syncTheme() }
-                return
-            }
             resourcesQueue.async { [version = revision] in
-                let next = make()
-                DispatchQueue.main.async { if revision == version { show(next) } }
+                let next = updateTheme(with: settings, resolvedSystemPalette: settings.palette, scaleFactor: scale)
+                DispatchQueue.main.async { if revision == version { display(next, settings: settings, scale: scale, base: skinned ? stored.palette : nil, switching: false) } }
             }
         }
         let subscriptions = DisposableSet()

@@ -1,6 +1,7 @@
 {
   "packages": [
     "ApiCredentials",
+    "AvatarEditorUI",
     "BoundedInflate",
     "BroadcastPlayback",
     "ChatHistoryPosition",
@@ -14,6 +15,7 @@
     "LockdownMode",
     "LoomApps",
     "LoomTelegram",
+    "LoomTelegramAPI",
     "LoomWidgets",
     "MediaPlayerCore",
     "NumberPluralization",

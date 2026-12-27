@@ -5,7 +5,6 @@ import Localization
 import LoomCore; import LoomSignalBridge; import LoomUI
 import PlatformServices
 import TelegramTheme
-import ThemeSettings
 
 public struct StartFailure {
     public let title, info: String, canTryAgain: Bool
@@ -26,9 +25,7 @@ public final class StartFailureWindow {
     let screen: LoomEmbeddedScreen?
 
     public init(_ failure: StartFailure, size: CGSize, isDark: Bool? = nil) {
-        StartTheme.install()
-        let night = isDark ?? (Platform.current.application.effectiveAppearance == .dark)
-        telegramUpdateTheme(updateTheme(with: ThemePaletteSettings.defaultTheme.applyingNight(night, AutoNightThemePreferences.defaultSettings.theme)), animated: false)
+        StartTheme.install(isDark: isDark)
         let libraries = StartLibraries.registry { _, _ in nil }, environment = LoomUIEnvironment { StartLibraries.context(libraries) }
         window = PortableWindow(size: size)
         InputDataUIHooks.install(mainWindow: { [unowned window] in window }, loomEnvironment: { _ in environment })

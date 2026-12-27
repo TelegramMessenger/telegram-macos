@@ -38,6 +38,14 @@ component PickRow(gifts) {
     }.justify(.start).padding(leading: 20).frame(height: h).fillWidth()
 }
 
+component EmptyFilters() {
+    VStack(spacing: 5) {
+        Label(text: l10n("Gift.Marketplace.EmptyFilters"), role: .primary, tone: .secondary).textAlign(.center).id("empty-filters")
+        Label(text: l10n("Gift.Marketplace.EmptyFilters.Clear"), role: .primary, tone: .accent).textAlign(.center)
+            .accessibility(l10n("Gift.Marketplace.EmptyFilters.Clear"), role: "button").id("clear-filters").onTap { emit("clearFilters") }
+    }.padding(h: 30, v: 40).fillWidth()
+}
+
 ScrollView {
     VStack(spacing: 0, alignment: .leading) {
         Spacer().frame(height: 10)
@@ -47,6 +55,9 @@ ScrollView {
                 Spacer().frame(height: 10)
             }
         }.loadMore(token: [data.sorting, data.filter, count(data.gifts)])
+        if data.ready && !data.loading && count(data.gifts) == 0 && any(keys(data.filter), kind => data.filter[kind] != true) {
+            EmptyFilters()
+        }
         Spacer().frame(height: sectionGap)
     }.fillWidth()
 }
@@ -101,6 +112,10 @@ on menuPicked(id) {
         }
         gifts.filterInventory(draft)
     }
+}
+
+on clearFilters() {
+    gifts.filterInventory(["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true])
 }
 
 on loadMore(id) { gifts.loadInventory() }

@@ -1,6 +1,6 @@
 import HostedRows
 import InputDataUI
-import FoundationUtils; import Colors
+import FoundationUtils; import Colors; import LoomCore
 import LoomUI
 import XCTest
 @testable import PeerInfoUI
@@ -37,7 +37,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         return (page, rows)
     }
 
-    func testMountedPaneLetsItsHeaderOverflowDrawAboveThePane() throws {
+    func testMountedPaneDrawsAboveItselfButTakesClicksThereOnlyWhenPinned() throws {
         let block = try PaneBlock(), (page, _) = try mountedPage([300], block)
         XCTAssertEqual(block.headerOverflow, 64)
         let pageView = try XCTUnwrap(page.screen?.view)
@@ -48,6 +48,16 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual(paneTop, 300, accuracy: 0.5)
         let ancestors = sequence(first: block.paneView, next: { $0.superview }).prefix { $0 !== pageView }
         XCTAssertTrue(ancestors.allSatisfy { !$0.clipsContent || top($0) <= paneTop - 64 })
+        let (bar, _) = try mountedTabs(isProfileIntended: true), pages = LoomView(document: Document(nodes: [Node(kind: .vstack)]))
+        bar.headerOverflow = block.headerOverflow
+        pages.frame = bar.contentFrame(block.paneView.bounds)
+        block.paneView.addSubview(pages)
+        bar.attach(sections: pages)
+        func takesClick(_ y: CGFloat) -> Bool { pageView.hitTest(pageView.convert(NSPoint(x: 240, y: y), to: pageView.superview))?.isDescendant(of: block.paneView) == true }
+        XCTAssertEqual([230, 240, 298, 302].map(takesClick), [false, false, false, true])
+        page.peerInfoScroll(toY: 236)
+        bar.isHeaderPinned = true
+        XCTAssertEqual([10, 62, 66].map(takesClick), [true, true, true])
     }
 
     func testPinnedPaneStaysPinnedWhenARowAboveItChangesHeight() throws {

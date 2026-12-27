@@ -104,3 +104,15 @@ test "an offer takes the digits of another keyboard" {
     handle("input", args: ["amount", "٢,٥"])
     expect(state("amountText") == "2,5")
 }
+
+test "an offer before the balance is known does not open a top-up" {
+    scenario("ready")
+    set(currency: "XTR", amountText: "500", stars: ["available": false, "ready": false, "balance": 0, "nanos": 0], ton: nil)
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("ui.confirmTable", count: 0)
+    set(stars: ["available": true, "ready": true, "balance": 5000, "nanos": 0])
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("ui.confirmTable", count: 1)
+}

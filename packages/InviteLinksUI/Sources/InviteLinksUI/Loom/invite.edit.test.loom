@@ -55,6 +55,20 @@ test "the fee switch shows the fee row and turns approval off" {
     expectCall("ui.done", count: 1)
 }
 
+test "the monthly fee survives switching it off and back on" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    expect(fee == "500")
+    handle("input", args: ["fee", "25"])
+    tap("subscription")
+    expect(!hasDraft() && creation(false, never()).stars == nil)
+    tap("subscription")
+    expect(fee == "25" && feeAmount() == 25 && hasDraft())
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": "Friends", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": feeAmount()]], count: 1)
+}
+
 test "approval hides the limits and saves unlimited uses" {
     set(chat: ["id": "100", "username": ""])
     expect(element("expiry").exists)
@@ -122,6 +136,89 @@ test "a changed count adds the people who already joined to the saved limit" {
 test "a new link sends absolute expiry and nil for no limits" {
     set(clock: 1765800000.4, expires: 3600, uses: 2147483647, name: "")
     expect(creation(false, 2147483647) == ["title": nil, "expireDate": 1765803600, "usageLimit": nil, "requestNeeded": false, "stars": nil])
+}
+
+test "a pending link keeps the name and limits sent on the first press" {
+    scenario("slow")
+    handle("appear")
+    focus("title")
+    key("end")
+    handle("primary")
+    key("delete")
+    handle("submit", args: ["title"])
+    handle("primary")
+    expect(button.loading && name == "Friends")
+    handle("toggle", args: ["approval"])
+    handle("select", args: ["period", 0])
+    handle("select", args: ["uses", 1])
+    expect(!approval && expires == never() && uses == never())
+    handle("open", args: ["expiry"])
+    handle("open", args: ["count"])
+    expectCall("ui.pickDate", count: 0)
+    expectCall("ui.pickNumber", count: 0)
+    handle("datePicked", args: [1765807200])
+    handle("countPicked", args: [7])
+    expect(expires == never() && fixedExpiry == nil && uses == never() && tempCount == nil)
+    expectCall("peers.createInviteLink", args: ["100", ["title": "Friends", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": nil]], count: 1)
+    advance(500)
+    expectCall("peers.createInviteLink", count: 1)
+    expectCall("ui.done", args: ["test-url"], count: 1)
+}
+
+test "a rename keeps the submitted text until the link is saved" {
+    scenario("rename")
+    handle("appear")
+    type("title", " Fest")
+    handle("submit", args: ["title"])
+    type("title", " Late")
+    handle("primary")
+    expect(isEditing && button.loading && name == "Friends Fest")
+    expectCall("peers.editInviteLink", args: ["100", "test-url", ["title": "Friends Fest", "expireDate": nil, "usageLimit": nil, "requestNeeded": nil]], count: 1)
+    advance(500)
+    expectCall("peers.editInviteLink", count: 1)
+    expectCall("ui.done", args: [true], count: 1)
+}
+
+test "a refused subscription keeps its price and allows a corrected retry" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    handle("input", args: ["fee", "25"])
+    handle("primary")
+    type("fee", "9")
+    handle("toggle", args: ["subscription"])
+    expect(feeOn && fee == "25" && button.loading)
+    advance(500)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!button.loading && hasDraft() && fee == "25")
+    type("title", " Club")
+    type("fee", "0")
+    handle("countPicked", args: [7])
+    handle("datePicked", args: [1765807200])
+    expect(name == "Friends Club" && fee == "250" && feeAmount() == 250 && uses == 7 && expiresAt() == 1765807200)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 2)
+    expectCall("peers.createInviteLink", args: ["100", ["title": "Friends Club", "expireDate": 1765807200, "usageLimit": 7, "requestNeeded": false, "stars": feeAmount()]], count: 1)
+    expectCall("ui.done", args: ["test-url"], count: 1)
+}
+
+test "a saved link cannot dismiss the next window" {
+    scenario("slow")
+    handle("primary")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createInviteLink", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a refused link cannot show an alert after closing" {
+    scenario("retry")
+    handle("primary")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createInviteLink", count: 1)
+    expectCall("ui.info", count: 0)
 }
 
 test "the expiry counts from the press and not from the last tick of the clock" {

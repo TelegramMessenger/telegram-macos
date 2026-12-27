@@ -251,18 +251,12 @@ final class ChatLoomAvatar {
         let token = loadingToken
         storyRequest?.dispose()
         view.handle("beginAvatarStoryLoad", [.int(token), .double(PlatformClock.now)])
-        let finish: () -> Void = { [weak self] in
-            self?.view.handle("endAvatarStoryLoad", [.int(token)])
-        }
+        let finish: () -> Void = { [weak self] in self?.view.handle("endAvatarStoryLoad", [.int(token)]) }
         let request = (signal |> deliverOnMainQueue).start(completed: finish)
         storyRequest = request
         SetOpenStoryDisposable(ActionDisposable {
             request.dispose()
-            if Queue.mainQueue().isCurrent() {
-                finish()
-            } else {
-                Queue.mainQueue().async(finish)
-            }
+            Queue.mainQueue().async(finish)
         })
     }
 

@@ -65,8 +65,8 @@ func uniqueById(items) {
     return map(unique(map(items, item => item.id)), id => byId[id][0])
 }
 func previewPacks(raw) = map(uniqueById(raw), pack => mergeRecord(pack, ["files": uniqueById(pack.files)]))
-func previewLabel(file) = (emoji ? file.emojiText : file.stickerText) ?? file.label ?? ""
-func mediaPlayback(respectLiteMode) = ["liteMode": respectLiteMode ? (emoji ? "emoji" : "stickers") : nil, "fetchWhileVisible": emoji]
+func previewLabel(file, emoji) = (emoji ? file.emojiText : file.stickerText) ?? file.label ?? ""
+func mediaPlayback(respectLiteMode, emoji) = ["liteMode": respectLiteMode ? (emoji ? "emoji" : "stickers") : nil, "fetchWhileVisible": emoji]
 func badgeHex(value) = padStart(hex(round(clamp(value, 0, 1) * 255)), 2, "0")
 func editBadgeColor(sample) {
     let saturation = 1.7
@@ -90,8 +90,8 @@ func moved(files, original, destination) = original < destination
     ? slice(files, 0, original) + slice(files, original + 1, destination + 1) + [files[original]] + slice(files, destination + 1, count(files))
     : slice(files, 0, destination) + [files[original]] + slice(files, destination, original) + slice(files, original + 1, count(files))
 func addTitle(pack, remaining) = upper(count(packs) == 1
-    ? (emoji ? l10n("EmojiPack.Add_other", count(pack.files)) : l10n("StickerPack.Add1_other", count(pack.files)))
-    : (emoji ? l10n("EmojiPack.Sets.Add_other", remaining) : l10n("StickerPack.Sets.Add1_other", remaining)))
+    ? (emoji ? l10nPlural("EmojiPack.Add", count(pack.files)) : l10nPlural("StickerPack.Add1", count(pack.files)))
+    : (emoji ? l10nPlural("EmojiPack.Sets.Add", remaining) : l10nPlural("StickerPack.Sets.Add1", remaining)))
 func primaryTitle(pack, remaining) = mode != "install" ? l10n(groupTitle())
     : ownPack(pack) && installed(pack) ? editing ? upper(l10n("Modal.Done")) : l10n("StickerPack.PreviewModalController.EditStickers")
     : remaining > 0 ? addTitle(pack, remaining) : ""
@@ -109,7 +109,7 @@ func packMenu(pack) = [["id": "share", "title": l10n("Modal.Share"), "icon": "me
              ["separator": true],
              ["id": "bot", "title": l10n("StickerPack.PreviewModalController.StickersBotHint")]]
         : mode == "install" && count(packs) == 1 && installed(pack) ? [removeItem("remove")] : [])
-func canSchedule() = chat.hasChat && chat.paidMessageStars == nil
+func canSchedule() = chat.hasChat && chat.canSchedule == true
 func canSendSticker(file, scheduled) = chat.hasChat && !file.mask && (!file.premium || isPremium) && (!scheduled || canSchedule())
 func canInsertEmoji() = chat.hasChat && isPremium && chat.normalState == true
 func stickerMenu(pack, file) = file.premium && !isPremium ? []
@@ -135,6 +135,7 @@ on change(name) {
     } else if name == "presented" && presented != nil && presented.id == requested {
         didResolve = true
         packs = previewPacks(presented.packs)
+        emoji = all(packs, pack => pack.kind == "emoji")
         header = count(packs) == 1 ? packTitle(packs[0]) : emoji ? "StickerPack.Emoji" : "StickerPack.Stickers"
         button = buttonFor()
     }
@@ -198,15 +199,14 @@ on installInline(id) {
 }
 
 on notice(operation, pack) {
-    let prefix = emoji ? "EmojiPack." : "StickerPack."
+    let prefix = pack.kind == "emoji" ? "EmojiPack." : "StickerPack."
     ui.alert(l10n(prefix + operation + ".Info", packTitle(pack)))
 }
 
 on packAction(action) {
     let pack = packs[0]
     if action == "share" {
-        let path = emoji ? "addemoji/" : "addstickers/"
-        let links = join(map(packs, item => linkPrefix + path + item.name), "\n")
+        let links = join(map(packs, item => linkPrefix + (item.kind == "emoji" ? "addemoji/" : "addstickers/") + item.name), "\n")
         ui.done()
         ui.share(links)
     } else if action == "reorder" {
@@ -214,15 +214,19 @@ on packAction(action) {
     } else if action == "rename" {
         stickers.rename("renamedPack", pack.id, packTitle(pack))
     } else if action == "delete" {
-        ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
+        emit("askDeletePack")
     } else if action == "remove" {
-        stickers.remove(pack.kind ?? (emoji ? "emoji" : "stickers"), pack.id, true)
+        stickers.remove(pack.kind, pack.id, true)
         emit("notice", "Removed", pack)
         ui.done(true)
     } else if action == "bot" {
         ui.done()
         navigate.url("https://t.me/stickers")
     }
+}
+
+on askDeletePack() {
+    ui.confirm("deletePackConfirmed", l10n("StickerPack.PreviewModalController.DeleteSetHeader"), l10n("StickerPack.PreviewModalController.DeleteSetInfo"), l10n("Message.Context.Delete"), true)
 }
 
 on deletePackConfirmed() {
@@ -290,8 +294,7 @@ on stickerAction(action) {
     } else if action == "delete" && !deleting && busy == "" {
         let pack = packs[0]
         if count(pack.files) == 1 {
-            stickers.deletePack(pack.id)
-            ui.done()
+            emit("askDeletePack")
         } else {
             deleting = true
             stickers.deleteFile("deletedFile", pack.id, selectedFile.id)
@@ -352,8 +355,8 @@ on dragSticker(pack, file, dx, dy, ended) {
     }
 }
 
-component PackMedia(sourceName, w, h, preview = false) {
-    TintedMedia(name: sourceName).frame(width: w, height: h).clip().playback(mediaPlayback(!preview))
+component PackMedia(sourceName, w, h, preview = false, emoji = false) {
+    TintedMedia(name: sourceName).frame(width: w, height: h).clip().playback(mediaPlayback(!preview, emoji))
 }
 
 component StickerCell(pack, file) {
@@ -377,7 +380,7 @@ component StickerCell(pack, file) {
                 .onTap { emit("stickerMenu", pack, file) }
         }
     }.frame(width: 60, height: 60).id("sticker." + pack.id + "." + file.id)
-        .accessibility(previewLabel(file) != "" ? previewLabel(file) : l10n("VoiceOver.Common.Sticker"), role: "button")
+        .accessibility(previewLabel(file, false) != "" ? previewLabel(file, false) : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressOpacity(1).pressScale(editing ? 1 : 0.95)
         .keyframes(rotation: editing && dragging != file.id ? [-2, 2, -2] : [], duration: 0.4, repeat: true)
         .offset(x: dragging == file.id ? dragX : 0, y: dragging == file.id ? dragY : 0)
@@ -440,9 +443,9 @@ component EmojiGrid(pack) {
                 HStack(spacing: 0) {
                     for file in slice(pack.files, emojiRowStart(row, columns), emojiRowEnd(row, columns, total)) key file.id {
                         ZStack {
-                            PackMedia("packFile:" + pack.id + "/" + file.id, 36, 30)
+                            PackMedia("packFile:" + pack.id + "/" + file.id, 36, 30, emoji: true)
                         }.frame(width: 40, height: 34).pixelCenter().id("emoji." + pack.id + "." + file.id)
-                            .accessibility(previewLabel(file) != "" ? previewLabel(file) : l10n("VoiceOver.Common.Emoji"), role: "button")
+                            .accessibility(previewLabel(file, true) != "" ? previewLabel(file, true) : l10n("VoiceOver.Common.Emoji"), role: "button")
                             .pressScale(1.03).onTap { emit("emojiPressed", pack, file) }
                             .onLongPress { ui.peekMedia() }
                     }
@@ -494,7 +497,7 @@ FillScreen(bottom: 0) {
     } else if count(packs) > 0 {
         VStack(spacing: 0, alignment: .leading) {
             for pack in packs key pack.id {
-                if emoji { EmojiGrid(pack: pack) } else { StickerGrid(pack: pack) }
+                if pack.kind == "emoji" { EmojiGrid(pack: pack) } else { StickerGrid(pack: pack) }
             }
         }.fillWidth()
     }

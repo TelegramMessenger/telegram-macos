@@ -224,7 +224,7 @@ func cellMenu(section, item) = mode != "common" || (item.premium && !isPremium) 
         ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]]
         : (section.installed || section.kind == "recent" ? [["id": "favorite", "title": l10n("Chat.Context.AddFavoriteSticker"), "icon": "menu_add_to_favorites"]] : []))
     + [sendSilentMenuItem()]
-    + (chat.paidMessageStars == nil ? [sendScheduleMenuItem()] : [])
+    + (chat.canSchedule == true ? [sendScheduleMenuItem()] : [])
     + (section.kind == "recent"
         ? [["id": "removeRecent", "title": l10n("Search.RemoveFromRecent"), "icon": "menu_delete", "destructive": true]]
         : (section.kind == "saved" ? [["id": "unfavorite", "title": l10n("Chat.Context.RemoveFavoriteSticker"), "icon": "menu_remove_from_favorites", "destructive": true]] : []))
@@ -471,11 +471,14 @@ on addPack(packId) {
         try {
             let added = await stickers.installSet(packId)
             packPending = filter(packPending, p => p != packId)
-            if added != nil && searching() {
+            if added == nil {
+                ui.info(l10n("UnknownError"))
+            } else if searching() {
                 emit("selectTab", "pack." + added)
             }
         } catch e {
             packPending = filter(packPending, p => p != packId)
+            if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }

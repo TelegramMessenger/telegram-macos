@@ -126,6 +126,7 @@ struct Reader<'a, F> {
 
 const MOST_RUNS: usize = 16384;
 const MOST_LETTERS: usize = 256;
+const MOST_GROUPS: usize = 256;
 const OPAQUE: [f64; 4] = [0., 0., 0., 1.];
 
 pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<RichText> {
@@ -133,11 +134,11 @@ pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Opt
         return None;
     }
     let mut reader = Reader {
-        rest: data,
+        rest: &data[1..],
         sanitized,
         ask,
         state: State { fallback: 1, ..State::default() },
-        stack: Vec::with_capacity(16),
+        stack: Vec::new(),
         text: Vec::with_capacity(data.len().min(4096)),
         pieces: Vec::new(),
         paragraph: 0,
@@ -172,14 +173,14 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.rest = rest;
             match b {
                 b'{' | b'}' => {
-                    if b == b'}' && self.stack.len() <= 1 {
+                    if b == b'}' && self.stack.is_empty() {
                         break;
                     }
                     self.flush()?;
                     self.skip = 0;
                     self.optional = false;
                     if b == b'{' {
-                        if self.stack.len() == 256 {
+                        if self.stack.len() + 1 == MOST_GROUPS {
                             return Err(Refused);
                         }
                         self.stack.push(self.state);
@@ -264,13 +265,21 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.skip -= 1;
             return Ok(());
         }
-        if b >= 128 || self.pair {
-            let page = self.page();
-            self.pair = !self.pair && page.opens_pair(b);
+        if self.pair {
+            self.pair = false;
             self.pending.push(b);
-            if !page.is_wide() {
-                self.more_letters();
-                self.decode(page)?
+            return Ok(());
+        }
+        if b >= 128 {
+            let page = self.page();
+            if let Some(units) = page.single_byte_units() {
+                self.append(units[usize::from(b)])?;
+                if self.state.dest == Destination::Text {
+                    self.more_letters(units)?;
+                }
+            } else {
+                self.pair = page.opens_pair(b);
+                self.pending.push(b);
             }
             Ok(())
         } else {
@@ -278,31 +287,28 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
     }
 
+    fn more_letters(&mut self, units: &[u16; 256]) -> Result<(), Refused> {
+        for _ in 1..MOST_LETTERS {
+            let (letter, rest) = match self.rest {
+                [b'\\', b'\'', a, b, rest @ ..] => (hex_byte(*a, *b), rest),
+                [letter, rest @ ..] => (Some(*letter), rest),
+                [] => break,
+            };
+            let Some(letter @ (b' ' | 128..)) = letter else { break };
+            self.unit(units[usize::from(letter)])?;
+            self.rest = rest;
+        }
+        Ok(())
+    }
+
     fn flush(&mut self) -> Result<(), Refused> {
         self.pair = false;
         if self.pending.is_empty() {
             return Ok(());
         }
-        self.decode(self.page())
-    }
-
-    fn more_letters(&mut self) {
-        while self.state.dest == Destination::Text && self.pending.len() < MOST_LETTERS {
-            let (letter, rest) = match self.rest {
-                [b'\\', b'\'', a, b, rest @ ..] => (hex_byte(*a, *b), rest),
-                [letter, rest @ ..] => (Some(*letter), rest),
-                [] => return,
-            };
-            let Some(letter @ 128..) = letter else { return };
-            self.pending.push(letter);
-            self.rest = rest;
-        }
-    }
-
-    fn decode(&mut self, page: CodePage) -> Result<(), Refused> {
         let mut decoded = std::mem::take(&mut self.decoded);
         decoded.clear();
-        page.decode(&self.pending, &mut decoded);
+        self.page().decode(&self.pending, &mut decoded);
         self.pending.clear();
         for unit in std::str::from_utf8(&decoded).map_err(|_| Refused)?.encode_utf16() {
             self.unit(unit)?
@@ -485,7 +491,13 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"u" => {
                 if value.is_some() {
                     self.append(v as u16)?;
-                    self.skip = self.state.fallback
+                    self.skip = self.state.fallback;
+                    if self.skip > 0
+                        && let Some(rest) = self.rest.strip_prefix(b"?")
+                    {
+                        self.rest = rest;
+                        self.skip -= 1;
+                    }
                 }
                 return Ok(());
             }

@@ -387,7 +387,7 @@ if groupedExceptions {
                 VStack(spacing: 0, alignment: .leading) { RuleBody() }.fillWidth()
             }.grow()
             if setting != nil {
-                AlertActions(ok: l10n("Modal.Save"), confirm: ["text": l10n("Modal.Cancel"), "isThird": false])
+                inline for cancel in [l10n("Modal.Cancel")] { AlertActions(ok: l10n("Modal.Save"), confirm: ["text": cancel, "isThird": false]) }
             }
         }.fillHeight().fillWidth()
     }

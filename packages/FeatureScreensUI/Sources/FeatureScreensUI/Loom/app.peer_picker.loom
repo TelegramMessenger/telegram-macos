@@ -48,6 +48,7 @@ state confirming = false
 state button = ["title": "", "enabled": false]
 
 func isSingle() = initData.limit == 1
+func searchAnswered() = (list.facts.request ?? list.query ?? "") == usernames.searched(query)
 func isSelected(peerId) = selectedMap[peerId] == true
 func selectedIds() = map(selected, s => s.peerId)
 func tokenItems() = pickerTokens(selected)
@@ -84,6 +85,7 @@ on request(args) { try { await ui.request(args) } catch _ {} }
 on syncInit() {
     if initData.ready && !initialized && (count(initialPeerIds) == 0 || initialPeers != nil) {
         initialized = true
+        if query != "" { emit("searchChanged", query) }
         selected = initialSelected(initData.selected, initialPeers)
         selectedMap = [:]
         for s in selected { selectedMap[s.peerId] = true }
@@ -133,6 +135,7 @@ on togglePeer(peerId) {
     highlighted = ""
     if !initData.ready {
     } else if isSingle() {
+        if !searchAnswered() { return }
         let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
         if item != nil && item.enabled { emit("submit", [peerId]) }
     } else {
@@ -193,27 +196,16 @@ on primary() {
 }
 
 on key(name, modifiers, repeated) {
-    let step = pickerStep(name, query != "", viewportHeight, pickerRowHeight)
-    if count(modifiers ?? []) > 0 || (name != "return" && step == 0) {
-        ui.pass()
-        return
-    }
-    if !initialized || confirming || (name == "return" && repeated) { return }
-    if name == "return" && highlighted == "" && query == "" {
-        if button.enabled { emit("primary") }
-        return
-    }
-    if !list.ready || (list.facts.request ?? list.query ?? "") != usernames.searched(query) { return }
-    let ids = unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId"))
-    let i = indexOf(ids, highlighted)
-    if count(ids) == 0 { return }
-    if name == "return" {
-        if i >= 0 { emit("togglePeer", highlighted) }
-        else if highlighted == "" { emit("togglePeer", ids[0]) }
-    } else {
-        let start = name == "home" || name == "end" ? -1 : i
-        highlighted = ids[pickerIndex(start, step, count(ids))]
-        ui.revealMinimal(highlighted, step > 0 ? "top" : "bottom")
+    let next = pickerKey(name, modifiers, repeated, list, query, highlighted, viewportHeight)
+    if next.pass == true { ui.pass() }
+    else if next.clear == true { emit("searchChanged", "") }
+    else if initialized && !confirming {
+        if next.confirm == true && button.enabled { emit("primary") }
+        if next.toggle != nil { emit("togglePeer", next.toggle) }
+        if next.mark != nil {
+            highlighted = next.mark
+            ui.revealMinimal(highlighted, next.edge)
+        }
     }
 }
 
@@ -227,7 +219,9 @@ PickerSurface(fill: "card") { ScrollView {
             RecipientInput(placeholder: l10n("SearchField.Search"), text: $query, tokens: tokenItems())
                 .fillWidth()
         }
-        if list.ready && (count(initialPeerIds) == 0 || initialized) {
+        if initData.ready && isSingle() && !searchAnswered() {
+            LoadingState().id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
+        } else if list.ready && (count(initialPeerIds) == 0 || initialized) {
             PickerEntryList(items: list.items, clock: list, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()

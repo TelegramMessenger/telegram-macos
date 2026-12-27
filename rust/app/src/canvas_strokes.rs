@@ -1,5 +1,5 @@
 use loom_bridge::border;
-use telegram_canvas_strokes::{Point, arrow_head as make_arrow_head, marker_stamps_each};
+use telegram_canvas_strokes::{Point, arrow_head_by, marker_stamps_each};
 
 border! {
     fill telegram_canvas_strokes_arrow_head = arrow_head;
@@ -30,10 +30,13 @@ pub fn arrow_head(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     let line_width = read_f64(&input[0..8]);
     let canvas_width = read_f64(&input[8..16]);
     let canvas_height = read_f64(&input[16..24]);
-    let Some(points) = decode_points(&input[24..]) else {
+    let (chunks, []) = input[24..].as_chunks::<16>() else {
         return false;
     };
-    let Some([a, b, c]) = make_arrow_head(&points, line_width, canvas_width, canvas_height) else {
+    let point = |i: usize| [read_f64(&chunks[i][..8]), read_f64(&chunks[i][8..])];
+    let Some([a, b, c]) =
+        arrow_head_by(chunks.len(), point, line_width, canvas_width, canvas_height)
+    else {
         return false;
     };
     for (dst, value) in output
@@ -85,6 +88,9 @@ mod tests {
         assert_eq!(read_f64(&out[16..24]), 100.0);
         assert_eq!(read_f64(&out[24..32]), 0.0);
         assert!(!arrow_head(0, &arrow_in[..16], &mut out));
+        arrow_in.push(1);
+        assert!(!arrow_head(0, &arrow_in, &mut out));
+        arrow_in.pop();
         assert!(!arrow_head(0, &arrow_in, &mut out[..40]));
 
         let mut pts = Vec::new();

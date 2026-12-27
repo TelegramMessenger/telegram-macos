@@ -35,6 +35,7 @@ state revokeTarget = ""
 state revoking = ""
 state revoked = false
 state creating = false
+state submitted = ""
 state bar = ["loading": false]
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -75,6 +76,7 @@ on done() {
             ui.shake("username")
         } else {
             creating = true
+            submitted = name
             bar = ["loading": true]
             try {
                 let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
@@ -149,7 +151,7 @@ on revokeConfirmed() {
             let released = await peers.revokePublicName(revoking)
             emit("revokeFinished", released)
         } catch err {
-            emit("revokeFinished", false)
+            emit("revokeFinished", err == "cancelled" ? nil : false)
         }
     }
     revokeTarget = ""
@@ -157,7 +159,7 @@ on revokeConfirmed() {
 
 on revokeFinished(success) {
     revoking = ""
-    if success { revoked = true }
+    if success { revoked = true } else if success == false { ui.info(l10n("UnknownError")) }
 }
 
 on openPhoto() {
@@ -206,7 +208,7 @@ SettingsPage(ready: options.ready, sections: [
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false) }
         } else {
             CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder")) {
-                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(typedName.titleLimit()).id("name").fillWidth().onChange { ui.publish("change_title") } }
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(typedName.titleLimit()).id("name").fillWidth().onChange { if creating { name = submitted } else { ui.publish("change_title") } } }
             }
         }
     }
@@ -230,4 +232,4 @@ SettingsPage(ready: options.ready, sections: [
         }
     }
     if options.ready { SectionGap() }
-}
+}.busy(creating)

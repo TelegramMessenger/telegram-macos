@@ -39,7 +39,9 @@ state data = ["ready": false, "isGroup": false, "isSupergroup": false, "account"
 state now = 0 from time.now(500, canBeScheduled && schedule)
 
 func isAlone() = data.peers != nil && count(data.peers) == 0
-func scheduleTooSoon() = canBeScheduled && schedule && scheduleDate - app.now() <= 10
+func scheduleCutoff(timestamp) = timestamp + 10
+func nextScheduleMinute(timestamp) = (floor(scheduleCutoff(timestamp) / 60) + 1) * 60
+func scheduleTooSoon() = canBeScheduled && schedule && scheduleDate <= scheduleCutoff(app.now())
 
 func interval(t) = t.hours * 3600 + t.minutes * 60 + (t.seconds ?? 0)
 func momentOf(start, t) {
@@ -50,8 +52,10 @@ func momentOf(start, t) {
 }
 func defaultScheduleDateFromMoment(m) = m.start + (m.hours + 2) * 3600
 func defaultScheduleDate() {
-    let m = app.dateMoment(app.now(), false)
-    return m != nil ? defaultScheduleDateFromMoment(m) : floor(app.now()) + 7200
+    let timestamp = app.now()
+    let m = app.dateMoment(timestamp, false)
+    let date = m != nil ? defaultScheduleDateFromMoment(m) : floor(timestamp) + 7200
+    return date <= scheduleCutoff(timestamp) ? nextScheduleMinute(timestamp) : date
 }
 
 func headerText() = isAlone()
@@ -85,7 +89,7 @@ func buttonFor(peer) {
 
 on appear() {
     titleKey = canBeScheduled ? "DisplayMeAs.New.Title" : ""
-    if canBeScheduled && scheduleDate == 0 {
+    if canBeScheduled && schedule && scheduleDate == 0 {
         scheduleDate = defaultScheduleDate()
     }
     button = buttonFor(selectedPeer())
@@ -118,8 +122,9 @@ on toggleSchedule() {
 on scheduleDayPicked(ts) {
     let picked = app.dateMoment(ts, false)
     let current = momentOf(picked.start, app.dateMoment(scheduleDate, false))
-    let next = floor((app.now() - picked.start) / 60) + 1
-    scheduleDate = picked.today && current < app.now() && app.dateMoment(picked.start + next * 60, false).today ? picked.start + next * 60 : current
+    let timestamp = app.now()
+    let next = nextScheduleMinute(timestamp)
+    scheduleDate = current <= scheduleCutoff(timestamp) && app.dateMoment(next, false).start == picked.start ? next : current
 }
 
 on scheduleTimePicked(t) {
@@ -215,7 +220,13 @@ Screen {
                 }
             }
             if schedule {
-                Footer(text: l10n("DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                if scheduleDate <= scheduleCutoff(now) {
+                    let next = app.dateMoment(nextScheduleMinute(now))
+                    TextButton(title: l10n(next.today ? "Time.TodayAt" : "Time.TomorrowAt", next.time), height: 40)
+                        .fillWidth().id("suggested-time").onTap { scheduleDate = nextScheduleMinute(app.now()) }
+                } else {
+                    Footer(text: l10n("DisplayMeAs.Scheduled.Desc", countdown(floor(scheduleDate) - floor(now)))).id("schedule-desc")
+                }
             }
         }
     }

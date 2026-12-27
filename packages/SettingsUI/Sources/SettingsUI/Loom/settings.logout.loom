@@ -15,12 +15,16 @@ import ui
 state canAddAccount = true from account.canAdd()
 
 exclusive on primary() {
-    let warning = await account.logoutWarning()
-    if warning != nil {
-        if await ui.confirm(l10n("Account.Confirm.Logout"), logoutWarningText(warning.balance), l10n("LogoutOptions.LogOut"), true) {
+    try {
+        let warning = await account.logoutWarning()
+        if warning == nil {
+            ui.info(l10n("UnknownError"))
+        } else if await ui.confirm(l10n("Account.Confirm.Logout"), logoutWarningText(warning.balance), l10n("LogoutOptions.LogOut"), true) {
             ui.closeModals()
             account.logout()
         }
+    } catch err {
+        if err != "cancelled" { ui.info(l10n("UnknownError")) }
     }
 }
 

@@ -98,8 +98,9 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func pageStrip() -> PageStrip { HostedPageStrip() }
     func confirmCritical(_ title: String, _ text: String, keep: String, destroy: String) -> Bool { Window.confirmCritical(title, text, keep: keep, destroy: destroy) }
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture? { FloatingPreview(image, frame: frame) }
-    func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
+    func focusAnchor(copied: @escaping () -> Void, selected: @escaping () -> String?, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
     var controlsInset: CGFloat { Window.controlsInset }
+    var flipsScreenY: Bool { false }
     func controlClickHandled() { Window.lastHandledControlClickTimestamp = PlatformClock.now }
 
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) { context.makeGlass = { Platform.current.glass.loomSurface($0, palette: palette) } }

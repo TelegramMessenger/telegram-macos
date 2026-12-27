@@ -45,7 +45,7 @@ public enum InputContextEntry: Equatable {
         case .shortcut: return "shortcut"
         case .stickers: return "stickers"
         case .contextRequestResult: return "inline"
-        case nil: return nil
+        case .previous, nil: return nil
         }
     }
 
@@ -126,6 +126,8 @@ public final class InputContextHelper {
         self.highlightInsteadOfSelect = highlightInsteadOfSelect
     }
 
+    static func asksForNewLine(_ event: PlatformInputEvent) -> Bool { !event.modifiers.intersection([.shift, .option]).isEmpty }
+
     private func navKey(_ name: String) -> Bool { loomHost?.navKey(name) ?? false }
 
     private func installWindowHandlers() {
@@ -147,6 +149,7 @@ public final class InputContextHelper {
         window.set(.Return, nil, with: self, priority: .modal) { [weak self] event in
             guard let self else { return .invokeNext }
             if self.isHostedByChatComposer, ChatSilentSendShortcut.matches(event) { return .rejected }
+            if Self.asksForNewLine(event) { return .rejected }
             if self.context.isInGlobalSearch || !self.isPresented { return .rejected }
             return self.navKey("return") ? .invoked : .rejected
         }
@@ -179,6 +182,7 @@ public final class InputContextHelper {
 
     func popupEvent(_ name: String, _ values: [Value]) {
         if name == "left", !isPresented, let host = loomHost { remove(host) }
+        if name == "unanswered" { dismiss() }
     }
 
     private func remove(_ host: InputContextLoomHost) {
@@ -206,6 +210,7 @@ public final class InputContextHelper {
     public func context(with result: ChatPresentationInputQueryResult?, for view: PlatformHost, relativeView: PlatformHost, position: InputContextPosition = .above, selectIndex: Int? = nil, animated: Bool,
                         viewport: (() -> NSRect)? = nil, anchor: (() -> NSRect)? = nil, mount: ((LoomView) -> Void)? = nil) {
         if result == nil, loomHost == nil { return }
+        if case .previous? = result { disposable.set(nil); loomHost?.view.runtime.handle("typed"); return }
         container = view
         self.relativeView = relativeView
         self.position = position
@@ -304,6 +309,7 @@ public final class InputContextHelper {
             case let .searchMessages(messages, suggestPeers, _):
                 for peer in suggestPeers { entries.append(.peer(peer)) }
                 for message in messages.0 { entries.append(.message(message)) }
+            case .previous: break
             }
             subscriber.putNext(entries)
             subscriber.putCompletion()

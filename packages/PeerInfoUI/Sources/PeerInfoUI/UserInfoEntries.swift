@@ -30,6 +30,10 @@ struct UserInfoEditingState: Equatable {
     var editingFirstName: String?
     var editingLastName: String?
     var editingNotes: CachedUserData.Note?
+    var texts: LoomRecord {
+        ["firstName": editingFirstName.map(Value.string) ?? .null, "lastName": editingLastName.map(Value.string) ?? .null,
+         "note": editingNotes.map { .string($0.text) } ?? .null, "entities": ChatTextRecords.records(editingNotes?.entities ?? [])]
+    }
 }
 
 func userInfoEditingFirstName(_ user: TelegramUser, bot: Bool) -> String {
@@ -51,7 +55,7 @@ struct UserInfoState: PeerInfoState {
 
 enum UserInfoArgumentsSetPhotoType: Int, Equatable { case suggest, set }
 
-private enum UpdateError { case generic }
+enum UpdateError { case generic }
 
 class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Context> {
 
@@ -394,30 +398,34 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         })
     }
 
+    private var editsBot: Bool { (peer as? TelegramUser)?.botInfo?.flags.contains(.canEdit) == true }
+
+    private func changes(_ view: PeerView) -> LoomRecord {
+        let draft = (state as? UserInfoState)?.editingState, user = peerViewMainPeer(view) as? TelegramUser, cached = view.cachedData as? CachedUserData
+        return PeerInfoStructure.record("userChanges", [
+            "bot": .bool(editsBot), "originalFirst": (user?.firstName ?? (editsBot ? nil : "")).map(Value.string) ?? .null,
+            "contactFirst": user?.firstName.map(Value.string) ?? .null, "originalLast": (editsBot ? cached?.about : user?.lastName).map(Value.string) ?? .null,
+            "first": draft?.editingFirstName.map(Value.string) ?? .null, "last": draft?.editingLastName.map(Value.string) ?? .null, "opened": .record(opened),
+            "noteChanged": .bool(draft?.editingNotes != nil && ["note", "entities"].contains { opened[$0] != draft?.texts[$0] } && draft?.editingNotes != (cached?.note ?? .init(text: "", entities: [])))
+        ])
+    }
+
+    override func hasEdits(_ view: PeerView) -> Bool { changes(view)["changed"] == .bool(true) }
+
     override func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool {
         guard let current = peerViewMainPeer(peerView) as? TelegramUser else { dismissEdition(); return true }
-        let contact = peer as? TelegramUser
-        let bot = contact?.botInfo?.flags.contains(.canEdit) == true
-        let cached = peerView.cachedData as? CachedUserData
-        let lastName = bot ? cached?.about : contact?.lastName
+        let bot = editsBot
         if editable {
-            updateState {
-                $0.savingData = false
-                $0.editingState = .init(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
-            }
+            let cached = peerView.cachedData as? CachedUserData, lastName = bot ? cached?.about : current.lastName
+            let draft = UserInfoEditingState(editingFirstName: userInfoEditingFirstName(current, bot: bot), editingLastName: lastName, editingNotes: cached?.note)
+            opened = draft.texts
+            updateState { ($0.savingData, $0.editingState) = (false, draft) }
             return true
         }
         guard let draft = (state as? UserInfoState)?.editingState else { return true }
-        let changes = PeerInfoStructure.record("userChanges", [
-            "bot": .bool(bot), "originalFirst": (bot ? current.firstName : current.firstName ?? "").map(Value.string) ?? .null,
-            "contactFirst": contact?.firstName.map(Value.string) ?? .null, "originalLast": lastName.map(Value.string) ?? .null,
-            "first": draft.editingFirstName.map(Value.string) ?? .null, "last": draft.editingLastName.map(Value.string) ?? .null,
-            "noteChanged": .bool(draft.editingNotes != nil && draft.editingNotes != cached?.note)
-        ])
+        let changes = changes(peerView)
         guard changes["invalid"] == .bool(false) else { return false }
         guard changes["changed"] == .bool(true) else { dismissEdition(); return true }
-        let session = ownedLoomEditSession
-        let restore = controller.mountedLoomEditSession(self).map { controller.loomEditSaveFailureHandler(self, session: $0) }
         let first = changes["first"]?.asString
         let last = changes["last"]?.asString
         let engine = context.engine
@@ -429,10 +437,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             requests = contactRequests(first, last, changes["note"] == .bool(true) ? draft.editingNotes : nil)
         }
         updateState { $0.savingData = true }
-        submitEdits(combineLatest(requests), controller: controller, progress: !bot) { [weak self] in
-            self?.updateState { $0.savingData = false }
-            if let restore { restore() } else { _ = session?.finishSubmission() }
-        }
+        submitEdits(requests, of: draft.texts, controller: controller, progress: !bot) { [weak self] in self?.updateState { $0.savingData = false } }
         return true
     }
 
@@ -672,12 +677,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         }))
     }
     
-    override func dismissEdition() {
-        updateState {
-            $0.savingData = false
-            $0.editingState = nil
-        }
-    }
+    override func dismissEdition() { updateState { ($0.savingData, $0.editingState) = (false, nil) } }
 
     func updateState(refreshRows: Bool = true, _ update: (inout UserInfoState) -> Void) { mutateInfoState(refreshRows: refreshRows, update) }
 

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::letters::{letters, turns_direction};
@@ -71,8 +72,7 @@ fn escapes(address: &[u8], start: usize) -> impl Iterator<Item = (u8, bool)> {
     let mut has_fragment = false;
     (start..address.len()).map(move |index| {
         let byte = address[index];
-        let is_escape = byte == b'%'
-            && address.get(index + 1..index + 3).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit));
+        let is_escape = byte == b'%' && starts_escape(&address[index + 1..]);
         let starts_fragment = byte == b'#' && !has_fragment;
         has_fragment |= starts_fragment;
         (byte, !is_allowed(byte) && !is_escape && !starts_fragment)
@@ -80,16 +80,24 @@ fn escapes(address: &[u8], start: usize) -> impl Iterator<Item = (u8, bool)> {
 }
 
 pub fn encoded(written: &[u8]) -> Vec<u8> {
-    let visible: Vec<u8> = match written.is_ascii() {
-        true => written.to_vec(),
-        false => letters(written).filter(|letter| !turns_direction(*letter)).collect::<String>().into_bytes(),
+    let visible: Cow<'_, [u8]> = match written.is_ascii() {
+        true => written.into(),
+        false => letters(written).filter(|letter| !turns_direction(*letter)).collect::<String>().into_bytes().into(),
     };
     let authority = authority(&visible);
     let path = authority.map_or(0, |range| range.end);
     let mut output = Vec::with_capacity(visible.len() + 16);
     output.extend_from_slice(&visible[..path]);
-    for (byte, needs_escape) in escapes(&visible, path) {
-        if !needs_escape {
+    let mut rest = &visible[path..];
+    let mut has_fragment = false;
+    while let Some(plain) = rest.iter().position(|&byte| !ALLOWED[usize::from(byte)]) {
+        output.extend_from_slice(&rest[..plain]);
+        let byte = rest[plain];
+        rest = &rest[plain + 1..];
+        let is_escape = byte == b'%' && starts_escape(rest);
+        let starts_fragment = byte == b'#' && !has_fragment;
+        has_fragment |= starts_fragment;
+        if is_escape || starts_fragment {
             output.push(byte);
         } else {
             const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
@@ -97,7 +105,12 @@ pub fn encoded(written: &[u8]) -> Vec<u8> {
             output.extend_from_slice(&[b'%', digits[0], digits[1]]);
         }
     }
+    output.extend_from_slice(rest);
     output
+}
+
+fn starts_escape(after_percent: &[u8]) -> bool {
+    after_percent.get(..2).is_some_and(|digits| digits.iter().all(u8::is_ascii_hexdigit))
 }
 
 fn authority(address: &[u8]) -> Option<Range<usize>> {
@@ -111,6 +124,22 @@ fn authority(address: &[u8]) -> Option<Range<usize>> {
     Some(start..length.map_or(address.len(), |length| start + length))
 }
 
+const ALLOWED: [bool; 256] = {
+    let mut allowed = [false; 256];
+    let mut byte = 0u8;
+    while byte < 128 {
+        allowed[byte as usize] = byte.is_ascii_alphanumeric();
+        byte += 1;
+    }
+    let marks = b"-._~!$&'()*+,;=:@/?";
+    let mut index = 0;
+    while index < marks.len() {
+        allowed[marks[index] as usize] = true;
+        index += 1;
+    }
+    allowed
+};
+
 fn is_allowed(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=:@/?".contains(&byte)
+    ALLOWED[usize::from(byte)]
 }

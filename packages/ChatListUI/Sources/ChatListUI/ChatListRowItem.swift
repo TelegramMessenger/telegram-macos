@@ -624,7 +624,7 @@ public class ChatListRowItem: ChatListRow {
         }
 
         if forumTopicItems.isEmpty {
-            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false), message: message, draft: draft)
+            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false), message: message, draft: draft)
             let preview = messageText.previewPrefix(lines: 2).trimmed()
             if !preview.isEmpty {
                 searchCaptions?.preview = preview
@@ -981,7 +981,6 @@ public class ChatListRowItem: ChatListRow {
             record["kind"] = .string("topic")
             record["unread"] = .bool(isUnread)
             record["sensitive"] = .bool(channel.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings))
-            record["pinMessages"] = .bool(channel.hasPermission(.pinMessages))
             record["pinned"] = .bool(isPinned)
             record["muted"] = .bool(isMuted)
             record["general"] = .bool(threadId == 1)
@@ -1209,7 +1208,7 @@ extension ChatListRowItem {
 
     public static func dialogFields(peer: Peer?, peerId: PeerId, messages: [Message], renderedPeer: EngineRenderedPeer, pinned: Bool, muted: Bool, context: any AccountContextProtocol) -> LoomRecord {
         let message = messages.first
-        let content = chatListPreviewText(context: context, for: message, messagesCount: messages.count, renderedPeer: renderedPeer)
+        let content = chatListPreviewText(context: context, for: message, album: messages, renderedPeer: renderedPeer)
         let preview = ChatListLoomRows.previewText(ChatListLockdownPreview.text(content, message: message))
         let spans = ChatListLoomRows.previewSpans(preview, still: context.isLite(.emoji))
         var text = preview.text

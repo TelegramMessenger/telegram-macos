@@ -29,7 +29,8 @@ impl Edit<'_> {
         let mut deleted = self.deleted.to_vec();
         deleted.sort_unstable();
         let mut deletions = deleted.into_iter().peekable();
-        let mut kept = (0..count).filter_map(|i| {
+        let mut previous = 0..count;
+        let mut kept = previous.by_ref().filter_map(|i| {
             if deletions.next_if(|&index| index <= i).is_some() {
                 None
             } else {
@@ -40,7 +41,11 @@ impl Edit<'_> {
         inserts.sort_by_key(|&i| self.inserted[i].0);
         let mut order = Vec::with_capacity(count + inserts.len());
         let mut displaced = Vec::new();
-        for i in inserts {
+        let mut split = inserts.len();
+        while split > 0 && self.inserted[inserts[split - 1]].0 >= count + split - 1 {
+            split -= 1;
+        }
+        for &i in &inserts[..split] {
             let at = self.inserted[i].0;
             while order.len() < at {
                 let Some(row) = displaced.pop().or_else(|| kept.next()) else {
@@ -55,7 +60,20 @@ impl Edit<'_> {
             }
         }
         order.extend(displaced.into_iter().rev());
-        order.extend(kept);
+        if self.deleted.len() > count / 4 {
+            order.extend(kept);
+        } else {
+            let mut start = previous.start;
+            for at in deletions {
+                if at >= count || start >= count {
+                    break;
+                }
+                order.extend((start..at).map(Source::Previous));
+                start = start.max(at) + 1;
+            }
+            order.extend((start..count).map(Source::Previous));
+        }
+        order.extend(inserts[split..].iter().copied().map(Source::Inserted));
         for (i, &(at, _)) in self.updated.iter().enumerate() {
             if let Some(slot) = order.get_mut(at) {
                 *slot = Source::Updated(i);

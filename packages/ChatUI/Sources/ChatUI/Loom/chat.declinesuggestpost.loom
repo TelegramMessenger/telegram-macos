@@ -29,5 +29,5 @@ on submit(id) { emit("primary") }
 
 FormPage(sections: [
     ["footer": l10n("DeclineSuggestPost.Description"), "rows": [
-        ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("DeclineSuggestPost.Placeholder.Comment"), "limit": 255, "counter": true]]]
+        ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("DeclineSuggestPost.Placeholder.Comment"), "limit": 255, "counter": true, "multiline": true]]]
 ])

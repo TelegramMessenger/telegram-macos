@@ -6,7 +6,6 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomNavigation
-import LoomSignalBridge
 import LoomUI
 import Postbox
 import SwiftSignalKit

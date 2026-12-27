@@ -59,6 +59,10 @@ test "article buttons activate on a click and disabled ones swallow it" {
     expect(element("second").exists)
 }
 
+test "the chevron of a collapsed quote and of details says whether it expands or collapses" {
+    expect(disclosureName(false) == "Expand" && disclosureName(true) == "Collapse")
+}
+
 test "a wide table cuts its spoiler dust at the viewport and moves it with the cells" {
     set(tableText: [["title": [], "cells": [["index": 0, "x": 0, "y": 0, "w": 400, "h": 40, "paragraphs": [["id": "cell", "kind": "paragraph", "x": 150, "y": 10, "w": 100, "h": 18, "spans": [], "spoilers": [["x": 0, "y": 0, "w": 100, "h": 18]]]]]]]])
     handle("layoutTables", args: [[["index": 0, "x": 5, "y": 7, "w": 200, "h": 80, "contentWidth": 400, "scrolls": true, "titleHeight": 0, "outer": ["x": 0, "y": 0, "w": 400, "h": 60], "ink": "#000000", "radius": 4, "cells": [], "lines": []]]])

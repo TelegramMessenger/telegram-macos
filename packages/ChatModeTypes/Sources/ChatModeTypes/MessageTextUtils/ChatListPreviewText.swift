@@ -7,6 +7,7 @@ import LoomCore
 import TelegramUtils
 import TelegramTheme
 import TelegramMediaResources
+import TelegramRust
 
 public struct ChatListPreviewText: Equatable {
     public enum Style: Equatable {
@@ -48,7 +49,6 @@ public struct ChatListPreviewText: Equatable {
 
     public static let clown = "🤡"
     public static let previewCharactersPerLine = String.previewCharactersPerLine
-    static let previewMarksPerLine = String.previewMarksPerLine
 
     public private(set) var text: String
     public private(set) var marks: [Mark]
@@ -195,13 +195,6 @@ public struct ChatListPreviewText: Equatable {
         }
     }
 
-    public mutating func normalizeMarkOrder() {
-        let normalized = text.normalizedMarkOrder
-        if normalized != text, normalized.utf16.count == length {
-            text = normalized
-        }
-    }
-
     public func trimmed() -> ChatListPreviewText {
         var result = self
         for separator in ["\u{2028}", "\u{fffc}"] {
@@ -215,41 +208,34 @@ public struct ChatListPreviewText: Equatable {
         return result
     }
 
-    private func emojiRange(at location: Int) -> NSRange? {
-        for mark in marks {
-            if case .emoji = mark.style, mark.location <= location, location < mark.end {
-                return NSRange(location: mark.location, length: mark.length)
-            }
-        }
-        return nil
-    }
-
     public func previewPrefix(lines: Int) -> ChatListPreviewText {
-        let count = max(1, lines)
-        return previewPrefix(visibleCharacters: count * Self.previewCharactersPerLine, markBudget: count * Self.previewMarksPerLine)
-    }
-
-    func previewPrefix(visibleCharacters limit: Int, markBudget: Int) -> ChatListPreviewText {
-        let length = self.length
-        guard limit > 0, length > 0 else { return self }
-        let (end, removals) = text.previewBounds(visibleCharacters: limit, markBudget: markBudget, embeddedRange: emojiRange(at:))
+        let emojis = marks.compactMap { mark -> NSRange? in
+            guard case .emoji = mark.style else { return nil }
+            return NSRange(location: mark.location, length: mark.length)
+        }
+        let (end, removals) = text.previewCut(lines: lines, emojis: emojis)
         var result = self
         result.replace((removals + [NSRange(end..<length)]).reversed().map { ($0, "") }, inherits: false)
         return result
     }
 }
 
-public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
+extension String {
+    func previewCut(lines: Int, emojis: [NSRange]) -> (end: Int, removals: [NSRange]) {
+        let words = ([lines] + emojis.flatMap { [$0.location, $0.upperBound] }).map { UInt32(clamping: $0) }
+        let input = words.flatMap { word in (0 ..< 4).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) } } + utf8
+        let answer = telegram_message_preview_cut(UInt64(emojis.count), input, input.count).bytes
+        guard let answer = answer.map(Array.init), answer.count >= 4 else { return (utf16.count, []) }
+        let cut = stride(from: 0, to: answer.count - 3, by: 4).map { at in (0 ..< 4).reduce(0) { $0 | Int(answer[at + $1]) << ($1 * 8) } }
+        return (cut[0], stride(from: 1, to: cut.count - 1, by: 2).map { NSRange(cut[$0]..<cut[$0 + 1]) })
+    }
 }
 
-public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, messagesCount: Int = 1, renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
-    var preview = chatListPreviewBody(accountPeerId: accountPeerId, context: context, for: message, messagesCount: messagesCount, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
-    preview.normalizeMarkOrder()
-    return preview
+public func chatListPreviewText(context: any AccountContextProtocol, for message: Message?, album: [Message] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
+    chatListPreviewText(accountPeerId: context.account.peerId, context: context, for: message, album: album, renderedPeer: renderedPeer, draft: draft, folder: folder, applyUserName: applyUserName, isReplied: isReplied, notifications: notifications, innerSubject: innerSubject)
 }
 
-private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountContextProtocol)?, for message: Message?, messagesCount: Int, renderedPeer: EngineRenderedPeer?, draft: EngineChatList.Draft?, folder: Bool, applyUserName: Bool, isReplied: Bool, notifications: Bool, innerSubject: EngineMessageReplyInnerSubject?) -> ChatListPreviewText {
+public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountContextProtocol)? = nil, for message: Message?, album: [Message] = [], renderedPeer: EngineRenderedPeer? = nil, draft: EngineChatList.Draft? = nil, folder: Bool = false, applyUserName: Bool = false, isReplied: Bool = false, notifications: Bool = false, innerSubject: EngineMessageReplyInnerSubject? = nil) -> ChatListPreviewText {
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
         result.append(ChatListPreviewText(draft: draft))
@@ -313,7 +299,7 @@ private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountCon
         return (file.isVideo && !file.isInstantVideo) || file.isGraphicFile
     }
 
-    let (pulledText, pulledJustSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, messagesCount: messagesCount, notifications: notifications, innerSubject: innerSubject)
+    let (pulledText, pulledJustSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
     let messageText: String
     let justSpoiled: String
     if !applyUserName, !pulledText.isEmpty {

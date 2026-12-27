@@ -5,6 +5,7 @@ import Postbox
 import Colors
 import SwiftSignalKit
 import TelegramMedia; import OnDeviceSpeech
+import TelegramMediaResources
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
@@ -160,32 +161,16 @@ open class ChatMediaLayoutParameters : Equatable {
             
             return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isWebpage: isWebpage || isLogInteraction, resource: media.resource, presentation: presentation, media: media, automaticDownload: automaticDownload)
         } else if media.isMusic && !isFile {
-            var audioTitle:String?
-            var audioPerformer:String?
-            
-            var duration:Int = 0
-            for case let .Audio(_, audioDuration, title, performer, _) in media.attributes {
-                duration = audioDuration
-                audioTitle = title
-                audioPerformer = performer
-                break
-            }
-            
-            let name: String?
-            if let title = audioTitle, let audioPerformer, !title.isEmpty || !audioPerformer.isEmpty {
-                name = title + " - " + audioPerformer
-            } else {
-                name = media.fileName
-                audioTitle = media.fileName
-            }
-            let title = LoomCoreTextBackend.Label(name ?? "", font: .medium(.title), color: presentation.text.cgColor)
-            let durationText = LoomCoreTextBackend.Label(String.durationTransformed(elapsed: duration), font: .normal(.title), color: presentation.grayText.cgColor)
+            let (title, performer) = media.musicText
+            let name = [title, performer].filter { !$0.isEmpty }.joined(separator: " - ")
+            let nameText = LoomCoreTextBackend.Label(name.isEmpty ? L.audio.untitledSong : name, font: .medium(.title), color: presentation.text.cgColor)
+            let durationText = LoomCoreTextBackend.Label(String.durationTransformed(elapsed: media.duration ?? 0), font: .normal(.title), color: presentation.grayText.cgColor)
             let fileSize = LoomCoreTextBackend.Label((media.size ?? 0).prettyNumber, font: .normal(.title), color: presentation.grayText.cgColor)
-            return ChatMediaMusicLayoutParameters(name: title, duration: durationText, fileSize: fileSize, resource: media.resource, isWebpage: isWebpage,
-                                                  title: audioTitle, performer: audioPerformer, showPlayer: showPlayer, presentation: presentation,
+            return ChatMediaMusicLayoutParameters(name: nameText, duration: durationText, fileSize: fileSize, resource: media.resource, isWebpage: isWebpage,
+                                                  title: title, performer: performer, showPlayer: showPlayer, presentation: presentation,
                                                   media: media, automaticDownload: automaticDownload)
         } else {
-            return ChatFileLayoutParameters(fileName: media.fileName ?? "Unknown.file", hasThumb: !media.previewRepresentations.isEmpty, presentation: presentation, media: media, automaticDownload: automaticDownload, isIncoming: isIncoming, autoplayMedia: autoplayMedia, isChatRelated: isChatRelated, isCopyProtected: isCopyProtected, isRevealed: isRevealed)
+            return ChatFileLayoutParameters(fileName: media.shownFileName, hasThumb: !media.previewRepresentations.isEmpty, presentation: presentation, media: media, automaticDownload: automaticDownload, isIncoming: isIncoming, autoplayMedia: autoplayMedia, isChatRelated: isChatRelated, isCopyProtected: isCopyProtected, isRevealed: isRevealed)
         }
     }
     

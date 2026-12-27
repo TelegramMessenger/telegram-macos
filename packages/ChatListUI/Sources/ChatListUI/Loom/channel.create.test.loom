@@ -16,6 +16,15 @@ test "a new channel counts as unsaved until it is created" {
     expect(!hasDraft())
 }
 
+test "the description grows and shrinks with its text" {
+    scenario("empty")
+    expect(element("about").frame.height < 40)
+    set(about: "one\ntwo\nthree")
+    expect(element("about").frame.height > 40)
+    set(about: "")
+    expect(element("about").frame.height < 40)
+}
+
 test "create needs a name" {
     set(name: "")
     handle("done")
@@ -44,6 +53,65 @@ test "create sends the name and description once" {
     expectCall("peers.createChannel", args: ["Design News", "Daily links about interface design.", ""], count: 1)
 }
 
+test "the new channel keeps its name, description and photo until Next finishes" {
+    scenario("slow")
+    handle("pickedPhoto", args: ["original.png"])
+    focus("name")
+    key("end")
+    handle("done")
+    key("delete")
+    type("about", " More")
+    handle("photoMenu", args: ["remove"])
+    handle("done")
+    expect(bar.loading && name == "Design News" && about == "Daily links about interface design.")
+    expectCall("peers.createChannel", count: 1)
+    advance(500)
+    expectCall("ui.publish", args: [["55", "original.png"]], count: 1)
+    expectCall("ui.done", args: ["55"], count: 1)
+}
+
+test "a public channel keeps its address until refusal and allows another attempt" {
+    scenario("retry")
+    set(labeledFields: true)
+    focus("username")
+    key("end")
+    handle("done")
+    key("delete")
+    type("username", "bot")
+    type("name", " Late")
+    expect(bar.loading && username == "designnews" && name == "Design News")
+    expectCall("peers.createChannel", args: ["Design News", "Daily links about interface design.", "designnews"], count: 1)
+    advance(500)
+    expect(!bar.loading && hasDraft())
+    expectCall("ui.alert", count: 1)
+    type("name", " Club")
+    type("about", " More")
+    handle("done")
+    expectCall("peers.createChannel", args: ["Design News Club", "Daily links about interface design. More", "designnews"], count: 1)
+    expectCall("ui.done", args: ["55"], count: 1)
+}
+
+test "going back while creating a channel skips the photo and next step" {
+    scenario("slow")
+    handle("pickedPhoto", args: ["original.png"])
+    handle("done")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createChannel", count: 1)
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "going back before channel creation fails skips the alert" {
+    scenario("retry")
+    handle("done")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createChannel", count: 1)
+    expectCall("ui.alert", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
 test "a required username must be available" {
     scenario("usernameTaken")
     handle("done")
@@ -59,6 +127,22 @@ test "revoking a link frees the slot" {
     handle("revokeFinished", args: [true])
     expect(element("username").exists)
     expect(!element("500").exists)
+}
+
+test "a cancelled release of a link is no refusal" {
+    scenario("cancelled")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.alert", count: 0)
+}
+
+test "a link that couldn't be released says so" {
+    scenario("revoke")
+    handle("revokeFinished", args: [false])
+    expect(!element("username").exists)
+    expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "revocable channels are newest first and show their link" {

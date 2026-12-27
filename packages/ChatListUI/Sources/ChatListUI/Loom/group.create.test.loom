@@ -234,6 +234,22 @@ test "revoking a link reveals the username field and photo menu removes a photo"
     expect(state("photo") == "")
 }
 
+test "a cancelled release of a link is no refusal" {
+    scenario("cancelled")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.info", count: 0)
+}
+
+test "a link that couldn't be released says so" {
+    scenario("revoke")
+    handle("revokeFinished", args: [false])
+    expect(!element("username").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "a month for a new group is the month of the settings and the chat" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 0])
@@ -267,4 +283,12 @@ test "a suggested name leaves out the people who don't fit, so the group can be 
 
 test "two people whose names don't fit together get no suggested name" {
     expect(suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Alexandria Konstantinopolskaya of the Northern Mountains and Sea"]) == "" && suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Lin"]) == "Alexandria Konstantinopolskaya of the Northern Mountains and Sea & Lin")
+}
+
+test "the name cannot be typed into while the group is created" {
+    set(name: "Friends")
+    handle("done")
+    expect(creating)
+    type("name", " NEW")
+    expect(name == "Friends")
 }

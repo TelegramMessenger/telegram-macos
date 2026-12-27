@@ -36,6 +36,8 @@ on key(name) {
     if name == "return" {
         let zone = (trim(query) == "" ? nil : found()[0]) ?? data.selected
         if data.ready && zone != nil { ui.done(result(zone)) }
+    } else if name == "escape" && query != "" {
+        query = ""
     } else {
         ui.pass()
     }

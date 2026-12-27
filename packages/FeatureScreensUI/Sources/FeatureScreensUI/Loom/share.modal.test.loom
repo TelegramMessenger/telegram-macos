@@ -357,3 +357,28 @@ test "sharing keeps its own recipients and adds no forward heading" {
     expect(!element("heading").exists)
     expect(count(where(shareCells(), "list", true)) == 0)
 }
+
+test "a choice with a secret chat can't be scheduled" {
+    set(multipleSelection: true, items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "400", "peerId": "400", "kind": "peer", "title": "Bob", "tokenTitle": "Bob", "selectable": true, "countsTowardLimit": false],
+        ["id": "500", "peerId": "500", "kind": "secret", "title": "Ann", "tokenTitle": "Ann", "selectable": true, "countsTowardLimit": false]
+    ]])
+    handle("open", args: ["400"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+    handle("open", args: ["500"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
+    handle("open", args: ["500"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
+}
+
+test "escape clears the recipient search before the box closes" {
+    set(query: "Lab")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}

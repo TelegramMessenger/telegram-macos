@@ -22,6 +22,7 @@ public protocol MainShell: AnyObject {
 
 public protocol AccountPrivacyStore: AnyObject {
     var privacySettings: Signal<AccountPrivacySettings?, NoError> { get }
+    func refreshPrivacy()
     func updatePrivacySettings(_ mutate: @escaping (inout AccountPrivacySettings) -> Void)
 }
 

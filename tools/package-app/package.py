@@ -90,13 +90,13 @@ data=${XDG_DATA_HOME:-}
 case $data in /*) ;; *) data=$HOME/.local/share ;; esac
 applications=$data/applications
 entry=$applications/@ENTRY@
-autostart=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/@AUTOSTART@.desktop
+config=${XDG_CONFIG_HOME:-}
+case $config in /*) ;; *) config=$HOME/.config ;; esac
+autostart=$config/autostart/@AUTOSTART@.desktop
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     rm -f "$applications/$1"
-    config=${XDG_CONFIG_HOME:-}
-    case $config in /*) ;; *) config=$HOME/.config ;; esac
     links=$(readlink -f "$config/mimeapps.list" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
@@ -933,7 +933,7 @@ class App:
     def build_with_script(self, configuration):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
         jobs = ["--jobs", self.jobs] if self.jobs is not None else []
-        run(sys.executable, "-B", self.engine, engine)
+        run(sys.executable, "-B", self.engine, engine, *jobs)
         run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)
@@ -1005,6 +1005,27 @@ class App:
             copy_data(self.tree, pattern, output)
         if self.desktop and SYSTEM == "Linux":
             add_menu_entry(self.tree, self.desktop, output)
+
+
+def publish(unfinished):
+    moved = []
+    try:
+        for source in sorted(unfinished.iterdir(), key=Path.is_file):
+            target = unfinished.parent / source.name
+            if os.path.lexists(target):
+                sys.exit(f"{target.name} appeared during the build: move it away or name a new folder")
+            original = source.lstat()
+            source.rename(target)
+            moved.append((source, target, original))
+    except BaseException:
+        for source, target, original in reversed(moved):
+            try:
+                if os.path.samestat(original, target.lstat()):
+                    target.rename(source)
+            except OSError as error:
+                print(f"could not put {target} back: {error}", file=sys.stderr)
+        print(f"check the unfinished package in {unfinished}", file=sys.stderr)
+        raise
 
 
 def main():
@@ -1086,10 +1107,13 @@ def main():
             smoke(package, launched(app.programs), app.smoke)
         if options.setup:
             windows_setup(app.tree, app.tree / app.setup, folder, architecture, information["CFBundleShortVersionString"])
-        for made in sorted(unfinished.iterdir(), key=Path.is_file):
-            made.replace(output.parent / made.name)
-    finally:
+    except BaseException:
         shutil.rmtree(unfinished, ignore_errors=True)
+        raise
+    # After a move, another process may have added files to the published tree.
+    # Keep it for inspection if publication fails and we move it back.
+    publish(unfinished)
+    shutil.rmtree(unfinished, ignore_errors=True)
     print(output.parent / package.name)
     if symbols.is_dir():
         print(f"keep {symbols}: crash reports of this package can only be read with it")

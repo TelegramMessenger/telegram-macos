@@ -36,7 +36,7 @@ func headerCompanions(ids) = count(ids) > 4 ? slice(ids, 0, 3) + [last(ids)] : i
 
 func headerPeer(f) {
     let history = f.history && !f.report
-    let call = f.group ? f.participants == 0 && !f.scheduled : f.canCall && !f.own && !f.monoforum
+    let call = f.group ? f.participants == 0 && !f.scheduled : f.canCall && !f.deleted && !f.own && !f.monoforum
     return ["call": f.custom || (history && f.peer && call), "status": f.peer && !f.report && (f.saved || (f.history && !f.own))]
 }
 
@@ -187,7 +187,7 @@ func headerTitleText(kind, f) {
     return kind == "link" ? (f.name != "" ? f.name : f.status) :
         kind == "custom" || kind == "topic" ? f.name :
         kind == "pinned" ? l10nPlural("Chat.Title.PinnedMessages", f.pins) :
-        kind == "scheduled" ? l10n("Chat.Title.ScheduledMessages") :
+        kind == "scheduled" ? (f.own ? l10n("Chat.Title.Reminders") : l10n("Chat.Title.ScheduledMessages")) :
         kind == "comments" || kind == "replies" ? l10n("Chat.Title.Discussion") :
         kind == "saved" ? (f.notes ? l10n("Peer.MyNotes") : f.peer) :
         kind == "self" ? l10n("Peer.SavedMessages") : nil

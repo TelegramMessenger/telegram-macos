@@ -133,5 +133,26 @@ final class GalleryPictureInPictureTests: XCTestCase {
             XCTAssertEqual(steps, isCalled ? ["vanish", "call", "leave"] : ["vanish", "leave"])
         }
     }
+    #else
+    func testAFilmInFullScreenStaysInTheWindowOfItsViewer() throws {
+        let previous = Platform.current, bounds = CGRect(x: 0, y: 0, width: 1280, height: 720), place = CGRect(x: 40, y: 30, width: 320, height: 180)
+        let screens = [PlatformScreen(displayID: nil, frame: bounds, visibleFrame: bounds, backingScaleFactor: 1)]
+        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        defer { Platform.install(previous) }
+        GalleryHooks.install()
+        let viewer = Hosts.current.galleryWindow(bounds, title: "", on: screens[0]), page = LoomHostView(frame: place)
+        defer { viewer.orderOut(nil) }
+        let content = try XCTUnwrap(viewer.contentHost), video = SVideoController(context: ViewerContext(), reference: .standalone(media: film), message: nil)
+        content.attachSlot(page, below: nil)
+        page.addSubview(video.view)
+        video.view.frame = place
+        for isFullscreen in [true, false, true, false] {
+            video.toggleFullScreen()
+            XCTAssertEqual(video.isFullscreen, isFullscreen)
+            XCTAssertTrue(video.view.hostWindow === viewer)
+            XCTAssertTrue(video.view.parentHost === (isFullscreen ? content : page))
+            XCTAssertEqual(video.view.frame, isFullscreen ? content.bounds : place)
+        }
+    }
     #endif
 }

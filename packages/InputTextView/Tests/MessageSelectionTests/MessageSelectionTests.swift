@@ -73,7 +73,9 @@ final class MessageSelectionTests: XCTestCase {
 
     func testHighlightCoversEachLine() {
         let rects = lines.selectionRects(of: NSRange(location: 2, length: 6))
-        XCTAssertEqual(rects.map { [$0.minX, $0.width, $0.height] }, [[25, 40, 14], [5, 20, 14]])
+        let top = 12 * 0.88
+        XCTAssertEqual(rects, [CGRect(x: 25, y: 12 - top, width: 40, height: top + 2), CGRect(x: 5, y: 28 - top, width: 20, height: top + 2)])
+        XCTAssertEqual(LaidOutLines([FixedLine(stringRange: NSRange(location: 0, length: 4))], origins: [CGPoint(x: 0, y: 10)], lineHeight: 8, length: 4).selectionRects(of: NSRange(location: 0, length: 4)), [CGRect(x: 0, y: 2, width: 40, height: 10)])
         XCTAssertTrue(lines.selectionRects(of: NSRange(location: NSNotFound, length: 0)).isEmpty)
         XCTAssertEqual(lines.frame(of: NSRange(location: 4, length: 4)), CGRect(x: 5, y: 2, width: 60, height: 30))
         XCTAssertNil(lines.frame(of: NSRange(location: 20, length: 2)))
@@ -115,17 +117,19 @@ final class MessageSelectionTests: XCTestCase {
         let text = "Several words that wrap onto more than one line"
         let lines = shaped(text, width: 120)
         XCTAssertGreaterThan(lines.lines.count, 1)
-        for (index, line) in lines.lines.enumerated() {
-            let range = line.stringRange, y = lines.origins[index].y - 5
+        let all = lines.selectedRange(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 1000, y: CGFloat.greatestFiniteMagnitude))
+        XCTAssertEqual(all, NSRange(location: 0, length: text.utf16.count))
+        let rects = lines.selectionRects(of: all)
+        XCTAssertEqual(rects.count, lines.lines.count)
+        for (index, (line, rect)) in zip(lines.lines, rects).enumerated() {
+            let range = line.stringRange, y = lines.origins[index].y - 5, top = max(line.metrics.ascent, lines.lineHeight * 0.88)
+            XCTAssertTrue(abs(rect.minY - (lines.origins[index].y - top)) < 0.01 && abs(rect.maxY - (lines.origins[index].y + line.metrics.descent)) < 0.01)
             for character in range.location ..< NSMaxRange(range) - 1 {
                 let middle = (line.offset(at: character) + line.offset(at: character + 1)) / 2 + lines.origins[index].x
                 let before = lines.hit(at: CGPoint(x: middle - 0.1, y: y), inLine: index, lineX: lines.origins[index].x)
                 XCTAssertEqual(before?.index, character)
             }
         }
-        let all = lines.selectedRange(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 1000, y: CGFloat.greatestFiniteMagnitude))
-        XCTAssertEqual(all, NSRange(location: 0, length: text.utf16.count))
-        XCTAssertEqual(lines.selectionRects(of: all).count, lines.lines.count)
     }
 
     func testTheHighlightCoversALetterExactlyWhenItIsSelected() {

@@ -162,6 +162,23 @@ final class HorizontalScrollTests: XCTestCase {
         XCTAssertEqual(badges, 1)
     }
 
+    func testThemeStripHandsTheWheelToThePageAtItsEnds() throws {
+        let source = """
+        state themes = [["id": "a", "title": "Day", "image": "theme:a"], ["id": "b", "title": "Night", "image": "theme:b"], ["id": "c", "title": "Tinted", "image": "theme:c"]]
+        ThemeStrip(themes: themes, selected: "a")
+        """
+        let rt = LoomRuntime(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app))
+        _ = rt.flush()
+        LayoutEngine(measurer: FixedMeasurer()).layout(rt.root, in: CGSize(width: 200, height: 300))
+        var strip: Element?
+        rt.root.forEachDescendant { if $0.kind == .hscroll { strip = $0 } }
+        let s = try XCTUnwrap(strip)
+        XCTAssertTrue(s.mapsVerticalWheel(dy: -1, precise: false))
+        XCTAssertFalse(s.mapsVerticalWheel(dy: 1, precise: false), "at the start the page scrolls up")
+        s.scrollOffset.x = s.furthestScrollOffset
+        XCTAssertFalse(s.mapsVerticalWheel(dy: -1, precise: false), "at the end the page scrolls down")
+    }
+
     func testAZeroWidthFirstLayoutDoesNotUseUpTheReveal() throws {
         let rt = LoomRuntime(document: try LoomCompiler.compile("""
         ScrollView(.horizontal, reveal: "t8") {

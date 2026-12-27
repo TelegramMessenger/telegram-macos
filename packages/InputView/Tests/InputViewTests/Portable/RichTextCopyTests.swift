@@ -31,7 +31,7 @@ final class RichTextCopyTests: XCTestCase {
         for marks in unstyled {
             let board = MemoryPasteboard()
             RichTextCopy("a\0b", styles: marks).write(to: board, telegram: nil)
-            XCTAssertEqual(board.types, [.string, Self.telegram])
+            XCTAssertEqual(board.types, [.string])
             XCTAssertEqual(board.string(forType: .string), "a\0b")
             XCTAssertNil(board.data(forType: .html))
             XCTAssertNil(board.data(forType: .rtf))

@@ -226,6 +226,17 @@ OtherHooks.run = run"""}
         self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "yes")
         self.assertEqual(pages.reason(program.results["b"], {}, "", Code()), "crashes: Fatal error: Hooks.install must be called")
 
+    def test_unterminated_diagnostics_survive_but_screen_text_is_not_a_crash_message(self):
+        for tail, message in (("Fatal error: loading", "Fatal error: loading"),
+                              ('page-shown {"texts":["Fatal error: loading', "no message")):
+            with self.subTest(tail=tail):
+                pipe = Pipe("page-opens a", ends=False)
+                pipe.put(tail)
+                pipe.put(None)
+                program = pages.Program("Telegram", "day", [], 1)
+                self.assertEqual(program.follow(None, pipe, []), 1)
+                self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "crashes: " + message)
+
     def test_a_batch_resumes_only_unvisited_requests_after_an_interruption_between_pages(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
         for exits in (True, False):
@@ -275,10 +286,10 @@ OtherHooks.run = run"""}
 
                 def receive(timeout):
                     nonlocal now
-                    line = queue.Queue.get(pipe, block=False).strip()
-                    if line == events[-1]:
+                    line = queue.Queue.get(pipe, block=False)
+                    if line.strip() == events[-1]:
                         now += 29
-                    if line == "page-end":
+                    if line.strip() == "page-end":
                         self.assertEqual(timeout, 30)
                     return line
 
@@ -780,7 +791,7 @@ final class Host {
 
 
 class PageSelectionTests(unittest.TestCase):
-    def survey(self, ids, click, limit=None):
+    def survey(self, ids, click, limit=None, documents=None):
         registry = {name: {"id": name} for name in ("chat.screen", "settings.appearance")}
         visited = []
         output, errors = io.StringIO(), io.StringIO()
@@ -803,7 +814,7 @@ class PageSelectionTests(unittest.TestCase):
         if ids:
             arguments += ["--only", *ids]
         with patch.object(sys, "argv", arguments), patch.object(pages, "registry", return_value=registry), \
-                patch.object(pages, "documents", return_value={}), patch.object(pages, "Code", Code), \
+                patch.object(pages, "documents", return_value=documents or {}), patch.object(pages, "Code", Code), \
                 patch.object(pages.Program, "start", start), patch.object(output, "reconfigure", create=True), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             try:
@@ -831,6 +842,15 @@ class PageSelectionTests(unittest.TestCase):
                     self.assertEqual(status, 0)
                     self.assertEqual(visited, set(ids or ("chat.screen", "settings.appearance")))
                     self.assertEqual(errors, "")
+
+    def test_only_reads_the_selected_page_source(self):
+        selected = Mock()
+        selected.read_text.return_value = ""
+        skipped = Mock()
+        documents = {"chat.screen": selected, "settings.appearance": skipped}
+        self.assertEqual(self.survey(["chat.screen"], False, documents=documents), (0, {"chat.screen"}, ""))
+        selected.read_text.assert_called_once_with(encoding="utf-8")
+        skipped.read_text.assert_not_called()
 
     def test_only_refuses_every_unknown_request_before_launching_pages(self):
         for click in (False, True):

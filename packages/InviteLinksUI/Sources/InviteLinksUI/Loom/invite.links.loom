@@ -135,7 +135,7 @@ on linkAction(choice) {
         }
         busy = ""
     } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" {
-        let answer = await ui.ask(removals.inviteLink(false))
+        let answer = await ui.ask(removals.inviteLink(false, data.isChannel))
         if answer.ok { emit("revoke", url) }
     }
 }
@@ -190,7 +190,7 @@ component InviteRow(link) {
 func hasActive() = data.active != nil && count(data.active) > 0
 
 SettingsPage(ready: data.ready, sections: [
-    ["id": "primary", "header": l10n("ManageLinks.InviteLink"),
+    ["id": "primary", "hidden": data.isAdmin && data.active != nil && data.primary == nil, "header": l10n("ManageLinks.InviteLink"),
         "footer": data.isAdmin && adminTitle() != nil ? l10n("ManageLinks.Admin.Permanent.Desc", adminTitle(), invite.peerTitle(data.peer)) : nil],
     ["id": "active", "header": data.isAdmin && hasActive() ? l10n("ManageLinks.AdditionLinks") : nil,
         "footer": data.active != nil && !data.isAdmin && count(data.active) == 0 ? l10n("ManageLinks.EmptyDesc") : nil],

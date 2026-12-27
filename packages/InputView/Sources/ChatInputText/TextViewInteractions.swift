@@ -13,7 +13,7 @@ public enum LinkType: String {
     case stickerPack = "StickerPack"
     case emojiPack = "EmojiPack"
     case inviteLink = "InviteLink"
-    case code = "Code"
+    case code = "Code", phone = "PhoneNumber", card = "CardNumber", address = "Address", name = "Name"
 }
 
 public final class TextViewInteractions: LinkExecutor {

@@ -14,6 +14,7 @@ import ui
 import account
 import peers
 import usernames from "telegram:usernames"
+import "./feature.shared.loom"
 import "./select.peers.row.loom"
 
 state initData = ["ready": false, "selected": [], "limit": 0]
@@ -22,6 +23,8 @@ state initialPeers = nil from peers.list(initialPeerIds)
 state limits = nil from account.limits()
 state list = ["ready": false, "revision": 0, "items": []]
 state query = ""
+state highlighted = ""
+state listBox = nil
 state selected = []
 state selectedMap = [:]
 state initialized = false
@@ -73,11 +76,13 @@ on change(name) {
 on request(args) { try { await ui.request(args) } catch _ {} }
 
 on searchChanged(text) {
+    highlighted = ""
     query = text
     emit("request", ["search", usernames.searched(text)])
 }
 
 on togglePeer(peerId) {
+    highlighted = ""
     let change = togglePeerResult(list.items, selected, selectedMap, peerId, effectiveLimit())
     if change.status == "limit" {
         ui.info(l10n("Compose.CreateGroup.LimitError"))
@@ -110,16 +115,24 @@ on done() {
     if initData.ready { emit("request", ["proceed", selectedIds()]) }
 }
 
-on key(name) {
-    if name == "return" { emit("done") } else { ui.pass() }
+on key(name, modifiers, repeated) {
+    let next = pickerKey(name, modifiers, repeated, list, query, highlighted, listBox.height ?? 330)
+    if next.pass == true { ui.pass() }
+    if next.clear == true { emit("searchChanged", "") }
+    if next.confirm == true { emit("done") }
+    if next.toggle != nil { emit("togglePeer", next.toggle) }
+    if next.mark != nil {
+        highlighted = next.mark
+        ui.revealMinimal(highlighted, next.edge)
+    }
 }
 
 Surface(role: .page) {
     MemberPickerCard(placeholder: l10n("Compose.SelectGroupUsers.Placeholder"), text: $query, tokens: pickerTokens(selected)) {
         ZStack(alignment: .top) {
             ScrollView {
-                PickerEntryList(items: list.ready ? list.items : [], clock: list, selectedMap: selectedMap, query: list.query).frame(minHeight: 330)
-            }.fillWidth().fillHeight()
+                PickerEntryList(items: list.ready ? list.items : [], clock: list, selectedMap: selectedMap, query: list.query, highlighted: highlighted).frame(minHeight: 330)
+            }.fillWidth().fillHeight().geometry($listBox)
             VStack(spacing: 0) {
                 Separator()
                 Spacer()

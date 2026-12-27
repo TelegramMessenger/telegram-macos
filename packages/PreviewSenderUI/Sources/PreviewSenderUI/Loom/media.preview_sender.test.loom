@@ -536,6 +536,13 @@ test "A slow-mode multiple-media block shows its tooltip at the send button" {
     expectCall("ui.tooltip", count: 1)
 }
 
+test "Send after the topic was deleted says so" {
+    handle("sendResult", args: ["sourceInvalid", false])
+    expectCall("ui.toast", count: 0)
+    handle("sendResult", args: ["sourceInvalid", true])
+    expectCall("ui.toast", args: ["This topic was deleted."], count: 1)
+}
+
 test "An archive that can't be made says why, one that is still packed says nothing" {
     handle("sendResult", args: ["blocked", ""])
     expectCall("ui.toast", count: 0)
@@ -713,4 +720,15 @@ test "A press on Send counts while the photo is still being made" {
     expect(pendingSend != nil && !sent)
     handle("sendResult", args: ["resend", ""])
     expectCall("messages.prepareAttachments", count: 2)
+}
+
+test "priced media cannot be turned into files or an archive" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "canMedia": true, "isChannel": true, "paidMediaAllowed": true, "hasPeer": true, "payAmount": 50, "composerHeight": 40, "rows": []])
+    expect(!element("sendAsDocument").exists)
+    expect(count(where(optionMenuItems(), "id", "file")) + count(where(optionMenuItems(), "id", "archive")) == 0)
+    expect(count(where(dialogMenuItems(true), "id", "archive")) == 0)
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "canMedia": true, "isChannel": true, "paidMediaAllowed": true, "hasPeer": true, "composerHeight": 40, "rows": []])
+    expect(element("sendAsDocument").exists == includeDialogChrome)
+    expect(count(where(optionMenuItems(), "id", "file")) + count(where(optionMenuItems(), "id", "archive")) == 2)
+    expect(count(where(dialogMenuItems(true), "id", "archive")) == 1)
 }

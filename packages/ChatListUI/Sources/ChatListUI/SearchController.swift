@@ -452,7 +452,9 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             }
         case "story":
             guard let peer = loomSearch.peerForKey(key) else { return }
-            context.showStories(loomSearch.storyIndex(peerId: peer.id, key: key, token: token))
+            context.showStories(loomSearch.storyIndex(peerId: peer.id, key: key, token: token) { [weak self] in
+                self?.handleLoomResult("open", key: key, token: token, detail: detail, forceClose: forceClose)
+            })
         case "menu":
             var menu: Signal<ChatListRowMenu?, NoError>?
             if row.kind == "message" {

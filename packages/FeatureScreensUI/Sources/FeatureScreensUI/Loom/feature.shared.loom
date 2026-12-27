@@ -1,3 +1,15 @@
+import usernames from "telegram:usernames"
+import keyNames from "telegram:names"
+
+func passcodeInfo(overrides, desktop) {
+    let text = l10n("PasscodeController.Text")
+    let key = find(overrides, item => item.id == "lock_passcode")?.key
+    return desktop ? l10n("PrivacySettings.Desktop.PasscodeInfo")
+        : key == nil ? keyLabel(text)
+        : key == "" ? (split(text, "\n\n")[1] ?? "")
+        : replace(text, "⌘ + L", keyNames.shortcutLabel(key))
+}
+
 func pickerStep(name, editing, height, rowHeight) {
     let page = max(1, floor(height / rowHeight))
     return name == "down" || (!editing && name == "home") ? 1
@@ -6,6 +18,20 @@ func pickerStep(name, editing, height, rowHeight) {
 }
 
 func pickerIndex(i, delta, n) = clamp((i >= 0 ? i : delta > 0 ? -1 : n) + delta, 0, n - 1)
+
+func pickerKey(name, modifiers, repeated, list, query, highlighted, height) {
+    let step = pickerStep(name, query != "", height, pickerRowHeight)
+    let current = list.ready && (list.facts.request ?? list.query ?? "") == usernames.searched(query)
+    let ids = current ? unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId")) : []
+    let i = indexOf(ids, highlighted)
+    return name == "escape" && query != "" && count(modifiers ?? []) == 0 ? ["clear": true]
+        : count(modifiers ?? []) > 0 || (name != "return" && step == 0) ? ["pass": true]
+        : name == "return" && repeated ? [:]
+        : name == "return" && highlighted == "" && query == "" ? ["confirm": true]
+        : count(ids) == 0 ? [:]
+        : name != "return" ? ["mark": ids[pickerIndex(name == "home" || name == "end" ? -1 : i, step, count(ids))], "edge": step > 0 ? "top" : "bottom"]
+        : ["toggle": i >= 0 ? highlighted : highlighted == "" ? ids[0] : nil]
+}
 
 func featureMenuEntry(title, id, icon) = ["title": title, "id": id, "icon": icon]
 func featureMenuDanger(title, id, icon) = ["title": title, "id": id, "icon": icon, "destructive": true]

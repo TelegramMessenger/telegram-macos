@@ -60,3 +60,33 @@ fn a_long_pull_stops_at_the_whole_row() {
     model.handle(event(Phase::Began, 200.0, 0.0), 0.0);
     assert_eq!(model.fraction(), 1.0);
 }
+
+#[test]
+fn a_long_pull_wraps_the_history_and_counts_equal_times() {
+    let mut model = StoryReveal::new(false, false);
+    model.handle(event(Phase::Began, 0.25, 0.0), 0.0);
+    for step in 1..=240 {
+        model.handle(event(Phase::Changed, 0.25, step as f64 / 256.0), 0.0);
+        assert_eq!(model.sample_count(), (step + 1).min(41));
+    }
+    model.handle(event(Phase::Changed, 0.25, 0.9375), 0.0);
+    assert_eq!(model.sample_count(), 42);
+    model.handle(event(Phase::Ended, 0.0, 0.9375), 0.0);
+    assert_eq!(target(&model), Some(1.0));
+    assert_eq!(model.sample_count(), 0);
+}
+
+#[test]
+fn earlier_samples_expire_even_behind_newer_or_unordered_times() {
+    let mut model = StoryReveal::new(false, false);
+    model.handle(event(Phase::Began, 1.0, 0.0), 0.0);
+    let events =
+        [(0.16, 2), (0.08, 3), (0.15, 4), (0.12, 5), (0.25, 4), (0.29, 4), (f64::NAN, 5), (0.33, 4), (0.50, 2)];
+    for (time, count) in events {
+        model.handle(event(Phase::Changed, 1.0, time), 0.0);
+        assert_eq!(model.sample_count(), count, "at {time}");
+    }
+    model.handle(event(Phase::Changed, 3.0, 0.50), 0.0);
+    model.handle(event(Phase::Ended, 0.0, 0.50), 0.0);
+    assert_eq!(target(&model), Some(1.0));
+}

@@ -487,7 +487,7 @@ SettingsPage(sections: [
                         if count(availableAccents) > 0 { RowSeparator() }
                     }.fillWidth().id("theme_list")
                     if count(availableAccents) > 0 {
-                        ScrollView(.horizontal) {
+                        ScrollView(.horizontal, wheel: "pass") {
                             Spacer().frame(width: 20)
                             CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button").id("accent.custom")
                             if !any(availableAccents, a => accentSelected(a)) {
@@ -549,8 +549,7 @@ SettingsPage(sections: [
                     .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(shownFontFamily()) : "")
                 if !data.fixedFontSize {
                     HStack(spacing: 0) {
-                        StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()
-                            .onChange { emit("select", "theme_text_size", newValue) }.id("theme_text_size")
+                        StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible, id: "theme_text_size").frame(height: 22).fillWidth().grow().id("theme_text_size")
                             .accessibility(l10n("AppearanceSettings.TextSize.Header"), role: "slider", value: str(fontSizes()[sizeIndex()]))
                     }.padding(leading: rowInset, trailing: rowInset, bottom: 10).fillWidth()
                 }

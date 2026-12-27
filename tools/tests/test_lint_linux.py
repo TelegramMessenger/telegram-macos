@@ -396,6 +396,22 @@ let package = Package(name: "Base", targets: [library])
         self.assertEqual(self.compiled_after(lambda: self.write(catalog, "import AppKit\n")), ["Base"])
         self.assertIn("Base/Base: 1 errors", self.run_lint("Base")[1])
 
+    def test_failed_second_app_data_generation_does_not_start_swift(self):
+        self.package("Base", [target("Base", pluginUsages=[{"plugin": ["AppDataPlugin", None]}])])
+        self.write("tools/loom-bindings", """from pathlib import Path
+import sys
+marker = Path(sys.argv[2]).with_suffix(".first")
+if marker.exists():
+    sys.exit("AppData catalog failed on second generation")
+marker.touch()
+Path(sys.argv[3]).write_text("import Foundation\\n", encoding="utf-8")
+""")
+        self.write("packages/LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json", "[]")
+        _, output = self.run_lint("Base")
+        self.assertIn("Base/Base: 1 errors", output)
+        self.assertIn("loom-bindings: AppData catalog failed on second generation", output)
+        self.assertEqual(list(Path(self.cache).glob("modules/*/arguments")), [])
+
     def test_two_runs_at_once_compile_a_module_only_once(self):
         self.two_packages()
         graph = lint.Graph(self.root, self.cache)

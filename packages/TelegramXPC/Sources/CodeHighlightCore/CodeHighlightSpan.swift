@@ -73,28 +73,23 @@ public enum CodeHighlightLimits {
     }
 
     public static func decode(_ data: Data, code: String) -> [CodeHighlightSpan]? {
-        guard data.count <= maximumSpans * 12, data.count % 12 == 0,
+        guard data.count <= maximumReplyBytes, data.count % 12 == 0,
               code.utf8.prefix(maximumCodeBytes + 1).count <= maximumCodeBytes else { return nil }
-        let count = data.count / 12
-        var words = [UInt32](repeating: 0, count: count * 3)
-        for (i, byte) in [UInt8](data).enumerated() { words[i / 4] |= UInt32(byte) << UInt32(i % 4 * 8) }
-        guard validate(words: words, count: count, code: code) else { return nil }
+        let bytes = [UInt8](data)
+        func word(_ i: Int) -> UInt32 {
+            UInt32(bytes[i]) | UInt32(bytes[i + 1]) << 8 | UInt32(bytes[i + 2]) << 16 | UInt32(bytes[i + 3]) << 24
+        }
+        let count = bytes.count / 12
         var spans: [CodeHighlightSpan] = []
         spans.reserveCapacity(count)
-        for i in stride(from: 0, to: words.count, by: 3) {
-            guard let kind = CodeHighlightTokenKind(rawValue: words[i + 2]) else { return nil }
-            spans.append(CodeHighlightSpan(range: NSRange(location: Int(words[i]), length: Int(words[i + 1])), kind: kind))
+        let valid = validateRanges(in: code, count: count) { index in
+            let offset = index * 12
+            guard let kind = CodeHighlightTokenKind(rawValue: word(offset + 8)) else { return nil }
+            let range = NSRange(location: Int(word(offset)), length: Int(word(offset + 4)))
+            spans.append(CodeHighlightSpan(range: range, kind: kind))
+            return range
         }
-        return spans
-    }
-
-    public static func validate(words: [UInt32], count: Int, code: String) -> Bool {
-        guard count <= words.count / 3, code.utf8.prefix(maximumCodeBytes + 1).count <= maximumCodeBytes else { return false }
-        return validateRanges(in: code, count: count) { index in
-            let base = index * 3
-            guard CodeHighlightTokenKind(rawValue: words[base + 2]) != nil else { return nil }
-            return NSRange(location: Int(words[base]), length: Int(words[base + 1]))
-        }
+        return valid ? spans : nil
     }
 
     public static func validateRanges(in code: String, count: Int, rangeAt: (Int) -> NSRange?) -> Bool {

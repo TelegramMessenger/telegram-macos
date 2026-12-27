@@ -198,7 +198,7 @@ SettingsPage(sections: [
                     Row(id: "add", enabled: false) { RowTitle(text: l10n("ChatList.Filter.List.AddNew"), color: "accent", enabled: false); Spacer(); RowNext() }
                 } else if folderSettingsLayout == 1 {
                     Row(id: "add") {
-                        TintedIcon(name: "td_menu_add", ink: "accent", size: 24).margin(trailing: 14)
+                        RowIcon(name: "icon.chatFilterAdd")
                         RowTitle(text: l10n("Folders.List.Create"), color: "accent")
                         Spacer()
                     }

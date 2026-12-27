@@ -4,7 +4,6 @@ meta structuralAnimation = 0
 meta keepsTimers = true
 
 import text
-import ui
 
 state recordingIcons = [:]
 state recordingColors = [:]
@@ -39,17 +38,17 @@ on leave(animated) {
 on hold() {
     if !locked {
         locked = true
-        ui.publish(["hold"])
+        emit("held")
     }
 }
 
 on finish(inside) {
     if finished { return }
     if !inside && locked {
-        ui.publish(["confirmCancel"])
+        emit("confirmCancel")
     } else {
         finished = true
-        ui.publish([inside ? "send" : "cancel"])
+        if inside { emit("send") } else { emit("cancel") }
     }
 }
 

@@ -467,3 +467,9 @@ test "one link goes after a yes" {
     handle("linkAction", args: ["revoke"])
     expectCall("peers.revokeInviteLink", args: ["10", "https://t.me/+A"], count: 1)
 }
+
+test "revoking one link of a channel speaks of the channel" {
+    set(peerId: "10", link: "https://t.me/+A", isChannel: true, details: [...details, "revoked": false, "admin": [...details.admin, "bot": false]], revoking: false)
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
+}

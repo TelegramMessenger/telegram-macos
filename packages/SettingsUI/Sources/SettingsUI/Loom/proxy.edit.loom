@@ -58,20 +58,19 @@ on appear() {
         if kind == "web" && !measureButtons { socketPort = port }
     }
 }
-on key(name) {
-    if name == "tab" { ui.focus("host") } else { ui.pass() }
-}
-
-on fieldKey(name, id, send) {
+on key(name, modifiers) {
     if name == "tab" {
         let fields = proxyFields()
-        let current = findIndex(fields, field => field == id)
-        ui.focus(fields[(current + 1) % count(fields)])
-    } else if measureButtons && name == "delete" && id == "port" && port == "" {
-        ui.focus("host")
+        let current = findIndex(fields, field => field == focusedField)
+        let step = contains(modifiers ?? [], "shift") ? count(fields) - 1 : 1
+        ui.focus(fields[current < 0 ? 0 : (current + step) % count(fields)])
     } else {
         ui.pass()
     }
+}
+
+on fieldKey(name, id, send) {
+    if measureButtons && name == "delete" && id == "port" && port == "" { ui.focus("host") } else { ui.pass() }
 }
 
 on submit(id) {
@@ -114,6 +113,7 @@ func validateProxy(r, share) {
         if invalidHost { ui.shake("host") }
         if invalidPort { ui.shake("port") }
         if invalidSecret { ui.shake("secret") }
+        ui.focus(invalidHost ? "host" : invalidPort ? "port" : invalidSecret ? "secret" : "username")
     } else {
         if r.kind == "mtp" && !r.convertedSecretValid {
             ui.alert(l10n("ProxySettings.IncorrectSecret"))

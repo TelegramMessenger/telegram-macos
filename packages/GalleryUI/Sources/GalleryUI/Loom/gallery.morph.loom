@@ -6,17 +6,31 @@ state from = nil
 state to = nil
 state opening = true
 state generation = 0
+state turned = nil
 
 on run(source, target, isOpening) {
     from = source
     to = target
     opening = isOpening
+    turned = nil
+    generation = generation + 1
+}
+
+on turnBack(elapsed) {
+    turned = elapsed
     generation = generation + 1
 }
 
 func spring(t) {
     let omega = sqrt(1000 / 3)
     return t >= 0.5 ? 1 : 1 - (1 + omega * t) * pow(2.718281828459045, -omega * t)
+}
+
+func returning(elapsed, speed, t) {
+    let omega = sqrt(1000 / 3) * speed
+    let speedThen = speed * elapsed >= 0.5 ? 0 : omega * omega * elapsed * pow(2.718281828459045, -omega * elapsed)
+    let shownThen = spring(speed * elapsed)
+    return speed * t >= 0.5 ? 0 : (shownThen + (speedThen + omega * shownThen) * t) * pow(2.718281828459045, -omega * t)
 }
 
 func lerp(a, b, p) = a + (b - a) * p
@@ -29,8 +43,8 @@ ZStack(alignment: .topLeading) {
         let duration = 0.25
         let frames = 61
         let times = map(range(frames), i => i * duration / (frames - 1))
-        let move = map(times, t => spring(2 * t))
-        let fade = map(times, t => spring(4 * t))
+        let move = map(times, t => turned == nil ? spring(2 * t) : returning(turned, 2, t))
+        let fade = map(times, t => turned == nil ? spring(4 * t) : returning(turned, 4, t))
         let pageScaleX = from.w / to.w
         let pageScaleY = from.h / to.h
         let copyW = opening ? from.w : to.w

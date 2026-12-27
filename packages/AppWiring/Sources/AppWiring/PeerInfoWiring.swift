@@ -27,6 +27,7 @@ import TelegramLinks
 import TelegramUtils
 
 extension GiftAlbumAssets: @retroactive PeerInfoGiftAlbums {}
+extension PeerInfoSession: @retroactive ChatListPeerInfoController {}
 
 extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive PeerInfoStoryMediaController {}
 

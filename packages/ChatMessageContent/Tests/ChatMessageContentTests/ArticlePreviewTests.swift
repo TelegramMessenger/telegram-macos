@@ -29,6 +29,15 @@ final class ArticlePreviewTests: ArticleTestCase {
         XCTAssertNil(target(view, at: header))
     }
 
+    func testLinksAndButtonsNameTheSiteThatOpens() throws {
+        let address = "https://known.example%2F@other.example/a%20b", button = InstantPageButton(text: .plain("Open"), action: .url(address), color: nil)
+        let view = try host(layout([.paragraph(.url(text: .plain("Read more"), url: address, webpageId: nil)), .buttonRow(alignment: .left, buttons: [button])])).view.view
+        var tooltips: [String] = []
+        view.updateNow()
+        view.runtime.root.forEachDescendant { if !$0.style.tooltip.isEmpty { tooltips.append($0.style.tooltip) } }
+        XCTAssertEqual(tooltips, ["https://other.example/a b", "https://other.example/a b"])
+    }
+
     func testTableWheelMovesLoomThumbAndClampsAtBothEnds() throws {
         let cell = InstantPageTableCell(text: .plain("Header"), header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
         let layout = layout([.table(title: .empty, rows: [.init(cells: Array(repeating: cell, count: 15))], bordered: true, striped: false, compact: false)])

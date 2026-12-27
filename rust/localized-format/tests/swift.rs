@@ -84,3 +84,28 @@ fn spare_arguments_are_skipped_before_ordered_and_shared_positions() {
     let result = format("%1$@+%1$@+%1$@", &["A", "B", "C", "D"]);
     assert_eq!(result.text, "B+C+D");
 }
+
+#[test]
+fn a_single_slot_takes_the_last_argument_and_reports_its_utf16_range() {
+    let source = "😀%42$@!";
+    let full = format(source, &["skip", "Zoë👋"]);
+    assert_eq!(full.text, "😀Zoë👋!");
+    assert_eq!(full.inserted, [Inserted { argument: Some(1), utf16: 2..7 }]);
+    let missing = format(source, &[]);
+    assert_eq!(missing.text, "😀!");
+    assert_eq!(missing.inserted, [Inserted { argument: None, utf16: 2..2 }]);
+}
+
+#[test]
+fn compound_positions_and_unicode_digits_keep_swifts_order() {
+    for (source, expected) in [
+        ("%1$0%2$@|%1%3$d|%0%f", "A|C|B"),
+        ("%1%@|%0$@", "C|B"),
+        ("%٣$@|%１$d|%𝟙$f", "A|B|C"),
+        ("%1٣$@|%0$d", "B|C"),
+        ("%999999999999999999999$@|%1$d", "B|C"),
+        ("%1$0%2$q|%1$@", "%1$0%2$q|C"),
+    ] {
+        assert_eq!(format(source, &["A", "B", "C"]).text, expected, "{source}");
+    }
+}

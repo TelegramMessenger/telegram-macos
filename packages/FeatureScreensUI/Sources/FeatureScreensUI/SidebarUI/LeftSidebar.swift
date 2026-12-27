@@ -64,20 +64,11 @@ final class LeftSidebarSession: LoomAppDataHost {
     }
 }
 
-private struct SidebarRowRecord: Encodable {
-    let id: String, icon: String, title: String, hasUnmutedUnread: Bool
-    let entities: [SidebarEmoji], animated: Bool, all: Bool, shared: Bool, plain: Bool
-    let unread: Int, iw: Double, ih: Double
-}
-
 private func sidebarFolderRow(_ folder: ChatListFilter, badge: ChatListFilterBadge?) -> Value {
-    let icon = FolderIcon(folder).emoticon.iconName, iconSize = sidebarFolderImage(icon).size, data = folder.data
-    return sidebarLoomValue(SidebarRowRecord(
-        id: String(folder.sidebarId), icon: icon, title: folder.title, hasUnmutedUnread: badge?.hasUnmutedUnread == true,
-        entities: folder.entities.compactMap(SidebarEmoji.init), animated: folder.enableAnimations,
-        all: data == nil, shared: data?.isShared == true, plain: folder.hasExplicitChatsOnly,
-        unread: badge?.count ?? 0, iw: Double(iconSize.width), ih: Double(iconSize.height)
-    ))
+    let icon = FolderIcon(folder).emoticon.iconName, iconSize = sidebarFolderImage(icon).size
+    return ["id": .string(String(folder.sidebarId)), "icon": .string(icon), "iw": .double(Double(iconSize.width)), "ih": .double(Double(iconSize.height)), "title": .string(folder.title),
+            "entities": .list(folder.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue)), "animated": .bool(folder.enableAnimations), "all": .bool(folder.isAllChats),
+            "shared": .bool(folder.data?.isShared == true), "plain": .bool(folder.hasExplicitChatsOnly), "unread": .int(badge?.count ?? 0), "hasUnmutedUnread": .bool(badge?.hasUnmutedUnread == true)]
 }
 
 enum SidebarMenuAction: String { case edit, editFolders, addChats, markRead, mute, unmute, share, delete }

@@ -454,7 +454,7 @@ class ArchiveTests(TemporaryTest):
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, destination)
         write(self.source / "scripts/configure_frameworks.sh", 'exit "${PREPARE_RESULT:-0}"\n')
-        for name in ["buildbox/sharedcore-exports.sh", "buildbox/sharedcore-relink.py", "buildbox/sharedcore-check.sh", "buildbox/loom-publish.py", "buildbox/loom-strip-sources.py"]:
+        for name in ["buildbox/sharedcore-exports.sh", "buildbox/sharedcore-relink.py", "buildbox/sharedcore-check.sh", "buildbox/rust-library-check.sh", "buildbox/loom-publish.py", "buildbox/loom-strip-sources.py"]:
             write(self.source / name, "")
         write(self.source / "tools/loom/require-engine.sh", "exit 0\n")
         write(self.source / "packages/Loom/Package.swift", "fixture")

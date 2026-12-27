@@ -25,6 +25,8 @@ state modifiedFlags = nil
 state mediaRevealed = false
 state price = nil
 state boosters = nil
+state sourcePrice = nil
+state sourceBoosters = nil
 state lastPrice = nil
 state lastBoosters = nil
 state seeded = false
@@ -56,7 +58,8 @@ func restrictionTitle(kind) = l10n([
     "editRank": "ChannelPermissions.NoEditTags",
     "topics": "GroupPermission.NoTopics"
 ][kind] ?? "")
-func effectiveFlags() = modifiedFlags ?? data.defaultFlags ?? 0
+func effectiveFlags() = reduce(modifiedFlags ?? [], data.defaultFlags ?? 0, (flags, right) => right.banned ? addBit(flags, right.bit) : removeBit(flags, right.bit))
+func unapplied(rights) = filter(rights ?? [], right => hasBit(data.defaultFlags, right.bit) != right.banned)
 func isPermissionSelected(bit) = isRightOn(effectiveFlags(), bit, 0)
 func isPermissionEnabled(bit) = !(data.isPublic == true && contains(publicRestrictedBits(), bit))
 func canConvert() = data.kind == "channel" && data.memberCount != nil && (data.maxSupergroupMembers ?? 0) - data.memberCount < 1000 && data.isCreator == true && data.gigagroup != true
@@ -69,17 +72,24 @@ func paidMessageUsd(stars) = amounts.dollars((stars ?? 0) * 0.013 * (data.commis
 func restrictionText(banFlags) = join(map(bannedKinds(banFlags, data.defaultFlags), kind => restrictionTitle(kind)), ", ")
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
 func exceptionRow(m) = ["id": m.peer.id, "title": peerInfo.title(m.peer), "banFlags": m.ban == nil ? 0 : m.ban.flags, "ban": m.ban]
-func assembled() = chat == nil ? ["ready": false] : mergeRecord(chat, ["ready": true, "exceptions": map(restricted == nil ? [] : restricted.members, m => exceptionRow(m))])
+func assembled() = chat == nil ? ["ready": false] : mergeRecord(chat, ["ready": true, "boosters": chat.boosters == 0 ? nil : chat.boosters, "exceptions": map(restricted == nil ? [] : restricted.members, m => exceptionRow(m))])
 
 on change(name) {
     if (name == "chat" || name == "restricted") && !upgrading {
+        let flags = data.defaultFlags
         data = assembled()
         if !deferChanges && !slowBusy { slowShown = nil }
+        if !deferChanges && data.defaultFlags != flags {
+            let waiting = unapplied(modifiedFlags)
+            modifiedFlags = count(waiting) == 0 ? nil : waiting
+        }
     }
-    if data.ready && !seeded {
+    if data.ready {
+        if !seeded || price == sourcePrice { price = data.price }
+        if !seeded || boosters == sourceBoosters { boosters = data.boosters }
         seeded = true
-        price = data.price
-        boosters = data.boosters
+        sourcePrice = data.price
+        sourceBoosters = data.boosters
     }
 }
 
@@ -113,8 +123,11 @@ on upgradeFailed(err) {
 }
 
 on toggleRight(bit) {
-    let next = switchRight(effectiveFlags(), bit, !isPermissionSelected(bit))
-    modifiedFlags = next
+    let flags = effectiveFlags()
+    let next = switchRight(flags, bit, !isPermissionSelected(bit))
+    let bits = filter(map(singleRights(true), "bit"), item => hasBit(next, item) != hasBit(flags, item))
+    let rights = map(bits, item => ["bit": item, "banned": hasBit(next, item)])
+    modifiedFlags = filter(modifiedFlags ?? [], right => !contains(bits, right.bit)) + (deferChanges ? unapplied(rights) : rights)
     if !deferChanges { peers.setDefaultRights(peerId, completeRights(next)) }
 }
 
@@ -158,13 +171,13 @@ on secondary() {
 on primary() {
     if deferChanges && data.ready && !slowBusy {
         slowBusy = true
-        let next = effectiveFlags()
+        let rights = count(unapplied(modifiedFlags)) > 0 ? completeRights(effectiveFlags()) : nil
         let seconds = slowSeconds()
         let boosts = sendRestricted(seconds) ? boosters : nil
         try {
             let upgraded = seconds != (data.slowMode ?? 0) ? await peers.setSlowMode(peerId, seconds) : nil
             let target = upgraded ?? peerId
-            if modifiedFlags != nil && next != data.defaultFlags { peers.setDefaultRights(target, completeRights(next)) }
+            if rights != nil { peers.setDefaultRights(target, rights) }
             if boosts != data.boosters { peers.setBoostsToUnrestrict(target, boosts) }
             if paidAvailable() && price != data.price { peers.setPaidMessagePrice(target, price) }
             if upgraded != nil { emit("upgraded", upgraded) } else { navigate.back() }

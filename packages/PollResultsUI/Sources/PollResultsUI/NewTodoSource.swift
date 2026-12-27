@@ -10,32 +10,28 @@ import TelegramCore
 
 public final class ChecklistScreen: LoomBoundLibrary {
     private let interaction: any PollChatInteraction
-    private let original: LoomRecord?, messageId: MessageId?, appends: Bool
+    private let original: LoomRecord?, messageId: MessageId?, opened: Set<Int32>, appends: Bool
     private var pending: (id: UUID, request: MetaDisposable, removeGlow: (() -> Void)?)?
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let interaction: any PollChatInteraction = arguments.native("interaction"), let source: ChatTodoSource = arguments.native("source") else { return nil }
         self.interaction = interaction
         switch source {
-        case .create: (original, messageId, appends) = (nil, nil, false)
+        case .create: (original, messageId, opened, appends) = (nil, nil, [], false)
         case let .edit(message, _), let .addOption(message):
             guard let media = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return nil }
             let tasks: [Value] = media.items.map { item in
                 ["text": .string(item.text), "entities": ChatTextRecords.records(item.entities, associatedMedia: message.associatedMedia), "taskId": .int(Int(item.id))]
             }
+            if case .addOption = source { appends = true } else { appends = false }
             var draft: LoomRecord = [
+                "mode": .string(appends ? "append" : "edit"),
                 "title": .string(media.text), "titleEntities": ChatTextRecords.records(media.textEntities, associatedMedia: message.associatedMedia),
                 "tasks": .list(tasks), "othersCanComplete": .bool(media.flags.contains(.othersCanComplete)),
                 "othersCanAdd": .bool(media.flags.contains(.othersCanAppend))
             ]
-            if case let .edit(_, taskId) = source {
-                draft["mode"] = "edit"
-                draft["focusedTaskId"] = taskId.map { .int(Int($0)) } ?? .null
-            } else {
-                draft["mode"] = "append"
-            }
-            (original, messageId) = (draft, message.id)
-            if case .addOption = source { appends = true } else { appends = false }
+            if case let .edit(_, taskId?) = source { draft["focusedTaskId"] = .int(Int(taskId)) }
+            (original, messageId, opened) = (draft, message.id, Set(media.items.map(\.id)))
         }
     }
 
@@ -49,27 +45,34 @@ public final class ChecklistScreen: LoomBoundLibrary {
         guard original == nil else { return }
         screen.onPublish = { [weak self, weak screen] value in
             guard let self, let screen else { return }
-            if case let .record(draft) = value { run(draft, screen: screen) } else { cancel() }
+            guard case let .record(draft) = value else { return cancel() }
+            if draft["send"] == true { send(draft, screen) } else { run(draft, screen: screen) }
+        }
+    }
+
+    private func send(_ fields: LoomRecord, _ screen: LoomScreenController) {
+        guard let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
+        interaction.sendPoll(checklist(title, Self.items(tasks, opened: [], current: [], appends: false), fields), caption: ChatTextInputState()) { [weak screen] in
+            screen?.onPublish = nil
+            screen?.finish(.null)
         }
     }
 
     public func finish(_ result: Value) {
-        guard case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
-        guard let messageId else {
-            return interaction.sendPoll(checklist(title, Self.items(tasks, used: [], appends: false), fields), caption: ChatTextInputState())
-        }
+        guard let messageId, case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
         let engine = interaction.interactionContext.engine
         _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
             guard let message = result?._asMessage(), let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }
-            let items = Self.items(tasks, used: Set(current.items.map(\.id)), appends: appends)
+            let items = Self.items(tasks, opened: opened, current: current.items, appends: appends)
             if appends { _ = engine.messages.appendTodoMessageItems(messageId: messageId, items: items).startStandalone() } else {
                 engine.account.pendingUpdateMessageManager.add(messageId: messageId, text: "", media: .update(.message(message: MessageReference(message), media: checklist(title, items, fields))), entities: nil, richText: nil, inlineStickers: [:])
             }
         })
     }
 
-    static func items(_ tasks: [Value], used: Set<Int32>, appends: Bool) -> [TelegramMediaTodo.Item] {
-        var used = used, next = max(0, used.max() ?? 0)
+    static func items(_ tasks: [Value], opened: Set<Int32>, current: [TelegramMediaTodo.Item], appends: Bool) -> [TelegramMediaTodo.Item] {
+        let addedMeanwhile = appends ? [] : current.filter { !opened.contains($0.id) }
+        var used = Set(current.map(\.id)), next = max(0, used.max() ?? 0)
         return tasks.compactMap { task in
             guard case let .record(item) = task, let text = item["text"]?.asString else { return nil }
             var id = item["taskId"]?.asInt.flatMap(Int32.init(exactly:)) ?? 0
@@ -79,7 +82,7 @@ public final class ChecklistScreen: LoomBoundLibrary {
                 used.insert(next)
             }
             return .init(text: text, entities: ChatTextRecords.messageEntities(text, item["entities"]), id: id)
-        }
+        } + addedMeanwhile
     }
 
     private func checklist(_ title: String, _ items: [TelegramMediaTodo.Item], _ fields: LoomRecord) -> TelegramMediaTodo {

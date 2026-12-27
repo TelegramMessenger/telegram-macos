@@ -1,3 +1,12 @@
+test "no boosts to unrestrict leaves the switch off" {
+    set(seeded: false, chat: ["kind": "channel", "slowMode": 10, "defaultFlags": 0, "maxStars": 10000, "boosters": 0])
+    handle("change", args: ["chat"])
+    expect(boosters == nil)
+    set(seeded: false, chat: ["kind": "channel", "slowMode": 10, "defaultFlags": 0, "maxStars": 10000, "boosters": 3])
+    handle("change", args: ["chat"])
+    expect(boosters == 3)
+}
+
 test "channel toggles text, media, gifs and completes gif-related flags" {
     set(deferChanges: false)
     expect(element("perm.4").text == "Send Media 10/10")
@@ -7,24 +16,24 @@ test "channel toggles text, media, gifs and completes gif-related flags" {
     expect(contains(element("7").text, "no photos") && !contains(element("7").text, "no media"))
 
     tap("perm.33554432")
-    expect(state("modifiedFlags") == 33554560)
+    expect(effectiveFlags() == 33554560)
     expectCall("peers.setDefaultRights", args: ["42", 33554560])
     expect(element("perm.4").text == "Send Media 9/10")
 
     tap("perm.4")
     expect(element("perm.16").exists)
     tap("perm.16")
-    expect(state("modifiedFlags") == 33554576)
+    expect(effectiveFlags() == 33554576)
     expectCall("peers.setDefaultRights", args: ["42", 33554680])
     expect(element("perm.4").text == "Send Media 8/10")
 
     tap("perm.128")
-    expect(state("modifiedFlags") == 16)
+    expect(effectiveFlags() == 16)
     expectCall("peers.setDefaultRights", args: ["42", 120])
     expect(element("perm.4").text == "Send Media 9/10")
 
     tap("perm.16")
-    expect(state("modifiedFlags") == 0)
+    expect(effectiveFlags() == 0)
     expectCall("peers.setDefaultRights", args: ["42", 0])
     expect(element("perm.4").text == "Send Media 10/10")
 }
@@ -52,12 +61,12 @@ test "public group restricts pinMessages and changeInfo" {
 test "media switch flips all 10 media sub-rights" {
     set(deferChanges: false)
     handle("toggleRight", args: [4])
-    expect(state("modifiedFlags") == 167248272)
+    expect(effectiveFlags() == 167248272)
     expectCall("peers.setDefaultRights", args: ["42", 167248376])
     expect(element("perm.4").text == "Send Media 0/10")
 
     handle("toggleRight", args: [4])
-    expect(state("modifiedFlags") == 0)
+    expect(effectiveFlags() == 0)
     expectCall("peers.setDefaultRights", args: ["42", 0])
     expect(element("perm.4").text == "Send Media 10/10")
 }
@@ -77,7 +86,7 @@ test "forum includes topics, strips banReadMessages on completeRights and format
     expectCall("peers.setPaidMessagePrice", args: ["42", 10000])
 
     tap("perm.262144")
-    expect(state("modifiedFlags") == 262145)
+    expect(effectiveFlags() == 262145)
     expectCall("peers.setDefaultRights", args: ["42", 262144])
 }
 
@@ -90,7 +99,7 @@ test "basic group follows the same rules as a supergroup" {
     expect(!element("perm.262144").exists)
 
     tap("perm.33554432")
-    expect(state("modifiedFlags") == 33554560)
+    expect(effectiveFlags() == 33554560)
     expectCall("peers.setDefaultRights", args: ["42", 33554560])
     expect(element("restrictBoosters").exists)
     expect(element("perm.4").text == "Send Media 9/10")
@@ -241,6 +250,91 @@ test "a step chosen next to a foreign value saves the step that was pressed" {
     expectCall("peers.setSlowMode", args: ["42", 10], count: 1)
 }
 
+test "a right another admin takes away stays away when I switch a different one" {
+    set(deferChanges: false, chat: mergeRecord(state("chat"), ["isPublic": false]))
+    handle("change", args: ["chat"])
+    tap("perm.32768")
+    expectCall("peers.setDefaultRights", args: ["42", 32768])
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768 + 33554432]))
+    handle("change", args: ["chat"])
+    expect(!isPermissionSelected(33554432))
+    tap("perm.67108864")
+    expectCall("peers.setDefaultRights", args: ["42", 32768 + 33554432 + 67108864])
+}
+
+test "two switches before the first answer keep each other" {
+    set(deferChanges: false)
+    tap("perm.32768")
+    tap("perm.67108864")
+    expectCall("peers.setDefaultRights", args: ["42", 32768 + 67108864])
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768]))
+    handle("change", args: ["chat"])
+    expect(effectiveFlags() == 32768 + 67108864)
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768 + 67108864]))
+    handle("change", args: ["chat"])
+    expect(effectiveFlags() == 32768 + 67108864 && count(state("modifiedFlags")) == 0)
+}
+
+test "a right switched off and on again before the answers ends as I left it" {
+    set(deferChanges: false)
+    tap("perm.32768")
+    tap("perm.32768")
+    set(chat: mergeRecord(state("chat"), ["memberCount": 5]))
+    handle("change", args: ["chat"])
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768]))
+    handle("change", args: ["chat"])
+    expect(isPermissionSelected(32768))
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 0]))
+    handle("change", args: ["chat"])
+    expect(isPermissionSelected(32768) && count(state("modifiedFlags")) == 0)
+}
+
+test "after the answer another admin decides about the same right again" {
+    set(deferChanges: false)
+    tap("perm.32768")
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768]))
+    handle("change", args: ["chat"])
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 0]))
+    handle("change", args: ["chat"])
+    expect(isPermissionSelected(32768))
+    tap("perm.67108864")
+    expectCall("peers.setDefaultRights", args: ["42", 67108864])
+}
+
+test "a switch for several rights keeps a ban on one it does not cover" {
+    set(deferChanges: false)
+    tap("perm.33554432")
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 33554560 + 524288]))
+    handle("change", args: ["chat"])
+    expect(element("perm.4").text == "Send Media 8/10")
+    tap("perm.32768")
+    expectCall("peers.setDefaultRights", args: ["42", 33554560 + 524288 + 32768])
+    handle("toggleRight", args: [4])
+    expect(element("perm.4").text == "Send Media 10/10")
+    expectCall("peers.setDefaultRights", args: ["42", 33554432 + 32768])
+}
+
+test "Save sends my switches over the rights the server has by then" {
+    set(deferChanges: true)
+    tap("perm.32768")
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 33554432]))
+    handle("change", args: ["chat"])
+    handle("primary")
+    expectCall("peers.setDefaultRights", args: ["42", 33554432 + 32768], count: 1)
+}
+
+test "Save sends nothing for a right that was switched there and back" {
+    set(deferChanges: true)
+    tap("perm.32768")
+    tap("perm.32768")
+    set(chat: mergeRecord(state("chat"), ["defaultFlags": 32768]))
+    handle("change", args: ["chat"])
+    expect(!isPermissionSelected(32768))
+    handle("primary")
+    expectCall("peers.setDefaultRights", count: 0)
+    expectCall("navigate.back", count: 1)
+}
+
 test "slow mode interval boundaries and deferred media sub-rights stay intact" {
     expect(contains(slowDescription(0), "Choose how long") && contains(slowDescription(10), "10 seconds") && contains(slowDescription(300), "5 minutes") && contains(slowDescription(3600), "1 hour"))
     expect(contains(slowDescription(86400), "1 day") && contains(slowDescription(604800), "1 week") && contains(slowDescription(2678400), "1 month") && contains(slowDescription(31536000), "1 year"))
@@ -265,4 +359,15 @@ test "the price and the boosts are still there after their switches went off and
     expect(boosters == nil)
     tap("restrictBoosters")
     expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
+}
+
+test "rights, price and boosts changed elsewhere are shown and kept by the next switch" {
+    scenario("changed elsewhere")
+    set(deferChanges: false)
+    tap("perm.33554432")
+    advance(300)
+    expect(state("price") == 50 && state("boosters") == 2)
+    expect(state("modifiedFlags") == nil)
+    tap("perm.33554432")
+    expect(effectiveFlags() == 130)
 }

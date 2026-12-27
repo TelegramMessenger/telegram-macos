@@ -103,7 +103,7 @@ on remove(id) {
 async func runBanAction(key, target, action) {
     busy = busy + [key]
     try {
-        if action == "addMember" { await peers.addMember(peerId, target) }
+        if action == "addMember" { await peers.addMembers(peerId, [target]) }
         else { await peers.setBanned(peerId, target, action == "ban") }
     } catch err {
         if err != "cancelled" { ui.info(l10n("UnknownError")) }

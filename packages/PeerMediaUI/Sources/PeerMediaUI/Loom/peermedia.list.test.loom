@@ -176,6 +176,17 @@ test "a media search names what was not found" {
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
+test "a row whose links are all hidden leads to its message" {
+    set(data: ["selecting": false, "rows": [["id": "site", "kind": "link", "thumb": "", "title": "", "subtitle": "Open ⠂⠄", "hasPage": false, "links": []]]])
+    tap("site")
+    tap("thumb_site")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "goto"]], count: 2)
+    set(data: [...data, "selecting": true])
+    tap("site")
+    tap("thumb_site")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 2)
+}
+
 test "a link opens its URL or selects its message" {
     set(data: ["selecting": false, "rows": [
         ["id": "site", "kind": "link", "thumb": "", "spans": [], "links": [["id": 1, "url": "https://example.org"]]]
@@ -186,6 +197,14 @@ test "a link opens its URL or selects its message" {
     tap("link_site_1")
     expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 1)
     expectCall("ui.publish", args: [["action": "openLink", "id": "site", "url": "https://example.org"]], count: 1)
+}
+
+test "a protected link offers the menu of its row, not its address" {
+    set(data: ["selecting": false, "rows": [["id": "site", "kind": "link", "thumb": "", "title": "Site", "copyProtected": true, "links": [["id": 1, "url": "https://example.org"]]]]])
+    menu("link_site_1")
+    expectCall("ui.menu", args: ["rowMenu", menuItems(data.rows[0])], count: 1)
+    expect(count(menuItems(data.rows[0])) == 2)
+    expectCall("ui.menu", count: 1)
 }
 
 test "link previews preserve UTF-16 ranges and keep the heading separate" {

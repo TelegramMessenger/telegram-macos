@@ -331,7 +331,7 @@ public class GalleryViewer {
         }
         self.controlsController = controller
         controller?.onEvent = { [weak pager] name, args in
-            if name == "captionBar" { _ = pager?.captionPanel?.view.handle("controlsChanged", args) }
+            if name == "captionBar" { [pager?.captionPanel?.view, pager?.navigation?.view].forEach { _ = $0?.handle("controlsChanged", args) } }
         }
         controller?.loadViewIfNeeded(NSMakeRect(0, 0, window.frame.width, chrome.height))
         if let controller { controls.attach(controller) }
@@ -347,6 +347,7 @@ public class GalleryViewer {
     func layoutForWindow() {
         guard let content = window.contentHost else { return }
         pager.view.frame = content.bounds
+        pager.navigation?.view.frame = content.bounds
         pager.controlsView?.frame = content.measuredFromBottom(CGRect(x: 0, y: 0, width: content.bounds.width, height: chrome.height))
         pager.layoutSelectedPage()
     }
@@ -940,17 +941,12 @@ public class GalleryViewer {
                 return .record(["photo": .bool(media is TelegramMediaImage), "video": .bool(media?.isVideoFile == true),
                                 "graphic": .bool(media?.isGraphicFile == true)])
             }
-            let actions: [String: () -> Void] = [
-                "shareItem": { [weak self] in
-                    guard let self, viewer === self, self.presentationGeneration == generation else { return }
-                    GalleryAppActions.showShareObserved(self.context, message, nil, self.window, analyticsContext: origin)
-                },
-                "shareAlbum": { [weak self] in
-                    guard let self, viewer === self, self.presentationGeneration == generation else { return }
-                    self.analyticsOrigin.restrict(messages: messages)
-                    GalleryAppActions.showShareObserved(self.context, message, messages, self.window, analyticsContext: origin)
-                },
-            ]
+            let share: ([Message]?) -> () -> Void = { [weak self] album in {
+                guard let self, viewer === self, self.presentationGeneration == generation else { return }
+                if let album { self.analyticsOrigin.restrict(messages: album) }
+                GalleryAppActions.showShareObserved(self.context, message, album, self.window, analyticsContext: origin)
+            } }
+            let actions = ["shareItem": share(nil), "shareAlbum": share(messages)]
             let facts = Value.record(["current": mediaFacts(message), "members": .list(messages.map(mediaFacts))])
             if let event = Platform.current.input.currentEvent {
                 controls.showMenu("prepareShareMenu", facts: facts, actions: actions, options: .init(event: event, anchor: control, betterInside: true))
@@ -1025,7 +1021,7 @@ public class GalleryViewer {
             endFullScreenPlayback(isFullscreen: item.isFullscreen, exit: item.toggleFullScreen, pause: item.pause)
             item.deactivateMediaControls()
         }
-        if animated && !direct && window.isVisible && !pager.lockedTransition {
+        if animated && !direct && window.isVisible && (pager.isOpening || !pager.lockedTransition) {
             let presentationGeneration = self.presentationGeneration
             chrome.backdrop?.handle("show", [.bool(false)])
             controls.animateOut()
@@ -1034,25 +1030,22 @@ public class GalleryViewer {
             }, completion: { [weak self] interactive, stableId in
                 guard let self, self.presentationGeneration == presentationGeneration, viewer === self else { return }
                 if let stableId { self.delegate?.interactionControllerDidFinishAnimation(interactive: interactive, for: stableId) }
-                self.removeCaptureExclusion()
-                self.window.orderOut(nil)
-                self.analyticsOrigin.end()
-                viewer = nil
-                playPipIfNeeded()
-            }, addAccesoryOnCopiedView: { [weak self] stableId, view in
-                if let stableId, let native = view as? LoomPlatformView { self?.delegate?.addAccesoryOnCopiedView(for: stableId, view: native) }
+                self.leave()
             })
         } else {
-            window.orderOut(nil)
+            leave()
             chrome.backdrop?.handle("reset")
             chrome.backdrop?.updateNow()
-            analyticsOrigin.end()
-            removeCaptureExclusion()
-            if viewer === self {
-                viewer = nil
-                playPipIfNeeded()
-            }
         }
+    }
+
+    private func leave() {
+        removeCaptureExclusion()
+        window.orderOut(nil)
+        analyticsOrigin.end()
+        guard viewer === self else { return }
+        viewer = nil
+        playPipIfNeeded()
     }
 
     deinit {
@@ -1096,11 +1089,11 @@ func openGallery(context: any AccountContextProtocol, _ opening: GalleryOpening,
     case let .instant(items, index, _, message): (media, parent) = (items.indices.contains(index) ? items[index].media : nil, message)
     case .photos: (media, parent) = (nil, nil)
     case let .file(file, message):
-        if !GalleryHooks.previewLoomFile(context, file) { QuickLookPreview.current.show(context: context, with: file, stableId: message.chatStableId, source) }
+        if !GalleryHooks.previewLoomFile(context, file) { QuickLookPreview.current.show(context: context, with: file, of: message, source) }
         return
     }
     if let file = media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) != .allow {
-        return QuickLookPreview.current.show(context: context, with: file, stableId: parent?.chatStableId, source)
+        return QuickLookPreview.current.show(context: context, with: file, of: parent, source)
     }
     guard viewer == nil else { return }
     _ = (galleryCachedData(for: opening, of: parent?.id.peerId, postbox: context.account.postbox) |> deliverOnMainQueue).start(next: {

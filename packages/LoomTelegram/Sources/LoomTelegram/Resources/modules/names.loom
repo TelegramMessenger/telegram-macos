@@ -40,3 +40,22 @@ export func matching(items, field, query) {
     let rows = items ?? []
     return count(rows) > 1000 ? filter(rows, item => holds(lower(item[field] ?? ""), words)) : filter(rows, item => fits(item[field], words))
 }
+
+let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
+
+let keySymbols = [
+    "UpArrow": "↑", "DownArrow": "↓", "LeftArrow": "←", "RightArrow": "→",
+    "Return": "↩", "KeypadEnter": "⌅", "Tab": "⇥", "Space": "Space", "Delete": "⌫", "ForwardDelete": "⌦", "Escape": "⎋",
+    "Home": "↖", "End": "↘", "PageUp": "⇞", "PageDown": "⇟",
+    "Zero": "0", "One": "1", "Two": "2", "Three": "3", "Four": "4", "Five": "5", "Six": "6", "Seven": "7", "Eight": "8", "Nine": "9",
+    "Minus": "-", "Equal": "=", "LeftBracket": "[", "RightBracket": "]", "Semicolon": ";", "Quote": "'", "Comma": ",", "Period": ".",
+    "Slash": "/", "Backslash": "\\", "Grave": "`", "SectionSign": "§",
+    "Keypad0": "Num0", "Keypad1": "Num1", "Keypad2": "Num2", "Keypad3": "Num3", "Keypad4": "Num4", "Keypad5": "Num5", "Keypad6": "Num6",
+    "Keypad7": "Num7", "Keypad8": "Num8", "Keypad9": "Num9", "KeypadDecimal": "Num.", "KeypadMultiply": "Num*", "KeypadPlus": "Num+",
+    "KeypadDivide": "Num/", "KeypadMinus": "Num-", "KeypadEquals": "Num=", "KeypadClear": "⌧"
+]
+
+export func shortcutLabel(text) {
+    let symbols = map(split(text, "+"), part => modifierSymbols[part] ?? keySymbols[part] ?? part)
+    return keyLabel(join(symbols, ""))
+}

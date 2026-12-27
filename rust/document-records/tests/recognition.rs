@@ -82,3 +82,16 @@ fn limits_and_cancelled_requests() {
     .unwrap();
     assert_eq!(chosen.language, Some(1));
 }
+
+#[test]
+fn combining_mark_after_hyphen_is_not_a_language_separator() {
+    let mut calls = Vec::new();
+    let result = read([100, 50], &["en", "ru-\u{301}RU"], |i| {
+        calls.push(i);
+        Ok::<_, ()>(Some(Page { lines: &[], angle: 0. }))
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(calls, [0]);
+    assert_eq!(result.language, Some(0));
+}

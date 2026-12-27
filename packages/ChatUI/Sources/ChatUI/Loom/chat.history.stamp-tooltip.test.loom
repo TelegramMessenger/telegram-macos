@@ -45,6 +45,7 @@ test "text and media keep their own repeat separator and inline bot order" {
     expect(stampTime(["clock": "18:05", "period": 604800, "bot": "Weather", "sticker": true]) == "Weather, weekly · 18:05")
     expect(stampTime(["clock": "18:05", "period": 120, "bot": "Weather", "scheduled": true]) == "Weather, 18:05")
     expect(stampTime(["clock": "18:05", "untilOnline": true]) == "Scheduled until online")
+    expect(stampTime(["clock": "18:05", "untilOnline": true, "text": true]) == "Scheduled until online")
 }
 
 test "queued text takes precedence over the primary edit time" {

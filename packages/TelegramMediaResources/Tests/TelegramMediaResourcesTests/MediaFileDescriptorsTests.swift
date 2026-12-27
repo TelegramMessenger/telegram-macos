@@ -17,7 +17,8 @@ final class MediaFileDescriptorsTests: XCTestCase {
         XCTAssertTrue(file([name, audio("Song", "Band")]).musicText == ("Song", "Band"))
         XCTAssertTrue(file([name, audio("", "Band")]).musicText == ("", "Band"))
         XCTAssertTrue(file([name, audio("", "")]).musicText == ("a.mp3", ""))
-        XCTAssertTrue(file([name, audio("Song", nil)]).musicText == ("a.mp3", ""))
+        XCTAssertTrue(file([name, audio("Song", nil)]).musicText == ("Song", ""))
+        XCTAssertTrue(file([name, audio(nil, "Band")]).musicText == ("a.mp3", "Band"))
         XCTAssertTrue(file([name]).musicText == ("a.mp3", ""))
         XCTAssertTrue(file([]).musicText == ("", ""))
     }

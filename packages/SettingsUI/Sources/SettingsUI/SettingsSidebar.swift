@@ -128,6 +128,13 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
                 NotificationCenter.default.removeObserver(skin)
                 self?.update = nil
             }
+        case .settingsCatalog:
+            guard case let .settingsCatalog(mode) = request.fields else { return {} }
+            guard mode != "off" else {
+                update(.null)
+                return {}
+            }
+            return SettingsAgentSearch.catalog(context: context, data: data, recent: mode == "recent").start(next: update).dispose
         default: return {}
         }
     }
@@ -143,6 +150,9 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     }
     func write(_ request: LoomWriteRequest, call: LoomCall) {
         switch request.fields {
+        case .openSetting(let rawId, let index):
+            guard let id = Int64(rawId) else { return call.reply() }
+            SettingsAgentSearch.openResult(context: context, data: data, id: id, index: index, call: call)
         case .openSettingsWallet: openWallet(call: call)
         case .openSettingsHelp(let kind, let fromSearch): openHelp(kind, fromSearch: fromSearch, call: call)
         default: call.fail(.string("unsupported"))
@@ -269,9 +279,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
             searchKeyboard.deactivate()
             return
         }
-        searchKeyboard.activate(in: window, input: field.textInput) { [weak self, weak field] in
-            guard let field else { return }
-            _ = self?.handleSearchEscape(field, editor: true)
+        searchKeyboard.activate(in: window, input: field.textInput, submit: { [weak self] in self?.screen?.returnKeyAction() ?? .rejected }) { [weak self, weak field] in
+            field.map { _ = self?.handleSearchEscape($0, editor: true) }
         }
     }
 

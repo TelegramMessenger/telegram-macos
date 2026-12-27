@@ -116,31 +116,18 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(requests.toasts, 0)
     }
 
-    func testUnchangedEditDoesNotComeBack() throws {
+    func testUnchangedAndAcceptedEditsWaitForTheAnswerAndDoNotComeBack() throws {
         let (chat, requests) = try openEditing()
-        chat.submit(60, "message 60", to: requests)
-        requests.answer("MESSAGE_NOT_MODIFIED")
-        chat.untilNothingIsPending()
-        XCTAssertNil(chat.edited)
-        XCTAssertEqual(requests.alerts, 0)
-    }
-
-    func testAcceptedEditDoesNotComeBack() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
-        try requests.accept()
-        chat.untilNothingIsPending()
-        XCTAssertNil(chat.edited)
-        XCTAssertEqual(requests.alerts, 0)
-    }
-
-    func testEditWithoutAnAnswerStaysPending() throws {
-        let (chat, requests) = try openEditing()
-        chat.submit(60, "typed for ten minutes", to: requests)
-        chat.settle()
-        XCTAssertNil(chat.edited)
-        XCTAssertEqual(requests.alerts, 0)
-        XCTAssertEqual(requests.held.with { $0.count }, 1)
+        for isChanged in [false, true] {
+            chat.submit(60, isChanged ? "typed for ten minutes" : "message 60", to: requests)
+            chat.settle()
+            XCTAssertNil(chat.edited)
+            XCTAssertEqual(requests.held.with { $0.count }, 1)
+            if isChanged { try requests.accept() } else { requests.answer("MESSAGE_NOT_MODIFIED") }
+            chat.untilNothingIsPending()
+            XCTAssertNil(chat.edited)
+            XCTAssertEqual(requests.alerts, 0)
+        }
     }
 
     func testRefusedCaptionComesBackWithTheReplacedPhoto() throws {
@@ -298,9 +285,19 @@ extension ChatHistoryMediaModeTests {
     private func openLink() throws -> (OpenChat, EditRequests) {
         let (chat, requests) = try openEditing(), page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Pending(0, "https://example.org/rig"))
         chat.add([StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
-                               authorId: chat.context.peerId, text: "https://example.org/rig", attributes: [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: false, isSafe: true)], media: [page])])
+                               authorId: chat.context.peerId, text: "https://example.org/rig", attributes: [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: false, isSafe: true), InvertMediaMessageAttribute()], media: [page])])
         chat.begin(61)
         return (chat, requests)
+    }
+
+    func testAnEditMovesItsLinkPreviewBelowTheText() throws {
+        for isAbove in [true, false] {
+            let (chat, requests) = try openLink()
+            XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
+            chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(!isAbove) } }
+            chat.chat.chatInteraction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == (isAbove ? 1 : 0) }, "\(isAbove)")
+        }
     }
 
     func testTheLookOfALinkPreviewIsOnlyForItsMessage() throws {
@@ -333,6 +330,20 @@ extension ChatHistoryMediaModeTests {
         edits.restore(account, from: chat.context.account.postbox)
         XCTAssertTrue(chat.reach { edits.next(in: chat.chat.refusedEditPlace, over: .init()) != nil })
         XCTAssertEqual(edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init()).effectiveLinkBelowMessage, false)
+    }
+
+    func testAnEditShowsNoPageOfARemovedLink() throws {
+        let old = "https://example.org/old", page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(.init(url: old, displayUrl: old, hash: 0, type: nil, websiteName: nil, title: "Old", text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: nil)))
+        for link in [old, "https://example.org/new", nil] {
+            let (chat, requests) = try openEditing(), interaction = chat.chat.chatInteraction
+            chat.add([StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: chat.context.peerId, text: "read docs", attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 5 ..< 9, type: .TextUrl(url: old))])], media: [page])])
+            chat.begin(61)
+            XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
+            interaction.update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdated(state: ChatTextInputState(inputText: "read dogs", selectionRange: 0 ..< 0, attributes: link.map { [.url(5 ..< 9, $0)] } ?? [])) } } }
+            XCTAssertTrue(link != nil || chat.reach { chat.state.urlPreview == nil })
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { requests.held.with { $0.first.map { $0.payload.range(of: Data(old.utf8)) != nil } } == (link == old) }, link ?? "none")
+        }
     }
 
     func testThePlaceOfACustomChatDoesNotKeepItsContents() {

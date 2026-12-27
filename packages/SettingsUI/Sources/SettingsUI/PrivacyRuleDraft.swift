@@ -15,21 +15,25 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     private let observe: (@escaping (Value) -> Void) -> () -> Void
     private let select: (String) -> Void
     private let exceptions: (LoomCall, String, String) -> Void
-    private let save: (LoomRecord) -> Void
+    private let save: (LoomRecord, LoomPrivacyChanges) -> Void
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .privacyRule else { return nil }
         return observe { emit(LoomAppDataUpdate($0)) }
     }
 
-    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case let .selectPrivacyMode(mode): select(mode)
         case let .privacyExceptions(list, title): exceptions(call, list, title)
-        case let .savePrivacyRule(selection): save(selection)
-        default: return false
+        case let .savePrivacyRule(selection): save(selection, backend.privacyChanges)
+        default: return media.perform(action, call, backend)
         }
         return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        media.write(write, call, backend)
     }
 
     private final class Store {
@@ -70,12 +74,8 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     }
 
     private static func recordExceptionSteps(_ flow: AnalyticsFlow<AnalyticsFlows.SettingsPrivacyRule>, before: Set<PeerId>, after: Set<PeerId>) {
-        if !after.subtracting(before).isEmpty {
-            flow.step(.addException)
-        }
-        if !before.subtracting(after).isEmpty {
-            flow.step(.removeException)
-        }
+        if !after.isSubset(of: before) { flow.step(.addException) }
+        if !before.isSubset(of: after) { flow.step(.removeException) }
     }
 
     static func analyticsSettingChange(kind: SelectivePrivacySettingsKind, mode: PrivacyRule.Mode) -> AnalyticsSettingChange? {
@@ -99,8 +99,6 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
         screen.images = images
         screen.meta["analytics"] = .string(Self.descriptor(kind).screen.rawValue)
     }
-
-    public func attach(_ screen: LoomScreenController) { _ = screen.hostObject("profile.media") { media } }
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let input: PrivacyRuleInput = arguments.native("rule") ?? PrivacyRuleInput(arguments) else { return nil }
@@ -141,14 +139,8 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
             publish()
             return { store.push = nil }
         }
-        select = { mode in
-            switch mode {
-            case "everybody": store.flow.step(.selectEverybody)
-            case "contacts": store.flow.step(.selectContacts)
-            case "nobody": store.flow.step(.selectNobody)
-            default: break
-            }
-        }
+        let steps: [String: AnalyticsFlows.SettingsPrivacyRule.Step] = ["everybody": .selectEverybody, "contacts": .selectContacts, "nobody": .selectNobody]
+        select = { steps[$0].map(store.flow.step) }
         exceptions = { [store] call, list, title in
             guard let peers = store.edit.peers(list) else { return }
             store.flow.step(list.hasSuffix("enable") ? .openAlwaysAllow : .openNeverAllow)
@@ -160,15 +152,22 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
                 publish()
             }.open(context, from: call)
         }
-        save = { selection in
-            _ = store.edit.changes(selection, in: context.engine.data).startStandalone(next: { changes in
-                changes.send(kind, to: context.engine.privacy)
-                input.updated?(changes)
-                if changes.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
-                    Analytics.shared.send(AnalyticsEvents.settingsChange(change))
-                }
-                store.flow.finish(.success)
-            })
+        save = { selection, sending in
+            let edit = store.edit, privacy = context.engine.privacy, chosen = edit.changes(selection), row = kind.rawValue
+            if chosen.isEmpty { return }
+            sending.change(row) { [weak sending] now in
+                let changes = edit.changes(selection, now: now)
+                if changes.global != nil { sending?.edit(row) { $0 = edit.changes(selection, global: $0).global ?? $0 } }
+                return [changes.discovery.map { privacy.updatePhoneNumberDiscovery(value: $0) },
+                        changes.settings.map { privacy.updateSelectiveAccountPrivacySettings(type: kind.update, settings: $0) },
+                        changes.calls.map { privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: $0) }].compactMap { $0 }
+            }
+            context.privacyStore?.updatePrivacySettings { $0.apply(edit.changes(selection, now: $0), to: kind) }
+            context.privacyStore?.refreshPrivacy()
+            if chosen.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
+                Analytics.shared.send(AnalyticsEvents.settingsChange(change))
+            }
+            store.flow.finish(.success)
         }
     }
 }

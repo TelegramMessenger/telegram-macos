@@ -1,4 +1,5 @@
 title "GlobalTimer.Title"
+meta host = "SettingsUI.PrivacyFollowUpPage"
 meta analytics = "settings.privacy.auto_delete"
 meta priority = "medium"
 meta backKeyPassThrough = true

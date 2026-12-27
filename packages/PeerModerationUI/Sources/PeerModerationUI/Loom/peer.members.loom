@@ -48,7 +48,7 @@ on change(name) {
 
 on barButton(id) {
     if id == "search" {
-        try { await ui.request(["search"]) } catch _ {}
+        try { await ui.request(["search", query]) } catch _ {}
     } else if id == "edit" {
         editing = !editing
         bar = barState()
@@ -146,13 +146,17 @@ on picked(choice) {
 
 let memberHeight = max(46, pickerRowHeight)
 
+func memberLabel(r) {
+    let label = r.rank ?? (r.role == "owner" ? l10n("Chat.OwnerBadge") : r.role == "admin" ? l10n("Chat.AdminBadge") : "")
+    let color = r.role == "owner" ? "#976fff" : r.role == "admin" ? "green" : ""
+    return ["tag": color != "" ? label : "", "color": color, "value": color == "" ? label : ""]
+}
+
 component Members(section, rows, total) {
     LazySection(items: rows, height: memberHeight, inset: editing ? 100 : 62, token: total) {
         slot row(r, i) {
-            let label = r.rank ?? (r.role == "owner" ? l10n("Chat.OwnerBadge") : r.role == "admin" ? l10n("Chat.AdminBadge") : "")
-            let color = r.role == "owner" ? "#976fff" : r.role == "admin" ? "green" : ""
-            let status = memberStatus(r)
-            PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: status, tag: color != "" ? label : "", tagColor: color, value: color == "" ? label : "", height: memberHeight, photo: max(32, pickerRowPhoto), inset: max(14, pickerRowInset), enabled: !isRemoving(r), deleting: editing, deletable: editing && isRemovable(r))
+            let label = memberLabel(r)
+            PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: memberStatus(r), tag: label.tag, tagColor: label.color, value: label.value, height: memberHeight, photo: max(32, pickerRowPhoto), inset: max(14, pickerRowInset), enabled: !isRemoving(r), deleting: editing, deletable: editing && isRemovable(r))
                 .onTap { if !editing { emit("memberMenu", r.id, section, i) } }
                 .onMenu { emit("memberMenu", r.id, section, i) }
         }
@@ -176,7 +180,8 @@ if profileMediaList == 1 {
         } else {
             LazyRows(items: directory, height: memberHeight, token: query == "" ? count(data.recent) : query) {
                 slot row(r, i) {
-                    PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: memberStatus(r), height: memberHeight, photo: pickerRowPhoto, inset: pickerRowInset, enabled: !isRemoving(r), pending: isRemoving(r), button: isRemovable(r) ? l10n("VoiceOver.Common.Remove") : "")
+                    let label = memberLabel(r)
+                    PeerRow(id: r.id, avatar: "peer:" + r.id, title: r.title, status: memberStatus(r), tag: label.tag, tagColor: label.color, value: label.value, height: memberHeight, photo: pickerRowPhoto, inset: pickerRowInset, enabled: !isRemoving(r), pending: isRemoving(r), button: isRemovable(r) ? l10n("VoiceOver.Common.Remove") : "")
                         .onTap { if !isRemoving(r) { navigate.peer(r.id) } }
                         .onMenu { if !isRemoving(r) { ui.menu("picked", menuItems(r)) } }
                 }

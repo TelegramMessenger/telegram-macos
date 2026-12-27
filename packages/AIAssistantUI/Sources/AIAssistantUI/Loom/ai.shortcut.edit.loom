@@ -19,6 +19,7 @@ state pickedIcon = nil
 state script = ""
 state describe = ""
 state generating = false
+state asked = nil
 state error = ""
 state showInChat = nil
 state canDelete = false
@@ -52,6 +53,7 @@ on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
 on write() {
     if canWrite() {
         generating = true
+        asked = ["describe": describe, "script": script]
         error = ""
         ai.writeShortcut("written", describe, script)
     }
@@ -59,10 +61,10 @@ on write() {
 on written(problem, shortcut) {
     generating = false
     let message = clientErrorText(problem)
-    if message != "" { error = message } else {
+    if message != "" { error = message } else if script == asked.script {
         let wasEmpty = script == ""
         script = shortcut.script
-        describe = ""
+        if describe == asked.describe { describe = "" }
         if name == "" || shortcut.title != "" && wasEmpty { name = shortcut.title }
         if icon == "" { icon = shortcut.icon; pickedIcon = "" }
         error = scriptProblemText(shortcut.problem)
@@ -85,10 +87,10 @@ on disabled(id) { }
 FormPage(sections: [
     ["id": "identity", "gap": sectionGap],
     ["header": l10n("AIShortcut.EditorController.WriteWithAI"), "rows": [
-        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true],
+        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true, "multiline": true],
         ["kind": "action", "id": "generate", "title": generating ? l10n("AIShortcut.EditorController.WritingSteps") : (script == "" ? l10n("AIShortcut.EditorController.WriteSteps") : l10n("AIShortcut.EditorController.RewriteSteps")), "enabled": canWrite(), "loading": generating]]],
     ["header": l10n("AIShortcut.EditorController.Steps"), "error": error != "" ? error : nil, "rows": [
-        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true],
+        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true, "multiline": true],
         ["kind": "addStep", "id": "steps", "title": l10n("AIShortcut.EditorController.AddStep")]]],
     ["id": "help", "gap": 0],
     ["rows": [["kind": "switch", "id": "chat", "title": l10n("AIShortcut.EditorController.ShowInAllChats"), "on": shownInChat()]]],
@@ -108,7 +110,7 @@ FormPage(sections: [
                 ZStack(alignment: .trailing) {
                     InputRow(text: $icon, id: "icon", placeholder: l10n("AIShortcut.EditorController.EmojiPlaceholder"), limit: 4).margin(trailing: canPickEmoji ? 32 : 0)
                     if canPickEmoji {
-                        ImageButton(image: "icon.emojiSmileTab").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
+                        ImageButton(image: "icon.emojiSmileTab").accessibility(l10n("VoiceOver.Common.Emoji"), role: "button").id("emojiPicker").onTap { ai.pickEmoji("emoji", "emojiPicker") }.padding(top: 2, trailing: 14)
                     }
                 }.fillWidth()
             }

@@ -13,8 +13,10 @@ mod document_records;
 mod document_text;
 mod encodings;
 mod export_archive;
+mod export_text;
 mod folder_badges;
 mod frame_pixels;
+mod gift_pattern;
 mod html_preview;
 mod images;
 mod jpeg_writer;
@@ -28,6 +30,7 @@ mod open_type;
 mod pdf;
 mod photo_editing;
 mod picture;
+mod picture_color;
 mod plain_pictures;
 mod qr;
 mod sound;
@@ -71,6 +74,7 @@ mod menu_icons;
 mod model_wireframe;
 mod news_avatars;
 mod news_changes;
+mod message_preview;
 mod notification_store;
 mod png_pixels;
 mod png_writer;
@@ -80,9 +84,11 @@ mod skin_folder;
 mod subject_cutout;
 mod text_fields;
 mod text_runs;
+mod tiff;
 mod video_thumbnail;
 mod video_trim;
 mod heif_canvas;
+mod language_model;
 
 pub use loom_bridge;
 
@@ -184,9 +190,6 @@ loom_bridge::border! {
     answer telegram_zip_writer_create = zip_archive::writer_create;
     answer telegram_export_new_password = export_archive::make_password;
     answer telegram_export_viewer_html = export_archive::viewer_html;
-    answer telegram_export_crypto_ctr = export_archive::crypto_ctr;
-    answer telegram_export_crypto_seal = export_archive::crypto_seal;
-    answer telegram_export_crypto_chunk_script = export_archive::crypto_chunk_script;
     answer telegram_export_lock_open = export_archive::lock_open;
     answer telegram_export_lock_status = export_archive::lock_status;
     answer telegram_export_staging_create = export_archive::staging_create;
@@ -219,6 +222,9 @@ loom_bridge::border! {
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
+    answer telegram_language_codes = language_model::codes;
+    answer telegram_language_sentences = language_model::sentences;
+    answer telegram_message_preview_cut = message_preview::cut;
 }
 
 loom_bridge::border! {
@@ -287,9 +293,6 @@ loom_bridge::border! {
     fill telegram_zip_writer_write = zip_archive::writer_write;
     fill telegram_zip_writer_finish = zip_archive::writer_finish;
     fill telegram_export_required_space = export_archive::calc_required_space;
-    fill telegram_export_crypto_derive = export_archive::crypto_derive;
-    fill telegram_export_crypto_hmac = export_archive::crypto_hmac;
-    fill telegram_export_crypto_password_check = export_archive::crypto_password_check;
     fill telegram_export_name_check = export_archive::name_check;
     fill telegram_export_lock_is_free = export_archive::lock_is_free;
     fill telegram_export_lock_discard = export_archive::lock_discard;
@@ -305,6 +308,7 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+    fill telegram_language_hypotheses = language_model::hypotheses;
 }
 
 loom_bridge::border! {

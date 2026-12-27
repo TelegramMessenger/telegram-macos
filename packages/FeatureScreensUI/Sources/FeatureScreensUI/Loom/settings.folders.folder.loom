@@ -19,6 +19,7 @@ import navigate
 
 state data = [
     "ready": false,
+    "gone": false,
     "isNew": false,
     "isAllChats": false,
     "changed": false,
@@ -43,11 +44,13 @@ state data = [
 ] from folderEditor.state()
 state doneBar = ["title": "Navigation.Done", "enabled": true, "loading": false]
 state saving = false
+state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state title = ""
 state titleEntities = []
 state nameAnimation = true
 state renamed = false
+state suggestedTitle = ""
 state synced = false
 state showAllInclude = false
 state showAllExclude = false
@@ -107,7 +110,9 @@ on syncData() {
         titleEntities = data.titleEntities
     }
     let name = renamed || data.isAllChats ? "" : defaultTitle(usedCategories(data.categoryPeers), data.includePeerCount)
-    if name != "" && name != data.title {
+    let outdated = name == "" && !renamed && suggestedTitle != ""
+    suggestedTitle = name
+    if outdated || (name != "" && name != data.title) {
         title = name
         titleEntities = []
         emit("saveTitle")
@@ -128,10 +133,15 @@ on appear() {
 }
 
 on change(name) {
-    if name == "data" { emit("syncData") }
+    if name == "data" { if data.gone && !saving { ui.done() } else { emit("syncData") } }
 }
 
 on input(id, raw, list) {
+    if saving {
+        title = submitted.title
+        titleEntities = submitted.entities
+        return
+    }
     if id == "name" {
         renamed = true
         titleEntities = list
@@ -153,6 +163,7 @@ on done() {
             ui.toast(l10n("ChatList.Filter.Error.Empty"))
             ui.shake("addInclude")
         } else {
+            submitted = ["title": title, "entities": titleEntities]
             saving = true
             doneBar = folderBar()
             try {
@@ -275,9 +286,9 @@ on deleteLinkResult(ok) {
     if !ok { ui.info(l10n("UnknownError")) }
 }
 
-component ThumbIcon(name, textInset, thumbInset, height, id = nil) {
+component ThumbIcon(name, textInset, thumbInset, height, id = nil, tile = "") {
     HStack(spacing: 0) {
-        RowIcon(name: name).padding(top: 0, trailing: 0).id(id)
+        RowIcon(name: name, tile: tile).padding(top: 0, trailing: 0).id(id)
     }.justify(.start).padding(leading: thumbInset).frame(width: textInset, height: height).pixelCenter("round")
 }
 
@@ -361,7 +372,7 @@ component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, row
         if canAdd {
             ZStack(alignment: .bottom) {
                 Row(id: addId, height: 41) {
-                    ThumbIcon(name: "icon.chatFilterAdd", textInset: 46, thumbInset: 4, height: 41, id: addId + ".icon")
+                    ThumbIcon(name: "icon.chatFilterAdd", textInset: leadingFolderIcon() ? 38 : 46, thumbInset: leadingFolderIcon() ? 0 : 4, height: 41, id: addId + ".icon", tile: kind == "exclude" ? "remove" : "")
                     RowTitle(text: addTitle, color: "accent")
                     Spacer()
                 }.onTap { if kind == "include" { folderEditor.addInclude() } else { folderEditor.addExclude() } }
@@ -497,4 +508,4 @@ SettingsPage(ready: data.ready, sections: [
             }
         }
     }
-}
+}.busy(saving)

@@ -21,7 +21,8 @@ public struct SystemLanguage: Equatable {
 
     private static func system() -> SystemLanguage {
         #if os(Windows)
-        SystemLanguage(preferred: preferredNames(), formats: formatsName(), hours: hoursName())
+        let country = name { GetUserDefaultGeoName(&$0, $1) }
+        return SystemLanguage(preferred: preferredNames(), formats: name { GetUserDefaultLocaleName(&$0, $1) }, hours: hoursName(), phone: country.count == 2 ? "und-" + country : "")
         #elseif os(Linux) || os(Android)
         SystemLanguage(environment: ProcessInfo.processInfo.environment)
         #else
@@ -40,6 +41,20 @@ public struct SystemLanguage: Equatable {
     #endif
 
     public static var phoneRegion: String? { current.phoneRegion ?? formats.regionCode }
+
+    private static let supported = Set(Locale.availableIdentifiers.map { $0.prefix { $0 != "_" && $0 != "-" } })
+
+    public static func formats(for language: String) -> Locale {
+        let system = formats
+        let code = tag(language).flatMap { supported.contains($0.prefix { $0 != "-" }) ? $0 : nil } ?? "en"
+        if code == system.languageCode { return system }
+        let identifier = system.regionCode.map { Self.language(code, in: $0) } ?? code
+        guard #available(macOS 13, *) else { return Locale(identifier: identifier) }
+        var components = Locale.Components(identifier: identifier)
+        components.measurementSystem = system.measurementSystem
+        components.hourCycle = system.hourCycle
+        return Locale(components: components)
+    }
 
     public let languages: [String]
     public let identifier: String
@@ -119,9 +134,9 @@ public struct SystemLanguage: Equatable {
         return text.split(separator: 0).map { String(decoding: $0, as: UTF16.self) }
     }
 
-    private static func formatsName() -> String {
+    private static func name(_ read: (inout [WCHAR], Int32) -> Int32) -> String {
         var text = [WCHAR](repeating: 0, count: Int(LOCALE_NAME_MAX_LENGTH))
-        guard GetUserDefaultLocaleName(&text, LOCALE_NAME_MAX_LENGTH) > 0 else { return "" }
+        guard read(&text, LOCALE_NAME_MAX_LENGTH) > 0 else { return "" }
         return String(decoding: text.prefix { $0 != 0 }, as: UTF16.self)
     }
 

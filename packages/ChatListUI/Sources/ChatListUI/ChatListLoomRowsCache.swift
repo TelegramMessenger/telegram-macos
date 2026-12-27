@@ -536,7 +536,7 @@ extension ChatListLoomRows {
             fields["kind"] = "empty"
             fields["isFolder"] = .bool(filter != .allChats)
             fields["isForum"] = .bool(mode.isForum)
-            fields["forumId"] = peer.map { .string(String($0.peer.id.toInt64())) } ?? .null
+            fields["forumId"] = (peer?.peer as? TelegramChannel).flatMap { $0.hasPermission(.manageTopics) || $0.hasPermission(.createTopics) ? .string(String($0.id.toInt64())) : nil } ?? .null
             fields["isCreator"] = .bool(peer?.peer.groupAccess.isCreator == true)
             fields["compactLayout"] = .bool(layout == .minimisize)
             fields["hideContent"] = .bool(hidden)

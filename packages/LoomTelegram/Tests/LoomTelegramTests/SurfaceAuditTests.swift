@@ -30,16 +30,13 @@ final class SurfaceAuditTests: XCTestCase {
         let allowed: [String: [String]] = [
             "LoomUI/ScreenResolver.swift": ["FileManager", "Data(contentsOf"],
             "LoomUI/OverrideWatcher.swift": ["FileManager"],
-            "LoomTelegram/Prelude.swift": ["URL(fileURLWithPath", "contentsOfFile", "String(contentsOf", "FileManager"],
+            "LoomTelegram/Prelude.swift": ["URL(fileURLWithPath", "String(contentsOf", "FileManager"],
             "LoomTelegram/LoomTelegramResources.swift": ["URL(fileURLWithPath", "String(contentsOf"],
             "LoomTelegram/ScreenExamples.swift": ["FileManager", "Data(contentsOf", "String(contentsOf"],
             "LoomTelegram/SkinContracts.swift": ["Data(contentsOf"],
             "LoomTelegram/SkinFolder.swift": ["FileManager", "Data(contentsOf"],
             "LoomTelegram/TelegramLibraries.swift": ["Data(contentsOf"],
             "LoomTelegram/TelegramModules.swift": ["String(contentsOf"],
-            "LoomUI/TextSelection.swift": ["NSPasteboard"],
-            "LoomUI/Drop.swift": ["NSPasteboard"],
-            "LoomUI/CodeField.swift": ["NSPasteboard"],
         ]
         var hits: [String] = []
         for module in ["LoomCore", "LoomUI", "LoomTelegram"] {

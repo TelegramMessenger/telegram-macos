@@ -282,3 +282,22 @@ test "the hole for the plus lies under it in both directions" {
     expect(composerAvatarMask(52, false).path == ellipse(0, 0, 26) + ellipse(34 - 1 / backingScale, 33 - 1 / backingScale, 9 + 1 / backingScale))
     expect(composerAvatarMask(52, true).path == ellipse(0, 0, 26) + ellipse(-1 / backingScale, 33 - 1 / backingScale, 9 + 1 / backingScale))
 }
+
+test "story strip titles measure width and height with the same storyStripTitleSize token" {
+    set(progress: 1, stripHeight: 66, systemScale: 1)
+    expect(storyTitleFont() >= 9 && storyTitleFont() <= 14)
+    expect(storyTitleX(["width": 50, "title": "Anna", "uploadPercent": nil]) == round((50 - storyTitleSize(["title": "Anna", "uploadPercent": nil], storyTitleFont())[0]) / 2))
+    expect(storyTitleX(["width": 50, "title": "My Story", "uploadPercent": nil]) == round((50 - storyTitleSize(["title": "My Story", "uploadPercent": nil], storyTitleFont())[0]) / 2))
+    expect(storyTitleX(["width": 50, "title": "My Story", "uploadPercent": "50%"]) == round((50 - storyTitleSize(["title": "My Story", "uploadPercent": "50%"], storyTitleFont())[0]) / 2))
+    expect(storyTitleSize(["title": "My Story", "uploadPercent": nil], 11)[0] > storyTitleSize(["title": "My Story", "uploadPercent": nil], 10)[0])
+    expect(storyTitleSize(["title": "My Story", "uploadPercent": nil], 11)[1] > storyTitleSize(["title": "My Story", "uploadPercent": nil], 10)[1])
+    expect(storyTitleY(["avatarY": 3, "avatarSize": 44, "y": 0, "height": 66, "title": "My Story", "uploadPercent": nil]) == floor(min(54, 66 - storyTitleSize(["title": "My Story", "uploadPercent": nil], storyTitleFont())[1])))
+    expect(storyTitleY(["avatarY": 3, "avatarSize": 44, "y": 0, "height": 66, "title": "My Story", "uploadPercent": nil]) + storyTitleSize(["title": "My Story", "uploadPercent": nil], storyTitleFont())[1] <= 66)
+    expect(storyTitleY(["avatarY": 3, "avatarSize": 44, "y": 0, "height": 66, "title": "My Story", "uploadPercent": "50%"]) + storyTitleSize(["title": "My Story", "uploadPercent": "50%"], storyTitleFont())[1] <= 66)
+    set(progress: 0.5, stripHeight: 48)
+    expect(abs(storyTitleX(["width": 50, "title": "My Story", "uploadPercent": nil]) - (50 - storyTitleSize(["title": "My Story", "uploadPercent": nil], storyTitleFont())[0] * 0.5) / 2) < 0.001)
+    expect(storyTitleY(["avatarY": 2.75, "avatarSize": 31.5, "y": 1.5, "height": 45, "title": "My Story", "uploadPercent": nil]) + storyTitleSize(["title": "My Story", "uploadPercent": nil], storyTitleFont())[1] * 0.5 <= 46.5)
+    set(progress: 1, stripHeight: 66)
+    handle("show", args: [[["id": "1", "title": "My Story", "mine": false, "opensComposer": false, "unseen": true, "unseenCount": 1, "storyCount": 1, "closeFriends": false, "live": false]], false])
+    expect(element("story-title-1").visible && element("story-title-1").text == "My Story")
+}

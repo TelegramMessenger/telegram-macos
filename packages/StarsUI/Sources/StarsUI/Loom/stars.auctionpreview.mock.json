@@ -2,6 +2,9 @@
   "scenarios": {
     "pending": {"state": {"joining": true, "button": {"loading": true, "title": "Star.Auction.Preview.Join"}}},
     "error": {"state": {}},
+    "cancelled": {"libraries": {"navigate.giftAuction": {"error": "cancelled"}}},
+    "unopened": {"libraries": {"navigate.giftAuction": {"error": "failed"}}},
+    "gone": {"libraries": {"navigate.giftAuction": {"error": "notExists"}}},
     "done": {"state": {}},
     "japanese": {"strings": {"Format.TimeoutShort.day": "日", "Format.TimeoutShort.hour": "時間", "Format.TimeoutShort.minute": "分"}}
   },

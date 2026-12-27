@@ -6,13 +6,6 @@ public struct VideoTrimModel: Equatable {
     public static let stripHeight: CGFloat = 40
     public static let radius: CGFloat = 9
     public static let handleWidth: CGFloat = 12
-    public static let hitSlop: CGFloat = 12
-    public static let rangeDragThreshold: CGFloat = 3
-    public static let playheadHitWidth: CGFloat = 8
-    public static let snapDistance: CGFloat = 3
-    public static let keyboardStep: Double = 0.25
-    public static let gripSize = CGSize(width: 2, height: 11)
-    public static let frameLineWidth: CGFloat = 1.5
     public static let collapsedInset: CGFloat = 4
     public static let defaultColor = "#ffffff"
     public static let trimmingColor = "#f8d74a"
@@ -119,14 +112,6 @@ public struct VideoTrimModel: Equatable {
     public var timelineRect: CGRect {
         let strip = stripRect
         return NSMakeRect(Self.handleWidth, NSMinY(strip), max(0, NSWidth(strip) - Self.handleWidth * 2), NSHeight(strip))
-    }
-
-    public var leftHandleRect: CGRect {
-        NSMakeRect(x(for: trimStart) - Self.handleWidth, NSMinY(stripRect), Self.handleWidth, NSHeight(stripRect))
-    }
-
-    public var rightHandleRect: CGRect {
-        NSMakeRect(x(for: trimEnd), NSMinY(stripRect), Self.handleWidth, NSHeight(stripRect))
     }
 
     public var isTrimmed: Bool {

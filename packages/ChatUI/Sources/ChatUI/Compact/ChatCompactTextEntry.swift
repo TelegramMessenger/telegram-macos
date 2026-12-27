@@ -44,7 +44,6 @@ enum ChatCompactTextEntry {
               ChatCompactForward.supports(message, psa: true),
               !message.text.isEmpty || restricted || richDocument || hasNoBody(message, loading: isLoadingStory(message, context: context)),
               !richDocument || !restricted,
-              message.timestamp != scheduleWhenOnlineTimestamp,
               !message.flags.contains(.Sending) || message.flags.contains(.Unsent) || ChatCompactVisibilityBadge.hasPrivateNamespace(message) else { return false }
         return (data.additionData.eventLog == nil || interaction.isLogInteraction) && !data.isFakeMessage
     }
@@ -89,10 +88,8 @@ enum ChatCompactTextEntry {
         let draft = message.attributes.first(where: { $0 is TypingDraftMessageAttribute }) as? TypingDraftMessageAttribute
         let expanded = expandedMessages.with({ $0.contains(message.id) }) ? attribute.fullInstantPage : nil
         if case let .complete(language)? = entry.additionalData.translate {
-            if let translated = message.translationAttribute(toLang: language)?.instantPage {
-                return .init(page: translated, showsMore: false, streaming: draft != nil)
-            }
-            return .init(page: expanded ?? attribute.instantPage, showsMore: false, streaming: draft != nil)
+            let translated = message.translationAttribute(toLang: language)?.instantPage
+            return .init(page: translated ?? expanded ?? attribute.instantPage, showsMore: false, streaming: draft != nil)
         }
         if let expanded {
             return .init(page: expanded, showsMore: false, streaming: draft != nil, draftGroups: draft?.blockGroups ?? [])
@@ -164,11 +161,8 @@ enum ChatCompactTextEntry {
            let summary = message.summarizeAttribute?.summaryForLang(language), !summary.text.isEmpty {
             return (summary.text, summary.entities)
         }
-        if case let .complete(language)? = entry.additionalData.translate,
-           let translation = message.translationAttribute(toLang: language), !translation.text.isEmpty {
-            return (translation.text, translation.entities)
-        }
-        return nil
+        guard case let .complete(language)? = entry.additionalData.translate else { return nil }
+        return message.translatedText(toLang: language)
     }
 
     static func hasBlocks(_ message: Message, replacement: (text: String, entities: [MessageTextEntity])?) -> Bool {

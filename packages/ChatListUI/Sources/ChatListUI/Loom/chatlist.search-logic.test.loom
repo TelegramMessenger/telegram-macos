@@ -3,3 +3,74 @@ test "a found account has the ring of the chat list" {
     expect(peerRing(["storyTotal": 2, "storyUnseen": 1]) == "chatlist-ring:2:1:0")
     expect(peerRing(["storyTotal": 2, "storyUnseen": 1, "storyCloseFriends": true, "isForum": true, "storyLive": true]) == "chatlist-ring:2:1:1fl")
 }
+
+test "only the all-chats search gives local and remote-local rows the add button, and an app keeps its unread badge" {
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "channels", "accountPeerId": "1",
+        "localPeers": [["id": "20", "title": "News", "isChannel": true, "unread": 2]],
+        "remoteLocalPeers": [["id": "21", "title": "News Plus", "isChannel": true]]], false, [], false)[1].control == nil)
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "channels", "accountPeerId": "1",
+        "localPeers": [["id": "20", "title": "News", "isChannel": true, "unread": 2]],
+        "remoteLocalPeers": [["id": "21", "title": "News Plus", "isChannel": true]]], false, [], false)[1].badge == "2")
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "channels", "accountPeerId": "1",
+        "localPeers": [["id": "20", "title": "News", "isChannel": true, "unread": 2]],
+        "remoteLocalPeers": [["id": "21", "title": "News Plus", "isChannel": true]]], false, [], false)[2].control == nil)
+
+    expect(buildActiveRows(["target": "common", "query": "app", "listType": "bots", "accountPeerId": "1",
+        "localPeers": [["id": "30", "title": "Unread App", "hasWebApp": true, "unread": 4, "muted": true], ["id": "31", "title": "Read App", "hasWebApp": true]]], false, [], false)[1].control == nil)
+    expect(buildActiveRows(["target": "common", "query": "app", "listType": "bots", "accountPeerId": "1",
+        "localPeers": [["id": "30", "title": "Unread App", "hasWebApp": true, "unread": 4, "muted": true], ["id": "31", "title": "Read App", "hasWebApp": true]]], false, [], false)[1].badge == "4")
+    expect(buildActiveRows(["target": "common", "query": "app", "listType": "bots", "accountPeerId": "1",
+        "localPeers": [["id": "30", "title": "Unread App", "hasWebApp": true, "unread": 4, "muted": true], ["id": "31", "title": "Read App", "hasWebApp": true]]], false, [], false)[2].miniApp == "OPEN")
+
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1",
+        "localPeers": [["id": "20", "title": "News", "isChannel": true]],
+        "remoteLocalPeers": [["id": "21", "title": "News Plus", "isChannel": true]]], false, [], false)[1].control == "add")
+    expect(buildActiveRows(["target": "common", "query": "news", "listType": "", "accountPeerId": "1",
+        "localPeers": [["id": "20", "title": "News", "isChannel": true]],
+        "remoteLocalPeers": [["id": "21", "title": "News Plus", "isChannel": true]]], false, [], false)[2].control == "add")
+}
+
+test "Saved Messages only appears in tabs that accept the account peer" {
+    expect(buildActiveRows(["target": "common", "query": "Saved", "listType": "bots", "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].id == "empty")
+    expect(buildActiveRows(["target": "common", "query": "Saved", "listType": "channels", "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[0].id == "empty")
+    expect(buildActiveRows(["target": "common", "query": "Saved", "listType": "", "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"]], false, [], false)[1].id == "saved")
+}
+
+test "a link result only appears in tabs that match its peer type" {
+    expect(buildActiveRows(["target": "common", "query": "t.me/alice", "listType": "channels", "accountPeerId": "1",
+        "inLinkPeer": ["id": "11", "title": "Alice", "username": "alice"]], false, [], false)[0].id == "empty")
+    expect(buildActiveRows(["target": "common", "query": "t.me/alice", "listType": "bots", "accountPeerId": "1",
+        "inLinkPeer": ["id": "11", "title": "Alice", "username": "alice"]], false, [], false)[0].id == "empty")
+    expect(buildActiveRows(["target": "common", "query": "t.me/alice", "listType": "", "accountPeerId": "1",
+        "inLinkPeer": ["id": "11", "title": "Alice", "username": "alice"]], false, [], false)[1].id == "local.11")
+    expect(buildActiveRows(["target": "common", "query": "t.me/news", "listType": "channels", "accountPeerId": "1",
+        "inLinkPeer": ["id": "20", "title": "News", "username": "news", "isChannel": true]], false, [], false)[1].id == "local.20")
+    expect(buildActiveRows(["target": "common", "query": "t.me/miniapp", "listType": "bots", "accountPeerId": "1",
+        "inLinkPeer": ["id": "30", "title": "MiniApp", "username": "miniapp", "hasWebApp": true]], false, [], false)[1].id == "local.30")
+}
+
+test "the messages header has a source menu only when the source filters the search" {
+    expect(buildActiveRows(["target": "forum", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.50.0.1", "peerId": "50", "hasThreadInfo": true]]], false, [], false)[0].dropdown == nil)
+    expect(buildActiveRows(["target": "forum", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.50.0.1", "peerId": "50", "hasThreadInfo": true]]], false, [], false)[0].source == nil)
+
+    expect(buildActiveRows(["target": "savedMessages", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.1.0.1", "peerId": "1"]]], false, [], false)[0].dropdown == nil)
+    expect(buildActiveRows(["target": "savedMessages", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.1.0.1", "peerId": "1"]]], false, [], false)[0].source == nil)
+
+    expect(buildActiveRows(["target": "community", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.99.0.1", "peerId": "99"]]], false, [], false)[0].dropdown == nil)
+
+    expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "",
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].dropdown == nil)
+
+    expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].dropdown == true)
+    expect(buildActiveRows(["target": "common", "query": "ship", "messagesSource": "allChats",
+        "messages": [["id": "message.10.0.1", "peerId": "10"]]], false, [], false)[0].source == "allChats")
+}

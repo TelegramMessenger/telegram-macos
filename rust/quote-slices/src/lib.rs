@@ -183,11 +183,15 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
 
 fn ordered_runs(runs: &[[u32; 3]]) -> bool {
     let mut end = 0;
-    for &[start, length, emoji] in runs {
-        if start < end || length == 0 || emoji != 0 {
+    for chunk in runs.chunks(64) {
+        let mut valid = true;
+        for &[start, length, emoji] in chunk {
+            valid &= (start >= end) & (length != 0) & (emoji == 0);
+            end = start.saturating_add(length);
+        }
+        if !valid {
             return false;
         }
-        end = start.saturating_add(length);
     }
     true
 }
@@ -213,6 +217,13 @@ fn project_ordered_runs(runs: &[[u32; 3]], frames: &mut [Frame], mut words: Opti
                 *slot = [source as u32, left - frame.range.start, right - left, 0];
             }
         } else {
+            const GROUP: usize = 16;
+            while runs
+                .get(next + GROUP - 1)
+                .is_some_and(|run| run[0] < frame.range.end)
+            {
+                next += GROUP;
+            }
             while next < runs.len() && runs[next][0] < frame.range.end {
                 next += 1;
             }
@@ -556,6 +567,45 @@ mod tests {
         assert_eq!(slices[4].runs, [[3, 1, 1, 0]]);
         assert!(slices[5].runs.is_empty());
         assert_eq!(slices[6].runs, [[4, 0, 1, 0], [5, 1, 3, 0]]);
+    }
+
+    #[test]
+    fn runs_starting_at_the_slice_end_stay_in_the_next_slice() {
+        let runs: Vec<_> = (0..96).map(|i| [3 * i, 3, 0]).collect();
+        for boundary in [15, 16, 17, 31, 32, 33, 63, 64, 65] {
+            let at = boundary * 3;
+            let words = project(Message {
+                utf16_length: 288,
+                starts_with_line_feed: false,
+                runs: &runs,
+                marks: &[[at, 4, 1]],
+                links: &[],
+                emojis: &[],
+            })
+            .unwrap();
+            let slices = unpack(&words);
+            assert_eq!(slices[0].runs.len(), boundary as usize);
+            assert_eq!(
+                slices[1].runs,
+                [[boundary, 0, 3, 0], [boundary + 1, 3, 1, 0]]
+            );
+            assert_eq!(slices[2].runs[0], [boundary + 1, 0, 2, 0]);
+            assert_eq!(slices[2].runs.len(), 95 - boundary as usize);
+        }
+    }
+
+    #[test]
+    fn run_validation_keeps_the_previous_end_between_chunks() {
+        let mut runs: Vec<_> = (0..300).map(|i| [3 * i, 3, 0]).collect();
+        assert!(ordered_runs(&runs));
+        for index in [0, 63, 64, 127, 128, 255, 256, 299] {
+            let original = runs[index];
+            for invalid in [[0, 0, 0], [original[0], 3, 1], [1, 4, 0]] {
+                runs[index] = invalid;
+                assert!(!ordered_runs(&runs));
+            }
+            runs[index] = original;
+        }
     }
 
     #[test]

@@ -35,17 +35,30 @@ def footprint(folders, left_out=(), generated_in=()):
     return digest.hexdigest()
 
 
-def inputs(folders, left_out, *options, generated_in=()):
+def inputs(folders, left_out, *options, generated_in=(), compilers=None):
     environment = {name: value for name, value in os.environ.items() if name not in OF_THE_TERMINAL}
+    sources = None
     with suppress(OSError):
-        return hashlib.sha256(json.dumps([footprint(folders, left_out, generated_in), environment, options], sort_keys=True).encode()).hexdigest()
+        sources = footprint(folders, left_out, generated_in)
+    if compilers is not None:
+        options += (list(compilers),)
+    if sources is not None:
+        return hashlib.sha256(json.dumps([sources, environment, options], sort_keys=True).encode()).hexdigest()
 
 
 def program(record, before):
     with suppress(OSError, ValueError, KeyError):
         last = json.loads(record.read_text(encoding="utf-8"))
-        if last["inputs"] == before and last["outputs"] == footprint(last["folders"]):
-            return last["program"]
+        if not isinstance(last, dict):
+            return None
+        folders = last["folders"]
+        made = last["program"]
+        if not isinstance(folders, list) or not all(isinstance(folder, str) for folder in folders):
+            return None
+        if not isinstance(made, str):
+            return None
+        if last["inputs"] == before and last["outputs"] == footprint(folders):
+            return made
 
 
 def finish(record, before, folders, made):

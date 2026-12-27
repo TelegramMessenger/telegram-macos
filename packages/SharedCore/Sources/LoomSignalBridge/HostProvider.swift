@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore
-import LoomUI
+@_spi(LoomDesktop) import LoomUI
 import PlatformServices
 
 public protocol HostProvider: AnyObject {
@@ -14,8 +14,9 @@ public protocol HostProvider: AnyObject {
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow
     func modalOverlay(for window: HandlerWindow) -> ModalOverlay?
     func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)?
-    func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget
+    func focusAnchor(copied: @escaping () -> Void, selected: @escaping () -> String?, resigned: @escaping () -> Void) -> LoomFocusTarget
     var controlsInset: CGFloat { get }
+    var flipsScreenY: Bool { get }
     func controlClickHandled()
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool)
     func passRightClick(_ event: PlatformInputEvent, after view: LoomView)
@@ -119,7 +120,7 @@ public extension HostProvider {
     }
 
     func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void {
-        let token = NotificationCenter.default.addObserver(forName: LoomHostView.frameDidChangeNotification, object: host, queue: nil) { _ in changed() }
+        let token = NotificationCenter.default.observe(LoomHostView.frameDidChangeNotification, of: host, changed)
         return { NotificationCenter.default.removeObserver(token) }
     }
 

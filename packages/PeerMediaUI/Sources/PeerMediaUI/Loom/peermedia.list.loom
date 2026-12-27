@@ -146,6 +146,7 @@ component MediaThumb(row) {
                 if row.status == "fetching" || row.status == "paused" { media.cancel(session, row.id, unsent(row) && row.status == "fetching") }
             }
             if row.kind == "music" { media.playOrPause(row.id) }
+            if leadsToMessage(row) { openSharedLink(row, nil) }
             if row.kind == "voice" {
                 if row.status == "local" { media.playOrPause(row.id) }
                 if row.status == "remote" { media.fetch(session, row.id) }
@@ -233,27 +234,33 @@ func pageAddress(url) {
 }
 func matchesPage(link, pageURL) = pageURL != nil && (link.webURL == pageURL || pageAddress(link.url) == pageAddress(pageURL))
 
+func leadsToMessage(row) = row.kind == "link" && first(row.links) == nil && !row.hasPage
+
 func openSharedLink(row, tapped) {
     let link = tapped ?? find(row.links, item => matchesPage(item, row.pageURL)) ?? first(row.links)
     let preview = tapped == nil || count(row.links) == 1 || matchesPage(link, row.pageURL)
     if data.selecting { ui.publish(["action": "messageAction", "id": row.id, "choice": "select"]) }
     else if row.instant && preview { ui.publish(["action": "instant", "id": row.id]) }
     else if link.webURL != nil { navigate.link(link.webURL) }
-    else if link != nil { ui.publish(["action": "openLink", "id": row.id, "url": link.url]) }
+    else { ui.publish(link != nil ? ["action": "openLink", "id": row.id, "url": link.url] : ["action": "messageAction", "id": row.id, "choice": "goto"]) }
+}
+
+component LinkPreviewText(row, spans) {
+    TintedRichLabel(spans: spans, font: 13, ink: data.text).lineLimit(3).selectable(!data.selecting && !row.copyProtected).onLink {
+        if !data.selecting { ui.publish(["action": "openLink", "id": row.id, "url": previewTarget(row, url)]) }
+    }
 }
 
 component MediaText(row) {
     if row.kind == "file" { FileText(row: row) } else if row.kind == "link" {
         VStack(spacing: 0, alignment: .leading) {
             let spans = row.directory ? [] : row.spans ?? previewSpans(row, data.link)
-            if row.directory {
+            if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: data.text).lineLimit(3) } else if row.directory {
                 if row.headline != "" { TintedLabel(text: row.headline, font: 14, ink: "text", weight: "semibold").lineLimit(1).frame(height: 19) }
-                if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!data.selecting).id("snippet_" + row.id) }
-            } else if count(spans) > 0 {
-                TintedRichLabel(spans: spans, font: 13, ink: data.text).lineLimit(3).selectable(!data.selecting).onLink {
-                    if !data.selecting { ui.publish(["action": "openLink", "id": row.id, "url": previewTarget(row, url)]) }
-                }
-            }
+                if row.snippet != "" { TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!data.selecting && !row.copyProtected).id("snippet_" + row.id) }
+            } else if count(spans) > 0 && row.copyProtected {
+                LinkPreviewText(row: row, spans: spans).onMenu { menuRow = row.id; ui.menu("rowMenu", menuItems(row)) }
+            } else if count(spans) > 0 { LinkPreviewText(row: row, spans: spans) }
             ZStack(alignment: .topLeading) {
                 if row.instant { PeerMediaInstantViewIcon(ink: data.secondary, tinted: data.tinted == true).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {
@@ -263,7 +270,8 @@ component MediaText(row) {
                             }.onMenu {
                                 menuRow = row.id
                                 menuLink = link.url
-                                ui.menu("linkMenu", [["title": l10n("Text.Context.Copy.Link"), "id": "copy", "icon": "menu_copy"]])
+                                if row.copyProtected { ui.menu("rowMenu", menuItems(row)) }
+                                else { ui.menu("linkMenu", [["title": l10n("Text.Context.Copy.Link"), "id": "copy", "icon": "menu_copy"]]) }
                             }
                     }
                 }.padding(top: 2, leading: row.instant ? 10 : 0)
@@ -328,6 +336,7 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
                 if row.status == "fetching" || row.status == "paused" { media.cancel(session, row.id, unsent(row) && row.status == "fetching") }
             }
             if row.kind == "music" { media.playOrPause(row.id) }
+            if leadsToMessage(row) { openSharedLink(row, nil) }
         }
     }.onMenu {
         menuRow = row.id

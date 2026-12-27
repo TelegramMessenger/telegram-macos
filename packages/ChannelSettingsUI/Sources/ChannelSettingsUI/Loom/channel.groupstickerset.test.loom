@@ -39,10 +39,41 @@ test "a refused sticker set keeps the page open with the choice and says so, and
     expectCall("ui.done", count: 0)
 }
 
+test "an emoji pack or a mask pack is not found by the group sticker set and can't be saved" {
+    set(peerId: "42", initial: ["ready": true, "pack": nil])
+    handle("input", args: ["packLink", "labemoji"])
+    set(resolution: ["shortName": "labemoji", "status": "result", "pack": ["id": "71", "kind": "emoji", "title": "Lab Emoji", "shortName": "labemoji", "count": 7, "stored": 7, "thumbnail": ""]])
+    handle("change", args: ["resolution"])
+    expect(element("linkNotFound").exists && !element("currentPack").exists)
+    expect(state("canSave") == false)
+    handle("done")
+    handle("input", args: ["packLink", "masks"])
+    set(resolution: ["shortName": "masks", "status": "result", "pack": ["id": "73", "kind": "masks", "title": "Masks", "shortName": "masks", "count": 7, "stored": 7, "thumbnail": ""]])
+    handle("change", args: ["resolution"])
+    expect(element("linkNotFound").exists && state("canSave") == false)
+    handle("done")
+    expectCall("stickers.setGroupPack", count: 0)
+    handle("input", args: ["packLink", "labstickers"])
+    set(resolution: ["shortName": "labstickers", "status": "result", "pack": ["id": "72", "kind": "stickers", "title": "Lab Stickers", "shortName": "labstickers", "count": 7, "stored": 7, "thumbnail": ""]])
+    handle("change", args: ["resolution"])
+    expect(element("currentPack").exists && !element("linkNotFound").exists)
+    handle("done")
+    expectCall("stickers.setGroupPack", args: ["42", "72"], count: 1)
+}
+
 test "a pasted link becomes the pack short name in the document" {
     expect(packShortName("t.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
     expect(packShortName("see t.me/addstickers/cats!", "t.me/addstickers/") == "cats")
     expect(packShortName("  котики ", "") == "котики")
     expect(packShortName("«a/b»", "t.me/addstickers/") == "a/b")
     expect(packShortName("!!!", "") == "")
+}
+
+test "the link cannot be typed into while the sticker set is saved" {
+    scenario("slow")
+    handle("open", args: ["2"])
+    handle("done")
+    expect(saving)
+    type("packLink", "NEW")
+    expect(input == picked.shortName && picked.id == "2")
 }

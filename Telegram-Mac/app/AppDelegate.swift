@@ -668,10 +668,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }.start()
         }
         self.language.apply(preparedLocalization)
-        let themeSettings = TelegramSkins.shared.resolve(launchTheme.settings)
-        telegramUpdateTheme(updateTheme(with: themeSettings.settings, resolvedSystemPalette: themeSettings.skinned ? themeSettings.settings.palette : nil), window: window, animated: false)
-        LaunchTimeline.mark("launchApp.themeApplied")
         services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
+        LaunchTimeline.mark("launchApp.themeApplied")
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
         let presence = AccountPresence(sharedContext.openAccounts, isLocked: { [unowned sharedContext] in sharedContext.lock.state.isLocked }, isSupport: { appDelegate?.supportAccountContextValue?.find($0) != nil })

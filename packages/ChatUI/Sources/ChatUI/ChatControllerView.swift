@@ -190,7 +190,12 @@ public final class ChatControllerView: ChatInputDelegate {
         var laidWidth: CGFloat = 0
         view.onHostLayout = { [weak self] in
             guard let self else { return }
-            updateLayout()
+            if !isPlaced {
+                updateLayout()
+            } else {
+                if isCopyProtectionEnabled { protectHistory() }
+                textInputSuggestionsView?.updateRect(animated: false)
+            }
             guard laidWidth != frame.width else { return }
             laidWidth = frame.width
             syncHistoryInset(inputView.height(for: laidWidth))
@@ -218,6 +223,11 @@ public final class ChatControllerView: ChatInputDelegate {
         changes()
         holdsLayout = false
         updateLayout()
+    }
+
+    private var isPlaced: Bool {
+        guard !bubblesView.awaitsLayout, let placed, placed.facts == screenFacts, let plan = screenPlan() else { return false }
+        return plan.keys.allSatisfy { plan[$0] == placed.screen[$0] }
     }
 
     func updateLayout(_ motion: Value = .null) {

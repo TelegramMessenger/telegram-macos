@@ -31,7 +31,7 @@ open class LoomScreenModal: ModalPresentable {
         }
     }
     public var onAppear: ((LoomScreenModal) -> Void)?
-    private var pages: [LoomScreenController] = []
+    private(set) var pages: [LoomScreenController] = []
     private var pendingPage: LoomScreenController?
     private var pageReadiness: MetaDisposable?
     public var currentPage: LoomScreenController { pages.last ?? screen }

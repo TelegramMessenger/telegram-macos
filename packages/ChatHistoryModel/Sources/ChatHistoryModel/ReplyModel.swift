@@ -108,9 +108,7 @@ private func supportedReplyThumbnailMedia(_ media: Media?) -> Media? {
 
 extension ChatAccessoryModel {
     func replyQuote(_ quote: (text: String, entities: [MessageTextEntity])) -> ChatTextSpans {
-        let spoilers = quote.entities.compactMap { entity -> Range<Int>? in
-            if case .Spoiler = entity.type { return entity.range } else { return nil }
-        }
+        let spoilers = quote.entities.filter { $0.type == .Spoiler }.map(\.range)
         let entities = quote.entities.filter { entity in
             switch entity.type {
             case .CustomEmoji: return !spoilers.contains { $0.overlaps(entity.range) }
@@ -220,8 +218,8 @@ public class ReplyModel: ChatAccessoryModel {
             let enabled = presentation.enabledText
             var text: ChatTextSpans?
             let isRestricted = message.restrictedText(context.contentSettings) != nil
-            if let translate, !isRestricted, let translateText = message.translationAttribute(toLang: translate.toLang)?.text {
-                text = ChatTextSpans(translateText, color: enabled, font: .normal(.text))
+            if let translate, !isRestricted, let translation = message.translatedText(toLang: translate.toLang) {
+                text = ChatTextSpans(translation.entities.reduce(translation.text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 }, color: enabled, font: .normal(.text))
             } else if let quote {
                 let quoteText = messageReplyQuoteText(quote)
                 if quoteText.text.isEmpty, let media = quote.media {
@@ -236,10 +234,7 @@ public class ReplyModel: ChatAccessoryModel {
                 if !isRestricted, let poll = message.media.first as? TelegramMediaPoll {
                     let isIncoming = parent?.isIncoming(context.account, presentation.app.bubbled) ?? true
                     if case .pollOption = subject {
-                        let isMultiple: Bool
-                        switch poll.kind {
-                        case let .poll(multiple), let .quiz(multiple): isMultiple = multiple
-                        }
+                        let isMultiple = switch poll.kind { case let .poll(multiple), let .quiz(multiple): multiple }
                         pollIcon = presentation.app.chat.pollReplyOptionIcon(isIncoming, presentation.app.bubbled, isMultiple: isMultiple)
                     } else {
                         pollIcon = presentation.app.chat.pollReplyIcon(isIncoming, presentation.app.bubbled)

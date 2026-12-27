@@ -85,3 +85,17 @@ test "a link in the list goes after a yes" {
     handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
     expectCall("peers.revokeInviteLink", args: ["10", data.primary.url], count: 1)
 }
+
+test "revoking a link of a channel speaks of the channel" {
+    scenario("channelEmpty")
+    set(peerId: "10", busy: "")
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
+}
+
+test "another admin without a permanent link has no card that loads forever" {
+    set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "publicURL": nil, "joined": [], "active": nil, "revoked": [], "creators": [], "peer": data.peer])
+    expect(element("primary").exists)
+    set(data: ["ready": true, "isAdmin": true, "isChannel": true, "primary": nil, "publicURL": nil, "joined": [], "active": [["url": "https://t.me/+A", "revoked": false, "permanent": false, "approval": false, "joined": 1]], "revoked": [], "creators": [], "peer": data.peer])
+    expect(!element("primary").exists)
+}

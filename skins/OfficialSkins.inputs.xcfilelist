@@ -9,6 +9,7 @@ $(SRCROOT)/skins/desktop-base/components/Button.loom
 $(SRCROOT)/skins/desktop-base/components/ChatInputNewsContent.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleCanvas.loom
 $(SRCROOT)/skins/desktop-base/components/CollectibleTitle.loom
+$(SRCROOT)/skins/desktop-base/components/DatePicker.loom
 $(SRCROOT)/skins/desktop-base/components/EmojiSearchStatus.loom
 $(SRCROOT)/skins/desktop-base/components/FileExtensionTile.loom
 $(SRCROOT)/skins/desktop-base/components/FlatSettingsIcon.loom
@@ -20,6 +21,7 @@ $(SRCROOT)/skins/desktop-base/components/GiftNftGiftTableRow.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftHeaderAuthor.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftLayout.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftTableFrame.loom
+$(SRCROOT)/skins/desktop-base/components/GlassTimeField.loom
 $(SRCROOT)/skins/desktop-base/components/ListSectionBand.loom
 $(SRCROOT)/skins/desktop-base/components/LiveTextCodeOutline.loom
 $(SRCROOT)/skins/desktop-base/components/LiveTextSelectedPath.loom
@@ -86,6 +88,7 @@ $(SRCROOT)/skins/tdesktop/components/CallListRow.loom
 $(SRCROOT)/skins/tdesktop/components/CallListStart.loom
 $(SRCROOT)/skins/tdesktop/components/ChannelPhotoPlaceholder.loom
 $(SRCROOT)/skins/tdesktop/components/ChatEdgeBlur.loom
+$(SRCROOT)/skins/tdesktop/components/ChatIconTarget.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputBotMenuPartBody.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputDocumentGlassMember.loom
 $(SRCROOT)/skins/tdesktop/components/ChatInputNewsContent.loom
@@ -160,6 +163,7 @@ $(SRCROOT)/skins/tdesktop/components/FolderTabBadge.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabButton.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabIndicator.loom
 $(SRCROOT)/skins/tdesktop/components/Footer.loom
+$(SRCROOT)/skins/tdesktop/components/GalleryCloseButton.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryControlButton.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryControlsBar.loom
 $(SRCROOT)/skins/tdesktop/components/GifPanelTab.loom
@@ -300,6 +304,7 @@ $(SRCROOT)/skins/tdesktop/components/PlayerBarGlass.loom
 $(SRCROOT)/skins/tdesktop/components/PlayerProgressTrack.loom
 $(SRCROOT)/skins/tdesktop/components/PollVoteBar.loom
 $(SRCROOT)/skins/tdesktop/components/PostSearchApprovalNotice.loom
+$(SRCROOT)/skins/tdesktop/components/PreciseSlider.loom
 $(SRCROOT)/skins/tdesktop/components/PremiumBoardingTopBar.loom
 $(SRCROOT)/skins/tdesktop/components/PremiumButton.loom
 $(SRCROOT)/skins/tdesktop/components/PremiumFeaturesBottomFade.loom
@@ -393,6 +398,7 @@ $(SRCROOT)/skins/tdesktop/components/SkinThumbnail.loom
 $(SRCROOT)/skins/tdesktop/components/SplitPaneDivider.loom
 $(SRCROOT)/skins/tdesktop/components/StarReactionReactionHeader.loom
 $(SRCROOT)/skins/tdesktop/components/StarsTxActionButton.loom
+$(SRCROOT)/skins/tdesktop/components/StepControl.loom
 $(SRCROOT)/skins/tdesktop/components/StickerDrawnStickerPill.loom
 $(SRCROOT)/skins/tdesktop/components/StickerFrame.loom
 $(SRCROOT)/skins/tdesktop/components/StickerPanelTab.loom
@@ -425,6 +431,7 @@ $(SRCROOT)/skins/tdesktop/components/UnreadSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/UpdateBarLabel.loom
 $(SRCROOT)/skins/tdesktop/components/UpdateCapsule.loom
 $(SRCROOT)/skins/tdesktop/components/UpdateShine.loom
+$(SRCROOT)/skins/tdesktop/components/VideoPlayerBar.loom
 $(SRCROOT)/skins/tdesktop/components/VoiceRecordingLock.loom
 $(SRCROOT)/skins/tdesktop/components/VoiceWaveform.loom
 $(SRCROOT)/skins/tdesktop/components/VolumeControl.loom
@@ -745,12 +752,15 @@ $(SRCROOT)/skins/tdesktop/icons/td_row_ttl.svg
 $(SRCROOT)/skins/tdesktop/icons/td_row_video.svg
 $(SRCROOT)/skins/tdesktop/icons/td_sidebar_edit.svg
 $(SRCROOT)/skins/tdesktop/icons/td_sidebar_menu.svg
+$(SRCROOT)/skins/tdesktop/icons/td_slider_knob.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_call.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_group_call.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_news_collapse.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_news_expand.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_profile.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_search.svg
+$(SRCROOT)/skins/tdesktop/icons/viewer_close.svg
+$(SRCROOT)/skins/tdesktop/icons/viewer_close_shadow.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_fast_save.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_more.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_rotate.svg

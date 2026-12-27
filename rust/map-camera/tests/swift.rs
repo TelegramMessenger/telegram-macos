@@ -26,3 +26,22 @@ fn numbers_that_name_no_tiles_give_none() {
         assert!(Camera::default().tiles(Size { width, height: 1.0 }).is_empty());
     }
 }
+
+#[test]
+fn equal_distances_keep_row_order_across_the_date_line() {
+    let camera = Camera { x: 0.0, y: 0.5, zoom: 3.0 };
+    for side in [512.0, 1024.0, 1536.0] {
+        let tiles = camera.tiles(Size { width: side, height: side });
+        assert_eq!(tiles.len(), (side / 256.0).powi(2) as usize);
+        let nearest = tiles[..4].iter().map(|t| (t.x, t.y)).collect::<Vec<_>>();
+        assert_eq!(nearest, [(7, 3), (0, 3), (7, 4), (0, 4)]);
+        assert_eq!(tiles[0].origin.x, side / 2.0 - 256.0);
+        assert_eq!(tiles[1].origin.x, side / 2.0);
+    }
+}
+
+#[test]
+fn clipped_rows_keep_the_tile_limit() {
+    let size = Size { width: 256_000_256.0, height: f64::MIN_POSITIVE };
+    assert!(Camera { x: 0.0, y: -1.0, zoom: 0.0 }.tiles(size).is_empty());
+}

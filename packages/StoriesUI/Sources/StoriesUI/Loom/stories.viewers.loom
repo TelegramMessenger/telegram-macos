@@ -49,6 +49,13 @@ func viewerMenu(row) = [
             menuItem(row.peerId, "block", l10n("StoryView.ContextMenu.Block"), "menu_delete", true))
 ]
 
+on key(name) {
+    if name == "escape" && query != "" {
+        query = ""
+    } else {
+        ui.pass()
+    }
+}
 on closeButton() { ui.done() }
 on loadMore(id) { stories.loadViewers() }
 on select(id, index) { if id == "mode" { mode = index } }

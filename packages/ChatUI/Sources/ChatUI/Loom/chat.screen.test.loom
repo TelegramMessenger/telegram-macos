@@ -845,6 +845,8 @@ test "connection, modes and topics name the title and status" {
     expect(headerTitlePlan(["mode": "topic", "connection": "", "name": "Topic", "peer": "Forum", "replies": 4]).status == "4 Messages")
     expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Alice"]) == ["title": "Alice", "status": "", "plain": false, "ink": "secondary"])
     expect(headerTitlePlan(["mode": "saved", "connection": "", "peer": "Me", "notes": true, "replies": 3]).title == "My Notes")
+    expect(headerTitlePlan(["mode": "scheduled", "connection": "", "own": true]).title == "Reminders")
+    expect(headerTitlePlan(["mode": "scheduled", "connection": "", "own": false]).title == "Scheduled Messages")
     expect(headerTitlePlan(["mode": "archive", "connection": "", "own": true]).title == nil)
     expect(headerTitlePlan(["mode": "history", "connection": "", "own": true]) == ["title": "Saved Messages", "status": "", "plain": false, "ink": "secondary"])
     expect(headerKind(["mode": "history", "monoforum": true, "own": true]) == "monoforum")
@@ -891,6 +893,7 @@ test "working dots start, cycle and stop" {
 test "custom and group calls, report mode and saved profile controls" {
     expect(headerPeer(["peer": true, "history": true, "canCall": true]) == ["call": true, "status": true])
     expect(!headerPeer(["peer": true, "history": true, "canCall": true, "own": true]).call)
+    expect(!headerPeer(["peer": true, "history": true, "canCall": true, "deleted": true]).call)
     expect(!headerPeer(["peer": true, "history": true, "canCall": true, "monoforum": true]).call)
     expect(headerPeer(["peer": true, "history": true, "group": true, "participants": 0]).call)
     expect(!headerPeer(["peer": true, "history": true, "group": true, "participants": 1]).call)
@@ -2134,7 +2137,7 @@ test "Composer actions preserve hold behavior, press feedback and accessibility 
 test "Attachment menu keeps action order, labels and animations for a private reply" {
     handle("attachmentMenu", args: [[
         "photos": true, "videos": true, "shortcuts": true, "premium": true, "history": true,
-        "interactionUser": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
+        "interactionUser": true, "giftMenu": true, "mainUser": true, "wallet": true,
         "moneyRecipient": true, "files": true, "music": true, "polls": true, "location": true,
         "editor": true, "editorSupported": true, "peer": ["user": true, "saved": true]
     ], [
@@ -2172,10 +2175,10 @@ test "Attachment special modes respect slow mode, the assistant and platform cap
         ["id": "folders", "title": "Folder", "icon": "menu_folder"], ["id": "picture", "title": "Camera", "icon": "menu_camera"]])
     expect(count(attachmentNormalRows(["files": true], [])) == 1)
     expect(attachmentNormalRows(["folders": true], []) == [])
-    expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true, "walletSupported": true,
+    expect(attachmentNormalRows(["assistant": true, "giftMenu": true, "mainUser": true, "wallet": true,
         "moneyRecipient": true, "peer": ["saved": true]], []) == [])
-    expect(attachmentNormalRows(["scheduled": true, "wallet": true, "walletSupported": true, "moneyRecipient": true], []) == [])
-    expect(attachmentNormalRows(["wallet": true, "walletSupported": false, "moneyRecipient": true], []) == [])
+    expect(attachmentNormalRows(["scheduled": true, "wallet": true, "moneyRecipient": true], []) == [])
+    expect(attachmentNormalRows(["wallet": false, "moneyRecipient": true], []) == [])
     expect(attachmentNormalRows(["editor": true, "editorSupported": false], []) == [])
     expect(attachmentNormalRows(["editor": true, "editorSupported": true, "assistantLayout": true], []) == [])
     expect(attachmentNormalRows(["editor": true, "editorSupported": true, "restricted": true], []) == [])
@@ -2451,6 +2454,13 @@ test "Forward accessory text counts albums once and lists each sender once" {
     expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": nil, "author": "", "you": false, "text": true, "media": false]]]).prefix == "")
     expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": nil, "author": "", "you": false, "text": true, "media": false]]]).single)
     expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": "1", "compactAuthor": "Anna", "text": true, "media": true]]]).text == "From: Anna")
+}
+
+test "Hidden captions hide the sender in the header until Show Sender's Name restores both" {
+    set(composition: ["hidden": false, "captionsHidden": true, "messages": [["senderId": "1", "caption": true, "media": true]]])
+    expect(forwardAccessoryText(composition).title == "Forward Message (sender's name hidden)")
+    handle("accessoryPick", args: [forwardAccessoryMenu(composition), "forward.showNames", nil])
+    expectEvent("composerResult", args: [["hidden": false, "captionsHidden": false, "remember": true]])
 }
 
 test "Link and suggested post accessory text follow the preview and offer state" {
@@ -3136,12 +3146,16 @@ test "Typing sends the control from the microphone to the send button and retire
     handle("composerSettle")
     expect(sendControl.shown && sendSettled == nil)
     expect(element("send.icon.send").exists)
+    expect(element("send.glyph.voice").exists && !element("send.voice.tap").exists)
     expect(element("send.send").frame == element("send.send.tap").frame)
     expect(element("send.send").frame.width == 40 && element("send.send").frame.height == 32)
     advance(100)
     expect(!sendControl.c.voice.vis && sendControl.c.send.vis)
     tap("send.send.tap")
     expectEvent("partTap", args: ["send", "send"], count: 1)
+    handle("sendUpdate", args: [["text": false], ["animated": true, "window": true, "normal": true], 30])
+    handle("composerSettle")
+    expect(element("send.icon.send").exists && !element("send.send.tap").exists && element("send.voice.tap").exists)
 }
 
 test "A control that returns before it retires stays visible" {

@@ -73,6 +73,25 @@ final class SendWindowWiringTests: WiringTestCase {
         }
     }
 
+    func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {
+        let context = try start(), note = try folder().appendingPathComponent("note.txt"), id = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5))
+        let chat = ChatInteraction(chatLocation: .peer(id), context: context)
+        var sent = 0
+        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent += media.count }
+        try Data([1]).write(to: note)
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        AppData.install(libraries, backend: AppData.backend { nil })
+        let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: context, state: ["asMedia": false], native: ["interaction": chat, "urls": [note]]))
+        modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
+        LoomScreens.present(modal, for: window)
+        waitUntil("the window has its file") { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] == .int(1) } else { false } }
+        for (membership, answers) in [(TelegramGroupMembership.Removed, [0, 1]), (.Member, [1, 1])] {
+            chat.update { $0.updatingHeader { $0.peer = TelegramGroup(id: id, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
+            modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+            waitUntil("the window answers a \(membership)") { [sent, self.toasts.count] == answers }
+        }
+    }
+
     func testThePhotoEditorIsConnectedAndHasItsStickers() throws {
         let context = try start(), photo = URL(fileURLWithPath: "/photo.jpg"), edited = OpaqueEditedImageData(EditedImageData(originalUrl: photo))
         XCTAssertEqual(PreviewSenderImageEditorHooks.shared.originalUrl(edited), photo)

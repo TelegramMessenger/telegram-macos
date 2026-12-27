@@ -34,7 +34,7 @@ extension ChatControllerView {
 
     func showVideoProccessingTooltip(context: any AccountContextProtocol, message: Message, published: Bool) {
         if published {
-            if let item = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message) { screenHost.images.update(["videoThumb": item]) }
+            if let item = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message, isCovered: context.coversMedia(of: message)) { screenHost.images.update(["videoThumb": item]) }
             noticeActions["viewVideo"] = {
                 let navigation = context.bindings.rootNavigation()
                 func chat() -> ChatInteraction? { ((navigation.controller as? LoomScreenController)?.pageSession as? ChatInterfaceController)?.chatInteraction }

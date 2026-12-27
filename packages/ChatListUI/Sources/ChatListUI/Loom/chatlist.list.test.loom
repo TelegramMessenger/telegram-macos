@@ -36,6 +36,13 @@ test "all chats and custom folders render their original empty captions" {
     expectEvent("editFilter", args: ["empty"])
 }
 
+test "whoever can create topics gets Create Topic in an empty forum, only the owner can disable it" {
+    set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false, "forumId": "17"]], "pinned": [], "rest": []])
+    expect(element("empty-create-topic").visible && !element("empty-disable-forum").exists)
+    tap("empty-create-topic")
+    expectEvent("newTopic", args: ["empty"])
+}
+
 test "only forum creators get the actions and compact layout suppresses them" {
     set(rows: ["head": [["id": "empty", "kind": "empty", "height": 360, "isForum": true, "isCreator": false]], "pinned": [], "rest": []])
     expect(element("empty-text").text == "No Topics here yet")
@@ -324,6 +331,20 @@ test "compact skin rows show the forward arrow and the small pictures before the
     expect(element("forwarded-group").frame.x > element("forwarded-both").frame.x && element("media-group").frame.x == element("forwarded-group").frame.x + 18)
 }
 
+test "the plate of a dense skin row takes the press, so that the ripple of the skin shows on it" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
+        ["id": "anna", "peerId": "1", "kind": "chat", "typing": "", "badge": "", "title": "Anna", "text": [["text": "See you"]]],
+        ["id": "boris", "peerId": "2", "kind": "chat", "typing": "", "badge": "", "title": "Boris", "text": [["text": "A photo"]]]
+    ]])
+    tap("row-plate-anna")
+    expectCall("app.activateRow", args: ["anna", "open"])
+    handle("rowMenuPick", args: [["selectChats", "anna", true]])
+    tap("row-plate-boris")
+    expect(element("marked-boris").exists)
+    expectCall("app.activateRow", args: ["boris", "open"], count: 0)
+}
+
 test "story rings use raw counters and keep forum and close-friends suffixes" {
     expect(storyRing(["story": ["total": 5, "unseen": 2, "closeFriends": true, "forum": true, "live": true]]) == "chatlist-ring:5:2:1fl")
     expect(storyRing(["story": ["total": 1, "unseen": 0]]) == "chatlist-ring:1:0:0")
@@ -530,7 +551,7 @@ test "pin moves update the visible order and ignore invalid positions" {
 }
 
 test "a chat menu aligns its opening separator with the pointer only when Open in Window comes first" {
-    handle("rowMenu", args: [["peer": true, "unread": true]])
+    handle("rowMenu", args: [["peer": true, "resolvedSelf": true, "unread": true]])
     expectCall("ui.menu", args: ["rowMenuPick", [
         ["title": "Open In Window", "icon": "menu_open_with", "id": ["openInWindow"]],
         ["separator": true],
@@ -608,4 +629,166 @@ test "Select chats marks pinned and ordinary rows without opening them" {
     expect(!element("chats.cancel").exists)
     tap("chat-2")
     expectCall("app.activateRow", args: ["chat-2", "open"])
+}
+
+test "condensed rows open stories from ringed avatars while keeping chat, menu and drag actions" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: [
+        "width": 328,
+        "head": [[
+            "id": "g1", "kind": "archive", "height": 70, "title": "Archived Chats", "date": "", "text": [], "peers": [],
+            "stories": [["unseenCount": 1, "closeFriends": false, "hasLiveItems": false]]
+        ]],
+        "pinned": [
+            ["id": "pin-ring", "kind": "chat", "avatar": "avatar", "title": "Anna", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "1",
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "pin-plain", "kind": "chat", "avatar": "avatar", "title": "Boris", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "2"]
+        ],
+        "rest": [
+            ["id": "chat-ring", "kind": "chat", "avatar": "avatar", "title": "Clara", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canPreview": false, "peerId": "3",
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "chat-no-tap", "kind": "chat", "avatar": "avatar", "title": "Dmitri", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canPreview": true, "storyTap": false, "peerId": "4",
+             "story": ["total": 1, "unseen": 1, "closeFriends": false, "hasLiveItems": false]]
+        ]
+    ])
+    expect(element("avatar-g1").visible && element("avatar-pin-ring").visible && element("avatar-chat-ring").visible)
+    tap("avatar-chat-ring")
+    expectCall("app.activateRow", args: ["chat-ring", "story"])
+    tap("peek-avatar-pin-ring")
+    tap("avatar-pin-ring")
+    expectCall("app.activateRow", args: ["pin-ring", "story"], count: 2)
+    tap("row-plate-chat-ring")
+    expectCall("app.activateRow", args: ["chat-ring", "open"])
+    tap("pin-plain", x: 33, y: 31)
+    tap("peek-avatar-pin-plain")
+    expectCall("app.activateRow", args: ["pin-plain", "open"], count: 2)
+    tap("chat-no-tap", x: 33, y: 31)
+    tap("peek-avatar-chat-no-tap")
+    expectCall("app.activateRow", args: ["chat-no-tap", "open"], count: 2)
+    tap("avatar-g1")
+    expectCall("app.activateRow", args: ["g1", "story"])
+    tap("row-plate-g1")
+    expectCall("app.activateRow", args: ["g1", "open"])
+    menu("avatar-chat-ring")
+    expectCall("app.activateRow", args: ["chat-ring", "menu"])
+    menu("peek-avatar-pin-ring")
+    expectCall("app.activateRow", args: ["pin-ring", "menu"])
+    menu("avatar-g1")
+    expectCall("app.activateRow", args: ["g1", "menu"])
+    move("pin-ring", to: 1)
+    expectCall("chats.movePinned", args: [0, 1])
+    set(rows: ["width": 328, "head": [["id": "g1", "kind": "archive", "height": 70, "title": "Archived Chats", "date": "", "text": [], "peers": [], "stories": []]], "pinned": [], "rest": []])
+    expect(!element("avatar-g1").exists)
+    tap("g1")
+    expectCall("app.activateRow", args: ["g1", "open"], count: 2)
+}
+
+test "condensed community avatars open the community with or without a story ring" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "comm-ring", "kind": "chat", "avatar": "avatar", "title": "Team", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "community": true, "peerId": "5",
+             "story": ["total": 1, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "comm-plain", "kind": "chat", "avatar": "avatar", "title": "Guild", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "community": true, "peerId": "6"]
+        ]
+    ])
+    expect(element("avatar-comm-ring").visible && element("avatar-comm-plain").visible)
+    tap("avatar-comm-ring")
+    expectCall("app.activateRow", args: ["comm-ring", "community"])
+    tap("avatar-comm-plain")
+    expectCall("app.activateRow", args: ["comm-plain", "community"])
+    tap("row-plate-comm-plain")
+    expectCall("app.activateRow", args: ["comm-plain", "open"])
+}
+
+test "condensed ringed and community avatars select the chat while chats are being chosen" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [
+            ["id": "pin-ring", "kind": "chat", "avatar": "avatar", "title": "Anna", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "1",
+             "swipe": ["topic": false], "archived": false,
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "pin-plain", "kind": "chat", "avatar": "avatar", "title": "Boris", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canMove": true, "canPreview": true, "peerId": "2",
+             "swipe": ["topic": false], "archived": false]
+        ],
+        "rest": [
+            ["id": "chat-ring", "kind": "chat", "avatar": "avatar", "title": "Clara", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "canPreview": false, "peerId": "3",
+             "swipe": ["topic": false], "archived": false,
+             "story": ["total": 2, "unseen": 1, "closeFriends": false, "hasLiveItems": false]],
+            ["id": "comm-plain", "kind": "chat", "avatar": "avatar", "title": "Guild", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "community": true, "peerId": "6",
+             "swipe": ["topic": false], "archived": false]
+        ]
+    ])
+    handle("rowMenuPick", args: [["selectChats", "pin-plain", true]])
+    expect(element("marked-pin-plain").visible)
+    tap("avatar-chat-ring")
+    expect(element("marked-chat-ring").visible)
+    tap("peek-avatar-pin-ring")
+    expect(element("marked-pin-ring").visible)
+    tap("avatar-comm-plain")
+    expect(element("marked-comm-plain").visible)
+    expectCall("app.activateRow", count: 0)
+}
+
+test "avatar marks and community badge match avatar size at heights 62 and 70 without covering online or topics" {
+    set(tokens: ["chatRowHeight": 62, "chatRowAvatar": 46])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "comm", "kind": "chat", "avatar": "avatar", "title": "Team", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "community": true, "stack": true, "canPreview": true, "swipe": ["topic": false], "archived": false, "peerId": "10"],
+            ["id": "call", "kind": "chat", "avatar": "avatar", "title": "Voice", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "call": true, "peerId": "11"],
+            ["id": "timer", "kind": "chat", "avatar": "avatar", "title": "Secret", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": ["seconds": 86400], "peerId": "12"],
+            ["id": "star", "kind": "chat", "avatar": "avatar", "title": "Club", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "star": true, "peerId": "13"]
+        ]
+    ])
+    expect(element("avatar-comm").frame.width == 46 && element("community-comm").visible && !element("peek-avatar-comm").exists)
+    expect(element("folder-drag-mark-community-comm").frame.width == 48 && element("folder-drag-mark-community-comm").frame.height == 48)
+    expect(element("folder-drag-mark-call-call").visible && element("folder-drag-mark-call-call").frame.x == element("avatar-call").frame.x + 29)
+    expect(element("folder-drag-mark-timer-timer").visible && element("folder-drag-mark-timer-timer").frame.x == element("avatar-timer").frame.x + 28)
+    expect(element("folder-drag-mark-star-star").visible && element("folder-drag-mark-star-star").frame.width == 50 && element("folder-drag-mark-star-star").frame.height == 46)
+    tap("avatar-comm")
+    tap("community-comm")
+    expectCall("app.activateRow", args: ["comm", "community"], count: 2)
+    tap("row-plate-comm")
+    expectCall("app.activateRow", args: ["comm", "open"])
+    handle("rowMenuPick", args: [["selectChats", "call", true]])
+    tap("community-comm")
+    expect(element("marked-comm").visible)
+    handle("select", args: ["call"])
+    set(tokens: [:])
+    expect(element("folder-drag-mark-community-comm").frame.width == 52 && element("folder-drag-mark-community-comm").frame.height == 52)
+    expect(element("folder-drag-mark-call-call").visible && element("folder-drag-mark-call-call").frame.x == element("avatar-call").frame.x + 33)
+    expect(element("folder-drag-mark-timer-timer").visible && element("folder-drag-mark-timer-timer").frame.x == element("avatar-timer").frame.x + 32)
+    expect(element("folder-drag-mark-star-star").visible && element("folder-drag-mark-star-star").frame.width == 54 && element("folder-drag-mark-star-star").frame.height == 50)
+    tap("community-comm")
+    expectCall("app.activateRow", args: ["comm", "community"], count: 3)
+    set(tokens: ["chatRowHeight": 62, "chatRowAvatar": 46])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "live", "kind": "chat", "avatar": "avatar", "title": "Stream", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "story": ["live": true, "total": 1, "unseen": 1, "badgeHeight": 16], "peerId": "14"],
+            ["id": "online", "kind": "chat", "avatar": "avatar", "title": "Anna", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "online": true, "timer": ["seconds": 86400], "star": true, "call": true, "peerId": "15"],
+            ["id": "topic", "kind": "chat", "avatar": "avatar", "title": "General", "topicIcon": ":general", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "online": true, "timer": "1d", "star": true, "call": true, "community": true, "live": true, "peerId": "16"]
+        ]
+    ])
+    expect(element("folder-drag-mark-live-live").visible && element("folder-drag-mark-live-live").frame.width == 46)
+    expect(element("online").visible && element("folder-drag-mark-online-online").visible)
+    expect(!element("folder-drag-mark-timer-online").exists && !element("folder-drag-mark-star-online").exists && !element("folder-drag-mark-call-online").exists)
+    expect(element("topic").visible)
+    expect(!element("folder-drag-mark-online-topic").exists && !element("folder-drag-mark-timer-topic").exists && !element("folder-drag-mark-star-topic").exists && !element("folder-drag-mark-call-topic").exists && !element("folder-drag-mark-community-topic").exists && !element("community-topic").exists && !element("folder-drag-mark-live-topic").exists)
+    set(tokens: [:])
+    expect(element("folder-drag-mark-live-live").visible && element("folder-drag-mark-live-live").frame.width == 50)
+    expect(element("online").visible && element("folder-drag-mark-online-online").visible)
+    expect(!element("folder-drag-mark-timer-online").exists && !element("folder-drag-mark-star-online").exists && !element("folder-drag-mark-call-online").exists)
+    expect(element("topic").visible)
+    expect(!element("folder-drag-mark-online-topic").exists && !element("folder-drag-mark-timer-topic").exists && !element("folder-drag-mark-star-topic").exists && !element("folder-drag-mark-call-topic").exists && !element("folder-drag-mark-community-topic").exists && !element("community-topic").exists && !element("folder-drag-mark-live-topic").exists)
 }

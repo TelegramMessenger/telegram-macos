@@ -19,7 +19,7 @@ extension ChatLoomDrawnRowChrome {
     static func addFactCheck(_ layout: FactCheckMessageLayout, frame: CGRect, into chrome: inout Self) -> Bool {
         let main = layout.presentation.activity.main
         let size = ChatHistoryStatus.size
-        guard valid(frame), let panel = ChatHistoryStatus.plan("factCheck", [
+        guard ChatLoomDrawnChrome.valid(frame), let panel = ChatHistoryStatus.plan("factCheck", [
             "frame": ChatLoomDrawnRecord.rect(frame), "title": size(layout.title.layoutSize), "body": size(layout.text.layoutSize),
             "what": size(layout.whatThisLayout.layoutSize), "lines": .int(layout.text.lineCount), "revealed": .bool(layout.revealed),
             "clarification": .bool(layout.clarification != nil), "bar": ChatLoomReplyBar(colors: layout.presentation.activity).value,
@@ -30,7 +30,7 @@ extension ChatLoomDrawnRowChrome {
             guard case let .record(point) = panel[slot], let x = point["x"]?.asFiniteDouble, let y = point["y"]?.asFiniteDouble,
                   let used = ChatLoomTextBubble.textFamilies(layout) else { return false }
             let rect = CGRect(origin: CGPoint(x: x, y: y), size: layout.layoutSize)
-            guard valid(rect) else { return false }
+            guard ChatLoomDrawnChrome.valid(rect) else { return false }
             chrome.families.formUnion(used)
             chrome.parts.append(.init(suffix: suffix, text: .init(layout, drawingSize: layout.layoutSize, origin: rect.origin)))
             return true
@@ -46,12 +46,10 @@ extension ChatLoomDrawnRowChrome {
 final class ChatLoomDrawnSelectRow {
     let target: ChatLoomDrawnRowTarget
     private weak var root: LoomView?
-    private weak var host: ChatLoomHistoryList?
 
-    init(target: ChatLoomDrawnRowTarget, root: LoomView, host: ChatLoomHistoryList?) {
+    init(target: ChatLoomDrawnRowTarget, root: LoomView) {
         self.target = target
         self.root = root
-        self.host = host
     }
 
     private func local(windowPoint: NSPoint) -> CGPoint? {
@@ -90,19 +88,6 @@ final class ChatLoomDrawnSelectRow {
             target.actions.selectMessage(in: target.item, selected: select)
         }
     }
-
-    func canStartTextSelecting() -> Bool {
-        target.body != nil
-    }
-
-    func selectTextAllowsDoubleAction(windowPoint: NSPoint) -> Bool {
-        guard let point = local(windowPoint: windowPoint) else { return false }
-        return target.allowsDoubleAction(at: point, host: host)
-    }
-
-    func selectTextRestoreFocus(in window: HandlerWindow) {
-        if !selectManager.isEmpty { window.makeFirstResponder(selectManager.focus) }
-    }
 }
 
 extension ChatLoomDrawnTextSelection {
@@ -122,7 +107,7 @@ extension ChatLoomHistoryListHost {
     func selectionChatRow(at row: Int) -> ChatLoomDrawnSelectRow? {
         guard let item = model.optionalItem(at: row), list.interaction.native != nil, let root = list.loomView,
               let target = list.drawnTarget(for: item) else { return nil }
-        return ChatLoomDrawnSelectRow(target: target, root: root, host: list)
+        return ChatLoomDrawnSelectRow(target: target, root: root)
     }
 
     func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {
@@ -140,10 +125,7 @@ extension ChatLoomHistoryList {
         guard let native = interaction.native, let target = drawnTarget(for: item) else { return nil }
         let texts = native.textSelections(for: target)
         guard !texts.isEmpty else { return nil }
-        let header = target.item.message.map {
-            ChatSelectionCopyHeader($0, timeDifference: target.item.context.timeDifference, threadId: target.item.chatInteraction.chatLocation.threadId, cachedData: target.item.chatInteraction.presentation.cachedData)
-        }
-        return (.mixed(texts.map { .drawn($0) }), header)
+        return (.mixed(texts.map { .drawn($0) }), target.copyHeader)
     }
 }
 

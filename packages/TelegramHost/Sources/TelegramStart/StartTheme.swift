@@ -3,14 +3,15 @@ import Foundation
 import LocalAnimations
 import InputDataUI
 import LoomUI
+import PlatformServices
 import TelegramTheme
 
 enum StartTheme {
     static let menuIcons = MenuIconFrames()
 
-    static func install() {
+    static func install(isDark: Bool? = nil) {
         LoomImageNames.named = TelegramVectorIcons.bundledNamed
-        setDefaultTheme()
+        telegramUpdateTheme(updateTheme(with: .defaultTheme.withUpdatedToDefault(dark: isDark ?? (Platform.current.application.effectiveAppearance == .dark))), animated: false)
         AppTheme.installHostFonts()
     }
 

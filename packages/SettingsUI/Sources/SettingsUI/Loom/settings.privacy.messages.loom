@@ -227,8 +227,11 @@ if groupedCharges {
         VStack(spacing: 0) {
             ZStack { MessageOptions() }.fillWidth().grow()
             if selection != nil {
-                let canEdit = contactsAvailable()
-                AlertActions(ok: l10n(canEdit ? "Modal.Save" : "Modal.Done"), confirm: canEdit ? ["text": l10n("Modal.Cancel"), "isThird": false] : nil)
+                if contactsAvailable() {
+                    inline for cancel in [l10n("Modal.Cancel")] { AlertActions(ok: l10n("Modal.Save"), confirm: ["text": cancel, "isThird": false]) }
+                } else {
+                    inline for done in [l10n("Modal.Done")] { AlertActions(ok: done) }
+                }
             }
         }.fillHeight().fillWidth()
     }

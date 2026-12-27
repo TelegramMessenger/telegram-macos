@@ -23,7 +23,6 @@ public struct RowFlags: OptionSet, Hashable, Codable {
     public static let sponsored = RowFlags(rawValue: 1 << 3)
 
     public static let readingExcluded: RowFlags = [.notAnchorable, .dateHeader, .unreadDivider]
-    public static let clearanceExempt: RowFlags = readingExcluded
 }
 
 public struct HistoryOrder: Hashable, Comparable, Codable {

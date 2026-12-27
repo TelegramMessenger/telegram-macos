@@ -188,7 +188,7 @@ final class PeerMediaListPresentation {
 
         let kind = SharedMediaRow(tags)
         if kind == .link {
-            return fields.merging(linkRow(message, id: id, interface: interface)) { _, value in value }
+            return fields.merging(linkRow(SharedMediaRow.covered(message), id: id, interface: interface)) { _, value in value }
         }
         var author = ""
         if kind == .voice {
@@ -201,7 +201,7 @@ final class PeerMediaListPresentation {
         guard let file else { return fields }
         switch kind {
         case .file:
-            if let thumb = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message) {
+            if let thumb = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message, isCovered: context.coversMedia(of: message)) {
                 fields["thumb"] = .string(store(id, thumb))
                 fields["hasDimensions"] = .bool(thumb.dimensions != nil)
             }
@@ -238,6 +238,7 @@ final class PeerMediaListPresentation {
             return address
         })
         fields["instant"] = .bool(hasInstantPage(message))
+        fields["copyProtected"] = .bool(message.isCopyProtected(cachedData: interface.presentation.cachedData))
         fields["thumb"] = ""
         fields["entities"] = LoomInputRichText.displayRecords([])
         guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return fields }

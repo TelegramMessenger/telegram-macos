@@ -38,7 +38,7 @@ state highlighted = ""
 state reportingAd = ""
 state hovered = ""
 state countdown = ""
-state storyLoading = 0
+state storyLoading = ""
 state tokens = [:]
 
 func isAllLoading(list) = count(list) > 0 && all(list, r => r.kind == "loading")
@@ -216,6 +216,8 @@ component Badge(text, muted, active) {
     UnreadCount(variant: .row, text: text, state: fields.badgeState(["muted": muted], active), smooth: smoothText)
 }
 
+func ringLoading(row) = storyLoading == row.id
+
 component Photo(row, size, top = 0, active = false) {
     if (row.ring ?? "") == "" && (row.topicIcon ?? "") == "" {
         SearchPhoto(row.avatar ?? "", (row.grossing ?? false) ? 30 : size, size, (row.grossing ?? false) ? 6 : 0, row.grossing ?? false)
@@ -225,7 +227,7 @@ component Photo(row, size, top = 0, active = false) {
         let inset = (row.ring ?? "") == "" ? 0 : 4
         ZStack {
             if inset != 0 {
-                marks.StoryRing(ring: row.ring, loading: storyLoading == row.token, size: size).id("ring-" + row.id).disabled(true)
+                marks.StoryRing(ring: row.ring, loading: ringLoading(row), size: size).id("ring-" + row.id).disabled(true)
             }
             if (row.topicIcon ?? "") != "" {
                 TopicIconMedia(name: active ? row.topicIconActive ?? row.topicIcon : row.topicIcon, active: active, size: size)

@@ -53,3 +53,45 @@ fn the_head_and_prepared_rows_survive_the_jump() {
     assert!(r.evicts(50.0, 20.0, 12.0));
     assert!(!r.evicts(980.0, 20.0, 12.0));
 }
+
+#[test]
+fn prefetch_keeps_ties_across_the_visible_rows_in_feed_order() {
+    let v = Viewport::new(0.0, 20.0, 1.0).unwrap();
+    let rows: Vec<_> = (0..40)
+        .map(|key| {
+            let top = key as f64 - 10.0;
+            Row { key, top, bottom: top + 1.0 }
+        })
+        .collect();
+    let expected: Vec<_> =
+        (10..30).chain([9, 30, 31, 32, 33, 8, 34, 35, 36, 37, 7, 38, 39, 6, 5, 4, 3, 2, 1, 0]).collect();
+    assert_eq!(v.prefetch_order(&rows, |_| true), expected);
+}
+
+#[test]
+fn prefetch_checks_each_candidate_once_even_with_overlaps_and_repeated_heights() {
+    let v = Viewport::new(0.0, 10.0, -1.0).unwrap();
+    let rows: Vec<_> = (-20..30)
+        .map(|key| {
+            let top = key as f64;
+            Row { key, top, bottom: top + if key % 3 == 0 { 0.0 } else { 2.0 } }
+        })
+        .collect();
+    let calls = std::cell::RefCell::new(Vec::new());
+    let keys = v.prefetch_order(&rows, |key| {
+        calls.borrow_mut().push(key);
+        key % 5 != 0
+    });
+    assert_eq!(calls.into_inner(), (-20..30).collect::<Vec<_>>());
+    let mut expected: Vec<_> = rows.iter().filter(|row| row.key % 5 != 0).collect();
+    expected.sort_by_key(|row| {
+        if row.bottom <= 0.0 {
+            -row.bottom as i64
+        } else if row.top >= 10.0 {
+            (row.key - 10) * 4
+        } else {
+            -1
+        }
+    });
+    assert_eq!(keys, expected.iter().map(|row| row.key).collect::<Vec<_>>());
+}

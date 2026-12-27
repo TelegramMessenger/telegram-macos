@@ -5,7 +5,6 @@ import TelegramRust
 final class WindowsPCMProcessor {
     static let minimumSpeed = 0.2
     static let maximumSpeed = 4.0
-    static let maximumGain: Float = 4.0
 
     let format: PlatformPCMFormat
     private let id: UInt64?
@@ -26,11 +25,6 @@ final class WindowsPCMProcessor {
     static func sanitizeSpeed(_ speed: Double) -> Double {
         guard speed.isFinite, speed > 0 else { return 1.0 }
         return min(max(speed, minimumSpeed), maximumSpeed)
-    }
-
-    static func sanitizeGain(_ gain: Float) -> Float {
-        guard gain.isFinite, gain > 0 else { return 0 }
-        return min(gain, maximumGain)
     }
 
     func reset() {

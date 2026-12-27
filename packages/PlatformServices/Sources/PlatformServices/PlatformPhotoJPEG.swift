@@ -33,6 +33,6 @@ public enum PlatformPhotoJPEG {
             guard bytes.count == lines.count * width * 4,
                   telegram_jpeg_photo_add(session, bytes, bytes.count, &none, 0) == TELEGRAM_RUST_DONE else { return nil }
         }
-        return telegram_jpeg_photo_finish(session, [], 0).bytes.map(Data.init)
+        return telegram_jpeg_photo_finish(session, [], 0).bytes.map { Data($0) }
     }
 }

@@ -116,6 +116,7 @@ struct Typesetter<'a> {
     letters: Vec<Letter>,
     pieces: Vec<Piece>,
     foreign: Vec<ForeignText>,
+    middles: Vec<(Id, char)>,
 }
 
 impl<'a> Typesetter<'a> {
@@ -130,6 +131,7 @@ impl<'a> Typesetter<'a> {
             letters: Vec::with_capacity(count),
             pieces: Vec::new(),
             foreign: Vec::new(),
+            middles: Vec::new(),
         }
     }
 

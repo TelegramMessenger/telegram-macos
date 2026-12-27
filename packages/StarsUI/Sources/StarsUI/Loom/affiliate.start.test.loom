@@ -146,6 +146,41 @@ test "end program asks first, then ends it" {
     expectCall("ui.done", count: 1)
 }
 
+test "a refused program keeps the page and says so" {
+    scenario("refused")
+    handle("done")
+    handle("applyConfirmed")
+    expect(!bar.enabled && bar.loading)
+    handle("done")
+    expectCall("ui.confirmTable", count: 1)
+    advance(25)
+    handle("endConfirmed")
+    advance(25)
+    expectCall("peers.setStarRefProgram", count: 2)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(bar.enabled && !bar.loading)
+}
+
+test "a cancelled program request is not called an error" {
+    scenario("cancelled")
+    handle("endConfirmed")
+    advance(25)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(bar.enabled && !bar.loading)
+}
+
+test "a program is accepted when Telegram has what was asked" {
+    expect(accepted(["commission": 100, "months": nil, "endDate": nil], ["commission": 100, "months": nil]))
+    expect(!accepted(["commission": 90, "months": nil, "endDate": nil], ["commission": 100, "months": nil]))
+    expect(!accepted(nil, ["commission": 100, "months": 3]))
+    expect(accepted(["commission": 100, "months": 3, "endDate": 5000], [:]))
+    expect(!accepted(["commission": 100, "months": 3, "endDate": nil], [:]))
+}
+
 test "the commission and duration follow their sliders" {
     handle("update", args: ["commission", 0.5])
     handle("select", args: ["duration", 3])

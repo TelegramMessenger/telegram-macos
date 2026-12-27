@@ -147,11 +147,12 @@ test "Linked rows keep their titles, previews and section order" {
     handle("chatMenu", args: ["unhide"])
     expectCall("savedMessages.unhide", args: ["8589934601"])
     handle("rowMenu", args: [["kind": "topic", "frozen": false, "hidden": false, "plugins": [], "unread": false, "sensitive": true,
-        "pinMessages": true, "pinned": false, "muted": false, "general": false, "manageTopics": false, "deleteMessages": false,
+        "pinMessages": true, "pinned": false, "muted": false, "general": false, "manageTopics": true, "deleteMessages": false,
         "ownedByMe": false, "generalHidden": false, "closed": false]])
     expectCall("ui.menu", args: ["rowMenuPick", [["title": "Pin", "icon": "menu_pin", "id": ["pin"]],
-        ["title": "Mute", "icon": "menu_mute", "id": ["mute"]]], "rowMenuHover", nil])
-    handle("rowMenu", args: [["peer": true, "unread": true]])
+        ["title": "Mute", "icon": "menu_mute", "id": ["mute"]],
+        ["title": "Close Topic", "icon": "menu_pause", "id": ["closeTopic"]]], "rowMenuHover", nil])
+    handle("rowMenu", args: [["peer": true, "resolvedSelf": true, "unread": true]])
     expectCall("ui.menu", args: ["rowMenuPick", [["title": "Open In Window", "icon": "menu_open_with", "id": ["openInWindow"]],
         ["separator": true], ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]], "rowMenuHover", ["firstSeparatorCenter": 7]])
     handle("rowMenuPick", args: [["pin"]])

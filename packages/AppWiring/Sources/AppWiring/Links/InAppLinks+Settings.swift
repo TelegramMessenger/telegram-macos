@@ -3,7 +3,6 @@ import FeatureNavigation
 import LoomUI
 import Foundation
 import InputDataUI
-import NetworkPrimitives
 import PremiumUI
 import QrStudioUI
 import SettingsUI
@@ -112,8 +111,7 @@ extension LinkResolver {
                 if answer.ok { _ = pending(context.activeSessionsContext.removeOther()).start() }
             }
         case .folders(nil), .folders(.edit): return push(LoomScreens.controller("settings.folders", context: context, native: ["environment": context]) as? LoomScreenHost)
-        case .folders(.new):
-            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": context, "filter": ChatListFilter.new(excludeIds: []), "isNew": true], presentation: .push, navigation: navigation)
+        case .folders(.new): return page("settings.folders.folder", native: ["environment": context, "filter": ChatListFilter.new(excludeIds: []), "isNew": true])
         case .privacy(nil): return page("settings.privacy")
         case .privacy(.blocked): return page("settings.blocked")
         case .privacy(.passcode): return page("settings.passcode_settings")
@@ -141,10 +139,9 @@ extension LinkResolver {
             }
         case .enable_log:
             if !Logger.shared.logToFile {
-                MTLogSetEnabled(true)
-                _ = updateLoggingSettings(accountManager: context.sharedContext.accountManager, { $0.withUpdatedLogToFile(true) }).start()
-                Logger.shared.logToFile = true
-                LoomAppUI.ask(L.log.restartInfo, ok: L.common.restart, for: window) { if $0.ok { restartApp() } }
+                LoomAppUI.ask(L.log.restartInfo, ok: L.common.restart, for: window) { answer in
+                    if answer.ok { _ = pending(updateLoggingSettings(accountManager: context.sharedContext.accountManager) { $0.withUpdatedLogToFile(true) }).start(completed: restartApp) }
+                }
             } else {
                 LoomAppUI.toast(L.logs.enabled, for: window)
             }
@@ -170,8 +167,7 @@ extension LinkResolver {
                 native: ["focus": (subSection == .do_not_hide_ads ? PremiumBoardingEntryTag.toggleAds : nil) as Any], presentation: .push, navigation: navigation)
         case .stars(nil): context.showStars(in: window)
         case .stars(.top_up): context.showStars(.buy(), in: window)
-        case .stars(.stats):
-            LoomScreens.open("monetization.stars", context: context, native: ["peerId": context.peerId], presentation: .push, navigation: navigation)
+        case .stars(.stats): return page("monetization.stars", native: ["peerId": context.peerId])
         case .stars(.gift): multigift(context: context, type: .stars)
         case .stars(.earn):
             LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(context.peerId.toInt64()))], presentation: .push, navigation: navigation)
@@ -182,8 +178,7 @@ extension LinkResolver {
         case .data(nil): return page("settings.data_storage")
         case .data(.auto_download): return page("settings.data_storage", focus: "reset")
         case .data(.storage): return page("storage.usage")
-        case .data(.network):
-            guard LoomScreens.open("settings.network_usage", context: context, presentation: .push, navigation: navigation) != nil else { return }
+        case .data(.network): return page("settings.network_usage")
         case let .data(.proxy(subSection)):
             LoomScreens.open("proxy.list", context: context, presentation: .push, navigation: navigation)
             if subSection == .add {

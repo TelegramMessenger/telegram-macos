@@ -190,10 +190,13 @@ public final class ScreenSections {
         }
     }
 
-    public func appear(_ animated: Bool) {
+    public func appear(_ animated: Bool, on page: LoomScreenHost?) {
         send("visible", nil, animated)
         window = pager.view.window as? HandlerWindow
-        window?.set(.Tab, nil, with: pager.view, priority: .high) { [weak self] _ in self?.send("tab", nil, true); return self == nil ? .rejected : .invoked }
+        window?.set(.Tab, nil, with: pager.view, priority: .high) { [weak self, weak page] event in
+            guard let self, let window, LoomModals.recordsKey(event, for: pager.view), !window.hasTextResponder || page.map({ window.hasFocus(in: $0.view) }) == true else { return .rejected }
+            send("tab", nil, true); return .invoked
+        }
         window?.set(.scroll, with: pager.view, priority: .modal) { [weak pager] in pager?.handleScrollEvent($0) == true ? .invoked : .rejected }
     }
 
@@ -276,7 +279,7 @@ extension LoomScreenController {
         switch sectionsAppearance {
         case .hidden: break
         case let .appearing(animated): state.send("willShow", nil, animated)
-        case .visible: state.send("willShow"); state.appear(false)
+        case .visible: state.send("willShow"); state.appear(false, on: self)
         }
     }
 
@@ -370,7 +373,7 @@ extension LoomScreenController {
     }
 
     func sectionsWillAppear(_ animated: Bool) { sectionsAppearance = .appearing(animated); sections?.send("willShow", nil, animated) }
-    func sectionsDidAppear(_ animated: Bool) { sectionsAppearance = .visible; sections?.appear(animated) }
+    func sectionsDidAppear(_ animated: Bool) { sectionsAppearance = .visible; sections?.appear(animated, on: self) }
     func sectionsWillDisappear(_ animated: Bool) { sectionsAppearance = .hidden; sections?.leave(animated) }
 }
 

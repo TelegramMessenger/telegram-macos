@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -10,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
 loader = importlib.machinery.SourceFileLoader("test_linux_parsers_tool", str(TOOLS / "test-linux-parsers"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 tool = importlib.util.module_from_spec(spec)
@@ -21,6 +23,32 @@ WINDOWS = {"platformNames": ["windows"]}
 
 def target(name, *dependencies, kind="regular"):
     return {"name": name, "type": kind, "dependencies": list(dependencies)}
+
+
+class NativeBashTests(unittest.TestCase):
+    def test_windows_parser_build_uses_git_bash_instead_of_wsl(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            wsl = root / "Windows/System32/bash.exe"
+            git = root / "Git/cmd/git.exe"
+            native = root / "Git/bin/bash.exe"
+            native.parent.mkdir(parents=True)
+            native.touch()
+            with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(os.environ, PATH=str(wsl.parent)), \
+                    mock.patch.object(tool.shutil, "which", side_effect=lambda name: str(wsl if name == "bash" else git)), \
+                    mock.patch.object(tool.subprocess, "run") as run:
+                tool.build_rust_library("rust/app")
+            run.assert_called_once_with([str(native), str(tool.ROOT / "rust/app/build.sh")], check=True)
+
+    def test_windows_parser_build_refuses_wsl_when_no_native_bash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            wsl = Path(folder) / "WindowsApps/bash.exe"
+            with mock.patch.object(sys, "platform", "win32"), mock.patch.dict(os.environ, PATH=str(wsl.parent)), \
+                    mock.patch.object(tool.shutil, "which", side_effect=lambda name: str(wsl) if name == "bash" else None), \
+                    mock.patch.object(tool.subprocess, "run") as run:
+                with self.assertRaisesRegex(SystemExit, "native Git Bash or MSYS2 Bash"):
+                    tool.build_rust_library("rust/app")
+            run.assert_not_called()
 
 
 class ClosureTests(unittest.TestCase):
@@ -241,7 +269,11 @@ class SuiteTests(unittest.TestCase):
 class SubmoduleTests(unittest.TestCase):
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
         cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
-                 (["BoundedMemoryTests"], False), (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
+                 (["AlbumGeometryTests"], True), (["DraftSavesTests"], False),
+                 (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], False),
+                 (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], True),
+                 (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], False),
+                 (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
                  (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "2"], True)]
         with mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
             for args, needs in cases:
@@ -261,6 +293,7 @@ class SubmoduleTests(unittest.TestCase):
             crate.touch()
             script = root / "rust/app/build.sh"
             cases = [(args, False, ["ContentDigestTests", "bridge", "BoundedInflateTests", "PictureCompressionTests"]),
+                     ([*args[:3], "DraftSavesTests", "AlbumGeometryTests"], False, ["DraftSavesTests", "bridge", "AlbumGeometryTests"]),
                      (args, True, ["ContentDigestTests", "bridge"]),
                      ([*args[:3], "QrStudioModelTests"], False, ["QrStudioModelTests"]),
                      ([*args[:3], "LoomAudioPayloadTests"], False, ["bridge", "LoomAudioPayloadTests"])]

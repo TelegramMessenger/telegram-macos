@@ -103,12 +103,12 @@ public enum ChatMessageEntities {
         case .Hashtag:
             return inAppLink.hashtag(message.map { originalHashtag(text, in: $0) } ?? text, hashtag)
         case .BankCard:
-            return inAppLink.callback(text, openBank)
+            return inAppLink.callback(text, openBank, .card)
         case .PhoneNumber:
-            return inAppLink.callback(text) { openPhoneNumber?($0) }
+            return inAppLink.callback(text, { openPhoneNumber?($0) }, .phone)
         case .TonAddress:
             guard text.utf16.count == 48, let openTonAddress else { return nil }
-            return inAppLink.callback(text, openTonAddress)
+            return inAppLink.callback(text, openTonAddress, .address)
         case let .Custom(custom) where custom == ApplicationSpecificEntityType.Timecode:
             let code = parseTimecodeString(text)
             return inAppLink.callback(timecodeLink(code, message: message, context: context), { _ in timecode(code) })

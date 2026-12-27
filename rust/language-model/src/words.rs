@@ -48,7 +48,8 @@ impl Script {
             _ => return None,
         })
     }
-    fn weight(self) -> usize {
+
+    pub(crate) fn weight(self) -> usize {
         match self {
             Self::Han => 3,
             Self::Kana | Self::Bopomofo => 2,
@@ -56,8 +57,26 @@ impl Script {
         }
     }
 }
+
 pub(crate) fn word_part(c: char) -> bool {
     flags(c) & WORD != 0
+}
+
+pub(crate) fn classify(c: char) -> (Option<Script>, bool) {
+    match c as u32 {
+        0x41..=0x5A | 0x61..=0x7A => (Some(Script::Latin), false),
+        0x30..=0x39 => (None, true),
+        0x00..=0x7F => (None, false),
+        0x400..=0x45F => (Some(Script::Cyrillic), false),
+        0x620..=0x64A => (Some(Script::Arabic), false),
+        0x900..=0x963 => (Some(Script::Devanagari), false),
+        0x4E00..=0x9FFF => (Some(Script::Han), false),
+        0xAC00..=0xD7A3 => (Some(Script::Single("ko")), false),
+        _ => {
+            let bits = flags(c);
+            (Script::of(c).filter(|_| bits & LETTER != 0), bits & DECIMAL != 0)
+        }
+    }
 }
 
 pub enum Sample<'a> {
@@ -115,7 +134,7 @@ impl Words {
     }
 }
 
-fn lower(c: char) -> char {
+pub(crate) fn lower(c: char) -> char {
     let v = c as u32;
     let n = match v {
         0x41..=0x5a | 0xc0..=0xd6 | 0xd8..=0xde | 0x410..=0x42f => v + 32,
@@ -129,29 +148,17 @@ fn lower(c: char) -> char {
     char::from_u32(n).unwrap()
 }
 
-pub fn prepare(sample: Sample<'_>) -> Words {
-    let mut chars = Vec::new();
-    match sample {
-        Sample::Simple(text) if text.is_ascii() => chars.extend(text.bytes().map(|b| b.to_ascii_lowercase() as char)),
-        Sample::Simple(text) => chars.extend(text.chars().map(lower)),
-        Sample::NormalizedLowercase(text) => chars.extend(text.chars()),
-    };
-    addresses::remove(&mut chars);
-    let mut out = Words { text: String::with_capacity(chars.len()), words: Vec::with_capacity(chars.len() / 5) };
+fn collect_words(chars: impl Iterator<Item = char>, capacity: usize) -> Words {
+    let mut out = Words { text: String::with_capacity(capacity), words: Vec::with_capacity(capacity / 5) };
     let (mut current, mut length, mut start, mut digits) = (None, 0, 0, false);
     let mut last = None;
     let mut repeats = 0;
-    for c in chars.into_iter().chain(['\0']) {
+    for c in chars.chain(['\0']) {
         if matches!(c as u32, 0xad | 0x300..=0x36f | 0x640 | 0x64b..=0x65f | 0x670 | 0x200b | 0x200d | 0xfe00..=0xfe0f)
         {
             continue;
         }
-        let (script, digit) = if c.is_ascii() {
-            (c.is_ascii_alphabetic().then_some(Script::Latin), c.is_ascii_digit())
-        } else {
-            let bits = flags(c);
-            (Script::of(c).filter(|_| bits & LETTER != 0), bits & DECIMAL != 0)
-        };
+        let (script, digit) = classify(c);
         if digit && current == Some(Script::Latin) {
             digits = true;
             continue;
@@ -184,4 +191,27 @@ pub fn prepare(sample: Sample<'_>) -> Words {
         }
     }
     out
+}
+
+pub fn prepare(sample: Sample<'_>) -> Words {
+    let raw = match sample {
+        Sample::Simple(text) | Sample::NormalizedLowercase(text) => text,
+    };
+    if !raw.as_bytes().iter().any(|&b| matches!(b, b'@' | b'#' | b'/' | b'$' | b'.' | b':')) {
+        return match sample {
+            Sample::Simple(text) if text.is_ascii() => {
+                collect_words(text.bytes().map(|b| b.to_ascii_lowercase() as char), text.len())
+            }
+            Sample::Simple(text) => collect_words(text.chars().map(lower), text.len()),
+            Sample::NormalizedLowercase(text) => collect_words(text.chars(), text.len()),
+        };
+    }
+    let mut chars = Vec::with_capacity(raw.len());
+    match sample {
+        Sample::Simple(text) if text.is_ascii() => chars.extend(text.bytes().map(|b| b.to_ascii_lowercase() as char)),
+        Sample::Simple(text) => chars.extend(text.chars().map(lower)),
+        Sample::NormalizedLowercase(text) => chars.extend(text.chars()),
+    };
+    addresses::remove(&mut chars);
+    collect_words(chars.into_iter(), raw.len())
 }

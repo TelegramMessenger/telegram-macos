@@ -26,6 +26,8 @@ state revokeTarget = ""
 state revoking = ""
 state revoked = false
 state creating = false
+state submitted = nil
+state visible = true
 state bar = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -35,8 +37,18 @@ func revocableChannels() = sortRevocableChannels(options.channels, linkPrefix)
 func hasValidation() = hasPublicNameValidation(username, validation)
 func canEditUsername() = options.requiresUsername && !needsSlot()
 
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+
+on input(id, text) {
+    if creating {
+        name = submitted.name
+        about = submitted.about
+    }
+}
+
 on done() {
-    if options.ready && !creating {
+    if visible && options.ready && !creating {
         let title = typedName.title(name)
         if title == "" {
             ui.shake("name")
@@ -47,13 +59,16 @@ on done() {
         } else if options.requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
         } else {
+            submitted = ["name": name, "about": about, "username": username]
             creating = true
             bar = ["loading": true]
             try {
-                let peerId = await peers.createChannel(title, about, options.requiresUsername ? username : "")
+                let peerId = await peers.createChannel(title, submitted.about, options.requiresUsername ? submitted.username : "")
+                if !visible { return }
                 if photo != "" { ui.publish([peerId, photo]) }
                 ui.done(peerId)
             } catch err {
+                if !visible { return }
                 creating = false
                 bar = ["loading": false]
                 if err == "limit" { ui.publish("inactiveChannels") }
@@ -77,7 +92,7 @@ on revokeConfirmed() {
             let released = await peers.revokePublicName(revoking)
             emit("revokeFinished", released)
         } catch err {
-            emit("revokeFinished", false)
+            emit("revokeFinished", err == "cancelled" ? nil : false)
         }
     }
     revokeTarget = ""
@@ -85,7 +100,7 @@ on revokeConfirmed() {
 
 on revokeFinished(success) {
     revoking = ""
-    if success { revoked = true }
+    if success { revoked = true } else if success == false { ui.alert(l10n("UnknownError")) }
 }
 
 on openPhoto() {
@@ -122,18 +137,18 @@ SettingsPage(ready: options.ready, sections: [
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
     ["header": labeledFields ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
-        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true]]]
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true, "multiline": true]]]
 ]) {
     slot row(r) {
         CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("Channel.ChannelNameHolder"), limit: typedName.titleLimit()) {
-            slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(10000).id("name").fillWidth().accessibility(l10n("Channel.ChannelNameHolder")) }
+            slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).limit(10000).id("name").fillWidth().accessibility(l10n("Channel.ChannelNameHolder")).onChange { emit("input", "name", newValue) } }
         }
     }
     slot section(s) {
         if s.id == "revoke" {
             RevokeChannelsSection(channels: revocableChannels(), revoking: revoking)
         } else {
-            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation())
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), submitted: creating ? submitted.username : nil)
         }
     }
-}
+}.busy(creating)

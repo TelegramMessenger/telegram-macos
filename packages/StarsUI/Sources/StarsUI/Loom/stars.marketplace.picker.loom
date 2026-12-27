@@ -122,6 +122,13 @@ on reset() {
     useUnchecked = initialAll
     unchecked = []
 }
+on key(name) {
+    if name == "escape" && query != "" {
+        query = ""
+    } else {
+        ui.pass()
+    }
+}
 on sortPrice() { byPrice = !byPrice }
 
 on pill(id) {

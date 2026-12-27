@@ -24,12 +24,11 @@ final class SkinWiringTests: WiringTestCase {
         wait(for: [stored], timeout: 30)
         XCTAssertFalse(theme.colors.isDark)
         var windows = 0
-        following = AppTheme.follow(manager, scale: .single(1)) { apply in
+        following = AppTheme.follow(manager, launch: .read(manager, systemIsDark: true), scale: .single(System.backingScale)) { apply in
             windows += 1
             apply(nil)
         }
-        waitUntil("the stored theme") { windows == 1 }
-        XCTAssertTrue(theme.colors.isDark && theme.bubbled)
+        XCTAssertTrue(windows == 1 && theme.colors.isDark && theme.bubbled)
         _ = updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedPalette(dayClassicPalette) }.start()
         waitUntil("the changed theme") { !theme.colors.isDark }
         XCTAssertEqual(windows, 2)

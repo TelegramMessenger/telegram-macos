@@ -1991,11 +1991,18 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "ChatIconTarget": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "Hit area of a header or composer icon button. The skin can draw its press feedback under the icon.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ScrollToBottom": {
       "family": "chat", "version": 2, "protected": false,
       "summary": "The round glass button over the chat history that scrolls down or jumps to the next mention, reaction or poll vote, with its icon and unread badge.",
       "parameters": ["kind", "count = 0"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"tap": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"scroller\", count: 3"
     },
     "VoiceMessage": {
@@ -2997,12 +3004,19 @@
       "events": {}, "ids": [], "roles": ["button"], "sizes": {},
       "sample": "icon: \"Share\", id: \"share\", label: \"VoiceOver.Common.Share\""
     },
+    "GalleryCloseButton": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The close button in the top right corner of the media viewer. The built-in look draws none; a skin that draws one also names it for screen readers. The caller places it, fades it with the control bar and handles the tap.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": ["button"], "sizes": {},
+      "sample": ""
+    },
     "GalleryControlsBar": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\"), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
+      "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\", dateLink false for a plain date), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
       "parameters": ["author", "tools", "hover = \"\""],
       "events": {"galleryDismiss": [0], "galleryClose": [0], "galleryAuthor": [0], "galleryDate": [0], "galleryHover": [2], "galleryTool": [1]}, "ids": ["background", "close", "photo", "name", "date", "zoomOut", "zoomIn", "rotate", "fastSave", "share", "more"], "roles": ["button"], "sizes": {},
-      "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\"], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
+      "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\", \"dateLink\": true], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
     },
     "MediaPlate": {
       "family": "media", "version": 1, "protected": false,
@@ -3112,6 +3126,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "b: [\"av\": \"peer:1\", \"star\": \"icon.star\", \"text\": \"5\", \"w\": 40, \"h\": 16]"
     },
+    "StoryHeaderRuns": {
+      "family": "stories", "version": 1, "protected": false,
+      "summary": "Measured runs of the story header, captions and music line, on a base font size that keeps their line height equal to the measured one.",
+      "parameters": ["spans", "size"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "spans: [[\"text\": \"2 hours ago\", \"size\": 11, \"color\": \"white\"]], size: 11"
+    },
     "StoryTemperature": {
       "family": "stories", "version": 1, "protected": false,
       "summary": "The temperature in a story weather sticker, with tabular digits and spacing scaled to the sticker.",
@@ -3175,6 +3196,13 @@
       "allowedValues": {"kind": ["seek", "volume", "compactSeek", "compactVolume"]},
       "events": {"sliderScrub": [3], "sliderChange": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"progress\", position: 0.4, kind: \"seek\""
+    },
+    "VideoPlayerBar": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
+      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\""],
+      "events": {"sliderScrub": [3], "sliderChange": [2], "videoControl": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 510, position: 0.4, elapsed: \"00:01\", remaining: \"00:02\", volume: 0.8"
     },
     "MediaPlayerBar": {
       "family": "media", "version": 1, "protected": false,
@@ -3347,6 +3375,13 @@
       "parameters": ["selected", "none = false", "thumb = \"\"", "colors = nil", "rotation = 0", "phase = nil"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "selected: true, none: true, colors: [\"#7ec8e3\", \"#3a6ea5\"]"
+    },
+    "PreciseSlider": {
+      "family": "control", "version": 1, "protected": false,
+      "summary": "The slider of a continuous amount from 0 to 1, such as a price or a commission; moving it emits update(id, value), and a tap on an editable one emits edit(id).",
+      "parameters": ["value", "id", "label", "spoken", "editable = false"],
+      "events": {"update": [2], "edit": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "value: 0.25, id: \"price\", label: \"Price\", spoken: \"25\""
     },
     "LineSlider": {
       "family": "control", "version": 1, "protected": false,
@@ -7623,6 +7658,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "DatePicker": {
+      "family": "control", "version": 1, "protected": false,
+      "summary": "A date field of a dialog that opens the day picker; title is the chosen day and label names it for accessibility.",
+      "parameters": ["title", "width = 124", "height = 30", "glass = true", "label = \"\""],
+      "events": {}, "ids": [], "roles": ["button"], "sizes": {},
+      "sample": "title: \"Today\", width: 124, label: \"Date\""
+    },
     "GlassTimeField": {
       "family": "control", "version": 1, "protected": false,
       "summary": "A glass capsule time picker of fixed 30 point height and the given width.",
@@ -8314,7 +8356,7 @@
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The round glass scroll-to-top button over the chat list",
       "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"activate": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
     "SearchFieldOutline": {
@@ -10238,10 +10280,10 @@
     },
     "StepControl": {
       "family": "control", "version": 1, "protected": false,
-      "summary": "Discrete choices in a row, an inline control or a quota picker.",
-      "parameters": ["value", "steps", "markers = []", "variant = \"row\""],
+      "summary": "Discrete choices in a row, an inline control or a quota picker. Choosing a step emits select(id, index).",
+      "parameters": ["value", "steps", "markers = []", "variant = \"row\"", "id = \"\""],
       "allowedValues": {"variant": ["row", "inline", "quota", "accessible"]},
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"select": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "value: 1, steps: [\"A\", \"B\"]"
     },
     "DesktopRadio": {

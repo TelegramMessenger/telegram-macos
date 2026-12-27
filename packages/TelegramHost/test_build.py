@@ -370,6 +370,29 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(self.helpers(), ["FilmService"])
             self.assertEqual(self.helpers(), [])
 
+    def test_standalone_service_builds_keep_the_engine_but_choose_the_bridge(self):
+        for package in ("DocumentXPC", "TelegramXPC", "LoomApps"):
+            with self.subTest(package=package):
+                (self.root / "packages" / package).mkdir()
+                with patch.dict(os.environ, TELEGRAM_ENGINE="engine"), patch.object(build, "run", wraps=self.run_command) as runner:
+                    build.build_helper(package, "Probe", self.ready / package, 2)
+                    settings = [call.kwargs.get("TELEGRAM_RUST_STANDALONE") for call in runner.call_args_list]
+                    expected = "1" if package != "LoomApps" else None
+                    self.assertEqual(settings, [expected, expected])
+                    self.assertEqual(os.environ["TELEGRAM_ENGINE"], "engine")
+
+    def test_bridge_fingerprint_uses_the_service_build_mode_not_the_inherited_value(self):
+        folder = "DocumentXPC"
+        self.write(f"packages/{folder}/Package.swift", 'let bridge = Context.environment["TELEGRAM_RUST_STANDALONE"]')
+        self.write(f"packages/{folder}/Sources/Probe/code.swift", "one")
+        answer = package(folder, [("Probe", [], [])], ["Probe"])
+        with patch.dict(PACKAGES, {folder: answer}), patch.object(build, "HELPERS", {folder: ["Probe"]}):
+            with patch.dict(os.environ, TELEGRAM_RUST_STANDALONE="first"):
+                one = build.fingerprints()[folder, "Probe"]
+            with patch.dict(os.environ, TELEGRAM_RUST_STANDALONE="second"):
+                self.assertEqual(build.fingerprints()[folder, "Probe"], one)
+            self.assertTrue(one)
+
     def test_manifests_libraries_flags_and_the_compiler_count(self):
         self.helpers()
         self.library("two")
@@ -1380,6 +1403,26 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.start(), "the call engine build began")
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
+
+    def test_engine_from_another_checkout_stops_before_building(self):
+        self.library()
+        self.ffmpeg_header()
+        services = self.root / "packages/PlatformServices"
+        other = self.root / "other checkout/packages/PlatformServices"
+        services.mkdir(parents=True)
+        other.mkdir(parents=True)
+        manifest = self.engine / "Package.swift"
+        manifest.write_text(f'let servicesPackage = "{other.as_posix()}"\n', encoding="utf-8")
+        for arguments in ((), ("--only-app",)):
+            with self.subTest(arguments=arguments):
+                message = self.start(*arguments)
+                self.assertIn(str(other), message)
+                self.assertIn(str(services), message)
+                self.assertIn("tools/engine/stage.py", message)
+                self.assertEqual(self.began, [])
+                self.assertEqual(self.commands, [])
+        manifest.write_text(f'let servicesPackage = "{services.as_posix()}"\n', encoding="utf-8")
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
 
     def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
         self.library()

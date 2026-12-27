@@ -21,3 +21,55 @@ test "saved chat results use the raw peer names" {
     expect(searchTitle(["user": ["firstName": "", "phone": "123"]]) == "123")
     expect(searchTitle(["title": "Group"]) == "Group")
 }
+
+test "the first search hides saved chats until cleared" {
+    expect(element("7").exists)
+    handle("savedEditSearch", args: [true, "bob", true])
+    expect(!element("7").exists && element("search-loading").exists)
+    handle("savedEditSearch", args: [true, "", true])
+    advance(600)
+    expect(!element("search-loading").exists && !element("search-43").exists)
+    tap("7")
+    expectCall("navigate.savedChat", args: ["7"])
+}
+
+test "typing ahead removes the last result and opens only the current peer" {
+    handle("savedEditSearch", args: [true, "ali", true])
+    expect(element("search-42").exists)
+    handle("savedEditSearch", args: [true, "b", true])
+    handle("savedEditSearch", args: [true, "bo", true])
+    handle("savedEditSearch", args: [true, "bob", true])
+    expect(!element("search-42").exists && !element("7").exists)
+    set(matches: ["query": "bo", "items": [["id": "44", "title": "Boris"]]])
+    expect(!element("search-44").exists)
+    expect(element("search-loading").exists && !element("empty-search").exists)
+    advance(500)
+    expect(!element("search-loading").exists)
+    tap("search-43")
+    expectCall("navigate.savedChat", args: ["43"])
+}
+
+test "an empty answer names only the current search" {
+    handle("savedEditSearch", args: [true, "xyz", true])
+    advance(200)
+    expect(contains(element("empty-search").text, "xyz"))
+    handle("savedEditSearch", args: [true, "bob", true])
+    expect(!element("empty-search").exists && element("search-loading").exists)
+    handle("savedToggleSearch")
+    advance(500)
+    expect(element("7").exists && !element("search-43").exists)
+}
+
+test "returning to the same words waits for a fresh answer but a focus change does not" {
+    handle("savedEditSearch", args: [true, "bob", true])
+    advance(500)
+    handle("savedEditSearch", args: [true, "bob", false])
+    expect(element("search-43").exists)
+    handle("savedEditSearch", args: [true, "xyz", true])
+    handle("savedEditSearch", args: [true, "bob", true])
+    advance(250)
+    expect(!element("search-43").exists && !element("empty-search").exists)
+    expect(element("search-loading").exists)
+    advance(250)
+    expect(element("search-43").exists)
+}

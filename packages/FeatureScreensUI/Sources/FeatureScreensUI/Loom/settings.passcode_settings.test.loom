@@ -1,3 +1,16 @@
+test "the passcode hint follows the lock shortcut and its reset" {
+    scenario("on")
+    set(shortcuts: ["overrides": [["id": "quick_search", "key": "cmd+J"], ["id": "lock_passcode", "key": "shift+cmd+L"]]])
+    expect(contains(info(), keyLabel("⇧⌘L")) == (!usesLockIcon))
+    expect(!contains(info(), keyLabel("⌘ + L")))
+    set(shortcuts: ["overrides": [["id": "lock_passcode", "key": ""]]])
+    expect(contains(info(), "if you forget your local passcode"))
+    expect(!contains(info(), "or use"))
+    expect(contains(info(), "a lock icon appears") == usesLockIcon)
+    set(shortcuts: ["overrides": []])
+    expect(contains(info(), keyLabel("⌘ + L")) == !usesLockIcon)
+}
+
 test "turning on installs a passcode" {
     scenario("default")
     tap("turnOn")

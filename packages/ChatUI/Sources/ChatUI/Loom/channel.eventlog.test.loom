@@ -193,3 +193,57 @@ test "all actions ask for every event type again after a narrower filter" {
     expect(state("flags") == 786431)
     expectCall("recentActions.history", args: ["", 786431, nil], count: 2)
 }
+
+test "a filter timeout keeps the selected events and admins for the next try" {
+    scenario("filterRetry")
+    tap("filters")
+    tap("filters")
+    expect(loadingFilters)
+    expectCall("recentActions.openFilters", count: 1)
+    advance(350)
+    expect(!loadingFilters)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(flags == 32768 && admins == ["10"])
+    tap("filters")
+    advance(50)
+    expectCall("recentActions.openFilters", args: [["full": false, "selectedEvents": ["invites"], "selectedAdmins": ["10"]]], count: 2)
+    expectCall("ui.info", count: 1)
+    expect(!loadingFilters)
+}
+
+test "returning to the log can open filters before the old timeout" {
+    scenario("filterRetry")
+    tap("filters")
+    advance(25)
+    handle("willDisappear")
+    expect(!loadingFilters)
+    handle("willAppear")
+    tap("filters")
+    advance(400)
+    expectCall("recentActions.openFilters", count: 2)
+    expectCall("ui.info", count: 0)
+    expect(!loadingFilters)
+}
+
+test "a cancelled administrator load gives Filters back quietly" {
+    scenario("filterCancelled")
+    tap("filters")
+    advance(25)
+    expect(!loadingFilters)
+    expectCall("ui.info", count: 0)
+}
+
+test "a search or filter with no result does not say there were no events" {
+    scenario("empty-group")
+    handle("search", args: ["weekend"])
+    expect(element("no-results").exists)
+    expect(!element("empty").exists)
+    handle("search", args: [""])
+    expect(element("empty").exists)
+    handle("filtersApplied", args: [["selectedEvents": ["newMembers"], "full": false]])
+    expect(element("no-results").exists)
+    handle("filtersApplied", args: [["selectedEvents": ["newMembers"], "full": true]])
+    expect(element("empty").exists)
+    handle("filtersApplied", args: [["selectedAdmins": ["10"], "full": true]])
+    expect(element("no-results").exists)
+}

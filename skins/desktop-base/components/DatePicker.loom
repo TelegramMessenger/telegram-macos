@@ -1,0 +1,6 @@
+component DatePicker(title, width = 124, height = 30, glass = true, label = "") {
+    ZStack(alignment: .bottom) {
+        DatePickerLabel(title: title, width: width, height: height, label: label)
+        Rect().background("separator").frame(width: width, height: 1).hardEdges().accessibility(role: "none")
+    }.frame(width: width, height: height)
+}

@@ -17,11 +17,11 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         self.launcher = launcher
         self.displayAwake = displayAwake
         super.init(host: host, center: center, eventPrefix: "PlatformLinux")
-        badgeDidChange()
     }
 
     public override func runLoop() {
         LinuxEndSignals.follow { [weak self] in self?.terminate() }
+        badgeDidChange()
         host.run(self)
     }
 

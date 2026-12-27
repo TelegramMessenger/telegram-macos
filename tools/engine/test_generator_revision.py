@@ -104,7 +104,7 @@ class GeneratorRevisionTests(unittest.TestCase):
         before_time = api.stat().st_mtime_ns
         warm = self.generate(self.fixture.old)
         self.assert_revision(warm, "old")
-        self.assertEqual(warm[2], {"archive": 0, "show": 1, "build": 0, "generate": 0})
+        self.assertEqual(warm[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
         self.assertEqual(api.stat().st_mtime_ns, before_time)
         self.fixture.put(self.fixture.scheme, "b = B;\n")
         changed = self.generate(self.fixture.old)
@@ -112,7 +112,7 @@ class GeneratorRevisionTests(unittest.TestCase):
         self.assertEqual(changed[2], {"archive": 0, "show": 1, "build": 0, "generate": 1})
         control = self.generate(self.fixture.old)
         self.assert_revision(control, "old", "b = B;\n")
-        self.assertEqual(control[2], {"archive": 0, "show": 1, "build": 0, "generate": 0})
+        self.assertEqual(control[2], {"archive": 0, "show": 0, "build": 0, "generate": 0})
 
     def test_legacy_unstamped_cache_is_not_trusted(self):
         self.assert_revision(self.generate(self.fixture.old), "old")

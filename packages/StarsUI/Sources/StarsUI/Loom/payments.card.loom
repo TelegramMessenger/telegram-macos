@@ -191,6 +191,7 @@ on primary() {
         } else if hasHolder && trim(holder) == "" {
             ui.shake("holder")
         } else if hasCountry && country == "" {
+            ui.shake("country")
             ui.reveal("country")
         } else if hasZip && zip == "" {
             ui.shake("zip")

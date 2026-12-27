@@ -64,7 +64,13 @@ final class DocumentRequestTests: XCTestCase {
         XCTAssertFalse(lift.accepts(bytes: 1, image: (4096, 4097)))
         XCTAssertFalse(DocumentRequestKind.liftSubject(CGPoint(x: CGFloat.nan, y: 0)).accepts(bytes: 1, image: (1, 1)))
         let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt}", image: "{host}")
-        XCTAssertTrue(DocumentRequestKind.text(.inlineMarkdown, labels).accepts(bytes: DocumentTextPolicy.maximumInputBytes))
-        XCTAssertFalse(DocumentRequestKind.text(.outgoingMarkdown, labels).accepts(bytes: 1))
+        let long = DocumentMarkdownLockdown(imageWithAlt: String(repeating: "x", count: 4097), image: "")
+        for (format, lockdown) in [(.inlineMarkdown, labels), (.streamingMarkdown, labels), (.outgoingMarkdown, nil), (.preparedMarkdown, nil), (.sanitizedHTML, nil), (.sanitizedRTF, nil), (.sanitizedRTFD, nil)] as [(DocumentTextFormat, DocumentMarkdownLockdown?)] {
+            let request = DocumentRequestKind.text(format, lockdown)
+            XCTAssertEqual([0, 1, DocumentTextPolicy.maximumInputBytes, DocumentTextPolicy.maximumInputBytes + 1].map { request.accepts(bytes: $0) }, [false, true, true, false], "\(format)")
+        }
+        for (format, lockdown) in [(.rtf, nil), (.rtfd, nil), (.html, nil), (.markdown, nil), (.sanitizedMarkdown, nil), (.sanitizedHTML, labels), (.preparedMarkdown, labels), (.outgoingMarkdown, labels), (.inlineMarkdown, long)] as [(DocumentTextFormat, DocumentMarkdownLockdown?)] {
+            XCTAssertFalse(DocumentRequestKind.text(format, lockdown).accepts(bytes: 1), "\(format)")
+        }
     }
 }
