@@ -5,7 +5,8 @@
     {"username": "lovelace", "active": false, "editable": false}
   ]}, "name": "ada", "seeded": true},
   "scenarios": {
-    "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
+    "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "failed"}}},
+    "toggleLimit": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
     "reorderFails": {"libraries": {"peers.reorderUsernames": {"error": "failed"}}},
     "renamedElsewhere": {"state": {"usernames": {"username": "grace", "items": [{"username": "grace", "active": true, "editable": true}]}}},
     "invalid": {"state": {"name": "ad", "query": "ad", "check": {"username": "ad", "kind": "invalidFormat", "format": "tooShort"}}},

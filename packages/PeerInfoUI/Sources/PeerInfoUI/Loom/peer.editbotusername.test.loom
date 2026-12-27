@@ -43,3 +43,12 @@ test "the bot's main username can't be hidden" {
     tap("external_forecast_bot")
     expectCall("ui.confirm", count: 1)
 }
+
+test "one username too many says to hide one first" {
+    scenario("limit")
+    tap("external_rain_bot")
+    handle("toggleConfirmed")
+    advance(10)
+    expect(state("items")[2].active == false)
+    expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
+}

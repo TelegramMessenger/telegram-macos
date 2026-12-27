@@ -291,8 +291,9 @@ on toggleUsernameConfirmed() {
         try { await ui.request(["step", "toggle_extra_username"]) } catch _ {}
         try {
             await peers.setUsernameActive(peerId, change.name, change.active)
-        } catch _ {
+        } catch err {
             if items == attempted { items = previous }
+            if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
         }
     }
 }

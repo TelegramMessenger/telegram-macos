@@ -159,3 +159,11 @@ test "Everyone still turns the approval off when it is saved" {
     handle("done")
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": "everyone", "approve": false]], count: 1)
 }
+
+test "one username too many says to hide one first" {
+    scenario("toggleFails")
+    tap("username_old_loom")
+    handle("toggleUsernameConfirmed", args: [])
+    expect(count(where(items, "active", true)) == 2)
+    expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
+}
