@@ -67,48 +67,26 @@ public final class MTDeprecated {
     }
 }
 
-private final class LogState {
-    static let shared = LogState()
-
-    private let lock = NSLock()
-    private var enabled = false
-    private var function: ((String) -> Void)?
-
-    func with<T>(_ body: (LogState) -> T) -> T {
-        self.lock.lock()
-        defer {
-            self.lock.unlock()
-        }
-        return body(self)
-    }
-
-    var isEnabled: Bool {
-        get { return self.with { $0.enabled } }
-        set { self.with { $0.enabled = newValue } }
-    }
-
-    var log: ((String) -> Void)? {
-        get { return self.with { $0.function } }
-        set { self.with { $0.function = newValue } }
-    }
-}
+private let logLock = NSLock()
+private var logEnabled = false
+private var logFunction: ((String) -> Void)?
 
 public func MTLogEnabled() -> Bool {
-    return LogState.shared.isEnabled
+    return logLock.withLock { logEnabled }
 }
 
 public func MTLog(_ text: @autoclosure () -> String) {
-    if MTLogEnabled() {
-        LogState.shared.log?(text())
+    if let log = logLock.withLock({ logEnabled ? logFunction : nil }) {
+        log(text())
     }
 }
 
 public func MTLogSetLoggingFunction(_ function: @escaping (String) -> Void) {
-    LogState.shared.log = function
+    logLock.withLock { logFunction = function }
 }
 
 public func MTLogSetEnabled(_ value: Bool) {
-    LogState.shared.isEnabled = value
+    logLock.withLock { logEnabled = value }
 }
 
 public protocol MTNetworkAvailabilityDelegate: AnyObject {
@@ -166,7 +144,9 @@ public final class MTOutputStream {
     }
 
     public func write(_ value: Int32) {
-        self.append(UInt32(bitPattern: value))
+        for shift in stride(from: 0, to: 32, by: 8) {
+            self.bytes.append(UInt8(truncatingIfNeeded: UInt32(bitPattern: value) >> shift))
+        }
     }
 
     public func writeBytes(_ data: Data!) {
@@ -179,12 +159,6 @@ public final class MTOutputStream {
         }
         self.bytes.append(data)
         self.bytes.append(Data(count: (4 - (self.bytes.count - start) % 4) % 4))
-    }
-
-    private func append<T: FixedWidthInteger>(_ value: T) {
-        for shift in stride(from: 0, to: T.bitWidth, by: 8) {
-            self.bytes.append(UInt8(truncatingIfNeeded: value >> T(shift)))
-        }
     }
 }
 
