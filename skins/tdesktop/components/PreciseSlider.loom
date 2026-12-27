@@ -1,0 +1,9 @@
+component PreciseSlider(value, id, label, spoken, editable = false) {
+    Slider(value, lineWidth: 3, step: 0.1)
+        .linear(["align": "center", "round": true, "scrubber": "theme:td_slider_knob:chatBadge"])
+        .tint("accentFill").background("#E1EAEF|#364554")
+        .frame(height: 20).fillWidth().cursor("pointingHand")
+        .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
+        .accessibility(label, value: spoken)
+        .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+}

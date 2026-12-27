@@ -150,6 +150,12 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
 component StepSliderRow(value, steps, id, markers = []) {
     StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id)
 }
+component PreciseSlider(value, id, label, spoken, editable = false) {
+    Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
+        .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
+        .accessibility(label, value: spoken)
+        .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+}
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
     let header = showValue != "" || count(markers) > 0
     let pill = editable && showValue != ""
@@ -175,10 +181,7 @@ component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail 
             }.pixelCenter().padding(top: top / 2 - 12).fillWidth()
         }
         VStack(spacing: 0) {
-            Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
-                .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
-                .accessibility(label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), value: spoken)
-                .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+            PreciseSlider(value: value, id: id, label: label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), spoken: spoken, editable: editable)
         }.padding(leading: 20, trailing: 20, top: top).fillWidth()
     }.frame(height: height).fillWidth()
 }
