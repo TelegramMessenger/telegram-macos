@@ -27,12 +27,11 @@ public func isSolarNight(at time: Date, sunrise: Date, sunset: Date, timeZone: T
 
 public func automaticThemeUpdates(preferences: Signal<AutoNightThemePreferences, NoError>, appearanceChanges: Signal<Bool, NoError>, ticks: Signal<Void, NoError>) -> Signal<AutoNightThemePreferences, NoError> {
     combineLatest(queue: .mainQueue(), preferences, appearanceChanges) |> mapToSignal { preference, _ in
-        guard preference.schedule != nil || preference.systemBased else { return .complete() }
-        if case .sunrise(0, 0, nil)? = preference.schedule {
-            return .complete()
+        guard let schedule = preference.schedule else {
+            return preference.systemBased ? .single(preference) : .complete()
         }
-        let ticker = Signal<Void, NoError>.single(()) |> then(ticks)
-        return ticker |> map { preference }
+        if case .sunrise(0, 0, nil) = schedule { return .complete() }
+        return .single(preference) |> then(ticks |> map { preference })
     }
 }
 
