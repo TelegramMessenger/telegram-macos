@@ -16,6 +16,9 @@ fn swift_requests() {
         let data: Vec<u8> =
             (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect();
         assert_eq!(Some(compare::line(kind, &data).as_str()), fields.next(), "{case}");
+        if let Some(command) = Kind::new(kind).and_then(|kind| command(kind, &data)) {
+            assert_eq!(command.data().as_deref(), Some(&data[..]), "{case}");
+        }
         count += 1;
     }
     assert!(count > 40);
@@ -42,4 +45,17 @@ fn counts_and_limits() {
     assert_eq!(Kind::new(0), None);
     assert_eq!(Kind::new(15), None);
     assert_eq!(Kind::new(u32::MAX), None);
+}
+
+#[test]
+fn the_smallest_picture_of_an_encoding() {
+    let picture = |width: u32, height: u32| {
+        let mut data = 1i64.to_be_bytes().to_vec();
+        data.push(1);
+        data.extend([width, height, 30_000, 60, 30_000, 1_000_000].map(u32::to_be_bytes).concat());
+        data.extend([0, 0]);
+        command(Kind::Encode, &data).is_some()
+    };
+    assert!(picture(16, 16));
+    assert!(!picture(14, 16) && !picture(16, 14) && !picture(17, 16));
 }
