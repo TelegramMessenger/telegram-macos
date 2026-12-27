@@ -102,6 +102,9 @@ pub fn wants_page(input: &str) -> bool {
     let mut pipe = false;
     let mut start = 0;
     let b = input.as_bytes();
+    if !b.iter().any(|&c| matches!(c, b'\n' | b'#' | b'$' | b'\\')) {
+        return false;
+    }
     while start < b.len() {
         let mut end = start;
         while end < b.len() && (b[end] != 10 || end > start && b[end - 1] == 13) {
