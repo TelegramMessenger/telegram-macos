@@ -331,7 +331,16 @@ def stage(output, cache, *, jobs=None):
         base.mkdir()
         build_engine(base, cache, jobs=jobs)
         patch(base, cache / "base")
-        write(output / "Package.swift", manifest())
+        package = extended(output / "Package.swift")
+        content = manifest()
+        if package.is_file() and package.stat().st_nlink > 1:
+            if package.read_bytes() != content.encode("utf-8"):
+                replacement = Path(scratch) / package.name
+                write(replacement, content)
+                shutil.copymode(package, replacement)
+                extended(replacement).replace(package)
+        else:
+            write(package, content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()
