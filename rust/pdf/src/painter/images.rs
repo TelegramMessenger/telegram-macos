@@ -196,7 +196,7 @@ impl<'a> Painter<'_, 'a> {
         lexer.at = (end + 2).min(bytes.len());
         if self.hidden == 0
             && !self.text_only
-            && let Some(plate) = Plate::read(bytes.slice(start..end), &dict, resources, self.file, false)
+            && let Some(plate) = Plate::read(bytes.shared_slice(start..end), &dict, resources, self.file, false)
         {
             self.draw_plate(&plate, None, None, None, resources);
         }

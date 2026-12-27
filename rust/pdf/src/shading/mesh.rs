@@ -249,14 +249,14 @@ impl Patch {
                 let side = if column == 1 { 0 } else { 3 };
                 let far = 3 - near;
                 let other = 3 - side;
-                for axis in 0..2 {
+                grid[row][column] = std::array::from_fn(|axis| {
                     let mut sum = (grid[near][column][axis] + grid[row][side][axis]) * 6.;
                     sum -= grid[near][side][axis] * 4.;
                     sum -= (grid[near][other][axis] + grid[far][side][axis]) * 2.;
                     sum += (grid[far][column][axis] + grid[row][other][axis]) * 3.;
                     sum -= grid[far][other][axis];
-                    grid[row][column][axis] = sum / 9.;
-                }
+                    sum / 9.
+                });
             }
         }
         Self { grid, colors }

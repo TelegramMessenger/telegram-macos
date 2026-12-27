@@ -380,8 +380,7 @@ def main():
         work = Path(folder).resolve()
         swift = None
         if args.swift:
-            driver = args.swift.read_text(encoding="utf-8").split("~~~swift\n")[1].split("\n~~~")[0]
-            swift = reference(work, driver, pages=True)
+            swift = reference(work, args.swift, pages=True)
         rust = build(work, args.debug, "pages")
         if args.bench:
             measure(work, [swift, rust] if swift else [rust])
