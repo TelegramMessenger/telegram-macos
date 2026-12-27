@@ -90,7 +90,7 @@ final class RichTextEditorCoordinator {
             let analyticsPresentation = current.beginPresentation()
             defer { analyticsPresentation.end() }
             if let shown { Analytics.shared.screens.hideStandalone(owner: shown) }
-            guard let urls = response.value else { return }
+            guard let urls = response.value else { return FeatureFilePanelsHooks.announceFailure(of: response, for: (window as? PlatformWindow) ?? InputDataUIHooks.mainWindow()) }
             completion(urls, current)
         }
     }
