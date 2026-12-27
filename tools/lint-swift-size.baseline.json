@@ -190,7 +190,7 @@
   "packages/Strings:tests": 772,
   "packages/Svg:sources": 4788,
   "packages/Svg:tests": 1410,
-  "packages/SwiftMath:sources": 4286,
+  "packages/SwiftMath:sources": 4180,
   "packages/SwiftMath:tests": 887,
   "packages/TelegramCallsCore:sources": 6280,
   "packages/TelegramCallsCore:tests": 2854,
