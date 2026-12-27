@@ -36,7 +36,7 @@ func showSort() = reacted() >= 10 && reacted() != total() && !expired()
 func currentSort() = sort != "" ? sort : (story.channel ? "reposts" : "reactions")
 func sortItem(id, key) = ["id": id, "title": l10n(key), "icon": currentSort() == id ? "menu_check_selected" : ""]
 func sortItems() = (story.channel ? [] : [sortItem("reactions", "StoryViewers.ReactionsFirst")]) + [sortItem("reposts", "StoryViewers.RepostFirst"), sortItem("recent", "StoryViewers.RecentFirst")]
-func emptyText() = story.channel ? l10n("Story.Alert.NoReactions.Channels") : (page.total == 0 ? l10n("Story.Alert.NoViews") : l10n("Story.Alert.ViewsExpired"))
+func emptyText() = story.channel ? l10n("Story.Alert.NoReactions.Channels") : l10n(seen() > 0 && story.expiresAt < story.timestamp ? "Story.Alert.ViewsExpired" : "Story.Alert.NoViews")
 func premiumText() = l10n("StoryViewers.Premium.Unlock")
 func showFooter() = mode == 0 && query == "" && !story.channel && page.total == page.loaded && (story.views == nil || seen() != page.total)
 func viewerActions(ring, repost) = ring ? (repost ? [l10n("VoiceOver.Common.Story"), l10n("VoiceOver.Common.Repost")] : [l10n("VoiceOver.Common.Story")]) : (repost ? [l10n("VoiceOver.Common.Repost")] : [])
@@ -203,6 +203,8 @@ FillScreen(bottom: 0, surface: "card") {
                     ZStack {
                         if page.pending == true { LoadingState() } else { SearchEmpty(query: query) }
                     }.frame(height: bodyHeight()).fillWidth().id("emptySearch")
+                } else if page.pending == true {
+                    ZStack { LoadingState() }.frame(height: bodyHeight()).fillWidth().id("loading")
                 } else {
                     ViewerEmpty().id("empty")
                 }
