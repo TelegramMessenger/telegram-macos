@@ -113,6 +113,7 @@ impl Collector {
         let fallback = self.result.fallback.len();
         let swift_only = source.contains("\r\n");
         if !swift_only {
+            let mut key = String::new();
             let mut offset = 0;
             for (index, raw) in source.split('\n').enumerate() {
                 let number = (index + 1) as u32;
@@ -149,8 +150,8 @@ impl Collector {
                             Modifier(name, literal) => {
                                 self.record(name, &line, start)?;
                                 if let Some(literal) = literal {
-                                    let mut key =
-                                        String::with_capacity(name.len() + 1 + literal.len());
+                                    key.clear();
+                                    key.reserve(name.len() + 1 + literal.len());
                                     key.push_str(name);
                                     key.push(':');
                                     key.push_str(literal);

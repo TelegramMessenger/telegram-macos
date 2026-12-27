@@ -125,6 +125,26 @@ fn fallback_retains_original_utf8_lines_and_crlf_screens() {
 }
 
 #[test]
+fn literal_keys_keep_their_own_names_and_first_lines_across_screens() {
+    let long = r#".transition("gentle")"#;
+    let short = r#".mask("x")"#;
+    let a = format!("{long} {short} {long}\n{short}");
+    let b = format!("{short}\n{long}\n{short} {long}");
+    let found = make(&[&a, &b]);
+    assert_eq!(
+        found.keys,
+        [".transition", ".transition:gentle", ".mask", ".mask:x"]
+    );
+    let literals: Vec<_> = found
+        .uses
+        .iter()
+        .filter(|item| item.key == 1 || item.key == 3)
+        .map(|item| (item.key, item.first.number, item.count))
+        .collect();
+    assert_eq!(literals, [(1, 1, 1), (3, 1, 2), (3, 1, 2), (1, 2, 2)]);
+}
+
+#[test]
 fn budget_refuses_inputs_before_scanning() {
     let vocabulary = Vocabulary::new([], []);
     assert!(scan(&vec![""; MAX_SOURCES + 1], &vocabulary).is_none());
