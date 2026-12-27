@@ -843,19 +843,21 @@ component RecentBar() {
 }
 
 component ResultRow(id, title, desc, thumb, same) {
-    ZStack(alignment: .topLeading) {
-        VStack(spacing: 0, alignment: .leading) {
-            Label(text: title, role: .row).lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
-            if desc != "" {
-                Label(text: desc, role: .secondary).lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
-            } else {
-                Spacer().frame(height: 11)
-            }
-            Separator().padding(leading: same ? 28 : (thumb != "" ? 38 : 5))
-        }.fillWidth()
-        if thumb != "" && !same { Icon(name: thumb).padding(leading: 5, top: desc != "" ? 11 : 8).id("\(id)-icon") }
-        if opening == id { HStack(spacing: 0) { Spacer(); RowSpinner() }.padding(top: 11, trailing: 10).fillWidth() }
-    }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { emit("searchOpen", id) }.background(marked == id ? "accent@0.12" : "#00000000").accessibility(title, help: desc).busy(opening == id).id(id)
+    Surface(role: marked == id ? "selection" : "plain") {
+        ZStack(alignment: .topLeading) {
+            VStack(spacing: 0, alignment: .leading) {
+                Label(text: title, role: .row).lineLimit(1).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 10, bottom: 1, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+                if desc != "" {
+                    Label(text: desc, role: .secondary).lineLimit(4).padding(leading: same ? 28 : (thumb != "" ? 38 : 5), top: 6, bottom: 5, trailing: same ? 12 : (thumb != "" ? 46 : 35))
+                } else {
+                    Spacer().frame(height: 11)
+                }
+                Separator().padding(leading: same ? 28 : (thumb != "" ? 38 : 5))
+            }.fillWidth()
+            if thumb != "" && !same { Icon(name: thumb).padding(leading: 5, top: desc != "" ? 11 : 8).id("\(id)-icon") }
+            if opening == id { HStack(spacing: 0) { Spacer(); RowSpinner() }.padding(top: 11, trailing: 10).fillWidth() }
+        }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { emit("searchOpen", id) }.accessibility(title, help: desc).busy(opening == id).id(id)
+    }
 }
 
 component SearchDirectory() {
