@@ -396,8 +396,8 @@ extension ChatController {
                             return
                         } else {
                             let hasText = !presentation.inputForSending.inputText.trimmed.isEmpty
-                            let hasForwards = !presentation.interfaceState.forwardMessageIds.isEmpty
-                            let resultGroup = submission?.group(part: part, count: (hasText ? 1 : 0) + (hasForwards ? 1 : 0))
+                            let fwdIds = presentation.interfaceState.forwardMessageIds
+                            let resultGroup = submission?.group(part: part, count: (hasText ? 1 : 0) + (fwdIds.isEmpty ? 0 : 1))
                             let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars
                             if hasText {
                                 let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
@@ -425,7 +425,6 @@ extension ChatController {
                                 submission?.restrict(to: origin)
                                 let analyticsPresentation = origin.beginPresentation()
                                 defer { analyticsPresentation.end() }
-                                let fwdIds: [MessageId] = presentation.interfaceState.forwardMessageIds
                                 var startedSending = false
                                 let startSending: (Bool) -> Void = { [weak controller] goesOut in
                                     guard goesOut, let controller else { return }
@@ -486,7 +485,7 @@ extension ChatController {
                                 })
                             }
                             
-                            confirmChatPaidMessages(chatInteraction, count: presentation.interfaceState.forwardMessageIds.count + (hasText ? 1 : 0), analyticsContext: schedulingAnalyticsContext, invoke: invoke, cancelled: {
+                            confirmChatPaidMessages(chatInteraction, count: fwdIds.count + (hasText ? presentation.paidTextMessageCount : 0), analyticsContext: schedulingAnalyticsContext, invoke: invoke, cancelled: {
                                 submission?.discard()
                             })
                         }
