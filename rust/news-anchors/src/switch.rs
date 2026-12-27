@@ -24,19 +24,17 @@ impl ModeSwitch {
     }
 
     pub fn landing(&self, rows: &Rows, keys: &[Option<i64>], anchor: Option<ModeAnchor>, frame: &Frame) -> Landing {
-        let mut position = None;
-        let mut top = self.document_offset + frame.top_inset;
-        let mut before = self.tops.iter().zip(&self.heights);
-        let mut pivot = before.position(|(top, height)| top + height > self.document_offset).unwrap_or(0);
-        if let Some(anchor) = anchor
+        let (position, top, pivot) = if let Some(anchor) = anchor
             && let Some((index, row_top)) = rows.place(anchor.id)
             && let Some(key) = keys.get(index).copied().flatten()
         {
             let screen_top = anchor.top(rows.heights[index]);
-            position = Some((key, screen_top));
-            top = rows.scroll_offset(row_top, screen_top, frame);
-            pivot = index;
-        }
+            (Some((key, screen_top)), rows.scroll_offset(row_top, screen_top, frame), index)
+        } else {
+            let mut before = self.tops.iter().zip(&self.heights);
+            let pivot = before.position(|(top, height)| top + height > self.document_offset).unwrap_or(0);
+            (None, self.document_offset + frame.top_inset, pivot)
+        };
         let build = self.moved(rows, pivot, top - frame.top_inset, frame.height).unwrap_or(top..top + frame.height);
         Landing { position, top, build }
     }

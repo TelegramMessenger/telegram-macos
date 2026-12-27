@@ -43,9 +43,9 @@ impl ModeAnchor {
     }
 
     pub fn of(rows: &Rows, id: u64, line: f64, shown: f64, keeps_top: bool, document_offset: f64) -> Option<Self> {
-        let top = rows.place(id)?.1 - document_offset;
-        let height = rows.height_of(id)?;
-        let fraction = fraction(line + shown, top, height);
+        let (index, offset) = rows.place(id)?;
+        let top = offset - document_offset;
+        let fraction = fraction(line + shown, top, rows.heights[index]);
         Some(Self { id, screen_top: keeps_top.then_some(top), line: line + shown, fraction })
     }
 }
