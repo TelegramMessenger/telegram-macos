@@ -1,8 +1,13 @@
+use crate::parts::share;
 use crate::scan::Scan;
 use crate::stream::{Writer, frame, header, ordered, quantization, segment};
 use crate::transform::{Block, Quantizer, Tile};
 use std::array;
 use std::ops::Range;
+
+const BATCH_PIXELS: usize = 1 << 19;
+const THREAD_PIXELS: usize = 1 << 18;
+const MOST_THREADS: usize = 4;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Layout {
@@ -29,6 +34,17 @@ pub fn encode_rows<B: AsRef<[u8]>>(
     height: i64,
     quality: f32,
     layout: Layout,
+    rows: impl FnMut(Range<usize>) -> Option<B>,
+) -> Option<Vec<u8>> {
+    encode_rows_on(width, height, quality, layout, 0, rows)
+}
+
+pub fn encode_rows_on<B: AsRef<[u8]>>(
+    width: i64,
+    height: i64,
+    quality: f32,
+    layout: Layout,
+    threads: usize,
     mut rows: impl FnMut(Range<usize>) -> Option<B>,
 ) -> Option<Vec<u8>> {
     if !fits(width, height) || !quality.is_finite() {
@@ -39,17 +55,42 @@ pub fn encode_rows<B: AsRef<[u8]>>(
     let quant = tables.map(Quantizer::new);
     let (w, h) = (width as usize, height as usize);
     let mut scans = Scans::new(w);
-    for y in (0..h).step_by(16) {
-        let end = (y + 16).min(h);
-        let bytes = rows(y..end)?;
-        let bytes = bytes.as_ref();
-        if bytes.len() != (end - y) * w * 4 {
-            return None;
-        }
+    let threads = match threads {
+        0 => (w * h / THREAD_PIXELS).min(MOST_THREADS).min(std::thread::available_parallelism().map_or(1, usize::from)),
+        count => count,
+    };
+    let read = |scans: &mut Scans, bytes: &[u8]| {
         let pixels = bytes.as_chunks::<4>().0;
         match layout {
             Layout::Bgrx => scans.strip::<false>(pixels, w, &quant),
             Layout::PremultipliedRgba => scans.strip::<true>(pixels, w, &quant),
+        }
+    };
+    let most = if threads > 1 { (BATCH_PIXELS / (w * 16)).clamp(threads, threads * 8) } else { 1 };
+    let mut parts: Vec<_> = (0..if threads > 1 { most } else { 0 }).map(|_| Scans::new(w)).collect();
+    for top in (0..h).step_by(16 * most) {
+        let mut strips = Vec::with_capacity(most);
+        for y in (top..h).step_by(16).take(most) {
+            let end = (y + 16).min(h);
+            let bytes = rows(y..end)?;
+            if bytes.as_ref().len() != (end - y) * w * 4 {
+                return None;
+            }
+            strips.push(bytes);
+        }
+        let strips: Vec<&[u8]> = strips.iter().map(AsRef::as_ref).collect();
+        if parts.is_empty() {
+            strips.iter().for_each(|bytes| read(&mut scans, bytes));
+            continue;
+        }
+        share(threads, parts.iter_mut().zip(&strips), |(part, bytes)| {
+            part.start_part();
+            read(part, bytes);
+        });
+        for (part, bytes) in parts.iter().zip(&strips) {
+            if !scans.join(part) {
+                read(&mut scans, bytes);
+            }
         }
     }
     let mut file = header();
@@ -60,7 +101,7 @@ pub fn encode_rows<B: AsRef<[u8]>>(
         segment(&mut file, 0xdb, &data);
     }
     frame(&mut file, w, h, true);
-    scans.write(&mut file);
+    scans.write(threads, &mut file);
     file.extend_from_slice(&[255, 217]);
     Some(file)
 }
@@ -68,11 +109,13 @@ pub fn encode_rows<B: AsRef<[u8]>>(
 struct Scans {
     luma: [Scan; 4],
     chroma: [[Scan; 2]; 2],
-    dc: Scan,
-    previous: [i32; 3],
-    refinement: Writer,
-    dc_bits: Vec<u8>,
+    averages: Vec<[i16; 6]>,
     bottom: Vec<Block>,
+}
+
+enum Part<'a> {
+    Levels(Box<Scan>, [u8; 6], u8, &'a mut Vec<u8>),
+    Averages(Vec<[i16; 6]>, &'a mut Vec<u8>, &'a mut Vec<u8>),
 }
 
 impl Scans {
@@ -80,12 +123,28 @@ impl Scans {
         Self {
             luma: array::from_fn(|_| Scan::new()),
             chroma: array::from_fn(|_| array::from_fn(|_| Scan::new())),
-            dc: Scan::new(),
-            previous: [0; 3],
-            refinement: Writer::default(),
-            dc_bits: Vec::new(),
+            averages: Vec::new(),
             bottom: Vec::with_capacity(width.div_ceil(8)),
         }
+    }
+
+    fn scans(&mut self) -> impl Iterator<Item = &mut Scan> {
+        self.luma.iter_mut().chain(self.chroma.as_flattened_mut())
+    }
+
+    fn start_part(&mut self) {
+        self.scans().for_each(Scan::start_part);
+        self.averages.clear();
+    }
+
+    fn join(&mut self, part: &Self) -> bool {
+        let parts = part.luma.iter().chain(part.chroma.as_flattened());
+        let can_join = self.scans().zip(parts.clone()).all(|(scan, part)| scan.can_join(part));
+        if can_join {
+            self.scans().zip(parts).for_each(|(scan, part)| scan.join(part));
+            self.averages.extend_from_slice(&part.averages);
+        }
+        can_join
     }
 
     fn add_luma(scans: &mut [Scan; 4], block: &Block) {
@@ -117,42 +176,56 @@ impl Scans {
                 self.chroma[plane][0].first(&block, 1, 63, 1);
                 self.chroma[plane][1].refine(&block, 0);
             }
-            self.averages(dc);
+            self.averages.push(dc.map(|value| value as i16));
         }
         for block in &self.bottom {
             Self::add_luma(&mut self.luma, block)
         }
     }
 
-    fn averages(&mut self, dc: [i32; 6]) {
+    fn write(self, threads: usize, file: &mut Vec<u8>) {
+        let [low, high, second, third] = self.luma.map(Box::new);
+        let [[blue, blue_refine], [red, red_refine]] = self.chroma.map(|scans| scans.map(Box::new));
+        let mut written = [const { Vec::new() }; 10];
+        let [a, b, c, d, e, f, g, h, i, j] = &mut written;
+        let parts = [
+            Part::Levels(third, [1, 1, 0, 1, 63, 0x10], 0x10, j),
+            Part::Levels(second, [1, 1, 0, 1, 63, 0x21], 0x10, f),
+            Part::Averages(self.averages, a, g),
+            Part::Levels(low, [1, 1, 0, 1, 5, 2], 0x10, b),
+            Part::Levels(high, [1, 1, 0, 6, 63, 2], 0x10, e),
+            Part::Levels(blue_refine, [1, 2, 1, 1, 63, 0x10], 0x11, i),
+            Part::Levels(red_refine, [1, 3, 1, 1, 63, 0x10], 0x11, h),
+            Part::Levels(blue, [1, 2, 1, 1, 63, 1], 0x11, d),
+            Part::Levels(red, [1, 3, 1, 1, 63, 1], 0x11, c),
+        ];
+        share(threads, parts.into_iter(), |part| match part {
+            Part::Levels(scan, header, id, file) => scan.write(file, &header, id),
+            Part::Averages(values, first, second) => write_averages(&values, first, second),
+        });
+        written.iter().for_each(|part| file.extend_from_slice(part));
+    }
+}
+
+fn write_averages(values: &[[i16; 6]], first: &mut Vec<u8>, second: &mut Vec<u8>) {
+    let (mut dc, mut previous) = (Scan::new(), [0i32; 3]);
+    let (mut refinement, mut bits) = (Writer::default(), Vec::new());
+    for values in values {
         let mut low = 0;
-        for (i, value) in dc.into_iter().enumerate() {
+        for (i, value) in values.iter().enumerate() {
             let component = i.saturating_sub(3);
-            let level = value >> 1;
-            let delta = level - self.previous[component];
-            self.previous[component] = level;
+            let level = i32::from(value >> 1);
+            let delta = level - previous[component];
+            previous[component] = level;
             let size = 32 - delta.unsigned_abs().leading_zeros();
             let bits = (delta + (delta >> 31)) as u32 & ((1 << size) - 1);
-            self.dc.put(if component == 0 { size as u8 } else { 16 + size as u8 }, bits, size);
-            low = (low << 1) | (value as u32 & 1);
+            dc.put(if component == 0 { size as u8 } else { 16 + size as u8 }, bits, size);
+            low = (low << 1) | u32::from(*value as u16 & 1);
         }
-        self.refinement.put(&mut self.dc_bits, 0, low, 6);
+        refinement.put(&mut bits, 0, low, 6);
     }
-
-    fn write(mut self, file: &mut Vec<u8>) {
-        let [low, high, second, third] = self.luma;
-        let [[blue, blue_refine], [red, red_refine]] = self.chroma;
-        self.dc.write(file, &[3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], 0);
-        low.write(file, &[1, 1, 0, 1, 5, 2], 0x10);
-        red.write(file, &[1, 3, 1, 1, 63, 1], 0x11);
-        blue.write(file, &[1, 2, 1, 1, 63, 1], 0x11);
-        high.write(file, &[1, 1, 0, 6, 63, 2], 0x10);
-        second.write(file, &[1, 1, 0, 1, 63, 0x21], 0x10);
-        self.refinement.finish(&mut self.dc_bits);
-        segment(file, 0xda, &[3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10]);
-        file.extend_from_slice(&self.dc_bits);
-        red_refine.write(file, &[1, 3, 1, 1, 63, 0x10], 0x11);
-        blue_refine.write(file, &[1, 2, 1, 1, 63, 0x10], 0x11);
-        third.write(file, &[1, 1, 0, 1, 63, 0x10], 0x10);
-    }
+    dc.write(first, &[3, 1, 0, 2, 0x10, 3, 0x10, 0, 0, 1], 0);
+    refinement.finish(&mut bits);
+    segment(second, 0xda, &[3, 1, 0, 2, 0, 3, 0, 0, 0, 0x10]);
+    second.extend_from_slice(&bits);
 }

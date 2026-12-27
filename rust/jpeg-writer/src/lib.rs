@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod baseline;
+mod parts;
 pub mod photo;
 mod scan;
 mod stream;

@@ -35,6 +35,32 @@ fn swift_files() {
     }
 }
 
+fn on_threads(case: &Case, pixels: &[u8], layout: Layout, threads: usize) -> Option<Vec<u8>> {
+    let row = case.width as usize * 4;
+    let rows = |rows: std::ops::Range<usize>| pixels.get(rows.start * row..rows.end * row);
+    photo::encode_rows_on(case.width, case.height, case.quality as f32, layout, threads, rows)
+}
+
+#[test]
+fn threads_write_the_same_file() {
+    let mut cases = vec![Case::new(3000, 3100, 0.9, Mode::Bgrx, 1)];
+    for (width, height) in [(1, 17), (16, 33), (17, 200), (333, 161), (1200, 90), (64, 1300)] {
+        for pattern in 0..17 {
+            cases.push(Case::new(width, height, f64::from(pattern % 5) * 0.2 + 0.2, Mode::Bgrx, pattern));
+        }
+    }
+    for case in cases {
+        let pixels = case.pixels();
+        for layout in [Layout::Bgrx, Layout::PremultipliedRgba] {
+            let expected = on_threads(&case, &pixels, layout, 1);
+            assert!(expected.is_some());
+            for threads in [2, 3, 7] {
+                assert!(on_threads(&case, &pixels, layout, threads) == expected, "{threads} threads: {case:?}");
+            }
+        }
+    }
+}
+
 #[test]
 fn row_order_and_limits() {
     assert!(photo::fits(65500, 8196));

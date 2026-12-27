@@ -4,18 +4,82 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
 const RAW: u8 = 255;
+const LONGEST_RUN: usize = 0x7fff;
+const MOST_BITS: usize = 937;
 
-pub struct Scan {
-    tokens: Vec<u16>,
-    counts: [u32; 256],
-    run: usize,
+#[derive(Clone, Copy)]
+struct Run {
+    length: usize,
     held: [u16; 64],
     bits: usize,
 }
 
+impl Run {
+    const EMPTY: Self = Self { length: 0, held: [0; 64], bits: 0 };
+
+    fn hold(&mut self, bits: u64, mut count: usize) {
+        while count > 0 {
+            let offset = self.bits % 16;
+            let n = count.min(16 - offset);
+            count -= n;
+            let slot = &mut self.held[self.bits / 16];
+            let old = if offset == 0 { 0 } else { u32::from(*slot) };
+            *slot = ((old << n) | ((bits >> count) as u32 & ((1 << n) - 1))) as u16;
+            self.bits += n;
+        }
+    }
+
+    fn can_grow(&self, next: &Self) -> bool {
+        self.length == 0 || self.length + next.length < LONGEST_RUN && self.bits + next.bits <= MOST_BITS
+    }
+
+    fn grow(&mut self, next: &Self) {
+        self.length += next.length;
+        for (held, start) in next.held.into_iter().zip((0..next.bits).step_by(16)) {
+            self.hold(held.into(), (next.bits - start).min(16));
+        }
+    }
+}
+
+pub struct Scan {
+    tokens: Vec<u16>,
+    counts: [u32; 256],
+    run: Run,
+    first_run: Option<Run>,
+}
+
 impl Scan {
     pub fn new() -> Self {
-        Self { tokens: Vec::new(), counts: [0; 256], run: 0, held: [0; 64], bits: 0 }
+        Self { tokens: Vec::new(), counts: [0; 256], run: Run::EMPTY, first_run: Some(Run::EMPTY) }
+    }
+
+    pub fn start_part(&mut self) {
+        self.tokens.clear();
+        self.counts.fill(0);
+        self.run = Run::EMPTY;
+        self.first_run = None;
+    }
+
+    fn part_start(&self) -> &Run {
+        match &self.first_run {
+            Some(run) => run,
+            None if self.tokens.is_empty() => &self.run,
+            None => &Run::EMPTY,
+        }
+    }
+
+    pub fn can_join(&self, part: &Self) -> bool {
+        self.run.can_grow(part.part_start())
+    }
+
+    pub fn join(&mut self, part: &Self) {
+        self.run.grow(part.part_start());
+        if part.first_run.is_some() || !part.tokens.is_empty() {
+            self.finish_run();
+            self.tokens.extend_from_slice(&part.tokens);
+            self.counts.iter_mut().zip(&part.counts).for_each(|(count, more)| *count += more);
+            self.run = part.run;
+        }
     }
 
     #[inline]
@@ -41,38 +105,33 @@ impl Scan {
     }
 
     fn finish_run(&mut self) {
-        if self.run == 0 {
+        if self.run.length == 0 {
             return;
         }
-        let n = self.run.ilog2();
-        self.put((n << 4) as u8, self.run as u32 - (1 << n), n);
-        for i in 0..self.bits.div_ceil(16) {
-            self.put(RAW, u32::from(self.held[i]), (self.bits - 16 * i).min(16) as u32)
+        if self.first_run.is_none() && self.tokens.is_empty() {
+            self.first_run = Some(self.run);
+        } else {
+            let n = self.run.length.ilog2();
+            self.put((n << 4) as u8, self.run.length as u32 - (1 << n), n);
+            for i in 0..self.run.bits.div_ceil(16) {
+                self.put(RAW, self.run.held[i].into(), (self.run.bits - 16 * i).min(16) as u32)
+            }
         }
-        self.bits = 0;
-        self.run = 0;
+        (self.run.length, self.run.bits) = (0, 0);
     }
 
     #[inline]
     fn skip(&mut self) {
-        self.run += 1;
-        if self.run == 0x7fff {
+        self.run.length += 1;
+        if self.run.length == LONGEST_RUN {
             self.finish_run()
         }
     }
 
-    fn end(&mut self, bits: u64, mut count: usize) {
-        self.run += 1;
-        while count > 0 {
-            let offset = self.bits % 16;
-            let n = count.min(16 - offset);
-            count -= n;
-            let slot = &mut self.held[self.bits / 16];
-            let old = if offset == 0 { 0 } else { u32::from(*slot) };
-            *slot = ((old << n) | ((bits >> count) as u32 & ((1 << n) - 1))) as u16;
-            self.bits += n;
-        }
-        if self.run == 0x7fff || self.bits > 937 {
+    fn end(&mut self, bits: u64, count: usize) {
+        self.run.length += 1;
+        self.run.hold(bits, count);
+        if self.run.length == LONGEST_RUN || self.run.bits > MOST_BITS {
             self.finish_run()
         }
     }
@@ -80,7 +139,7 @@ impl Scan {
     #[inline(always)]
     pub fn first(&mut self, block: &Block, first: usize, last: usize, shift: usize) {
         let mut rest = block.present[shift] & (u64::MAX << first) & (u64::MAX >> (63 - last));
-        if rest != 0 && self.run != 0 {
+        if rest != 0 && self.run.length != 0 {
             self.finish_run()
         }
         let mut previous = first - 1;
@@ -124,7 +183,7 @@ impl Scan {
         }
         let mut older = block.present[shift + 1];
         let mut fresh = all & !older;
-        if fresh != 0 && self.run != 0 {
+        if fresh != 0 && self.run.length != 0 {
             self.finish_run()
         }
         let mut previous = 0;
