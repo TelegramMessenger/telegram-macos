@@ -559,7 +559,7 @@ extension LoomNavigationHost: ModalPresentable {
     public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
     public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
     public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
-    public func modalDidDisappear() { viewDidDisappear(true) }
+    public func modalDidDisappear() { viewDidDisappear(true); stack.reversed().forEach { $0.didRemovedFromStack() } }
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
