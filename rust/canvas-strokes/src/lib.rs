@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod manipulation;
+
 pub type Point = [f64; 2];
 
 fn midpoint(a: Point, b: Point) -> Point {
