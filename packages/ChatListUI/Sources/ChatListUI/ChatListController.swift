@@ -712,11 +712,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func openShortcut(_ index: Int) {
-        guard let rows = loomRows, let first = rows.order.first else { return }
+        guard let rows = loomRows else { return }
         let keys = rows.order
-        let nextHidden = keys.count > 1 && rows.isChatRow(keys[1]) && rows.isHiddenRow(keys[1])
-        guard let i = commands.decide("shortcut", .int(index), .bool(rows.isChatRow(first)),
-                                      .bool(rows.isHiddenRow(first)), .bool(nextHidden)).asInt, keys.indices.contains(i) else { return }
+        let leading = keys.prefix { !rows.isChatRow($0) || rows.isHiddenRow($0) }.count
+        guard let i = commands.decide("shortcut", .int(index), .int(leading)).asInt, keys.indices.contains(i) else { return }
         if !rows.consumeShortcutForReveal(on: keys[i]) {
             openLoomRow(keys[i])
             if let view = rows.screen.loomView { ChatListKeyboardSelection.reveal(keys[i], in: view, topInset: pane.navigationHeight) }

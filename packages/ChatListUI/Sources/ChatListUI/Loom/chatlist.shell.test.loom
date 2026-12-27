@@ -242,11 +242,13 @@ test "chat list page keys move a screen and boundary keys cover every row" {
     expect(state("decision") == 40)
 }
 
-test "shortcut skips only a leading non-chat and the hidden first chat" {
-    handle("shortcut", args: [2, false, false, true])
-    expect(state("decision") == 4)
-    handle("shortcut", args: [2, true, false, true])
+test "shortcut skips every row above the first shown chat" {
+    handle("shortcut", args: [2, 0])
     expect(state("decision") == 2)
+    handle("shortcut", args: [2, 2])
+    expect(state("decision") == 4)
+    handle("shortcut", args: [0, 3])
+    expect(state("decision") == 3)
     handle("archiveStatus", args: [2, 2])
     expect(state("decision") == 0)
     handle("archiveStatus", args: [1, 2])
