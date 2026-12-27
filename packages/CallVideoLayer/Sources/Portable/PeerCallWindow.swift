@@ -68,7 +68,7 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     }
 
     func dismissCall<Flight: LoomWindowFlight>(_ flight: Flight.Type, _ content: LoomScreenHost, source: (any WindowSource)?, completion: @escaping () -> Void) {
-        leave(content.view, completion: completion)
+        leave(completion)
     }
 
     func comeForward() {
@@ -82,8 +82,7 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     }
 
     func fold(_ content: LoomHost, source: WindowSource?, completion: @escaping () -> Void) {
-        guard let view = Self.view(of: content) else { return }
-        leave(view, completion: completion)
+        leave(completion)
     }
 
     private func arrive<Flight: LoomWindowFlight>(_ flight: Flight.Type, _ view: LoomHostView, attach: @escaping () -> Void, completion: @escaping () -> Void) -> Flight? {
@@ -102,17 +101,9 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
         }, completion: completion)
     }
 
-    private func leave(_ view: LoomHostView, completion: @escaping () -> Void) {
-        guard isVisible else {
-            orderOut(nil)
-            completion()
-            return
-        }
-        view.fade(from: view.shownOpacity, to: 0, LoomAnimationTiming(kind: .timing("easeOut"), duration: 0.15, delay: 0)) { [weak self] _ in
-            self?.orderOut(nil)
-            view.alphaValue = 1
-            completion()
-        }
+    private func leave(_ completion: () -> Void) {
+        orderOut(nil)
+        completion()
     }
 }
 
