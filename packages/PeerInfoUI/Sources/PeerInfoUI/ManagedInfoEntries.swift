@@ -37,7 +37,8 @@ func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, vie
             let flags = state.editingState?.signatureFlags ?? info.flags
             let flag: TelegramChannelBroadcastFlags = key == "signatures" ? .messagesShouldHaveSignatures : .messagesShouldHaveProfiles
             return .action(arguments, [flags], role: { $0.merging(["on": .bool(flags.contains(flag))] as LoomRecord) }, run: {
-                arguments.updateDraft { $0.signatureFlags = flag == .messagesShouldHaveSignatures && flags.contains(flag) ? [] : flags.symmetricDifference(flag) }
+                let next = flag == .messagesShouldHaveSignatures && flags.contains(flag) ? flags.subtracting([flag, .messagesShouldHaveProfiles]) : flags.symmetricDifference(flag)
+                arguments.updateDraft { $0.signatureFlags = next == info.flags ? nil : next }
             })
         case "reactions":
             let settings = (view.cachedData as? CachedGroupData)?.reactionSettings.knownValue ?? cached?.reactionSettings.knownValue

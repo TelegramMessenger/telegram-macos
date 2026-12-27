@@ -254,12 +254,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         pushLoomScreen("channel.groupstickerset", state: ["peerId": .string(String(peerId.toInt64()))])
     }
 
-    deinit {
-        addMemberDisposable.dispose()
-        updatePhotoDisposable.dispose()
-        reportPeerDisposable.dispose()
-        visibilitySetupDisposable.dispose()
-    }
+    deinit { [addMemberDisposable, reportPeerDisposable].forEach { $0.dispose() } }
 }
 
 func groupInfoEntries<Context: AccountContextProtocol>(

@@ -190,15 +190,16 @@ final class LoomBackConfirmationTests: XCTestCase {
         let silent = [
             "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
+            "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
             "not covered yet": "ai.agent.profile stars.gift.preview wallet.sendComment wallet.transaction",
         ]
-        let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
+        let field = #"\b(Plain|Rich)?TextInput\(|\bProfileEditorInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []
         for sources in try LoomTestFixtures.packages.children().map({ $0.appendingPathComponent("Sources") }) {
             for file in try sources.children().flatMap({ try $0.appendingPathComponent("Loom").children() }) where file.pathExtension == "loom" && !["test", "mock"].contains(file.deletingPathExtension().pathExtension) {
                 let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") }),
+                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") || $0.contains("ProfileEditorInput(") }),
                       lines.contains(where: { !$0.hasPrefix("component ") && $0.range(of: field, options: .regularExpression) != nil }), !lines.contains(where: { $0.hasPrefix("state unsaved = false from ui.unsaved(") }) else { continue }
                 found.insert(file.deletingPathExtension().lastPathComponent)
             }

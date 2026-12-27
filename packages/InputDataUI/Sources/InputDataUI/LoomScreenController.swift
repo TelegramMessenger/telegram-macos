@@ -710,7 +710,8 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var sectionsBar: LoomSectionsBar?
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
-    public var hasUnsavedInput = false
+    public var unsavedInput: () -> Bool = { false }
+    public var hasUnsavedInput: Bool { get { unsavedInput() } set { unsavedInput = { newValue } } }
     public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
     public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private var isAskingToDiscard = false, isDiscarding = false
