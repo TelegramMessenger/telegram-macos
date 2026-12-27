@@ -1,0 +1,36 @@
+# Telegram components (generated from the prelude)
+
+Every screen sees these components and constants without an import. Each section gives the signature with defaults, what it does and draws, a minimal call and the definition. `loom_component(name)` adds real usages from Telegram's screens; the design topic says when to use which.
+
+## Constants
+
+### gap
+
+`let gap = 2`: Margin. Use the name, not the number, wherever the value plays this role: a change to the constant (in the prelude, or `let gap = …` in the user's components.loom) restyles every screen that uses it.
+
+## Components
+
+### Row
+
+`Row(id, count, enabled, items, title, mode: pick(1, [2,3])) { … }`
+
+A
+line | B
+
+Minimal call: `Row(id: "row", count: 0, enabled: true, items: [], title: "…") { Text("…") }`
+
+```loom
+component Row(id, count, enabled, items, title, mode = pick(1, [2,3])) {
+  content
+}
+```
+
+### Empty
+
+`Empty()`
+
+Minimal call: `Empty()`
+
+```loom
+component Empty() { bag.content }
+```
