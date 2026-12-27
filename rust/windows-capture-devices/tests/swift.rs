@@ -73,3 +73,10 @@ fn no_preference_without_a_role_level_or_default() {
     assert_eq!(result.preferred, None);
     assert_eq!(result.devices[0].name, A.to_lowercase());
 }
+
+#[test]
+fn direct_show_keys_deduplicate_with_per_scalar_lowercasing() {
+    let virtuals = ["ΟΣ", "οσ"].map(|key| DirectShow { key, friendly_name: Some("Camera"), path: None });
+    let result = cameras(&[], &virtuals, |a, b| a.id.cmp(&b.id));
+    assert_eq!(result, [Device { id: "οσ".into(), name: "Camera".into() }]);
+}
