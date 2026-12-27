@@ -993,7 +993,7 @@ extension ChatController {
                             defer { presentation.end() }
                             if hasFwd, atDate == nil {
                                 DispatchQueue.main.async {
-                                    resultContext.withChatPresentation { self?.chatInteraction.sendMessage(false, nil, self?.chatInteraction.presentation.messageEffect) }
+                                    resultContext.withChatPresentation { self?.chatInteraction.sendMessage(silent, nil, self?.chatInteraction.presentation.messageEffect) }
                                 }
                             } else {
                                 _afterSentTransition(false, false, nil)
