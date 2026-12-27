@@ -225,6 +225,9 @@ impl FileHeader {
                         }
                     }
                     if kind == 0x4558_4946 && length > 0 {
+                        if header.exif_blocks.is_empty() {
+                            header.orientation = orientation(chunk);
+                        }
                         header.exif_blocks.push(chunk.position());
                     }
                     bytes.skip((length & 1) as usize);
