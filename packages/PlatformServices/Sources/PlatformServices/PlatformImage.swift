@@ -10,12 +10,9 @@ public struct PlatformPixels: Equatable {
         (self.premultipliedRGBA, self.colorSpace) = (premultipliedRGBA, colorSpace)
     }
 
-    func forEachRGBABatch(_ consume: (inout [UInt8]) -> Void) {
-        let source = premultipliedRGBA, batchSize = 16_384 * 4
-        for start in stride(from: source.startIndex, to: source.endIndex, by: batchSize) {
-            let end = start + min(batchSize, source.endIndex - start)
-            var bytes = Array(source[start ..< end])
-            consume(&bytes)
+    func forEachRGBABatch(size: Int = 16_384 * 4, _ consume: ([UInt8]) -> Void) {
+        for start in stride(from: premultipliedRGBA.startIndex, to: premultipliedRGBA.endIndex, by: size) {
+            consume(Array(premultipliedRGBA[start...].prefix(size)))
         }
     }
 }
