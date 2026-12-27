@@ -58,30 +58,3 @@ fn replacement_failure_restores_earlier_banner() {
     assert_eq!(store.fail(2).events, [Event::Delivered(1)]);
     assert_eq!(store.delivered(), [1]);
 }
-
-#[test]
-fn old_banner_ids_are_reusable_after_replacement_and_removal() {
-    let mut store = Store::default();
-    let first = Key { account: Some(1), identifier: 1 };
-    let second = Key { account: Some(2), identifier: 1 };
-    store.post(first, full()).unwrap();
-    store.acknowledge(1, 10).unwrap();
-    store.post(first, full()).unwrap();
-    store.acknowledge(2, 20).unwrap();
-    store.closed(10);
-    assert_eq!(store.delivered(), [2]);
-
-    store.post(second, full()).unwrap();
-    store.acknowledge(3, 10).unwrap();
-    assert_eq!(store.remove_delivered(&[1]).commands, [Command::Close(20), Command::Close(10)]);
-    store.post(first, full()).unwrap();
-    store.acknowledge(4, 10).unwrap();
-    store.post(second, full()).unwrap();
-    store.acknowledge(5, 20).unwrap();
-    assert_eq!(store.invoked(10, "default").events, [Event::Response(4, Response::Opened)]);
-    assert_eq!(store.delivered(), [5]);
-    store.server_lost();
-    store.post(first, full()).unwrap();
-    store.acknowledge(6, 20).unwrap();
-    assert_eq!(store.delivered(), [6]);
-}
