@@ -35,11 +35,33 @@ impl Conversion {
     }
 }
 
-pub fn bgra(format: Format, width: usize, height: usize, planes: &Planes, color: Color) -> Vec<u8> {
+pub fn bgra(format: Format, width: usize, height: usize, planes: &Planes, color: Color, workers: usize) -> Vec<u8> {
     let conversion = Conversion::new(format, color.matrix);
     let mut result = vec![255; width * height * 4];
     if color.primaries == 3 && format != Format::VideoRangeAlpha {
-        wide::convert(&conversion, color.transfer, width, planes, &mut result);
+        let workers = workers.min(width * height / 80_000).min(height.div_ceil(2));
+        if workers < 2 {
+            wide::convert(&conversion, color.transfer, width, planes, &mut result);
+        } else {
+            let rows = height.div_ceil(2 * workers) * 2;
+            let bands = std::sync::Mutex::new(result.chunks_mut(rows * width * 4).enumerate());
+            let work = || loop {
+                let Some((index, output)) = bands.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+                let first = index * rows;
+                let part = Planes {
+                    luma: (&planes.luma[first * width..]).into(),
+                    chroma: (&planes.chroma[first * width.div_ceil(2)..]).into(),
+                    alpha: Default::default(),
+                };
+                wide::convert(&conversion, color.transfer, width, &part, output);
+            };
+            std::thread::scope(|scope| {
+                for _ in 1..workers {
+                    let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+                }
+                work();
+            });
+        }
     } else {
         matrixed(&conversion, width, planes, &mut result);
         if format == Format::VideoRangeAlpha {

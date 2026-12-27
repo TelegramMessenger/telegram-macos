@@ -17,22 +17,35 @@ struct Source<'a> {
     height: usize,
 }
 
-pub fn planes<'a>(frame: &Frame<'a>, layout: &Layout) -> Planes<'a> {
+pub fn planes<'a>(frame: &Frame<'a>, layout: &Layout, parallel: bool) -> Planes<'a> {
     let (luma, rest) = frame.bytes.split_at(frame.width * frame.height);
     let half = (frame.width.div_ceil(2), frame.height.div_ceil(2));
     let (chroma, alpha) = rest.split_at(half.0 * half.1 * 2);
     let full = |bytes| Source { bytes, width: frame.width, height: frame.height };
     let size = (layout.width, layout.height);
     let halved = (layout.width.div_ceil(2), layout.height.div_ceil(2));
-    let alpha = match frame.format {
-        Format::VideoRangeAlpha => plane::<1>(&full(alpha), size, layout, 0),
-        _ => Cow::default(),
+    let chroma = || plane::<2>(&Source { bytes: chroma, width: half.0, height: half.1 }, halved, layout, 128);
+    let primary = || {
+        let luma = plane::<1>(&full(luma), size, layout, 0);
+        let alpha = match frame.format {
+            Format::VideoRangeAlpha => plane::<1>(&full(alpha), size, layout, 0),
+            _ => Cow::default(),
+        };
+        (luma, alpha)
     };
-    Planes {
-        luma: plane::<1>(&full(luma), size, layout, 0),
-        chroma: plane::<2>(&Source { bytes: chroma, width: half.0, height: half.1 }, halved, layout, 128),
-        alpha,
+    if parallel {
+        return std::thread::scope(|scope| {
+            let other = std::thread::Builder::new().spawn_scoped(scope, chroma);
+            let (luma, alpha) = primary();
+            let chroma = match other {
+                Ok(thread) => thread.join().unwrap(),
+                Err(_) => chroma(),
+            };
+            Planes { luma, chroma, alpha }
+        });
     }
+    let (luma, alpha) = primary();
+    Planes { luma, chroma: chroma(), alpha }
 }
 
 fn plane<'a, const E: usize>(
