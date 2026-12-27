@@ -1034,6 +1034,9 @@ dependencies = [
 [[package]]
 name = "telegram-script-arguments"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-security-key-cbor"
