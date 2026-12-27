@@ -344,7 +344,7 @@ let portableOnly = true
 #endif
 
 var hasWidgetClient = false
-#if os(Linux)
+#if os(Linux) || os(Windows)
 let widgetSandbox = root.appendingPathComponent("third-party/widget-sandbox").path
 hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
     || (try? String(contentsOfFile: widgetSandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") == true

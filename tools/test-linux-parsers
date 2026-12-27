@@ -25,7 +25,7 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "submodules": ["submodules/tlottie"], "tlottie": True},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "submodules": ["packages/Loom"]},
-    {"package": "TelegramXPC", "suite": "WidgetEngineXPCTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "platform": "linux"},
+    {"package": "TelegramXPC", "suite": "WidgetEngineXPCTests", "submodules": ["packages/Loom", "third-party/widget-sandbox"], "optimized": PLATFORM != "windows"},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "submodules": []},
@@ -445,7 +445,7 @@ def run(entry, scratch, prefix):
                    "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []),
                    *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report), "--verbose"]
         env = None
-        if PLATFORM == "windows" and entry["suite"] == "WidgetRenderProcessTests":
+        if PLATFORM == "windows" and "WidgetSandbox" in packages:
             env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
         with tempfile.TemporaryFile() as output:
             code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT, env=env).returncode
