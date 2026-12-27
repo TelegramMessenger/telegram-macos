@@ -14,7 +14,7 @@ let loomText: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom")
 let layoutTargets: [Target] = [
     .target(name: "RichTextPasteCore", dependencies: [rust]),
     .testTarget(name: "RichTextPasteCoreTests", dependencies: ["RichTextPasteCore"]),
-    .target(name: "CaptionText", dependencies: loomText),
+    .target(name: "CaptionText", dependencies: loomText + [.product(name: "TelegramUtils", package: "TelegramUtils")]),
     .testTarget(name: "CaptionTextTests", dependencies: ["CaptionText"] + loomText),
     .target(name: "MessageSelection", dependencies: [platformServices, .product(name: "LoomUI", package: "Loom")]),
     .testTarget(name: "MessageSelectionTests", dependencies: ["MessageSelection", platformServices] + loomText),
