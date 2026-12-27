@@ -95,7 +95,7 @@ impl Shift {
 
     #[inline(always)]
     pub fn level(&self, x: usize, light: Light) -> i16 {
-        let low = light.low.wrapping_add(self.low[x]);
-        light.high + self.high[x] + i16::from(low < light.low)
+        let low = light.low.wrapping_add(self.low[x % BLOCK]);
+        light.high + self.high[x % BLOCK] + i16::from(low < light.low)
     }
 }
