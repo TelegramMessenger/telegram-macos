@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <filter id="checks" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" x="34" y="22" width="322" height="212" color-interpolation-filters="sRGB">
+        <feFlood x="44" y="29" width="24" height="24" flood-color="#596789" result="base"/>
+        <feFlood x="44" y="29" width="12" height="12" flood-color="#aeb895" result="one"/>
+        <feFlood x="56" y="41" width="12" height="12" flood-color="#b9c0a0" result="two"/>
+        <feMerge x="44" y="29" width="24" height="24" result="cell"><feMergeNode in="base"/><feMergeNode in="one"/><feMergeNode in="two"/></feMerge>
+        <feTile in="cell" result="plaid"/>
+        <feComposite in="plaid" in2="SourceAlpha" operator="in"/>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#eedabe"/>
+    <path d="M48 63Q163 22 332 69L279 130L327 199Q180 162 48 206Z"
+          fill="#956d6a" filter="url(#checks)"/>
+    <path d="M42 39V222M39 221H75" stroke="#4c4663" stroke-width="7" stroke-linecap="round"/>
+</svg>

@@ -1,7 +1,8 @@
 use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK};
-use super::pattern::TilePixels;
+use super::film::{Film, PixelBox};
 use super::pixels::{Color, Covers, byte, cover, lay, share};
 use super::shade::Shade;
+use super::texture::TexturePixels;
 use super::words::Blend;
 use crate::memory::Error;
 use path_raster::{Contours, Coverage, Ink, Part, Point, Rule};
@@ -106,14 +107,26 @@ impl Canvas {
         Some(tile)
     }
 
-    pub(super) fn finish_tile(&mut self, mut tile: Self, drawn: bool) -> Option<TilePixels> {
+    pub(super) fn finish_tile(&mut self, mut tile: Self, drawn: bool) -> Option<TexturePixels> {
         std::mem::swap(&mut self.budget, &mut tile.budget);
         if !drawn || !self.budget.allows(1 + tile.width * tile.height / PIXELS_PER_WORK) {
             return None;
         }
         let room_for_texture = self.budget.hold(tile.top.values.len())?;
         drop(room_for_texture);
-        Some(TilePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top._hold? })
+        Some(TexturePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top._hold? })
+    }
+
+    pub(super) fn corners(&self) -> [Point; 4] {
+        let [width, height] = [self.width as f64, self.height as f64];
+        [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]]
+    }
+
+    pub(super) fn finish_film(&mut self, mut canvas: Self, offset: [i32; 2]) -> Option<Film> {
+        std::mem::swap(&mut self.budget, &mut canvas.budget);
+        let sheet = canvas.top;
+        let area = PixelBox::from_ranges(sheet.area.columns(), sheet.area.rows());
+        Film::from_canvas(area, offset, canvas.width, &sheet.values, &mut self.budget)
     }
 
     pub fn image(self) -> Result<Image, Error> {
