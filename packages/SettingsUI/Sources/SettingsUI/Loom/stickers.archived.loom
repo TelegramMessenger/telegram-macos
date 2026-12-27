@@ -32,7 +32,7 @@ on refresh() {
 
 on removePack(id) {
     removing = id
-    ui.confirm("removeConfirmed", nil, l10n("Chat.Confirm.ActionUndonable"))
+    ui.confirm("removeConfirmed", nil, l10n("Chat.Confirm.ActionUndonable"), l10n("Confirm.Delete"), true)
 }
 on removeConfirmed() {
     let target = removing
