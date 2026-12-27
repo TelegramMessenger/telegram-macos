@@ -50,8 +50,8 @@ extension ChatExportContext {
     }
 }
 
-public struct FullExportSections: OptionSet {
-    public let rawValue: Int32
+struct FullExportSections: OptionSet {
+    let rawValue: Int32
     public static let personalInfo = FullExportSections(rawValue: 1 << 0)
     public static let contacts = FullExportSections(rawValue: 1 << 1)
     public static let sessions = FullExportSections(rawValue: 1 << 2)
@@ -63,9 +63,6 @@ public struct FullExportSections: OptionSet {
     public static let publicChannels = FullExportSections(rawValue: 1 << 8)
     public static let stories = FullExportSections(rawValue: 1 << 9)
     public static let otherData = FullExportSections(rawValue: 1 << 10)
-    public init(rawValue: Int32) {
-        self.rawValue = rawValue
-    }
 }
 
 struct FullExportSettings {
@@ -143,10 +140,6 @@ private final class FullExportRun {
     private var failures = ExportFailures()
     private let files = ExportFileSaver()
 
-    private struct PersonalInfo {
-        public let user: TelegramUser?
-        public let about: String?
-    }
     private struct ContactEntry {
         public let name: String
         public let phone: String?
@@ -168,14 +161,10 @@ private final class FullExportRun {
         public let fileName: String
     }
     private struct ChatEntry {
-        public let peerId: PeerId
         public let peer: Peer
         public let title: String
         public let typeLabel: String
         public let jsonType: String
-        public let bareId: Int64
-        public let colorIndex: Int
-        public let initials: String
     }
     private struct StoryMeta {
         public let timestamp: Int32
@@ -299,7 +288,7 @@ private final class FullExportRun {
         if !isCancelled, settings.sections.contains(.stories) {
             emitStage(.stories, chatCount: chatCount)
             let storyItems = gatherStoryItems()
-            let peerReference = accountPeerReference()
+            let peerReference = gatherPersonalInfo()?.user.flatMap(PeerReference.init)
             var metas: [StoryMeta] = []
             var gridItems: [ExportStoryGridItem] = []
             for (index, item) in storyItems.enumerated() {
@@ -448,7 +437,7 @@ private final class FullExportRun {
         var paneItems: [ExportChatPaneItem] = []
         for (index, chat) in chats.enumerated() {
             if isCancelled || files.error != nil || failures.fatal != nil { break }
-            let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: ChatExportContext(context), peerId: chat.peerId), timeout: 30.0) ?? nil
+            let isRestricted = blockingFirst(chatExportVerifiedRestriction(context: ChatExportContext(context), peerId: chat.peer.id), timeout: 30.0) ?? nil
             if isRestricted != false {
                 if isRestricted == nil, !isCancelled {
                     failures.add(ExportFailure(.unverified), peerId: chat.peer.id.toInt64())
@@ -458,8 +447,8 @@ private final class FullExportRun {
             let chatURL = ChatExportName(chat.title, prefix: String(format: "%04ld", index) + "_", isDirectory: true).createdFolder(in: chatsDirectory)
             let folder = chatURL.lastPathComponent
             let chatSettings = ChatExportSettings(mediaTypes: settings.mediaTypes, sizeLimit: settings.sizeLimit, path: settings.path)
-            jsonWriter?.beginChat(name: chat.title, type: chat.jsonType, id: chat.bareId)
-            let run = ChatExportRun(context: ChatExportContext(context), peerId: chat.peerId, peerTitle: chat.title, settings: chatSettings, cancelled: cancelled, outputURL: chatURL, format: settings.format, jsonSink: jsonWriter != nil ? { [weak jsonWriter] object in jsonWriter?.appendMessage(object) } : nil, jsonMediaPrefix: "chats/\(folder)/", emit: { [weak self] update in
+            jsonWriter?.beginChat(name: chat.title, type: chat.jsonType, id: chatExportPeerId(chat.peer.id))
+            let run = ChatExportRun(context: ChatExportContext(context), peerId: chat.peer.id, peerTitle: chat.title, settings: chatSettings, cancelled: cancelled, outputURL: chatURL, format: settings.format, jsonSink: jsonWriter != nil ? { [weak jsonWriter] object in jsonWriter?.appendMessage(object) } : nil, jsonMediaPrefix: "chats/\(folder)/", emit: { [weak self] update in
                 self?.forwardChatProgress(update, chatIndex: index + 1, chatCount: chatCount, chat: chat)
             })
             let succeeded = run.run(isVerified: true)
@@ -473,7 +462,7 @@ private final class FullExportRun {
                 let subtitle = "\(chat.typeLabel) · \(run.resultMessageCount) message\(run.resultMessageCount == 1 ? "" : "s")"
                 let avatarRelative = "chats/\(folder)/photos/avatar.jpg"
                 let photoSrc = FileManager.default.fileExists(atPath: baseURL.appendingPathComponent(avatarRelative).path) ? avatarRelative : nil
-                paneItems.append(ExportChatPaneItem(colorIndex: chat.colorIndex, initials: chat.initials, title: chat.title, subtitle: subtitle, messagesHref: relative, photoSrc: photoSrc))
+                paneItems.append(ExportChatPaneItem(colorIndex: colorIndexFor(chat.peer.id), initials: initialsFor(chat.title), title: chat.title, subtitle: subtitle, messagesHref: relative, photoSrc: photoSrc))
             }
         }
 
@@ -520,30 +509,22 @@ private final class FullExportRun {
 
     // MARK: - Account data
 
-    private func gatherPersonalInfo() -> PersonalInfo? {
+    private func gatherPersonalInfo() -> (user: TelegramUser?, about: String?)? {
         let peerId = context.account.peerId
-        let signal = context.account.postbox.transaction { transaction -> PersonalInfo in
+        let signal = context.account.postbox.transaction { transaction -> (user: TelegramUser?, about: String?) in
             let user = transaction.getPeer(peerId) as? TelegramUser
             let about = (transaction.getPeerCachedData(peerId: peerId) as? CachedUserData)?.about
-            return PersonalInfo(user: user, about: about)
+            return (user, about)
         }
         return blockingFirst(signal, timeout: 30.0)
     }
 
     private func accountHeaderInfo() -> (name: String, avatarSrc: String?, colorIndex: Int, initials: String) {
-        let peerId = context.account.peerId
-        let user = (blockingFirst(context.account.postbox.transaction { transaction -> TelegramUser? in
-            return transaction.getPeer(peerId) as? TelegramUser
-        }, timeout: 15.0)) ?? nil
+        let user = gatherPersonalInfo()?.user
         let name = user?.displayTitle ?? "You"
-        var avatarSrc: String?
-        let existing = baseURL.appendingPathComponent("profile_pictures").appendingPathComponent("photo.jpg")
-        if FileManager.default.fileExists(atPath: existing.path) {
-            avatarSrc = "profile_pictures/photo.jpg"
-        } else {
-            avatarSrc = downloadAllAccountPhotos(user).first
-        }
-        return (name, avatarSrc, colorIndexFor(peerId), initialsFor(name))
+        let photo = "profile_pictures/photo.jpg"
+        let avatarSrc = FileManager.default.fileExists(atPath: baseURL.appendingPathComponent(photo).path) ? photo : downloadAllAccountPhotos(user).first
+        return (name, avatarSrc, colorIndexFor(context.peerId), initialsFor(name))
     }
 
     private func downloadAllAccountPhotos(_ user: TelegramUser?) -> [String] {
@@ -587,12 +568,8 @@ private final class FullExportRun {
             }
             let underlying = peer._asPeer()
             let name = underlying.displayTitle
-            var phone: String?
-            if case let .user(user) = peer {
-                phone = user.phone
-            }
             let photoSrc = copyCachedAvatar(underlying, fileName: "contact_\(UInt64(bitPattern: underlying.id.toInt64())).jpg")
-            result.append(ContactEntry(name: name, phone: phone, colorIndex: colorIndexFor(underlying.id), initials: initialsFor(name), photoSrc: photoSrc))
+            result.append(ContactEntry(name: name, phone: (underlying as? TelegramUser)?.phone, colorIndex: colorIndexFor(underlying.id), initials: initialsFor(name), photoSrc: photoSrc))
         }
         result.sort { $0.name.lowercased() < $1.name.lowercased() }
         return result
@@ -630,8 +607,7 @@ private final class FullExportRun {
                 guard sections.contains(categorized.section) else {
                     continue
                 }
-                let title = peer.displayTitle
-                result.append(ChatEntry(peerId: id, peer: peer, title: title, typeLabel: categorized.label, jsonType: categorized.jsonType, bareId: chatExportPeerId(id), colorIndex: colorIndexFor(id), initials: initialsFor(title)))
+                result.append(ChatEntry(peer: peer, title: peer.chatTitle(for: self.context.peerId), typeLabel: categorized.label, jsonType: categorized.jsonType))
             }
             return result
         }
@@ -688,13 +664,6 @@ private final class FullExportRun {
             }
         }
         return blockingFirst(signal, timeout: 180.0) ?? []
-    }
-
-    private func accountPeerReference() -> PeerReference? {
-        let signal = context.account.postbox.transaction { transaction -> PeerReference? in
-            return transaction.getPeer(self.context.account.peerId).flatMap(PeerReference.init)
-        }
-        return (blockingFirst(signal, timeout: 15.0)) ?? nil
     }
 
     private func storyDateBadge(_ timestamp: Int32) -> String {
