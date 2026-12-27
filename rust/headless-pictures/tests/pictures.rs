@@ -292,6 +292,31 @@ fn converted_pixels_keep_their_alpha() {
 }
 
 #[test]
+fn sums_of_separate_batches_round_once_for_the_whole_picture() {
+    use telegram_headless_pictures::color_sums;
+
+    let first = [255, 0, 1, 255].repeat(262_144);
+    let tail = [255, 200, 0, 85, 255, 255, 255, 0, 2, 2, 2, 1];
+    let whole = [first.as_slice(), &tail].concat();
+    for from in [ColorSpace::Srgb, ColorSpace::DisplayP3] {
+        for to in [ColorSpace::Srgb, ColorSpace::DisplayP3] {
+            let a = color_sums(&first, from, to).unwrap();
+            let b = color_sums(&tail, from, to).unwrap();
+            assert_eq!(color_sums(&whole, from, to), Some(std::array::from_fn(|i| a[i] + b[i])));
+            let mut pixels = whole.clone();
+            assert!(convert(&mut pixels, from, to));
+            let count = pixels.len() / 4;
+            let average = average_color(&whole, from, to).unwrap();
+            for i in 0..3 {
+                let sum = pixels.chunks_exact(4).map(|p| usize::from(p[i].min(p[3]))).sum::<usize>();
+                assert_eq!(a[i] + b[i], sum);
+                assert_eq!(average.components[i], ((sum + count / 2) / count) as f64 / 255.);
+            }
+        }
+    }
+}
+
+#[test]
 fn repeated_colors_use_the_whole_rgba_pixel_in_both_directions() {
     let source =
         [[0, 0, 0, 0], [255, 0, 8, 0], [1, 0, 1, 1], [92, 40, 17, 127], [92, 40, 17, 255], [255, 255, 255, 255]];

@@ -330,11 +330,15 @@ pub fn convert(pixels: &mut [u8], from: ColorSpace, to: ColorSpace) -> bool {
             convert_part(pixels, color);
         }
     };
-    share(pixels.chunks_mut(part), run);
+    if pixels.len() <= part {
+        run(pixels);
+    } else {
+        share(pixels.chunks_mut(part), run);
+    }
     true
 }
 
-pub fn average_color(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<Color> {
+pub fn color_sums(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<[usize; 3]> {
     let (space, conversion) = conversion(pixels, from, to)?;
     let count = pixels.len() / 4;
     if count == 0 {
@@ -352,13 +356,21 @@ pub fn average_color(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<
         }
     };
     let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)) * 4;
+    if pixels.len() <= part {
+        return Some(run(pixels));
+    }
     let sums = Mutex::new([0; 3]);
     share(pixels.chunks(part), |part| {
         let part = run(part);
         let mut sums = sums.lock().unwrap_or_else(PoisonError::into_inner);
         *sums = std::array::from_fn(|i| sums[i] + part[i]);
     });
-    let sums = sums.into_inner().unwrap_or_else(PoisonError::into_inner);
+    Some(sums.into_inner().unwrap_or_else(PoisonError::into_inner))
+}
+
+pub fn average_color(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<Color> {
+    let sums = color_sums(pixels, from, to)?;
+    let count = pixels.len() / 4;
     let [r, g, b] = sums.map(|sum| ((sum + count / 2) / count) as f64 / 255.0);
     Some(Color { space: to, components: [r, g, b, 1.0] })
 }

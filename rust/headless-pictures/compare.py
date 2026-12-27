@@ -61,6 +61,80 @@ func pixels(_ count: Int, _ width: Int, _ style: Int, _ seed: UInt64) -> [UInt8]
     return Array(bytes.prefix(count))
 }
 
+'''
+
+COLOR_MAIN = r'''
+let spaces: [PlatformColorSpace] = [.sRGB, .displayP3, .deviceRGB, .profile(Data([0, 1, 2]))]
+var cases = 0
+func compare(_ data: Data, _ from: Int, _ to: Int) {
+    let source = PlatformPixels(premultipliedRGBA: data, colorSpace: spaces[from])
+    let target = spaces[to]
+    let before = source.swiftConverted(to: target), after = source.converted(to: target)
+    let expected = source.swiftAverageColor(in: target), actual = source.averageColor(in: target)
+    guard before == after, expected?.space == actual?.space,
+          expected?.components.map({ Double($0).bitPattern }) == actual?.components.map({ Double($0).bitPattern }) else {
+        fatalError("Case \(cases), \(data.count) bytes, \(from) to \(to)")
+    }
+    cases += 1
+}
+
+var dice = Dice(4493)
+for seed in 1 ... 12000 {
+    let count = Int(dice.below(512)) * 4 + (seed % 9 == 0 ? seed % 4 : 0)
+    let from = Int(dice.below(seed % 5 == 0 ? 4 : 2))
+    let to = seed % 3 == 0 ? Int(dice.below(4)) : 1 - from % 2
+    let raw = Data(pixels(count + 4, 32, seed % 7, UInt64(seed)))
+    compare(raw.dropFirst(4), from, to)
+}
+for count in [0, 1, 2, 3, 4, 60, 64, 68, 65532, 65536, 65540, 1048572, 1048576, 1048580] {
+    let data = Data(pixels(count, 128, 3, UInt64(count)))
+    for from in spaces.indices {
+        for to in spaces.indices { compare(data, from, to) }
+    }
+}
+for delta in [-4, 0, 1, 4] {
+    compare(Data(repeating: 127, count: PlatformPixels.byteLimit + delta), 1, 0)
+}
+print("\(cases) buffers, exact RGBA, color component bits and refusals")
+
+@inline(never)
+func sample(_ source: PlatformPixels, _ target: PlatformColorSpace, _ average: Bool, _ swift: Bool) -> Int {
+    if average {
+        let value = swift ? source.swiftAverageColor(in: target) : source.averageColor(in: target)
+        return value.map { Int($0.components[0] * 255) } ?? -1
+    }
+    let value = swift ? source.swiftConverted(to: target) : source.converted(to: target)
+    return value.map { Int($0.premultipliedRGBA.first ?? 0) } ?? -1
+}
+
+func summary(_ times: [Double]) -> String {
+    let t = times.sorted()
+    return [t[t.count / 2], t.first!, t.last!].map { String(format: "%.3f", $0) }.joined(separator: " ")
+}
+
+for (side, height, style, n) in [(0,0,6,100000), (1,1,6,50000), (32,32,2,200), (160,160,6,20),
+                                (1920,1080,0,2), (3840,2160,6,1), (3840,2160,2,1)] {
+    let data = Data(pixels(side * height * 4, side, style, 4493))
+    let from = style == 2 ? 1 : 0
+    let source = PlatformPixels(premultipliedRGBA: data, colorSpace: spaces[from])
+    compare(data, from, 1 - from)
+    for (name, average, target) in [("convert", false, spaces[1-from]), ("average", true, spaces[1-from]), ("same", true, spaces[from])] {
+        var values = [[Double](), [Double]()], check = [0, 0]
+        for pair in 0 ... 9 {
+            for index in [pair % 2, 1 - pair % 2] {
+                let start = DispatchTime.now().uptimeNanoseconds
+                for _ in 0 ..< n { check[index] &+= sample(source, target, average, index == 0) }
+                let elapsed = Double(DispatchTime.now().uptimeNanoseconds - start) / Double(n) / 1000
+                if pair != 0 { values[index].append(elapsed) }
+            }
+        }
+        precondition(check[0] == check[1])
+        print("\(side)x\(height) style \(style) \(name) us median min max | Swift \(summary(values[0])) | bridge \(summary(values[1]))")
+    }
+}
+'''
+
+SCENE_MAIN = r'''
 func cube(_ dimension: Int, _ seed: UInt64, _ damage: Int) -> Data {
     var dice = Dice(seed), bytes = Data()
     func add(_ value: Float) { withUnsafeBytes(of: value.bitPattern.littleEndian) { bytes.append(contentsOf: $0) } }
@@ -194,7 +268,7 @@ func answer(_ line: String, rounds: Int = 0) -> (String, Data?) {
         case "convert":
             let count = words.number(), style = words.number(), seed = words.number(), from = space(words.number()), to = space(words.number())
             let source = PlatformPixels(premultipliedRGBA: Data(pixels(count, 100, style, UInt64(seed))), colorSpace: from)
-            let done = source.converted(to: to), average = source.averageColor(in: to)
+            let done = source.swiftConverted(to: to), average = source.swiftAverageColor(in: to)
             let color = average.map { "Some([" + $0.components.map { hex(Double($0).bitPattern) }.joined(separator: ", ") + "])" } ?? "None"
             return ("\(done != nil) \(done.map { hex(hash($0.premultipliedRGBA)) } ?? "0") \(color)", nil)
         case "srgb":
@@ -281,7 +355,26 @@ def run(program, words, lines):
     return result.stdout.splitlines()
 
 
-def swift_program(folder):
+def original_swift(name):
+    revision = "91ba02f2f9419be6f2b71d2e011474dc732868b1"
+    path = (SWIFT_FOLDER / name).relative_to(ROOT).as_posix()
+    return subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=ROOT, text=True, encoding="utf-8")
+
+
+def build_bridge():
+    app = CRATE.parent / "app"
+    if sys.platform != "win32":
+        subprocess.run(["bash", app / "build.sh"], check=True)
+        return
+    subprocess.run(["cargo", "rustc", "-p", "telegram-rust", "--release", "--locked", "--offline", "--lib",
+                    "--crate-type", "staticlib"], cwd=app, check=True)
+    metadata = subprocess.check_output(["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"], cwd=app)
+    library = Path(json.loads(metadata)["target_directory"]) / "release/telegram_rust.lib"
+    (app / "build").mkdir(exist_ok=True)
+    shutil.copyfile(library, app / "build/loom_bridge.lib")
+
+
+def swift_program(folder, main):
     library = ROOT / "rust/app/build"
     if not library.is_dir():
         sys.exit("Build TelegramRust first with rust/app/build.sh from the repository root.")
@@ -289,7 +382,19 @@ def swift_program(folder):
     sources.mkdir(parents=True)
     for name in SWIFT_FILES:
         shutil.copyfile(SWIFT_FOLDER / f"{name}.swift", sources / f"{name}.swift")
-    (sources / "main.swift").write_text(SWIFT, encoding="utf-8")
+    picture = sources / "HeadlessPictures.swift"
+    original = original_swift(picture.name)
+    reference = original[original.index("extension PlatformPixels {"):original.index("public extension PlatformColor {")]
+    image = original_swift("PlatformImage.swift")
+    batches = image[image.index("    func forEachRGBABatch"):image.index("public protocol PlatformImageStorage")]
+    reference = reference.rstrip()[:-1] + batches
+    with picture.open("a", encoding="utf-8") as file:
+        conversion = original[original.index("    func conversion(from"):original.index("    static func decode(")]
+        file.write("\nprivate extension PictureSpace {\n" + conversion + "}\n")
+        file.write(reference.replace("forEachRGBABatch", "swiftRGBA").replace("func converted", "func swiftConverted")
+                   .replace("forEachBatch", "swiftBatches")
+                   .replace("func averageColor", "func swiftAverageColor"))
+    (sources / "main.swift").write_text(SWIFT + main, encoding="utf-8")
     rust = json.dumps((ROOT / "packages/TelegramRust").as_posix(), ensure_ascii=False)
     (folder / "Package.swift").write_text(f"""// swift-tools-version:5.9
 import PackageDescription
@@ -299,7 +404,7 @@ let package = Package(name: "Pictures", platforms: [.macOS(.v13)], dependencies:
     .executableTarget(name: "reference", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")])
 ])
 """, encoding="utf-8")
-    command = ["swift", "build", "-c", "release"]
+    command = ["swift", "build", "-c", "release", "--jobs", "4"]
     if sys.platform == "darwin":
         command += ["-Xlinker", "-rpath", "-Xlinker", str(library)]
     subprocess.run(command, cwd=folder, check=True)
@@ -312,9 +417,14 @@ def main():
     parser.add_argument("--seeds", type=int, default=40)
     parser.add_argument("--first", type=int, default=1)
     parser.add_argument("--record", action="store_true")
+    parser.add_argument("--colors", action="store_true")
     options = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        compare_pictures(options, swift_program(Path(folder)))
+        if options.colors:
+            build_bridge()
+            subprocess.run([swift_program(Path(folder), COLOR_MAIN)], check=True)
+        else:
+            compare_pictures(options, swift_program(Path(folder), SCENE_MAIN))
 
 
 def compare_pictures(options, swift):
