@@ -85,6 +85,7 @@ on request(args) { try { await ui.request(args) } catch _ {} }
 on syncInit() {
     if initData.ready && !initialized && (count(initialPeerIds) == 0 || initialPeers != nil) {
         initialized = true
+        if query != "" { emit("searchChanged", query) }
         selected = initialSelected(initData.selected, initialPeers)
         selectedMap = [:]
         for s in selected { selectedMap[s.peerId] = true }
