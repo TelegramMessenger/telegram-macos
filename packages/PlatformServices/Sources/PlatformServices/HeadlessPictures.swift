@@ -281,21 +281,28 @@ private final class Picture: PlatformPicture {
     private static let maximumSide = 16_384
     private static let maximumPixels = 16 * 1024 * 1024
     private static let maximumSamples = 256 * 1024 * 1024
-    private let cost: Int
-    private let prepare: (PictureSpace) -> Source?
+    let cost: Int
+    let prepare: (PictureSpace) -> Source?
     private let image: PlatformImage?
     private let curves: Curves?
     private let encoded: Picture?
+    let rawDirect: ((PictureSpace) -> [UInt8]?)?
+    let direct: ((PictureSpace) -> [UInt8]?)?
 
-    init(_ extent: CGRect, cost: Int = 1, image: PlatformImage? = nil, curves: Curves? = nil, encoded: Picture? = nil, prepare: @escaping (PictureSpace) -> Source?) {
+    init(_ extent: CGRect, cost: Int = 1, image: PlatformImage? = nil, curves: Curves? = nil, encoded: Picture? = nil, rawDirect: ((PictureSpace) -> [UInt8]?)? = nil, direct: ((PictureSpace) -> [UInt8]?)? = nil, prepare: @escaping (PictureSpace) -> Source?) {
         self.extent = extent
         (self.image, self.curves, self.encoded) = (image, curves, encoded)
         self.cost = min(cost, Self.maximumNodes + 1)
+        self.rawDirect = cost <= Self.maximumNodes ? rawDirect : nil
+        self.direct = cost <= Self.maximumNodes ? (direct ?? rawDirect) : nil
         self.prepare = cost <= Self.maximumNodes ? prepare : { _ in nil }
     }
 
     convenience init(_ image: PlatformImage) {
-        self.init(NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height)), image: image, curves: (image, false, { $0 })) { space in
+        self.init(NSMakeRect(0, 0, CGFloat(image.width), CGFloat(image.height)), image: image, curves: (image, false, { $0 }), rawDirect: { space in
+            guard !space.linear, let bitmap = PictureBitmap(image, space: space), bitmap.conversion == .unchanged else { return nil }
+            return bitmap.data
+        }) { space in
             PictureBitmap(image, space: space)?.source
         }
     }
@@ -343,7 +350,7 @@ private final class Picture: PlatformPicture {
         }
         let isShift = transform.m11 == 1 && transform.m12 == 0 && transform.m21 == 0 && transform.m22 == 1
         let isAligned = isShift && inverse.tX == inverse.tX.rounded() && inverse.tY == inverse.tY.rounded()
-        return Picture(bounds, cost: cost + 1, encoded: isShift ? encoded?.transformed(by: transform) as? Picture : nil) { [extent, cost, image, prepare] space in
+        return Picture(bounds, cost: cost + 1, encoded: isShift ? encoded?.transformed(by: transform) as? Picture : nil, rawDirect: isAligned ? rawDirect : nil, direct: isAligned ? direct : nil) { [extent, cost, image, prepare] space in
             guard let source = prepare(space).map({ Self.reduced($0, extent, by: transform, cost: cost, image: image, space: space) }) else { return nil }
             let sample = source.sample, row = source.row
             let (m11, m12, m21, m22, tX, tY) = (inverse.m11, inverse.m12, inverse.m21, inverse.m22, inverse.tX, inverse.tY)
@@ -361,7 +368,18 @@ private final class Picture: PlatformPicture {
         let sourceRect = extent.normalized
         let sx = sourceRect.size.width / size.width, sy = sourceRect.size.height / size.height
         let transform = AffineTransform(m11: 1 / sx, m12: 0, m21: 0, m22: 1 / sy, tX: -sourceRect.origin.x / sx, tY: -sourceRect.origin.y / sy)
-        return Picture(bounds, cost: cost + 1) { [cost, image, prepare] space in
+        let fastDirect: ((PictureSpace) -> [UInt8]?)?
+        if let direct = rawDirect, let sw = Int(exactly: sourceRect.size.width), let sh = Int(exactly: sourceRect.size.height),
+           let tw = Int(exactly: size.width), let th = Int(exactly: size.height),
+           Double(tw) / Double(sw) < 0.9, Double(th) / Double(sh) < 0.9 {
+            fastDirect = { space in
+                guard let input = direct(space) else { return nil }
+                return PictureReduction.reduceRGBA(input, from: (sw, sh), to: (tw, th))
+            }
+        } else {
+            fastDirect = nil
+        }
+        return Picture(bounds, cost: cost + 1, direct: fastDirect) { [cost, image, prepare] space in
             guard let source = prepare(space).map({ Self.reduced($0, sourceRect, by: transform, cost: cost, image: image, space: space) })?.sample else { return nil }
             return Source { x, y in
                 guard x >= 0, y >= 0, x < size.width, y < size.height else { return .zero }
@@ -438,13 +456,27 @@ private final class Picture: PlatformPicture {
         guard let width = Int(exactly: ceil(bounds.size.width)), let height = Int(exactly: ceil(bounds.size.height)),
               (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
               width * height <= Self.maximumPixels else { return Self.unavailable(extent) }
-        return Picture(extent, cost: cost + 1) { [prepare, cost] space in
+        let fastDirect: ((PictureSpace) -> [UInt8]?)?
+        if let direct = rawDirect, bounds.size.width == CGFloat(width), bounds.size.height == CGFloat(height) {
+            fastDirect = { [cost] space in
+                guard let input = direct(space),
+                      let kernel = PictureGaussian(width: width, height: height, sigma: sigma, cost: cost, reserve: space.reserveFilter) else { return nil }
+                return kernel.applyRGBA(input)
+            }
+        } else {
+            fastDirect = nil
+        }
+        return Picture(extent, cost: cost + 1, direct: fastDirect) { [prepare, cost] space in
             guard let kernel = PictureGaussian(width: width, height: height, sigma: sigma, cost: cost, reserve: space.reserveFilter),
-                  let source = prepare(space)?.sample else { return nil }
-            let pixels = kernel.apply { x, y in
-                let column = max(0, min(width - 1, x)), row = max(0, min(height - 1, y))
-                return source(min(maxX.nextDown, minX + CGFloat(column) + 0.5),
-                              min(maxY.nextDown, minY + CGFloat(row) + 0.5))
+                  let source = prepare(space) else { return nil }
+            let exactRow = minX + CGFloat(width - 1) + 0.5 < maxX
+            let pixels = kernel.applyRows { y, line in
+                let py = min(maxY.nextDown, minY + CGFloat(y) + 0.5)
+                if exactRow {
+                    source.row(minX, py, &line)
+                } else {
+                    for x in 0 ..< width { line[x] = source.sample(min(maxX.nextDown, minX + CGFloat(x) + 0.5), py) }
+                }
             }
             let step = CGFloat(kernel.step), border = CGFloat(kernel.border)
             let columns = kernel.width, rows = kernel.height
@@ -456,6 +488,32 @@ private final class Picture: PlatformPicture {
         }
     }
 
+    private func placed(_ make: @escaping () -> PicturePlacedFilter?) -> Picture {
+        let fastDirect: ((PictureSpace) -> [UInt8]?)? = rawDirect.map { direct in
+            { space in
+                guard let input = direct(space), let filter = make() else { return nil }
+                return filter.applyRGBA(input)
+            }
+        }
+        return Picture(extent, cost: cost + 1, direct: fastDirect) { [prepare] space in
+            guard let filter = make() else { return nil }
+            return prepare(space)?.filtered(filter)
+        }
+    }
+
+    func rowFiltered(_ make: @escaping (PictureSpace) -> PictureRowFilter?) -> Picture {
+        let fastDirect: ((PictureSpace) -> [UInt8]?)? = rawDirect.map { direct in
+            { space in
+                guard let input = direct(space), let filter = make(space) else { return nil }
+                return filter.applyRGBA(input)
+            }
+        }
+        return Picture(extent, cost: cost + 1, direct: fastDirect) { [prepare] space in
+            guard let filter = make(space) else { return nil }
+            return prepare(space)?.filtered(filter)
+        }
+    }
+
     func applying(_ effect: PlatformPictureEffect) -> PlatformPicture {
         switch effect {
         case .blur(let sigma): return blurred(sigma)
@@ -464,19 +522,16 @@ private final class Picture: PlatformPicture {
         case let .vignetteAndGrain(vignette, grain):
             guard vignette.isFinite, grain.isFinite else { return Self.unavailable(extent) }
             if vignette == 0, grain <= 0 { return self }
-            return Picture(extent, cost: cost + 1) { [prepare, extent] space in
-                guard let filter = PictureVignetteAndGrain(extent: extent, vignette: vignette, grain: grain) else { return nil }
-                return prepare(space)?.filtered(filter)
-            }
+            return placed { [extent] in PicturePlacedFilter(extent: extent, vignette: vignette, grain: grain) }
         case let .temperature(neutral, target):
-            guard let balance = PictureWhiteBalance(neutral: neutral, target: target) else { return Self.unavailable(extent) }
+            guard PictureRowFilter(neutral: neutral, target: target) != nil else { return Self.unavailable(extent) }
             if neutral == target { return self }
-            return mapped(inSRGB: true, balance.apply)
+            return rowFiltered { PictureRowFilter(neutral: neutral, target: target, linear: $0.linear, convertP3: $0.isLinearP3) }
         case let .highlightShadow(highlights, shadows):
             guard highlights.isFinite, shadows.isFinite else { return Self.unavailable(extent) }
-            let light = Float(min(1, max(0, highlights))), shade = Float(min(1, max(-1, shadows)))
+            let light = min(1, max(0, highlights)), shade = min(1, max(-1, shadows))
             if light == 1, shade == 0 { return self }
-            return mapped(inSRGB: true, PictureHighlightsAndShadows(highlights: light, shadows: shade).apply)
+            return rowFiltered { PictureRowFilter(highlights: light, shadows: shade, linear: $0.linear, convertP3: $0.isLinearP3) }
         case let .toneCurve(values):
             var points: [Float] = [0, 0.25, 0.5, 0.75, 1]
             for (index, value) in values.prefix(5).enumerated() {
@@ -484,17 +539,17 @@ private final class Picture: PlatformPicture {
                 points[index] = Float(value)
             }
             if points == [0, 0.25, 0.5, 0.75, 1] { return self }
-            let curve = PictureCurve(points[0], points[1], points[2], points[3], points[4])
-            func adjust(_ c: Float) -> Float {
-                PictureSpace.decode(min(1, max(0, curve.value(PictureSpace.encode(c)))))
+            guard let curve = PictureRowFilter(curve: points) else { return Self.unavailable(extent) }
+            let curves = curves.map { old in Curves(old.image, true, { curve.curveValue(old.apply($0)) }) }
+            return Picture(extent, cost: cost + 1, curves: curves) { [prepare] space in
+                guard let filter = PictureRowFilter(curve: points, linear: space.linear, convertP3: space.isLinearP3),
+                      let source = prepare(space)?.filtered(filter) else { return nil }
+                guard let curves, !(curves.inSRGB && space.isLinearP3), let bitmap = PictureBitmap(curves.image, space: space) else { return source }
+                return bitmap.source(curves.apply, otherwise: source)
             }
-            return channels(inSRGB: true, adjust)
         case .adjustments(let values):
             if values.isNeutral { return self }
-            return Picture(extent, cost: cost + 1) { [prepare, extent] space in
-                guard let filter = PictureAdjustmentFilter(extent: extent, values) else { return nil }
-                return prepare(space)?.filtered(filter)
-            }
+            return placed { [extent] in PicturePlacedFilter(extent: extent, adjustments: values) }
         case let .polynomial(a, b, c, d):
             let (a, b, c, d) = (Float(a), Float(b), Float(c), Float(d))
             guard a.isFinite, b.isFinite, c.isFinite, d.isFinite else { return Self.unavailable(extent) }
@@ -514,10 +569,9 @@ private final class Picture: PlatformPicture {
                 return Ink(adjust(color.x), adjust(color.y), adjust(color.z), 1)
             }
         case let .colorCube(data, dimension):
-            return Picture(extent, cost: cost + 1) { [prepare] space in
-                guard space.reserveFilter(bytes: data.count, samples: data.count / 16),
-                      let cube = PictureColorCube(data, dimension: dimension), let source = prepare(space) else { return nil }
-                return source.mapped { PictureSpace.colored($0, cube.lookup) }
+            return rowFiltered { space in
+                guard space.reserveFilter(bytes: data.count, samples: data.count / 16) else { return nil }
+                return PictureColorCube(data, dimension: dimension)?.filter
             }
         case let .dissolve(target, amount) where amount.isFinite:
             let t = Float(min(1, max(0, amount)))
@@ -542,24 +596,23 @@ private final class Picture: PlatformPicture {
     }
 
     private final class Enhancement: PlatformPictureEnhancer {
-        private let correction: PictureEnhancement
+        private let correction: PictureRowFilter
 
-        init(_ correction: PictureEnhancement) { self.correction = correction }
+        init(_ correction: PictureRowFilter) { self.correction = correction }
 
         func enhance(_ picture: PlatformPicture) -> PlatformPicture {
-            guard let source = picture as? Picture else { return picture }
-            return source.mapped { [correction] color, _ in correction.apply(color) }
+            (picture as? Picture)?.rowFiltered { [correction] _ in correction } ?? picture
         }
     }
 
     func enhancer() -> PlatformPictureEnhancer? {
         let size = extent.size
         guard !extent.isUnbounded, size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite else { return nil }
-        let scale = min(1, CGFloat(PictureEnhancement.sampleSide) / max(size.width, size.height))
+        let scale = min(1, CGFloat(PictureRowFilter.enhancementSampleSide) / max(size.width, size.height))
         let sample = resized(to: CGSize(width: max(1, (size.width * scale).rounded()), height: max(1, (size.height * scale).rounded())))
         let renderer = PictureRenderer(output: .sRGB, linear: false)
         guard let image = renderer.image(sample, in: sample.extent),
-              let correction = PictureEnhancement(image, encode: PictureSpace.encode, decode: PictureSpace.decode) else { return nil }
+              let correction = PictureRowFilter(enhancement: image) else { return nil }
         return Enhancement(correction)
     }
 
@@ -570,6 +623,9 @@ private final class Picture: PlatformPicture {
         guard let width = Int(exactly: bounds.size.width), let height = Int(exactly: bounds.size.height),
               (1...Self.maximumSide).contains(width), (1...Self.maximumSide).contains(height),
               width * height <= Self.maximumPixels, width * height <= Self.maximumSamples / cost else { return nil }
+        if !space.linear, cost <= Self.maximumNodes, NSEqualRects(bounds, extent), let bytes = direct?(space), bytes.count == width * height * 4 {
+            return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(bytes), colorSpace: space.output))
+        }
         let encoded = space.linear && cost <= Self.maximumNodes ? self.encoded : nil
         guard let source = (encoded ?? self).prepare(space) else { return nil }
         var data = Data(capacity: width * height * 4)

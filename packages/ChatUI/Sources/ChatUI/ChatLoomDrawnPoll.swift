@@ -94,7 +94,7 @@ extension ChatLoomDrawnPoll {
             let name = ChatLoomDrawnRichImages.avatar(peer, token: ChatLoomDrawnRichImages.token("poll", message, peer), font: .avatar(8.0))
             var element = ChatLoomDrawnElement.source("\(id).a\(index)", name, rect, mode: "stretch")
             if index > 0 {
-                element.custom = avatarKind
+                (element.custom, element.extra) = (avatarKind, ["step": .double(avatarSpacing)])
             }
             guard chrome.element(element) else { return false }
         }

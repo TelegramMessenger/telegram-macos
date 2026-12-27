@@ -48,11 +48,11 @@ final class CaptionResamplerKnownAnswerTests: XCTestCase {
     func testRejectedRatesAndEmptyInput() {
         XCTAssertNil(CaptionResampler(inputRate: 7_999))
         XCTAssertNil(CaptionResampler(inputRate: 192_001))
-        var resampler = CaptionResampler(inputRate: 44_100)!
+        let resampler = CaptionResampler(inputRate: 44_100)!
         XCTAssertEqual(resampler.process(int16: Data()), [])
         XCTAssertEqual(resampler.process([]), [])
         XCTAssertEqual(resampler.process(int16: Data([1])), [])
-        var decimator = CaptionResampler(inputRate: 48_000)!
+        let decimator = CaptionResampler(inputRate: 48_000)!
         XCTAssertEqual(decimator.process([0.5]), [])
     }
 }
@@ -96,7 +96,7 @@ final class CaptionRecordedCorpusTests: XCTestCase {
             let (name, suffix) = (parts[0], parts[1])
             let rate = suffix == "48k" ? 48_000 : 44_100
             let pcm = try Data(contentsOf: root.appendingPathComponent("\(name).\(suffix).s16"))
-            var resampler = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let resampler = try XCTUnwrap(CaptionResampler(inputRate: rate))
             let session = try XCTUnwrap(CaptionSession(models: models, languages: [String(name.prefix(2))]))
             var pending: [Float] = []
             var events: [CaptionEvent] = []

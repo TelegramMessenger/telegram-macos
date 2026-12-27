@@ -39,6 +39,16 @@ struct NewsEntry: Comparable {
         }
     }
 
+    var changeRow: NewsChangeRow {
+        switch content {
+        case let .post(post, _, _, _): return post.changeRow(feedback: false)
+        case let .feedback(post, _, _, _): return post.changeRow(feedback: true)
+        case .interests: return .interests
+        case .loading: return .loading
+        case .empty: return .empty
+        }
+    }
+
     static func ==(lhs: NewsEntry, rhs: NewsEntry) -> Bool {
         lhs.content == rhs.content
     }
@@ -249,13 +259,6 @@ func newsAddedScroll(_ state: NewsState) -> NewsScroll {
     return .bottom(post.identity)
 }
 
-func newsBaseIdentity(_ stableId: AnyHashable) -> AnyHashable {
-    if let panelId = stableId.base as? NewsPostFeedbackPanelId {
-        return AnyHashable(panelId.post)
-    }
-    return stableId
-}
-
 private let newsFarRowScreens: CGFloat = 6
 
 private func newsScrollStartsAtTop(_ scroll: NewsScroll) -> Bool {
@@ -268,7 +271,7 @@ private func newsScrollStartsAtTop(_ scroll: NewsScroll) -> Bool {
 }
 
 func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [AppearanceWrapperEntry<NewsEntry>], initialSize: NSSize, arguments: NewsArguments, scroll: NewsScroll, preservesPrepends: Bool, releasesFar: Bool = true) -> NewsFeedUpdate {
-    let diff = newsStableDiff(left: left, right: right, id: { $0.entry.stableId })
+    let (diff, feedScroll) = newsChanges(left: left, right: right, scroll: scroll, preservesPrepends: preservesPrepends) { $0.entry.changeRow }
     let makeRow: (AppearanceWrapperEntry<NewsEntry>) -> NewsRow = { entry in
         let row = entry.entry.row(arguments, initialSize: initialSize)
         _ = row.makeSize(initialSize.width)
@@ -285,12 +288,5 @@ func prepareTransition(left: [AppearanceWrapperEntry<NewsEntry>], right: [Appear
         return (entry.0, row)
     }
     let updated = diff.updated.map { ($0.0, makeRow($0.1)) }
-    var leftIds: [AnyHashable] = []
-    var rightIds: [AnyHashable] = []
-    if case .keep = scroll {
-        leftIds = left.map { newsBaseIdentity($0.entry.stableId) }
-        rightIds = right.map { newsBaseIdentity($0.entry.stableId) }
-    }
-    let feedScroll = newsFeedScroll(scroll, leftIds: leftIds, rightIds: rightIds, preservesPrepends: preservesPrepends)
     return NewsFeedUpdate(deleted: diff.deleted, inserted: inserted, updated: updated, scroll: feedScroll)
 }

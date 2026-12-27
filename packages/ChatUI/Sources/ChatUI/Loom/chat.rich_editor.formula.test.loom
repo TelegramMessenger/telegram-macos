@@ -16,3 +16,12 @@ test "a formula that does not render reads empty for a blank field and invalid o
     set(latex: "\\frac{1}{")
     expect(element("preview").text == "Invalid formula")
 }
+
+test "a formula over the limit keeps the editor open" {
+    set(latex: join(range(1025), ""))
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    set(latex: "x^2")
+    handle("primary")
+    expectCall("ui.done", args: ["x^2"], count: 1)
+}

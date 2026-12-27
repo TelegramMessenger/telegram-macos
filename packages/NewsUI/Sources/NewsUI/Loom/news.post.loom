@@ -316,7 +316,7 @@ component NewsPostActionItem(row, x, id, icon, count, active, color, label, tapp
             }.focusable(tappable)
             .id("news_post_action_\(id)_\(row.key)")
         if burst && x.bar.motion && id == "interesting" {
-            NewsPostBurst(row: row, b: x.bar.burst).margin(leading: -1, top: -1)
+            NewsPostBurst(row: row, b: x.bar.burst).margin(leading: -1, top: -1, bottom: -1, trailing: -14)
         }
     }
 }

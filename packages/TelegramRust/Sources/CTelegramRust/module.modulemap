@@ -1,0 +1,4 @@
+module CTelegramRust {
+    header "telegram_rust.h"
+    export *
+}

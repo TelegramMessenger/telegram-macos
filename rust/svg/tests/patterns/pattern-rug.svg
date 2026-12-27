@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800">
+
+<defs>
+  <pattern id="tiles" patternUnits="userSpaceOnUse" width="48" height="48" patternTransform="rotate(12)">
+    <rect width="48" height="48" fill="#244054"/>
+    <path d="M24 2L46 24L24 46L2 24Z" fill="#ead288"/>
+    <path d="M24 13L35 24L24 35L13 24Z" fill="#bd6659"/>
+    <circle cx="5" cy="5" r="2.5" fill="#76a8aa"/>
+  </pattern>
+</defs>
+<rect x="12" y="12" width="1176" height="776" rx="21" fill="#2a3946" />
+<rect x="37" y="37" width="1126" height="726" rx="14" fill="url(#tiles)"/>
+<path d="M84 400Q303 124 600 262T1117 400Q903 685 600 536T84 400Z"
+      fill="#38536a" fill-opacity=".5" stroke="#f8e6aa" stroke-width="13"/>
+<ellipse cx="600" cy="400" rx="182" ry="99" fill="url(#tiles)" stroke="#153343" stroke-width="10"/>
+
+</svg>

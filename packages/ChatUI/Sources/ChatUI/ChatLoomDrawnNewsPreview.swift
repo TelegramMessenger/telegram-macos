@@ -55,7 +55,7 @@ enum ChatLoomDrawnNewsPreview {
         let size = layout.size
         guard ChatLoomDrawnWebpage.eligible(layout), ChatLoomDrawnRecord.validRect(CGRect(origin: .zero, size: size)),
               let backdrop = ChatLoomBubbleBackdrop.list(width: size.width, height: size.height) else { return nil }
-        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, width: size.width, textOffset: 0, backdrop: backdrop, content: CGRect(origin: .zero, size: size),
+        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: backdrop, content: CGRect(origin: .zero, size: size),
                                          stamp: .zero, time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
         guard ChatLoomDrawnWebpage.add(layout, frame: CGRect(origin: .zero, size: size), message: message, host: host, to: &chrome) else { return nil }
         if layout.isFullImageSize, let media = chrome.extras.anchors.last(where: { $0.id == "webpage:media" })?.frame,

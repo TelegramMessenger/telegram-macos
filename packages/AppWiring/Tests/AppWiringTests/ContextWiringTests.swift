@@ -1,10 +1,13 @@
 import AppWiring
+@testable import ChatExportUI
 import Foundation
 import HiddenChats
+import InputDataUI
 import LoomNavigation
 import LoomUI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramUtils
 import XCTest
@@ -14,6 +17,25 @@ final class ContextWiringTests: WiringTestCase {
 
     private func updateHidden(_ context: WiredAccount, _ change: @escaping (HiddenChatsSettings) -> HiddenChatsSettings) {
         _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId, change).start()
+    }
+
+    func testTheBannerOfARunningExportFollowsTheNextWindow() throws {
+        let first = try account(), other = PortableWindow(size: CGSize(width: 900, height: 640)), next = LoomNavigationHost(LoomScreenHost(frame: CGRect(x: 0, y: 0, width: 520, height: 640)), other)
+        next.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 520, height: 640))
+        startChatExport(context: first, peerId: first.peerId, peerTitle: "", settings: ChatExportSettings(mediaTypes: [], sizeLimit: 0, path: try folder().path, encrypted: false))
+        LoomModals.closeAll(in: window)
+        let second = WiredAccount(first.account, shared: first.sharedContext, window: other, environment: environment)
+        second.bindings = AccountContextBindings(rootNavigation: { next })
+        addTeardownBlock { second.cleanup() }
+        second.sharedContext.showRunning(in: second)
+        weak var session = runningExport.session as? ExportSession, banner = next.headerOwners[.additional] as? LoomEmbeddedScreen
+        session.map(runningExport.release)
+        banner?.onEvent?("showProgress", [])
+        XCTAssertTrue(LoomModals.controllers(in: other).last is LoomScreenModal)
+        XCTAssertTrue(navigation.hasHeader(.additional) && next.hasHeader(.additional))
+        session?.end()
+        XCTAssertFalse(navigation.hasHeader(.additional) || next.hasHeader(.additional))
+        waitUntil("The banner is freed") { banner == nil }
     }
 
     func testAHiddenChatLeavesTheRecentOnesUntilItIsShownAgain() throws {

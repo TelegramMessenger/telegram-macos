@@ -2,34 +2,13 @@ import Foundation
 import PlatformServices
 import XCTest
 #if MEDIA_CONTROLS_ONLY
+import PlatformTestSupport
 @testable import MediaPlaybackControls
 #else
+import AccountTestSupport
 import MediaPlayerCore
 @testable import TelegramMedia
 #endif
-
-final class SleepWorkspace: DesktopWorkspace {
-    private let lock = NSLock()
-    private var handlers: [UUID: (PlatformWorkspaceEvent, () -> Void)] = [:]
-
-    init() { super.init(base: Platform.headless().workspace) }
-
-    func count(_ event: PlatformWorkspaceEvent) -> Int {
-        lock.withLock { handlers.values.filter { $0.0 == event }.count }
-    }
-
-    func fire(_ event: PlatformWorkspaceEvent) {
-        lock.withLock { handlers.values.filter { $0.0 == event }.map(\.1) }.forEach { $0() }
-    }
-
-    override func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
-        let id = UUID()
-        lock.withLock { handlers[id] = (event, handler) }
-        return PlatformBlockObservation { [weak self] in
-            _ = self?.lock.withLock { self?.handlers.removeValue(forKey: id) }
-        }
-    }
-}
 
 final class MediaPlaybackControlCenterTests: XCTestCase {
     private var owners: [MediaPlaybackControlCenter] = []
@@ -235,9 +214,10 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         XCTAssertEqual(video.controlsUpdateCount, 2); XCTAssertTrue(center.available.contains(.previousTrack))
     }
 
-    func testCommandsReachTheOwnerOnTheMainThreadWithTheirPosition() {
+    func testCommandsReachTheOwnerWithTheirPositionAndNothingPassesThePasscodeLock() {
         let video = owner(); activate(video)
         video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true)
+        let commands: [PlatformMediaCommand] = [.play, .pause, .togglePlayPause, .nextTrack, .previousTrack, .seek(7.5)]
         var calls: [String] = []
         func note(_ name: String) -> Bool { XCTAssertTrue(Thread.isMainThread); calls.append(name); return true }
         video.play = { note("play") }; video.pause = { note("pause") }; video.togglePlayPause = { note("toggle") }
@@ -245,18 +225,31 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         let sent = expectation(description: "sent")
         let controls = center!
         DispatchQueue.global().async {
-            for command in [.play, .pause, .togglePlayPause, .nextTrack, .previousTrack, .seek(7.5)] as [PlatformMediaCommand] { XCTAssertTrue(controls.send(command)) }
+            for command in commands { XCTAssertTrue(controls.send(command)) }
             XCTAssertFalse(controls.send(.seek(.nan)))
             DispatchQueue.main.async { sent.fulfill() }
         }
         wait(for: [sent], timeout: 5)
         XCTAssertEqual(calls, ["play", "pause", "toggle", "next", "previous", "seek 7.5"])
+        calls = []
+        commands.forEach { center.send($0) }
+        addTeardownBlock { MediaPlaybackControlCenter.isLocked = false }
+        MediaPlaybackControlCenter.isLocked = true
+        update(video, "Next message", .paused, ts: 20)
+        XCTAssertNil(center.item)
+        XCTAssertEqual(commands.filter { center.send($0) }, [])
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(calls, [])
+        MediaPlaybackControlCenter.isLocked = false
+        XCTAssertEqual(center.item.map { "\($0.title) \($0.state) \($0.elapsed)" }, "Next message paused 20.0")
         XCTAssertEqual(center.handlers.count, 1)
         activate(owner())
         XCTAssertEqual(center.handlers.count, 1)
         owners.forEach { $0.clearNowPlaying() }
         XCTAssertEqual(center.handlers.count, 0)
         XCTAssertFalse(center.send(.play))
+        [true, false].forEach { MediaPlaybackControlCenter.isLocked = $0 }
+        XCTAssertNil(center.item)
     }
 
     func testActiveOwnerPausesOnSleepAndStaleOrDeallocatedOwnersDoNot() {

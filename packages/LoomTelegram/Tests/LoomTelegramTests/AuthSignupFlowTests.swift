@@ -4,19 +4,6 @@ import LoomCompiler
 import LoomTelegram
 
 final class AuthSignupFlowTests: XCTestCase {
-    static let legacyBehaviour = [
-        "a click on the photo opens a menu: Login.New.Register.Select (menu_shared_media) and, with a photo chosen, a separator and Login.New.Register.Remove (menu_delete)",
-        "Select opens the file panel for one photo (photoExts) and shows the chosen file in the circle",
-        "Remove clears the chosen photo",
-        "Next (Login.New.Register.Next) with a first name calls takeNext(first, last, photo path or nil): authSignup.submit",
-        "Next without a first name shakes the first name field",
-        "locked: Next is grey and inactive",
-        "error limitExceeded / codeExpired / invalidFirstName / invalidLastName / generic: Login.FloodWait / PHONE_CODE_EXPIRED / Login.InvalidFirstNameError / Login.InvalidLastNameError / UnknownError (no shake)",
-        "placeholders Contacts.FirstName.Placeholder and Contacts.LastName.Placeholder while the fields are empty",
-        "the terms footer is built but never added to the view in legacy (takeTerms is empty in AuthController): not shown",
-        "server calls (signUpWithName, the photo upload) stay in AuthController's unchanged closure",
-    ]
-
     private var calls: [String] = []
     private var update: ((Value) -> Void)?
 

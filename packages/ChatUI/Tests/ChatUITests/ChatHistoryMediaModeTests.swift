@@ -69,6 +69,12 @@ final class ChatHistoryMediaModeTests: XCTestCase {
             wait(for: [received], timeout: 3); d.dispose()
         }
 
+        let typed = interaction.presentation.withUpdatedEffectiveInputState(.init(inputText: "#ne", selectionRange: 3 ..< 3, attributes: []))
+        let (_, updates) = try XCTUnwrap(contextQueryResultStateForChatInterfacePresentationState(typed, context: context, currentQuery: .hashtag("n")))
+        let marked = expectation(description: "The list of the old text is marked"), old = ChatPresentationInputQueryResult.hashtags("n", ["news"], nil)
+        let d = (updates |> take(1)).start(next: { XCTAssertEqual($0(old), .previous(old)); marked.fulfill() })
+        wait(for: [marked], timeout: 3); d.dispose()
+
         let entries: [InputContextEntry] = [.hashtag("news"), .inlineRestricted("Restricted"), .webView(botId: context.peerId, text: "Open", url: "https://example.org"), .contextMediaResult(1, nil, .init(entries: [], results: [], sizes: [])), .sticker(.init(entries: [], results: [], sizes: [], maxCount: 3))]
         let rows = InputContextLoomRecordCache().rows(entries, kind: "inline", context: context, appearance: Appearance(language: appCurrentLanguage, presentation: theme), width: 400)
         let records = try XCTUnwrap(rows.value.asList).compactMap { if case let .record(r) = $0 { return r }; return nil }

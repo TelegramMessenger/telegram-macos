@@ -10,7 +10,6 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("private-temporary-" + UUID().uuidString, isDirectory: true)
         shared = root.appendingPathComponent("shared", isDirectory: true)
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
-        setenv("TMPDIR", shared.path, 1)
     }
 
     override func tearDownWithError() throws {
@@ -29,16 +28,16 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
     }
 
     private func start() throws -> URL {
-        try XCTUnwrap(PlatformFiles.usePrivateTemporaryDirectory())
+        setenv("TMPDIR", shared.path, 1)
+        return try XCTUnwrap(PlatformFiles.usePrivateTemporaryDirectory())
     }
 
     private var variable: String? { getenv("TMPDIR").map { String(cString: $0) } }
 
-    func testTheTemporaryFolderBecomesAShortOneThatOnlyTheUserOpens() throws {
+    func testTheTemporaryFolderBecomesOneThatOnlyTheUserOpens() throws {
         let folder = try start()
         XCTAssertEqual(folder.deletingLastPathComponent().standardizedFileURL.path, shared.standardizedFileURL.path)
-        XCTAssertEqual(folder.lastPathComponent.count, "tg-XXXXXX".count)
-        XCTAssertTrue(folder.lastPathComponent.hasPrefix("tg-"))
+        XCTAssertNotNil(folder.lastPathComponent.range(of: "^telegram-session-[A-Za-z0-9]{6}$", options: .regularExpression))
         XCTAssertEqual(try mode(folder), 0o700)
         XCTAssertEqual(URL(fileURLWithPath: NSTemporaryDirectory()).standardizedFileURL.path, folder.standardizedFileURL.path)
         XCTAssertEqual(FileManager.default.temporaryDirectory.standardizedFileURL.path, folder.standardizedFileURL.path)
@@ -94,6 +93,16 @@ final class PrivateTemporaryDirectoryTests: XCTestCase {
 
     func testATrimmedVoiceMessageOfAnEarlierStartIsClosed() throws {
         try assertClosed(["voice_trim_\(UUID().uuidString).ogg", "voice_trim_source_\(UUID().uuidString).ogg"])
+    }
+
+    func testOnlyTheFolderOfAnEndedStartIsRemoved() throws {
+        let running = try start(), names = ["telegram-session-ended1", "telegram-session-start1", "telegram-session-notes", "telegram-session-shared", "tg-photos"]
+        for name in names + [running.lastPathComponent] {
+            let folder = shared.appendingPathComponent(name), date = name == "telegram-session-start1" ? Date() : Date(timeIntervalSince1970: 0)
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent("copies"), withIntermediateDirectories: true)
+            try FileManager.default.setAttributes([.posixPermissions: name == "telegram-session-shared" ? 0o755 : 0o700, .modificationDate: date], ofItemAtPath: folder.path)
+        }
+        XCTAssertEqual(try Set(names.dropFirst() + [running, start()].map(\.lastPathComponent)), try Set(FileManager.default.contentsOfDirectory(atPath: shared.path)))
     }
 
     func testForeignFilesWithSimilarNamesStayAsTheyWere() throws {

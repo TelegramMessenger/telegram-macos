@@ -6,7 +6,6 @@ public enum FormatterCache {
         let locale: String
         let timeZone: String
         var dateFormatters: [String: DateFormatter] = [:]
-        var templates: [String: String] = [:]
 
         init(locale: String, timeZone: String) {
             self.locale = locale
@@ -53,6 +52,9 @@ public enum FormatterCache {
         formatter.locale = SystemLanguage.formats
         formatter.timeZone = NSTimeZone.default
         configure(formatter)
+        #if !canImport(Darwin)
+        formatter.dateFormat = formatter.dateFormat.replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
+        #endif
         lock.lock()
         defer { lock.unlock() }
         if let stored = storage.dateFormatters[key] {
@@ -63,24 +65,5 @@ public enum FormatterCache {
         }
         storage.dateFormatters[key] = formatter
         return formatter
-    }
-
-    public static func dateFormat(fromTemplate template: String) -> String? {
-        let storage = lockStorage()
-        if let format = storage.templates[template] {
-            lock.unlock()
-            return format
-        }
-        lock.unlock()
-        guard let format = DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: SystemLanguage.formats) else {
-            return nil
-        }
-        lock.lock()
-        if storage.templates.count >= capacity && storage.templates[template] == nil {
-            storage.templates.removeAll()
-        }
-        storage.templates[template] = format
-        lock.unlock()
-        return format
     }
 }

@@ -340,7 +340,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
                 guard let self, let info else { return }
                 self.updateShell([
                     "currentLanguage": .string(appCurrentLanguage.baseLanguageCode),
-                    "languageTitle": .string(Self.localizedKey(Self.languageKey, in: info)),
+                    "languageTitle": .string(info.localizedKey(Self.languageKey)),
                     "languageCode": .string(info.languageCode),
                 ])
             }))
@@ -383,15 +383,6 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     private func publishPrompt(_ kind: String, value: String = "") {
         promptId += 1
         updateShell(["prompt": ["id": .int(promptId), "kind": .string(kind), "value": .string(value)]])
-    }
-
-    private static func localizedKey(_ key: String, in info: SuggestedLocalizationInfo) -> String {
-        for entry in info.extractedEntries {
-            if case let .string(entryKey, value) = entry, entryKey == key {
-                return value
-            }
-        }
-        return NSLocalizedString(key, comment: "")
     }
 
     private func updateShell(_ changes: LoomRecord) {
@@ -690,7 +681,8 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
                     "passkeyAvailable": .bool(passkeyAvailable(in: state)),
                     "appName": .string(appName),
                     "countries": steps.countryValues(state.countries),
-                    "region": .string(SystemLanguage.formats.regionCode ?? "US"),
+                    "region": .string(SystemLanguage.phoneRegion ?? "US"),
+                    "formatRegion": .string(SystemLanguage.formats.regionCode ?? "US"),
                     "entry": entry,
                     "external": .string(phoneNumber),
                 ]

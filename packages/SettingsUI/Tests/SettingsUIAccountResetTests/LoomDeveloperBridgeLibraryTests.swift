@@ -82,7 +82,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     private var bridge: LoomDeveloperBridgeLibrary!
 
     override func setUpWithError() throws {
-        let root = URL(fileURLWithPath: FileManager.default.fileExists(atPath: "/private/tmp") ? "/private/tmp" : "/tmp").appendingPathComponent(UUID().uuidString)
+        let root = (FileManager.default.fileExists(atPath: "/private/tmp") ? URL(fileURLWithPath: "/private/tmp") : FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         endpoint = root.appendingPathComponent("bridge/s")
         LoomPluginMetadata.installDeveloperFixtureParser { try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
@@ -465,6 +465,8 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     }
 
     private func makeTools(_ suite: String = UUID().uuidString) -> LoomDeveloperTools {
+        bridge?.stop()
+        bridge = nil
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let factory = LoomDeveloperTools.BridgeFactory(endpoint: { [endpoint] in endpoint! }, make: { [clock, worker] endpoint, pairings, workspace in
@@ -497,15 +499,10 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         return result
     }
 
-    private var socketExists: Bool {
-        var info = stat()
-        return lstat(endpoint.path, &info) == 0
-    }
+    private var socketExists: Bool { (try? FileManager.default.attributesOfItem(atPath: endpoint.path)) != nil }
 
     func testOpeningTheEditorWithARememberedSkinToolDoesNotStartAListenerWhenDisabled() throws {
         _ = try pair("Designer")
-        bridge.stop()
-        bridge = nil
         let tools = makeTools()
         tools.activate(AccountHost(workspace))
         XCTAssertEqual(tools.tools.map(\.name), ["Designer"])
@@ -520,8 +517,6 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     }
 
     func testSettingOffMeansNoListener() throws {
-        bridge.stop()
-        bridge = nil
         let tools = makeTools()
         tools.activate(AccountHost(workspace))
         XCTAssertFalse(tools.enabled)
@@ -541,13 +536,15 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertFalse(socketExists)
     }
 
-    func testBridgeRunsWithNoWindowAndPairingAsksThroughTheAppPrompt() throws {
-        bridge.stop()
-        bridge = nil
-        let tools = makeTools()
-        let host = AccountHost(workspace)
+    private func activeTools() -> (LoomDeveloperTools, AccountHost) {
+        let tools = makeTools(), host = AccountHost(workspace)
         tools.setEnabled(true)
         tools.activate(host)
+        return (tools, host)
+    }
+
+    func testBridgeRunsWithNoWindowAndPairingAsksThroughTheAppPrompt() throws {
+        let (tools, host) = activeTools()
         XCTAssertFalse(tools.windowOpen)
         XCTAssertEqual(host.made, 0)
 
@@ -588,12 +585,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     }
 
     func testLockRefusesRequestsAndCancelsAPendingPrompt() throws {
-        bridge.stop()
-        bridge = nil
-        let tools = makeTools()
-        let host = AccountHost(workspace)
-        tools.setEnabled(true)
-        tools.activate(host)
+        let (tools, host) = activeTools()
         let pending = try call("pair", ["name": "Claude"], on: tools)
         tools.locked = true
         XCTAssertEqual(pending.code, "locked")
@@ -607,12 +599,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     }
 
     func testOpeningAndClosingTheWindowKeepsTheSameBridgeAndPairings() throws {
-        bridge.stop()
-        bridge = nil
-        let tools = makeTools()
-        let host = AccountHost(workspace)
-        tools.setEnabled(true)
-        tools.activate(host)
+        let (tools, host) = activeTools()
         let running = try XCTUnwrap(tools.bridge)
         let pairing = try call("pair", ["name": "Claude"], on: tools)
         clock.advance(1)
@@ -646,8 +633,6 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     }
 
     func testAccountChangeStopsTheBridgeAndDropsTheWorkspace() throws {
-        bridge.stop()
-        bridge = nil
         let tools = makeTools()
         let first = AccountHost(workspace)
         tools.setEnabled(true)

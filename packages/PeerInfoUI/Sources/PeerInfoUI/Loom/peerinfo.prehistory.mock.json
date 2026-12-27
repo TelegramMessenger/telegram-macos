@@ -90,6 +90,13 @@
         "peers.setHistoryVisible": {"value": null}
       }
     },
+    "unlinkFails": {
+      "libraries": {
+        "ui.ask": {"value": {"ok": true}},
+        "peers.unlinkDiscussion": {"sequence": [{"error": "failed"}, {"error": "cancelled"}]},
+        "peers.setHistoryVisible": {"value": null}
+      }
+    },
     "convertSucceeds": {
       "libraries": {
         "peers.upgradeGroup": {

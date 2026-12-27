@@ -142,7 +142,11 @@ def reduced_lean_io(source):
 
 def generated_api(cache):
     tree = cache / "generator"
-    if not tree.exists():
+    revision = extended(tree / "revision.stamp")
+    changed = not revision.is_file() or revision.read_bytes() != GENERATOR_REVISION.encode()
+    if changed:
+        if os.path.lexists(extended(tree)):
+            files.remove(extended(tree))
         try:
             files.unpack(IOS, GENERATOR_REVISION, tree, "build-system/SwiftTL", "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift")
         except subprocess.CalledProcessError:
@@ -150,12 +154,17 @@ def generated_api(cache):
     package = tree / "build-system/SwiftTL"
     build = ["swift", "build", "-c", "release", "--package-path", package]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
-    if not program.exists():
+    if changed or not program.is_file():
+        revision.unlink(missing_ok=True)
         run(*build, stdout=subprocess.DEVNULL)
+        if not program.is_file():
+            sys.exit("SwiftTL did not build its program")
+        write(revision, GENERATOR_REVISION)
     scheme = read(SUB / "TelegramApi/swift_scheme.tl")
+    inputs = GENERATOR_REVISION + "\0" + scheme
     output = cache / "api"
     stamp = cache / "api.stamp"
-    if not stamp.is_file() or stamp.read_text() != source_stamp(scheme, output):
+    if not stamp.is_file() or stamp.read_text() != source_stamp(inputs, output):
         stamp.unlink(missing_ok=True)
         shutil.rmtree(output, ignore_errors=True)
         output.mkdir(parents=True)
@@ -164,7 +173,7 @@ def generated_api(cache):
         run(program, source, output, stdout=subprocess.DEVNULL)
         if not any(path.stat().st_size for path in output.glob("*.swift")):
             sys.exit("SwiftTL did not generate the TelegramApi sources")
-        write(source, source_stamp(scheme, output))
+        write(source, source_stamp(inputs, output))
         files.rename(source, stamp)
     return output, tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
 

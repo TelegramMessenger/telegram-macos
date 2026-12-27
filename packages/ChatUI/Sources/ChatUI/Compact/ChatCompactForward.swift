@@ -64,7 +64,7 @@ enum ChatCompactForward {
             let size = ChatHistoryStatus.size
             let plan = ChatHistoryStatus.plan("forwardHeader", [
                 "m": ChatHistoryMetrics.current.mediaLayout, "list": .bool(source.isList), "lead": .double(leadingInset), "bubble": .double(bubble.minX),
-                "incoming": .bool(incoming), "author": authorHeight.map { .double($0) } ?? .null, "name": size(text.layoutSize), "heading": size(source.heading?.layoutSize),
+                "incoming": .bool(incoming), "rtl": .bool(LoomView.interfaceRightToLeft), "author": authorHeight.map { .double($0) } ?? .null, "name": size(text.layoutSize), "heading": size(source.heading?.layoutSize),
                 "photo": photoPoint,
                 "line": source.line.map { .string($0) } ?? .null, "height": .double(rowHeight)
             ]) ?? LoomRecord()
@@ -74,7 +74,7 @@ enum ChatCompactForward {
         func side(of content: CGRect, leading: Bool, y: CGFloat, reply: CGFloat? = nil) -> (frame: CGRect, name: CGRect, photo: CGRect?) {
             let plan = ChatHistoryStatus.plan("forwardSide", [
                 "x": .double(content.minX), "width": .double(content.width), "y": .double(y), "reply": reply.map { .double($0) } ?? .null,
-                "leading": .bool(leading), "name": ChatHistoryStatus.size(text.layoutSize), "photo": photoPoint
+                "leading": .bool(leading), "rtl": .bool(LoomView.interfaceRightToLeft), "name": ChatHistoryStatus.size(text.layoutSize), "photo": photoPoint
             ]) ?? LoomRecord()
             return (ChatHistoryStatus.rect(plan["frame"]) ?? .zero, ChatHistoryStatus.rect(plan["name"]) ?? .zero, ChatHistoryStatus.rect(plan["photo"])?.toScreenPixel)
         }

@@ -23,7 +23,7 @@ SUBMODULES = ("submodules/tg_owt", "submodules/tgcalls")
 ENGINE = tuple(REPO / "packages" / name for name in ("TelegramCallsCore/Sources/CCallEngine", "TelegramCallsCore/Tests/CCallEngineTests", *(f"CallsMediaIsolation/{part}" for part in ("Sources/CCallMedia", "Sources/CCallParts", "audio", "channel", "include", "remote"))))
 WINDOWS_ONLY = {"calls_windows.py", "opus.py", "windows", "windows.cmake"}
 MACHINES = {"x64": "x86_64", "arm64": "aarch64"}
-TOOLS = {"clang-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
+TOOLS = {"clang-18": "clang-18", "clang++-18": "clang-18", "ld.lld-18": "lld-18", "llvm-ar-18": "llvm-18", "ninja": "ninja-build", **{name: name for name in ("cmake", "git", "gperf", "make", "meson", "nasm", "perl", "pkg-config")}}
 
 PINS = {
     "openssl": PROJECTS / "openssl/OpenSSLEncryption/build.sh",
@@ -31,7 +31,7 @@ PINS = {
     "ffmpeg": PROJECTS / "ffmpeg/ffmpeg/build.sh",
 }
 FFMPEG = ("opus", "vpx", "openh264", "dav1d", "ffmpeg")
-FFMPEG_TOOLS = {"clang-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
+FFMPEG_TOOLS = {"clang-18", "clang++-18", "ld.lld-18", "llvm-ar-18", "make", "meson", "nasm", "ninja", "perl"}
 PORTABLE_CODECS = {"alac_at": "alac", "gsm_ms_at": "gsm_ms", "aac_at": "aac"}
 DOWNLOADS = {"openssl": PROJECTS / "openssl", "opus": IOS / "third-party/opus"}
 TREES = {
@@ -266,6 +266,17 @@ def build_calls(output, known, environment):
     run("ninja", "-C", folder, "check", env=environment)
 
 
+def libraries_present(output):
+    manifest = output / "SHA256SUMS"
+    if not manifest.is_file():
+        return False
+    try:
+        names = [line.partition("  ")[2] for line in manifest.read_text().splitlines()]
+    except (OSError, UnicodeError):
+        return False
+    return bool(names) and all(name and Path(name).name == name and (output / "lib" / name).is_file() for name in names)
+
+
 def finish(output, arch, started, built):
     sums = "".join(f"{hashlib.sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in sorted((output / "lib").iterdir()))
     (output / "SHA256SUMS").write_text(sums)
@@ -287,13 +298,14 @@ def main():
     if not options.ffmpeg and " " in str(output):
         sys.exit("choose a folder without spaces, the compiler flags of the call libraries can't hold them")
     built = digests(names, [HERE / "calls.py", HERE / "pkg-config"] if options.ffmpeg else own_files(WINDOWS_ONLY), options.arch, ffmpeg_formats())
-    if stamp.is_current(output, output / "SHA256SUMS", *built):
+    complete = libraries_present(output)
+    if complete and stamp.is_current(output, output / "SHA256SUMS", *built):
         return
     check(options.arch, names)
     known = values(options.arch, options.jobs, output)
     environment = clean_environment(output, known)
     started = time.monotonic()
-    if not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
+    if complete and not options.ffmpeg and stamp.only_last_changed(output, output / "build/calls", *built):
         (output / stamp.UNFINISHED).touch()
         build_calls(output, known, environment)
         return finish(output, options.arch, started, built)

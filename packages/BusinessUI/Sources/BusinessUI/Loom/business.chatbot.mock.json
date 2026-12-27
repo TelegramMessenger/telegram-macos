@@ -19,6 +19,14 @@
     "peers.get": []
   },
   "scenarios": {
+    "refused": {
+      "libraries": {
+        "business.setChatbot": {
+          "error": "refused",
+          "delayMs": 400
+        }
+      }
+    },
     "searching": {
       "state": {
         "username": "loom"

@@ -1,0 +1,4 @@
+component GiftPreviewUpgradeNote(spans) {
+    Text(spans: map(spans, s => [...s, "size": 13])).font(size: 13)
+        .padding(leading: pageInset + rowInset, top: 8, bottom: 4, trailing: pageInset + rowInset).fillWidth().background(.highlight)
+}

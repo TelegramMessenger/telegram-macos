@@ -69,7 +69,6 @@ enum L {
         static var controllerBlockBot: String { Localization.translate(key: "Chat.Controller.BlockBot", hash: 0x7ec31375e8564fd1) }
         static var controllerInvitationReported: String { Localization.translate(key: "Chat.Controller.InvitationReported", hash: 0x9ef2550339821e92) }
         static var controllerReportThePersonWhoInvitedYouToThisBot: String { Localization.translate(key: "Chat.Controller.ReportThePersonWhoInvitedYouToThisBot", hash: 0x7b7af7da5cb5a41f) }
-        static var disableAdTooltip: String { Localization.translate(key: "Chat.DisableAd.Tooltip", hash: 0x8a1d62821e909cf4) }
         static var discussionMessageDeleted: String { Localization.translate(key: "Chat.Discussion.MessageDeleted", hash: 0xc222e2537a4b3614) }
         static var editCancelText: String { Localization.translate(key: "Chat.Edit.Cancel.Text", hash: 0x198a91fc0abed95f) }
         static var emojiDartResultNew: String { Localization.translate(key: "Chat.Emoji.Dart.ResultNew", hash: 0xc2a4dacda7905132) }
@@ -249,6 +248,7 @@ enum L {
 
     enum report {
         static var complicatedMessageTitle: String { Localization.translate(key: "Report.Complicated.Message.Title", hash: 0x409496f49eaf1882) }
+        static func complicatedPeerTitle(_ p1: String) -> String { Localization.translate(key: "Report.Complicated.Peer.Title", hash: 0xb4e0882c79e7ea53, [p1]) }
     }
 
     enum share {

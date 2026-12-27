@@ -14,7 +14,7 @@ from lint_deps_manifest import Call, ManifestError, SList, evaluate
 from xcode_project import OpenStepPlistError, loads
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
-FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
+FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings", "TelegramRust")
 UMBRELLAS = ("SharedCore",)
 STANDALONE = ("LoomTelegram",)
 SHARED_COMPONENTS = ("InputView", "InlineStickerLayer")
@@ -60,6 +60,11 @@ SWIFT_MARKER = re.compile(r"//|/\*|\"|#+\"")
 COMMENT_MARKER = re.compile(r"/\*|\*/")
 
 
+SUPPORTED_PLATFORMS = ("macOS", "Linux", "Windows")
+SPM_PLATFORM_MAP = {"macOS": "macOS", "linux": "Linux", "windows": "Windows"}
+PLATFORM_OS_NAMES = {"macOS": ("macOS", "OSX"), "Linux": ("Linux",), "Windows": ("Windows",)}
+
+
 class Dependency:
     __slots__ = ("kind", "name", "package_ref", "elem", "package", "modules")
 
@@ -72,10 +77,29 @@ class Dependency:
         self.modules = set()
 
     @property
-    def is_on_mac(self):
+    def platforms(self):
         condition = self.elem.value.arg("condition") if isinstance(self.elem.value, Call) else None
-        platforms = _elems_values(condition.arg("platforms")) if isinstance(condition, Call) else []
-        return not platforms or any(isinstance(platform, Call) and platform.name == "macOS" for platform in platforms)
+        if condition is None:
+            return frozenset(SUPPORTED_PLATFORMS)
+        if not isinstance(condition, Call):
+            return None
+        platforms = _elems_values(condition.arg("platforms"))
+        if not platforms:
+            return frozenset(SUPPORTED_PLATFORMS)
+        mapped = set()
+        for platform in platforms:
+            if not isinstance(platform, Call):
+                return None
+            mapped.add(SPM_PLATFORM_MAP.get(platform.name, platform.name))
+        return frozenset(mapped)
+
+    def is_on(self, platform):
+        platforms = self.platforms
+        return platforms is None or platform in platforms
+
+    @property
+    def is_on_mac(self):
+        return self.is_on("macOS")
 
 
 class Target:
@@ -105,14 +129,14 @@ def report_path(path, root):
 
 
 class Package:
-    def __init__(self, root, directory):
+    def __init__(self, root, directory, platform="macOS", portable=False, architecture="arm64"):
         self.root = root
         self.directory = directory
         self.rel = report_path(directory, root)
         self.manifest = os.path.join(directory, "Package.swift")
         with open(self.manifest, encoding="utf-8") as fh:
             self.text = fh.read()
-        self.env = evaluate(self.text)
+        self.env = evaluate(self.text, platform=platform, portable=portable, architecture=architecture)
         call = self.env.get("package")
         if not isinstance(call, Call) or call.name != "Package":
             raise ManifestError(f"{self.rel}/Package.swift: no `let package = Package(...)`")
@@ -155,12 +179,10 @@ class Package:
                 raise ManifestError(f"{self.rel}/Package.swift: a target isn't a literal .target(name: ...)")
             target = Target(self, elem.value)
             self._require_literal(elem.value, ("dependencies", "plugins", "sources", "exclude"), target.name)
-            for dep in _elems_values(elem.value.arg("dependencies")):
-                if not isinstance(dep, (str, Call)):
-                    raise ManifestError(f"{self.rel}/Package.swift: a dependency of {target.name} isn't a literal entry")
-            for plugin in _elems_values(elem.value.arg("plugins")):
-                if not isinstance(plugin, Call):
-                    raise ManifestError(f"{self.rel}/Package.swift: a plugin of {target.name} isn't a literal .plugin(...)")
+            for label, kind in (("dependencies", "dependency"), ("plugins", "plugin")):
+                for entry in _elems_values(elem.value.arg(label)):
+                    if not isinstance(entry, (str, Call)):
+                        raise ManifestError(f"{self.rel}/Package.swift: a {kind} of {target.name} isn't a literal entry")
             self.targets[target.name] = target
 
     def _require_literal(self, call, labels, owner):
@@ -184,8 +206,11 @@ def _elems_values(value):
 
 
 class Graph:
-    def __init__(self, root):
+    def __init__(self, root, platform="macOS", portable=False, architecture="arm64"):
         self.root = os.path.abspath(root)
+        self.platform = platform
+        self.architecture = architecture
+        self.portable = portable
         self.packages = {}
         self.by_dir = {}
         self.errors = []
@@ -203,7 +228,7 @@ class Graph:
                     self.errors.append(f"{rel} is not checked out: git submodule update --init -- {rel}")
                 continue
             try:
-                package = Package(self.root, directory)
+                package = Package(self.root, directory, platform=platform, portable=portable, architecture=architecture)
             except (ManifestError, OSError, UnicodeDecodeError) as error:
                 self.errors.append(f"{rel}/Package.swift: {error}")
                 continue
@@ -311,13 +336,13 @@ class Graph:
             if directive:
                 condition = condition.split("//", 1)[0].strip()
                 if directive == "#if":
-                    value = _condition(condition, target.defines, flags)
+                    value = _condition(condition, target.defines, flags, self.platform)
                     stack.append([value, value is True, value is None, "canImport" in condition])
                 elif not stack:
                     continue
                 elif directive == "#elseif":
                     top = stack[-1]
-                    value = _condition(condition, target.defines, flags)
+                    value = _condition(condition, target.defines, flags, self.platform)
                     if top[1] or value is False:
                         top[0] = False
                     else:
@@ -408,7 +433,7 @@ class Graph:
         target = self.targets.get(module)
         if target is not None:
             for dep in target.dependencies:
-                for m in dep.modules if dep.is_on_mac else ():
+                for m in dep.modules if dep.is_on(self.platform) else ():
                     result |= self.provided(m)
                     result |= self.closure(m)
         return result
@@ -585,7 +610,7 @@ def _read(path):
         return None
 
 
-def _condition(text, defines, flags):
+def _condition(text, defines, flags, platform="macOS"):
     tokens = []
     position = 0
     while position < len(text):
@@ -615,7 +640,7 @@ def _condition(text, defines, flags):
             name, argument = token.split("(", 1)
             argument = argument.rstrip(")")
             if name == "os":
-                return argument in ("macOS", "OSX")
+                return argument in PLATFORM_OS_NAMES.get(platform, ())
             if name in ("swift", "compiler"):
                 return True
             if name == "targetEnvironment":
@@ -1353,8 +1378,8 @@ def removable_pairs(result):
     return pairs
 
 
-def declared_dependencies(text):
-    env = evaluate(text)
+def declared_dependencies(text, platform="macOS", portable=False, architecture="arm64"):
+    env = evaluate(text, platform=platform, portable=portable, architecture=architecture)
     call = env.get("package")
     out = {}
     if not isinstance(call, Call):
@@ -1377,6 +1402,13 @@ def fix_unused(root, result, include_tests, only_packages):
     wanted = removable_pairs(result)
     diffs = []
     skipped = []
+    platform_views = [
+        (f"{platform} ({architecture})", platform, True,
+         Graph(root, platform=platform, portable=True, architecture=architecture))
+        for platform in ("Linux", "Windows") for architecture in ("x86_64", "arm64")
+    ] + [
+        ("macOS (portable)", "macOS", True, Graph(root, platform="macOS", portable=True)),
+    ]
 
     def editable(target):
         return target.kind == "regular" or include_tests
@@ -1388,6 +1420,73 @@ def fix_unused(root, result, include_tests, only_packages):
         if owners and all(owner is not None and not owner.swift for owner in owners):
             return "a C/ObjC library, maybe needed only for linking"
         return None
+
+    def used_on_other_platform(package, target, dep):
+        if dep.platforms is None or not dep.platforms <= set(SUPPORTED_PLATFORMS):
+            return "has an unsupported platform condition"
+        for label, platform, _, pgraph in platform_views:
+            ppkg = pgraph.packages.get(package.dir_name)
+            if ppkg is None:
+                if any(err.startswith(f"{package.rel}/Package.swift:") for err in pgraph.errors):
+                    return f"manifest could not be evaluated for {label}"
+                continue
+            ptarget = ppkg.targets.get(target.name)
+            if ptarget is None:
+                continue
+            if ptarget.partial:
+                return f"target has partial imports on {label}"
+            imported = set(ptarget.imports)
+            for pdep in ptarget.dependencies:
+                if pdep.name != dep.name or not pdep.is_on(platform):
+                    continue
+                if dep.elem.origin is not None and pdep.elem.origin is not None and pdep.elem.origin != dep.elem.origin:
+                    continue
+                if not ptarget.swift:
+                    return f"still used on {label}"
+                needed = pgraph.dependency_provides(pdep) & imported
+                if not needed:
+                    continue
+                if result["details"].get(("core_member", target.name, dep.name), {}).get("redundant"):
+                    covered = set()
+                    for other in ptarget.dependencies:
+                        if other is pdep or not other.is_on(platform):
+                            continue
+                        covered |= pgraph.dependency_provides(other)
+                    if needed <= covered:
+                        continue
+                return f"still used on {label}"
+        return None
+
+    def origin_needed_on_other_platform(package, origin, mac_users):
+        mac_pairs = {(t.name, d.name) for t, d in mac_users}
+        for label, platform, _, pgraph in platform_views:
+            ppkg = pgraph.packages.get(package.dir_name)
+            if ppkg is None:
+                if any(err.startswith(f"{package.rel}/Package.swift:") for err in pgraph.errors):
+                    return f"manifest could not be evaluated for {label}"
+                continue
+            for ptarget in ppkg.targets.values():
+                for pdep in ptarget.dependencies:
+                    if pdep.elem.origin != origin or not pdep.is_on(platform):
+                        continue
+                    if (ptarget.name, pdep.name) not in mac_pairs:
+                        return f"the same entry is still used on {label} by {ptarget.name}"
+        return None
+
+    def ref_needed_on_other_platform(package, name, spans):
+        for _, _, _, pgraph in platform_views:
+            ppkg = pgraph.packages.get(package.dir_name)
+            if ppkg is None:
+                if any(err.startswith(f"{package.rel}/Package.swift:") for err in pgraph.errors):
+                    return True
+                continue
+            if _plugin_uses(ppkg, {name}):
+                return True
+            for ptarget in ppkg.targets.values():
+                for pdep in ptarget.dependencies:
+                    if pdep.elem.origin not in spans and pdep.kind == "product" and _ref_name(ppkg, pdep.package_ref) == name:
+                        return True
+        return False
 
     for package in sorted(graph.packages.values(), key=lambda p: p.dir_name):
         if not graph.linted(package) or (only_packages and package.dir_name not in only_packages):
@@ -1404,6 +1503,10 @@ def fix_unused(root, result, include_tests, only_packages):
             if reason:
                 skipped.append(f"{package.rel}: {target.name} -> {dep.name} ({reason}; remove it by hand)")
                 continue
+            platform_reason = used_on_other_platform(package, target, dep)
+            if platform_reason:
+                skipped.append(f"{package.rel}: {target.name} -> {dep.name} ({platform_reason})")
+                continue
             removable.setdefault(dep.elem.origin, []).append((target, dep))
         spans = []
         expected = {}
@@ -1414,11 +1517,16 @@ def fix_unused(root, result, include_tests, only_packages):
                 for target, dep in users:
                     skipped.append(f"{package.rel}: {target.name} -> {dep.name} (the same entry is still used by another target)")
                 continue
+            other_origin_reason = origin_needed_on_other_platform(package, origin, users)
+            if other_origin_reason:
+                for target, dep in users:
+                    skipped.append(f"{package.rel}: {target.name} -> {dep.name} ({other_origin_reason})")
+                continue
             ref_origins = [r for r in package.ref_elems if r["elem"].origin == origin]
             names = {r["name"] for r in ref_origins}
             if names:
                 remaining = [d for t, d in all_elems if d.elem.origin != origin and d.kind == "product" and _ref_name(package, d.package_ref) in names]
-                if remaining or _plugin_uses(package, names):
+                if remaining or _plugin_uses(package, names) or any(ref_needed_on_other_platform(package, n, {origin}) for n in names):
                     for target, dep in users:
                         skipped.append(f"{package.rel}: {target.name} -> {dep.name} (its deps entry also declares a package still in use)")
                     continue
@@ -1431,7 +1539,7 @@ def fix_unused(root, result, include_tests, only_packages):
         unused_refs = {item for source, item in flatten(result["found"]["unused"]) if source == f"{package.dir_name} (package)"}
         for name in sorted(n for n in removed_refs | unused_refs if n):
             still = [d for t, d in all_elems if d.elem.origin not in spans and d.kind == "product" and _ref_name(package, d.package_ref) == name]
-            if still or _plugin_uses(package, {name}):
+            if still or _plugin_uses(package, {name}) or ref_needed_on_other_platform(package, name, set(spans)):
                 continue
             for ref in package.ref_elems:
                 if ref["name"] != name or ref["elem"].origin is None or ref["elem"].origin in spans:
@@ -1448,6 +1556,8 @@ def fix_unused(root, result, include_tests, only_packages):
         try:
             before = declared_dependencies(text)
             after = declared_dependencies(new_text)
+            for _, platform, portable, pgraph in platform_views:
+                declared_dependencies(new_text, platform=platform, portable=portable, architecture=pgraph.architecture)
         except ManifestError as error:
             skipped.append(f"{package.rel}: the edit would not parse ({error})")
             continue

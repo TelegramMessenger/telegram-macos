@@ -2,6 +2,7 @@ import XCTest
 import InputDataUI
 import LoomCore
 import LoomUI
+import UITestSupport
 @testable import GalleryUI
 
 private final class HostWithoutView: LoomHost {
@@ -17,6 +18,19 @@ final class GalleryLoomScreensTests: XCTestCase {
         let content = LoomHostView(frame: .zero)
         XCTAssertTrue(GMagnifyView.makeMagnifyView(content, contentSize: CGSize(width: 40, height: 30)).contentView === content)
         XCTAssertEqual(GMagnifyView.makeMagnifyView(HostWithoutView(), contentSize: CGSize(width: 40, height: 30)).contentSize, CGSize(width: 40, height: 30))
+    }
+
+    func testTheMenuOpensOnEveryPartOfThePictureButNotBesideIt() {
+        let window = TestWindow.make(CGSize(width: 400, height: 300)), frame = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let content = LoomHostView(frame: .zero), player = LoomHostView(frame: CGRect(x: 0, y: 0, width: 100, height: 75))
+        content.addSubview(player)
+        let page = GMagnifyView(content, contentSize: CGSize(width: 200, height: 150), progressContext: nil, navigation: nil, fillFrame: { _ in frame })
+        page.view.frame = frame
+        window.contentHost?.attachSlot(page.view, below: nil)
+        page.view.layoutSubtreeIfNeeded()
+        for (host, point, opens) in [(player, CGPoint(x: 50, y: 40), true), (content, CGPoint(x: 150, y: 120), true), (page.view, CGPoint(x: 10, y: 10), false)] {
+            XCTAssertEqual(page.opensMenu(at: host.convert(point, to: nil)), opens, "\(point)")
+        }
     }
 
     func testChromeImagesLoadOnlyTheRequestedArtwork() throws {

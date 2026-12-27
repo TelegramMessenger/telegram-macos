@@ -1,5 +1,6 @@
 import Foundation
 import ColorPalette
+import Colors
 import InputDataUI
 import LoomCompiler
 import LoomTools
@@ -50,7 +51,8 @@ public final class TelegramSkins {
 
     let queue = DispatchQueue(label: "Telegram.Skins", qos: .userInitiated)
     private let lock = NSLock()
-    private var current: RuntimeSkin?
+    private var untinted, current: RuntimeSkin?
+    private var look: ThemePaletteSettings.Skin?
     var variants: [ColorPalette] { current?.variants ?? [] }
     private var usesColors = false
     public var persistTheme: ((String?, Bool?) -> Void)?
@@ -64,8 +66,17 @@ public final class TelegramSkins {
             let loom = base.isDark ? style.night : style.day
             guard native?.isEmpty == false || loom?.isEmpty == false else { return nil }
             let key = "palette." + package.manifest.id + (base.isDark ? ".night" : ".day")
-            return patched(base, colors: native ?? [:]).withUpdatedName(key)
+            let accents = style.accents?[base.isDark ? "night" : "day"] ?? [native?["accent"] ?? loom?["accent"] ?? base.accent.hexString] + base.accentList.dropFirst().map(\.accent.hexString)
+            return patched(base, colors: (native ?? [:]).merging(["basicAccent": accents[0]]) { $1 }, accents: accents).withUpdatedName(key)
         }
+    }
+
+    func accent(of colors: ColorPalette) -> PlatformColor {
+        variants.contains { $0.name == colors.name } ? colors.basicAccent : colors.accent
+    }
+
+    func tinted(_ colors: ColorPalette, accent: PlatformColor) -> ColorPalette? {
+        variants.contains { $0.name == colors.name } ? untinted?.tinted([colors.isDark ? "night" : "day": accent.hexString]).variants.first { $0.isDark == colors.isDark } : nil
     }
 
     public func syncTheme() {
@@ -73,8 +84,13 @@ public final class TelegramSkins {
     }
 
     public func resolve(_ stored: ThemePaletteSettings) -> (settings: ThemePaletteSettings, skinned: Bool) {
-        let result = Self.resolve(stored, for: current)
-        if usesColors != result.skinned { usesColors = result.skinned; applyStyle() }
+        let runtime = look == stored.skin ? current : untinted.map { $0.tinted(stored.skin?.id == $0.package.manifest.id ? stored.skin?.accents ?? [:] : [:]) }
+        let result = Self.resolve(stored, for: runtime)
+        if usesColors != result.skinned || look != result.settings.skin {
+            (usesColors, look) = (result.skinned, result.settings.skin)
+            lock.withLock { current = runtime }
+            applyStyle()
+        }
         return result
     }
 
@@ -82,7 +98,7 @@ public final class TelegramSkins {
         let package = runtime?.package, variants = runtime?.variants ?? []
         let id = variants.isEmpty ? nil : package?.manifest.id
         let settings = stored.skin?.id == id ? stored : stored.applyingSkin(id, dark: variants.count == 1 ? variants.first?.isDark : nil)
-        let variant = settings.skin?.selected == true ? variants.first { $0.isDark == settings.palette.isDark } : nil
+        let variant = settings.skin?.selected == true ? runtime?.tinted(settings.skin?.accents ?? [:]).variants.first { $0.isDark == settings.palette.isDark } : nil
         let paletted = variant.map { settings.withUpdatedPalette($0, selecting: false) } ?? settings
         let fontFamily = package?.style?.fontFamily.flatMap(ThemeFontFamily.init(rawValue:))
         let sized = package?.style?.tokens?["fontSize"].map { paletted.withUpdatedFontSize(CGFloat($0)) } ?? paletted
@@ -149,10 +165,7 @@ public final class TelegramSkins {
             SkinDrawer.present(id, package: package, context: context)
         }
         LoomScreenResolver.activeSkin = { [weak self] in
-            guard let self else { return nil }
-            self.lock.lock()
-            defer { self.lock.unlock() }
-            return self.current?.skin
+            self.flatMap { skins in skins.lock.withLock { skins.current?.skin } }
         }
         if CommandLine.arguments.contains("-ResetSkin") { load("builtin") } else if selectedID != "builtin", launchURLs(selectedID).allSatisfy({ !FileManager.default.fileExists(atPath: $0.path) }),
                   Self.bundledURL(selectedID) == nil {
@@ -170,25 +183,17 @@ public final class TelegramSkins {
         launchCompile = (id, .now() + Self.launchCompileBudget, done)
         queue.async { [self] in
             let compiled = try? readLayers(id, folder: folder, remembering: true)
-            lock.lock()
-            launchCompiled = compiled
-            lock.unlock()
+            lock.withLock { launchCompiled = compiled }
             done.signal()
-            DispatchQueue.main.async { [weak self] in
-                guard let self, !self.launched else { return }
-                self.launch()
-            }
+            DispatchQueue.main.async { [weak self] in self?.launch() }
         }
     }
 
     private func awaitLaunchCompile(_ id: String) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
         if launchCompile == nil { beginLaunchCompile(id) }
-        guard let pending = launchCompile, pending.id == id else { return nil }
-        guard pending.done.wait(timeout: pending.deadline) == .success else { return nil }
+        guard let pending = launchCompile, pending.id == id, pending.done.wait(timeout: pending.deadline) == .success else { return nil }
         pending.done.signal()
-        lock.lock()
-        defer { lock.unlock() }
-        return launchCompiled.flatMap { $0.package.manifest.id == id ? $0 : nil }
+        return lock.withLock { launchCompiled.flatMap { $0.package.manifest.id == id ? $0 : nil } }
     }
 
     @discardableResult
@@ -198,7 +203,7 @@ public final class TelegramSkins {
         guard sequence == 0, selectedID != "builtin" else { return false }
         let id = selectedID
         guard let restored = launchPackage(id) else { load(id); return false }
-        record(restored.package)
+        record(restored.package.manifest, restored.package.preview)
         activate(restored.package, images: prepare(restored.package.assets))
         guard let folder else { return true }
         if let digest = restored.digest {
@@ -207,7 +212,7 @@ public final class TelegramSkins {
                 self?.revalidate(id, digest: digest, stale: restored.stale, generation: generation, folder: folder)
             }
         }
-        schedulePrecompile()
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.precompileDelay) { [weak self] in self?.precompileOthers() }
         return true
     }
 
@@ -262,16 +267,9 @@ public final class TelegramSkins {
     static let precompileDelay: TimeInterval = 20
     private var precompiling = false
 
-    private func schedulePrecompile() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.precompileDelay) { [weak self] in
-            self?.precompileOthers()
-        }
-    }
-
     private func precompileOthers() {
         guard Self.isAvailable, let folder else { return }
-        let selected = selectedID
-        let ids = (Self.officialIDs + imported.prefix(16)).filter { $0 != selected }
+        let ids = (Self.officialIDs + imported.prefix(16)).filter { $0 != selectedID }
         guard !ids.isEmpty, !precompiling else { return }
         precompiling = true
         DispatchQueue.global(qos: .utility).async { [self] in
@@ -366,6 +364,21 @@ public final class TelegramSkins {
         let implemented: Set<String>
         let icons: LoomIconSet?
         let themes: (day: LoomThemeStyle, night: LoomThemeStyle)
+        var accents: [String: String] = [:]
+
+        func tinted(_ accents: [String: String]) -> RuntimeSkin {
+            let bases = variants.filter { accents[$0.isDark ? "night" : "day"] != nil }.map { palette -> (String, Value) in
+                let colors = Dictionary(uniqueKeysWithValues: PaletteColor.allCases.map { ($0.stringValue, Value.string(palette[$0].loomSRGBHex)) })
+                return (palette.isDark ? "night" : "day", ["own": .string(palette.basicAccent.hexString), "colors": .record(LoomRecord(colors))])
+            }
+            guard accents != self.accents, let source = (try? JSONEncoder().encode(package.style)).flatMap({ LoomJSON.decodeUTF8($0, maxBytes: LoomSkinPackage.maxInput, maxNodes: 32768) }),
+                  let changed = LoomJSON.boundedObject(SettingsLogicDocument("settings.skin_tint").run("tint", [source, .record(LoomRecord(accents.mapValues(Value.string))), .record(LoomRecord(Dictionary(uniqueKeysWithValues: bases)))], result: "style")) as? [String: Any],
+                  let style = try? JSONDecoder().decode(LoomSkinStyle.self, from: JSONSerialization.data(withJSONObject: changed)) else { return self }
+            var package = package
+            package.style = style
+            return RuntimeSkin(package: package, skin: skin, variants: variants.map { TelegramSkins.patched($0, colors: ($0.isDark ? style.palette?.night : style.palette?.day) ?? [:]) },
+                               implemented: implemented, icons: icons, themes: TelegramSkins.themeStyles(package), accents: accents)
+        }
     }
 
     public static func runtime(_ compiled: LoomSkinPackage, source: URL) -> RuntimeSkin {
@@ -407,9 +420,8 @@ public final class TelegramSkins {
         let package = made?.package
         if preview == nil { defaults.set(id, forKey: domain + ".selected") }
         if package == nil, let launchURL { Self.removeCache(launchURL) }
-        lock.lock()
-        current = made
-        lock.unlock()
+        untinted = made
+        lock.withLock { current = made?.tinted(look?.id == id ? look?.accents ?? [:] : [:]) }
         LoomSkinHost.presentations = (package?.style?.presentations ?? [:]).mapValues(\.record)
         LoomSkinHost.motionDuration = package?.style?.motion?.duration
         LoomSkinHost.modalCornerRadius = package?.style?.tokens?["modalCornerRadius"]
@@ -476,8 +488,9 @@ public final class TelegramSkins {
         }
     }
 
-    public static func patched(_ base: ColorPalette, colors: [String: String]) -> ColorPalette {
-        PaletteFile.patched(base, hexColors: colors.filter { LoomSkinPackage.paletteKeys.contains($0.key) && LoomSkinPackage.isPaletteColor($0.value) })
+    public static func patched(_ base: ColorPalette, colors: [String: String], accents: [String]? = nil) -> ColorPalette {
+        PaletteFile.patched(base, hexColors: colors.filter { LoomSkinPackage.paletteKeys.contains($0.key) && LoomSkinPackage.isPaletteColor($0.value) },
+                            accentList: accents?.compactMap { PlatformColor(hexString: $0).map { PaletteAccentColor($0) } })
     }
 
     static func image(width: Int, height: Int, rgba: Data) -> LoomPixelImage? {
@@ -497,11 +510,7 @@ public final class TelegramSkins {
     }
 
     private func prepare(_ assets: [String: LoomSkinAsset]) -> [String: LoomPixelImage] {
-        var images = [String: LoomPixelImage]()
-        for (id, asset) in assets {
-            images["asset." + id] = Self.image(width: asset.width, height: asset.height, rgba: asset.rgba)
-        }
-        return images
+        Dictionary(uniqueKeysWithValues: assets.compactMap { id, asset in Self.image(width: asset.width, height: asset.height, rgba: asset.rgba).map { ("asset." + id, $0) } })
     }
 
     func drawerContext(_ base: LoomUIContext, package: LoomSkinPackage) -> LoomUIContext {
@@ -702,6 +711,20 @@ public final class TelegramSkins {
         return try Self.read(folder.appendingPathComponent(id + ".tgskin"))
     }
 
+    private func listing(_ id: String, folder: URL) -> (manifest: LoomSkinManifest, preview: Value)? {
+        var layers = [(manifest: LoomSkinManifest, style: [String: Any])](), next: String? = id
+        while let key = next {
+            guard layers.count < LoomSkinContracts.maximumChain, Self.isOfficial(key), let bytes = try? packageBytes(key, folder: folder),
+                  let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any], let fields = object["manifest"] as? [String: Any],
+                  let manifest = try? JSONDecoder().decode(LoomSkinManifest.self, from: JSONSerialization.data(withJSONObject: fields)) else { return nil }
+            layers.append((manifest, object["style"] as? [String: Any] ?? [:]))
+            next = manifest.extends
+        }
+        let merged = layers.reversed().reduce([:]) { LoomSkinCascade.merge($0, $1.style) }
+        guard let style = try? JSONDecoder().decode(LoomSkinStyle.self, from: JSONSerialization.data(withJSONObject: merged)) else { return nil }
+        return (layers[0].manifest, LoomSkinPackage.preview(style))
+    }
+
     private func readLayers(_ id: String, folder: URL, remembering: Bool = false) throws -> (package: LoomSkinPackage, layers: [LaunchLayer]) {
         if let known = recentlyCompiled(id, folder: folder) { return known }
         if remembering, let restored = restoreLaunchPackage(id), !restored.stale, let known = recentlyCompiled(id, folder: folder) { return known }
@@ -726,37 +749,27 @@ public final class TelegramSkins {
     private var recent = [(package: LoomSkinPackage, layers: [LaunchLayer])]()
 
     private func remember(_ compiled: (package: LoomSkinPackage, layers: [LaunchLayer])) {
-        lock.lock()
-        defer { lock.unlock() }
-        recent.removeAll { $0.package.manifest.id == compiled.package.manifest.id }
-        recent.insert(compiled, at: 0)
-        if recent.count > Self.recentCount { recent.removeLast(recent.count - Self.recentCount) }
+        lock.withLock { recent = Array(([compiled] + recent.filter { $0.package.manifest.id != compiled.package.manifest.id }).prefix(Self.recentCount)) }
     }
 
     private func recentlyCompiled(_ id: String, folder: URL) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
-        lock.lock()
-        let known = recent.first { $0.package.manifest.id == id }
-        lock.unlock()
-        guard let known else { return nil }
-        for layer in known.layers {
-            guard layer.official == Self.isOfficial(layer.id), let bytes = try? packageBytes(layer.id, folder: folder),
-                  LoomOverrideRecord.sha256(bytes) == layer.digest else { return nil }
-        }
-        return known
+        guard let known = lock.withLock({ recent.first { $0.package.manifest.id == id } }) else { return nil }
+        return known.layers.allSatisfy { layer in
+            layer.official == Self.isOfficial(layer.id) && (try? packageBytes(layer.id, folder: folder)).map(LoomOverrideRecord.sha256) == layer.digest
+        } ? known : nil
     }
 
-    private func record(_ package: LoomSkinPackage) {
-        let key = package.manifest.id
-        if let index = available.firstIndex(where: { $0.id == key }) { available[index] = package.manifest }
-        else { available.append(package.manifest) }
-        previews[key] = package.preview
+    private func record(_ manifest: LoomSkinManifest, _ preview: Value) {
+        if let index = available.firstIndex(where: { $0.id == manifest.id }) { available[index] = manifest }
+        else { available.append(manifest) }
+        previews[manifest.id] = preview
     }
 
     func load(_ id: String?, url: URL? = nil, action: String = "", name: String = "", files: [String: String]? = nil,
               context: (any AccountContextProtocol)? = nil, completion: ((String?) -> Void)? = nil) {
         guard let folder else { return }
         sequence += 1
-        let generation = sequence, installed = imported, wanted = selectedID, editing = project
+        let generation = sequence, installed = imported, wanted = selectedID, active = selected?.manifest.id, editing = project
         refusal = nil
         selection?.cancel()
         let ticket = Progress(totalUnitCount: 1)
@@ -778,7 +791,7 @@ public final class TelegramSkins {
                 guard let show else { return finish(LoomOverrideError("Skin screen preparation failed")) }
                 previewing = nil
                 usesColors = colors
-                if let package = runtime?.package { record(package) }
+                if let package = runtime?.package { record(package.manifest, package.preview) }
                 activate(runtime?.package, images: images, runtime: runtime) {
                     show()
                     finish()
@@ -795,11 +808,11 @@ public final class TelegramSkins {
                     var refused: (id: String, message: String)?
                     for key in Self.officialIDs + installed.prefix(16) {
                         do {
-                            let package = try readLayers(key, folder: folder).package
-                            if !package.manifest.abstract {
-                                catalog.append(package.manifest)
-                                looks[key] = package.preview
-                            }
+                            let listed = key != wanted || key == active ? listing(key, folder: folder) : nil
+                            let compiled = listed == nil ? try readLayers(key, folder: folder).package : nil
+                            guard let (manifest, preview) = listed ?? compiled.map({ (manifest: $0.manifest, preview: $0.preview) }), !manifest.abstract else { continue }
+                            catalog.append(manifest)
+                            looks[key] = preview
                         } catch { if key == wanted { refused = Self.refused(key, error) } }
                     }
                     return DispatchQueue.main.async { [self] in
@@ -871,7 +884,7 @@ public final class TelegramSkins {
                         else { LoomDeveloperWindow.updateSkin(key, staged) }
                     }
                     if action == "rename", selected?.manifest.id != key {
-                        record(package)
+                        record(package.manifest, package.preview)
                         updateProject()
                         return finish()
                     }
@@ -919,9 +932,7 @@ public final class TelegramSkins {
 
     func save(_ project: SkinProject, path: String, text: String, completion: @escaping (String?) -> Void) {
         guard !busy, project === self.project, imported.contains(project.id), project.files[path] != nil else { return completion("Skin unavailable") }
-        var files = project.files
-        files[path] = text
-        load(project.id, action: "save", files: files, completion: completion)
+        load(project.id, action: "save", files: project.files.merging([path: text]) { $1 }, completion: completion)
     }
 
     static func refused(_ id: String, _ error: Error) -> (id: String, message: String) {
@@ -940,6 +951,15 @@ public final class TelegramSkins {
         let token = UUID()
         observers[token] = update
         if !busy, !catalogLoaded { load(nil) } else { notify() }
+        if !catalogLoaded, let folder {
+            DispatchQueue.global(qos: .userInitiated).async { [self] in
+                let listed = Self.officialIDs.compactMap { listing($0, folder: folder) }.filter { !$0.manifest.abstract }
+                DispatchQueue.main.async { [self] in
+                    for skin in listed where !available.contains(where: { $0.id == skin.manifest.id }) { record(skin.manifest, skin.preview) }
+                    notify()
+                }
+            }
+        }
         precompileOthers()
         return { [weak self] in self?.observers[token] = nil }
     }
@@ -1158,7 +1178,7 @@ extension TelegramSkins {
                     guard try accept() else { return report }
                     try next.commit()
                     sequence += 1
-                    record(package)
+                    record(package.manifest, package.preview)
                     if selectedID == id && previewing == nil {
                         activate(package, images: images)
                         report["live"] = true

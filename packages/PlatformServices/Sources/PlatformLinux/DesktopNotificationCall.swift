@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public struct DesktopNotificationCapabilities: Equatable {
     public let actions, body, bodyMarkup, inhibitions, inlineReply, sound: Bool
@@ -34,53 +35,25 @@ public struct DesktopNotificationCall: Equatable {
     public internal(set) var hints: [String: Hint]
 
     public init(_ request: PlatformNotificationRequest, reply: PlatformNotificationReplyAction?, capabilities: DesktopNotificationCapabilities) {
-        func busText(_ value: String) -> String {
-            String(String.UnicodeScalarView(value.unicodeScalars.map { $0.value == 0 ? "\u{FFFD}" : $0 }))
-        }
+        let can = [capabilities.actions, capabilities.body, capabilities.bodyMarkup, capabilities.inlineReply, capabilities.sound]
+        let flags = can.indices.reduce(UInt64(0)) { can[$1] ? $0 | 1 << UInt64($1) : $0 }
+        let input = telegramRustFields([request.title, request.subtitle, request.body, request.soundName, request.dismissButtonTitle,
+                                        reply?.title, reply?.placeholder, reply?.buttonTitle])
+        var summary = request.title, body = ""
         var actions: [String] = []
-        var hints: [String: Hint] = ["category": .string("im.received")]
-        if capabilities.actions {
-            actions += [DesktopNotificationAction.open.rawValue, ""]
-            if let title = request.dismissButtonTitle {
-                actions += [DesktopNotificationAction.dismiss.rawValue, busText(title)]
-            }
-            if let reply = reply, capabilities.inlineReply {
-                actions += [DesktopNotificationAction.reply.rawValue, busText(reply.title)]
-                hints["x-kde-reply-placeholder-text"] = .string(busText(reply.placeholder))
-                hints["x-kde-reply-submit-button-text"] = .string(busText(reply.buttonTitle))
+        var hints: [String: Hint] = [:]
+        for line in telegram_notification_call(flags, input, input.count).lines {
+            switch line[0] {
+            case "text": (summary, body) = (line[1], line[2])
+            case "action": actions += line[1...]
+            case "flag": hints[line[1]] = .flag(line[2] == "1")
+            default: hints[line[1]] = .string(line[2])
             }
         }
-        if capabilities.sound {
-            if let file = request.soundFile {
-                hints["sound-file"] = .string(file)
-            } else if request.soundName != nil {
-                hints["sound-name"] = .string(Self.soundName)
-            } else {
-                hints["suppress-sound"] = .flag(true)
-            }
-        }
-        let text = busText([request.subtitle ?? "", request.body].filter { !$0.isEmpty }.joined(separator: "\n"))
-        summary = busText(request.title)
-        body = !capabilities.body ? "" : (capabilities.bodyMarkup ? Self.escaped(text) : text)
-        self.actions = actions
-        self.hints = hints
+        (self.summary, self.body, self.actions, self.hints) = (summary, body, actions, hints)
     }
 
     public func offers(_ action: DesktopNotificationAction) -> Bool {
         stride(from: 0, to: actions.count, by: 2).contains { actions[$0] == action.rawValue }
-    }
-
-    private static func escaped(_ text: String) -> String {
-        var result = ""
-        result.reserveCapacity(text.utf8.count)
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "&": result.append("&amp;")
-            case "<": result.append("&lt;")
-            case ">": result.append("&gt;")
-            default: result.unicodeScalars.append(scalar)
-            }
-        }
-        return result
     }
 }

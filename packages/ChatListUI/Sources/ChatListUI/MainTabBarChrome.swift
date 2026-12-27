@@ -189,7 +189,7 @@ final class MainTabBarModel {
         guard let container else { return }
         switch name {
         case "selectTab", "selectTabKey":
-            if let index = index(of: args.first) { select(index) }
+            if let index = index(of: args.first) { container.selectTab(at: index) }
         case "menuPick":
             guard let id = args.first, let pick = menus?.pick else { return }
             menus?.pick = nil
@@ -222,11 +222,6 @@ final class MainTabBarModel {
         guard let container, let tab else { return nil }
         guard let key = tab.asString else { return tab.asInt }
         return (0 ..< container.count).first { MainTabBarModel.key(container.tab(at: $0)) == key }
-    }
-
-    func select(_ index: Int) {
-        container?.selectTab(at: index)
-        schedulePush()
     }
 
     func schedulePush() {
@@ -292,15 +287,10 @@ final class MainTabBarModel {
         return .record(fields)
     }
 
-    func records() -> [Value] {
-        guard let container else { return [] }
-        images.clearStills()
-        return (0 ..< container.count).map { record(container.tab(at: $0)) }
-    }
-
     func push() {
         guard let container, let screen else { return }
-        let items = records()
+        images.clearStills()
+        let items = (0 ..< container.count).map { record(container.tab(at: $0)) }
         let scale = screen.view.window?.backingScaleFactor ?? System.backingScale
         screen.handle("tabs", [
             .list(items),
@@ -325,6 +315,7 @@ extension LocalAnimatedSticker {
         case .tab_contacts: .iconTabContacts
         case .tab_calls: .iconTabRecentCalls
         case .tab_chats: .iconTabChatList
+        case .tab_news: .iconTabNews
         case .tab_settings: .iconTabSettings
         default: nil
         }
@@ -353,8 +344,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let next = theme.color(element.style.foreground, default: "text")
         guard next != color || size != self.size || scale.animationScale != self.scale else { return }
-        color = next
-        (self.size, self.scale) = (size, scale.animationScale)
+        (color, self.size, self.scale) = (next, size, scale.animationScale)
         let playing = pendingPlay
         pendingPlay = false
         start(playing: playing && !Platform.current.accessibility.reduceMotion)
@@ -374,8 +364,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
         attempt += 1
         if isStill { showStill(color) }
         Queue.mainQueue().after(Self.patience) { [weak self, attempt] in
-            guard let self, self.attempt == attempt, self.drawnColor != color else { return }
-            self.showStill(color)
+            if let self, self.attempt == attempt, self.drawnColor != color { self.showStill(color) }
         }
         guard let data = sticker.data else { return }
         let policy: LottiePlayPolicy = playing ? .toEnd(from: 0) : .toEnd(from: .max)

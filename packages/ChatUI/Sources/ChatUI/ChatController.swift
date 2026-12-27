@@ -603,7 +603,6 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         installScheduledModeInteractions()
     }
 
-    var carryComposerOnThreadSwitch: Bool = false
     public func pageLayout(_ frame: NSRect, previous: NSRect?, inset: CGFloat, curve: LoomCurve?) {
         guard previous != frame || genericView.currentHeaderInset != inset else { return }
         genericView.currentHeaderInset = inset
@@ -634,7 +633,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         nextTransaction.swap(nil)?()
         if let unsent {
             chatInteraction.update { $0.updatedInterfaceState {
-                $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds).withUpdatedHideSendersName(unsent.hideSendersName, saveTempValue: false).withUpdatedHideCaption(unsent.hideCaptions)
+                $0.withUpdatedForwardMessageIds(unsent.forwardMessageIds, options: unsent.forwardOptions)
             } }
         }
         guard appliedInitialHistory || chatInteraction.hasUnsavedDraft else { return }
@@ -710,21 +709,15 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         return nil
     }
 
-    var isConfirmingDiscardRecording: Bool = false
-
     private func handleChatReturn() -> KeyHandlerResult {
-        if chatInteraction.presentation.recordingState != nil, let event = Platform.current.input.currentEvent, ChatSilentSendShortcut.matches(event) {
-            return .invoked
-        }
-        if let transcription = chatInteraction.voiceTranscription, transcription.isActive, chatInteraction.presentation.recordingState != nil {
+        guard let recorder = chatInteraction.presentation.recordingState else { return .rejected }
+        if let event = Platform.current.input.currentEvent, ChatSilentSendShortcut.matches(event) { return .invoked }
+        if let transcription = chatInteraction.voiceTranscription, transcription.isActive {
             transcription.perform(.edit)
-            return .invoked
+        } else {
+            chatInteraction.sendRecording(recorder, via: .keyboard)
         }
-        if let recordingState = chatInteraction.presentation.recordingState {
-            recordingState.send(from: chatInteraction, via: .keyboard, closingOtherModals: true)
-            return .invoked
-        }
-        return .rejected
+        return .invoked
     }
 
     var didCleanup: Bool = false
@@ -785,6 +778,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         chatInteraction.saveState(scrollState: immediateScrollState())
 
         context.window.removeAllHandlers(for: self)
+        if chatInteraction.hiddenChatsFloor == nil { LoomModals.keep(self, in: context.window) }
 
         if let window = window {
             if window !== context.window {
@@ -1338,6 +1332,13 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 }
 
 extension TelegramPresentationTheme {
+    public func skinBackground(_ mode: TableBackgroundMode) -> TableBackgroundMode {
+        guard bubbled, let skin = LoomSkinHost.wallpaper(dark: colors.isDark), wallpaper.wallpaper == colors.wallpaper.wallpaper, LoomScreenResolver.lockedScreen?("chat.screen") != true else { return mode }
+        guard case let tints = skin.colors.compactMap(LoomSkinMenuStyle.color), let first = tints.first else { return mode }
+        if skin.pattern, case let .background(image, _, _, _) = mode { return .background(image: image, intensity: Int32(skin.intensity), colors: tints, rotation: Int32(skin.rotation)) }
+        return tints.count == 1 ? .color(color: first) : .gradient(colors: tints, rotation: Int32(skin.rotation))
+    }
+
     private static var assistantFontStep: CGFloat {
         #if DEBUG
         if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-AIAssistantFontStep"), index + 1 < ProcessInfo.processInfo.arguments.count, let value = Double(ProcessInfo.processInfo.arguments[index + 1]) {

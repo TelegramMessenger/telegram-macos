@@ -42,7 +42,7 @@ struct SavedDraft: Equatable {
 
 extension SavedDraft {
     init(_ state: ChatInterfaceState) {
-        self.init(input: state.inputState, reply: state.replyMessageId, post: state.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
+        self.init(input: state.inputState, reply: state.replyMessageId, post: state.draftOffer)
     }
 }
 
@@ -413,7 +413,7 @@ public final class ChatInteraction {
     private let modifyDisposable:MetaDisposable = MetaDisposable()
     private let draftReading = MetaDisposable()
     private var drafts = DraftSaves(stored: SavedDraft())
-    private let recordingSubmissionDisposable = MetaDisposable()
+    private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
     private let requestSessionId:MetaDisposable = MetaDisposable()
@@ -442,14 +442,14 @@ public final class ChatInteraction {
                 self.update(animated: false) { $0.withUpdatedEffectiveInputState(input) }
             }))
         }
-        let submissionSignal = recordingSubmissionPromise.get() |> deliverOnMainQueue
-        recordingSubmissionDisposable.set(submissionSignal.start(next: { [weak self] media, analyticsContext, request in
-            guard let self else {
-                request?.end()
-                return
-            }
-            self.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request)
+    }
+
+    public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
+        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self, recordingSchedule] media in
+            guard let self else { request?.end(); return }
+            self.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request, schedule: recordingSchedule)
         }))
+        recordingSchedule = nil
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
@@ -596,14 +596,15 @@ public final class ChatInteraction {
     public var focusPinnedMessageId: (MessageId) -> Void = { _ in}
     public var sendMedia:([MediaSenderContainer]) -> Void = {_ in}
     public var sendMediaWithJourney: (([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?) -> Void)?
-    public var sendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?) -> Void)?
-    public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
+    public var recordingSchedule: Schedule?
+    public var sendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?, Schedule?) -> Void)?
+    public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?, schedule: Schedule? = nil) {
         let origin = captureAnalyticsContext(inherited: analyticsContext)
         request?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         if let sendRecordingMediaWithAnalytics {
-            sendRecordingMediaWithAnalytics(media, origin, request)
+            sendRecordingMediaWithAnalytics(media, origin, request, schedule)
         } else {
             request?.end()
             sendMediaObserved(media, journey: nil, analyticsContext: origin)
@@ -695,6 +696,19 @@ public final class ChatInteraction {
             journey?.discard()
             presentPreviewSender(urls, asMedia, caption, origin)
         }
+    }
+    public func showSelectedFiles(_ result: [String], asMedia: Bool, analyticsContext: AnalyticsContext, journey: AnalyticsMediaJourney?) {
+        guard !result.isEmpty else { journey?.fail(.emptySelection); return }
+        var rejectedSize: Int64?
+        let paths = sendableFiles(readableFiles(result.map { URL(fileURLWithPath: $0) }) { [context] in LoomAppUI.infoAbove($0, for: context.window) }, context: context) { rejectedSize = $0 }.map(\.path)
+        let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedSize == nil ? .fileUnavailable : .sizeLimit
+        if paths.isEmpty {
+            journey?.fail(blocker)
+        } else {
+            if paths.count < result.count { journey?.blocked(blocker) }
+            showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
+        }
+        if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
     }
     public var setChatMessageAutoremoveTimeout:(Int32?)->Void = {_ in}
     public var toggleNotifications:(Bool?)->Void = { _ in }
@@ -908,14 +922,7 @@ public final class ChatInteraction {
     public var closeAfterPeek:(Int32)->Void = { _ in }
     
     public let loadingMessage: Promise<Bool> = Promise()
-    public let recordingSubmissionPromise = Promise<([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?)>()
 
-    // A structural rich-text draft (composed in the rich editor) that the plain `ChatTextInputState` can't
-    // represent (lists/tables/media). Stored as its compiled `InstantPage` so it renders read-only in the
-    // composer (InstantPageV2) and sends as a `RichTextMessageAttribute`. nil when there is no rich draft.
-    //
-    // Backed by a process-global per-chat store so the draft survives the chat controller being torn down
-    // and reopened, with its contents stored in the item cache across launches.
     private static let globalRichTextDrafts = ChatRichTextDraftStore<InstantPage, AnalyticsContext>()
     private var richTextDraftKey: ChatRichTextDraftKey {
         return richTextDraftKey(threadId: chatLocation.threadId)
@@ -1283,17 +1290,15 @@ public final class ChatInteraction {
             clearInitialAction()
         case let .inputText(text, behavior):
             guard !includeAuto || behavior == .automatic else { return }
-            update { $0.withUpdatedEffectiveInputState(text) }
+            update { $0.updatedInterfaceState { $0.withUpdatedDraft(text) } }
             clearInitialAction()
         case let .files(list, behavior):
             guard !includeAuto || behavior == .automatic else { return }
             showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil)
             clearInitialAction()
-        case let .forward(messageIds, inputState, _):
+        case let .forward(messageIds, options, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState {
-                    $0.withUpdatedForwardMessageIds(messageIds).withUpdatedInputState(inputState ?? $0.inputState)
-                }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds, options: options).withUpdatedDraft(comment) }.withoutInitialAction()
             }
         case let .reply(subject, _):
             update(animated: animated) {
@@ -1595,7 +1600,7 @@ public final class ChatInteraction {
             guard let self, self.storesDraft, self.chatLocation.threadId == threadId, isFree(), !self.isPreparingForwardSend else { return }
             let state = self.presentation.interfaceState, field = SavedDraft(state), input = stored?.synchronizeableInputState
             if input == nil, !self.drafts.isTaken, !self.savedInterfaceState.inputState.inputText.isEmpty { return self.saveState(scrollState: scrollState) }
-            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
+            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil || state.synchronizeableInputState != nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
             let taken = state.withUpdatedSynchronizeableInputState(input)
             let own = stored?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }
             guard SavedDraft(taken) != field else { return }
@@ -1675,12 +1680,11 @@ public final class ChatInteraction {
         forwardSelection.reset()
         quickForwardAction.reset()
 
-        recordingSubmissionDisposable.dispose()
+        recordingSubmissions.dispose()
         startBotDisposable.dispose()
         requestSessionId.dispose()
         editDisposable.dispose()
         draftReading.dispose()
-        recordingSubmissionPromise.set(.complete())
         update({ _ in
             return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)
         })
@@ -1810,4 +1814,13 @@ public func sendMessageMenuFacts(chatInteraction: ChatInteraction, analyticsCont
         },
     ]
     return ChatSendMenuFacts(facts: facts, actions: actions)
+}
+
+public func sendableFiles(_ urls: [URL], context: any AccountContextProtocol, tooLarge: (Int64) -> Void) -> [URL] {
+    urls.filter { url in
+        guard let size = fileSize(url.path) else { return false }
+        let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
+        if !accepted { tooLarge(size) }
+        return accepted
+    }
 }

@@ -48,6 +48,13 @@ struct CallDeviceSelectionTests {
         expectUpdate(update([builtIn, usb]), input: usb.uniqueID)
     }
 
+    @Test func theSystemDecidesWhenItNamesNoDefault() {
+        let resolve = CallDeviceSelection.resolveCaptureDeviceId
+        #expect(resolve(nil, [usb], nil) == "")
+        #expect(resolve(usb.uniqueID, [usb], nil) == usb.uniqueID)
+        #expect(resolve(usb.uniqueID, [builtIn], nil) == "")
+    }
+
     @Test func noMicrophoneAtAll() {
         #expect(CallDeviceSelection.resolveCaptureDeviceId(selectedId: usb.uniqueID, candidates: [], defaultId: nil) == nil)
         #expect(CallDeviceSelection.resolveCaptureDeviceId(selectedId: nil, candidates: [], defaultId: nil) == nil)

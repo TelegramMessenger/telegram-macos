@@ -248,6 +248,51 @@ class ChangedFilesTests(unittest.TestCase):
                             git(repo, "config", "core.quotePath", quoted)
                         self.assertEqual(changed_files("HEAD"), sorted(expected))
 
+    def test_sources_respects_explicit_manifest_sources(self):
+        targets_of = tgcheck["targets_of"]
+        sources = tgcheck["sources"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            pkg = root / "packages/Demo"
+            (pkg / "Sources/Mix/Sub").mkdir(parents=True)
+            (pkg / "Sources/Mix/Keep.swift").write_text("let a = 1\n")
+            (pkg / "Sources/Mix/Other.swift").write_text("let b = 2\n")
+            (pkg / "Sources/Mix/Sub/InSub.swift").write_text("let c = 3\n")
+            (pkg / "Sources/Mix/Sub/Skip.swift").write_text("let d = 4\n")
+            (pkg / "Sources/Mix/Native.mm").write_text("int f() { return 0; }\n")
+            (pkg / "Sources/Default").mkdir(parents=True)
+            (pkg / "Sources/Default/All.swift").write_text("let e = 5\n")
+            (pkg / "Package.swift").write_text(
+                '// swift-tools-version:5.9\n'
+                'import PackageDescription\n'
+                'let package = Package(\n'
+                '    name: "Demo",\n'
+                '    targets: [\n'
+                '        .target(name: "Filtered", path: "Sources/Mix", exclude: ["Sub/Skip.swift"], sources: ["Keep.swift", "Sub"]),\n'
+                '        .target(name: "NativeOnly", path: "Sources/Mix", sources: ["Native.mm"]),\n'
+                '        .target(name: "Default", path: "Sources/Default"),\n'
+                '    ]\n'
+                ')\n'
+            )
+            with patch.dict(targets_of.__globals__, ROOT=directory):
+                by_name = {t["name"]: t for t in targets_of(str(pkg))}
+                self.assertEqual(
+                    [Path(p).relative_to(pkg).as_posix() for p in sources(by_name["Filtered"])],
+                    ["Sources/Mix/Keep.swift", "Sources/Mix/Sub/InSub.swift"],
+                )
+                self.assertEqual(sources(by_name["NativeOnly"]), [])
+                self.assertEqual(
+                    [Path(p).relative_to(pkg).as_posix() for p in sources(by_name["Default"])],
+                    ["Sources/Default/All.swift"],
+                )
+
+    def test_calls_media_isolation_native_target_collects_no_swift_sources(self):
+        targets_of = tgcheck["targets_of"]
+        sources = tgcheck["sources"]
+        repo = Path(__file__).resolve().parents[2]
+        by_name = {t["name"]: t for t in targets_of(str(repo / "packages/CallsMediaIsolation"))}
+        self.assertEqual(sources(by_name["CallsRemoteVideoClient"]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

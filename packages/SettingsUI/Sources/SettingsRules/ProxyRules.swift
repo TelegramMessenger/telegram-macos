@@ -89,7 +89,7 @@ public struct ProxyForm {
         original = saved == nil || parsed.isEmpty ? "" : parsed.link
         state = [
             "savedKind": saved.map { .string($0.loomKind) } ?? .null, "kind": .string(server.loomKind), "host": .string(server.host), "port": .string(server.port > 0 ? "\(server.port)" : ""),
-            "username": username.map(Value.string) ?? .null, "hasPassword": .bool(passwordText != nil),
+            "username": username.map(Value.string) ?? .null, "hasPassword": .bool(passwordText != nil), "secretLength": .int((passwordText ?? secret).utf16.count),
         ]
     }
 

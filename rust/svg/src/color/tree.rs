@@ -225,21 +225,48 @@ impl Tree {
         if self.rules.is_empty() {
             return Some(Cow::Borrowed(own));
         }
-        let classes: Vec<&[u8]> = words(self.attribute(index, Name::Class).unwrap_or_default()).collect();
+        let text = self.attribute(index, Name::Class).unwrap_or_default();
+        if self.rules.only_classes {
+            let mut list = words(text);
+            let Some(first) = list.next() else {
+                return allows(0).then_some(Cow::Borrowed(own));
+            };
+            if list.next().is_none() {
+                if !allows(COST_OF_A_CLASS) {
+                    return None;
+                }
+                let bodies = self.rules.for_class(&self.texts, first, allows)?;
+                return Some(self.cascade(index, own, bodies));
+            }
+        }
+        let classes: Vec<&[u8]> = words(text).collect();
         if !allows(classes.len() * COST_OF_A_CLASS) {
             return None;
         }
         let id = self.attribute(index, Name::Id);
         let bodies = self.rules.of(&self.texts, self.text_of(index), id, &classes, allows)?;
-        if bodies.is_empty() {
-            return Some(Cow::Borrowed(own));
+        Some(self.cascade(index, own, bodies.iter().copied()))
+    }
+
+    fn cascade<'a>(
+        &'a self,
+        index: usize,
+        own: &'a [Declaration],
+        bodies: impl ExactSizeIterator<Item = Declarations> + Clone,
+    ) -> Cow<'a, [Declaration]> {
+        if bodies.len() == 0 {
+            return Cow::Borrowed(own);
         }
-        let mut result = self.attributes(index).to_vec();
-        bodies.iter().for_each(|body| result.extend_from_slice(body.usual(all)));
-        result.extend_from_slice(element.style.usual(all));
-        bodies.iter().for_each(|body| result.extend_from_slice(body.urgent(all)));
-        result.extend_from_slice(element.style.urgent(all));
-        Some(Cow::Owned(result))
+        let all = &self.declarations;
+        let style = self.elements[index].style;
+        let extra: usize = bodies.clone().map(|body| (body.end - body.first) as usize).sum();
+        let mut result = Vec::with_capacity(own.len() + extra);
+        result.extend_from_slice(self.attributes(index));
+        bodies.clone().for_each(|body| result.extend_from_slice(body.usual(all)));
+        result.extend_from_slice(style.usual(all));
+        bodies.for_each(|body| result.extend_from_slice(body.urgent(all)));
+        result.extend_from_slice(style.urgent(all));
+        Cow::Owned(result)
     }
 }
 
@@ -254,6 +281,7 @@ struct Builder<'a> {
     open: Vec<u32>,
     text_depth: usize,
     pieces: usize,
+    last_style: Option<(Span, Declarations)>,
 }
 
 impl<'a> Builder<'a> {
@@ -269,6 +297,7 @@ impl<'a> Builder<'a> {
             open: Vec::new(),
             text_depth: 0,
             pieces: 0,
+            last_style: None,
         }
     }
 
@@ -291,13 +320,31 @@ impl<'a> Builder<'a> {
     fn add_style(&mut self, style: Span) -> Declarations {
         let mut place = style;
         let text = self.texts.get(style);
+        if let Some((previous, body)) = self.last_style
+            && previous.length == style.length
+            && self.texts.get(previous) == text
+        {
+            let first = self.declarations.len() as u32;
+            for index in body.first..body.end {
+                let mut declaration = self.declarations[index as usize];
+                declaration.start = style.start + (declaration.start - previous.start);
+                self.declarations.push(declaration);
+            }
+            return Declarations {
+                first,
+                urgent: first + (body.urgent - body.first),
+                end: self.declarations.len() as u32,
+            };
+        }
         self.has_blends |= holds_blends(text);
         if contains(text, b"/*") {
             let mut text = text.to_vec();
             remove_comments(&mut text);
             place = self.texts.add(&text);
         }
-        Declarations::read(self.texts.get(place), place, &mut self.declarations)
+        let body = Declarations::read(self.texts.get(place), place, &mut self.declarations);
+        self.last_style = (place == style).then_some((style, body));
+        body
     }
 }
 

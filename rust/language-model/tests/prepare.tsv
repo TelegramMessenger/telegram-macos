@@ -1,0 +1,32 @@
+hello. World!	1	hello. World!	7,6	latin:5:hello,latin:5:world	latin:10:hello,world
+A. Rev. B	1	A. Rev. B	8,1	latin:1:a,latin:3:rev,latin:1:b	latin:5:a,rev,b
+Hello!Привет	1	Hello!Привет	6,12	latin:5:hello,cyrillic:6:привет	cyrillic:6:привет;latin:5:hello
+Hi!中文。日本語	1	Hi!中文。日本語	12,9	latin:2:hi,han:2:中文,han:3:日本語	han:15:中文,日本語;latin:2:hi
+Hello!Привет.com	1	Hello!Привет.com	22	latin:5:hello,cyrillic:6:привет,latin:3:com	cyrillic:6:привет;latin:8:hello,com
+yes?مرحبا	1	yes?مرحبا	4,10	latin:3:yes,arabic:5:مرحبا	arabic:5:مرحبا;latin:3:yes
+A?! ” Send. next	1	A?! ” Send. next	4,14	latin:1:a,latin:4:send,latin:4:next	latin:9:a,send,next
+A. one. Two.	1	A. one. Two.	8,4	latin:1:a,latin:3:one,latin:3:two	latin:7:a,one,two
+é. Île?	1	é. Île?	4,5	latin:1:é,latin:3:île	latin:4:é,île
+!你好	1	!你好	7	han:2:你好	han:6:你好
+I. A. Jay! 	1	I. A. Jay! 	11	latin:1:i,latin:1:a,latin:3:jay	latin:5:i,a,jay
+١x5beta and aaabbb	0	١x5beta and aaabbb	19	latin:3:and,latin:2:ab	latin:5:and,ab
+a‍b é ééé	0	a‍b é ééé	15	latin:2:ab,latin:1:é,latin:1:é	latin:4:ab,é,é
+www.a hi foo.com/x Привет	1	www.a hi foo.com/x Привет	31	latin:2:hi,cyrillic:6:привет	cyrillic:6:привет;latin:2:hi
+@a /start #a_i $coin ETH	1	@a /start #a_i $coin ETH	24	latin:3:eth	latin:3:eth
+cc:aa.io foo+bar.org #abcé	1	cc:aa.io foo+bar.org #abcé	27	latin:2:cc,latin:3:foo,latin:4:abcé	latin:9:cc,foo,abcé
+a@b.c x@ a+b.XY?a	1	a@b.c x@ a+b.XY?a	17	latin:1:x,latin:1:a	latin:2:x,a
+hello 我喜欢日本語かな	1	hello 我喜欢日本語かな	30	latin:5:hello,han:6:我喜欢日本語,kana:2:かな	kana:22:かな,我喜欢日本語;latin:5:hello
+汉汉文中abc	1	汉汉文中abc	15	han:4:汉汉文中,latin:3:abc	han:12:汉汉文中
+汉文字日本国以外音響かな	1	汉文字日本国以外音響かな	36	han:10:汉文字日本国以外音響,kana:2:かな	kana:34:かな,汉文字日本国以外音響
+中文かな한국어	1	中文かな한국어	21	han:2:中文,kana:2:かな,ko:3:한국어	kana:10:かな,中文;ko:3:한국어
+Привет привет today the	1	Привет привет today the	35	cyrillic:6:привет,cyrillic:6:привет,latin:5:today,latin:3:the	cyrillic:12:привет,привет;latin:8:today,the
+hello hello AA12345	1	hello hello AA12345	19	latin:5:hello,latin:5:hello	latin:10:hello,hello
+कक्षा १२३ 世界	0	कक्षा १२३ 世界	32	devanagari:5:कक्षा,han:2:世界	devanagari:5:कक्षा;han:6:世界
+İß Æ ހ 한 ABCD	0	i̇ß æ ހ 한 abcd	25	latin:2:iß,latin:1:æ,ko:1:한,latin:4:abcd	ko:1:한;latin:7:iß,æ,abcd
+A. B… go. B	0	a. b... go. b	12,1	latin:1:a,latin:1:b,latin:2:go,latin:1:b	latin:5:a,b,go,b
+ʣ. B	0	ʣ. b	5	latin:1:ʣ,latin:1:b	latin:2:ʣ,b
+؀ᴚ. B	0	؀ᴚ. b	7,1	latin:1:b	latin:1:b
+Hi. ؀a? B	0	hi. ؀a? b	9,1	latin:2:hi,latin:1:a,latin:1:b	latin:4:hi,a,b
+היום tomorrow!你好吗	0	היום tomorrow!你好吗	18,9	he:4:היום,latin:8:tomorrow,han:3:你好吗	han:9:你好吗;he:4:היום;latin:8:tomorrow
+ﬃＨi ＡＢＣ	0	ffihi abc	17	latin:5:ffihi,latin:3:abc	latin:8:ffihi,abc
+word#one $abc_1. site.tld	1	word#one $abc_1. site.tld	25	latin:4:word,latin:3:one	latin:7:word,one

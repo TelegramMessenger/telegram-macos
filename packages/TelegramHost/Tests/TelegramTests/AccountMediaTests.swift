@@ -1,8 +1,9 @@
+import AccountTestSupport
 import FeatureNavigation
 import ApiCredentials
 import AppAnalytics
 @testable import AppWiring
-import AvatarEditorUI
+@testable import AvatarEditorUI
 import ChatCore
 @testable import ChatListUI
 import ChatModeTypes
@@ -60,35 +61,14 @@ final class RequestedSendWindow: LoomBoundLibrary {
 }
 
 extension XCTestCase {
-    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: seconds)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+    static func settles(_ isReady: () -> Bool) -> Bool {
+        wait {
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            return isReady()
         }
-        return true
-    }
-}
-
-private final class ChosenPlace: PlatformFilePanels, PlatformPanel {
-    let url: URL
-    private(set) var name: String?, window: AnyObject?
-
-    init(_ url: URL) { self.url = url }
-
-    func cancel() {}
-
-    func open(_: PlatformOpenPanelRequest, host _: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        completion(.cancelled)
-        return self
     }
 
-    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent _: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        name = request.nameFieldStringValue
-        if case let .above(owner) = host { window = owner }
-        completion(.chosen(url))
-        return self
-    }
+    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
 private final class HiddenSpace: HiddenChatsSpaceSlot {
@@ -278,6 +258,12 @@ final class AccountMediaTests: XCTestCase {
     private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
 
     func testAFolderThatHeldOtherFilesIsNeverErased() { XCTAssertFalse(StartFolder.isOwn(Self.root)) }
+
+    func testAFixedFirstRunNeverSetsTheLineHeightOfALargerText() throws {
+        let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
+        let preview = WPLayout.previewSpans(site: "Site", title: "Title", separatesBody: false, body: nil, entities: [], parent: parent, context: context, chatInteraction: chat, fontSize: 18, presentation: WPLayoutPresentation(text: look.text, activity: .init(main: look.link), link: look.link, selectText: look.selectText, renderType: .bubble, pattern: nil), parsing: nil, dotInMention: false)
+        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)]), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
+    }
 
     func testEveryChatOfTheSampleTakesAMessage() throws {
         let peers = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction in transaction.chatListGetAllPeerIds().compactMap(transaction.getPeer) }).value)
@@ -566,9 +552,14 @@ final class AccountMediaTests: XCTestCase {
 
     func testAPatternWallpaperIsDrawnFromItsSVG() throws {
         try needs("ImageDecodeService", "DocumentFastService")
-        let pattern = LocalFileMediaResource(fileId: 12), scale = System.backingScale
-        box.storeResourceData(pattern.id, data: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8), synchronous: true)
-        XCTAssertEqual(picture(CachedPatternWallpaperMaskRepresentation(), of: pattern), CGSize(width: 400 * scale, height: 800 * scale))
+        let usual = System.backingScale
+        defer { System.updateScaleFactor(usual) }
+        for (id, scale, drawn) in [(12, usual, usual), (13, 0.85, 1), (14, 3.5, 3)] as [(Int64, CGFloat, CGFloat)] {
+            let pattern = LocalFileMediaResource(fileId: id)
+            System.updateScaleFactor(scale)
+            box.storeResourceData(pattern.id, data: Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8), synchronous: true)
+            XCTAssertEqual(picture(CachedPatternWallpaperMaskRepresentation(), of: pattern), CGSize(width: 400 * drawn, height: 800 * drawn))
+        }
     }
 
     func testAStickerPictureIsMadeWithoutAFolderOutsideTheAccounts() throws {
@@ -706,6 +697,7 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertTrue(try sent("missing.mp4", LocalFileVideoMediaResource(randomId: 13, path: "/missing.mp4"), "video/mp4").hasFailed)
         XCTAssertTrue(try sent("missing.zip", LocalFileArchiveMediaResource(randomId: 14, path: "/missing"), "application/zip").hasFailed)
+        XCTAssertTrue(try sent("missing.ogg", LocalFileMediaResource(fileId: 15), "audio/ogg").hasFailed)
     }
 
     func testAReadThatIsCancelledLeavesNothingInTheTemporaryFolder() throws {
@@ -714,21 +706,34 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 
+    func testAFileThatWaitsToBeSentIsNotFiledUnderItsChat() throws {
+        let resource = LocalFileMediaResource(fileId: 16), attribute = TelegramMediaFileAttribute.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)
+        box.storeResourceData(resource.id, data: Data("voice".utf8), synchronous: true)
+        _ = Self.outcome(Self.send("waits.ogg", resource, "audio/ogg"))
+        let message = try XCTUnwrap(message("waits.ogg")).withUpdatedMedia([Self.file("waits.ogg", resource, "audio/ogg").withUpdatedAttributes([attribute])])
+        XCTAssertFalse(AutomaticMediaDownloadSettings.defaultSettings.isDownloable(message))
+        XCTAssertEqual(APSongItem(.song(message), Self.account).userLocation, .other)
+        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) })
+    }
+
     func testSaveAsAndShowInFinderCopyAFile() throws {
-        let window = PortableWindow(size: CGSize(width: 800, height: 600)), place = ChosenPlace(Self.folder.appendingPathComponent("saved.sh")), downloads = Self.folder.appendingPathComponent("Downloads")
+        let window = PortableWindow(size: CGSize(width: 800, height: 600)), downloads = Self.folder.appendingPathComponent("Downloads")
         let program = Self.file("setup.sh", LocalFileMediaResource(fileId: 21), "text/x-sh"), text = Data("echo hello".utf8), usual = Platform.current
+        let place = Self.folder.appendingPathComponent("saved.sh")
+        let panels = StandInPanels()
+        panels.answer = place
         InputDataUIHooks.install(mainWindow: { window })
-        Platform.install(Platform.headless(filePanels: place))
+        Platform.install(Platform.headless(filePanels: panels))
         defer { Platform.install(usual) }
         box.storeResourceData(program.resource.id, data: text, synchronous: true)
 
         saveAs(program, account: Self.account)
-        XCTAssertTrue(Self.wait { (try? Data(contentsOf: place.url)) == text })
-        XCTAssertEqual(place.name, "setup.sh")
-        XCTAssertTrue(place.window === window)
+        XCTAssertTrue(Self.wait { (try? Data(contentsOf: place)) == text })
+        XCTAssertEqual(panels.saved, ["setup.sh"])
+        XCTAssertTrue(panels.window === window)
 
         try Self.files.createDirectory(at: downloads, withIntermediateDirectories: true)
-        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.withUpdatedDownloadFolder(downloads.path) })
+        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.with(\.downloadFolder, downloads.path) })
         showInFinder(program, account: Self.account)
         XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
     }
@@ -736,17 +741,11 @@ final class AccountMediaTests: XCTestCase {
     func testAPageKeepsItsValuesForTheNextStartAndASensitivePageHasNoStore() throws {
         let recent = Value.record(["kind": "query", "id": "query:plush", "name": "Plush"])
         let open = { (id: String) throws -> (context: StartContext, page: LoomScreenController) in
-            let environment = LoomUIEnvironment {
-                var context = LoomUIContext(theme: .light, localize: { $0 })
-                context.libraries = StartLibraries.registry { _, _ in nil }
-                return context
-            }
-            let context = StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
+            let context = self.showAccount(StartLibraries.registry { _, _ in nil })
             let page = try XCTUnwrap(LoomScreens.modal(id, context: context)).screen
             _ = page.view
             return (context, page)
         }
-        StartTheme.install()
         StartStore.install()
         let first = try open("stars.marketplace")
         XCTAssertEqual(first.page.loomView?.runtime.value(of: "recents"), .list([]))
@@ -797,7 +796,7 @@ final class AccountMediaTests: XCTestCase {
         let icons = CodableEntry(legacyValue: TelegramApplicationIcons(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset())))
         _ = Self.outcome(Self.account.postbox.transaction { $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.applicationIcons, key: key), entry: icons) })
 
-        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.withUpdatedIcon(name) }) }
+        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.with(\.iconSelected, name) }) }
         let shows = { (side: CGFloat?) in Self.wait { Platform.current.application.icon?.size.width == side } }
 
         choose("Small.icns")
@@ -820,9 +819,13 @@ final class AccountMediaTests: XCTestCase {
         second.cleanup()
     }
 
-    func showAccount() -> StartContext {
+    func showAccount(_ libraries: LoomLibraries = .standard) -> StartContext {
         StartTheme.install()
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+        let environment = LoomUIEnvironment {
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = libraries
+            return context
+        }
         return StartContext(Self.account, shared: Self.shared, window: PortableWindow(size: CGSize(width: 800, height: 600)), environment: environment)
     }
 
@@ -911,20 +914,13 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testAPublicShareInTheStatisticsOpensItsPostOrItsStory() throws {
-        StartTheme.install()
         let libraries = StartLibraries.registry { _, _ in nil }, post = "message:7:0:5", story = "story:7:9"
         AppLibrary.install(libraries, walletBalance: { _ in .single(nil) })
         libraries.implementSource("stats.post") { _, _, update in
             update(.record(["ready": true, "charts": .list([]), "forwards": .list([post, story].map { .record(["id": .string($0)]) })]))
             return {}
         }
-        let environment = LoomUIEnvironment {
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.libraries = libraries
-            return context
-        }
-        let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), window)
-        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: environment)
+        let context = showAccount(libraries), pages = LoomNavigationHost(LoomScreenHost(frame: .zero), context.window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
         var posts: [MessageId?] = [], stories: [StoryId] = []
         ChatUIHooks.showSingleStory = { _, story, _, _, _ in stories.append(story) }
@@ -933,7 +929,7 @@ final class AccountMediaTests: XCTestCase {
             AppActions.unregister(.chatPush)
             ChatUIHooks.showSingleStory = { _, _, _, _, _ in }
         }
-        let page = try XCTUnwrap(LoomScreens.controller("statistics.message", environment: environment, account: context, state: ["postId": "message:1:0:1"]) as? LoomScreenController)
+        let page = try XCTUnwrap(LoomScreens.controller("statistics.message", environment: context.loomUI, account: context, state: ["postId": "message:1:0:1"]) as? LoomScreenController)
         _ = page.view
 
         page.handle("open", [.string(post)])
@@ -951,10 +947,8 @@ final class AccountMediaTests: XCTestCase {
 
     private func profilePhotoContext() -> (StartContext, PortableWindow) {
         AppHooks.install { nil }
-        StartTheme.install()
-        let window = PortableWindow(size: CGSize(width: 800, height: 600))
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        return (StartContext(Self.account, shared: Self.shared, window: window, environment: environment), window)
+        let context = showAccount()
+        return (context, context.window as! PortableWindow)
     }
 
     func testTheAvatarConstructorOpensFromTheProfilePhotoAction() throws {
@@ -981,6 +975,47 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertNotNil(AppActions.perform(.featureSelectVideoAvatar, context, (Self.film.path, "", listen, nil)))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
         XCTAssertEqual(states, [])
+    }
+
+    private func protect(_ flags: CachedUserFlags) {
+        _ = Self.outcome(Self.account.postbox.transaction { $0.updatePeerCachedData(peerIds: [Self.friend]) { _, _ in CachedUserData().withUpdatedFlags(flags) } })
+    }
+
+    func testADownloadStoppedElsewhereEndsTheWaitForAPhotoOfAChatAndForAnAvatar() throws {
+        let (context, window) = profilePhotoContext()
+        InputDataUIHooks.install(mainWindow: { window })
+        let resource = LocalFileMediaResource(fileId: .random(in: 1 ... .max), size: 64)
+        let size = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 8, height: 8), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
+        let image = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [size], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        let message = Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil
+        let photo = try ChatPhotoSaveAction.Item(message: XCTUnwrap(message), image: image, representation: size)
+        let usual = box.fetchResource
+        defer { box.fetchResource = usual }
+        var downloads = 0
+        var ends: [String] = []
+        box.fetchResource = { _, _, _ in
+            Signal { _ in
+                DispatchQueue.main.async { downloads += 1 }
+                return EmptyDisposable
+            }
+        }
+        let photoWait = ChatPhotoSaveAction.path(for: photo, context: context).start(error: { _ in ends.append("photo failed") }, completed: { ends.append("photo") })
+        defer { photoWait.dispose() }
+        XCTAssertTrue(Self.wait(10) { downloads == 1 })
+        box.cancelInteractiveResourceFetch(resource)
+        XCTAssertTrue(Self.wait(10) { ends == ["photo"] }, "\(ends)")
+        let avatar = FileMediaReference.standalone(media: Self.file("avatar.jpg", resource, "image/jpeg"))
+        let avatarWait = (avatarMediaResourcePath(context: context, fileReference: avatar) |> deliverOnMainQueue).start(error: { _ in ends.append("avatar failed") })
+        defer { avatarWait.dispose() }
+        XCTAssertTrue(Self.wait(10) { downloads == 2 })
+        box.cancelInteractiveResourceFetch(resource)
+        XCTAssertTrue(Self.wait(10) { ends == ["photo", "avatar failed"] }, "\(ends)")
+        box.storeResourceData(resource.id, data: Data([1]), synchronous: true)
+        XCTAssertTrue((0 ..< 50).allSatisfy { _ in Self.outcome(avatarMediaResourcePath(context: context, fileReference: avatar) |> map { _ in Thread.isMainThread }).value == false })
+        XCTAssertNotNil(Self.outcome(ChatPhotoSaveAction.path(for: photo, context: context)).value)
+        protect(.copyProtectionEnabled)
+        defer { protect([]) }
+        XCTAssertNil(Self.outcome(ChatPhotoSaveAction.path(for: photo, context: context)).value)
     }
 
     private func useHelpers() -> HeadlessIsolatedHelpers {
@@ -1030,7 +1065,6 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         installLinks(AppLinks(window: { window }))
         installChatListActions()
-        installLinks(AppLinks(window: { window }))
         StartChat.install(StartChatWindows.make())
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")
@@ -1095,10 +1129,8 @@ final class AccountMediaTests: XCTestCase {
     }
 
     private func pluginContext() -> (context: StartContext, pages: LoomNavigationHost) {
-        StartTheme.install()
         StartStore.install()
-        let window = PortableWindow(size: CGSize(width: 800, height: 600)), pages = LoomNavigationHost(LoomScreenHost(), window)
-        let context = StartContext(Self.account, shared: Self.shared, window: window, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        let context = showAccount(), pages = LoomNavigationHost(LoomScreenHost(), context.window)
         context.bindings = AccountContextBindings(rootNavigation: { pages })
         contexts.append(context)
         return (context, pages)
@@ -1241,7 +1273,7 @@ final class AccountMediaTests: XCTestCase {
         setFlags(message.flags, of: message)
         XCTAssertEqual(hasPhoto(), true)
         for flags: CachedUserFlags in [.copyProtectionEnabled, .myCopyProtectionEnabled, []] {
-            _ = Self.outcome(Self.account.postbox.transaction { $0.updatePeerCachedData(peerIds: [Self.friend]) { _, _ in CachedUserData().withUpdatedFlags(flags) } })
+            protect(flags)
             XCTAssertEqual(hasPhoto(), flags.isEmpty)
         }
     }

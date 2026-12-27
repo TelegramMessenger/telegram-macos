@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="72" viewBox="0 0 108 72">
+
+<defs>
+  <mask id="silk" x="8%" y="0%" width="84%" height="100%" maskContentUnits="objectBoundingBox" mask-type="alpha">
+    <path d="M0 .2 Q.5 -.08 1 .23L1 .83Q.5 1.03 0 .73Z" fill="#3f3765" opacity=".85"/>
+    <circle cx=".72" cy=".48" r=".18" fill="white" opacity=".44"/>
+  </mask>
+</defs>
+<rect x="14" y="16" width="70" height="40" rx="5" fill="#9a87d5" mask="url(#silk)"/>
+<rect x="52" y="41" width="38" height="22" fill="#346490" mask="url(#silk)"/>
+
+</svg>

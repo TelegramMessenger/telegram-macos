@@ -25,6 +25,7 @@ let deps: [(String, String)] = [
     ("OnDeviceSpeech", "../OnDeviceSpeech"),
     ("RichTextEditorViews", "../RichTextEditorViews"),
     ("TelegramContext", "../TelegramContext"),
+    ("TelegramRust", "../TelegramRust"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
 ]

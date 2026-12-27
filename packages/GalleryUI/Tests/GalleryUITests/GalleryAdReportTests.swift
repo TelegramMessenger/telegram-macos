@@ -12,9 +12,10 @@ import XCTest
 @testable import GalleryUI
 
 final class GalleryAdReportTests: XCTestCase {
-    private final class Context: TestAccountContext {
+    final class Context: TestAccountContext {
         lazy var offline = try! OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path).account
         override var account: Account { offline }
+        override var engine: TelegramEngine { TelegramEngine(account: offline) }
     }
 
     private final class Viewer: HeadlessWindow {
@@ -73,6 +74,16 @@ final class GalleryAdReportTests: XCTestCase {
         viewer = nil
         XCTAssertNil(closed)
         XCTAssertTrue(ended)
+    }
+
+    func testAGIFPageLetsGoOfItsViewWithItsItem() {
+        let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: LocalFileMediaResource(fileId: 2, size: 128), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 128, attributes: [.Animated], alternativeRepresentations: [])
+        weak var view: AnyObject?
+        autoreleasepool {
+            let item = MGalleryGIFItem(Context(), .media(file, 0, ad), CGSize(width: 600, height: 400))
+            for page in [item.singleView(), item.singleView()] { item.view.set(.single(page)); view = page }
+        }
+        XCTAssertNil(view)
     }
 
     private func page() throws -> LoomView {

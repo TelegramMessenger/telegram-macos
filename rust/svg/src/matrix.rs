@@ -19,11 +19,11 @@ impl Matrix {
         Self { a, b, c, d, x, y }
     }
 
-    fn moved(x: f32, y: f32) -> Self {
+    pub fn moved(x: f32, y: f32) -> Self {
         Self::new(1.0, 0.0, 0.0, 1.0, x, y)
     }
 
-    fn rotation(degrees: f32) -> Self {
+    pub(crate) fn rotation(degrees: f32) -> Self {
         let (sine, cosine) = sine_and_cosine(degrees / 180.0 * PI);
         Self::new(cosine, sine, -sine, cosine, 0.0, 0.0)
     }

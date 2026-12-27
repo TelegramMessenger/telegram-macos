@@ -1,4 +1,5 @@
 import ChatHistoryModel
+import ChatModeTypes
 import ChatUI
 import Foundation
 import LoomDesktop
@@ -94,7 +95,20 @@ final class DraftTests: XCTestCase {
         change { $0.withEditMessage(message).updatedEditState { $0?.withUpdated(state: .init(inputText: "an open edit")) } }
         end()
         XCTAssertEqual(stored(context).draft?.text, "typed before the edit")
-        change { $0.withoutEditMessage() }
+
+        interaction.sendMessage(false, nil, nil)
+        XCTAssertNil(interaction.presentation.interfaceState.editState)
+        let place = SubmittedEdit.Place(account: context.peerId, location: .peer(friend), mode: .history)
+        var edits = RefusedEdits()
+        edits.restore(context.peerId, from: context.account.postbox)
+        reach { edits.next(in: place, over: .init()) != nil }
+        XCTAssertEqual(edits.take(message.id, account: context.peerId)?.reopened(in: .init()).editState?.inputState.inputText, "an open edit")
+        edits.forget(message.id, in: context.account.postbox)
+        edits = RefusedEdits()
+        edits.restore(context.peerId, from: context.account.postbox)
+        _ = read(context) { _ in }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        XCTAssertNil(edits.next(in: place, over: .init()))
 
         _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 6) }.start()
         send("sent while the database is busy")
@@ -112,9 +126,10 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(start.app?.main)
         let written = Atomic(value: false)
         Postbox.sharedQueue.justDispatch { Thread.sleep(forTimeInterval: 0.2) }
-        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 0.2) }.start(completed: { _ = written.swap(true) })
+        PendingChatRemovals.get(context).schedule(peerId: friend, text: "") { [friend] in context.engine.peers.removePeerChat(peerId: friend, reportChatSpam: false) |> ignoreValues |> afterCompleted { _ = written.swap(true) } }
         end()
         XCTAssertTrue(written.with { $0 })
+        XCTAssertEqual(messages(context, "sent before the end"), 0)
         start.finish()
     }
 }

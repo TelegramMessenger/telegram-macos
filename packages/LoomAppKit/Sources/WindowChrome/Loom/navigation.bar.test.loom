@@ -23,3 +23,20 @@ test "Desktop profile header omits the Edit text button while builtin keeps it f
     ])
     expect(element("navigation.action.edit").exists)
 }
+
+test "A short title is in the middle except in Desktop, a long one stays between the back button and the actions" {
+    set(w: 380, h: 64, barW: 380, barH: 64, surface: false, bar: ["profileRoot": true, "back": ["kind": "back", "label": "Back"], "title": "Edit", "status": "", "actions": [["id": "done", "title": "Done", "label": "Done", "image": "", "enabled": true, "hidden": false, "loading": false, "menu": false]]])
+    expect((abs(element("navigation.title").frame.x + element("navigation.title").frame.width / 2 - 190) <= 0.5) == !element("navigation.close").exists)
+    set(bar: ["back": ["kind": "back", "label": "Back"], "title": "Permissions of New Members", "status": "", "actions": [["id": "done", "title": "Done", "label": "Done", "image": "", "enabled": true, "hidden": false, "loading": false, "menu": false], ["id": "more", "title": "", "label": "More", "image": "icon.chatActions", "enabled": true, "hidden": false, "loading": false, "menu": false]]])
+    expect(element("navigation.title").frame.x >= element("navigation.back").frame.x + element("navigation.back").frame.width)
+    expect(element("navigation.title").frame.x + element("navigation.title").frame.width <= element("navigation.action.done").frame.x)
+    set(bar: ["back": ["kind": "back", "label": "Back"], "title": "Permissions of New Members and Everyone Else in This Group", "status": "12 members", "actions": [["id": "done", "title": "Done", "label": "Done", "image": "", "enabled": true, "hidden": false, "loading": false, "menu": false]]])
+    expect(element("navigation.title").frame.x >= element("navigation.back").frame.x + element("navigation.back").frame.width)
+    expect(element("navigation.title").frame.x + element("navigation.title").frame.width <= element("navigation.action.done").frame.x)
+    set(bar: ["title": "Permissions of New Members and Everyone Else in This Group", "status": "", "actions": [["id": "done", "title": "Done", "label": "Done", "image": "", "enabled": true, "hidden": false, "loading": false, "menu": false]]])
+    expect(element("navigation.title").frame.x >= 12)
+    expect(element("navigation.title").frame.x + element("navigation.title").frame.width <= element("navigation.action.done").frame.x)
+    set(barLeading: 72, bar: ["back": ["kind": "back", "label": "Back"], "title": "Permissions of New Members and Everyone Else in This Group", "status": "", "actions": []])
+    expect(element("navigation.title").frame.x >= element("navigation.back").frame.x + element("navigation.back").frame.width)
+    expect(element("navigation.title").frame.x + element("navigation.title").frame.width <= 380)
+}

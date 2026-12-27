@@ -1,23 +1,10 @@
 import AppKit
-import LoomCore
 import PlatformMac
 import PlatformServices
 import XCTest
 @testable import ChatListUI
 
-final class ChatListFolderSwipeMacTests: XCTestCase {
-    private final class Recorder {
-        var scrolls: [[String]] = []
-    }
-
-    private func recordingSwipe(_ recorder: Recorder) -> ChatListFolderSwipe {
-        let shell = ChatListShell()
-        return ChatListFolderSwipe { event, arguments in
-            if event == "folderSwipeScroll" { recorder.scrolls.append(arguments.prefix(2).map { $0.asString ?? "?" }) }
-            return shell.decide(event, arguments: arguments)
-        }
-    }
-
+extension ChatListFolderSwipeTests {
     func testUnknownNativePhaseReachesTheShellAsActive() {
         let recorder = Recorder()
         let swipe = recordingSwipe(recorder)

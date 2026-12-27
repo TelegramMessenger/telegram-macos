@@ -100,7 +100,7 @@ public enum OfflineAccountSeed {
                     isShared: false, hasSharedLinks: false, categories: kind, excludeMuted: false, excludeRead: false, excludeArchived: true, includePeers: ChatListFilterIncludePeers(), excludePeers: [], color: nil))
             }
             transaction.updatePreferencesEntry(key: PreferencesKeys.chatListFilters) { _ in PreferencesEntry(["filters": [.allChats] + folders]) }
-            transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.chatListSettings) { _ in PreferencesEntry(ChatListFoldersSettings(sidebar: true, interacted: true)) }
+            transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.chatListSettings) { _ in PreferencesEntry(ChatListFoldersSettings.defaultValue.with(\.sidebar, true).with(\.interacted, true)) }
         }
         transaction.setState(AuthorizedAccountState(isTestingEnvironment: isTesting, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
         transaction.updatePeerChatListInclusion(friendId, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
@@ -108,7 +108,7 @@ public enum OfflineAccountSeed {
             let downloads = folder + "/lab-downloads"
             try? FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
             transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, { _ in
-                return PreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings.withUpdatedDownloadFolder(downloads))
+                return PreferencesEntry(AutomaticMediaDownloadSettings.defaultSettings.with(\.downloadFolder, downloads))
             })
         }
 

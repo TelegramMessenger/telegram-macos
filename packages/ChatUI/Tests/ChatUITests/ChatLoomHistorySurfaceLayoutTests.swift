@@ -5,6 +5,7 @@ import InputDataUI
 import Postbox
 import TelegramCore
 import TelegramTheme
+import ThemeSettings
 import LoomCore; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
 @testable import ChatUI
@@ -158,7 +159,7 @@ extension ChatHistoryMediaModeTests {
             let action = TelegramMediaAction(action: .customText(text: text, entities: [], additionalAttributes: nil))
             let message = Message(stableId: UInt32(id), stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1_800_000_000 + id, flags: [.Incoming], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: nil, text: "", attributes: [], media: [action], peers: SimpleDictionary([peerId: peer]), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
             let entry: ChatHistoryEntry = .MessageEntry(message, MessageIndex(message), true, renderType, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), nil, isFakeMessage: true))
-            runOffMain { item = ChatLoomHistoryServiceItem.make(NSSize(width: width, height: 30), entry: entry, interaction: interaction, presentation: theme) }
+            runOffMain { item = ChatLoomHistoryServiceItem.make(NSSize(width: width, height: 30), entry: entry, interaction: interaction, presentation: theme.withUpdatedChatMode(true).withUpdatedWallpaper(ThemeWallpaper())) }
             return item
         }
         let shortList = try XCTUnwrap(makeServiceOffMain("Alice joined the group", id: 1, width: 500, renderType: .list))
@@ -167,7 +168,9 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(shortList.serviceText === initialText)
 
         let texts = ["Alice joined the group", "A much longer service message describing a group title change from Old Project Name to New Super Long Project Name", "Line one\nLine two"]
-        for renderType in [ChatItemRenderType.bubble, .list] {
+        defer { MessageBubbleStyle.apply(.standard) }
+        for (renderType, pill) in [(ChatItemRenderType.bubble, 0), (.bubble, 1), (.list, 1)] {
+            MessageBubbleStyle.apply(MessageBubbleStyle(tokens: ["servicePill": pill], tail: nil))
             for (index, text) in texts.enumerated() {
                 let item = try XCTUnwrap(makeServiceOffMain(text, id: Int32(10 + index), width: 660, renderType: renderType))
                 for width: CGFloat in [660, 400, 240, 660] {
@@ -175,8 +178,9 @@ extension ChatHistoryMediaModeTests {
                     let fresh = try XCTUnwrap(makeServiceOffMain(text, id: Int32(10 + index), width: width, renderType: renderType))
                     XCTAssertEqual(item.height, fresh.height, accuracy: 0.01)
                     XCTAssertTrue(item.serviceText.host.size == fresh.serviceText.host.size && item.servicePill == fresh.servicePill && item.serviceText.host.origins == fresh.serviceText.host.origins)
-                    guard case let .record(pill) = item.servicePill, let contours = pill["contours"]?.asList else { return XCTFail("Missing service pill") }
-                    XCTAssertEqual(!contours.isEmpty, item.isBubbled)
+                    guard case let .record(shape) = item.servicePill, let contours = shape["contours"]?.asList else { return XCTFail("Missing service pill") }
+                    XCTAssertEqual(!contours.isEmpty, renderType == .bubble && pill == 1)
+                    XCTAssertEqual(item.presentation.chatServiceItemTextColor == .white, pill == 1)
                     if item.isBubbled {
                         XCTAssertEqual(item.serviceText.host.size.height, try XCTUnwrap(item.serviceText.host.origins.last).y + item.serviceText.host.lineHeight, accuracy: 0.01)
                     }

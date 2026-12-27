@@ -4,14 +4,10 @@ import struct RichTextEditorCore.Document
 
 @available(macOS 12, *)
 protocol TextPasteboard {
-    var string: String? { get set }
+    var string: String? { get }
     var hasStrings: Bool { get }
-    var richFragment: Data? { get set }
-}
-
-@available(macOS 12, *)
-extension TextPasteboard {
-    var richFragment: Data? { get { nil } set { } }
+    var richFragment: Data? { get }
+    func write(_ string: String, richFragment: Data?)
 }
 
 public extension PlatformPasteboardType {
@@ -20,21 +16,14 @@ public extension PlatformPasteboardType {
 
 @available(macOS 12, *)
 struct PlatformPasteboardAdapter: TextPasteboard {
-    var string: String? {
-        get { Platform.current.pasteboard.string(forType: .string) }
-        nonmutating set {
-            Platform.current.pasteboard.clearContents()
-            if let newValue { Platform.current.pasteboard.setString(newValue, forType: .string) }
-        }
-    }
-    var richFragment: Data? {
-        get { Platform.current.pasteboard.data(forType: .richTextEditorFragment) }
-        nonmutating set {
-            if let newValue { Platform.current.pasteboard.setData(newValue, forType: .richTextEditorFragment) }
-        }
-    }
+    var string: String? { Platform.current.pasteboard.string(forType: .string) }
+    var richFragment: Data? { Platform.current.pasteboard.data(forType: .richTextEditorFragment) }
     var hasStrings: Bool {
         Platform.current.pasteboard.hasString
+    }
+    func write(_ string: String, richFragment: Data?) {
+        let text = (PlatformPasteboardType.string, Data(string.utf8))
+        Platform.current.pasteboard.write([text] + (richFragment.map { [(.richTextEditorFragment, $0)] } ?? []))
     }
 }
 
@@ -81,9 +70,8 @@ extension DocumentEditor {
     }
 
     private func plainTextWithTableBoundaries(in boxes: [CanvasBlock], from lo: Int, to hi: Int) -> String {
-        boxes.map { box -> String in
-            let a = max(lo, box.nodeStart), b = min(hi, box.nodeStart + box.nodeSize)
-            guard a < b else { return "" }
+        boxes.compactMap { box -> String? in
+            guard box.nodeStart <= hi, lo < box.nodeStart + box.nodeSize else { return nil }
             if let table = box as? TableBlockBox {
                 return table.cells.compactMap { row -> String? in
                     let cells = row.compactMap { selectedCellPlainText($0, from: lo, to: hi) }
@@ -93,8 +81,9 @@ extension DocumentEditor {
             if let quote = box as? BlockQuoteBox, !quote.collapsed {
                 return plainTextWithTableBoundaries(in: quote.children.boxes, from: lo, to: hi)
             }
-            return plainTextWithQuoteBoundaries(in: box.leafRegions(), from: lo, to: hi)
-        }.joined()
+            let texts = box.leafRegions().compactMap { region in region.localRange(from: lo, to: hi).map { region.text(in: $0) } }
+            return texts.isEmpty && !(box is BlockBox) ? nil : texts.joined(separator: "\n")
+        }.joined(separator: "\n")
     }
 
     private func structuralTablePlainText() -> String? {
@@ -109,31 +98,14 @@ extension DocumentEditor {
         }.joined(separator: "\n")
     }
 
-    private func plainTextWithQuoteBoundaries(in regions: [LeafTextRegion], from lo: Int, to hi: Int) -> String {
-        var result = ""
-        var previous: TextNodeRef?
-        for region in regions {
-            guard let range = region.localRange(from: lo, to: hi) else { continue }
-            if case let .quoteAuthor(id) = region.ref, previous == .pullQuote(id) {
-                result += "\n"
-            }
-            result += region.text(in: range)
-            previous = region.ref
-        }
-        return result
-    }
-
     public func copySelectionToPasteboard() {
         let fragment = selectedFragment()
         guard !fragment.isEmpty || selFrom < selTo else { return }
         let structural = fragment.isEmpty ? nil : structuralTablePlainText()
-        pasteboard.string = structural ?? (selFrom < selTo
+        let text = structural ?? (selFrom < selTo
             ? plainTextWithTableBoundaries(in: boxes, from: selFrom, to: selTo)
             : Self.plainText(of: fragment))
-        guard !fragment.isEmpty else { return }
-        if let data = try? DocumentCodec.encode(Document(blocks: fragment)) {
-            pasteboard.richFragment = data
-        }
+        pasteboard.write(text, richFragment: fragment.isEmpty ? nil : try? DocumentCodec.encode(Document(blocks: fragment)))
     }
 
     public func pasteFromPasteboard() {

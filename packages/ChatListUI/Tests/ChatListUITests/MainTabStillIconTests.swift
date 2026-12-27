@@ -77,7 +77,7 @@ final class MainTabStillIconTests: XCTestCase {
     }
 
     func testEveryTabKeepsAnIconWhileItsAnimationCannotBeDrawn() throws {
-        for sticker in [LocalAnimatedSticker.tab_contacts, .tab_calls, .tab_chats, .tab_settings] {
+        for sticker in [LocalAnimatedSticker.tab_contacts, .tab_calls, .tab_chats, .tab_news, .tab_settings] {
             let icon = MainTabLottieLayer(sticker: sticker)
             try host(icon)
             XCTAssertNil(picture(icon))

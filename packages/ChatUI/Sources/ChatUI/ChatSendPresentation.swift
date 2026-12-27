@@ -37,18 +37,18 @@ enum ChatSendPresentation {
         send: @escaping () -> Void
     ) {
         let state = interaction.presentation
-        guard let price = state.sendPaidMessageStars, let peer = state.peer, let balance = state.starsState?.balance.value else {
+        guard let price = state.sendPaidMessageStars, let peer = state.peer else {
             send()
             return
         }
 
         let context = interaction.interactionContext
-        let canAfford = balance >= price.value
+        let canAfford = { (interaction: ChatInteraction) in interaction.presentation.starsState.map { $0.balance.value >= price.value } ?? true }
         let skipConfirmation = state.alwaysPaidMessage
-        func plan(_ answer: Bool?, priceIsCurrent: Bool) -> LoomRecord? {
+        func plan(_ answer: Bool?, priceIsCurrent: Bool, _ interaction: ChatInteraction) -> LoomRecord? {
             let fields: [String: Value] = [
                 "answer": answer.map(Value.bool) ?? .null, "peer": .string(peer.displayTitle), "price": .int(Int(price.value)),
-                "skipConfirmation": .bool(skipConfirmation), "priceIsCurrent": .bool(priceIsCurrent), "canAfford": .bool(canAfford),
+                "skipConfirmation": .bool(skipConfirmation), "priceIsCurrent": .bool(priceIsCurrent), "canAfford": .bool(canAfford(interaction)),
             ]
             guard case let .record(plan)? = output("payment", fields: fields) else { return nil }
             return plan
@@ -61,7 +61,7 @@ enum ChatSendPresentation {
             case "purchase":
                 purchase(price.value)
             case "send":
-                guard canAfford, answer != nil || skipConfirmation, interaction.presentation.sendPaidMessageStars == price else {
+                guard canAfford(interaction), answer != nil || skipConfirmation, interaction.presentation.sendPaidMessageStars == price else {
                     dismissed?()
                     return
                 }
@@ -75,7 +75,7 @@ enum ChatSendPresentation {
             }
         }
 
-        let request = plan(nil, priceIsCurrent: true)
+        let request = plan(nil, priceIsCurrent: true, interaction)
         guard request?["action"] == .string("ask") else {
             apply(request, interaction: interaction, answer: nil)
             return
@@ -89,7 +89,7 @@ enum ChatSendPresentation {
             resolved = true
             accept(interaction) {
                 let answer = result.selected[0] == true
-                apply(plan(answer, priceIsCurrent: interaction.presentation.sendPaidMessageStars == price), interaction: interaction, answer: answer)
+                apply(plan(answer, priceIsCurrent: interaction.presentation.sendPaidMessageStars == price, interaction), interaction: interaction, answer: answer)
             }
         }, cancel: {
             resolved = true

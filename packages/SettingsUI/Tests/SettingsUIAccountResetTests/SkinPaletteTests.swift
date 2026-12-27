@@ -1,7 +1,9 @@
 import ColorPalette
+import Colors
 import InputDataUI
 @_spi(CompilerService) import LoomCompilerXPC
 import LoomCore
+import LoomTelegram
 import LoomUI
 import XCTest
 import ThemeSettings
@@ -62,6 +64,23 @@ final class SkinPaletteTests: XCTestCase {
         XCTAssertEqual(stored.applyingSkin("second").skin?.selected, false)
         XCTAssertEqual(stored.applyingSkin("second", dark: false).skin?.selected, true)
         XCTAssertEqual(stored.applyingSkin(nil), original.withUpdatedFontSize(17))
+    }
+
+    func testAChosenAccentIsKeptForTheDayAndTheNightOfTheSkin() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../skins/tdesktop")
+        let shipped = try JSONSerialization.data(withJSONObject: XCTUnwrap(LoomSkinFolder.package(LoomSkinFolder.read(folder, limit: LoomSkinFolder.maximumFolderBytes))["style"]))
+        let skin = TelegramSkins.runtime(try package("desk", style: String(decoding: shipped, as: UTF8.self)), source: URL(fileURLWithPath: "/desk.tgskin")), plain = ThemePaletteSettings.defaultTheme.applyingSkin("desk")
+        XCTAssertEqual(TelegramSkins.resolve(plain, for: skin).settings.palette.accentList.prefix(2).map(\.accent.hexString), ["#40A7E3", "#45BCE7"])
+        let both = plain.withUpdatedAccentColor(PaletteAccentColor(PlatformColor(rgb: 0xD46C99))).withUpdatedToDefault(dark: true).withUpdatedAccentColor(PaletteAccentColor(PlatformColor(rgb: 0xFFF6E0)))
+        let stored = try XCTUnwrap(PreferencesEntry(both)?.get(ThemePaletteSettings.self)), light = stored.withUpdatedToDefault(dark: false)
+        for (settings, colors) in [(stored, ["#FFF6E0", "#FFF5E1"]), (light, ["#D46C99", "#BF4B7D"]), (light.resettingToDefaults(), ["#40A7E3", "#168ACD"])] {
+            let result = TelegramSkins.resolve(settings, for: skin), style = skin.tinted(result.settings.skin?.accents ?? [:]).package.style
+            XCTAssertEqual([result.settings.palette.basicAccent, result.settings.palette.accent].map(\.hexString), colors)
+            XCTAssertEqual((settings.palette.isDark ? style?.night : style?.day)?["accent"], colors[1])
+            XCTAssertTrue(result.skinned)
+        }
+        XCTAssertFalse(TelegramSkins.resolve(stored.selectingLocalPalette(whitePalette), for: skin).skinned)
+        XCTAssertEqual(stored.applyingSkin("other").skin?.accents, [:])
     }
 
     func testModalRadiusSkipsProtectedScreens() {

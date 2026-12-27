@@ -10,8 +10,8 @@ public enum PreviewOptions: UInt32 {
     case file = 8
 }
 
-private let senderPictureExtensions: Set<String> = ["jpg", "jpeg", "jpe", "jfif", "png", "heic", "heif", "tif", "tiff"]
-private let senderPictureTypes: Set<String> = ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff"]
+private let senderPictureExtensions: Set<String> = ["jpg", "jpeg", "jpe", "jfif", "png", "heic", "heif", "tif", "tiff", "webp", "bmp"]
+private let senderPictureTypes: Set<String> = ["public.jpeg", "public.heic", "public.heif", "public.png", "public.tiff", "org.webmproject.webp", "com.microsoft.bmp"]
 private let senderPictureSizes = NSCache<NSString, NSNumber>()
 
 public func senderPictureSize(_ url: URL) -> CGSize? {
@@ -39,10 +39,6 @@ public func takeSenderOptions(for urls:[URL]) -> [PreviewOptions] {
                 continue
             }
             if size.width / 10 > size.height || size.height < 40 || size.height / 10 > size.width || size.width < 40 {
-                continue
-            }
-            if mime == "image/webp" {
-                options.removeAll(where: { $0 == .media })
                 continue
             }
         }

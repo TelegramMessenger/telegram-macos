@@ -3,6 +3,7 @@ meta width = 350
 meta header = false
 meta modalBackground = "card"
 meta analytics = "premium.limit"
+meta host = "PremiumUI.PremiumLimitUsage"
 meta ready = "data"
 requires account
 

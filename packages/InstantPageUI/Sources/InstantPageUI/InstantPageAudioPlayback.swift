@@ -74,11 +74,7 @@ final class InstantPageAudioPlayback: APDelegate {
 
     private func adopt(_ controller: APController, id: String, wrapper: APSingleWrapper, owned: Bool) {
         releaseController()
-        if owned {
-            ownedController = controller
-        } else {
-            adoptedController = controller
-        }
+        if owned { ownedController = controller } else { adoptedController = controller }
         activeId = id
         activeWrapper = wrapper
         buffering.set((controller.bufferingStatus |> deliverOnMainQueue).start(next: { [weak self] status in
@@ -93,9 +89,7 @@ final class InstantPageAudioPlayback: APDelegate {
         buffering.set(nil)
         if let controller = activeController {
             controller.remove(listener: self)
-            if ownedController != nil {
-                controller.cleanup()
-            }
+            if ownedController != nil { controller.cleanup() }
         }
         ownedController = nil
         adoptedController = nil
@@ -111,33 +105,19 @@ final class InstantPageAudioPlayback: APDelegate {
     }
 
     private func validController() -> APController? {
-        if let ownedController {
-            return ownedController
-        }
-        guard let adopted = adoptedController else {
-            if activeId != nil {
-                releaseController()
-                emit()
-            }
-            return nil
-        }
-        guard APController.current(context) === adopted,
-              let wrapper = activeWrapper, let song = adopted.currentSong, song.entry.isEqual(to: wrapper) else {
+        if let ownedController { return ownedController }
+        if let adopted = adoptedController, APController.current(context) === adopted, let wrapper = activeWrapper, let song = adopted.currentSong, song.entry.isEqual(to: wrapper) { return adopted }
+        if activeId != nil {
             releaseController()
             emit()
-            return nil
         }
-        return adopted
+        return nil
     }
 
     private func updateFetching(_ ranges: RangeSet<Int64>, _ size: Int64) {
-        guard !ranges.isEmpty, size != 0 else { return }
-        for range in ranges.ranges {
-            var progress = Double(range.count) / Double(size)
-            progress = progress == 1 ? 0 : progress
-            fetching = progress
-            break
-        }
+        guard let first = ranges.ranges.first, size != 0 else { return }
+        let progress = Double(first.count) / Double(size)
+        fetching = progress == 1 ? 0 : progress
         emit()
     }
 

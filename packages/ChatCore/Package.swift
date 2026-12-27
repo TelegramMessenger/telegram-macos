@@ -3,7 +3,7 @@
 import PackageDescription
 
 let albumTargets: [Target] = [
-    .target(name: "AlbumGeometry"),
+    .target(name: "AlbumGeometry", dependencies: ["TelegramRust"]),
     .testTarget(name: "AlbumGeometryTests", dependencies: ["AlbumGeometry"]),
     .target(name: "DraftSaves"),
     .testTarget(name: "DraftSavesTests", dependencies: ["DraftSaves"]),
@@ -42,7 +42,7 @@ package = Package(
         .package(path: "../TelegramContext"),
         .package(path: "../LoomTelegramAPI"), .package(path: "../TelegramLinks"), .package(path: "../TelegramTheme"), .package(path: "../TelegramUtils"),
         .package(path: "../UniqueGiftBackground"),
-        .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"), .package(path: "../TelegramCoreBackend"),
+        .package(name: "InputView", path: "../InputView"), .package(path: "../PlatformServices"), .package(path: "../TelegramCoreBackend"), .package(path: "../TelegramRust"),
     ],
     targets: albumTargets + [
         .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
@@ -58,12 +58,13 @@ package = Package(
             .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"), .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "RichTextEditorCore", package: portableOnly ? "TelegramEngine" : "RichTextEditor"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+            "TelegramRust",
         ]),
-        .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "SharedCore", "ChatModeTypes", "TelegramUtils", .product(name: "InputView", package: "InputView"), .product(name: "LoomCompiler", package: "Loom"), "PlatformServices"]),
+        .testTarget(name: "ChatCoreTests", dependencies: ["ChatCore", "ChatHistoryPosition", "HostedRows", "SharedCore", "ChatModeTypes", "TelegramUtils", .product(name: "InputView", package: "InputView"), .product(name: "LoomCompiler", package: "Loom"), "PlatformServices"]),
     ]
 )
 } else {
-package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])], dependencies: [.package(path: "../PlatformServices")], targets: albumTargets + [
+package = Package(name: "ChatCore", products: [.library(name: "AlbumGeometry", targets: ["AlbumGeometry"])], dependencies: [.package(path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")], targets: albumTargets + [
     .target(name: "HistoryPointer", dependencies: ["PlatformServices"]), .testTarget(name: "HistoryPointerTests", dependencies: ["HistoryPointer", "PlatformServices"]),
 ])
 }

@@ -72,8 +72,7 @@ final class CanvasEditMenuActionTests: AppKitTestCase {
         canvas.pasteboard = FakePasteboard()
         var pick: ((String) -> Void)?
         canvas.menuPresenter = { pick = $0.pick }
-        let event = pointerEvent(.rightMouseDown, at: click, in: nil)
-        canvas.presentContextMenu(for: event)
+        XCTAssertEqual(canvas.view.onHostSecondaryPointer?(pointerEvent(.rightMouseDown, at: click, in: nil), click), true)
         return try XCTUnwrap(pick)
     }
 

@@ -30,3 +30,18 @@ test "reset removes the start page" {
     expectCall("business.setIntro", args: ["", "", ""], count: 1)
     expect(title == "" && sticker == "" && !canSave)
 }
+
+test "the page waits for the server and keeps a refused change" {
+    scenario("refused")
+    set(title: "Hi")
+    handle("input", args: ["title", "Hi"])
+    handle("done")
+    handle("done")
+    expect(saving.loading)
+    expectCall("ui.toast", count: 0)
+    advance(400)
+    expect(!saving.loading && canSave && title == "Hi")
+    expectCall("business.setIntro", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

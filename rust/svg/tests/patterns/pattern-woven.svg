@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="72" viewBox="0 0 108 72">
+
+<defs>
+  <pattern id="woven" x="3" y="-2" width="13" height="9" patternUnits="userSpaceOnUse">
+    <path d="M1 1H12V4H1Z" fill="#476782"/>
+    <path d="M4 4H9V9H4Z" fill="#e48666"/>
+  </pattern>
+</defs>
+<rect x="10" y="8" width="82" height="56" rx="5" fill="url(#woven)"/>
+
+</svg>

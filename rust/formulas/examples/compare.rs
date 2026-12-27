@@ -1,11 +1,17 @@
 #[path = "../tests/corpus/mod.rs"]
 mod corpus;
+#[path = "../tests/layout/drawing.rs"]
+mod drawing;
+#[path = "../tests/layout/shapes.rs"]
+mod shapes;
 #[path = "../tests/tree/mod.rs"]
 mod tree;
 
 use std::fs;
 use std::hint::black_box;
 use std::time::Instant;
+
+use telegram_formulas::{Mode, read, render};
 
 fn unpacked(data: &[u8]) -> Vec<&str> {
     let mut rest = data;
@@ -23,11 +29,11 @@ fn pack(output: &mut Vec<u8>, bytes: &[u8]) {
     output.extend(bytes);
 }
 
-fn nanoseconds(latex: &str) -> u64 {
+fn nanoseconds(body: impl Fn()) -> u64 {
     let measured = |rounds: u32| {
         let start = Instant::now();
         for _ in 0..rounds {
-            let _ = black_box(telegram_formulas::read(black_box(latex)));
+            body();
         }
         start.elapsed()
     };
@@ -46,23 +52,34 @@ fn main() {
     let mut output = Vec::new();
     match arguments[..] {
         ["recorded", _] => corpus::recorded().iter().for_each(|case| pack(&mut output, case.as_bytes())),
+        ["laid-out", _] => shapes::laid_out().iter().for_each(|case| pack(&mut output, case.as_bytes())),
         ["random", seed, count, _] => {
             let mut generator = corpus::Generator::new(seed.parse().unwrap());
             generator.random(count.parse().unwrap()).iter().for_each(|case| pack(&mut output, case.as_bytes()));
         }
-        [mode, input, _] => {
+        [mode, input, _, ..] => {
+            let font = drawing::font();
             for case in unpacked(&fs::read(input).unwrap()) {
                 match mode {
-                    "hash" => output.extend(tree::fingerprint(&tree::reading(case)).to_le_bytes()),
+                    "hash" => output.extend(corpus::fingerprint(&tree::reading(case)).to_le_bytes()),
                     "dump" => pack(&mut output, &tree::reading(case)),
-                    "time" => output.extend(nanoseconds(case).to_le_bytes()),
+                    "time" => output.extend(nanoseconds(|| drop(black_box(read(black_box(case))))).to_le_bytes()),
+                    "layout-hash" => output.extend(corpus::fingerprint(&drawing::layout(&font, case)).to_le_bytes()),
+                    "layout-dump" => pack(&mut output, &drawing::layout(&font, case)),
+                    "layout-time" => output.extend(
+                        nanoseconds(|| drop(black_box(render(black_box(case), &font, 20.0, Mode::Display, &[]))))
+                            .to_le_bytes(),
+                    ),
                     _ => panic!("unknown mode {mode}"),
                 }
             }
         }
         _ => {
-            panic!("recorded <out> | random <seed> <count> <out> | hash <in> <out> | dump <in> <out> | time <in> <out>")
+            panic!(
+                "recorded <out> | laid-out <out> | random <seed> <count> <out> | [layout-]hash, dump or time <in> <out>"
+            )
         }
     }
-    fs::write(arguments.last().unwrap(), output).unwrap();
+    let place = if arguments[0] == "random" { 3 } else { arguments.len().min(3) - 1 };
+    fs::write(arguments[place], output).unwrap();
 }

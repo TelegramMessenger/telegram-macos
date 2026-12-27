@@ -202,6 +202,7 @@ public struct LoomSkinStyle: Codable {
     public let titlebar: Titlebar?
     public let fontFamily: String?
     public let palette: Palette?
+    public let accents: [String: [String]]?
     public let presentations: [String: Presentation]?
     public let motion: Motion?
     public let tokens: [String: Int]?
@@ -250,7 +251,7 @@ public struct LoomSkinPackage: Codable {
     public static let maxSourceBytes = 128 << 10
     public static let maxCheckSteps = 6_000_000
     public let manifest: LoomSkinManifest
-    public let style: LoomSkinStyle?
+    public var style: LoomSkinStyle?
     public let assets: [String: LoomSkinAsset]
     public let slots: [String: String]
     public let prelude, protectedPrelude: String?
@@ -311,7 +312,7 @@ public struct LoomSkinPackage: Codable {
         "pageInset": 0...48, "infoInset": 0...48, "rowInset": 0...40, "headerInset": 0...88,
         "sectionGap": 0...60, "listRowHeight": 32...72, "cardCornerRadius": 0...36, "newsInterestLeading": 0...24, "newsInterestSemibold": 0...1, "newsInterestGap": 0...24, "newsRowInset": 0...32, "newsRowRuleEnd": 0...32, "newsRowPadding": 0...32, "newsRowMargin": 0...24, "newsRowSpacing": 0...16, "newsAuthorGap": 0...24, "newsThumbGap": 0...32, "newsPreviewLines": 1...3, "newsThumbSize": 0...120,
         "pickerRowHeight": 32...72, "pickerRowPhoto": 24...56, "pickerRowInset": 0...24, "menuIconGap": 4...24, "tooltipPadH": 2...24, "tooltipPadV": 0...16, "tooltipGap": 0...24, "tooltipEdge": 0...40, "profileCardWidth": 320...1600, "profileCardRadius": 0...36, "profileColoredBody": 0...1,
-        "profileValueLeading": 0...100, "profileValueSize": 10...24, "profileCompactHeader": 0...1, "profileAvatarSize": 60...120, "profileMediaList": 0...1, "profileFieldLayout": 0...1, "profileContactDialog": 0...1, "profileGiftGlass": 0...1, "walletCardFlight": 0...1, "giftDetailWidth": 0...480, "modalCloseTrailing": 0...1, "toastMeasureInWindow": 0...1, "chatStackBack": 0...1, "messageMenuLayout": 0...1, "compactPlayer": 0...1, "chatDateCalendar": 0...1, "datePillFullWidth": 0...1, "datePillFullDate": 0...1, "folderSettingsLayout": 0...1, "proxySettingsLayout": 0...1, "languagePackLayout": 0...1, "accountInfoLayout": 0...1, "dataStorageLayout": 0...1, "notificationSettingsLayout": 0...1, "mediaSendDialog": 0...1,
+        "profileValueLeading": 0...100, "profileValueSize": 10...24, "profileCompactHeader": 0...1, "profileAvatarSize": 60...120, "profileMediaList": 0...1, "profileFieldLayout": 0...1, "profileContactDialog": 0...1, "profileGiftGlass": 0...1, "walletCardFlight": 0...1, "giftDetailWidth": 0...480, "modalCloseTrailing": 0...1, "toastMeasureInWindow": 0...1, "chatStackBack": 0...1, "messageMenuLayout": 0...1, "compactPlayer": 0...1, "chatDateCalendar": 0...1, "datePillFullWidth": 0...1, "messageShareAlways": 0...1, "datePillFullDate": 0...1, "folderSettingsLayout": 0...1, "proxySettingsLayout": 0...1, "languagePackLayout": 0...1, "accountInfoLayout": 0...1, "dataStorageLayout": 0...1, "notificationSettingsLayout": 0...1, "mediaSendDialog": 0...1,
         "fontSize": 11...20, "rowFontSize": 12...22, "density": 80...125,
         "viewerControlsHeight": 120...200, "viewerContentInset": 54...200, "viewerFade": 0...500, "viewerDirect": 0...1,
         "viewerIdleDelay": 0...10000, "viewerHideDuration": 0...1000, "viewerShowDuration": 0...1000,
@@ -324,7 +325,7 @@ public struct LoomSkinPackage: Codable {
         "storyStripTitleSize": 9...14, "storyStripExtra": 0...14,
         "chatRowHeight": 48...84, "chatRowForumHeight": 48...120, "chatRowTaggedHeight": 48...100, "forumRailWidth": 64...96, "forumBarHeight": 40...80, "chatTopicRowHeight": 40...84, "chatTopicIcon": 16...48, "chatTopicTextLeading": 28...100, "chatArchiveBarHeight": 24...60, "searchOverlay": 0...1, "searchSectionHeight": 16...40, "searchRowHeight": 40...72, "searchPhoto": 28...56, "searchTopPeersHeight": 60...100, "searchTopPeerPhoto": 32...56, "bubbleRadius": 0...24, "bubbleRadiusSmall": 0...24, "bubbleLinkUnderline": 0...1, "bubblePadding": 4...24,
         "chatHeaderHeight": 40...80, "composerHeight": 40...80, "historyInset": 0...32,
-        "modalCornerRadius": 0...24, "modalHeaderHeight": 40...72, "modalFooterHeight": 44...72, "alertWidth": 280...480, "alertOptionsWidth": 280...560, "chatNameFontSize": 11...18, "metaFontSize": 9...16, "nameFontWeight": 400...700,
+        "modalCornerRadius": 0...24, "modalHeaderHeight": 40...72, "modalFooterHeight": 44...72, "alertWidth": 280...480, "alertOptionsWidth": 280...560, "chatNameFontSize": 11...18, "metaFontSize": 9...16, "nameFontWeight": 400...700, "channelPostName": 0...1,
         "headerTitleLeading": 0...1, "archiveSearch": 0...1, "dockedBars": 0...1, "topicColumnWidth": 56...120,
         "chatListBarHeight": 0...80, "chatListSearchHeight": 24...48, "chatListSearchInset": 0...24, "chatListSearchLead": 30...80, "chatHeaderSearchFirst": 0...1,
         "headerIconOpacity": 0...100, "headerTitleX": 0...40, "headerTitleTop": 0...40, "headerStatusTop": 0...40, "headerMenuOverlap": 0...10, "peerSidebarWidth": 292...392, "pinnedContentInset": 8...40,
@@ -337,7 +338,7 @@ public struct LoomSkinPackage: Codable {
         "composerBotMenuHeight": 24...40, "composerBotMenuInset": 0...16, "composerBotMenuGap": 0...16, "composerBotMenuPadding": 16...64, "paidStarSize": 8...24,
         "emojiPanelWidth": 280...480, "emojiPanelMinHeight": 200...640, "emojiPanelMaxHeight": 300...900, "emojiPanelHeightRatio": 30...100,
         "emojiPanelOverhang": -40...80, "emojiPanelGap": -40...40, "emojiPanelReveal": 0...1, "emojiSidebarInset": 0...16,
-        "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "dateRowHeight": 24...48, "datePillTop": 0...20, "datePillBottomInset": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40,
+        "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePill": 0...1, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "dateRowHeight": 24...48, "datePillTop": 0...20, "datePillBottomInset": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40,
         "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1, "groupNamePalette": 0...1,
         "bubbleGap": 2...16, "bubbleGroupGap": 2...32, "avatarSize": 24...48, "avatarLeft": 0...32, "avatarLift": 0...8,
         "fileButton": 32...56, "fileButtonGap": 4...20, "wideAvatars": 0...2,
@@ -403,18 +404,20 @@ public struct LoomSkinPackage: Codable {
         "chatBackground", "listBackground", "listGrayText", "grayHighlight", "focusAnimationColor", "premium", "vibrant"
     ]
 
-    public var preview: Value {
+    public var preview: Value { Self.preview(style) }
+
+    public static func preview(_ style: LoomSkinStyle?) -> Value {
         func pick(_ colors: [String: String]?, _ keys: [String]) -> Value {
             var fields = LoomRecord()
             for key in keys {
-                if let value = colors?[key], Self.isPaletteColor(value) { fields[key] = .string(value) }
+                if let value = colors?[key], isPaletteColor(value) { fields[key] = .string(value) }
             }
             return .record(fields)
         }
         func look(_ colors: [String: String]?, _ palette: [String: String]?, _ wallpaper: LoomSkinStyle.Wallpaper?) -> Value {
             ["colors": pick(colors, ["background", "card", "accent", "separator", "secondary"]),
              "palette": pick(palette, ["bubbleBackground_incoming", "bubbleBackground_outgoing", "bubbleBorder_incoming", "bubbleBorder_outgoing", "chatBackground"]),
-             "wallpaper": .list((wallpaper?.colors ?? []).filter(Self.isPaletteColor).prefix(4).map(Value.string)),
+             "wallpaper": .list((wallpaper?.colors ?? []).filter(isPaletteColor).prefix(4).map(Value.string)),
              "rotation": .int(wallpaper?.rotation ?? 0)]
         }
         return ["day": look(style?.day, style?.palette?.day, style?.wallpaper?.day),
@@ -565,6 +568,9 @@ public struct LoomSkinPackage: Codable {
             guard values.allSatisfy({ key, value in value.map { Self.toastRanges[key]?.contains($0) == true } ?? true }) else {
                 throw LoomCompilationFailure(message: "Use toast.fadeIn 0–1000 ms, toast.fadeOut 0–2000 ms and toast.duration 1000–10000 ms.")
             }
+        }
+        guard (style?.accents ?? [:]).values.allSatisfy({ (1...12).contains($0.count) && $0.allSatisfy { $0.utf8.count == 7 && Self.isPaletteColor($0) } }) else {
+            throw LoomCompilationFailure(message: "Use accents.day or accents.night with 1–12 #RRGGBB colors, the skin's own accent first.")
         }
         for wallpaper in [style?.wallpaper?.day, style?.wallpaper?.night].compactMap({ $0 }) {
             guard (1...4).contains(wallpaper.colors.count), wallpaper.colors.allSatisfy({ $0.utf8.count == 7 && Self.isPaletteColor($0) }),

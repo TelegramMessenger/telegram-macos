@@ -511,11 +511,12 @@ fn a_full_reader_stops_the_relay_at_the_window_until_it_reads_again() {
 }
 
 #[test]
-fn another_relay_replaces_the_first_at_once() {
+fn another_relay_or_network_gets_a_new_connection_at_once() {
+    let patient = Pace { push: LONG * 3, poll: LONG * 3, silence: LONG * 3, ..pace() };
     for mode in MODES {
         let [first, second] = [(); 2].map(|()| TestRelay::start(mode, "/", CAPABILITY, echo()));
-        let places = Places::default();
-        let (notes, carriers) = noted(&places);
+        let (places, notes) = (Places::default(), Arc::new(Notes::default()));
+        let carriers = start(places.network(), patient, notes.clone()).unwrap();
         carriers.send(Order::Want(true));
         for (stream, name, relay) in [(1, NAME, &first), (2, "other.web.test", &second)] {
             places.set(name, relay.address);
@@ -527,6 +528,14 @@ fn another_relay_replaces_the_first_at_once() {
         assert!(notes.has(News::Closed(1, Some(Failure::Lost))), "{mode}");
         assert!(mode == "websocket" || eventually(LONG, || first.stats().deleted == 1), "{mode}: {:?}", first.stats());
         assert!(!notes.has(News::Closed(2, Some(Failure::Lost))), "{mode}");
+        second.switches.deaf.fetch_add(1, Ordering::Relaxed);
+        carriers.send(Order::Renew);
+        carriers.send(Order::Carry(3));
+        carriers.send(Order::Write(3, vec![1; 1000]));
+        assert!(eventually(Duration::from_secs(5), || notes.received(3) == 1000), "{mode}: another network {:?}", second.stats());
+        assert!(notes.has(News::Closed(2, Some(Failure::Lost))), "{mode}");
+        assert_eq!(second.stats().violations, Vec::<String>::new(), "{mode}");
+        carriers.send(Order::Want(false));
     }
 }
 
@@ -572,7 +581,7 @@ fn a_direct_stream_reads_only_while_there_is_room_and_tells_why_it_ends() {
 }
 
 #[test]
-fn a_dead_relay_is_asked_more_and_more_rarely() {
+fn a_dead_relay_is_asked_more_and_more_rarely_until_the_network_is_back() {
     let (calls, notes) = (Arc::new(AtomicUsize::new(0)), Arc::new(Notes::default()));
     let counted = calls.clone();
     let dial = move |_: &str, _: u16, _: Instant| {
@@ -584,5 +593,9 @@ fn a_dead_relay_is_asked_more_and_more_rarely() {
     carriers.send(Order::Aim(Some(door("/"))));
     carriers.send(Order::Want(true));
     thread::sleep(Duration::from_millis(1200));
-    assert!((2..=7).contains(&calls.load(Ordering::Relaxed)), "{calls:?}");
+    let before = calls.load(Ordering::Relaxed);
+    assert!((2..=7).contains(&before), "{before}");
+    carriers.send(Order::Renew);
+    assert!(eventually(Duration::from_millis(600), || calls.load(Ordering::Relaxed) > before + 2), "{before} {calls:?}");
+    carriers.send(Order::Want(false));
 }

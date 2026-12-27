@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="72" viewBox="0 0 108 72">
+
+<defs>
+  <clipPath id="arch"><path d="M8 63V38Q8 8 53 8T100 38V63Z"/></clipPath>
+  <mask id="ink"><rect width="108" height="72" fill="#eee"/>
+    <path d="M31 72Q47 11 92 10L96 16Q56 27 48 72Z" fill="#282828"/>
+  </mask>
+</defs>
+<g clip-path="url(#arch)" mask="url(#ink)" opacity=".74">
+  <rect x="4" y="3" width="96" height="64" fill="#207969"/>
+  <circle cx="35" cy="35" r="29" fill="#ec696e"/>
+  <circle cx="73" cy="42" r="28" fill="#e4bf4d"/>
+</g>
+
+</svg>

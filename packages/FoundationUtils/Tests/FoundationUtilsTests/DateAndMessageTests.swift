@@ -36,10 +36,10 @@ final class DateAndMessageTests: XCTestCase {
         let names = (1 ... 6).map { DateUtils.string(forMessageListDate: timestamp(daysAgo: $0)) }
         XCTAssertEqual(Set(names).count, 6)
         XCTAssertTrue(names.allSatisfy { $0.hasPrefix("<Weekday.Short") })
-        let separator = DateUtils.dateSeparator(), old = timestamp(daysAgo: 800)
+        let order = DateUtils.shortDate, old = timestamp(daysAgo: 800)
         let parts = noon(today.tm_year, today.tm_mon, today.tm_mday - 800).parts, day = Int(parts.tm_mday), month = Int(parts.tm_mon + 1)
-        let fields = DateUtils.string(forMessageListDate: old).components(separatedBy: separator).compactMap { Int($0) }
-        XCTAssertEqual(Array(fields.prefix(2)), DateUtils.monthFirst() ? [month, day] : [day, month])
+        let fields = DateUtils.string(forMessageListDate: old).components(separatedBy: order.separator).compactMap { Int($0) }
+        XCTAssertEqual(Array(fields.prefix(2)), order.yearFirst ? [Int(parts.tm_year) + 1900, month] : order.monthFirst ? [month, day] : [day, month])
         XCTAssertEqual(DateUtils.string(forLastSeen: old), DateUtils.string(forMessageListDate: old))
     }
 

@@ -36,8 +36,8 @@ final class WidgetEngineTeardownTests: XCTestCase {
     private var scope: String { backend.rawValue }
 
     private func run(_ html: String, completesTask: Bool) -> Widget {
-        let channel = WidgetEngineXPCChannel(channels: helper.rig.channels, features: [], backend: backend, recovery: recovery)
         let sink = Sink(), index = helper.count
+        let channel = WidgetEngineXPCChannel(channels: helper.rig.channels, features: [], backend: backend, recovery: recovery)
         channel.attach(sink); pumpMain { self.helper.count == index + 1 }; XCTAssertEqual(helper.count, index + 1)
         channel.start(html: html, config: SandboxConfig(innerWidth: 300, innerHeight: 100, devicePixelRatio: 2, theme: "light"))
         helper.send(.taskStarted, to: index); if completesTask { helper.send(.taskCompleted, to: index) }
@@ -113,14 +113,14 @@ final class WidgetEngineTeardownTests: XCTestCase {
         engineDisconnects(culprit); settle(failures: 1); crashesAgainInAnotherHelper("culprit")
         XCTAssertTrue(recovery.contains("culprit", scope: scope)); XCTAssertFalse(recovery.contains("departed", scope: scope))
 
+        let idx = helper.count
         let ch = WidgetEngineXPCChannel(channels: helper.rig.channels, features: [], backend: .default, recovery: recovery)
         ch.openTimeout = 0.08; ch.requestTimeout = 0.08; ch.closeTimeout = 0.08; ch.attach(Sink())
-        let idx = helper.count
         ch.start(html: "<div>hi</div>", config: SandboxConfig(innerWidth: 100, innerHeight: 100, devicePixelRatio: 2, theme: "light"))
         let morphed = expectation(description: "morph"), evaluated = expectation(description: "evaluate")
         ch.morph(html: "<div>next</div>") { _ in morphed.fulfill() }; ch.evaluateTrusted("1+1") { _ in evaluated.fulfill() }
         wait(for: [morphed, evaluated], timeout: 2); ch.close()
-        pumpMain { self.helper.count > idx && self.helper.isEnded(idx) }
+        pumpMain { self.helper.isEnded(idx) }; XCTAssertTrue(helper.isEnded(idx))
         let settled = expectation(description: "past timeout")
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.16) { settled.fulfill() }
         wait(for: [settled], timeout: 2); XCTAssertEqual(ch.timeoutWakeups, 0)

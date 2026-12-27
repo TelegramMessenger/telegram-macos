@@ -3,6 +3,12 @@ import LoomCore
 import XCTest
 @testable import TelegramEngineBackend
 
+private extension StatisticsChartColumns {
+    static func data(_ object: [String: Any]) throws -> (x: [Double], series: [Value]) {
+        try data(String(decoding: JSONSerialization.data(withJSONObject: object), as: UTF8.self))
+    }
+}
+
 final class StatisticsChartColumnsTests: XCTestCase {
     private func graph(_ color: String = "#112233") -> [String: Any] {
         [

@@ -1,7 +1,9 @@
 import argparse
+import filecmp
 import glob
 import importlib.util
 import json
+import mmap
 import os
 import platform
 import plistlib
@@ -84,13 +86,18 @@ icon=$(printf '%s' "$here" | sed 's/\\/\\\\/g; s/\t/\\t/g')
 argument=$(printf '%s' "$here" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
 prefix=
 case $here in *%* | *=*) prefix='/bin/sh ' ;; esac
-applications=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+data=${XDG_DATA_HOME:-}
+case $data in /*) ;; *) data=$HOME/.local/share ;; esac
+applications=$data/applications
 entry=$applications/@ENTRY@
+config=${XDG_CONFIG_HOME:-}
+case $config in /*) ;; *) config=$HOME/.config ;; esac
+autostart=$config/autostart/@AUTOSTART@.desktop
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     rm -f "$applications/$1"
-    links=$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" || :)
+    links=$(readlink -f "$config/mimeapps.list" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
     sed -i -E '
@@ -109,7 +116,7 @@ forget() {
     ' "$links"
 }
 case ${1-} in
-    --remove) forget @ENTRY@; for id in @OWN@; do forget "$id"; done; exit 0 ;;
+    --remove) forget @ENTRY@; for id in @OWN@; do forget "$id"; done; [ "$(sed -n 's/^TryExec=//p' "$autostart" 2>/dev/null)" != "$icon/Telegram" ] || rm -f "$autostart"; exit 0 ;;
     --moved)
         listed=$(printf '%b' "$(started_by @ENTRY@)")
         [ -n "$listed" ] || exit 0
@@ -121,6 +128,7 @@ printf '%s\nExec=%s"%s/Telegram" %%u\nTryExec=%s/Telegram\nIcon=%s/@ICON@\n' "$t
 echo "Added $entry"
 """
 OWN_ENTRIES = ("org.telegram.LinkHandler.tg.desktop", "org.telegram.ShareFiles.desktop")
+AUTOSTART_ENTRY = "org.telegram.Autostart"
 FILES = "package-files"
 UNINSTALL = r"""#!/bin/sh
 here=$(dirname "$(readlink -f "$0")")
@@ -198,6 +206,13 @@ def search_paths(data):
     return [(at, strings + value) for at, value in listed]
 
 
+def terminated(data, start):
+    end = data.find(b"\0", start)
+    if end == -1:
+        raise ValueError("unterminated string")
+    return data[start:end]
+
+
 def needed_versions(data):
     entries, offset = dynamic_section(data)
     values = {tag: value for _, tag, value in entries}
@@ -210,21 +225,23 @@ def needed_versions(data):
         for _ in range(count):
             _, flags, _, name, step = struct.unpack_from("<IHHII", data, place)
             if not flags & VER_FLG_WEAK:
-                yield data[strings + name:data.index(0, strings + name)].decode()
+                yield terminated(data, strings + name).decode()
             place += step
         record += following
 
 
 def check_versions(output, oldest):
     refused = []
-    for path in sorted(output.rglob("*")):
+    for path in sorted(output.rglob("*"), key=lambda path: path.relative_to(output).parts):
         if not path.is_file():
             continue
         with path.open("rb") as file:
             if file.read(4) != b"\x7fELF":
                 continue
+            with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                versions = list(needed_versions(data))
         newest = {}
-        for name in needed_versions(path.read_bytes()):
+        for name in versions:
             family, _, number = name.partition("_")
             if name == "GLIBC_ABI_DT_RELR":
                 number = "2.36"
@@ -241,18 +258,25 @@ def library_folders(path):
     with path.open("rb") as file:
         if file.read(4) != b"\x7fELF":
             return []
-    data = path.read_bytes()
-    return [folder for _, start in search_paths(data) for folder in data[start:data.index(0, start)].decode().split(":") if folder]
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return [folder for _, start in search_paths(data) for folder in terminated(data, start).decode().split(":") if folder]
 
 
 def set_library_folders(path, folders):
-    data = bytearray(path.read_bytes())
-    for at, start in search_paths(data):
-        if len(folders) > data.index(0, start) - start:
-            sys.exit(f"{path.name} has no room for the library path {folders}")
-        data[start:start + len(folders) + 1] = folders.encode() + b"\0"
-        struct.pack_into("<q", data, at, DT_RPATH)
-    path.write_bytes(data)
+    replacement = folders.encode() + b"\0"
+    with path.open("r+b") as file:
+        if file.read(4) != b"\x7fELF":
+            return
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            paths = search_paths(data)
+            for _, start in paths:
+                if len(replacement) - 1 > len(terminated(data, start)):
+                    sys.exit(f"{path.name} has no room for the library path {folders}")
+        for at, start in paths:
+            file.seek(start)
+            file.write(replacement)
+            file.seek(at)
+            file.write(struct.pack("<q", DT_RPATH))
 
 
 def relocate(output, programs):
@@ -294,9 +318,10 @@ def check_package(output, programs):
     environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
     for program in programs:
         for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
-            name, _, found = line.strip().partition(" => ")
-            found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", found)
-            if found == "not found" or found.startswith("/") and not found.startswith(f"{output}/") and not system_library(name):
+            name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
+            if not arrow:
+                found = name
+            if found == "not found" or found.startswith("/") and not Path(found).resolve().is_relative_to(output) and not system_library(name):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
@@ -352,7 +377,7 @@ def add_menu_entry(tree, desktop, output):
     entry, icon = Path(desktop["entry"]).name, Path(desktop["entry"]).with_suffix(Path(desktop["icon"]).suffix).name
     shutil.copy2(tree / desktop["entry"], output / entry)
     shutil.copy2(tree / desktop["icon"], output / icon)
-    for name, text in (("add-to-menu", MENU.replace("@ENTRY@", entry).replace("@OWN@", " ".join(OWN_ENTRIES)).replace("@ICON@", icon)), ("uninstall", UNINSTALL.replace("@FILES@", FILES))):
+    for name, text in (("add-to-menu", MENU.replace("@ENTRY@", entry).replace("@OWN@", " ".join(OWN_ENTRIES)).replace("@AUTOSTART@", AUTOSTART_ENTRY).replace("@ICON@", icon)), ("uninstall", UNINSTALL.replace("@FILES@", FILES))):
         script = output / name
         script.write_text(text)
         script.chmod(0o755)
@@ -372,44 +397,108 @@ def load(script):
     return module
 
 
-def system_licence(path):
-    real = Path(path).resolve()
-    if "/lib/swift/linux/" in real.as_posix():
-        return "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
-    for candidate in (str(real), str(path), str(real).removeprefix("/usr")):
-        found = subprocess.run(["dpkg", "-S", candidate], capture_output=True, text=True) if shutil.which("dpkg") else None
-        if found and found.returncode == 0:
-            owner = found.stdout.split(":")[0]
-            return f"{owner}.txt", DOCUMENTS / owner / "copyright"
-    return None, None
+def system_licences(paths):
+    licences, candidates = {}, {}
+    for path in paths:
+        real = Path(path).resolve()
+        if "/lib/swift/linux/" in real.as_posix():
+            licences[path] = "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
+        else:
+            candidates[path] = str(real), str(path), str(real).removeprefix("/usr")
+    if not candidates or not shutil.which("dpkg"):
+        return licences
+    names = dict.fromkeys(name for group in candidates.values() for name in group)
+    found = subprocess.run(["dpkg", "-S", *names], capture_output=True, text=True)
+    if found.returncode not in (0, 1):
+        return licences
+    owners = {}
+    for line in found.stdout.splitlines():
+        package, _, name = line.partition(": ")
+        owners.setdefault(name, package.partition(":")[0])
+    for path, group in candidates.items():
+        for name in group:
+            if name in owners:
+                owner = owners[name]
+                licences[path] = f"{owner}.txt", DOCUMENTS / owner / "copyright"
+                break
+    return licences
+
+
+def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
+    pacman = shutil.which("pacman")
+    if not pacman:
+        return False
+
+    def query(*arguments: str) -> str | None:
+        done = subprocess.run([pacman, *arguments], capture_output=True, text=True,
+                              env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
+        return done.stdout if done.returncode == 0 else None
+
+    owner = (query("-Qoq", "--", str(Path(path).resolve())) or "").strip()
+    if not re.fullmatch(r"[a-zA-Z0-9@._+-]+", owner) or owner in (".", ".."):
+        return False
+    if owner in copied:
+        return True
+    package_licenses = Path("/usr/share/licenses") / owner
+    package_files = query("-Qlq", "--", owner)
+    if package_files is None:
+        return False
+    listed = [Path(name) for name in package_files.splitlines()
+              if name.startswith(f"{package_licenses}/") and not name.endswith("/")]
+    if not all(file.is_file() for file in listed):
+        return False
+    declared = re.search(r"^Licenses[ \t]*:[ \t]*(.+)$", query("-Qi", "--", owner) or "", re.M)
+    identifiers = re.split(r"[ \t]{2,}", declared[1].strip()) if declared else []
+    common = Path("/usr/share/licenses/spdx")
+    shared = [common / f"{name}.txt" for name in identifiers if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+-]*", name)]
+    shared = [file for file in shared if file.is_file()]
+    if not listed and (not shared or len(shared) != len(identifiers)):
+        return False
+    destination = folder / "arch" / owner
+    for source in listed + shared:
+        base = package_licenses if source.is_relative_to(package_licenses) else common.parent
+        target = destination / source.relative_to(base)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    copied.add(owner)
+    return True
 
 
 def library_licences(output, found, own):
     folder = output / "licenses"
     folder.mkdir(exist_ok=True)
+    missing = []
+    copied = set()
+    licences = system_licences(path for name, path in found.items() if name not in own)
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
             if absent or not own[name]:
-                sys.exit(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
+                missing.append(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
             continue
-        target, source = system_licence(path)
+        target, source = licences.get(path, (None, None))
         if not source or not source.is_file():
-            sys.exit(f"no licence for {name} from {path}: name its files under libraries in package.json")
+            if source or not copy_pacman_licences(path, folder, copied):
+                missing.append(f"no licence for {name} from {path}: name its files under libraries in package.json")
+            continue
         shutil.copy2(source, folder / target)
         for common in set(re.findall(rb"/usr/share/common-licenses/([\w.+-]*[\w+])", source.read_bytes())):
             if (COMMON_LICENCES / common.decode()).is_file():
                 (folder / "common-licenses").mkdir(exist_ok=True)
                 shutil.copy2(COMMON_LICENCES / common.decode(), folder / "common-licenses" / common.decode())
+    if missing:
+        sys.exit("\n".join(missing))
 
 
 def rust_licences(output, folders):
     notices = output / "licenses/rust"
     notices.mkdir(parents=True, exist_ok=True)
     listed = {}
-    for folder in folders:
+    for entry in folders:
+        folder, manifest = entry if isinstance(entry, tuple) else (entry, None)
         host = re.search("^host: (.*)$", run("rustc", "-vV", cwd=folder, capture_output=True, encoding="utf-8").stdout, re.M).group(1)
-        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, cwd=folder, capture_output=True, encoding="utf-8").stdout)
+        manifest_args = ("--manifest-path", manifest) if manifest is not None else ()
+        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, *manifest_args, cwd=folder, capture_output=True, encoding="utf-8").stdout)
         nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
         crates = {crate["id"]: crate for crate in metadata["packages"]}
         waiting = [metadata["resolve"]["root"]] if metadata["resolve"]["root"] else list(metadata["workspace_members"])
@@ -435,14 +524,20 @@ def rust_licences(output, folders):
 def collect_libraries(output, programs, own):
     libraries = output / "lib"
     (libraries / "sound").mkdir(parents=True)
-    found = {}
+    found, used_by = {}, {}
     for program in (*programs, *own):
         for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
             if path == "not found":
                 sys.exit(f"{program} needs {name}")
-            if path.startswith("/"):
+            if path.startswith("/") and not name.startswith("/"):
                 found[name] = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", path)
+                path = found[name]
+                if name in used_by and (name.startswith("libasound.") or not system_library(name)):
+                    previous, consumer = used_by[name]
+                    if previous != path and not os.path.samefile(previous, path) and not filecmp.cmp(previous, path, shallow=False):
+                        sys.exit(f"{consumer} needs {name} from {previous}, but {program} needs it from {path}; the package can hold only one copy")
+                used_by[name] = path, program
     shipped = {}
     for name, path in found.items():
         if name.startswith("libasound."):
@@ -458,13 +553,31 @@ def collect_libraries(output, programs, own):
     return shipped
 
 
+def windows_header(file):
+    start = file.read(64)
+    if len(start) == 64 and start[:2] == b"MZ":
+        offset = struct.unpack_from("<I", start, 0x3C)[0]
+        file.seek(offset)
+        header = file.read(24)
+        if len(header) == 24 and header[:4] == b"PE\0\0":
+            machine, count, _, _, _, size = struct.unpack_from("<HHIIIH", header, 4)
+            return MACHINES.get(machine, hex(machine)), count, size, offset + 24
+    raise ValueError(f"{file.name} is not a Windows program or library")
+
+
+def architecture_of(path):
+    with path.open("rb") as file:
+        return windows_header(file)[0]
+
+
 def executable(path):
-    data = path.read_bytes()
-    header = struct.unpack_from("<I", data, 0x3C)[0] if data[:2] == b"MZ" and len(data) > 0x40 else len(data)
-    if data[header:header + 4] != b"PE\0\0":
-        raise ValueError(f"{path} is not a Windows program or library")
-    machine, count, _, _, _, size = struct.unpack_from("<HHIIIH", data, header + 4)
-    optional = header + 24
+    with path.open("rb") as file:
+        architecture, count, size, optional = windows_header(file)
+        with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+            return architecture, windows_imports(data, count, size, optional)
+
+
+def windows_imports(data, count, size, optional):
     directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
     entries = struct.unpack_from("<I", data, directories - 4)[0]
     sections = [struct.unpack_from("<IIII", data, optional + size + 40 * index + 8) for index in range(count)]
@@ -477,15 +590,15 @@ def executable(path):
         table = struct.unpack_from("<I", data, directories + 8 * index)[0] if index < entries else 0
         while table and (name := struct.unpack_from("<I", data, offset(table) + field)[0]):
             start = offset(name)
-            imports.add(data[start:data.index(b"\0", start)].decode("ascii").lower())
+            imports.add(terminated(data, start).decode("ascii").lower())
             table += stride
-    return MACHINES.get(machine, hex(machine)), imports
+    return imports
 
 
 def matching(folders, name, architecture):
     for folder in folders:
         path = Path(folder, name)
-        if path.is_file() and executable(path)[0] == architecture:
+        if path.is_file() and architecture_of(path) == architecture:
             return path
     return None
 
@@ -625,7 +738,7 @@ def copy_swift_libraries(output, architecture, swift_folders):
     if core is None:
         sys.exit(f"swiftCore.dll for {architecture} is in none of these folders: {', '.join(map(str, swift_folders)) or 'PATH is empty'}. Install the {architecture} Swift toolchain with its runtime and open a new terminal")
     for library in core.parent.glob("*.dll"):
-        if executable(library)[0] == architecture:
+        if architecture_of(library) == architecture:
             shutil.copy2(library, output)
     return core
 
@@ -770,9 +883,10 @@ def smoke(package, program, arguments):
 
 
 class App:
-    def __init__(self, tree):
+    def __init__(self, tree, jobs=None):
         description = json.loads((tree / "package.json").read_text("utf-8"))
         self.tree = tree
+        self.jobs = jobs
         self.script = tree / description["script"] if "script" in description else None
         self.licenses = description["licenses"]
         self.library_licences = description.get("libraries")
@@ -783,13 +897,12 @@ class App:
         self.oldest = description.get("oldest")
         self.setup = description.get("setup")
         self.programs = [PROGRAM(name) for name in description["programs"]]
-        self.prebuilt, self.files, self.helpers = [], [], []
+        self.prebuilt, self.files = [], []
         if self.script:
             self.engine = tree / description["engine"]
             self.resources = self.window = None
             helpers = load(self.script).HELPERS
             self.programs += [PROGRAM(name) for names in helpers.values() for name in names]
-            self.helpers = [tree / ".build/helpers-build/release"]
             return
         self.window = description["window"]
         self.crates = description["crates"]
@@ -804,15 +917,24 @@ class App:
 
     def rust_folders(self):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine") if self.script else None
-        return [(engine / folder.removeprefix("engine:") if folder.startswith("engine:") else self.tree / folder).resolve() for folder in self.rust_crates]
+        folders = []
+        for crate in self.rust_crates:
+            if isinstance(crate, dict):
+                folders.append(((self.tree / crate["cwd"]).resolve(), (self.tree / crate["manifest"]).resolve()))
+            elif crate.startswith("engine:"):
+                folders.append((engine / crate.removeprefix("engine:")).resolve())
+            else:
+                folders.append((self.tree / crate).resolve())
+        return folders
 
     def libraries(self):
         return [] if self.script else [LIBRARY(self.window["library"]), *(path.name for path in self.prebuilt)]
 
     def build_with_script(self, configuration):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
+        jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         run(sys.executable, "-B", self.engine, engine)
-        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine)
+        run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)
             self.files = script.files(engine)
@@ -822,32 +944,41 @@ class App:
     def build(self, configuration="release"):
         if self.script:
             return self.build_with_script(configuration)
+        jobs = ["--jobs", self.jobs] if self.jobs is not None else []
         folders = {**self.crates, self.window["variable"]: self.window["crate"]}
         targets = {name: Path(os.environ.get(name, self.tree / folder / "target/release")).resolve() for name, folder in folders.items()}
         for name, folder in self.crates.items():
-            run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", targets[name].parent, cwd=self.tree / folder)
+            run("cargo", "build", "--release", "--locked", "--lib", "--target-dir", targets[name].parent, *jobs, cwd=self.tree / folder)
         window, library = targets[self.window["variable"]], LIBRARY(self.window["library"])
         link = ["--", "-C", f"link-arg=-Wl,{LINK}{library}"] if LINK else []
-        run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", window.parent, *link, cwd=self.tree / self.window["crate"])
+        run("cargo", "rustc", "--release", "--locked", "--lib", "--crate-type", "cdylib", "--features", "capture", "--target-dir", window.parent, *jobs, *link, cwd=self.tree / self.window["crate"])
         if SYSTEM == "Windows":
             shutil.copy2(window / f"{library}.lib", window / Path(library).with_suffix(".lib"))
         command = ["swift", "build", "-c", configuration, *(["--static-swift-stdlib"] if SYSTEM == "Linux" else [])]
         environment = os.environ | {name: path.as_posix() for name, path in targets.items()} | {"CLIENT_PACKAGE": "1"}
         for program in self.programs:
-            run(*command, "--product", program.removesuffix(".exe"), cwd=self.tree, env=environment)
+            run(*command, "--product", program.removesuffix(".exe"), *jobs, cwd=self.tree, env=environment)
         products = Path(run(*command, "--show-bin-path", cwd=self.tree, env=environment, capture_output=True, encoding="utf-8").stdout.strip())
         return products, window / library
 
-    def copy_helper_files(self, output):
+    def helper_files(self):
+        script = load(self.script)
+        if hasattr(script, "helper_files"):
+            yield from script.helper_files()
+            return
         with tempfile.TemporaryDirectory() as staged:
-            load(self.script).build_helpers(Path(staged), os.cpu_count() or 1)
-            for path in Path(staged).iterdir():
-                if path.name in self.programs or path.suffix.lower() == ".dll":
-                    continue
-                if path.is_dir():
-                    shutil.copytree(path, output / path.name, dirs_exist_ok=True)
-                else:
-                    shutil.copy2(path, output / path.name)
+            jobs = self.jobs if self.jobs is not None else os.cpu_count() or 1
+            script.build_helpers(Path(staged), jobs)
+            yield from Path(staged).iterdir()
+
+    def copy_helper_files(self, output):
+        for path in self.helper_files():
+            if path.name in self.programs or path.suffix.lower() == ".dll":
+                continue
+            if path.is_dir():
+                shutil.copytree(path, output / path.name, dirs_exist_ok=True)
+            else:
+                shutil.copy2(path, output / path.name)
 
     def collect(self, output, products, window):
         symbols = output.with_name(f"{output.name}-symbols")
@@ -861,11 +992,10 @@ class App:
             shutil.copytree(self.tree / self.resources, output / self.resources)
         for name, source in self.licenses.items():
             (output / name).write_bytes(licence_text(self.tree, source))
-        for folder in (products, *self.helpers):
-            for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
-                for bundle in folder.glob(pattern):
-                    if not (output / bundle.name).exists():
-                        shutil.copytree(bundle, output / bundle.name)
+        for pattern in ("*.bundle", "*.resources", "Assets.xcassets"):
+            for bundle in products.glob(pattern):
+                if not (output / bundle.name).exists():
+                    shutil.copytree(bundle, output / bundle.name)
         if self.script:
             self.copy_helper_files(output)
             copy_links(products, self.tree / ".build", output)
@@ -882,15 +1012,18 @@ def main():
     parser.add_argument("output", type=Path, metavar="new folder")
     parser.add_argument("--tree", type=Path, default=Path.cwd(), help="the Swift package to build, with a package.json that names its parts (the current folder)")
     parser.add_argument("--configuration", choices=("debug", "release"), default="release", help="how the programs are built (release)")
+    parser.add_argument("--jobs", type=int, metavar="N", help="parallel build jobs (a positive integer, defaults to each build step's own limit)")
     parser.add_argument("--feed", metavar="address", help="the signed feed where the app looks for updates; without it the app never asks for one")
     parser.add_argument("--smoke", action="store_true", help="unpack the package elsewhere, start it with an empty data folder and check its screenshot; it never signs in, and on Linux it has no network where unshare allows that")
     parser.add_argument("--oldest-system", action="store_true", help="Linux: stop when a file of the package needs a newer glibc or libstdc++ than \"oldest\" in package.json names")
     parser.add_argument("--setup", action="store_true", help="on Windows, make a setup program beside the zip; it needs Inno Setup 6")
     options = parser.parse_args()
+    if options.jobs is not None and options.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     for tool, hint in TOOLS.items():
         if shutil.which(tool) is None:
             sys.exit(f"{tool} is not on PATH: {hint}")
-    app = App(options.tree.resolve())
+    app = App(options.tree.resolve(), jobs=options.jobs)
     if app.script and SYSTEM == "Darwin":
         sys.exit(f"{app.script.name} builds packages for Linux and Windows only")
     if options.oldest_system and (SYSTEM != "Linux" or not app.oldest):

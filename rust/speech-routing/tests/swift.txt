@@ -1,0 +1,138 @@
+V 3f666666 nospeech 401659e876b603b2 1 fr 3f666666	fr
+L 0	;-
+R 1 a 0 2 whisper Big 1 sr en-US s 0 0 s 0 1 12 s 1 2 -en engl f es 0 q 1 0 c -en q 1 4 de 3f666666 uz 3f000000 sr 3f800000 no 3d4ccccd k uz 3fe0000000000000 4 nospeech 3f400000 no 3e99999a uz 3f4ccccd sr 3f59999a 0 k zh 3ff0000000000000 3 nospeech 3d4ccccd zh 3ea5b48a de 3d4ccccd 0 a 3 12 en-! engl	|||;-;-;-;-;-;-;-;-;-;-
+R 1 b 3 uz en zh 2 c Big 1 en EN f other 0 s 1 2 12 -en	b||uz|en=EN;-;b|en|en|en=EN
+R 4 whisper 1 fr tiny 2 no es b 1 fr Big 1 zh 1 tiny 0 s 0 0 s 1 1 fil k fr 4024000000000000 2 es 3e4ccccd fr 3f666666 0 q 0 1 en 3e99999a s 0 1 sr-Latn k zh 4014000000000000 1 ru 3f7b019e 0 s 0 3 zh-Hans yue sr-Latn	tiny||no|;-;tiny|fil|no|;-;-;-;-;Big|zh,yue,sr|zh|
+D 0 0 1 0 1 ~ ~ 40f5180000000000	01
+V 7fc00000 ~ 3ff0000000000000 2 sr 3f400000 de 3f4ccccd	-
+V 3f666666 es 40125a1d48466a3b 0	-
+R 0 1 whisper 2 fr uz-Latn sr sr-Latn k sr 403e000000000000 0 1 c en- s 0 0 k nospeech 4000000000000000 0 1 q 0 6 other 3e99999a no 3e99999a es 3e892aca fr 3f400000 zh 3e99999a ru 3d4ccccd c UZ-LATN a 0 k sr 4023fae147ae147b 3 nospeech 3f666666 es 3d4ccccd ru 3f800000 1	|||;-;-;-;-;-;-;-;-
+V ~ es 3ff0000000000000 3 ru 3db5def5 no 3f800000 en 3f59999a	no
+V ~ ~ 4024000000000000 2 fr 3d4ccccd en 3f19999a	en
+V 3f666666 zh 4023fae147ae147b 6 no 3d4ccccd de 3f59999a zh 3f4ccccd es 3dcccccd other 3f800000 nospeech 3e99999a	-
+O de latn 4 e sr UZ-LATN yue 0	;
+R 0 0 1 fr UZ-LATN q 1 0 f de 1 s 0 2 ~ nb-NO k en 403e000000000000 6 ru 3f59999a nospeech 3f59999a de 3f666666 no 3f59999a other 3e99999a uz 3d4ccccd 1 s 0 3 e engl en_GB k ~ 403e000000000000 3 zh 3f19999a nospeech 3f4ccccd uz 3f400000 0 q 0 6 en 3f19999a nospeech 3f4ccccd no 3f59999a fr 3f1f9f65 de 3f400000 other 3f666666	|||;-;-;-;-;-;-;-
+R 1 Big 1 es 0 2 uz sr-Latn de en_GB k en 3fffff972474538f 1 no 3e99999a 0 c UZ-LATN k ~ 403e000000000000 6 fr 3f19999a no 3e2c9b13 zh 3e99999a en 3d4ccccd ru 3f59999a de 3e99999a 0 c uz-Latn a 1 sr-Latn c engl s 0 3 en-US en_GB sr k sr 3fffff972474538f 4 sr 3e399ea1 en 3f666666 other 3d4ccccd no 3ea5bb93 1 f es 1 q 1 0 a 3 nb-NO sr e k nospeech 3fffff972474538f 6 fr 3f800000 de 3f000000 sr 3f19999a uz 3e4ccccd no 3f4ccccd en 3e6f5c39 1	Big||es|de=en_GB,uz=sr-Latn;-;-;-;-;Big||es|de=en_GB,uz=sr-Latn;-;-;-;Big||es|de=en_GB,uz=sr-Latn;-;Big||es|de=en_GB,uz=sr-Latn;-
+D 0 0 0 0 1 bff0000000000000 ~ 40ac1e0000000000	00
+V ~ ~ 4014000000000000 4 es 3dcccccd nospeech 3d4ccccd zh 3f400000 de 3f4ccccd	de
+V 3f666666 ~ 4000000000000000 4 zh 3f000000 other 3f0f8662 uz 3c12b2d5 sr 3e4ccccd	-
+R 3 a 0 c 2 de no whisper 3 ru uz zh 0 0 c fil k en 40277ddffce13e66 6 de 3e4ccccd en 3f800000 zh 3f800000 ru 3e0f3340 other 3e4ccccd nospeech 3e99999a 1 c en--US q 1 2 uz 3f666666 other 3e99999a f no 0 s 0 0 q 1 3 en 3dcccccd other 3e4ccccd nospeech 3f19999a k sr 4024000000000000 6 fr 3f4ccccd de 3db02d65 other 3f666666 ru 3ea69999 zh 3f800000 uz 3f19999a 0 c de-DE	|||;-;-;-;-;-;-;-;-;c|de|de|
+V 3f000000 es 0 0	-
+R 4 a 2 uz fr c 1 sr whisper 2 sr de tiny 2 ru uz 1 tiny 1 no nn_NO k other 4014000000000000 2 en 3e479d5d sr 3e407201 1 a 1 nn_NO c -en q 0 1 es 3f000000	tiny||ru|no=nn_NO;-;tiny||ru|no=nn_NO;-;-
+D 1 0 1 0 1 404d800000000000 404d800000000000 0	10
+R 1 a 3 no es ru 2 c whisper 1 fr nn_NO k es 3fe0000000000000 6 other 3f4ccccd en 3f59999a zh 3dcccccd sr 3e4ccccd es 3f800000 nospeech 3e99999a 1 k zh 0 3 uz 3e4ccccd de 3d4ccccd nospeech 3d4ccccd 1 c uz-Latn a 2 uz-Latn engl f other 1 f ru 0 q 1 1 uz 3f59999a k fr 4014000000000000 6 es 3d375a8d de 3f59999a ru 3d4ccccd no 3d4ccccd nospeech 3f4ccccd en 3f666666 0 k en 403e000000000000 1 nospeech 3f59999a 0 a 1 en f fr 0 c zh-Hans q 0 3 ru 3dcf40eb de 3f800000 es 3e99999a	a||no|fr=nn_NO;-;-;-;a||no|fr=nn_NO;-;a||ru|fr=nn_NO;-;-;-;a||no|fr=nn_NO;-;-;a||es,ru,no|fr=nn_NO
+R 3 tiny 2 sr uz whisper 3 de uz no b 0 1 a 2 de EN sr uz-Latn k other 4048e469c6750491 3 en 3f4ccccd zh 3e921a15 ru 3e4ccccd 1 k zh 4023fae147ae147b 4 nospeech 3f19999a de 3f4ccccd uz 3f400000 no 3dcccccd 0 a 1 uz-Latn k ~ 3fe0000000000000 0 0 s 0 0 k uz 4023fae147ae147b 4 fr 3f666666 no 3c7cbb26 nospeech 3e99999a zh 3d4ccccd 1 k de 3fe0000000000000 4 zh 3f666666 no 3f59999a es 3f19999a sr 3f666666 0 f other 0 f de 0 f ru 1 k no 4000000000000000 3 de 3f59999a ru 3f000000 fr 3f19999a 0	|||;-;-;tiny|uz|uz|;-;-;-;-;-;-;-;-
+R 0 1 Big 1 de sr-Latn a 1 12 c -en s 1 1 ~ a 2 ~ fil k ru 0 1 no 3f59999a 1 c engl	|||;-;-;-;-;-;-
+R 2 tiny 2 no sr b 0 2 a b 1 no sr-Latn k no 4013bf97196153e4 3 uz 3f400000 ru 3dcccccd other 3f59999a 1 k ~ 400ec94972e31791 3 zh 3f666666 other 3f4ccccd sr 3d4ccccd 1	|||;-;-
+V 3f666666 de 3fffff972474538f 0	-
+D 1 1 0 0 1 ~ ~ 41cdcd6500000000	11
+L 0	;-
+O yue hant 7 en sr-Latn uz-Cyrl fil sr-Latn en sr 1 yue uz-Cyrl	;
+O es latn 6 nb-NO zh-Hans yue engl uz-Cyrl EN 1 es uz-Cyrl	;
+O uz latn 5 en- nb-NO en- uz-Latn uz-Latn 1 uz zh-Hans	uz-Latn;uz-Latn
+O no latn 5 zh-Hans en- en nn_NO en-! 0	nn_NO;nn_NO
+D 0 0 0 0 0 40ac200000000000 40ac200000000000 40ac1e0000000000	01
+R 3 whisper 1 uz a 0 b 1 uz 0 2 de UZ-LATN sr nb-NO q 1 6 es 3f800000 de 3dcccccd nospeech 3f59999a no 3f666666 fr 3dab4886 other 3d609d7e f no 0 q 0 1 fr 3f4ccccd k ~ 3ff0000000000000 0 1 k es 4000000000000000 4 nospeech 3dcccccd es 3f4ccccd other 3f0c3e19 fr 3f4ccccd 0 k fr 0 4 ru 3e4fb834 fr 3f000000 sr 3dcccccd other 3f59999a 0 a 0 q 1 0 k ru 4021b92280938cfa 3 de 3f4ccccd es 3e8dcfaf fr 3f4ccccd 1 f xx 0 a 3 12 nb-NO nb-NO k zh 3fffff972474538f 3 es 3f400000 fr 3f800000 de 3f7f01e2 0 q 1 0	|||;-;-;-;-;-;-;-;-;-;-;-;-;-
+V ~ uz 4014000000000000 2 sr 3f666666 other 3f19999a	sr
+V 3f666666 en 3fffff972474538f 3 zh 3da8452b en 3e99999a no 3e4ab6a8	-
+R 3 whisper 1 es b 3 zh de en Big 2 sr uz 2 a tiny 0 q 1 4 nospeech 3d519ab9 no 3eb82f8d uz 3f19999a de 3f400000 k fr 0 2 zh 3e4ccccd other 3e99999a 1 k uz 403e000000000000 6 es 3f000000 uz 3e4ccccd sr 3e99999a ru 3f666666 nospeech 3d4ccccd no 3d4ccccd 1 c uz-Latn k es 4014000000000000 1 nospeech 3dcccccd 1 k ~ 4000000000000000 3 uz 3d89d7ad no 3e99999a fr 3f400000 0 k ru 4000000000000000 6 en 3f666666 zh 3f000000 de 3f19999a sr 3f000000 nospeech 3f800000 no 3f19999a 0 f de 0 k ru 4024000000000000 3 zh 3f000000 nospeech 3d4ccccd en 3e99999a 1 f no 0 k ~ 403d9de008de0801 4 de 3d4ccccd other 3ea07062 es 3e99999a sr 3f666666 1 q 1 3 uz 3f19999a sr 3f59999a es 3dcccccd	Big||sr|;-;-;-;Big|uz|uz|;-;-;-;-;-;-;Big|uz|sr|;Big|uz|sr,uz|
+O uz latn 1 -en 0	;
+V ~ en 4024000000000000 0	-
+R 3 tiny 2 sr es whisper 1 sr c 1 fr 2 whisper b 2 sr nb-NO de en-US k ru 3ff0000000000000 0 1 a 2 yue UZ-LATN k fr 4037cd94c4e6647a 1 en 3d4ccccd 0 q 1 6 es 3dcccccd de 3f800000 zh 3f666666 sr 3f666666 en 3f59999a uz 3f4ccccd	whisper||sr|de=en-US,sr=nb-NO;-;whisper||sr|de=en-US,sr=nb-NO;-;whisper||sr|de=en-US,sr=nb-NO
+R 0 2 c whisper 1 en en-US s 1 1 UZ-LATN k fr 3fffff972474538f 2 es 3d4ccccd uz 3dcccccd 0 a 2 en- nb-NO f zh 1 s 1 2 e zh_Hant s 0 2 UZ-LATN uz-Latn	|||;-;-;-;-;-;-
+D 0 1 0 0 0 ~ 404d800000000000 40ac200000000000	00
+R 4 c 1 de a 2 en uz whisper 1 ru tiny 3 uz de no 1 Big 1 fr sr-Latn s 0 1 sr	a||en|fr=sr-Latn;-
+R 2 tiny 2 ru sr c 2 uz de 2 c tiny 0 k de 3ff0000000000000 4 uz 3f19999a no 3f400000 fr 3f19999a sr 3e8f5619 0 s 0 2 en-US engl c engl k uz 4024000000000000 3 fr 3f19999a uz 3f59999a de 3f800000 1 s 0 2 -en yue	c||uz|;-;-;-;c||de|;-
+V 3f666666 ru 4024000000000000 3 nospeech 3f400000 ru 3f59999a zh 3f4ccccd	-
+R 4 a 1 es tiny 3 sr uz es Big 2 no ru b 3 en fr zh 1 a 0 a 0 c en--US q 1 0	a||es|;a||es|;b|en|en|;-
+R 0 2 c Big 2 fr uz-Cyrl de UZ-LATN k de 3fffff972474538f 0 0	|||;-
+V 3f000000 de 0 4 de 3f19999a fr 3f000000 sr 3f400000 other 3f4ccccd	-
+O en latn 7 e zh_Hant en-US uz-Latn en-US zh-Hans UZ-LATN 0	en-US;en-US
+V 7fc00000 en 3fffff972474538f 3 ru 3f59999a en 3f59999a uz 3e99999a	-
+O zh hans 2 en- ~ 0	;
+R 3 tiny 2 fr zh b 1 de a 0 1 b 1 en en_GB k uz 4014000000000000 3 es 3f666666 sr 3dcccccd fr 3e99999a 1 s 0 2 uz-Cyrl zh-Hans c sr-Latn a 0 k no 0 3 no 3f4ccccd fr 3f000000 de 3dcccccd 1	b||de|en=en_GB;-;tiny|uz,zh|zh|en=en_GB;-;b||de|en=en_GB;-
+R 2 a 2 es de c 1 sr 0 0 k fr 4025b0e462538ff0 6 sr 3f000000 no 3dcccccd de 3dcccccd zh 3f666666 ru 3dcccccd uz 3f000000 1 k ru 4024000000000000 6 en 3b2528a3 sr 3d4ccccd ru 3f4dcbae zh 3f4ccccd nospeech 3f400000 fr 3f59999a 1	a||es|;-;-
+R 3 c 1 uz tiny 3 es en zh whisper 0 2 whisper b 1 en sr-Latn q 0 3 de 3be6a945 uz 3e6c7841 zh 3e8cdc59 k other 403e000000000000 0 0 k sr 4007dfa2100ede7b 3 ru 3f59999a de 3f400000 nospeech 3e4ccccd 1	|||;tiny||zh|en=sr-Latn;-;-
+D 0 0 0 1 1 7ff0000000000000 40ac200000000000 0	01
+R 1 Big 0 2 b a 0 c UZ-LATN c -en	|||;-;-
+D 1 0 1 1 1 ~ ~ 40ac1e0000000000	11
+R 0 0 2 no nn_NO uz EN s 0 3 EN en--US fil k ~ 4024000000000000 6 no 3f400000 sr 3f4ccccd zh 3f4ccccd other 3dcccccd en 3e99999a ru 3f400000 0 s 0 2 12 nn_NO k ~ 4011207d4c76fddb 0 0 k ru 4024000000000000 3 en 3f19999a other 3f19999a fr 3f666666 0 s 0 3 en-! zh_Hant yue s 1 2 EN engl k no 3fe0000000000000 4 uz 3e105ed8 zh 3f800000 de 3e99999a es 3f400000 1 k sr 403e000000000000 2 de 3dc2455e zh 3f666666 0 q 1 0 k en 403e000000000000 4 fr 3f19999a other 3f4ccccd de 3f800000 ru 3e4ccccd 1 k ru 403e000000000000 1 uz 3f666666 0	|||;-;-;-;-;-;-;-;-;-;-;-;-
+V 3f666666 other 403e000000000000 4 en 3f4ccccd fr 3f59999a nospeech 3dcccccd ru 3f400000	-
+R 4 b 2 sr de whisper 3 sr no de c 0 Big 0 0 1 no en-US k ru 4000000000000000 1 de 3d4ccccd 0	|||;-
+V 3f000000 uz 4014000000000000 2 no 3f19999a es 3d4ccccd	-
+R 1 b 2 no es 1 b 2 no EN de UZ-LATN s 1 1 en-US a 2 ~ EN s 1 0 k ~ 40038ef85b60698b 6 no 3f000000 de 3f666666 sr 3d4ccccd uz 3e99999a en 3f36fd3e other 3dcccccd 1 q 0 4 de 3d4ccccd es 3f6f67f8 sr 3e4ccccd zh 3f59999a f en 0 a 3 en-US zh-Hans 12 k uz 3ff0000000000000 2 fr 3e5ba602 en 3f666666 1	b||no|de=UZ-LATN,no=EN;b|en|no|de=UZ-LATN,no=EN;b||no|de=UZ-LATN,no=EN;b||no|de=UZ-LATN,no=EN;-;b||es,no|de=UZ-LATN,no=EN;-;b||no|de=UZ-LATN,no=EN;-
+V 3f000000 sr 3ff0000000000000 6 nospeech 3f19999a ru 3f4ccccd fr 3f000000 other 3f000000 zh 3f000000 sr 3f800000	sr
+O yue hant 2 e engl 0	;
+R 0 1 whisper 0 c zh_Hant k zh 3fe0000000000000 4 other 3f59999a zh 3e4ccccd fr 3dcccccd ru 3e4ccccd 1 s 0 1 zh-Hans k ~ 402442e4213f86c4 0 1 a 0 f es 1 k zh 0 3 en 3f666666 de 3e99999a zh 3f000000 1 q 0 2 nospeech 3f59999a no 3f800000 s 1 0 s 0 1 en-US c uz-Latn a 3 UZ-LATN uz-Latn zh-Hans	|||;-;-;-;-;-;-;-;-;-;-;-;-
+O en latn 2 12 engl 0	;
+V 3f666666 ru 400f16f371338e13 2 no 3e99999a zh 3dcccccd	-
+R 4 c 1 es tiny 1 uz a 0 Big 3 uz de fr 0 1 no uz-Cyrl c yue f nospeech 1 f en 0	Big||uz|no=uz-Cyrl;-;-;-
+V ~ zh 40418e0dc228e1e1 4 other 3e975ae6 ru 3dcccccd nospeech 3f666666 fr 3e99999a	-
+R 2 whisper 1 sr Big 1 es 1 tiny 1 uz en-US k ~ 3ff6eff7206aaa00 1 zh 3f800000 1 q 0 6 es 3f666666 en 3e4ccccd zh 3e4ccccd ru 3f000000 sr 3d4ccccd no 3f4ccccd c en-! k en 4000000000000000 0 1 s 1 2 uz-Latn 12 q 1 4 es 3e4ccccd other 3e99999a en 3f000000 no 3f800000 a 1 12	Big||es|uz=en-US;-;Big||es|uz=en-US;-;-;Big|uz|es|uz=en-US;Big|uz|es|uz=en-US;Big||es|uz=en-US
+D 1 1 1 1 1 bff0000000000000 7ff0000000000000 40f5180000000000	10
+O ru cyrl 6 zh_Hant de-DE engl nb-NO en--US e 1 ru en_GB	;
+D 0 0 1 0 0 ~ ~ 40ac1e0000000000	01
+D 0 1 0 0 1 ~ 40f5180000000000 40f5180000000000	01
+V 3f666666 es 3fe0000000000000 0	-
+V ~ sr 3fe0000000000000 3 zh 3e27cc4b ru 3d4ccccd no 3e4ccccd	-
+R 3 Big 0 a 2 en sr b 1 ru 1 b 2 sr en-US fr EN c EN c en-US s 0 1 UZ-LATN k no 403e000000000000 4 no 3e8f0d24 ru 3dcccccd es 3e99999a nospeech 3f000000 0 k uz 4045ffa571cb01c0 3 uz 3f400000 en 3f2898c5 ru 3f19999a 1 f sr 0 k fr 401891ff00f97286 2 zh 3f400000 en 3f59999a 1 c en- k ru 4008491a7510e14d 3 de 3f400000 sr 3d4ccccd fr 3f000000 1 s 1 1 EN k ~ 403e000000000000 1 ru 3f666666 0 a 1 en-US	b||ru|fr=EN,sr=en-US;a|en|en|;a|en|en|;-;-;-;a|en|sr|fr=EN,sr=en-US;a|en|en|fr=EN,sr=en-US;a|en|en|;-;a|en|en|fr=EN,sr=en-US;b|en|ru|fr=EN,sr=en-US;b||ru|fr=EN,sr=en-US
+L 2 en--US 12	en,-;-
+V 3f000000 es 4024000000000000 3 ru 3ea843e4 es 3f59999a sr 3f800000	sr
+R 4 b 2 zh no tiny 1 uz whisper 0 c 1 sr 1 c 1 no sr-Latn s 1 3 ~ -en en--US q 1 1 uz 3f59999a k no 40484c343ecb2054 3 es 3ea600d8 fr 3f800000 de 3f000000 1 a 0 k de 4000000000000000 6 nospeech 3f800000 fr 3f400000 ru 3e4ccccd uz 3dcccccd zh 3f800000 en 3f19999a 1 f no 0 q 1 4 ru 3e4ccccd no 3f400000 nospeech 3cde033f en 3e4ccccd k es 4014000000000000 6 no 3f400000 nospeech 3f000000 zh 3f400000 es 3dc62193 de 3f400000 en 3dcccccd 1 q 1 3 zh 3f19999a fr 3df5696d ru 3d4ccccd k other 3ff0000000000000 6 sr 3f000000 no 3f19999a fr 3f800000 zh 3f19999a uz 3f220b8b nospeech 3f666666 0 a 3 sr-Latn uz-Cyrl nn_NO	c||sr|no=sr-Latn;c|en|sr|no=sr-Latn;-;-;c||sr|no=sr-Latn;-;-;-;-;-;-;c|sr|sr|
+R 0 1 a 2 uz en-US sr EN k ~ 3ff0000000000000 2 zh 3f19999a es 3d4ccccd 1 f de 1 a 0 k fr 4000000000000000 4 fr 3f800000 ru 3f666666 de 3f4ccccd nospeech 3f19999a 1 k uz 0 3 uz 3dcccccd es 3f800000 en 3f19999a 1 f ru 1 k de 3fffff972474538f 6 other 3f400000 fr 3f4ccccd ru 3f000000 sr 3e4ccccd es 3f5c71ee uz 3d4ccccd 1 q 0 3 fr 3d4ccccd sr 3f400000 no 3dcccccd a 1 -en f fr 1 q 1 1 fr 3d4ccccd f uz 1	|||;-;-;-;-;-;-;-;-;-;-;-;-
+D 0 0 1 1 0 ~ ~ 0	01
+R 2 b 1 de a 2 de en 1 whisper 0 f uz 0 k other 4024000000000000 0 0 k ~ 3fffff972474538f 3 uz 3f000000 fr 3dcccccd de 3f666666 1 k ~ 403ac36bcdd842c9 2 other 3f4ccccd ru 3d4ccccd 1 k ru 403e000000000000 1 fr 3e99999a 1 k other 0 6 fr 3f800000 de 3d4ccccd uz 3f666666 ru 3dcccccd en 3dcccccd nospeech 3e4ccccd 1 q 1 3 other 3f1b71bd uz 3f59999a no 3f59999a q 1 2 en 3e4ccccd uz 3f400000 k no 3fffff972474538f 0 1 k fr 4000000000000000 3 es 3f000000 no 3d4ccccd ru 3dcccccd 0 c fil	a||de|;-;-;a||de|;-;-;-;-;-;-;-;-
+R 1 Big 2 de uz 0 2 en en_GB sr uz-Cyrl a 1 engl c zh_Hant k uz 0 3 de 3e99999a nospeech 3e99999a other 3e4ccccd 1 s 1 0 c de-DE k ~ 3fffff972474538f 3 ru 3f19999a fr 3f59999a en 3e28acca 1 k other 4025d1c91328373e 3 fr 3dcccccd nospeech 3f24de84 zh 3f4ccccd 0 a 3 nn_NO e UZ-LATN a 1 en f no 0	Big||de|en=en_GB,sr=uz-Cyrl;Big||de|en=en_GB,sr=uz-Cyrl;-;-;Big||de|en=en_GB,sr=uz-Cyrl;Big|de|de|;-;-;Big|uz|uz|;Big||de|en=en_GB,sr=uz-Cyrl;-
+V ~ fr 3fffff972474538f 2 nospeech 3f000000 other 3e99999a	-
+V ~ ~ 403c0a3ae325ba52 1 uz 3f666666	uz
+V 3f000000 uz 3fe0000000000000 1 ru 3f4ccccd	ru
+R 3 b 2 sr de whisper 2 fr es tiny 2 fr zh 1 a 1 sr en k sr 403e000000000000 0 1 k other 3fc04d8184989d30 6 es 3f666666 ru 3f800000 nospeech 3e4ccccd sr 3f800000 uz 3f389423 fr 3f59999a 1 a 2 yue de-DE q 1 0 f en 0	b||sr|sr=en;-;-;b|de|de|;-;-
+R 4 b 1 de tiny 0 whisper 0 a 2 fr en 1 c 2 fr nb-NO de en-US c en-! q 1 4 uz 3f666666 nospeech 3dcccccd de 3e99999a fr 3f000000 k ~ 0 6 es 3f800000 other 3f59999a sr 3e1d0443 fr 3f59999a no 3f666666 uz 3dcccccd 0 k en 3ff0000000000000 4 de 3e99999a en 3f666666 nospeech 3f800000 fr 3dcccccd 0 s 1 0 k ru 403e000000000000 3 en 3dcccccd de 3f000000 other 3f4ccccd 1 k nospeech 4014000000000000 0 0 s 0 2 de-DE en- k ru 402386f198a9a158 2 zh 3f4ccccd ru 3d4ccccd 1	a||fr|de=en-US,fr=nb-NO;a|en|en|;-;-;-;a||fr|de=en-US,fr=nb-NO;-;-;b|de,en|de|de=en-US,fr=nb-NO;-
+R 2 tiny 0 whisper 1 no 1 Big 0 a 0 a 0 f en 1 k en 0 0 0 k en 4014000000000000 4 fr 3f19999a en 3e99999a no 3e4ccccd zh 3f19999a 0 f es 0 k zh 3ff0000000000000 6 es 3d8de986 no 3f800000 en 3f000000 nospeech 3f4ccccd uz 3ef9f723 ru 3e99999a 0 k other 4023fae147ae147b 6 en 3dcccccd zh 3f666666 ru 3f59999a fr 3f4ccccd nospeech 3dae971a es 3f000000 0 k ru 401f2eb6467f34b6 2 ru 3f400000 nospeech 3f19999a 0 c engl a 2 uz-Latn nb-NO s 0 2 UZ-LATN yue k ru 3fe0000000000000 0 1	|||;-;-;-;-;-;-;-;-;-;-;whisper|no|no|;-;-
+L 3 sr en-! en-US	sr,en,en;-
+O no latn 2 de-DE EN 1 no uz-Cyrl	;
+V 3f666666 ru 4014000000000000 6 zh 3dcccccd de 3f59999a nospeech 3dcccccd en 3e4ccccd no 3f19999a ru 3f59999a	-
+R 2 tiny 1 ru a 2 sr de 1 Big 1 uz EN s 1 1 zh-Hans c uz-Cyrl k en 4024000000000000 6 en 3dcccccd zh 3dce1dac es 3f666666 uz 3f1d6164 other 3f400000 de 3f800000 1 c sr c uz-Cyrl	a||sr|uz=EN;a|zh|sr|uz=EN;-;a|zh|de|uz=EN;a|sr|sr|;-
+V 7fc00000 no 0 0	-
+R 0 0 1 de uz-Cyrl a 2 nb-NO sr-Latn f xx 1 s 0 2 EN en--US k fr 3fe0000000000000 3 es 3f000000 other 3f19999a sr 3f59999a 1 f xx 1 f es 0 s 0 0 k ~ 3fe0000000000000 1 es 3e99999a 0 f en 0 s 0 3 en-! zh_Hant en--US k ~ 0 6 other 3cd0569d en 3f400000 zh 3f41978e ru 3f4ccccd uz 3dcccccd nospeech 3f000000 0	|||;-;-;-;-;-;-;-;-;-;-;-
+R 1 Big 0 2 a c 1 uz uz-Latn k other 4048b03b9b737724 0 1 a 0	|||;-;-
+D 0 0 0 1 0 404e000000000000 ~ 40f5180000000000	01
+D 0 0 1 0 1 ~ ~ 40f5180000000000	01
+V ~ uz 3fe0000000000000 2 fr 3e99999a nospeech 3e99999a	-
+O sr cyrl 7 -en 12 fil yue en--US de-DE EN 1 sr nn_NO	;
+V ~ no 4014000000000000 6 nospeech 3f666666 de 3ea9360b zh 3d4ccccd no 3f400000 es 3dcccccd fr 3f666666	fr
+V 7fc00000 de 403e000000000000 6 uz 3e6d8065 no 3dc62420 en 3e4ccccd de 3f800000 es 3f59999a sr 3d4ccccd	-
+R 0 1 Big 1 de en-US f sr 1 q 1 3 sr 3f800000 de 3f28b4c9 fr 3f20c7db k other 4000000000000000 1 no 3f400000 1 q 1 1 es 3f000000	|||;-;-;-;-
+R 0 0 0 k de 3ff0000000000000 2 es 3dcccccd ru 3f666666 0	|||;-
+R 0 1 a 1 fr en k ru 403c00633a7483be 3 uz 3f400000 other 3f59999a ru 3f28543b 1 k ~ 4000000000000000 0 1 q 1 4 de 3f666666 no 3e4ccccd other 3f59999a zh 3f4ccccd a 2 UZ-LATN -en a 1 sr s 0 2 ~ zh_Hant q 0 0 k es 401e99a42d1b55e2 0 1 a 0 c fil k zh 4023fae147ae147b 3 es 3f666666 ru 3f19999a en 3d4ccccd 0 f other 1	|||;-;-;-;-;-;-;-;-;-;-;-;-
+V 3f000000 de 4000000000000000 3 uz 3f666666 no 3e856239 ru 3d837a14	uz
+R 4 whisper 3 de fr uz tiny 2 no uz b 2 uz es a 1 no 1 tiny 2 en sr-Latn de nb-NO k no 3fe0000000000000 2 ru 3f19999a uz 3f400000 1 f ru 0 k en 400b119daabb2514 6 es 3e99999a sr 3e99999a fr 3f800000 nospeech 3e4ccccd other 3f59999a en 3f19999a 0 q 0 3 en 3f4ccccd no 3d76c418 uz 3f4ccccd k de 400e657f2129e03b 3 ru 3f4ccccd fr 3e4ccccd sr 3f000000 1	tiny||no|de=nb-NO,en=sr-Latn;-;-;-;tiny||uz,no|de=nb-NO,en=sr-Latn;-
+V 3f666666 ~ 3fe0000000000000 3 other 3f4ccccd de 3f59999a zh 3f666666	zh
+V ~ other 3fe0e4f77d3080f0 3 es 3f400000 en 3f400000 no 3f666666	-
+R 0 0 0 a 0 c en-US k sr 4001d0319ad0e11b 4 en 3f19999a uz 3f666666 de 3d4ccccd ru 3f295e7f 0 k fr 4023fae147ae147b 2 uz 3d760f9e ru 3e4ccccd 0 k es 3fe0000000000000 0 1 c nb-NO	|||;-;-;-;-;-;-
+L 5 zh-Hans uz-Cyrl -en ~ sr	zh,uz,en,-,sr;-
+R 0 2 Big a 1 sr uz-Cyrl k ru 4000000000000000 0 1 k ~ 4000000000000000 3 en 3e4ccccd zh 3dcccccd fr 3d4ccccd 1 s 0 2 ~ EN k zh 0 6 ru 3f400000 es 3f000000 en 3e99999a other 3f19999a zh 3e99999a uz 3f800000 1 f ru 1 a 0 k uz 3fffff972474538f 1 ru 3f4ccccd 0 k other 4023fae147ae147b 3 nospeech 3d9adf34 no 3f800000 en 3f800000 1 q 1 1 other 3f000000 k sr 40148cee14bc6490 3 no 3f59999a ru 3f666666 es 3f000000 1 q 1 6 no 3ddcfa1e de 3f4ccccd ru 3f000000 other 3f19999a zh 3f400000 sr 3f4ccccd	|||;-;-;-;-;-;-;-;-;-;-;-
+R 0 1 c 1 sr UZ-LATN s 0 0 k nospeech 0 0 0 k uz 4024000000000000 6 nospeech 3e4ccccd es 3f400000 en 3f666666 fr 3f000000 zh 3ea0dbd9 ru 3c9eee9d 1	|||;-;-;-
+V 3f666666 nospeech 3ff0000000000000 4 other 3f59999a es 3f800000 no 3dcccccd nospeech 3dcccccd	es
+V ~ no 4023fae147ae147b 1 en 3f15253d	-
+V 7fc00000 ~ 0 0	-
+V ~ ru 0 1 sr 3f400000	-
+R 0 0 1 sr nn_NO k fr 403e000000000000 1 nospeech 3e4ccccd 1 q 1 4 uz 3f19999a sr 3e99999a no 3be01d41 ru 3f400000 s 1 0 k nospeech 4000000000000000 2 other 3f000000 fr 3ce72583 1 s 1 2 12 UZ-LATN q 0 3 fr 3f4ccccd es 3dcccccd en 3f19999a k de 403e000000000000 3 nospeech 3f800000 sr 3f800000 es 3f666666 0 f other 1 s 1 1 fil k ru 3fe0000000000000 4 de 3edc0804 no 3e99999a nospeech 3e06cdbf sr 3f400000 0	|||;-;-;-;-;-;-;-;-;-;-
+Q qqqqqqqqqqqqqqqqqqqqlqqqqqqqqqqqqqqqqqqqq 0	7200 8e0987fb94dce165
+Q qqqqqqqqqqqqqqqqqqqqlllqqqqqqqqqqqqqqqqlqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq 0	15360 7040ef8ef0d5a7a5
+Q qqqqqqqqqqqqqqqlqqqqqqqqqqqqqqlqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq 0	14400 beaa9f8c169c40a5
+Q qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqlqqqqqqqqqqqqqqqllqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq 100	14880 9d7df45a28e68625
+Q qqqqqqqqlqqqqqqqqqqqqqqqqlqqqqqqqqlqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq 0	18720 525dcaea9ae31525
+Q qqqqqqqqqqqqqqqqqqqqqqqqqqqqqql 479	3361 e72b89c7b2c7a9ff
+Q qqqqqqqqqqqqqqqqqqqqqqqqq 0	0 cbf29ce484222325
+Q llllllllllllllllllllllllllllll 1	0 cbf29ce484222325
+V ~ fr 4018000000000000 1 en 3f333333	-
+V ~ fr 4018000000000000 1 en 3f400000	-
+V ~ fr 4018000000000000 1 en 3f4a3d71	-
+V ~ fr 4018000000000000 1 en 3f4ccccd	en
+V ~ fr 4018000000000000 1 en 3f4f5c29	en
+V ~ fr 4028000000000000 1 en 3f333333	-
+V ~ fr 4028000000000000 1 en 3f400000	-
+V ~ fr 4028000000000000 1 en 3f4a3d71	-
+V ~ fr 4028000000000000 1 en 3f4ccccd	en
+V ~ fr 4028000000000000 1 en 3f4f5c29	en

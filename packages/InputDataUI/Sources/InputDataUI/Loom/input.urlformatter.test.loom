@@ -12,6 +12,32 @@ test "a missing URL requests the clipboard and an empty label shakes" {
     expectCall("ui.done", count: 0)
 }
 
+test "the caret starts in the URL and an address from the clipboard is selected" {
+    scenario("clipboard")
+    focus("url")
+    handle("appear")
+    advance(0)
+    expectCall("ui.focus", args: ["url", true], count: 1)
+    handle("appeared")
+    expectCall("ui.focus", args: ["url", true], count: 2)
+}
+
+test "letters typed while the window opens stay as they are" {
+    scenario("empty")
+    focus("url")
+    handle("appear")
+    type("url", "example")
+    handle("appeared")
+    expectCall("ui.focus", count: 0)
+}
+
+test "without a text the caret starts there" {
+    handle("appear")
+    advance(0)
+    handle("appeared")
+    expectCall("ui.focus", args: ["text", true], count: 1)
+}
+
 test "Tab cycles between the label and URL without editing or submitting" {
     set(text: "Label", url: "https://example.com/")
     handle("fieldKey", args: ["tab", "text", false])
@@ -257,4 +283,12 @@ test "a long decoded URL displays in full and returns the original" {
     expectCall("app.urlDetect", args: ["https://EXAMPLE.COM/Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20End"])
     expectCall("app.urlDetect", count: 1)
     expectCall("ui.done", args: [["text": "A long link", "url": "https://EXAMPLE.COM/Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20End"]])
+}
+
+test "fields that carry their own label have no section title" {
+    set(labeledFields: false)
+    expect(element("text").frame.y > 44 && element("url").frame.y - element("text").frame.y > 95)
+    set(labeledFields: true)
+    expect(element("text").frame.y < 44)
+    expect(element("url").frame.y - element("text").frame.y < 95)
 }

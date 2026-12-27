@@ -264,7 +264,3 @@ struct AppDataDecoder {
         return result
     }
 }
-
-public extension LoomActionRequest {
-    func performRoom(_ body: (String, [Value]) -> Void) { body(String(operation.rawValue.dropFirst(6)), Array(values.dropFirst())) }
-}

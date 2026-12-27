@@ -30,9 +30,7 @@ final class PeerInfoPatternMountTests: XCTestCase {
     }
 
     func testHeaderCoverKeepsTheFadingPatternUntilTheDocumentFinishes() throws {
-        UITestBootstrap.install()
-        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
-        page.attach(environment: testLightEnvironment(), account: NSObject())
+        let page = testPage()
         let runtime = try XCTUnwrap(page.screen?.loomView?.runtime)
         let pattern = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180)), other = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180))
         page.showProfilePattern(pattern, animated: false)
@@ -52,9 +50,7 @@ final class PeerInfoPatternMountTests: XCTestCase {
     }
 
     func testReturningPatternCancelsItsFade() throws {
-        UITestBootstrap.install()
-        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
-        page.attach(environment: testLightEnvironment(), account: NSObject())
+        let page = testPage()
         let pattern = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180))
         page.showProfilePattern(pattern, animated: false)
         page.hideProfilePattern(pattern, animated: true)

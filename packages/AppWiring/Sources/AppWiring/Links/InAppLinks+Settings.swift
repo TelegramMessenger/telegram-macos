@@ -1,3 +1,4 @@
+import CallsUI
 import FeatureNavigation
 import LoomUI
 import Foundation
@@ -197,7 +198,7 @@ extension LinkResolver {
         case let .notifications(.reactions(reactions)): return page("settings.reactionnotifications", focus: reactionsNotificationFocus(reactions))
         case let .notifications(section): return page("settings.notifications", focus: notificationGeneralFocus(section))
         case .calls(nil): context.mainShell?.showCalls()
-        case .calls(.start_call): context.loomAppData.newConference()
+        case .calls(.start_call): showNewCallModal(context: context)
         case let .edit_profile(subSection):
             return afterComplete(LoomScreens.open("settings.editAccountInfo", context: context, state: ["focus": .string(subSection == .username ? "username" : "")], presentation: .push) != nil)
         case .change_number:

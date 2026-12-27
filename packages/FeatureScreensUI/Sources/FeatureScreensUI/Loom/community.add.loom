@@ -5,6 +5,7 @@ meta closeButton = true
 meta width = 360
 meta height = 400
 meta analytics = "community.add_chat"
+meta host = "FeatureScreensUI.CommunityHost"
 
 import "./feature.shared.loom"
 import peers

@@ -1,6 +1,7 @@
 import Foundation
 import LoomCore
 import LoomUI
+import TelegramUtils
 
 public struct LoomCaptionContent {
     public struct Link {
@@ -40,10 +41,7 @@ public struct LoomCaptionContent {
         guard !marks.isEmpty else { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
         let result = NSMutableString(string: text)
         for mark in marks.reversed() { result.replaceExactly(in: mark.range, with: "") }
-        var spoken = result as String
-        spoken = spoken.replacingOccurrences(of: "[ \u{2009}\u{200A}\u{202F}]{2,}", with: " ", options: .regularExpression)
-        spoken = spoken.replacingOccurrences(of: " *\n *", with: "\n", options: .regularExpression)
-        return spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        return spokenTextCleanup(result as String).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func isEqual(to other: LoomCaptionContent) -> Bool {

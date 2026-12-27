@@ -130,49 +130,48 @@ impl Case {
     }
 
     pub fn covers(&self, contours: &Contours, digest: &mut Digest) -> Vec<f32> {
-        if self.is_fine {
-            self.cover(Coverage::<16>::new(self.width, self.height), contours, digest)
-        } else {
-            self.cover(Coverage::<4>::new(self.width, self.height), contours, digest)
-        }
+        let cover = if self.is_fine { cover::<16> } else { cover::<4> };
+        cover(self.width, self.height, self.rule, contours, digest)
     }
+}
 
-    fn cover<const LINES: usize>(
-        &self,
-        mut coverage: Coverage<LINES>,
-        contours: &Contours,
-        digest: &mut Digest,
-    ) -> Vec<f32> {
-        let mut random = Random(contours.len() as u64);
-        let mut color = [0, 1, 2, 3].map(|_| random.unit() as f32);
-        if random.below(3) == 0 {
-            color[3] = 1.0;
-        }
-        let ink = Ink::new(color);
-        let mut covers = Vec::new();
-        for pass in 0..2 {
-            covers = vec![0.0; self.width * self.height];
-            digest.add(coverage.take(contours, self.rule) as u64);
-            let mut rows = coverage.rows();
-            while let Some(row) = rows.next_row() {
-                let line = &mut covers[row.row * self.width..][..self.width];
-                for part in row.parts() {
-                    match part {
-                        Part::Even { start, end, cover } => line[start..end].fill(cover),
-                        Part::Cells { start, covers } => line[start..start + covers.len()].copy_from_slice(covers),
-                    }
-                }
-                [row.row, row.start, row.end].iter().for_each(|place| digest.add(*place as u64));
-                line[row.columns()].iter().for_each(|cover| digest.add_float(*cover));
-                if pass == 0 {
-                    let mut pixels = vec![0; self.width * 4];
-                    let columns = row.start * 4..row.end * 4;
-                    pixels[columns.clone()].iter_mut().for_each(|value| *value = random.byte());
-                    ink.paint(&row, &mut pixels);
-                    pixels[columns].iter().for_each(|value| digest.add(u64::from(*value)));
+pub fn cover<const LINES: usize>(
+    width: usize,
+    height: usize,
+    rule: Rule,
+    contours: &Contours,
+    digest: &mut Digest,
+) -> Vec<f32> {
+    let mut coverage = Coverage::<LINES>::new(width, height);
+    let mut random = Random(contours.len() as u64);
+    let mut color = [0, 1, 2, 3].map(|_| random.unit() as f32);
+    if random.below(3) == 0 {
+        color[3] = 1.0;
+    }
+    let ink = Ink::new(color);
+    let mut covers = Vec::new();
+    for pass in 0..2 {
+        covers = vec![0.0; width * height];
+        digest.add(coverage.take(contours, rule) as u64);
+        let mut rows = coverage.rows();
+        while let Some(row) = rows.next_row() {
+            let line = &mut covers[row.row * width..][..width];
+            for part in row.parts() {
+                match part {
+                    Part::Even { start, end, cover } => line[start..end].fill(cover),
+                    Part::Cells { start, covers } => line[start..start + covers.len()].copy_from_slice(covers),
                 }
             }
+            [row.row, row.start, row.end].iter().for_each(|place| digest.add(*place as u64));
+            line[row.columns()].iter().for_each(|cover| digest.add_float(*cover));
+            if pass == 0 {
+                let mut pixels = vec![0; width * 4];
+                let columns = row.start * 4..row.end * 4;
+                pixels[columns.clone()].iter_mut().for_each(|value| *value = random.byte());
+                ink.paint(&row, &mut pixels);
+                pixels[columns].iter().for_each(|value| digest.add(u64::from(*value)));
+            }
         }
-        covers
     }
+    covers
 }

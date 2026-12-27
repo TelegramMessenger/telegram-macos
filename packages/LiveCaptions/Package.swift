@@ -29,6 +29,7 @@ let package = Package(
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(
@@ -50,7 +51,7 @@ let package = Package(
             path: "Sources/LiveCaptionsStreams"),
         .target(
             name: "LiveCaptions",
-            dependencies: ["LiveCaptionsContract", .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: ["LiveCaptionsContract", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")],
             path: "Sources/LiveCaptions"),
         .target(
             name: "LiveCaptionsCore",
@@ -76,7 +77,7 @@ let package = Package(
             path: "Sources/LiveCaptionsServiceRunner"),
         .testTarget(
             name: "LiveCaptionsStreamsTests",
-            dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices")],
+            dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "NamedPipeFixtures", package: "PlatformServices")],
             path: "Tests/LiveCaptionsStreamsTests"),
         .testTarget(
             name: "LiveCaptionsCoreTests",

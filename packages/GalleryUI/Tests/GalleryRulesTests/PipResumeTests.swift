@@ -3,17 +3,10 @@ import XCTest
 @testable import GalleryRules
 
 final class PipResumeTests: XCTestCase {
-    func testPipPausedForTheGalleryResumesWhenTheGalleryCloses() {
-        XCTAssertTrue(shouldResumePip(forcePaused: true, isPlaying: false))
-    }
-
-    func testPipPausedByTheUserStaysPaused() {
-        XCTAssertFalse(shouldResumePip(forcePaused: false, isPlaying: false))
-    }
-
-    func testPlayingPipIsLeftAlone() {
-        XCTAssertFalse(shouldResumePip(forcePaused: false, isPlaying: true))
-        XCTAssertFalse(shouldResumePip(forcePaused: true, isPlaying: true))
+    func testOnlyAPipPausedForTheGalleryResumesWhenTheGalleryCloses() {
+        for (forcePaused, isPlaying, resumes) in [(true, false, true), (false, false, false), (false, true, false), (true, true, false)] {
+            XCTAssertEqual(shouldResumePip(forcePaused: forcePaused, isPlaying: isPlaying), resumes)
+        }
     }
 
     func testPipOpensInTheTopRightCornerOfAScreenAwayFromTheOrigin() {

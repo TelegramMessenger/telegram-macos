@@ -4,16 +4,6 @@ import LoomCompiler
 import LoomTelegram
 
 final class ChannelAdminFlowTests: XCTestCase {
-    static let legacyBehaviour = [
-        "the admin's peer row and the rights list by chat kind (channel, supergroup, basic group), expandable groups (toggleIsOptionExpanded) with child rights (toggleRight)",
-        "rights the editor can't grant show the can't-edit error (cantEditError); view-only mode for admins the account can't edit",
-        "the custom title (updateRank) for supergroups, with the creator's own title",
-        "Save sends the rights and rank (new admins are added first unless the peer is a bot); a basic group saves directly or after upgrading to a supergroup",
-        "Transfer Ownership for a creator with all rights (transferOwnership, with its confirmations and password check)",
-        "Dismiss Admin (dismissAdmin) removes the rights and closes",
-        "the guard bot's join-request processing switch (toggleProcessJoinRequests)",
-    ]
-
     private final class Calls {
         var actions: [String] = []
         var updates: [[Value]] = []
@@ -22,7 +12,7 @@ final class ChannelAdminFlowTests: XCTestCase {
         var infos: [String] = []
         var toasts: [String] = []
         var transfers: [[Value]] = []
-        var progress: LoomCall?
+        var progress: LoomCall?, publish: ((Value) -> Void)?
         var done = 0
         var successes: [Value] = []
     }
@@ -46,15 +36,15 @@ final class ChannelAdminFlowTests: XCTestCase {
         .record(["kind": .string(kind), "admin": .bool(admin), "rights": names(rights), "editable": .bool(editable)])
     }
 
-    private func screen(_ calls: Calls, info: Value, participant: Value, rank: String? = nil) throws -> LoomRuntime {
+    private func screen(_ calls: Calls, info: Value?, participant: Value, rank: String? = nil) throws -> LoomRuntime {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let url = root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("channelAdmin.info") { _, _, update in update(info); return {} }
+        libraries.implementSource("channelAdmin.info") { _, _, update in calls.publish = update; if let info { update(info) }; return {} }
         libraries.implementSource("peers.get") { args, _, update in
-            if case let .list(ids)? = args.first, !ids.isEmpty {
-                update(.list([.record(["id": .string("77"), "avatar": .string("peer:77"), "title": .string("Alex"), "status": .string("online"), "statusColor": .string("accent")])]))
+            if case let .list(ids)? = args.first {
+                update(.list(ids.map { _ in .record(["id": .string("77"), "avatar": .string("peer:77"), "title": .string("Alex"), "status": .string("online"), "statusColor": .string("accent")]) }))
             }
             return {}
         }
@@ -277,7 +267,8 @@ final class ChannelAdminFlowTests: XCTestCase {
         runtime.handle("saved", [.string("convert.generic")])
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "button"), .record(["title": .string("Modal.Save"), "enabled": .bool(true), "loading": .bool(false)]))
-        XCTAssertEqual(calls.infos, ["UnknownError"])
+        runtime.handle("saved", [.string("notMember")])
+        XCTAssertEqual(calls.infos, ["UnknownError", "MemberTagActions.NotMember"])
         runtime.handle("primary")
         _ = runtime.flush()
         XCTAssertEqual(loading(runtime), .bool(true))
@@ -392,37 +383,10 @@ final class ChannelAdminFlowTests: XCTestCase {
     }
 
     func testStaysUnloadedWhenEmptyPeerQueryResolvesBeforeAdminInfo() throws {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<4 { root.deleteLastPathComponent() }
-        let url = root.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/channel.admin.loom")
-        let libraries = LoomTelegramLibraries.registry()
-        var publishInfo: ((Value) -> Void)?
-        libraries.implementSource("channelAdmin.info") { _, _, update in
-            publishInfo = update
-            return {}
-        }
-        libraries.implementSource("peers.get") { args, _, update in
-            if case let .list(ids)? = args.first, !ids.isEmpty {
-                update(.list([.record(["id": .string("77"), "avatar": .string("peer:77"), "title": .string("Alex"), "status": .string("online"), "statusColor": .string("accent")])]))
-            } else {
-                update(.list([]))
-            }
-            return {}
-        }
-        for name in ["update", "addMember", "joinRequests", "addGroupAdmin", "removeGroupAdmin", "upgrade", "upgradeForTransfer", "twoStep", "transfer"] {
-            libraries.implementAction("channelAdmin.\(name)") { _, _ in }
-        }
-        for name in ["confirm", "choose", "info", "toast", "done", "open"] {
-            libraries.implementAction("ui.\(name)") { _, _ in }
-        }
-        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
-        let binary = try XCTUnwrap(LoomScreenBuild.compile(file: url, prelude: prelude, libraries: libraries).binary)
-        let document = try Document(data: binary)
-        let runtime = LoomRuntime(document: document, initialState: ["peerId": "10", "adminId": "77", "participant": participant("member", rights: ["changeInfo"])], libraries: libraries, trust: .app)
-        runtime.activateSources()
+        let calls = Calls(), runtime = try screen(calls, info: nil, participant: participant("member", rights: ["changeInfo"]))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "loaded"), .bool(false))
-        publishInfo?(info(kind: "broadcast", creator: true))
+        calls.publish?(info(kind: "broadcast", creator: true))
         _ = runtime.flush()
         XCTAssertEqual(runtime.value(of: "loaded"), .bool(true))
     }

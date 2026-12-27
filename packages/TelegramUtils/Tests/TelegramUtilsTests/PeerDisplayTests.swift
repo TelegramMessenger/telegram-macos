@@ -8,9 +8,7 @@ final class PeerDisplayTests: XCTestCase {
     private let group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(2))
 
     func testDisplayLettersUseTheFirstGraphemeOfEachAvailableName() {
-        XCTAssertEqual(peerDisplayLetters(user(firstName: "ßeta", lastName: "👩🏽‍🚀Name")), ["SS", "👩🏽‍🚀"])
-        XCTAssertEqual(peerDisplayLetters(user(firstName: "Alice", lastName: "")), ["A"])
-        XCTAssertEqual(peerDisplayLetters(user(firstName: nil, lastName: "Example")), ["E"])
+        XCTAssertEqual([("ßeta", "👩🏽‍🚀Name"), ("Alice", ""), (nil as String?, "Example")].map { peerDisplayLetters(user(firstName: $0.0, lastName: $0.1)) }, [["SS", "👩🏽‍🚀"], ["A"], ["E"]])
     }
 
     func testThePhotosOfAPersonAreKeptForEachAccount() {
@@ -21,18 +19,20 @@ final class PeerDisplayTests: XCTestCase {
     func testNamelessUsersUseTheLocalizedDeletedUserInitial() {
         let name = TelegramUtils.L.peer.deletedUser
         let expected = name.isEmpty ? [] : [name.prefix(1).uppercased()]
-        XCTAssertEqual(peerDisplayLetters(user(firstName: nil, lastName: nil)), expected)
-        XCTAssertEqual(peerDisplayLetters(user(firstName: "", lastName: "")), expected)
+        XCTAssertEqual([nil, ""].map { peerDisplayLetters(user(firstName: $0, lastName: $0)) }, [expected, expected])
     }
 
     func testChannelDisplayLettersUseTheTitle() {
-        XCTAssertEqual(peerDisplayLetters(channel(title: "équipe", flags: [])), ["É"])
-        XCTAssertEqual(peerDisplayLetters(channel(title: "", flags: [])), [])
+        XCTAssertEqual(["équipe", ""].map { peerDisplayLetters(channel(title: $0, flags: [])) }, [["É"], []])
+    }
+
+    func testOnlyNumbersThatAPeerIdKeepsAreTaken() {
+        let kept: [Int64] = [Int64(Int32.min), 0, 1, 4294967296, 0x00ffffffffffffff], refused: [Int64] = [.min, Int64(Int32.min) - 1, 0x0100000000000000, .max]
+        XCTAssertEqual((kept + refused).compactMap { PeerId._optionalInternalFromInt64Value($0)?._internalGetInt64Value() }, kept)
     }
 
     func testOnlyAChannelWithTheForumFlagIsAChannelForum() {
-        XCTAssertTrue(peerIsChannelForum(channel(flags: [.isForum])))
-        XCTAssertFalse(peerIsChannelForum(channel(flags: [.isMonoforum])))
+        XCTAssertEqual([TelegramChannelFlags.isForum, .isMonoforum].map { peerIsChannelForum(channel(flags: $0)) }, [true, false])
         XCTAssertFalse(peerIsChannelForum(user(firstName: "Bot", lastName: nil, botInfo: BotUserInfo(flags: [.hasForum], inlinePlaceholder: nil))))
     }
 

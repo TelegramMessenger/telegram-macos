@@ -9,6 +9,7 @@ let portableOnly = true
 #endif
 
 let standalone = portableOnly && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
+let rust = Package.Dependency.package(name: "TelegramRust", path: "../TelegramRust")
 let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "PlatformMac", package: "PlatformMac")]
 
@@ -18,15 +19,15 @@ let package = Package(
     products: standalone ? [] : [
         .library(name: "TelegramMediaImages", targets: ["TelegramMediaImages"]),
     ],
-    dependencies: standalone ? [] : macPackages + [
+    dependencies: [rust] + (standalone ? [] : macPackages + [
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "Loom", path: "../Loom"),
-    ],
+    ]),
     targets: [
-        .target(name: "ImageBoxBlur"),
+        .target(name: "ImageBoxBlur", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "ImageBoxBlurTests", dependencies: ["ImageBoxBlur"]),
         .target(name: "VideoThumbnailTiming"),
         .testTarget(name: "VideoThumbnailTimingTests", dependencies: ["VideoThumbnailTiming"]),

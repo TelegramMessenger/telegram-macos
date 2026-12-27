@@ -8,7 +8,7 @@ let package = Package(
     products: [
         .library(name: "PremiumUI", targets: ["PremiumUI"]),
     ],
-    dependencies: ["PlatformServices", "FeatureNavigation", "Loom", "LoomTelegram", "SharedCore", "AppAnalytics", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "SceneEffects", "MediaPlayerCore", "InlineStickerLayer", "ChatModeTypes", "TelegramMedia"].map { .package(name: $0, path: "../" + $0) },
+    dependencies: ["PlatformServices", "FeatureNavigation", "Loom", "LoomTelegram", "SharedCore", "AppAnalytics", "TelegramTheme", "TelegramContext", "TelegramUtils", "InputDataUI", "SceneEffects", "MediaPlayerCore", "InlineStickerLayer", "ChatModeTypes", "TelegramMedia", "TelegramCoreBackend", "LoomTelegramAPI"].map { .package(name: $0, path: "../" + $0) },
     targets: [
         .target(
             name: "PremiumUI",
@@ -23,7 +23,8 @@ let package = Package(
                 .product(name: "SceneEffects", package: "SceneEffects", condition: nil),
                 .product(name: "MediaPlayerCore", package: "MediaPlayerCore", condition: nil),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes", condition: nil),
-            ] + ["PlatformServices", "FeatureNavigation", "LoomTelegram", "SharedCore", "InlineStickerLayer", "TelegramMedia"].map { .product(name: $0, package: $0) },
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+            ] + ["PlatformServices", "FeatureNavigation", "LoomTelegram", "LoomTelegramAPI", "SharedCore", "InlineStickerLayer", "TelegramMedia"].map { .product(name: $0, package: $0) },
             path: "Sources/PremiumUI",
             exclude: ["Loom"], plugins: [.plugin(name: "LoomScreensPlugin", package: "LoomTelegram")]),
         .testTarget(

@@ -71,3 +71,16 @@ fn pdf_scan_work_follows_the_input() {
         assert_eq!(hidden.windows(6).filter(|window| window == b"FilteX").count(), 1 << 14);
     });
 }
+
+#[test]
+fn pdf_scan_finds_the_keyword_at_every_offset() {
+    for padding in 0..100 {
+        let mut data = b"1 0 obj\n<< /Length 3 /Filter /FlateDecode >>".to_vec();
+        data.extend(std::iter::repeat_n(b' ', padding));
+        data.extend_from_slice(b"\nstream\nabc");
+        let scan = PdfStreamScan::parse(&data).unwrap();
+        assert!(scan.hides(0..data.len()), "{padding}");
+        let cut = data.len() - b"\nabc".len() - 1;
+        assert!(!PdfStreamScan::parse(&data[..cut]).unwrap().hides(0..cut), "{padding}");
+    }
+}

@@ -1,8 +1,9 @@
 @testable import AppWiring
+@testable import ChatExportUI
 import ChatModeTypes
 import ColorPalette
 @testable import DataUsageUI
-import FeatureScreensUI
+@testable import FeatureScreensUI
 import Foundation
 import HiddenChats
 import InAppSettings
@@ -11,11 +12,14 @@ import LockdownMode
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+@testable import OnDeviceSpeech
+@testable import PeerInfoUI
 import PeerMediaUI
 import PlatformServices
 import PollResultsUI
 import Postbox
 @testable import SettingsUI
+@testable import StarsUI
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
@@ -73,6 +77,55 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertTrue(space.isVisible(friend))
     }
 
+    func testTheProfilePagesKeepAHiddenChatClosed() throws {
+        let context = try account(), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), key = Value.string(String(friend.toInt64())), page = PeerInfoRequests()
+        var shown: [LoomAppDataRead: Value] = [:]
+        let call = LoomCall(trust: .app, token: LoomCallToken { _ in }) { _, _ in }
+        let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"])]
+        for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { shown[read] = $0.value } }
+        waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
+    }
+
+    func testTheAffiliatePagesKeepAHiddenChatClosed() throws {
+        let context = try account(), page = try XCTUnwrap(AffiliatePage(LoomScreenArguments(account: context))), friend = friend
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), call = LoomCall(trust: .app) { _, _ in }
+        let source = try XCTUnwrap(LoomReadRequest(.starRefProgram, [.string(String(friend.toInt64()))])), programs = try XCTUnwrap(LoomReadRequest(.affiliatePrograms, [.string(String(friend.toInt64())), false]))
+        let lists = { AffiliatePage.stores.values.compactMap(\.store).count }
+        var answers: [Value] = [], late: [Value] = []
+        let stops = [page.observe(source, call, backend) { answers.append($0.value) }, page.observe(programs, call, backend) { _ in }]
+        defer { stops.forEach { $0?() } }
+        waitUntil("The visible chat is answered and keeps its lists") { answers.last != nil && answers.last != .null && lists() == 1 }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([friend]) }.start()
+        waitUntil("The chat hidden under an open page empties it") { answers.last == .null && lists() == 0 }
+        _ = page.observe(programs, call, backend) { late.append($0.value) }
+        waitUntil("A page opened for a hidden chat is empty") { late == [.null] }
+        XCTAssertEqual(lists(), 0, "A hidden chat asks the server for nothing")
+    }
+
+    func testTheTranscriptionPageShowsEveryModelStateAndSendsEveryCommand() throws {
+        let page = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: try account()))), call = LoomCall(trust: .app) { _, _ in }
+        let states: [(SpeechModelState, String, Double)] = [(.notDownloaded, "notDownloaded", 0), (.downloading(0.25), "downloading", 0.25), (.paused(0.5), "paused", 0.5), (.downloaded, "downloaded", 1), (.updateAvailable, "updateAvailable", 0)]
+        let languages = states.map { SpeechLanguageStatus(language: $0.1, modelLanguages: [], bytes: 1024, state: $0.0, modelDownloading: true, downloadGivenUp: false, variants: ["uz-Latn", "uz-Cyrl"]) }
+        let speech = SpeechRecorder(SpeechSettingsSnapshot(available: true, autoDetect: false, enabledLanguages: ["en", "uz"], variants: ["uz": "uz-Latn"], liveText: true, localTranscriptionPremium: nil, localTranscriptionFree: false, languages: languages, hasDownloads: true))
+        page.speech = speech
+        var shown: Value?
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.speech, [])), call: call) { shown = $0 }
+        defer { stop() }
+        waitUntil("The models are described") { shown != nil }
+        XCTAssertEqual(shown, ["ready": true, "available": true, "autoDetect": false, "enabledLanguages": ["en", "uz"], "picked": ["uz": "uz-Latn"], "liveText": true, "localTranscriptionPremium": .null, "localTranscriptionFree": false, "hasDownloads": true,
+            "languages": .list(states.map { ["language": .string($0.1), "bytes": 1024, "state": .string($0.1), "progress": .double($0.2), "modelDownloading": true, "downloadGivenUp": false, "variants": ["uz-Latn", "uz-Cyrl"]] })])
+        let commands: [(LoomAppDataAction, [Value])] = [(.refreshSpeech, []), (.setSpeechSelection, [false, ["en"]]), (.setSpeechVariant, ["uz", "uz-Cyrl"]), (.setSpeechLiveText, [false]),
+                                                       (.setSpeechLocalTranscription, [true, false]), (.downloadSpeechModel, ["uz"]), (.pauseSpeechModel, ["en"]), (.deleteSpeechModels, [])]
+        for (action, values) in commands { page.perform(try XCTUnwrap(LoomActionRequest(action, values)), call: call) }
+        XCTAssertEqual(speech.sent, ["refresh", "select false en", "variant uz uz-Cyrl", "liveText false", "local true false", "download uz", "pause en", "delete"])
+        for action in [LoomAppDataAction.downloadSpeechModel, .pauseSpeechModel] { XCTAssertNil(LoomActionRequest(action, ["../model"])) }
+        XCTAssertEqual(DataStoragePage.networkUsage(since: 1_700_000_000, wifi: [("messages", .init(incoming: 10, outgoing: 20)), ("photos", .init(incoming: 3_000_000_000, outgoing: 0))]), [
+            "ready": true, "since": 1_700_000_000, "items": [["id": "messages", "incoming": 10, "outgoing": 20], ["id": "photos", "incoming": 3_000_000_000, "outgoing": 0]],
+        ])
+    }
+
     func testAToneIsOneSoundFile() throws {
         let context = try account(), tone = try folder().appendingPathComponent("tone.m4a")
         var chosen: [String?] = []
@@ -81,7 +134,7 @@ final class DataWiringTests: WiringTestCase {
         panels.answer = tone
         NotificationPage.chooseToneFile(for: context.window) { chosen.append($0) }
         waitUntil("The chosen file is handed over") { chosen == [nil, tone.path] }
-        XCTAssertEqual(panels.opened.map(\.allowedFileExtensions), [["m4a"], ["m4a"]])
+        XCTAssertEqual(panels.opened.map(\.allowedFileExtensions), [["mp3", "m4a"], ["mp3", "m4a"]])
         XCTAssertEqual(panels.opened.map(\.allowsMultipleSelection), [false, false])
         XCTAssertEqual(panels.opened.map(\.canChooseDirectories), [false, false])
     }
@@ -184,6 +237,45 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("No chat is left") { timeouts() == [] }
     }
 
+    func testYourOwnChatIsSavedMessagesInFoldersStorageAndExports() throws {
+        let context = try account(), me = context.peerId, postbox = context.account.postbox, call = LoomCall(trust: .app) { _, _ in }, name = LoomPeerAvatars.savedLookNameProvider
+        LoomPeerAvatars.savedLookNameProvider = { $0 == $1 ? "saved" : "peer" }
+        defer { LoomPeerAvatars.savedLookNameProvider = name }
+        let note = StoreMessage(id: MessageId(peerId: me, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_000_000,
+                                flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: me, text: "note", attributes: [], media: [])
+        var isStored = false, looks: [String: [Value?]] = [:], included = ChatListFilterIncludePeers()
+        _ = (postbox.transaction { transaction in
+            transaction.updatePeersInternal([wiringUser(me, "Media", "Lab")]) { $1 }
+            transaction.updatePeerChatListInclusion(me, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+            _ = transaction.addMessages([note], location: .UpperHistoryBlock)
+            transaction.closeHistoryRange(peerId: me, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
+        } |> deliverOnMainQueue).start(completed: { isStored = true })
+        waitUntil("The chat is stored") { isStored }
+        postbox.mediaBox.storageBox.add(reference: .init(peerId: me.toInt64(), messageNamespace: 0, messageId: 1), to: Data([1]), contentType: 1)
+        postbox.mediaBox.storageBox.update(id: Data([1]), size: 100)
+        included.setPeers([me])
+        let filter = ChatListFilter.filter(id: 2, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: true), emoticon: nil, data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [me], color: nil))
+        let folder = try XCTUnwrap(FolderSettingsPage(LoomScreenArguments(account: context, native: ["environment": context, "filter": filter]))), storage = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: context)))
+        let usage = try XCTUnwrap(StorageUsagePage(LoomScreenArguments(account: context, native: ["peerId": me])))
+        func fields(_ value: Value?) -> LoomRecord { if case let .record(fields)? = value { fields } else { [:] } }
+        func show(_ place: String, _ value: Value?) { looks[place] = [fields(value)["title"], fields(value)["avatar"]] }
+        XCTAssertTrue(storage.perform(try XCTUnwrap(LoomActionRequest(.addStorageExceptions, [.list([.string(String(me.toInt64()))])])), call, context.loomAppData))
+        let stops = [folder.observe(try XCTUnwrap(LoomReadRequest(.folderEditorState, [])), call: call) { value in ["includePeers", "excludePeers"].forEach { show($0, fields(value)[$0]?.asList?.first) } },
+                     try XCTUnwrap(storage.observe(try XCTUnwrap(LoomReadRequest(.storageExceptions, [])), call, context.loomAppData) { show("exception", fields($0.value)["items"]?.asList?.first) }),
+                     usage.observe(try XCTUnwrap(LoomReadRequest(.storageUsageScreen, [])), call: call) { show("usage", $0) }]
+        defer { stops.forEach { $0() } }
+        waitUntil("Every page shows the chat with its own name and picture") { looks.count == 4 && looks.values.allSatisfy { $0 == ["Saved Messages", "saved"] } }
+
+        let exports = try self.folder().path
+        func saved(_ file: String) -> String { (try? FileManager.default.subpathsOfDirectory(atPath: exports))?.first { $0.hasSuffix(file) }.flatMap { try? String(contentsOfFile: exports + "/" + $0, encoding: .utf8) } ?? "" }
+        try XCTUnwrap(ChatExportScreen(LoomScreenArguments(account: context, native: ["peer": wiringUser(me, "Media", "Lab")]))).finish(["media": [], "size": 0, "path": .string(exports)])
+        defer { (runningExport.session as? ExportSession)?.cancel() }
+        waitUntil("The chat has its own name, its messages have yours") { ["<title>Saved Messages", "Media Lab"].allSatisfy(saved("messages.html").contains) }
+        let all = exportAllChatsToHtml(context: context, settings: FullExportSettings(sections: .personalChats, mediaTypes: [], sizeLimit: 0, path: exports, format: .json, encrypted: false)).start()
+        defer { all.dispose() }
+        waitUntil("So it is among all chats") { [#""name": "Saved Messages""#, "Media Lab"].allSatisfy(saved("result.json").contains) }
+    }
+
     func testTheSessionPagesShowWhatChangedAndRefuseAnUnknownSession() throws {
         let context = try account(), page = try XCTUnwrap(SessionsPage(LoomScreenArguments(account: context))), call = try call(from: context)
         context.activeSessionsContext.addSession(RecentAccountSession(hash: 7, deviceModel: "iPhone", platform: "iOS", systemVersion: "26", apiId: 1, appName: "Telegram", appVersion: "12",
@@ -197,6 +289,16 @@ final class DataWiringTests: WiringTestCase {
         page.write(try XCTUnwrap(LoomWriteRequest(.terminateSession, ["8"])), call: try self.call(from: context, token: LoomCallToken { answers.append(try? $0.get()) }))
         waitUntil("A session that is not listed is refused") { answers == [nil] }
         stop()
+    }
+
+    func testTheGiftsOfAProfileSetTheHeightOfTheirWindow() throws {
+        let context = try account(), state: [String: Value] = ["peerId": .int(Int(context.peerId.toInt64())), "directoryId": -5]
+        let page = try XCTUnwrap(LoomScreens.controller("peerinfo.media", context: context, state: state) as? LoomScreenController)
+        let gifts = try XCTUnwrap(page.sectionControllerProvider?("-5")), box = LoomNavigationHost(page, context.window)
+        XCTAssertTrue(page.sizingSection === gifts && page.barIsReal)
+        box.hidesBarChrome = true
+        page.navigationController = box
+        withExtendedLifetime(box) { XCTAssertFalse(page.barIsReal) }
     }
 
     func testCopiedTextReachesThePasteboard() throws {
@@ -281,6 +383,13 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertNotNil(made.wallpaperProvider)
     }
 
+    func testTheStartPageHasTheWallpaperOfTheSkin() {
+        LoomSkinHost.wallpaper = (nil, LoomSkinWallpaper(colors: ["#0E1621"], rotation: 0, pattern: false, intensity: 50)); defer { LoomSkinHost.wallpaper = nil }
+        let split = LoomSplit(frame: .zero); show(nightAccentPalette, bubbled: true)
+        WindowAppearance(split: split, pages: navigation).applyTheme()
+        XCTAssertEqual(split.wallpaper, .color(LoomTheme.rgb(0x0E1621)))
+    }
+
     func testPlainGlassTakesTheBackgroundOfTheTheme() {
         show(darkPalette)
         let made = AppTheme.loomTheme(theme)
@@ -288,4 +397,19 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertEqual(LoomGlassSetup.baseTint?(made, "dark"), darkPalette.background.cgColor)
         XCTAssertEqual(LoomGlassSetup.baseTint?(made, "light"), whitePalette.background.cgColor)
     }
+}
+
+private final class SpeechRecorder: SpeechControls {
+    private let snapshot: SpeechSettingsSnapshot
+    private(set) var sent: [String] = []
+    init(_ snapshot: SpeechSettingsSnapshot) { self.snapshot = snapshot }
+    func settings() -> Signal<SpeechSettingsSnapshot, NoError> { .single(snapshot) }
+    func refresh() { sent.append("refresh") }
+    func setSelection(autoDetect: Bool, languages: [String]) { sent.append("select \(autoDetect) \(languages.joined(separator: ","))") }
+    func setVariant(language: String, code: String) { sent.append("variant \(language) \(code)") }
+    func setTranscribesWhileRecording(_ value: Bool) { sent.append("liveText \(value)") }
+    func setLocalTranscription(onDevice: Bool, isPremium: Bool) { sent.append("local \(onDevice) \(isPremium)") }
+    func download(language: String) { sent.append("download \(language)") }
+    func pause(language: String) { sent.append("pause \(language)") }
+    func deleteModels() { sent.append("delete") }
 }

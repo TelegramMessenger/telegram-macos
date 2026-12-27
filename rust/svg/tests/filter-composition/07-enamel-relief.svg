@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <mask id="soft-edge" mask-type="alpha" maskUnits="userSpaceOnUse" x="30" y="20" width="330" height="216">
+        <rect x="32" y="24" width="324" height="207" rx="30" fill="white" opacity=".87"/>
+        <rect x="52" y="46" width="282" height="164" rx="18" fill="white" opacity=".65"/>
+      </mask>
+      <filter id="glaze" x="-12%" y="-12%" width="124%" height="124%" primitiveUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" radius=".007 .014" operator="erode" result="inside"/>
+        <feFlood flood-color="#63c1b8" flood-opacity=".38" result="wash"/>
+        <feComposite in="wash" in2="inside" operator="in" result="glaze"/>
+        <feBlend in="glaze" in2="SourceGraphic" mode="multiply"/>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#eee2bf"/>
+    <g filter="url(#glaze)" mask="url(#soft-edge)" opacity=".92">
+      <path d="M56 82H332V173Q330 207 298 206H89Q54 199 56 166Z" fill="#d5a876"/>
+      <path d="M72 92Q157 43 210 91T316 84L312 153Q249 174 194 155T72 169Z" fill="#d37764"/>
+      <path d="M71 163Q161 121 218 174T315 151L305 188H88Z" fill="#517c84"/>
+      <circle cx="235" cy="83" r="33" fill="#ebc171" fill-opacity=".82"/>
+    </g>
+</svg>

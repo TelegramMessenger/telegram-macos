@@ -125,6 +125,11 @@ package final class StoryRevealModel {
     static let flickVelocity: Double = 350
     static let velocityWindow: Double = 0.08
     package static let scrolledAwayOffset: CGFloat = 4
+    #if os(Android)
+    package static let opensAfterScroll = true
+    #else
+    package static let opensAfterScroll = false
+    #endif
 
     package var enabled: Bool = true {
         didSet {
@@ -154,7 +159,10 @@ package final class StoryRevealModel {
     private var momentumPassesThrough: Bool = true
     private var samples: [(time: Double, delta: CGFloat)] = []
 
-    package init(revealed: Bool = false) {
+    private let opensAfterScroll: Bool
+
+    package init(revealed: Bool = false, opensAfterScroll: Bool = StoryRevealModel.opensAfterScroll) {
+        self.opensAfterScroll = opensAfterScroll
         self.fraction = revealed ? 1 : 0
     }
 
@@ -199,9 +207,7 @@ package final class StoryRevealModel {
     }
 
     package func handle(_ input: StoryRevealInput, tableOffset: CGFloat) -> Decision {
-        guard self.enabled else {
-            return .passThrough
-        }
+        guard self.enabled else { return .passThrough }
         self.lastTime = max(self.lastTime, input.time)
         let decision = self.route(input, tableOffset: tableOffset)
         if decision == .passThrough, input.phase != .mayBegin, !self.gestureDrivesHeader, !self.isAnimating, self.fraction > 0, self.fraction < 1 {
@@ -221,13 +227,8 @@ package final class StoryRevealModel {
         case .mayBegin:
             self.catchMotion(atTop: atTop)
             return .passThrough
-        case .began:
-            self.beginGesture(atTop: atTop)
-            return self.track(input, tableOffset: tableOffset)
-        case .changed, .stationary:
-            if !self.gestureActive {
-                self.beginGesture(atTop: atTop)
-            }
+        case .began, .changed, .stationary:
+            if input.phase == .began || !self.gestureActive { self.beginGesture(atTop: atTop) }
             return self.track(input, tableOffset: tableOffset)
         case .ended, .cancelled:
             return self.finishGesture(input, tableOffset: tableOffset)
@@ -346,14 +347,12 @@ package final class StoryRevealModel {
             }
             self.axis = abs(input.deltaX) > abs(input.deltaY) ? .horizontal : .vertical
         }
-        guard self.axis == .vertical else {
-            return .passThrough
-        }
+        guard self.axis == .vertical else { return .passThrough }
         let delta = input.deltaY
         if self.gestureStartedRevealed && !self.gestureDrivesHeader && self.fraction >= 1 && delta > 0 {
             return .passThrough
         }
-        let canDrive = atTop && (self.fraction > 0 || (self.gestureStartedAtTop && delta > 0))
+        let canDrive = atTop && (self.fraction > 0 || ((self.gestureStartedAtTop || self.opensAfterScroll) && delta > 0))
         guard canDrive || self.gestureDrivesHeader else {
             self.collapsedInGesture = false
             return .passThrough
@@ -391,18 +390,8 @@ package final class StoryRevealModel {
             }
             return .passThrough
         }
-        let target: CGFloat
-        if self.fraction >= 1 {
-            target = 1
-        } else if self.fraction <= 0 {
-            target = 0
-        } else if velocity > StoryRevealModel.flickVelocity {
-            target = 1
-        } else if velocity < -StoryRevealModel.flickVelocity {
-            target = 0
-        } else {
-            target = self.fraction >= 0.5 ? 1 : 0
-        }
+        let isFlick = abs(velocity) > StoryRevealModel.flickVelocity && self.fraction > 0 && self.fraction < 1
+        let target: CGFloat = (isFlick ? velocity > 0 : self.fraction >= 0.5) ? 1 : 0
         self.momentumPassesThrough = false
         if target == 0, velocity < -StoryRevealModel.flickVelocity {
             self.startGlide(speed: -velocity, tableOffset: tableOffset, time: input.time)

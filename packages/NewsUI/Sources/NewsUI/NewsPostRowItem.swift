@@ -71,10 +71,7 @@ struct NewsCompactText: Equatable {
         for range in emoji.sorted(by: { $0.lowerBound > $1.lowerBound }) where range.upperBound <= result.length {
             result.replaceExactly(in: NSRange(location: range.lowerBound, length: range.count), with: "")
         }
-        var spoken = result as String
-        spoken = spoken.replacingOccurrences(of: "[ \u{2009}\u{200A}\u{202F}]{2,}", with: " ", options: .regularExpression)
-        spoken = spoken.replacingOccurrences(of: " *\n *", with: "\n", options: .regularExpression)
-        return spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        return spokenTextCleanup(result as String).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 

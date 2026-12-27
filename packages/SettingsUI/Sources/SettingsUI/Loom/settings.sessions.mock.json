@@ -102,6 +102,44 @@
         }
       }
     },
+    "only-incomplete": {
+      "state": {
+        "data": {
+          "loading": false,
+          "sessions": [
+            {
+              "id": "1",
+              "current": true,
+              "deviceModel": "MacBook Pro",
+              "platform": "macOS",
+              "systemVersion": "15.1",
+              "appName": "Telegram macOS",
+              "appVersion": "11.2",
+              "ip": "1.2.3.1",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801804,
+              "passwordPending": false
+            },
+            {
+              "id": "3",
+              "current": false,
+              "deviceModel": "Chrome",
+              "platform": "Windows",
+              "systemVersion": "15.1",
+              "appName": "Telegram Web",
+              "appVersion": "11.2",
+              "ip": "1.2.3.3",
+              "country": "Dubai, UAE",
+              "activityDate": 1765801802,
+              "passwordPending": true
+            }
+          ],
+          "deviceModel": null,
+          "ttlDays": 180,
+          "monochrome": false
+        }
+      }
+    },
     "no-incomplete": {
       "state": {
         "data": {

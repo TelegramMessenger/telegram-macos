@@ -1,0 +1,207 @@
+use super::{
+    Bytes, Contour, Dict, Face, Font, Matrix, Object, Painter, Point, Rc, RefCell, named, number, point, transform,
+};
+use crate::{
+    canvas::{self, MOST_POINTS, TOLERANCE},
+    font::Letter,
+};
+use path_raster::Lines;
+
+pub(super) struct Piece {
+    place: Point,
+    end: Point,
+    size: f64,
+}
+
+fn shift(x: f64, y: f64) -> Matrix {
+    Matrix([1., 0., 0., 1., x, y])
+}
+
+impl<'a> Painter<'_, 'a> {
+    pub(super) fn font(&mut self, object: &Object<'a>) -> Option<Face<'a>> {
+        let id = object.reference();
+        if let Some(font) = id.and_then(|r| self.fonts.get(&r)) {
+            return Some(font.clone());
+        }
+        let values = self.file.dictionary(Some(object))?;
+        let face = Rc::new(RefCell::new(Font::read(&values, self.file, &mut self.systems)?));
+        if let Some(id) = id {
+            Rc::make_mut(&mut self.fonts).insert(id, face.clone());
+        }
+        Some(face)
+    }
+
+    pub(super) fn text_operator(&mut self, word: &str, values: &[Object<'a>], resources: &Dict<'a>) {
+        let n = |i| number(values, i);
+        match word {
+            "BT" => {
+                self.text = Matrix::default();
+                self.line = self.text;
+            }
+            "ET" => {
+                if !self.text_clip.is_empty() {
+                    self.state.clip = self.canvas.clip(&self.text_clip, false, &self.state.clip, &mut self.file.budget);
+                    self.text_clip.clear();
+                }
+                self.text_points = 0;
+            }
+            "Tc" => self.state.spacing = n(0),
+            "Tw" => self.state.word_spacing = n(0),
+            "Tz" => self.state.stretch = n(0) / 100.,
+            "TL" => self.state.leading = n(0),
+            "Ts" => self.state.rise = n(0),
+            "Tr" => self.state.mode = n(0).clamp(0., 7.) as u8,
+            "Tf" => {
+                self.state.size = n(1);
+                let object = named(self.file, resources, "Font", values.first()).unwrap_or_else(|| {
+                    Object::Dictionary(Dict::new(vec![
+                        (Bytes::new(b"Subtype"), Object::Name(Bytes::new(b"Type1"))),
+                        (Bytes::new(b"BaseFont"), Object::Name(Bytes::new(b"Helvetica"))),
+                    ]))
+                });
+                self.state.font = self.font(&object);
+            }
+            "Td" | "TD" => {
+                if word == "TD" {
+                    self.state.leading = -n(1);
+                }
+                self.move_text(point(values, 0));
+            }
+            "Tm" if values.len() >= 6 => {
+                self.text = transform(values);
+                self.line = self.text;
+            }
+            "T*" => self.move_text([0., -self.state.leading]),
+            "Tj" | "'" | "\"" => {
+                if word == "\"" {
+                    self.state.word_spacing = n(0);
+                    self.state.spacing = n(1);
+                }
+                if word != "Tj" {
+                    self.move_text([0., -self.state.leading]);
+                }
+                self.show(values.last().and_then(Object::string), resources);
+            }
+            "TJ" => {
+                if let Some(Object::Array(list)) = values.last() {
+                    for value in list.iter() {
+                        if let Some(step) = value.number() {
+                            let d = -step / 1000. * self.state.size;
+                            let vertical = self.state.font.as_ref().is_some_and(|f| f.borrow().is_vertical);
+                            self.text =
+                                if vertical { shift(0., d) } else { shift(d * self.state.stretch, 0.) } * self.text;
+                        } else {
+                            self.show(value.string(), resources);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn move_text(&mut self, [x, y]: Point) {
+        self.line = shift(x, y) * self.line;
+        self.text = self.line;
+    }
+
+    fn show(&mut self, bytes: Option<&[u8]>, resources: &Dict<'a>) {
+        let (Some(bytes), Some(face)) = (bytes, self.state.font.clone()) else { return };
+        if self.hidden != 0 {
+            return;
+        }
+        let (painted, vertical, matrix) = {
+            let font = face.borrow();
+            (font.is_painted, font.is_vertical, font.matrix)
+        };
+        let mut at = 0;
+        let mut lines = Lines::new();
+        while at < bytes.len() && self.file.budget.left() > 0 {
+            let Some(letter) = face.borrow_mut().letter(bytes, &mut at, &mut self.file.budget) else { break };
+            let s = &self.state;
+            let size = Matrix([s.size * s.stretch, 0., 0., s.size, 0., s.rise]);
+            let place = shift(-letter.origin[0], -letter.origin[1]) * size * self.text * s.matrix;
+            if self.text_only {
+                self.add(&letter, place);
+            } else if painted {
+                let procedure = face.borrow().procedure(letter.code, self.file);
+                if let Some(stream) = procedure
+                    && self.depth < 12
+                    && let Some(data) = self.file.data(&stream)
+                {
+                    let own = face.borrow().resources.clone();
+                    let outer = (self.state.clone(), self.inked);
+                    self.state.matrix = matrix * place;
+                    self.run(data, own.as_ref().unwrap_or(resources));
+                    (self.state, self.inked) = outer;
+                }
+            } else {
+                self.glyph(&face, letter.code, place, resources, &mut lines);
+            }
+            let s = &self.state;
+            let advance = if painted { matrix.0[0] * letter.advance } else { letter.advance };
+            let step = advance * s.size + s.spacing + if letter.is_space { s.word_spacing } else { 0. };
+            self.text = if vertical { shift(0., step) } else { shift(step * s.stretch, 0.) } * self.text;
+        }
+    }
+
+    fn glyph(&mut self, face: &Face<'a>, code: i64, matrix: Matrix, resources: &Dict<'a>, lines: &mut Lines) {
+        let mode = self.state.mode;
+        let mut font = face.borrow_mut();
+        let outline = font.outline(code, &mut self.file.budget);
+        if outline.is_empty() {
+            return;
+        }
+        canvas::flatten_into(outline.iter().map(|p| (p, true)), matrix, TOLERANCE, &mut self.file.budget, lines);
+        let polygons = lines.contours();
+        let stroke = if matches!(mode, 1 | 2 | 5 | 6) {
+            self.state.matrix.inverse().map(|back| {
+                let transform = matrix * back;
+                outline
+                    .iter()
+                    .map(|p| Contour { points: p.iter().map(|&v| transform.apply(v)).collect(), closed: true })
+                    .collect::<Vec<_>>()
+            })
+        } else {
+            None
+        };
+        drop(font);
+        if matches!(mode, 0 | 2 | 4 | 6) {
+            self.fill(polygons, false, resources);
+        }
+        if let Some(path) = stroke {
+            self.stroke(&path, self.state.matrix, resources);
+        }
+        if mode > 3 && self.text_points < MOST_POINTS {
+            self.text_points += polygons.points().len() + polygons.len() * 4;
+            self.text_clip.append(polygons);
+        }
+        if polygons.points().len() > 4096 {
+            *lines = Lines::new();
+        }
+    }
+
+    fn add(&mut self, letter: &Letter, place: Matrix) {
+        let Some(value) = letter.text.as_deref().filter(|s| !s.is_empty()) else { return };
+        if self.units >= 1 << 20 {
+            return;
+        }
+        self.units += value.encode_utf16().count();
+        let [_, _, c, d, x, y] = place.0;
+        let piece =
+            Piece { place: [x, y], end: place.apply([letter.advance, 0.]), size: (c * c + d * d).sqrt().max(0.1) };
+        if let Some(last) = &self.last {
+            let step = x - last.end[0];
+            let size = piece.size.max(last.size);
+            if (y - last.place[1]).abs() > size * 0.5 || step < -size * 2. {
+                if !self.string.ends_with('\n') {
+                    self.string.push('\n');
+                }
+            } else if step > size * 0.2 && !self.string.ends_with(' ') && value != " " {
+                self.string.push(' ');
+            }
+        }
+        self.string.push_str(value);
+        self.last = Some(piece);
+    }
+}

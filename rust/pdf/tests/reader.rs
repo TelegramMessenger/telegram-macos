@@ -241,3 +241,54 @@ fn a_repair_while_a_pack_is_read_gives_the_pages_of_swift() {
     assert_eq!(File::open(order).map(|file| file.pages.len()), Some(3));
     assert_eq!(File::open(nested).map(|file| file.pages.len()), Some(1));
 }
+
+#[test]
+fn repair_finds_object_and_trailer_across_block_edges() {
+    for padding in 0..64 {
+        let mut bytes = ROOT.to_vec();
+        bytes.resize(bytes.len() + 96 + padding, b'x');
+        bytes.extend(b">2 0 obj<</Kids[3 0 R]>>endobj\n3 0 obj<</MediaBox[0 0 42 21]>>endobj");
+        bytes.extend([b'x'; 96]);
+        bytes.extend(b"\ntrailer<</Root 1 0 R/Size 4>>");
+        let file = File::open(&bytes).unwrap();
+        assert_eq!(file.size(0), Some((42., 21.)));
+        assert_eq!(file.trailer["Size"].integer(), Some(4));
+    }
+}
+
+#[test]
+fn blanks_read_again_and_again_use_up_the_budget() {
+    let (streams, blanks) = (100, 100_000);
+    let mut spaces = ROOT.to_vec();
+    let kids: String = (3..3 + streams).map(|n| format!("{n} 0 R ")).collect();
+    spaces.extend(format!("2 0 obj<</Kids[{kids}]>>endobj\n").as_bytes());
+    let row = "0000003 0 obj<</Length 000000000>>stream\n".len();
+    let end = streams * row + 1;
+    for n in 0..streams {
+        spaces.extend(format!("{:07} 0 obj<</Length {:09}>>stream\n", n + 3, end - (n + 1) * row).as_bytes());
+    }
+    spaces.push(b'x');
+    spaces.extend(vec![b' '; blanks]);
+    spaces.extend_from_slice(b"endstream endobj\ntrailer<</Root 1 0 R>>\n");
+
+    let head: String = (0..streams).map(|n| format!("{} 0 ", 10 + n)).collect();
+    let mut pack = ROOT.to_vec();
+    let length = head.len() + 2 + blanks;
+    pack.extend(
+        format!(
+            "2 0 obj<<>>endobj\n3 0 obj<</Type/ObjStm/N {streams}/First {}/Length {length}>>stream\n{head}5 ",
+            head.len()
+        )
+        .as_bytes(),
+    );
+    pack.extend(vec![b' '; blanks]);
+    pack.extend_from_slice(b"\nendstream endobj\ntrailer<</Root 1 0 R>>\n");
+
+    for data in [spaces, pack] {
+        let mut file = File::open(&data).expect("file");
+        for number in 3..200 {
+            file.load(number);
+        }
+        assert!((1 << 27) + data.len() * 12 - file.budget.left() > streams * blanks);
+    }
+}

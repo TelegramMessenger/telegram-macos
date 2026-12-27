@@ -1,27 +1,5 @@
 import Foundation
 
-enum PortablePDF {
-    static let maximumTextUnits = 4_000_000
-
-    private static let shapedScripts: [ClosedRange<UInt32>] = [
-        0x0590...0x08FF, 0x0900...0x0DFF, 0x0E00...0x0FFF, 0x1000...0x109F, 0x1700...0x18AF, 0x1900...0x1C7F, 0x202B...0x202B,
-        0x202E...0x202E, 0x2067...0x2067, 0xA800...0xAAFF, 0xFB1D...0xFDFF, 0xFE70...0xFEFE, 0x10800...0x11FFF, 0x1E800...0x1EFFF,
-    ]
-
-    static func document(of text: NSAttributedString, layout: PlatformPDFLayout, fonts: PlatformFonts, files: PlatformRegularFiles, stores: Bool = false) -> Data? {
-        guard layout.isValid, text.length <= maximumTextUnits, !needsShaping(text.string) else { return nil }
-        var composer = PortablePDFComposer(layout: layout, fonts: fonts, files: files, stores: stores)
-        guard composer.add(text) else { return nil }
-        return composer.data()
-    }
-
-    static func needsShaping(_ text: String) -> Bool {
-        text.unicodeScalars.contains { scalar in
-            scalar.value >= 0x590 && shapedScripts.contains { $0.contains(scalar.value) }
-        }
-    }
-}
-
 private struct PortablePDFStyle {
     var font = PlatformPDFFont(size: 12)
     var color: [CGFloat] = [0, 0, 0]
@@ -31,8 +9,6 @@ private struct PortablePDFStyle {
     var rise: CGFloat = 0
     var kern: CGFloat = 0
     var alignment = PlatformPDFAlignment.leading
-
-    init() {}
 
     init(_ attributes: [NSAttributedString.Key: Any]) {
         func value(_ key: String) -> Any? { attributes[NSAttributedString.Key(key)] }
@@ -79,7 +55,26 @@ private struct PortablePDFAtom {
     var breaksAfter = false
 }
 
-private struct PortablePDFComposer {
+public struct PortablePDF {
+    static let maximumTextUnits = 4_000_000
+
+    private static let shapedScripts: [ClosedRange<UInt32>] = [
+        0x0590...0x08FF, 0x0900...0x0DFF, 0x0E00...0x0FFF, 0x1000...0x109F, 0x1700...0x18AF, 0x1900...0x1C7F, 0x202B...0x202B,
+        0x202E...0x202E, 0x2067...0x2067, 0xA800...0xAAFF, 0xFB1D...0xFDFF, 0xFE70...0xFEFE, 0x10800...0x11FFF, 0x1E800...0x1EFFF,
+    ]
+
+    static func document(of text: NSAttributedString, layout: PlatformPDFLayout, fonts: PlatformFonts, files: PlatformRegularFiles, stores: Bool = false) -> Data? {
+        guard layout.isValid, text.length <= maximumTextUnits, !needsShaping(text.string) else { return nil }
+        var composer = Self(layout: layout, fonts: fonts, files: files, stores: stores)
+        return composer.add(text) ? composer.data() : nil
+    }
+
+    public static func needsShaping(_ text: String) -> Bool {
+        text.unicodeScalars.contains { scalar in
+            scalar.value >= 0x590 && shapedScripts.contains { $0.contains(scalar.value) }
+        }
+    }
+
     private static let tabStop: CGFloat = 28
     private static let ideographs: [ClosedRange<UInt32>] = [0x2E80...0x9FFF, 0xAC00...0xD7AF, 0xF900...0xFAFF, 0xFF00...0xFF60, 0x20000...0x3FFFF]
 
@@ -97,11 +92,7 @@ private struct PortablePDFComposer {
     private var height: CGFloat = 0
     private var total = 0
 
-    init(layout: PlatformPDFLayout, fonts: PlatformFonts, files: PlatformRegularFiles, stores: Bool) {
-        (self.layout, self.fonts, self.files, self.stores) = (layout, fonts, files, stores)
-    }
-
-    mutating func add(_ text: NSAttributedString) -> Bool {
+    private mutating func add(_ text: NSAttributedString) -> Bool {
         var paragraph: [PortablePDFAtom] = []
         var index = 0, end = 0, style = 0
         for character in text.string {
@@ -150,12 +141,8 @@ private struct PortablePDFComposer {
     private mutating func primary(_ font: PlatformPDFFont) -> Int? {
         let key = unsized(font)
         if let known = primaries[key] { return known }
-        var plain = key
-        var face = fonts.fontFile(for: plain).flatMap { load($0) }
-        if face == nil {
-            plain = PlatformPDFFont(size: 1, isMonospaced: font.isMonospaced)
-            face = fonts.fontFile(for: plain).flatMap { load($0) }
-        }
+        let face = fonts.fontFile(for: key).flatMap { load($0) }
+            ?? fonts.fontFile(for: PlatformPDFFont(size: 1, isMonospaced: font.isMonospaced)).flatMap { load($0) }
         primaries[key] = face
         return face
     }
@@ -295,7 +282,7 @@ private struct PortablePDFComposer {
         return total <= layout.maximumBytes
     }
 
-    func data() -> Data? {
+    private func data() -> Data? {
         var file = PortablePDFFile()
         let number = PortablePDFFile.number
         let used = typefaces.indices.filter { typefaces[$0].codes.count > 1 }

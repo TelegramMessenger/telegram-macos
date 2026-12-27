@@ -614,7 +614,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             deliver(text: fallback.text, attributes: attributes, silent: snapshot.silent, schedule: nil)
         case "stripFormatting":
             guard case let .rich(instantPage) = snapshot.composed else { return }
-            let (text, entities) = richTextPlainPreview(from: instantPage)
+            let (text, marks) = richTextPlainPreview(from: instantPage)
+            let entities = marks.filter { if case .CustomEmoji = $0.type { return false } else { return true } }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             deliver(text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], silent: snapshot.silent, schedule: snapshot.schedule)
         case "direct":
@@ -651,15 +652,10 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                 self.isClosed = true
                 let source = chat.captureAnalyticsContext(inherited: current)
                 source.withChatPresentation {
-                    var fields = attributes
-                    if let selected {
-                        fields.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(min(selected.date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp))), repeatPeriod: selected.repeatPeriod))
-                    }
-                    if silent { fields.append(NotificationInfoMessageAttribute(flags: [.muted])) }
                     if let message = self.editing {
                         let id = message.id
                         let schedule = message.isScheduledMessage ? OutgoingScheduleInfoMessageAttribute(scheduleTime: message.scheduleTime ?? message.timestamp, repeatPeriod: message.scheduleRepeatPeriod) : nil
-                        let edit = (context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().edit(id, text, fields, schedule) ?? .complete()
+                        let edit = (context as? any LoomAppDataAccountProviding)?.loomAppData.draftMessages().edit(id, text, attributes, schedule) ?? .complete()
                         _ = source.preservingPresentation(edit).start(next: { [weak chat] result in
                             guard case .done(true) = result else { return }
                             chat?.update { state in
@@ -669,8 +665,7 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
                     } else {
                         chat.storePendingRichTextEditorDraft = nil
                         chat.setRichTextDraft(nil)
-                        if let price = chat.presentation.sendPaidMessageStars { fields.append(PaidStarsMessageAttribute(stars: price, postponeSending: false)) }
-                        chat.submitDraft(text, fields, source)
+                        chat.submitDraft(text, attributes, silent: silent, schedule: selected, source)
                     }
                 }
                 self.closeAfterSend()

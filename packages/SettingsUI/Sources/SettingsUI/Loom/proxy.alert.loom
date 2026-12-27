@@ -109,7 +109,7 @@ AlertPage(color: backdrop) {
                 }
             }.padding(h: infoInset).fillWidth().id("table")
             Spacer().frame(height: 20)
-            AlertActions(ok: l10n("Proxy.ForceEnable.Connect"), monochrome: theme.monochrome, width: width)
+            inline for connect in [l10n("Proxy.ForceEnable.Connect")] { AlertActions(ok: connect, monochrome: theme.monochrome, width: width) }
         }
     }.fillWidth()
 }

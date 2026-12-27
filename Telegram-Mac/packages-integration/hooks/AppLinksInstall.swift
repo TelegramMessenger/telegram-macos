@@ -26,11 +26,6 @@ func installAppLinks() {
     if #available(macOS 10.15, *) { links.wallet = AppWalletLinks() }
     links.plugin = { TelegramLoomPlugins.link($0, context: $1.concrete) }
     links.loginCode = { appDelegate?.applyExternalLoginCode($0) }
-    #if APP_STORE
-    links.update = { _ in execute(inapp: .external(link: itunesAppLink, false)) }
-    #else
-    links.update = { appDelegate?.checkForUpdates($0) }
-    #endif
     links.isClosed = { $0.isExternal && appDelegate?.supportAccountContextValue?.chats.isOpen($0) != true }
     installLinks(links)
 }

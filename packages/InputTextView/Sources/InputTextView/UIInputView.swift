@@ -150,7 +150,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         get { interactions.allowsContentMutation }
         set {
             interactions.allowsContentMutation = newValue
-            view.allowsUndoMutation = newValue
+            view.textView.allowsHistoryChanges = newValue
         }
     }
 

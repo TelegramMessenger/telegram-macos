@@ -12,7 +12,7 @@ import PlatformMacSystem
 public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesProvider {
     private let macWorkspace = MacWorkspace()
     private let feedback = MacFeedback()
-    private let macApplication = MacApplication()
+    private let macApplication: MacApplication
     private let isolatedBackend = XPCIsolatedBackend()
     private let isolatedLock = NSLock()
     private var isolatedServices: [String: IsolatedService] = [:]
@@ -62,7 +62,11 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     private let macTextStyles = MacTextStyles()
 
-    public init(input: PlatformInput? = nil) { self.input = input ?? macApplication }
+    public init(input: PlatformInput? = nil, portableWindows: Bool = false) {
+        let application = MacApplication(portableWindows: portableWindows)
+        macApplication = application
+        self.input = input ?? application
+    }
     public func makeMapView(accessibilityLabel: String) -> PlatformMapView? { LocationPickerMap(accessibilityLabel: accessibilityLabel) }
     public func makeWidgetStage(content: AnyObject, origin: CGPoint, canvasSize: CGSize, scale: CGFloat) -> PlatformWidgetStage? {
         guard let content = content as? PlatformHost else { return nil }
@@ -78,9 +82,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
 
-    public func pasteboard(named name: String) -> PlatformPasteboard {
-        return MacPasteboard(NSPasteboard(name: NSPasteboard.Name(name)))
-    }
+    public func pasteboard(named name: String) -> PlatformPasteboard { MacPasteboard(NSPasteboard(name: NSPasteboard.Name(name))) }
 
     public func isolatedService(_ helper: IsolatedHelper) -> IsolatedService {
         isolatedLock.withLock {
@@ -99,22 +101,16 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let mediaFiles: PlatformMediaFiles? = MacMediaFiles()
     public let videoMessageMovies: PlatformVideoMessageMovies? = MacVideoMessageMovies()
     public let sampleBuffers: (any PlatformSampleBuffers)? = MacSampleBuffers()
-    public func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? {
-        MacSampleSynchronizer(videoDisplay: videoDisplay)
-    }
+    public func makeSampleSynchronizer(videoDisplay: AnyObject?) -> (any PlatformSampleSynchronizer)? { MacSampleSynchronizer(videoDisplay: videoDisplay) }
     public func cameraVideoRecorder(queue: DispatchQueue) -> PlatformCameraVideoRecorder? { MacStoryCameraRecorder(queue: queue) }
     public func makeStoryCamera() -> PlatformStoryCamera? { MacStoryCamera(captureDevices: captureDevices) }
     public let mediaEditing: PlatformMediaEditing? = MacMediaEditing()
     public func makeMediaPlayer() -> PlatformMediaPlayer? { MacMediaPlayer() }
     public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer? { MacLoopingVideoPlayer(url: url, range: range) }
 
-    public static func makePlatformServices() -> PlatformServicing {
-        return MacPlatform()
-    }
+    public static func makePlatformServices() -> PlatformServicing { MacPlatform() }
 
-    public static func install() {
-        Platform.install(MacPlatform())
-    }
+    public static func install() { Platform.install(MacPlatform()) }
 }
 
 func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }

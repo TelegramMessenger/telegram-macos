@@ -60,6 +60,32 @@ class MacAuxiliaryWindow: NSPanel, NSWindowDelegate, PlatformAuxiliaryWindow {
     func glide(to frame: CGRect) { setFrame(frame, display: true, animate: true) }
     func show(makingKey: Bool) { makingKey ? makeKeyAndOrderFront(nil) : orderFront(nil) }
     func hide() { orderOut(nil) }
+    func makeWay(for window: PlatformWindow, landing frame: CGRect, while isAwaited: @escaping () -> Bool, then show: @escaping () -> Void) {
+        guard !NSApplication.shared.isActive, let window = window as? NSWindow, !window.isOnActiveSpace else {
+            glide(to: frame)
+            hide()
+            return show()
+        }
+        animationBehavior = .none
+        hide()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            guard isAwaited() else { return }
+            let center = NSWorkspace.shared.notificationCenter
+            var observer: NSObjectProtocol?
+            let finish = {
+                guard let token = observer else { return }
+                observer = nil
+                center.removeObserver(token)
+                show()
+            }
+            observer = center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { _ in
+                if window.isOnActiveSpace { finish() }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (window.isOnActiveSpace ? 0 : 1), execute: finish)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+        }
+    }
+
     func drag(with event: PlatformInputEvent) { (event as? NSEvent).map(performDrag) }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool {

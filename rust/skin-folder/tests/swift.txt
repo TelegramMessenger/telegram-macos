@@ -1,0 +1,1071 @@
+in	other	x
+error	Add manifest.json.
+
+in	manifest.json	{}
+in	skin.json	{}
+error	Keep either skin.json or manifest.json, theme.json, style.json, palette.json.
+
+in	manifest.json	{}
+in	theme.json	[]
+error	Make theme.json a JSON object.
+
+in	manifest.json	{}
+in	style.json	null
+error	Make style.json a JSON object.
+
+in	manifest.json	{}
+in	palette.json	false
+error	Make palette.json a JSON object.
+
+in	manifest.json	{}
+in	palette.json	{"bad":{}}
+error	Use the palette.json groups loom, native.
+
+in	manifest.json	{}
+in	palette.json	{"loom":0}
+error	Use the palette.json groups loom, native.
+
+in	manifest.json	{}
+in	palette.json	{"native":{"red":null}}
+error	Give palette.json native.red day and night values.
+
+in	manifest.json	{}
+in	palette.json	{"loom":{"a":{"evening":1}}}
+error	Give palette.json loom.a day and night values.
+
+in	a.mock.loom	ignore
+in	a.test.loom	ignore
+in	a/b/c.loom	ignore
+in	components/Box.loom	😀
+in	components/Row.loom	a\t/\n
+in	icons/a.svg	<a/>
+in	main.loom	screen
+in	manifest.json	{"id":"test","formatVersion":2,"contracts":{"Row":9,"Old":4}}
+in	palette.json	{"loom":{"red":{"day":2,"night":"abc"}},"native":{"a":{"night":false}}}
+in	replacements/x.loom	b
+in	style.json	{"day":{"red":1},"palette":{"x":3}}
+in	theme.json	{"slots":[1,null],"a":true}
+packed	{"components":{"Box":"😀","Row":"a\\t\\/\\n"},"formatVersion":2,"icons":{"a":"<a\\/>"},"manifest":{"contracts":{"Box":1,"Old":4,"Row":9},"id":"test"},"replacements":{"x":"b"},"screens":{"main":"screen"},"slots":[1,null],"style":{"day":{"red":2},"night":{"red":"abc"},"palette":{"night":{"a":false},"x":3}},"theme":{"a":true}}
+out	components/Box.loom	😀
+out	components/Row.loom	a\t/\n
+out	icons/a.svg	<a/>
+out	main.loom	screen
+out	manifest.json	{\n  "formatVersion": 2,\n  "id": "test",\n  "contracts": {"Old": 4, "Row": 9}\n}\n
+out	palette.json	{\n  "loom": {\n    "red": {"day": 2, "night": "abc"}\n  },\n  "native": {\n    "a": {"night": false}\n  }\n}\n
+out	replacements/x.loom	b
+out	style.json	{\n  "palette": {"x": 3}\n}\n
+out	theme.json	{\n  "a": true,\n  "slots": [1, null]\n}\n
+
+in	components/Row.loom	a
+in	skin.json	{"screens":{"x":"old","y":"keep"},"manifest":{}}
+in	x.loom	new
+packed	{"components":{"Row":"a"},"manifest":{},"screens":{"x":"new","y":"keep"}}
+out	components/Row.loom	a
+out	skin.json	{\n  "manifest": {}\n}\n
+out	x.loom	new
+out	y.loom	keep
+
+in	skin.json	{}
+packed	{}
+out	skin.json	{}\n
+
+in	skin.json	{"screens":{},"manifest":{}}
+packed	{"manifest":{},"screens":{}}
+out	manifest.json	{}\n
+
+in	skin.json	{"manifest":{"contracts":{}}}
+packed	{"manifest":{"contracts":{}}}
+out	skin.json	{\n  "manifest": {\n    "contracts": {}\n  }\n}\n
+
+in	skin.json	{"manifest":{"contracts":{"Box":1}},"components":{"Box":"x"}}
+packed	{"components":{"Box":"x"},"manifest":{"contracts":{"Box":1}}}
+out	components/Box.loom	x
+out	manifest.json	{}\n
+
+in	skin.json	{"manifest":{},"theme":{"slots":3}}
+packed	{"manifest":{},"theme":{"slots":3}}
+out	skin.json	{\n  "manifest": {},\n  "theme": {"slots": 3}\n}\n
+
+in	skin.json	{"manifest":{},"style":{"day":{}}}
+packed	{"manifest":{},"style":{"day":{}}}
+out	skin.json	{\n  "manifest": {},\n  "style": {\n    "day": {}\n  }\n}\n
+
+in	skin.json	{"manifest":{},"components":2}
+packed	{"components":2,"manifest":{}}
+out	skin.json	{\n  "manifest": {}\n}\n
+
+in	skin.json	{"screens":{"x.test":"X"},"manifest":{}}
+packed	{"manifest":{},"screens":{"x.test":"X"}}
+out	skin.json	{\n  "manifest": {}\n}\n
+out	x.test.loom	X
+
+in	skin.json	{"manifest":{},"icons":{"bad/name":"X"}}
+packed	{"icons":{"bad\\/name":"X"},"manifest":{}}
+error	Rename icons entry bad/name to letters, digits, dots, dashes or underscores.
+
+in	skin.json	{"components":{".x":"X"}}
+packed	{"components":{".x":"X"}}
+error	Rename components entry .x to letters, digits, dots, dashes or underscores.
+
+in	skin.json	{"replacements":{"":"x"}}
+packed	{"replacements":{"":"x"}}
+error	Rename replacements entry  to letters, digits, dots, dashes or underscores.
+
+in	skin.json	{"screens":{"é":"x"}}
+packed	{"screens":{"é":"x"}}
+error	Rename screens entry é to letters, digits, dots, dashes or underscores.
+
+in	skin.json	{"screens":{"a":1}}
+packed	{"screens":{"a":1}}
+error	Rename screens entry a to letters, digits, dots, dashes or underscores.
+
+in	skin.json	{"assets":[[],{},[false,null,{"a":"b/c"}]],"icons":{"a-b.c_2":"text"}}
+packed	{"assets":[[],{},[false,null,{"a":"b\\/c"}]],"icons":{"a-b.c_2":"text"}}
+out	icons/a-b.c_2.svg	text
+out	skin.json	{\n  "assets": [\n    [],\n    {},\n    [\n      false,\n      null,\n      {"a": "b/c"}\n    ]\n  ]\n}\n
+
+in	skin.json	{"x":1,"x":2,"b":1.1,"A":[-0,1.0,1e15,1e-5,1.234567890123456789,12345678901234567890123],}
+packed	{"A":[0,1,1000000000000000,1.0000000000000001e-05,1.234567890123456789,12345678901234567890123],"b":1.1000000000000001,"x":1}
+out	skin.json	{\n  "A": [0, 1, 1000000000000000, 1.0000000000000001e-05, 1.234567890123456789, 12345678901234567890123],\n  "b": 1.1000000000000001,\n  "x": 1\n}\n
+
+in	skin.json	{"Z":true,"a2":1,"a10":3,"a1":2,"a01":4,"B":0,"b":0,"a_":0,"a-":0,"a.":0,"a":0,"A":0}
+packed	{"a":0,"A":0,"a_":0,"a-":0,"a.":0,"a1":2,"a01":4,"a2":1,"a10":3,"b":0,"B":0,"Z":true}
+out	skin.json	{"A": 0, "B": 0, "Z": true, "a": 0, "a-": 0, "a.": 0, "a01": 4, "a1": 2, "a10": 3, "a2": 1, "a_": 0, "b": 0}\n
+
+in	skin.json	{"a":"\\ud83d\\ude00\\b\\u0000\\u001a\\n\\r\\f\\t\\"\\/\\\\"}
+packed	{"a":"😀\\b\\u0000\\u001a\\n\\r\\f\\t\\"\\/\\\\"}
+out	skin.json	{"a": "😀\\b\\u0000\\u001a\\n\\r\\f\\t\\"/\\\\"}\n
+
+in	skin.json	{"a":01}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"a":1e400}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"a":"\\ud800"}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"a":"\\udc00"}
+error	Make skin.json a JSON object.
+
+in	skin.json	{}x
+error	Make skin.json a JSON object.
+
+in	skin.json	[]
+error	Make skin.json a JSON object.
+
+in	skin.json	null
+error	Make skin.json a JSON object.
+
+in	skin.json	﻿{}
+packed	{}
+out	skin.json	{}\n
+
+in	manifest.json	{"a":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+packed	{"manifest":{"a":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}
+out	manifest.json	{"a": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}\n
+
+in	manifest.json	{"a":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+packed	{"manifest":{"a":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}
+out	manifest.json	{"a": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}\n
+
+in	manifest.json	{"a":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+packed	{"manifest":{"a":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}
+out	manifest.json	{"a": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}\n
+
+in	manifest.json	{"a":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+packed	{"manifest":{"a":"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}
+out	manifest.json	{\n  "a": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"\n}\n
+
+in	manifest.json	{"a":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}
+packed	{"manifest":{"a":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"}}
+out	manifest.json	{\n  "a": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"\n}\n
+
+in	/a.loom	root
+in	/b.svg	ignored
+in	components/x.mock.loom	ignored
+in	manifest.json	{}
+packed	{"manifest":{},"screens":{"a":"root"}}
+out	a.loom	root
+out	manifest.json	{}\n
+
+in	manifest.json	{}
+in	palette.json	{"loom":{"a":{"day":null}},"native":{}}
+in	style.json	{"palette":1,"day":true}
+packed	{"manifest":{},"style":{"day":{"a":null},"palette":{}}}
+out	skin.json	{\n  "manifest": {},\n  "style": {\n    "day": {"a": null},\n    "palette": {}\n  }\n}\n
+
+in	skin.json	{"manifest":{"contracts":{"Box":true}},"components":{"Box":"v"}}
+packed	{"components":{"Box":"v"},"manifest":{"contracts":{"Box":true}}}
+out	components/Box.loom	v
+out	manifest.json	{}\n
+
+in	skin.json	{"manifest":{"contracts":{"Row":2}},"components":{"Row":"v"},"style":{"day":{"x":1},"night":{"x":2}}}
+packed	{"components":{"Row":"v"},"manifest":{"contracts":{"Row":2}},"style":{"day":{"x":1},"night":{"x":2}}}
+out	components/Row.loom	v
+out	manifest.json	{}\n
+out	palette.json	{\n  "loom": {\n    "x": {"day": 1, "night": 2}\n  }\n}\n
+
+in	skin.json	{"manifest":{},"screens":{"a.mock":"ignore"}}
+packed	{"manifest":{},"screens":{"a.mock":"ignore"}}
+out	a.mock.loom	ignore
+out	skin.json	{\n  "manifest": {}\n}\n
+
+in	skin.json	{"manifest":{},"formatVersion":2,"theme":{},"slots":null}
+packed	{"formatVersion":2,"manifest":{},"slots":null,"theme":{}}
+out	skin.json	{\n  "formatVersion": 2,\n  "manifest": {},\n  "slots": null,\n  "theme": {}\n}\n
+
+in	skin.json	{"x":1e-1000}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"x":1e-999}
+packed	{"x":0}
+out	skin.json	{"x": 0}\n
+
+in	skin.json	{"x":1e-500}
+packed	{"x":0}
+out	skin.json	{"x": 0}\n
+
+in	skin.json	{"x":1e-512}
+packed	{"x":0}
+out	skin.json	{"x": 0}\n
+
+in	skin.json	{"x":1e-513}
+packed	{"x":0}
+out	skin.json	{"x": 0}\n
+
+in	skin.json	{"x":1e-1001}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"x":1e-9999}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"x":0e400}
+packed	{"x":0}
+out	skin.json	{"x": 0}\n
+
+in	skin.json	{"x":0e-5000}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"x":1e+}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"x":-0.0}
+packed	{"x":-0}
+out	skin.json	{"x": 0}\n
+
+in	skin.json	{"x":2.675}
+packed	{"x":2.6749999999999998}
+out	skin.json	{"x": 2.6749999999999998}\n
+
+in	skin.json	{"x":-1.0}
+packed	{"x":-1}
+out	skin.json	{"x": -1}\n
+
+in	skin.json	{"x":1.230000000000000000000}
+packed	{"x":1.23}
+out	skin.json	{"x": 1.23}\n
+
+in	skin.json	{"x":1.7976931348623157e308}
+packed	{"x":1.7976931348623157e+308}
+out	skin.json	{"x": 1.7976931348623157e+308}\n
+
+in	skin.json	{"x":1e-310}
+packed	{"x":9.9999999999999694e-311}
+out	skin.json	{"x": 9.9999999999999694e-311}\n
+
+in	skin.json	{"x":123456789012345678901234567890123456789012345}
+packed	{"x":123456789012345678901234567890123456789000000}
+out	skin.json	{"x": 123456789012345678901234567890123456789000000}\n
+
+in	skin.json	{"a":1,"A":2,"á":3,"ä":4,"à":5,"ā":6,"å":7,"ã":8,"aA":0,"a10":9,"B":0,"e":1,"é":3,"E":0,"z":0,"Ё":0,"Я":0,"В":2,"Б":0,"😀":0,"💧":0,"✨":0,"中":0}
+packed	{"✨":0,"💧":0,"😀":0,"a":1,"A":2,"á":3,"à":5,"å":7,"ä":4,"ã":8,"ā":6,"a10":9,"aA":0,"B":0,"e":1,"E":0,"é":3,"z":0,"Б":0,"В":2,"Ё":0,"Я":0,"中":0}
+out	skin.json	{\n  "A": 2,\n  "B": 0,\n  "E": 0,\n  "a": 1,\n  "a10": 9,\n  "aA": 0,\n  "e": 1,\n  "z": 0,\n  "à": 5,\n  "á": 3,\n  "ã": 8,\n  "ä": 4,\n  "å": 7,\n  "é": 3,\n  "ā": 6,\n  "Ё": 0,\n  "Б": 0,\n  "В": 2,\n  "Я": 0,\n  "✨": 0,\n  "中": 0,\n  "💧": 0,\n  "😀": 0\n}\n
+
+in	skin.json	{"a":1e0001,"b":1e0100,"c":0e1234}
+packed	{"a":10,"b":1e+100,"c":0}
+out	skin.json	{"a": 10, "b": 1e+100, "c": 0}\n
+
+in	skin.json	{"a":1e-0000}
+error	Make skin.json a JSON object.
+
+in	skin.json	{"a":1e00000}
+error	Make skin.json a JSON object.
+
+skin
+error	Supply a source-only .tgskin object.
+
+skin	{
+error	Supply a source-only .tgskin object.
+
+skin	{"
+error	Supply a source-only .tgskin object.
+
+skin	{"s
+error	Supply a source-only .tgskin object.
+
+skin	{"sc
+error	Supply a source-only .tgskin object.
+
+skin	{"scr
+error	Supply a source-only .tgskin object.
+
+skin	{"scre
+error	Supply a source-only .tgskin object.
+
+skin	{"scree
+error	Supply a source-only .tgskin object.
+
+skin	{"screen
+error	Supply a source-only .tgskin object.
+
+skin	{"screens
+error	Supply a source-only .tgskin object.
+
+skin	{"screens"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\u
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud8
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\u
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ud
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude8
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"}
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"m
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"ma
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"man
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"mani
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manif
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manife
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifes
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifest
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifest"
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifest":
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifest":{
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifest":{}
+error	Supply a source-only .tgskin object.
+
+skin	{"screens":{"a":"\\ud83d\\ude80"},"manifest":{}}
+out	a.loom	🚀
+out	manifest.json	{}\n
+
+in	components/x0.loom	a/12\n
+in	components/x39.loom	a/10\n
+in	icons/x14.svg	a/19\n
+in	icons/x40.svg	a/33\n
+in	manifest.json	{}
+in	replacements/x14.loom	a/2\n
+in	replacements/x4.loom	a/6\n
+in	x11.loom	a/31\n
+in	x26.loom	a/16\n
+packed	{"components":{"x0":"a\\/12\\n","x39":"a\\/10\\n"},"icons":{"x14":"a\\/19\\n","x40":"a\\/33\\n"},"manifest":{},"replacements":{"x4":"a\\/6\\n","x14":"a\\/2\\n"},"screens":{"x11":"a\\/31\\n","x26":"a\\/16\\n"}}
+out	components/x0.loom	a/12\n
+out	components/x39.loom	a/10\n
+out	icons/x14.svg	a/19\n
+out	icons/x40.svg	a/33\n
+out	manifest.json	{}\n
+out	replacements/x14.loom	a/2\n
+out	replacements/x4.loom	a/6\n
+out	x11.loom	a/31\n
+out	x26.loom	a/16\n
+
+in	components/x17.loom	a/12\n
+in	components/x20.loom	a/28\n
+in	icons/x12.svg	a/15\n
+in	icons/x22.svg	a/24\n
+in	manifest.json	{}
+in	replacements/x24.loom	a/12\n
+in	replacements/x8.loom	a/34\n
+in	x42.loom	a/5\n
+in	x6.loom	a/13\n
+packed	{"components":{"x17":"a\\/12\\n","x20":"a\\/28\\n"},"icons":{"x12":"a\\/15\\n","x22":"a\\/24\\n"},"manifest":{},"replacements":{"x8":"a\\/34\\n","x24":"a\\/12\\n"},"screens":{"x6":"a\\/13\\n","x42":"a\\/5\\n"}}
+out	components/x17.loom	a/12\n
+out	components/x20.loom	a/28\n
+out	icons/x12.svg	a/15\n
+out	icons/x22.svg	a/24\n
+out	manifest.json	{}\n
+out	replacements/x24.loom	a/12\n
+out	replacements/x8.loom	a/34\n
+out	x42.loom	a/5\n
+out	x6.loom	a/13\n
+
+in	components/x14.loom	a/6\n
+in	components/x18.loom	a/20\n
+in	icons/x31.svg	a/22\n
+in	icons/x4.svg	a/15\n
+in	manifest.json	{}
+in	replacements/x1.loom	a/26\n
+in	replacements/x35.loom	a/3\n
+in	x17.loom	a/27\n
+in	x38.loom	a/31\n
+packed	{"components":{"x14":"a\\/6\\n","x18":"a\\/20\\n"},"icons":{"x4":"a\\/15\\n","x31":"a\\/22\\n"},"manifest":{},"replacements":{"x1":"a\\/26\\n","x35":"a\\/3\\n"},"screens":{"x17":"a\\/27\\n","x38":"a\\/31\\n"}}
+out	components/x14.loom	a/6\n
+out	components/x18.loom	a/20\n
+out	icons/x31.svg	a/22\n
+out	icons/x4.svg	a/15\n
+out	manifest.json	{}\n
+out	replacements/x1.loom	a/26\n
+out	replacements/x35.loom	a/3\n
+out	x17.loom	a/27\n
+out	x38.loom	a/31\n
+
+in	components/x19.loom	a/8\n
+in	components/x34.loom	a/10\n
+in	icons/x2.svg	a/29\n
+in	icons/x29.svg	a/2\n
+in	manifest.json	{}
+in	replacements/x1.loom	a/12\n
+in	replacements/x39.loom	a/34\n
+in	x23.loom	a/5\n
+in	x26.loom	a/9\n
+packed	{"components":{"x19":"a\\/8\\n","x34":"a\\/10\\n"},"icons":{"x2":"a\\/29\\n","x29":"a\\/2\\n"},"manifest":{},"replacements":{"x1":"a\\/12\\n","x39":"a\\/34\\n"},"screens":{"x23":"a\\/5\\n","x26":"a\\/9\\n"}}
+out	components/x19.loom	a/8\n
+out	components/x34.loom	a/10\n
+out	icons/x2.svg	a/29\n
+out	icons/x29.svg	a/2\n
+out	manifest.json	{}\n
+out	replacements/x1.loom	a/12\n
+out	replacements/x39.loom	a/34\n
+out	x23.loom	a/5\n
+out	x26.loom	a/9\n
+
+in	components/x32.loom	a/34\n
+in	components/x39.loom	a/11\n
+in	icons/x23.svg	a/3\n
+in	icons/x26.svg	a/21\n
+in	manifest.json	{}
+in	replacements/x11.loom	a/30\n
+in	replacements/x4.loom	a/0\n
+in	x42.loom	a/28\n
+in	x9.loom	a/14\n
+packed	{"components":{"x32":"a\\/34\\n","x39":"a\\/11\\n"},"icons":{"x23":"a\\/3\\n","x26":"a\\/21\\n"},"manifest":{},"replacements":{"x4":"a\\/0\\n","x11":"a\\/30\\n"},"screens":{"x9":"a\\/14\\n","x42":"a\\/28\\n"}}
+out	components/x32.loom	a/34\n
+out	components/x39.loom	a/11\n
+out	icons/x23.svg	a/3\n
+out	icons/x26.svg	a/21\n
+out	manifest.json	{}\n
+out	replacements/x11.loom	a/30\n
+out	replacements/x4.loom	a/0\n
+out	x42.loom	a/28\n
+out	x9.loom	a/14\n
+
+in	components/x38.loom	a/24\n
+in	components/x8.loom	a/20\n
+in	icons/x32.svg	a/6\n
+in	icons/x40.svg	a/35\n
+in	manifest.json	{}
+in	replacements/x39.loom	a/6\n
+in	replacements/x40.loom	a/5\n
+in	x1.loom	a/5\n
+in	x38.loom	a/4\n
+packed	{"components":{"x8":"a\\/20\\n","x38":"a\\/24\\n"},"icons":{"x32":"a\\/6\\n","x40":"a\\/35\\n"},"manifest":{},"replacements":{"x39":"a\\/6\\n","x40":"a\\/5\\n"},"screens":{"x1":"a\\/5\\n","x38":"a\\/4\\n"}}
+out	components/x38.loom	a/24\n
+out	components/x8.loom	a/20\n
+out	icons/x32.svg	a/6\n
+out	icons/x40.svg	a/35\n
+out	manifest.json	{}\n
+out	replacements/x39.loom	a/6\n
+out	replacements/x40.loom	a/5\n
+out	x1.loom	a/5\n
+out	x38.loom	a/4\n
+
+in	components/x20.loom	a/8\n
+in	components/x7.loom	a/28\n
+in	icons/x14.svg	a/1\n
+in	icons/x6.svg	a/25\n
+in	manifest.json	{}
+in	replacements/x12.loom	a/6\n
+in	replacements/x24.loom	a/18\n
+in	x20.loom	a/11\n
+in	x36.loom	a/8\n
+packed	{"components":{"x7":"a\\/28\\n","x20":"a\\/8\\n"},"icons":{"x6":"a\\/25\\n","x14":"a\\/1\\n"},"manifest":{},"replacements":{"x12":"a\\/6\\n","x24":"a\\/18\\n"},"screens":{"x20":"a\\/11\\n","x36":"a\\/8\\n"}}
+out	components/x20.loom	a/8\n
+out	components/x7.loom	a/28\n
+out	icons/x14.svg	a/1\n
+out	icons/x6.svg	a/25\n
+out	manifest.json	{}\n
+out	replacements/x12.loom	a/6\n
+out	replacements/x24.loom	a/18\n
+out	x20.loom	a/11\n
+out	x36.loom	a/8\n
+
+in	components/x39.loom	a/33\n
+in	components/x41.loom	a/26\n
+in	icons/x11.svg	a/21\n
+in	icons/x37.svg	a/10\n
+in	manifest.json	{}
+in	replacements/x10.loom	a/19\n
+in	replacements/x13.loom	a/20\n
+in	x11.loom	a/32\n
+in	x38.loom	a/20\n
+packed	{"components":{"x39":"a\\/33\\n","x41":"a\\/26\\n"},"icons":{"x11":"a\\/21\\n","x37":"a\\/10\\n"},"manifest":{},"replacements":{"x10":"a\\/19\\n","x13":"a\\/20\\n"},"screens":{"x11":"a\\/32\\n","x38":"a\\/20\\n"}}
+out	components/x39.loom	a/33\n
+out	components/x41.loom	a/26\n
+out	icons/x11.svg	a/21\n
+out	icons/x37.svg	a/10\n
+out	manifest.json	{}\n
+out	replacements/x10.loom	a/19\n
+out	replacements/x13.loom	a/20\n
+out	x11.loom	a/32\n
+out	x38.loom	a/20\n
+
+in	components/x0.loom	a/1\n
+in	components/x4.loom	a/0\n
+in	icons/x3.svg	a/32\n
+in	icons/x33.svg	a/15\n
+in	manifest.json	{}
+in	replacements/x20.loom	a/16\n
+in	replacements/x6.loom	a/10\n
+in	x25.loom	a/24\n
+in	x4.loom	a/12\n
+packed	{"components":{"x0":"a\\/1\\n","x4":"a\\/0\\n"},"icons":{"x3":"a\\/32\\n","x33":"a\\/15\\n"},"manifest":{},"replacements":{"x6":"a\\/10\\n","x20":"a\\/16\\n"},"screens":{"x4":"a\\/12\\n","x25":"a\\/24\\n"}}
+out	components/x0.loom	a/1\n
+out	components/x4.loom	a/0\n
+out	icons/x3.svg	a/32\n
+out	icons/x33.svg	a/15\n
+out	manifest.json	{}\n
+out	replacements/x20.loom	a/16\n
+out	replacements/x6.loom	a/10\n
+out	x25.loom	a/24\n
+out	x4.loom	a/12\n
+
+in	components/x20.loom	a/23\n
+in	components/x41.loom	a/6\n
+in	icons/x2.svg	a/21\n
+in	icons/x23.svg	a/33\n
+in	manifest.json	{}
+in	replacements/x12.loom	a/30\n
+in	replacements/x36.loom	a/18\n
+in	x11.loom	a/17\n
+in	x16.loom	a/2\n
+packed	{"components":{"x20":"a\\/23\\n","x41":"a\\/6\\n"},"icons":{"x2":"a\\/21\\n","x23":"a\\/33\\n"},"manifest":{},"replacements":{"x12":"a\\/30\\n","x36":"a\\/18\\n"},"screens":{"x11":"a\\/17\\n","x16":"a\\/2\\n"}}
+out	components/x20.loom	a/23\n
+out	components/x41.loom	a/6\n
+out	icons/x2.svg	a/21\n
+out	icons/x23.svg	a/33\n
+out	manifest.json	{}\n
+out	replacements/x12.loom	a/30\n
+out	replacements/x36.loom	a/18\n
+out	x11.loom	a/17\n
+out	x16.loom	a/2\n
+
+in	components/x5.loom	a/32\n
+in	components/x6.loom	a/1\n
+in	icons/x17.svg	a/29\n
+in	icons/x31.svg	a/16\n
+in	manifest.json	{}
+in	replacements/x33.loom	a/19\n
+in	replacements/x38.loom	a/12\n
+in	x24.loom	a/28\n
+in	x37.loom	a/36\n
+packed	{"components":{"x5":"a\\/32\\n","x6":"a\\/1\\n"},"icons":{"x17":"a\\/29\\n","x31":"a\\/16\\n"},"manifest":{},"replacements":{"x33":"a\\/19\\n","x38":"a\\/12\\n"},"screens":{"x24":"a\\/28\\n","x37":"a\\/36\\n"}}
+out	components/x5.loom	a/32\n
+out	components/x6.loom	a/1\n
+out	icons/x17.svg	a/29\n
+out	icons/x31.svg	a/16\n
+out	manifest.json	{}\n
+out	replacements/x33.loom	a/19\n
+out	replacements/x38.loom	a/12\n
+out	x24.loom	a/28\n
+out	x37.loom	a/36\n
+
+in	components/x18.loom	a/27\n
+in	components/x7.loom	a/35\n
+in	icons/x20.svg	a/0\n
+in	icons/x27.svg	a/34\n
+in	manifest.json	{}
+in	replacements/x30.loom	a/7\n
+in	replacements/x9.loom	a/10\n
+in	x21.loom	a/11\n
+in	x22.loom	a/22\n
+packed	{"components":{"x7":"a\\/35\\n","x18":"a\\/27\\n"},"icons":{"x20":"a\\/0\\n","x27":"a\\/34\\n"},"manifest":{},"replacements":{"x9":"a\\/10\\n","x30":"a\\/7\\n"},"screens":{"x21":"a\\/11\\n","x22":"a\\/22\\n"}}
+out	components/x18.loom	a/27\n
+out	components/x7.loom	a/35\n
+out	icons/x20.svg	a/0\n
+out	icons/x27.svg	a/34\n
+out	manifest.json	{}\n
+out	replacements/x30.loom	a/7\n
+out	replacements/x9.loom	a/10\n
+out	x21.loom	a/11\n
+out	x22.loom	a/22\n
+
+in	components/x15.loom	a/26\n
+in	components/x22.loom	a/4\n
+in	icons/x36.svg	a/2\n
+in	icons/x38.svg	a/4\n
+in	manifest.json	{}
+in	replacements/x10.loom	a/1\n
+in	replacements/x3.loom	a/3\n
+in	x35.loom	a/26\n
+in	x9.loom	a/6\n
+packed	{"components":{"x15":"a\\/26\\n","x22":"a\\/4\\n"},"icons":{"x36":"a\\/2\\n","x38":"a\\/4\\n"},"manifest":{},"replacements":{"x3":"a\\/3\\n","x10":"a\\/1\\n"},"screens":{"x9":"a\\/6\\n","x35":"a\\/26\\n"}}
+out	components/x15.loom	a/26\n
+out	components/x22.loom	a/4\n
+out	icons/x36.svg	a/2\n
+out	icons/x38.svg	a/4\n
+out	manifest.json	{}\n
+out	replacements/x10.loom	a/1\n
+out	replacements/x3.loom	a/3\n
+out	x35.loom	a/26\n
+out	x9.loom	a/6\n
+
+in	components/x20.loom	a/35\n
+in	components/x3.loom	a/30\n
+in	icons/x10.svg	a/32\n
+in	icons/x17.svg	a/32\n
+in	manifest.json	{}
+in	replacements/x3.loom	a/35\n
+in	replacements/x30.loom	a/7\n
+in	x18.loom	a/17\n
+in	x40.loom	a/15\n
+packed	{"components":{"x3":"a\\/30\\n","x20":"a\\/35\\n"},"icons":{"x10":"a\\/32\\n","x17":"a\\/32\\n"},"manifest":{},"replacements":{"x3":"a\\/35\\n","x30":"a\\/7\\n"},"screens":{"x18":"a\\/17\\n","x40":"a\\/15\\n"}}
+out	components/x20.loom	a/35\n
+out	components/x3.loom	a/30\n
+out	icons/x10.svg	a/32\n
+out	icons/x17.svg	a/32\n
+out	manifest.json	{}\n
+out	replacements/x3.loom	a/35\n
+out	replacements/x30.loom	a/7\n
+out	x18.loom	a/17\n
+out	x40.loom	a/15\n
+
+in	components/x34.loom	a/15\n
+in	components/x41.loom	a/25\n
+in	icons/x30.svg	a/28\n
+in	icons/x32.svg	a/29\n
+in	manifest.json	{}
+in	replacements/x12.loom	a/9\n
+in	replacements/x23.loom	a/24\n
+in	x11.loom	a/31\n
+in	x34.loom	a/35\n
+packed	{"components":{"x34":"a\\/15\\n","x41":"a\\/25\\n"},"icons":{"x30":"a\\/28\\n","x32":"a\\/29\\n"},"manifest":{},"replacements":{"x12":"a\\/9\\n","x23":"a\\/24\\n"},"screens":{"x11":"a\\/31\\n","x34":"a\\/35\\n"}}
+out	components/x34.loom	a/15\n
+out	components/x41.loom	a/25\n
+out	icons/x30.svg	a/28\n
+out	icons/x32.svg	a/29\n
+out	manifest.json	{}\n
+out	replacements/x12.loom	a/9\n
+out	replacements/x23.loom	a/24\n
+out	x11.loom	a/31\n
+out	x34.loom	a/35\n
+
+in	components/x0.loom	a/33\n
+in	components/x15.loom	a/1\n
+in	icons/x23.svg	a/33\n
+in	manifest.json	{}
+in	replacements/x12.loom	a/30\n
+in	replacements/x35.loom	a/26\n
+in	x35.loom	a/36\n
+in	x4.loom	a/19\n
+packed	{"components":{"x0":"a\\/33\\n","x15":"a\\/1\\n"},"icons":{"x23":"a\\/33\\n"},"manifest":{},"replacements":{"x12":"a\\/30\\n","x35":"a\\/26\\n"},"screens":{"x4":"a\\/19\\n","x35":"a\\/36\\n"}}
+out	components/x0.loom	a/33\n
+out	components/x15.loom	a/1\n
+out	icons/x23.svg	a/33\n
+out	manifest.json	{}\n
+out	replacements/x12.loom	a/30\n
+out	replacements/x35.loom	a/26\n
+out	x35.loom	a/36\n
+out	x4.loom	a/19\n
+
+in	components/x1.loom	a/5\n
+in	components/x14.loom	a/34\n
+in	icons/x15.svg	a/3\n
+in	icons/x4.svg	a/11\n
+in	manifest.json	{}
+in	replacements/x21.loom	a/35\n
+in	replacements/x33.loom	a/28\n
+in	x2.loom	a/12\n
+in	x33.loom	a/30\n
+packed	{"components":{"x1":"a\\/5\\n","x14":"a\\/34\\n"},"icons":{"x4":"a\\/11\\n","x15":"a\\/3\\n"},"manifest":{},"replacements":{"x21":"a\\/35\\n","x33":"a\\/28\\n"},"screens":{"x2":"a\\/12\\n","x33":"a\\/30\\n"}}
+out	components/x1.loom	a/5\n
+out	components/x14.loom	a/34\n
+out	icons/x15.svg	a/3\n
+out	icons/x4.svg	a/11\n
+out	manifest.json	{}\n
+out	replacements/x21.loom	a/35\n
+out	replacements/x33.loom	a/28\n
+out	x2.loom	a/12\n
+out	x33.loom	a/30\n
+
+in	components/x15.loom	a/33\n
+in	components/x17.loom	a/17\n
+in	icons/x41.svg	a/18\n
+in	icons/x42.svg	a/31\n
+in	manifest.json	{}
+in	replacements/x22.loom	a/32\n
+in	replacements/x41.loom	a/27\n
+in	x18.loom	a/7\n
+in	x8.loom	a/11\n
+packed	{"components":{"x15":"a\\/33\\n","x17":"a\\/17\\n"},"icons":{"x41":"a\\/18\\n","x42":"a\\/31\\n"},"manifest":{},"replacements":{"x22":"a\\/32\\n","x41":"a\\/27\\n"},"screens":{"x8":"a\\/11\\n","x18":"a\\/7\\n"}}
+out	components/x15.loom	a/33\n
+out	components/x17.loom	a/17\n
+out	icons/x41.svg	a/18\n
+out	icons/x42.svg	a/31\n
+out	manifest.json	{}\n
+out	replacements/x22.loom	a/32\n
+out	replacements/x41.loom	a/27\n
+out	x18.loom	a/7\n
+out	x8.loom	a/11\n
+
+in	components/x27.loom	a/23\n
+in	components/x42.loom	a/32\n
+in	icons/x23.svg	a/8\n
+in	icons/x32.svg	a/6\n
+in	manifest.json	{}
+in	replacements/x14.loom	a/16\n
+in	replacements/x4.loom	a/8\n
+in	x31.loom	a/9\n
+in	x9.loom	a/17\n
+packed	{"components":{"x27":"a\\/23\\n","x42":"a\\/32\\n"},"icons":{"x23":"a\\/8\\n","x32":"a\\/6\\n"},"manifest":{},"replacements":{"x4":"a\\/8\\n","x14":"a\\/16\\n"},"screens":{"x9":"a\\/17\\n","x31":"a\\/9\\n"}}
+out	components/x27.loom	a/23\n
+out	components/x42.loom	a/32\n
+out	icons/x23.svg	a/8\n
+out	icons/x32.svg	a/6\n
+out	manifest.json	{}\n
+out	replacements/x14.loom	a/16\n
+out	replacements/x4.loom	a/8\n
+out	x31.loom	a/9\n
+out	x9.loom	a/17\n
+
+in	components/x13.loom	a/20\n
+in	components/x23.loom	a/15\n
+in	icons/x18.svg	a/34\n
+in	icons/x3.svg	a/11\n
+in	manifest.json	{}
+in	replacements/x0.loom	a/4\n
+in	replacements/x17.loom	a/32\n
+in	x22.loom	a/17\n
+in	x3.loom	a/10\n
+packed	{"components":{"x13":"a\\/20\\n","x23":"a\\/15\\n"},"icons":{"x3":"a\\/11\\n","x18":"a\\/34\\n"},"manifest":{},"replacements":{"x0":"a\\/4\\n","x17":"a\\/32\\n"},"screens":{"x3":"a\\/10\\n","x22":"a\\/17\\n"}}
+out	components/x13.loom	a/20\n
+out	components/x23.loom	a/15\n
+out	icons/x18.svg	a/34\n
+out	icons/x3.svg	a/11\n
+out	manifest.json	{}\n
+out	replacements/x0.loom	a/4\n
+out	replacements/x17.loom	a/32\n
+out	x22.loom	a/17\n
+out	x3.loom	a/10\n
+
+in	components/x1.loom	a/13\n
+in	components/x21.loom	a/24\n
+in	icons/x12.svg	a/26\n
+in	icons/x6.svg	a/28\n
+in	manifest.json	{}
+in	replacements/x17.loom	a/16\n
+in	replacements/x36.loom	a/13\n
+in	x15.loom	a/32\n
+in	x17.loom	a/5\n
+packed	{"components":{"x1":"a\\/13\\n","x21":"a\\/24\\n"},"icons":{"x6":"a\\/28\\n","x12":"a\\/26\\n"},"manifest":{},"replacements":{"x17":"a\\/16\\n","x36":"a\\/13\\n"},"screens":{"x15":"a\\/32\\n","x17":"a\\/5\\n"}}
+out	components/x1.loom	a/13\n
+out	components/x21.loom	a/24\n
+out	icons/x12.svg	a/26\n
+out	icons/x6.svg	a/28\n
+out	manifest.json	{}\n
+out	replacements/x17.loom	a/16\n
+out	replacements/x36.loom	a/13\n
+out	x15.loom	a/32\n
+out	x17.loom	a/5\n
+
+in	components/x13.loom	a/8\n
+in	components/x28.loom	a/3\n
+in	icons/x12.svg	a/25\n
+in	icons/x28.svg	a/36\n
+in	manifest.json	{}
+in	replacements/x12.loom	a/23\n
+in	replacements/x16.loom	a/5\n
+in	x18.loom	a/7\n
+in	x33.loom	a/32\n
+packed	{"components":{"x13":"a\\/8\\n","x28":"a\\/3\\n"},"icons":{"x12":"a\\/25\\n","x28":"a\\/36\\n"},"manifest":{},"replacements":{"x12":"a\\/23\\n","x16":"a\\/5\\n"},"screens":{"x18":"a\\/7\\n","x33":"a\\/32\\n"}}
+out	components/x13.loom	a/8\n
+out	components/x28.loom	a/3\n
+out	icons/x12.svg	a/25\n
+out	icons/x28.svg	a/36\n
+out	manifest.json	{}\n
+out	replacements/x12.loom	a/23\n
+out	replacements/x16.loom	a/5\n
+out	x18.loom	a/7\n
+out	x33.loom	a/32\n
+
+in	components/x20.loom	a/29\n
+in	components/x21.loom	a/9\n
+in	icons/x12.svg	a/35\n
+in	icons/x35.svg	a/24\n
+in	manifest.json	{}
+in	replacements/x14.loom	a/1\n
+in	replacements/x21.loom	a/27\n
+in	x7.loom	a/21\n
+in	x8.loom	a/11\n
+packed	{"components":{"x20":"a\\/29\\n","x21":"a\\/9\\n"},"icons":{"x12":"a\\/35\\n","x35":"a\\/24\\n"},"manifest":{},"replacements":{"x14":"a\\/1\\n","x21":"a\\/27\\n"},"screens":{"x7":"a\\/21\\n","x8":"a\\/11\\n"}}
+out	components/x20.loom	a/29\n
+out	components/x21.loom	a/9\n
+out	icons/x12.svg	a/35\n
+out	icons/x35.svg	a/24\n
+out	manifest.json	{}\n
+out	replacements/x14.loom	a/1\n
+out	replacements/x21.loom	a/27\n
+out	x7.loom	a/21\n
+out	x8.loom	a/11\n
+
+in	components/x0.loom	a/24\n
+in	components/x41.loom	a/16\n
+in	icons/x16.svg	a/28\n
+in	icons/x31.svg	a/6\n
+in	manifest.json	{}
+in	replacements/x27.loom	a/6\n
+in	replacements/x28.loom	a/25\n
+in	x2.loom	a/27\n
+in	x4.loom	a/4\n
+packed	{"components":{"x0":"a\\/24\\n","x41":"a\\/16\\n"},"icons":{"x16":"a\\/28\\n","x31":"a\\/6\\n"},"manifest":{},"replacements":{"x27":"a\\/6\\n","x28":"a\\/25\\n"},"screens":{"x2":"a\\/27\\n","x4":"a\\/4\\n"}}
+out	components/x0.loom	a/24\n
+out	components/x41.loom	a/16\n
+out	icons/x16.svg	a/28\n
+out	icons/x31.svg	a/6\n
+out	manifest.json	{}\n
+out	replacements/x27.loom	a/6\n
+out	replacements/x28.loom	a/25\n
+out	x2.loom	a/27\n
+out	x4.loom	a/4\n
+
+in	components/x22.loom	a/33\n
+in	components/x9.loom	a/9\n
+in	icons/x14.svg	a/8\n
+in	icons/x41.svg	a/14\n
+in	manifest.json	{}
+in	replacements/x12.loom	a/1\n
+in	replacements/x36.loom	a/18\n
+in	x30.loom	a/11\n
+in	x36.loom	a/34\n
+packed	{"components":{"x9":"a\\/9\\n","x22":"a\\/33\\n"},"icons":{"x14":"a\\/8\\n","x41":"a\\/14\\n"},"manifest":{},"replacements":{"x12":"a\\/1\\n","x36":"a\\/18\\n"},"screens":{"x30":"a\\/11\\n","x36":"a\\/34\\n"}}
+out	components/x22.loom	a/33\n
+out	components/x9.loom	a/9\n
+out	icons/x14.svg	a/8\n
+out	icons/x41.svg	a/14\n
+out	manifest.json	{}\n
+out	replacements/x12.loom	a/1\n
+out	replacements/x36.loom	a/18\n
+out	x30.loom	a/11\n
+out	x36.loom	a/34\n
+
+in	components/x21.loom	a/26\n
+in	components/x37.loom	a/30\n
+in	icons/x11.svg	a/22\n
+in	icons/x27.svg	a/1\n
+in	manifest.json	{}
+in	replacements/x17.loom	a/4\n
+in	replacements/x5.loom	a/9\n
+in	x21.loom	a/17\n
+in	x7.loom	a/13\n
+packed	{"components":{"x21":"a\\/26\\n","x37":"a\\/30\\n"},"icons":{"x11":"a\\/22\\n","x27":"a\\/1\\n"},"manifest":{},"replacements":{"x5":"a\\/9\\n","x17":"a\\/4\\n"},"screens":{"x7":"a\\/13\\n","x21":"a\\/17\\n"}}
+out	components/x21.loom	a/26\n
+out	components/x37.loom	a/30\n
+out	icons/x11.svg	a/22\n
+out	icons/x27.svg	a/1\n
+out	manifest.json	{}\n
+out	replacements/x17.loom	a/4\n
+out	replacements/x5.loom	a/9\n
+out	x21.loom	a/17\n
+out	x7.loom	a/13\n
+
+in	components/x15.loom	a/34\n
+in	components/x38.loom	a/19\n
+in	icons/x42.svg	a/27\n
+in	icons/x7.svg	a/29\n
+in	manifest.json	{}
+in	replacements/x10.loom	a/4\n
+in	replacements/x8.loom	a/14\n
+in	x2.loom	a/23\n
+in	x25.loom	a/21\n
+packed	{"components":{"x15":"a\\/34\\n","x38":"a\\/19\\n"},"icons":{"x7":"a\\/29\\n","x42":"a\\/27\\n"},"manifest":{},"replacements":{"x8":"a\\/14\\n","x10":"a\\/4\\n"},"screens":{"x2":"a\\/23\\n","x25":"a\\/21\\n"}}
+out	components/x15.loom	a/34\n
+out	components/x38.loom	a/19\n
+out	icons/x42.svg	a/27\n
+out	icons/x7.svg	a/29\n
+out	manifest.json	{}\n
+out	replacements/x10.loom	a/4\n
+out	replacements/x8.loom	a/14\n
+out	x2.loom	a/23\n
+out	x25.loom	a/21\n
+
+in	components/x32.loom	a/21\n
+in	components/x36.loom	a/17\n
+in	icons/x14.svg	a/11\n
+in	icons/x29.svg	a/21\n
+in	manifest.json	{}
+in	replacements/x30.loom	a/35\n
+in	replacements/x7.loom	a/17\n
+in	x23.loom	a/33\n
+in	x8.loom	a/29\n
+packed	{"components":{"x32":"a\\/21\\n","x36":"a\\/17\\n"},"icons":{"x14":"a\\/11\\n","x29":"a\\/21\\n"},"manifest":{},"replacements":{"x7":"a\\/17\\n","x30":"a\\/35\\n"},"screens":{"x8":"a\\/29\\n","x23":"a\\/33\\n"}}
+out	components/x32.loom	a/21\n
+out	components/x36.loom	a/17\n
+out	icons/x14.svg	a/11\n
+out	icons/x29.svg	a/21\n
+out	manifest.json	{}\n
+out	replacements/x30.loom	a/35\n
+out	replacements/x7.loom	a/17\n
+out	x23.loom	a/33\n
+out	x8.loom	a/29\n
+
+in	components/x12.loom	a/21\n
+in	components/x28.loom	a/31\n
+in	icons/x14.svg	a/17\n
+in	icons/x36.svg	a/11\n
+in	manifest.json	{}
+in	replacements/x25.loom	a/7\n
+in	replacements/x26.loom	a/35\n
+in	x16.loom	a/24\n
+in	x37.loom	a/27\n
+packed	{"components":{"x12":"a\\/21\\n","x28":"a\\/31\\n"},"icons":{"x14":"a\\/17\\n","x36":"a\\/11\\n"},"manifest":{},"replacements":{"x25":"a\\/7\\n","x26":"a\\/35\\n"},"screens":{"x16":"a\\/24\\n","x37":"a\\/27\\n"}}
+out	components/x12.loom	a/21\n
+out	components/x28.loom	a/31\n
+out	icons/x14.svg	a/17\n
+out	icons/x36.svg	a/11\n
+out	manifest.json	{}\n
+out	replacements/x25.loom	a/7\n
+out	replacements/x26.loom	a/35\n
+out	x16.loom	a/24\n
+out	x37.loom	a/27\n
+
+in	components/x11.loom	a/8\n
+in	components/x6.loom	a/35\n
+in	icons/x16.svg	a/17\n
+in	icons/x20.svg	a/26\n
+in	manifest.json	{}
+in	replacements/x10.loom	a/1\n
+in	replacements/x11.loom	a/33\n
+in	x32.loom	a/12\n
+packed	{"components":{"x6":"a\\/35\\n","x11":"a\\/8\\n"},"icons":{"x16":"a\\/17\\n","x20":"a\\/26\\n"},"manifest":{},"replacements":{"x10":"a\\/1\\n","x11":"a\\/33\\n"},"screens":{"x32":"a\\/12\\n"}}
+out	components/x11.loom	a/8\n
+out	components/x6.loom	a/35\n
+out	icons/x16.svg	a/17\n
+out	icons/x20.svg	a/26\n
+out	manifest.json	{}\n
+out	replacements/x10.loom	a/1\n
+out	replacements/x11.loom	a/33\n
+out	x32.loom	a/12\n
+
+in	components/x23.loom	a/35\n
+in	components/x29.loom	a/13\n
+in	icons/x1.svg	a/18\n
+in	icons/x18.svg	a/4\n
+in	manifest.json	{}
+in	replacements/x0.loom	a/36\n
+in	replacements/x33.loom	a/34\n
+in	x15.loom	a/33\n
+in	x32.loom	a/18\n
+packed	{"components":{"x23":"a\\/35\\n","x29":"a\\/13\\n"},"icons":{"x1":"a\\/18\\n","x18":"a\\/4\\n"},"manifest":{},"replacements":{"x0":"a\\/36\\n","x33":"a\\/34\\n"},"screens":{"x15":"a\\/33\\n","x32":"a\\/18\\n"}}
+out	components/x23.loom	a/35\n
+out	components/x29.loom	a/13\n
+out	icons/x1.svg	a/18\n
+out	icons/x18.svg	a/4\n
+out	manifest.json	{}\n
+out	replacements/x0.loom	a/36\n
+out	replacements/x33.loom	a/34\n
+out	x15.loom	a/33\n
+out	x32.loom	a/18\n
+
+in	components/x17.loom	a/23\n
+in	components/x18.loom	a/5\n
+in	icons/x18.svg	a/3\n
+in	icons/x39.svg	a/3\n
+in	manifest.json	{}
+in	replacements/x14.loom	a/7\n
+in	replacements/x36.loom	a/4\n
+in	x0.loom	a/33\n
+in	x4.loom	a/23\n
+packed	{"components":{"x17":"a\\/23\\n","x18":"a\\/5\\n"},"icons":{"x18":"a\\/3\\n","x39":"a\\/3\\n"},"manifest":{},"replacements":{"x14":"a\\/7\\n","x36":"a\\/4\\n"},"screens":{"x0":"a\\/33\\n","x4":"a\\/23\\n"}}
+out	components/x17.loom	a/23\n
+out	components/x18.loom	a/5\n
+out	icons/x18.svg	a/3\n
+out	icons/x39.svg	a/3\n
+out	manifest.json	{}\n
+out	replacements/x14.loom	a/7\n
+out	replacements/x36.loom	a/4\n
+out	x0.loom	a/33\n
+out	x4.loom	a/23\n

@@ -16,7 +16,6 @@ import ui
 import timer from "telegram:timer"
 import people from "telegram:people"
 
-state reportErrors = false
 state requiresUsername = false
 state requiresForum = false
 state peerIds = []
@@ -43,6 +42,9 @@ state unsaved = false from ui.unsaved(hasDraft())
 func hasDraft() = !creating && opened != nil && (name != opened || username + photo != "" || peerIds != initialPeers || autoremove != nil)
 func shortName(peer) = peer.user == nil ? (peer.title ?? "") : people.shortName(peer.user)
 
+func joinedNames(names) = count(names) < 2 ? "" : names[0] + " & " + join(slice(names, 1, count(names)), ", ")
+func suggestedName(names) = last(filter(map(range(count(names) + 1), n => joinedNames(slice(names, 0, n))), text => count(text) <= typedName.titleLimit()))
+
 func needsSlot() = requiresUsername && !revoked && count(options.channels) > 0
 func hasValidation() = hasPublicNameValidation(username, validation)
 func canEditUsername() = requiresUsername && !needsSlot()
@@ -57,7 +59,7 @@ on appear() {
 
 on change(slot) {
     if slot == "suggestedMembers" && name == "" && count(suggestedMembers) > 1 && suggestedMembers[0] != nil {
-        name = shortName(suggestedMembers[0]) + " & " + join(map(slice(suggestedMembers, 1, count(suggestedMembers)), p => shortName(p)), ", ")
+        name = suggestedName(map(suggestedMembers, p => shortName(p)))
         opened = name
     }
 }
@@ -75,13 +77,12 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let id = await peers.createGroup(title, peerIds, autoremove, requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
+                let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
                 ui.publish([id, photo])
             } catch err {
-                if err != "cancelled" { ui.publish(nil) }
                 creating = false
                 bar = ["loading": false]
-                if reportErrors && err != "cancelled" {
+                if err != "cancelled" {
                     ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err == "limit" ? l10n("Channel.ErrorAddTooMuch") : err.message ?? l10n("UnknownError"))
                 }
             }
@@ -148,7 +149,7 @@ on revokeConfirmed() {
             let released = await peers.revokePublicName(revoking)
             emit("revokeFinished", released)
         } catch err {
-            emit("revokeFinished", false)
+            emit("revokeFinished", err == "cancelled" ? nil : false)
         }
     }
     revokeTarget = ""
@@ -156,7 +157,7 @@ on revokeConfirmed() {
 
 on revokeFinished(success) {
     revoking = ""
-    if success { revoked = true }
+    if success { revoked = true } else if success == false { ui.info(l10n("UnknownError")) }
 }
 
 on openPhoto() {

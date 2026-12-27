@@ -20,7 +20,6 @@ func sizeLimitBytes(_ mb: Int32) -> Int64 {
     return Int64(mb) * 1024 * 1024
 }
 
-
 // MARK: - Export session (single run, multicast progress)
 
 final class ExportSession {
@@ -29,15 +28,15 @@ final class ExportSession {
 
     private(set) var state: ExportState
     private let takeoutId: Int64?
-    private weak var navigation: LoomNavigationHost?
+    fileprivate weak var progress: LoomScreenModal?
     private let statePipe = ValuePipe<Void>()
     private let disposable = MetaDisposable()
-    fileprivate let banner = MetaDisposable()
+    fileprivate let banners = DisposableSet()
+    fileprivate private(set) var hidesBanner = false
 
-    init(context: any AccountContextProtocol, state: ExportState, navigation: LoomNavigationHost, password: String?, takeoutId: Int64?, updates: Signal<ExportUpdate, NoError>) {
+    init(context: any AccountContextProtocol, state: ExportState, password: String?, takeoutId: Int64?, updates: Signal<ExportUpdate, NoError>) {
         self.context = context
         self.state = state
-        self.navigation = navigation
         self.passwordBox = password.map { ExportPasswordBox(password: $0) }
         self.takeoutId = takeoutId
         disposable.set((updates |> deliverOnMainQueue).start(next: { [weak self] update in
@@ -58,6 +57,8 @@ final class ExportSession {
         state.cancel().forEach(perform)
     }
 
+    func end() { cancel(); progress?.close() }
+
     func reveal() {
         if let url = state.result {
             perform(.reveal(url))
@@ -69,7 +70,7 @@ final class ExportSession {
         case let .finish(success):
             disposable.dispose()
             if takeoutId != nil {
-                finishTakeoutSession(context: context, success: success)
+                _ = finishTakeoutSession(network: context.account.network, success: success).start()
             }
             runningExport.release(self)
         case let .showPassword(url):
@@ -77,7 +78,8 @@ final class ExportSession {
                 LoomScreens.present(ready, for: context.hostWindow)
             }
         case .hideBanner:
-            navigation?.hideHeader(.additional)
+            hidesBanner = true
+            statePipe.putNext(())
         case let .reveal(url):
             Platform.current.workspace.activateFileViewerSelecting([url])
         case .reportCompleted:
@@ -88,7 +90,7 @@ final class ExportSession {
     }
 
     deinit {
-        banner.dispose()
+        banners.dispose()
         disposable.dispose()
     }
 }
@@ -141,20 +143,17 @@ private func exportNotice(_ event: String, _ arguments: [Value] = [], context: a
     LoomScreens.notice(.bundled(id: "export.account.notice", bundle: .module), environment: environment, account: context, event: event, arguments: arguments, for: context.window)
 }
 
-func exportBannerAction(_ session: AnyObject, present: @escaping (AnyObject) -> Void) -> (String, [Value]) -> Void {
-    return { event, _ in
-        if event == "showProgress" { present(session) }
-    }
-}
-
-private func presentExportHeader(on navigation: LoomNavigationHost, session: ExportSession) {
-    let context = session.context
-    guard let environment = (context as? LoomUIContextProviding)?.loomUI,
+public func showExportBanner(in context: any AccountContextProtocol) {
+    let navigation = context.bindings.rootNavigation()
+    guard let session = runningExport.session as? ExportSession, let environment = (context as? LoomUIContextProviding)?.loomUI,
           let screen = LoomEmbeddedScreen(.bundled(id: "export.banner", bundle: .module), environment: environment, account: context, frame: navigation.view.bounds, state: ["accountExport": .bool(session.state.kind == .account), "data": session.state.value()]),
           let banner = screen.view.element(id: "banner") else { return }
-    screen.onEvent = exportBannerAction(session) { _ = presentRunningExport($0) }
-    session.banner.set((session.changes |> deliverOnMainQueue).start(next: { [weak screen, weak session] in
+    screen.onEvent = { [weak window = context.hostWindow] event, _ in
+        if event == "showProgress" { _ = presentRunningExport(session, in: window) }
+    }
+    session.banners.add((session.changes |> deliverOnMainQueue).start(next: { [weak navigation, weak screen, weak session] in
         guard let session else { return }
+        if session.hidesBanner { navigation?.hideHeader(.additional) }
         screen?.view.runtime.set("data", session.state.value())
     }))
     let height = screen.view.layoutEngine.size(banner, CGSize(width: navigation.view.bounds.width, height: .infinity)).height
@@ -169,17 +168,16 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
     let password = encrypted && !isRunning ? makeExportPassword() : nil
     if isRunning || (encrypted && password == nil) {
         if takeoutId != nil {
-            finishTakeoutSession(context: context, success: false)
+            _ = finishTakeoutSession(network: context.account.network, success: false).start()
         }
         if !isRunning {
             exportNotice("failed", [ExportFailure(.password).value], context: context)
         }
         return
     }
-    let navigation = context.bindings.rootNavigation()
-    let session = ExportSession(context: context, state: state, navigation: navigation, password: password, takeoutId: takeoutId, updates: updates(password))
-    _ = runningExport.claim(session)
-    presentExportHeader(on: navigation, session: session)
+    let session = ExportSession(context: context, state: state, password: password, takeoutId: takeoutId, updates: updates(password))
+    _ = runningExport.claim(session, while: context.staysLoggedIn, end: session.end)
+    showExportBanner(in: context)
     _ = presentRunningExport(session)
 }
 
@@ -195,9 +193,10 @@ private func startFullExport(context: any AccountContextProtocol, settings: Full
     }
 }
 
-func presentRunningExport(_ session: AnyObject? = runningExport.session) -> Bool {
+func presentRunningExport(_ session: AnyObject? = runningExport.session, in window: PlatformWindow? = nil) -> Bool {
     if let session = session as? ExportSession, let modal = exportProgressScreen(session) {
-        LoomScreens.present(modal, for: session.context.hostWindow)
+        session.progress = modal
+        LoomScreens.present(modal, for: window ?? session.context.hostWindow)
     }
     return session != nil
 }
@@ -207,10 +206,10 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         _ = presentRunningExport()
         return
     }
-    let preparation = RunningExport.Preparation()
-    guard runningExport.claim(preparation) else { return }
+    let preparation = RunningExport.Preparation(), request = MetaDisposable()
+    guard runningExport.claim(preparation, while: context.staysLoggedIn, end: request.dispose) else { return }
     let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
-    _ = pendingToast(signal, for: context.hostWindow, cancellable: false).startStandalone(next: { result in
+    request.set(pendingToast(signal, for: context.hostWindow, cancellable: false).start(next: { result in
         runningExport.release(preparation)
         switch result {
         case let .ready(takeoutId):
@@ -222,7 +221,7 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         }
     }, completed: {
         runningExport.release(preparation)
-    })
+    }))
 }
 
 public func showFullExportModal(context: any AccountContextProtocol) {

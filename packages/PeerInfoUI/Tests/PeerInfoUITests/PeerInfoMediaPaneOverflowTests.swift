@@ -1,6 +1,6 @@
 import HostedRows
 import InputDataUI
-import FoundationUtils; import Colors
+import FoundationUtils; import Colors; import LoomCore
 import LoomUI
 import XCTest
 @testable import PeerInfoUI
@@ -26,23 +26,19 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         var unableToHide: Bool { false }
     }
 
-    private func mountedPage(_ size: NSSize) -> (Window, PeerInfoLoomPage) {
-        UITestBootstrap.install()
-        let window = UITestBootstrap.window(size)
-        let page = PeerInfoLoomPage(frame: NSRect(origin: .zero, size: size))
-        page.attach(environment: testLightEnvironment(), account: NSObject())
+    private func mountedPage(_ heights: [CGFloat], _ block: PaneBlock? = nil) throws -> (PeerInfoLoomPage, [StubHostedRow]) {
+        let size = NSMakeSize(480, 800), page = testPage(size), window = UITestBootstrap.window(size)
+        addTeardownBlock { window.close() }
         if let view = page.screen?.view { window.contentView?.addSubview(view) }
-        return (window, page)
+        let rows = heights.enumerated().map { StubHostedRow($0.offset + 1, height: $0.element, width: 480) }
+        let pane = block.map { PeerMediaBlockRowItem(size, stableId: AnyHashable(rows.count + 1), controller: $0, isVisible: true, viewType: .legacy) }
+        page.peerInfoMerge(peerInfoInsert(rows + (pane.map { [$0] } ?? [])))
+        try XCTUnwrap(page.screen?.loomView).updateNow()
+        return (page, rows)
     }
 
-    func testMountedPaneLetsItsHeaderOverflowDrawAboveThePane() throws {
-        let size = NSMakeSize(480, 800)
-        let (window, page) = mountedPage(size)
-        defer { window.close() }
-        let block = try PaneBlock()
-        let pane = PeerMediaBlockRowItem(size, stableId: AnyHashable(2), controller: block, isVisible: true, viewType: .legacy)
-        page.peerInfoMerge(peerInfoInsert([StubHostedRow(1, height: 300, width: 480), pane]))
-        try XCTUnwrap(page.screen?.loomView).updateNow()
+    func testMountedPaneDrawsAboveItselfButTakesClicksThereOnlyWhenPinned() throws {
+        let block = try PaneBlock(), (page, _) = try mountedPage([300], block)
         XCTAssertEqual(block.headerOverflow, 64)
         let pageView = try XCTUnwrap(page.screen?.view)
         XCTAssertTrue(block.paneView.isDescendant(of: pageView))
@@ -52,17 +48,20 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual(paneTop, 300, accuracy: 0.5)
         let ancestors = sequence(first: block.paneView, next: { $0.superview }).prefix { $0 !== pageView }
         XCTAssertTrue(ancestors.allSatisfy { !$0.clipsContent || top($0) <= paneTop - 64 })
+        let (bar, _) = try mountedTabs(isProfileIntended: true), pages = LoomView(document: Document(nodes: [Node(kind: .vstack)]))
+        bar.headerOverflow = block.headerOverflow
+        pages.frame = bar.contentFrame(block.paneView.bounds)
+        block.paneView.addSubview(pages)
+        bar.attach(sections: pages)
+        func takesClick(_ y: CGFloat) -> Bool { pageView.hitTest(pageView.convert(NSPoint(x: 240, y: y), to: pageView.superview))?.isDescendant(of: block.paneView) == true }
+        XCTAssertEqual([230, 240, 298, 302].map(takesClick), [false, false, false, true])
+        page.peerInfoScroll(toY: 236)
+        bar.isHeaderPinned = true
+        XCTAssertEqual([10, 62, 66].map(takesClick), [true, true, true])
     }
 
     func testPinnedPaneStaysPinnedWhenARowAboveItChangesHeight() throws {
-        let size = NSMakeSize(480, 800)
-        let (window, page) = mountedPage(size)
-        defer { window.close() }
-        let block = try PaneBlock()
-        let row = StubHostedRow(1, height: 300, width: 480)
-        let pane = PeerMediaBlockRowItem(size, stableId: AnyHashable(2), controller: block, isVisible: true, viewType: .legacy)
-        page.peerInfoMerge(peerInfoInsert([row, pane]))
-        try XCTUnwrap(page.screen?.loomView).updateNow()
+        let block = try PaneBlock(), (page, rows) = try mountedPage([300], block)
         func paneTop() -> CGFloat { page.rectOf(index: 1).minY - page.liveDocumentOffset.y }
         let inner = block.screen, wheel = try XCTUnwrap(wheelNotch.platformEvent)
         inner.set("rows", .list([.record(["id": .int(1), "media": .string("long"), "height": .int(3000)])]))
@@ -77,8 +76,8 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         var seen: [CGFloat] = []
         page.addScroll(listener: TableScrollListener { _ in seen.append(paneTop()) })
         for height: CGFloat in [360, 280] {
-            row.value = height
-            page.rowOwnerNoteHeight(of: row, animated: false)
+            rows[0].value = height
+            page.rowOwnerNoteHeight(of: rows[0], animated: false)
             XCTAssertEqual(paneTop(), 64, accuracy: 0.5, "note \(height)")
         }
         for height: CGFloat in [420, 310] {
@@ -92,10 +91,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
     }
 
     func testPageScrollsToItsTopAndToARow() throws {
-        let (window, page) = mountedPage(NSMakeSize(480, 800))
-        defer { window.close() }
-        page.peerInfoMerge(peerInfoInsert([StubHostedRow(1, height: 300, width: 480), StubHostedRow(2, height: 400, width: 480), StubHostedRow(3, height: 1200, width: 480)]))
-        try XCTUnwrap(page.screen?.loomView).updateNow()
+        let (page, _) = try mountedPage([300, 400, 1200])
         func top(_ id: Int, inset: CGFloat = 0) -> TableScrollState {
             .top(id: AnyHashable(id), innerId: nil, animated: false, focus: .init(focus: false), inset: inset)
         }

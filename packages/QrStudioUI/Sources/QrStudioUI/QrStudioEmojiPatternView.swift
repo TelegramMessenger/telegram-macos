@@ -102,7 +102,7 @@ final class QrStudioEmojiPatternView: QrStudioBackgroundContent {
         let isTemplate = file.isCustomTemplateEmoji
         let tint = isTemplate ? self.templateTintColor : nil
         let placeholderColor: PlatformColor? = !showsPlaceholder ? nil : (isTemplate ? (tint ?? .white).withAlphaComponent(0.3) : PlatformColor(white: 1.0, alpha: 0.12))
-        let animation = QrStudioPhasedAnimation(context: self.context, file: file, pointSize: CGSize(width: Self.nodeSide, height: Self.nodeSide), tint: tint, placeholderColor: placeholderColor)
+        let animation = QrStudioPhasedAnimation(context: self.context, file: file, pointSize: CGSize(width: Self.nodeSide * 1.4, height: Self.nodeSide * 1.4), tint: tint, placeholderColor: placeholderColor)
         animation.setPaused(!self.isVisible)
         self.phasedAnimations[file.fileId.id] = animation
         return animation

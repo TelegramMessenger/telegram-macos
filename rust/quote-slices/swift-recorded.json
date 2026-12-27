@@ -1,0 +1,72 @@
+{
+  "telegram": "ab2bb96c8262dabc99d47bcdf4d6d28e60b8d803",
+  "swift_blob": "08f2c6a8d0f1515cf64befd51dfdc16c3d6fd784",
+  "loom": "411869a86767ef95c17ab6398cb04ed27016e7f1",
+  "cases": {
+    "corpus": {
+      "count": 3095,
+      "input_sha256": "be54a289eeb263a9da177d7ef76e6fc26cdc54ab0dcd85613e1106007c78160a",
+      "output_sha256": "2220ece6a11adfef38f6013085a44da46551ab5f872f2f09d79f4d6299288c58"
+    },
+    "digest": {
+      "count": 1,
+      "input_sha256": "dfd1cda4043040263ae3ddfe8bc145372b4ea95c92ef74e543ece704decc52d9",
+      "output_sha256": "decdb5353075ccb4bdd3847fbb9918a8ed95a4f3662fe76f00e6278abf490b8f"
+    },
+    "discussion": {
+      "count": 1,
+      "input_sha256": "9b7058eed2abc9d2dd961a1a1deb7ac9e556603cca210fbac9c58dd3ee104d42",
+      "output_sha256": "a24cdb72366db34dced04634ff25b01f9ccfa0aeae66a6a9cacc2e15e3dd9196"
+    },
+    "eightShort": {
+      "count": 1,
+      "input_sha256": "8ed827fed0b4f34480b6dbd4298cda66271b19db124e38a194fc07d4e022593c",
+      "output_sha256": "dab13114e8447a86607840a87acfd10d10b0cde0d85fe0a7fd030112aa3eb477"
+    },
+    "fortyCode": {
+      "count": 1,
+      "input_sha256": "03a33723e0666b7a4e2ca5a8755c57dcc843ef139d5f4cb1657fdaa33c4ff75f",
+      "output_sha256": "4daabd83699a8d149986c5a28c37d4acd48233080af1b2cc443858a3c86102d6"
+    },
+    "fourCode": {
+      "count": 1,
+      "input_sha256": "cc73d65a443778049ba55ec0c3d832e62ae7b3feac79fcf2716f483e33d00185",
+      "output_sha256": "45c0f101afe1442bc6ba13896b5ec617cc319fa1cb53edac56439518461f4241"
+    },
+    "oneCode": {
+      "count": 1,
+      "input_sha256": "6f18da9d99094c62f5ff4c7f71fb23086e83ceab7ac308382f88bba7121e626c",
+      "output_sha256": "b7f7daedd2841a87ad21e947022b4ae5633a8a542f63f16182604dea4bd093ed"
+    },
+    "quotes": {
+      "count": 1,
+      "input_sha256": "2a24241fec800f034d1405cf8880c461c674cfed8e6d11b1d4ee0fa077e4a16e",
+      "output_sha256": "56ee217884b4c000c944425831f7555181fe88dec8427c973963fe29be1eb4f5"
+    },
+    "simple": {
+      "count": 1,
+      "input_sha256": "d76548bf6400a128d66f14a962171706daf15771ee4451c1aa796ecffa622c19",
+      "output_sha256": "f64caaf7b7d59b87d3e3d3bb38e83d386365328d5de7d7699bac8182c813867c"
+    },
+    "sixtyCode": {
+      "count": 1,
+      "input_sha256": "a7b06b6b56ed3adb278cc2a9d7b374b42219695383843299f70218d3e79ff4dc",
+      "output_sha256": "4c87daf1296fbd1fc0a67731b275b61cc8b18bd50043fc091933d06bdaeaa187"
+    },
+    "twelveCode": {
+      "count": 1,
+      "input_sha256": "691c0e00de0eb19dbfe4d47571c3c539f99365126b5c5f4779cf226b5b6d2eb0",
+      "output_sha256": "bca112d05ce0bcda0e79d56e3f8233f1ea4247eb98ebc8439461b6945e6b19e0"
+    },
+    "twentyFourCode": {
+      "count": 1,
+      "input_sha256": "a65c30f7de787c769af4bc5ce2a55baf5a40a9ed9ec249d99b056cfc374ae0ad",
+      "output_sha256": "da4879facfab7234e94e682f9646466470af78437edb601e3b8c9587ece4d6e3"
+    },
+    "twoShort": {
+      "count": 1,
+      "input_sha256": "2a62f5fa4af218661190b3820ec98ebe32e0684204e4d34598d7938afcd8345f",
+      "output_sha256": "43d32988e9ce40c8bf478c989bce07ddb6ab1f014118153f0f2e9acae1e6d7ca"
+    }
+  }
+}

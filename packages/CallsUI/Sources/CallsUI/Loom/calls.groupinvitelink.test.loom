@@ -60,3 +60,19 @@ test "a call that no longer exists gives the join link back with the alert" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a link being revoked is not handed out until the new one is there" {
+    scenario("slowReplacement")
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(50)
+    expect(state("pending") == "revoke")
+    handle("primary")
+    expectCall("ui.copy", count: 0)
+    expect(element("copy").disabled && element("share").disabled)
+    advance(500)
+    expect(!element("copy").disabled && !element("share").disabled)
+    tap("copy")
+    expectCall("ui.copy", args: ["https://t.me/call/new", ""], count: 1)
+    tap("share")
+    expectCall("ui.publish", args: ["https://t.me/call/new"], count: 1)
+}

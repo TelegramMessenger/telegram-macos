@@ -65,8 +65,6 @@ final class GiveawayPage: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     private var products: Signal<[InAppPurchaseProduct], NoError> {
         #if APP_STORE || DEBUG
         context.inAppPurchaseManager.availableProducts

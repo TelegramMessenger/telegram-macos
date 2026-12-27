@@ -27,7 +27,6 @@ public final class TelegramStart {
     private let screenScale = StartScale(frame: .zero)
     private let updates = StartUpdates { Platform.current.application.terminate() }
     private let warn: (String) -> Void
-    private let share: StartShare
     private(set) var app: StartApp?
     private var lock: StartLock?
     private(set) var recovery: CrashRecoveryWindowController?
@@ -56,19 +55,23 @@ public final class TelegramStart {
         arguments.prefix { !["--", "--share"].contains($0) }.filter { !links.contains($0) }
     }
 
+    public static func retryArguments(_ options: [String], links: [String], files: [String]) -> [String] {
+        if !files.isEmpty { return links + options + [PlatformShareEntry.option] + files }
+        return links.isEmpty ? options : options + ["--"] + links
+    }
+
     public static func installsUpdate(_ arguments: [String], warn: (String) -> Void) -> Bool {
         guard arguments.first == UpdateInstallation.argument else { return false }
         do { try StartUpdates.installation.replaceAndRestart(restartArguments(Array(arguments.dropFirst()), links: [])) } catch { warn("The update isn't installed: \(error.localizedDescription)") }
         return true
     }
 
-    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, mapTiles: String? = nil, links: [String] = [], warn: @escaping (String) -> Void) throws {
+    public init(folder: URL, size: CGSize, isDark: Bool? = nil, usesTestServers: Bool = true, mapTiles: String? = nil, links: [String] = [], files: [String] = [], warn: @escaping (String) -> Void) throws {
         self.warn = warn
         ApiEnvironment.ownFolder = folder
         AppHooks.installTexts()
-        let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, warn: warn) }, language = AppLanguage(in: folder.url)
+        let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, files: files, warn: warn) }, language = AppLanguage(in: folder.url)
         self.folder = folder
-        share = folder.share
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
         if let mapTiles {
             if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
@@ -78,7 +81,7 @@ public final class TelegramStart {
         window.backingScaleFactor = System.backingScale
         window.root.addSubview(screenScale)
         _ = AppInterfaceDirection.follow()
-        StartMenuKeys.install(StartMenuKeys.usual.merging([.W: { [unowned window] in window.close() }]) { $1 }, in: window)
+        StartMenuKeys.install(StartMenuKeys.usual.merging([.W: { [unowned window] in window.closeOrHide() }]) { $1 }, in: window)
         let open = { [unowned self] (encryption: ValueBoxEncryptionParameters) in
             armCrashMarker(folder: folder.crashFolder)
             let app = StartApp(folder, encryption: encryption, window: window, scale: screenScale.scale, isDark: isDark, usesTestServers: usesTestServers, language: language, updates: updates, warn: warn)
@@ -89,7 +92,9 @@ public final class TelegramStart {
             lock = nil
         }
         updates.start()
-        share.connect { [unowned self] urls in whenOpen { $0.share(files: urls) } }
+        _ = folder.arrivals.signal().start(next: { [weak self] in self?.received($0) })
+        links.forEach { received(.link($0)) }
+        if !files.isEmpty { folder.share.receive(files) }
         let resume = { [weak self] in
             guard let self else { return }
             recovery = nil
@@ -142,6 +147,11 @@ public final class TelegramStart {
     }
     #endif
 
+    private func received(_ arrival: StartArrival) {
+        let isLocked = app == nil && folder.encryption == nil
+        whenOpen { $0.open(arrival, receivedWhileLocked: isLocked) }
+    }
+
     private func whenOpen(_ action: @escaping (StartApp) -> Void) {
         if let app { action(app) } else { waiting.append(action) }
     }
@@ -154,8 +164,4 @@ public final class TelegramStart {
         app?.finish()
         do { try updates.installAfterExit(arguments) } catch { warn("The update isn't installed: \(error.localizedDescription)") }
     }
-
-    public func share(_ paths: [String]) { if !paths.isEmpty { share.receive(paths) } }
-
-    public func whenSharing(_ action: () -> Void) { share.whenConnected(action) }
 }

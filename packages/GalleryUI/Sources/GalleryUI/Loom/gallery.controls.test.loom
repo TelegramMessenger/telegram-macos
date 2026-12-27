@@ -238,3 +238,28 @@ test "the author date is the relative medium date and short time of the server t
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 0]) != "")
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 60]) == authorDate(["timestamp": 1773312000, "timeDifference": 0]))
 }
+
+test "a thumbnail of the strip is named by its place" {
+    expect(thumbName(0, 3) == "1 of 3")
+    expect(thumbName(2, 3) == "3 of 3")
+}
+
+test "More offers attached stickers even when saving is restricted" {
+    handle("prepareMoreMenu", args: [["protected": true, "attachedStickers": true]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "attachedStickers", "title": "Attached Stickers", "icon": "menu_view_sticker_set"]
+    ]])
+}
+
+test "The context menu offers attached stickers" {
+    handle("prepareContextMenu", args: [["attachedStickers"]])
+    expectCall("ui.menu", args: ["controlsMenuPick", [
+        ["id": "attachedStickers", "title": "Attached Stickers", "icon": "menu_view_sticker_set"]
+    ]])
+}
+
+test "the album strip clears the controls in a narrow viewer" {
+    scenario("narrow")
+    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
+    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("name").frame.y)
+}

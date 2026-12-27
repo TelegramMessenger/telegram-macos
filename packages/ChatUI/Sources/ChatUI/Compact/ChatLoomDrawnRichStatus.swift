@@ -35,13 +35,14 @@ enum ChatLoomDrawnRichStatus {
         var starting = true
         let local: Local?
         let disposable = MetaDisposable()
-
         init(item: HostedRowItem, local: Local?) {
             self.item = item
             self.local = local
+            (item as? ChatCompactBubbleItem)?.richStatusSubscriptions.append(disposable)
         }
 
         deinit {
+            (item as? ChatCompactBubbleItem)?.richStatusSubscriptions.removeAll { $0 === disposable }
             disposable.dispose()
         }
     }
@@ -58,10 +59,9 @@ enum ChatLoomDrawnRichStatus {
     static func snapshot(_ id: String, item: HostedRowItem, local: Local? = nil, updatesVideoProgress: Bool = false,
                          signal: () -> Signal<ChatLoomDrawnRichSnapshot, NoError>) -> ChatLoomDrawnRichSnapshot? {
         if let watch = watches[id], watch.item === item { return watch.snapshot }
-        let inherited = watches[id]?.snapshot
         if watches[id] == nil { order.append(id) }
         let watch = Watch(item: item, local: local)
-        watch.snapshot = inherited
+        watch.snapshot = watches[id]?.snapshot
         watches[id] = watch
         trim(keeping: id)
         watch.disposable.set((signal() |> deliverOnMainQueue).start(next: { [weak watch] value in
@@ -76,19 +76,13 @@ enum ChatLoomDrawnRichStatus {
 
     private static func trim(keeping id: String) {
         guard order.count > limit else { return }
-        for (key, watch) in watches where watch.item == nil && key != id {
-            watches[key] = nil
-        }
+        for (key, watch) in watches where watch.item == nil && key != id { watches[key] = nil }
         order = order.filter { watches[$0] != nil }
         while order.count > limit, let first = order.first, first != id {
             order.removeFirst()
             watches[first] = nil
             throttled.remove(first)
         }
-    }
-
-    static func phase(_ status: MediaResourceStatus?) -> Int {
-        ChatLoomVisualStore.phase(status)
     }
 
     static func phase(_ archive: ArchiveStatus?) -> Int {
@@ -119,7 +113,7 @@ enum ChatLoomDrawnRichStatus {
             }
             ChatLoomDrawnRowState.set(item, id: local.id, value: nil)
         }
-        if phase(previous?.status) != phase(next.status) || phase(previous?.archive) != phase(next.archive) {
+        if ChatLoomVisualStore.phase(previous?.status) != ChatLoomVisualStore.phase(next.status) || phase(previous?.archive) != phase(next.archive) {
             invalidate(item)
             return
         }

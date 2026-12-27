@@ -287,14 +287,6 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         }
     }
 
-    private func escape() -> KeyHandlerResult {
-        if let selectedTab, plan.escapeTabs.contains(selectedTab),
-           selectedController.loomView?.handleTaking("key", [.string("escape")]) == true {
-            return .invoked
-        }
-        return selectedController.escapeKeyAction()
-    }
-
     private func prepare(_ controller: LoomScreenController) {
         guard !controller.isLoaded() else {
             return
@@ -483,7 +475,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
             guard let self, self.panelScreen?.popover != nil else { return nil }
             return self.selectedController.firstResponder()
         }
-        screen.hostedEscape = { [weak self] in self?.escape() ?? .rejected }
+        screen.hostedEscape = { [weak self] in self?.selectedController.escapeKeyAction() ?? .rejected }
     }
 }
 
@@ -512,7 +504,6 @@ extension EntertainmentPanel {
         let tabs: [EntertainmentState]
         let initial: EntertainmentState?
         let emojiMode: EmojiesControllerMode
-        let escapeTabs: Set<EntertainmentState>
         let emojiSection: EntertainmentState?
         let queryTabs: [EntertainmentState: Set<EntertainmentState>]
     }
@@ -525,7 +516,6 @@ extension EntertainmentPanel {
         func states(_ key: String) -> [EntertainmentState] { (plan?[key]?.asList ?? []).compactMap { state($0.asString) } }
         return TabPlan(tabs: states("tabs"), initial: state(plan?["initial"]?.asString),
                        emojiMode: plan?["emojiMode"]?.asString.flatMap(EmojiesControllerMode.init(rawValue:)) ?? .emoji,
-                       escapeTabs: Set(states("escapeTabs")),
                        emojiSection: state(plan?["emojiSection"]?.asString),
                        queryTabs: [.stickers: Set(states("stickerQueryTabs")), .gifs: Set(states("gifQueryTabs"))])
     }

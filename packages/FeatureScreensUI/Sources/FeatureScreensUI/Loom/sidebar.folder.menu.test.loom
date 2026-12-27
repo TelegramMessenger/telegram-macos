@@ -24,3 +24,13 @@ test "category folders omit mute and empty unread actions" {
     expect(items[2].separator)
     expect(items[3].id == "delete")
 }
+
+test "the compact menu of a folder tab offers only edit, an unread action when needed, and remove" {
+    handle("menu", args: [["compact": true, "all": false, "shared": true, "plain": true, "unread": 5, "muted": false]])
+    expect(count(items) == 3 && items[0].id == "edit" && items[1].id == "markRead" && items[2].id == "delete")
+    expect(items[2].destructive)
+    handle("menu", args: [["compact": true, "all": false, "shared": false, "plain": false, "unread": 0, "muted": false]])
+    expect(count(items) == 2 && items[0].id == "edit" && items[1].id == "delete")
+    handle("menu", args: [["compact": true, "all": true]])
+    expect(count(items) == 1 && items[0].id == "editFolders")
+}

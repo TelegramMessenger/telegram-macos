@@ -23,6 +23,7 @@ state faces = 0
 state clock = 0 from time.now(6000, faces > 1)
 state sticker = nil
 state stake = ""
+state typed = false
 state sent = false
 
 func tonLabel(nanotons) = nanotons == nil ? "" : amounts.ton(nanotons, 2)
@@ -71,7 +72,7 @@ on appear() { if faces > 1 && sticker == nil { sticker = nextSticker(floor(clock
 on facesLoaded() { if faces > 1 { sticker = nextSticker(floor(clock / 6), sticker) } }
 
 on change(name) {
-    if name == "game" && game.previousStake != nil {
+    if name == "game" && !typed && game.previousStake != nil {
         stake = amounts.plain(tonLabel(game.previousStake))
     }
     if name == "clock" && faces > 1 {
@@ -80,6 +81,7 @@ on change(name) {
 }
 
 on input(id, text) {
+    typed = true
     stake = amounts.typedGrams(text, 9)
     let a = amount()
     if belowMin(a) {
@@ -93,7 +95,10 @@ on input(id, text) {
     }
 }
 
-on preset(label) { stake = amounts.plain(label) }
+on preset(label) {
+    typed = true
+    stake = amounts.plain(label)
+}
 
 on primary() {
     let a = amount()

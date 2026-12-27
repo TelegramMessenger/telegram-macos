@@ -7,22 +7,20 @@ final class StartShare {
         var problems: [String] = []
     }
 
-    static let pathLimit = 500, waitingLimit = 8
+    static let pathLimit = 500
 
-    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue
-    private var handler: (([URL]) -> Void)?
-    private var waiting: [[URL]] = []
+    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue, open: ([URL]) -> Void
 
     init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) },
-         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated)) {
-        (self.warn, self.activate, self.inspect, self.seconds, self.queue) = (warn, activate, inspect, seconds, queue)
+         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated), open: @escaping ([URL]) -> Void) {
+        (self.warn, self.activate, self.inspect, self.seconds, self.queue, self.open) = (warn, activate, inspect, seconds, queue, open)
     }
 
     static func problem(_ path: String, files: FileManager = .default) -> String? {
         guard PlatformShareMessage.isAbsolutePath(path) else { return "\(path) is not an absolute path" }
         guard files.fileExists(atPath: path) else { return "\(path) does not exist" }
         guard files.isReadableFile(atPath: path) else { return "\(path) can't be read" }
-        let type = (try? files.attributesOfItem(atPath: URL(fileURLWithPath: path).resolvingSymlinksInPath().path))?[.type] as? FileAttributeType
+        let type = (try? files.attributesOfItem(atPath: URL(fileURLWithPath: path).followingLinks.path))?[.type] as? FileAttributeType
         guard type == .typeRegular || type == .typeDirectory else { return "\(path) is neither a file nor a folder" }
         return nil
     }
@@ -74,30 +72,8 @@ final class StartShare {
         }
         guard !urls.isEmpty else { return }
         activate()
-        guard let handler else {
-            waiting.append(urls)
-            if waiting.count > Self.waitingLimit {
-                waiting.removeFirst()
-                warn("Not shared: too many lists of files wait for the share window, the oldest was dropped")
-            }
-            return
-        }
-        handler(urls)
+        open(urls)
     }
-
-    func connect(_ handler: @escaping ([URL]) -> Void) {
-        self.handler = handler
-        let early = waiting
-        waiting = []
-        early.forEach(handler)
-    }
-
-    var isConnected: Bool { handler != nil }
-
-    func whenConnected(_ action: () -> Void) { if handler != nil { action() } }
-
-    var isWaiting: Bool { !waiting.isEmpty }
-    var waitingLists: Int { waiting.count }
 }
 
 extension TelegramStart {
@@ -113,8 +89,6 @@ extension TelegramStart {
         if files.first == "--" { files.removeFirst() }
         return files
     }
-
-    public static func handOver(files: [String], to folder: URL) throws -> Bool { try StartLinks.handOver(files: files, to: folder) }
 
     public static func sharedFiles(_ arguments: [String], in folder: String = FileManager.default.currentDirectoryPath) throws -> (paths: [String], problems: [String]) {
         var paths: [String] = [], problems: [String] = []

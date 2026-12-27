@@ -118,7 +118,6 @@ extension MTFont {
     // MARK: - super/sub scripts
 
     var superscriptShiftUp: CGFloat { fontUnitsToPt(constants.SuperscriptShiftUp) }
-    var superscriptShiftUpCramped: CGFloat { fontUnitsToPt(constants.SuperscriptShiftUpCramped) }
     var subscriptShiftDown: CGFloat { fontUnitsToPt(constants.SubscriptShiftDown) }
     var superscriptBaselineDropMax: CGFloat { fontUnitsToPt(constants.SuperscriptBaselineDropMax) }
     var subscriptBaselineDropMin: CGFloat { fontUnitsToPt(constants.SubscriptBaselineDropMin) }

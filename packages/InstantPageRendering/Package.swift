@@ -35,12 +35,10 @@ let engineValues: [Target.Dependency] = engine.isEmpty ? [] : [
     .product(name: "InAppSettings", package: "InAppSettings"),
     .product(name: "Postbox", package: "TelegramEngine"),
     .product(name: "TelegramCore", package: "TelegramEngine"),
-    .product(name: "TelegramMediaResources", package: "TelegramMediaResources"),
-    .product(name: "DocumentRecords", package: "DocumentXPC"),
 ]
 let values: [Target.Dependency] = portableOnly
     ? [.product(name: "Colors", package: "Strings"), .product(name: "Strings", package: "Strings")] + engineValues
-    : [.product(name: "SharedCore", package: "SharedCore"), .product(name: "DocumentRecords", package: "DocumentXPC")]
+    : [.product(name: "SharedCore", package: "SharedCore")]
 let core: [Target] = [
     .target(
         name: "InstantPageCore",
@@ -54,7 +52,6 @@ let core: [Target] = [
 
 let portablePackages: [Package.Dependency] = [.package(name: "Strings", path: "../Strings")] + (hasEngine ? [
     .package(name: "TelegramEngine", path: engine), .package(name: "InAppSettings", path: "../InAppSettings"),
-    .package(name: "TelegramMediaResources", path: "../TelegramMediaResources"),
 ] : [])
 let macPackages: [Package.Dependency] = isMac ? [.package(name: "PlatformMac", path: "../PlatformMac")] : []
 let testServices: [Target.Dependency] = [.product(name: "CodeHighlightXPC", package: "TelegramXPC")] + (portableOnly ? [

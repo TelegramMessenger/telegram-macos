@@ -2,9 +2,8 @@ use crate::bounds::Bounds;
 use crate::line::{Lines, Path};
 use crate::matrix::Matrix;
 use crate::memory::{Error, Memory};
-use crate::number::{Reach, next_number, next_path_item, next_value, number, pixels, starts_number};
-use crate::pen::Pen;
-use crate::scan::{byte, contains, find_byte, is_separator, is_space, prefix, skip, skip_back, skip_spaces};
+use crate::number::{Reach, next_number, number, pixels};
+use crate::scan::{byte, contains, find_byte, is_space, prefix, skip, skip_back, skip_spaces};
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -18,7 +17,6 @@ const MOST_ATTRIBUTES: usize = 127;
 const MOST_REFERENCES: usize = 64;
 const LONGEST_ID: usize = 63;
 const LONGEST_DECLARATION: usize = 511;
-const KAPPA: f32 = 0.552_284_8;
 
 type Attribute<'a> = (&'a [u8], &'a [u8]);
 
@@ -384,10 +382,6 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    fn end_path(&mut self, is_closed: bool) -> Result<(), Error> {
-        self.lines.end_path(&self.style.matrix, is_closed)
-    }
-
     fn path(&mut self, attributes: &[Attribute<'a>]) -> Result<(), Error> {
         let mut data = None;
         for &(name, value) in attributes {
@@ -398,51 +392,9 @@ impl<'a> Reader<'a> {
             }
         }
         if let Some(data) = data {
-            self.trace(data)?;
+            self.lines.trace::<false>(data, &self.style.matrix)?;
         }
         self.end_shape()
-    }
-
-    fn trace(&mut self, data: &[u8]) -> Result<(), Error> {
-        let mut pen = Pen::default();
-        let mut index = 0;
-        loop {
-            index += usize::from(is_separator(byte(data, index)));
-            if starts_number(byte(data, index)) {
-                let (value, end) = next_value(data, index);
-                index = end;
-                pen.take(value as f32, &mut self.lines)?;
-                continue;
-            }
-            index = skip(data, index, is_separator);
-            let Some(&command) = data.get(index) else {
-                break;
-            };
-            if starts_number(command) {
-                continue;
-            }
-            index += 1;
-            if command | 32 == b'e' {
-                pen.take(0.0, &mut self.lines)?;
-                continue;
-            }
-            pen.start(command);
-            match command | 32 {
-                b'm' => {
-                    self.end_path(false)?;
-                }
-                b'z' => {
-                    if let Some(first) = self.lines.first() {
-                        pen.jump(first);
-                    }
-                    self.end_path(true)?;
-                    let (x, y) = pen.place();
-                    self.lines.move_to(x, y)?;
-                }
-                _ => {}
-            }
-        }
-        self.end_path(false)
     }
 
     fn rect(&mut self, attributes: &[Attribute<'a>]) -> Result<(), Error> {
@@ -461,47 +413,7 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
-        if rx < 0.0 && ry > 0.0 {
-            rx = ry;
-        }
-        if ry < 0.0 && rx > 0.0 {
-            ry = rx;
-        }
-        if rx < 0.0 {
-            rx = 0.0;
-        }
-        if ry < 0.0 {
-            ry = 0.0;
-        }
-        if rx > w / 2.0 {
-            rx = w / 2.0;
-        }
-        if ry > h / 2.0 {
-            ry = h / 2.0;
-        }
-        if w == 0.0 || h == 0.0 {
-            return Ok(());
-        }
-        let lines = &mut self.lines;
-        if rx < 0.00001 || ry < 0.0001 {
-            lines.move_to(x, y)?;
-            lines.line_to(x + w, y)?;
-            lines.line_to(x + w, y + h)?;
-            lines.line_to(x, y + h)?;
-        } else {
-            let k = 1.0 - KAPPA;
-            let (kx, ky) = (rx * k, ry * k);
-            lines.move_to(x + rx, y)?;
-            lines.line_to(x + w - rx, y)?;
-            lines.curve_to([x + w - kx, y, x + w, y + ky, x + w, y + ry])?;
-            lines.line_to(x + w, y + h - ry)?;
-            lines.curve_to([x + w, y + h - ky, x + w - kx, y + h, x + w - rx, y + h])?;
-            lines.line_to(x + rx, y + h)?;
-            lines.curve_to([x + kx, y + h, x, y + h - ky, x, y + h - ry])?;
-            lines.line_to(x, y + ry)?;
-            lines.curve_to([x, y + ky, x + kx, y, x + rx, y])?;
-        }
-        self.end_path(true)?;
+        self.lines.rect([x, y, w, h], [rx, ry], &self.style.matrix)?;
         self.end_shape()
     }
 
@@ -535,17 +447,7 @@ impl<'a> Reader<'a> {
     }
 
     fn oval(&mut self, x: f32, y: f32, rx: f32, ry: f32) -> Result<(), Error> {
-        if !(rx > 0.0 && ry > 0.0) {
-            return Ok(());
-        }
-        let (kx, ky) = (rx * KAPPA, ry * KAPPA);
-        let lines = &mut self.lines;
-        lines.move_to(x + rx, y)?;
-        lines.curve_to([x + rx, y + ky, x + kx, y + ry, x, y + ry])?;
-        lines.curve_to([x - kx, y + ry, x - rx, y + ky, x - rx, y])?;
-        lines.curve_to([x - rx, y - ky, x - kx, y - ry, x, y - ry])?;
-        lines.curve_to([x + kx, y - ry, x + rx, y - ky, x + rx, y])?;
-        self.end_path(true)?;
+        self.lines.oval([x, y], [rx, ry], &self.style.matrix)?;
         self.end_shape()
     }
 
@@ -561,34 +463,18 @@ impl<'a> Reader<'a> {
                 _ => {}
             }
         }
-        self.lines.move_to(x1, y1)?;
-        self.lines.line_to(x2, y2)?;
-        self.end_path(false)?;
+        self.lines.line([x1, y1], [x2, y2], &self.style.matrix)?;
         self.end_shape()
     }
 
     fn polygon(&mut self, attributes: &[Attribute<'a>], is_closed: bool) -> Result<(), Error> {
         for &(name, value) in attributes {
             self.apply(name, value);
-            if name != b"points" {
-                continue;
-            }
-            let mut index = 0;
-            let mut x = None;
-            while index < value.len() {
-                let number = number(next_path_item(value, &mut index)) as f32;
-                let Some(first) = x.take() else {
-                    x = Some(number);
-                    continue;
-                };
-                if self.lines.first().is_none() {
-                    self.lines.move_to(first, number)?;
-                } else {
-                    self.lines.line_to(first, number)?;
-                }
+            if name == b"points" {
+                self.lines.corners(value)?;
             }
         }
-        self.end_path(is_closed)?;
+        self.lines.end_path(&self.style.matrix, is_closed)?;
         self.end_shape()
     }
 

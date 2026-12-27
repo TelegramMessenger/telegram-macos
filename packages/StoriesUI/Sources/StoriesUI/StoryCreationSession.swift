@@ -956,7 +956,9 @@ private final class StoryCreationSession {
             self.recalculateCaptionHeight()
             self.updateCaptionMentions(state)
             guard !self.busy, self.source != nil else { return }
+            let changesDraft = self.adjustments.captionState.string.isEmpty != state.string.isEmpty
             self.adjustments.captionState = state
+            if changesDraft { self.publishState() }
         }
 
         let beginTimelineEdit: () -> Void = { [weak self] in
@@ -1016,10 +1018,7 @@ private final class StoryCreationSession {
             self.scrubVideo(to: timing.start + time - timing.trimStart)
         }
         noteTimeline.onBeginSeeking = beginTimelineEdit
-        noteTimeline.onEndSeeking = { [weak self] in
-            guard let self else { return }
-            self.finishTimelineEdit(resumingAt: self.timeline.position)
-        }
+        noteTimeline.onEndSeeking = timeline.onEndSeeking
 
         audioTimeline.minimumDuration = 0.1
         audioTimeline.onSeek = { [weak self] time in self?.seekSoundtrack(to: time) }
@@ -1316,7 +1315,7 @@ private final class StoryCreationSession {
         guard canChooseMedia, let window else { return }
         setChoosingMedia(true)
         let allowMultiple = collage.map { $0.count - collageTiles.count > 1 } ?? true
-        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts + ["webp"], allowMultiple: allowMultiple, for: window) { [weak self] paths in
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: allowMultiple, for: window) { [weak self] paths in
             guard let self else { return }
             self.setChoosingMedia(false)
             if let paths {

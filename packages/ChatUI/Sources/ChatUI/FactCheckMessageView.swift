@@ -71,7 +71,7 @@ class FactCheckMessageLayout {
         let openInfo = chatInteraction.openInfo
         let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, theme.bubbled).activity, pre: theme.colors.monospacedPre,
                                           isDark: theme.colors.isDark)
-        return ChatMessageEntities.entitySpans(text, entities: entities, message: nil, context: context, fontSize: .text, textColor: presentation.text, linkColor: presentation.link,
+        return ChatMessageEntities.entitySpans(text, entities: entities, message: message, context: context, fontSize: .text, textColor: presentation.text, linkColor: presentation.link,
                                                codeColor: theme.colors.monospacedCode, emoji: .embedded(message.associatedMedia), blocks: blocks) { type, text in
             ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: openInfo, botCommand: { _ in }, hashtag: { _ in },
                                           applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: false)

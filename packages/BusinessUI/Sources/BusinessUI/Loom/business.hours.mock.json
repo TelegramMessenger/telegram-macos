@@ -25,6 +25,14 @@
     ]
   },
   "scenarios": {
+    "refused": {
+      "libraries": {
+        "business.setHours": {
+          "error": "refused",
+          "delayMs": 400
+        }
+      }
+    },
     "off": {
       "libraries": {
         "business.hours": {

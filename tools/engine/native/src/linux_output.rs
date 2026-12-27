@@ -202,7 +202,7 @@ impl Output {
             return;
         }
         stream.queue.clear();
-        (stream.asked, stream.sent) = (0, 0.);
+        stream.sent = 0.;
         if !self.tell(&Command::FlushPlaybackStream(self.channel)) {
             self.lose(&mut stream);
         }
@@ -514,7 +514,7 @@ mod tests {
     }
 
     #[test]
-    fn a_flush_forgets_what_was_queued_and_what_was_asked() {
+    fn a_flush_forgets_what_was_queued_and_still_owes_what_was_asked() {
         let (output, mut server) = output(1);
         lock(&output.stream).asked = 4;
         output.put(&sound(&[1, 2, 3, 4, 5, 6]));
@@ -524,6 +524,10 @@ mod tests {
         drop(stream);
         assert_eq!(output.put(&sound(&[7, 8])), 4);
         assert_eq!(blocks(&mut server), [(7, vec![1, 2])]);
+        lock(&output.stream).asked = 4;
+        output.flush();
+        assert_eq!((output.need(), output.put(&sound(&[9, 10]))), (4, 4));
+        assert_eq!(blocks(&mut server), [(7, vec![9, 10])]);
     }
 
     #[test]

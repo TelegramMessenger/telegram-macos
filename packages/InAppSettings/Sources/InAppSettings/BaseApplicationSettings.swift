@@ -2,7 +2,6 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import Strings
 
 public enum LiteModeKey : String {
     case any
@@ -82,10 +81,7 @@ public struct LiteMode : Codable, Equatable {
     public static var current: () -> (mode: LiteMode, battery: Double) = { (.standart, 100) }
 }
 
-public class BaseApplicationSettings: Codable, ValueEquatable {
-    
-    
-    
+public struct BaseApplicationSettings: Codable, SettingsRecord, Equatable {
     public struct TranslatePaywall : Codable, Equatable {
         public var timestamp: Int32
         public var count: Int32
@@ -108,41 +104,27 @@ public class BaseApplicationSettings: Codable, ValueEquatable {
         }
     }
     
-    public let handleInAppKeys: Bool
-    public let sidebar: Bool
-    public let showCallsTab: Bool
-    public let showContactsTab: Bool
-    public let latestArticles: Bool
-    public let predictEmoji: Bool
-    public let bigEmoji: Bool
-    public let statusBar: Bool
-    public let translateChats: Bool
-    public let doNotTranslate: Set<String>
-    public let paywall: TranslatePaywall?
-    public let liteMode: LiteMode
-    public let highQualityStories: Bool
+    public var handleInAppKeys: Bool
+    public var sidebar: Bool
+    public var showCallsTab: Bool
+    public var showContactsTab: Bool
+    public var latestArticles: Bool
+    public var predictEmoji: Bool
+    public var bigEmoji: Bool
+    public var statusBar: Bool
+    public var translateChats: Bool
+    public var doNotTranslate: Set<String>
+    public var paywall: TranslatePaywall?
+    public var liteMode: LiteMode
+    public var highQualityStories: Bool
 
     public static var defaultSettings: BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: false, sidebar: true, showCallsTab: true, showContactsTab: true, latestArticles: true, predictEmoji: true, bigEmoji: true, statusBar: true, translateChannels: true, doNotTranslate: Set(), paywall: nil, liteMode: .standart, highQualityStories: false)
+        return BaseApplicationSettings(handleInAppKeys: false, sidebar: true, showCallsTab: true, showContactsTab: true, latestArticles: true, predictEmoji: true, bigEmoji: true, statusBar: true, translateChats: true, doNotTranslate: Set(), paywall: nil, liteMode: .standart, highQualityStories: false)
     }
-    
-    init(handleInAppKeys: Bool, sidebar: Bool, showCallsTab: Bool, showContactsTab: Bool, latestArticles: Bool, predictEmoji: Bool, bigEmoji: Bool, statusBar: Bool, translateChannels: Bool, doNotTranslate: Set<String>, paywall: TranslatePaywall?, liteMode: LiteMode, highQualityStories: Bool) {
-        self.handleInAppKeys = handleInAppKeys
-        self.sidebar = sidebar
-        self.showCallsTab = showCallsTab
-        self.showContactsTab = showContactsTab
-        self.latestArticles = latestArticles
-        self.predictEmoji = predictEmoji
-        self.bigEmoji = bigEmoji
-        self.statusBar = statusBar
-        self.translateChats = translateChannels
-        self.doNotTranslate = doNotTranslate
-        self.paywall = paywall
-        self.liteMode = liteMode
-        self.highQualityStories = highQualityStories
-    }
-    
-    public required init(from decoder: Decoder) throws {
+}
+
+extension BaseApplicationSettings {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         
         self.showCallsTab = try container.decode(Int32.self, forKey: "c") != 0
@@ -162,7 +144,6 @@ public class BaseApplicationSettings: Codable, ValueEquatable {
     
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
-
         
         try container.encode(Int32(self.showCallsTab ? 1 : 0), forKey: "c")
         try container.encode(Int32(self.showContactsTab ? 1 : 0), forKey: "ct")
@@ -180,87 +161,8 @@ public class BaseApplicationSettings: Codable, ValueEquatable {
         }
         try container.encode(self.highQualityStories, forKey: "hqs")
     }
-    
-    public func withUpdatedShowCallsTab(_ showCallsTab: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    
-    public func withUpdatedShowContactsTab(_ showContactsTab: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
 
-    public func withUpdatedSidebar(_ sidebar: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    public func withUpdatedTranslateChannels(_ translateChannels: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: translateChannels, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    
-    public func withUpdatedPredictEmoji(_ predictEmoji: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    
-    public func withUpdatedBigEmoji(_ bigEmoji: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    
-    public func withUpdatedStatusBar(_ statusBar: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    public func withUpdatedDoNotTranslate(_ doNotTranslate: Set<String>) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    public func withUpdatedPaywall(_ paywall: TranslatePaywall?) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: paywall, liteMode: self.liteMode, highQualityStories: self.highQualityStories)
-    }
-    public func withUpdatedStoriesQuaility(_ highQualityStories: Bool) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: self.paywall, liteMode: self.liteMode, highQualityStories: highQualityStories)
-    }
-    public func updateLiteMode(_ f: (LiteMode)->LiteMode) -> BaseApplicationSettings {
-        return BaseApplicationSettings(handleInAppKeys: self.handleInAppKeys, sidebar: self.sidebar, showCallsTab: self.showCallsTab, showContactsTab: self.showContactsTab, latestArticles: self.latestArticles, predictEmoji: self.predictEmoji, bigEmoji: self.bigEmoji, statusBar: self.statusBar, translateChannels: self.translateChats, doNotTranslate: self.doNotTranslate, paywall: paywall, liteMode: f(self.liteMode), highQualityStories: self.highQualityStories)
-    }
-    
-    public func isValueEqual(to rhs: BaseApplicationSettings) -> Bool {
-    
-        let lhs = self
-        if lhs.showCallsTab != rhs.showCallsTab || lhs.showContactsTab != rhs.showContactsTab {
-            return false
-        }
-        if lhs.handleInAppKeys != rhs.handleInAppKeys {
-            return false
-        }
-        if lhs.sidebar != rhs.sidebar {
-            return false
-        }
-        if lhs.latestArticles != rhs.latestArticles {
-            return false
-        }
-        if lhs.predictEmoji != rhs.predictEmoji {
-            return false
-        }
-        if lhs.bigEmoji != rhs.bigEmoji {
-            return false
-        }
-        if lhs.statusBar != rhs.statusBar {
-            return false
-        }
-        if lhs.translateChats != rhs.translateChats {
-            return false
-        }
-        if lhs.doNotTranslate != rhs.doNotTranslate {
-            return false
-        }
-        if lhs.paywall != rhs.paywall {
-            return false
-        }
-        if lhs.liteMode != rhs.liteMode {
-            return false
-        }
-        if lhs.highQualityStories != rhs.highQualityStories {
-            return false
-        }
-        return true
-    }
+    public func updateLiteMode(_ f: (LiteMode) -> LiteMode) -> BaseApplicationSettings { with(\.liteMode, f(liteMode)) }
 }
 
 

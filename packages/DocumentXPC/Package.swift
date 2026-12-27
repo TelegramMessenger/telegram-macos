@@ -21,13 +21,14 @@ let package = Package(
         .package(name: "Strings", path: "../Strings"),
         .package(name: "Svg", path: "../Svg"),
         .package(name: "SwiftMath", path: "../SwiftMath"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
-        .target(name: "DocumentRecords"),
+        .target(name: "DocumentRecords", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
-        .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
-        .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI")]),
-        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore", .product(name: "PhoneNumbers", package: "Strings")]),
+        .target(name: "DocumentContactCore", dependencies: ["DocumentRecords", .product(name: "TelegramRust", package: "TelegramRust")]),
+        .target(name: "DocumentTextCore", dependencies: ["DocumentRecords", .product(name: "TextDetection", package: "LoomTelegramAPI"), .product(name: "TelegramRust", package: "TelegramRust")]),
+        .target(name: "DocumentImportCore", dependencies: ["DocumentMessages", "DocumentRecords", "DocumentContactCore", "DocumentTextCore", .product(name: "PhoneNumbers", package: "Strings"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "DocumentClientCore", dependencies: ["DocumentRecords", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "DocumentXPC", dependencies: [
             "DocumentClientCore",
@@ -37,7 +38,8 @@ let package = Package(
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
-            .product(name: "PlatformServices", package: "PlatformServices")
+            .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "TelegramRust", package: "TelegramRust")
         ], exclude: [onAndroid ? "Mac" : "Portable"], linkerSettings: [.linkedFramework("AppKit", .when(platforms: [.macOS])), .linkedFramework("IOSurface", .when(platforms: [.macOS]))]),
         .target(name: "DocumentNative", linkerSettings: [.linkedFramework("CoreServices"), .linkedFramework("CoreVideo")]),
         .target(name: "DocumentServer", dependencies: ["DocumentXPC", "DocumentMessages", "DocumentImportCore", "DocumentNative", "DocumentTextCore", .product(name: "MacPixels", package: "PlatformMac"), .product(name: "PlatformDocumentMac", package: "PlatformMac"), .product(name: "PlatformFormulaMac", package: "PlatformMac"), .product(name: "PlatformRasterMac", package: "PlatformMac"), "Svg", "SwiftMath", .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], linkerSettings: [.linkedFramework("CoreVideo"), .linkedFramework("Accelerate")]),
@@ -75,8 +77,8 @@ for target in package.targets where target.name == "DocumentXPC" {
         return package == "PlatformMac"
     }
 }
-package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom")]))
-package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "PathRaster", package: "PlatformServices"), .product(name: "PictureCompression", package: "BoundedInflate")]))
+package.targets.append(.target(name: "DocumentIcons", dependencies: ["DocumentRecords", "Svg", platform, .product(name: "LoomWireBytes", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]))
+package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PathRaster", package: "PlatformServices"), .product(name: "PictureCompression", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]))
 package.targets.append(.testTarget(name: "DocumentPDFTests", dependencies: ["DocumentPDF", "Svg"]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",
@@ -108,7 +110,7 @@ let portableOnly = true
 #endif
 
 if portableOnly {
-    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices", "Strings"].contains($0.name) }
+    package.dependencies.removeAll { !["BoundedInflate", "LoomTelegramAPI", "PlatformServices", "Strings", "TelegramRust"].contains($0.name) }
     package.targets.removeAll { ["DocumentXPC", "DocumentNative", "DocumentServer", "DocumentXPCTests"].contains($0.name) }
     package.products = package.targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
 }

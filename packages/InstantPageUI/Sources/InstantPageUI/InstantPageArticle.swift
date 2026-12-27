@@ -6,6 +6,7 @@ import InputDataUI
 import Localization
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LockdownMode
 import LoomUI
 import Postbox
@@ -13,34 +14,31 @@ import RangeSet
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 import Colors; import FoundationUtils
-import InstantPageDocument; import InstantPageRendering; import InstantPageState
+import InstantPageDocument; import InstantPageRendering
 
-public typealias ArticleBinding = (key: String, close: () -> Void, appearance: Signal<InstantViewAppearance, NoError>,
-    stored: (TelegramMediaWebpage) -> Signal<InstantPageStoredState?, NoError>, actualize: (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>)
-
-public extension AppAction {
-    static var articleData: AppAction<InstantPageArticle, ArticleBinding?> { .init("articles.session") }
-}
-
-public final class InstantPageArticle: LoomScreenLibrary {
-    public func subscribe(_ source: String, widths: Value, update: @escaping (Value) -> Void) -> () -> Void {
-        switch source {
-        case "articles.document": return session.subscribeDocument(update)
-        case "articles.tables": return session.subscribeTables(widths, update)
-        case "articles.audio":
+public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
+    public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        let update: (Value) -> Void = { emit(LoomAppDataUpdate($0)) }
+        switch read.fields {
+        case .articleDocument: return session.subscribeDocument(update)
+        case let .articleTables(widths): return session.subscribeTables(.list(widths), update)
+        case .articleAudio:
             session.audioPlayback.attach(update)
             return { [weak session] in session?.audioPlayback.detach() }
-        case "articles.mediaStatus":
+        case .articleMedia:
             let token = session.mediaWatcher.attach(update)
             return { [weak session] in session?.mediaWatcher.detach(token) }
-        default: break
+        default: return nil
         }
-        return {}
     }
+
+    public func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    public func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 
     func publish(_ value: Value) {
         guard case let .list(command) = value, let name = command.first?.asString else { return }
@@ -63,6 +61,7 @@ public final class InstantPageArticle: LoomScreenLibrary {
         case "toggleMediaFetch":
             if let key = args.first?.asString { session.mediaWatcher.toggle(key) }
         case "progress": onProgress?(args.first ?? .null)
+        case "leave": if case let .record(details)? = args.first { session.leave(details) }
         default: break
         }
     }
@@ -131,7 +130,6 @@ final class InstantPageSession {
 
     let context: any AccountContextProtocol
     private let anchor: String?
-    var binding: ArticleBinding?
     weak var article: InstantPageArticle?
     weak var screen: LoomScreenController?
 
@@ -143,9 +141,9 @@ final class InstantPageSession {
         }
     }
     private(set) var instantPage: InstantPage?
-    private var appearance: InstantViewAppearance = .defaultSettings
+    private var appearance: InstantViewAppearance?
     private var currentTheme: TelegramPresentationTheme = theme
-    private var reading = InstantPageReading()
+    private var stored: InstantPageStoredState?
     private var codeHighlightRefreshPending = false
 
     let coverImages: LoomMediaImages
@@ -167,13 +165,8 @@ final class InstantPageSession {
 
     private let documentPromise = ValuePromise<Value>(ignoreRepeated: true)
 
-    private let appearanceDisposable = MetaDisposable()
-    private let themeDisposable = MetaDisposable()
-    private let loadStoredStateDisposable = MetaDisposable()
-    private let actualizeDisposable = MetaDisposable()
     private let loadWebpageDisposable = MetaDisposable()
-    private var codeHighlightObserver: NSObjectProtocol?
-    private var subscriptionsActive = false
+    private var subscriptions: DisposableSet?
 
     init(
         context: any AccountContextProtocol,
@@ -195,18 +188,10 @@ final class InstantPageSession {
     }
 
     deinit {
-        binding?.close()
-        if let observer = codeHighlightObserver {
-            NotificationCenter.default.removeObserver(observer)
-        }
         for highlight in codeHighlights {
             highlight.removeObserver(owner: self)
         }
-        appearanceDisposable.dispose()
-        themeDisposable.dispose()
-        loadStoredStateDisposable.dispose()
-        actualizeDisposable.dispose()
-        loadWebpageDisposable.dispose()
+        stopSubscriptions()
     }
 
     static func itemKey(from imageName: String) -> String? {
@@ -229,14 +214,12 @@ final class InstantPageSession {
     }
 
     func currentPageTheme() -> InstantPageTheme {
-        instantPageThemeForType(currentTheme.insantPageThemeType, settings: appearance)
+        instantPageThemeForType(currentTheme.insantPageThemeType, settings: appearance ?? .defaultSettings)
     }
 
     func subscribeDocument(_ update: @escaping (Value) -> Void) -> () -> Void {
         startSubscriptionsIfNeeded()
-        if source == nil {
-            rebuildSource()
-        }
+        if source == nil { rebuildSource() }
         let disposable = documentPromise.get().start(next: update)
         return { [weak self] in
             disposable.dispose()
@@ -245,54 +228,36 @@ final class InstantPageSession {
     }
 
     private func startSubscriptionsIfNeeded() {
-        guard let binding, !subscriptionsActive else { return }
-        subscriptionsActive = true
-
-        codeHighlightObserver = NotificationCenter.default.addObserver(
-            forName: instantPageCodeHighlightDidUpdate,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
+        guard subscriptions == nil else { return }
+        let account = context.account, subscriptions = DisposableSet()
+        self.subscriptions = subscriptions
+        let observer = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] notification in
             guard let keys = notification.object as? Set<InstantPageCodeHighlightKey> else { return }
             self?.refreshCodeHighlights(keys: keys)
         }
-
-        themeDisposable.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] app in
-            guard let self else { return }
-            if self.currentTheme !== app.presentation {
-                self.currentTheme = app.presentation
-                self.publishDocument()
-            }
-        }))
-
-        appearanceDisposable.set((binding.appearance |> deliverOnMainQueue).start(next: { [weak self] appearance in
-            guard let self else { return }
-            self.reading.open(at: self.webPage.id.flatMap { appearance.state[$0] }.map { (Int($0.blockId), Double($0.blockOffset)) })
-            self.appearance = appearance
+        subscriptions.add(ActionDisposable { NotificationCenter.default.removeObserver(observer) })
+        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] app in
+            guard let self, self.currentTheme !== app.presentation else { return }
+            self.currentTheme = app.presentation
             self.publishDocument()
         }))
-
-        loadStoredStateDisposable.set((binding.stored(webPage) |> deliverOnMainQueue).start(next: { [weak self] state in
+        subscriptions.add((combineLatest(context.engine.storedArticleState(webPage.webpageId.id), ivAppearance(postbox: account.postbox)) |> deliverOnMainQueue).start(next: { [weak self] stored, appearance in
             guard let self else { return }
-            self.reading.restore(state?.details.map { (Int(clamping: $0.index), $0.expanded) } ?? [])
+            (self.stored, self.appearance) = (stored, appearance)
             self.publishDocument()
         }))
+        subscriptions.add((actualizedWebpage(account: account, webpage: webPage) |> deliverOnMainQueue).start(next: { [weak self] in self?.updateWebPage($0) }))
+    }
 
-        actualizeDisposable.set((binding.actualize(webPage) |> deliverOnMainQueue).start(next: { [weak self] webpage in
-            self?.updateWebPage(webpage)
-        }))
+    func leave(_ details: LoomRecord) {
+        guard let top = screen?.loomView?.scrollPosition(), let block = Int32(top.key.text.dropFirst("block_".count)) else { return }
+        let details = details.compactMap { key, expanded in Int32(key).map { InstantPageStoredState.Details(index: $0, expanded: expanded.isTruthy, details: []) } }
+        context.engine.storeArticleState(InstantPageStoredState(block: block, offset: Double(-top.offset), details: details), webPage.webpageId.id)
     }
 
     private func stopSubscriptions() {
-        subscriptionsActive = false
-        if let observer = codeHighlightObserver {
-            NotificationCenter.default.removeObserver(observer)
-            codeHighlightObserver = nil
-        }
-        appearanceDisposable.set(nil)
-        themeDisposable.set(nil)
-        loadStoredStateDisposable.set(nil)
-        actualizeDisposable.set(nil)
+        subscriptions?.dispose()
+        subscriptions = nil
         loadWebpageDisposable.set(nil)
     }
 
@@ -319,11 +284,7 @@ final class InstantPageSession {
 
     func openUrl(url: String, webpageId: MediaId?, progress: @escaping (CGFloat) -> Void) {
         loadWebpageDisposable.set(nil)
-        AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, { value in
-            progress(value)
-        }, { [weak self] disposable in
-            self?.loadWebpageDisposable.set(disposable)
-        }))
+        AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, source?.misnamedLinks.contains(url) == true, screen?.window, progress, { [weak self] in self?.loadWebpageDisposable.set($0) }))
     }
 
     func openMedia(_ index: Int) {
@@ -370,13 +331,23 @@ final class InstantPageSession {
     }
 
     private func publishDocument() {
-        guard let source else { return }
+        guard let source, appearance != nil else { return }
         documentPromise.set(.record(LoomRecord(source.document(theme: currentPageTheme(), ring: currentTheme.colors.blackTransparent).merging([
             "ready": true,
-            "storedDetails": .record(LoomRecord(Dictionary(uniqueKeysWithValues: reading.details.map { ("\($0)", .bool($1)) }))),
+            "storedDetails": .record(LoomRecord(Dictionary(stored?.details.map { ("\($0.index)", .bool($0.expanded)) } ?? []) { $1 })),
             "anchor": .string(anchor ?? ""),
-            "read": reading.position.map { .record(["block": .int($0.block), "offset": .double($0.offset)]) } ?? .null,
+            "read": stored?.position ?? .null,
         ]) { $1 })))
         publishTables()
+    }
+}
+
+private extension TelegramEngine {
+    func storedArticleState(_ id: Int64) -> Signal<InstantPageStoredState?, NoError> {
+        data.get(EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: ItemCacheEntryId.key(id))) |> map { $0?.get(InstantPageStoredState.self) }
+    }
+
+    func storeArticleState(_ state: InstantPageStoredState, _ id: Int64) {
+        _ = itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, id: ItemCacheEntryId.key(id), item: state).start()
     }
 }

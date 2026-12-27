@@ -29,6 +29,219 @@
      stream_config_rtx.ssrc = rtx.ssrcs[index];
      stream_config_rtx.payload_type = rtx.payload_type;
    }
+--- a/tg_owt/src/modules/audio_device/linux/audio_device_pulse_linux.cc
++++ b/tg_owt/src/modules/audio_device/linux/audio_device_pulse_linux.cc
+@@ -47,6 +47,14 @@
+               GetPulseSymbolTable(), sym)
+ 
+ namespace webrtc {
++
++static void CopySoundCard(const pa_proplist* properties, char* guid) {
++  const char* card = LATE(pa_proplist_gets)(properties, "alsa.card");
++  const char* device = LATE(pa_proplist_gets)(properties, "alsa.device");
++  if (guid && card && device) {
++    snprintf(guid, kAdmMaxGuidSize, "hw:%s,%s", card, device);
++  }
++}
+ 
+ AudioDeviceLinuxPulse::AudioDeviceLinuxPulse()
+     : _ptrAudioBuffer(nullptr),
+@@ -251,6 +259,8 @@
+     return -1;
+   }
+ 
++  PlayoutDevices();
++
+   // check if default device
+   if (_outputDeviceIndex == 0) {
+     uint16_t deviceIndex = 0;
+@@ -288,6 +298,8 @@
+     return -1;
+   }
+ 
++  RecordingDevices();
++
+   // Check if default device
+   if (_inputDeviceIndex == 0) {
+     uint16_t deviceIndex = 0;
+@@ -660,6 +672,7 @@
+ 
+   pa_operation* paOperation = nullptr;
+   _numPlayDevices = 1;  // init to 1 to account for "default"
++  _outputDeviceIndex = 0;
+ 
+   // get the whole list of devices and update _numPlayDevices
+   paOperation =
+@@ -688,6 +701,13 @@
+     return -1;
+   }
+ 
++  _outputDeviceName[0] = '\0';
++  _playDeviceName = _outputDeviceName;
++  _deviceIndex = index;
++  PlayoutDevices();
++  _playDeviceName = nullptr;
++  _deviceIndex = -1;
++
+   _outputDeviceIndex = index;
+   _outputDeviceIsSpecified = true;
+ 
+@@ -696,8 +716,7 @@
+ 
+ int32_t AudioDeviceLinuxPulse::SetPlayoutDevice(
+     AudioDeviceModule::WindowsDeviceType /*device*/) {
+-  RTC_LOG(LS_ERROR) << "WindowsDeviceType not supported";
+-  return -1;
++  return SetPlayoutDevice(uint16_t{0});
+ }
+ 
+ int32_t AudioDeviceLinuxPulse::PlayoutDeviceName(
+@@ -726,6 +745,7 @@
+   // Tell the callback that we want
+   // The name for this device
+   _playDisplayDeviceName = name;
++  _deviceGuid = guid;
+   _deviceIndex = index;
+ 
+   // get playout devices
+@@ -733,6 +753,7 @@
+ 
+   // clear device name and index
+   _playDisplayDeviceName = nullptr;
++  _deviceGuid = nullptr;
+   _deviceIndex = -1;
+ 
+   return 0;
+@@ -764,6 +785,7 @@
+   // Tell the callback that we want
+   // the name for this device
+   _recDisplayDeviceName = name;
++  _deviceGuid = guid;
+   _deviceIndex = index;
+ 
+   // Get recording devices
+@@ -771,6 +793,7 @@
+ 
+   // Clear device name and index
+   _recDisplayDeviceName = nullptr;
++  _deviceGuid = nullptr;
+   _deviceIndex = -1;
+ 
+   return 0;
+@@ -781,6 +804,7 @@
+ 
+   pa_operation* paOperation = nullptr;
+   _numRecDevices = 1;  // Init to 1 to account for "default"
++  _inputDeviceIndex = 0;
+ 
+   // Get the whole list of devices and update _numRecDevices
+   paOperation = LATE(pa_context_get_source_info_list)(
+@@ -809,6 +833,13 @@
+     return -1;
+   }
+ 
++  _inputDeviceName[0] = '\0';
++  _recDeviceName = _inputDeviceName;
++  _deviceIndex = index;
++  RecordingDevices();
++  _recDeviceName = nullptr;
++  _deviceIndex = -1;
++
+   _inputDeviceIndex = index;
+   _inputDeviceIsSpecified = true;
+ 
+@@ -817,8 +848,7 @@
+ 
+ int32_t AudioDeviceLinuxPulse::SetRecordingDevice(
+     AudioDeviceModule::WindowsDeviceType /*device*/) {
+-  RTC_LOG(LS_ERROR) << "WindowsDeviceType not supported";
+-  return -1;
++  return SetRecordingDevice(uint16_t{0});
+ }
+ 
+ int32_t AudioDeviceLinuxPulse::PlayoutIsAvailable(bool& available) {
+@@ -1352,9 +1382,13 @@
+     return;
+   }
+ 
++  if (strcmp(i->name, _outputDeviceName) == 0) {
++    _outputDeviceIndex = _numPlayDevices;
++  }
+   if (_numPlayDevices == _deviceIndex) {
+     // Convert the device index to the one of the sink
+     _paDeviceIndex = i->index;
++    CopySoundCard(i->proplist, _deviceGuid);
+ 
+     if (_playDeviceName) {
+       // Copy the sink name
+@@ -1381,9 +1415,13 @@
+ 
+   // We don't want to list output devices
+   if (i->monitor_of_sink == PA_INVALID_INDEX) {
++    if (strcmp(i->name, _inputDeviceName) == 0) {
++      _inputDeviceIndex = _numRecDevices;
++    }
+     if (_numRecDevices == _deviceIndex) {
+       // Convert the device index to the one of the source
+       _paDeviceIndex = i->index;
++      CopySoundCard(i->proplist, _deviceGuid);
+ 
+       if (_recDeviceName) {
+         // copy the source name
+@@ -2009,12 +2047,13 @@
+     _startPlay = false;
+     _playDeviceName = nullptr;
+ 
++    PlayoutDevices();
++
+     // Set if not default device
+     if (_outputDeviceIndex > 0) {
+       // Get the playout device name
+       _playDeviceName = new char[kAdmMaxDeviceNameSize];
+-      _deviceIndex = _outputDeviceIndex;
+-      PlayoutDevices();
++      strcpy(_playDeviceName, _outputDeviceName);
+     }
+ 
+     // Start muted only supported on 0.9.11 and up
+@@ -2180,12 +2219,13 @@
+ 
+     _recDeviceName = nullptr;
+ 
++    RecordingDevices();
++
+     // Set if not default device
+     if (_inputDeviceIndex > 0) {
+       // Get the recording device name
+       _recDeviceName = new char[kAdmMaxDeviceNameSize];
+-      _deviceIndex = _inputDeviceIndex;
+-      RecordingDevices();
++      strcpy(_recDeviceName, _inputDeviceName);
+     }
+ 
+     PaLock();
+--- a/tg_owt/src/modules/audio_device/linux/audio_device_pulse_linux.h
++++ b/tg_owt/src/modules/audio_device/linux/audio_device_pulse_linux.h
+@@ -308,6 +308,9 @@
+   char* _recDeviceName;
+   char* _playDisplayDeviceName;
+   char* _recDisplayDeviceName;
++  char* _deviceGuid = nullptr;
++  char _inputDeviceName[kAdmMaxDeviceNameSize] = {0};
++  char _outputDeviceName[kAdmMaxDeviceNameSize] = {0};
+   char _paServerVersion[32];
+ 
+   int8_t* _playBuffer;
+--- a/tg_owt/src/modules/audio_device/linux/pulseaudiosymboltable_linux.h
++++ b/tg_owt/src/modules/audio_device/linux/pulseaudiosymboltable_linux.h
+@@ -61,6 +61,7 @@
+   X(pa_cvolume_set)                        \
+   X(pa_operation_get_state)                \
+   X(pa_operation_unref)                    \
++  X(pa_proplist_gets)                      \
+   X(pa_stream_connect_playback)            \
+   X(pa_stream_connect_record)              \
+   X(pa_stream_disconnect)                  \
 --- a/tg_owt/src/modules/audio_processing/echo_detector/mean_variance_estimator.cc
 +++ b/tg_owt/src/modules/audio_processing/echo_detector/mean_variance_estimator.cc
 @@ -26,8 +26,8 @@

@@ -119,7 +119,7 @@ final class PreviewSenderAttachmentsTests: XCTestCase {
     }
 
     func testOnlyPlainPicturesGetAPlaceholder() {
-        for (mime, expected) in [("image/jpeg", true), ("image/heic", true), ("image/png", true), ("image/tiff", true), ("image/webp", false), ("image/gif", false), ("video/mp4", false)] {
+        for (mime, expected) in [("image/jpeg", true), ("image/heic", true), ("image/png", true), ("image/tiff", true), ("image/webp", true), ("image/gif", false), ("video/mp4", false)] {
             XCTAssertEqual(PreviewSenderPlaceholder.isPhoto(mime: mime), expected, mime)
         }
         for (width, height, expected) in [(1280, 720, true), (3024, 4032, true), (42, 42, true), (399, 42, true), (1, 5000, true), (400, 42, false), (42, 41, false), (100, 0, false), (100, 41, false), (5000, 1, false)] {

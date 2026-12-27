@@ -37,6 +37,7 @@ let messageMenuLayout = 0
 let compactPlayer = 0
 let chatDateCalendar = 0
 let datePillFullWidth = 0
+let messageShareAlways = 0
 let folderSettingsLayout = 0
 let proxySettingsLayout = 0
 let languagePackLayout = 0
@@ -57,7 +58,7 @@ component SettingsScreen() {
     ScrollView { SettingsColumn(bottom: 20) { content } }.background(.background).fillHeight()
 }
 component FillScreen(bottom = 20, surface = "page") {
-    ScrollView { content; Spacer().frame(height: bottom) }.background(surface == "card" ? .card : .background).fillHeight()
+    ScrollView { content; Spacer().frame(height: bottom) }.background(surface == "card" ? .card : surface == "list" ? .groupedBackground : .background).fillHeight()
 }
 component LoadingState() { EmptyState(loading: true) }
 component LoadingRow(height = 42) { HStack(spacing: 0) { Spinner().padding(leading: 1, top: 1) }.frame(height: height - 1).fillWidth() }
@@ -147,7 +148,13 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth().id(id)
 }
 component StepSliderRow(value, steps, id, markers = []) {
-    StepControl(value: value, steps: steps, markers: markers, variant: .row).onChange { emit("select", id, newValue) }
+    StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id)
+}
+component PreciseSlider(value, id, label, spoken, editable = false) {
+    Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
+        .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
+        .accessibility(label, value: spoken)
+        .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
 }
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
     let header = showValue != "" || count(markers) > 0
@@ -174,10 +181,7 @@ component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail 
             }.pixelCenter().padding(top: top / 2 - 12).fillWidth()
         }
         VStack(spacing: 0) {
-            Slider(value, lineWidth: 3, step: 0.1).tint(.accent).background(.secondary).borderColor(.separator).foreground(editable ? "white" : "card").frame(height: 20).fillWidth()
-                .onChange { emit("update", id, newValue) }.onTap { if editable { emit("edit", id) } }
-                .accessibility(label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), value: spoken)
-                .accessibilityAction(editable ? l10n("VoiceOver.Common.SetPrice") : "") { emit("edit", id) }
+            PreciseSlider(value: value, id: id, label: label != "" ? label : (count(markers) > 1 ? markers[0] + " – " + markers[1] : spoken), spoken: spoken, editable: editable)
         }.padding(leading: 20, trailing: 20, top: top).fillWidth()
     }.frame(height: height).fillWidth()
 }
@@ -197,27 +201,38 @@ component SelectorRow(title, value, id, arrow = true, enabled = true, pending = 
 component ActionRow(title, id, color = "accent", enabled = true, pending = false) {
     Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled); Spacer(); if pending { RowSpinner() } }.busy(pending)
 }
-type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, event: string?, loading: bool?, pending: bool? }
+type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, multiline: bool?, event: string?, loading: bool?, pending: bool? }
 type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow]?, hidden: bool?, gap: number?, trailing: number?, tight: bool?, table: bool?, inset: number?, error: string?, bold: bool?, footerId: string?, footerColor: string?, plain: bool? }
+func previousSection(sections, index) = last(filter(slice(sections, 0, index), x => x.hidden != true))
 component SettingsPage(sections: [PageSection], ready = true, gap = sectionGap, table = false) {
-    SettingsScreen { if ready { inline for s, i in sections { SettingsSection(section: s, gap: gap, table: table, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
+    SettingsScreen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: gap, table: table, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
 component FormPage(sections: [PageSection], ready = true) {
-    Screen { if ready { inline for s, i in sections { SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
+    Screen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
 component FillFormPage(sections: [PageSection], ready = true, bottom = 20) {
-    FillScreen(bottom: bottom) { VStack(spacing: 0, alignment: .leading) { if ready { inline for s, i in sections { SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } } }
+    FillScreen(bottom: bottom) { VStack(spacing: 0, alignment: .leading) { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } } }
 }
 component FillPage(sections: [PageSection], ready = true, bottom = 20) {
-    FillScreen(bottom: bottom) { if ready { inline for s, i in sections { SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
+    FillScreen(bottom: bottom) { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
-component SettingsSection(section: PageSection, gap = sectionGap, table = false, first = false) {
+component SettingsSection(section: PageSection, gap = sectionGap, table = false, first = false, afterFooter = false) {
     if section.hidden != true {
-        if (section.gap ?? gap) > 0 { ListSectionBreak(gap: section.gap ?? gap, first: first) }
+        if (section.gap ?? gap) > 0 {
+            ListSectionBand(part: first ? "first" : afterFooter ? "afterFooter" : "divider") {
+                ListSectionBreak(gap: section.gap ?? gap, first: first)
+            }
+        }
         if section.header != nil { Header(text: section.header, tight: section.tight ?? false, table: section.table ?? table) }
         if section.rows != nil { PageRows(rows: section.rows, trailing: section.trailing ?? 1, inset: section.inset ?? 0) { slot row(r) { slot row(r) { } } } } else { slot section(section) { } }
         if section.error != nil { InputError(text: section.error) }
-        if section.footer != nil { if section.footerId != nil || section.footerColor != nil || section.plain != nil { KitFooter(section: section, tight: (section.tight ?? false) || (section.table ?? table)) } else { Footer(text: section.footer, bold: section.bold ?? true, tight: (section.tight ?? false) || (section.table ?? table)) } }
+        if section.footer != nil {
+            ListSectionBand(part: "footer") {
+                let tight = (section.tight ?? false) || (section.table ?? table)
+                if section.footerId != nil || section.footerColor != nil || section.plain != nil { KitFooter(section: section, tight: tight) }
+                else { Footer(text: section.footer, bold: section.bold ?? true, tight: tight) }
+            }
+        }
     }
 }
 component KitFooter(section: PageSection, tight) {
@@ -253,7 +268,7 @@ component KitRow(r) {
     } else if r.kind == "check" {
         if r.option != nil { KitBoundCheck(title: r.title, value: r.value, option: r.option, id: r.id) } else if r.event == nil { ChoiceRow(id: r.id, title: r.title, on: r.on ?? false, multiple: r.multiple ?? false) } else { ChoiceRow(id: r.id, title: r.title, on: r.on ?? false, multiple: r.multiple ?? false).onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } } }
     } else if r.kind == "input" {
-        InputRow(text: r.value, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0, counter: r.counter ?? false)
+        InputRow(text: r.value, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0, counter: r.counter ?? false, multiline: r.multiline ?? false)
     } else {
         slot row(r) { }
     }
@@ -544,7 +559,7 @@ component LazyRows(items, height, key = "id", inset = 0, token = nil, loading = 
 component ProfileBioField(placeholder, text, remaining) {
     ProfileBioFrame(remaining: remaining) {
         slot input(size) {
-            TextField(placeholder, text: text).font(size: size).background("clear").rich(["entities": [], "transforms": false]).id("about").grow()
+            TextField(placeholder, text: text).font(size: size).background("clear").rich(["entities": [], "transforms": false]).lineLimit(28).id("about").grow()
                 .onChange { emit("input", "about", text) }.onTap { emit("submit", "about") }
         }
     }
@@ -556,13 +571,13 @@ component PromptInput(text, id, label, limit, issue) {
             .onChange { emit("input", id, text) }.onTap { emit("submit", id) }
     }
 }
-component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "") {
+component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false) {
     let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
     FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
-                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().onChange { emit("input", id, text) }.onTap { emit("submit", id) }
+                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
         }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
@@ -627,7 +642,7 @@ component RichTextField(placeholder, text, options, id, ink) {
     TextField(placeholder, text: text).rich(options).id(id).fillWidth().color(ink)
 }
 component RichFieldInput(placeholder, value, options, limit, id, fill = "clear") {
-    TextField(placeholder).text(value).rich(options).limit(limit).id(id).background(fill)
+    TextField(placeholder).text(value).rich(options).limit(limit).lineLimit(limit > 32 ? 28 : 0).id(id).background(fill)
 }
 component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)
@@ -712,8 +727,11 @@ component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, cou
     HStack(spacing: 0) {
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
-                TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).placeholderLines(placeholderLines).id(id).fillWidth()
-                    .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+                HStack(spacing: 0, alignment: .top) {
+                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth()
+                        .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
+                    content
+                }.fillWidth()
             }
         }
     }.padding(leading: inset, top: padded ? 12 : 0, bottom: padded ? 12 : 0, trailing: inset + (emoji ? 28 : 0)).fillWidth()
@@ -867,15 +885,15 @@ component MoreActionsButton(size = 20, ink = "grayIcon.darker", scale = 1, press
 }
 component ImageButton(image, width = 0, height = 0, background = "", hover = "", highlight = "", radius = 0, scale = 1, enabled = true, selected = false, hardImage = false, hoverImage = "", highlightImage = "", tint = "", hoverTint = "", cursor = "", animated = true) {
     IconButtonFrame(image: image, enabled: enabled, selected: selected) {
-        Image(selected && enabled && highlightImage != "" ? highlightImage : image).hardEdges(hardImage).hoverImage(selected ? "" : hoverImage).pressImage(highlightImage).hoverTint(selected ? "" : hoverTint).pressTint(tint).crossfade(animated ? 0.2 : 0)
+        Image(selected && enabled && highlightImage != "" ? highlightImage : image).hardEdges(hardImage).tint(tint).hoverImage(selected ? "" : hoverImage).pressImage(highlightImage).hoverTint(selected ? "" : hoverTint).pressTint(tint).crossfade(animated ? 0.2 : 0)
     }.spacing(0).justify(.center).pixelCenter()
         .frame(width: width > 0 ? width : nil, height: height > 0 ? height : nil)
         .background(selected && enabled && highlight != "" ? highlight : background).hoverColor(selected ? "" : hover).pressColor(highlight)
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled).cursor(cursor)
 }
-component TextButton(title, size = 13, weight = "regular", color = "accent", background = "", hover = "", highlight = "", radius = 0, width = 0, height = 0, padH = 0, padV = 0, scale = 1, enabled = true, selected = false, image = "", imageRight = false, gap = 6, highlightColor = "", subtitle = "", subtitleColor = "", subtitleSize = 0, textOffsetX = 0, textOffsetY = 0, cursor = "", loading = false) {
+component TextButton(title, size = 13, weight = "regular", color = "accent", background = "", hover = "", highlight = "", radius = 0, width = 0, height = 0, padH = 0, padV = 0, scale = 1, enabled = true, selected = false, image = "", imageRight = false, mirrorImage = false, gap = 6, highlightColor = "", subtitle = "", subtitleColor = "", subtitleSize = 0, textOffsetX = 0, textOffsetY = 0, cursor = "", loading = false) {
     TextButtonFrame(title: title, enabled: enabled, selected: selected, loading: loading) {
-        if image != "" && !imageRight { Image(image) }
+        if image != "" && !imageRight { Image(image).flipsForRightToLeft(mirrorImage) }
         if subtitle != "" {
             VStack(spacing: 1, alignment: image != "" ? .leading : .center) {
                 Text(title).font(size: size, weight: weight).color(selected && highlightColor != "" ? highlightColor : color).pressTint(selected ? "" : highlightColor).lineLimit(1).textAlign(.center).opacity(enabled ? 1 : 0.5)
@@ -889,7 +907,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         } else {
             Text(title).font(size: size, weight: weight).color(selected && highlightColor != "" ? highlightColor : color).pressTint(selected ? "" : highlightColor).lineLimit(1).textAlign(.center).frame(maxWidth: image == "" && width > 0 ? "infinity" : nil).opacity(enabled ? 1 : 0.5).offsetX(textOffsetX).offsetY((image != "" && !imageRight ? -1 : 0) + textOffsetY)
         }
-        if image != "" && imageRight { Image(image) }
+        if image != "" && imageRight { Image(image).flipsForRightToLeft(mirrorImage) }
     }.spacing(gap).justify(.center).pixelCenter(image != "" || subtitle != "" ? "round" : false)
         .padding(leading: round(padH / 2), trailing: padH - round(padH / 2), top: floor(padV / 2), bottom: padV - floor(padV / 2))
         .frame(width: width > 0 ? width : nil, height: height > 0 ? height : nil)
@@ -1105,13 +1123,10 @@ component OptionItem(image, title, text = "", inset = 40, infoImage = "", links 
         }.padding(leading: inset)
     }.fillWidth().accessibility(title, role: "staticText", value: text)
 }
-component Slideshow(page, count, dir = "fade", width, height, on = "white", off = "#ffffff80", id = "", tapTop = 0) {
+component Slideshow(page, count, dir = "fade", width, height, on = "white", off = "#ffffff80", id = "") {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) { ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).contentTransition(dir) }.frame(width: width, height: height).clip()
-        HStack(spacing: 0) {
-            Rect().background("clear").frame(width: width / 2, height: height - tapTop).onTap { emit("prev", id, page) }.accessibility(role: "none")
-            Rect().background("clear").frame(width: width - width / 2, height: height - tapTop).onTap { emit("next", id, page) }.accessibility(role: "none")
-        }.offset(y: tapTop)
+            .id(id + "-page").pressOpacity(1).onTap { if x < width / 2 { emit("prev", id, page) } else { emit("next", id, page) } }.accessibility(role: "group")
         PageDots(count: count, page: page, width: width, height: height, on: on, off: off, id: id)
     }.frame(width: width, height: height).onSwipe { if direction > 0 { emit("next", id, page) } else { emit("prev", id, page) } }.accessibility(count > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, count) : "", role: "groupWithChildren").accessibilityAction(count > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) { if action == 0 { emit("prev", id, page) } else { emit("next", id, page) } }
 }
@@ -1128,7 +1143,8 @@ component PageDots(count, page, width, height, on = "white", off = "#ffffff80", 
     let start = count <= 7 ? 0 : max(0, min(page - 3, count - 7))
     ZStack(alignment: .topLeading) {
         for i in range(max(0, start - 3), min(count, start + n + 3)) key i {
-            Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>").color(i == page ? on : off).rasterize(true).hardEdges().padding((15 - 6) / 2).frame(width: 15, height: 15).offset(x: (i - start) * 12).opacity(i >= start && i < start + n ? 1 : 0).animation(duration: 0.2, curve: "easeInOut", appear: "pixelSteps").onTap { emit("page", id, i) }.accessibility(l10n("VoiceOver.Common.PageOf", i + 1, count), role: i >= start && i < start + n ? "button" : "none", value: i == page ? "1" : "0")
+            let edge = min(start > 0 ? i - start : n, start + n < count ? start + n - 1 - i : n)
+            Svg("<svg viewBox='0 0 6 6' width='6' height='6'><circle cx='3' cy='3' r='3' fill='currentColor'/></svg>").color(i == page ? on : off).rasterize(true).hardEdges().padding((15 - 6) / 2).frame(width: 15, height: 15).scale(i == page ? 1.35 : edge < 1 ? 0.5 : edge == 1 ? 0.75 : 1).offset(x: (i - start) * 12).opacity(i >= start && i < start + n ? 1 : 0).animation(duration: 0.3, curve: "easeInOut", appear: "pixelSteps").onTap { emit("page", id, i) }.accessibility(l10n("VoiceOver.Common.PageOf", i + 1, count), role: i >= start && i < start + n ? "button" : "none", value: i == page ? "1" : "0")
         }
     }.frame(width: n * 12 + 15, height: 15).clip().offset(x: (width - (n * 12 + 15) + 12) / 2, y: height - 23)
 }
@@ -1280,7 +1296,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
         }
         if key != "" { Text(keyLabel(key)).font(.body).color("text@0.25").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
-        if submenu || arrowSpace { Image("icon.menuMore").opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
+        if submenu || arrowSpace { Image("icon.menuMore").flipsForRightToLeft().opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
         if lock != "" && checked { Image(lock).padding(trailing: 4) } else if lock != "" { Image(lock).offset(x: (lockWidth - 9) / 2) }
         if checked { Image(checkImage).frame(width: 9, height: 18).contentMode("center").opacity(enabled ? 1 : 0.4) }
         if badgeSpace {
@@ -1503,28 +1519,13 @@ component MenuItemEntry(item, i, selected, hovered, iconSpace, slide = nil, ink 
 }
 component Menu(items = [], selected = -1, hovered = -1, slide = nil, padding = 5, separator = "text@0.14", ink = "text@0.85", iconInk = "text@0.85", strongInk = "text") {
     VStack(spacing: 0) {
-        let hasIcon = any(items, x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-        if !hasIcon {
-            for i in range(0, count(items)) key i {
-                if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: false, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
-            }
-        } else {
-            let seps = filter(range(count(items)), j => items[j].separator == true)
-            if count(seps) == 0 {
-                for i in range(0, count(items)) key i {
-                    MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: true, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
-                }
-            } else {
-                let starts = [0] + map(seps, s => s + 1)
-                let ends = seps + [count(items)]
-                for b in range(0, count(starts)) key b {
-                    let blockLit = any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)
-                    for i in range(starts[b], ends[b]) key i {
-                        MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: blockLit, slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk)
-                    }
-                    if b < count(seps) { MenuSeparator(color: separator) }
-                }
-            }
+        let seps = filter(range(count(items)), j => items[j].separator == true)
+        let starts = [0] + map(seps, s => s + 1)
+        let ends = seps + [count(items)]
+        let blocks = map(range(0, count(starts)), b => ["start": starts[b], "end": ends[b], "lit": any(slice(items, starts[b], ends[b]), x => (x.image ?? "") != "" || (x.lottie ?? "") != "" || x.drawable != nil || x.iconSpace == true)])
+        let lit = reduce(blocks, [], (all, block) => all + map(range(block.start, block.end + 1), i => block.lit))
+        for i in range(0, count(items)) key i {
+            if items[i].separator == true { MenuSeparator(color: separator) } else { MenuItemEntry(item: items[i], i: i, selected: selected, hovered: hovered, iconSpace: lit[i], slide: slide, ink: ink, iconInk: iconInk, strongInk: strongInk) }
         }
     }.padding(top: padding, bottom: padding).fillWidth()
 }
@@ -1774,7 +1775,7 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
             VStack(spacing: 5) {
                 if g.sticker != "" { Media(g.sticker).frame(width: side, height: side) }
                 if g.text != nil { Text(spans: g.text).textAlign(.center) }
-            }.pixelCenter(g.market && g.price != nil ? "pixel" : "round").justify(centered ? .center : .start).padding(top: catalog ? 16 : (centered ? 0 : 5)).grow()
+            }.pixelCenter(g.market && g.price != nil ? "pixel" : "round").justify(centered ? .center : .start).padding(top: catalog ? (g.text == nil ? 16 : 8) : (centered ? 0 : 5)).grow()
             if footer && !catalog {
                 VStack(spacing: 10) {
                     if g.price != nil { GiftPill(p: g.price, cardWidth: width, baked: bakedPrice) }
@@ -2026,7 +2027,7 @@ component TrimTimelineHandle(id, left, top, width, height) {
         .onDrag { if !ended { emit("trimPointer", id, "drag", dx) } }
         .accessibility(role: "none")
 }
-let contractsVersion = 10
+let contractsVersion = 11
 let listTitleRoles = ["text": "primary", "secondary": "secondary", "accent": "accent", "red": "destructive"]
 let listTitleInks = ["primary": "text", "secondary": "secondary", "accent": "accent", "destructive": "red"]
 component Switch(on, enabled = true) { Toggle(value: on).disabled(!enabled) }
@@ -2050,6 +2051,7 @@ component IconButtonFrame(image, enabled = true, selected = false) {
 }
 component ListSectionGap() { Spacer().frame(height: sectionGap) }
 component ListSectionBreak(gap = sectionGap, first = false) { Spacer().frame(height: gap) }
+component ListSectionBand(part) { content }
 component ListCard(trailing = 1) {
     VStack(spacing: 0) {
         VStack(spacing: 0) { content; Spacer().frame(height: trailing) }.background(.card).cornerRadius(cardCornerRadius).clip().fillWidth()
@@ -2092,10 +2094,11 @@ component PaidStarsBadge(text) {
     }.padding(1).background("card").cornerRadius(9).accessibility(role: "none")
 }
 let peerRowHover = ""
+func removeRowName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
-        if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } } } }.frame(width: 38) }
+        if deleting { ZStack(alignment: .leading) { if deletable { ImageButton(image: enabled ? "icon.deleteItem" : "icon.deleteItemDisabled").transition("slideLeading").onTap { if enabled { emit("remove", id) } }.id("remove:\(id)").accessibility(removeRowName(title)) } }.frame(width: 38) }
         if photoBadge != "" {
             ZStack(alignment: .topLeading) {
                 Image(avatar).frame(width: photo, height: photo).opacity(enabled ? 1 : 0.8)
@@ -2188,7 +2191,7 @@ component ContactListRow(id, avatar, title, status = "", statusColor = "secondar
                 }
             }.frame(height: 1).fillWidth()
         }
-    }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(pressOpens)
+    }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(pressOpens).accessibilitySelected(selected)
         .onTap { emit("open", id) }.id(id)
 }
 component CallListStart(title, heading, startTitle, detail, emptyText, width, empty = false) {
@@ -2432,15 +2435,44 @@ component EdgeFade(width, height, fill = "background", alpha = 0.6, fade = 0, ed
 component NavigationBarSurface(width, height, inset, blur = false) {
     EdgeFade(width: width, height: height, fill: "listBackground", fade: max(1, height * 0.6), blur: blur ? 1 : 0).id("navigation.edge")
 }
+component NavigationBarTitle(bar, ink, space = false) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id(space ? nil : "navigation.title")
+        if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id(space ? nil : "navigation.status") }
+    }.pixelCenter()
+}
+component NavigationBarActionSpace(actions) {
+    HStack(spacing: 0) {
+        for a in actions key a.id {
+            Text(a.title ?? "").font(size: 14, weight: a.style == "plain" ? "regular" : "medium").lineLimit(1).frame(minWidth: a.loading == true ? 20 : nil).priority(1).opacity(0)
+            HStack { Spacer() }.frame(maxWidth: (a.title ?? "") != "" ? 30 : 50)
+        }
+        HStack { Spacer() }.frame(maxWidth: 12)
+    }.accessibility(role: "none")
+}
 component NavigationBarContent(bar, width, height, leading = 0) {
     let actions = filter(bar.actions ?? [], a => a.hidden != true)
     let ink = bar.colored == true ? "white" : "text"
+    let before = leading + 12 + (bar.back != nil ? 50 : 0)
     ZStack(alignment: .topLeading) {
         if bar.title != nil {
-            VStack(spacing: 0, alignment: .center) {
-                Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id("navigation.title")
-                if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id("navigation.status") }
-            }.pixelCenter().frame(width: width, height: height)
+            HStack(spacing: 0, alignment: .center) {
+                Rect().frame(width: before, height: 0)
+                ZStack(alignment: .leading) {
+                    Rect().frame(width: before, height: 0)
+                    NavigationBarActionSpace(actions: actions)
+                }.margin(leading: -before).priority(-1)
+                ZStack(alignment: .leading) {
+                    HStack(spacing: 0, alignment: .center) {
+                        NavigationBarTitle(bar: bar, ink: ink)
+                        NavigationBarActionSpace(actions: actions).priority(1)
+                    }
+                    HStack(spacing: 0) {
+                        NavigationBarTitle(bar: bar, ink: ink, space: true)
+                        Rect().frame(width: before, height: 0)
+                    }.opacity(0).accessibility(role: "none")
+                }
+            }.justify(.center).pixelCenter().frame(width: width, height: height)
         }
         HStack(spacing: 0, alignment: .center) {
             if bar.back != nil {
@@ -3134,12 +3166,12 @@ component MainWindowBackdrop(radius) {
 }
 component ShimmerScribble(path, width, area, at) {
     Rect().frame(width: width, height: 14)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95), "clear"], band: 180, duration: 2.0, within: area, at: at)
         .mask { Path(path).border("white", 1.5).frame(width: width, height: 14) }
 }
 component ShimmerDisc(size, area, at) {
     Rect().cornerRadius(size / 2).frame(width: size, height: size)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45), "clear"], band: 180, duration: 2.0, within: area, at: at)
 }
 component EdgeScrim(top, height, colors, stops) {
     VStack(spacing: 0) {
@@ -3529,7 +3561,7 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
     } else if variant == "dialog" {
         TextButton(title: title, size: 14, weight: "semibold", color: enabled ? "accent" : "accent@0.5", hover: "accent@0.08", highlight: "accent@0.14", radius: 4, height: 34, padH: 15, enabled: enabled).accessibility(role: "button")
     } else if variant == "nav" {
-        TextButton(title: title, weight: "medium", color: "text", height: 32, padH: 28, image: image, imageRight: next, gap: 4, textOffsetY: next ? 0 : 1)
+        TextButton(title: title, weight: "medium", color: "text", height: 32, padH: 28, image: image, imageRight: next, mirrorImage: true, gap: 4, textOffsetY: next ? 0 : 1)
             .glass(radius: 20, tintAlpha: 0.4, interactive: true)
     } else if variant == "requirement" {
         Button(title).font(size: 11).color(.secondary).padding(h: 6, v: 2).background(.background).cornerRadius(4)
@@ -3750,11 +3782,11 @@ component PillLabel(text, variant = "floating") {
             .padding(h: 14, v: 8).glass(radius: 999, interactive: true)
     }
 }
-component StepControl(value, steps, markers = [], variant = "row") {
+component StepControl(value, steps, markers = [], variant = "row", id = "") {
     if variant == "accessible" {
-        StepSlider(value: value, steps: steps, markers: markers).accessibility(role: "slider")
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }.accessibility(role: "slider")
     } else {
-        StepSlider(value: value, steps: steps, markers: markers)
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }
             .padding(h: variant == "inline" ? 0 : rowInset, v: variant == "inline" ? 0 : 12).fillWidth()
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct CanvasTransform: Equatable, Sendable {
     public let width: Double
@@ -94,34 +95,22 @@ public enum CanvasVectorGeometry {
         return result
     }
 
-    public static func arrowHead(
-        points: [(x: Double, y: Double)],
-        lineWidth: Double,
-        canvasWidth: Double,
-        canvasHeight: Double
-    ) -> [(x: Double, y: Double)]? {
-        let dense = densePoints(points)
-        guard dense.count > 4, let last = dense.last else {
-            return nil
+    private static func flatPoints(_ points: [(x: Double, y: Double)], prefix: [Double] = []) -> [Double] {
+        var flat = prefix
+        flat.reserveCapacity(prefix.count + points.count * 2)
+        for point in points {
+            flat.append(point.x)
+            flat.append(point.y)
         }
-        let longSide = max(canvasWidth, canvasHeight)
-        let arrowLength = max(max(10.0, longSide * 0.02), lineWidth * 3.0)
-        var origin: (x: Double, y: Double)?
-        for point in dense.reversed() {
-            if hypot(point.x - last.x, point.y - last.y) > arrowLength * 0.5 {
-                origin = point
-                break
-            }
-        }
-        guard let origin = origin else {
-            return nil
-        }
-        let angle = atan2(last.y - origin.y, last.x - origin.x) + .pi
-        return [
-            (x: last.x + arrowLength * cos(angle - 0.45), y: last.y + arrowLength * sin(angle - 0.45)),
-            last,
-            (x: last.x + arrowLength * cos(angle + 0.45), y: last.y + arrowLength * sin(angle + 0.45)),
-        ]
+        return flat
+    }
+
+    public static func arrowHead(points: [(x: Double, y: Double)], lineWidth: Double, canvasWidth: Double, canvasHeight: Double) -> [(x: Double, y: Double)]? {
+        guard points.count >= 3 else { return nil }
+        let input = flatPoints(points, prefix: [lineWidth, canvasWidth, canvasHeight])
+        var out = [Double](repeating: 0, count: 6)
+        guard telegram_canvas_strokes_arrow_head(0, input, input.count * 8, &out, 48) == TELEGRAM_RUST_DONE else { return nil }
+        return [(x: out[0], y: out[1]), (x: out[2], y: out[3]), (x: out[4], y: out[5])]
     }
 
     public static func markerBrushAlpha(alpha: Double, weight: Double) -> Double {
@@ -129,15 +118,16 @@ public enum CanvasVectorGeometry {
         return min(1.0, alpha / max(1.0, weight / step) * 5.5)
     }
 
-    public static func markerStamps(
-        points: [(x: Double, y: Double)],
-        weight: Double
-    ) -> [(x: Double, y: Double)] {
-        let step = max(1.0, weight / 16.0)
-        var stamps: [(x: Double, y: Double)] = []
-        for sample in densePoints(points) where stamps.last.map({ hypot(sample.x - $0.x, sample.y - $0.y) >= step }) ?? true {
-            stamps.append(sample)
+    public static func markerStamps(points: [(x: Double, y: Double)], weight: Double) -> [(x: Double, y: Double)] {
+        guard !points.isEmpty else { return [] }
+        let input = flatPoints(points)
+        var out = [Double](repeating: 0, count: 1 + max(64, points.count * 12) * 2)
+        guard telegram_canvas_strokes_marker_stamps(weight.bitPattern, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return [] }
+        let count = Int(out[0].bitPattern)
+        if count * 2 + 1 > out.count {
+            out = [Double](repeating: 0, count: 1 + count * 2)
+            guard telegram_canvas_strokes_marker_stamps(weight.bitPattern, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return [] }
         }
-        return stamps
+        return (0 ..< count).map { (x: out[1 + $0 * 2], y: out[2 + $0 * 2]) }
     }
 }

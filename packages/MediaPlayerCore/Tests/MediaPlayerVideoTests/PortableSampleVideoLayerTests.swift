@@ -17,7 +17,6 @@ final class PortableSampleVideoLayerTests: XCTestCase {
     }
 
     private let layer = LoomEffects.videoLayer(), clock = Clock()
-    private var waits: [Double] = []
 
     private func sample(_ level: UInt8, at frame: Int64) throws -> MediaDecodeSampleBuffer {
         let buffer = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 2, height: 1, bytes: [level, 0, 0, 255, 0, level, 0, 255]))
@@ -33,15 +32,35 @@ final class PortableSampleVideoLayerTests: XCTestCase {
     private var level: UInt8? { (layer.contents as? LoomPixelImage)?.pixels.first }
 
     func testPicturesFollowTheClockAndLatePicturesAreSkipped() throws {
-        let video = PortableSampleVideoLayer(layer) { [self] wait, _ in waits.append(wait) }
-        for (index, level) in [UInt8(10), 20, 30].enumerated() { video.enqueue(try sample(level, at: Int64(index))) }
-        settle()
+        let rig = SampleRig()
+        rig.player.videoQueue.enqueue(try sample(30, at: 4))
+        var turns: [(delay: Double, fire: () -> Void)] = []
+        let video = PortableSampleVideoLayer(layer) { turns.append(($0, $1)) }
+        for (index, level) in [UInt8(10), 12, 15, 20, 30].enumerated() { video.enqueue(try sample(level, at: Int64(index))) }
+        rig.drain()
         XCTAssertNil(level)
+        clock.rate = 0
         video.clock = clock
         XCTAssertEqual(level, 10)
-        XCTAssertEqual(try XCTUnwrap(waits.last), 0.1, accuracy: 0.001)
-        clock.seconds = 0.25
-        video.advance()
+        XCTAssertEqual(try XCTUnwrap(turns.last).delay, 0.1, accuracy: 0.001)
+        XCTAssertTrue(clock.setRate(1, anchoredAt: 0.1))
+        try XCTUnwrap(turns.popLast()).fire()
+        XCTAssertEqual(try XCTUnwrap(turns.popLast()).delay, 0.1, accuracy: 0.001)
+        let playback = rig.sound.clock
+        video.clock = playback
+        playback.setTime(0.3)
+        XCTAssertEqual(level, 20)
+        XCTAssertEqual([rig.timers.count, turns.count], [0, 0])
+        rig.sound.setRate(1, atSeconds: nil)
+        XCTAssertEqual([rig.timers.count, turns.count], [1, 1])
+        XCTAssertTrue(playback.setRate(2))
+        XCTAssertEqual(try XCTUnwrap(turns.popLast()).delay, 0.05, accuracy: 0.001)
+        XCTAssertTrue(playback.setRate(0))
+        try XCTUnwrap(turns.popLast()).fire()
+        XCTAssertTrue(turns.isEmpty)
+        XCTAssertTrue(playback.setRate(1, anchoredAt: 0.3))
+        rig.time.now = try XCTUnwrap(turns.last).delay
+        turns.last?.fire()
         XCTAssertEqual(level, 30)
         video.flush()
         XCTAssertEqual(level, 30)
@@ -99,12 +118,8 @@ final class PortableSampleVideoLayerTests: XCTestCase {
     }
 
     func testARotatedVideoTurnsItsPixels() throws {
-        let row: [UInt8] = [1, 0, 0, 255, 2, 0, 0, 255]
-        let quarter = PortableSampleVideoLayer.turned(row, width: 2, height: 1, by: 1)
-        XCTAssertEqual([quarter.width, quarter.height], [1, 2])
-        XCTAssertEqual([quarter.pixels[0], quarter.pixels[4]], [1, 2])
-        XCTAssertEqual(PortableSampleVideoLayer.turned(row, width: 2, height: 1, by: 2).pixels[0], 2)
-        XCTAssertEqual(PortableSampleVideoLayer.turned(row, width: 2, height: 1, by: 3).pixels[0], 2)
+        let row = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 2, height: 1, bytes: [1, 0, 0, 255, 2, 0, 0, 255]))
+        XCTAssertEqual([1, 2, 3, -1, 4].map { row.bgra(turns: $0)[0] }, [1, 2, 2, 2, 1])
         layer.setAffineTransform(CGAffineTransform(rotationAngle: .pi / 2))
         XCTAssertEqual(layer.quarterTurns, 1)
         layer.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
@@ -121,18 +136,18 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         XCTAssertNil(kept)
     }
 
-    func testEveryPixelOfATurnedPictureComesFromItsPlace() {
+    func testEveryPixelOfATurnedPictureComesFromItsPlace() throws {
         for (width, height) in [(1, 1), (5, 3), (33, 65), (1031, 769)] {
             let pixels = (0 ..< width * height * 4).map { UInt8(truncatingIfNeeded: ($0 &* 2_654_435_761) >> 13) }
+            let buffer = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: width, height: height, bytes: pixels))
             for turns in 0 ... 3 {
-                let turned = PortableSampleVideoLayer.turned(pixels, width: width, height: height, by: turns, processors: 4)
-                XCTAssertEqual([turned.width, turned.height], turns % 2 == 1 ? [height, width] : [width, height])
-                var wrong = turned.pixels.count == pixels.count ? 0 : 1
-                for row in 0 ..< turned.height {
-                    for column in 0 ..< turned.width {
+                let turned = buffer.bgra(processors: 4, turns: turns), columns = turns % 2 == 1 ? height : width
+                var wrong = turned.count == pixels.count ? 0 : 1
+                for row in 0 ..< width * height / columns {
+                    for column in 0 ..< columns {
                         let (x, y) = [(column, row), (row, height - 1 - column), (width - 1 - column, height - 1 - row), (width - 1 - row, column)][turns]
-                        let from = (y * width + x) * 4, to = (row * turned.width + column) * 4
-                        if (0 ..< 4).contains(where: { turned.pixels[to + $0] != pixels[from + $0] }) { wrong += 1 }
+                        let from = (y * width + x) * 4, to = (row * columns + column) * 4
+                        if (0 ..< 4).contains(where: { turned[to + $0] != pixels[from + $0] }) { wrong += 1 }
                     }
                 }
                 XCTAssertEqual(wrong, 0, "\(width)x\(height) by \(turns)")

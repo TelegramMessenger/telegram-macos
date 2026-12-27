@@ -30,10 +30,11 @@ func isMyNotes(chat) = chat.id == data.accountPeerId
 func titleOrSpace(title) = (title ?? "") == "" ? " " : title
 
 on savedToggleSearch() {
-    search = ["active": !search.active, "query": "", "responder": false]
+    emit("savedEditSearch", !search.active, "", false)
 }
 
 on savedEditSearch(active, query, responder) {
+    if query != search.query { matches = ["query": "", "items": []] }
     search = ["active": active, "query": query, "responder": responder]
 }
 
@@ -120,8 +121,10 @@ component SearchPeer(peer, mark) {
     }.frame(height: 40).fillWidth()
 }
 
-if search.query != "" && matches.query != "" {
-    if count(matches.items) == 0 {
+if search.query != "" {
+    if matches.query != search.query {
+        LoadingState().id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
+    } else if count(matches.items) == 0 {
         ScrollPage(role: .card) { SearchEmpty(query: matches.query).id("empty-search"); Spacer().frame(height: 0) }
     } else {
         let hasMarks = count(marks) != 0

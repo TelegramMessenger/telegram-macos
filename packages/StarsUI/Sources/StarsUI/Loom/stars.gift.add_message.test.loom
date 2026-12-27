@@ -142,3 +142,16 @@ test "a field that reports plain text keeps the message" {
     expect(state("draft").messageText == "Hello")
     expect(state("draft").input.length == 5)
 }
+
+test "a changed message counts as unsaved until it is put back or taken" {
+    set(gift: ["scale": 1, "messageText": "Hello", "messageEntities": []])
+    handle("appear")
+    expect(!hasDraft())
+    handle("edit", args: ["Happy birthday", []])
+    expect(hasDraft())
+    handle("edit", args: [gift.messageText, []])
+    expect(!hasDraft())
+    handle("edit", args: ["Happy birthday", []])
+    handle("send")
+    expect(!hasDraft())
+}

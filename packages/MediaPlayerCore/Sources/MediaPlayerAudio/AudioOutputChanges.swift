@@ -3,14 +3,9 @@ import PlatformServices
 
 public enum AudioNotification: String {
     case audioOutputDeviceDidChange
-    case mixStereo
-
-    public var stringValue: String {
-        return "Audio" + rawValue
-    }
 
     public var notificationName: NSNotification.Name {
-        return NSNotification.Name(stringValue)
+        return NSNotification.Name("Audio" + rawValue)
     }
 }
 

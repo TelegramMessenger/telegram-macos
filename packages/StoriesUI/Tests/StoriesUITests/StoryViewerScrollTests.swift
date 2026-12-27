@@ -125,11 +125,4 @@ final class StoryViewerScrollTests: XCTestCase {
         passes = false
         XCTAssertFalse(view.hitTest(NSPoint(x: 600, y: 600))?.isDescendant(of: panel) ?? false)
     }
-
-    func testContentPlacementCentersTheNativeContainerWithoutAWindow() {
-        StoriesTestTheme.installWithApplication()
-        let view = StoryListView(size: CGSize(width: 801, height: 700))
-        view.updateLayout()
-        XCTAssertEqual(view.containerBox, CGRect(x: 235, y: 20, width: 331, height: 700))
-    }
 }

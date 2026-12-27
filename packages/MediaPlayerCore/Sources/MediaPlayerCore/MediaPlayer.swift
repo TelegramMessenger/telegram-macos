@@ -6,8 +6,6 @@ import TelegramCore
 @_exported import MediaPlayerAudio
 import PlatformServices
 
-private let traceEvents = false
-
 public typealias MediaPlayerClock = PlatformMediaClock
 
 struct MediaPlayerControlTimebase {
@@ -148,7 +146,6 @@ final class MediaPlayerContext {
     private var baseRate: Double
     private var volume: Float
     private let fetchAutomatically: Bool
-    private var playAndRecord: Bool
     private var seekId: Int = 0
     
     private var state: MediaPlayerState = .empty {
@@ -196,7 +193,6 @@ final class MediaPlayerContext {
         self.baseRate = baseRate
         self.volume = volume
         self.fetchAutomatically = fetchAutomatically
-        self.playAndRecord = playAndRecord
         
         self.videoRenderer = VideoPlayerProxy(onMain: { Queue.mainQueue().async($0) }, onPlayer: { queue.async($0) })
         
@@ -373,10 +369,6 @@ final class MediaPlayerContext {
     }
 
     func seekingCompleted(seekResult: DecodedMediaFrameSourceSeekResult) {
-        if traceEvents {
-            print("seekingCompleted at \(seekResult.timestamp)")
-        }
-        
         assert(self.queue.isCurrent())
         
         guard case let .seeking(frameSource, _, _, _, action, _) = self.state else {
@@ -466,13 +458,11 @@ final class MediaPlayerContext {
             self.lastStatusUpdateTimestamp = nil
         case let .paused(loadedState):
             if loadedState.lostAudioSession && !self.stoppedAtEnd {
-                self.stoppedAtEnd = false
                 let timestamp = loadedState.controlTimebase.seconds
                 self.seek(timestamp: timestamp, action: .play)
             } else {
                 self.lastStatusUpdateTimestamp = nil
                 if self.stoppedAtEnd {
-                    self.stoppedAtEnd = false
                     self.seek(timestamp: 0.0, action: .play)
                 } else {
                     self.state = .playing(loadedState)
@@ -490,7 +480,6 @@ final class MediaPlayerContext {
         if !self.enableSound {
             self.lastStatusUpdateTimestamp = nil
             self.enableSound = true
-            self.playAndRecord = playAndRecord
             self.seek(timestamp: 0.0, action: .play)
         }
     }
@@ -524,7 +513,6 @@ final class MediaPlayerContext {
     
     func setSoundEnabled(_ value: Bool, playAndRecord: Bool? = nil) {
         assert(self.queue.isCurrent())
-        if let playAndRecord { self.playAndRecord = playAndRecord }
         if case .empty = state {
             enableSound = value
         } else if enableSound != value {
@@ -644,9 +632,6 @@ final class MediaPlayerContext {
         if loadedState.mediaBuffers.audioBuffer?.hasFailed == true || loadedState.mediaBuffers.videoBuffer?.hasFailed == true {
             self.failPlayback(loadedState, timestamp: timestamp)
             return
-        }
-        if traceEvents {
-            print("tick at \(timestamp)")
         }
         
         let duration = loadedState.mediaBuffers.duration
@@ -797,8 +782,8 @@ public struct MediaPlayerStatus: Equatable {
     }
 }
 
-
 public extension MediaPlayerStatus {
+    var isPlayRequested: Bool { [.playing, .buffering(initial: true, whilePlaying: true), .buffering(initial: false, whilePlaying: true)].contains(status) }
     func withUpdatedVolume(_ volume: Float) -> MediaPlayerStatus {
         return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
@@ -811,7 +796,6 @@ public extension MediaPlayerStatus {
 }
 
 public final class MediaPlayer {
-
     private let queue = Queue()
     private var contextRef: QueueLocalObject<MediaPlayerContext>
     
@@ -862,13 +846,7 @@ public final class MediaPlayer {
         })
 
     }
-    
-    
-    
-    deinit {
-        
-    }
-    
+
     public func play() {
         contextRef.with {
             $0.play()

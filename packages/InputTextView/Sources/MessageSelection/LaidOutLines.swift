@@ -96,12 +96,17 @@ public struct LaidOutLines<Line: PlatformTextLine> {
     }
 
     public func selectionRects(of range: NSRange) -> [CGRect] {
-        var remaining = range
-        guard remaining.location != NSNotFound, !lines.isEmpty else { return [] }
-        return zip(lines, origins).compactMap { line, origin in
-            line.chatSelectionMetrics(range: line.stringRange, remaining: &remaining).map { metrics in
-                CGRect(x: origin.x + metrics.start, y: origin.y - lineHeight + lineHeight * 0.12,
-                       width: metrics.width, height: lineHeight + metrics.heightAdjustment)
+        guard range.location != NSNotFound, range.length > 0, !lines.isEmpty else { return [] }
+        return zip(lines, origins).flatMap { line, origin -> [CGRect] in
+            guard let part = line.stringRange.intersection(range), part.length > 0 else { return [] }
+            var cursor = NSMaxRange(part), endOffset = line.offset(at: cursor)
+            while part.location < cursor && endOffset == 0 && cursor > 1 {
+                cursor -= 1
+                endOffset = line.offset(at: cursor)
+            }
+            let metrics = line.metrics, top = max(metrics.ascent, lineHeight * 0.88), spans = line.containsRightToLeft ? line.spans(of: part) : []
+            return (spans.isEmpty ? [(minX: line.offset(at: part.location), maxX: endOffset)] : spans).map {
+                CGRect(x: origin.x + $0.minX, y: origin.y - top, width: $0.maxX - $0.minX, height: top + metrics.descent)
             }
         }
     }
@@ -118,27 +123,5 @@ public struct LaidOutLines<Line: PlatformTextLine> {
             frame = frame.map { $0.union(rect) } ?? rect
         }
         return frame
-    }
-}
-
-extension PlatformTextLine {
-    public func chatSelectionMetrics(range: NSRange, remaining: inout NSRange) -> (start: CGFloat, width: CGFloat, heightAdjustment: CGFloat)? {
-        guard range.intersection(remaining) != nil else { return nil }
-        let begin = remaining.location
-        let length = min(NSMaxRange(range) - begin, remaining.length)
-        remaining.length -= length
-        remaining.location += length
-        let end = min(begin + length, NSMaxRange(range))
-        let metrics = self.metrics
-        let startOffset = offset(at: begin)
-        var endOffset = offset(at: end)
-        if begin < end {
-            var index = end - 1
-            while endOffset == 0 && index > 0 {
-                endOffset = offset(at: index)
-                index -= 1
-            }
-        }
-        return (startOffset, endOffset - startOffset, ceil(metrics.descent - metrics.leading))
     }
 }

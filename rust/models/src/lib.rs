@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod apple;
 mod assembly;
 mod crease;
 mod cursor;
@@ -8,6 +9,7 @@ mod error;
 mod limits;
 mod numbers;
 mod obj;
+mod parallel;
 mod payload;
 mod ply;
 mod polygon;
@@ -20,6 +22,7 @@ mod validate;
 pub mod color;
 pub mod math;
 pub mod names;
+pub mod usd;
 
 pub use assembly::Assembly;
 pub use error::Error;

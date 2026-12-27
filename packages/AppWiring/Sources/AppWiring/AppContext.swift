@@ -75,6 +75,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         if !isExternal {
             subscriptions.add(CacheStorageEnforcement.enforce(mediaBox: postbox.mediaBox, accountManager: sharedContext.accountManager))
             observeFreeSpace()
+            subscriptions.add((postbox.timestampBasedMessageAttributesView(tag: 1) |> mapToSignal { _ in postbox.removeExpiredMedia() } |> delay(2.0, queue: .mainQueue())).start())
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let bundled = CountriesConfiguration(countries: loadCountryCodes())
@@ -99,7 +100,7 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         reactions.starsDisabled = { [weak self] in if let self { LoomAppUI.toast(L.chatReaction.starsDisabled, for: hostWindow) } }
     }
 
-    public func follow(in window: PlatformWindow, restricted: Bool = false) {
+    public func follow(in window: PlatformWindow, restricted: Bool = false, isActive: @escaping () -> Bool = { true }) {
         guard let context = self as? any AppAccountContext else { return }
         subscriptions.add(followServer(showTerms: { [weak context] in if !restricted, let context { LoomScreens.present("auth.terms", context: context) } }, showNotice: { [weak window] text, logOut in
             guard !restricted, let window else { return }
@@ -108,6 +109,8 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         }))
         guard !restricted else { return }
         subscriptions.add(askForLanguage(context))
+        subscriptions.add(showLimitedAccountNotices(context, isAllowed: isActive))
+        subscriptions.add(applyUpdateTextIfNeeded(account.postbox).start())
     }
 
     private func observeFreeSpace() {

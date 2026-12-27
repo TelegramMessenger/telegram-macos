@@ -7,11 +7,7 @@ import XCTest
 
 #if !canImport(CoreGraphics)
 private struct ShapedLine: PlatformTextLine {
-    private let line: LoomClusterLine
-
-    init(_ line: LoomClusterLine) {
-        self.line = line
-    }
+    let line: LoomClusterLine
 
     var metrics: TextLineMetrics {
         let bounds = line.typographicBounds
@@ -24,13 +20,9 @@ private struct ShapedLine: PlatformTextLine {
     func offset(at index: Int) -> CGFloat { line.caret(at: index).primary }
     func index(at position: CGPoint) -> Int { line.character(at: position) }
 
+    var containsRightToLeft: Bool { line.containsRightToLeft }
     func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
-        var result: [(minX: CGFloat, maxX: CGFloat)] = []
-        for glyph in line.glyphs where !glyph.isToken && NSIntersectionRange(glyph.range, range).length > 0 {
-            let span = (minX: glyph.x, maxX: glyph.x + glyph.advance)
-            if let last = result.last, abs(last.maxX - span.minX) < 0.5 { result[result.count - 1].maxX = span.maxX } else { result.append(span) }
-        }
-        return result
+        spans(of: range, in: line.directionRuns.compactMap { run in run.extent.map { TextLineRun(range: run.range, minX: $0.minX, maxX: $0.maxX, isRightToLeft: run.isRightToLeft) } })
     }
 }
 #endif
@@ -55,11 +47,9 @@ final class MessageSelectionTests: XCTestCase {
     }
 
     func testNearestLineIsHit() {
-        XCTAssertEqual(lines.lineIndex(CGPoint(x: 0, y: 0)), 0)
-        XCTAssertEqual(lines.lineIndex(CGPoint(x: 0, y: 5)), 0)
-        XCTAssertEqual(lines.lineIndex(CGPoint(x: 0, y: 20)), 1)
-        XCTAssertEqual(lines.lineIndex(CGPoint(x: 0, y: 500)), 1)
-        XCTAssertEqual(lines.lineIndex(CGPoint(x: 0, y: CGFloat.greatestFiniteMagnitude)), 1)
+        for (y, index) in [(0, 0), (5, 0), (20, 1), (500, 1), (CGFloat.greatestFiniteMagnitude, 1)] {
+            XCTAssertEqual(lines.lineIndex(CGPoint(x: 0, y: y)), index, "\(y)")
+        }
         XCTAssertEqual(LaidOutLines<FixedLine>([], origins: [], lineHeight: 12, length: 0).lineIndex(.zero), -1)
     }
 
@@ -83,9 +73,9 @@ final class MessageSelectionTests: XCTestCase {
 
     func testHighlightCoversEachLine() {
         let rects = lines.selectionRects(of: NSRange(location: 2, length: 6))
-        XCTAssertEqual(rects.map(\.minX), [25, 5])
-        XCTAssertEqual(rects.map(\.width), [40, 20])
-        XCTAssertEqual(rects.map(\.height), [14, 14])
+        let top = 12 * 0.88
+        XCTAssertEqual(rects, [CGRect(x: 25, y: 12 - top, width: 40, height: top + 2), CGRect(x: 5, y: 28 - top, width: 20, height: top + 2)])
+        XCTAssertEqual(LaidOutLines([FixedLine(stringRange: NSRange(location: 0, length: 4))], origins: [CGPoint(x: 0, y: 10)], lineHeight: 8, length: 4).selectionRects(of: NSRange(location: 0, length: 4)), [CGRect(x: 0, y: 2, width: 40, height: 10)])
         XCTAssertTrue(lines.selectionRects(of: NSRange(location: NSNotFound, length: 0)).isEmpty)
         XCTAssertEqual(lines.frame(of: NSRange(location: 4, length: 4)), CGRect(x: 5, y: 2, width: 60, height: 30))
         XCTAssertNil(lines.frame(of: NSRange(location: 20, length: 2)))
@@ -120,33 +110,43 @@ final class MessageSelectionTests: XCTestCase {
     #if !canImport(CoreGraphics)
     private func shaped(_ text: String, width: CGFloat) -> LaidOutLines<ShapedLine> {
         let shape = TextSystem.shapeAttributedParagraph(.init(text, font: .normal(13), color: LoomColor(red: 0, green: 0, blue: 0, alpha: 1)), width: width)
-        return LaidOutLines(shape.lines.map { ShapedLine($0.line) }, origins: shape.glyphOrigins(), lineHeight: shape.lineHeight, length: text.utf16.count)
+        return LaidOutLines(shape.lines.map { ShapedLine(line: $0.line) }, origins: shape.glyphOrigins(), lineHeight: shape.lineHeight, length: text.utf16.count)
     }
 
     func testRealLinesSelectWhatTheyShow() throws {
         let text = "Several words that wrap onto more than one line"
         let lines = shaped(text, width: 120)
         XCTAssertGreaterThan(lines.lines.count, 1)
-        for (index, line) in lines.lines.enumerated() {
-            let range = line.stringRange, y = lines.origins[index].y - 5
+        let all = lines.selectedRange(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 1000, y: CGFloat.greatestFiniteMagnitude))
+        XCTAssertEqual(all, NSRange(location: 0, length: text.utf16.count))
+        let rects = lines.selectionRects(of: all)
+        XCTAssertEqual(rects.count, lines.lines.count)
+        for (index, (line, rect)) in zip(lines.lines, rects).enumerated() {
+            let range = line.stringRange, y = lines.origins[index].y - 5, top = max(line.metrics.ascent, lines.lineHeight * 0.88)
+            XCTAssertTrue(abs(rect.minY - (lines.origins[index].y - top)) < 0.01 && abs(rect.maxY - (lines.origins[index].y + line.metrics.descent)) < 0.01)
             for character in range.location ..< NSMaxRange(range) - 1 {
                 let middle = (line.offset(at: character) + line.offset(at: character + 1)) / 2 + lines.origins[index].x
                 let before = lines.hit(at: CGPoint(x: middle - 0.1, y: y), inLine: index, lineX: lines.origins[index].x)
                 XCTAssertEqual(before?.index, character)
             }
         }
-        let all = lines.selectedRange(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 1000, y: CGFloat.greatestFiniteMagnitude))
-        XCTAssertEqual(all, NSRange(location: 0, length: text.utf16.count))
-        XCTAssertEqual(lines.selectionRects(of: all).count, lines.lines.count)
     }
 
-    func testMixedDirectionsKeepTheirSpans() throws {
-        let text = "abc שלום def", line = try XCTUnwrap(shaped(text, width: 1000).lines.first)
-        let hebrew = (text as NSString).range(of: "שלום")
-        XCTAssertEqual(line.stringRange, NSRange(location: 0, length: text.utf16.count))
-        XCTAssertEqual(line.spans(of: hebrew).count, 1)
-        XCTAssertGreaterThan(line.spans(of: NSRange(location: 0, length: hebrew.location + 2)).count, 1)
-        XCTAssertEqual(line.spans(of: line.stringRange).first?.maxX ?? 0, line.width, accuracy: 0.5)
+    func testTheHighlightCoversALetterExactlyWhenItIsSelected() {
+        for text in ["we met דוד ורות today", "שלום we met ורות", "שלום 2026 עולם abc", "שלום עולם טוב מאוד היום", "one two three four five six seven"] {
+            let lines = shaped(text, width: 90)
+            for start in 0..<text.utf16.count {
+                for end in start + 1...text.utf16.count {
+                    let rects = lines.selectionRects(of: NSRange(location: start, length: end - start))
+                    for (line, origin) in zip(lines.lines, lines.origins) {
+                        for glyph in line.line.glyphs where glyph.advance > 0 {
+                            let middle = CGPoint(x: origin.x + glyph.x + glyph.advance / 2, y: origin.y - 5)
+                            guard rects.contains(where: { $0.standardized.contains(middle) }) == (start..<end).contains(glyph.range.location) else { return XCTFail("\(text) \(start)..<\(end) \(glyph.range.location)") }
+                        }
+                    }
+                }
+            }
+        }
     }
     #endif
 }

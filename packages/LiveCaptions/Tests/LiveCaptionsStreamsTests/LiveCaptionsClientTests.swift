@@ -1,6 +1,6 @@
 import LiveCaptionsStreams
 import PlatformServices
-import PlatformTestSupport
+import NamedPipeFixtures
 import XCTest
 @testable import LiveCaptions
 

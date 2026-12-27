@@ -71,8 +71,8 @@ public class SVideoView: LoomHostView {
 
     var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size) } }
     var interactions: SVideoInteractions? { didSet { videoPlayback?.interactions = interactions } }
-    public var isStreamable = true { didSet { videoPlayback?.setIsStreamable(isStreamable) } }
-    public var isControlsLimited = false { didSet { videoPlayback?.setIsControlsLimited(isControlsLimited) } }
+    public var isStreamable = true { didSet { videoPlayback?.set(["streamable": .bool(isStreamable)]) } }
+    public var isControlsLimited = false { didSet { videoPlayback?.set(["isControlsLimited": .bool(isControlsLimited)]) } }
 
     public var status: MediaPlayerStatus? = nil {
         didSet {
@@ -134,7 +134,7 @@ public class SVideoView: LoomHostView {
 
         if let context, let playback {
             playback.captionInset = { [weak self] in
-                guard let self, let panel = self.messageCaption?.view, let window = self.window, panel.window === window,
+                guard let self, let panel = self.messageCaption?.view, let window = self.window, !self.isInFullScreen, panel.window === window,
                       !panel.isHidden, panel.alphaValue > 0.01 else { return 0 }
                 let rect = self.convert(panel.bounds, from: panel)
                 return self.bounds.intersects(rect) ? max(0, self.bounds.maxY - rect.minY) : 0
@@ -191,15 +191,18 @@ public class SVideoView: LoomHostView {
             if overlayView.frame != size.bounds { overlayView.frame = size.bounds }
             (overlayController as? LoomScreenController)?.viewDidResized(size)
         }
-        videoPlayback?.setViewportSize(size)
+        videoPlayback?.viewportSize = size
     }
 
     func send(_ event: String, _ facts: Value) { videoPlayback?.send(event, facts) }
 
-    public func setMode(_ mode: PictureInPictureControlMode) { videoPlayback?.setPipMode(mode == .pip) }
+    func setPipMode(_ isPipMode: Bool) { videoPlayback?.setPipMode(isPipMode) }
     public func set(isInPictureInPicture: Bool) { videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture) }
 
+    private var isInFullScreen = false
+
     public func set(isInFullScreen: Bool) {
+        self.isInFullScreen = isInFullScreen
         videoPlayback?.setStyle(.isFullscreen, enabled: isInFullScreen)
         background = isInFullScreen ? .black : .clear
     }
@@ -247,7 +250,6 @@ public class SVideoView: LoomHostView {
         let overlay = frameStepOverlay ?? makeMediaOverlay()
         frameStepOverlay = overlay
         overlay.layer?.contents = rotation.preview(image)
-        overlay.frame = playerVisualFrame
     }
 
     public func hideFrameStepOverlay() {

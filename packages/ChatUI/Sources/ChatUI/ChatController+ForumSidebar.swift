@@ -72,9 +72,7 @@ extension ChatController {
             controller.loadViewIfNeeded(navigation.bounds)
             run(.sidebarFocus, (controller.ready.get() |> take(1) |> deliverOnMainQueue).start(next: { [weak self, weak navigation] _ in
                 guard let self, let navigation, navigation.controller === self.page else { return }
-                guard self.confirmDiscardRecordingIfNeeded(confirmed: { [weak self] in
-                    self?.selectSidebarChat(threadId: threadId, messageId: messageId)
-                }) else { return }
+                guard self.page?.asksBeforeLeaving(isReplaced: false, then: { [weak self] in self?.selectSidebarChat(threadId: threadId, messageId: messageId) }) != true else { return }
                 chat.forumSidebarController = self.forumSidebarController
                 chat.updateForumSidebar(chat.chatInteraction.presentation)
                 if let page = self.page { navigation.removeImmediately(page, upNext: false) }

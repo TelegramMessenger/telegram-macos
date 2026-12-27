@@ -134,7 +134,6 @@ on open(id) {
     } else if id == "everyone" {
         try { await ui.request(["step", "set_write_everyone"]) } catch _ {}
         joinToSend = "everyone"
-        approve = false
     } else if id == "members" {
         try { await ui.request(["step", "set_write_members"]) } catch _ {}
         joinToSend = "members"
@@ -169,7 +168,7 @@ on done() {
             busy = "save"
             bar = barState()
             try {
-                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": joinToSend, "approve": approve])
+                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": joinToSend, "approve": joinToSend == "everyone" ? false : approve])
                 let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
                 try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
             } catch err {
@@ -230,7 +229,7 @@ on linkMenu() {
 on linkAction(action) {
     if action == "copy" { emit("copyLink", data.link.url) }
     if action == "revoke" && busy == "" {
-        let answer = await ui.ask(removals.inviteLink(false))
+        let answer = await ui.ask(removals.inviteLink(false, isChannel))
         if answer.ok { emit("revokeLink") }
     }
 }
@@ -261,11 +260,13 @@ on revokePeerConfirmed() {
         revokeTarget = ""
         revoking = target
         var success = false
-        try { success = await peers.revokePublicName(target) } catch _ {}
+        try { success = await peers.revokePublicName(target) } catch err { if err == "cancelled" { success = nil } }
         revoking = ""
         if success {
             try { await ui.request(["step", "revoke_other_public_link"]) } catch _ {}
             revoked = true
+        } else if success == false {
+            ui.info(l10n("UnknownError"))
         }
         bar = barState()
     } else {
@@ -286,14 +287,14 @@ on toggleUsernameConfirmed() {
     pendingName = nil
     let item = find(items, u => u.username == change.name)
     if item != nil && !item.editable && item.active != change.active {
-        let previous = items
         let attempted = map(items, u => u.username == change.name ? ["username": u.username, "active": change.active, "editable": u.editable] : u)
         items = attempted
         try { await ui.request(["step", "toggle_extra_username"]) } catch _ {}
         try {
             await peers.setUsernameActive(peerId, change.name, change.active)
-        } catch _ {
-            if items == attempted { items = previous }
+        } catch err {
+            if items == attempted { items = data.usernames ?? [] }
+            if err != "cancelled" { ui.info(l10n(err == "limit" ? "UsernamesActions.TooManyUsernamesAreShownAlreadyHideOneFirst" : "UnknownError")) }
         }
     }
 }
@@ -301,9 +302,15 @@ on toggleUsernameConfirmed() {
 on reordered(from, to) {
     let lead = activeCount(items)
     if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
-        items = moved(items, from, to)
+        let attempted = moved(items, from, to)
+        items = attempted
         try { await ui.request(["step", "reorder_usernames"]) } catch _ {}
-        try { await peers.reorderUsernames(peerId, map(items, "username")) } catch _ {}
+        try {
+            await peers.reorderUsernames(peerId, map(attempted, "username"))
+        } catch err {
+            if items == attempted { items = data.usernames ?? [] }
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
     }
 }
 

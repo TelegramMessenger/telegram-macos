@@ -95,7 +95,7 @@ public final class DocumentClient {
     public func importSanitizedText(data: Data, format: DocumentTextFormat, completion: @escaping (DocumentAttributedText?) -> Void) -> DocumentCancellation {
         guard let format = [.rtf: .sanitizedRTF, .rtfd: .sanitizedRTFD, .html: .sanitizedHTML][format.sourceFormat] as DocumentTextFormat? else { return deliver(nil, to: completion) }
         return submit(.text(format, nil), data: data, to: document, decode: { reply in
-            guard let reply = reply.copyBulk(), case let .text(value)? = DocumentImportReply(reply, answering: .text(data, format)) else { return .malformed }
+            guard let value = DocumentWire.decode(DocumentAttributedText.self, data: reply.copyBulk()), value.isSanitized else { return .malformed }
             return .value(value)
         }, completion: completion)
     }
@@ -104,16 +104,16 @@ public final class DocumentClient {
     public func importInlineMarkdown(data: Data, arriving: Bool = false, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil, completion: @escaping (DocumentInlineMarkdown?) -> Void) -> DocumentCancellation {
         let format: DocumentTextFormat = display ? (arriving ? .streamingMarkdown : .inlineMarkdown) : .outgoingMarkdown
         return submit(.text(format, lockdown), data: data, to: document, within: messages, decode: { reply in
-            guard let reply = reply.copyBulk(), case let .inlineMarkdown(value)? = DocumentImportReply(reply, answering: .text(data, format, lockdown)) else { return .malformed }
+            guard let value = DocumentWire.decode(DocumentInlineMarkdown.self, data: reply.copyBulk()), lockdown == nil || value.isLockedDown else { return .malformed }
             return .value(value)
         }, completion: completion)
     }
 
     @available(macOS 12.0, *)
     @discardableResult
-    public func importPreparedMarkdown(data: Data, completion: @escaping (DocumentPreparedMarkdown?) -> Void) -> DocumentCancellation {
+    public func importMarkdownArticle(data: Data, completion: @escaping (DocumentMarkdownArticle?) -> Void) -> DocumentCancellation {
         submit(.text(.preparedMarkdown, nil), data: data, to: document, decode: { reply in
-            DocumentWire.decode(DocumentPreparedMarkdown.self, data: reply.copyBulk()).map(Reply.value) ?? .malformed
+            reply.copyBulk().flatMap { DocumentMarkdownArticle(message: $0) }.map(Reply.value) ?? .malformed
         }, completion: completion)
     }
 

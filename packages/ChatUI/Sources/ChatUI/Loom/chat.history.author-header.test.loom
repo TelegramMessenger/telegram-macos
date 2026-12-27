@@ -31,7 +31,7 @@ expect(state("ink").status.w == 18)
 expect(state("ink").status.h == 18)
 }
 
-test "trailing rank and boost keep standard top with a displaced invoice author" {
+test "a boost stands clear of the plate of the rank, at the standard top with a displaced invoice author" {
     handle("place", args: [
         ["left": 10, "right": 190, "authorTop": 19, "author": ["w": 66, "h": 15],
          "boost": ["w": 10, "h": 11, "lead": 3.5, "hasIcon": true],
@@ -48,15 +48,16 @@ expect(state("ink").boostLabel.h == 11)
 expect(state("ink").boostIcon.y == 7)
 expect(state("ink").boostIcon.w == 14)
 expect(state("ink").boostIcon.h == 14)
-    expect(state("ink").badge.x == 126.5)
+    expect(state("ink").badge.x == 123)
 expect(state("ink").badge.y == 9)
 expect(state("ink").badge.w == 25)
 expect(state("ink").badge.h == 12)
-    expect(state("ink").outline.x == 123.5)
+    expect(state("ink").outline.x == 120)
 expect(state("ink").outline.y == 7)
 expect(state("ink").outline.w == 33)
 expect(state("ink").outline.h == 16)
     expect(state("ink").radius == 8)
+    expect(state("ink").boostIcon.x - state("ink").outline.x - state("ink").outline.w == 2)
 }
 
 test "hidden author and missing boost image still fit their independent adornments" {
@@ -86,7 +87,7 @@ test "media leading offsets the name without moving its bubble-aligned rank" {
     expect(state("ink").name.x == 42.5 && state("ink").verification.x == 24.5 && state("ink").verification.y == 11)
     expect(state("ink").status.x == 92 && state("ink").status.y == 9)
     expect(state("ink").boostLabel.x == 248.25 && state("ink").boostIcon.x == 234.25 && state("ink").boostIcon.y == 8)
-    expect(state("ink").badge.x == 199.75 && state("ink").outline.x == 196.75 && state("ink").radius == 7.5)
+    expect(state("ink").badge.x == 195.75 && state("ink").outline.x == 192.75 && state("ink").radius == 7.5)
 }
 
 test "forwarded list text places verification, status, boost and rank relative to the author" {

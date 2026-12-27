@@ -18,7 +18,6 @@ public final class PortableSoundQueue: PlatformPCMSource {
     private let onRoom: ((PortableSoundQueue) -> Void)?
     var onGain: (() -> Void)?
     var onFlush: (() -> Void)?
-    var onClock: (() -> Void)?
 
     private let clock: PortableMediaClock
     private let now: () -> Double
@@ -75,7 +74,7 @@ public final class PortableSoundQueue: PlatformPCMSource {
     public func flush() {
         lock.withLock {
             (chunks, queued, handed) = ([], 0, nil)
-            if isDriving, clock.requestedRate > 0 { wait() }
+            if isDriving, clock.requestedRate > 0 { setHeld(true) }
             isDriving = false
         }
         onFlush?()
@@ -101,21 +100,21 @@ public final class PortableSoundQueue: PlatformPCMSource {
             let from = position
             let written = copy(into: &bytes, frames: wanted)
             guard written > 0 else { return 0 }
-            clockMoved = !isDriving
-            drive(from: from, at: time, rate: rate)
+            let starting = !isDriving
+            let resumed = clock.follow(until: seconds(position)) { estimate in
+                anchor(from: from, estimate: estimate, at: time, rate: rate)
+            }
+            clockMoved = starting || resumed
             waitingSince = written < wanted ? time : nil
             return Int(written) * format.bytesPerFrame
         }
-        if clockMoved { onClock?() }
+        if clockMoved { clock.notifyObservers() }
         onRoom?(self)
         return filled
     }
 
     func hold() {
-        lock.withLock {
-            isDriving = false
-            wait()
-        }
+        lock.withLock { setHeld(true) }
     }
 
     func pause() {
@@ -133,10 +132,10 @@ public final class PortableSoundQueue: PlatformPCMSource {
     func playSilently() {
         let released = lock.withLock {
             guard isDriving || waitingSince != nil else { return false }
-            release()
+            setHeld(false)
             return true
         }
-        if released { onClock?() }
+        if released { clock.notifyObservers() }
     }
 
     func close() {
@@ -147,18 +146,13 @@ public final class PortableSoundQueue: PlatformPCMSource {
         let released: Bool = lock.withLock {
             guard !isClosed, clock.requestedRate > 0 else { return false }
             let time = now()
-            var released = false
-            if let waitingSince, time - waitingSince >= Self.patience {
-                release()
-                released = true
-            } else if isDriving, time - lastRender >= max(Self.longestPause, 3 * lastLength) {
-                release()
-                released = true
-            }
+            let expired = waitingSince.map { time - $0 >= Self.patience } ?? false
+            let released = expired || (isDriving && time - lastRender >= max(Self.longestPause, 3 * lastLength))
+            if released { setHeld(false) }
             if !isDriving, waitingSince == nil, let played = frame(clock.seconds) { drop(before: played) }
             return released
         }
-        if released { onClock?() }
+        if released { clock.notifyObservers() }
         onRoom?(self)
     }
 
@@ -204,47 +198,35 @@ public final class PortableSoundQueue: PlatformPCMSource {
         return written
     }
 
-    private func drive(from: Int64, at time: Double, rate: Double) {
-        let start = seconds(from), end = seconds(position)
+    private func anchor(from: Int64, estimate: Double, at time: Double, rate: Double) -> Double {
+        let start = seconds(from)
         guard isDriving else {
             (isDriving, isMeasuring, settlesUntil) = (true, false, time + Self.longestDeviceBuffer)
-            clock.follow(start - deviceLead, until: end)
-            return
+            return start - deviceLead
         }
-        let lead = start - clock.estimate
+        let lead = start - estimate
         if isMeasuring {
             (isMeasuring, deviceLead, settlesUntil) = (false, min(max(lead, 0), Self.longestDeviceBuffer), time + Self.longestDeviceBuffer)
         } else if time < settlesUntil, lead > deviceLead {
             deviceLead = min(lead, Self.longestDeviceBuffer)
         }
         let error = lead - deviceLead
-        if abs(error) > Self.farApart * max(1, rate) {
-            clock.follow(start - deviceLead, until: end)
-        } else {
-            clock.correct(by: error * min(1, lastLength / Self.settling), until: end)
-        }
+        if abs(error) > Self.farApart * max(1, rate) { return start - deviceLead }
+        return estimate + error * min(1, lastLength / Self.settling)
     }
 
     private func starve(at time: Double) -> Bool {
-        guard isDriving || waitingSince != nil else { return false }
-        let since = waitingSince ?? time
-        waitingSince = since
-        if time - since >= Self.patience {
-            release()
-            return true
-        }
-        if isDriving, clock.estimate >= seconds(position) { clock.stall() }
-        return false
+        if isDriving {
+            waitingSince = time
+        } else if let waitingSince, time - waitingSince >= Self.patience {
+            setHeld(false)
+        } else { return false }
+        return true
     }
 
-    private func wait() {
-        waitingSince = now()
-        clock.hold()
-    }
-
-    private func release() {
-        (isDriving, waitingSince) = (false, nil)
-        clock.release()
+    private func setHeld(_ held: Bool) {
+        (isDriving, waitingSince) = (false, held ? now() : nil)
+        clock.setHeld(held)
     }
 
     private func drop(before played: Int64) {

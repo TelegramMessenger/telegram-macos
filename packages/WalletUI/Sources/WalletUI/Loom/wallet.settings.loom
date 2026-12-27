@@ -13,7 +13,6 @@ import app
 import ui
 import navigate
 import payments
-import time
 import "./wallet.gram-format.loom"
 import "./wallet.fiat-format.loom"
 import "./wallet.backup.failure.loom"
@@ -23,7 +22,6 @@ import "./wallet.address.loom"
 state info = ["ready": false, "phase": "wallet", "canSign": false, "canExportPhrase": false, "canEnableBackup": false, "backupEnabled": false, "previous": [], "pending": ""] from payments.walletKeys()
 state locale = ["language": nil, "decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
 state authorizing = false from app.authorizationPrompt()
-state now = 0 from time.now(60000)
 
 func firstWallets(addresses, groups) = map(addresses, address => first(groups[address]))
 
@@ -46,6 +44,7 @@ func lastUsedText(timestamp, now, language) {
 }
 
 func previousRows(wallets) {
+    let now = app.now()
     return map(previousWallets(wallets), item => [
         "id": item.id,
         "address": walletAddressLines(item.address, 6),

@@ -8,20 +8,16 @@ public enum EmojiStickerSuggestionMode: Int32 {
     case installed
 }
 
-public struct StickerSettings: Codable, Equatable {
+public struct StickerSettings: Codable, SettingsRecord, Equatable {
     public var emojiStickerSuggestionMode: EmojiStickerSuggestionMode
     public var trendingClosedOn: Int64?
     public var dynamicPackOrder: Bool
     public static var defaultSettings: StickerSettings {
         return StickerSettings(emojiStickerSuggestionMode: .all, trendingClosedOn: nil, dynamicPackOrder: true)
     }
-    
-    public init(emojiStickerSuggestionMode: EmojiStickerSuggestionMode, trendingClosedOn: Int64?, dynamicPackOrder: Bool) {
-        self.emojiStickerSuggestionMode = emojiStickerSuggestionMode
-        self.trendingClosedOn = trendingClosedOn
-        self.dynamicPackOrder = dynamicPackOrder
-    }
-    
+}
+
+extension StickerSettings {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         let emoji = try container.decode(Int32.self, forKey: "emojiStickerSuggestionMode")
@@ -37,13 +33,6 @@ public struct StickerSettings: Codable, Equatable {
         try container.encode(emojiStickerSuggestionMode.rawValue, forKey: "emojiStickerSuggestionMode")
         try container.encodeIfPresent(self.trendingClosedOn, forKey: "t.c.o")
         try container.encodeIfPresent(self.dynamicPackOrder, forKey: "dpo")
-    }
-    
-    public func withUpdatedEmojiStickerSuggestionMode(_ emojiStickerSuggestionMode: EmojiStickerSuggestionMode) -> StickerSettings {
-        return StickerSettings(emojiStickerSuggestionMode: emojiStickerSuggestionMode, trendingClosedOn: self.trendingClosedOn, dynamicPackOrder: self.dynamicPackOrder)
-    }
-    public func withUpdatedDynamicPackOrder(_ dynamicPackOrder: Bool) -> StickerSettings {
-        return StickerSettings(emojiStickerSuggestionMode: self.emojiStickerSuggestionMode, trendingClosedOn: self.trendingClosedOn, dynamicPackOrder: dynamicPackOrder)
     }
 }
 

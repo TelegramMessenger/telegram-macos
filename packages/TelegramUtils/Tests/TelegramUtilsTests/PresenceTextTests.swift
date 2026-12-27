@@ -1,4 +1,6 @@
 import Colors
+import FoundationUtils
+import PlatformServices
 import TelegramCore
 @testable import TelegramUtils
 import XCTest
@@ -20,21 +22,18 @@ final class PresenceTextTests: XCTestCase {
         return result.0
     }
 
-    func testNumericPresenceFieldsUseMinimumWidths() {
-        XCTAssertEqual(stringForTime(hours: 0, minutes: 0), "0:00")
-        XCTAssertEqual(stringForTime(hours: 9, minutes: 5), "9:05")
-        XCTAssertEqual(stringForTime(hours: 23, minutes: 59), "23:59")
-        XCTAssertEqual(stringForTime(hours: -1, minutes: -9), "-1:-9")
-        XCTAssertEqual(stringForTimestamp(day: 1, month: 2, year: 100), "1.02.00")
-        XCTAssertEqual(stringForTimestamp(day: 31, month: 12, year: 109), "31.12.09")
-        XCTAssertEqual(stringForTimestamp(day: 9, month: 10, year: 126), "9.10.26")
-        XCTAssertEqual(stringForTimestamp(day: 10, month: 8, year: 99), "10.08.-1")
-        XCTAssertEqual(stringForTimestamp(day: 4, month: 7, year: 210), "4.07.110")
+    #if !os(macOS)
+    func testAnOldPresenceFollowsTheRegion() throws {
+        defer { SystemLanguage.refresh() }
+        let seen = try noon(2026, 12, 5)
+        for (region, date, clock) in [("ja-JP", "2026/12/05", "09:05"), ("en-US", "12/5/26", "9:05 AM"), ("de-DE", "5.12.26", "09:05")] {
+            SystemLanguage.refresh(SystemLanguage(preferred: [region], formats: region))
+            XCTAssertTrue(lastSeen(seen, relativeTo: try noon(2026, 12, 27)).hasSuffix(" " + date), region)
+            XCTAssertEqual(DateUtils.clock(hours: 9, minutes: 5), clock, region)
+            XCTAssertEqual(stringForUserPresence(day: .today, hours: 9, minutes: 5), TelegramUtils.L.peer.statusLastSeenAt(TelegramUtils.L.peer.statusToday, clock), region)
+        }
     }
-
-    func testYearOffsetDoesNotUnderflow() {
-        XCTAssertEqual(stringForTimestamp(day: 1, month: 1, year: .min), "1.01.-2147483748")
-    }
+    #endif
 
     func testNewYearsDayShowsYesterdayAcrossLeapAndCommonYears() throws {
         let yesterday = stringForUserPresence(day: .yesterday, hours: 12, minutes: 0)

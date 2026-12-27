@@ -62,8 +62,8 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         func row(revision: Int, revealed: Bool) -> Value {
             parameters = explanationParameters(for: video, revealed: revealed)
             let media = ChatLoomDrawnElement.media(revealed ? "poll.explanation.media" : "poll.explanation.media.covered", kind: "poll", argument: "explnode", CGRect(x: 10, y: 0, width: 160, height: 90))
-            var avatar = ChatLoomDrawnElement.source("poll.voters.a1", "chatrichavatar:x", CGRect(x: 15, y: 0, width: 16, height: 16), mode: "stretch")
-            avatar.custom = ChatLoomDrawnPoll.avatarKind
+            var avatar = ChatLoomDrawnElement.source("poll.voters.a1", "chatrichavatar:x", CGRect(x: 13, y: 0, width: 18, height: 18), mode: "stretch")
+            (avatar.custom, avatar.extra) = (ChatLoomDrawnPoll.avatarKind, ["step": .double(13)])
             scope.setVerification(key: key, revision: revision, value: .record(LoomRecord(["list": .bool(true), "x5": .list([media.value(imageName: nil, key: key), avatar.value(imageName: nil, key: key)])])))
             return .record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(100), .int(0), .int(key), .int(revision), .null]))
         }
@@ -80,7 +80,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         let avatar = try XCTUnwrap(view.element(id: "poll.voters.a1"))
         guard case let .record(mask) = avatar.style.mask else { return XCTFail("missing mask") }
         XCTAssertEqual(mask["fillRule"], .string("evenOdd"))
-        XCTAssertTrue(mask["path"]?.asString?.contains("M2 8") == true)
+        XCTAssertTrue(mask["path"]?.asString?.hasPrefix("M0 0H18V18H0Z M6 9C") == true)
 
         patch(revision: 2, revealed: false)
         XCTAssertEqual(mounted.count, 1)

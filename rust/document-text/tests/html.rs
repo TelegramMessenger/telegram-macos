@@ -1,0 +1,267 @@
+mod common;
+#[path = "common/source.rs"]
+mod source;
+
+use common::{Case, compare};
+use source::{Source, addresses};
+use telegram_document_text::html::{self, Html, style};
+
+const TAGS: &str = "p¦p¦p¦div¦div¦b¦b¦b¦i¦u¦s¦a¦a¦a¦span¦span¦table¦table¦tr¦tr¦td¦td¦td¦th¦tbody¦thead¦tfoot¦caption¦ul¦ol¦li¦li\
+¦dl¦dt¦dd¦pre¦pre¦select¦option¦optgroup¦button¦h1¦h2¦nobr¦em¦strong¦code¦hr¦br¦br¦address¦menu¦center¦blockquote¦cite¦del\
+¦ins¦strike¦font¦html¦body¦head¦title¦script¦style¦svg¦embed¦noscript¦img¦link¦meta¦frameset¦input¦col¦wbr¦basefont¦x-y¦P¦Td";
+const ENDS: &str = ">¦>¦>¦>¦>¦>¦/>¦ >¦ / >¦";
+const TEXT: &str = "a¦b¦word¦x y¦1¦é¦漢字¦ж¦😀¦a  b¦ lead¦trail ¦\n¦ ¦  ¦\t¦ \n ¦\u{301}¦\u{600}¦\u{200d}¦\u{a0}¦a\u{feff}¦\r¦\r\n¦\0\
+¦\u{b}¦\u{c}¦e\u{301}¦\u{212b}¦½";
+const REFERENCES: &str = "&amp;¦&amp¦&lt;¦&lt¦&nbsp;¦&copy¦&copyx¦&copyx;¦&copy=¦&AMP¦&QUOT;¦&apos¦&apos;¦&notit;¦&notin;¦&thetasym;\
+¦&alefsym;¦&hellip¦&#65;¦&#65¦&#x41;¦&#X41¦&#x¦&#;¦&#0;¦&#13;¦&#10;¦&#32;¦&#9;¦&#128;¦&#x80¦&#x9f;¦&#x81;¦&#xD800;¦&#x110000;\
+¦&#99999999999999999999;¦&#x1F44D;¦&#768;¦&¦&&amp;¦&frac12x¦&frac123¦&sup12;¦&#xFFFC;¦&#xFFFC;&#768;¦&#xFFFC;&zwj;¦&szlig¦&ETH";
+const MARKUP: &str = "<!-- x -->¦<!-->¦<!--->¦<!-- a -- > b -->¦<!-- a --!> ¦<!--¦<!----!>¦-->¦<!d>¦<!¦<?x?>¦</ >¦</>¦</¦<¦<1>¦<é>\
+¦<![CDATA[x]]>¦<!--a--b-->¦<script>a<b</script>¦<script>¦</script >¦<style>p{}</STYLE/>¦<title>t</title>¦<head>¦</head>\
+¦<head><meta x><title>a</title><script>'</head>'</script>¦<head> text¦<head><!-- </head> --><b>¦</scripty>¦<head></body><link>";
+const LINKS: &str = "http://a.b/c¦https://e.com/ж?a=1&amp;b&copy=2&lt;¦HTTP://A.B¦tg://resolve?domain=x¦TG:x¦tg:¦mailto:x@y.z\
+¦javascript:alert(1)¦¦ http://a.b¦http://a b¦http://¦http:///x¦https://a.b:80/x¦https://u:p@a.b/¦http://[::1]/¦http://a.b/%zz\
+¦http://a.b/%41¦http://a.b/#a#b¦/x¦//a.b¦http:x¦https://é.com/¦https://e\u{301}.com/¦https://a_b.c¦h¦http://a.b/é\
+¦http://a.b/e\u{301}¦http://a.b\\c¦http://a..b/";
+const HIDDEN: &str = "¦until-found¦UNTIL-FOUND¦until-found ¦until&#45;found¦x¦until-foun\u{64}\u{301}";
+const CLASSES: &str = "Apple-interchange-newline¦x Apple-interchange-newline y¦apple-interchange-newline¦>¦<b>¦a/";
+const DISPLAY: &str = "none¦NONE¦block¦inline block¦block flow¦block inline¦none none¦var(--x)¦var(--\u{301}¦env(x)¦\u{600}var(--x)\
+¦table¦bogus¦flex flex¦¦none!important¦none ! important¦none!importan¦no\\ne¦n\\6fne¦\\6e one¦\\00006eone¦none/**/¦none/*x\
+¦/*/none*/block¦none\u{a0}¦-webkit-box¦\\é";
+const FONT: &str = "bold 12px Arial¦italic bold 12px/30px Georgia, serif¦12px a¦12px¦inherit¦unset¦initial¦menu¦bold bold 12px a\
+¦italic oblique 12px a¦normal normal normal normal 12px a¦normal normal normal normal normal 12px a¦700 12px a¦+700 12px a\
+¦599 12px a¦1001 12px a¦12px / 3 a¦bold 12px /3 a¦bold 12px/3¦bold 12px 3a¦bold 12px \u{301}a¦bold 12px\u{301} a¦bold 1\u{301}2px a\
+¦bold ½px a¦bold 一px a¦bold 1.\u{301}5em a¦bold px a¦bold .px a¦bold LARGE A¦bold larger/2 a¦bold 12px var(--a)\
+¦bold 12px a var(\u{301}¦bold 12px a var(\u{903}¦bold 12px\u{600} a¦bold 12px /\u{301} a¦bold 12px/a/b c¦bold  \t 12px \n a";
+const WEIGHT: &str =
+    "bold¦bolder¦lighter¦normal¦600¦599¦+600¦-1¦99999999999999999999¦bold x¦x bold¦¦6\\30 0¦bold!important¦6 00¦+";
+const SLANT: &str = "italic¦oblique¦normal¦oblique 10deg¦x¦¦italic!important¦normal!IMPORTANT";
+const DECORATION: &str = "underline¦line-through¦underline line-through¦none¦¦underline!important¦underline dotted red\
+¦url(a;b) underline¦url( 'a;b') underline¦url(\"a) underline¦(a;b) underline¦'a\nb' underline¦[;] underline";
+const SPACE: &str =
+    "pre¦pre-wrap¦normal¦nowrap¦inherit¦unset¦preserve nowrap¦preserve  nowrap¦preserve nowrap x¦x¦¦pre!important";
+const PROPERTIES: [(&str, &str); 8] = [
+    ("display", DISPLAY),
+    ("font", FONT),
+    ("font", FONT),
+    ("font-weight", WEIGHT),
+    ("font-style", SLANT),
+    ("text-decoration", DECORATION),
+    ("white-space", SPACE),
+    ("white-space-collapse", SPACE),
+];
+
+fn css(source: &mut Source) -> String {
+    let count = 1 + source.random.below(3);
+    let rules = (0..count).map(|_| {
+        let (name, values) = PROPERTIES[source.random.below(PROPERTIES.len())];
+        let colon = source.pick(":¦:¦: ¦ : ¦:/**/");
+        format!("{name}{colon}{}", source.pick(values))
+    });
+    rules.collect::<Vec<_>>().join(";")
+}
+
+fn attribute(source: &mut Source) -> String {
+    let (key, value) = match source.random.below(10) {
+        0..4 => ("style", css(source)),
+        4..8 => ("href", source.pick(LINKS).to_owned()),
+        8 => ("hidden", source.pick(HIDDEN).to_owned()),
+        _ => ("class", source.pick(CLASSES).to_owned()),
+    };
+    match source.random.below(12) {
+        0..6 => format!(" {key}=\"{value}\""),
+        6..9 => format!(" {key}='{value}'"),
+        9 => format!("/{} = {value}", key.to_uppercase()),
+        10 => format!(" {key}"),
+        _ => format!(" {key}=\"{value}"),
+    }
+}
+
+fn tag(source: &mut Source) -> String {
+    let is_closing = source.random.below(5) < 2;
+    let attributes = match is_closing {
+        true => 0,
+        false => source.random.below(6) / 3,
+    };
+    let attributes: String = (0..attributes).map(|_| attribute(source)).collect();
+    let slash = if is_closing { "/" } else { "" };
+    format!("<{slash}{}{attributes}{}", source.pick(TAGS), source.pick(ENDS))
+}
+
+fn page(source: &mut Source, most: usize) -> String {
+    let count = 1 + source.random.below(most);
+    (0..count)
+        .map(|_| match source.random.below(20) {
+            0..11 => tag(source),
+            11..17 => source.pick(TEXT).to_owned(),
+            17 | 18 => source.pick(REFERENCES).to_owned(),
+            _ => source.pick(MARKUP).to_owned(),
+        })
+        .collect()
+}
+
+fn random_cases() -> Vec<Case> {
+    let mut source = Source::new(4495);
+    let mut cases = Vec::new();
+    for index in 0..4000 {
+        let mode = format!("html:{}", index % 2);
+        let styled = format!(
+            "{}<{} style=\"{}\">a  b\n<u>c</u>",
+            source.pick("¦<b>¦<pre>¦<p>a"),
+            source.pick("b¦i¦span¦table¦pre¦p¦a¦td¦br"),
+            css(&mut source),
+        );
+        let first = source.pick(LINKS);
+        let second = source.pick(LINKS);
+        let linked = format!("<a href=\"{first}\">x<b><a href='{second}'>y </b>z</a>");
+        let mut inputs = vec![page(&mut source, 30).into_bytes(), styled.into_bytes(), linked.into_bytes()];
+        if index % 4 < 2 {
+            let page = page(&mut source, 20);
+            inputs.push(source.damaged(page));
+        }
+        if index % 500 < 2 {
+            let page = page(&mut source, 12);
+            inputs.extend((0..=page.len()).map(|end| page.as_bytes()[..end].to_vec()));
+        }
+        cases.extend(inputs.into_iter().map(|input| (mode.clone(), input)));
+    }
+    cases
+}
+
+fn limit_cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    let mut add = |mode: usize, limit: usize, input: &dyn Fn(usize) -> String| {
+        for count in [limit - 1, limit, limit + 1] {
+            cases.push((format!("html:{mode}"), input(count).into_bytes()));
+        }
+    };
+    add(1, 2_097_152, &|count| format!("<!--{}-->a", "x".repeat(count - 8)));
+    for (mode, units) in [(1, 400_000), (0, 1 << 20)] {
+        add(mode, units, &|count| "a".repeat(count - 2) + "😀");
+        add(mode, units, &|count| "é".repeat(count - 1) + " b");
+        add(mode, units, &|count| "a".repeat(count - 1) + "<p>");
+    }
+    add(1, 400_000, &|count| format!("<td>{}<td>", "a".repeat(count - 1)).replacen("<td>", "<table><td>", 1));
+    add(1, 8_000, &|count| "<br>".repeat(count));
+    add(1, 8_000, &|count| "<b>a</b>c".repeat(count / 2) + &"<img>".repeat(count % 2));
+    for tag in ["<b>", "<div>", "<ul>", "<span hidden>"] {
+        add(1, 64, &|count| tag.repeat(count) + "a");
+        add(0, 61, &|count| tag.repeat(count) + "<table><tr>a<td>b");
+    }
+    add(1, 64, &|count| format!("<{}>a", "x".repeat(count)));
+    add(1, 64, &|count| format!("<b {}=\"x\" hidden>a", "k".repeat(count)));
+    add(1, 32, &|count| format!("<b {}=\"x\" hidden>a", "é".repeat(count)));
+    for letter in ["a", "é", "漢", "😀"] {
+        add(1, 8_192, &|count| format!("<b alt='{}' hidden>a", letter.repeat(count)));
+    }
+    for mode in [0, 1] {
+        add(mode, 8_192, &|count| format!("<a href='http://a.b/{}'>a", "p".repeat(count - 11)));
+        add(mode, 4_090, &|count| format!("<a href='http://a.b/{}'>a", "é".repeat(count)));
+    }
+    add(1, 3, &|count| format!("<p>{}</p>x{}", "<b>".repeat(count), "</b>y".repeat(count)));
+    add(1, 16, &|count| {
+        const NAMES: [&str; 11] = ["b", "i", "s", "em", "strong", "big", "small", "tt", "code", "font", "nobr"];
+        let open = |index: usize| {
+            let slant = ["normal", "italic"][index / NAMES.len()];
+            format!("<{} style='font-style:{slant}'>", NAMES[index % NAMES.len()])
+        };
+        format!("<p><u>{}</p>x", (1..count).map(open).collect::<String>())
+    });
+    add(1, 30, &|count| format!("a&yen{};b", "a".repeat(count)));
+    add(1, 5, &|count| format!("<b style='display:\\{}6eone'>a", "0".repeat(count)));
+    cases
+}
+
+fn answer(html: Option<Html>) -> Vec<u8> {
+    let Some(html) = html else {
+        return b"-".to_vec();
+    };
+    let mut answer = format!("{} ", html.text.len()).into_bytes();
+    answer.extend_from_slice(&html.text);
+    answer.push(b' ');
+    for run in &html.runs {
+        let flag = |flag: u8| if run.style & flag == 0 { "-" } else { "1" };
+        let look = run.style & (style::BOLD | style::ITALIC);
+        answer.extend_from_slice(
+            format!(
+                "\n{} {} - - {look} {} {} - - ",
+                run.location,
+                run.length,
+                flag(style::UNDERLINE),
+                flag(style::STRIKETHROUGH),
+            )
+            .as_bytes(),
+        );
+        match run.link {
+            Some(link) => {
+                let link = &html.links[link.range()];
+                answer.extend_from_slice(format!("{} ", link.len()).as_bytes());
+                answer.extend_from_slice(link);
+            }
+            None => answer.push(b'-'),
+        }
+        answer.extend_from_slice(b" - ");
+    }
+    answer
+}
+
+fn compare_with_swift(name: &str, cases: &[Case]) {
+    let addresses = addresses("html-addresses");
+    compare(name, cases, |mode, input| {
+        answer(html::read(input, mode == "html:1", |address| addresses[address] == b"1"))
+    });
+}
+
+#[test]
+fn random_pages_match_swift() {
+    compare_with_swift("html", &random_cases());
+}
+
+#[test]
+fn limits_match_swift() {
+    compare_with_swift("html-limits", &limit_cases());
+}
+
+#[test]
+fn a_table_whose_cells_hold_paragraphs_keeps_its_rows() {
+    let docs = "<table><tbody><tr><td><p dir=\"ltr\"><span>a</span></p></td><td><p dir=\"ltr\"><span>b</span></p></td></tr>\
+<tr><td><p dir=\"ltr\"><span>c</span></p></td><td><p dir=\"ltr\"><span>d</span></p></td></tr></tbody></table>";
+    let word = "<table>\n <tr>\n  <td><p class=MsoNormal>a<o:p></o:p></p></td>\n  <td><p class=MsoNormal>b<o:p></o:p></p></td>\n </tr>\n</table>";
+    let two = "<table><tr><td><p>a</p><p>b</p></td><td><p><br></p></td><td><div>c</div></td></tr></table>";
+    let bold = "<table><tr><td><div><b>a</b><br></div></td><td>b</td></tr></table>";
+    for (input, expected) in [(docs, "a\tb\nc\td\n"), (word, "a\tb\n"), (two, "a\nb\t\tc\n"), (bold, "a\tb\n")] {
+        let html = html::read(input.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(String::from_utf8_lossy(&html.text), expected, "{input}");
+    }
+}
+
+#[test]
+fn a_second_mark_at_the_start_goes_except_on_apple() {
+    let html = html::read("\u{feff}\u{feff}a".as_bytes(), true, |_| false).unwrap();
+    let kept = if cfg!(target_vendor = "apple") { "\u{feff}a" } else { "a" };
+    assert_eq!(html.text, kept.as_bytes());
+}
+
+#[test]
+fn raw_line_endings_are_joined_before_decoding_references() {
+    let source = b"<pre>\r\nx\ry\r\nz&#13;w</pre><a href='a\r\nb&#13;c'>link</a>";
+    let html = html::read(source, false, |_| false).unwrap();
+    assert_eq!(html.text, b"x\ny\nz\rw\nlink");
+    assert_eq!(html.links, b"a\nb\rc");
+    let value = "\r\n".repeat(8192);
+    for (tail, expected) in [("", b"ok".as_slice()), ("x", b"")] {
+        let input = format!("<a title='{value}{tail}' href='ok'>x</a>");
+        assert_eq!(html::read(input.as_bytes(), false, |_| false).unwrap().links, expected);
+    }
+}
+
+#[test]
+fn emoji_that_a_web_page_draws_as_pictures_stay_in_the_text() {
+    let source = concat!(
+        "<p>Hi <img class=\"emoji\" alt=\"\u{1f600}\" src=\"a.png\"> <b><img alt='&#x1F44D;&#x1F3FD;'></b>",
+        " <IMG ALT=\"\u{1f1eb}\u{1f1f7}\"><img alt=\"Profile photo\"><img alt=\"7\"><img alt=\"\"></p>",
+    );
+    for is_sanitized in [false, true] {
+        let html = html::read(source.as_bytes(), is_sanitized, |_| false).unwrap();
+        assert_eq!(String::from_utf8(html.text).unwrap(), "Hi \u{1f600} \u{1f44d}\u{1f3fd} \u{1f1eb}\u{1f1f7}\n");
+    }
+}

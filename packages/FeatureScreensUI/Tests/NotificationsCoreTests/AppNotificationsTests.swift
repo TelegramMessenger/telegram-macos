@@ -133,13 +133,24 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(shown.map { $0.soundName != nil }, [false, true])
     }
 
-    func testALockedScreenHidesTheTextAndTheReply() throws {
+    func testTheLockTakesTheTextsBackStopsThoseOnTheirWayAndHidesTheNextOnes() {
+        server.send("Shown", from: ann.id, id: 1)
+        let text = shown()[0]
+        var answers: [() -> Void] = []
+        center.answer = { answers.append($0) }
+        for sound in ["chime", nil] { notifications.deliver(PlatformNotificationRequest(identifier: "late", title: "Ann", body: "Late", soundName: sound, userInfo: text.userInfo)) }
+        answers.removeFirst()()
+        DeliveredNotifications.lock()
+        center.answer = { $0() }
+        XCTAssertEqual(answers.count, 2)
+        answers.forEach { $0() }
+        wait("taken back") { center.removed == [text.identifier] }
         screenLocked.set(true)
-        server.send("Secret", from: ann.id, id: 1)
-        let shown = try XCTUnwrap(shown().first)
-        XCTAssertFalse(shown.title.contains("Ann"))
-        XCTAssertEqual([shown.body, shown.categoryIdentifier, shown.soundName], ["New message", nil, nil])
-        XCTAssertNil(shown.image)
+        server.send("Secret", from: ann.id, id: 2)
+        let hidden = shown(2)[1]
+        XCTAssertFalse(hidden.title.contains("Ann"))
+        XCTAssertEqual([hidden.body, hidden.categoryIdentifier, hidden.soundName], ["New message", nil, nil])
+        XCTAssertNil(hidden.image)
     }
 
     func testTheWindowInFrontShowsNothingUnlessTheSettingAllowsIt() {
@@ -161,10 +172,11 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertEqual(shown().map(\.body), ["Open"])
     }
 
-    func testARemovedAccountShowsNothing() {
+    func testARemovedAccountTakesItsNotificationsAwayAndShowsNothing() {
         server.send("Before", from: ann.id, id: 1)
-        _ = shown()
+        let before = shown()
         follow([])
+        wait("removed") { center.removed == Set(before.map(\.identifier)) }
         var isHeard = false
         let messages = (offline.account.stateManager.notificationMessages |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(completed: { isHeard = true })
         defer { messages.dispose() }
@@ -186,7 +198,7 @@ final class AppNotificationsTests: XCTestCase {
         change { [bob] in $0.applyIncomingReadMaxId(MessageId(peerId: bob.id, namespace: Namespaces.Message.Cloud, id: 2)) }
         server.delete([4])
         var isSaved = false
-        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.withUpdatedDisplayPreviews(false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
+        _ = (updateInAppNotificationSettingsInteractively(accountManager: offline.manager) { $0.with(\.displayPreviews, false) } |> deliverOnMainQueue).start(completed: { isSaved = true })
         wait("the setting") { isSaved }
         XCTAssertEqual(shown(2).map { [$0.title, $0.body] }, [["Ann", "New message"], ["Bob", "New message"]])
     }
@@ -253,7 +265,7 @@ final class AppNotificationsTests: XCTestCase {
         XCTAssertTrue(opened.isEmpty)
         isLocked = false
         waiting.forEach { $0() }
-        XCTAssertEqual(opened.count, 1)
+        XCTAssertEqual(opened.map(NotificationOpening.init), [.message(offline.account.id, message, source: nil, thread: nil)])
         change { _ in }
         XCTAssertEqual(sent(to: ann).count, 0)
     }
@@ -330,13 +342,6 @@ final class AppNotificationsTests: XCTestCase {
         wait("removed") { center.removed == ["reaction"] }
     }
 
-    func testALoggedOutAccountTakesItsNotificationsAway() {
-        server.send("Hello", from: ann.id, id: 1)
-        let shown = shown()
-        follow([])
-        wait("removed") { center.removed == Set(shown.map(\.identifier)) }
-    }
-
     func testReadingOnAnotherDeviceClearsTheNotificationsOfAnAccountInTheBackground() {
         listener.updateAccounts((nil, [(offline.account.id, offline.account)]))
         server.send("Hello", from: ann.id, id: 1)
@@ -362,15 +367,5 @@ final class AppNotificationsTests: XCTestCase {
         var count: Int32 = 0
         change { count = $0.getCombinedPeerReadState(chat.id)?.count ?? 0 }
         return count
-    }
-
-    func testAClickWhileTheAppIsLockedOpensTheChatAfterTheUnlock() {
-        let message = store(1, in: ann)
-        isLocked = true
-        respond(.opened, to: message)
-        XCTAssertEqual(opened.count, 0)
-        isLocked = false
-        waiting.forEach { $0() }
-        XCTAssertEqual(opened.map(NotificationOpening.init), [.message(offline.account.id, message, source: nil, thread: nil)])
     }
 }

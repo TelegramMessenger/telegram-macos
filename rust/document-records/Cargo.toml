@@ -1,0 +1,11 @@
+[package]
+name = "telegram-document-records"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+telegram-characters = { path = "../characters" }
+telegram-host-names = { path = "../host-names" }
+telegram-encodings = { path = "../encodings" }

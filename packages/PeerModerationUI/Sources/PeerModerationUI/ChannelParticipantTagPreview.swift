@@ -5,33 +5,21 @@ import InputDataUI
 import PlatformServices
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-final class TagPreviewMessage {
-    let item: HostedRowItem
-    let width: CGFloat
-    let tag: String
-    let presentation: TelegramPresentationTheme
-
-    init(width: CGFloat, context: any AccountContextProtocol, peer: Peer, tag: String, rankType: PeerModerationTagRankType, presentation: TelegramPresentationTheme, viewport: @escaping () -> CGRect) {
-        self.width = width
-        self.tag = tag
-        self.presentation = presentation
-        item = PeerModerationHooks.makeTagPreviewItem(width, context, peer, tag, rankType, L.channelParticipant.previewMessage, presentation, viewport)
-        _ = item.makeSize(width, oldWidth: 0)
-    }
-}
-
-final class TagPreviewMedia: LoomBoundLibrary {
+final class TagPreviewMedia: LoomBoundLibrary, LoomPageBackend {
+    private typealias TagPreviewMessage = (item: HostedRowItem, width: CGFloat, tag: String, presentation: TelegramPresentationTheme)
     static let prefix = "member-tag:"
     private weak var context: (any AccountContextProtocol)?
-    private let peer: Peer
+    private let group: PeerId
     private let participant: RenderedChannelParticipant
     private let origin: AnalyticsContext
     private var cachedMessage: TagPreviewMessage?
@@ -42,13 +30,14 @@ final class TagPreviewMedia: LoomBoundLibrary {
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let participant: RenderedChannelParticipant = arguments.native("participant") else { return nil }
-        (self.context, self.participant, peer) = (context, participant, participant.peer._asPeer())
+        (self.context, self.participant, group) = (context, participant, peerId)
         origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
-            .restricting(peerId: peer.id)
+            .restricting(peerId: participant.peer.id)
             .restricting(peerId: participant.participant.peerId)
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
+        let peer = participant.peer._asPeer()
         screen.state.merge([
             "memberId": peer.id.loomValue, "initialTag": .string(participant.participant.rank ?? ""),
             "memberName": .string(peer.compactDisplayTitle), "isSelf": .bool(peer.id == context?.peerId),
@@ -73,7 +62,24 @@ final class TagPreviewMedia: LoomBoundLibrary {
 
     func attach(_ screen: LoomScreenController) {
         screen.analyticsContext = origin
-        _ = screen.hostObject("peers.memberRankParticipant") { [participant] in Atomic(value: participant) }
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard context?.account === backend.engine.account, case let .setMemberRank(key, user, tag) = write.fields else { return false }
+        guard let id = backend.peerId(key), id == group else { call.fail("invalid"); return true }
+        call.waiveTimeout()
+        backend.whenVisible(id, otherwise: { call.fail("hidden") }) { [weak backend, weak context, participant] in
+            guard let backend else { return }
+            guard let member = backend.peerId(user), member == participant.peer.id else { return call.fail("invalid") }
+            backend.whenVisible(member, otherwise: { call.fail("hidden") }) { [weak backend] in
+                guard let backend else { return }
+                let rank = tag.isEmpty ? nil : tag
+                let request = context?.peerChannelMemberCategoriesContextsManager.updateChatRank(peerId: id, memberId: member, rank: rank, participant: participant)
+                    ?? (backend.engine.peers.updateChatRank(peerId: id, userId: member, rank: rank) |> map { _ in () })
+                backend.complete(call, request)
+            }
+        }
+        return true
     }
 
     private func message(source: String, width: CGFloat) -> TagPreviewMessage? {
@@ -87,11 +93,10 @@ final class TagPreviewMedia: LoomBoundLibrary {
         if let cachedMessage, cachedMessage.tag == tag, cachedMessage.width == width, cachedMessage.presentation === presentation {
             return cachedMessage
         }
-        let rankType: PeerModerationTagRankType
-        if case .creator = participant.participant { rankType = .owner } else { rankType = participant.participant.adminInfo != nil ? .admin : .none }
-        let message = TagPreviewMessage(width: width, context: context, peer: peer, tag: tag, rankType: rankType, presentation: presentation) { [weak self] in self?.viewport ?? .zero }
-        cachedMessage = message
-        return message
+        let item = PeerModerationHooks.makeTagPreviewItem(width, context, participant, tag, L.channelParticipant.previewMessage, presentation) { [weak self] in self?.viewport ?? .zero }
+        _ = item.makeSize(width, oldWidth: 0)
+        cachedMessage = (item, width, tag, presentation)
+        return cachedMessage
     }
 
     private func mount(_ message: TagPreviewMessage) -> LoomView? {

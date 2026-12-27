@@ -2,6 +2,7 @@ use std::sync::LazyLock;
 
 pub const CHUNK: usize = 32;
 const STEPS: usize = 16384;
+const WHOLE: f32 = 8_388_608.0;
 
 static ENCODED: LazyLock<Box<[u8; STEPS + 1]>> = LazyLock::new(|| {
     let mut table = Box::new([0; STEPS + 1]);
@@ -23,10 +24,7 @@ impl Encoder {
 
     #[inline(always)]
     pub fn level(self, light: f32) -> u8 {
-        let light = light * STEPS as f32;
-        let light = if light > 0.0 { light } else { 0.0 };
-        let light = if light < STEPS as f32 { light } else { STEPS as f32 };
-        self.0[(light + 0.5) as usize]
+        self.at(place(light))
     }
 
     pub fn linear(self, value: usize, top: usize) -> u8 {
@@ -35,13 +33,10 @@ impl Encoder {
 
     #[inline(always)]
     pub fn paint(self, lights: &[[f32; CHUNK]; 3], output: &mut [[u8; 4]]) {
-        let mut places = [[0u16; CHUNK]; 3];
+        let mut places = [[0; CHUNK]; 3];
         for (places, lights) in places.iter_mut().zip(lights) {
-            for (place, light) in places.iter_mut().zip(lights) {
-                let light = light * STEPS as f32;
-                let light = if light > 0.0 { light } else { 0.0 };
-                let light = if light < STEPS as f32 { light } else { STEPS as f32 };
-                *place = (light + 0.5) as i32 as u16;
+            for (at, light) in places.iter_mut().zip(lights) {
+                *at = place(*light);
             }
         }
         let [red, green, blue] = &places;
@@ -51,14 +46,24 @@ impl Encoder {
     }
 
     #[inline(always)]
-    fn at(self, place: u16) -> u8 {
-        self.0[usize::from(place).min(STEPS)]
+    pub fn at(self, place: u32) -> u8 {
+        self.0[(place as usize).min(STEPS)]
     }
 
     #[inline(always)]
     pub fn color(self, x: f32, y: f32, z: f32) -> [u8; 3] {
         light(x, y, z).map(|light| self.level(light))
     }
+}
+
+#[inline(always)]
+pub fn place(light: f32) -> u32 {
+    let light = light * STEPS as f32;
+    let light = if light > 0.0 { light } else { 0.0 };
+    let light = if light < STEPS as f32 { light } else { STEPS as f32 };
+    let raised = light + 0.5;
+    let near = raised + WHOLE;
+    near.to_bits() - WHOLE.to_bits() - u32::from(near - WHOLE > raised)
 }
 
 #[inline(always)]
@@ -115,4 +120,45 @@ impl Lab {
 #[inline(always)]
 fn straight(value: f32) -> f32 {
     if value > 6.0 / 29.0 { value * value * value } else { (value - 4.0 / 29.0) * 108.0 / 841.0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{STEPS, place};
+    use crate::{Painter, Profile};
+
+    fn plain(light: f32) -> u32 {
+        ((light * STEPS as f32).max(0.0).min(STEPS as f32) + 0.5) as u32
+    }
+
+    #[test]
+    fn a_light_has_the_place_of_the_plain_rounding() {
+        for light in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MIN, f32::MAX, -0.0, 1e-40] {
+            assert_eq!(place(light), plain(light), "{light}");
+        }
+        for step in 0..=2 * STEPS as u32 + 40 {
+            let near = (step as f32 / (2 * STEPS) as f32).to_bits();
+            for bits in near.saturating_sub(4)..near + 5 {
+                let light = f32::from_bits(bits);
+                assert_eq!([place(light), place(-light)], [plain(light), plain(-light)], "{light}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_has_the_colors_of_its_pixels() {
+        let color = |at: u32| at.wrapping_mul(2_654_435_761).to_le_bytes();
+        for length in [0, 1, 31, 32, 33, 1000] {
+            let mut pixels: Vec<[u8; 4]> = (0..length).map(color).collect();
+            let expected: Vec<[u8; 4]> = pixels
+                .iter()
+                .map(|pixel| {
+                    let color = Profile::display_p3().color(pixel[2].into(), pixel[1].into(), pixel[0].into());
+                    [color[2], color[1], color[0], pixel[3]]
+                })
+                .collect();
+            Painter::new(Profile::display_p3()).unwrap().paint(&mut pixels);
+            assert_eq!(pixels, expected);
+        }
+    }
 }

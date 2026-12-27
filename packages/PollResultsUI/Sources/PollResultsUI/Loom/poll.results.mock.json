@@ -41,6 +41,37 @@
     }
   },
   "scenarios": {
+    "twelveVoters": {
+      "height": 900,
+      "libraries": {
+        "messages.pollVoters": {
+          "value": {
+            "question": {"text": "Which route?", "quiz": false, "total": 12, "options": [{"id": "AQ==", "text": "River trail", "votes": 12}]},
+            "now": 1797508800,
+            "dates": {"h12": false, "monthFirst": false, "separator": "."},
+            "pages": {
+              "AQ==": {
+                "count": 12, "loaded": true, "loading": false, "canLoadMore": false,
+                "voters": [
+                  {"id": "1", "name": "Ada", "date": 1797501600},
+                  {"id": "2", "name": "Mia", "date": 1797501660},
+                  {"id": "3", "name": "Leo", "date": 1797501720},
+                  {"id": "4", "name": "Tom", "date": 1797501780},
+                  {"id": "5", "name": "Lisa", "date": 1797501840},
+                  {"id": "6", "name": "Ali", "date": 1797501900},
+                  {"id": "7", "name": "Noa", "date": 1797501960},
+                  {"id": "8", "name": "Hugo", "date": 1797502020},
+                  {"id": "9", "name": "Omar", "date": 1797502080},
+                  {"id": "10", "name": "Mira", "date": 1797502140},
+                  {"id": "11", "name": "Nora", "date": 1797502200},
+                  {"id": "12", "name": "Tim", "date": 1797502260}
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "partialVoters": {
       "state": {
         "total": 8,

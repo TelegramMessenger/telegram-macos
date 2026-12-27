@@ -6,7 +6,6 @@ import LoomUI
 import TelegramCore
 import TelegramUtils
 import FoundationUtils; import Colors
-import LoomSignalBridge
 import PlatformServices
 #if canImport(AppKit)
 import LoomAppKit
@@ -41,9 +40,9 @@ extension ChatHistoryMediaModeTests {
             let above: CGFloat = text.map { $0.frame.height + 4 } ?? 0; let rect = NSMakeRect(0, 0, width, 60 + above)
             let list: [ContextReaction] = (0 ..< count).map { (index: Int) -> ContextReaction in let id = Int64(8000 + index); return ContextReaction.custom(value: .custom(id), fileId: id, nil, isSelected: index == 1) }
             let strip = ContextAddReactionsListView.make(frame: rect, context: context, list: list, add: { v, _, r in add(v, r) }, revealReactions: { _ in reveal() }, aboveText: text)
-            let window = UITestBootstrap.window(size: rect.size, deferred: false), content = LoomHostView(frame: rect)
+            let window = UITestBootstrap.window(size: rect.size, deferred: false)
             window.setFrameOrigin(CGPoint(x: 300, y: 300))
-            content.addSubview(strip); window.show(content); strip.layoutSubtreeIfNeeded()
+            window.mount(strip)
             return (window, strip)
         }
         typealias Button = (label: String, frame: NSRect, selected: Bool, enabled: Bool, press: () -> Bool)
@@ -86,12 +85,34 @@ extension ChatHistoryMediaModeTests {
             }
         }
 
-        var added: [(MessageReaction.Reaction, NSRect?)] = []
-        let (window, strip) = makeStrip(count: 3, add: { added.append(($0, $1)) }); defer { window.close() }
-        let cells = buttons(strip, in: window).filter { $0.label != "More" }
-        XCTAssertTrue(cells.count == 3 && cells[1].press())
-        try XCTUnwrap(ContextAddReactionsListView.owner(of: strip)).invokeFirst()
-        XCTAssertEqual(added.map(\.0), [.custom(8001), .custom(8000)])
-        XCTAssertEqual(added.map(\.1), cells[0 ... 1].reversed().map { context.window.convertFromScreen(window.convertToScreen(strip.convert($0.frame, to: nil))) })
+        weak var released: ContextAddReactionsListView?
+        try autoreleasepool {
+            var added: [(MessageReaction.Reaction, NSRect?)] = []
+            let (window, strip) = makeStrip(count: 3, add: { added.append(($0, $1)) })
+            defer { window.close() }
+            let cells = buttons(strip, in: window).filter { $0.label != "More" }
+            XCTAssertTrue(cells.count == 3 && cells[1].press())
+            released = try XCTUnwrap(ContextAddReactionsListView.owner(of: strip))
+            released?.invokeFirst()
+            XCTAssertEqual(added.map(\.0), [.custom(8001), .custom(8000)])
+            XCTAssertEqual(added.map(\.1), cells[0 ... 1].reversed().map { context.window.convertFromScreen(window.convertToScreen(strip.convert($0.frame, to: nil))) })
+            strip.setFrameSize(CGSize(width: 160, height: 72))
+            XCTAssertEqual(strip.subviews.first?.frame.size, CGSize(width: 160, height: 72))
+            XCTAssertEqual(buttons(strip, in: window).first { $0.label == "More" }?.frame.minX, 117)
+            #if !canImport(AppKit)
+            addTeardownBlock { [previous = LoomAppMenuHooks.context] in LoomAppMenuHooks.context = previous }
+            LoomAppMenuHooks.context = { _ in context.loomUI.context }
+            defer { LoomMenuPresenter.closeAll() }
+            let event = parent.mouseEvent(.rightMouseDown, at: CGPoint(x: 100, y: 180))
+            LoomMenuHost.present([ContextMenuItem("Reply", handler: {})], event: event, for: try XCTUnwrap(parent.contentHost), topWindow: window)
+            XCTAssertTrue(strip.window != nil && strip.window !== window)
+            #endif
+        }
+        let limit = Date(timeIntervalSinceNow: 2)
+        while released != nil, Date() < limit {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            parent.showChanges()
+        }
+        XCTAssertNil(released)
     }
 }

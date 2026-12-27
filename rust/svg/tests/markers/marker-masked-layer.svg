@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="125" height="91" viewBox="0 0 125 91">
+
+<defs>
+  <mask id="paper" mask-type="alpha"><rect width="125" height="91" rx="11" fill="white" opacity=".8"/></mask>
+  <pattern id="inlay" width="7" height="5" patternUnits="userSpaceOnUse">
+    <rect width="7" height="5" fill="#577e82"/>
+    <rect width="3" height="2" fill="#e4bf7c"/>
+  </pattern>
+  <marker id="flag" markerUnits="userSpaceOnUse" markerWidth="17" markerHeight="15" refX="3" refY="7" orient="auto">
+    <path d="M2 2L16 4L13 11L2 13Z" fill="context-stroke"/>
+  </marker>
+</defs>
+<g mask="url(#paper)" opacity=".75">
+  <path d="M14 25H108V68H14Z" fill="#31445d"/>
+  <path d="M22 60L50 34L72 61L103 32" stroke="url(#inlay)" stroke-width="5" fill="none" marker-mid="url(#flag)" marker-end="url(#flag)"/>
+</g>
+
+</svg>

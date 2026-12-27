@@ -51,6 +51,10 @@ final class ChatLoomDrawnRowChromeTests: ChatUITestCase {
             XCTAssertTrue(shown[.share] == share && shown[.senderName]?.origin == CGPoint(x: 52, y: 15) && shown[.adminBadge]?.origin == CGPoint(x: 200, y: 15))
             XCTAssertEqual(shown[.comments], CGRect(x: bubble.minX + (incoming ? tail : 0), y: bubble.maxY - 42, width: bubble.width - tail, height: 42))
         }
+        let kept = try ChatDecorationProbe.view("state h = false\nBubbleChrome(c: [\"k\": 7, \"share\": [\"hide\": true, \"w\": 31, \"h\": 31]], hovered: h)", tokens: ["messageShareAlways": 1])
+        XCTAssertNotNil(kept.element(id: "share-7"))
+        kept.runtime.set("h", .null); kept.updateNow()
+        XCTAssertNil(kept.element(id: "share-7"))
         XCTAssertTrue(ChatLoomDrawnRowChrome.region(id: "share-17", key: 7) == nil && ChatLoomDrawnRowChrome.region(id: "reply-info-7", key: 7) == .replyInfo && ChatLoomDrawnRowChrome.region(id: "badge-effect-7", key: 7) == .effect)
     }
 

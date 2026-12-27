@@ -249,7 +249,18 @@ NTSYSAPI NTSTATUS NTAPI NtFlushBuffersFileEx(HANDLE file, ULONG flags, PVOID par
 static const ULONG without_emptying_the_disk_cache = 2;
 
 static int32_t empty_the_disk_cache(HANDLE handle) {
-    return FlushFileBuffers(handle) ? 0 : fail(GetLastError());
+    if (FlushFileBuffers(handle)) {
+        return 0;
+    }
+    DWORD error = GetLastError();
+    HANDLE writable = error == ERROR_ACCESS_DENIED ? ReOpenFile(handle, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, FILE_FLAG_BACKUP_SEMANTICS) : INVALID_HANDLE_VALUE;
+    if (writable == INVALID_HANDLE_VALUE) {
+        return fail(error);
+    }
+    BOOL done = FlushFileBuffers(writable);
+    error = GetLastError();
+    CloseHandle(writable);
+    return done ? 0 : fail(error);
 }
 
 int32_t posix_fsync(int32_t fd) {

@@ -96,13 +96,7 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         super.init(size, stableId: entry.stableId)
     }
 
-    var message: Message? { firstMessage }
-    var lastMessage: Message? { firstMessage }
-    var messages: [Message] { firstMessage.map { [$0] } ?? [] }
-    var context: any AccountContextProtocol { chatInteraction.interactionContext }
-    var renderType: ChatItemRenderType { entry.renderType }
-    var isBubbled: Bool { renderType == .bubble && presentation.wallpaper.wallpaper != .none }
-    var isSelectedMessage: Bool { firstMessage.map { chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false }
+    var isBubbled: Bool { renderType == .bubble && presentation.showsServicePill }
     var shouldBlurService: Bool { !context.isLite(.blur) && presentation.shouldBlurService }
     var verticalOffset: CGFloat { entry.additionalData.monoforumState == .vertical ? ChatHistoryMetrics.current.serviceVerticalTopicOffset : 0 }
     var cardTop: CGFloat { 6 + (isBubbled ? 0 : 6) }
@@ -115,6 +109,7 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
     override var canBeAnchor: Bool { !entry.isFakeMessage }
     override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id }
     override var accessibilityIsSelected: Bool { isSelectedMessage }
+    override func accessibilityPerformPress() -> Bool { performSelectionPress() }
     override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
     override var accessibilityLabel: String? {
         guard let header else { return nil }
@@ -144,11 +139,6 @@ class ChatCompactServiceCardItem: HostedRowItem, ChatHistoryMessageRow {
         ChatLoomDrawnCard.cardBackground(blur: shouldBlurService, presentation: presentation, size: frame.size, into: &card)
         guard ChatLoomDrawnCard.suggestPostHeader(header, size: frame.size, into: &card) else { return nil }
         return card
-    }
-
-    func toggleSelect() {
-        guard let message, isSelectable else { return }
-        chatInteraction.withToggledSelectedMessage { $0.withToggledSelectedMessage(message.id) }
     }
 
     override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {

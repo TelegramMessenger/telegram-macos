@@ -156,13 +156,19 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
 
 extension ChatHistoryMediaModeTests {
     func testVideoBadgeUsesBundledDurationAndDownloadLayout() throws {
-        try cardContext { _, peer, _ in
+        try cardContext { context, peer, _ in
             let video = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 51), partialReference: nil, resource: LocalFileMediaResource(fileId: 51), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: 1024, attributes: [.Video(duration: 65, size: PixelDimensions(width: 320, height: 240), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
             let parent = cardMessage(chat: peer, media: [video])
             XCTAssertEqual(try XCTUnwrap(ChatLoomVisualBubble.accessory(file: video, parent: parent, status: .Local, width: 180, controls: false, compact: false)).text.attributedString.string, "01:05")
             let transfer = try XCTUnwrap(ChatLoomVisualBubble.accessory(file: video, parent: parent, status: .Paused(progress: 0.5), width: 140, controls: true, compact: false))
             XCTAssertEqual(transfer.ringValue, 0.5)
             XCTAssertEqual(transfer.ring, CGRect(x: 6, y: 6, width: 24, height: 24))
+            context.account.postbox.mediaBox.storeResourceData(video.resource.id, data: Data([0]), synchronous: true)
+            let store = ChatLoomVisualStore(owner: nil), parameters = ChatMediaLayoutParameters(presentation: .Empty, media: video)
+            func cell() -> ChatLoomVisualBubble.Cell? { ChatLoomVisualBubble.mediaCell(video, parent: parent, frame: CGRect(x: 0, y: 0, width: 320, height: 180), flags: nil, parameters: parameters, grouped: false, groupWidth: 320, isPaid: false, context: context, key: 1, store: store) }
+            for _ in 0 ..< 250 where cell()?.player == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            XCTAssertNotNil(cell()?.player)
+            XCTAssertEqual(cell()?.accessory?.text.attributedString.string, "01:05", "the length waits for the player")
         }
     }
 }

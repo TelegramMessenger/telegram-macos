@@ -40,7 +40,7 @@ public struct DesktopLinkHandler {
         guard defaults.isEmpty || !wasRegistered, !list.applications(for: type, in: .removed).contains(id) else { return }
         list.set([id] + defaults.filter { $0 != id }, for: type, in: .defaults)
         if !wasRegistered { list.set(added + [id], for: type, in: .added) }
-        write(list.data, to: path)
+        DesktopEntryText.write(list.data, to: path)
     }
 
     private static func entryName(_ scheme: String) -> String { "org.telegram.LinkHandler.\(scheme).desktop" }
@@ -82,22 +82,11 @@ public struct DesktopLinkHandler {
 
         """.utf8)
         let path = directory("XDG_DATA_HOME", fallback: "/.local/share") + "/applications/" + id
-        return files.contents(atPath: path) == entry || write(entry, to: path) ? id : nil
+        return files.contents(atPath: path) == entry || DesktopEntryText.write(entry, to: path) ? id : nil
     }
 
     private func directory(_ variable: String, fallback: String) -> String {
-        environment[variable].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + fallback
-    }
-
-    @discardableResult private func write(_ data: Data, to path: String) -> Bool {
-        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
-        do {
-            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            try data.write(to: file, options: .atomic)
-            return true
-        } catch {
-            return false
-        }
+        DesktopEntryText.directory(variable, fallback: fallback, environment: environment, home: home)
     }
 }
 
@@ -145,6 +134,21 @@ private struct DesktopAssociations {
 }
 
 enum DesktopEntryText {
+    static func directory(_ variable: String, fallback: String, environment: [String: String], home: String) -> String {
+        environment[variable].flatMap { $0.hasPrefix("/") ? $0 : nil } ?? home + fallback
+    }
+
+    @discardableResult static func write(_ data: Data, to path: String) -> Bool {
+        let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        do {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try data.write(to: file, options: .atomic)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     static func path(_ text: String) -> String? {
         guard text.hasPrefix("/"), !text.unicodeScalars.contains(where: { $0.value < 32 || $0.value == 127 }) else { return nil }
         return escaped(text, ["\\": #"\\"#])

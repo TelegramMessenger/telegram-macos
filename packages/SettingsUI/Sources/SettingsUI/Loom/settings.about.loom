@@ -9,11 +9,9 @@ meta modalBackground = "card"
 meta analytics = "app.about"
 
 import app
-import time
 import ui
 
 state info = ["name": "", "version": "", "build": "", "channel": ""] from app.info()
-state now = 0 from time.now(60000)
 
 func versionText(info) {
     return info.channel == "" ? "" : "\(info.version).\(info.build) \(info.channel)"
@@ -25,6 +23,6 @@ Surface(role: .card) {
     VStack(spacing: 0, alignment: .center) {
         AboutVersionInfo(name: info.name, version: versionText(info), description: l10n("About.Description")).id("description")
         Spacer()
-        Label(text: "Copyright © 2016 - \(time.dateParts(now).year) TELEGRAM MESSENGER", role: .secondary).textAlign(.center).frame(maxWidth: 260).id("copyright")
+        Label(text: "Copyright © 2016 - \(dateParts(floor(app.now())).year) TELEGRAM MESSENGER", role: .secondary).textAlign(.center).frame(maxWidth: 260).id("copyright")
     }.pixelCenter("round").padding(top: 20, bottom: 20).frame(width: 300, height: 190)
 }

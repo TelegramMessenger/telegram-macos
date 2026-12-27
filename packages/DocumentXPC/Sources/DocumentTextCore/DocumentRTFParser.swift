@@ -88,7 +88,7 @@ private struct DocumentRTFReader {
     private var links: [String] = []
     private var linkBytes = 0
     private var instruction: [UInt16] = []
-    private var documentPage = DocumentRTFCodePage(1252)
+    private var documentPage = 1252
     private var pages: [Int: DocumentRTFCodePage] = [:]
     private var pending: [UInt8] = []
     private var pairOpen = false
@@ -312,9 +312,9 @@ private struct DocumentRTFReader {
     }
 
     private mutating func currentPage() -> DocumentRTFCodePage {
-        let number = state.destination == .fonts ? font?.value.codePage : fonts[state.style.font]?.codePage
-        guard let number else { return documentPage }
+        let number = (state.destination == .fonts ? font?.value.codePage : fonts[state.style.font]?.codePage) ?? documentPage
         if let page = pages[number] { return page }
+        if pages.count == 64 { pages.removeAll() }
         let page = DocumentRTFCodePage(number)
         pages[number] = page
         return page
@@ -446,8 +446,8 @@ private struct DocumentRTFReader {
             enter(.skipped)
             state.namesPicture = true
         case .ignored: return
-        case .codePage: documentPage = DocumentRTFCodePage(value ?? 1252)
-        case let .page(number): documentPage = DocumentRTFCodePage(number)
+        case .codePage: documentPage = value ?? 1252
+        case let .page(number): documentPage = number
         case .fonts: enter(.fonts)
         case .colors: enter(.colors)
         case .exactColors: enter(.exactColors)

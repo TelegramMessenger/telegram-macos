@@ -1,7 +1,7 @@
 component ContactListRow(id, avatar, title, status = "", statusColor = "secondary", selected = false, divider = false, leftMark = "", mark = "", markWidth = 16, trust = "", pressOpens = false) {
     HStack(spacing: 0) {
-        Avatar(image: avatar, size: pickerRowPhoto)
-        VStack(spacing: 3, alignment: .leading) {
+        Avatar(image: avatar, size: 42)
+        VStack(spacing: 4, alignment: .leading) {
             HStack(spacing: 0, alignment: .top) {
                 if leftMark != "" {
                     ZStack { Media(leftMark).frame(width: 16, height: 16) }.padding(top: 1, trailing: 2)
@@ -14,9 +14,9 @@ component ContactListRow(id, avatar, title, status = "", statusColor = "secondar
             if status != "" {
                 Text(status).font(size: 13).color(statusColor).lineLimit(1)
             }
-        }.padding(leading: pickerRowInset)
+        }.padding(leading: 10, bottom: 2)
         Spacer()
-    }.padding(leading: pickerRowInset, trailing: pickerRowInset).frame(height: pickerRowHeight).fillWidth()
+    }.padding(h: 18).frame(height: 52).fillWidth()
         .background(selected ? "highlight" : "clear").hoverColor("highlight").ripple("track")
         .tapOnPress(pressOpens).onTap { emit("open", id) }.onMenu { emit("menu", id) }.id(id)
 }

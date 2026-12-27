@@ -687,29 +687,37 @@ class Evaluator:
 
 _DIRECTIVE = re.compile(r"[ \t]*#(if|elseif|else|endif)\b(.*)")
 
+PLATFORM_OS_NAMES = {
+    "macOS": ("macOS", "OSX"),
+    "Linux": ("Linux",),
+    "Windows": ("Windows",),
+}
 
-def _os_term_on_macos(term, condition, start):
+
+def _os_term_on_platform(term, condition, start, platform="macOS", architecture="arm64"):
     expression = term.strip()
     negated = False
     while expression.startswith("!"):
         negated = not negated
         expression = expression[1:].strip()
-    match = re.fullmatch(r"(?:os|arch)\(\s*(\w+)\s*\)", expression)
+    match = re.fullmatch(r"(os|arch)\(\s*(\w+)\s*\)", expression)
     if match is None:
         raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) and arch(...) conditions joined by || or && are")
-    return (match.group(1) in ("macOS", "arm64")) != negated
+    kind, arg = match.group(1), match.group(2)
+    allowed = PLATFORM_OS_NAMES.get(platform, ()) if kind == "os" else (architecture,)
+    return (arg in allowed) != negated
 
 
-def _active_on_macos(condition, start):
+def _active_on_platform(condition, start, platform="macOS", architecture="arm64"):
     expression = condition.partition("//")[0].strip()
-    return any(all(_os_term_on_macos(term, condition, start) for term in clause.split("&&")) for clause in expression.split("||"))
+    return any(all(_os_term_on_platform(term, condition, start, platform, architecture) for term in clause.split("&&")) for clause in expression.split("||"))
 
 
 def _blank(line):
     return "".join(c if c in "\r\n" else " " for c in line)
 
 
-def macos_branches(text):
+def platform_branches(text, platform="macOS", architecture="arm64"):
     if "#" not in text:
         return text
     directives = {t.start for t in tokenize(text, directives_only=True) if t.kind == "pound"}
@@ -725,14 +733,14 @@ def macos_branches(text):
             continue
         kind, rest = match.group(1), match.group(2)
         if kind == "if":
-            taken = _active_on_macos(rest, offset)
+            taken = _active_on_platform(rest, offset, platform, architecture)
             stack.append((active, taken))
             active = active and taken
         elif not stack:
             raise ManifestError(f"#{kind} at {offset} has no matching #if")
         elif kind == "elseif":
             parent, taken = stack[-1]
-            branch = _active_on_macos(rest, offset)
+            branch = _active_on_platform(rest, offset, platform, architecture)
             active = parent and not taken and branch
             stack[-1] = (parent, taken or branch)
         elif kind == "else":
@@ -748,6 +756,10 @@ def macos_branches(text):
     return "".join(result)
 
 
+def macos_branches(text):
+    return platform_branches(text, "macOS")
+
+
 _PORTABLE_FLAG = re.compile(r'\blet\s+(\w+)\s*=\s*[\w.]+\.environment\["LOOM_PORTABLE"\]\s*==\s*"1"')
 
 
@@ -760,8 +772,8 @@ def _block_end(tokens, opening):
     raise ManifestError(f"a block at {tokens[opening].start} has no end")
 
 
-def mac_graph(text):
-    text = macos_branches(text)
+def platform_graph(text, platform="macOS", portable=False, architecture="arm64"):
+    text = platform_branches(text, platform, architecture)
     flag = _PORTABLE_FLAG.search(text)
     if flag is None:
         return text
@@ -773,7 +785,9 @@ def mac_graph(text):
             if value != "if" or values[index + 1:opening + 1] != [*condition, "{"]:
                 continue
             closing = _block_end(tokens, opening)
-            if len(condition) == 2:
+            negated = len(condition) == 2
+            blank_then = negated if portable else not negated
+            if not blank_then:
                 if values[closing + 1:closing + 3] != ["else", "{"]:
                     continue
                 opening, closing = closing + 2, _block_end(tokens, closing + 2)
@@ -782,8 +796,12 @@ def mac_graph(text):
     return text
 
 
-def evaluate(text):
-    text = mac_graph(text)
+def mac_graph(text):
+    return platform_graph(text, "macOS", False)
+
+
+def evaluate(text, platform="macOS", portable=False, architecture="arm64"):
+    text = platform_graph(text, platform=platform, portable=portable, architecture=architecture)
     parser = Parser(text)
     statements = parser.statements()
     evaluator = Evaluator(text)

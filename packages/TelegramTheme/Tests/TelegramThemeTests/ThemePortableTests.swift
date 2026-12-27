@@ -129,6 +129,55 @@ final class ThemePortableTests: XCTestCase {
         XCTAssertEqual(try color(image, 0.5, 0.5), 0xff456789)
     }
 
+    func testAvailableFontFamiliesFollowTheSystemAndRenderer() {
+        XCTAssertTrue(ThemeFontFamily.system.isAvailable)
+        #if canImport(AppKit)
+        XCTAssertTrue(ThemeFontFamily.monospaced.isAvailable)
+        XCTAssertTrue(ThemeFontFamily.helveticaNeue.isAvailable)
+        XCTAssertTrue(ThemeFontFamily.avenirNext.isAvailable)
+        if #available(macOS 10.15, *) {
+            XCTAssertTrue(ThemeFontFamily.rounded.isAvailable)
+            XCTAssertTrue(ThemeFontFamily.serif.isAvailable)
+        }
+        #else
+        final class StubFonts: LoomFontSource {
+            let named: Set<String>
+            init(_ named: Set<String>) { self.named = named }
+            func metrics(of face: LoomFontFace, size: CGFloat) -> LoomFontMetrics? {
+                named.contains(face.name) ? .system(size: size) : nil
+            }
+            func register(_ file: URL) {}
+        }
+        let savedSource = LoomFont.source
+        let savedQuery = LoomStandardLibrary.environmentQueries["text.clusters"]
+        defer {
+            LoomFont.source = savedSource
+            LoomStandardLibrary.environmentQueries["text.clusters"] = savedQuery
+        }
+        LoomFont.source = nil
+        LoomStandardLibrary.environmentQueries["text.clusters"] = nil
+        XCTAssertEqual(ThemeFontFamily.allCases.filter(\.isAvailable), [.system])
+        LoomStandardLibrary.environmentQueries["text.clusters"] = { _, _ in .null }
+        XCTAssertEqual(ThemeFontFamily.allCases.filter(\.isAvailable), [.system])
+        var designs = ["rounded": ".SystemUIFont", "serif": "Georgia", "monospaced": "Consolas"]
+        LoomStandardLibrary.environmentQueries["text.clusters"] = { args, _ in
+            let design: String
+            if args.count > 1, case let .record(record) = args[1] {
+                design = record["design"]?.asString ?? ""
+            } else {
+                design = ""
+            }
+            return .list([.record(["font": .string(designs[design] ?? ".SystemUIFont")])])
+        }
+        XCTAssertEqual(ThemeFontFamily.allCases.filter(\.isAvailable), [.system, .serif, .monospaced])
+        designs["rounded"] = "Rounded"
+        XCTAssertTrue(ThemeFontFamily.rounded.isAvailable)
+        LoomFont.source = StubFonts(["HelveticaNeue"])
+        XCTAssertTrue(ThemeFontFamily.helveticaNeue.isAvailable)
+        XCTAssertFalse(ThemeFontFamily.avenirNext.isAvailable)
+        #endif
+    }
+
     #if !os(macOS)
     func testOtherColorSpacesAreConvertedForDrawing() throws {
         let gray = PlatformColor(space: .named("kCGColorSpaceGenericGrayGamma2_2"), components: [0.5, 0.25]).cgColor

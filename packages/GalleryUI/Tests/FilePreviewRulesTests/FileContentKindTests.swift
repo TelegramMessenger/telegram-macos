@@ -1,5 +1,5 @@
 import FilePreviewRules
-import PlatformTestSupport
+import NamedPipeFixtures
 import XCTest
 
 final class FileContentKindTests: XCTestCase {

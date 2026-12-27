@@ -15,7 +15,7 @@ final class NotificationPagesTests: XCTestCase {
         let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(42)), title: "Group", photo: [], participantCount: 1,
                                   role: .member, membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
         XCTAssertEqual(NotificationPage.exception(.init(peer: EnginePeer(group), settings: settings)), .record([
-            "kind": .string("legacyGroup"), "mute": .string("muted"), "sound": .string("cloud.1234567890123456789"),
+            "kind": .string("legacyGroup"), "mute": .string("muted"), "sound": .string("cloud.1234567890123456789"), "previews": .string("show"),
             "storyMute": .string("unmuted"), "storyHideSender": .string("hide"), "storySound": .string("none"),
         ]))
     }

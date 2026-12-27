@@ -1,28 +1,22 @@
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import Strings
 
 
-public class AutoplayMediaPreferences : Codable, ValueEquatable {
-    public let gifs: Bool
-    public let videos: Bool
-    public let soundOnHover: Bool
-    public let preloadVideos: Bool
-    public let loopAnimatedStickers: Bool
-    init(gifs: Bool, videos: Bool, soundOnHover: Bool, preloadVideos: Bool, loopAnimatedStickers: Bool ) {
-        self.gifs = gifs
-        self.videos = videos
-        self.soundOnHover = soundOnHover
-        self.preloadVideos = preloadVideos
-        self.loopAnimatedStickers = loopAnimatedStickers
-    }
+public struct AutoplayMediaPreferences: Codable, SettingsRecord, Equatable {
+    public var gifs: Bool
+    public var videos: Bool
+    public var soundOnHover: Bool
+    public var preloadVideos: Bool
+    public var loopAnimatedStickers: Bool
     
     public static var defaultSettings: AutoplayMediaPreferences {
         return AutoplayMediaPreferences(gifs: true, videos: true, soundOnHover: true, preloadVideos: true, loopAnimatedStickers: true)
     }
-    
-    public required init(from decoder: Decoder) throws {
+}
+
+extension AutoplayMediaPreferences {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
 
         self.gifs = try container.decode(Int32.self, forKey: "g") == 1
@@ -41,28 +35,6 @@ public class AutoplayMediaPreferences : Codable, ValueEquatable {
         try container.encode(Int32(self.soundOnHover ? 1 : 0), forKey: "soh")
         try container.encode(Int32(self.preloadVideos ? 1 : 0), forKey: "pv")
         try container.encode(Int32(self.loopAnimatedStickers ? 1 : 0), forKey: "las")
-    }
-    
-    public func isValueEqual(to rhs: AutoplayMediaPreferences) -> Bool {
-    
-        let lhs = self
-        return lhs.gifs == rhs.gifs && lhs.videos == rhs.videos && lhs.soundOnHover == rhs.soundOnHover && lhs.preloadVideos == rhs.preloadVideos && lhs.loopAnimatedStickers == rhs.loopAnimatedStickers
-    }
-    
-    public func withUpdatedAutoplayGifs(_ gifs: Bool) -> AutoplayMediaPreferences {
-        return AutoplayMediaPreferences(gifs: gifs, videos: self.videos, soundOnHover: self.soundOnHover, preloadVideos: self.preloadVideos, loopAnimatedStickers: self.loopAnimatedStickers)
-    }
-    public func withUpdatedAutoplayVideos(_ videos: Bool) -> AutoplayMediaPreferences {
-        return AutoplayMediaPreferences(gifs: self.gifs, videos: videos, soundOnHover: self.soundOnHover, preloadVideos: self.preloadVideos, loopAnimatedStickers: self.loopAnimatedStickers)
-    }
-    public func withUpdatedAutoplaySoundOnHover(_ soundOnHover: Bool) -> AutoplayMediaPreferences {
-        return AutoplayMediaPreferences(gifs: self.gifs, videos: self.videos, soundOnHover: soundOnHover, preloadVideos: self.preloadVideos, loopAnimatedStickers: self.loopAnimatedStickers)
-    }
-    public func withUpdatedAutoplayPreloadVideos(_ preloadVideos: Bool) -> AutoplayMediaPreferences {
-        return AutoplayMediaPreferences(gifs: self.gifs, videos: self.videos, soundOnHover: self.soundOnHover, preloadVideos: preloadVideos, loopAnimatedStickers: self.loopAnimatedStickers)
-    }
-    public func withUpdatedLoopAnimatedStickers(_ loopAnimatedStickers: Bool) -> AutoplayMediaPreferences {
-        return AutoplayMediaPreferences(gifs: self.gifs, videos: self.videos, soundOnHover: self.soundOnHover, preloadVideos: self.preloadVideos, loopAnimatedStickers: loopAnimatedStickers)
     }
 }
 

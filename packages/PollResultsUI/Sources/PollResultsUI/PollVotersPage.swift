@@ -44,8 +44,6 @@ final class PollVotersPage: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     static func allowsCopying(_ message: Message, peer: Peer?, cachedData: CachedPeerData?) -> Bool {
         peer != nil && !message.isCopyProtected(cachedData: cachedData, peer: peer)
     }

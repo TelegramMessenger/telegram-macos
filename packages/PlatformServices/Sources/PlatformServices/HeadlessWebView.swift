@@ -4,12 +4,14 @@ public final class HeadlessWebViews: PlatformWebViews {
     public private(set) var views: [HeadlessWebView] = []
     public private(set) var cacheClears = 0
     public var opensLockedDownPages = true
+    public var host: PlatformHost?
     private let schemes: Set<String> = ["http", "https", "file", "about", "data", "blob", "javascript", "ftp", "ws", "wss"]
 
     public init() {}
 
     public func makeView(_ setup: PlatformWebViewSetup, _ handler: @escaping (PlatformWebEvent) -> Void) -> PlatformWebView {
         let view = HeadlessWebView(setup, handler)
+        view.host = host
         views.append(view)
         return view
     }

@@ -62,19 +62,9 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     func finish(_ result: Value) {
-        guard case let .record(fields) = result else { return }
-        if let paths = fields["paths"]?.asList {
-            chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0.text) }, true, nil)
-        } else {
-            let ids = fields["tracks"]?.asList?.compactMap(\.asString) ?? [fields["track"]?.asString].compactMap { $0 }
-            let files = ids.compactMap(audio)
-            guard !files.isEmpty, files.count == ids.count else { return }
-            let caption = ChatTextInputState(inputText: fields["caption"]?.asString ?? "")
-            chatInteraction.sendMedias(files, caption, files.count > 1, nil, fields["silent"]?.isTruthy == true, nil, false, nil, false)
-        }
+        guard case let .record(fields) = result, let paths = fields["paths"]?.asList else { return }
+        chatInteraction.showPreviewSender(paths.map { URL(fileURLWithPath: $0.text) }, true, nil)
     }
 
     private func message(_ id: String) -> Message? {
@@ -179,6 +169,14 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
     private func pick(_ value: Value, _ screen: LoomScreenController?) {
         if let ids = value.asList?.compactMap(\.asString) {
             chosen = ids.reduce(into: [:]) { $0[$1] = audio($1) }
+        }
+        if case let .record(fields) = value, let ids = fields["tracks"]?.asList?.compactMap(\.asString) {
+            let files = ids.compactMap(audio)
+            guard !files.isEmpty, files.count == ids.count else { return }
+            chatInteraction.sendPaidMedias(files, ChatTextInputState(inputText: fields["caption"]?.asString ?? ""), silent: fields["silent"] == true) { [weak screen] in
+                screen?.onPublish = nil
+                screen?.finish(.null)
+            }
         }
         guard let id = value.asString else { return }
         if id == "files" {

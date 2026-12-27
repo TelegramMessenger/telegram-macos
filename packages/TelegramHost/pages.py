@@ -13,8 +13,9 @@ import time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from functools import cache
-from itertools import chain
+from fnmatch import fnmatch
+from functools import cache, cached_property
+from itertools import chain, tee
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
@@ -65,12 +66,25 @@ class Code:
         libraries = json.loads((PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json").read_text(encoding="utf-8"))
         self.bindings = {library["name"]: library["binding"] for library in libraries if "binding" in library}
 
-    def place(self, function):
+    def place(self, function, candidates=None):
+        library, dot, _ = function.partition(".")
+        prefix = f'"{library}.'
+        literal = f'"{function}"'
         for files, answer in ((self.linked, "caller"), (self.others, "package"), (self.mac, "mac")):
-            file = next((file for file, text in files.items() if f'"{function}"' in text), None)
+            sources = files.items()
+            if candidates is not None and dot:
+                key = answer, library
+                if key not in candidates:
+                    candidates[key] = ((file, text) for file, text in sources if prefix in text)
+                sources, candidates[key] = tee(candidates[key])
+            file = next((file for file, text in sources if literal in text), None)
             if file:
                 return answer, file.relative_to(PACKAGES).parts[0] if answer != "mac" else file.name
         return "nowhere", ""
+
+    @cached_property
+    def host_sources(self):
+        return [text for text in self.linked.values() if "LoomScreenArguments" in text]
 
     def natives(self, header, source):
         names = [self.bindings.get(name, name) for name in header.get("libraries", [])] + re.findall(r'^\s*meta host = "([^"]+)"', source, re.M)
@@ -80,16 +94,19 @@ class Code:
         for name in names:
             declaration = "class " + name.split(".")[-1]
             pattern = re.compile(r"^(?:\w+ )*" + re.escape(declaration) + r"\b", re.M)
-            for text in self.linked.values():
+            for text in self.host_sources:
                 start = declaration in text and pattern.search(text)
                 if not start:
                     continue
                 host = re.split(r"\n(?=[^\s#])", text[start.end():], maxsplit=1)[0]
                 body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
                 if body:
-                    guards = " ".join(re.findall(r"guard (.*?) else", body[2], re.S))
-                    inputs = re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
+                    guards = ", ".join(re.findall(r"guard (.*?) else", body[2], re.S))
+                    binding = r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.'
+                    inputs = re.findall(binding + r'(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
                     needed.update(key for lookup, key in inputs if key not in supplied[lookup])
+                    direct_state = binding + r'state\["(\w+)"\](?:\??\.\w+)*(?:\([\w.():]+\))?\s*(?=,|$)'
+                    needed.update(key for key in re.findall(direct_state, guards) if key not in sample["state"])
         return sorted(needed)
 
     def unset(self):
@@ -104,20 +121,24 @@ class Code:
                         assignments.add((name, member))
             return found, assignments
 
-        hooks = {name: file for file, text in self.linked.items() for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
+        hooks = {name: file for file, text in self.linked.items() if "Hooks" in text for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
         here, shared_assignments = setters(self.linked)
         mac, mac_assignments = setters(self.mac)
-        actions = {name for text in self.linked.values() for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
+        actions = {name for text in self.linked.values() if "static var" in text for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
         outside = {name for name in hooks if name in mac and not any(file != hooks[name] for file, _ in here[name])}
         outside.update(f"{name}.{member}" for name, member in mac_assignments - shared_assignments if name in hooks and name not in outside)
         empty = {name for name in hooks if here[name] and all(re.match(r"\.placeholder\)|" + name + r"\(\)\)", value) for _, value in here[name])}
-        account = {name: file for file, text in self.linked.items() for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
+        account = {name: file for file, text in self.linked.items() if "Self.unset" in text for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
         idle = {name for name, file in account.items() if not any(re.search(r"(?<![\w\"])" + name + r" = (?!=)|\bself\." + name + r"[,)]", text) for other, text in self.linked.items() if other != file and name in text)}
         return sorted(outside), sorted(empty), sorted(idle), actions
 
 
 def swift(folder):
-    files = folder.rglob("*.swift") if folder.name == "Telegram-Mac" else (file for file in folder.rglob("*.swift") if not {"Tests", ".build"} & set(file.relative_to(folder).parts))
+    files = []
+    for directory, subdirectories, names in os.walk(folder):
+        if folder.name != "Telegram-Mac":
+            subdirectories[:] = [name for name in subdirectories if name not in {"Tests", ".build"}]
+        files.extend(Path(directory, name) for name in names if fnmatch(name, "*.swift"))
     return {file: file.read_text(encoding="utf-8") for file in sorted(files) if file.is_file()}
 
 
@@ -126,6 +147,8 @@ def request(page, source):
     first = page["id"].split(".")[0]
     chat = GROUP if first.startswith(GROUPS) else CHANNEL if first.startswith(CHANNELS) else USER
     given = {name: chat if peer is None else peer for name, peer in PEERS.items() if name in slots or name in ("peerId", "fromPeerId", "recipient")}
+    if "peer" in slots and re.search(r'^\s*state\s+peer\s*=\s*""\s*$', source, re.M):
+        given["peer"] = str(chat)
     return {"id": page["id"], "state": given} | ({"peer": chat} if "peer" in slots else {})
 
 
@@ -310,7 +333,8 @@ def reason(page, header, source, code):
         bound = log.binding
         if bound:
             return "no: `" + bound.split("is bound to ")[1].split(",")[0] + "` is not in the program"
-        absent = [name for name in header.get("requires", []) if name != "account" and name not in PEERS]
+        sample = request({"id": ""} | header, source)
+        absent = [name for name in header.get("requires", []) if name != "account" and name not in sample["state"]]
         needed = absent or code.natives(header, source)
         return "no: needs " + names(needed) + " from its caller" if needed else "no: its library refuses the sample account"
     return "yes"
@@ -334,7 +358,10 @@ def shows(page):
 
 
 def differs(day, night):
-    return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
+    if day["end"] != "opened" or night["end"] != "opened":
+        return False
+    fields = ("kinds", "count", "missing", "silent", "actions")
+    return any(day.get(key) != night.get(key) for key in fields) or shows(day) != shows(night)
 
 
 def diagnostics(page):
@@ -383,9 +410,13 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
+    missing_names = {name for results in runs.values() for page in pages for name in missing_functions(results[page])}
+    libraries = Counter(name.partition(".")[0] for name in missing_names)
+    candidates = {}
+
     @cache
     def locate(function):
-        return code.place(function)
+        return code.place(function, candidates if libraries[function.partition(".")[0]] > 1 else None)
 
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
     separate, mac = False, defaultdict(set)
@@ -434,13 +465,15 @@ def table(pages, sources, runs, facts, code):
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
 
 
-def answer(result):
+def answer(result, *, discovery=False):
     if result["end"] != "opened":
         return result["end"]
     if result["actions"]:
         return "unanswered " + ", ".join(sorted(result["actions"]))
     if result["log"].error:
         return "error " + result["log"].error
+    if discovery and result.get("controls"):
+        return None
     response = result.get("answer", "incomplete")
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 
@@ -460,8 +493,9 @@ def clicks(program, pages, jobs, limit):
                     key = (page["id"], *path)
                     result = run.results[key]
                     controls = result.get("controls", [])
-                    if path or not controls or result["end"] != "opened":
-                        answers[key][run.theme] = answer(result)
+                    response = answer(result, discovery=not path)
+                    if response is not None:
+                        answers[key][run.theme] = response
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 
@@ -482,10 +516,14 @@ def default_program():
     program = folder / "debug/Telegram.exe"
     if program.is_file():
         return program
-    machine = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine().lower())
-    candidates = [file for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
-    if len(candidates) == 1 and candidates[0].parents[1].name.split("-")[0] == machine:
-        return candidates[0]
+    architectures = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}
+    machine = architectures.get(platform.machine().lower())
+    candidates = [(file, file.parents[1].name.split("-")[0])
+                  for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
+    candidates += [(file, file.parent.name.removeprefix("Debug-windows-"))
+                   for file in folder.glob("out/Products/Debug-windows-*/Telegram.exe") if file.is_file()]
+    if len(candidates) == 1 and machine and architectures.get(candidates[0][1].lower()) == machine:
+        return candidates[0][0]
     sys.exit(f"No unique Debug Telegram.exe for this Windows architecture in {folder}. Pass --program with the path printed by build.py.")
 
 

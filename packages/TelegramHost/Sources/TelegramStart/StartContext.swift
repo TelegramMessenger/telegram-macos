@@ -84,8 +84,6 @@ final class StartContext: AppContext<StartShared>, AppAccountContext, LoomBacken
         guard !isExternal else { return }
         Self.current = restricted ? nil : self
         follow(in: window, restricted: restricted)
-        guard !restricted else { return }
-        subscriptions.add(showLimitedAccountNotices(self))
     }
 
     override func deferredStartup() {

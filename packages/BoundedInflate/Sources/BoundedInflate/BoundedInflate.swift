@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum BoundedInflate {
     public enum Format {
@@ -299,19 +300,6 @@ public enum BoundedInflate {
         private static let fixedLiterals = Huffman.fixed(Array(repeating: 8, count: 144) + Array(repeating: 9, count: 112) + Array(repeating: 7, count: 24) + Array(repeating: 8, count: 8), entries: Entry.literals)
         private static let fixedDistances = Huffman.fixed(Array(repeating: 5, count: 32), entries: Entry.distances)
         private static let codeOrder = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
-        private static let crcTables: [UInt32] = {
-            var tables = (UInt32(0) ..< 256).map { index in
-                (0 ..< 8).reduce(index) { (value: UInt32, _) -> UInt32 in
-                    let next = value >> 1
-                    return value & 1 == 0 ? next : next ^ 0xedb88320
-                }
-            }
-            for index in 256 ..< 4096 {
-                let value = tables[index - 256]
-                tables.append(tables[Int(value & 255)] ^ (value >> 8))
-            }
-            return tables
-        }()
 
         static let slack = 288
         private let limit: Int
@@ -426,23 +414,10 @@ public enum BoundedInflate {
         }
 
         static func crc<Bytes: RandomAccessCollection>(_ bytes: Bytes, in range: Range<Int>) -> UInt32 where Bytes.Element == UInt8, Bytes.Index == Int {
-            let tables = crcTables
-            guard tables.count == 4096 else { preconditionFailure() }
-            var value: UInt32 = 0xffffffff
-            var index = range.lowerBound
-            while range.upperBound - index >= 16 {
-                let first = eightBytes(bytes, at: index) ^ UInt64(value), second = eightBytes(bytes, at: index + 8)
-                value = 0
-                for k in 0 ..< 8 {
-                    value ^= tables[(15 - k) * 256 + Int(first >> UInt64(k * 8) & 255)] ^ tables[(7 - k) * 256 + Int(second >> UInt64(k * 8) & 255)]
-                }
-                index += 16
-            }
-            while index < range.upperBound {
-                value = tables[Int((value ^ UInt32(bytes[index])) & 255)] ^ (value >> 8)
-                index += 1
-            }
-            return value ^ 0xffffffff
+            let slice = Array(bytes[range])
+            var out: [UInt8] = [0, 0, 0, 0]
+            guard telegram_zip_crc32(0, slice, slice.count, &out, 4) == TELEGRAM_RUST_DONE else { return 0 }
+            return UInt32(out[0]) | UInt32(out[1]) << 8 | UInt32(out[2]) << 16 | UInt32(out[3]) << 24
         }
 
         private func adler() -> UInt32 {

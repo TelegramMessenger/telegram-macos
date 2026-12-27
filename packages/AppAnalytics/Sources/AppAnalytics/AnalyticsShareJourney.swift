@@ -99,11 +99,7 @@ public final class AnalyticsShareJourney: AnalyticsRetryFlowJourney {
     public func discard() { endObservation() }
 
     func revokeAnalytics() {
-        flow?.discard()
-        flow = nil
-        stage = nil
-        retryPending = false
-        retryCount = 0
+        resetRetryFlow()
         confirmationOpen = false
     }
 

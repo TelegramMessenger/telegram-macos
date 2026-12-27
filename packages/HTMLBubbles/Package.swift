@@ -86,15 +86,17 @@ let appTargets: [Target] = [
         linkerSettings: portableOnly ? [] : [.unsafeFlags(["-L" + mozjpegLibraryPath, "-ljpeg"])]),
 ]
 
+let rustPackage: Package.Dependency = .package(name: "TelegramRust", path: "../TelegramRust")
+
 let package = Package(
     name: "HTMLBubbles",
     platforms: [.macOS(.v10_13)],
     products: policyOnly ? [] : [
         .library(name: "HTMLBubbles", targets: ["HTMLBubbles"]),
     ],
-    dependencies: policyOnly ? [] : appPackages + (portableOnly ? [] : macPackages),
+    dependencies: [rustPackage] + (policyOnly ? [] : appPackages + (portableOnly ? [] : macPackages)),
     targets: [
-        .target(name: "HTMLBubblePolicy"),
+        .target(name: "HTMLBubblePolicy", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "HTMLBubblePolicyTests", dependencies: ["HTMLBubblePolicy"]),
     ] + (policyOnly ? [] : appTargets)
 )

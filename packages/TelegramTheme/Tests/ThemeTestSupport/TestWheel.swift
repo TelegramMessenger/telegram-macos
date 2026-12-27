@@ -1,4 +1,4 @@
-#if canImport(AppKit)
+#if canImport(AppKit) && !LOOM_PORTABLE
 import AppKit
 import PlatformMac
 #endif
@@ -7,7 +7,7 @@ import PlatformServices
 
 public enum TestWheel {
     public static func event(_ delta: CGFloat = 0, x: CGFloat = 0, phase: PlatformScrollPhase = .none, momentum: PlatformScrollPhase = .none, timestamp: TimeInterval = PlatformClock.now) -> PlatformInputEvent {
-        #if canImport(AppKit)
+        #if canImport(AppKit) && !LOOM_PORTABLE
         let phases: [PlatformScrollPhase: Int64] = [.began: 1, .active: 2, .ended: 4, .cancelled: 8]
         let momentums: [PlatformScrollPhase: Int64] = [.began: 1, .active: 2, .ended: 3]
         let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(delta), wheel2: Int32(x), wheel3: 0)!

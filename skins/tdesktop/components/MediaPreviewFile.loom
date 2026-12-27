@@ -1,12 +1,13 @@
 component MediaPreviewFile(m, fileSubtitle, musicTitle, audioSubtitle) {
     ZStack(alignment: .topLeading) {
         if m.thumbSource != nil {
-            HStack(spacing: 10, alignment: .center) {
+            HStack(spacing: 10, alignment: .top) {
                 Media(m.thumbSource).frame(width: 64, height: 64).cornerRadius(5).clip().id("mediaPreviewThumb")
-                VStack(spacing: 12, alignment: .leading) {
-                    Text(m.name ?? "").font(size: 14, weight: "semibold").color(.text).lineLimit(1).truncation(.middle).id("mediaPreviewTitle")
-                    Text(fileSubtitle).font(size: 13).color(.secondary).lineLimit(1).id("mediaPreviewSubtitle")
-                }.grow()
+                ZStack(alignment: .topLeading) {
+                    Text(m.name ?? "").font(size: 13, weight: "semibold").color(.text).lineLimit(1).truncation(.middle)
+                        .margin(top: 7).id("mediaPreviewTitle")
+                    Text(fileSubtitle).font(size: 13).color(.secondary).lineLimit(1).margin(top: 37).id("mediaPreviewSubtitle")
+                }.frame(height: 64).grow()
             }.frame(width: m.w, height: 64)
         } else {
             let music = m.kind == "music"

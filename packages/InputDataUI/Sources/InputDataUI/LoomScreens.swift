@@ -44,7 +44,7 @@ public enum LoomScreens {
             return screen
         }
         guard meta["presentation"]?.asString == "modal" else { return screen }
-        let size = NSMakeSize(CGFloat(meta["width"]?.asDouble ?? 340), CGFloat(meta["height"]?.asDouble ?? 300))
+        let size = NSMakeSize(CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(source.id)), CGFloat(meta["height"]?.asDouble ?? 300))
         let interactions = makeModalInteractions(screen: screen, meta: meta, state: state, size: size, buttonTitle: buttonTitle, buttonTheme: buttonTheme, presentation: presentation)
         let modal = makeModal?(screen, interactions, size) ?? LoomScreenModal(screen, modalInteractions: interactions, size: size)
         modal.hidesInactiveHeaderTitle = meta["hidesInactiveHeaderTitle"]?.isTruthy == true

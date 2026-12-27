@@ -32,6 +32,7 @@ state liveSliderPointer = nil
 state sent = false
 
 func balance() = stars.balance ?? 0
+func balanceKnown() = stars != nil && stars.available != false
 func sliderPosition(raw, limit) = amounts.sliderPosition(min(raw, limit), 1, limit)
 func amountAt(raw, limit) = amounts.sliderAmount(clamp(raw, 0, limit), 1, limit)
 
@@ -123,10 +124,10 @@ on liveSliderWheel(progress) {
     }
 }
 
-on chooseIdentity() {
-    let senderId = sender().id
-    ui.menu("identityPicked", map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "checked": senderId == peer.id]))
-}
+func identityRows() = map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "avatar": "peer:" + peer.id, "ring": sender().id == peer.id,
+    "status": peer.user != nil ? l10n("Chat.SendAs.PersonalAccount") : (peer.username ?? "") == "" ? "" : "@" + peer.username])
+
+on chooseIdentity() { ui.menu("identityPicked", identityRows()) }
 
 on identityPicked(id) {
     let peer = find(sendingOptions(), peer => peer.id == id)
@@ -141,7 +142,7 @@ on toggleVisibility() {
 }
 
 on primary() {
-    if details.target != nil && !sent {
+    if details.target != nil && balanceKnown() && !sent {
         if amount() > balance() {
             navigate.buyStars(amount())
         } else {

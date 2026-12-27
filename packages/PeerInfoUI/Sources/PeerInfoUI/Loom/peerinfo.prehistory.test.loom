@@ -162,7 +162,7 @@ test "reverting the local choice closes without submitting" {
     expectEvent("save", count: 0)
 }
 
-test "a failed save gives Done back without an alert, as before" {
+test "a failed save gives Done back with the unknown error" {
     scenario("saveFails")
     set(peerId: "42")
     tap("visible")
@@ -171,10 +171,30 @@ test "a failed save gives Done back without an alert, as before" {
     expectCall("peers.setHistoryVisible", args: ["42", true], count: 1)
     expect(state("bar").loading == false)
     expect(state("saving") == false)
-    expectCall("ui.info", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
     handle("done")
     expectCall("peers.setHistoryVisible", count: 2)
+}
+
+test "a refused unlink says so and leaves the history setting alone, and leaving stays silent" {
+    scenario("unlinkFails")
+    set(peerId: "42", history: ["visible": true, "linked": true, "canUnlink": true])
+    tap("hidden")
+    handle("done")
+    advance(25)
+    advance(25)
+    expectCall("peers.unlinkDiscussion", args: ["42"], count: 1)
+    expect(state("bar").loading == false)
+    expect(state("saving") == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("done")
+    advance(25)
+    advance(25)
+    expectCall("peers.unlinkDiscussion", count: 2)
+    expectCall("ui.info", count: 1)
+    expectCall("peers.setHistoryVisible", count: 0)
+    expectCall("ui.done", count: 0)
 }
 
 test "a converted group saves on the upgraded id and returns it" {

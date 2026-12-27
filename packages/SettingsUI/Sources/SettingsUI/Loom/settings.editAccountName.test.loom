@@ -1,6 +1,9 @@
 test "initial values and cancel never write" {
     set(firstName: "Alice", lastName: "Smith")
     handle("appear")
+    expect(contains([0, 24], element("firstName").frame.x))
+    expect(contains([32, 72], element("firstName").frame.y))
+    expect(element("lastName").frame.x == element("firstName").frame.x)
     expect(first == "Alice" && last == "Smith")
     handle("cancel")
     expectCall("ui.done", count: 1)

@@ -4,6 +4,7 @@ import InputDataUI
 import LockdownMode
 import LoomCore
 import LoomSignalBridge
+import LoomTelegramAPI
 import LoomUI
 import TelegramTheme
 import FoundationUtils
@@ -20,7 +21,7 @@ public func disableLockdownMode(for window: PlatformWindow, title: String, infor
     presentLockdownActionConfirmation(for: window, title: title, information: information, action: action) { if $0 { LockdownMode.isEnabled = false } }
 }
 
-final class LockdownConfirmationSession: LoomScreenLibrary {
+final class LockdownConfirmationSession: LoomAppDataHost, LoomScreenLibrary {
     static let warningData = Bundle.module.url(forResource: "LockdownWarning", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     let slider = ConfirmationSlider()
     weak var screen: LoomScreenController?
@@ -87,7 +88,17 @@ final class LockdownConfirmationSession: LoomScreenLibrary {
 
     func attach(_ screen: LoomScreenController) {
         self.screen = screen
+        _ = screen.hostObject("confirmSlider") { self }
         screen.hostModal?.onAppear = { [weak self] _ in self?.focus() }
+    }
+
+    func perform(_ request: LoomActionRequest, call: LoomCall) {
+        switch request.fields {
+        case let .confirmDissolve(event): dissolve { call.send(event, []) }
+        case let .confirmSlide(target, duration, event): slider.slide(to: CGFloat(target), duration: duration) { if !event.isEmpty { call.send(event, []) } }
+        case let .confirmInteracting(active): slider.setInteracting(active)
+        default: break
+        }
     }
 }
 

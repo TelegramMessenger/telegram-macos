@@ -534,7 +534,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var screenSource: LoomScreenSource { source }
     private var observers: [(slot: String, last: Value?, handler: (Value) -> Void)] = []
-    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, nil, handler)) }
+    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, loomView?.runtime.value(of: slot), handler)) }
     private func notifyObservers() {
         guard let view = loomView else { return }
         for i in observers.indices {
@@ -710,13 +710,18 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     var sectionsBar: LoomSectionsBar?
     weak var pasteWindow, swipeHandlerWindow, keyHandlerWindow: HandlerWindow?
     var pasteNode: LoomPasteHandlerNode?
-    public var hasUnsavedInput = false
+    public var unsavedInput: () -> Bool = { false }
+    public var hasUnsavedInput: Bool { get { unsavedInput() } set { unsavedInput = { newValue } } }
+    public var leavingQuestion: ((_ isReplaced: Bool) -> ((@escaping (Bool) -> Void) -> Void)?)?
+    public static var replacesPages: (LoomScreenHost) -> Bool = { _ in false }
     private var isAskingToDiscard = false, isDiscarding = false
-    func asksBeforeLeaving(then leave: @escaping () -> Void) -> Bool {
-        guard hasUnsavedInput, !isFinishing, !isDiscarding, let window else { return false }
+    public var asksWhenReplaced: Bool { !isFinishing && (leavingQuestion?(true) != nil || hasUnsavedInput) }
+    public func asksBeforeLeaving(isReplaced: Bool = true, then leave: @escaping () -> Void) -> Bool {
+        guard !isFinishing, !isDiscarding, let window = window ?? navigationController?.window,
+              let ask = leavingQuestion?(isReplaced) ?? (hasUnsavedInput && isReplaced ? { LoomAppUI.askToDiscard(for: window, reply: $0) } : nil) else { return false }
         guard !isAskingToDiscard else { return true }
         isAskingToDiscard = true
-        LoomAppUI.askToDiscard(for: window) { [weak self] discards in
+        ask { [weak self] discards in
             guard let self else { return }
             isAskingToDiscard = false
             guard discards else { return }
@@ -817,6 +822,10 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
         }
         traceStep("images")
         super.init()
+        ableToNextController = { [weak self] next, push in
+            let proceed = { push(next, true) }
+            if self?.asksBeforeLeaving(isReplaced: false, then: proceed) != true, !Self.replacesPages(next) || self?.navigationController?.asksBeforeReplacing(then: proceed) != true { proceed() }
+        }
         meta = openedMeta()
         doneTitleKey = meta["done"]?.asString
         titleText = meta["title"]?.asString
@@ -864,7 +873,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override var isOpaque: Bool { hasClearBackground ? false : super.isOpaque }
     public var isBarReal = false
-    open override var barIsReal: Bool { isBarReal }
+    open override var barIsReal: Bool { isBarReal && navigationController?.hidesBarChrome(of: self) != true }
     open override func loadBarSlots() -> NavigationBarSlots {
         loadBarButtons()
         if let sections = makeSectionsBar() {
@@ -1131,7 +1140,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var modalBottomInset: CGFloat = 0 { didSet { applyInsets() } }
     public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
     public var listHeight: CGFloat {
-        if let sizingSection { return sizingSection.listHeight }
+        if let height = sizingSection?.listHeight { return height > 0 ? height + max(0, (contentSectionsBar?.contentHeight ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { loomView?.runtime.value(of: $0) }
         guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return 0 }
         let content = scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom

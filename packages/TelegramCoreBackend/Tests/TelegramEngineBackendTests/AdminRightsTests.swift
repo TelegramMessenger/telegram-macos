@@ -33,7 +33,7 @@ final class AdminRightsTests: XCTestCase {
             (.tooMuchBots, "tooMuchBots"), (.kicked, "kicked"),
         ]
         for (error, code) in codes { XCTAssertEqual(error.code, code) }
-        XCTAssertEqual(LoomAppDataAccountBackend.detailedMemberError(.kicked), "kicked")
+        XCTAssertEqual(AddChannelMemberError.kicked.code, "kicked")
     }
 
     func testTheRightsAnOwnerHoldsAreAllOfThemExceptStayingAnonymous() {

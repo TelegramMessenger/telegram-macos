@@ -72,9 +72,14 @@ extension ChatController {
             showHistory(content, tag: filter == "tag" ? value.searchMode.tag : nil)
         }
 
-        if value.interfaceState.forwardMessageIds != oldValue.interfaceState.forwardMessageIds {
-            run(.forwards, (context.engine.chatMessages(value.interfaceState.forwardMessageIds) |> deliverOnMainQueue).start(next: { [weak self] messages in
-                self?.chatInteraction.update(animated: animated) { $0.updatedInterfaceState { $0.withUpdatedForwardMessages(messages) } }
+        let composer = value.interfaceState, ids = composer.composerMessageIds, engine = context.engine
+        if ids != oldValue.interfaceState.composerMessageIds, mode.customChatContents == nil {
+            let known = ids.compactMap { $0 }, asked = Set(known.filter { $0.namespace == Namespaces.Message.Cloud })
+            let found: Signal<Set<MessageId>, NoError> = engine.messages.getMessagesLoadIfNecessary(Array(asked)) |> map { result -> Set<MessageId> in if case let .result(found) = result { Set(found.map(\.id)) } else { asked } } |> `catch` { _ in .single([]) }
+            var seen = Set((composer.forwardMessages + [composer.replyMessage].compactMap { $0 }).map(\.id))
+            run(.composerMessages, (combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Messages(ids: Set(known))), .single(asked) |> then(asked.isEmpty ? .complete() : found)) |> deliverOnMainQueue).start(next: { [weak self] messages, expected in
+                seen.formUnion(messages.keys)
+                self?.chatInteraction.update(animated: animated) { $0.updatedInterfaceState { $0.composerMessageIds == ids ? $0.withComposerMessages(messages, kept: expected.subtracting(seen).union(messages.keys)) : $0 } }
             }))
         }
 
@@ -190,23 +195,10 @@ extension ChatController {
     }
 
     private func applySlowModeChange(_ slowMode: SlowMode?) {
-        if let until = slowMode?.validUntil, until > context.timestamp {
-            let signal = Signal<Void, NoError>.single(()) |> then(.single(()) |> delay(0.2, queue: .mainQueue()) |> restart)
-            run(.slowMode, signal.start(next: { [weak self] in
-                guard let self else { return }
-                let timestamp = self.context.timestamp
-                let timeout: Int32? = until <= timestamp ? nil : until - timestamp
-                guard let current = self.chatInteraction.presentation.slowMode, current.timeout != timeout else { return }
-                self.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(timeout) } }
-            }))
-        } else {
-            cancel(.slowMode)
-            if slowMode?.timeout != nil {
-                DispatchQueue.main.async { [weak self] in
-                    self?.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(nil) } }
-                }
-            }
-        }
+        run(.slowMode, slowMode?.countdown(now: { [context] in context.serverNow }).start(next: { [weak self] timeout in
+            guard let self, let current = self.chatInteraction.presentation.slowMode, current.timeout != timeout else { return }
+            self.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(timeout) } }
+        }))
     }
 
     private func bindMainQueryState<Key, Result>(_ storage: ReferenceWritableKeyPath<ChatController, (Key, Disposable)?>, key: Key, signal: Signal<Result, NoError>, apply: @escaping (ChatController, Result) -> Void) {

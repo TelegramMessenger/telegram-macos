@@ -23,7 +23,7 @@ test "A contact menu preserves call order and puts translation before a destruct
     handle("commands", args: [["user": true, "userArguments": true, "other": true, "profile": true, "openedFromChat": true,
         "identity": true, "canCall": true, "voice": true, "video": true, "videoEnabled": true, "muted": true,
         "report": true, "contact": true, "phone": true, "cached": true, "myCopyProtected": true,
-        "walletPlatform": true, "walletEnabled": true, "cloud": true,
+        "walletPlatform": true, "hasWallet": true, "walletEnabled": true, "cloud": true,
         "translationHidden": true, "translateChats": true]])
     expect(count(result.actions) == 12 &&
         result.actions[0].id == "voiceCall" && result.actions[1].id == "videoCall" && result.actions[2].id == "mute" &&
@@ -33,10 +33,22 @@ test "A contact menu preserves call order and puts translation before a destruct
     expect(result.muted && result.actions[2].icon == "mute" && result.actions[2].animation == "menu_mute")
 }
 
+test "Send Money requires a wallet in this app as well as server availability" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "cloud": true,
+        "walletPlatform": true, "walletEnabled": true, "hasWallet": false]])
+    expect(count(where(result.actions, "id", "sendMoney")) == 0)
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "cloud": true,
+        "walletPlatform": true, "walletEnabled": false, "hasWallet": true]])
+    expect(count(where(result.actions, "id", "sendMoney")) == 0)
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "cloud": true,
+        "walletPlatform": false, "walletEnabled": true, "hasWallet": true]])
+    expect(count(where(result.actions, "id", "sendMoney")) == 0)
+}
+
 test "Secret and service profiles retain notifications and suppress identity-dependent actions" {
     handle("commands", args: [["user": true, "userArguments": true, "other": true, "secret": true, "secretView": true,
         "canCall": true, "voice": true, "video": true, "videoEnabled": true,
-        "cached": true, "giftsDisallowed": true, "support": true, "walletPlatform": true, "walletEnabled": true, "cloud": true,
+        "cached": true, "giftsDisallowed": true, "support": true, "walletPlatform": true, "hasWallet": true, "walletEnabled": true, "cloud": true,
         "translationHidden": true, "translateChats": true]])
     expect(count(result.actions) == 1 && result.actions[0].id == "mute" && result.actions[0].icon == "mute" && !result.muted)
     handle("commands", args: [["user": true, "userArguments": true, "profile": true, "selfView": true,
@@ -116,7 +128,7 @@ test "Block and unblock metadata preserve the pending target and the destructive
 test "Primary and overflow matching uses the resolved animation order" {
     handle("commands", args: [["channel": true, "broadcast": true, "channelArguments": true, "member": true, "other": true,
         "profile": true, "width": 360, "band": 360, "channelCache": true, "channelGifts": true, "stats": true, "statsId": 2,
-        "changeInfo": true, "voiceChat": true, "translationHidden": true, "translateChats": true, "muted": false]])
+        "changeInfo": true, "editStories": true, "voiceChat": true, "translationHidden": true, "translateChats": true, "muted": false]])
     expect(result.order.primary == [4, 1, 9, 8])
     expect(result.order.menu == [0, 2, 3, 5, 6, 7])
 }
@@ -125,7 +137,7 @@ test "Header buttons put the preferred actions first and the rest under More wit
     handle("commands", args: [["user": true, "userArguments": true, "other": true, "profile": true, "openedFromChat": true, "band": 400,
         "identity": true, "canCall": true, "voice": true, "video": true, "videoEnabled": true, "muted": true,
         "report": true, "contact": true, "phone": true, "cached": true, "myCopyProtected": true,
-        "walletPlatform": true, "walletEnabled": true, "cloud": true, "translationHidden": true, "translateChats": true]])
+        "walletPlatform": true, "hasWallet": true, "walletEnabled": true, "cloud": true, "translationHidden": true, "translateChats": true]])
     handle("buttons", args: [["plan": result, "profile": true, "runnable": ["voiceCall", "videoCall", "mute", "reportUser", "secretChat",
         "shareContact", "giftUser", "sendMoney", "enableSharing", "translate", "blockUser", "search"]]])
     expect(count(result.buttons) == 5 && result.buttons[0].action == "voiceCall" && result.buttons[1].action == "videoCall"
@@ -247,4 +259,25 @@ test "Supergroup admin can edit archived stories without post rights" {
     expect(result.buttons[3].subItems[0].text == "Add members" && result.buttons[3].subItems[1].action == "groupStats")
     expect(result.buttons[3].subItems[2].action == "boostStats" && result.buttons[3].subItems[3].action == "archiveStories")
     expect(result.buttons[3].subItems[4].text == "Manage group" && result.buttons[3].subItems[5].text == "Leave group")
+}
+
+test "Archived stories take the right to edit stories, not the right to change the profile" {
+    handle("commands", args: [["group": false, "channel": true, "groupArguments": true, "supergroup": true, "member": true, "admin": true, "changeInfo": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 0)
+    handle("commands", args: [["channel": true, "groupArguments": true, "supergroup": true, "member": true, "admin": true, "editStories": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 1)
+    handle("commands", args: [["channel": true, "channelArguments": true, "broadcast": true, "member": true, "admin": true, "changeInfo": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 0)
+    handle("commands", args: [["channel": true, "channelArguments": true, "broadcast": true, "member": true, "admin": true, "editStories": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 1)
+}
+
+test "Telegram's own and support accounts are offered no gift, secret chat or sharing switch" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": false, "cached": true,
+        "walletPlatform": true, "hasWallet": true, "walletEnabled": true, "cloud": true]])
+    expect(count(result.actions) == 2 && result.actions[0].id == "messageUser" && result.actions[1].id == "mute")
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "support": true, "cached": true]])
+    expect(count(result.actions) == 2 && result.actions[1].id == "mute")
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "cached": true]])
+    expect(count(result.actions) == 5 && result.actions[2].id == "secretChat" && result.actions[3].id == "giftUser" && result.actions[4].id == "disableSharing")
 }

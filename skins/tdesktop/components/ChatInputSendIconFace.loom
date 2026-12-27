@@ -10,7 +10,7 @@ component ChatInputSendIconFace(s, flight, idp) {
                     .hoverTint("filledButtonHover")
                     .frame(width: 24, height: 24)
             } else {
-                Image(s.icon).color(ink).hoverTint("filledButtonHover").frame(width: s.iconW, height: s.iconH)
+                Image(s.icon).tint(ink).hoverTint("filledButtonHover").frame(width: s.iconW, height: s.iconH)
             }
         }
             .frame(width: s.iconW, height: s.iconH)

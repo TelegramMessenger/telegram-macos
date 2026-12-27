@@ -35,7 +35,7 @@ struct PlayerSample: LoomEncodableRecord {
 
 final class GalleryVideoPlayback {
     private let context: any AccountContextProtocol
-    private let avatars: any LoomPeerAvatarSource
+    private lazy var avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
     private var previewImage: LoomPixelImage?
     private(set) lazy var images = LoomChainedImageSource(.prefix("galleryVideo:preview:"), fallback: avatars) { [weak self] _, _, _, _, update in
         update(self?.previewImage, false)
@@ -52,9 +52,10 @@ final class GalleryVideoPlayback {
     private var captions: VideoCaptionSession?
     private var previewSeq: Int = 0
     private var currentStatus: MediaPlayerStatus?
-    private var viewportSize: NSSize = NSMakeSize(640, 360)
+    var viewportSize = CGSize(width: 640, height: 360) {
+        didSet { if viewportSize != oldValue { refreshCaptions() } }
+    }
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
-    private var pipWindowDragOrigin: NSPoint?
     private let adReport = MetaDisposable()
     private var adMenuToken: UUID?
 
@@ -68,7 +69,6 @@ final class GalleryVideoPlayback {
 
     init(context: any AccountContextProtocol) {
         self.context = context
-        self.avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(13) })
         let rate = FastSettings.playingVideoRate
         self.snapshot = [
             "baseRate": .double(rate), "videoRate": .double(rate), "volume": .double(Double(FastSettings.volumeRate)),
@@ -179,11 +179,9 @@ final class GalleryVideoPlayback {
                 setAd(message: nil, arguments: nil)
             }
         case "movePipWindow":
-            guard args.count >= 3, let dx = args[0].asDouble, let dy = args[1].asDouble else { return }
-            guard let window = loomView?.window else { return }
-            let origin = pipWindowDragOrigin ?? window.frame.origin
-            window.setFrameOrigin(NSPoint(x: origin.x + CGFloat(dx), y: origin.y - CGFloat(dy)))
-            pipWindowDragOrigin = args[2].isTruthy ? nil : origin
+            guard args.count == 2, let x = args[0].asDouble, let y = args[1].asDouble, let view = loomView, let window = view.window else { return }
+            let grip = view.convert(CGPoint(x: x, y: y), to: nil), pointer = window.mouseLocationOutsideOfEventStream
+            window.setFrameOrigin(window.convertPoint(toScreen: CGPoint(x: pointer.x - grip.x, y: pointer.y - grip.y)))
         case "reportAd":
             guard let message = adMessage, let id = message.adAttribute?.opaqueId, let view = loomView else { return }
             let arguments = adArguments
@@ -204,11 +202,8 @@ final class GalleryVideoPlayback {
         if isPipMode { return !controlsHidden && NSPointInRect(point, container.bounds) }
         guard let loomView else { return false }
         let local = loomView.convert(point, from: container)
-        if let undo = loomView.element(id: "undoVideoCaptions"), loomView.rect(of: undo).contains(local) {
-            return true
-        }
-        if let ad = loomView.element(id: "adCard"), loomView.rect(of: ad).contains(local) {
-            return true
+        for id in ["undoVideoCaptions", "adCard"] {
+            if let element = loomView.element(id: id), loomView.rect(of: element).contains(local) { return true }
         }
         if !controlsHidden, let panel = loomView.element(id: "controlsPanel") {
             let rect = loomView.rect(of: panel)
@@ -219,20 +214,6 @@ final class GalleryVideoPlayback {
             return cached.rect.contains(local)
         }
         return false
-    }
-
-    func setViewportSize(_ size: NSSize) {
-        guard viewportSize != size else { return }
-        viewportSize = size
-        refreshCaptions()
-    }
-
-    func setIsStreamable(_ value: Bool) {
-        set(["streamable": .bool(value)])
-    }
-
-    func setIsControlsLimited(_ value: Bool) {
-        set(["isControlsLimited": .bool(value)])
     }
 
     enum StyleFlag: String {
@@ -458,7 +439,7 @@ final class GalleryVideoPlayback {
         windowProvider?() ?? loomView?.hostWindow
     }
 
-    private func set(_ values: [String: Value]) {
+    func set(_ values: [String: Value]) {
         for (key, value) in values {
             snapshot[key] = value
         }

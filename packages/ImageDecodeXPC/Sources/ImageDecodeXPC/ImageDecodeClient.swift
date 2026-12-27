@@ -576,7 +576,7 @@ public final class ImageDecodeClient {
         let receive: (ImageDecodeOutcome) -> Void = { outcome in
             if let completionQueue { completionQueue.async { completion(outcome) } } else { completion(outcome) }
         }
-        let deadline = failsWhenPaused ? timeout.map { ProcessInfo.processInfo.systemUptime + $0 } : nil
+        let deadline = failsWhenPaused ? timeout.map { PlatformClock.now + $0 } : nil
         queue.async { [weak self] in
             guard let self = self else { receive(.unavailable); return }
             if let ticket = ticket {
@@ -721,7 +721,7 @@ public final class ImageDecodeClient {
         queue.async { [weak self] in
             guard let self else { return }
             self.pumpScheduled = false
-            let now = ProcessInfo.processInfo.systemUptime
+            let now = PlatformClock.now
             for id in self.requestOrder {
                 guard self.inFlight < ImageDecodeLimits.maximumPending else { break }
                 guard let request = self.requests[id], !request.isSent, request.retryAfter <= now else { continue }
@@ -791,7 +791,7 @@ public final class ImageDecodeClient {
 
     private func retry(_ request: Request, after delay: TimeInterval) {
         guard delay > 0 else { return }
-        let due = ProcessInfo.processInfo.systemUptime + delay
+        let due = PlatformClock.now + delay
         request.retryAfter = due
         queue.asyncAfter(deadline: .now() + delay) { [weak self, weak request] in
             if request?.retryAfter == due { request?.retryAfter = 0 }

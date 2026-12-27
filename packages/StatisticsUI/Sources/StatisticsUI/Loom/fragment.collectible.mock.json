@@ -11,7 +11,7 @@
   },
   "libraries": {
     "peers.peer": {"value": {"id": "1", "kind": "user", "title": "Pavel Durov", "firstName": "Pavel", "lastName": "Durov", "avatar": "", "deleted": false}},
-    "time.now": {"value": 1800000000},
+    "app.now": {"value": 1800000000},
     "app.locale": {"value": {"language": "en", "dates": {"h12": true, "monthFirst": true, "separator": "/"}}},
     "app.formatPhone": {"value": "+888 1234 5678"}
   },

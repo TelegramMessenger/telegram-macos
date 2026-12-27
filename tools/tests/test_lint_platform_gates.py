@@ -97,6 +97,56 @@ class LintPlatformGatesTests(unittest.TestCase):
         self.assertEqual(self.run_lint("--update-baseline")[0], 0)
         self.assertEqual(json.loads(Path(self.root, lint.BASELINE).read_text())["files"], [])
 
+    def test_indented_gated_types_are_detected(self):
+        self.write(MAC, "struct Shared {}\n#if os(Linux)\n    struct A {}\n#else\n    struct A {}\n#endif\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Feature/A is defined twice", output)
+
+    def test_nested_types_in_different_enclosing_types_do_not_collide(self):
+        self.write(MAC, "struct B {\n#if os(Linux)\n    struct Item {}\n#endif\n}\nstruct C {\n    struct Item {}\n}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_nested_types_duplicated_in_same_extension_or_type_fail(self):
+        self.write(MAC, "struct Host {}\nextension Host {\n#if os(Linux)\n    struct Item {}\n#elseif os(Windows)\n    struct Item {}\n#endif\n}\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Feature/Host.Item is defined twice", output)
+
+    def test_same_type_name_in_different_targets_or_private_files_do_not_collide(self):
+        self.write("packages/Multi/Sources/TargetA/A.swift", "let a = 1\n#if os(Linux)\nstruct Worker {}\n#endif\n")
+        self.write("packages/Multi/Sources/TargetB/B.swift", "struct Worker {}\n")
+        self.write(MAC, "let x = 1\n#if os(Linux)\nprivate struct Helper {}\n#endif\n")
+        self.write(OTHER, "private struct Helper {}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_one_type_per_system_in_two_files_or_targets_is_a_second_version(self):
+        self.write(MAC, "let x = 1\n#if os(Linux)\nprivate struct Helper {}\n#endif\n")
+        self.write(OTHER, "let y = 1\n#if os(macOS)\nprivate struct Helper {}\n#endif\n")
+        self.write("packages/Multi/Sources/TargetA/A.swift", "let a = 1\n#if os(Linux)\nstruct Worker {}\n#endif\n")
+        self.write("packages/Multi/Sources/TargetB/B.swift", "let b = 1\n#if os(macOS)\nstruct Worker {}\n#endif\n")
+        code, output = self.run_lint("--ci")
+        self.assertEqual(code, 1)
+        self.assertIn("Feature/Helper is defined twice", output)
+        self.assertIn("Multi/Worker is defined twice", output)
+
+    def test_a_header_split_between_systems_keeps_the_count_of_braces(self):
+        for header in ("class V: %s {", "func run(_ v: %s) {"):
+            split = "#if os(Linux)\n" + header % "X" + "\n#else\n" + header % "Y" + "\n#endif\n}\n"
+            self.write(MAC, split + "#if os(Linux)\nstruct W {}\n#else\nstruct W {}\n#endif\n")
+            code, output = self.run_lint("--ci")
+            self.assertEqual(code, 1)
+            self.assertIn("Feature/W is defined twice", output)
+
+    def test_members_of_a_class_are_not_types(self):
+        members = "    class func make() {}\n    class var shared: Int { 0 }\n    public class override func close() {}\n"
+        self.write(MAC, "class K {\n#if os(Linux)\n" + members + "#else\n" + members + "#endif\n}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
+    def test_local_types_inside_functions_are_not_module_duplicates(self):
+        self.write(MAC, "struct Holder {\n    func run() {\n#if os(Linux)\n        struct Temp {}\n#endif\n    }\n    func other() {\n        struct Temp {}\n    }\n}\n")
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

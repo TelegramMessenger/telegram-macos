@@ -122,8 +122,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertFalse(screen.invokeNavigationBack(), "after leaving, the hook is armed again")
     }
     func testUnsavedInputAsksOnceBeforeEveryWayOut() throws {
-        let window = UITestBootstrap.window(800, 600), present = LoomAsk.presentProvider, libraries = LoomTelegramLibraries.registry()
-        defer { LoomAsk.presentProvider = present; LoomModals.closeAll(in: window); window.close() }
+        let window = UITestBootstrap.window(800, 600), present = LoomAsk.presentProvider, replaces = LoomScreenController.replacesPages, libraries = LoomTelegramLibraries.registry()
+        defer { (LoomAsk.presentProvider, LoomScreenController.replacesPages) = (present, replaces); LoomModals.closeAll(in: window); window.close() }
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in window }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
         var replies: [(Value) -> Void] = []
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
@@ -131,16 +131,18 @@ final class LoomBackConfirmationTests: XCTestCase {
         let plain = try LoomCompiler.compile(source + "Text(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         let morphing = try LoomCompiler.compile("meta pageTransition = \"morph\"\n" + source + "on close() { ui.done() }\nText(text)", prelude: LoomPrelude.telegram, libraries: libraries)
         func answer(_ button: String) { if replies.isEmpty { XCTFail("no question to answer") } else { replies.removeFirst()(.record(["button": .string(button)])) } }
-        for way in ["back", "modal", "page", "stack", "escape", "morph"] {
+        for way in ["back", "chat", "section", "tab", "modal", "page", "stack", "escape", "morph", "window"] {
             func open() throws -> (type: (String) -> Void, leave: () -> Void, isGone: () -> Bool, finish: () -> Void) {
                 let page = try LoomScreenController(.binary((way == "morph" ? morphing : plain).encoded()), environment: environment); page.libraries = libraries
                 let type: (String) -> Void = { page.set("text", .string($0)); page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, !$0.isEmpty, way) }
-                let host: ModalPresentable, navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window)
-                if way == "back" || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if way == "back" { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
-                else { host = LoomScreenModal(way == "modal" ? page : try LoomScreenController(self.source, environment: environment)) }
-                if way != "back" { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
+                let host: ModalPresentable, isPage = ["back", "chat", "section", "tab"].contains(way), next = try LoomScreenController(self.source, environment: environment)
+                let navigation = LoomNavigationHost(try LoomScreenController(self.source, environment: environment), window, isPrimary: way == "chat" ? { $0 === next } : way == "section" ? { _ in false } : nil)
+                LoomScreenController.replacesPages = { $0 === next && way == "chat" }
+                if isPage || way == "stack" { navigation._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); if isPage { window.contentView?.addSubview(navigation.view) }; navigation.loadViewIfNeeded(navigation._frameRect); navigation.push(page, false); host = navigation }
+                else { host = LoomScreenModal(["modal", "window"].contains(way) ? page : try LoomScreenController(self.source, environment: environment)) }
+                if !isPage { XCTAssertTrue(LoomScreens.present(host, for: window, style: .overlay.animated(false))) }
                 let card = host as? LoomScreenModal
-                if ["page", "escape", "morph"].contains(way) { card?.push(page, animated: false) }
+                if way != "modal" { card?.push(way == "window" ? next : page, animated: false) }
                 _ = page.view; let modal = host.modal
                 if let card, card.screen !== page {
                     page.readyOnce()
@@ -150,8 +152,12 @@ final class LoomBackConfirmationTests: XCTestCase {
                 }
                 page.onResult = { [weak card] _ in card?.close(animationType: .common) }
                 switch way {
-                case "back": return (type, { navigation.back(animated: false) }, { navigation.controller !== page }, { page.finish(.null) })
+                case "tab":
+                    (navigation.stack.first as? LoomScreenController)?.hasUnsavedInput = true
+                    return (type, { navigation.replacing(keeping: 1) { navigation.to(index: 0) } }, { navigation.controller !== page }, { page.finish(.null) })
+                case "back", "chat", "section": return (type, { way == "back" ? navigation.back(animated: false) : way == "chat" ? navigation.push(next, false) : navigation.replacing { navigation.push(next, false, clearStack: true) } }, { navigation.controller !== page }, { page.finish(.null) })
                 case "stack": return (type, { _ = navigation.modalPerform("headerButton", [.string("close")], in: modal!) }, { modal!.isClosing || navigation.controller !== page }, { page.finish(.null) })
+                case "window": return (type, { navigation.replacing(under: [card!]) { card?.closeDirectly() } }, { modal!.isClosing }, { page.finish(.null) })
                 default: return (type, { card?.close(animationType: .common) }, { modal!.isClosing }, { page.finish(.null) })
                 }
             }
@@ -164,19 +170,36 @@ final class LoomBackConfirmationTests: XCTestCase {
             let saved = try open(); saved.type("a"); saved.finish(); XCTAssertTrue(replies.isEmpty && saved.isGone(), way)
         }
     }
+    func testAPageOnTopAsksOnlyBeforeARecordingIsLost() throws {
+        let window = UITestBootstrap.window(800, 600), present = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = present; window.close() }
+        var replies: [(Value) -> Void] = []
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
+        let edited = try LoomScreenController(source, environment: environment), above = try LoomScreenController(source, environment: environment)
+        let pages = LoomNavigationHost(try LoomScreenController(source, environment: environment), window) { _ in false }
+        pages._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); window.contentView?.addSubview(pages.view)
+        XCTAssertFalse(pages.asksWhenReplaced || pages.asksBeforeReplacing {}); pages.push(edited, false); edited.hasUnsavedInput = true
+        pages.push(above, false); XCTAssertTrue(pages.controller === above && replies.isEmpty && pages.asksWhenReplaced)
+        XCTAssertTrue(pages.asksBeforeReplacing {}, "the page below would be lost"); replies.removeFirst()(.record(["button": .string("ok")]))
+        XCTAssertTrue(pages.asksBeforeReplacing {}, "nothing opened, so the text is still unsaved"); replies.removeAll()
+        above.leavingQuestion = { isReplaced in isReplaced ? nil : { answer in replies.append { answer($0 == .null) } } }
+        pages.push(edited, false); XCTAssertTrue(pages.controller === above && replies.count == 1)
+        replies.removeFirst()(.null); XCTAssertTrue(pages.controller === edited)
+    }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
             "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
+            "the profile answers in Swift, by what its Done would send": "peer.info.edit.card",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
-            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit stars.gift.preview wallet.sendComment wallet.transaction",
+            "not covered yet": "ai.agent.profile stars.gift.preview wallet.sendComment wallet.transaction",
         ]
-        let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
+        let field = #"\b(Plain|Rich)?TextInput\(|\bProfileEditorInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []
         for sources in try LoomTestFixtures.packages.children().map({ $0.appendingPathComponent("Sources") }) {
             for file in try sources.children().flatMap({ try $0.appendingPathComponent("Loom").children() }) where file.pathExtension == "loom" && !["test", "mock"].contains(file.deletingPathExtension().pathExtension) {
                 let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n")
-                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") }),
+                guard lines.contains(where: { $0.hasPrefix("title ") || $0.hasPrefix("meta presentation = \"modal\"") || $0.hasPrefix("meta done ") || $0.contains("ProfileEditorInput(") }),
                       lines.contains(where: { !$0.hasPrefix("component ") && $0.range(of: field, options: .regularExpression) != nil }), !lines.contains(where: { $0.hasPrefix("state unsaved = false from ui.unsaved(") }) else { continue }
                 found.insert(file.deletingPathExtension().lastPathComponent)
             }
@@ -220,8 +243,8 @@ final class LoomBackConfirmationTests: XCTestCase {
               case let .record(presentations)? = style["presentations"] else { throw CocoaError(.coderReadCorrupt) }
         return presentations.dictionary
     }
-    private func compiledPage(_ id: String, _ source: String) throws -> LoomScreenController {
-        let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment)
+    private func compiledPage(_ id: String, _ source: String, removed: ((String) -> Void)? = nil) throws -> LoomScreenController {
+        let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment); page.onEvent = { name, _ in if name == "gone" { removed?(id) } }
         page.replaceDocument(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()))
         page.readyOnce(); return page
     }
@@ -230,8 +253,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         let chrome = try setupChrome(height: 62); LoomSkinHost.official = true
         let desktop = try desktopPresentations(), empty = LoomScreenHost(), frame = try XCTUnwrap(window.contentView).bounds
         let navigation = LoomNavigationHost(empty, window); navigation._frameRect = frame; window.contentView?.addSubview(navigation.view); navigation.loadViewIfNeeded(frame)
-        let settings = "settings.root", root = #"title "Settings""# + "\nVStack { Text(\"Settings\") }"
-        let appearance = try compiledPage("settings.appearance", "title \"Appearance\"\nmeta boxHeaderHeight = 62\nstate selected = \"coral\"\nScrollView { VStack(spacing: 12) { for i in range(30) key i { Text(\"Row\").frame(height: 40) } } }.fillWidth().fillHeight().id(\"scroll\")")
+        let settings = "settings.root", root = #"title "Settings""# + "\non removed() { emit(\"gone\") }\nVStack { Text(\"Settings\") }"; var told: [String] = []
+        let appearance = try compiledPage("settings.appearance", "title \"Appearance\"\non removed() { emit(\"gone\") }\nmeta boxHeaderHeight = 62\nstate selected = \"coral\"\nScrollView { VStack(spacing: 12) { for i in range(30) key i { Text(\"Row\").frame(height: 40) } } }.fillWidth().fillHeight().id(\"scroll\")") { told.append($0) }
         var tab: String?
         func apply(_ useDesktop: Bool) {
             LoomSkinHost.presentations = useDesktop ? desktop : [:]
@@ -243,7 +266,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 apply(useDesktop)
                 LoomSkinHost.rebuildPresentation(in: window, navigation: navigation, host: (
                     activeTab: tab, hasTab: { $0 == settings }, selectTab: { tab = $0 }, selectDefaultTab: { tab = nil },
-                    makeTabRoot: { id in id == settings ? try? self.compiledPage(id, root) : nil }))
+                    makeTabRoot: { id in id == settings ? try? self.compiledPage(id, root) { told.append($0) } : nil }))
             }
             XCTAssertEqual(tab, useDesktop ? nil : settings); XCTAssertEqual(navigation.stack.count, useDesktop ? 1 : 2)
             XCTAssertEqual(LoomModals.has(in: window), useDesktop); XCTAssertEqual(appearance.navigationBarSurface?.isHidden, useDesktop)
@@ -255,8 +278,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             XCTAssertTrue(box.controller === appearance && appearance.navigationController === box)
             XCTAssertEqual(box.modalHeader?.center?.title, "Appearance"); XCTAssertNotNil(box.modalHeader?.left); XCTAssertTrue(navigation.controller === empty)
         }
-        apply(true)
-        XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root), in: window))
+        apply(true); XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root) { told.append($0) }, in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
         XCTAssertEqual(try LoomScreenModal(compiledPage("alerts.modal", root)).background, box.background)
         try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
@@ -264,8 +286,9 @@ final class LoomBackConfirmationTests: XCTestCase {
         try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
         XCTAssertTrue(navigation.controller === appearance && appearance.navigationController === navigation)
         try switchSkin(true); let restored = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); checkBox(restored)
-        restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1)
-        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings)
+        XCTAssertEqual(told, [settings]); restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1); XCTAssertEqual(told, [settings, "settings.appearance"])
+        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings); restored.push(appearance, false); restored.modal?.dismiss(.noneDelayed(duration: 0))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05)); XCTAssertEqual(told, [settings, "settings.appearance", "settings.appearance", settings])
     }
     func testAPageFitsItsSheetAndShowsWhatLiesAboveItsList() throws {
         let window = UITestBootstrap.window(800, 700); defer { LoomModals.closeAll(in: window); window.close() }
@@ -274,7 +297,13 @@ final class LoomBackConfirmationTests: XCTestCase {
         let document = try LoomScreenBuild.binary(at: LoomTestFixtures.packages.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/create.group.members.loomb"), profile: .telegram)
         let page = try LoomScreenController(.binary(document), environment: environment); page.readyOnce()
         XCTAssertTrue(LoomSkinHost.present("group.create", controller: page, in: window))
-        XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 430, height: 540), count: 2))
+        XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 364, height: 540), count: 2))
+        let folder = try compiledPage("settings.folders.folder", "title \"Folder\"\nmeta done = \"Done\"\nmeta button = \"Save\"\nmeta buttonState = \"bar\"\nmeta cancelButton = \"Cancel\"\nstate bar = [:]\nText(\"Folder\")")
+        XCTAssertTrue(LoomSkinHost.present("settings.folders.folder", controller: folder, in: window)); XCTAssertEqual(LoomModals.controllers(in: window).count, 2)
+        let box = try XCTUnwrap(folder.navigationController), footer = try XCTUnwrap(box.modalInteractions), height = footer.height
+        XCTAssertEqual([footer.acceptTitle, footer.cancelTitle, box.modalHeader?.right?.title], ["Save", "Cancel", nil])
+        folder.loomView?.runtime.set("bar", ["title": "Create"]); folder.loomView?.updateNow(); XCTAssertEqual(footer.acceptTitle, "Create")
+        box.push(try compiledPage("peerinfo.media", "Text(\"Media\")"), false); XCTAssertEqual(footer.height, 0); box.back(animated: false); XCTAssertEqual(footer.height, height)
     }
     #if os(macOS)
     func testDesktopProfileModalChannelTapClosesModalAndOpensInMainPane() throws {

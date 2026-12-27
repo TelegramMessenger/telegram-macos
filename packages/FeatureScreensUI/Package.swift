@@ -82,7 +82,7 @@ let screens: [Target] = [
         ] + macTests + sharedInTests,
         path: "Tests/FeatureScreensUITests",
         exclude: portableOnly ? ["CrashRecoveryUI/CrashMarkerTests.swift", "MediaRecorderUI/VideoRecorderPreviewTests.swift"] : [],
-        linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
+        linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))] + (portableOnly ? [] : [.unsafeFlags(["-L", Context.packageDirectory + "/../../core-xprojects/libopus/build/libopus/lib"]), .linkedLibrary("opus")])),
 ]
 
 package = Package(

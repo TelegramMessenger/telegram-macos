@@ -175,11 +175,6 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
         target.withPresentation { upgraded(peerId) { target.withPresentation(completion) } }
     }
 
-    private func openPrivacyLimited(_ peerId: PeerId, _ forbidden: TelegramForbiddenInvitePeer?) {
-        let state: [String: Value] = ["peerId": .int(Int(peerId.toInt64())), "ids": .list([.int(Int(adminId.toInt64()))])]
-        LoomScreens.open("invite.privacyLimited", context: context, state: state, native: forbidden.map { ["forbidden": [$0]] } ?? [:], presentation: .modal)
-    }
-
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         let peers = context.engine.peers, manager = context.peerChannelMemberCategoriesContextsManager, adminId = adminId
         func chat(_ id: String) -> PeerId { Int64(id).map(PeerId.init) ?? peerId }
@@ -188,16 +183,22 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
         func changed(_ rights: TelegramChatAdminRights?) { origin.withPresentation { updated(rights) } }
         switch request.fields {
         case .channelAdminUpdate(let id, _, let event, let names, let rank, let guardBot):
-            let value = names.map(rights)
-            edit.set((manager.updateMemberAdminRights(peerId: chat(id), memberId: adminId, adminRights: value, rank: rank, guardBotId: guardBot ? adminId : nil) |> deliverOnMainQueue)
-                .start(error: { finish(event, $0.code) }, completed: { changed(value); finish(event) }))
+            func save(_ value: TelegramChatAdminRights?, _ rank: String?) -> Signal<TelegramChatAdminRights?, String> {
+                manager.updateMemberAdminRights(peerId: chat(id), memberId: adminId, adminRights: value, rank: rank, guardBotId: guardBot ? adminId : nil) |> mapError(\.code) |> map { _ in value }
+            }
+            var request = save(names.map(rights), rank)
+            if let names, let participant, let seen = participant.adminInfo?.rights.rights {
+                request = peers.fetchChannelParticipant(peerId: chat(id), participantId: adminId) |> castError(String.self) |> mapToSignal { current in
+                    guard let current else { return .fail("notMember") }
+                    let chosen = rights(names).rights, edited = chosen.symmetricDifference(seen).intersection(AdminRight.allFlags)
+                    let merged = (current.adminInfo?.rights.rights ?? []).subtracting(edited).union(chosen.intersection(edited))
+                    return save(merged.isEmpty && current.adminInfo == nil ? nil : TelegramChatAdminRights(rights: merged), rank == participant.rank ? current.rank : rank)
+                }
+            }
+            edit.set((request |> deliverOnMainQueue).start(next: changed, error: { finish(event, $0) }, completed: { finish(event) }))
         case .channelAdminAddMember(let id, _, let event):
             edit.set((manager.addMembers(peerId: chat(id), memberIds: [adminId]) |> deliverOnMainQueue).start(next: { _ in finish(event) }, error: { [weak self] error in
-                switch error {
-                case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked: self?.openPrivacyLimited(chat(id), nil)
-                case let .restricted(peer): self?.openPrivacyLimited(chat(id), peer)
-                default: break
-                }
+                self?.context.openPrivacyLimited(chat(id), [(adminId, error)])
                 finish(event, "failed")
             }))
         case .channelAdminJoinRequests(let id, _, let event, let on):
@@ -227,5 +228,50 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
             LoomScreens.open("settings.twostep", context: context, presentation: .push, navigation: navigation, onResult: { if $0.asString == "resetStack" { reset() } })
         default: break
         }
+    }
+}
+
+final class BotAdminPage: LoomBoundLibrary, LoomPageBackend {
+    private let context: any AccountContextProtocol
+
+    init?(_ arguments: LoomScreenArguments) { if let context = arguments.context { self.context = context } else { return nil } }
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .addBotAdmin(inputId, inputBot, isAdmin, inputRights, rank) = write.fields else { return false }
+        guard let chatId = backend.peerId(inputId), let botId = backend.peerId(inputBot) else { call.fail(["ok": false, "memberError": "generic"]); return true }
+        let peers = backend.engine.peers, manager = context.peerChannelMemberCategoriesContextsManager, flags = AdminRight.flags(named: inputRights.map(\.text))
+        enum AddError: Error { case group, member(AddChannelMemberError), convert(ConvertGroupToSupergroupError), rights(UpdateChannelAdminRightsError, PeerId?) }
+        let request: Signal<PeerId, AddError>
+        if isAdmin {
+            let promote: (PeerId, PeerId?) -> Signal<PeerId, AddError> = { target, upgraded in
+                manager.updateMemberAdminRights(peerId: target, memberId: botId, adminRights: .init(rights: flags), rank: rank, guardBotId: nil) |> map { _ in target } |> mapError { AddError.rights($0, upgraded) }
+            }
+            if chatId.namespace == Namespaces.Peer.CloudGroup {
+                request = peers.convertGroupToSupergroup(peerId: chatId) |> mapError(AddError.convert) |> deliverOnMainQueue
+                    |> mapToSignal { upgraded in promote(upgraded, upgraded) }
+            } else {
+                request = promote(chatId, nil)
+            }
+        } else if chatId.namespace == Namespaces.Peer.CloudGroup {
+            request = peers.addGroupMember(peerId: chatId, memberId: botId) |> mapError { _ in AddError.group } |> map { chatId }
+        } else {
+            request = manager.addMembers(peerId: chatId, memberIds: [botId]) |> map { _ in chatId } |> mapError(AddError.member)
+        }
+        call.waiveTimeout()
+        call.onCancel((request |> deliverOnMainQueue).start(next: { id in
+            call.reply(["ok": true, "peerId": .string(String(id.toInt64()))])
+        }, error: { error in
+            switch error {
+            case .convert(.tooManyChannels): call.fail(["ok": false, "inactive": true])
+            case let .rights(error, upgraded):
+                var fields: [String: Value] = ["ok": false, "rightsError": .string(error.code)]
+                if let upgraded { fields["peerId"] = .string(String(upgraded.toInt64())) }
+                call.fail(.record(fields))
+            case let .member(error): call.fail(["ok": false, "memberError": .string(error.code)])
+            case .group, .convert(.generic): call.fail(["ok": false, "memberError": "generic"])
+            }
+        }).dispose)
+        return true
     }
 }

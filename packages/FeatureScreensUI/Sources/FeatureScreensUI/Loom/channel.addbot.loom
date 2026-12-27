@@ -6,6 +6,7 @@ meta returnKey = "primary"
 meta buttonState = "button"
 meta ready = "setup"
 meta analytics = "peer_info.admins.bot"
+meta host = "FeatureScreensUI.BotAdminPage"
 
 import "./channel.admin.errors.loom"
 import "./channel.admin.labels.loom"

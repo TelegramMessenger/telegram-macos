@@ -1,0 +1,93 @@
+use crate::words::word_part;
+
+fn name(b: u8) -> bool {
+    b.is_ascii_lowercase() || b.is_ascii_digit()
+}
+fn end(bytes: &[u8], start: usize, test: impl Fn(u8) -> bool) -> usize {
+    start + bytes[start..].iter().take_while(|&&b| test(b)).count()
+}
+
+fn last_domain(bytes: &[u8], mut at: usize) -> (usize, usize, usize) {
+    let (mut dot, mut stop) = (at, at);
+    loop {
+        let next = end(bytes, at, |b| name(b) || b == b'-');
+        if next == at || bytes.get(next) != Some(&b'.') {
+            return (dot, stop, next);
+        }
+        at = next + 1;
+        let limit = end(bytes, at, |b| b.is_ascii_lowercase());
+        if limit > at + 1 && !part(bytes, limit) {
+            dot = next;
+            stop = limit;
+        }
+    }
+}
+
+fn part(bytes: &[u8], at: usize) -> bool {
+    bytes.get(at).is_some_and(|&b| name(b) || b == b'_')
+}
+
+pub(crate) fn remove(text: &mut [char]) {
+    let mut bytes = Vec::new();
+    let mut start = 0;
+    while start < text.len() {
+        if !text[start].is_ascii_graphic() {
+            start += 1;
+            continue;
+        }
+        let mut limit = start + 1;
+        while limit < text.len() && text[limit].is_ascii_graphic() {
+            limit += 1;
+        }
+        if text[start..limit - 1].contains(&'@') {
+            text[start..limit].fill(' ');
+        } else if text[start..limit].iter().any(|c| matches!(c, '#' | '/' | '$' | '.' | ':')) {
+            bytes.clear();
+            bytes.extend(text[start..limit].iter().map(|&c| c as u8));
+            let left = start > 0 && word_part(text[start - 1]);
+            let right = limit < text.len() && word_part(text[limit]);
+            if right {
+                bytes.push(b'_');
+            }
+            let run = limit - start;
+            let mut at = 0;
+            if matches!(bytes[0], b'#' | b'/' | b'$') {
+                let n = end(&bytes[..run], 1, |b| name(b) || b == b'_');
+                if n > 1 && !part(&bytes, n) {
+                    text[start..start + n].fill(' ');
+                    at = n;
+                }
+            }
+            while at < run {
+                let stop = end(&bytes, at, |b| name(b) || matches!(b, b'-' | b'.' | b'+'));
+                let scheme = stop + 3 < run && &bytes[stop..stop + 3] == b"://";
+                let mut domain = (at, at, at);
+                while at < stop {
+                    let mut to = at;
+                    if scheme && bytes[at].is_ascii_lowercase() {
+                        to = run;
+                    } else if !matches!(bytes[at], b'.' | b'+') && !(if at == 0 { left } else { part(&bytes, at - 1) })
+                    {
+                        if at >= domain.2 {
+                            domain = last_domain(&bytes, at);
+                        }
+                        if at + 4 < run && &bytes[at..at + 4] == b"www." {
+                            to = run;
+                        } else if at < domain.0 {
+                            to = if matches!(bytes.get(domain.1), Some(b'/' | b'?')) { run } else { domain.1 };
+                        }
+                    }
+                    if to > at {
+                        text[start + at..start + to].fill(' ');
+                    }
+                    at = to.max(at + 1);
+                }
+                if at >= run {
+                    break;
+                }
+                at = stop + 1;
+            }
+        }
+        start = limit + 1;
+    }
+}

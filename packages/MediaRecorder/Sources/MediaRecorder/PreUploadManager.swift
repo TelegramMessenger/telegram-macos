@@ -11,17 +11,20 @@ public class PreUploadManager {
     private let resource:Promise<MediaResourceData> = Promise()
     private let queue: Queue = Queue()
     private let upload: Disposable
+    private let finish: () -> Void
 
-    public init(_ path: String, engine: TelegramEngine, id: Int64) {
-        self.path = path
-        self.id = id
-        
-        self.upload = engine.resources.preUpload(id: id, encrypt: false, tag: nil, source: resource.get() |> map { EngineMediaResource.ResourceData($0) }, onComplete: {
-            unlink(path)
-        })
+    public convenience init(_ path: String, engine: TelegramEngine, id: Int64) {
+        self.init(path, id: id) { engine.resources.preUpload(id: id, encrypt: false, tag: nil, source: $0 |> map { EngineMediaResource.ResourceData($0) }, onComplete: $1) }
     }
-    
-    
+
+    init(_ path: String, id: Int64, upload: (Signal<MediaResourceData, NoError>, @escaping () -> Void) -> Disposable) {
+        let otherIsFinished = Atomic(value: false)
+        let finish = { if otherIsFinished.swap(true) { unlink(path) } }
+        (self.path, self.id, self.finish, self.upload) = (path, id, finish, upload(resource.get(), finish))
+    }
+
+    deinit { finish() }
+
     public func stopUpdates() {
         queue.sync {
             acceptsUpdates = false
@@ -37,6 +40,4 @@ public class PreUploadManager {
             }
         }
     }
-    
-    
 }

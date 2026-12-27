@@ -41,25 +41,12 @@ final class DesktopWindowStateTests: XCTestCase {
         }
     }
 
-    private final class Presenter: LoomWindowPresenter {
-        private var shown: [LoomPresentedWindow] = []
-        func present(_ window: LoomPresentedWindow) {
-            if window.canBecomeKey { for other in shown where other !== window { other.isKeyWindow = false } }
-            if !shown.contains(where: { $0 === window }) { shown.append(window) }
-        }
-
-        func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-    }
-
     private let host = Host()
     private lazy var app = Application(host: host, center: NotificationCenter(), eventPrefix: "Test")
     private var log: [PlatformWindowEvent] = []
 
     private func running(_ body: @escaping (PortableWindow, PlatformWindowWatch) -> Void) {
-        let previous = Platform.current, presenter = Presenter()
+        let previous = Platform.current, presenter = TestWindowPresenter()
         Platform.install(Services(Platform.headless(), app))
         LoomPresentedWindow.presenter = presenter
         defer {

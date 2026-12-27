@@ -25,10 +25,17 @@ final class SkinToolFlowTests: XCTestCase {
 
     private var root: URL!, skins: TelegramSkins!, drafts: DeveloperDirectory!
     private let profile = "skin-tool-tests-" + UUID().uuidString.prefix(8).lowercased()
+    private func setProfile(_ value: String?) {
+        #if os(Windows)
+        _putenv_s("TG_ISOLATED_PROFILE", value ?? "")
+        #else
+        if let value { setenv("TG_ISOLATED_PROFILE", value, 1) } else { unsetenv("TG_ISOLATED_PROFILE") }
+        #endif
+    }
     private let savedBundle = TelegramSkins.officialBundle, savedSnapshot = TelegramSkins.snapshotContext
 
     override func setUpWithError() throws {
-        setenv("TG_ISOLATED_PROFILE", profile, 1)
+        setProfile(profile)
         root = FileManager.default.temporaryDirectory.appendingPathComponent(profile, isDirectory: true)
         let official = root.appendingPathComponent("Official/OfficialSkins", isDirectory: true)
         try FileManager.default.createDirectory(at: official, withIntermediateDirectories: true)
@@ -52,7 +59,7 @@ final class SkinToolFlowTests: XCTestCase {
         TelegramSkins.officialBundle = savedBundle
         TelegramSkins.snapshotContext = savedSnapshot
         for key in ["selected", "installed"] { UserDefaults.standard.removeObject(forKey: "Telegram.Skins." + profile + "." + key) }
-        unsetenv("TG_ISOLATED_PROFILE")
+        setProfile(nil)
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -189,6 +196,28 @@ final class SkinToolFlowTests: XCTestCase {
         }
         XCTAssertEqual(LoomScreenResolver.activeSkin?()?.source.lastPathComponent, "kept.tgskin")
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(skins.folder).path).filter { $0.hasSuffix(".tgskin") }, ["kept.tgskin"])
+    }
+
+    func testOfficialSkinsAreListedWhileTheCompilerIsBusy() throws {
+        let preview = try skins.compileLayers(Data(contentsOf: root.appendingPathComponent("Official/OfficialSkins/tdesktop.tgskin")), official: true, folder: root).package.preview
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let refuse = { () -> Result<Data, IsolatedFailureCode> in gate.wait(); gate.signal(); return .failure(.cancelled) }
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { _, _ in refuse() }
+        for choosing in [false, true] {
+            let skins = TelegramSkins(), listed = expectation(description: "choosing: \(choosing)")
+            listed.assertForOverFulfill = false
+            skins.compiler = LoomCompilerClient { service }
+            skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
+            if choosing { skins.load("tdesktop") }
+            let stop = skins.observeCatalog { catalog in
+                guard case let .record(state) = catalog, state["busy"] == .bool(choosing), case let .record(item)? = state["items"]?.asList?.first else { return }
+                XCTAssertEqual([item["id"], item["preview"]], [.string("tdesktop"), preview])
+                listed.fulfill()
+            }
+            defer { stop() }
+            wait(for: [listed], timeout: 10)
+        }
     }
 
     func testLocalProjectAcceptsLiveEditsAndFallsBackToBuiltInOnDelete() throws {

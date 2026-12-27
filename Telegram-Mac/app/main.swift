@@ -133,6 +133,7 @@ let hookInstallers: [() -> Void] = [
     installLoomStoreHooks,
     LoomEditorTools.install
 ]
+setenv("TG_RUST_UI", "1", 0)
 hookInstallers.forEach { $0() }
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")

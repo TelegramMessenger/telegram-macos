@@ -138,3 +138,27 @@ test "a pasted link searches for the bot in it" {
     set(username: "helper")
     expect(searchQuery() == "helper")
 }
+
+test "chats the bot is limited to have no chat types among the exceptions" {
+    scenario("connected")
+    set(cfg: [...cfg, "access": "all", "exclude": ["contacts", "100"]])
+    expectCall("business.recipients", args: [["contacts", "100"]], count: 1)
+    handle("access", args: ["selected"])
+    expectCall("business.recipients", args: [["100"]], count: 1)
+    handle("access", args: ["all"])
+    expect(cfg.exclude == ["contacts", "100"])
+}
+
+test "the page waits for the server and keeps a refused change" {
+    scenario("refused")
+    set(changed: true)
+    handle("done")
+    handle("done")
+    expect(saving.loading)
+    expectCall("ui.toast", count: 0)
+    advance(400)
+    expect(!saving.loading && changed)
+    expectCall("business.setChatbot", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

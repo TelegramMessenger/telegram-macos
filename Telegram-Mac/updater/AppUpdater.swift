@@ -45,38 +45,21 @@ func setAppUpdaterBaseDomain(_ domain: String?) {
     updateDomainHost = updateChannelEnabled ? domain.flatMap { URL(string: $0)?.host } : nil
 }
 
-func updateApplication(sharedContext: SharedAccountContext) {
+func updateApplication(sharedContext: SharedAccountContext?) {
     switch AppUpdater.loadingState {
     case let .readyToInstall(item):
         AppUpdater.cancelStaged()
-        let text = L.appUpdate.updatedTo(item.versionTitle.lowercased()) + "\n\n" + item.updateText
-        _ = (sharedContext.activeAccountsWithInfo |> take(1) |> mapToSignal { _, accounts -> Signal<Never, NoError> in
-            return combineLatest(accounts.map { addAppUpdateText($0.account.postbox, applyText: text) }) |> ignoreValues
-        } |> deliverOnMainQueue).start(completed: {
+        installAppUpdate(version: item.versionTitle, notes: item.updateText, accounts: sharedContext?.activeAccountPostboxes ?? .single([])) {
             AppUpdater.driver?.install(withToolAndRelaunch: true)
-        })
-    case .installing:
-        break
-    default:
-        checkForAppUpdates()
+        }
+    case .installing: break
+    default: checkForAppUpdates()
     }
 }
 
-func appUpdateCheck() {
-    checkForAppUpdates()
-}
-
-func appUpdateDownload() {
-    AppUpdater.driver?.downloadUpdate()
-}
-
-func appUpdateInstall() {
-    AppUpdater.driver?.install(withToolAndRelaunch: true)
-}
-
 func crashRecoveryUpdater() -> CrashRecoveryUpdater {
-    let state: Signal<CrashRecoveryUpdateState, NoError> = appUpdateStateSignal |> map { state in
-        switch state.loadingState {
+    let state: Signal<CrashRecoveryUpdateState, NoError> = AppUpdater.stateSignal |> map { state in
+        switch state {
         case .nonInited, .initializing:
             return .checking
         case let .loading(item, current, total):
@@ -126,7 +109,7 @@ private func stageNewerUpdate() {
     staged.checkForUpdates(at: updateFeedURL, host: updateHost, domain: updateDomainHost)
 }
 
-private func checkForAppUpdates() {
+func checkForAppUpdates() {
     guard !updatesManagedByAdministrator else {
         return
     }
@@ -174,7 +157,7 @@ func updater_resetWithUpdaterSource(_ source: UpdaterSource, force: Bool = true)
     if updatesManagedByAdministrator {
         pendingUpdaterSource = nil
         AppUpdater.cancelStaged()
-        AppUpdater.update { $0.withUpdatedLoadingState(.uptodate) }
+        AppUpdater.update(.uptodate)
         return
     }
     let state = AppUpdater.loadingState
@@ -196,7 +179,7 @@ func updater_resetWithUpdaterSource(_ source: UpdaterSource, force: Bool = true)
         AppUpdater.driver = makeUpdateDriver(source)
     }
     if force, sourceChanged || state != .initializing {
-        AppUpdater.update { $0.withUpdatedLoadingState(.initializing) }
+        AppUpdater.update(.initializing)
         checkForAppUpdates()
     }
 }

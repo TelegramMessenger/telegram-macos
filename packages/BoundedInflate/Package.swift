@@ -23,8 +23,11 @@ let package = Package(
         .library(name: "WalletBackupEnvelopes", targets: ["WalletBackupEnvelopes"]),
         .library(name: "ZipArchive", targets: ["ZipArchive"]),
     ],
+    dependencies: [
+        .package(name: "TelegramRust", path: "../TelegramRust"),
+    ],
     targets: [
-        .target(name: "BoundedInflate"),
+        .target(name: "BoundedInflate", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "BoundedInflateNative", dependencies: [
             .target(name: "Zlib", condition: .when(platforms: [.linux, .android])),
             .target(name: "BoundedInflate", condition: .when(platforms: [.windows])),
@@ -32,11 +35,10 @@ let package = Package(
         .target(name: "BoundedMemoryNative", linkerSettings: [.linkedFramework("Foundation"), .linkedFramework("CoreGraphics"), .linkedFramework("CoreVideo"), .linkedFramework("IOSurface")]),
         .target(name: "BoundedMemory", dependencies: [.target(name: "BoundedMemoryNative", condition: .when(platforms: [.macOS]))], swiftSettings: memorySettings),
         .target(name: "ContentDigest"),
-        .target(name: "PictureCompression"),
+        .target(name: "PictureCompression", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "UpdateDelta", dependencies: ["BoundedInflate"]),
         .target(name: "WalletBackupEnvelopes", dependencies: ["ContentDigest"]),
-        .target(name: "ZipArchive", dependencies: ["ZipDeflate"]),
-        .target(name: "ZipDeflate", linkerSettings: [.linkedLibrary("z")]),
+        .target(name: "ZipArchive", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "BoundedInflateTests", dependencies: ["BoundedInflate", "BoundedInflateNative", .target(name: "Zlib", condition: .when(platforms: [.linux, .android]))]),
         .testTarget(name: "BoundedMemoryTests", dependencies: ["BoundedMemory"], swiftSettings: memorySettings),
         .testTarget(name: "ContentDigestTests", dependencies: ["ContentDigest"]),
@@ -54,7 +56,6 @@ if portableOnly {
 }
 
 #if os(Windows)
-package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
-package.targets.removeAll { $0.name == "ZipDeflate" }
-package.targets.first { $0.name == "ZipArchive" }?.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
+package.dependencies.append(.package(name: "PlatformServices", path: "../PlatformServices"))
+package.targets.first { $0.name == "ZipArchive" }?.dependencies.append(.product(name: "PlatformServices", package: "PlatformServices"))
 #endif

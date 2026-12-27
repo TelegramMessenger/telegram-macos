@@ -115,8 +115,6 @@ final class LocationPickerHost: LoomBoundLibrary, LoomPageBackend {
         }
         return true
     }
-
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
 
 final class LocationMapControl: LoomHostedControl {

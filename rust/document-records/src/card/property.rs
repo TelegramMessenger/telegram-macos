@@ -1,0 +1,127 @@
+use crate::signs::{Skip, find, is, is_alone, split, split_once, starts_with, trimmed, upper};
+use std::borrow::Cow;
+use telegram_encodings::Charset;
+
+pub(crate) const QUOTED_PRINTABLE: &str = "QUOTED-PRINTABLE";
+const CHARSETS: [(Charset, &[&str]); 19] = [
+    (Charset::MacRoman, &["MACROMAN", "MACINTOSH"]),
+    (Charset::Iso8859_1, &["ISO-8859-1", "ISO8859-1", "LATIN1"]),
+    (Charset::Iso8859_2, &["ISO-8859-2", "ISO8859-2", "LATIN2"]),
+    (Charset::Iso8859_5, &["ISO-8859-5", "ISO8859-5"]),
+    (Charset::Iso8859_7, &["ISO-8859-7", "ISO8859-7"]),
+    (Charset::Iso8859_9, &["ISO-8859-9", "ISO8859-9", "LATIN5"]),
+    (Charset::Iso8859_15, &["ISO-8859-15", "ISO8859-15", "LATIN9"]),
+    (Charset::Windows1250, &["WINDOWS-1250", "CP1250"]),
+    (Charset::Windows1251, &["WINDOWS-1251", "CP1251"]),
+    (Charset::Windows1252, &["WINDOWS-1252", "CP1252"]),
+    (Charset::Windows1253, &["WINDOWS-1253", "CP1253"]),
+    (Charset::Windows1254, &["WINDOWS-1254", "CP1254"]),
+    (Charset::Koi8R, &["KOI8-R"]),
+    (Charset::Koi8U, &["KOI8-U"]),
+    (Charset::ShiftJis, &["SHIFT_JIS", "SHIFT-JIS", "SJIS"]),
+    (Charset::EucJp, &["EUC-JP"]),
+    (Charset::Gb18030, &["GB18030", "GBK", "GB2312"]),
+    (Charset::Big5, &["BIG5"]),
+    (Charset::EucKr, &["EUC-KR"]),
+];
+
+pub(crate) struct Property<'a> {
+    pub(crate) group: Option<&'a str>,
+    pub(crate) name: Cow<'a, str>,
+    pub(crate) types: Vec<&'a str>,
+    pub(crate) value: &'a str,
+    parameters: Vec<(&'a str, &'a str)>,
+}
+
+impl<'a> Property<'a> {
+    pub(crate) fn read(line: &'a str) -> Option<Self> {
+        let colon = find(line, b':', 0, Skip::Quoted)?;
+        let (head, value) = (&line[..colon.start], &line[colon.end..]);
+        let end_of_name = find(head, b';', 0, Skip::Nothing).map_or(head.len(), |end| end.start);
+        let group = split_once(&head[..end_of_name], b'.').map(|(group, _)| group);
+        let head = &head[group.map_or(0, |group| group.len() + 1)..];
+        let mut items = split(head, b';', Skip::Quoted).map(trimmed);
+        let name = items.next().filter(|name| !name.is_empty()).map(upper)?;
+        let mut property = Self { group, name, types: Vec::new(), value, parameters: Vec::new() };
+        items.filter(|item| !item.is_empty()).for_each(|item| property.add(item));
+        Some(property)
+    }
+
+    fn add(&mut self, item: &'a str) {
+        let Some((name, value)) = split_once(item, b'=') else { return self.types.push(item) };
+        let (name, value) = (trimmed(name), without_quotes(trimmed(value)));
+        if is(name, "TYPE") {
+            let types = split(value, b',', Skip::Nothing).filter(|part| !part.is_empty());
+            self.types.extend(types.map(trimmed));
+        } else {
+            self.parameters.push((name, value));
+        }
+    }
+
+    pub(crate) fn parameter(&self, name: &str) -> Option<&'a str> {
+        self.parameters.iter().rfind(|parameter| is(parameter.0, name)).map(|parameter| parameter.1)
+    }
+
+    pub(crate) fn has_type(&self, name: &str) -> bool {
+        self.types.iter().any(|kind| is(kind, name))
+    }
+
+    pub(crate) fn type_besides(&self, names: &[&str]) -> Option<&'a str> {
+        self.types.iter().copied().find(|kind| !names.iter().any(|name| is(kind, name)))
+    }
+
+    pub(crate) fn rank(&self) -> u32 {
+        let is_a_rank =
+            |rank: &&str| rank.len() <= 2 && rank.bytes().all(|byte| byte.is_ascii_digit()) || *rank == "100";
+        let rank = self.parameter("PREF").filter(is_a_rank).and_then(|rank| rank.parse().ok());
+        match rank {
+            Some(rank) if rank > 0 => rank,
+            _ if self.has_type("PREF") => 1,
+            _ => u32::MAX,
+        }
+    }
+
+    pub(crate) fn decoded(&self, version: &str) -> Cow<'a, str> {
+        let is_quoted = self.parameter("ENCODING").is_some_and(|encoding| is(encoding, QUOTED_PRINTABLE));
+        if !is_quoted && !self.has_type(QUOTED_PRINTABLE) {
+            return self.value.strip_prefix('\u{FEFF}').unwrap_or(self.value).into();
+        }
+        let charset = self.parameter("CHARSET").map(upper);
+        text(unquoted(self.value), charset.as_deref(), version).map_or(self.value.into(), Cow::Owned)
+    }
+}
+
+fn without_quotes(value: &str) -> &str {
+    let inner = value.strip_prefix('"').and_then(|value| value.strip_suffix('"'));
+    let are_alone = |_: &&str| is_alone(value, 0..1) && is_alone(value, value.len() - 1..value.len());
+    inner.filter(are_alone).unwrap_or(value)
+}
+
+fn unquoted(value: &str) -> Vec<u8> {
+    let digit = |byte: u8| char::from(byte).to_digit(16);
+    let mut bytes = Vec::with_capacity(value.len());
+    let mut at = 0;
+    while let Some(&byte) = value.as_bytes().get(at) {
+        let code = match value.as_bytes()[at..] {
+            [b'=', high, low, ..] if is_alone(value, at..at + 1) => digit(high).zip(digit(low)),
+            _ => None,
+        };
+        let code = code.filter(|_| is_alone(value, at + 2..at + 3)).map(|(high, low)| (high << 4 | low) as u8);
+        bytes.push(code.unwrap_or(byte));
+        at += if code.is_some() { 3 } else { 1 };
+    }
+    bytes
+}
+
+fn text(bytes: Vec<u8>, charset: Option<&str>, version: &str) -> Option<String> {
+    let known = CHARSETS.into_iter().find(|(_, names)| charset.is_some_and(|charset| names.contains(&charset)));
+    if let Some(text) = known.and_then(|(charset, _)| charset.decode(&bytes)) {
+        return Some(text);
+    }
+    match (String::from_utf8(bytes), charset) {
+        (Ok(text), _) => Some(text.strip_prefix('\u{FEFF}').map(String::from).unwrap_or(text)),
+        (Err(error), None) if starts_with(version, "2") => Charset::MacRoman.decode(error.as_bytes()),
+        (Err(_), None | Some("UTF-8" | "UTF8")) => None,
+        (Err(error), Some(_)) => Charset::Iso8859_1.decode(error.as_bytes()),
+    }
+}

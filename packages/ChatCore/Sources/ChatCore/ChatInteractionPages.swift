@@ -13,16 +13,19 @@ import TelegramEngineBackend
 import TelegramUtils
 
 public extension ChatInteraction {
-    func showCalendar(at current: Date, before: () -> Void = {}, select: @escaping (Date) -> Void) -> Bool {
-        let context = interactionContext, threadId = chatLocation.threadId
-        let hideHistory = threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
+    func showCalendar(at current: Date, before: () -> Void = {}) -> Bool {
+        let context = interactionContext, location = chatLocation
+        let hideHistory = location.threadId != nil || peerId.namespace == Namespaces.Peer.SecretChat || HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
         var state: [String: Value] = ["peerId": .string(hideHistory ? "" : String(peerId.toInt64())), "initialDate": .int(Int(current.timeIntervalSince1970)), "canSelectInitially": .bool(!hideHistory && peerId.namespace == Namespaces.Peer.CloudUser)]
         if LoomSkinHost.token("chatDateCalendar", screen: "calendar.modal") == 1 {
             let range = calendarBounds()
             if let first = range.first { state["earliest"] = .int(Int(Double(first) - context.timeDifference)) }
             if let last = range.last { state["latest"] = .int(Int(Double(last) - context.timeDifference)) }
         }
-        guard let calendar = LoomScreens.modal("calendar.modal", context: context, state: state, onResult: { if let seconds = $0.asInt { select(Date(timeIntervalSince1970: TimeInterval(seconds))) } }) else { return false }
+        guard let calendar = LoomScreens.modal("calendar.modal", context: context, state: state, onResult: { [weak self] value in
+            guard let self, self.chatLocation == location, let seconds = value.asInt else { return }
+            self.jumpToDate(Date(timeIntervalSince1970: TimeInterval(seconds)))
+        }) else { return false }
         before()
         return LoomScreens.present(calendar, for: context.window)
     }

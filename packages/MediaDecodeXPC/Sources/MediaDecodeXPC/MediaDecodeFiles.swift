@@ -47,10 +47,10 @@ enum MediaDecodeWait {
     }
 
     static func result<Value>(_ start: (@escaping (Result<Value, MediaDecodeError>) -> Void) -> Void) -> Result<Value, MediaDecodeError> {
-        let deadline = ProcessInfo.processInfo.systemUptime + patience
+        let deadline = PlatformClock.now + patience
         while true {
             let result = wait(start) ?? .failure(.unavailable)
-            guard case .failure(.busy) = result, ProcessInfo.processInfo.systemUptime < deadline else { return result }
+            guard case .failure(.busy) = result, PlatformClock.now < deadline else { return result }
             Thread.sleep(forTimeInterval: pause)
         }
     }

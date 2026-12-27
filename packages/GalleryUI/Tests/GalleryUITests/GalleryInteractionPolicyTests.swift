@@ -7,6 +7,7 @@ import LoomUI
 import InputDataUI
 import MediaPlayerCore
 import PlatformServices
+import UITestSupport
 import XCTest
 @testable import GalleryUI
 
@@ -41,6 +42,32 @@ final class GalleryInteractionPolicyTests: XCTestCase {
         (ordered[1] as? CandidateWindow)?.keyable = false
         XCTAssertTrue(GalleryViewer.keyOwner(for: viewer) === viewer)
         withExtendedLifetime(ineligible) {}
+    }
+    func testTheFloatingWindowStaysUnderThePointer() throws {
+        for rightToLeft in [false, true] {
+            let window = try XCTUnwrap(TestWindow.make(CGSize(width: 250, height: 140)) as? PointerWindow), playback = GalleryVideoPlayback(context: TestAccountContext())
+            var context = LoomUIContext(theme: .light, localize: { $0 })
+            context.libraries = LoomTelegramLibraries.registry()
+            context.libraries.implementAction("ui.publish") { arguments, _ in playback.perform(arguments[0]) }
+            let film = LoomView(document: try LoomScreenSource.bundled(id: "gallery.video", bundle: .module).bundledDocument(), context: context, initialState: ["controlsHidden": false], frame: CGRect(origin: .zero, size: window.frame.size), trust: .app)
+            window.contentView?.addSubview(film)
+            playback.attach(film)
+            playback.setPipMode(true)
+            func mouse(_ kind: PlatformEventKind, _ x: CGFloat, _ y: CGFloat) {
+                window.pointer = window.convertPoint(fromScreen: CGPoint(x: x + 60, y: y + 50))
+                film.deliver(window.mouseEvent(kind, at: window.pointer))
+            }
+            film.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
+            film.updateNow()
+            mouse(.mouseDown, 0, 0)
+            for (x, y) in [(-40, -20), (-160, -110), (-300, -200)] as [(CGFloat, CGFloat)] {
+                mouse(.mouseDragged, x, y)
+                XCTAssertEqual(window.frame.origin, CGPoint(x: x, y: y), "right to left: \(rightToLeft)")
+            }
+            window.setFrameOrigin(.zero)
+            mouse(.mouseUp, -300, -200)
+            XCTAssertEqual(window.frame.origin, .zero)
+        }
     }
     #endif
     func testGIFQuarterTurnCentersThePlayer() {

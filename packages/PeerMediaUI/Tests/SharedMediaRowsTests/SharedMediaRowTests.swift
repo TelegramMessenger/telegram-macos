@@ -30,13 +30,20 @@ final class SharedMediaRowTests: XCTestCase {
 
     func testAMessageKeepsEveryLinkWithItsLabel() {
         let shared = message("🙂 www.example.org/a, here and me@example.org", [(3 ..< 20, .Url), (22 ..< 26, .TextUrl(url: "https://example.com")), (31 ..< 45, .Email), (0 ..< 2, .Bold)])
-        XCTAssertEqual(SharedMediaRow.links(shared).map(\.url), ["www.example.org/a", "https://example.com", "me@example.org"])
-        XCTAssertEqual(SharedMediaRow.links(shared).map(\.label), ["www.example.org/a", "here", "me@example.org"])
         XCTAssertEqual(SharedMediaRow.link.fields(shared, nil, webURL: { $0.hasPrefix("https") ? $0 : nil })["links"], [
             ["id": 0, "url": "www.example.org/a", "label": "www.example.org/a", "webURL": .null],
             ["id": 1, "url": "https://example.com", "label": "here", "webURL": "https://example.com"],
             ["id": 2, "url": "me@example.org", "label": "me@example.org", "webURL": .null],
         ])
+    }
+
+    func testHiddenWordsAndLinksStayHidden() {
+        let door = page("https://a.org/48213", title: "48213"), marks = [(0 ..< 11, MessageTextEntityType.Url), (15 ..< 20, .TextUrl(url: "b.org")), (15 ..< 20, .Bold)]
+        for (cover, links, seen) in [(6 ..< 11, ["b.org"], [0, 1]), (17 ..< 18, ["a.org/48213"], [1, 1]), (0 ..< 20, [], [0, 0]), (11 ..< 15, ["a.org/48213", "b.org"], [1, 2])] {
+            let row = SharedMediaRow.covered(message("a.org/48213 or 48213", marks + [(cover, .Spoiler)]).withUpdatedMedia([door]))
+            XCTAssertEqual(SharedMediaRow.links(row).map(\.url), links)
+            XCTAssertEqual([row.media.count, row.text.components(separatedBy: "48213").count - 1], seen, row.text)
+        }
     }
 
     func testADateInFrontOfALinkShowsTheTimeOfTheReader() {
@@ -52,28 +59,19 @@ final class SharedMediaRowTests: XCTestCase {
         XCTAssertEqual(SharedMediaRow.links(shared), [.init(url: "https://example.org", label: "https://example.org", isEmail: false)])
     }
 
-    func testALinkWithoutASchemeIsNamedByItsHost() {
-        for (url, host) in [("https://example.org/a?b", "example.org"), ("https://www.example.org/a", "example.org"), ("www.example.org/a", "example.org"), ("example.org/a?b", "example.org"), ("example.org", "example.org"), ("example.org:8080/a", "example.org"), ("web.example.org/save/https://example.com", "web.example.org"),
+    func testALinkIsNamedByItsHostAndWithoutOneStaysWhole() {
+        for (url, host) in [("me@example.org", nil), ("mailto:me@example.org", nil), ("tel:+123456789", nil), ("/a", nil), ("https://example.org/a?b", "example.org"), ("https://www.example.org/a", "example.org"), ("www.example.org/a", "example.org"), ("example.org/a?b", "example.org"), ("example.org", "example.org"), ("example.org:8080/a", "example.org"), ("web.example.org/save/https://example.com", "web.example.org"),
                             ("пример.рф/путь", "пример.рф")] {
-            XCTAssertEqual(link(url)["title"], .string(host), url)
-            XCTAssertEqual(link(url)["initial"], .string(String(host.prefix(1))), url)
-            XCTAssertEqual(link(url)["subtitle"], "", url)
+            XCTAssertEqual([link(url)["title"], link(url)["initial"], link(url)["subtitle"]], [.string(host ?? url), .string(host.map { String($0.prefix(1)) } ?? "L"), ""], url)
         }
-    }
-
-    func testAnAddressWithoutAHostStaysWhole() {
-        for (url, type) in [("me@example.org", MessageTextEntityType.Email), ("me@example.org", .Url), ("mailto:me@example.org", .Url), ("tel:+123456789", .Url), ("/a", .Url)] {
-            XCTAssertEqual(link(url, type)["title"], .string(url), url)
-            XCTAssertEqual(link(url, type)["initial"], "L", url)
-        }
+        XCTAssertEqual([link("me@example.org", .Email)["title"], link("me@example.org", .Email)["initial"]], ["me@example.org", "L"])
     }
 
     func testAPageNamesTheLink() {
         let shared = message("see example.org/knots", [(4 ..< 21, .Url)])
         let named = SharedMediaRow.link.fields(shared, page("https://example.org/knots", site: "Example", text: "How to tie"))
         XCTAssertEqual([named["title"], named["subtitle"], named["initial"], named["pageURL"], named["hasPage"]], ["Example", "How to tie", "e", "https://example.org/knots", true])
-        XCTAssertEqual(SharedMediaRow.link.fields(shared, page("https://example.org/knots", site: "Example", title: "Knots"))["title"], "Knots")
-        XCTAssertEqual(SharedMediaRow.link.fields(shared, page("https://example.org/knots"))["title"], "example.org")
+        XCTAssertEqual([page("https://example.org/knots", site: "Example", title: "Knots"), page("https://example.org/knots")].map { SharedMediaRow.link.fields(shared, $0)["title"] }, ["Knots", "example.org"])
         XCTAssertEqual(SharedMediaRow.link.fields(shared, nil)["subtitle"], "see example.org/knots")
     }
 
@@ -82,13 +80,8 @@ final class SharedMediaRowTests: XCTestCase {
             SharedMediaRow.hasInstantPage(page("https://example.org", type: type, site: site, blocks: [.title(.plain("Kites")), .paragraph(.plain("Text")), last]))
         }
         let bare = InstantPageCaption(text: .empty, credit: .empty), told = InstantPageCaption(text: .plain("Three kites"), credit: .empty)
-        XCTAssertFalse(opens(.collage(items: [], caption: bare)))
-        XCTAssertFalse(opens(.slideshow(items: [], caption: bare)))
-        XCTAssertTrue(opens(.collage(items: [], caption: told)))
-        XCTAssertTrue(opens(.paragraph(.empty)))
-        XCTAssertFalse(opens(.paragraph(.empty), type: "telegram_album"))
-        XCTAssertFalse(opens(.paragraph(.empty), site: "Instagram"))
-        XCTAssertTrue(opens(.paragraph(.empty), site: "Telegram"))
+        XCTAssertEqual([opens(.collage(items: [], caption: bare)), opens(.slideshow(items: [], caption: bare)), opens(.collage(items: [], caption: told))], [false, false, true])
+        XCTAssertEqual([opens(.paragraph(.empty)), opens(.paragraph(.empty), type: "telegram_album"), opens(.paragraph(.empty), site: "Instagram"), opens(.paragraph(.empty), site: "Telegram")], [true, false, false, true])
         XCTAssertFalse(SharedMediaRow.hasInstantPage(page("https://example.org")))
     }
 

@@ -1,0 +1,118 @@
+#![forbid(unsafe_code)]
+
+use std::cell::Cell;
+use telegram_pdf::{
+    Document, File,
+    budget::{Budget, MOST_HELD, PAGE_WORK},
+};
+
+fn page(commands: &str, tree: &str, fields: &str, objects: &str) -> Vec<u8> {
+    let size = commands.len();
+    format!(
+        "%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
+         2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 4 2]{tree}>>endobj\n\
+         3 0 obj<</Type/Page/Parent 2 0 R/Contents 4 0 R{fields}>>endobj\n\
+         4 0 obj<</Length {size}>>stream\n{commands}\nendstream\nendobj\n\
+         {objects}\ntrailer<</Root 1 0 R>>\n%%EOF"
+    )
+    .into_bytes()
+}
+
+const WHITE: [u8; 4] = [255; 4];
+const RED: [u8; 4] = [255, 0, 0, 255];
+const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+#[test]
+fn inherited_rotation_and_user_units() {
+    for (turn, w, h, first) in [(0, 4, 2, 4), (90, 2, 4, 0), (180, 4, 2, 3), (270, 2, 4, 7)] {
+        let data = page("1 0 0 rg 0 0 1 1 re f", &format!("/Rotate {turn}"), "/UserUnit 3", "");
+        let mut doc = Document::open(&data, &()).unwrap();
+        assert_eq!(doc.page_count(), 1);
+        assert_eq!(doc.size(0), Some(((w * 3) as f64, (h * 3) as f64)));
+        let mut expected = [WHITE; 8];
+        expected[first] = RED;
+        assert_eq!(doc.pixels(0, w, h).unwrap(), expected.concat());
+    }
+}
+
+#[test]
+fn even_odd_clip_is_scoped_to_save_and_restore() {
+    let data = page("q 0 0 4 2 re 1 0 2 2 re W* n 1 0 0 rg 0 0 4 2 re f Q 0 0 1 rg 1 0 1 2 re f", "", "/Group<<>>", "");
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [RED, BLUE, WHITE, RED].concat().repeat(2));
+    assert_eq!(doc.text(0).unwrap(), "");
+}
+
+#[test]
+fn cancelled_and_invalid_requests_leave_the_next_page_usable() {
+    let data = page("1 0 0 rg 0 0 4 2 re f", "", "", "");
+    let stopped = Cell::new(false);
+    let cancel = || stopped.get();
+    let mut doc = Document::with_options(&data, &cancel, &(), &()).unwrap();
+    stopped.set(true);
+    assert!(doc.pixels(0, 4, 2).is_none());
+    assert!(doc.text(0).is_none());
+    stopped.set(false);
+    for (w, h) in [(0, 1), (1, 0), (4096, 4097), (usize::MAX, usize::MAX)] {
+        assert!(doc.pixels(0, w, h).is_none());
+    }
+    assert!(doc.pixels(1, 1, 1).is_none());
+    assert!(doc.text(1).is_none());
+    assert!(doc.size(1).is_none());
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), RED.repeat(8));
+    assert_eq!(doc.text(0).unwrap(), "");
+}
+
+#[test]
+fn surface_requires_both_work_and_live_storage() {
+    let data = page("", "", "", "");
+    let mut file = File::open(&data).unwrap();
+    file.budget = Budget::new(8, &|| false);
+    assert!(file.paint(0, 4, 2, &()).is_none());
+    file.budget = Budget::new(PAGE_WORK, &|| false);
+    let hold = file.budget.hold(MOST_HELD - 31).unwrap();
+    assert!(file.paint(0, 4, 2, &()).is_none());
+    drop(hold);
+    let _hold = file.budget.hold(MOST_HELD - 32).unwrap();
+    assert_eq!(file.paint(0, 4, 2, &()).unwrap(), WHITE.repeat(8));
+    assert_eq!(file.paint(0, 4, 2, &()).unwrap(), WHITE.repeat(8));
+}
+
+#[test]
+fn extract_spaces_line_breaks_and_missing_fonts() {
+    let data = page("BT /Missing 10 Tf 12 TL [(one) -700 (two)] TJ (three) ' ET", "", "", "");
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.text(0).unwrap(), "one two\nthree");
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), WHITE.repeat(8));
+    assert_eq!(doc.text(0).unwrap(), "one two\nthree");
+}
+
+#[test]
+fn type_three_can_draw_and_reenter_its_own_font() {
+    let font = "/Resources<</Font<</F 5 0 R>>>>";
+    let body = "1 0 0 rg 0 0 1 1 re f BT /F 1 Tf (A) Tj ET";
+    let objects = format!(
+        "5 0 obj<</Subtype/Type3/Encoding<</Differences[65/A]>>/FontMatrix[1 0 0 1 0 0]\
+         /CharProcs<</A 6 0 R>>/FirstChar 65/Widths[1]>>endobj\n\
+         6 0 obj<</Length {}>>stream\n{body}\nendstream\nendobj",
+        body.len()
+    );
+    let data = page("BT /F 2 Tf (AA) Tj ET", font, "", &objects);
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), RED.repeat(8));
+    assert_eq!(doc.text(0).unwrap(), "AA");
+}
+
+#[test]
+fn appearance_uses_the_selected_state_and_ignores_hidden_notes() {
+    let body = "0 0 1 rg 0 0 1 1 re f";
+    let appearance = format!("5 0 obj<</BBox[0 0 1 1]/Length {}>>stream\n{body}\nendstream\nendobj", body.len());
+    let data = page(
+        "1 0 0 rg 0 0 4 2 re f",
+        "",
+        "/Annots[<</Rect[0 0 2 2]/AS/Yes/AP<</N<</Yes 5 0 R>>>>>> <</Rect[2 0 4 2]/F 2/AP<</N 5 0 R>>>>]",
+        &appearance,
+    );
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [BLUE, BLUE, RED, RED].concat().repeat(2));
+}

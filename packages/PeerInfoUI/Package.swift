@@ -88,7 +88,7 @@ let screens: [Target] = [
             .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
         ] + bridge + macTests,
         path: "Tests/PeerInfoUITests",
-        exclude: portableOnly ? macOnlyTests : []),
+        exclude: portableOnly ? macOnlyTests : [], linkerSettings: portableOnly ? [] : [.unsafeFlags(["-L", Context.packageDirectory + "/../../core-xprojects/libopus/build/libopus/lib"]), .linkedLibrary("opus")]),
 ]
 
 let package = Package(

@@ -8,7 +8,7 @@ meta width = 360
 meta height = 400
 meta heightState = "viewportHeight"
 meta size = "fixed"
-meta fitHeight = 600
+meta sizeToWindow = "modalSize"
 meta structuralAnimation = 0
 meta background = "card"
 meta modalBackground = "card"
@@ -30,6 +30,7 @@ import timer from "telegram:timer"
 import nameMark from "telegram:peerStatus"
 
 let recipientHeight = 49
+state modalSize = nil
 state viewportHeight = 400
 state collectible = nil
 state autoremove = nil
@@ -48,6 +49,7 @@ state messagesCount = 1
 state limit = 0
 state placeholderKey = "ShareModal.Search.Placeholder"
 state comment = ""
+state givenComment = ""
 state preview = false
 state commentEntities = []
 state query = ""
@@ -71,6 +73,7 @@ state canConfirm = false
 state ready = false
 state highlighted = ""
 state highlightIndex = 0
+state sendsNow = false
 
 state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
@@ -109,7 +112,7 @@ func groupedRows(rows) {
             + (count(recent) > 0 ? [sectionHeader("recent", count(top) > 0 ? 2 : 1)] + sectionRows(recent, false) : [])
 }
 func listRows() = filtersByTitle() ? names.matching(items.rows, "title", query) : groupedRows(items.rows)
-func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "row": r])
+func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "list": isForward, "row": r])
 func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func destinationScope() = inDestination() ? last(destinations).kind + ":" + last(destinations).peerId : ""
@@ -127,10 +130,15 @@ func paneScope() = items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
 func paneTransition() = paneMotion == "back" ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 
+func hasDraft() = !submitting && trim(comment) != "" && (comment != givenComment || count(commentEntities) > 0)
+
 on appear() {
+    givenComment = comment
     canConfirm = alwaysEnableDone || count(tokens) > 0 || (!defaultsApplied && hasDefaultSelection)
     if autoremove != nil { buttonState = ["title": l10n("GlobalTimer.Select.Apply", timer.timerPeriod(autoremove))] }
 }
+
+on windowSize(width, height) { modalSize = [360, min(600, max(400, height - 100), height - 60)] }
 
 on change(name) {
     if name == "items" && items.ready && shownFolder != folderId {
@@ -186,8 +194,16 @@ on popDest() {
 }
 
 on dismissTapped() {
-    if inDestination() { emit("popDest") } else { ui.done(false) }
+    if inDestination() {
+        emit("popDest")
+    } else if hasDraft() {
+        ui.confirm("discarded", l10n("ChatList.Filter.Discard.Header"), l10n("ChatList.Filter.Discard.Text"), l10n("ChatList.Filter.Discard.OK"))
+    } else {
+        ui.done(false)
+    }
 }
+
+on discarded() { ui.done(false) }
 
 on close() { emit("dismissTapped") }
 
@@ -239,13 +255,13 @@ on removeToken(removed) {
     finishSelectionChange()
 }
 
-on togglePeer(peerId, title, countsTowardLimit, threadId) {
+on togglePeer(peerId, title, countsTowardLimit, threadId, secret) {
     if pickedIds[peerId] == true {
         removePickedPeer(peerId)
     } else if limit > 0 && countsTowardLimit && countsForLimit(tokens) >= limit {
         share.limitReached()
     } else {
-        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit]) }
+        withAnimation(0.2) { tokens.append(["id": peerId, "title": title, "countsTowardLimit": countsTowardLimit, "secret": secret == true]) }
         pickedIds[peerId] = true
         if threadId != "" { threadIds[peerId] = threadId }
         if query != "" { emit("clearSearch") }
@@ -264,7 +280,7 @@ func selectPeerRow(row, forceMultiple, activation) {
         emit("premiumRequired", row)
     } else if forceMultiple || (multipleSelection && row.selectable) {
         if forceMultiple { multipleSelection = true }
-        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "")
+        emit("togglePeer", row.peerId, title, row.countsTowardLimit, "", row.kind == "secret")
     } else if !forceMultiple && !submitting {
         submitting = true
         share.selectRecipient("recipientDone", row.peerId, "", comment, commentEntities, activation)
@@ -334,7 +350,10 @@ on mentionPicked(newComment, newEntities) {
 }
 
 on shareSendOptions() {
-    if canConfirm { ui.menu("sendMenu", [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute"), featureMenuEntry(l10n("Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]) }
+    if canConfirm {
+        ui.menu("sendMenu", [featureMenuEntry(l10n("Chat.Send.WithoutSound"), "silent", "menu_mute")]
+            + (any(tokens, t => t.secret == true) ? [] : [featureMenuEntry(l10n("Chat.Send.ScheduledMessage"), "schedule", "menu_schedule_message")]))
+    }
 }
 
 on sendMenu(choice) {
@@ -365,10 +384,15 @@ on primary() {
     emit("doSubmit", "normal", 0, "sendButton")
 }
 
+on fieldKey(name, id, send) {
+    sendsNow = send
+    ui.pass()
+}
+
 on key(name, modifiers, repeated) {
     let height = viewportHeight - headerHeight() - (showCaption() ? 50 : 0) - (preview ? 104 : 0)
     let step = pickerStep(name, query != "" || searchText != "" || tokenText != "", height, recipientHeight)
-    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil) {
+    if name == "return" && focusedField == "tokenField" && (query != "" || highlightedRow() != nil || (canConfirm && (comment == "" || sendsNow))) {
         if !repeated { emit("returnPressed") }
     } else if step == 0 || count(modifiers ?? []) > 0 || (focusedField == "comment" && name != "down" && name != "up") {
         ui.pass()
@@ -470,21 +494,21 @@ on submitDone(result) {
     }
 }
 
-component SecretPeerRow(row, picked) {
+component SecretPeerRow(row, picked, metrics = nil) {
     PressRow(kind: .none) { HStack(spacing: 0) {
-        if row.isSelf { SavedMessagesAvatar(size: 36) } else { Avatar(image: row.avatar, size: 36) }
+        if row.isSelf { SavedMessagesAvatar(size: metrics.photo ?? 36) } else { Avatar(image: row.avatar, size: metrics.photo ?? 36) }
         VStack(spacing: 1, alignment: .leading) {
             Label(text: row.title, role: .title, tone: .accent).lineLimit(1)
             let status = lower(l10n("Compose.Select.SecretChat"))
             if status != "" {
                 Label(status, role: "secondary").lineLimit(1)
             }
-        }.padding(leading: 10)
+        }.padding(leading: metrics.gap ?? 10)
         Spacer()
         if multipleSelection && row.selectable {
             Checkbox(selected: picked).transition("bounce").padding(leading: 10)
         }
-    }.padding(leading: 10, top: 2, trailing: 10).frame(height: 47).fillWidth() }.fillWidth()
+    }.padding(leading: metrics.inset ?? 10, top: 2, trailing: metrics.inset ?? 10).frame(height: metrics.height ?? 47).fillWidth() }.fillWidth()
         .onTap { emit("open", row.id) }.id(row.id)
 }
 
@@ -504,7 +528,7 @@ component TopicRow(row) {
     }.fillWidth()
 }
 
-component ShareListRow(row) {
+component ShareListRow(row, metrics = nil) {
     if row.kind == "separator" {
         Surface(role: .surface) {
             HStack(spacing: 0) {
@@ -518,8 +542,8 @@ component ShareListRow(row) {
         TopicRow(row: row)
     } else if row.kind == "secret" {
         VStack(spacing: 0) {
-            SecretPeerRow(row: row, picked: isPicked(row))
-            if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) }
+            SecretPeerRow(row: row, picked: isPicked(row), metrics: metrics)
+            if metrics == nil { if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     } else if row.kind == "ai" {
         VStack(spacing: 0) {
@@ -534,8 +558,8 @@ component ShareListRow(row) {
     } else {
         VStack(spacing: 0) {
             let mark = rowMarks(row)
-            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: recipientHeight - 1, photo: 36, inset: 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
-            if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) }
+            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), badge: mark.badge ?? "", mark: mark.mark ?? "", markWidth: mark.markWidth ?? 16, leftMark: mark.leftMark ?? "", trust: mark.trust ?? "", height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: row.premiumRequired ? "icon.premiumRequiredForward" : row.photoBadge, paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
+            if metrics == nil { if row.separator { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     }
 }
@@ -559,7 +583,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                     RecipientInput(placeholder: layout.placeholder ?? l10n(placeholderKey), text: $tokenText, tokens: tokenItems(), failed: failedTokenIds, fieldId: "tokenField", changed: "tokenTextChanged")
                         .fillWidth()
                 } else {
-                    SearchInputFrame(placeholder: searchPlaceholder(), filled: searchText != "") {
+                    SearchInputFrame(placeholder: layout.placeholder ?? searchPlaceholder(), filled: searchText != "") {
                         slot input(hint, insets) {
                             if insets == nil {
                                 SearchInput(text: $searchText, placeholder: hint).frame(height: 30).fillWidth().id("search")
@@ -614,7 +638,7 @@ Surface(role: .card) { VStack(spacing: 0) {
                     }.fillWidth().frame(height: max(240, 400 - headerHeight() - (showCaption() ? 50 : 0))).id("empty")
                 } else {
                     ShareTargetGrid(cells: shareCells(), highlighted: highlighted) {
-                        slot row(cell) { ShareListRow(row: cell.row) }
+                        slot row(cell) { ShareListRow(row: cell.row, metrics: cell.metrics) }
                     }
                 }
             }.fillWidth().fillHeight().transition(paneTransition()).id("listScroll").onChange(of: query) { scroll.to("listScroll", "top", false) }
@@ -666,6 +690,6 @@ Surface(role: .card) { VStack(spacing: 0) {
 }.fillWidth().fillHeight() }.fillWidth().fillHeight()
 }
 
-SharePanel(caption: showCaption() && hasCaptionView, destination: inDestination(), selected: count(tokens) > 0 || alwaysEnableDone, link: hasLink) {
+SharePanel(caption: showCaption() && hasCaptionView, destination: inDestination(), selected: count(tokens) > 0 || alwaysEnableDone, link: hasLink, heading: isForward ? l10n("ShareModal.Search.ForwardPlaceholder") : "") {
     slot body(layout) { ShareBody(layout: layout) }
 }

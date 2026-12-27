@@ -15,6 +15,11 @@ NO_SANDBOX = ["-IDEPackageSupportDisablePluginExecutionSandbox=YES", "-IDEPackag
 SHADERS = ("MetalEngine_MetalEngine", "CallVideoLayer_CallVideoLayer")
 
 
+def rust_library(slot):
+    """The one Rust library of the app, which every program and test that is linked needs. It is there in half a second when nothing changed."""
+    run(slot.tree / "rust/app/build.sh", env=dict(os.environ, **slot.environment(), CARGO_BUILD_JOBS=str(CONFIG["jobs"])))
+
+
 def heavy(slot, command, name, cwd=None, extra=None):
     """One heavy step: waits for its turn, writes out/logs/<name>.log and shows only the errors."""
     logs = slot.out / "logs"
@@ -37,6 +42,7 @@ def heavy(slot, command, name, cwd=None, extra=None):
 
 
 def xcodebuild(slot, scheme, action, name, *extra):
+    rust_library(slot)
     return heavy(slot, ["xcodebuild", "-workspace", "Telegram-Mac.xcworkspace", "-scheme", scheme, "-configuration", "Debug", "-destination",
                         "platform=macOS,arch=arm64", "-derivedDataPath", slot.dd, "-jobs", CONFIG["jobs"], "-skipPackagePluginValidation",
                         "-skipMacroValidation", "-disableAutomaticPackageResolution", *NO_SANDBOX, "MACOSX_DEPLOYMENT_TARGET=12.0", "SWIFTC_DISABLE_SANDBOX=YES",
@@ -68,6 +74,7 @@ def package_folder(slot, name):
 
 def package(slot, name):
     folder = package_folder(slot, name)
+    rust_library(slot)
     heavy(slot, ["swift", "build", "--package-path", folder, "--scratch-path", slot.spm / folder.name, "-j", CONFIG["jobs"]], f"package-{folder.name}")
 
 

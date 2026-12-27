@@ -48,9 +48,9 @@ private func systemPalette() -> ColorPalette {
 
 private let appStoreURL = URL(string: "macappstore://apps.apple.com/app/id747648890")!
 #if os(macOS)
-private let websiteURL = URL(string: "https://macos.telegram.org")!
+public let websiteURL = URL(string: "https://macos.telegram.org")!
 #else
-private let websiteURL = URL(string: "https://desktop.telegram.org/")!
+public let websiteURL = URL(string: "https://desktop.telegram.org/")!
 #endif
 
 public final class CrashRecoveryWindowController {

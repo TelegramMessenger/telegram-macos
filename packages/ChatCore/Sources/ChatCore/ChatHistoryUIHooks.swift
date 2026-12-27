@@ -48,20 +48,8 @@ public enum ChatHistoryForwardResult {
 }
 
 public protocol ChatHistoryForwardMessagesObject: AnyObject {
-    func chatHistoryPerform(to peerIds: [PeerId], threadId: Int64?) -> Signal<Never, String>
     func possibilityPerformTo(_ peer: Peer) -> Bool
     func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String>
-}
-
-public extension ChatHistoryForwardMessagesObject {
-    func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> {
-        return Signal { subscriber in
-            self.chatHistoryPerform(to: [peerId], threadId: threadId).start(error: { subscriber.putError($0) }, completed: {
-                subscriber.putNext(.completionUnknown)
-                subscriber.putCompletion()
-            })
-        }
-    }
 }
 
 @available(macOS 10.15, *)
@@ -87,7 +75,7 @@ public struct ChatHistoryWalletHooks {
     public var withWalletAvailability: (any AccountContextProtocol, @escaping (Bool) -> Void) -> Void = { $1(false) }
     public var walletContext: (any AccountContextProtocol) -> (any ChatWalletContext)? = { _ in nil }
     public var showWalletTransaction: (any AccountContextProtocol, any ChatWalletContext, ChatServicePayloads.WalletTransferData, Int32, Bool, LoomModalSource) -> Void = { _, _, _, _, _, _ in }
-    public var resolveTonAddress: (any AccountContextProtocol, any ChatWalletContext, String) -> Signal<ChatWalletTonAddress?, NoError> = { _, _, _ in .single(nil) }
+    public var resolveTonAddress: (any AccountContextProtocol, String) -> Signal<(owner: EnginePeer?, send: (() -> Void)?)?, NoError> = { _, _ in .single((nil, nil)) }
     public var normalizeTransferAddress: (String) -> String? = { _ in nil }
 
     public init() {}
@@ -171,7 +159,6 @@ public enum ChatHistoryUIHooks {
         return makeForwardMessagesObject(context, messages, album, lookup, origin)
     }
 
-    public static var checkForUpdates: () -> Void = {}
     public static var makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
     public static var wallet: Any?
 

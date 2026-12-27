@@ -10,7 +10,7 @@ final class SettingsRootActionTests: XCTestCase {
         TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42)), accessHash: nil, firstName: "User", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
     }
 
-    private func source(premium: Bool = true, dictator: Value? = ["installed": true], wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, twoStep: TwoStepVeriticationAccessConfiguration? = nil, passwordSetupRequested: Bool = false, support: Bool = false, proxy: (servers: Int, enabled: Bool, status: String) = (0, false, "connecting"), update: Value? = nil, passport: Bool = false, stars: StarsAmount? = nil, ton: StarsAmount? = nil, starsBlocked: Bool = false) -> SettingsRootSource {
+    private func source(premium: Bool = true, dictator: Value? = ["installed": true], wallet: Bool = true, user: TelegramUser? = nil, isPremium: Bool = false, twoStep: TwoStepVeriticationAccessConfiguration? = nil, passwordSetupRequested: Bool = false, support: Bool = false, proxy: (servers: Int, enabled: Bool, status: String) = (0, false, "connecting"), passport: Bool = false, stars: StarsAmount? = nil, ton: StarsAmount? = nil, starsBlocked: Bool = false) -> SettingsRootSource {
         SettingsRootSource(
             user: user,
             story: nil,
@@ -31,7 +31,6 @@ final class SettingsRootActionTests: XCTestCase {
             lockdown: false,
             sessions: 3,
             language: "English",
-            update: update,
             hasPassport: passport,
             starsBlocked: starsBlocked,
             stars: stars,
@@ -62,7 +61,7 @@ final class SettingsRootActionTests: XCTestCase {
 
     func testRowsWithoutSourceDataDispatchNothing() {
         let source = source()
-        for id in ["info", "setStatus", "setProfileColor", "set2Fa", "showAccountLimit", "proxy", "update", "passport", "stars", "ton", "account:42", "accountWindow:42", "accountLogout:42", "bot:7", "faq", "ask", "unknown", ""] {
+        for id in ["info", "setStatus", "setProfileColor", "set2Fa", "showAccountLimit", "proxy", "passport", "stars", "ton", "account:42", "accountWindow:42", "accountLogout:42", "bot:7", "faq", "ask", "unknown", ""] {
             XCTAssertNil(SettingsRootAction.resolve(id, source: source), id)
         }
     }
@@ -79,7 +78,7 @@ final class SettingsRootActionTests: XCTestCase {
         XCTAssertNil(SettingsRootAction.resolve("stars", source: source(stars: balance, starsBlocked: true)))
         XCTAssertNil(SettingsRootAction.resolve("stars", source: source(premium: false, stars: balance)))
         XCTAssertNil(SettingsRootAction.resolve("ton", source: source(premium: false, ton: balance)))
-        XCTAssertNil(SettingsRootAction.resolve("update", source: source(support: true, update: ["status": "version"])))
+        XCTAssertNil(SettingsRootAction.resolve("update", source: source(support: true)))
     }
 
     func testOptionalRowsFollowTheirSourceData() {
@@ -89,7 +88,7 @@ final class SettingsRootActionTests: XCTestCase {
 
     func testDataBackedRowsResolveToTheirActions() {
         let user = user()
-        let source = source(user: user, isPremium: true, twoStep: .notSet(pendingEmail: nil), passwordSetupRequested: true, proxy: (1, true, "online"), update: ["status": "version", "displayVersion": "1", "buildVersion": "0"], passport: true, stars: StarsAmount(value: 5, nanos: 0), ton: StarsAmount(value: 1, nanos: 0))
+        let source = source(user: user, isPremium: true, twoStep: .notSet(pendingEmail: nil), passwordSetupRequested: true, proxy: (1, true, "online"), passport: true, stars: StarsAmount(value: 5, nanos: 0), ton: StarsAmount(value: 1, nanos: 0))
         for id in ["info", "setStatus", "setProfileColor", "set2Fa", "addAccount", "proxy", "update", "stars", "ton"] {
             let expected = id == "info" ? "editAccount" : id
             XCTAssertEqual(actionName(SettingsRootAction.resolve(id, source: source)), expected, id)

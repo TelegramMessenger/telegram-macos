@@ -92,7 +92,7 @@ final class InternalUpdateDriver: ExternalUpdateDriver {
                 case let .started(total):
                     self.showDownloadDidReceiveExpectedContentLength(UInt64(max(0, total)))
                 case let .progress(current, total):
-                    self.updateSharedState { $0.withUpdatedLoadingState(.loading(item: item, current: Int(current), total: Int(total))) }
+                    self.updateSharedState(.loading(item: item, current: Int(current), total: Int(total)))
                 case .finished:
                     self.archiveGeneration = UUID()
                     completion(Result { try self.storeArchive(export!.url, item: item) })

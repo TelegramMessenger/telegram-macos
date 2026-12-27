@@ -1,6 +1,8 @@
 import Foundation
+import InputDataUI
 import LoomCompiler
 import LoomCore
+import LoomTelegram
 import LoomUI
 import Postbox
 import TelegramCore
@@ -8,33 +10,31 @@ import XCTest
 @testable import NewsUI
 
 final class NewsTelemetryTests: XCTestCase {
-    private func message(_ id: Int32, channel: Int64 = 77) -> MessageId {
-        return MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(channel)), namespace: Namespaces.Message.Cloud, id: id)
+    private func message(_ id: Int32, channel: Int64 = 77) -> MessageId { MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(channel)), namespace: Namespaces.Message.Cloud, id: id) }
+
+    func testTheFeedIsCutAtItsTopCornersOnlyWhereThePageDoesNotFillTheScreen() throws {
+        for fillsScreen in [true, false] {
+            let runtime = LoomRuntime(document: try LoomScreenSource.bundled(id: "news.home", bundle: .module).bundledDocument(), initialState: ["width": 330, "height": 700, "modernChrome": true, "fillsScreen": .bool(fillsScreen)], libraries: LoomTelegramLibraries.registry(), trust: .app)
+            _ = runtime.flush()
+            var corner: CGFloat?
+            runtime.root.forEachDescendant { if $0.style.id == "feedPages" { corner = LoomCornerGeometry($0.style.corners, fallback: $0.style.cornerRadius)?.topLeading } }
+            XCTAssertEqual(corner, fillsScreen ? 0 : 20)
+        }
     }
 
     func testEmbeddedChannelOpenKeepsRecommendationAndReportsChannelOpen() {
         let origin = self.message(12)
         let recommendation = EngineFeedRecommendation(messageId: origin, id: 551, rank: 3)
-        XCTAssertEqual(
-            NewsEmbeddedPostDestination(peerId: origin.peerId, messageId: nil, origin: origin, recommendation: recommendation),
-            .channel(origin.peerId, recommendation, reportOpen: true)
-        )
+        XCTAssertEqual(NewsEmbeddedPostDestination(peerId: origin.peerId, messageId: nil, origin: origin, recommendation: recommendation), .channel(origin.peerId, recommendation, reportOpen: true))
         let neighbour = self.message(13)
-        XCTAssertEqual(
-            NewsEmbeddedPostDestination(peerId: neighbour.peerId, messageId: neighbour, origin: origin, recommendation: recommendation),
-            .post(neighbour, recommendation)
-        )
+        XCTAssertEqual(NewsEmbeddedPostDestination(peerId: neighbour.peerId, messageId: neighbour, origin: origin, recommendation: recommendation), .post(neighbour, recommendation))
         let unrelated = self.message(14, channel: 78)
-        XCTAssertEqual(
-            NewsEmbeddedPostDestination(peerId: unrelated.peerId, messageId: nil, origin: origin, recommendation: recommendation),
-            .channel(unrelated.peerId, nil, reportOpen: false)
-        )
+        XCTAssertEqual(NewsEmbeddedPostDestination(peerId: unrelated.peerId, messageId: nil, origin: origin, recommendation: recommendation), .channel(unrelated.peerId, nil, reportOpen: false))
     }
 
     func testMountedNativePostRebuildsActionHandlerWhenRecommendationChanges() throws {
         let id = self.message(12)
-        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let component = try String(contentsOf: root.appendingPathComponent("Sources/NewsUI/Loom/news.post.slot.loom"), encoding: .utf8)
+        let component = try String(contentsOf: URL(fileURLWithPath: #filePath).appendingPathComponent("../../../Sources/NewsUI/Loom/news.post.slot.loom").standardized, encoding: .utf8)
         let document = try LoomCompiler.compile(component + """
 
         state item = nil
@@ -44,9 +44,7 @@ final class NewsTelemetryTests: XCTestCase {
         var click: (() -> Void)?
         var content: NewsNativePostContent?
         let crop = CGRect(x: -12, y: -4, width: 300, height: 220)
-        let slot = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 245, height: 60), media: { _, _ in
-            content.flatMap { post in post.makeView.map { NewsPostSlotControl(post, makeView: $0) } }
-        }, trust: .app)
+        let slot = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 245, height: 60), media: { _, _ in content.flatMap { post in post.makeView.map { NewsPostSlotControl(post, makeView: $0) } } }, trust: .app)
         func update(response: Int64, recommendation: Int64, surface: EngineFeedSurface = .feed) {
             let post = NewsNativePostContent(key: "same rendered post", size: crop.size, textOrigin: .zero, collapsedHeight: nil, makeView: {
                 click = { reports.append(response) }

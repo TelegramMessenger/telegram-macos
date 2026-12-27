@@ -2,20 +2,6 @@ import XCTest
 import ModerationRules
 
 final class ModerationRulesTests: XCTestCase {
-    private enum OriginalRole {
-        case creator
-        case member
-        case administrator(Bool, Bool)
-
-        var portable: ModerationParticipantRole {
-            switch self {
-            case .creator: return .creator
-            case .member: return .member
-            case let .administrator(edit, promoted): return .administrator(canEdit: edit, promotedByAccount: promoted)
-            }
-        }
-    }
-
     private struct Flags: OptionSet {
         let rawValue: UInt32
         static let readMessages = Flags(rawValue: 1 << 0)
@@ -26,20 +12,6 @@ final class ModerationRulesTests: XCTestCase {
     }
 
     private let bools = [false, true]
-
-    private func originalOffer(channel: Bool, canBan: Bool, isSelf: Bool, userOrBot: Bool) -> Bool {
-        guard !channel, canBan, !isSelf, userOrBot else { return false }
-        return true
-    }
-
-    private func originalDecision(channel: Bool, canBan: Bool, isSelf: Bool, userOrBot: Bool, role: OriginalRole, creator: Bool) -> Bool {
-        guard !channel, canBan, !isSelf, userOrBot else { return false }
-        switch role {
-        case .creator: return false
-        case .member: return true
-        case let .administrator(edit, promoted): return creator || edit || promoted
-        }
-    }
 
     private func originalRights(expected: Flags, date: Int32, received: (flags: Flags, untilDate: Int32)?) -> Bool {
         var flags = expected
@@ -55,17 +27,26 @@ final class ModerationRulesTests: XCTestCase {
     }
 
     func testAllOfferAndAuthorizationDecisionsMatchOriginal() {
-        let roles: [OriginalRole] = [.creator, .member, .administrator(false, false), .administrator(false, true), .administrator(true, false), .administrator(true, true)]
+        let roles: [(target: ModerationParticipantRole, asAdmin: Bool, asCreator: Bool)] = [
+            (.creator, false, false),
+            (.member, true, true),
+            (.administrator(canEdit: false, promotedByAccount: false), false, true),
+            (.administrator(canEdit: false, promotedByAccount: true), true, true),
+            (.administrator(canEdit: true, promotedByAccount: false), true, true),
+            (.administrator(canEdit: true, promotedByAccount: true), true, true),
+        ]
         var comparisons = 0
         for channel in bools {
             for canBan in bools {
                 for isSelf in bools {
                     for userOrBot in bools {
                         let eligibility = ModerationEligibility(isChannel: channel, canBanMembers: canBan, isSelf: isSelf, isUserOrBot: userOrBot)
-                        XCTAssertEqual(eligibility.mayOffer, originalOffer(channel: channel, canBan: canBan, isSelf: isSelf, userOrBot: userOrBot))
+                        let offered = (channel, canBan, isSelf, userOrBot) == (false, true, false, true)
+                        XCTAssertEqual(eligibility.mayOffer, offered)
                         for role in roles {
                             for creator in bools {
-                                XCTAssertEqual(eligibility.mayModerate(role.portable, accountIsCreator: creator), originalDecision(channel: channel, canBan: canBan, isSelf: isSelf, userOrBot: userOrBot, role: role, creator: creator))
+                                let expected = offered && (creator ? role.asCreator : role.asAdmin)
+                                XCTAssertEqual(eligibility.mayModerate(role.target, accountIsCreator: creator), expected)
                                 comparisons += 1
                             }
                         }
@@ -94,19 +75,15 @@ final class ModerationRulesTests: XCTestCase {
 
     func testEveryRightsMaskAndExpiryMatchesOriginal() {
         let dates: [Int32] = [0, 1, 2, -1, .max]
+        let rights = (UInt32(0)...31).flatMap { mask in
+            dates.map { (flags: Flags(rawValue: mask), untilDate: $0) }
+        }
+        let responses = [nil] + rights.map { Optional($0) }
         var comparisons = 0
-        for requestedMask in UInt32(0)...31 {
-            let expected = Flags(rawValue: requestedMask)
-            for expectedDate in dates {
-                XCTAssertEqual(check(expected, expectedDate, nil), originalRights(expected: expected, date: expectedDate, received: nil))
+        for (flags, date) in rights {
+            for received in responses {
+                XCTAssertEqual(check(flags, date, received), originalRights(expected: flags, date: date, received: received))
                 comparisons += 1
-                for actualMask in UInt32(0)...31 {
-                    for actualDate in dates {
-                        let actual = (flags: Flags(rawValue: actualMask), untilDate: actualDate)
-                        XCTAssertEqual(check(expected, expectedDate, actual), originalRights(expected: expected, date: expectedDate, received: actual))
-                        comparisons += 1
-                    }
-                }
             }
         }
         XCTAssertEqual(comparisons, 25760)

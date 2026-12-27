@@ -65,8 +65,7 @@ public extension LoomAppDataAccountHooks {
         openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
-            let nav = context.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
-            holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
+            ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }
         }
         recommendation = PeerRecommendation.record
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
@@ -75,18 +74,6 @@ public extension LoomAppDataAccountHooks {
             guard let context else { return done(false) }
             let window = context.window, clear = L.peerInfo.confirmClear
             _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).start(next: { confirmLockdownDestructiveAction(for: window, title: clear, information: $0?._asPeer().compactDisplayTitle ?? "", action: clear, completion: done) })
-        }
-        callEntry = CallHistory.entry
-        redial = { [weak context] peerId, messageId, conference in
-            context.map { CallHistory.redial(context: $0, peerId: peerId, messageId: messageId, conference: conference) } ?? .fail("failed")
-        }
-        callLogsDirectory = callLogsPath(account: account)
-        callIdentities = GroupCallIdentity.records
-        newConference = { [weak context] create in
-            if let context { showNewCallModal(context: context, create: create) }
-        }
-        joinConference = { [weak context] info, reference in
-            if let context { _ = context.sharedContext.callHost.joinConference(context, info, reference).startStandalone() }
         }
         previewEmojiPack = { [weak context] ref, remove, confirm in
             context?.showStickerPacks([.emoji(ref)], mode: remove ? .groupRemove : .groupSet, confirmed: confirm)
@@ -132,40 +119,6 @@ public extension LoomAppDataAccountHooks {
             return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
         }
-        downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
-        moderation = binding("messages.moderation", \GroupMessageSelection.binding)
-        composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
-        sharedFolder = binding("sharedFolder") { (scope: SharedFolderBinding) in
-            var slug: String?, updates: ChatFolderUpdates?, filter: ChatListFilter?
-            switch scope.content {
-            case let .join(value, _): slug = value
-            case let .joinChats(value, _, current): updates = value; filter = current
-            case let .remove(current, _, _), let .sharedLinks(current, _): filter = current
-            }
-            return (scope.peers, slug, updates, filter, scope.managesLinks, scope.changes.get(), scope.link, scope.change, scope.limits, { ChatListUI.peerCanBeSharedInFolder($0) })
-        }
-        folderLink = binding("folderLink") { (link: FolderLinkBinding) in
-            (link.id, link.link, link.included, link.exposed, { ChatListUI.peerCanBeSharedInFolder($0) }, { (link.saved, link.deleted) = ($0, $0 == nil) })
-        }
-        starInvoice = binding("starInvoice") { (order: StarsUI.StarInvoice) in (order.source, order.fields, order.subscription, order.load, order.merchant, order.bind, order.pay) }
-        premiumOrder = binding("premiumGift") { (order: PremiumGiftOrder) in (order.recipients, order.offers, order.begin, order.finish, order.checkout, order.purchase) }
-        paidReaction = binding("paidReaction", \PaidReactionTarget.binding)
-        crafting = binding("giftCraft", \GiftCraftMedia.binding)
-        giftCatalog = binding("giftCatalog", \GiftCatalogAssets.binding)
-        giftSale = binding("giftSale", \GiftSaleRequest.listing)
-        bid = binding("giftBid") { [weak context] (request: GiftBidRequest) in
-            (request.auction, request.gift, request.invoice, request.purchase, request.failure, { [weak context] in context?.starsContext.load(force: true) }, appearanceSignal |> map { [weak context] _ in context?.myPeer })
-        }
-        shipping = binding("shipping", \CheckoutShippingRequest.binding)
-        tokenize = { card, call in
-            guard let provider: CheckoutCardProvider = call.ownerScreen?.hostObject("cardProvider") else { return call.fail("failed") }
-            let analytics = call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()
-            call.complete(analytics.preservingPresentation(provider.tokenize(card)), value: { $0 }, error: CheckoutCardProvider.failure)
-        }
-        giftCard = { [weak context] call in context.flatMap { GiftCardsLoom.profileCard(images: call.ownerScreen?.images, context: $0) } }
-        selectAuction = { auction, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?)?.select(auction) }
-        prepareUpgrade = { id, attributes, call in (call.ownerScreen?.hostObject("giftUpgrade") as GiftUpgradePreview?).map { $0.id == id && $0.prepare(attributes) } ?? false }
         presentImages = { images, call in
             guard let screen = call.ownerScreen else { return }
             let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })

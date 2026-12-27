@@ -82,7 +82,7 @@ public final class SVideoController {
     private var scrubbingFrame = Promise<MediaPlayerFramePreviewResult?>(nil)
     private var scrubbingFrames = false
     private var scrubbingFrameDisposable: Disposable?
-    private var frameStepDisposable: Disposable?
+    private let frameStepDisposable = MetaDisposable()
     private let isProtected: Bool
     private let isControlsLimited: Bool
     private let message: Message?
@@ -105,9 +105,7 @@ public final class SVideoController {
         return _videoFramePreview
     }
 
-    public func setMode(_ mode: PictureInPictureControlMode) {
-        view.setMode(mode)
-    }
+    func setPipMode(_ isPipMode: Bool) { view.setPipMode(isPipMode) }
 
     public init(context: any AccountContextProtocol, reference: FileMediaReference, message: Message?, isProtected: Bool = false, isControlsLimited: Bool = false) {
         self.reference = reference
@@ -178,8 +176,7 @@ public final class SVideoController {
             scrubbingFrame.set(.single(nil))
             _videoFramePreview?.cancelPendingFrames()
             scrubbingFrames = false
-            frameStepDisposable?.dispose()
-            frameStepDisposable = nil
+            frameStepDisposable.set(nil)
             frameStepTimestamp = nil
         }
         _videoFramePreview = nil
@@ -236,16 +233,6 @@ public final class SVideoController {
         isPaused = true
         frameStepTimestamp = nil
         mediaPlayer.pause()
-    }
-
-    public func play() {
-        isPaused = false
-        frameStepTimestamp = nil
-        play(nil)
-    }
-
-    public func didExit() {
-        if pictureInPicture { deactivateMediaControls() }
     }
 
     public func isPlaying() -> Bool { !isPaused }
@@ -384,7 +371,7 @@ public final class SVideoController {
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
                 self?.adContext?.markAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: true)
-                context.openLink(adAttribute.url) { viewer?.openInfo($0, $1, $2, $3) }
+                context.openLink(adAttribute.url, from: self?.window) { viewer?.openInfo($0, $1, $2, $3) }
             }
         })
         advance = { [weak self, weak arguments] current in
@@ -467,8 +454,7 @@ public final class SVideoController {
         }, rewind: { [weak self] timestamp in
             guard let self else { return }
             self.frameStepTimestamp = timestamp
-            self.frameStepDisposable?.dispose()
-            self.frameStepDisposable = nil
+            self.frameStepDisposable.set(nil)
             self.view.hideFrameStepOverlay()
             self.mediaPlayer.seek(timestamp)
         }, scrobbling: { [weak self] timecode in
@@ -547,27 +533,26 @@ public final class SVideoController {
         frameStepTimestamp = timestamp
         mediaPlayer.seek(timestamp)
         if isHLSVideo(file: reference.media), let videoFramePreview {
-            frameStepDisposable?.dispose()
-            frameStepDisposable = (firstFrameStepImage(from: videoFramePreview.generatedFrames) |> deliverOnMainQueue).start(next: { [weak self] in
+            frameStepDisposable.set((firstFrameStepImage(from: videoFramePreview.generatedFrames) |> deliverOnMainQueue).start(next: { [weak self] in
                 self?.view.showFrameStepImage($0)
-            })
+            }))
             videoFramePreview.generateFrame(at: timestamp)
         }
     }
 
     public func toggleFullScreen() {
         guard let screen = Platform.current.screens.main else { return }
-        if let window = fullScreenWindow, let state = fullScreenRestoreState {
+        if let state = fullScreenRestoreState {
             let layout = GalleryVideoLayout.restoring(video: LoomRect(state.rect), screen: LoomRect(screen.frame), topInset: screen.safeAreaInsets.top)
-            window.setFrame(layout.frame.cgRect, display: true, animate: true)
-            window.orderOut(nil)
+            fullScreenWindow?.setFrame(layout.frame.cgRect, display: true, animate: true)
+            fullScreenWindow?.orderOut(nil)
+            window?.removeAllHandlers(for: self)
             view.autoresizingMask = []
             view.frame = state.rect
             state.restore(view)
             view.set(isInFullScreen: false)
             mediaPlayer.view.setVideoGravity(layout.gravity)
-            window.removeAllHandlers(for: self)
-            if let window = self.window {
+            if let window {
                 setHandlersOn(window: window)
                 window.makeKeyAndOrderFront(nil)
             }
@@ -578,30 +563,31 @@ public final class SVideoController {
             let layout = GalleryVideoLayout.entering(video: LoomRect(view.frame), screenHeight: screen.frame.height)
             mediaPlayer.view.setVideoGravity(layout.gravity)
             fullScreenRestoreState = (rect: view.frame, restore: { parent.addSubview($0) })
-            let fsWindow = Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: window)
-            fullScreenWindow = fsWindow
-            setHandlersOn(window: fsWindow)
-            fsWindow.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
+            let viewer = window as? StageWindow, covering = viewer?.isFullScreen == true ? viewer : nil
+            let stage = covering ?? Hosts.current.playbackWindow(layout.frame.cgRect, on: screen, routingKeysTo: viewer)
+            window?.removeAllHandlers(for: self)
+            setHandlersOn(window: stage)
+            stage.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
                 self?.toggleFullScreen()
                 return .invoked
             }
-            fsWindow.closeInterceptor = { [weak self] in
+            view.frame = stage.contentHost?.bounds ?? view.bounds
+            stage.contentHost?.attachSlot(view, below: nil)
+            view.autoresizingMask = [.width, .height]
+            view.set(isInFullScreen: true)
+            guard stage !== viewer else { return }
+            fullScreenWindow = stage
+            stage.closeInterceptor = { [weak self] in
                 self?.toggleFullScreen()
                 return true
             }
-            window?.removeAllHandlers(for: self)
-            view.frame = view.bounds
-            fsWindow.contentHost?.attachSlot(view, below: nil)
-            view.autoresizingMask = [.width, .height]
-            view.set(isInFullScreen: true)
-            fsWindow.makeKeyAndOrderFront(nil)
-            fsWindow.setFrame(screen.frame, display: true, animate: true)
+            stage.makeKeyAndOrderFront(nil)
+            stage.setFrame(screen.frame, display: true, animate: true)
         }
     }
 
     deinit {
-        [statusDisposable, bufferingDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable].forEach { $0.dispose() }
-        frameStepDisposable?.dispose()
+        [statusDisposable, bufferingDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable, frameStepDisposable].forEach { $0.dispose() }
         scrubbingFrameDisposable?.dispose()
         stopObservingCursorFocus()
         showCursorIfHidden()

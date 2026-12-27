@@ -42,7 +42,7 @@ final class StartLinksTests: XCTestCase {
         for links in [[], ["tg://resolve?domain=a"]] {
             let arrived = expectation(description: "the hand-over arrives")
             arrives = arrived
-            startAgain(links, isOver: fails { $0 is TelegramStart.LinksHandedOver })
+            startAgain(links, while: { Thread.sleep(forTimeInterval: links.isEmpty ? 3 : 0) }, isOver: fails { $0 is TelegramStart.LinksHandedOver })
             wait(for: [arrived], timeout: 10)
         }
         XCTAssertEqual(opened, [[], ["tg://resolve?domain=a"]])
@@ -120,6 +120,14 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(TelegramStart.restartArguments(["--", "--remove-data"], links: []), [])
         XCTAssertEqual(TelegramStart.restartArguments(options + ["--share", "/home/a.txt"], links: []), options)
         XCTAssertEqual(TelegramStart.restartArguments(options + [link], links: [link]), options)
+    }
+
+    func testTryAgainKeepsTheRequestSeparateFromTheOptions() {
+        let options = ["--root", "/own"], link = "tg://settings", file = "/home/a b.txt"
+        XCTAssertEqual(TelegramStart.retryArguments(options, links: [link], files: []), options + ["--", link])
+        XCTAssertEqual(TelegramStart.retryArguments(options, links: [], files: [file]), options + ["--share", file])
+        XCTAssertEqual(TelegramStart.retryArguments(options + ["--size", "1200x800"], links: [link], files: [file]), [link] + options + ["--size", "1200x800", "--share", file])
+        XCTAssertEqual(TelegramStart.retryArguments(options, links: [], files: []), options)
     }
 
     func testNothingBehindTheMarkOfTheWindowsCommandIsAnOption() {

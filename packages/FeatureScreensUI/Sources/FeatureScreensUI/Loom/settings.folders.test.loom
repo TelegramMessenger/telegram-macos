@@ -45,3 +45,7 @@ test "recommended folders stay while the account has room for a folder" {
     set(limits: ["premium": true, "current": ["folders": 30], "max": ["folders": 30]])
     expect(element("recommended.0").exists)
 }
+
+test "the introduction keeps its distance from the next section in the compact layout" {
+    expect(!compactIntro() || element("intro").frame.y + element("intro").frame.height - element("introText").frame.y - element("introText").frame.height == 22)
+}

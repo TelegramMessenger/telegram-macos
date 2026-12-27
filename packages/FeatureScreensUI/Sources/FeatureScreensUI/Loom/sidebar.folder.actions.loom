@@ -6,6 +6,10 @@ func folderMenu(r, muted) = r.all
         + (r.shared ? [["title": l10n("ChatList.Filter.Share"), "id": "share", "icon": "menu_share"]] : [])
         + [["separator": true], ["title": l10n("ChatList.Filter.Delete"), "id": "delete", "icon": "menu_delete", "destructive": true]]
 
+func shortMenu(r) = [["title": l10n("ChatList.Filter.Edit"), "id": "edit", "icon": "menu_edit"]]
+    + (r.unread > 0 ? [["title": l10n("ChatList.Context.MaskAsRead"), "id": "markRead", "icon": "menu_read"]] : [])
+    + [["title": l10n("Modal.Remove"), "id": "delete", "icon": "menu_delete", "destructive": true]]
+
 func titleRuns(title, entities, animated) {
     let emoji = filter(entities ?? [], e => e.fileId != nil && e.length > 0)
     let marks = map(emoji, e => ["offset": e.offset, "length": e.length, "emoji": animated ? e.fileId : e.fileId + ":still"])

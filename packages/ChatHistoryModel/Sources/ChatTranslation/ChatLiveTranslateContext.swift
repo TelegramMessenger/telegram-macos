@@ -657,7 +657,7 @@ public final class ChatLiveTranslateContext {
 
     public func enablePaywall() {
         _ = updateBaseAppSettingsInteractively(accountManager: environment.accountManager) {
-            $0.withUpdatedPaywall($0.paywall?.increase() ?? .initialize())
+            $0.with(\.paywall, $0.paywall?.increase() ?? .initialize())
         }.start()
     }
 }

@@ -19,18 +19,16 @@ func removeAbandonedCopies(in store: MediaBoxPlaintextLeaseStore) {
 }
 
 public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResource: { postbox, resource, range, tag in
-    if let resource = resource as? LocalFileGifMediaResource {
-        return fetchGifMediaResource(resource: resource)
-    } else if let resource = resource as? LocalFileArchiveMediaResource {
-        return fetchArchiveMediaResource(resource: resource)
-    } else if let resource = resource as? LocalFileVideoMediaResource {
-        return fetchMovMediaResource(resource: resource)
-    } else if let resource = resource as? LottieSoundMediaResource {
-        return fetchLottieSoundData(resource: resource)
+    switch resource {
+    case let resource as LocalFileGifMediaResource: return fetchGifMediaResource(resource: resource)
+    case let resource as LocalFileArchiveMediaResource: return fetchArchiveMediaResource(resource: resource)
+    case let resource as LocalFileVideoMediaResource: return fetchMovMediaResource(resource: resource)
+    case let resource as LottieSoundMediaResource: return fetchLottieSoundData(resource: resource)
+    case is LocalFileMediaResource: return .fail(.generic)
+    default: return nil
     }
-    return nil
 }, fetchResourceMediaReferenceHash: { resource in
-    return .single(nil)
+    return .single(nil) |> runOn(Queue.concurrentDefaultQueue())
 }, prepareSecretThumbnailData: { resource in
     return nil
 }, backgroundUpload: { _, _, _ in

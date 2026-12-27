@@ -23,13 +23,10 @@ final class FormattingGoldenTests: XCTestCase {
     private func probes() -> [Probe] {
         let stamps = FormattingGoldenTests.timestamps
         let pairs: [(Int32, Int32)] = [(0, 0), (9, 5), (12, 0), (13, 30), (23, 59)]
-        let days: [(Int32, Int32, Int32)] = [(1, 0, 70), (29, 1, 100), (31, 11, 120), (15, 6, 99)]
         let durations: [Int32] = [0, 1, 59, 60, 61, 3599, 3600, 3661, 86_399, 86_400, 90_061, 604_800, 2_678_400]
         let birthdays: [(Int, Int, Int?)] = [(1, 1, nil), (29, 2, 2000), (29, 2, 2001), (31, 12, 1990), (15, 6, nil), (31, 4, nil)]
         let ttls: [Int] = [0, 5, 60, 3600, 86_400, 604_800, 2_678_400, 31_536_000]
         var result: [Probe] = []
-        result.append(Probe(name: "stringForTimestamp", inputs: days.map { "\($0)" }) { i in stringForTimestamp(day: days[i].0, month: days[i].1, year: days[i].2) })
-        result.append(Probe(name: "stringForTime", inputs: pairs.map { "\($0)" }) { i in stringForTime(hours: pairs[i].0, minutes: pairs[i].1) })
         result.append(Probe(name: "stringForShortTimestamp", inputs: pairs.map { "\($0)" }) { i in stringForShortTimestamp(hours: pairs[i].0, minutes: pairs[i].1) })
         result.append(Probe(name: "stringForDuration", inputs: durations.map { "\($0)" }) { i in stringForDuration(durations[i]) })
         result.append(Probe(name: "stringForFullDate", inputs: stamps.map { "\($0)" }) { i in stringForFullDate(timestamp: stamps[i]) })
@@ -76,7 +73,7 @@ final class FormattingGoldenTests: XCTestCase {
     }
 
     func testTextsWithoutRegionOrTimeZoneMatchTheRecordedOutput() throws {
-        let names = ["autoremoveLocalized", "stringForDuration", "stringForTime", "stringForTimestamp", "timeIntervalString", "timerText"]
+        let names = ["autoremoveLocalized", "stringForDuration", "timeIntervalString", "timerText"]
         func fixed(_ lines: [String]) -> [String] {
             lines.filter { line in names.contains { line.hasPrefix("UTC \($0) ") } }
         }

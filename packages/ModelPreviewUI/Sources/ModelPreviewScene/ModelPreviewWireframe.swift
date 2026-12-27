@@ -1,41 +1,37 @@
 import LoomModelPayload
+import TelegramRust
 
 extension ModelPreviewPayload {
     func wireframe(halfWidth: Float, mostTriangles: Int = 100_000) -> ModelPreviewPayload {
-        let step = max(1, (meshes.reduce(0) { $0 + $1.triangleCount } + mostTriangles - 1) / mostTriangles)
         var wire = self
-        wire.meshes = meshes.map { $0.wireframe(every: step, halfWidth: halfWidth) }.filter { !$0.indices.isEmpty }
-        return wire
-    }
-}
-
-private extension ModelPreviewPayload.Mesh {
-    func wireframe(every step: Int, halfWidth: Float) -> Self {
-        var wire = Self(positions: [], normals: [], texcoords: [], indices: [], material: material)
-        let hasNormals = normals.count == positions.count, hasTexcoords = texcoords.count == vertexCount * 2
-        func length(_ v: SIMD3<Float>) -> Float { (v * v).sum().squareRoot() }
-        for start in stride(from: 0, to: indices.count - 2, by: 3 * step) {
-            let corners = SIMD3(Int(indices[start]), Int(indices[start + 1]), Int(indices[start + 2]))
-            guard corners.max() < vertexCount else { continue }
-            func mixed(_ values: [Float], _ width: Int, _ part: Int, _ weights: SIMD3<Float>) -> Float {
-                (SIMD3(values[corners.x * width + part], values[corners.y * width + part], values[corners.z * width + part]) * weights).sum()
-            }
-            func corner(_ weights: SIMD3<Float>) -> SIMD3<Float> { SIMD3(mixed(positions, 3, 0, weights), mixed(positions, 3, 1, weights), mixed(positions, 3, 2, weights)) }
-            let a = corner([1, 0, 0]), ab = corner([0, 1, 0]) - a, ac = corner([0, 0, 1]) - a
-            let sides = SIMD3(length(ac - ab), length(ac), length(ab)), around = sides.sum()
-            let area = length(SIMD3(ab.y * ac.z - ab.z * ac.y, ab.z * ac.x - ab.x * ac.z, ab.x * ac.y - ab.y * ac.x))
-            guard area > 0, around.isFinite else { continue }
-            let share = min(0.45, halfWidth * around / area), first = UInt32(wire.positions.count / 3)
-            for inset in [0, share] {
-                for index in 0 ..< 3 {
-                    var weights = sides / around * inset
-                    weights[index] += 1 - inset
-                    for part in 0 ..< 3 { wire.positions.append(mixed(positions, 3, part, weights)) }
-                    if hasNormals { for part in 0 ..< 3 { wire.normals.append(mixed(normals, 3, part, weights)) } }
-                    if hasTexcoords { for part in 0 ..< 2 { wire.texcoords.append(mixed(texcoords, 2, part, weights)) } }
-                }
-            }
-            wire.indices += [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5].map { first + $0 }
+        wire.meshes = []
+        guard mostTriangles > 0, !meshes.isEmpty else { return wire }
+        var input: [UInt32] = [halfWidth.bitPattern, UInt32(mostTriangles), UInt32(meshes.count)]
+        for mesh in meshes {
+            input += [UInt32(bitPattern: mesh.material), UInt32(mesh.positions.count), UInt32(mesh.normals.count), UInt32(mesh.texcoords.count), UInt32(mesh.indices.count)]
+            input.append(contentsOf: mesh.positions.map(\.bitPattern))
+            input.append(contentsOf: mesh.normals.map(\.bitPattern))
+            input.append(contentsOf: mesh.texcoords.map(\.bitPattern))
+            input.append(contentsOf: mesh.indices)
+        }
+        let answer = telegram_model_wireframe_build(0, input, input.count * 4)
+        guard let id = answer.object else { return wire }
+        defer { _ = loom_bridge_free(id) }
+        guard answer.length > 0 else { return wire }
+        var meta = [UInt32](repeating: 0, count: answer.length * 5)
+        let none: [UInt8] = []
+        guard telegram_model_wireframe_meta(id, none, 0, &meta, meta.count * 4) == TELEGRAM_RUST_DONE else { return wire }
+        func floats(_ m: Int, _ part: UInt32, _ count: Int) -> [Float] {
+            var out = [Float](repeating: 0, count: count)
+            if count > 0 { _ = telegram_model_wireframe_part(id, [UInt32(m), part], 8, &out, count * 4) }
+            return out
+        }
+        wire.meshes = (0 ..< answer.length).map { m in
+            let b = m * 5
+            var indices = [UInt32](repeating: 0, count: Int(meta[b + 4]))
+            if !indices.isEmpty { _ = telegram_model_wireframe_part(id, [UInt32(m), 3], 8, &indices, indices.count * 4) }
+            return Mesh(positions: floats(m, 0, Int(meta[b + 1])), normals: floats(m, 1, Int(meta[b + 2])),
+                        texcoords: floats(m, 2, Int(meta[b + 3])), indices: indices, material: Int32(bitPattern: meta[b]))
         }
         return wire
     }

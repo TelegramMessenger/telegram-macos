@@ -9,6 +9,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 @testable import TelegramStart
+import TelegramUtils
 import ThemeTestSupport
 import XCTest
 
@@ -109,12 +110,19 @@ final class RestrictedAccountTests: OfflineAccountsTestCase {
         XCTAssertTrue(page === first)
     }
 
-    func testAnotherAccountOpensFromThePage() throws {
+    func testAnotherAccountOpensFromThePageAndTheTrayMenuBringsTheWindowForward() throws {
         let (other, account) = try frozenSecondAccount()
         XCTAssertNil(page?.loomView?.element(id: String(account.id.int64)))
         try click(String(other.int64), in: page)
         XCTAssertTrue(wait { [self] in shared.openAccounts.state?.primary?.id == other })
         XCTAssertTrue(wait { [self] in chats?.id == other && page == nil })
+
+        let people = try XCTUnwrap(value(shared.activeAccountsWithInfo) { $0.primary == other })
+        var shown = 0
+        let menu = PlatformStatusMenu(shared, primary: other, accounts: people.accounts, isWindowShown: { false }) { shown += 1 }
+        for id in [other, account.id] { menu.choose("account \(id.int64)") }
+        XCTAssertEqual(shown, 2)
+        XCTAssertTrue(wait { [self] in page != nil && chats == nil })
     }
 
     func testLoggingOutOnThePageOpensTheOtherAccount() throws {

@@ -48,7 +48,7 @@ on primary() {
 }
 
 FormPage(sections: [
-    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Wallet.SendController.CommentPlaceholder"), "limit": commentLimit]]],
+    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Wallet.SendController.CommentPlaceholder"), "limit": commentLimit, "multiline": true]]],
     ["gap": 16, "footer": l10n("Wallet.SendController.PublicCommentInfo"), "bold": false, "rows": [
         ["kind": "switch", "id": "public", "title": l10n("Wallet.SendController.MakeCommentPublic"), "on": isPublic]]]
 ])

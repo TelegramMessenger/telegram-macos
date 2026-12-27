@@ -121,17 +121,11 @@ public final class LoomAppMenu {
         let colors = menu.presentation
         let currentTheme = colors == theme.colors ? theme : theme.withUpdatedColors(colors)
         guard let document = LoomMenuDocument.document, let window = event.hostWindow ?? view.hostWindow,
-              let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.loomEnvironment(currentTheme)?.refreshTheme() else {
-            LoomAppMenu.shown.removeAll { $0 === self }
-            return
-        }
+              let base = LoomAppMenuHooks.context?(currentTheme) ?? InputDataUIHooks.loomEnvironment(currentTheme)?.refreshTheme() else { return forget() }
         anchor = view
         images = LoomAppMenuImages(fallback: LoomAppMenuHooks.images?(view))
         let entries = self.entries(menu)
-        guard !entries.isEmpty else {
-            LoomAppMenu.shown.removeAll { $0 === self }
-            return
-        }
+        guard !entries.isEmpty else { return forget() }
         let images = self.images
         let media = self.mediaFactory()
         let layers: LoomHostedLayerFactory = { [weak self] element in
@@ -158,7 +152,7 @@ public final class LoomAppMenu {
         presenter.announceAccessibility = { $0.announceLayoutChange() }
         let menu = self.menu
         self.presenter = presenter
-        LoomAppMenu.shown.removeAll { $0 === self }
+        forget()
         LoomAppMenu.shown.append(self)
         var trigger = event
         if let offset = menu.options.trailingAnchor {
@@ -169,7 +163,7 @@ public final class LoomAppMenu {
             presenter.staysAtTrigger = true
         }
         guard presenter.bindAndShow(
-            event: trigger,
+            event: trigger, entries: entries,
             window: window,
             onShow: {
                 menu.isShown = true
@@ -180,16 +174,15 @@ public final class LoomAppMenu {
                 menu.options.onClose?()
                 self?.closeSideWindow()
             },
-            onCleanup: { [weak self] in if let self { LoomAppMenu.shown.removeAll { $0 === self } } },
+            onCleanup: { [weak self] in self?.forget() },
             shouldPick: { [weak self] id in self?.handlers[id] != nil },
             onPick: { [weak self] id in self?.handlers[id]?() },
             onHover: { [weak self] id in self?.hovers[id]?() }
-        ), let frame = presenter.menuFrame else {
-            LoomAppMenu.shown.removeAll { $0 === self }
-            return
-        }
+        ), let frame = presenter.menuFrame else { return forget() }
         presentSideWindow(menu: frame, parent: window)
     }
+
+    private func forget() { LoomAppMenu.shown.removeAll { $0 === self } }
 
     private func presentSideWindow(menu frame: NSRect, parent: PlatformWindow) {
         guard let side = menu.options.sideWindow as? HandlerWindow, let visible = parent.visibleScreenFrame else { return }
@@ -430,7 +423,7 @@ extension LoomMenuPresenter {
         return fields["pick"]?.asInt
     }
 
-    func bindAndShow(event: PlatformInputEvent, window: PlatformWindow?, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
+    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
         self.onShow = { [weak anchor] in
             (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true)
@@ -453,7 +446,7 @@ extension LoomMenuPresenter {
             self.onHover = { _, entry in if let id = Self.pickId(of: entry) { onHover(id) } }
         }
         Platform.current.cursor.set(.arrow)
-        routeKeyboardThroughParent(window)
+        routeKeyboardThroughParent(window, entries)
         if let event = event.loomEvent { show(event: event, from: anchor) }
         guard menuFrame != nil else {
             LoomModalMorphContext.clearOwner(anchor)
@@ -462,7 +455,7 @@ extension LoomMenuPresenter {
         return true
     }
 
-    func routeKeyboardThroughParent(_ parent: PlatformWindow?) {
+    func routeKeyboardThroughParent(_ parent: PlatformWindow?, _ entries: [LoomMenuEntry]) {
         guard !blocksParentInput, let window = parent as? HandlerWindow else { return }
         usesWindowKeyboardRouting = true
         let onShow = self.onShow
@@ -474,7 +467,7 @@ extension LoomMenuPresenter {
                     return .invoked
                 }
                 window.set(.All, nil, with: self, priority: .modal, handle)
-                window.set(.Escape, nil, with: self, priority: .supreme, handle)
+                window.set(.All, nil, with: self, priority: .supreme) { event in event.keyPress == 53 || event.loomEvent.flatMap(LoomMenuNavigation.keyEquivalent(for:)).map { key in entries.contains { $0.key == key } } == true ? handle(event) : .rejected }
                 window.set(.Tab, nil, with: self, priority: .supreme) { $0.modifiers.contains(.control) ? .rejected : handle($0) }
                 window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: self)
             }

@@ -1,6 +1,7 @@
 use crate::{DIRECTORY_HEADER, END_OF_DIRECTORY, Error, LOCAL_HEADER};
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::ops::Range;
 
 const END_SIZE: usize = 22;
 const NO_SIZE: u32 = u32::MAX;
@@ -79,6 +80,36 @@ pub fn directory<'a>(
     } else {
         Err(Error::Malformed)
     }
+}
+
+pub fn payload_range_from_header(
+    entry: &Entry,
+    total_len: usize,
+    header: &[u8],
+) -> Result<Range<usize>, Error> {
+    if header.len() < 30 {
+        return Err(Error::Malformed);
+    }
+    let record = Record(header);
+    let name_end = 30 + usize::from(record.short(26));
+    let start = name_end + usize::from(record.short(28));
+    let is_same = record.word(0) == LOCAL_HEADER
+        && record.short(6) == entry.flags
+        && entry.flags & ENCRYPTED_OR_STREAMED == 0
+        && record.short(8) == entry.method
+        && header.get(30..name_end) == Some(entry.name.as_bytes())
+        && (entry.method != 0 || entry.compressed_size == entry.uncompressed_size);
+    if !is_same {
+        return Err(Error::Malformed);
+    }
+    let begin = (entry.local_header_offset as usize)
+        .checked_add(start)
+        .ok_or(Error::Malformed)?;
+    let end = begin
+        .checked_add(entry.compressed_size as usize)
+        .filter(|&end| end <= total_len)
+        .ok_or(Error::Malformed)?;
+    Ok(begin..end)
 }
 
 pub fn payload<'a>(entry: &Entry, bytes: &'a [u8]) -> Result<&'a [u8], Error> {

@@ -1,3 +1,4 @@
+import AccountTestSupport
 import Foundation
 import XCTest
 import LoomCore
@@ -29,6 +30,32 @@ final class ChatLoomBubbleImagesTests: XCTestCase {
                                      cached: .single(cached.map { TransformImageResult($0, full) }),
                                      cache: { _ in }, fetch: fetch)
     }
+
+    #if !canImport(AppKit)
+    func testAReactionShowsItsEmojiUntilThePictureArrives() throws {
+        final class TextPictures: LoomTextPictureBackend {
+            var drawn: [(text: LoomPlacedText, image: LoomPixelImage)] = []
+            func image(of picture: LoomVectorPicture) -> LoomPixelImage? { nil }
+            func image(of texts: [LoomPlacedText], width: Int, height: Int, scale: CGFloat) -> LoomPixelImage? {
+                let image = LoomPixelImage(width: width, height: height, bytesPerRow: width * 4, pixels: [UInt8](repeating: 0, count: width * height * 4))
+                drawn += texts.compactMap { text in image.map { (text, $0) } }
+                return image
+            }
+        }
+        let usual = LoomPictureBackends.current, pictures = TextPictures()
+        defer { LoomPictureBackends.current = usual }
+        LoomPictureBackends.current = pictures
+        let account = try OfflineAccount.open(at: NSTemporaryDirectory() + "/" + UUID().uuidString).account
+        let rows = ChatLoomDrawnRows(textOffset: 0), size = CGSize(width: 16, height: 16)
+        let name = try XCTUnwrap(rows.images.sticker(localTestFile(1, mime: "image/webp", attributes: []), account: account, size: size, fallback: "👍"))
+        let sticker = try XCTUnwrap(rows.hostedLayer(source: ChatLoomDrawnInlineEmoji.reactionPrefix + name, size: size))
+        let (emoji, image) = try XCTUnwrap(pictures.drawn.first, "The place of the reaction is empty")
+        XCTAssertEqual(emoji.layout.string, "👍")
+        XCTAssertGreaterThan(min(emoji.layout.size.width, emoji.layout.size.height), 0)
+        XCTAssertEqual(emoji.origin.x + emoji.layout.size.width / 2, 8, accuracy: 0.5)
+        XCTAssertTrue(sticker.layer.contents as? LoomPixelImage === image)
+    }
+    #endif
 
     func testAdmissionEvictionReAdmissionAndExtraRelease() throws {
         let map = ChatLoomBubbleImages(limit: 2, idleLimit: 2)

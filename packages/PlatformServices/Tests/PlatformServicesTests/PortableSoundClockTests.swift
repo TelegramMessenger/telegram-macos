@@ -136,7 +136,8 @@ final class PortableSoundClockTests: XCTestCase {
         let queue = DispatchQueue(label: "sound.clock.wait")
         let clock = PortableSoundClock(audio: audio, queue: queue, interval: nil, now: { time.value })
         var moves = 0
-        clock.onMove = { moves += 1 }
+        let observation = clock.clock.observe { moves += 1 }
+        defer { observation?.cancel() }
         XCTAssertNotNil(clock.addSound(format, muted: false, volume: 1))
         clock.setRate(1, atSeconds: 0)
         time.value = 0.2

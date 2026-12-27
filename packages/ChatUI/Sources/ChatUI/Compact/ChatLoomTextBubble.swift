@@ -274,12 +274,8 @@ final class ChatLoomBubbleImages {
             self.tint = tint
             super.init(playsMedia: false)
             layer.masksToBounds = true
-            #if canImport(CoreText) && !LOOM_PORTABLE
-            let label = LoomCoreTextBackend.LabelLayout(.init(text, font: LoomFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1)), color: .black))
-            layer.contents = LoomRaster.image(in: size.bounds, scale: System.backingScale) {
-                label.drawFirstLine(in: $0, at: CGPoint(x: (size.width - label.size.width) / 2, y: (size.height - label.size.height) / 2))
-            }
-            #endif
+            let label = LoomCoreTextBackend.Label(text, font: LoomFont.systemFont(ofSize: max(1, min(size.width, size.height) - 1)), color: .black)
+            layer.contents = label.picture(size: size, at: CGPoint(x: (size.width - label.size.width) / 2, y: (size.height - label.size.height) / 2), scale: System.backingScale)
         }
 
         func show(_ image: LoomPixelImage) {
@@ -657,32 +653,14 @@ struct ChatLoomTextBubble {
         let color: PlatformColor
         let radius: CGFloat
         var bar: ChatLoomReplyBar?
-
-        static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.frame == rhs.frame && lhs.color == rhs.color && lhs.radius == rhs.radius && lhs.bar == rhs.bar
-        }
     }
 
     struct Part {
         let suffix: String
         let text: Text
+        var region: Region? = nil
         var morph = false
         var updatesImmediately = false
-        let region: Region?
-
-        init(
-            suffix: String,
-            text: Text,
-            region: Region? = nil,
-            morph: Bool = false,
-            updatesImmediately: Bool = false
-        ) {
-            self.suffix = suffix
-            self.text = text
-            self.region = region
-            self.morph = morph
-            self.updatesImmediately = updatesImmediately
-        }
     }
 
     enum Region: String {
@@ -745,8 +723,6 @@ struct ChatLoomTextBubble {
             }
             return (markValues, boxValues)
         }
-
-        init() {}
     }
 
     struct Link {
@@ -938,22 +914,6 @@ struct ChatLoomTextBubble {
         func isValid(in registry: LoomHostText, palette: Int) -> Bool {
             registrations.allSatisfy { $0.isValid(in: registry, palette: palette) }
         }
-
-        init(
-            value: Value,
-            registrations: [Registration],
-            cost: Int,
-            links: [String: Link] = [:],
-            regions: [(region: Region, frame: CGRect)] = [],
-            families: ChatLoomBubbleFamilies = []
-        ) {
-            self.value = value
-            self.registrations = registrations
-            self.cost = cost
-            self.links = links
-            self.regions = regions
-            self.families = families
-        }
     }
 
     enum Admission {
@@ -1111,15 +1071,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         var measures = false
         var showsHostedBackdrops = false
         var families = ChatLoomBubbleFamilies.configured
-
-        init(entryLimit: Int = ChatLoomDrawnRows.entryLimit, costLimit: Int = ChatLoomDrawnRows.costLimit, imageLimit: Int = 256, measures: Bool = false, showsHostedBackdrops: Bool = false, families: ChatLoomBubbleFamilies = ChatLoomBubbleFamilies.configured) {
-            self.entryLimit = entryLimit
-            self.costLimit = costLimit
-            self.imageLimit = imageLimit
-            self.measures = measures
-            self.showsHostedBackdrops = showsHostedBackdrops
-            self.families = families
-        }
     }
 
     enum Candidate {
@@ -1207,28 +1158,12 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     private(set) var generationRejects = 0
     private(set) var imageRejects = 0
     private(set) var familyRejects = 0
-    private(set) var unsupportedRejects = 0
-    var realizedCount: Int { current.count }
     var realizedKeys: Set<Int> { Set(current.keys) }
     var realizedKeyView: Dictionary<Int, ObjectIdentifier>.Keys { current.keys }
     var staleKeys: Set<Int> { stale }
     var capacityRejectedKeys: Set<Int> { rejected }
     var registered: [Int: ChatLoomTextBubble.Registered] {
         current.compactMapValues { leases[$0]?.decision.registration }
-    }
-
-    var familyReport: String {
-        var counts: [String: Int] = [:]
-        for (_, row) in registered {
-            for (name, family) in ChatLoomBubbleFamilies.names where family != .all && row.families.contains(family) {
-                counts[name, default: 0] += 1
-            }
-        }
-        return counts.keys.sorted().map { "\($0)=\(counts[$0] ?? 0)" }.joined(separator: ",")
-    }
-
-    var report: String {
-        "scope=\(scope) realized=\(realizedCount) starts=\(starts.values.reduce(0, +)) attempts=\(attempts.values.reduce(0, +)) stagedAttempts=\(stagedAttempts) admissions=\(admissions) retiredIDs=\(retiredIDs) registry=\(registry.count) cost=\(registry.cost) peakRegistry=\(peakCount) peakCost=\(peakCost) textRejects=\(textRejects) generationRejects=\(generationRejects) imageRejects=\(imageRejects) familyRejects=\(familyRejects) unsupportedRejects=\(unsupportedRejects) families=\(families.list) drawnFamilies=[\(familyReport)] imageSlots=\(images.count) committedEntryLimit=\(committedEntryLimit) committedCostLimit=\(committedCostLimit)"
     }
 
     init(textOffset: CGFloat, shape: ChatLoomBubbleShape = .masked, options: Options = .init()) {
@@ -1569,7 +1504,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
             }
             return .capacityRejected
         case .unsupported where diagnostics != .none:
-            if measures { unsupportedRejects += 1 }
             rejection = "unsupported"
         case .generationRejected where diagnostics == .all:
             if measures { generationRejects += 1 }

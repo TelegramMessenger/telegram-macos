@@ -12,7 +12,7 @@ component ChatInputIconButtonPartBody(key, st) {
     let size = iconButtonSize(s)
     ZStack {
         if s.tap != false {
-            ZStack {
+            ChatIconTarget() {
                 ComposerButtonGlyph(icon: icon, hover: "", width: size[0], height: size[1], picture: true)
                     .opacity(s.held == true ? 0 : 1)
                     .crossfade()

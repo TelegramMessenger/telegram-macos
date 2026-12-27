@@ -3,6 +3,7 @@ import ChatInputText
 import Foundation
 @testable import InputDataUI
 import InputTextView
+@testable import InstantPageUI
 import LoomUI
 import PlatformServices
 import Postbox
@@ -51,6 +52,21 @@ final class LinkWiringTests: WiringTestCase {
             XCTAssertEqual(kept.last?.activeServer, server, link)
         }
         XCTAssertEqual(notices, 0)
+    }
+
+    func testAPageAsksBeforeALinkOpensAnotherSiteThanItNames() throws {
+        let links = [("Read more", "https://other.example/a"), ("example.org", "https://example.org/a"), ("example.org", "https://other.example/b")]
+        let page = InstantPage(blocks: links.map { .paragraph(.url(text: .plain($0.0), url: $0.1, webpageId: nil)) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        let content = TelegramMediaWebpageLoadedContent(url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: page)
+        let article = InstantPageArticle(context: try account(), url: "", webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 1), content: .Loaded(content)))
+        let stop = article.session.subscribeDocument { _ in }
+        defer { stop() }
+        let asked = links.map { link in
+            article.publish(["openUrl", .string(link.1), "", ""])
+            settle()
+            return notices
+        }
+        XCTAssertEqual(asked, [0, 0, 1])
     }
 
     func testTextOfAPageKeepsItsFormatWhenCopied() throws {

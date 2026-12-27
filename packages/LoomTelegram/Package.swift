@@ -21,11 +21,17 @@ platformTestDependencies += [.product(name: "LoomUI", package: "Loom")]
 }
 
 let windowsStack: LinkerSetting = .unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))
+let rustLibrary = Context.environment["LOOM_RUST_LIBRARY"] ?? Context.packageDirectory + "/../../rust/app/build"
+let toolLink: [LinkerSetting] = portableOnly ? [
+    .unsafeFlags(["-L", rustLibrary]), .linkedLibrary("loom_bridge"),
+] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) } : []
 
-let sharedUITestDependencies: [Target.Dependency] = [
+let compilerDependencies: [Target.Dependency] = [
     "LoomTelegram",
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
+]
+let sharedUITestDependencies = compilerDependencies + [
     .product(name: "LoomUI", package: "Loom"),
     .product(name: "LoomTools", package: "Loom"),
 ]
@@ -62,6 +68,7 @@ let package = Package(
         .package(path: "../NumberPluralization"),
         .package(path: "../PlatformServices"),
         .package(path: "../Strings"),
+        .package(path: "../TelegramRust"),
     ],
     targets: [
         .target(
@@ -71,30 +78,23 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 "NumberPluralization",
                 "PlatformServices",
+                "TelegramRust",
             ],
             resources: [.copy("Resources/prelude.loom"), .copy("Resources/families"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/skins.md"), .copy("Resources/contracts.json"), .copy("Resources/TelegramLibraries.json"), .copy("Resources/modules")]),
         .executableTarget(
             name: "loom-screens",
-            dependencies: [
-                "LoomTelegram",
-                .product(name: "LoomCompiler", package: "Loom"),
-                .product(name: "LoomCore", package: "Loom"),
-            ],
+            dependencies: compilerDependencies,
             linkerSettings: [
                 windowsStack,
                 .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/Frameworks"], .when(platforms: [.macOS])),
-            ]),
+            ] + toolLink),
         .plugin(
             name: "LoomScreensPlugin",
             capability: .buildTool(),
             dependencies: ["loom-screens"]),
         .testTarget(
             name: "LoomTelegramTests",
-            dependencies: [
-                "LoomTelegram",
-                .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomCompiler", package: "Loom"),
-            ] + platformTestDependencies,
+            dependencies: compilerDependencies + platformTestDependencies,
             swiftSettings: portableOnly ? [.define("LOOM_PORTABLE")] : [],
             linkerSettings: [windowsStack]),
         uiTests,

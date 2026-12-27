@@ -159,8 +159,6 @@ final class PeerMediaListSource: LoomPageBackend {
         }
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     private var location: ChatLocationInput { PeerMediaHistorySupport.chatLocationInput(context: context, peerId: peerId, threadInfo: threadInfo) }
     private var mode: ChatMode { PeerMediaHistorySupport.chatMode(threadInfo: threadInfo) }
     private var provider: String { searchState.request.isEmpty ? "history" : "search" }
@@ -309,7 +307,7 @@ final class PeerMediaListSource: LoomPageBackend {
             let data = context.engine.observeSharedMedia(message.id, file.resource.id, tags == .voiceOrInstantVideo && isUnsent(message), status)
             resource.observation.set((data |> deliverOnMainQueue).start(next: { [weak self, weak resource] status, complete, path in
                 guard let self, let resource else { return }
-                let videoPath = file.isInstantVideo && complete ? path : nil
+                let videoPath = file.isInstantVideo && complete && !message.containsSecretMedia ? path : nil
                 if resource.state.apply(status: status, complete: complete, videoPath: videoPath) { schedulePublish() }
             }))
         }
@@ -427,6 +425,7 @@ final class PeerMediaListSource: LoomPageBackend {
 
     func startAudio(_ key: String) {
         guard !interaction.presentation.isSelecting, let message = rows[key], let file = message.file else { return }
+        if message.containsSecretMedia, !message.id.peerId.isSecretChat { return focus(message.id, gallery: false) }
         let controller: APController = file.isMusic
             ? APChatMusicController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingMusicRate, messages: [])
             : APChatVoiceController(context: context, chatLocationInput: location, isScheduled: mode == .scheduled, index: MessageIndex(message), baseRate: FastSettings.playingRate, volume: FastSettings.volumeRate)
@@ -455,7 +454,7 @@ final class PeerMediaListSource: LoomPageBackend {
         guard let message = rows[key] else { return }
         switch action {
         case "save", "finder":
-            guard !presentation.copyProtected(message, interface: interaction), let file = message.anyMedia as? TelegramMediaFile else { return }
+            guard !PeerMediaListPresentation.copyProtected(message, cachedData: interaction.presentation.cachedData), let file = message.anyMedia as? TelegramMediaFile else { return }
             if action == "save" { saveAs(file, context: context, message: message) }
             else if resources[key]?.state.complete == true { showInFinder(file, account: context.account) }
         case "select":

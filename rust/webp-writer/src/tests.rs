@@ -1,5 +1,6 @@
-use crate::alpha;
 use crate::block::{Block, Levels};
+use crate::coefficients::{Coefficients, Kind, Record};
+use crate::{ColorSpace, alpha, encode_with_workers};
 use std::array;
 
 fn digest(bytes: &[u8]) -> u64 {
@@ -24,7 +25,7 @@ fn repeats_outside_the_copy_window() {
     values[..64].copy_from_slice(&pattern);
     let end = values.len();
     values[end - 64..].copy_from_slice(&pattern);
-    let encoded = alpha::encode(&values, width);
+    let encoded = alpha::encode(&values, width, 2);
     assert!(encoded.len() < 1000);
     assert_eq!(digest(&encoded), 0x201f_55a1_5915_92e2);
 }
@@ -98,7 +99,7 @@ fn narrow_and_repeating_alpha() {
                 let n = next();
                 values.push(if i < period || n.is_multiple_of(97) { (n >> 24) as u8 } else { values[i - period] });
             }
-            assert_eq!(digest(&alpha::encode(&values, w)), hash, "{w}x{h}, period {period}");
+            assert_eq!(digest(&alpha::encode(&values, w, 1)), hash, "{w}x{h}, period {period}");
         }
     }
 }
@@ -114,7 +115,9 @@ fn runs_of_every_length() {
                 let v = if next().is_multiple_of(3) { next() as u8 } else { (next() % 2) as u8 * 255 };
                 values.extend(std::iter::repeat_n(v, 1 + (next() % longest) as usize));
             }
-            written.extend(alpha::encode(&values[..width * 97], width));
+            let alone = alpha::encode(&values[..width * 97], width, 1);
+            assert_eq!(alpha::encode(&values[..width * 97], width, 2), alone);
+            written.extend(alone);
         }
     }
     assert_eq!(digest(&written), 0x1426_3482_3ad6_dead);
@@ -136,4 +139,52 @@ fn zigzag_mask_matches_the_values() {
         assert_eq!(levels.details() as usize, used.by_ref().filter(|(i, _)| *i > 0).count());
     }
     assert_eq!(Levels::default().used, 0);
+}
+
+#[test]
+fn any_number_of_workers_writes_the_same_file() {
+    for (width, height) in [(1, 1), (17, 300), (300, 17), (161, 97), (256, 256), (530, 510)] {
+        for opaque in [true, false] {
+            let mut next = noise();
+            let mut pixels = Vec::new();
+            for y in 0..height {
+                for x in 0..width {
+                    let a = if opaque { 255 } else { (x * 3 + y) % 256 };
+                    let grain = if (x / 40 + y / 24) % 2 == 0 { next() as i64 % 64 } else { 0 };
+                    let colors = [x + grain, y * 2 + grain, x + y].map(|v| (v % 256 * a / 255) as u8);
+                    pixels.extend(colors.into_iter().chain([a as u8]));
+                }
+            }
+            let encode = |workers| encode_with_workers(width, height, &pixels, ColorSpace::Srgb, 83.0, workers);
+            let alone = encode(1);
+            assert!(alone.is_some());
+            for workers in [2, 3, 8] {
+                assert!(encode(workers) == alone, "{width}x{height}, opaque {opaque}, {workers} workers");
+            }
+        }
+    }
+}
+
+#[test]
+fn full_counters_halve_at_the_same_block() {
+    let mut next = noise();
+    let blocks: [Levels; 7] =
+        array::from_fn(|_| Levels::new(Block(array::from_fn(|_| array::from_fn(|_| (next() % 5) as i32 - 2)))));
+    let write = |cut: usize| {
+        let mut all = Coefficients::new();
+        let mut record = Record::new();
+        for i in 0..70_000 {
+            if i % cut == 0 {
+                all.append(std::mem::replace(&mut record, Record::new()));
+            }
+            record.add(&blocks[i % 7], Kind::Luma, i % 3);
+        }
+        all.append(record);
+        all.adapt(true);
+        all.tokens()
+    };
+    let one = write(1);
+    for cut in [997, 33_000, 70_000] {
+        assert!(write(cut) == one, "{cut} blocks in a record");
+    }
 }

@@ -91,6 +91,15 @@ class ScreenRegistryLintTests(unittest.TestCase):
         self.write(document, 'meta host = "ToyUI.Missing"\n')
         self.assertIn("meta host names ToyUI.Missing", self.run_lint("--ci")[1])
 
+    def test_comments_and_strings_are_masked_for_calls_and_bindings(self):
+        self.write(SESSION, "/*\nfinal class ToySession: LoomBoundLibrary {\n}\n*/\n")
+        self.assertEqual(self.run_lint("--ci")[0], 1)
+        self.write(SESSION, "final class ToySession: LoomBoundLibrary {\n}\n")
+        self.write(SCREENS, 'let note = "LoomScreenRegistry.registerScreen"\n// LoomScreenRegistry.register()\n')
+        self.assertEqual(self.run_lint("--ci")[0], 0)
+        self.write(SCREENS, 'LoomScreenRegistry /* split */ .registerScreen("toy")\n')
+        self.assertEqual(self.run_lint("--ci")[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

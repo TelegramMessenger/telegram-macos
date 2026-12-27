@@ -1,18 +1,19 @@
 import Foundation
+import TelegramRust
 
 final class ZipWriter {
-    private static let inputSize = 16384, cancelInterval: UInt64 = 1 << 20
+    private static let inputSize = 65536, cancelInterval: UInt64 = 1 << 20
 
     private let path: String
-    private var output: ZipFile?
-    private var position: UInt64 = 0
-    private var entries = 0
-    private var directory = ZipBytes()
+    private var handle: UInt64?
     private var input = [UInt8](repeating: 0, count: ZipWriter.inputSize)
 
     init(_ path: String) throws {
         self.path = path
-        output = try ZipFile(writing: path)
+        let pathBytes = Array(path.utf8)
+        let answer = telegram_zip_writer_create(1, pathBytes, pathBytes.count)
+        guard answer.state == TELEGRAM_RUST_DONE else { throw ZipError.zipFail }
+        handle = answer.id
     }
 
     deinit {
@@ -20,57 +21,34 @@ final class ZipWriter {
     }
 
     func add(_ file: ZipFile, name: String, modified: Date?, isCancelled: () -> Bool) throws -> Bool {
-        let name = Array(name.utf8), header = position
-        guard name.count <= 0xffff, header < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
-        let flags: UInt16 = name.contains { $0 >= 0x80 } ? 0x802 : 2, time = Self.dosTime(modified)
-        var local = ZipBytes()
-        local.append(0x0403_4b50 as UInt32)
-        local.append(20 as UInt16, flags, 8)
-        local.append(time, 0, 0, 0)
-        local.append(UInt16(name.count), 0)
-        local.bytes += name
-        try write(local.bytes, count: local.bytes.count)
-
-        guard let sizes = try compress(file, isCancelled: isCancelled) else { return false }
-        guard sizes.compressed < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
-        var fields = ZipBytes()
-        fields.append(sizes.crc, UInt32(sizes.compressed), UInt32(sizes.original))
-        try output?.replace(fields.bytes, at: header + 14)
-
-        directory.append(0x0201_4b50 as UInt32)
-        directory.append(0 as UInt16, 20, flags, 8)
-        directory.append(time, sizes.crc, UInt32(sizes.compressed), UInt32(sizes.original))
-        directory.append(UInt16(name.count), 0, 0, 0, sizes.isText ? 1 : 0)
-        directory.append(0 as UInt32, UInt32(header))
-        directory.bytes += name
-        entries += 1
-        return true
+        guard let id = handle else { throw ZipError.zipFail }
+        let nameBytes = Array(name.utf8)
+        let time = Self.dosTime(modified)
+        var header: [UInt8] = [
+            UInt8(truncatingIfNeeded: time), UInt8(truncatingIfNeeded: time >> 8),
+            UInt8(truncatingIfNeeded: time >> 16), UInt8(truncatingIfNeeded: time >> 24),
+        ]
+        header.append(contentsOf: nameBytes)
+        var status: [UInt8] = [0]
+        try check(telegram_zip_writer_begin(id, header, header.count, &status, 1), status[0])
+        var original: UInt64 = 0
+        while true {
+            let count = try file.read(&input)
+            guard count > 0 else { return true }
+            let checked = original / Self.cancelInterval
+            original += UInt64(count)
+            guard original < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
+            try check(telegram_zip_writer_write(id, input, count, &status, 1), status[0])
+            if original / Self.cancelInterval != checked, isCancelled() { return false }
+        }
     }
 
     func finish() throws {
-        guard output != nil else { return }
-        let start = position, size = UInt64(directory.bytes.count)
-        guard start < UInt64(UInt32.max), size < UInt64(UInt32.max) else { throw ZipError.sizeLimit }
-        try write(directory.bytes, count: directory.bytes.count)
-        var end = ZipBytes()
-        if entries >= 0xffff {
-            let count = UInt64(entries)
-            end.append(0x0606_4b50 as UInt32)
-            end.append(44 as UInt64)
-            end.append(45 as UInt16, 45)
-            end.append(0 as UInt32, 0)
-            end.append(count, count, size, start)
-            end.append(0x0706_4b50 as UInt32, 0)
-            end.append(start + size)
-            end.append(1 as UInt32)
-        }
-        let count = UInt16(clamping: entries)
-        end.append(0x0605_4b50 as UInt32)
-        end.append(0 as UInt16, 0, count, count)
-        end.append(UInt32(size), UInt32(start))
-        end.append(0 as UInt16)
-        try write(end.bytes, count: end.bytes.count)
-        guard closeOutput() else { throw ZipError.zipFail }
+        guard let id = handle else { return }
+        var status: [UInt8] = [0]
+        let call = telegram_zip_writer_finish(id, [], 0, &status, 1)
+        closeOutput()
+        try check(call, status[0])
     }
 
     func discard() {
@@ -93,39 +71,16 @@ final class ZipWriter {
         return UInt32(clamping: packedDate << 16 | packedTime)
     }
 
-    private func compress(_ file: ZipFile, isCancelled: () -> Bool) throws -> (crc: UInt32, compressed: UInt64, original: UInt64, isText: Bool)? {
-        let deflater = try ZipDeflater(), start = position
-        var original: UInt64 = 0
-        while true {
-            let count = try file.read(&input)
-            try deflater.run(input, count: count, write: write)
-            guard count > 0 else { return (deflater.crc, position - start, original, deflater.isText) }
-            let checked = original / Self.cancelInterval
-            original += UInt64(count)
-            guard original < ZipDeflater.sizeLimit else { throw ZipError.sizeLimit }
-            if original / Self.cancelInterval != checked, isCancelled() { return nil }
-        }
+    private func check(_ call: UInt32, _ code: UInt8) throws {
+        guard call == TELEGRAM_RUST_DONE else { throw ZipError.zipFail }
+        if code == 1 { throw ZipError.sizeLimit }
+        if code != 0 { throw ZipError.zipFail }
     }
 
-    private func write(_ bytes: [UInt8], count: Int) throws {
-        guard let output = output else { throw ZipError.zipFail }
-        try output.write(bytes, count: count)
-        position += UInt64(count)
-    }
-
-    @discardableResult
-    private func closeOutput() -> Bool {
-        defer { output = nil }
-        return output?.close() ?? true
-    }
-}
-
-struct ZipBytes {
-    var bytes: [UInt8] = []
-
-    mutating func append<Value: FixedWidthInteger>(_ values: Value...) {
-        for value in values {
-            for shift in stride(from: 0, to: Value.bitWidth, by: 8) { bytes.append(UInt8(truncatingIfNeeded: value >> shift)) }
+    private func closeOutput() {
+        if let id = handle {
+            handle = nil
+            _ = loom_bridge_free(id)
         }
     }
 }

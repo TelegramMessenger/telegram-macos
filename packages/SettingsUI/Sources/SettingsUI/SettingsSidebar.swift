@@ -24,7 +24,7 @@ func attachAccountPicker<Context: AccountContextProtocol>(_ context: Context, sc
     let data = SettingsRootData(context: context)
     let root = screen.hostObject("settings.sidebar") { SettingsRootLoom(context: context, data: data, fallback: images) }
     root.attach(screen)
-    data.start()
+    data.combineSettings()
 }
 
 final class SettingsRootHost: LoomBoundLibrary {
@@ -50,6 +50,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             data.start()
             root.start()
         case "prepare":
+            data.pollNotificationStatus.set(true)
             LoomShareArtwork.preload(context.engine)
         case "refresh": data.refresh()
         case "activate":
@@ -62,6 +63,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             context.starsContext.load(force: true)
             context.tonContext.load(force: true)
         case "hide":
+            data.pollNotificationStatus.set(false)
             screen.window?.removeAllHandlers(for: screen)
             root.viewWillDisappear()
         case "focus": _ = root.focusSearch(animated: true, text: args.first?.asString)
@@ -133,7 +135,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         switch request.fields {
         case .statusFlight(let fileId, let rect): presentStatusFlight(fileId: fileId, origin: rect)
         case .openSection(let id, let focus): open(id, focus: focus ?? "")
-        case .openSectionScreen(let id): if let id, let controller = LoomScreens.controller(id, context: context) as? LoomScreenHost { presentController(controller, main: true) }
+        case .openSectionScreen(let id): if let id, let controller = LoomScreens.controller(id, context: context, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) as? LoomScreenHost { presentController(controller, main: true) }
         case .searchSettings(let focused, _, _): search(focused: focused)
         case .settingsResponder: updateSearchKeyboard()
         default: break
@@ -237,7 +239,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func handleSearchEscape(_ field: LoomSearchField, editor: Bool) -> Bool {
         guard let view = loomView, view.handle("searchEscape", [
-            .bool(field.state == .focus), .bool(!field.query.isEmpty), .bool(editor),
+            .bool(field.state == .focus), .bool(!field.query.isEmpty), .bool(editor), .bool(Platform.hasBackButton),
         ], directInput: true) else { return false }
         return view.runtime.value(of: "searchEscapeHandled")?.isTruthy == true
     }
@@ -335,7 +337,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         record["accountPicker"] = ["currentId": .string(String(picker.current.int64)),
                                    "hiddenChatsPrivate": .bool(picker.hiddenChatsPrivate),
                                    "normalLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(picker.premiumBlocked)]
-        record["update"] = source.update
         record["dictator"] = source.dictator
         record["proxy"] = ["servers": .int(source.proxy.servers), "enabled": .bool(source.proxy.enabled), "status": .string(source.proxy.status)]
         record["walletBalance"] = source.walletBalance.map { .string(String($0)) }

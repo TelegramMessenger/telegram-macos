@@ -70,6 +70,17 @@ final class StoryRevealModelTests: XCTestCase {
         XCTAssertEqual(fullPull.fraction, 1)
     }
 
+    func testAPullThatScrollsTheListToItsTopGoesOnIntoTheStoriesOnAPhone() {
+        for isPhone in [true, false] {
+            let model = StoryRevealModel(opensAfterScroll: isPhone)
+            self.drag(model, [30, 30], offset: 40, end: false)
+            XCTAssertEqual(model.fraction, 0)
+            for _ in 0 ..< 3 { XCTAssertEqual(model.handle(self.event(.changed, dy: 20), tableOffset: 0), isPhone ? .consumed : .passThrough) }
+            XCTAssertEqual(model.handle(self.event(.ended, dy: 0), tableOffset: 0), isPhone ? .consumed : .passThrough)
+            XCTAssertEqual(self.settle(model).last, isPhone ? 1 : 0)
+        }
+    }
+
     func testRevealedAndBelowTopGuardsAndMomentum() {
         let revealed = StoryRevealModel(revealed: true)
         XCTAssertEqual(self.drag(revealed, [10, 10, 10], end: false), [.passThrough, .passThrough, .passThrough])

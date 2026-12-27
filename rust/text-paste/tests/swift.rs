@@ -1,0 +1,63 @@
+#![forbid(unsafe_code)]
+
+mod common;
+
+use telegram_text_paste::{Run, Style, paste};
+
+fn unhex(s: &str) -> String {
+    String::from_utf8((0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()).unwrap()
+}
+
+#[test]
+fn recorded_pastes() {
+    for (i, line) in include_str!("swift.txt").lines().enumerate() {
+        let (input, expected) = line.split_once('|').unwrap();
+        let parts: Vec<_> = input
+            .split_terminator(',')
+            .map(|s| {
+                let (text, rest) = s.split_once(':').unwrap();
+                let (flags, link) = rest.split_once(':').unwrap();
+                (unhex(text), flags.parse::<u8>().unwrap(), (link != "-").then(|| unhex(link)))
+            })
+            .collect();
+        let runs: Vec<_> = parts
+            .iter()
+            .enumerate()
+            .map(|(index, (text, flags, link))| Run {
+                text,
+                bold: flags & 1 != 0,
+                italic: flags & 2 != 0,
+                monospaced: flags & 4 != 0,
+                underline: flags & 8 != 0,
+                strikethrough: flags & 16 != 0,
+                attachment: (flags & 32 != 0).then_some(index),
+                link: link.as_deref(),
+            })
+            .collect();
+        assert_eq!(common::answer(&paste(&runs)), expected, "Swift case {}", i + 1);
+    }
+}
+
+#[test]
+fn one_link_across_the_document_run_limit() {
+    let count = 16_384;
+    let url = "https://example.org";
+    let runs = vec![Run { text: "😀", link: Some(url), ..Run::default() }; count];
+    let pasted = paste(&runs);
+    assert_eq!(pasted.text, "😀".repeat(count));
+    assert_eq!(pasted.styles, [(0..2 * count, Style::Url(url))]);
+}
+
+#[test]
+fn long_label_and_full_length_encoded_target() {
+    let label = "a".repeat(8182);
+    let url = format!("https://{}%61", &label[1..]);
+    let rest = "x".repeat(400_000 - label.len());
+    let pasted = paste(&[
+        Run { text: &label[..4000], link: Some(&url), ..Run::default() },
+        Run { text: &label[4000..], link: Some(&url), ..Run::default() },
+        Run { text: &rest, italic: true, ..Run::default() },
+    ]);
+    assert_eq!(pasted.text, label.clone() + &rest);
+    assert_eq!(pasted.styles, [(label.len()..400_000, Style::Italic)]);
+}

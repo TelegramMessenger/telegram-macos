@@ -39,8 +39,8 @@ final class LanguagePage: LoomAppDataHost, LoomBoundLibrary {
         case let .removeLanguage(code): _ = localization.removeSavedLocalization(languageCode: code).start()
         case let .dismissLanguageSuggestion(code): _ = localization.markSuggestedLocalizationAsSeenInteractively(languageCode: code).start()
         case .toggleRTL: FastSettings.rightToLeftInterfaceEnabled.toggle()
-        case .toggleTranslation: change { $0.withUpdatedTranslateChannels(!$0.translateChats) }
-        case let .toggleIgnoredLanguage(code): change { $0.withUpdatedDoNotTranslate($0.doNotTranslate.symmetricDifference([code])) }
+        case .toggleTranslation: change { $0.with(\.translateChats, !$0.translateChats) }
+        case let .toggleIgnoredLanguage(code): change { $0.with(\.doNotTranslate, $0.doNotTranslate.symmetricDifference([code])) }
         default: break
         }
     }

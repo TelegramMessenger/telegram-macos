@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="875" viewBox="0 0 1200 875">
+
+<defs>
+  <marker id="dot" viewBox="0 0 12 12" markerWidth="3" markerHeight="3" refX="6" refY="6">
+    <circle cx="6" cy="6" r="4.5" fill="#e6e2cb"/>
+  </marker>
+  <marker id="arrow" viewBox="0 0 16 12" markerWidth="5" markerHeight="5" refX="13" refY="6" orient="auto">
+    <path d="M1 1L15 6L1 11L5 6Z" fill="#f0deb1"/>
+  </marker>
+</defs>
+<rect width="1200" height="875" rx="26" fill="#2b4257"/>
+<path d="M44 48L223 48L431 28L668 61L866 40L1120 48" fill="none" stroke="#377b94" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 90L223 108L431 70L668 103L866 82L1120 108" fill="none" stroke="#79b3a4" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 132L223 119L431 112L668 145L866 124L1120 119" fill="none" stroke="#cf6f65" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 174L223 180L431 154L668 187L866 166L1120 180" fill="none" stroke="#dfae68" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 216L223 210L431 196L668 229L866 208L1120 210" fill="none" stroke="#323862" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 258L223 258L431 238L668 271L866 250L1120 258" fill="none" stroke="#e1c6b6" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 300L223 318L431 280L668 313L866 292L1120 318" fill="none" stroke="#377b94" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 342L223 329L431 322L668 355L866 334L1120 329" fill="none" stroke="#79b3a4" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 384L223 390L431 364L668 397L866 376L1120 390" fill="none" stroke="#cf6f65" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 426L223 420L431 406L668 439L866 418L1120 420" fill="none" stroke="#dfae68" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 468L223 468L431 448L668 481L866 460L1120 468" fill="none" stroke="#323862" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 510L223 528L431 490L668 523L866 502L1120 528" fill="none" stroke="#e1c6b6" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 552L223 539L431 532L668 565L866 544L1120 539" fill="none" stroke="#377b94" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 594L223 600L431 574L668 607L866 586L1120 600" fill="none" stroke="#79b3a4" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 636L223 630L431 616L668 649L866 628L1120 630" fill="none" stroke="#cf6f65" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 678L223 678L431 658L668 691L866 670L1120 678" fill="none" stroke="#dfae68" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 720L223 738L431 700L668 733L866 712L1120 738" fill="none" stroke="#323862" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 762L223 749L431 742L668 775L866 754L1120 749" fill="none" stroke="#e1c6b6" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+<path d="M44 804L223 810L431 784L668 817L866 796L1120 810" fill="none" stroke="#377b94" stroke-width="5" marker-start="url(#dot)" marker-mid="url(#dot)" marker-end="url(#arrow)"/>
+
+</svg>

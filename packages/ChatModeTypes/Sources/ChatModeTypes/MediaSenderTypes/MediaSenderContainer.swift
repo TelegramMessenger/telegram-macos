@@ -9,11 +9,13 @@ open class MediaSenderContainer : ValueEquatable {
     public let caption:String
     public let isFile:Bool
     public let isOneTime: Bool
-    public init(path:String, caption:String = "", isFile:Bool = false, isOneTime: Bool = false) {
+    private let fileOwner: AnyObject?
+    public init(path:String, caption:String = "", isFile:Bool = false, isOneTime: Bool = false, fileOwner: AnyObject? = nil) {
         self.path = path
         self.caption = caption
         self.isFile = isFile
         self.isOneTime = isOneTime
+        self.fileOwner = fileOwner
     }
     
     open var sendingRight: TelegramChatBannedRightsFlags {
@@ -37,7 +39,7 @@ public func resolvedMIMEType(for container: MediaSenderContainer) -> String {
 public func possibleSendingRights(forFile path: String) -> [TelegramChatBannedRightsFlags] {
     let mimeType = MIMEType(path)
     if mimeType.hasPrefix("audio/") { return [.banSendMusic] }
-    if mimeType == "image/webp" || mimeType == "application/x-tgsticker" { return [.banSendStickers, .banSendFiles] }
+    if mimeType == "application/x-tgsticker" { return [.banSendStickers, .banSendFiles] }
     if mimeType == "image/gif" { return [.banSendGifs, .banSendFiles] }
     if mimeType.hasPrefix("image/") { return [.banSendPhotos, .banSendFiles] }
     if mimeType.hasPrefix("video/") { return [.banSendVideos, .banSendGifs, .banSendFiles] }
@@ -56,10 +58,10 @@ open class ArchiverSenderContainer : MediaSenderContainer {
 open class VoiceSenderContainer : MediaSenderContainer {
     public let data:RecordedAudioData
     public let id:Int64?
-    public init(data:RecordedAudioData, id: Int64?, isOneTime: Bool) {
+    public init(data:RecordedAudioData, id: Int64?, isOneTime: Bool, fileOwner: AnyObject? = nil) {
         self.data = data
         self.id = id
-        super.init(path: data.path, isOneTime: isOneTime)
+        super.init(path: data.path, isOneTime: isOneTime, fileOwner: fileOwner)
     }
 
     open override var sendingRight: TelegramChatBannedRightsFlags { return .banSendVoice }
@@ -70,12 +72,12 @@ open class VideoMessageSenderContainer : MediaSenderContainer {
     public let size: CGSize
     public let id:Int64?
     public let shape: TelegramMediaVideoDisplayMetadata.Shape
-    public init(path:String, duration: Int, size: CGSize, id: Int64?, isOneTime: Bool, shape: TelegramMediaVideoDisplayMetadata.Shape = .circle) {
+    public init(path:String, duration: Int, size: CGSize, id: Int64?, isOneTime: Bool, shape: TelegramMediaVideoDisplayMetadata.Shape = .circle, fileOwner: AnyObject? = nil) {
         self.shape = shape
         self.duration = duration
         self.size = size
         self.id = id
-        super.init(path: path, caption: "", isFile: false, isOneTime: isOneTime)
+        super.init(path: path, caption: "", isFile: false, isOneTime: isOneTime, fileOwner: fileOwner)
     }
 
     open override var sendingRight: TelegramChatBannedRightsFlags { return .banSendInstantVideos }

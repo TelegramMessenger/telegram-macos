@@ -1,5 +1,8 @@
 import Foundation
 import TelegramMediaResources
+#if os(Linux)
+import PlatformTestSupport
+#endif
 import XCTest
 
 final class SaveMediaDestinationTests: XCTestCase {
@@ -12,7 +15,9 @@ final class SaveMediaDestinationTests: XCTestCase {
 
     #if os(Linux)
     func testSaveAsReachesAFolderOutsideTheTemporaryVolume() throws {
-        for folder in try otherVolumes() { try checkSaveAs(in: folder) }
+        let volumes = try otherVolumes()
+        try XCTSkipIf(volumes.isEmpty, "needs a second volume")
+        for folder in volumes { try checkSaveAs(in: folder) }
     }
 
     func testSaveAsKeepsWhatItMayNotReplace() throws {
@@ -41,19 +46,6 @@ final class SaveMediaDestinationTests: XCTestCase {
         }
         XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "meanwhile")
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), ["folder", "link", "linked", "source", "target"])
-    }
-
-    private func otherVolumes() throws -> [URL] {
-        let name = UUID().uuidString, probe = manager.temporaryDirectory.appendingPathComponent(name)
-        try Data().write(to: probe)
-        defer { try? manager.removeItem(at: probe) }
-        let others = ["/dev/shm", "/var/tmp", manager.currentDirectoryPath].map { URL(fileURLWithPath: $0) }.filter { folder in
-            let moved = folder.appendingPathComponent(name)
-            guard rename(probe.path, moved.path) != 0 else { return rename(moved.path, probe.path) != 0 }
-            return errno == EXDEV
-        }
-        guard !others.isEmpty else { throw XCTSkip("needs a second volume") }
-        return others
     }
     #endif
 

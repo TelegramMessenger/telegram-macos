@@ -7,7 +7,7 @@ import PlatformServices
 
 public final class MainShellOverlay {
     private let screen: LoomScreenController
-    private var skinObserver: NSObjectProtocol?
+    private var skinObserver: PlatformObservation?
     public let view: LoomHostView
     public private(set) var metrics: Value = .null
     public var changed: (() -> Void)?
@@ -25,21 +25,15 @@ public final class MainShellOverlay {
             return loom.rect(of: target).contains(point)
         }
         if id == "main.update" {
-            let skin = { [weak screen] in
-                let tokens = LoomSkinHost.styles(screen: id) ? LoomSkinHost.chat?.tokens : nil
-                _ = screen?.handle("skin", [tokens ?? .record(LoomRecord())])
-            }
+            let skin = { [weak screen] in _ = screen?.handle("skin", [LoomSkinHost.styles(screen: id) ? LoomSkinHost.chatTokens : .record(LoomRecord())]) }
             skin()
-            skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { _ in skin() }
+            skinObserver = NotificationCenter.default.observe([LoomSkinHost.changed], skin)
             loom.onWindowChange = { [weak screen] _ in screen?.set("smoothText", .bool(screen?.view.backingScaleFactor == 1)) }
             screen.set("smoothText", .bool(view.backingScaleFactor == 1))
         }
+        screen.onEvent = { [weak self] _, _ in self?.refresh() }
         screen.onStateUpdate = { [weak self] in self?.refresh() }
         refresh()
-    }
-
-    deinit {
-        if let skinObserver { NotificationCenter.default.removeObserver(skinObserver) }
     }
 
     public func updateLayout(compact: Bool, parentSize: NSSize) {

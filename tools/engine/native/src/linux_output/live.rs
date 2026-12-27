@@ -313,6 +313,31 @@ fn live_4_after_a_seek_nothing_old_is_heard() {
 
 #[test]
 #[ignore = "needs a sound server"]
+fn live_4b_after_two_seeks_in_a_pause_the_sound_goes_on() {
+    let recorder = Recorder::new();
+    voice(15, 2, RATE, old_sound);
+    open_voice(15, 2, 1., 1.);
+    let mut plays = 0;
+    for _ in 0..20 {
+        thread::sleep(Duration::from_millis(200));
+        lock(&VOICES).remove(&15);
+        client_output_run(15, false);
+        client_output_flush(15);
+        assert!(wait_until(Duration::from_secs(2), || client_output_need(15) > 0));
+        client_output_flush(15);
+        voice(15, 2, RATE / 10, new_sound);
+        feed(15);
+        client_output_run(15, true);
+        plays += usize::from(wait_until(Duration::from_secs(2), || lock(&VOICES)[&15].next >= RATE / 5));
+    }
+    finish_voice(15);
+    let new = recorder.finish().chunks(2).filter(|frame| frame[0] < 0).count();
+    say(format!("{plays} of 20 times the sound goes on, new frames {new}"));
+    assert!(plays == 20 && new + 20 * 600 >= RATE * 2);
+}
+
+#[test]
+#[ignore = "needs a sound server"]
 fn live_5_a_faster_output_keeps_the_pitch() {
     let recorder = Recorder::new();
     let wanted = RATE * 6;

@@ -23,13 +23,5 @@ public enum LoomPeerRecord {
         }
     }
 
-    public static func name(_ peer: EnginePeer) -> LoomRecord {
-        switch peer {
-        case let .user(peer): return ["user": .record(user(peer))]
-        case let .legacyGroup(peer): return ["title": .string(peer.title)]
-        case let .channel(peer): return ["title": .string(peer.title)]
-        case let .community(peer): return ["title": .string(peer.title)]
-        case .secretChat: return [:]
-        }
-    }
+    public static func name(_ peer: EnginePeer) -> LoomRecord { name(peer._asPeer()) ?? [:] }
 }

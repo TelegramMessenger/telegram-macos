@@ -2,17 +2,7 @@ import PortableFoundation
 import Postbox
 import XCTest
 
-final class FileCallsTests: XCTestCase {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("engine-files-" + UUID().uuidString)
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
-    }
-
+final class FileCallsTests: FolderTests {
     func testFilesAreReplacedAndDeleted() throws {
         try check(root.path)
     }
@@ -47,6 +37,8 @@ final class FileCallsTests: XCTestCase {
         try write("first", to: "partial")
         XCTAssertEqual(posix_rename(partial, complete), 0)
         XCTAssertEqual(try read("complete"), "first")
+        let reader = posix_open(complete, POSIX_O_RDONLY, 0)
+        XCTAssertEqual([posix_fsync(reader), posix_fcntl(reader, POSIX_F_FULLFSYNC, 0), posix_close(reader)], [0, 0, 0])
         try write("second", to: "partial")
         XCTAssertEqual(posix_rename(partial, complete), 0)
         XCTAssertEqual(try read("complete"), "second")
@@ -70,9 +62,13 @@ final class FileCallsTests: XCTestCase {
         #endif
     }
 
-    func testANameWithRepeatedSlashesNamesTheCopy() throws {
+    func testTheNameOfAFileNamesTheCopy() throws {
         try write("a", to: "source")
-        for (name, copy) in ["a//é": "é", "a///日.pdf//": "日.pdf", "//": "file", "b.pdf": "b.pdf"] {
+        var names = ["a//é": "é", "a///日.pdf//": "日.pdf", "//": "file", "b.pdf": "b.pdf"]
+        #if os(Windows)
+        names["a<b>\"c|d?e*f.stl"] = "a_b__c_d_e_f.stl"
+        #endif
+        for (name, copy) in names {
             XCTAssertEqual(MediaBoxPlaintextLeaseStore.shared.lease(sourcePath: root.appendingPathComponent("source").path, fileName: name)?.path.split(separator: "/").last.map(String.init), copy)
         }
     }

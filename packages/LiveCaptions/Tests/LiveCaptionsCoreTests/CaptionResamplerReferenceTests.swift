@@ -24,7 +24,7 @@ func speechLikeInt16(count: Int, rate: Int) -> Data {
 }
 
 func resampledPackets(_ input: Data, rate: Int, size: Int) throws -> [Float] {
-    var resampler = try XCTUnwrap(CaptionResampler(inputRate: rate))
+    let resampler = try XCTUnwrap(CaptionResampler(inputRate: rate))
     return stride(from: 0, to: input.count, by: size).flatMap { start in
         resampler.process(int16: input[start ..< min(start + size, input.count)])
     }

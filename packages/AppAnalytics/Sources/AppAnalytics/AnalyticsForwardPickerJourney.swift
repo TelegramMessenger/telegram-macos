@@ -104,11 +104,7 @@ public final class AnalyticsForwardPickerJourney: AnalyticsRetryFlowJourney {
     public func discard() { endObservation() }
 
     func revokeAnalytics() {
-        flow?.discard()
-        flow = nil
-        stage = nil
-        retryPending = false
-        retryCount = 0
+        resetRetryFlow()
         submission = nil
         searched = false
     }

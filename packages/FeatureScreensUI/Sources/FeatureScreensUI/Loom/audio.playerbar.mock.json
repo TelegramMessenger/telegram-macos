@@ -12,6 +12,9 @@
     }
   },
   "libraries": {
+    "app.now": {
+      "value": 1765900000
+    },
     "audioPlayer.playback": {
       "value": {
         "animated": false,

@@ -199,6 +199,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     }
 
     func updateEditable(_ editable: Bool, peerView: PeerView, controller: PeerInfoSession<Context>) -> Bool { true }
+    func hasEdits(_ view: PeerView) -> Bool { false }
     func dismissEdition() {}
 
     private let editRequest = MetaDisposable()
@@ -289,11 +290,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         self.getSavedMusicContext = getSavedMusicContext
     }
 
-    deinit {
-        editRequest.dispose()
-        toggleNotificationsDisposable.dispose()
-        deleteDisposable.dispose()
-    }
+    deinit { [editRequest, toggleNotificationsDisposable, deleteDisposable].forEach { $0.dispose() } }
 }
 
 struct PeerMediaTabsData: Equatable {
@@ -495,7 +492,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     @discardableResult
     fileprivate func layoutProfileIdentity() -> Bool {
-        guard let item = profileIdentityItem, item.scrollHost === list else {
+        guard let item = profileIdentityItem, item.scrollHost === list, item.canPinProfileIdentity else {
             _ = page?.loomView?.runtime.handle("clearIdentity", [])
             list.clearPinnedHeaderIdentity()
             return false
@@ -693,7 +690,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
     private let revenueContext: StarsRevenueStatsContext?
     private let tonRevenueContext: StarsRevenueStatsContext?
     
-    private let starGiftsProfile: ProfileGiftsContext
+    private let starGiftsProfile: ProfileGiftsContext?
     private let savedMuicProfile: ProfileSavedMusicContext?
 
     public let threadInfo: ThreadInfo?
@@ -884,7 +881,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         self.threadInfo = threadInfo
         self.mediaMode = mediaMode
         self.initialState = initialState
-        self.starGiftsProfile = starGiftsProfile ?? ProfileGiftsContext(account: context.account, peerId: peerId)
+        self.starGiftsProfile = starGiftsProfile ?? (peerId.namespace == Namespaces.Peer.CloudGroup && linkedBotChannelId == nil ? nil : ProfileGiftsContext(account: context.account, peerId: peerId))
         self.stories = (peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudChannel) ? (stories ?? .init(account: context.account, peerId: peerId)) : nil
 
         let revenue = peerInfoRevenueAccess(peer)
@@ -1289,6 +1286,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
             if state == .Edit {
                 guard !arguments.isLoomEditSaving else { return }
                 arguments.beginLoomEditSession()
+                self.page?.unsavedInput = { [weak self, weak arguments] in self?.state == .Edit && self?.peerView.with { $0 }.flatMap { arguments?.hasEdits($0) } == true }
             }
             let updateState = arguments.updateEditable(state == .Edit, peerView: peerView, controller: self)
             let table = self.surface.list
@@ -1366,6 +1364,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
 
     public func escapeKeyAction() -> KeyHandlerResult {
         if state == .Edit {
+            if page?.asksBeforeLeaving(then: { [weak self] in if self?.state == .Edit { _ = self?.escapeKeyAction() } }) == true { return .invoked }
             updateArguments { $0.dismissEdition() }
             manageFlow?.finish(.cancelled)
             state = .Normal

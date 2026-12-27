@@ -24,6 +24,9 @@ state focus = nil
 state title = ""
 state subtitle = ""
 state expanded = [:]
+state voterRequests = [:]
+
+let collapsedVoterCount = 10
 
 func voteCount(n) = quiz ? l10n("Chat.Quiz.TotalVotes_other", n) : l10n("Chat.Poll.TotalVotes1_other", n)
 func validEmojiEntities(entities, total) = sortBy(
@@ -89,9 +92,9 @@ func percentages(options, total) {
 }
 func visible(page, open) {
     let voters = page.voters ?? []
-    return open || (!page.canLoadMore && count(voters) <= 15) ? voters : slice(voters, 0, 10)
+    return open ? voters : slice(voters, 0, collapsedVoterCount)
 }
-func placeholderCount(o) = o.votes > 14 ? 10 : o.votes
+func placeholderCount(o) = min(o.votes, collapsedVoterCount)
 func showsPlaceholders(page) = count(page.voters) == 0 && (!page.loaded || page.loading)
 func remaining(o, page, visibleCount, placeholders) = placeholders ? o.votes - placeholderCount(o) :
     max(0, (page.canLoadMore ? (page.count ?? o.votes) : count(page.voters)) - visibleCount)
@@ -112,14 +115,18 @@ component PollText(spans, size, lines, id) {
 }
 
 component OptionHeader(option, id, percent, open) {
+    let page = data.pages[option.id]
     HStack(spacing: 0) {
         PollText(spans: pollSpans(option.text, option.entities, false), size: 11.5, lines: 1, id: "answer-" + option.id)
         Label(text: " — \(percent)%", role: "footnote").lineLimit(1).priority(1)
         Spacer().frame(width: 14)
         Spacer()
-        if open {
-            Label(text: l10n("PollResults.Collapse"), role: "footnote").lineLimit(1).textAlign(.center).priority(1).markdown()
-                .onLink { expanded[option.id] = false }.id("collapse-" + option.id)
+        if open && (page.canLoadMore || count(page.voters) > collapsedVoterCount) {
+            let collapse = markdown.plain(l10n("PollResults.Collapse"))
+            PlainButton {
+                Label(text: collapse, role: "footnote", tone: "accent").lineLimit(1)
+            }.frame(height: 30).priority(1).id("collapse-" + option.id)
+                .accessibility(collapse, role: "button").onTap { expanded[option.id] = false }
         } else {
             Label(text: voteCount(option.votes), role: "footnote").lineLimit(1).textAlign(.center).priority(1)
         }
@@ -131,12 +138,15 @@ component Voters(option, open) {
     let page = data.pages[option.id]
     let voters = visible(page, open)
     let visibleCount = count(voters)
-    let canLoadMore = page.canLoadMore
     let placeholders = showsPlaceholders(page)
     let more = remaining(option, page, visibleCount, placeholders)
     if placeholders {
         Card(trailing: 0) {
-            for index in range(placeholderCount(option)) key index { PollResultsPlaceholder().id("placeholder-\(option.id)-\(index)") }
+            List(spacing: 0) {
+                for index in range(placeholderCount(option)) key index {
+                    PollResultsPlaceholder().id("placeholder-\(option.id)-\(index)")
+                }
+            }
             if more > 0 { MoreVoters(option: option, count: more, enabled: false) }
         }
     } else if visibleCount > 0 {
@@ -147,25 +157,34 @@ component Voters(option, open) {
                     let mark = nameMark.row(voter, voter.id)
                     PeerRow(id: id, avatar: voterAvatar(voter), title: voter.name, value: voterDate(voter), badge: mark.badge, mark: mark.mark, markWidth: mark.markWidth, leftMark: mark.leftMark, trust: mark.trust, height: 46, photo: 32)
                         .onTap { ui.done(voter.id) }
-                    if index < visibleCount - 1 || canLoadMore {
+                    if index < visibleCount - 1 || more > 0 {
                         RowSeparator(inset: mark.leftMark == "" ? 42 : 60)
                     } else {
                         Spacer().frame(height: 1)
                     }
                 }
             }
-            if more > 0 && canLoadMore {
-                if page.loading && open {
+            if more > 0 {
+                if open && (page.loading || voterRequests[option.id] != nil) {
                     LoadingRow(height: 42).id("loading-" + option.id)
                 } else {
                     MoreVoters(option: option, count: more, enabled: true)
                 }
             }
         }
-        if more > 0 && !canLoadMore {
-            Surface(role: "card", shape: "cardBottom") {
-                MoreVoters(option: option, count: more, enabled: true)
-            }.fillWidth().clip().margin(h: pageInset)
+    }
+}
+
+func updateVoterRequest(id, page) {
+    let request = voterRequests[id]
+    if request != nil {
+        if !page.canLoadMore || count(page.voters) > request.from || (request.phase == "loading" && !page.loading) {
+            voterRequests[id] = nil
+        } else if request.phase == "refresh" && !page.loading {
+            voterRequests[id] = nil
+            if expanded[id] { emit("moreVoters", id) }
+        } else if request.phase == "requested" && page.loading {
+            voterRequests[id].phase = "loading"
         }
     }
 }
@@ -173,8 +192,9 @@ component Voters(option, open) {
 on appear() { emit("showBallot") }
 
 on change(name) {
-    if name == "data" && data.question.options != nil && ballot != data.question.options {
-        emit("showBallot")
+    if name == "data" {
+        if data.question.options != nil && ballot != data.question.options { emit("showBallot") }
+        for id in keys(voterRequests) { updateVoterRequest(id, data.pages[id]) }
     }
 }
 
@@ -204,7 +224,10 @@ on moreVoters(id) {
         let voters = visible(page, expanded[id] ?? false)
         if !showsPlaceholders(page) && remaining(choice, page, count(voters), false) > 0 {
             expanded[id] = true
-            if page.canLoadMore && !page.loading { messages.loadPollVoters(peerId, messageId, id) }
+            if page.canLoadMore && count(voters) == count(page.voters) && voterRequests[id] == nil {
+                voterRequests[id] = ["from": count(voters), "phase": page.loading ? "refresh" : "requested"]
+                if !page.loading { messages.loadPollVoters(peerId, messageId, id) }
+            }
         }
     }
 }

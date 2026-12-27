@@ -30,8 +30,9 @@ public final class LinuxCaptureDevices: PlatformCaptureDevices {
 
     public func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { listedCameras.map { DesktopCaptureInput($0, capturesVideo: true) } }
     public var microphones: [PlatformCaptureInput] { sound("capture").map { DesktopCaptureInput($0.device, capturesVideo: false) } }
+    public var defaultMicrophone: PlatformCaptureInput? { nil }
     public var audioOutputs: [PlatformAudioOutput] { sound("playback").map { PlatformAudioOutput(id: $0.number, uniqueID: $0.device.id, localizedName: $0.device.name) } }
-    public var defaultAudioOutputID: String { audioOutputs.first?.uniqueID ?? "" }
+    public var defaultAudioOutputID: String { "" }
 
     public func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation {
         PlatformWatch.observeChanges(on: queue, read: { [self] in $0(self.devices) }, readFirst: true, follow: { refresh in

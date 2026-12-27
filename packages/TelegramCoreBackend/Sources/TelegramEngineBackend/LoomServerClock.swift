@@ -5,7 +5,7 @@ public enum LoomServerClock {
         local + timeDifference
     }
 
-    static func giftIsLocked(until unlock: Int32?, now: TimeInterval) -> Bool {
+    public static func giftIsLocked(until unlock: Int32?, now: TimeInterval) -> Bool {
         guard let unlock else { return false }
         return Double(unlock) > now
     }
@@ -20,7 +20,7 @@ public enum LoomServerClock {
     }
 }
 
-extension LoomAppDataAccountHooks {
+public extension LoomAppDataAccountHooks {
     var serverNow: TimeInterval {
         LoomServerClock.now(context?.timeDifference ?? 0)
     }

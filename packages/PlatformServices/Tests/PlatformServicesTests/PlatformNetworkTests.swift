@@ -28,10 +28,7 @@ final class PlatformNetworkTests: XCTestCase {
     }
 
     func testTheServiceOfTheSystemReplacesTheFallback() {
-        final class Network: PlatformNetwork {
-            func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { PlatformBlockObservation({}) }
-        }
-        let network = Network()
+        let network = PortableNetwork()
         XCTAssertTrue(Platform.headless(network: network).network === network)
     }
 

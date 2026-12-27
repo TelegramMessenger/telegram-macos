@@ -15,7 +15,6 @@ final class PortableSampleSynchronizer: PlatformSampleSynchronizer {
          schedule: @escaping (Double, @escaping () -> Void) -> Void = PortableSampleVideoLayer.onTime()) {
         self.sound = sound
         video = PortableSampleVideoQueue(videoDisplay, layer: PortableSampleVideoLayer(videoDisplay, schedule: schedule), clock: sound.clock)
-        sound.onMove = { [weak video] in video?.clockChanged() }
     }
 
     deinit {
@@ -306,10 +305,6 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
         ask()
     }
 
-    func clockChanged() {
-        onMain { self.layer.advance() }
-    }
-
     func close() {
         lock.withLock { isClosed = true }
         requests.stop()
@@ -343,8 +338,8 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
             (awaited, newest) = (nil, nil)
             return self.generation
         }
-        onMain {
-            flush(self.layer)
+        layer.onMain {
+            flush($0)
             self.appliedGeneration = generation
             self.pump()
         }
@@ -371,9 +366,5 @@ final class PortableSampleVideoQueue: PlatformSampleQueue {
 
     private func ask() {
         requests.ask(while: { isReadyForMoreMediaData })
-    }
-
-    private func onMain(_ body: @escaping () -> Void) {
-        if Thread.isMainThread { body() } else { DispatchQueue.main.async(execute: body) }
     }
 }

@@ -1,17 +1,19 @@
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package
 import symbolicate
+import test_package
 
 CRASH = r"""#define _GNU_SOURCE
 #include <dlfcn.h>
@@ -149,6 +151,39 @@ class WindowsCrashTests(Folder):
         path = report(self.root, [{"name": "Program.exe", "uuid": identifier, "age": int(age)}], [(0, start)])
         self.assertRegex(symbolicate.symbolicate(path, [symbols]), r"0 Program.exe \+0x[0-9a-f]+ fall at .*crash\.c:")
 
+    @unittest.skipUnless(shutil.which("llvm-strip"), "needs llvm-strip")
+    def test_dwarf_windows_image_without_pdb_uses_its_pe_identity(self):
+        source, code, built, listing = (self.root / name for name in ("probe.c", "probe.obj", "Program.exe", "Program.map"))
+        source.write_text("__declspec(noinline) int probe(int value) { return value + 1; }\n"
+                          "int main(void) { return probe(2) != 3; }\n")
+        subprocess.run(["clang", "--target=x86_64-pc-windows-msvc", "-g", "-gdwarf", "-O0", "-c", str(source), "-o", str(code)], check=True)
+        subprocess.run(["lld-link", "/debug:dwarf", "/entry:main", "/subsystem:console", "/nodefaultlib",
+                        f"/map:{listing}", f"/out:{built}", str(code)], check=True)
+        data = built.read_bytes()
+        header, = struct.unpack_from("<I", data, 0x3c)
+        timestamp, = struct.unpack_from("<I", data, header + 8)
+        size, = struct.unpack_from("<I", data, header + 24 + 56)
+        offset = int(re.search(r"\sprobe\s+([0-9a-f]{16})", listing.read_text()).group(1), 16) - 0x140000000
+        symbols = self.root / "symbols"
+        with patch.object(package, "SYSTEM", "Windows"):
+            package.keep_symbols(built, built, symbols)
+        subprocess.run(["llvm-strip", "--strip-debug", str(built)], check=True)
+        packed_size, = struct.unpack_from("<I", built.read_bytes(), header + 24 + 56)
+        self.assertLess(packed_size, size)
+        image = {"name": "PROGRAM.EXE", "uuid": str(uuid.UUID(int=0)), "age": 0, "timestamp": timestamp, "size": packed_size}
+        for image_size in (size, packed_size):
+            path = report(self.root, [image | {"size": image_size}], [(0, offset)])
+            self.assertRegex(symbolicate.symbolicate(path, [symbols, self.root]), r"0 PROGRAM.EXE \+0x[0-9a-f]+ probe at .*probe\.c:")
+        for change in ({"timestamp": timestamp + 1}, {"size": size + 1}, {"name": "Other.exe"},
+                       {"uuid": str(uuid.uuid4()), "age": 1}, {"age": 1}, {"timestamp": True}):
+            with self.subTest(change=change):
+                self.assertIn("(no symbols)", symbolicate.symbolicate(report(self.root, [image | change], [(0, offset)]), [symbols]))
+        other = self.root / "other"
+        other.mkdir()
+        duplicate = other / "Program.exe"
+        duplicate.write_bytes((symbols / "Program.exe").read_bytes() + b"other image")
+        self.assertIn("(no symbols)", symbolicate.symbolicate(report(self.root, [image], [(0, offset)]), [symbols, other]))
+
     def test_six_thousand_frames_across_six_threads_are_symbolized_in_order(self):
         source, code, built, listing, symbols = (self.root / name for name in ("crash.c", "crash.obj", "Program.exe", "Program.map", "symbols"))
         source.write_text(SPANNING)
@@ -201,9 +236,60 @@ class StrangersReportTests(Folder):
         for image in ({"buildID": "../../etc/passwd"}, {"buildID": "ab"}, {"buildID": "AB" * 20}, {"uuid": "../x", "age": 1}, {"uuid": identifier, "age": "1"}, {}):
             self.assertIsNone(symbolicate.image_key(image), image)
 
+    def test_pe_fallback_is_bounded_and_indexes_both_image_sizes(self):
+        data = bytearray(test_package.windows_program(test_package.X64))
+        header, optional = 0x80, 0x80 + 24
+        section = optional + struct.unpack_from("<H", data, header + 20)[0] + 40
+        raw, debug = len(data), test_package.START + 4096
+        strings = b".debug_info\0"
+        struct.pack_into("<HIII", data, header + 6, 2, 1234, raw + 16, 0)
+        struct.pack_into("<I", data, optional + 32, 4096)
+        struct.pack_into("<I", data, optional + 56, debug + 4096)
+        struct.pack_into("<8sIIII16x", data, section, b"/4", 16, debug, 16, raw)
+        data.extend(bytes(16) + struct.pack("<I", len(strings) + 4) + strings)
+        path = self.root / "Test.exe"
+        path.write_bytes(data)
+        keys = {("test.exe", 1234, size): path for size in (debug, debug + 4096)}
+        self.assertEqual(symbolicate.index_symbols([self.root]), keys)
+        image = {"name": "TEST.EXE", "uuid": str(uuid.UUID(int=0)), "age": 0, "timestamp": 1234, "size": debug}
+        self.assertIn(symbolicate.image_key(image), keys)
+        for change in ({"name": "../Test.exe"}, {"size": 0}, {"timestamp": True}, {"age": 1}):
+            self.assertIsNone(symbolicate.image_key(image | change))
+        path.write_bytes(data[:-1])  # incomplete string table
+        self.assertIsNone(symbolicate.identity(path))
+
     def test_names_from_the_report_cannot_steer_the_terminal(self):
         read = self.read('{"usedImages":[{"name":"\\u001b[2Jx\\n"}],"threads":[{"frames":[{"imageIndex":0,"imageOffset":1}]}]}')
         self.assertEqual(read, "Thread 0:\n    0 ?[2Jx? +0x1 (no symbols)\n")
+
+    def linux_image(self, build):
+        note = struct.pack("<III4s", 4, len(build), symbolicate.NT_GNU_BUILD_ID, b"GNU\0") + build
+        elf = bytearray(test_package.linux_program(""))
+        struct.pack_into("<I4xQ16xQ", elf, 64, symbolicate.PT_NOTE, len(elf), len(note))
+        linux = self.root / "Telegram.debug"
+        linux.write_bytes(elf + note)
+        return linux
+
+    def test_index_continues_when_a_file_empties_before_mapping(self):
+        (self.root / "First").write_bytes(b"MZ")
+        build = bytes(range(20))
+        linux = self.linux_image(build)
+        with patch.object(symbolicate.mmap, "mmap", wraps=symbolicate.mmap.mmap, side_effect=[ValueError("empty file"), DEFAULT]):
+            self.assertEqual(symbolicate.index_symbols([self.root]), {build.hex(): linux})
+
+    def test_index_reads_image_ids_without_copying_the_whole_file(self):
+        build = bytes(range(20))
+        linux = self.linux_image(build)
+
+        identifier = uuid.UUID("0123abcd-0000-1111-2222-0123456789ab")
+        pe = bytearray(test_package.windows_program(test_package.X64))
+        struct.pack_into("<II", pe, 0x80 + 24 + 112 + 6 * 8, test_package.START, 28)
+        struct.pack_into("<12xI8xI", pe, test_package.SECTION, symbolicate.CODEVIEW, len(pe))
+        windows = self.root / "Telegram.exe"
+        windows.write_bytes(pe + b"RSDS" + identifier.bytes_le + struct.pack("<I", 2))
+
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("whole file read")):
+            self.assertEqual(symbolicate.index_symbols([self.root]), {build.hex(): linux, f"{identifier} 2": windows})
 
     def test_files_that_are_no_programs_are_passed_over(self):
         for name, content in (("text", b"hello"), ("short", b"\x7fELF"), ("broken", b"MZ" + bytes(70)), ("elf32", b"\x7fELF\x01" + bytes(80))):

@@ -10,43 +10,30 @@ import TelegramUtils
 import InputDataUI
 import ModerationRules
 
-private func moderationEligibility(channel: TelegramChannel, accountPeerId: PeerId, member: Peer) -> ModerationEligibility {
-    ModerationEligibility(isChannel: channel.isChannel, canBanMembers: channel.hasPermission(.banMembers), isSelf: member.id == accountPeerId, isUserOrBot: member.isUser || member.isBot)
-}
-
-private func canModerateChannelParticipant(channel: TelegramChannel, accountPeerId: PeerId, member: Peer, participant: ChannelParticipant?) -> Bool {
-    let eligibility = moderationEligibility(channel: channel, accountPeerId: accountPeerId, member: member)
-    guard eligibility.mayOffer, let participant, participant.peerId == member.id else { return false }
-    let role: ModerationParticipantRole
+func moderationRole(_ participant: ChannelParticipant, accountPeerId: PeerId) -> ModerationParticipantRole {
     switch participant {
-    case .creator:
-        role = .creator
-    case let .member(_, _, adminInfo, _, _, _):
-        if let adminInfo {
-            role = .administrator(canEdit: adminInfo.canBeEditedByAccountPeer, promotedByAccount: adminInfo.promotedBy == accountPeerId)
-        } else {
-            role = .member
-        }
+    case .creator: .creator
+    case let .member(_, _, admin?, _, _, _): .administrator(canEdit: admin.canBeEditedByAccountPeer, promotedByAccount: admin.promotedBy == accountPeerId)
+    case .member: .member
     }
-    return eligibility.mayModerate(role, accountIsCreator: channel.flags.contains(.isCreator))
 }
 
 final class ChannelParticipantModerationMenu {
     let authorizedParticipant: Signal<ChannelParticipant?, NoError>
-    private let accountPeerId: PeerId
-    private let member: Peer
+    private let mayOffer: (TelegramChannel, ChannelParticipant?) -> Bool
     private let disposable = MetaDisposable()
     private(set) var isAuthorized = false
 
     init(accountPeerId: PeerId, member: Peer, participant: Signal<(TelegramChannel?, ChannelParticipant?), NoError>) {
-        self.accountPeerId = accountPeerId
-        self.member = member
+        let mayOffer = { (channel: TelegramChannel, participant: ChannelParticipant?) -> Bool in
+            let eligibility = ModerationEligibility(isChannel: channel.isChannel, canBanMembers: channel.hasPermission(.banMembers), isSelf: member.id == accountPeerId, isUserOrBot: member.isUser || member.isBot)
+            guard let participant else { return eligibility.mayOffer }
+            return participant.peerId == member.id && eligibility.mayModerate(moderationRole(participant, accountPeerId: accountPeerId), accountIsCreator: channel.flags.contains(.isCreator))
+        }
+        self.mayOffer = mayOffer
         self.authorizedParticipant = participant
         |> map { channel, participant -> ChannelParticipant? in
-            guard let channel, canModerateChannelParticipant(channel: channel, accountPeerId: accountPeerId, member: member, participant: participant) else {
-                return nil
-            }
-            return participant
+            channel.flatMap { mayOffer($0, participant) ? participant : nil }
         }
         |> then(.single(nil))
         |> take(1)
@@ -55,10 +42,7 @@ final class ChannelParticipantModerationMenu {
     }
 
     func items(channel: TelegramChannel, participant: ChannelParticipant?, restrict: @escaping () -> Void, ban: @escaping () -> Void) -> [ContextMenuItem] {
-        guard moderationEligibility(channel: channel, accountPeerId: accountPeerId, member: member).mayOffer else {
-            return []
-        }
-        if let participant, !canModerateChannelParticipant(channel: channel, accountPeerId: accountPeerId, member: member, participant: participant) {
+        guard mayOffer(channel, participant) else {
             return []
         }
         let restrict = ChannelParticipantModerationMenuItem(L.chat.contextRestrict, authorization: self, handler: restrict, itemImage: "menu_restrict")
@@ -174,11 +158,7 @@ public func channelParticipantModerationMenuItems(context: any AccountContextPro
                         return channelParticipantHasBannedRights(participant, rights: rights) ? .verified : .unverified
                     }
                 }
-                _ = update.startStandalone(next: { success in
-                    subscriber.putNext(success)
-                }, completed: {
-                    subscriber.putCompletion()
-                })
+                _ = update.startStandalone(next: subscriber.putNext, completed: subscriber.putCompletion)
                 return EmptyDisposable
             }
         }

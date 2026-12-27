@@ -59,12 +59,6 @@ struct StoryReactionAction {
     }
 }
 
-final class StoryRecordingHandle: ValueEquatable {
-    let session: ChatRecordingState
-    init(_ session: ChatRecordingState) { self.session = session }
-    func isValueEqual(to other: StoryRecordingHandle) -> Bool { self.session === other.session }
-}
-
 final class StoryInteraction {
     struct State: Equatable {
         struct StreamCall: ValueEquatable {
@@ -112,7 +106,7 @@ final class StoryInteraction {
         var isSeeking = false
         var canRecordVoice: Bool = true
         var emojiState: EntertainmentState = FastSettings.entertainmentState
-        var inputRecording: StoryRecordingHandle?
+        var inputRecording: ChatRecordingState?
         var recordType: RecordingStateSettings = FastSettings.recordingState
         var stealthMode: Stories.StealthModeState = .init(activeUntilTimestamp: nil, cooldownUntilTimestamp: nil)
         var slowMode: SlowMode?
@@ -163,56 +157,43 @@ final class StoryInteraction {
     func captureReplyValidity() -> () -> Bool { replyActions.captureValidity() }
     func captureReplyAction() -> () -> Bool { replyActions.captureAction() }
 
-    func startRecording(context: any AccountContextProtocol, analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via? = nil, sendMedia: @escaping ([MediaSenderContainer]) -> Void, sendRecordingMedia: (([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void)? = nil) {
-        let isAudio = presentation.recordType == .voice
-        let journey = AnalyticsRecordingJourney(context: analyticsContext, kind: isAudio ? .voice : .video, surface: .storyReply, initialMode: autohold ? .locked : .hold, via: via)
-        let session: ChatRecordingState = isAudio ? ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold) : ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
-        session.inheritAnalyticsContext(analyticsContext)
-        session.analyticsRecordingJourney = journey
-        if let video = session as? ChatRecordingVideoState {
-            guard VideoRecorderModal.present(context, video, sendMedia, sendRecordingMedia, { [weak self] in self?.resetRecording() }) != nil else { return }
-        } else {
-            session.start()
-        }
-        update { $0.inputRecording = StoryRecordingHandle(session) }
-    }
-
     func update(animated: Bool = true, _ f: (inout State) -> Void) {
         let oldValue = presentation
         var updated = oldValue
         f(&updated)
+        let oldScope = StoryReplyScope(peer: oldValue.entryId, story: oldValue.focusedStoryId, closed: oldValue.closed, live: oldValue.mediaCall != nil, call: oldValue.mediaCall?.call?.internalId)
+        let newScope = StoryReplyScope(peer: updated.entryId, story: updated.focusedStoryId, closed: updated.closed, live: updated.mediaCall != nil, call: updated.mediaCall?.call?.internalId)
+        let cancelled = oldScope != newScope ? updated.inputRecording : nil
+        if cancelled != nil { updated.inputRecording = nil }
         presentation = updated
-        replyActions.update(
-            from: StoryReplyScope(peer: oldValue.entryId, story: oldValue.focusedStoryId, closed: oldValue.closed, live: oldValue.mediaCall != nil, call: oldValue.mediaCall?.call?.internalId),
-            to: StoryReplyScope(peer: presentation.entryId, story: presentation.focusedStoryId, closed: presentation.closed, live: presentation.mediaCall != nil, call: presentation.mediaCall?.call?.internalId))
+        replyActions.update(from: oldScope, to: newScope)
+        cancelled?.analyticsRecordingJourney?.cancel()
+        cancelled?.cancel()
         if oldValue != presentation {
             presentationPromise.set(.init(value: presentation, animated: animated))
         }
     }
 
-    private func persistVolume() {
-        FastSettings.storyIsMuted = presentation.isMuted
-        FastSettings.setStoryVolumeRate(presentation.volume)
+    func cancelRecording() {
+        let recorder = presentation.inputRecording
+        resetRecording()
+        recorder?.analyticsRecordingJourney?.cancel()
+        recorder?.cancel()
     }
 
     func updateMagnify(_ value: CGFloat) { update { $0.magnified = value != 1.0 } }
     func resetRecording() { update { $0.inputRecording = nil } }
     func hasNoSound(_ story: EngineStoryItem) -> Bool { (story.media._asMedia() as? TelegramMediaFile)?.hasNoSound ?? true }
 
-    func toggleMuted() {
-        update {
-            $0.isMuted = !$0.isMuted
-            $0.volume = $0.isMuted ? 0 : 1
-        }
-        persistVolume()
-    }
+    func toggleMuted() { setVolume(presentation.isMuted ? 1 : 0) }
 
     func setVolume(_ volume: Float) {
         update {
             $0.volume = volume
             $0.isMuted = $0.volume == 0
         }
-        persistVolume()
+        FastSettings.storyIsMuted = presentation.isMuted
+        FastSettings.setStoryVolumeRate(presentation.volume)
     }
 
     func clearInput() {
@@ -243,6 +224,32 @@ final class StoryArguments {
         self.interaction = interaction
         self.chatSession = chatSession
         self.actions = actions
+    }
+
+    func startRecording(analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via?) {
+        let isAudio = interaction.presentation.recordType == .voice
+        let journey = AnalyticsRecordingJourney(context: analyticsContext, kind: isAudio ? .voice : .video, surface: .storyReply, initialMode: autohold ? .locked : .hold, via: via)
+        let session: ChatRecordingState = isAudio ? ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold) : ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
+        session.inheritAnalyticsContext(analyticsContext)
+        session.analyticsRecordingJourney = journey
+        if let video = session as? ChatRecordingVideoState {
+            let send = recordingSender(analyticsContext)
+            guard VideoRecorderModal.present(context, video, { send($0, nil) }, send, { [weak interaction] in interaction?.resetRecording() }) != nil else { return }
+        } else {
+            session.start()
+        }
+        interaction.update { $0.inputRecording = session }
+    }
+
+    func recordingSender(_ analyticsContext: AnalyticsContext) -> ([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void {
+        let isCurrent = interaction.captureReplyValidity()
+        return { [weak chatSession] medias, request in
+            guard isCurrent(), let chatSession else {
+                request?.end()
+                return
+            }
+            chatSession.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
+        }
     }
 
     func longDown() { interaction.update { $0.longDown = true } }
@@ -358,35 +365,28 @@ public enum StoryViewerLoomLibrary {
         defer { presentation.end() }
         let storyContent = StoryContentContextImpl(source: StoryContentSource(context), order: StorySubscriptionOrder(fixedSubscriptionOrder: []), isHidden: isHidden, focusedPeerId: initialId?.peerId, singlePeer: singlePeer)
 
-        let signal = origin.preservingPresentation(origin.preservingPresentation(storyContent.state
-        |> deliverOn(prepareQueue)
-        |> take(1))
-        |> mapToSignal { state -> Signal<StoryContentContextState, NoError> in
-            if let slice = state.slice {
-                let source = origin.restricting(peerId: slice.peer.id)
-                let presentation = source.beginPresentation()
-                defer { presentation.end() }
-                return source.preservingPresentation(waitUntilStoryMediaPreloaded(context: context, peerId: slice.peer.id, storyItem: slice.item.storyItem)
-                |> timeout(4.0, queue: .mainQueue(), alternate: .complete())
-                |> map { _ -> StoryContentContextState in
-                }
-                |> then(.single(state)))
-            } else {
-                return .single(state)
-            }
+        let navigation = context.bindings.rootNavigation(), opener = navigation.controller
+        let signal = origin.preservingPresentation(origin.preservingPresentation(storyContent.firstSlice(within: 2.0)
+        |> deliverOn(prepareQueue))
+        |> mapToSignal { slice -> Signal<StoryContentContextState.FocusedSlice?, NoError> in
+            guard let slice else { return .single(nil) }
+            let source = origin.restricting(peerId: slice.peer.id)
+            let presentation = source.beginPresentation()
+            defer { presentation.end() }
+            return source.preservingPresentation(waitUntilStoryMediaPreloaded(context: context, peerId: slice.peer.id, storyItem: slice.item.storyItem)
+            |> timeout(4.0, queue: .mainQueue(), alternate: .complete())
+            |> map { _ -> StoryContentContextState.FocusedSlice? in }
+            |> then(.single(slice)))
         }
         |> deliverOnMainQueue
-        |> map { state in
-            guard let slice = state.slice else { return }
+        |> map { slice in
+            guard initialId?.unavailable == nil || navigation.controller === opener else { return }
+            guard let slice else { initialId?.unavailable?(); return }
             present(context, storyContent: storyContent, peerId: slice.peer.id, initial: initialId, origin: origin)
         }
         |> ignoreValues)
 
-        if let setProgress = initialId?.setProgress {
-            setProgress(signal)
-        } else {
-            _ = signal.start()
-        }
+        (initialId?.setProgress ?? { _ = $0.start() })(signal)
     }
 
     private static func presentWhenReady<Context: AccountContextProtocol>(
@@ -590,7 +590,7 @@ public enum StoryViewerLoomLibrary {
                 if args.first?.asString == "premium" {
                     context.showPremium(.stories__save_to_gallery, theme: darkAppearance)
                 }
-            case "stopRecording": interactions.resetRecording()
+            case "stopRecording": interactions.cancelRecording()
             case "caption": current?.setCaption(open: args.first?.isTruthy == true, animated: args.last?.isTruthy == true)
             case "requestDelete":
                 if let story = current?.story, interactions.presentation.entryId == context.peerId { deleteStory(story) }
@@ -600,7 +600,7 @@ public enum StoryViewerLoomLibrary {
                 executeDelete(target)
             case "showViewers": if let story = current?.story { showViewers(story) }
             case "pause": interactions.update(animated: args.last?.isTruthy == true) { $0.isPaused = args.first?.isTruthy == true }
-            case "startRecordingShortcut": startRecordingShortcut()
+            case "startRecordingShortcut": startRecording(true, via: .shortcut)
             case "zoom": if args.first?.asString == "in" { current?.zoomIn() } else { current?.zoomOut() }
             case "prepareClose": prepareClose()
             case "overlays": updateOverlays()
@@ -1293,26 +1293,14 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        private func beginRecording(autohold: Bool, via: AnalyticsValues.Via?) {
+        func startRecording(_ autohold: Bool, via: AnalyticsValues.Via? = nil) {
+            guard via != nil || context.peerId != interactions.presentation.entryId else { return }
             if !interactions.presentation.canRecordVoice {
                 current?.showVoiceError()
             } else if checkSendRateAndPermission(slice: stories.stateValue?.slice, rights: [interactions.presentation.recordType == .voice ? .banSendVoice : .banSendInstantVideos]) {
                 let analyticsContext = chatSession.peer.map { chatSession.captureAnalyticsContext(sourcePeerId: $0.id) } ?? Analytics.shared.unresolvedContext()
-                interactions.startRecording(context: context, analyticsContext: analyticsContext, autohold: autohold, via: via, sendMedia: { [weak chatSession = self.chatSession] medias in
-                    chatSession?.sendMediaObserved(medias, journey: nil, analyticsContext: analyticsContext)
-                }, sendRecordingMedia: { [weak chatSession = self.chatSession] medias, request in
-                    guard let chatSession else {
-                        request?.end()
-                        return
-                    }
-                    chatSession.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
-                })
+                arguments?.startRecording(analyticsContext: analyticsContext, autohold: autohold, via: via)
             }
-        }
-
-        private func startRecordingShortcut() {
-            guard interactions.presentation.input.inputText.isEmpty else { return }
-            beginRecording(autohold: true, via: .shortcut)
         }
 
         private func previewValue(side: String, slice: StoryContentContextState.FocusedSlice?) -> Value {
@@ -1397,30 +1385,9 @@ public enum StoryViewerLoomLibrary {
             if queryChanged { current?.inputView?.updateInputContext(inputContext, result: chatSession.presentation.inputQueryResult, animated: animated) }
 
             let slowMode = value.slowMode
-            if let until = slowMode?.validUntil, until > context.timestamp {
-                let signal = Signal<Void, NoError>.single(Void()) |> then(.single(Void()) |> delay(0.2, queue: .mainQueue()) |> restart)
-                slowModeDisposable.set(signal.start(next: { [weak self] in
-                    guard let self else { return }
-                    if until < self.context.timestamp {
-                        self.arguments?.interaction.update { current in
-                            current.slowMode = slowMode?.withUpdatedTimeout(nil)
-                        }
-                    } else {
-                        self.arguments?.interaction.update { current in
-                            current.slowMode = slowMode?.withUpdatedTimeout(until - self.context.timestamp)
-                        }
-                    }
-                }))
-            } else {
-                slowModeDisposable.set(nil)
-                if let slowMode, slowMode.timeout != nil {
-                    DispatchQueue.main.async { [weak self] in
-                        self?.arguments?.interaction.update { current in
-                            current.slowMode = slowMode.withUpdatedTimeout(nil)
-                        }
-                    }
-                }
-            }
+            slowModeDisposable.set((slowMode?.countdown(now: { [context] in context.serverNow }) ?? .single(nil)).start(next: { [weak self] timeout in
+                self?.arguments?.interaction.update { $0.slowMode = slowMode?.withUpdatedTimeout(timeout) }
+            }))
             updateStage(animated: animated)
         }
 
@@ -1531,7 +1498,7 @@ public enum StoryViewerLoomLibrary {
             }
             chatSession.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part, spoilerIndices in
                 guard let self else { submission?.discard(); return }
-                self.handleSendMediasWithAnalytics(medias: medias, caption: caption, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate?.date, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, submission: submission, part: part, spoilerIndices: spoilerIndices)
+                self.handleSendMediasWithAnalytics(medias: medias, caption: caption, isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, submission: submission, part: part, spoilerIndices: spoilerIndices)
             }
             let forwardStoryMedia: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] container, journey, inheritedContext, recordingRequest in
                 guard let self else {
@@ -1543,7 +1510,7 @@ public enum StoryViewerLoomLibrary {
             }
             chatSession.sendMedia = { [weak chatSession] in chatSession?.sendMediaObserved($0, journey: nil) }
             chatSession.sendMediaWithJourney = { forwardStoryMedia($0, $1, $2, nil) }
-            chatSession.sendRecordingMediaWithAnalytics = { forwardStoryMedia($0, nil, $1, $2) }
+            chatSession.sendRecordingMediaWithAnalytics = { media, origin, request, _ in forwardStoryMedia(media, nil, origin, request) }
             chatSession.attachFiles = { [weak self] in self?.handleSelectStoryAttachments($0) }
         }
 
@@ -1737,11 +1704,6 @@ public enum StoryViewerLoomLibrary {
             }
         }
 
-        func startRecording(_ autohold: Bool) {
-            guard context.peerId != interactions.presentation.entryId else { return }
-            beginRecording(autohold: autohold, via: nil)
-        }
-
         private func togglePinned(_ story: StoryContentItem) {
             guard !closed, let playback, let peerId = story.peerId, let peer = story.peer else { return }
             storyMutation.run(playback.pin(peerId, story.storyItem), pending: menuProgress(story.storyItem.id), failed: { [weak self] in self?.notice("error") }) { [weak self] _ in
@@ -1900,7 +1862,7 @@ public enum StoryViewerLoomLibrary {
                 guard let origin = resolveOrigin() else { return }
                 enqueue(origin)
             }
-            guard let payStars = chatSession.presentation.sendPaidMessageStars, let peer = chatSession.peer, let starsState = chatSession.presentation.starsState else {
+            guard let payStars = chatSession.presentation.sendPaidMessageStars, let peer = chatSession.peer else {
                 invoke()
                 return
             }
@@ -1914,7 +1876,7 @@ public enum StoryViewerLoomLibrary {
                     guard let origin = resolveOrigin() else { return }
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
-                    if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+                    if (context.starsContext.currentState?.balance.value ?? chatSession.presentation.starsState?.balance.value ?? .max) >= starsPrice {
                         chatSession.update { $0.withUpdatedAlwaysPaidMessage(result == .thrid) }
                         if result == .thrid { FastSettings.toggleCofirmPaid(peer.id, price: starsPrice) }
                         enqueue(origin)
@@ -1927,7 +1889,7 @@ public enum StoryViewerLoomLibrary {
                     defer { presentation.end() }
                     onCancelConfirmation()
                 }, dismissed: onDismissConfirmation)
-            } else if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+            } else if (context.starsContext.currentState?.balance.value ?? chatSession.presentation.starsState?.balance.value ?? .max) >= starsPrice {
                 invoke()
             } else if let origin = resolveOrigin() {
                 purchase(starsPrice, origin)
@@ -1984,16 +1946,8 @@ public enum StoryViewerLoomLibrary {
             let analyticsContext = chatSession.captureAnalyticsContext(inherited: inheritedContext).restricting(peerId: peerId)
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
-            if let timeout = interactions.presentation.slowMode?.timeout {
-                showTooltip(.countdown("slowMode", Int(timeout)))
-                return
-            }
             let slice = stories.stateValue?.slice
-            guard slice?.peer.id == peerId else { return }
-            if let restrictionText = permissionText(from: slice?.peer._asPeer(), for: .banSendText), !canAvoidGroupRestrictions {
-                showTooltip(.restricted(restrictionText))
-                return
-            }
+            guard checkSendRateAndPermission(slice: slice, rights: [.banSendText]), slice?.peer.id == peerId else { return }
             let call = interactions.presentation.mediaCall?.call
             guard interactions.presentation.mediaCall == nil || call != nil else { return }
             let replyIsCurrent = interactions.captureReplyValidity()
@@ -2089,7 +2043,7 @@ public enum StoryViewerLoomLibrary {
                     if !mine || self != nil { shareAction(story) }
                 case "statistics": statisticsAction(story)
                 case "quality":
-                    _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.withUpdatedStoriesQuaility(!highQuality) }.startStandalone()
+                    _ = updateBaseAppSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.highQualityStories, !highQuality) }.startStandalone()
                     self?.notice(highQuality ? "qualityLowered" : "qualityRaised")
                 case "premiumQuality":
                     context.showPremium(.stories_quality, features: true, theme: darkAppearance)
@@ -2156,17 +2110,8 @@ public enum StoryViewerLoomLibrary {
             let presentation = analyticsContext.beginPresentation()
             defer { presentation.end() }
             let slice = stories.stateValue?.slice
-            if let timeout = interactions.presentation.slowMode?.timeout {
-                stickerRequest?.fail(.slowMode)
-                showTooltip(.countdown("slowMode", Int(timeout)))
-                return
-            }
+            guard checkSendRateAndPermission(slice: slice, rights: sendingRights(for: file), onSlowMode: { stickerRequest?.fail(.slowMode) }, onRestricted: { stickerRequest?.fail(.chatPermission) }) else { return }
             guard slice?.peer.id == peerId else { stickerRequest?.end(); return }
-            if let restrictionText = checkMediaPermission(file, for: slice?.peer._asPeer()), !canAvoidGroupRestrictions {
-                stickerRequest?.fail(.chatPermission)
-                showTooltip(.restricted(restrictionText))
-                return
-            }
             let context = self.context
             sendStoryReply(peerId: peerId, analyticsContext: analyticsContext, tooltip: .media([file]),
                            onRestrict: { stickerRequest?.restrict(to: $0) },
@@ -2195,7 +2140,7 @@ public enum StoryViewerLoomLibrary {
             defer { presentation.end() }
             guard interactions.presentation.mediaCall == nil else { journey?.discard(); return }
 
-            let updated = pickedFiles(urls)
+            let updated = pickedFiles(urls) { [context] in LoomAppUI.infoAbove($0, for: context.hostWindow) }
             guard !updated.isEmpty else { journey?.fail(urls.isEmpty ? .emptySelection : .missingFiles); return }
             if updated.count < urls.count { journey?.blocked(.missingFiles) }
             journey?.selected(count: updated.count, mode: asMedia ? .media : .file)
@@ -2208,7 +2153,7 @@ public enum StoryViewerLoomLibrary {
 
         private func handleSendMediasWithAnalytics(
             medias: [Media], caption: ChatTextInputState, isCollage: Bool, additionText: ChatTextInputState?,
-            silent: Bool, atDate: Date?, isSpoiler: Bool, messageEffect: AvailableMessageEffects.MessageEffect?,
+            silent: Bool, atDate: ChatInteraction.Schedule?, isSpoiler: Bool, messageEffect: AvailableMessageEffects.MessageEffect?,
             leadingText: Bool, submission: AnalyticsMediaSubmission?, part: Int, spoilerIndices: Set<Int>
         ) {
             guard !closed, let peerId = interactions.presentation.entryId, let id = interactions.presentation.storyId else {
@@ -2225,7 +2170,7 @@ public enum StoryViewerLoomLibrary {
             guard slice?.peer.id == peerId else { submission?.discard(); return }
             setLocked(true)
             let resultGroup = submission?.group(part: part, count: 1)
-            _ = analyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
+            _ = analyticsContext.preservingPresentation(Sender.enqueue(media: medias, caption: caption, context: context, peerId: peerId, replyId: nil, threadId: nil, replyStoryId: .init(peerId: peerId, id: id), isCollage: isCollage, additionText: additionText, silent: silent, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod, isSpoiler: isSpoiler, messageEffect: messageEffect, leadingText: leadingText, sendPaidMessageStars: slice?.additionalPeerData.paidMessage, spoilerIndices: spoilerIndices, observedResult: { expectedCount, ids in
                 resultGroup?.complete(index: 0, buildResult: {
                     guard expectedCount > 0, ids.count == expectedCount else { return nil }
                     let acceptedCount = ids.compactMap { $0 }.count
@@ -2305,24 +2250,7 @@ public enum StoryViewerLoomLibrary {
                 journey?.restrict(to: origin)
                 let presentation = origin.beginPresentation()
                 defer { presentation.end() }
-                guard !result.isEmpty else {
-                    journey?.fail(.emptySelection)
-                    return
-                }
-                var rejectedSize: Int64?
-                let accepted = result.filter { path in
-                    guard let size = fileSize(path) else { return false }
-                    let allowed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                    if !allowed { rejectedSize = size }
-                    return allowed
-                }
-                if accepted.isEmpty {
-                    journey?.fail(rejectedSize == nil ? .fileUnavailable : .sizeLimit)
-                    AppActions.perform(.featureShowFileLimit, context, rejectedSize)
-                } else {
-                    if accepted.count < result.count { journey?.blocked(rejectedSize == nil ? .fileUnavailable : .sizeLimit) }
-                    chatSession.showPreviewSender(accepted.map(URL.init(fileURLWithPath:)), asMedia, nil, analyticsContext: origin, journey: journey)
-                }
+                chatSession.showSelectedFiles(result, asMedia: asMedia, analyticsContext: origin, journey: journey)
             })
         }
     }

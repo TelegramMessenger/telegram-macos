@@ -1,12 +1,14 @@
 use std::{borrow::Cow, ops::Range};
 
+use telegram_characters::{joins_the_last, joins_the_next};
+
 use super::{
     blocks::Blocks,
     text::{Budget, is_blank},
 };
 use crate::{
     Order, Refused,
-    letters::{self, is_alone, joins_next, joins_previous, letter_at, letter_before, utf16_length},
+    letters::{self, is_alone, letter_at, letter_before, utf16_length},
     scan::{find, find_byte, has_any},
     utf8, utf16,
 };
@@ -161,7 +163,7 @@ fn check_prefix(line: &[u8]) -> Result<(), Refused> {
             b' ' | b'\t' => {}
             b'>' => depth += 1,
             _ => {
-                let joins = index > 0 && letter_at(line, index).is_some_and(joins_previous);
+                let joins = index > 0 && letter_at(line, index).is_some_and(joins_the_last);
                 match line.get(index.wrapping_sub(1)) {
                     Some(b'>') if joins => depth -= 1,
                     Some(b' ') if joins && depth == 0 => indent -= 1,
@@ -245,6 +247,18 @@ fn is_mark(text: &[u8], index: usize, mark: &[u8]) -> bool {
     text[index..].starts_with(mark) && (index..index + mark.len()).all(|index| is_alone(text, index))
 }
 
+fn after_tick(text: &[u8], index: usize) -> Option<usize> {
+    const EQUAL_TICK: &[u8] = "\u{1fef}".as_bytes();
+    let end = match text.get(index)? {
+        b'`' => index + 1,
+        0xe1 if text[index..].starts_with(EQUAL_TICK) => index + EQUAL_TICK.len(),
+        _ => return None,
+    };
+    let is_joined =
+        letter_at(text, end).is_some_and(joins_the_last) || letter_before(text, index).is_some_and(joins_the_next);
+    (!is_joined).then_some(end)
+}
+
 fn find_unescaped(text: &[u8], start: usize, mark: &[u8]) -> Option<usize> {
     let mut index = start;
     let mut is_escaped = false;
@@ -268,7 +282,7 @@ fn is_space_before(text: &[u8], end: usize) -> bool {
     let mut is_joined = false;
     while let Some(letter) = letter_before(text, end) {
         end -= letter.len_utf8();
-        if joins_previous(letter) {
+        if joins_the_last(letter) {
             is_joined = true;
             continue;
         }
@@ -276,7 +290,7 @@ fn is_space_before(text: &[u8], end: usize) -> bool {
         return letter.is_whitespace()
             && match stands_alone {
                 true => !is_joined,
-                false => !letter_before(text, end).is_some_and(joins_next),
+                false => !letter_before(text, end).is_some_and(joins_the_next),
             };
     }
     false
@@ -395,21 +409,20 @@ impl Formulas {
         let mut closer: Option<usize> = None;
         let mut is_closed = true;
         while let Some(&byte) = text.get(index) {
-            let next = index + 1;
-            if !matches!(byte, b'`' | b'\\' | b'$') || !is_alone(text, index) {
+            let mut ticks = 0;
+            while let Some(end) = after_tick(text, index) {
+                index = end;
+                ticks += 1;
+            }
+            if ticks > 0 {
+                code = if code == Some(ticks) { None } else { Some(ticks) };
                 is_escaped = false;
-                index = next;
                 continue;
             }
-            if byte == b'`' {
-                let mut end = next;
-                while text.get(end) == Some(&b'`') && is_alone(text, end) {
-                    end += 1;
-                }
-                let length = Some(end - index);
-                code = if code == length { None } else { length };
-                index = end;
+            let next = index + 1;
+            if !matches!(byte, b'\\' | b'$') || !is_alone(text, index) {
                 is_escaped = false;
+                index = next;
                 continue;
             }
             let opens = code.is_none() && !is_escaped && next < text.len();

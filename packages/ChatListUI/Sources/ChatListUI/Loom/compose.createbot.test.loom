@@ -183,3 +183,16 @@ test "close button stands inside the rounded corner" {
     expect(element("dismiss").frame.x == 10 && element("dismiss").frame.y == 10)
     expect(element("dismiss").frame.width == 36 && element("dismiss").frame.height == 36)
 }
+
+test "a bot name over 64 characters turns Create off and Return shakes it" {
+    scenario("typed")
+    handle("input", args: ["bot_name", "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖a"])
+    expect(!state("button").enabled)
+    handle("submit", args: ["bot_name"])
+    expectCall("ui.shake", args: ["bot_name"], count: 1)
+    expectCall("peers.createBot", count: 0)
+    handle("input", args: ["bot_name", "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖"])
+    expect(state("button").enabled)
+    handle("primary")
+    expectCall("peers.createBot", count: 1)
+}

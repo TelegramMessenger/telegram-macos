@@ -193,7 +193,7 @@ enum ChatInputAccessoryLoomContent {
         guard kind == ReplyModel.self || kind == ChatInputAccessoryPreview.self,
               !model.isSummarize else { return false }
         let presentation = model.presentation
-        return model.modelType == .classic && model.drawLine && !model.isSideAccessory && presentation.pattern == nil && presentation.giftEmojiFileId == nil && presentation.background.alphaComponent == 0 && model.measuredHistoryHeader != nil && model.measuredHistoryMessage != nil
+        return model.modelType == .classic && model.drawLine && !model.isSideAccessory && presentation.pattern == nil && presentation.giftEmojiFileId == nil && presentation.background.alphaComponent == 0 && model.measuredHistoryMessage != nil
     }
 
     static func progress(_ state: EditStateLoading?) -> Value {
@@ -211,7 +211,7 @@ enum ChatInputAccessoryLoomContent {
     }
 
     static func make(_ model: ChatAccessoryModel, scale: CGFloat) -> (value: Value, emojis: [String: TextInputTextCustomEmojiAttribute]) {
-        guard let header = model.measuredHistoryHeader, let message = model.measuredHistoryMessage else { return (.string(""), [:]) }
+        guard let message = model.measuredHistoryMessage else { return (.string(""), [:]) }
         var emojis: [String: TextInputTextCustomEmojiAttribute] = [:]
         let lineHeight = model.size.height - model.topOffset
         let colors = model.presentation.colors
@@ -224,7 +224,7 @@ enum ChatInputAccessoryLoomContent {
         let facts = Facts(
             main: ChatTextSpans.loomColor(colors.main), second: colors.secondary.map(ChatTextSpans.loomColor), third: colors.tertiary.map(ChatTextSpans.loomColor),
             secondaryAlpha: colors.secondary?.alphaComponent, lineY: model.topOffset, lineH: lineHeight, left: model.leftInset,
-            media: model.mediaInset, cutout: cutoutX, width: model.size.width, scale: scale, headerH: header.layout.size.height,
+            media: model.mediaInset, cutout: cutoutX, width: model.size.width, scale: scale, headerH: model.measuredHistoryHeader?.layout.size.height ?? 0,
             messageH: message.layout.size.height, title: model.headerSpans?.string ?? "", text: model.messageSpans?.string ?? "",
             pollW: pollSize.width, pollH: pollSize.height, quoteW: quote?.backingSize.width ?? 0, quoteH: quote?.backingSize.height ?? 0,
             poll: poll.map { "chatAccessory:poll:\(UInt(bitPattern: ObjectIdentifier($0).hashValue))" } ?? "",

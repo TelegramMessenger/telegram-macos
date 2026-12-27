@@ -17,16 +17,12 @@ final class ChatSuggestPostEditExitTests: XCTestCase {
             .withUpdatedSuggestPost(.init(amount: nil, date: 100, mode: mode))
     }
 
-    func testCancellingSuggestChangesLeavesSuggestMode() {
-        let state = editing(mode: .suggest(post().id)).withoutEditMessage()
-        XCTAssertNil(state.editState)
-        XCTAssertNil(state.suggestPost)
-    }
-
-    func testCancellingEditOfOwnSuggestedPostLeavesSuggestMode() {
-        let state = editing(mode: .edit(post().id)).withoutEditMessage()
-        XCTAssertNil(state.editState)
-        XCTAssertNil(state.suggestPost)
+    func testCancellingAnEditOfASuggestedPostLeavesSuggestMode() {
+        for mode in [.suggest(post().id), .edit(post().id)] as [ChatInterfaceState.ChannelSuggestPost.Mode] {
+            let state = editing(mode: mode).withoutEditMessage()
+            XCTAssertNil(state.editState)
+            XCTAssertNil(state.suggestPost)
+        }
     }
 
     func testLeavingEditKeepsANewSuggestedPostDraft() {

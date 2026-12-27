@@ -1,0 +1,27 @@
+let maximumScaleIndex = 30
+func scalePercent(index) = index >= 0 && index <= maximumScaleIndex ? 50 + round(index) * 5 : 0
+
+component InterfaceScaleRows(chosen, manual, preview, avatar) {
+    let automatic = chosen == "0"
+    let title = l10n("Appearance.Settings.InterfaceScale.Default")
+    let percent = preview > 0 ? preview : parseInt(automatic ? manual : chosen)
+    let index = (percent - 50) / 5
+    let value = automatic && preview == 0 ? l10n("Appearance.Settings.InterfaceScale.Auto") : str(percent) + "%"
+    VStack(spacing: 0) {
+        SettingsSectionRowFrame {
+            SettingsSectionIcon(image: "scale", name: "symbol:eye:16:gray", iconSize: 20)
+            SettingsSectionRowTitle(title: title, color: "text")
+            Spacer()
+            Switch(on: automatic)
+        }.onTap { emit("scaleChoose", automatic ? manual : "0") }.id("default_scale").accessibility(title, role: "checkBox", value: automatic)
+        HStack(spacing: 20) {
+            SettingsScaleSlider(value: index, maximum: maximumScaleIndex, preview: preview,
+                                avatar: avatar, author: l10n("Appearance.Settings.InterfaceScale.Author"),
+                                reply: l10n("Appearance.Settings.InterfaceScale.Reply"), message: l10n("AppearanceSettings.ChatPreview.2"))
+                .frame(height: 22).fillWidth().grow().id("interface_scale")
+                .accessibility(l10n("Appearance.Settings.InterfaceScale"), role: "slider", value: value)
+                .accessibilityAdjustable(increment: { emit("scaleCommit", index + 1) }, decrement: { emit("scaleCommit", index - 1) })
+            SettingsRowValue(text: value).counter().textAlign(.trailing).frame(minWidth: 46).id("interface_scale_value")
+        }.padding(leading: rowInset * 3, trailing: rowInset, bottom: 10).fillWidth()
+    }.fillWidth()
+}

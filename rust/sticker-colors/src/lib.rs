@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod key_paths;
 mod unicode;
 
 pub const MAXIMUM_JSON_SIZE: usize = 32 * 1024 * 1024;
@@ -42,23 +43,50 @@ pub fn prepare_lottie_input(
     }
     let text = std::str::from_utf8(decoded).ok()?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    if options.color.is_none() && options.fitz_modifier.is_none() {
+        return Some(text.to_owned());
+    }
+    let indented = many_spaces(text);
+    let text = compact(text, indented);
     if let Some(rgb) = options.color {
         let fixed = replacement(rgb);
-        replace(compact(text), limit, fixed.len(), |_| Some(&fixed))
-    } else if let Some(index) = options.fitz_modifier {
-        let palette = PALETTES[index as usize].map(|value| replacement(components(value)));
-        let longest = palette.iter().map(String::len).max()?;
-        replace(compact(text), limit, longest, |fields| Some(&palette[original(fields)?]))
+        replace(text, indented, limit, fixed.len(), |_| Some(&fixed))
     } else {
-        Some(text.to_owned())
+        let palette = PALETTES[options.fitz_modifier? as usize].map(|value| replacement(components(value)));
+        let longest = palette.iter().map(String::len).max()?;
+        replace(text, indented, limit, longest, |fields| Some(&palette[original(fields)?]))
     }
 }
 
-fn compact(text: &str) -> String {
-    if text.is_ascii() {
+fn many_spaces(text: &str) -> bool {
+    let blocks = text.as_bytes().chunks(1024);
+    let count = blocks.len();
+    let mut spaces = 0;
+    for block in blocks {
+        let sample = &block[..block.len().min(64)];
+        let found = sample.iter().filter(|&&b| b == b' ').count();
+        spaces += found;
+        if found >= 16 || spaces > 4 * count {
+            return true;
+        }
+    }
+    false
+}
+
+fn compact(text: &str, indented: bool) -> String {
+    if indented && text.is_ascii() {
         let mut bytes = text.as_bytes().to_vec();
         let mut kept = 0;
-        for byte in text.bytes() {
+        let (blocks, tail) = text.as_bytes().as_chunks::<8>();
+        for block in blocks {
+            if block != b"        " {
+                for &byte in block {
+                    bytes[kept] = byte;
+                    kept += usize::from(byte != b' ');
+                }
+            }
+        }
+        for &byte in tail {
             bytes[kept] = byte;
             kept += usize::from(byte != b' ');
         }
@@ -67,15 +95,26 @@ fn compact(text: &str) -> String {
     }
     let mut result = String::with_capacity(text.len());
     let mut start = 0;
-    for (i, byte) in text.bytes().enumerate() {
-        if byte == b' ' {
-            if text.as_bytes().get(i + 1).is_some_and(|b| !b.is_ascii())
-                && text[i + 1..].chars().next().is_some_and(unicode::preserves_space)
-            {
-                continue;
-            }
+    let mut remove = |i: usize| {
+        if text.as_bytes().get(i + 1).is_some_and(|b| !b.is_ascii())
+            && text[i + 1..].chars().next().is_some_and(unicode::preserves_space)
+        {
+            return;
+        }
+        if i != start {
             result.push_str(&text[start..i]);
-            start = i + 1;
+        }
+        start = i + 1;
+    };
+    if indented {
+        for (i, byte) in text.bytes().enumerate() {
+            if byte == b' ' {
+                remove(i);
+            }
+        }
+    } else {
+        for (i, _) in text.match_indices(' ') {
+            remove(i);
         }
     }
     result.push_str(&text[start..]);
@@ -111,14 +150,17 @@ fn fields(text: &str) -> Option<([&str; 4], usize)> {
 
 fn replace<'a>(
     text: String,
+    indented: bool,
     limit: usize,
     longest: usize,
     select: impl Fn([&str; 4]) -> Option<&'a str>,
 ) -> Option<String> {
     let mut output = String::new();
     let mut cursor = 0;
-    for (bracket, _) in text.match_indices('[') {
-        if !text.as_bytes()[..bracket + 1].ends_with(KEY.as_bytes()) {
+    let (needle, offset) = if indented { ('[', 0) } else { ('k', 3) };
+    for (i, _) in text.match_indices(needle) {
+        let bracket = i + offset;
+        if !text.as_bytes().get(..=bracket).is_some_and(|prefix| prefix.ends_with(KEY.as_bytes())) {
             continue;
         }
         let Some((values, length)) = fields(&text[bracket + 1..]) else { continue };

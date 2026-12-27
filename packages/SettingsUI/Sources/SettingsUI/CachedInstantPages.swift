@@ -32,16 +32,14 @@ final class CachedInstantPage: Codable {
 
 func cachedInstantPage(postbox: Postbox, url: String) -> Signal<CachedInstantPage?, NoError> {
     return postbox.transaction { transaction -> CachedInstantPage? in
-        let key = ValueBoxKey(length: 8)
-        key.setInt64(0, value: Int64(bitPattern: url.persistentHashValue))
+        let key = ItemCacheEntryId.key(Int64(bitPattern: url.persistentHashValue))
         return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, key: key))?.get(CachedInstantPage.self)
     }
 }
 
 func updateCachedInstantPage(postbox: Postbox, url: String, webPage: TelegramMediaWebpage?) -> Signal<Void, NoError> {
     return postbox.transaction { transaction -> Void in
-        let key = ValueBoxKey(length: 8)
-        key.setInt64(0, value: Int64(bitPattern: url.persistentHashValue))
+        let key = ItemCacheEntryId.key(Int64(bitPattern: url.persistentHashValue))
         let id = ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.cachedInstantPages, key: key)
         if let webPage = webPage, let entry = CodableEntry(CachedInstantPage(webPage: webPage, timestamp: Int32(Date.timeIntervalSinceReferenceDate))) {
             transaction.putItemCacheEntry(id: id, entry: entry)

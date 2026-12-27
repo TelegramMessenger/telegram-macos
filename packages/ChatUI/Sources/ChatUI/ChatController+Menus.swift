@@ -105,13 +105,14 @@ extension ChatController {
         case .history:
             facts["mode"] = .string("history")
             if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
-                facts["forumTab"] = .bool(true)
+                facts["forumTab"] = .record(["createTopics": .bool((peer as? TelegramChannel)?.hasPermission(.createTopics) == true)])
                 actions["newTopic"] = {
                     context.openCreateForumTopic(peer.id)
                 }
             }
             if case let .peer(peerId) = chatLocation {
                 facts["locationPeer"] = .bool(true)
+                facts["desktop"] = .bool(LoomSkinHost.token("messageMenuLayout", screen: "chat.message.menu") == 1)
                 facts["repliesChat"] = .bool(peerId == repliesPeerId)
                 actions["info"] = { [weak self] in
                     self?.chatInteraction.openInfo(peerId, false, nil, nil)
@@ -134,7 +135,7 @@ extension ChatController {
             facts["mode"] = .string("thread")
             if let threadId = chatLocation.threadId, let threadData = chatInteraction.presentation.threadInfo, let peer = chatInteraction.peer {
                 facts["thread"] = .record([
-                    "manages": .bool(threadData.isOwnedByMe || peer.isAdmin),
+                    "owned": .bool(threadData.isOwnedByMe), "manageTopics": .bool((peer as? TelegramChannel)?.hasPermission(.manageTopics) == true), "deleteMessages": .bool((peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true),
                     "savedThread": .bool(mode.isSavedMessagesThread),
                     "closed": .bool(threadData.isClosed),
                     "general": .bool(threadId == 1),
@@ -193,15 +194,11 @@ extension ChatController {
 
     private func buildChatActionsPeerFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: PeerView, peer: Peer, mainPeer: Peer) {
         let context = self.context
-        let chatInteraction = self.chatInteraction
         let peerId = chatLocation.peerId
-        var activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall
-        activeCall = activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
+        let activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
         let canDeleteForAll: Bool? = (peerView.cachedData as? CachedChannelData)?.flags.contains(.canDeleteHistory)
-        var isLiveStream = false
-        if let peer = peer as? TelegramChannel {
-            isLiveStream = peer.isChannel || peer.flags.contains(.isGigagroup)
-        }
+        let isLiveStream = (peer as? TelegramChannel).map { $0.isChannel || $0.flags.contains(.isGigagroup) } ?? false
+        let discussion = peer.isChannel ? (peerView.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId : nil
         let kind: String = peer.isGroup ? "group" : peer.isChannel ? "channel" : peer.isSupergroup ? "supergroup" : "chat"
         let canExport = self.chatInteraction.hiddenChatsFloor == nil && !chatExportIsRestricted(peer: peer, cachedData: peerView.cachedData)
         let paidMessages = chatInteraction.presentation.sendPaidMessageStars != nil
@@ -211,12 +208,14 @@ extension ChatController {
             "liveStream": .bool(isLiveStream),
             "user": .bool(peer.isUser),
             "me": .bool(peer.id == context.peerId),
-            "bot": .bool(peer.isBot),
+            "bot": .bool(peer.isBot), "deleted": .bool(peer.isDeleted),
             "servicePeer": .bool(isServicePeer(peer)),
             "paidMessages": .bool(paidMessages),
             "exportTitle": canExport ? Value.string(L.chatExport.menuTitle) : Value.null,
             "clearHistory": .bool(peer.canClearHistory || canManageTimer),
             "kind": .string(kind),
+            "discussion": .bool(discussion != nil),
+            "creator": .bool(peer.groupAccess.isCreator),
         ]
         if canManageTimer, !isServicePeer(peer), !peer.isSecretChat, !paidMessages {
             let selected = chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue ?? 0
@@ -243,12 +242,12 @@ extension ChatController {
         actions["export"] = {
             LoomScreens.open("chat.export", context: context, native: ["peer": mainPeer], presentation: .modal)
         }
-        actions["autoDelete"] = {
-            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
-        }
         actions["clearHistory"] = {
             clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
         }
+        actions["autoDelete"] = actions["clearHistory"]
+        actions["discussion"] = discussion.map { id in { [weak self] in self?.chatInteraction.openInfo(id, true, nil, nil) } }
+        actions["report"] = { AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle))) }
         actions["leave"] = { [weak self] in
             self?.removeChatInteractively()
         }
@@ -256,18 +255,21 @@ extension ChatController {
 
     func openPhotoFromHeader() {
         let bubbles = genericView.bubblesView
-        if bubbles.hasStories {
-            guard uiState.header.stories != nil else { return }
+        if bubbles.hasStories, uiState.header.stories != nil {
             let peerId = chatInteraction.peerId
             ChatUIHooks.showStoriesObserved(context, false, .init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
                 return self?.chatInteraction.peerId == peerId ? self?.genericView.bubblesView.storyTransitionSlot : nil
             }, setProgress: { [weak self] signal in
-                guard let self else { return }
-                SetOpenStoryDisposable(self.genericView.bubblesView.pushStoryLoading(signal: signal))
+                self?.genericView.bubblesView.pushStoryLoading(signal: signal)
+            }, unavailable: { [weak self] in
+                guard let self, self.navigationController?.controller === self.page else { return }
+                self.openPeerInfoFromHeader()
             }), true, analyticsContext: chatInteraction.captureAnalyticsContext(sourcePeerId: peerId))
         } else if chatInteraction.mode == .history, chatInteraction.peerId != chatInteraction.interactionContext.peerId,
                   let peer = chatInteraction.presentation.mainPeer, let large = peer.largeProfileImage {
             chatInteraction.interactionContext.openGallery(.photos(peer.id, stableId: large.resource.id.stringRepresentation), from: bubbles)
+        } else {
+            openPeerInfoFromHeader()
         }
     }
 

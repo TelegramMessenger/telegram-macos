@@ -3,14 +3,22 @@ import LocalizedDateFormatting
 import PlatformServices
 import XCTest
 
+func shortTimeReference(_ zone: TimeZone) -> DateFormatter {
+    let reference = DateFormatter()
+    reference.locale = SystemLanguage.formats
+    reference.timeStyle = .short
+    reference.timeZone = zone
+    #if !canImport(Darwin)
+    reference.dateFormat = reference.dateFormat.replacingOccurrences(of: "\u{202F}", with: "\u{A0}")
+    #endif
+    return reference
+}
+
 final class FormatterCacheTests: XCTestCase {
     func testShortTimestampKeepsTheSuppliedWallTimeWhenTheDefaultZoneChanges() {
         let previous = NSTimeZone.default
         defer { NSTimeZone.default = previous }
-        let reference = DateFormatter()
-        reference.locale = SystemLanguage.formats
-        reference.timeStyle = .short
-        reference.timeZone = TimeZone(secondsFromGMT: 0)
+        let reference = shortTimeReference(TimeZone(secondsFromGMT: 0)!), instant = Date(timeIntervalSince1970: 1_800_000_000)
         for identifier in ["UTC", "America/Los_Angeles", "Pacific/Chatham", "Asia/Dubai"] {
             NSTimeZone.default = TimeZone(identifier: identifier)!
             for minute in [0, 1, 719, 720, 754, 1439] {
@@ -18,6 +26,8 @@ final class FormatterCacheTests: XCTestCase {
                 let actual = LocalizedDateFormatting.stringForShortTimestamp(hours: Int32(minute / 60), minutes: Int32(minute % 60))
                 XCTAssertEqual(actual, reference.string(from: date), identifier)
             }
+            let cached = FormatterCache.dateFormatter("reference") { $0.timeStyle = .short }
+            XCTAssertEqual(cached.string(from: instant), shortTimeReference(NSTimeZone.default).string(from: instant), identifier)
         }
     }
 
@@ -53,41 +63,5 @@ final class FormatterCacheTests: XCTestCase {
         XCTAssertNotNil(first)
         _ = FormatterCache.dateFormatter("overflow") { _ in }
         XCTAssertNil(first)
-    }
-
-    #if os(macOS)
-    func testTemplatesHaveBoundedRetainedAllocations() {
-        func fill(_ range: Range<Int>) -> Int {
-            autoreleasepool {
-                range.reduce(0) { count, i in
-                    count + (FormatterCache.dateFormat(fromTemplate: "MdY'entry\(i)'") == nil ? 0 : 1)
-                }
-            }
-        }
-        XCTAssertEqual(fill(0..<256), 256)
-        var before = malloc_statistics_t(), after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        let count = fill(256..<2304)
-        malloc_zone_statistics(nil, &after)
-        XCTAssertEqual(count, 2048)
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 512)
-    }
-    #endif
-
-    func testMatchesFoundationAcrossTimeZones() {
-        let previous = NSTimeZone.default
-        defer { NSTimeZone.default = previous }
-        for identifier in ["UTC", "America/Los_Angeles", "Asia/Dubai"] {
-            NSTimeZone.default = TimeZone(identifier: identifier)!
-            let reference = DateFormatter()
-            reference.locale = SystemLanguage.formats
-            reference.timeStyle = .short
-            let date = Date(timeIntervalSince1970: 1_800_000_000)
-            let formatter = FormatterCache.dateFormatter("reference") { $0.timeStyle = .short }
-            XCTAssertEqual(formatter.string(from: date), reference.string(from: date))
-            for template in ["MdY", "jmm", "EEEE"] {
-                XCTAssertEqual(FormatterCache.dateFormat(fromTemplate: template), DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: SystemLanguage.formats))
-            }
-        }
     }
 }

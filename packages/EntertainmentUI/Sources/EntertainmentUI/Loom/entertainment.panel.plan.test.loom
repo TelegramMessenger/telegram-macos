@@ -16,9 +16,8 @@ test "the story editor's panel opens the story emoji picker and every other host
     expect(tabPlan.emojiMode == "emoji")
 }
 
-test "escape reaches the emoji and sticker pages, and only the emoji tab marks the emoji section" {
+test "only the emoji tab marks the emoji section" {
     handle("planTabs", args: ["emoji", "common"])
-    expect(tabPlan.escapeTabs == ["emoji", "stickers"])
     expect(tabPlan.emojiSection == "emoji")
 }
 

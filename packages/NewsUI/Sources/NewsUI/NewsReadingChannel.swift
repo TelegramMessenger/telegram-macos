@@ -382,10 +382,12 @@ struct NewsHomeActions {
 
 enum NewsHomeChrome {
     static func headerHeight(_ standalone: Bool) -> CGFloat { standalone ? 102 : 136 }
-    static var usesModernChrome: Bool {
-        if #available(macOS 26.0, *) { return true }
-        return false
-    }
+    static var usesModernChrome: Bool { if #available(macOS 26.0, *) { true } else { false } }
+    #if os(Android)
+    static let fillsScreen = true
+    #else
+    static let fillsScreen = false
+    #endif
 
     static func record(mode: NewsDisplayMode, hasReader: Bool = false, readerMode: NewsDisplayMode = .expanded) -> Value {
         .record(["mode": .int(mode.rawValue), "hasReader": .bool(hasReader), "readerMode": .int(readerMode.rawValue), "now": .int(Int(Date().timeIntervalSince1970) / 60 * 60), "tz": .int(TimeZone.current.secondsFromGMT())])

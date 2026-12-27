@@ -4,13 +4,10 @@ import SwiftSignalKit
 import TelegramCore
 import XCTest
 
-final class CachedPictureNameTests: XCTestCase {
+final class CachedPictureNameTests: FolderTests {
     private let id = MediaResourceId("sticker-1"), kind = "2animated-sticker-v18-0-w:32.0-h:32.0-f0 <a>|?*\"", picture = Data(repeating: 7, count: 300)
 
     private func withStoredPicture(_ check: (MediaBox, String) throws -> Void) throws {
-        _ = testLogs
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("cached-names-" + UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
         let postbox = try XCTUnwrap(testPostbox(root)), kept = expectation(description: "kept"), stored = Atomic<String?>(value: nil)
         postbox.mediaBox.storeCachedResourceRepresentation(id.stringRepresentation, representationId: kind, keepDuration: .general, data: picture) { path in
             _ = stored.swap(path)

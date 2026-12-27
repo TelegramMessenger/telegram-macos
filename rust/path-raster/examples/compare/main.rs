@@ -6,8 +6,9 @@ use cases::{Case, KINDS, angles};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let kind =
-        arguments.first().ok_or("shapes, letters, damaged, compact or blends with FROM TO, or a speed with REPEATS")?;
+    let kind = arguments
+        .first()
+        .ok_or("shapes, crowds, letters, damaged, compact or blends with FROM TO, or a speed with REPEATS")?;
     let numbers = arguments[1..].iter().map(|number| number.parse()).collect::<Result<Vec<u64>, _>>()?;
     match (kind.as_str(), numbers.as_slice()) {
         ("angles", []) => println!("{}", angles()),

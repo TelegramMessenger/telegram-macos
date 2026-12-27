@@ -1,5 +1,6 @@
 component MarketplaceHeaderEdge(height, blur, colors, stops) {
-    ZStack(alignment: .topLeading) {
-        ZStack {}.frame(height: height).fillWidth().gradient(colors: colors, stops: stops, start: [0.5, 0], end: [0.5, 1])
-    }.frame(height: height).fillWidth()
+    VStack(spacing: 0) {
+        Rect().fillWidth().frame(height: 50).background("card")
+        Rect().fillWidth().frame(height: max(0, height - 58)).background("groupedBackground")
+    }.justify(.start).frame(height: height).fillWidth()
 }

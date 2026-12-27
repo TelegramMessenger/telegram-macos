@@ -41,6 +41,13 @@ public enum NotificationOpening: Equatable {
 
 public enum DeliveredNotifications {
     static let queue = Queue(name: "org.telegram.notifies")
+    private static let lockCount = Atomic(value: 0)
+    static var locks: Int { lockCount.with { $0 } }
+
+    public static func lock() {
+        _ = lockCount.modify { $0 + 1 }
+        remove { $0.userInfo["accountId"] != nil }
+    }
 
     public static func clear(_ peerId: PeerId, maxId: MessageId, accountId: AccountRecordId) {
         remove { notification in
@@ -51,7 +58,6 @@ public enum DeliveredNotifications {
     }
 
     static func clear(_ messageIds: [MessageId], accountId: AccountRecordId) {
-        let messageIds = Set(messageIds)
         remove { $0.userInfo["accountId"] as? Int64 == accountId.int64 && getNotificationMessageId(userInfo: $0.userInfo, for: "reply").map(messageIds.contains) ?? false }
     }
 
@@ -70,28 +76,23 @@ public enum DeliveredNotifications {
     private static func clearRead(accountId: AccountRecordId, postbox: Postbox) {
         queue.async {
             Platform.current.notifications.delivered { notifications in
-                _ = postbox.transaction { readNotificationIdentifiers(notifications, accountId: accountId, transaction: $0) }.start(next: removeDelivered)
+                let read = postbox.transaction { readNotificationIdentifiers(notifications, accountId: accountId, transaction: $0) }
+                _ = read.start(next: { read in if !read.isEmpty { remove { read.contains($0.identifier) } } })
             }
         }
     }
 
     public static func clear(peerIds: Set<PeerId>, accountId: AccountRecordId) {
-        guard !peerIds.isEmpty else { return }
-        let matches: (PlatformDeliveredNotification) -> Bool = { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) }
-        remove(where: matches)
-        queue.async {
-            Platform.current.notifications.pending { requests in
-                let identifiers = requests.filter(matches).map(\.identifier)
-                if !identifiers.isEmpty { Platform.current.notifications.removePending(identifiers: identifiers) }
-            }
-        }
+        if !peerIds.isEmpty { remove { notificationBelongs($0.userInfo, to: peerIds, accountId: accountId) } }
     }
 
     private static func remove(where matches: @escaping (PlatformDeliveredNotification) -> Bool) {
-        queue.async { Platform.current.notifications.delivered { removeDelivered($0.filter(matches).map(\.identifier)) } }
-    }
-
-    private static func removeDelivered(_ identifiers: [String]) {
-        if !identifiers.isEmpty { Platform.current.notifications.removeDelivered(identifiers: identifiers) }
+        let notifications = Platform.current.notifications
+        queue.async { notifications.pending { waiting in notifications.delivered { shown in
+            let identifiers = (waiting + shown).filter(matches).map(\.identifier)
+            guard !identifiers.isEmpty else { return }
+            notifications.removePending(identifiers: identifiers)
+            notifications.removeDelivered(identifiers: identifiers)
+        } } }
     }
 }

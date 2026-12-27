@@ -10,6 +10,7 @@ final class FakePasteboard: TextPasteboard {
     var string: String? { didSet { richFragment = nil } }
     var richFragment: Data?
     var hasStrings: Bool { !(string ?? "").isEmpty }
+    func write(_ string: String, richFragment: Data?) { (self.string, self.richFragment) = (string, richFragment) }
 }
 
 func cell(_ id: String, _ text: String) -> Cell {

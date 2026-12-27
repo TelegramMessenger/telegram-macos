@@ -117,6 +117,17 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
         self.assertEqual(counted["compiled_per_target"], {"ChatUI": 1, "SettingsUI": 1})
         self.assertEqual(counted["relinked"], ["My App"])
 
+    def test_xcode_counts_each_source_once_per_target_across_architectures(self):
+        log = r"""SwiftCompile normal arm64 /My\ App/Shared.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/Shared.swift (in target 'ChatUI')
+SwiftCompile normal x86_64 /My\ App/Shared.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/Chat.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/Shared.swift (in target 'SettingsUI')
+"""
+        counted = measure.count_xcode(log)
+        self.assertEqual(counted["swift_files"], 2)
+        self.assertEqual(counted["compiled_per_target"], {"ChatUI": 2, "SettingsUI": 1})
+
     def test_the_steps_of_swiftpm_are_counted(self):
         counted = measure.count_swiftpm(LOG)
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (4, 1, ["Telegram"]))
@@ -133,17 +144,38 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
             measure.count_swiftpm(ninja + swiftpm), measure.count_swiftpm(swiftpm)
         )
 
-    def test_the_targets_of_swiftpm_6_4_are_counted_and_its_files_are_unknown(self):
-        log = "\n".join(["[1\u2009/\u20095] SettingsUI", "warning: a warning", "[5\u2009/\u20098] SettingsUI",
-                         "[7\u2009/\u20099] SettingsUI_SettingsUI", "[9\u2009/\u20099] Telegram-product", "Build complete! (17.05 secs)", ""])
+    def test_swiftpm_progress_does_not_identify_build_steps(self) -> None:
+        log = (
+            "[4784\u2009/\u20095753] ChatUI_ChatUI\n"
+            "[6010\u2009/\u20096043] ChatUI\n"
+            "[6011\u2009/\u20096044] ChatUI\n"
+            "[6048\u2009/\u20096051] Telegram-product\n"
+            "[6051\u2009/\u20096051] Telegram-product\n"
+            "Build complete! (1,669.79 secs)\n"
+        )
         counted = measure.count_swiftpm(log)
-        self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (None, 1, ["Telegram"]))
+        self.assertIsNone(counted["swift_files"])
+        self.assertIsNone(counted["modules_rebuilt"])
+        self.assertIsNone(counted["targets_relinked"])
+        self.assertEqual(counted["relinked"], [])
+        self.assertEqual(counted["progress_target_count"], 1)
+        self.assertEqual(counted["progress_products"], ["Telegram"])
 
-    def test_a_product_that_swiftpm_6_4_names_again_is_one_link(self):
-        log = "\n".join(["[3\u2009/\u20099] loom-plans-product", "[4\u2009/\u20099] LoomTelegram", "[6\u2009/\u20099] loom-plans-product",
-                         "[8\u2009/\u20099] LoomTelegram-product", "[9\u2009/\u20099] loom-plans-product", ""])
+    def test_swiftpm_product_progress_keeps_first_seen_order_without_implying_links(self) -> None:
+        log = (
+            "[4637\u2009/\u20095751] loom-plans-product\n"
+            "[4644\u2009/\u20095753] loom-screens-product\n"
+            "[4647\u2009/\u20095753] loom-plans-product\n"
+            "[4648\u2009/\u20095753] loom-screens-product\n"
+            "[5424\u2009/\u20095907] MessageTypes-product\n"
+            "[5680\u2009/\u20095965] MessageTypes-product\n"
+        )
         counted = measure.count_swiftpm(log)
-        self.assertEqual((counted["targets_relinked"], counted["relinked"]), (2, ["loom-plans", "LoomTelegram"]))
+        self.assertIsNone(counted["modules_rebuilt"])
+        self.assertIsNone(counted["targets_relinked"])
+        self.assertEqual(counted["relinked"], [])
+        self.assertEqual(counted["progress_target_count"], 0)
+        self.assertEqual(counted["progress_products"], ["loom-plans", "loom-screens", "MessageTypes"])
 
     @patch.object(measure, "MAC", False)
     def test_utf8_log_is_counted_in_a_non_utf8_locale(self):
@@ -153,7 +185,7 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
             log.write_bytes(log_text.encode("utf-8"))
             with patch.object(measure, "open", side_effect=open_in_cp1251, create=True):
                 counted = measure.count(log)
-            self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]),
+            self.assertEqual((counted["swift_files"], counted["progress_target_count"], counted["progress_products"]),
                              (None, 1, ["Telegram"]))
 
     @patch.object(measure, "MAC", False)
@@ -173,7 +205,7 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
                 stdout.flush()
                 rendered = terminal.getvalue().decode("cp1251")
             self.assertEqual(Path(result["log"]).read_bytes(), log_text.encode("utf-8"))
-            self.assertEqual(result["relinked"], ["Telegram"])
+            self.assertEqual(result["progress_products"], ["Telegram"])
             self.assertIn(r"error: \u2603", rendered)
 
     def test_a_build_that_did_nothing_counts_nothing(self):
@@ -198,14 +230,19 @@ import sys
 from pathlib import Path
 
 target = os.environ["MEASURE_TEST_TARGET"]
+statuses = os.environ["MEASURE_TEST_STATUS"].split(",")
+status = statuses[0]
 probe = Path("Probe.swift")
 if probe.exists():
-    target += "Edited" if "_ = 0" in probe.read_text() else "Restored"
+    edited = "_ = 0" in probe.read_text()
+    target += "Edited" if edited else "Restored"
+    if not edited:
+        status = statuses[-1]
 if sys.platform == "darwin":
     print(f"Ld /tmp/{target}.o normal (in target '{target}')")
 else:
     print(f"[1/1] Linking {target}")
-sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
+sys.exit(int(status))
 """, encoding="utf-8")
         if sys.platform == "darwin":
             wrapper = self.root / "scripts/xcodebuild-debug.sh"
@@ -222,8 +259,36 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
             env=dict(os.environ, MEASURE_TEST_TARGET=target, MEASURE_TEST_STATUS=str(status)),
             capture_output=True, text=True,
         )
-        if status == 0:
-            self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        self.assertEqual(process.returncode, 1 if status else 0, process.stdout + process.stderr)
+        return process
+
+    def test_build_folder_is_relative_to_the_caller(self):
+        caller = self.script.parent
+        folder = "warm folder"
+        (caller / folder).mkdir()
+        (self.root / folder).mkdir()
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.write_text("""import sys
+from pathlib import Path
+flag = "--engine" if "--engine" in sys.argv else "-derivedDataPath"
+print(Path(sys.argv[sys.argv.index(flag) + 1]).resolve())
+""", encoding="utf-8")
+        flag = "--dd" if sys.platform == "darwin" else "--engine"
+        options = [[flag, folder]]
+        if flag == "--engine":
+            options.append([])
+        if os.name == "posix":
+            (caller / "link").symlink_to(self.root / folder)
+            through_link = Path("link") / ".." / folder
+            options.extend([[flag, str(through_link)], [flag, str(caller / through_link)]])
+        for args in options:
+            with self.subTest(args=args):
+                env = dict(os.environ, TELEGRAM_ENGINE=str(self.root) if args else folder)
+                subprocess.run([sys.executable, "-B", str(self.script), "noop", *args, "--out", str(self.out)],
+                               cwd=caller, env=env, capture_output=True, check=True)
+                log = Path(self.rows()[-1]["log"])
+                expected = caller / (args[-1] if args else folder)
+                self.assertEqual(Path(log.read_text().strip()), expected.resolve())
 
     def test_default_logs_do_not_change_the_inputs_of_the_next_host_build(self):
         scratch = self.root / "packages/TelegramHost/.build"
@@ -288,6 +353,33 @@ sys.exit(int(os.environ["MEASURE_TEST_STATUS"]))
         self.measure_cli("Failed", "noop", status=5)
         self.measure_cli("Retry", "noop")
         self.assert_history(["noop edit 1"] * 2, ["Failed", "Retry"], [5, 0])
+
+    def test_a_failed_edit_or_undo_keeps_all_logs_but_no_median(self):
+        probe = self.root / "Probe.swift"
+        original = b"func probe() {\n}\n"
+        probe.write_bytes(original)
+        for status in ("5,0", "0,5"):
+            with self.subTest(status=status):
+                process = self.measure_cli("Pair", "body", "--site", "Probe.swift", "func probe() {",
+                                           "--runs", "3", status=status)
+                self.assertEqual(probe.read_bytes(), original)
+                self.assertNotIn("median", process.stdout)
+                self.assertIn("failed", process.stderr)
+        labels = [f"body {step} {i}" for i in range(1, 4) for step in ("edit", "undo")]
+        self.assert_history(labels * 2, ["PairEdited", "PairRestored"] * 6, [5, 0] * 3 + [0, 5] * 3)
+
+    def test_runs_must_be_positive(self):
+        for count in ("0", "-1"):
+            process = subprocess.run([sys.executable, "-B", str(self.script), "noop", "--runs", count,
+                                      "--out", str(self.out), "--dd", ".", "--engine", "."],
+                                     capture_output=True, text=True)
+            self.assertEqual(process.returncode, 2)
+            self.assertIn("--runs must be positive", process.stderr)
+        self.assertEqual(list(self.out.iterdir()), [])
+
+    def test_successful_repetitions_still_print_the_median(self):
+        process = self.measure_cli("Done", "noop", "--runs", "2")
+        self.assertIn("noop edit: median", process.stdout)
 
 
 if __name__ == "__main__":

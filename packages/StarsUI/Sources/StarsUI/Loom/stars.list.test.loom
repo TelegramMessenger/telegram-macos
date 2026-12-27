@@ -60,12 +60,10 @@ test "the TON account shows its balance, dollars, overview and pending withdrawa
 }
 
 test "a subscription row shows its renewal from the raw timestamp" {
-    set(now: 1765756800)
     expect(subDateText(["cancelled": false, "observedAt": 1765756800, "renewDate": 1767225600 - dateParts(1767225600).tzOffset]) == "renews on Jan 1 at " + shortTime(0, 0))
 }
 
 test "a cancelled subscription expires in the future and has expired in the past" {
-    set(now: 1765756800)
     expect(subDateText(["cancelled": true, "observedAt": 1765756800, "renewDate": 1767225600 - dateParts(1767225600).tzOffset]) == "expires on Jan 1 at " + shortTime(0, 0))
     expect(indexOf(subDateText(["cancelled": true, "observedAt": 1765756800, "renewDate": 1764547200]), "expired on ") == 0)
 }

@@ -22,3 +22,14 @@ scenario "received" {
 scenario "sending" {
     state(badge: ["status": "sending", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0])
 }
+
+scenario "received-without-wallet" {
+    strings(["Wallet.CardView.GramUnit": " Gram", "Wallet.CardView.GramsUnit": " Grams"])
+    height(156)
+    state(size: [224, 156], caption: nil,
+          card: ["encrypted": false, "summary": [
+              "amount": "100000000", "name": "Sample Sender",
+              "address": "TEST00010002000300040005000600070008000900100011"
+          ]],
+          badge: ["status": "", "morph": 0, "glint": 0, "arrival": 0, "hidden": false, "fade": 0])
+}

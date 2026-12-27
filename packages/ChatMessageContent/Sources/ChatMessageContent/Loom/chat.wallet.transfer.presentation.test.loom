@@ -158,3 +158,34 @@ test "cancelling successive flights restarts the fade without a transfer card" {
     handle("dismissFlight")
     expect(dismissal == 2 && element("flight").exists)
 }
+
+test "An incoming history card shows its amount and address without the wallet slot" {
+    scenario("received-without-wallet")
+    expect(element("wallet-summary").frame.width == 216 && element("wallet-summary").frame.height == 148)
+    expect(element("wallet-summary-amount").text == ("+0" + substring(formatUnits(15, 1), 1, 2) + "1 Grams"))
+    expect(element("wallet-summary-name").text == "SAMPLE SENDER")
+    expect(element("wallet-summary-address").text == "TEST 0001 0002 0003 0004 0005\n0006 0007 0008 0009 0010 0011")
+    expect(element("wallet-badge").exists)
+    expect(!element("wallet-card").exists && !element("wallet-caption").exists)
+    tap("wallet-transfer")
+    expectEvent("openTransfer", count: 0)
+}
+
+test "The read-only history card omits an empty address and preserves a tiny amount" {
+    scenario("received-without-wallet")
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+0" + substring(formatUnits(15, 1), 1, 2) + "000000001 Grams"))
+    expect(!element("wallet-summary-name").exists && !element("wallet-summary-address").exists)
+}
+
+test "The read-only history card uses the wallet's grouping and singular unit" {
+    scenario("received-without-wallet")
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1000000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == "+1 Gram")
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1234500000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+" + formatUnits(1234500000000, 9, 3) + " Grams"))
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "12345500000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+" + formatUnits(12345500000000, 9, 3) + " Grams"))
+    set(card: mergeRecord(state("card"), ["summary": ["amount": "1234567500000000", "name": "", "address": ""]]))
+    expect(element("wallet-summary-amount").text == ("+" + formatUnits(1234567500000000, 9, 3) + " Grams"))
+}

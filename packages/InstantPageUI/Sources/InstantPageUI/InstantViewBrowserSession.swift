@@ -35,9 +35,7 @@ public final class InstantViewBrowserSession {
 
     private static func page(_ context: any AccountContextProtocol, _ webPage: TelegramMediaWebpage, _ url: String, _ anchor: String?) -> InstantPageStack.Page? {
         let article = InstantPageArticle(context: context, url: url, webPage: webPage, anchor: anchor)
-        article.session.binding = AppActions.perform(.articleData, context, article) ?? nil
-        guard let binding = article.session.binding,
-              let controller = LoomScreens.controller("instantPage.article", context: context, state: ["session": .string(binding.key)], native: ["title": article.defaultBarTitle, "article": article]) as? LoomScreenController else { return nil }
+        guard let controller = LoomScreens.controller("instantPage.article", context: context, native: ["title": article.defaultBarTitle, "article": article]) as? LoomScreenController else { return nil }
         return InstantPageStack.Page(webPageId: webPage.webpageId, values: article.values, controller: controller, article: article)
     }
 

@@ -6,10 +6,12 @@ meta closeButton = true
 meta width = 400
 meta height = 300
 meta returnKey = "primary"
+meta host = "ChannelSettingsUI.InactiveChannelsPage"
 meta analytics = "app.too_many_chats"
 
 import shared from "./channel.shared.loom"
 import account
+import app
 import navigate
 import peers
 import time
@@ -19,7 +21,6 @@ state reason = "Join.ChannelsTooMuch"
 state channels = nil from peers.inactiveChannels()
 state limits = nil from account.limits()
 state purchaseBlocked = nil from account.config("premium_purchase_blocked")
-state clock = 0 from time.now(60000)
 state data = ["isPremium": false, "premiumIsBlocked": true, "freeLimit": 0, "premiumLimit": 0, "now": 0, "timeZone": "UTC", "channels": nil]
 state selected = []
 state submitted = false
@@ -80,16 +81,16 @@ func composed() = [
     "premiumIsBlocked": purchaseBlocked != false,
     "freeLimit": limits == nil ? 0 : limits.free.channels,
     "premiumLimit": limits == nil ? 0 : limits.max.channels,
-    "now": clock,
+    "now": app.now(),
     "timeZone": "local",
     "channels": channels == nil ? nil : map(channels, channel => ["id": channel.id, "title": channel.title, "compactTitle": channel.title, "lastActivityDate": channel.lastActivityDate])
 ]
 
 on change(name) {
-    if name == "channels" || name == "limits" || name == "purchaseBlocked" || name == "clock" {
+    if name == "channels" || name == "limits" || name == "purchaseBlocked" {
         data = composed()
     }
-    if name == "data" || name == "channels" || name == "limits" || name == "purchaseBlocked" || name == "clock" {
+    if name == "data" || name == "channels" || name == "limits" || name == "purchaseBlocked" {
         if data.channels != nil && count(selected) > 0 {
             let ids = map(data.channels, "id")
             selected = filter(selected, id => contains(ids, id))

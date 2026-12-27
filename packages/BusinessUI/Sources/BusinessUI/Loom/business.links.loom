@@ -75,7 +75,7 @@ on linkAction(selection) {
         ui.modal("business.linkname", ["name": (first(links.items, l => l.link == selection.link) ?? ["name": ""]).name], "renamed")
     } else if selection.action == "delete" {
         removing = selection.link
-        ui.confirm("removeConfirmed", nil, l10n("Business.Links.ConfirmRemove"))
+        ui.confirm("removeConfirmed", nil, l10n("Business.Links.ConfirmRemove"), l10n("Confirm.Delete"), true)
     }
 }
 on renamed(name) {
@@ -85,6 +85,11 @@ on renamed(name) {
         links["items"] = map(links.items, l => l.link == link ? mergeRecord(l, ["name": name]) : l)
         business.renameLink(link, name)
     }
+}
+on renameRefused(link) {
+    let saved = first(source ?? [], l => l.link == link)
+    if saved != nil { links["items"] = map(links.items, l => l.link == link ? mergeRecord(l, ["name": saved.name]) : l) }
+    ui.info(l10n("UnknownError"))
 }
 on removeConfirmed() {
     if removing != "" {

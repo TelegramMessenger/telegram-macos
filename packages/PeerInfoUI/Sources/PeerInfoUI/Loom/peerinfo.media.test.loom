@@ -422,8 +422,8 @@ test "counter subtitle follows the shown tab" {
         "counts": [["id": 1, "count": 3], ["id": -6, "count": 2]]
     ])
     handle("change", args: ["model"])
-    expect(state("subtitle").text == "3 files")
-    expectEvent("subtitle", count: 1)
+    expect(state("subtitle") == ["text": nil, "mode": -3, "member": false])
+    expectEvent("subtitle", count: 2)
 }
 
 test "profile members subtitle uses the member status" {
@@ -446,7 +446,7 @@ test "bot previews and polls counters" {
     handle("change", args: ["model"])
     expect(state("counters")[0].counter.label == "2 previews")
     expect(state("counters")[0].counter.w > 0 && state("counters")[0].counter.h > 0)
-    expect(state("counters")[1].counter.label == "Polls" && state("counters")[1].counter.w > 0)
+    expect(state("counters")[1].counter.label == "7 polls" && state("counters")[1].counter.w > 0)
     expectEvent("subtitle", args: [["text": "2 previews", "mode": -6, "member": false, "counter": state("counters")[0].counter]], count: 1)
 }
 
@@ -459,6 +459,24 @@ test "missing count keeps the subtitle" {
     handle("change", args: ["model"])
     expect(state("subtitle") == nil)
     expectEvent("subtitle", count: 0)
+}
+
+test "a tab without a count drops the count of the tab before" {
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": 1, "bot": false,
+        "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": 9, "loaded": true]],
+        "counts": [["id": 1, "count": 3]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("subtitle").text == "3 files")
+    set(model: [
+        "observedAt": 2, "openingTab": nil, "profile": true, "requestedTab": nil, "mode": 9, "bot": false,
+        "tabCandidates": [["exists": true, "id": 1, "loaded": true], ["exists": true, "id": 9, "loaded": true]],
+        "counts": [["id": 1, "count": 3], ["id": 9, "count": 0]]
+    ])
+    handle("change", args: ["model"])
+    expect(state("subtitle") == ["text": nil, "mode": 9, "member": false])
+    expectEvent("subtitle", count: 2)
 }
 
 test "empty standalone clears the subtitle" {

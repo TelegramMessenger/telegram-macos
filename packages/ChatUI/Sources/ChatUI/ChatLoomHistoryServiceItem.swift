@@ -60,7 +60,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         }
     }()
 
-    var isBubbled: Bool { renderType == .bubble && presentation.wallpaper.wallpaper != .none }
+    var isBubbled: Bool { renderType == .bubble && presentation.showsServicePill }
 
     private static let geometry = ChatPresentationDocument("chat.history.separator.layout", bundle: .module)
 
@@ -178,8 +178,8 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         if let media = actionMedia {
             guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: context, entry: entry, theme: presentation, text: text),
                   text.length > 0 else { return nil }
-            if #available(macOS 10.15, *), ChatHistoryUIHooks.wallet != nil {
-                walletTransferData = content.walletTransferData
+            if #available(macOS 10.15, *), let transfer = content.walletTransferData, transfer.isIncoming || ChatHistoryUIHooks.wallet != nil {
+                walletTransferData = transfer
             }
             ChatServiceContent.applyBoldMarkup(to: text)
         } else if storyMention != nil, let story = message.media.first as? TelegramMediaStory {
@@ -197,10 +197,9 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
             removeRemoteEmbeddings(from: text)
         }
 
-        let bubbled = renderType == .bubble && presentation.wallpaper.wallpaper != .none
         let sharable = isSharable(message, interaction: interaction)
         let constraints: Value = .record([
-            "bubbled": .bool(bubbled), "wallet": .bool(walletTransferData != nil), "vertical": .bool(entry.additionalData.monoforumState == .vertical),
+            "bubbled": .bool(renderType == .bubble && presentation.showsServicePill), "wallet": .bool(walletTransferData != nil), "vertical": .bool(entry.additionalData.monoforumState == .vertical),
             "photo": .bool(hasPhoto(message, interaction: interaction)), "sharable": .bool(sharable),
             "pinned": .bool(interaction.mode == .pinned), "assistant": .bool(interaction.assistantLayout)
         ])

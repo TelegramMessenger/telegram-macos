@@ -1,4 +1,5 @@
 title "Telegram.AppearanceViewController"
+meta titleState = "heading"
 meta analytics = "settings.appearance"
 meta rightButton = "more"
 meta priority = "medium"
@@ -13,9 +14,11 @@ import navigate
 import app
 import ui
 import "./settings.namecolors.loom"
+import "./settings.scale.shared.loom"
 import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
+state heading = accountInfoLayout == 1 ? "AccountSettings.ChatSettings" : ""
 state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
 state monochromeFirst = nil
 state focus = ""
@@ -109,9 +112,12 @@ func fontTitle(family) = family == "system" ? l10n("Appearance.Settings.Font.Sys
     : family == "serif" ? l10n("Appearance.Settings.Font.Serif")
     : family == "monospaced" ? l10n("Appearance.Settings.Font.Monospaced")
     : family == "helveticaNeue" ? "Helvetica Neue" : family == "avenirNext" ? "Avenir Next" : ""
-func fontMenu() = map(filter(data.families, f => fontTitle(f) != ""), f => f == data.fontFamily ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
-let maximumScaleIndex = 30
-func scalePercent(index) = index >= 0 && index <= maximumScaleIndex ? 50 + round(index) * 5 : 0
+func fontChoices() = filter(data.families ?? [], f => fontTitle(f) != "")
+func shownFontFamily() = any(fontChoices(), f => f == data.fontFamily) ? data.fontFamily : "system"
+func fontMenu() {
+    let shown = shownFontFamily()
+    return map(fontChoices(), f => f == shown ? ["id": f, "title": fontTitle(f), "icon": "menu_check_selected"] : ["id": f, "title": fontTitle(f)])
+}
 
 func setScale(next) {
     previewScale = 0
@@ -122,6 +128,7 @@ func setScale(next) {
     }
 }
 
+on scaleChoose(next) { setScale(next) }
 on scalePreview(index) { previewScale = scalePercent(index) }
 on scaleCancel() { previewScale = 0 }
 on scaleCommit(index) {
@@ -482,7 +489,7 @@ SettingsPage(sections: [
                     if count(availableAccents) > 0 {
                         ScrollView(.horizontal) {
                             Spacer().frame(width: 20)
-                            CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button")
+                            CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button").id("accent.custom")
                             if !any(availableAccents, a => accentSelected(a)) {
                                 AccentSwatch(color: "accent", selected: true, ring: "card").padding(trailing: 20).pressOpacity(1).accessibility(accentLabel(data.currentAccent), role: "button", value: l10n("VoiceOver.Common.Selected"))
                             }
@@ -527,27 +534,8 @@ SettingsPage(sections: [
                 }
             }.id("skin_list")
         } else if sec.id == "scale" {
-            let automatic = chosenScale == "0"
-            let title = l10n("Appearance.Settings.InterfaceScale.Default")
-            let percent = previewScale > 0 ? previewScale : parseInt(automatic ? manualScale : chosenScale)
-            let index = (percent - 50) / 5
-            let value = automatic && previewScale == 0 ? l10n("Appearance.Settings.InterfaceScale.Auto") : str(percent) + "%"
             CardStack(clip: false) {
-                SettingsSectionRowFrame {
-                    SettingsSectionIcon(image: "scale", name: "symbol:eye:16:gray", iconSize: 20)
-                    SettingsSectionRowTitle(title: title, color: "text")
-                    Spacer()
-                    Switch(on: automatic)
-                }.onTap { setScale(automatic ? manualScale : "0") }.id("default_scale").accessibility(title, role: "checkBox", value: automatic)
-                HStack(spacing: 20) {
-                    SettingsScaleSlider(value: index, maximum: maximumScaleIndex, preview: previewScale,
-                                        avatar: me.avatar ?? "", author: l10n("Appearance.Settings.InterfaceScale.Author"),
-                                        reply: l10n("Appearance.Settings.InterfaceScale.Reply"), message: l10n("AppearanceSettings.ChatPreview.2"))
-                        .frame(height: 22).fillWidth().grow().id("interface_scale")
-                        .accessibility(l10n("Appearance.Settings.InterfaceScale"), role: "slider", value: value)
-                        .accessibilityAdjustable(increment: { emit("scaleCommit", index + 1) }, decrement: { emit("scaleCommit", index - 1) })
-                    SettingsRowValue(text: value).counter().textAlign(.trailing).frame(minWidth: 46).id("interface_scale_value")
-                }.padding(leading: rowInset * 3, trailing: rowInset, bottom: 10).fillWidth()
+                InterfaceScaleRows(chosen: chosenScale, manual: manualScale, preview: previewScale, avatar: me.avatar ?? "")
             }.fillWidth().margin(h: pageInset)
         } else if sec.id == "text" {
             CardStack(clip: false) {
@@ -555,14 +543,13 @@ SettingsPage(sections: [
                     SettingsSectionIcon(image: "font", name: "symbol:textformat:16:gray", iconSize: 20)
                     SettingsSectionRowTitle(title: l10n("Appearance.Settings.Font"), color: "text")
                     Spacer()
-                    if data.ready { RowValue(text: fontTitle(data.fontFamily)) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
+                    if data.ready { RowValue(text: fontTitle(shownFontFamily())) } else { ShimmerBlock(radius: 6).frame(width: 54, height: 13) }
                     RowNext()
                 }.tapOnPress().onTap { if data.ready { emit("select", "theme_font_family") } }.disabled(!data.ready).id("theme_font_family")
-                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(data.fontFamily) : "")
+                    .accessibility(l10n("Appearance.Settings.Font"), role: "button", value: data.ready ? fontTitle(shownFontFamily()) : "")
                 if !data.fixedFontSize {
                     HStack(spacing: 0) {
-                        StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible).frame(height: 22).fillWidth().grow()
-                            .onChange { emit("select", "theme_text_size", newValue) }.id("theme_text_size")
+                        StepControl(value: sizeIndex(), steps: map(fontSizes(), s => ["label": str(s)]), markers: [11, 15], variant: .accessible, id: "theme_text_size").frame(height: 22).fillWidth().grow().id("theme_text_size")
                             .accessibility(l10n("AppearanceSettings.TextSize.Header"), role: "slider", value: str(fontSizes()[sizeIndex()]))
                     }.padding(leading: rowInset, trailing: rowInset, bottom: 10).fillWidth()
                 }

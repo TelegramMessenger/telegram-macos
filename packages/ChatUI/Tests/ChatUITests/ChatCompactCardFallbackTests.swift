@@ -67,7 +67,8 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(gReply.compactReply != nil && gReply.geometry?.drawable == true && (gReply.geometry?.height ?? 0) > 0)
 
             let emojiTodo = TelegramMediaTodo(flags: [], text: "\u{1F600}\u{1F600} plan", textEntities: [.init(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 9_001))],
-                                              items: [.init(text: "\u{1F600} Book", entities: [.init(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 9_002))], id: 1)], completions: [])
+                                              items: [.init(text: "\u{1F600} Book", entities: [.init(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 9_002))], id: 1),
+                                                      .init(text: "\u{1F600}\u{1F600}", entities: [.init(range: 1 ..< 3, type: .CustomEmoji(stickerPack: nil, fileId: 9_003))], id: 2)], completions: [])
             let emojiCard = try XCTUnwrap(ChatCompactTodoCard.make(try XCTUnwrap(ChatCompactTodoCard.source(cardMessage(chat: peer, media: [emojiTodo]), context: context, presentation: theme, isIncoming: false)), blockWidth: 320))
             XCTAssertTrue((emojiCard.title as? TelegramTextLayout)?.embeddedItems.count == 1 && (emojiCard.options[0].name as? TelegramTextLayout)?.embeddedItems.count == 1)
             let groupTodo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1), .init(text: "Pack", entities: [], id: 2)],
@@ -75,6 +76,42 @@ extension ChatHistoryMediaModeTests {
             let todoCard = try XCTUnwrap(ChatCompactTodoCard.make(try XCTUnwrap(ChatCompactTodoCard.source(cardMessage(chat: peer, media: [groupTodo], peers: [long]), context: context, presentation: theme, isIncoming: false)), blockWidth: 320))
             XCTAssertLessThanOrEqual(try XCTUnwrap(todoCard.options[0].author).layoutSize.width, 320 - ChatCompactTodoCard.leftOptionInset + 0.5)
             XCTAssertNil(todoCard.options[1].author)
+        }
+    }
+
+    func testContactCardButtonTruncatesInsideNarrowCard() throws {
+        let russianAction = "Отправить сообщение"
+        applyMacEnglishStrings(["Chat.Contact.SendMessage": russianAction])
+        defer { applyMacEnglishStrings([:]) }
+        try withContext { context in
+            let chatId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
+            let contactId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77))
+            let contact = TelegramMediaContact(firstName: "Al", lastName: "", phoneNumber: "", peerId: contactId, vCardData: nil)
+            let msg = cardMessage(chat: makeChatTestUser(id: chatId, firstName: "Chat"), media: [contact])
+            let color = Platform.current.application.systemColor(.blue, appearance: nil)
+            let card = try XCTUnwrap(ChatCompactContactCard.build(contact: contact, message: msg, peer: ChatCompactContactCard.cardPeer(contact, name: "Al", message: msg), color: .init(main: color), textColor: .black))
+            let actionWidth = ChatLoomDrawnContact.actionLayout(russianAction, color: color).layoutSize.width
+            func drawAction(_ fitted: ChatCompactContactCard) throws -> ChatLoomTextBubble.Text {
+                let size = fitted.contentSize
+                let backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 400, height: size.height + 40))
+                var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: context, width: 400, textOffset: 0, backdrop: backdrop,
+                                                 content: CGRect(x: 11, y: 8, width: size.width, height: size.height), stamp: .zero,
+                                                 time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
+                let bubble = try XCTUnwrap(ChatLoomDrawnContact.draw(fitted.drawn(context: context, scale: 1), size: size, chrome: &chrome))
+                return try XCTUnwrap(bubble.extras.parts.first { $0.suffix == "ca" }?.text)
+            }
+            let wide = try XCTUnwrap(card.fitted(blockWidth: 320))
+            let wideAction = try drawAction(wide)
+            XCTAssertFalse((wideAction.layout as? TelegramTextLayout)?.isTruncated == true)
+            XCTAssertGreaterThanOrEqual(wideAction.origin.x, 21)
+            XCTAssertLessThanOrEqual(wideAction.origin.x + wideAction.drawingSize.width, 11 + wide.contentSize.width - 10 + 0.5)
+
+            let narrowLimit = max(80, floor(actionWidth - 10))
+            let narrow = try XCTUnwrap(card.fitted(blockWidth: narrowLimit))
+            let narrowAction = try drawAction(narrow)
+            XCTAssertTrue((narrowAction.layout as? TelegramTextLayout)?.isTruncated == true)
+            XCTAssertGreaterThanOrEqual(narrowAction.origin.x, 21)
+            XCTAssertLessThanOrEqual(narrowAction.origin.x + narrowAction.drawingSize.width, 11 + narrow.contentSize.width - 10 + 0.5)
         }
     }
 }
@@ -139,5 +176,39 @@ final class ChatCompactContactCardTests: XCTestCase {
         let vcardCard = try XCTUnwrap(build(vcard))
         XCTAssertTrue(ChatCompactContactCard.handles(message(vcard)) && ChatCompactContactCard.cardPeer(vcard, name: "Card Only", message: message(vcard)).id.id._internalGetInt64Value() == 0)
         XCTAssertTrue(vcardCard.actionText == ChatUI.L.chat.viewContact && vcardCard.name.value.linkRuns.isEmpty)
+    }
+
+    func testContactCardFitsLongButtonText() throws {
+        let russianAction = "Отправить сообщение"
+        applyMacEnglishStrings(["Chat.Contact.SendMessage": russianAction])
+        defer { applyMacEnglishStrings([:]) }
+        let color = Platform.current.application.systemColor(.blue, appearance: nil)
+        let actionWidth = ChatLoomDrawnContact.actionLayout(russianAction, color: color).layoutSize.width
+        let expectedMinWidth = actionWidth + 20
+
+        let short = try XCTUnwrap(build(.init(firstName: "Al", lastName: "", phoneNumber: "", peerId: contactId, vCardData: nil)))
+        let wide = try XCTUnwrap(short.fitted(blockWidth: 320))
+        XCTAssertGreaterThanOrEqual(wide.contentSize.width, expectedMinWidth - 0.5)
+        XCTAssertEqual(wide.contentSize.height, 88, accuracy: 0.5)
+
+        let narrowLimit = max(80, floor(actionWidth - 10))
+        let narrow = try XCTUnwrap(short.fitted(blockWidth: narrowLimit))
+        XCTAssertLessThanOrEqual(narrow.contentSize.width, narrowLimit + 0.5)
+        XCTAssertEqual(try XCTUnwrap(narrow.fitted(blockWidth: 320)).contentSize.width, wide.contentSize.width, accuracy: 0.5)
+
+        let long = try XCTUnwrap(build(.init(firstName: String(repeating: "Wolfeschlegelstein", count: 2), lastName: "", phoneNumber: "", peerId: contactId, vCardData: nil)))
+        let fittedLong = try XCTUnwrap(long.fitted(blockWidth: 320))
+        XCTAssertEqual(fittedLong.contentSize.width, fittedLong.name.layoutSize.width + 50 + 20, accuracy: 0.5)
+
+        let noAction = try XCTUnwrap(build(.init(firstName: "Al", lastName: "", phoneNumber: "", peerId: nil, vCardData: nil)))
+        XCTAssertEqual(noAction.contentSize.width, noAction.name.layoutSize.width + 50 + 20, accuracy: 0.5)
+        XCTAssertEqual(noAction.contentSize.height, 56, accuracy: 0.5)
+
+        let right = ChatCompactRowGeometry.Right(date: CGSize(width: 50, height: 12), state: CGSize(width: 14, height: 12), read: nil)
+        func stampBelowCard(_ card: ChatCompactContactCard) throws -> Bool {
+            let geometry = try XCTUnwrap(ChatCompactCardGeometry.contact(card, rowWidth: 600, isIncoming: false, chrome: .none, right: right))
+            return geometry.stampFrame.minY >= geometry.contentFrame.maxY
+        }
+        XCTAssertTrue(try stampBelowCard(wide) && stampBelowCard(fittedLong) && !stampBelowCard(noAction))
     }
 }

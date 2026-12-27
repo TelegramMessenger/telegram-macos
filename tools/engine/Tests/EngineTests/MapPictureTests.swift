@@ -41,12 +41,7 @@ final class MapPictureTests: XCTestCase {
         let old = PostboxEncoder()
         old.encodeDouble(48.85, forKey: "la")
         old.encodeDouble(2.35, forKey: "lo")
-        old.encodeNil(forKey: "hdg")
-        old.encodeNil(forKey: "acc")
-        old.encodeNil(forKey: "ve")
-        old.encodeNil(forKey: "adr")
-        old.encodeNil(forKey: "bt")
-        old.encodeNil(forKey: "pnr")
+        for key in ["hdg", "acc", "ve", "adr", "bt", "pnr"] { old.encodeNil(forKey: key) }
         let decoded = TelegramMediaMap(decoder: PostboxDecoder(buffer: MemoryBuffer(data: old.makeData())))
         XCTAssertNil(decoded.accessHash)
         XCTAssertEqual(decoded.latitude, 48.85)

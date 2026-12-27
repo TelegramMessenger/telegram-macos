@@ -31,7 +31,6 @@ final class IsolatedChunkMediaDataReader {
 
     var hasVideo: Bool { isVideo && failure == nil }
     var hasAudio: Bool { !isVideo && failure == nil }
-    private(set) var videoRotationAngle: Double = 0
 
     private let filterFrames: ContentFilterVideoFrames?
 
@@ -67,7 +66,6 @@ final class IsolatedChunkMediaDataReader {
                     queue.after(delay) { [weak self] in self?.openStream(open: open) }
                 case let .success(stream):
                     self.stream = stream
-                    self.videoRotationAngle = stream.info.rotationRadians
                     stream.setStateHandler { [weak self, weak stream] state in
                         queue.async { [weak self, weak stream] in
                             guard let self, let stream, self.stream === stream else { return }

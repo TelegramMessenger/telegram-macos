@@ -1,4 +1,4 @@
-import TelegramMediaImages; import PlatformServices
+import TelegramMediaImages
 import FeatureNavigation
 import Foundation
 import InputDataUI
@@ -17,12 +17,6 @@ public enum StarsLoomScreens {
         AppActions.register(.featureShowMultigift) { context, input in
             multigift(context: context, selected: input.0, morphSource: input.1)
         }
-    }
-}
-
-extension LoomCall {
-    func window(in context: any AccountContextProtocol) -> PlatformWindow {
-        hostWindow.flatMap { $0 is PlatformNamedWindow ? $0 : nil } ?? context.hostWindow
     }
 }
 
@@ -55,7 +49,7 @@ public final class GiftModelBuilder: LoomBoundLibrary {
 
     public func attach(_ screen: LoomScreenController) {
         images.onHeaderReady = { [weak screen] name in _ = screen?.handle("backdropReady", [.string(name)]) }
-        _ = screen.hostObject("giftUpgrade") {
+        _ = screen.hostObject("page") {
             GiftUpgradePreview(id: gift.giftId) { [self, files = screen.stickerFiles] attributes in
                 let jobs = DisposableSet()
                 fetches.set(jobs)

@@ -7,3 +7,14 @@ test "Only links use the accent" {
     handle("linkedTitle", args: [["parts": [["text": "Open ", "link": false], ["text": "Telegram", "link": true]], "ink": "text", "accent": "accent"]])
     expect(state("items") == [["text": "Open ", "color": "text"], ["text": "Telegram", "weight": "bold", "color": "accent"]])
 }
+
+test "A speed slider keeps its focus while the reset row comes and goes below it" {
+    set(items: [["row": "slider", "lottieOn": "menu_speed", "lottieOff": "menu_speed", "title": "Speed", "pick": 0, "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1]], ["separator": true]])
+    key("tab")
+    set(items: [["row": "slider", "lottieOn": "menu_speed", "lottieOff": "menu_speed", "title": "Speed", "pick": 0, "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1]], ["separator": true], ["title": "Set to Default", "lottie": "menu_reset"], ["separator": true]])
+    key("right")
+    expect(state("slide") != nil && state("slide").value > 1)
+    set(items: [["row": "slider", "lottieOn": "menu_speed", "lottieOff": "menu_speed", "title": "Speed", "pick": 0, "slider": ["min": 0.2, "max": 2.5, "mid": 1, "value": 1]], ["separator": true]])
+    key("right")
+    expect(state("slide").value > 1.15)
+}

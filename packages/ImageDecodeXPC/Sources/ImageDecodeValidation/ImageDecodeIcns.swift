@@ -1,26 +1,31 @@
 import Foundation
+import TelegramRust
 
 public enum ImageDecodeIcns {
-    private static let sizes: [String: Int] = ["icp4": 16, "icp5": 32, "icp6": 64, "ic07": 128, "ic08": 256, "ic09": 512, "ic10": 1024, "ic11": 32, "ic12": 64, "ic13": 256, "ic14": 512]
-
     public static func readsElements(of data: Data, _ body: (_ type: String, _ payload: Range<Int>) -> Bool) -> Bool {
-        guard data.count >= 8, data.starts(with: "icns".utf8) else { return false }
-        var offset = data.startIndex + 8
-        while data.endIndex - offset >= 8 {
-            let length = data[offset + 4 ..< offset + 8].reduce(0) { $0 << 8 | Int($1) }
-            guard length >= 8, length <= data.endIndex - offset,
-                  body(String(decoding: data[offset ..< offset + 4], as: UTF8.self), offset + 8 ..< offset + length) else { return false }
-            offset += length
+        let input = Array(data)
+        guard let raw = telegram_images_icns_elements(0, input, input.count).bytes, raw.count >= 8, (raw.count - 8) % 24 == 0 else { return false }
+        let ok = ImageDecodeBytes.u64(raw, 0) != 0
+        let base = data.startIndex
+        var offset = 8
+        while offset < raw.count {
+            let type = String(decoding: raw[offset ..< offset + 4], as: UTF8.self)
+            let lower = Int(ImageDecodeBytes.u64(raw, offset + 8))
+            let upper = Int(ImageDecodeBytes.u64(raw, offset + 16))
+            guard lower <= upper, upper <= data.count, body(type, base + lower ..< base + upper) else { return false }
+            offset += 24
         }
-        return offset == data.endIndex
+        return ok
     }
 
     public static func representation(in data: Data, pixels: Int) -> Data? {
-        var best: (size: Int, range: Range<Int>)?
-        _ = readsElements(of: data) { type, payload in
-            if !payload.isEmpty, let size = sizes[type], size >= pixels, best.map({ size < $0.size }) ?? true { best = (size, payload) }
-            return true
-        }
-        return best.map { data.subdata(in: $0.range) }
+        let input = Array(data)
+        var output = [UInt8](repeating: 0, count: 16)
+        guard telegram_images_icns_representation(UInt64(max(0, pixels)), input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else { return nil }
+        let lower = Int(ImageDecodeBytes.u64(output, 0))
+        let upper = Int(ImageDecodeBytes.u64(output, 8))
+        guard lower <= upper, upper <= data.count else { return nil }
+        let base = data.startIndex
+        return data.subdata(in: base + lower ..< base + upper)
     }
 }

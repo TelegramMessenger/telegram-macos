@@ -381,7 +381,7 @@ extension GiftPresentation {
         let traits = context.engine.payments.starGiftUpgradePreview(giftId: giftId) |> castError(BotPaymentFormRequestError.self)
         call.complete(combineLatest(traits, form), value: { [weak self] attributes, form in
             if let attributes { self?.showNext(next, attributes, form) }
-            return .null
+            return .bool(attributes != nil)
         })
     }
 

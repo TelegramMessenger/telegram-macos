@@ -1,5 +1,6 @@
 #include "call_conference.h"
 #include "call_session.h"
+#include "call_sound.h"
 
 #include "StaticThreads.h"
 #include "rtc_base/event.h"
@@ -88,15 +89,15 @@ public:
             case CallEngineTextLogPath: _config.logPath = filePath(string); break;
             case CallEngineTextStatisticsPath: _config.statsLogPath = filePath(string); break;
             case CallEngineTextAudioInput:
-                _devices.audioInputId = string;
+                _devices.audioInputId = soundID(string);
                 if (_instance) {
-                    _instance->setAudioInputDevice(string);
+                    _instance->setAudioInputDevice(_devices.audioInputId);
                 }
                 break;
             case CallEngineTextAudioOutput:
-                _devices.audioOutputId = string;
+                _devices.audioOutputId = soundID(string);
                 if (_instance) {
-                    _instance->setAudioOutputDevice(string);
+                    _instance->setAudioOutputDevice(_devices.audioOutputId);
                 }
                 break;
         }

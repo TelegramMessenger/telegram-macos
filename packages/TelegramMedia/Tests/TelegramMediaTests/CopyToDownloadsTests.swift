@@ -5,6 +5,9 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 @testable import TelegramMedia
+#if os(Linux)
+import PlatformTestSupport
+#endif
 import XCTest
 
 final class CopyToDownloadsTests: XCTestCase {
@@ -17,20 +20,9 @@ final class CopyToDownloadsTests: XCTestCase {
 
     #if os(Linux)
     func testDownloadReachesAFolderOutsideTheTemporaryVolume() throws {
-        try checkDownloads(in: otherVolumes())
-    }
-
-    private func otherVolumes() throws -> [URL] {
-        let name = UUID().uuidString, probe = manager.temporaryDirectory.appendingPathComponent(name)
-        try Data().write(to: probe)
-        defer { try? manager.removeItem(at: probe) }
-        let others = ["/dev/shm", "/var/tmp", manager.currentDirectoryPath].map { URL(fileURLWithPath: $0) }.filter { folder in
-            let moved = folder.appendingPathComponent(name)
-            guard rename(probe.path, moved.path) != 0 else { return rename(moved.path, probe.path) != 0 }
-            return errno == EXDEV
-        }
-        guard !others.isEmpty else { throw XCTSkip("needs a second volume") }
-        return others
+        let volumes = try otherVolumes()
+        try XCTSkipIf(volumes.isEmpty, "needs a second volume")
+        try checkDownloads(in: volumes)
     }
     #endif
 
@@ -74,7 +66,7 @@ final class CopyToDownloadsTests: XCTestCase {
     func testDownloadCreatesItsMissingFolder() throws {
         try withPostbox { postbox, root in
             let folder = root.appendingPathComponent("Files")
-            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
             for index in 1...2 {
                 let file = makeTestFile(id: Int64(index), attributes: [.FileName(fileName: "report.pdf")])
                 postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
@@ -89,7 +81,7 @@ final class CopyToDownloadsTests: XCTestCase {
         try withPostbox { postbox, root in
             let folder = root.appendingPathComponent("Files")
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
-            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
             let film = makeTestFile(id: 1, attributes: [.FileName(fileName: "film.mp4"), .Video(duration: 1, size: PixelDimensions(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
             let file = makeTestFile(id: 2, attributes: [.FileName(fileName: "report.pdf")])
             let store = DownloadedMediaStoreManagerImpl(postbox: postbox)
@@ -126,7 +118,7 @@ final class CopyToDownloadsTests: XCTestCase {
                     if manager.isWritableFile(atPath: locked.path) { throw XCTSkip("root may write everywhere") }
                     #endif
                 }
-                try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+                try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
                 let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: "report.pdf")])
                 postbox.mediaBox.storeResourceData(file.resource.id, data: Data("report".utf8), synchronous: true)
                 XCTAssertNil(try read(copyToDownloads(file, postbox: postbox, automatic: index == 0)))
@@ -142,7 +134,7 @@ final class CopyToDownloadsTests: XCTestCase {
             let folder = root.appendingPathComponent("Files")
             let backslashFolder = folder.path.replacingOccurrences(of: "/", with: "\\")
             let backslashHome = root.path.replacingOccurrences(of: "/", with: "\\")
-            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(backslashFolder) })
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, backslashFolder) })
             for (index, (name, expected)) in [("CON.pdf", "_CON.pdf"), ("a:b*?.pdf", "a_b__.pdf"), ("report.pdf. ", "report.pdf")].enumerated() {
                 let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
                 postbox.mediaBox.storeResourceData(file.resource.id, data: Data(name.utf8), synchronous: true)
@@ -178,7 +170,7 @@ final class CopyToDownloadsTests: XCTestCase {
         try withPostbox { postbox, root in
             let folder = root.appendingPathComponent("Files")
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
-            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
             for (index, (name, expected)) in [("a\u{378}.pdf", "file.pdf"), ("b\u{1FAFF}.pdf", "file (1).pdf"), ("c.p\u{378}df", "file")].enumerated() {
                 let file = makeTestFile(id: Int64(index + 1), attributes: [.FileName(fileName: name)])
                 postbox.mediaBox.storeResourceData(file.resource.id, data: Data(name.utf8), synchronous: true)
@@ -212,7 +204,7 @@ final class CopyToDownloadsTests: XCTestCase {
                 try manager.createDirectory(at: other, withIntermediateDirectories: false)
                 try Data("other program".utf8).write(to: other.appendingPathComponent(names[0]))
             }
-            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.withUpdatedDownloadFolder(folder.path) })
+            try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
             for (index, name) in names.enumerated() {
                 let file = makeTestFile(id: Int64(number * names.count + index + 1), attributes: [.FileName(fileName: name)])
                 postbox.mediaBox.storeResourceData(file.resource.id, data: Data(name.utf8), synchronous: true)
@@ -222,13 +214,5 @@ final class CopyToDownloadsTests: XCTestCase {
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), (names + others.map(\.lastPathComponent)).sorted(), parent.path)
             for other in others { XCTAssertEqual(try? String(contentsOf: other.appendingPathComponent(names[0]), encoding: .utf8), "other program", other.path) }
         }
-    }
-
-    private func read<T>(_ signal: Signal<T, NoError>) throws -> T {
-        var value: T?
-        let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-        defer { request.dispose() }
-        XCTAssertTrue(waitUntil { value != nil })
-        return try XCTUnwrap(value)
     }
 }

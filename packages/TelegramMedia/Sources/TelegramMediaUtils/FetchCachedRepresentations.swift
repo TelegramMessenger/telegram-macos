@@ -35,14 +35,21 @@ internal func renderLottieFrameImage(renderer: any LottieRendererBridge, frame: 
     return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
 }
 
-public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: String = "public.jpeg", quality: Float) -> Bool {
+public func writeCachedImage(_ image: LoomPixelImage, to url: URL, type: String = "public.jpeg", quality: Float, store: (Data, URL) throws -> Void = PlatformFiles.store) -> Bool {
     let data = type == "public.jpeg" ? Platform.current.jpegData(image, quality: quality, preservingColorProfile: true) : Platform.current.imageData(image, typeIdentifier: type)
-    return data.map { (try? PlatformFiles.store($0, to: url)) != nil } ?? false
+    return data.map { (try? store($0, url)) != nil } ?? false
 }
 
 internal func writeCachedImageFile(_ image: LoomPixelImage, name: String = "\(arc4random64())", directory: String = temporaryMediaFolder, type: String, quality: Float) -> String? {
     let path = directory + name
+    #if os(macOS)
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
+    #else
+    return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) { data, url in
+        _ = FileManager.default.createFile(atPath: url.path, contents: nil)
+        try FileHandle(forWritingTo: url).write(contentsOf: data)
+    } ? path : nil
+    #endif
 }
 
 func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip: UInt32 = 8 * 1024 * 1024, renderer: (Data, Int) -> (any LottieRendererBridge)? = { LottieRemoteHooks.makeRenderer($0, maximumOutputSize: $1) }) -> LoomPixelImage? {
@@ -151,15 +158,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
         
         return combineLatest(resourceSignal, modelSignal, patternSignal)
             |> mapToSignal { data, modelData, patternData -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-                if !data.complete {
-                    return .complete()
-                }
-                if let modelData, !modelData.complete {
-                    return .complete()
-                }
-                if let patternData, !patternData.complete {
-                    return .complete()
-                }
+                guard data.complete, modelData?.complete != false, patternData?.complete != false else { return .complete() }
                 return fetchCachedPatternWallpaperMaskRepresentation(resourceData: data, representation: representation, patternData: patternData)
         }
     } else if let resource = resource as? MapSnapshotMediaResource, let _ = representation as? MapSnapshotMediaResourceRepresentation {
@@ -203,7 +202,7 @@ private func fetchCachedPatternWallpaperMaskRepresentation(resourceData: MediaRe
             let size = pattern.dimensions?.size ?? CGSize(width: 512, height: 512)
             patternPreview = lottieRaster(from: bytes, size: size, scale: 2).flatMap { DocumentImagePreview(image: PlatformImage($0), size: size) }
         }
-        let request = DocumentClient.fast.wallpaperSVG(data: data, size: CGSize(width: 400, height: 800), pattern: patternPreview, scale: System.backingScale) { wallpaper in
+        let request = DocumentClient.fast.wallpaperSVG(data: data, size: CGSize(width: 400, height: 800), pattern: patternPreview, scale: min(3, max(1, System.backingScale))) { wallpaper in
             if let pixels = wallpaper?.image?.makeImage()?.cgImage {
                 let path = temporaryMediaFolder + UUID().uuidString
                 if writeCachedImage(imageWithEightBitChannels(pixels) ?? pixels, to: URL(fileURLWithPath: path), type: "public.png", quality: 1) {
@@ -469,7 +468,8 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
 public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {
     return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
         let image = LottieRemoteHooks.makeRenderer(data).map { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: 2.0) } ?? isolatedWebPRaster(data)?.cgImage
-        return image.flatMap { writeCachedImageFile($0, name: "temp_as_\(arc4random64()).png", type: "public.png", quality: 1) }
+        let url = URL(fileURLWithPath: temporaryMediaFolder + "temp_as_\(arc4random64()).png")
+        return image.flatMap { writeCachedImage($0, to: url, type: "public.png", quality: 1) ? url.path : nil }
     } |> deliverOnMainQueue
 }
 

@@ -1,9 +1,16 @@
-component SharePanel(caption, destination, selected, link) {
+component SharePanel(caption, destination, selected, link, heading = "") {
     VStack(spacing: 0) {
+        let boxed = caption || heading != ""
+        if heading != "" {
+            HStack(spacing: 0, alignment: .center) {
+                Text(heading).font(size: 16, weight: "semibold").color("text").lineLimit(1)
+                Spacer()
+            }.padding(leading: 24, trailing: 24).frame(height: 48).fillWidth().id("heading")
+        }
         ZStack {
-            slot body(["footer": caption, "fieldInset": caption ? 0 : 10, "commentInset": caption ? 5 : 10, "commentMax": caption ? 90 : 180, "placeholder": caption ? l10n("SearchField.Search") : nil]) {}
+            slot body(["footer": boxed, "fieldInset": heading != "" ? 7 : (caption ? 0 : 10), "commentInset": caption ? 5 : 10, "commentMax": caption ? 90 : 180, "placeholder": boxed ? l10n("SearchField.Search") : nil]) {}
         }.fillWidth().grow().clip()
-        if caption {
+        if boxed {
             HStack(spacing: 6, alignment: .center) {
                 Spacer()
                 TextButton(title: l10n(destination ? "VoiceOver.Common.Back" : "Modal.Cancel"), size: 14, weight: "semibold", color: "accent", hover: "buttonHover", highlight: "buttonHover", radius: 4, height: 34, padH: 30)

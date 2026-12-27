@@ -8,10 +8,13 @@ import TelegramTheme
 import TelegramUtils
 import UniqueGiftBackground
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import TelegramContext
+import TelegramEngineBackend
 
 public func openGiftCraft(context: any AccountContextProtocol, gift: StarGift.UniqueGift, profile: ProfileGiftsContext, pickFirst: Bool, demo: Bool,
                    screen: LoomScreenController?, window: PlatformWindow, source: LoomModalSource, outcome: @escaping (StarGift.UniqueGift?) -> Void) {
@@ -58,23 +61,43 @@ func profileGiftPurpose(_ gift: ProfileGiftsContext.State.StarGift, sender: Engi
     ))
 }
 
-public final class GiftSaleRequest: LoomScreenLibrary {
-    public let listing: (gift: StarGift.UniqueGift, reference: StarGiftReference, profile: ProfileGiftsContext?, refresh: () -> Void)
+public final class GiftSaleRequest: LoomScreenLibrary, LoomPageBackend {
+    private let gift: StarGift.UniqueGift
+    private let reference: StarGiftReference
+    private let profile: ProfileGiftsContext?
+    private let refresh: () -> Void
     public let confirmation: ((CurrencyAmount) -> ModalAlertData)?
 
     init(gift: StarGift.UniqueGift, reference: StarGiftReference, profile: ProfileGiftsContext?, refresh: @escaping () -> Void, confirmation: ((CurrencyAmount) -> ModalAlertData)?) {
-        listing = (gift, reference, profile, refresh)
-        self.confirmation = confirmation
+        (self.gift, self.reference, self.profile, self.refresh, self.confirmation) = (gift, reference, profile, refresh, confirmation)
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
-        let gift = listing.gift
         var sale: LoomRecord = ["title": .string(gift.title), "tonOnly": .bool(gift.resellForTonOnly), "feeBps": gift.feeBps.map { .int(Int($0)) } ?? .null]
         if case .address = gift.owner { sale["addressOwner"] = true }
         sale["prices"] = gift.resellAmounts.map { prices in
             .list(prices.map { ["currency": $0.currency == .ton ? "ton" : "stars", "amount": .int(Int($0.amount.value))] })
         } ?? .null
         screen.state.merge(["sale": .record(sale), "restrictsTrading": .bool(StarGift.UniqueGift.resaleOnlyForStars), "confirmsListing": .bool(confirmation != nil)]) { $1 }
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .listForSale(amount, currency) = write.fields else { return false }
+        let ton = currency == "ton", restricted = StarGift.UniqueGift.resaleOnlyForStars
+        if ton && restricted { call.fail("failed"); return true }
+        if case .address = gift.owner, !restricted && !ton { call.fail("failed"); return true }
+        let price = CurrencyAmount(amount: .init(value: Int64(amount), nanos: 0), currency: ton ? .ton : .stars)
+        let request = profile?.updateStarGiftResellPrice(reference: reference, price: price, id: gift.id)
+            ?? backend.engine.payments.updateStarGiftResalePrice(reference: reference, price: price)
+        call.waiveTimeout()
+        _ = (request |> deliverOnMainQueue).startStandalone(error: { [profile] error in
+            if profile != nil, case let .starGiftResellTooEarly(timestamp) = error { return call.fail(["tooEarly": .int(Int(timestamp))]) }
+            call.fail("failed")
+        }, completed: { [refresh] in
+            refresh()
+            call.reply(.null)
+        })
+        return true
     }
 }
 

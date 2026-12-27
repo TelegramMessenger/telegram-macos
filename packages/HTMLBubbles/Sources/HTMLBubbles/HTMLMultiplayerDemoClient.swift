@@ -88,8 +88,7 @@ final class HTMLMultiplayerDemoClient: HTMLMultiplayerDemoSession {
         case "copyInvite", "copyWatch":
             let key = type == "copyInvite" ? "invite" : "watch"
             if let links = latest?["links"] as? [String: String], let link = links[key] {
-                Platform.current.pasteboard.clearContents()
-                Platform.current.pasteboard.setString(link, forType: .string)
+                Platform.current.pasteboard.copy(link)
             }
         case "openWatch":
             if let links = latest?["links"] as? [String: String], let text = links["watch"], let url = URL(string: text), url.host == endpoint.host {

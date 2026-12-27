@@ -1,0 +1,72 @@
+xml		ok
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>5</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	ok 617070:file:-1:2:-1::706c61696e
+xml	<file><name>zero</name><type>file</type><extract/></file>	ok 7a65726f:file:-1:2:-1::
+xml	<file><name>x</name><type>file</type></file><file><name>x</name><type>file</type></file>	error 7468652064656c7461206c697374732078207477696365
+xml	<file><name>l</name><type>symlink</type><link>../a</link><extract/></file>	ok 6c:link:-1:2:-1:2e2e2f61:
+xml	<file><name>l</name><type>symlink</type><link>../a</link><extract/><file><name>x</name><type>file</type><delete/></file></file>	ok 6c:link:-1:2:-1:2e2e2f61: 6c2f78:file:-1:1:-1::
+xml	<file><name>l</name><type>symlink</type><link>../a</link><extract/><file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>5</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file></file>	error 7468652064656c74612068617320616e20656e74727920756e6465722061206c696e6b
+xml	<file><name>a</name><type>file</type><binary-delta/></file>	error 7468652064656c746120686173206120706174636820776974686f75742064617461
+xml	<file><name>a</name><type>file</type><mode>644</mode><mod-permissions>493</mod-permissions></file>	ok 61:file:420:0:493::
+xml	<file><name enctype='base64'>Li4=</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name></name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>.</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>..</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>/a</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>x/y</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>&#x7f;</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>x&amp;y</name><type>file</type></file>	ok 782679:file:-1:0:-1::
+xml	<file><name>a&#13;b</name><type>file</type></file>	error 7468652064656c74612068617320616e20756e7361666520656e7472792070617468
+xml	<file><name>☃</name><type>file</type></file>	ok e29883:file:-1:0:-1::
+xml	<file><name>a<![CDATA[<b>]]></name><type>file</type></file>	ok 613c623e:file:-1:0:-1::
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>0</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	error 63616e2774206465636f6d707265737320617070
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>4</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	error 63616e2774206465636f6d707265737320617070
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>6</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	error 63616e2774206465636f6d707265737320617070
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>-1</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	error 7468652064656c74612068617320696e636f6d706c6574652064617461
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>1073741825</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	error 7468652064656c74612068617320616e20656e747279207468617420697320746f6f206c61726765
+xml	<file><name>app</name><type>file</type><extract/><data><length>5</length><offset>0</offset><size>18446744073709551616</size><extracted-checksum style='sha256'>a116c9ed46d6207734a43317d30fd88f52ac8634c37d904bbf4e41d865f90475</extracted-checksum></data></file>	error 7468652064656c74612068617320696e636f6d706c6574652064617461
+xml	<file><name>4215957527</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>3471730314</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>3202294881</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>1673228876</name><type>file</type><extract/></file>	ok 31363733323238383736:file:-1:2:-1::
+xml	<file><name>636094779</name><type>file</type><delete/></file>	ok 363336303934373739:file:-1:1:-1::
+xml	<file><name>1338109278</name><type>file</type><extract/></file>	ok 31333338313039323738:file:-1:2:-1::
+xml	<file><name>3154736421</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>4264797248</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>3267349151</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>1416533874</name><type>file</type><extract/></file>	ok 31343136353333383734:file:-1:2:-1::
+xml	<file><name>1619398697</name><type>file</type><extract/></file>	ok 31363139333938363937:file:-1:2:-1::
+xml	<file><name>565123956</name><type>file</type><delete/></file>	ok 353635313233393536:file:-1:1:-1::
+xml	<file><name>1704431683</name><type>file</type><extract/></file>	ok 31373034343331363833:file:-1:2:-1::
+xml	<file><name>3743873222</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>1675524461</name><type>file</type><extract/></file>	ok 31363735353234343631:file:-1:2:-1::
+xml	<file><name>3468790760</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>2208923175</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>3323782490</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>890402033</name><type>file</type><delete/></file>	ok 383930343032303333:file:-1:1:-1::
+xml	<file><name>3028281756</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>775813195</name><type>file</type><delete/></file>	ok 373735383133313935:file:-1:1:-1::
+xml	<file><name>2245357870</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>551290549</name><type>file</type><delete/></file>	ok 353531323930353439:file:-1:1:-1::
+xml	<file><name>972318864</name><type>file</type><delete/></file>	ok 393732333138383634:file:-1:1:-1::
+xml	<file><name>3314655919</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>784134210</name><type>file</type><delete/></file>	ok 373834313334323130:file:-1:1:-1::
+xml	<file><name>1513321145</name><type>file</type><extract/></file>	ok 31353133333231313435:file:-1:2:-1::
+xml	<file><name>2228387012</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>133783891</name><type>file</type><delete/></file>	ok 313333373833383931:file:-1:1:-1::
+xml	<file><name>2180707990</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+xml	<file><name>3910352125</name><type>file</type><mode>0888</mode></file>	error 7468652064656c74612068617320616e20756e737570706f72746564206d6f6465
+xml	<file><name>2976569912</name><type>file</type><flags/></file>	error 7468652064656c74612068617320616e20756e737570706f7274656420656e747279
+cut	0	error 7468652064656c7461206973206e6f742061207861722061726368697665
+cut	28	error 7468652064656c7461206861732061206d616c666f726d656420686561646572
+cut	539	error 7468652064656c746127732064617461206973206f7574206f6620626f756e6473
+flip	0	error 7468652064656c7461206973206e6f742061207861722061726368697665
+flip	4	error 7468652064656c7461206861732061206d616c666f726d656420686561646572
+flip	5	error 7468652064656c74612773207461626c65206f6620636f6e74656e7473206973206d616c666f726d6564
+flip	6	error 7468652064656c7461206861732061206d616c666f726d656420686561646572
+flip	14	error 7468652064656c74612773207461626c65206f6620636f6e74656e7473206973206d616c666f726d6564
+flip	16	error 7468652064656c7461206861732061206d616c666f726d656420686561646572
+flip	20	error 7468652064656c74612773207461626c65206f6620636f6e74656e7473206973206d616c666f726d6564
+flip	24	ok 617070:file:-1:2:-1::706c61696e
+flip	28	error 7468652064656c74612773207461626c65206f6620636f6e74656e7473206973206d616c666f726d6564
+flip	539	error 61707020646f65736e2774206d617463682069747320636865636b73756d
+large	134217728	15693828577707565861

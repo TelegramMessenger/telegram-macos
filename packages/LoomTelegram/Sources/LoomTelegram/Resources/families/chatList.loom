@@ -303,7 +303,7 @@ component ChatListHeaderButtonControl(image, label, id, spinning = false, retina
     Button {
         ZStack {
             if plain {
-                TemplateIcon(name: image, ink: "text")
+                TemplateIcon(name: image, ink: "text").flipsForRightToLeft(image == "icon.chatListBack" || image == "icon.instantViewBack")
             } else {
                 Image(image).accessibility(role: "none")
             }
@@ -492,7 +492,7 @@ component ChatListGlyphButton(label, id) {
 }
 component ChatListLoadingAvatar(area, at) {
     Rect().cornerRadius(25).frame(width: 50, height: 50)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.2), color("secondary", 0.5)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.2), color("secondary", 0.5), "clear"], band: 180, duration: 2.0, within: area, at: at)
 }
 component ChatListMediaPreview(image, spoiler, protected, play, videoLayout = nil) {
     let aspect = videoLayout != nil ? videoLayout[1] : 1

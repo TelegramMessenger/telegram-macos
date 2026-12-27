@@ -415,6 +415,10 @@ final class TIFFPictureTests: XCTestCase {
         let plainBytes = TIFFPicture(tiled.file, page: 0)?.bufferBytes ?? 0
         tiled.fields[266] = [2]
         XCTAssertEqual(TIFFPicture(tiled.file, page: 0)?.bufferBytes, plainBytes + 256)
+        for (compression, copies) in [(32773, 1), (5, 2)] {
+            tiled.fields[259] = [compression]
+            XCTAssertEqual(TIFFPicture(tiled.file, page: 0)?.bufferBytes, plainBytes + tiled.file.count + 256 * copies)
+        }
         var shared = TIFFWriter(4, 8, compression: 5, rows: 1, cells: [[UInt8](repeating: 0, count: 400)])
         shared.fields[273] = [Int](repeating: 8, count: 8)
         shared.fields[279] = [Int](repeating: 400, count: 8)

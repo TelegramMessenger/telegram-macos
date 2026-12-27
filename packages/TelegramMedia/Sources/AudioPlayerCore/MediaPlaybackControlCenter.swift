@@ -11,6 +11,13 @@ import TelegramCore
 #endif
 
 public final class MediaPlaybackControlCenter {
+    public static var isLocked = false {
+        didSet {
+            guard isLocked != oldValue else { return }
+            Platform.current.mediaControls.publish(isLocked ? nil : active.flatMap { center in center.published.map { $0.item.advanced(by: center.now() - $0.at) } })
+        }
+    }
+
     private static weak var active: MediaPlaybackControlCenter?
     private static weak var persistent: MediaPlaybackControlCenter?
     private static var owner: UUID?
@@ -23,10 +30,8 @@ public final class MediaPlaybackControlCenter {
     private var audioTrack: (account: AccountRecordId, entry: APEntryId, identity: UUID)?
     private var artworkRequest: MetaDisposable?
     private var artworkId: MediaResourceId?
-    var restoreNowPlaying: (() -> Bool)?
-    #else
-    public var restoreNowPlaying: (() -> Bool)?
     #endif
+    public var restoreNowPlaying: (() -> Bool)?
     private(set) var commandGeneration = UUID()
     private(set) var nowPlayingPublishCount = 0
     private(set) var controlsUpdateCount = 0
@@ -93,13 +98,7 @@ public final class MediaPlaybackControlCenter {
 
     public func setupNowPlaying(videoTitle: String, status: MediaPlayerStatus) {
         guard Self.owner == id else { return }
-        let playing: Bool
-        switch status.status {
-        case .playing: playing = true
-        case .paused: playing = false
-        case let .buffering(_, whilePlaying): playing = whilePlaying
-        }
-        publish(PlatformNowPlaying(title: videoTitle, kind: .video, state: playing ? .playing : .paused, duration: status.duration,
+        publish(PlatformNowPlaying(title: videoTitle, kind: .video, state: status.isPlayRequested ? .playing : .paused, duration: status.duration,
                                    elapsed: status.timestamp, rate: status.status == .playing ? status.baseRate : 0))
     }
 
@@ -123,7 +122,7 @@ public final class MediaPlaybackControlCenter {
     private func write(_ item: PlatformNowPlaying, at time: Double) {
         published = (item, time)
         nowPlayingPublishCount += 1
-        Platform.current.mediaControls.publish(item)
+        if !Self.isLocked { Platform.current.mediaControls.publish(item) }
     }
 
     #if !MEDIA_CONTROLS_ONLY
@@ -148,11 +147,8 @@ public final class MediaPlaybackControlCenter {
     }
 
     func performCommand(generation: UUID, action: (MediaPlaybackControlCenter) -> Bool) -> Bool {
-        if !Thread.isMainThread {
-            return DispatchQueue.main.sync { performCommand(generation: generation, action: action) }
-        }
-        guard Self.owner == id, commandGeneration == generation else { return false }
-        return action(self)
+        guard Thread.isMainThread else { return DispatchQueue.main.sync { performCommand(generation: generation, action: action) } }
+        return Self.owner == id && commandGeneration == generation && action(self)
     }
 
     private func receiveCommands() {
@@ -160,26 +156,19 @@ public final class MediaPlaybackControlCenter {
         let registration = commandGeneration
         commands = Platform.current.mediaControls.observeCommands { [weak self] command in
             guard let self else { return false }
-            if Thread.isMainThread, Self.owner != self.id || self.commandGeneration != registration { return false }
+            if Thread.isMainThread, Self.isLocked || Self.owner != self.id || self.commandGeneration != registration { return false }
             if case let .seek(position) = command, !position.isFinite { return false }
             DispatchQueue.main.async { [weak self] in
                 _ = self?.performCommand(generation: registration) { $0.perform(command) }
             }
             return true
         }
-        sleepObservation = Platform.current.workspace.observe(.willSleep) { [weak self] in
-            guard let self else { return }
-            if Thread.isMainThread {
-                _ = self.performCommand(generation: registration) { $0.pause() }
-            } else {
-                DispatchQueue.main.async { [weak self] in
-                    _ = self?.performCommand(generation: registration) { $0.pause() }
-                }
-            }
-        }
+        let pause = { [weak self] in _ = self?.performCommand(generation: registration) { $0.pause() } }
+        sleepObservation = Platform.current.workspace.observe(.willSleep) { Thread.isMainThread ? pause() : DispatchQueue.main.async(execute: pause) }
     }
 
     private func perform(_ command: PlatformMediaCommand) -> Bool {
+        guard !Self.isLocked else { return false }
         switch command {
         case .play: return play()
         case .pause: return pause()

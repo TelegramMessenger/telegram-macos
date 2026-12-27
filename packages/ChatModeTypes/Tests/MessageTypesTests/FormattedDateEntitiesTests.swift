@@ -21,6 +21,9 @@ final class FormattedDateEntitiesTests: XCTestCase {
         let expectedDate = formatDateTimeEntity(format: format, date: date)
         let dateLen = expectedDate.utf16.count
 
+        let entity = MessageTextEntity(range: 0..<1, type: .FormattedDate(format: format, date: date))
+        XCTAssertEqual(resolveFormattedDateEntities("\u{1F4DE}!", entities: [entity]).text.utf16.count, dateLen + 2)
+
         let resolvedNegative = resolveFormattedDateEntities("ab!", entities: [
             MessageTextEntity(range: -3..<2, type: .FormattedDate(format: format, date: date)),
             MessageTextEntity(range: 2..<3, type: .Bold),

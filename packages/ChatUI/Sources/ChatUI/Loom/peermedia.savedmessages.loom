@@ -46,7 +46,7 @@ on savedEditSearch(active, query, responder) {
 }
 
 on scrollEnd() {
-    if search.query == "" && !historyLoading() { peerMediaSavedMessages.page("older") }
+    if !historyLoading() { peerMediaSavedMessages.page("older") }
 }
 
 on savedScrollTop() {
@@ -81,7 +81,7 @@ ZStack {
         LoadingState().id("saved_loading").accessibility(l10n("VoiceOver.Common.Loading"))
     } else if count(data.rows) == 0 {
         VStack {
-            PillLabel(variant: .hint, text: l10n("ChatEmpty.SavedMessages")).id("saved_empty")
+            PillLabel(variant: .hint, text: l10n(data.query == "" ? "ChatEmpty.SavedMessages" : "News.SearchController.NoResults")).id("saved_empty")
         }.fillWidth().fillHeight().pixelCenter()
     }
 }.fillWidth().fillHeight()

@@ -80,7 +80,7 @@ private enum AppActionHandlers {
 }
 
 func installAppActions() {
-    AppHooks.install(account: { appDelegate?.currentApplicationContext?.context }, appUpdateState: loomAppUpdateState)
+    AppHooks.install(account: { appDelegate?.currentApplicationContext?.context })
     FeatureNavigationHooks.isEmptyChatController = isEmptyChatPane
     FeatureNavigationHooks.emptyChatTakesTyping = { PluginMount.emptyPane($0)?.page?.takeTyping() ?? false }
     installWalletAppActions()

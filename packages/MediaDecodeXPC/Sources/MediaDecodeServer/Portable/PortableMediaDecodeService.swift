@@ -36,7 +36,7 @@ final class PortableMediaDecoder {
     private(set) var frame = MDSessionFrame()
     private(set) var picture: (surface: MediaDecodeSurface, release: () -> Void)?
     private var session: OpaquePointer?
-    private var mayFitLater = false
+    private var mayFitLater = true
     private var minimumWorking: Int64 = 0
     private var pixels: [UInt8] = []
 

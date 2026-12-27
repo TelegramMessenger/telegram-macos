@@ -93,7 +93,8 @@ impl Encoder for Codec {
         digest.add(&sound);
         self.seen = digest.0;
         let mut noise = Noise(digest.0 | 1);
-        let size = noise.one(&[0, 1, 77, 80, 254, 255, 256, 509, 510, 511, 1275, 3832]);
+        let any = noise.pick(3833);
+        let size = noise.one(&[0, 1, 77, 80, 254, 255, 256, 509, 510, 511, 1275, 3832, any, any]);
         packet[..size].iter_mut().for_each(|byte| *byte = noise.next() as u8);
         Some(size)
     }
@@ -109,9 +110,14 @@ impl Decoder for Codec {
         let mut digest = Digest::new();
         digest.add(packet);
         let mut noise = Noise(digest.0 | 1);
-        let count = noise.one(&[FRAME, FRAME, FRAME, FRAME, FRAME, FRAME, 120, 5760, 1]);
+        let any = 1 + noise.pick(5760);
+        let count = noise.one(&[FRAME, FRAME, FRAME, FRAME, FRAME, FRAME, FRAME, FRAME, 120, 5760, 1, any]);
         sound[..count].iter_mut().for_each(|sample| *sample = noise.next() as i16);
-        (noise.pick(400) > 0).then_some(count)
+        match noise.pick(400) {
+            0 => None,
+            1 => Some(0),
+            _ => Some(count),
+        }
     }
 }
 
@@ -193,8 +199,12 @@ fn levels(noise: &mut Noise) -> Digest {
             levels.add(&noise.sound(count), |level| digest.number(u64::from(level.to_bits())));
         }
         digest.sound(levels.peaks());
-        for buckets in [0, 1, 10, 100, 400] {
-            match waveform(levels.peaks(), buckets) {
+        let (any, count) = (noise.pick(6000), noise.part());
+        let sound = noise.sound(count);
+        for (source, buckets) in
+            [0, 1, 10, 100, 400, any].into_iter().flat_map(|buckets| [(levels.peaks(), buckets), (&sound, buckets)])
+        {
+            match waveform(source, buckets) {
                 Some(waveform) => {
                     digest.sound(&waveform.samples);
                     digest.number(waveform.peak as u64);
@@ -202,8 +212,8 @@ fn levels(noise: &mut Noise) -> Digest {
                 None => digest.number(0),
             }
         }
-        let any = [noise.pick(1000) as f64 / 999.0, noise.pick(1000) as f64 / 999.0];
-        let places = [any[0], any[1], 0.0, 1.0, -1.0, 7.5, f64::INFINITY, f64::NEG_INFINITY, f64::NAN];
+        let parts = [noise.pick(1000) as f64 / 999.0, noise.pick(1000) as f64 / 999.0];
+        let places = [parts[0], parts[1], 0.0, 1.0, -1.0, 7.5, f64::INFINITY, f64::NEG_INFINITY, f64::NAN];
         levels.trim(noise.one(&places), noise.one(&places));
         digest.sound(levels.peaks());
     }
@@ -260,9 +270,9 @@ fn write(noise: &mut Noise, message: &mut Message, codec: &mut Codec, digest: &m
     }
 }
 
-fn message(noise: &mut Noise, serial: u32, lookahead: u16, codec: &mut Codec) -> (Digest, Vec<u8>) {
+fn message(noise: &mut Noise, serial: u32, lookahead: u16, version: &str, codec: &mut Codec) -> (Digest, Vec<u8>) {
     let (mut digest, mut output) = (Digest::new(), Vec::new());
-    let mut message = Message::new(serial, lookahead, "libopus 1.6.1", &mut output);
+    let mut message = Message::new(serial, lookahead, version, &mut output);
     write(noise, &mut message, codec, &mut digest, &mut output);
     digest.number(u64::from(message.finish(codec, &mut output)));
     digest.number(u64::from(message.finish(codec, &mut output)));
@@ -278,6 +288,61 @@ fn repair(page: &mut [u8]) {
         })
     });
     page[22..26].copy_from_slice(&sum.to_le_bytes());
+}
+
+fn foreign(noise: &mut Noise, serial: u32, plain: bool, lookahead: u16) -> Vec<u8> {
+    let some = |noise: &mut Noise, count: usize| -> Vec<u8> { (0..count).map(|_| noise.next() as u8).collect() };
+    let any = noise.next();
+    let form = noise.one(&[1, 1, 1, 0, 15, 16, any as u8]);
+    let channels = noise.one(&[1, 1, 1, 1, 1, 1, 1, 2]);
+    let family = noise.one(&[0, 0, 0, 0, 0, 0, 0, 1]);
+    let more = noise.one(&[0, 0, 0, 0, 0, 0, 0, 1]);
+    let mut head = b"OpusHead".to_vec();
+    head.extend_from_slice(&[form, channels]);
+    head.extend_from_slice(&lookahead.to_le_bytes());
+    head.extend_from_slice(&((any >> 8) as u32).to_le_bytes());
+    head.extend_from_slice(&((any >> 40) as u16).to_le_bytes());
+    head.push(family);
+    head.resize(head.len() + more, 0);
+    let length = noise.pick(700);
+    let tags = noise.one(&[0, 246, 247, 248, length]);
+    let mut named = if noise.pick(16) == 0 { b"OpusTagz".to_vec() } else { b"OpusTags".to_vec() };
+    named.extend(some(noise, tags));
+    let mut packets = vec![head, named];
+    for _ in 0..noise.pick(40) {
+        let any = noise.pick(600);
+        let size = if plain && noise.pick(50) > 0 { 1920 } else { noise.one(&[0, 1, 255, 510, any, any]) };
+        packets.push(some(noise, size));
+    }
+    let mut laces = Vec::new();
+    for packet in &packets {
+        laces.resize(laces.len() + packet.len() / 255, 255);
+        laces.push((packet.len() % 255) as u8);
+    }
+    let (body, mut data, mut number, mut at) = (packets.concat(), Vec::new(), 0u32, 0);
+    let (mut start, mut inside) = (0, false);
+    while at < laces.len() {
+        let any = 1 + noise.pick(255);
+        let wanted = if noise.pick(10) == 0 { 0 } else { noise.one(&[1, 2, 3, 255, any]) };
+        let taken = &laces[at..laces.len().min(at + wanted)];
+        let size = taken.iter().map(|size| usize::from(*size)).sum::<usize>();
+        let (place, time) = (noise.next() as i64 >> 1, (at + taken.len()) as i64 * 120);
+        let position = noise.one(&[time, time, time, time, time, -1, 0, place]);
+        let other = noise.next() as u8 & 6;
+        let (wrong, first) = (noise.pick(300) == 0, data.len());
+        data.extend_from_slice(b"OggS\0");
+        data.push(other | u8::from(inside != wrong));
+        data.extend_from_slice(&position.to_le_bytes());
+        data.extend_from_slice(&serial.to_le_bytes());
+        data.extend_from_slice(&number.to_le_bytes());
+        data.extend_from_slice(&[0, 0, 0, 0, taken.len() as u8]);
+        data.extend_from_slice(taken);
+        data.extend_from_slice(&body[start..start + size]);
+        repair(&mut data[first..]);
+        inside = taken.last().map_or(inside, |last| *last == 255);
+        (number, at, start) = (number + 1, at + taken.len(), start + size);
+    }
+    data
 }
 
 fn damaged(noise: &mut Noise, whole: &[u8]) -> Vec<u8> {
@@ -329,12 +394,25 @@ fn answers(seeds: u64) -> String {
         let (rates, frames, levels, pages) =
             (rates(&mut noise), frames(&mut noise), levels(&mut noise), pages(&mut noise));
         let mut kind = codec(&mut noise);
-        let (serial, lookahead) = (noise.next() as u32, noise.one(&[312, 312, 312, 0, 1, 959, 960, 961, 65535]));
+        let (serial, any) = (noise.next() as u32, noise.pick(65536) as u16);
+        let lookahead = noise.one(&[312, 312, 312, 0, 1, 959, 960, 961, 65535, any]);
+        let size = noise.pick(700);
+        let version = match noise.pick(8) {
+            0..4 => "libopus 1.6.1".into(),
+            4 => "x".repeat(237),
+            5 => "x".repeat(492),
+            6 => "x".repeat(size),
+            _ => "é".repeat(size),
+        };
         kind.fails = if noise.pick(6) == 0 { 1 + noise.pick(60) } else { 0 };
-        let (written, file) = message(&mut noise, serial, lookahead, &mut kind);
+        let (written, file) = message(&mut noise, serial, lookahead, &version, &mut kind);
         let (mut read, mut cut, mut continued) = (Digest::new(), Digest::new(), Digest::new());
         for _ in 0..6 {
-            let data = damaged(&mut noise, &file);
+            let data = match noise.pick(16) {
+                0 => Vec::new(),
+                1..6 => foreign(&mut noise, serial, kind.plain, lookahead),
+                _ => damaged(&mut noise, &file),
+            };
             read.number(stored_samples(&data) as u64);
             let mut fresh = Codec { plain: kind.plain, calls: 0, fails: 0, seen: 1 };
             let (mut sound, mut length) = ([0; LARGEST_SOUND], 0);
@@ -352,16 +430,17 @@ fn answers(seeds: u64) -> String {
                 0 => (start, end),
                 1 => (-start, f64::INFINITY),
                 2 => (f64::NAN, end),
-                3 => (start, 1e300),
+                3 => (start, noise.one(&[1e300, 192_153_584_101_141.0, 192_153_584_101_142.0])),
                 4 => (0.0, length as f64 / 48000.0),
+                5 => (0.0, noise.one(&[0.49, 0.5, 1.49, 1.5, 2.5]) / 48000.0),
                 _ => (start.min(end), start.max(end)),
             };
             let mut output = Vec::new();
-            let begin = Message::new(serial, lookahead, "libopus 1.6.1", &mut output);
+            let begin = Message::new(serial, lookahead, &version, &mut output);
             let trimmed = trim(&data, start, end, begin, &mut fresh.clone(), &mut fresh.clone(), &mut output);
             cut.add(if trimmed { &output } else { &[] });
             output.clear();
-            let begin = Message::new(serial, lookahead, "libopus 1.6.1", &mut output);
+            let begin = Message::new(serial, lookahead, &version, &mut output);
             if let Some(mut message) = again(&data, begin, &mut fresh.clone(), &mut fresh, &mut output) {
                 let count = noise.part();
                 continued.number(u64::from(message.write(&noise.sound(count), &mut fresh, &mut output)));

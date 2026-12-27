@@ -8,6 +8,7 @@ meta button = "Call.RatingModal.NotNow"
 meta contentFlowsBehind = false
 meta modalBackground = "card"
 meta analytics = "call.rating"
+meta host = "CallsUI.CallPage"
 
 import ui
 import calls

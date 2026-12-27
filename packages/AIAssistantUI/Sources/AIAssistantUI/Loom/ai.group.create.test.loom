@@ -45,3 +45,19 @@ test "primary checks the length of the trimmed title" {
     expectCall("ui.shake", count: 0)
     expectCall("ai.createGroup", args: ["groupCreated", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", [2, 1]], count: 1)
 }
+
+test "a name or a member counts as unsaved until the group is created" {
+    scenario("empty")
+    expect(!hasDraft())
+    set(agents: [["id": 3, "name": "Writer"]], maximum: 3)
+    handle("toggleMember", args: [3])
+    expect(hasDraft())
+    handle("toggleMember", args: [3])
+    expect(!hasDraft())
+    set(name: "Trip", members: [3])
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+    handle("groupCreated", args: [["kind": "stopped"]])
+    expect(hasDraft())
+}

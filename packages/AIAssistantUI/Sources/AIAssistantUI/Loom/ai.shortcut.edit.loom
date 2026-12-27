@@ -19,16 +19,24 @@ state pickedIcon = nil
 state script = ""
 state describe = ""
 state generating = false
+state asked = nil
 state error = ""
 state showInChat = nil
 state canDelete = false
 state canPickEmoji = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func scriptProblemText(problem) = problem.line != nil ? l10n("AIShortcut.Line_other", problem.line, problem.message) : problem
 func canWrite() = describe != "" && !generating
 func shownInChat() = showInChat ?? original.pinned ?? true
+func fields() = [name, icon, iconFileId, script, describe, shownInChat()]
+func hasDraft() = opened != nil && fields() != opened
 
-on appear() { heading = original.id == "" ? "AIShortcut.EditorController.NewShortcut" : "AIShortcut.EditorController.EditShortcut" }
+on appear() {
+    heading = original.id == "" ? "AIShortcut.EditorController.NewShortcut" : "AIShortcut.EditorController.EditShortcut"
+    if opened == nil { opened = fields() }
+}
 on input(id, text) {
     if id == "icon" && text != (pickedIcon ?? original.icon ?? "") { iconFileId = nil }
     if id == "script" { error = "" }
@@ -45,6 +53,7 @@ on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
 on write() {
     if canWrite() {
         generating = true
+        asked = ["describe": describe, "script": script]
         error = ""
         ai.writeShortcut("written", describe, script)
     }
@@ -52,10 +61,10 @@ on write() {
 on written(problem, shortcut) {
     generating = false
     let message = clientErrorText(problem)
-    if message != "" { error = message } else {
+    if message != "" { error = message } else if script == asked.script {
         let wasEmpty = script == ""
         script = shortcut.script
-        describe = ""
+        if describe == asked.describe { describe = "" }
         if name == "" || shortcut.title != "" && wasEmpty { name = shortcut.title }
         if icon == "" { icon = shortcut.icon; pickedIcon = "" }
         error = scriptProblemText(shortcut.problem)
@@ -78,10 +87,10 @@ on disabled(id) { }
 FormPage(sections: [
     ["id": "identity", "gap": sectionGap],
     ["header": l10n("AIShortcut.EditorController.WriteWithAI"), "rows": [
-        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true],
+        ["kind": "input", "id": "describe", "value": $describe, "placeholder": script == "" ? l10n("AIShortcut.EditorController.DescribeShortcutPlaceholder") : l10n("AIShortcut.EditorController.DescribeChangePlaceholder"), "limit": 400, "counter": true, "multiline": true],
         ["kind": "action", "id": "generate", "title": generating ? l10n("AIShortcut.EditorController.WritingSteps") : (script == "" ? l10n("AIShortcut.EditorController.WriteSteps") : l10n("AIShortcut.EditorController.RewriteSteps")), "enabled": canWrite(), "loading": generating]]],
     ["header": l10n("AIShortcut.EditorController.Steps"), "error": error != "" ? error : nil, "rows": [
-        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true],
+        ["kind": "input", "id": "script", "value": $script, "placeholder": l10n("AIShortcut.EditorController.ScriptPlaceholder"), "limit": 6000, "counter": true, "multiline": true],
         ["kind": "addStep", "id": "steps", "title": l10n("AIShortcut.EditorController.AddStep")]]],
     ["id": "help", "gap": 0],
     ["rows": [["kind": "switch", "id": "chat", "title": l10n("AIShortcut.EditorController.ShowInAllChats"), "on": shownInChat()]]],

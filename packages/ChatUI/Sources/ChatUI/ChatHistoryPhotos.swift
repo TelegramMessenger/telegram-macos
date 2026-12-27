@@ -19,7 +19,7 @@ final class ChatHistoryPhotos {
     var images: ChatLoomDrawnChromeAvatars? { list?.drawnRows.images.chrome }
     private var protected = false
     private var reveals: Value = .null
-    private var facts: [Int: (item: ObjectIdentifier, empty: Bool, value: Value)] = [:]
+    private var facts: [Int: (item: ObjectIdentifier, empty: Bool, photo: Bool, value: Value)] = [:]
     private var names: [PeerId: (look: [AnyHashable], name: String)] = [:]
     private var live: [String: Live] = [:]
     private var press: PlatformInputEvent?
@@ -79,10 +79,10 @@ final class ChatHistoryPhotos {
         facts = [:]
         facts.reserveCapacity(items.count)
         return items.reversed().map { item in
-            let key = list.key(for: item), empty = item.height <= 0
-            let old = known[key].flatMap { $0.item == ObjectIdentifier(item) && $0.empty == empty ? $0.value : nil }
+            let key = list.key(for: item), empty = item.height <= 0, photo = (item as? any ChatFloatingAvatarRow)?.canHasFloatingPhoto == true
+            let old = known[key].flatMap { $0.item == ObjectIdentifier(item) && $0.empty == empty && $0.photo == photo ? $0.value : nil }
             let value = old ?? row(item, key: key, empty: empty, images: images)
-            facts[key] = (ObjectIdentifier(item), empty, value)
+            facts[key] = (ObjectIdentifier(item), empty, photo, value)
             return value
         }
     }

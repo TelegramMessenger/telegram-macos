@@ -17,7 +17,7 @@ final class PeerListOverlayTests: XCTestCase {
 
     func testHeaderPassesThroughWindowDragSearchSeparatorAndChatRows() throws {
         let view = try overlay("chatlist.header")
-        view.runtime.handle("configure", [.record(["mode": "plain", "servers": true, "apps": true, "skin": true])])
+        view.runtime.handle("configure", [.record(["mode": "plain", "search": false, "servers": true, "apps": true, "skin": true])])
         view.runtime.set("metrics", .record([
             "width": 320, "height": 400, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2
         ]))
@@ -29,12 +29,18 @@ final class PeerListOverlayTests: XCTestCase {
         for (x, y) in [(15, 60), (250, 20), (290, 20), (290, 60), (250, 268), (278, 294)] {
             XCTAssertTrue(view.takesClick(at: CGPoint(x: x, y: y)), "missing hit at \(x), \(y)")
         }
+        let top = try XCTUnwrap(view.deepestElement(at: CGPoint(x: 278, y: 294)) { _ in true })
+        XCTAssertTrue(LoomWheelGuard.guards(top) { $0.style.id == "scroll-up" } && !LoomWheelGuard.guards(top) { $0.style.swallowsScroll })
         view.userInterfaceLayoutDirection = .rightToLeft
         view.updateNow()
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 20, y: 25)))
         XCTAssertTrue(view.takesClick(at: CGPoint(x: 35, y: 298)))
         XCTAssertFalse(view.takesClick(at: CGPoint(x: 70, y: 65)))
         XCTAssertFalse(view.takesClick(at: CGPoint(x: 278, y: 294)))
+        view.runtime.handle("configure", [.record(["mode": "plain", "search": true])])
+        view.updateNow()
+        let searchingTop = try XCTUnwrap(view.deepestElement(at: CGPoint(x: 35, y: 298)) { _ in true })
+        XCTAssertTrue(LoomWheelGuard.guards(searchingTop) { $0.style.id == "scroll-up" } && LoomWheelGuard.guards(searchingTop) { $0.style.swallowsScroll })
     }
 
     func testForumSeparatorDoesNotInterceptRows() throws {
@@ -64,7 +70,7 @@ final class PeerListOverlayTests: XCTestCase {
         pages.addSubview(list)
         host.listOverlay = LoomHostedControl(pages, opacity: true)
         root.updateNow()
-        XCTAssertTrue(list.superview === pages)
+        XCTAssertTrue(list.superview === pages && list.layer?.opacity == 1)
         XCTAssertTrue(pages.isDescendant(of: root))
         XCTAssertEqual(root.runtime.value(of: "opacity"), .int(0))
         host.listOverlay = LoomHostedControl(list, opacity: true)

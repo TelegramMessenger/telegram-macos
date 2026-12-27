@@ -10,7 +10,7 @@ import text
 import ui
 import refusals from "telegram:refusals"
 
-state data = ["ready": false, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "", "countries": [], "region": "", "entry": nil, "external": ""] from auth.step("phone")
+state data = ["ready": false, "locked": false, "error": "", "qrEnabled": false, "passkeyAvailable": false, "appName": "", "countries": [], "region": "", "formatRegion": "", "entry": nil, "external": ""] from auth.step("phone")
 state lastError = ""
 state code = "+"
 state number = ""
@@ -23,6 +23,7 @@ state typed = false
 state preferred = [:]
 state dialingEntries = []
 state usedCountries = []
+state usedRegions = []
 state usedEntry = nil
 state usedExternal = ""
 state wasLocked = false
@@ -85,6 +86,15 @@ func setNumber(value) {
     shownNumber = value
 }
 
+func changeCountry(next, code) {
+    select(next, code)
+    if number != "" && dialing != nil {
+        let entered = digits(number)
+        let grouped = formatted(entered, dialing)
+        setNumber(digits(grouped) == entered ? grouped : entered)
+    }
+}
+
 func processCode() {
     let entered = digits(code)
     if count(entered) > 4 {
@@ -101,7 +111,7 @@ func processCode() {
     } else {
         code = "+" + entered
         let found = entered == "" ? nil : match(entered, entered)
-        select(found?.country, found?.code)
+        changeCountry(found?.country, found?.code)
         if opensCode(entered) { ui.focus("phoneNumber", true) }
     }
 }
@@ -140,14 +150,14 @@ func editNumber(value) {
 func useCountries() {
     usedCountries = data.countries
     dialingEntries = entriesOf(data.countries)
-    if country != nil {
+    if edited && country != nil {
         let refreshed = first(data.countries, item => item.id == country.id)
         if refreshed != nil {
-            select(refreshed, dialing == nil ? nil : codeOf(refreshed, dialing.code))
-            if number != "" { setNumber(formatted(digits(number), dialing)) }
+            changeCountry(refreshed, dialing == nil ? nil : codeOf(refreshed, dialing.code))
         }
     } else if count(data.countries) > 0 && !edited {
-        select(first(data.countries, item => item.id == data.region), nil)
+        let suggestion = first(data.countries, item => item.id == data.region)
+        select(suggestion ?? first(data.countries, item => item.id == data.formatRegion), nil)
         code = dialing == nil ? "+" : "+" + dialing.code
     } else if count(data.countries) > 0 && digits(code) != "" {
         processCode()
@@ -187,8 +197,12 @@ on change(name) {
         if data.error != "" { lastError = data.error }
         if wasLocked && !data.locked { ui.focus("phoneNumber") }
         wasLocked = data.locked
-        let countriesChanged = data.countries != usedCountries
-        if countriesChanged { useCountries() }
+        let regions = [data.region, data.formatRegion]
+        let countriesChanged = data.countries != usedCountries || (!edited && regions != usedRegions)
+        if countriesChanged {
+            usedRegions = regions
+            useCountries()
+        }
         if countriesChanged || data.entry != usedEntry { useEntry() }
         if data.external != usedExternal {
             usedExternal = data.external
@@ -219,7 +233,7 @@ on countryPicked(id) {
     let picked = first(data.countries, item => item.id == id && !item.hidden)
     if picked != nil {
         startEdit()
-        select(picked, nil)
+        changeCountry(picked, nil)
         code = dialing == nil ? "+" : "+" + dialing.code
         if dialing != nil { preferred[dialing.code] = picked.id }
         ui.focus("phoneNumber")

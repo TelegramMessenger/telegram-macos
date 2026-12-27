@@ -9,7 +9,8 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
     private let bus: PortalMemoryBus?
     private let readFile: (String) -> Data?
     private let clock: () -> TimeInterval
-    private let schedule: (@escaping () -> Void) -> PlatformObservation
+    private let timer: PushOrPoll.Timer
+    private let trigger: (@escaping () -> Void) -> PlatformObservation?
 
     public init(bus: PortalMemoryBus?, readFile: @escaping (String) -> Data? = {
                     #if os(Linux)
@@ -19,8 +20,17 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
                     #endif
                 },
                 clock: @escaping () -> TimeInterval = { PlatformClock.now },
-                schedule: @escaping (@escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: 10, $0) }) {
-        (self.bus, self.readFile, self.clock, self.schedule) = (bus, readFile, clock, schedule)
+                timer: @escaping (TimeInterval, @escaping () -> Void) -> PlatformObservation = { PlatformBlockObservation.repeating(every: $0, after: $0, $1) },
+                trigger: @escaping (@escaping () -> Void) -> PlatformObservation? = LinuxMemoryPressure.stallTrigger) {
+        (self.bus, self.readFile, self.clock, self.timer, self.trigger) = (bus, readFile, clock, timer, trigger)
+    }
+
+    public static func stallTrigger(_ fire: @escaping () -> Void) -> PlatformObservation? {
+        #if os(Linux)
+        LinuxPressureTrigger(path: "/proc/pressure/memory", fire: fire) ?? LinuxPressureTrigger.ownGroupPath().flatMap { LinuxPressureTrigger(path: $0, fire: fire) }
+        #else
+        nil
+        #endif
     }
 
     public func observe(on queue: DispatchQueue, _ handler: @escaping (PlatformMemoryPressureLevel) -> Void) -> PlatformObservation {
@@ -31,9 +41,12 @@ public final class LinuxMemoryPressure: PlatformMemoryPressure {
             shortages?.report(nil)
         }
         var files = LinuxMemoryFiles(read: readFile)
-        let readings = schedule { [weak shortages] in
-            if let shortages, shortages.isActive { files.poll(shortages) }
+        let box = PushBox()
+        let readings = PushOrPoll(silentEvery: 10, timer: timer, source: trigger) { [weak shortages, box] in
+            if let shortages, shortages.isActive { box.push?.setSilent(files.poll(shortages)) }
         }
+        box.push = readings
+        readings.told()
         shortages.follow(PlatformBlockObservation {
             warnings?.cancel()
             readings.cancel()
@@ -56,7 +69,8 @@ private struct LinuxMemoryFiles {
 
     var previousEvents: [Data: [Substring: UInt64]] = [:]
 
-    mutating func poll(_ shortages: PlatformMemoryShortages) {
+    @discardableResult
+    mutating func poll(_ shortages: PlatformMemoryShortages) -> Bool {
         let (group, legacy) = groups
         let mounts = lines("/proc/self/mountinfo").filter { $0.contains(" - cgroup") }
         let unified = group.map { directories(for: $0, mounts: mounts) } ?? []
@@ -78,10 +92,12 @@ private struct LinuxMemoryFiles {
             if increased("failcnt") || increased("high") || increased("max") { warning = true }
         }
         previousEvents = current
-        guard app != nil || !system.isEmpty || !current.isEmpty else { return }
+        guard app != nil || !system.isEmpty || !current.isEmpty else { return false }
         let systemLevel = isMostlyAvailable ? nil : system.compactMap(\.level).max()
         let event: PlatformMemoryPressureLevel? = critical ? .critical : warning ? .warning : nil
-        shortages.report([systemLevel, app?.level, event].compactMap { $0 }.max())
+        let level = [systemLevel, app?.level, event].compactMap { $0 }.max()
+        shortages.report(level)
+        return level != nil
     }
 
     private var groups: (unified: String?, memory: (path: String, id: Data)?) {

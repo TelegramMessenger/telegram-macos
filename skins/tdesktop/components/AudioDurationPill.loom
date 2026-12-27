@@ -1,0 +1,8 @@
+component AudioDurationPill(a, v) {
+    HStack(spacing: 5, alignment: .center) {
+        Text(v.d).contentTransition("textMorph").font(size: 13).color("serviceText").offset(y: -2)
+        if v.unread {
+            Circle().fill("serviceText").frame(width: 7, height: 7)
+        }
+    }.padding(h: 8).frame(height: a.pph).background("serviceBackground").cornerRadius(6)
+}

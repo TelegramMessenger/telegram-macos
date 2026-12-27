@@ -33,7 +33,12 @@ state data = [
     "isExporting": false
 ]
 
-on canvasStatus(value) { data = [...data, ...value] }
+state hadDrawings = nil
+
+on canvasStatus(value) {
+    if hadDrawings == nil && (value.paintingCount != nil || value.entityCount != nil) { hadDrawings = hasDrawings() }
+    data = [...data, ...value]
+}
 
 state modalSize = nil
 state hoveredTool = ""
@@ -73,6 +78,16 @@ on windowSize(width, height) {
 }
 
 on cancel() {
+    if !closing && !data.elementsHidden {
+        if hadDrawings != nil && (hadDrawings || hasDrawings()) {
+            ui.confirm("discardConfirmed", nil, l10n("EditImageControl.Confirm.Discard"), l10n("Alert.Discard"))
+        } else {
+            emit("discardConfirmed")
+        }
+    }
+}
+
+on discardConfirmed() {
     if !closing {
         closing = true
         imageCanvas.perform("cancel")
@@ -173,7 +188,7 @@ on deleteImage() {
 }
 
 on key(name, modifiers) {
-    if name == "escape" {
+    if name == "escape" && !data.elementsHidden {
         emit("cancel")
     } else if name == "delete" && !data.elementsHidden {
         emit("deleteImage")

@@ -9,7 +9,7 @@ public extension MediaRecorderHooks {
                             videoNotStored: @escaping (any AccountContextProtocol, Double?, Bool) -> Void = { _, _, _ in }) {
         setPendingRecording = { interaction, data, analytics, request in
             guard let interaction = interaction as? ChatInteraction else { request?.end(); return }
-            interaction.recordingSubmissionPromise.set(data |> map { ($0, analytics, request) })
+            interaction.submitRecording(data, analyticsContext: analytics, request: request)
         }
         clearRecordingState = { ($0 as? ChatInteraction)?.update { $0.withoutRecordingState() } }
         (self.recordingNotStored, self.videoNotStored) = (recordingNotStored, videoNotStored)

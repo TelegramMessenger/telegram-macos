@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="74" viewBox="0 0 120 74">
+
+<style>.trail {marker:url(#marker)}</style>
+<defs>
+  <marker id="marker" markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="9" refX="4" refY="4" orient="auto">
+    <path d="M1 1L8 4L1 8Z" fill="#e9a36d"/>
+  </marker>
+</defs>
+<polygon class="trail" points="16,28 49,13 57,52 29,59" stroke="#49928e" stroke-width="3" fill="#31526b"/>
+<path class="trail" d="M71 24L100 23L106 57L76 60Z" stroke="#728998" stroke-width="3" fill="#675376"/>
+
+</svg>

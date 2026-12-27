@@ -15,14 +15,12 @@ import dates from "telegram:dates"
 import format
 import navigate
 import payments
-import time
 import ui
 import "./stars.shared.loom"
 
 state tonUsdRate = nil from account.config("ton_usd_rate")
 state affiliateEnabled = false from account.config("starref_connect_allowed")
 state platform = ["arch": "arm64"] from app.info()
-state now = 0 from time.now(60000)
 state locale = nil from app.locale()
 state data = [
     "blurEnabled": false,
@@ -152,7 +150,7 @@ func visibleTransactions() {
             : incoming ? filter(transactions, t => t.amount > 0) : filter(transactions, t => t.amount <= 0)
 }
 
-func subRenewText(sub) = dates.mediumDate(sub.renewDate, floor(now), locale == nil ? nil : locale.dates)
+func subRenewText(sub) = dates.mediumDate(sub.renewDate, floor(app.now()), locale == nil ? nil : locale.dates)
 func subscriptionStatus(sub) = sub.cancelled ? "cancelled" : sub.renewDate < sub.observedAt ? "expired" : "active"
 func subDateText(sub) = subscriptionStatus(sub) == "active"
     ? l10n("Star.Subscription.Status.Active.Info", subRenewText(sub))

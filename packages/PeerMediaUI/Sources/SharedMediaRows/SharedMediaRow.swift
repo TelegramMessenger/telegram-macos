@@ -1,8 +1,10 @@
 import Foundation
+import FoundationUtils
 import LoomCore
 import MessageTypes
 import Postbox
 import TelegramCore
+import TelegramRust
 
 public enum SharedMediaRow: String {
     case file, link, music, voice
@@ -17,21 +19,43 @@ public enum SharedMediaRow: String {
     }
 
     public struct Link: Equatable {
-        public let url: String
-        public let label: String
+        public let url, label: String
         public let isEmail: Bool
     }
 
+    public static func covered(_ message: Message) -> Message {
+        let shown = message.shownText, covers = shown.entities.filter { $0.type == .Spoiler }.map(\.range)
+        guard !covers.isEmpty else { return message }
+        let text = covers.reduce(shown.text) { $0.spoiler(NSRange($1)) }, open = shown.entities.filter { mark in !covers.contains(where: mark.range.overlaps) }
+        let bare = message.withUpdatedText(text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: open)]), links = links(bare)
+        guard links.count < Self.links(message).count, case let .Loaded(page)? = message.media.lazy.compactMap({ ($0 as? TelegramMediaWebpage)?.content }).first else { return bare }
+        return links.contains { [$0.url, "http://" + $0.url, "https://" + $0.url].contains(page.url) } ? bare : bare.withUpdatedMedia([])
+    }
+
     public static func links(_ message: Message) -> [Link] {
-        let shown = message.shownText, text = shown.text as NSString
-        return shown.entities.compactMap { mark in
-            let range = mark.range, isInside = range.lowerBound >= 0 && range.upperBound <= text.length && !range.isEmpty
-            let label = isInside ? text.substring(with: NSRange(location: range.lowerBound, length: range.count)) : nil
+        let shown = message.shownText, utf8 = shown.text.utf8
+        var input: [UInt8] = [], kept: [MessageTextEntity] = []
+        input.reserveCapacity(shown.entities.count * 8 + utf8.count)
+        for mark in shown.entities {
             switch mark.type {
-            case let .TextUrl(url): return Link(url: url, label: label ?? url, isEmail: false)
-            case .Url, .Email: return label.map { Link(url: $0, label: $0, isEmail: mark.type == .Email) }
-            default: return nil
+            case .Url, .Email, .TextUrl:
+                kept.append(mark)
+                let lo = UInt32(bitPattern: Int32(clamping: mark.range.lowerBound)), hi = UInt32(bitPattern: Int32(clamping: mark.range.upperBound))
+                input.append(UInt8(truncatingIfNeeded: lo)); input.append(UInt8(truncatingIfNeeded: lo >> 8)); input.append(UInt8(truncatingIfNeeded: lo >> 16)); input.append(UInt8(truncatingIfNeeded: lo >> 24))
+                input.append(UInt8(truncatingIfNeeded: hi)); input.append(UInt8(truncatingIfNeeded: hi >> 8)); input.append(UInt8(truncatingIfNeeded: hi >> 16)); input.append(UInt8(truncatingIfNeeded: hi >> 24))
+            default: break
             }
+        }
+        guard !kept.isEmpty else { return [] }
+        input.append(contentsOf: utf8)
+        var out = [Int32](repeating: 0, count: kept.count * 2)
+        guard telegram_shared_links_ranges(UInt64(kept.count), input, input.count, &out, out.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+        return kept.enumerated().compactMap { i, mark in
+            let lo = Int(out[i * 2]), hi = Int(out[i * 2 + 1])
+            let label: String? = lo >= 0 ? String(shown.text[utf8.index(utf8.startIndex, offsetBy: lo) ..< utf8.index(utf8.startIndex, offsetBy: hi)])
+                : (lo == -2 ? (shown.text as NSString).substring(with: NSRange(location: mark.range.lowerBound, length: mark.range.count)) : nil)
+            if case let .TextUrl(url) = mark.type { return Link(url: url, label: label ?? url, isEmail: false) }
+            return label.map { Link(url: $0, label: $0, isEmail: mark.type == .Email) }
         }
     }
 
@@ -75,7 +99,7 @@ public enum SharedMediaRow: String {
 
     private static func linkFields(_ message: Message, _ webpage: TelegramMediaWebpage?, _ webURL: (String) -> String?) -> [String: Value] {
         let links = links(message), text = message.shownText.text
-        var title = "", subtitle = "", initial = "H", address: String?
+        var title = "", subtitle = text, initial = "L", address: String?
         if case let .Loaded(page)? = webpage?.content {
             let host = host(page.url) ?? ""
             address = page.url
@@ -88,9 +112,7 @@ public enum SharedMediaRow: String {
             subtitle = text == link.url ? "" : text
             initial = host.map { String($0.prefix(1)) } ?? "L"
         }
-        let records: [Value] = links.enumerated().map { index, link in
-            ["id": .int(index), "url": .string(link.url), "label": .string(link.label), "webURL": webURL(link.url).map(Value.string) ?? .null]
-        }
+        let records: [Value] = links.enumerated().map { ["id": .int($0), "url": .string($1.url), "label": .string($1.label), "webURL": webURL($1.url).map(Value.string) ?? .null] }
         return ["kind": "link", "message": .string(text), "hasPage": .bool(address != nil), "pageURL": address.map(Value.string) ?? .null,
                 "title": .string(title), "subtitle": .string(subtitle), "initial": .string(initial), "links": .list(records)]
     }

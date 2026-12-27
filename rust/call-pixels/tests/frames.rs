@@ -114,3 +114,64 @@ fn turns_and_mirrors_move_the_corners() {
     assert_eq!(greens(PI / 2.0, true, false), (size(2, 3), [60, 30, 50, 20, 40, 10]));
     assert_eq!(greens(PI / 2.0, false, true), (size(2, 3), [10, 40, 20, 50, 30, 60]));
 }
+
+#[test]
+fn a_large_turned_frame_keeps_the_short_band_and_the_chroma_phase() {
+    let whole = size(1921, 1123);
+    let bytes: Vec<_> = (0..whole.width * whole.height).map(|i| (i ^ (i >> 7)) as u8).collect();
+    let [y, u, v] = [1921, 961, 961].map(|stride| Plane { bytes: &bytes, stride });
+    let frame = Frame::new(whole, y, u, v).unwrap();
+    let render = |angle, horizontal| {
+        let mut pixels = vec![0; whole.bytes()];
+        assert!(frame.paint(whole, Turn::new(angle, horizontal, false).unwrap(), Order::Rgba, &mut pixels));
+        pixels
+    };
+    let upright = render(0.0, false);
+    let turned = render(PI / 2.0, true);
+    for (i, &pixel) in upright.as_chunks::<4>().0.iter().enumerate() {
+        let x = whole.height - 1 - i / whole.width;
+        let y = whole.width - 1 - i % whole.width;
+        assert_eq!(turned.as_chunks::<4>().0[y * whole.height + x], pixel);
+    }
+}
+
+#[test]
+fn every_pixel_of_a_turned_frame_is_the_pixel_of_its_own_colors() {
+    for (width, height) in [(1usize, 1usize), (33, 65), (64, 3), (97, 70), (129, 66), (160, 128)] {
+        let half = width.div_ceil(2) + 3;
+        let [luma, blueness, redness] = [31, 77, 101]
+            .map(|step| -> Vec<u8> { (0..(width + 3) * (height + 1)).map(|at| (at * step + at / 7) as u8).collect() });
+        let [y, u, v] =
+            [(&luma, width + 1), (&blueness, half), (&redness, half)].map(|(bytes, stride)| Plane { bytes, stride });
+        let frame = Frame::new(size(width, height), y, u, v).expect("a frame");
+        let pixel = |x: usize, line: usize| {
+            let chroma = line / 2 * half + x / 2;
+            let [y, u, v] = [luma[line * (width + 1) + x], blueness[chroma], redness[chroma]].map(|byte| [byte]);
+            let [y, u, v] = [&y, &u, &v].map(|bytes| Plane { bytes, stride: 1 });
+            let turn = Turn::new(0.0, false, false).expect("a turn");
+            let frame = Frame::new(size(1, 1), y, u, v).expect("a pixel");
+            let mut pixel = [0; 4];
+            assert!(frame.paint(size(1, 1), turn, Order::Bgra, &mut pixel));
+            pixel
+        };
+        let pixels: Vec<[u8; 4]> = (0..width * height).map(|at| pixel(at % width, at / width)).collect();
+        for quarters in 0..4 {
+            for (horizontal, vertical) in [(false, false), (true, false), (false, true), (true, true)] {
+                let turn = Turn::new([0.0, PI / 2.0, PI, PI * 3.0 / 2.0][quarters], horizontal, vertical);
+                let across = horizontal != (quarters >= 2);
+                let down = vertical != (quarters == 1 || quarters == 2);
+                let turned = if quarters % 2 == 0 { size(width, height) } else { size(height, width) };
+                let mut picture = vec![0; width * height * 4];
+                assert!(frame.paint(size(width, height), turn.expect("a turn"), Order::Bgra, &mut picture));
+                for (at, found) in picture.as_chunks::<4>().0.iter().enumerate() {
+                    let (column, row) = (at % turned.width, at / turned.width);
+                    let (x, line) = if quarters % 2 == 0 { (column, row) } else { (row, column) };
+                    let x = if across { width - 1 - x } else { x };
+                    let line = if down { height - 1 - line } else { line };
+                    let expected = pixels[line * width + x];
+                    assert_eq!(*found, expected, "{width}x{height} {quarters} {horizontal} {vertical} {at}");
+                }
+            }
+        }
+    }
+}

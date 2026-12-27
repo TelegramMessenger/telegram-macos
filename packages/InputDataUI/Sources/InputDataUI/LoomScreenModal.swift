@@ -9,6 +9,7 @@ open class LoomScreenModal: ModalPresentable {
     public var modal: LoomDocumentModal?
     public var analyticsContext: AnalyticsContext?
     public var onDeinit: (() -> Void)?
+    var keptPages: [AnyObject] = []
     public var analyticsScreen: AnalyticsScreen?
     public var agentScreen: LoomScreenReport { currentPage.agentScreen }
     public var modalFrame: NSRect
@@ -30,7 +31,7 @@ open class LoomScreenModal: ModalPresentable {
         }
     }
     public var onAppear: ((LoomScreenModal) -> Void)?
-    private var pages: [LoomScreenController] = []
+    private(set) var pages: [LoomScreenController] = []
     private var pendingPage: LoomScreenController?
     private var pageReadiness: MetaDisposable?
     public var currentPage: LoomScreenController { pages.last ?? screen }
@@ -283,7 +284,7 @@ open class LoomScreenModal: ModalPresentable {
         applyButtonState(force: true)
         if changed("modalBackground") || changed("modalListBackground") || changed("border") { modal?.updateAppearance() }
         if changed("width") {
-            let width = CGFloat(meta["width"]?.asDouble ?? 340)
+            let width = CGFloat(meta["width"]?.asDouble ?? LoomSkinHost.modalWidth(screen.screenId))
             screen._frameRect.size.width = isFixedSize ? width : max(Self.minimumWidth, width)
         }
         if isFixedSize, changed("height"), let height = meta["height"]?.asDouble { screen._frameRect.size.height = CGFloat(height) }
@@ -680,8 +681,7 @@ open class LoomScreenModal: ModalPresentable {
     open var chromeScreenId: String? { isFullScreen || meta["sensitive"]?.isTruthy == true ? nil : screen.screenId }
     open var isVisualEffectBackground: Bool { meta["backdrop"]?.asString == "blur" }
     open var background: PlatformColor { meta["dim"]?.isTruthy == false || isVisualEffectBackground ? .clear : LoomSkinHost.dim(screen: chromeScreenId) ?? PlatformColor(UInt32(ContainerLayout.metric("dimRGB")), ContainerLayout.metric("dim")) }
-    open var dynamicSize: Bool { !isFixedSize || fitHeight != nil || windowSizeSlot != nil }
-    private var fitHeight: CGFloat? { isFixedSize ? meta["fitHeight"]?.asDouble.map { CGFloat($0) } : nil }
+    open var dynamicSize: Bool { !isFixedSize || windowSizeSlot != nil }
     private var isFixedSize: Bool { meta["size"]?.asString == "fixed" }
     private var windowSizeSlot: String? { isFixedSize ? meta["sizeToWindow"]?.asString : nil }
     private func documentSize(forWindow window: NSSize, slot: String) -> NSSize? {
@@ -730,12 +730,6 @@ open class LoomScreenModal: ModalPresentable {
                 screen._frameRect.size = fitted
                 modal?.resize(to: fitted, animated: false)
             }
-            return
-        }
-        if let fitHeight {
-            let height = max(CGFloat(meta["height"]?.asDouble ?? 0), min(size.height - 100, fitHeight))
-            screen._frameRect.size.height = height
-            modal?.resize(to: NSMakeSize(screen._frameRect.width, height), animated: false)
             return
         }
         guard !isFixedSize else { return }

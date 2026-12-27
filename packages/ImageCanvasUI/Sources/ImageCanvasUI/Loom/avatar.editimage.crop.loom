@@ -148,7 +148,13 @@ func rotatedRect(r, oldW, oldH, newW, newH) {
     let my = newH / oldW
     let x = mirrored ? oldH - r.y - r.h : r.y
     let y = mirrored ? r.x : oldW - r.x - r.w
-    return rect(round(x * mx), round(y * my), round(r.h * mx), round(r.w * my))
+    let scale = sqrt(mx * my)
+    let width = r.w * scale
+    let height = r.h * scale
+    let frame = rect((x + r.h / 2) * mx - width / 2, (y + r.w / 2) * my - height / 2, width, height)
+    return fixedSize != nil && rotatedAspect(aspect) != aspect
+        ? lockedRect(frame, "", r, newW, newH, ratio(aspect, newW, newH))
+        : rect(round(x * mx), round(y * my), round(r.h * mx), round(r.w * my))
 }
 
 func cutout(W, H, cx, cy, a, b) = "M0 0 H\(W) V\(H) H0 Z M\(cx + a) \(cy) C\(cx + a) \(cy + b * 0.55228475) \(cx + a * 0.55228475) \(cy + b) \(cx) \(cy + b) C\(cx - a * 0.55228475) \(cy + b) \(cx - a) \(cy + b * 0.55228475) \(cx - a) \(cy) C\(cx - a) \(cy - b * 0.55228475) \(cx - a * 0.55228475) \(cy - b) \(cx) \(cy - b) C\(cx + a * 0.55228475) \(cy - b) \(cx + a) \(cy - b * 0.55228475) \(cx + a) \(cy) Z"

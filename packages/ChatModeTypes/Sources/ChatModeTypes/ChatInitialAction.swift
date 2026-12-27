@@ -5,11 +5,16 @@ import Postbox
 import TelegramCore
 import TelegramLinks
 
+public struct ChatForwardOptions: Equatable {
+    public var hideNames = false, hideCaptions = false, chosenNames: Bool?
+    public init() {}
+}
+
 public enum ChatInitialAction : Equatable {
     case start(parameter: String, behavior: ChatInitialActionBehavior)
     case inputText(text: ChatTextInputState, behavior: ChatInitialActionBehavior)
     case files(list: [String], behavior: ChatInitialActionBehavior)
-    case forward(messageIds: [MessageId], text: ChatTextInputState?, behavior: ChatInitialActionBehavior)
+    case forward(messageIds: [MessageId], options: ChatForwardOptions = .init(), text: ChatTextInputState?, behavior: ChatInitialActionBehavior)
     case reply(EngineMessageReplySubject, behavior: ChatInitialActionBehavior)
     case ad(EngineChatList.AdditionalItem.PromoInfo.Content)
     case source(MessageId, Int32?)

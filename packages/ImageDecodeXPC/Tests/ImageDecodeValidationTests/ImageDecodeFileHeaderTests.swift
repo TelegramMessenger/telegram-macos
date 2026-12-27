@@ -10,14 +10,12 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
 
     private func header(_ base64: String) throws -> ImageDecodeFileHeader? { ImageDecodeFileHeader(try XCTUnwrap(Data(base64Encoded: base64))) }
 
-    private func segment(_ marker: UInt8, _ bytes: [UInt8]) -> [UInt8] { [0xff, marker, 0, UInt8(bytes.count + 2)] + bytes }
-
     private func jpeg(frame marker: UInt8 = 0xc0, before: [UInt8] = []) -> Data {
-        Data([0xff, 0xd8] + before + segment(marker, [8, 1, 0, 2, 0, 1, 0, 0x11, 0]) + segment(0xda, [1, 0, 0]))
+        Data([0xff, 0xd8] + before + validationJPEGSegment(marker, [8, 1, 0, 2, 0, 1, 0, 0x11, 0]) + validationJPEGSegment(0xda, [1, 0, 0]))
     }
 
     private func exif(_ value: UInt8, type: UInt8 = 3, offset: UInt8 = 8, count: UInt8 = 1) -> [UInt8] {
-        segment(0xe1, Array("Exif".utf8) + [0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, offset, 0, 2, 1, 0x0f, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0x12, 0, type, 0, 0, 0, count, 0, value, 0, 0])
+        validationJPEGSegment(0xe1, Array("Exif".utf8) + [0, 0, 0x4d, 0x4d, 0, 42, 0, 0, 0, offset, 0, 2, 1, 0x0f, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0x12, 0, type, 0, 0, 0, count, 0, value, 0, 0])
     }
 
     func testReadsJPEG() throws {
@@ -26,7 +24,7 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
         XCTAssertEqual([plain.hasAlpha, plain.isAnimated], [false, false])
         XCTAssertNotNil(ImageDecodeFileHeader(jpeg(frame: 0xc2)))
         for value in 1 ... 8 as ClosedRange<UInt8> { XCTAssertEqual(ImageDecodeFileHeader(jpeg(before: exif(value)))?.orientation, Int(value)) }
-        for segment in [exif(0), exif(9), exif(6, type: 4), exif(6, count: 2), exif(6, offset: 7), exif(6, offset: 200), exif(3) + exif(6), segment(0xe1, Array("http://ns".utf8)) + exif(3)] {
+        for segment in [exif(0), exif(9), exif(6, type: 4), exif(6, count: 2), exif(6, offset: 7), exif(6, offset: 200), exif(3) + exif(6), validationJPEGSegment(0xe1, Array("http://ns".utf8)) + exif(3)] {
             XCTAssertEqual(ImageDecodeFileHeader(jpeg(before: segment))?.orientation, segment.starts(with: exif(3)) || segment[4] == 0x68 ? 3 : 1)
         }
     }
@@ -43,7 +41,7 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
             XCTAssertTrue(changed.allSatisfy { bytes[$0] == 0 })
             return changed
         }
-        let other = segment(0xe1, Array("http://ns".utf8)), two = jpeg(before: other + exif(6) + exif(3)), first = 2 + other.count + 4
+        let other = validationJPEGSegment(0xe1, Array("http://ns".utf8)), two = jpeg(before: other + exif(6) + exif(3)), first = 2 + other.count + 4
         XCTAssertEqual(try hidden(two), [first, first + exif(6).count])
         XCTAssertEqual(try hidden(([0, 0] + two).dropFirst(2)), [first, first + exif(6).count])
         XCTAssertEqual(try hidden(two, exceptFirst: true), [first + exif(6).count])
@@ -109,7 +107,7 @@ final class ImageDecodeFileHeaderTests: XCTestCase {
 
     func testRejectsJPEGWithoutOneUsableFrame() {
         for marker in [0xc3, 0xc5, 0xc9, 0xcd, 0xcf] as [UInt8] { XCTAssertNil(ImageDecodeFileHeader(jpeg(frame: marker))) }
-        XCTAssertNil(ImageDecodeFileHeader(jpeg(before: segment(0xc0, [8, 1, 0, 1, 0, 1, 0, 0x11, 0]))))
+        XCTAssertNil(ImageDecodeFileHeader(jpeg(before: validationJPEGSegment(0xc0, [8, 1, 0, 1, 0, 1, 0, 0x11, 0]))))
         for marker in [0x01, 0xd0, 0xd7, 0xd8, 0xd9] as [UInt8] { XCTAssertNil(ImageDecodeFileHeader(jpeg(before: [0xff, marker]))) }
         XCTAssertNil(ImageDecodeFileHeader(jpeg(before: [0xff, 0xe0, 0, 1])))
         XCTAssertNil(ImageDecodeFileHeader(jpeg(before: [0xff, 0xe0, 0xff, 0xff])))

@@ -44,7 +44,6 @@ enum L {
         static var errorFailedUpdating: String { Localization.translate(key: "AppUpdate.Error.FailedUpdating", hash: 0xd7b5e76665571fb4) }
         static var errorNoInternal: String { Localization.translate(key: "AppUpdate.Error.NoInternal", hash: 0x90ca9b394922093e) }
         static var errorWrongInternal: String { Localization.translate(key: "AppUpdate.Error.WrongInternal", hash: 0xa96ae27344d9a259) }
-        static func updatedTo(_ p1: String) -> String { Localization.translate(key: "AppUpdate.UpdatedTo", hash: 0xbb5607c6b63f9ed2, [p1]) }
     }
 
     enum chat {

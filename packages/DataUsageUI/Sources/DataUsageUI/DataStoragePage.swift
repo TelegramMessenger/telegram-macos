@@ -4,14 +4,32 @@ import InputDataUI
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+import OnDeviceSpeech
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMediaImages
+import TelegramUtils
 
-final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
+protocol SpeechControls: AnyObject {
+    func settings() -> Signal<SpeechSettingsSnapshot, NoError>
+    func refresh()
+    func setSelection(autoDetect: Bool, languages: [String])
+    func setVariant(language: String, code: String)
+    func setTranscribesWhileRecording(_ value: Bool)
+    func setLocalTranscription(onDevice: Bool, isPremium: Bool)
+    func download(language: String)
+    func pause(language: String)
+    func deleteModels()
+}
+extension SpeechModels: SpeechControls {}
+
+final class DataStoragePage: LoomAppDataHost, LoomBoundLibrary, LoomPageBackend {
+    private let resets = ValuePromise<Int>(0, ignoreRepeated: true)
+    private var resetCount = 0
+    var speech: any SpeechControls = SpeechModels.shared
     private static var lastUsage: [PeerId: (storage: Int64?, network: Int64?)] = [:]
 
     private let context: any AccountContextProtocol
@@ -26,7 +44,47 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     }
     deinit { ageVerified.map(NotificationCenter.default.removeObserver) }
 
-    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("page") { self } }
+    func attach(_ screen: LoomScreenController) { for key in ["page", "transcription"] { _ = screen.hostObject(key) { self } } }
+
+    func observe(_ request: LoomReadRequest, call _: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        guard case .speech = request.fields else { return {} }
+        return (speech.settings() |> map(Self.speechRecord) |> deliverOnMainQueue).start(next: update).dispose
+    }
+
+    func perform(_ request: LoomActionRequest, call _: LoomCall) {
+        switch request.fields {
+        case .refreshSpeech: speech.refresh()
+        case let .setSpeechSelection(autoDetect, languages): speech.setSelection(autoDetect: autoDetect, languages: languages)
+        case let .setSpeechVariant(language, code): speech.setVariant(language: language, code: code)
+        case let .setSpeechLiveText(isOn): speech.setTranscribesWhileRecording(isOn)
+        case let .setSpeechLocalTranscription(onDevice, isPremium): speech.setLocalTranscription(onDevice: onDevice, isPremium: isPremium)
+        case let .downloadSpeechModel(language): speech.download(language: language)
+        case let .pauseSpeechModel(language): speech.pause(language: language)
+        case .deleteSpeechModels: speech.deleteModels()
+        default: break
+        }
+    }
+
+    private static func speechRecord(_ speech: SpeechSettingsSnapshot) -> Value {
+        let languages = speech.languages.map { language in
+            let (state, progress): (String, Double) = switch language.state {
+            case .notDownloaded: ("notDownloaded", 0)
+            case let .downloading(value): ("downloading", value)
+            case let .paused(value): ("paused", value)
+            case .downloaded: ("downloaded", 1)
+            case .updateAvailable: ("updateAvailable", 0)
+            }
+            return LoomAppData.speechLanguage(language: language.language, bytes: language.bytes, state: state, progress: progress, modelDownloading: language.modelDownloading, downloadGivenUp: language.downloadGivenUp, variants: language.variants)
+        }
+        return LoomAppData.appSpeech(ready: true, available: speech.available, autoDetect: speech.autoDetect, enabledLanguages: speech.enabledLanguages,
+            picked: LoomRecord(speech.variants.mapValues(Value.string)), liveText: speech.liveText, localTranscriptionPremium: speech.localTranscriptionPremium,
+            localTranscriptionFree: speech.localTranscriptionFree, hasDownloads: speech.hasDownloads, languages: languages)
+    }
+
+    static func networkUsage(since: Int32, wifi: [(String, NetworkUsageStatsDirectionsEntry)]) -> Value {
+        ["ready": true, "since": .int(Int(since)),
+            "items": .list(wifi.map { id, bytes in .record(["id": .string(id), "incoming": .int(Int(bytes.incoming)), "outgoing": .int(Int(bytes.outgoing))]) })]
+    }
 
     func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         let updates: Signal<LoomAppDataUpdate, NoError>
@@ -34,6 +92,13 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
         case .dataStorage: updates = state
         case let .downloadSettings(kind): updates = download(kind)
         case .storageExceptions: updates = exceptions(backend.hooks.visibility)
+        case .networkUsage:
+            (resetCount, _) = (0, resets.set(0))
+            updates = resets.get() |> mapToSignal { [account = context.account] in accountNetworkUsageStats(account: account, reset: $0 > 0 ? [.wifi, .cellular] : []) }
+            |> map { stats in
+                LoomAppDataUpdate(Self.networkUsage(since: stats.resetWifiTimestamp, wifi: [
+                    ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
+            }
         default: return nil
         }
         return (updates |> deliverOnMainQueue).start(next: emit).dispose
@@ -42,17 +107,20 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case .refreshDataStorageUsage: refreshUsage()
-        case let .setAutoDownload(on): updateDownloads { $0.withUpdatedAutomaticDownload(on) }
+        case .resetNetworkUsage:
+            resetCount += 1
+            resets.set(resetCount)
+        case let .setAutoDownload(on): updateDownloads { $0.with(\.automaticDownload, on) }
         case .resetAutoDownload: updateDownloads { $0.withDefaultAutomaticDownload() }
-        case let .setDownloadFolder(path): updateDownloads { $0.withUpdatedDownloadFolder(path) }
+        case let .setDownloadFolder(path): updateDownloads { $0.with(\.downloadFolder, path) }
         case let .toggleDownload(kind, field):
             updateDownloads(kind) {
-                field == "privateChats" ? $0.withUpdatedPrivateChats(!$0.privateChats) : field == "groupChats" ? $0.withUpdatedGroupChats(!$0.groupChats) : $0.withUpdatedChannels(!$0.channels)
+                field == "privateChats" ? $0.with(\.privateChats, !$0.privateChats) : field == "groupChats" ? $0.with(\.groupChats, !$0.groupChats) : $0.with(\.channels, !$0.channels)
             }
-        case let .setDownloadSize(kind, bytes): updateDownloads(kind) { $0.withUpdatedSizeLimit(Int32(clamping: bytes)) }
-        case let .setAutoplayGifs(on): updateAutoplay { $0.withUpdatedAutoplayGifs(on) }
-        case let .setAutoplayVideos(on): updateAutoplay { $0.withUpdatedAutoplayVideos(on) }
-        case let .setPreload(on): updateAutoplay { $0.withUpdatedAutoplayPreloadVideos(on) }
+        case let .setDownloadSize(kind, bytes): updateDownloads(kind) { $0.with(\.fileSize, Int32(clamping: bytes)) }
+        case let .setAutoplayGifs(on): updateAutoplay { $0.with(\.gifs, on) }
+        case let .setAutoplayVideos(on): updateAutoplay { $0.with(\.videos, on) }
+        case let .setPreload(on): updateAutoplay { $0.with(\.preloadVideos, on) }
         case let .setStorageExceptionTimeout(id, seconds):
             updateExceptions([id]) { list, ids in
                 for index in list.indices where ids.contains(list[index].key) { list[index] = .init(key: list[index].key, value: Int32(clamping: seconds)) }
@@ -80,7 +148,7 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func refreshUsage() {
-        usage.set(combineLatest(queue: .mainQueue(), context.engine.resources.collectStorageUsageStats(), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
+        usage.set(combineLatest(queue: .mainQueue(), context.engine.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
             let wifi = [network.generic.wifi, network.image.wifi, network.video.wifi, network.audio.wifi, network.file.wifi]
             let usage = (storage: storage.totalStats.categories.values.reduce(0) { $0 + $1.size }, network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
             Self.lastUsage[id] = usage
@@ -96,9 +164,9 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
         updateDownloads { settings in
             let categories = settings.categories
             switch kind {
-            case "video": return settings.withUpdatedCategories(categories.withUpdatedVideo(change(categories.video)))
-            case "file": return settings.withUpdatedCategories(categories.withUpdatedFiles(change(categories.files)))
-            default: return settings.withUpdatedCategories(categories.withUpdatedPhoto(change(categories.photo)))
+            case "video": return settings.with(\.categories, categories.with(\.video, change(categories.video)))
+            case "file": return settings.with(\.categories, categories.with(\.files, change(categories.files)))
+            default: return settings.with(\.categories, categories.with(\.photo, change(categories.photo)))
             }
         }
     }
@@ -152,17 +220,17 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
             let exceptions = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions
             return data.get(EngineDataMap(exceptions.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.key) })) |> map { peers in exceptions.compactMap { item in peers[item.key].flatMap { $0 }.map { ($0, item.value) } } }
         }
-        return combineLatest(peers, visibility) |> map { peers, visibility in
+        return combineLatest(peers, visibility) |> map { [own = context.peerId] peers, visibility in
             let shown = peers.filter { visibility.isVisible($0.0.id) }
             return LoomAppDataUpdate(["ready": true, "items": .list(shown.map { peer, timeout in
-                var item = LoomPeerRecord.name(peer)
+                var item = peer.id == own ? ["title": .string(peer._asPeer().chatTitle(for: own))] : LoomPeerRecord.name(peer)
                 let kind = switch peer {
                 case .user: "user"
                 case .legacyGroup: "group"
                 case let .channel(channel): if case .group = channel.info { "group" } else { "channel" }
                 default: ""
                 }
-                (item["id"], item["avatar"], item["kind"], item["timeout"]) = (.string(String(peer.id.toInt64())), .string(LoomPeerAvatars.name(peer.id)), .string(kind), .int(Int(timeout)))
+                (item["id"], item["avatar"], item["kind"], item["timeout"]) = (.string(String(peer.id.toInt64())), .string(LoomPeerAvatars.savedLookName(peer.id, accountPeerId: own)), .string(kind), .int(Int(timeout)))
                 return .record(item)
             })], native: shown.map { $0.0._asPeer() })
         }

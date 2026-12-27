@@ -102,7 +102,7 @@ private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountCont
 
 public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, includeAllMuted: Bool? = nil, context: any AccountContextProtocol, environment: SidebarUIEnvironment) -> [ContextMenuItem] {
     let data: Value = ["all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "unread": .int(unreadCount ?? 0),
-                       "plain": .bool(filter.hasExplicitChatsOnly && includeAllMuted != nil), "muted": .bool(includeAllMuted == true)]
+                       "plain": .bool(filter.hasExplicitChatsOnly && includeAllMuted != nil), "muted": .bool(includeAllMuted == true), "compact": .bool(LoomSkinHost.token("folderSettingsLayout", screen: "sidebar.folder.menu") == 1)]
     return LoomMenuHost.items("sidebar.folder.menu", bundle: .module, data: data) { id in
         guard let action = SidebarMenuAction(rawValue: id.text) else { return }
         performFilterMenuAction(action, filter: filter, context: context, environment: environment)
@@ -112,8 +112,7 @@ public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, 
 func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
     let data = filter.data
     switch action {
-    case .edit:
-        LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": filter], presentation: .push)
+    case .edit: LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": filter])
     case .editFolders: LoomScreens.open("settings.folders", context: context, native: ["environment": environment], presentation: .push)
     case .addChats:
         guard let data else { return }

@@ -15,8 +15,9 @@ import LoomUI
 import LoomTelegram
 import LoomTelegramAPI
 import PlatformServices
+import TelegramEngineBackend
 
-public final class AppearanceAssets: LoomBoundLibrary {
+public final class AppearanceAssets: LoomBoundLibrary, LoomPageBackend {
     private let id: String
     private var visibleDockIcons: Set<String>?
 
@@ -45,25 +46,35 @@ public final class AppearanceAssets: LoomBoundLibrary {
         }
     }
 
-    public static func observe(_ call: LoomCall, data: Signal<(ThemePaletteSettings, AutoNightThemePreferences, TelegramApplicationIcons, DockSettings), NoError>, emit: @escaping (Value) -> Void) -> () -> Void {
-        let assets: AppearanceAssets? = call.ownerScreen?.hostObject("theme.assets")
-        return assets?.subscribe(data, emit: emit) ?? {}
+    public func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .themeCatalog else { return nil }
+        let manager = context.sharedContext.accountManager
+        let data = combineLatest(themeSettingsView(accountManager: manager), autoNightSettings(accountManager: manager),
+                                 backend.engine.resources.applicationIcons(), dockSettings(accountManager: manager))
+        return subscribe(data, emit: { emit(LoomAppDataUpdate($0)) })
     }
 
-    public static func perform(_ call: LoomCall, command: LoomThemeCommand) {
-        guard let assets: AppearanceAssets = call.ownerScreen?.hostObject("theme.assets") else { return call.reply() }
-        switch command {
-        case let .pick(id, confirmed): assets.pickTheme(id, confirmed: confirmed, call: call)
-        case let .accent(id): assets.selectAccent(id, call: call)
-        case let .edit(id):
-            guard let cloud = assets.clouds[id] else { return call.reply() }
-            openEditTheme(context: assets.context, theme: cloud, call: call)
-        case let .remove(id):
-            if let cloud = assets.clouds[id] { assets.removeTheme(cloud) }
-        case let .dark(confirmed): assets.toggleDark(confirmed, call: call)
-        case let .dockIcon(id): assets.selectDockIcon(id)
-        case .reset: assets.resetTheme()
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .toggleDark(confirmed): toggleDark(confirmed, call: call)
+        case let .removeTheme(id): if let cloud = clouds[id] { removeTheme(cloud) }
+        case let .dockIcon(id): selectDockIcon(id)
+        case .resetTheme: resetTheme()
+        default: return false
         }
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        switch write.fields {
+        case let .pickTheme(id, confirmed): pickTheme(id, confirmed: confirmed, call: call)
+        case let .editTheme(id):
+            guard let cloud = clouds[id] else { call.reply(); return true }
+            openEditTheme(context: context, theme: cloud, call: call)
+        case let .selectAccent(id): selectAccent(id, call: call)
+        default: return false
+        }
+        return true
     }
 
     private static func argb(_ value: UInt32) -> Value { .int(Int(value)) }
@@ -271,11 +282,14 @@ public final class AppearanceAssets: LoomBoundLibrary {
 
     func selectDockIcon(_ id: String) {
         guard let icon = dockIcons[id] else { return }
-        _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.file.fileName) }).startStandalone()
+        _ = updateDockSettings(accountManager: accountManager, { $0.with(\.iconSelected, icon.file.fileName) }).startStandalone()
     }
 
     func resetTheme() {
-        _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.resettingToDefaults() }).start()
+        let systemIsDark = Platform.current.application.effectiveAppearance == .dark
+        _ = (autoNightSettings(accountManager: accountManager) |> take(1) |> mapToSignal { [accountManager] night in
+            updateThemeInteractivetly(accountManager: accountManager) { $0.resettingToDefaults().following(night, systemIsDark: systemIsDark) }
+        }).start()
     }
 
     private static func defaultSource(_ settings: ThemePaletteSettings, dark: Bool) -> InstallThemeSource {
@@ -395,10 +409,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
         var localThemes: [String: Value] = [:]
         for (palette, supportsCloud) in basePalettes {
             let cloud = supportsCloud ? settings.associated.first(where: { $0.local == palette.parent })?.cloud?.cloud : nil
-            var local = palette
-            if let accent = settings.accents.first(where: { $0.name == palette.parent }), accent.color.accent != palette.basicAccent {
-                local = local.withAccentColor(accent.color)
-            }
+            let local = palette.choosing(settings.accents.first { $0.name == palette.parent }?.color)
             let key = local.name
             sources.append((key, .local(local, cloud)))
             if let cloud { clouds[key] = cloud }
@@ -446,7 +457,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
             ])
         }
 
-        let current = theme.colors.accent
+        let current = TelegramSkins.shared.accent(of: theme.colors)
         return Self.state(presentation, active: theme, fields: [
             "ready": .bool(true),
             "preview": .int(previewRevision),
@@ -468,7 +479,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
             "nameColors": nameColors,
             "saturation": .double(settings.contentFilter.saturation),
             "tint": settings.contentFilter.tint.map { .int(Int($0)) } ?? .null,
-            "families": .list(ThemeFontFamily.allCases.map { .string($0.rawValue) }),
+            "families": .list(ThemeFontFamily.allCases.filter(\.isAvailable).map { .string($0.rawValue) }),
             "fontFamily": .string(settings.fontFamily.rawValue),
             "systemBased": .bool(snapshot.autoNight.systemBased),
             "scheduled": .bool(snapshot.autoNight.schedule != nil),

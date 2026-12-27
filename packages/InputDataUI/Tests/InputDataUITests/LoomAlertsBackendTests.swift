@@ -16,10 +16,7 @@ final class LoomAlertsBackendTests: XCTestCase {
         var answers: [String] = []
         let alert = session(ModalAlertData(title: "Title", info: "Info"), completion: { answers.append("ok \($0.selected[0] == true)") }, cancel: { answers.append("cancel") }, onDeinit: { answers.append("closed") })
         alert.finish(.record(["action": .string("confirm"), "selected": .list([.bool(true)])]))
-        alert.finish(.record(["action": .string("confirm")]))
-        alert.finish(.record(["action": .string("third")]))
-        alert.finish(.record(["action": .string("cancel")]))
-        alert.finish(.record(["action": .string("unknown")]))
+        for action in ["confirm", "third", "cancel", "unknown"] { alert.finish(.record(["action": .string(action)])) }
         alert.close()
         alert.close()
         XCTAssertEqual(answers, ["ok true", "ok false", "ok true", "cancel", "closed"])
@@ -49,11 +46,22 @@ final class LoomAlertsBackendTests: XCTestCase {
 #if os(macOS)
     func testATableFooterMeasuresItsRowsFromTheDocument() {
         let row = ModalAlertData.TableRow(title: "Fee", value: "10")
-        let one = LoomAlertsBackend.makeTableFooterRegion(rows: [row], titleColor: nil, onEvent: nil)
-        let two = LoomAlertsBackend.makeTableFooterRegion(rows: [row, row], titleColor: nil, onEvent: nil)
-        let heights = [one, two].map { $0.height?(300) ?? 0 }
+        let heights = [[row], [row, row]].map { LoomAlertsBackend.makeTableFooterRegion(rows: $0, titleColor: nil, onEvent: nil).height?(300) ?? 0 }
         XCTAssertGreaterThan(heights[0], 0)
         XCTAssertGreaterThan(heights[1], heights[0])
     }
 #endif
+
+    func testAToastWithNothingToPressLetsTheMouseThrough() throws {
+        let window = UITestBootstrap.window(420, 420), content = try XCTUnwrap(window.contentView), page = LoomHostView(frame: content.bounds), previous = (InputDataUIHooks.mainWindow, InputDataUIHooks.loomEnvironment)
+        defer { InputDataUIHooks.install(mainWindow: previous.0, loomEnvironment: previous.1) }
+        InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) } })
+        content.addSubview(page)
+        for pressable in [false, true] {
+            let close = try XCTUnwrap(LoomAlertsBackend.presentToast(ToastRequest(text: "Copied to Clipboard", callback: pressable ? { _ in } : nil), for: window))
+            XCTAssertEqual(content.hitTest(CGPoint(x: content.bounds.midX, y: content.bounds.midY)) === page, !pressable, "pressable: \(pressable)")
+            close()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
+        }
+    }
 }

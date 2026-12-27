@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
 from lint_common import EXCLUDED, SWIFT_ROOTS, load_json, plural, write_lines
+from swift_masking import mask_source
 
 BASELINE = "tools/lint-libraries.baseline.json"
 ALLOWLIST = "tools/lint-libraries.allow.json"
@@ -66,8 +67,9 @@ def scan(root):
             text = handle.read()
         found = {"lines": sum(1 for line in text.split("\n") if line.strip())}
         breaks = None
-        for match in MATCHER.finditer(text):
-            before = text[match.start() - 1] if match.start() else " "
+        masked = mask_source(text)
+        for match in MATCHER.finditer(masked):
+            before = masked[match.start() - 1] if match.start() else " "
             if match.group("arguments") and (before.isalnum() or before in "_$"):
                 continue
             name = next(name for group, name in GROUPS if match.group(group) is not None)

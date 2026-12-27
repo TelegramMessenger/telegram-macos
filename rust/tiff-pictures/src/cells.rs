@@ -1,14 +1,15 @@
-use crate::fax::FaxReader;
-use crate::lzw::LzwReader;
 use crate::pack_bits::PackBitsReader;
+use telegram_picture_compression::{FaxReader, LzwReader};
+
+pub type Stop<'a> = &'a (dyn Fn() -> bool + Sync);
 
 pub enum Cell<'a> {
     Plain(&'a [u8]),
     Reversed(&'a [u8]),
     Whole { bytes: Vec<u8>, place: usize },
-    Lzw(LzwReader<'a>),
+    Lzw(LzwReader<&'a [u8], Stop<'a>>),
     PackBits(PackBitsReader<'a>),
-    Fax(FaxReader<'a>),
+    Fax(FaxReader<&'a [u8], Stop<'a>>),
 }
 
 impl Cell<'_> {

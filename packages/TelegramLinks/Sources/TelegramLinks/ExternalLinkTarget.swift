@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct ExternalLinkTarget {
     public let url: URL
@@ -31,13 +32,12 @@ public struct ExternalLinkTarget {
     }
 
     public var idnASCIIHost: String? {
-        guard let host = url.host,
-              let asciiHost = (host as NSString).addingPercentEncoding(withAllowedCharacters: .urlHostAllowed)
-                .flatMap({ URL(string: "http://\($0)")?.host }),
-              asciiHost.lowercased().hasPrefix("xn--") || asciiHost.contains("xn--") else {
-            return nil
-        }
-        return asciiHost
+        guard let host = url.host else { return nil }
+        if host.utf8.allSatisfy({ $0 < 0x80 }) { return host.lowercased().contains("xn--") ? host : nil }
+        var out = [UInt8](repeating: 0, count: 256)
+        guard telegram_host_name_to_ascii(0, Array(host.utf8), host.utf8.count, &out, out.count) == TELEGRAM_RUST_DONE else { return host }
+        let asciiHost = String(decoding: out[2 ..< min(out.count, 2 + (Int(out[0]) | Int(out[1]) << 8))], as: UTF8.self)
+        return asciiHost.lowercased().contains("xn--") ? asciiHost : nil
     }
 
     public var displayURL: String {

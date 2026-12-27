@@ -1,0 +1,37 @@
+{
+  "loom": "c1c3e02ee7f269172f6808efed2c013ef9d0825b",
+  "swift_source_blob": "dfcfb8fc5692e811f162bb31881159841a12f047",
+  "swift_version": "6.4.4",
+  "inputs": {
+    "controls": "377e2071c7100c5ee8bdafca45531c4123959b8a437f02bcf64e715299691dce",
+    "test_arrow": "e9dfbb6be90f45bd6393c4b1e678c8b9820abf63ce7ae109c17d687735e33a64",
+    "marker": "cf6f1f4766ba61dc6748d4861b681acc1d47f53c0faa1af991d6f37f8d210fdb",
+    "long_arrow": "1d63134804cf629d0f673859015d3e939c9cd96e249991df1b44fba8b2281ad6",
+    "long_marker": "6821f8f8bf17870f2daa7d85edfab97355f67293ae87d02437386fee5494bc77",
+    "preview_arrow": "5647a425fff9ae5120e669551549926dafa0760aca1832b1eb242feeabad74f1",
+    "preview_marker": "3e2b96b402e177c10b5fb51fd67874b43d00089a119297aa8c546d81440b67c9",
+    "save": "119eb6714f7932a3de3bc8dadcb173707fd1615420f0a1a8658a36365b0b1dd0"
+  },
+  "outputs": {
+    "win32-amd64": {
+      "controls": "c82656a479c36c6c05f398ab8d9127bd5796bbe5ca8381068a0a1d9bd3ae3687",
+      "test_arrow": "d82ec0fceab1ad184ca15e1e63db9da75ba107353c2baf17153d033165ec6025",
+      "marker": "260cbe873b62f3c60047d6653f9682637fb9df309ca348f341a83b8e5c34be98",
+      "long_arrow": "4958cc3badc07d84e30636d6f04fb9160c2a4c018f501a891415808b0f946d26",
+      "preview_arrow": "e848f634e3e67bf606a223a336f455eed3b894a3fe9f356098242813a6de2827",
+      "long_marker": "e09973fe4825170e222f796c806dad32e3a053608c3f606dba40eebaeed99117",
+      "preview_marker": "40482b60cb38582496126f31cca7794fec133630bf2bd3c2cf6a85aeb27dc9e7",
+      "save": "97ef31de67d8bc2841b58636db808b018ef46a03e01a5dc671432e15fb4436ac"
+    },
+    "linux-x86_64": {
+      "controls": "b942e5ea6809f619f2ae096aaff0c9dfa1de874b32c99f1d007f38cb172aaf9e",
+      "test_arrow": "d82ec0fceab1ad184ca15e1e63db9da75ba107353c2baf17153d033165ec6025",
+      "marker": "260cbe873b62f3c60047d6653f9682637fb9df309ca348f341a83b8e5c34be98",
+      "long_arrow": "4958cc3badc07d84e30636d6f04fb9160c2a4c018f501a891415808b0f946d26",
+      "preview_arrow": "100a9bad5501ac35f0c5a7e3f5ca5cc9c4a42bc86e058d9817e3c426216eeac8",
+      "long_marker": "e09973fe4825170e222f796c806dad32e3a053608c3f606dba40eebaeed99117",
+      "preview_marker": "40482b60cb38582496126f31cca7794fec133630bf2bd3c2cf6a85aeb27dc9e7",
+      "save": "97ef31de67d8bc2841b58636db808b018ef46a03e01a5dc671432e15fb4436ac"
+    }
+  }
+}

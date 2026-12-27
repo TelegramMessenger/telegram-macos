@@ -22,6 +22,7 @@ state priority = "low"
 state tabHidden = false
 state compact = false
 state connectionBottom = nil
+state connectionDocked = false
 state update = nil
 state updateRect = nil
 state settingsInset = 0
@@ -29,7 +30,8 @@ state settingsInset = 0
 let shadow = 20
 let gap = 12
 let side = 40
-func pillTop() = connectionBottom - gap - side
+func pillTop() = connectionBottom - (connectionDocked ? 2 : gap) - side
+func pillLeft() = connectionDocked ? 2 : shadow
 
 func tabTitle(id, assistant) {
     if id == "contacts" { return assistant ? l10n("MainViewController.AIAssistant") : l10n("Contacts.ContacsSeparator") }
@@ -142,7 +144,8 @@ on split(minimized, single, tabHeight) {
 on sidebar(requested, available) {
     emit("sidebar", max(240, min(requested, available - 380)))
 }
-on overlays(inset, footer, status, bar, listBottom) {
+on overlays(inset, footer, status, bar, listBottom, docked) {
+    connectionDocked = docked == true
     let tabsTop = height - inset
     connectionBottom = status ? min(tabsTop, listBottom ?? tabsTop) : nil
     update = bar
@@ -154,10 +157,11 @@ on overlays(inset, footer, status, bar, listBottom) {
         let left = floor((width - bar.width) / 2)
         updateRect = ["x": left, "y": top, "width": bar.width, "height": bar.height]
         if status && !compact && listBottom != nil && left < shadow + side { connectionBottom = min(connectionBottom, top) }
-        if top < height && top + bar.height > 0 { settingsInset = max(inset, height - top + gap) }
+        if top < height && top + bar.height > 0 { settingsInset = max(settingsInset, height - top + gap) }
     } else {
         updateRect = nil
     }
+    if status { settingsInset = max(settingsInset, height - pillTop() + gap) }
 }
 
 ZStack(alignment: .topLeading) {
@@ -175,7 +179,7 @@ ZStack(alignment: .topLeading) {
         if connectionBottom != nil {
             VStack(spacing: 0) { HostedPane(source: "connecting") }
                 .frame(width: 340, height: side + 2 * shadow)
-                .offsetY(pillTop() - shadow).id("connection-slot")
+                .offset(x: pillLeft() - shadow, y: pillTop() - shadow).id("connection-slot")
         }
     }
 }.fillWidth().fillHeight()

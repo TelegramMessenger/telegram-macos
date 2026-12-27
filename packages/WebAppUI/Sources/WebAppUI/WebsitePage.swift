@@ -5,22 +5,23 @@ import LockdownDialogs
 import InputDataUI
 import LockdownMode
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramLinks
 import TelegramTheme
 
 func WebsitePage(context: any AccountContextProtocol, url: String, browser: BrowserLinkManager, environment: LoomUIEnvironment? = nil, store: @escaping () -> PlatformWebStore) -> WebpageModalPage? {
     guard let webViews = Platform.current.webViews, let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
     let page = WebsiteSession(context: context, url: url, browser: browser, webViews: webViews, store: store)
-    guard let login = BrowserHooks.linkAuthorization?(context, { [weak page] token in page?.consumeLogin(token) }) else { return nil }
-    page.login = login
     let media: LoomNativeControlFactory = { [weak page] element, _ in element.style.image == "website:page" ? page?.slot : nil }
     guard let controller = LoomScreens.controller("webapp.website", environment: environment, account: context,
-        state: ["source": .string(login.key), "address": .string(url)], native: ["media": media],
+        state: ["source": "site", "address": .string(url)], native: ["media": media],
         onResult: { _ in browser.close(confirm: false) }) as? LoomScreenController else { return nil }
+    _ = controller.hostObject("page") { WebPageBackend(page) }
     page.attach(controller)
     return WebpageModalPage(controller: controller, page: page)
 }
@@ -46,7 +47,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     private var forwardList: [PlatformWebHistoryItem] = []
 
     private let faviconDisposable = MetaDisposable()
-    var login: (key: String, cancel: () -> Void, close: () -> Void)?
+    private let authorization = MetaDisposable()
     private var pendingLogin: (token: String, url: String)?
     private var loginOrigin: String?
     private var fullScreenObserver: NSObjectProtocol?
@@ -79,7 +80,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         escapeWindow?.removeAllHandlers(for: self)
         removeFullScreenObserver()
         faviconDisposable.dispose()
-        login?.close()
+        authorization.dispose()
     }
 
     var externalState: Signal<WebpageModalState, NoError> {
@@ -161,7 +162,7 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         case let .address(url): currentState.url = url.absoluteString
         case let .canGoBack(isPossible): currentState.isBackButton = isPossible
         case let .window(window): windowChanged(window as? PageWindow)
-        case let .newWindow(url): send("popup", [.string(url.absoluteString)])
+        case let .newWindow(url): browser.whenShown("newWindow") { [weak self] in self?.send("popup", [.string(url.absoluteString)]) }
         case .closed: send("webClosed")
         default: break
         }
@@ -211,11 +212,12 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
     }
 
     private func pageChanged() {
+        browser.dropWaiting()
         documentID = UUID()
         oauthRequestID = nil
         pendingLogin = nil
         loginOrigin = nil
-        login?.cancel()
+        authorization.set(nil)
         faviconDisposable.set(nil)
         currentState.error = nil
     }
@@ -332,4 +334,24 @@ final class WebsiteSession: BrowserPage, MiniAppAgentPage {
         }
         return true
     }
+}
+
+extension WebsiteSession: LoomPageBackend {
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .authorizeLink(_, token) = action.fields else { return false }
+        if let login = consumeLogin(token) {
+            authorization.set((context.engine.messages.requestMessageActionUrlAuth(subject: .url(url: login.url, inAppOrigin: login.origin)) |> deliverOnMainQueue).start(next: login.reply))
+        }
+        return true
+    }
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+}
+
+final class WebPageBackend: LoomPageBackend {
+    private weak var page: (any LoomPageBackend)?
+    init(_ page: any LoomPageBackend) { self.page = page }
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { page?.observe(read, call, backend, emit) }
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { page?.perform(action, call, backend) ?? false }
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }

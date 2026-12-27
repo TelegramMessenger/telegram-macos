@@ -34,7 +34,7 @@ let package = Package(
         .library(name: "AppTooltips", targets: ["AppTooltips"]),
         .library(name: "MediaRecorder", targets: ["MediaRecorder"]),
     ],
-    dependencies: [.package(name: "Loom", path: "../Loom")] + opusPackages + deps.map { .package(name: $0.0, path: $0.1) },
+    dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "TelegramRust", path: "../TelegramRust")] + opusPackages + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(name: "AppTooltips", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
         .target(
@@ -43,7 +43,7 @@ let package = Package(
             swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
         .target(name: "VideoMessageRules"),
         .testTarget(name: "VideoMessageRulesTests", dependencies: ["VideoMessageRules"]),
-        .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "VoiceFixtures", dependencies: ["VoiceRecording"], path: "Tests/VoiceFixtures"),
         .testTarget(name: "VoiceRecordingTests", dependencies: ["VoiceFixtures", "VoiceRecording", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(
@@ -61,7 +61,7 @@ let package = Package(
 
 if portableOnly && !hasEngine {
 package.products = []
-package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
 package.targets.removeAll { !["VideoMessageRules", "VideoMessageRulesTests", "VoiceFixtures", "VoiceRecording", "VoiceRecordingTests"].contains($0.name) }
 }
 

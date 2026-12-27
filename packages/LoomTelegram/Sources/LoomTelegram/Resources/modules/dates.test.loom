@@ -5,8 +5,8 @@ test "User presence reads like the legacy last-seen text" {
     expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 600], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen 10 minutes ago")
     expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 30], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen just now")
     expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 7300], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen 2 hours ago")
-    expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 86400], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen yesterday at " + str(dateParts((1805106600 - dateParts(1805106600).tzOffset)).hour) + ":" + pad2(dateParts((1805106600 - dateParts(1805106600).tzOffset)).minute))
-    expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 3 * 86400], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen 12.03.27")
+    expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 86400], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen yesterday at " + clock(dateParts((1805106600 - dateParts(1805106600).tzOffset)), style(nil)))
+    expect(userPresence(["status": "present", "timestamp": (1805106600 - dateParts(1805106600).tzOffset) - 3 * 86400], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen " + numeric(dateParts((1805106600 - dateParts(1805106600).tzOffset) - 3 * 86400), style(nil)))
     expect(userPresence(["status": "recently", "lastActivity": (1805106600 - dateParts(1805106600).tzOffset) - 20], (1805106600 - dateParts(1805106600).tzOffset), 0) == "online")
     expect(userPresence(["status": "recently", "lastActivity": (1805106600 - dateParts(1805106600).tzOffset) - 40], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen recently")
     expect(userPresence(["status": "lastWeek"], (1805106600 - dateParts(1805106600).tzOffset), 0) == "last seen within a week")
@@ -134,6 +134,25 @@ test "the clock and the order of day and month come from the locale" {
     expect(messageListDateIn(1780830300, 1780815600, "nl_NL", "Europe/Amsterdam") == "13:05")
     expect(messageListDateIn(1244372700, 1780815600, "nl_NL", "Europe/Amsterdam") == "7-06-09")
     expect(messageListDateIn(1780848300, 1780837200, "en_US", "America/New_York") == "12:05 PM")
+}
+
+test "the year comes first where the locale writes it first" {
+    expect(messageListDateIn(1244347500, 1780790400, "ja_JP", "Asia/Tokyo") == "2009/06/07")
+    expect(messageListDateIn(1244347500, 1780790400, "zh_CN", "Asia/Tokyo") == "2009/06/07")
+    expect(messageListDateIn(1244347500, 1780790400, "ko_KR", "Asia/Tokyo") == "2009.06.07.")
+    expect(messageListDateIn(1244347500, 1780790400, "hu_HU", "Asia/Tokyo") == "2009.06.07.")
+    expect(messageListDateIn(1244347500, 1780790400, "sv_SE", "Asia/Tokyo") == "2009-06-07")
+    expect(messageListDateIn(1244347500, 1780790400, "en_CA", "Asia/Tokyo") == "2009-06-07")
+    expect(lastSeenIn(1244347500, 1780790400, "ja_JP", "Asia/Tokyo") == "2009/06/07")
+    expect(mediumDateIn(1244347500, 1780790400, "ko_KR", "Asia/Tokyo") == "2009.06.07.")
+}
+
+test "an old presence is written the way of the region" {
+    expect(presenceSeen(dateParts(1244347500, "Asia/Tokyo"), dateParts(1780790400, "Asia/Tokyo"), 536442900, "ja_JP") == "last seen 2009/06/07")
+    expect(presenceSeen(dateParts(1244347500, "Asia/Tokyo"), dateParts(1780790400, "Asia/Tokyo"), 536442900, "en_US") == "last seen 6/7/09")
+    expect(presenceSeen(dateParts(1244347500, "Asia/Tokyo"), dateParts(1780790400, "Asia/Tokyo"), 536442900, "de_DE") == "last seen 7.06.09")
+    expect(presenceSeen(dateParts(1244347500, "Asia/Tokyo"), dateParts(1244433900, "Asia/Tokyo"), 86400, "ja_JP") == "last seen yesterday at 13:05")
+    expect(presenceSeen(dateParts(1244347500, "Asia/Tokyo"), dateParts(1244433900, "Asia/Tokyo"), 86400, "en_US") == "last seen yesterday at 1:05 PM")
 }
 
 test "a full date has its year and its own zone" {

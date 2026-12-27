@@ -4,18 +4,16 @@ import TelegramCore
 
 
 
-public struct PasscodeSettings: Codable, Equatable {
+public struct PasscodeSettings: Codable, SettingsRecord, Equatable {
     
-    public let timeout: Int32?
+    public var timeout: Int32?
     
     public static var defaultValue: PasscodeSettings {
         return PasscodeSettings(timeout: 60 * 5)
     }
-    
-    public init(timeout: Int32?) {
-        self.timeout = timeout
-    }
-    
+}
+
+extension PasscodeSettings {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         self.timeout = try container.decodeIfPresent(Int32.self, forKey: "t")
@@ -25,11 +23,6 @@ public struct PasscodeSettings: Codable, Equatable {
         var container = encoder.container(keyedBy: StringCodingKey.self)
 
         try container.encodeIfPresent(self.timeout, forKey: "t")
-    }
-    
-    
-    public func withUpdatedTimeout(_ timeout: Int32?) -> PasscodeSettings {
-        return PasscodeSettings(timeout: timeout)
     }
 }
 

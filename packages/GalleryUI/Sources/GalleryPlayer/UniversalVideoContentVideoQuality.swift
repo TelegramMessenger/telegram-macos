@@ -5,22 +5,13 @@ import SwiftSignalKit
 import MediaPlayerCore
 import TelegramMedia
 
-public protocol UniversalVideoContentView: AnyObject {
+public protocol UniversalVideoContentView: GalleryMediaBackend {
 
     var view: MediaPlayerView { get }
     var duration: Double { get }
 
-    var status: Signal<MediaPlayerStatus, NoError> { get }
     var bufferingStatus: Signal<(RangeSet<Int64>, Int64)?, NoError> { get }
 
-    func play()
-    func pause()
-    func togglePlayPause()
-    func setVolume(_ value: Float)
-    func seek(_ timestamp: Double)
-    func seek(_ timestamp: Double, play: Bool)
-    func setActionAtEnd(_ value: MediaPlayerActionAtEnd)
-    func setBaseRate(_ baseRate: Double)
     func setVideoQuality(_ videoQuality: UniversalVideoContentVideoQuality)
     func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
 }

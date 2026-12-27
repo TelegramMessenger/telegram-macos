@@ -346,164 +346,60 @@ class MTTypesetter {
         return (upper, lower)
     }
 
-    func numeratorShiftUp(_ hasRule:Bool) -> CGFloat {
-        if hasRule {
-            if style == .display {
-                return styleFont.fractionNumeratorDisplayStyleShiftUp
-            } else {
-                return styleFont.fractionNumeratorShiftUp
-            }
-        } else {
-            if style == .display {
-                return styleFont.stackTopDisplayStyleShiftUp
-            } else {
-                return styleFont.stackTopShiftUp
-            }
-        }
-    }
-    
-    func numeratorGapMin() -> CGFloat {
-        if style == .display {
-            return styleFont.fractionNumeratorDisplayStyleGapMin;
-        } else {
-            return styleFont.fractionNumeratorGapMin;
-        }
-    }
-    
-    func denominatorShiftDown(_ hasRule:Bool) -> CGFloat {
-        if hasRule {
-            if style == .display {
-                return styleFont.fractionDenominatorDisplayStyleShiftDown;
-            } else {
-                return styleFont.fractionDenominatorShiftDown;
-            }
-        } else {
-            if style == .display {
-                return styleFont.stackBottomDisplayStyleShiftDown;
-            } else {
-                return styleFont.stackBottomShiftDown;
-            }
-        }
-    }
-    
-    func denominatorGapMin() -> CGFloat {
-        if style == .display {
-            return styleFont.fractionDenominatorDisplayStyleGapMin;
-        } else {
-            return styleFont.fractionDenominatorGapMin;
-        }
-    }
-    
-    func stackGapMin() -> CGFloat {
-        if style == .display {
-            return styleFont.stackDisplayStyleGapMin;
-        } else {
-            return styleFont.stackGapMin;
-        }
-    }
-    
-    func fractionDelimiterHeight()-> CGFloat {
-        if style == .display {
-            return styleFont.fractionDelimiterDisplayStyleSize;
-        } else {
-            return styleFont.fractionDelimiterSize;
-        }
-    }
-    
-    func fractionStyle() -> MTLineStyle {
-        // Keep fractions at the same style level instead of incrementing.
-        // This ensures that fraction numerators/denominators have the same
-        // font size as regular text, preventing them from appearing too small
-        // in inline mode or when nested.
-        return style
-    }
-    
-    func makeFraction(_ frac:MTFraction?) -> MTDisplay? {
-        guard let frac = frac else { return nil }
+    func makeFraction(_ frac: MTFraction?) -> MTDisplay? {
+        guard let frac else { return nil }
 
-        // lay out the parts of the fraction
-        let numeratorStyle: MTLineStyle
-        let denominatorStyle: MTLineStyle
-
-        if frac.isContinuedFraction {
-            // Continued fractions always use display style
-            numeratorStyle = .display
-            denominatorStyle = .display
-        } else {
-            // Regular fractions use adaptive style
-            let fractionStyle = self.fractionStyle;
-            numeratorStyle = fractionStyle()
-            denominatorStyle = fractionStyle()
+        let childStyle = frac.isContinuedFraction ? MTLineStyle.display : style
+        func part(_ list: MTMathList?, cramped: Bool) -> MTMathListDisplay {
+            MTTypesetter.createLineForMathList(list, font: font, style: childStyle, cramped: cramped)
+                ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
         }
-
-        let numeratorDisplay = MTTypesetter.createLineForMathList(frac.numerator, font:font, style:numeratorStyle, cramped:false)
-        let denominatorDisplay = MTTypesetter.createLineForMathList(frac.denominator, font:font, style:denominatorStyle, cramped:true)
-
-        // Handle empty numerator or denominator by creating empty displays
-        let numDisplay = numeratorDisplay ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
-        let denomDisplay = denominatorDisplay ?? MTMathListDisplay(withDisplays: [], range: NSMakeRange(0, 0))
-
-        // determine the location of the numerator
-        var numeratorShiftUp = self.numeratorShiftUp(frac.hasRule)
-        var denominatorShiftDown = self.denominatorShiftDown(frac.hasRule)
-        let barLocation = styleFont.axisHeight
-        let barThickness = frac.hasRule ? styleFont.fractionRuleThickness : 0
+        let numerator = part(frac.numerator, cramped: false)
+        let denominator = part(frac.denominator, cramped: true)
+        let metrics = styleFont
+        let isDisplay = style == .display
+        let axis = metrics.axisHeight
+        let thickness = frac.hasRule ? metrics.fractionRuleThickness : 0
+        var up, down: CGFloat
 
         if frac.hasRule {
-            // This is the difference between the lowest edge of the numerator and the top edge of the fraction bar
-            let distanceFromNumeratorToBar = (numeratorShiftUp - numDisplay.descent) - (barLocation + barThickness/2);
-            // The distance should at least be displayGap
-            let minNumeratorGap = self.numeratorGapMin;
-            if distanceFromNumeratorToBar < minNumeratorGap() {
-                // This makes the distance between the bottom of the numerator and the top edge of the fraction bar
-                // at least minNumeratorGap.
-                numeratorShiftUp += (minNumeratorGap() - distanceFromNumeratorToBar);
-            }
-
-            // Do the same for the denominator
-            // This is the difference between the top edge of the denominator and the bottom edge of the fraction bar
-            let distanceFromDenominatorToBar = (barLocation - barThickness/2) - (denomDisplay.ascent - denominatorShiftDown);
-            // The distance should at least be denominator gap
-            let minDenominatorGap = self.denominatorGapMin;
-            if distanceFromDenominatorToBar < minDenominatorGap() {
-                // This makes the distance between the top of the denominator and the bottom of the fraction bar to be exactly
-                // minDenominatorGap
-                denominatorShiftDown += (minDenominatorGap() - distanceFromDenominatorToBar);
-            }
+            up = isDisplay ? metrics.fractionNumeratorDisplayStyleShiftUp : metrics.fractionNumeratorShiftUp
+            down = isDisplay ? metrics.fractionDenominatorDisplayStyleShiftDown : metrics.fractionDenominatorShiftDown
+            let minAbove = isDisplay ? metrics.fractionNumeratorDisplayStyleGapMin : metrics.fractionNumeratorGapMin
+            let minBelow = isDisplay ? metrics.fractionDenominatorDisplayStyleGapMin : metrics.fractionDenominatorGapMin
+            let above = (up - numerator.descent) - (axis + thickness / 2)
+            let below = (axis - thickness / 2) - (denominator.ascent - down)
+            if above < minAbove { up += minAbove - above }
+            if below < minBelow { down += minBelow - below }
         } else {
-            // This is the distance between the numerator and the denominator
-            let clearance = (numeratorShiftUp - numDisplay.descent) - (denomDisplay.ascent - denominatorShiftDown);
-            // This is the minimum clearance between the numerator and denominator.
-            // For ruleless fractions (like binom, choose, atop), use 1.5x the standard gap
-            // for better visual separation, following TeX's approach for binomial coefficients
-            let minGap = self.stackGapMin() * 1.5
+            up = isDisplay ? metrics.stackTopDisplayStyleShiftUp : metrics.stackTopShiftUp
+            down = isDisplay ? metrics.stackBottomDisplayStyleShiftDown : metrics.stackBottomShiftDown
+            let clearance = (up - numerator.descent) - (denominator.ascent - down)
+            let minGap = (isDisplay ? metrics.stackDisplayStyleGapMin : metrics.stackGapMin) * 1.5
             if clearance < minGap {
-                numeratorShiftUp += (minGap - clearance)/2;
-                denominatorShiftDown += (minGap - clearance)/2;
+                let adjustment = (minGap - clearance) / 2
+                up += adjustment
+                down += adjustment
             }
         }
 
-        let display = MTFractionDisplay(withNumerator: numDisplay, denominator: denomDisplay, position: CGPoint(), range: frac.indexRange)
-
-        display.numeratorUp = numeratorShiftUp;
-        display.denominatorDown = denominatorShiftDown;
-        display.lineThickness = barThickness;
-        display.linePosition = barLocation;
-        if frac.leftDelimiter.isEmpty && frac.rightDelimiter.isEmpty {
-            return display
-        } else {
-            return self.addDelimitersToFractionDisplay(display, forFraction: frac)
-        }
+        let display = MTFractionDisplay(withNumerator: numerator, denominator: denominator, position: CGPoint(), range: frac.indexRange)
+        display.numeratorUp = up
+        display.denominatorDown = down
+        display.lineThickness = thickness
+        display.linePosition = axis
+        if frac.leftDelimiter.isEmpty && frac.rightDelimiter.isEmpty { return display }
+        let height = isDisplay ? metrics.fractionDelimiterDisplayStyleSize : metrics.fractionDelimiterSize
+        return addDelimitersToFractionDisplay(display, forFraction: frac, glyphHeight: height)
     }
 
-    func addDelimitersToFractionDisplay(_ display: MTFractionDisplay, forFraction frac: MTFraction) -> MTDisplay {
+    private func addDelimitersToFractionDisplay(_ display: MTFractionDisplay, forFraction frac: MTFraction, glyphHeight: CGFloat) -> MTDisplay {
         assert(!frac.leftDelimiter.isEmpty || !frac.rightDelimiter.isEmpty, "Fraction should have delimiters to call this function")
 
         var innerElements = [MTDisplay]()
-        let glyphHeight = self.fractionDelimiterHeight
         var position = CGPoint()
         if !frac.leftDelimiter.isEmpty {
-            if let leftGlyph = self.findGlyphForBoundary(frac.leftDelimiter, withHeight: glyphHeight()) {
+            if let leftGlyph = self.findGlyphForBoundary(frac.leftDelimiter, withHeight: glyphHeight) {
                 leftGlyph.position = position
                 position.x += leftGlyph.width
                 innerElements.append(leftGlyph)
@@ -515,7 +411,7 @@ class MTTypesetter {
         innerElements.append(display)
 
         if !frac.rightDelimiter.isEmpty {
-            if let rightGlyph = self.findGlyphForBoundary(frac.rightDelimiter, withHeight: glyphHeight()) {
+            if let rightGlyph = self.findGlyphForBoundary(frac.rightDelimiter, withHeight: glyphHeight) {
                 rightGlyph.position = position
                 position.x += rightGlyph.width
                 innerElements.append(rightGlyph)

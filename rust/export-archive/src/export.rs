@@ -7,6 +7,7 @@ use crate::writer::Export;
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 pub const VIEWER_FILE_NAME: &str = "Telegram Export.html";
@@ -36,6 +37,8 @@ pub trait Host {
     fn progress(&mut self, fraction: f64);
 }
 
+pub type SyncFile = Arc<dyn Fn(&File) -> io::Result<()> + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Settings<'a> {
     pub base_name: &'a str,
@@ -44,7 +47,7 @@ pub struct Settings<'a> {
     pub chunk_size: usize,
     pub iterations: u32,
     pub space_check_interval: u64,
-    pub sync: fn(&File) -> io::Result<()>,
+    pub sync: SyncFile,
 }
 
 impl<'a> Settings<'a> {
@@ -56,7 +59,7 @@ impl<'a> Settings<'a> {
             chunk_size: DEFAULT_CHUNK_SIZE,
             iterations: DEFAULT_ITERATIONS,
             space_check_interval: SPACE_CHECK_INTERVAL,
-            sync: File::sync_all,
+            sync: Arc::new(File::sync_all),
         }
     }
 }
@@ -75,6 +78,10 @@ pub fn required_space(sizes: impl IntoIterator<Item = u64>, chunk_size: usize) -
     let encoded = (total + chunks * u128::from(OVERHEAD)).div_ceil(3) * 4 + chunks * 64;
     let needed = encoded + chunks * 4096 + names.div_ceil(3) * 4 + 4096;
     i64::try_from(needed).unwrap_or(i64::MAX).saturating_add(VIEWER_BUDGET + SAFETY_MARGIN)
+}
+
+pub fn is_partial_name(name: &str) -> bool {
+    PARTIAL.matches(name)
 }
 
 pub fn remove_leftover_partials(folder: &Path, now: SystemTime, random: &mut Random) -> Vec<String> {

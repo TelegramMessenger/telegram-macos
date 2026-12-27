@@ -16,6 +16,19 @@ final class StartFailureTests: XCTestCase {
         XCTAssertFalse(StartFailure(TelegramStart.NewerProfile()).canTryAgain)
     }
 
+    #if !os(Windows)
+    func testAFolderTooDeepForTheDatabasesIsRefusedBeforeAnythingIsMade() {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let deepest = String((base.path + String(repeating: "/" + String(repeating: "d", count: 99), count: 5)).prefix(StartFolder.longest - 1)) + "d"
+        XCTAssertThrowsError(try StartFolder(URL(fileURLWithPath: deepest + "d")) { _ in }) {
+            XCTAssertEqual(StartFailure($0).info, "The path of the data folder is 415 bytes long, Telegram can keep its data in a folder of up to 414")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: base.path))
+        XCTAssertNoThrow(try StartFolder(URL(fileURLWithPath: deepest)) { _ in })
+    }
+    #endif
+
     func testEveryFailureShowsItsReasonAndItsButtonsInsideTheWindow() throws {
         let failures: [DatabaseKey.Failure] = [.damaged, .locked, .lost, .nameless, .older, .unerased, .unreadable], size = CGSize(width: 480, height: 320)
         for error in failures as [Error] + [StartAccounts.AlreadyRunning(), TelegramStart.NewerProfile()] {

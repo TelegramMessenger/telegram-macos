@@ -55,12 +55,7 @@ enum UITestBootstrap {
     }
 
     static func mouse(_ kind: PlatformEventKind, at point: CGPoint, in window: Window) {
-        let event = event(kind, in: window, at: point)
-        #if os(macOS)
-        window.sendEvent(event.native()!)
-        #else
-        window.sendEvent(event)
-        #endif
+        window.mouse(kind, at: point)
     }
 
     static func press(_ key: KeyboardKey, _ text: String = "", _ modifiers: PlatformModifierFlags = [], in window: Window) {

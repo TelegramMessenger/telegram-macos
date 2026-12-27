@@ -1,5 +1,6 @@
 meta presentation = "modal"
 meta button = "Modal.Done"
+meta buttonEnabled = "canSave"
 meta returnKey = "primary"
 meta closeButton = true
 meta headerContentInset = 56
@@ -26,6 +27,7 @@ state sound = ""
 state awaitingUpload = false
 state menuId = ""
 state busy = ""
+state canSave = true
 
 on appear() { heading = chat == nil ? nil : ["text": peerTitle(chat)] }
 
@@ -72,6 +74,7 @@ on pick(id) {
 on upload() {
     if busy == "" {
         busy = "upload"
+        canSave = false
         try {
             let id = await notifications.uploadTone()
             if id != "" {
@@ -83,6 +86,7 @@ on upload() {
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
+        canSave = true
     }
 }
 
@@ -108,8 +112,10 @@ on toneMenu(value) {
 }
 
 on primary() {
-    notifications.saveException(peer, category, pendingMute(), previews, sound == "" || awaitingUpload ? sound : selected())
-    ui.done()
+    if canSave {
+        notifications.saveException(peer, category, pendingMute(), previews, sound == "" || awaitingUpload ? sound : selected())
+        ui.done()
+    }
 }
 
 on select(id) {

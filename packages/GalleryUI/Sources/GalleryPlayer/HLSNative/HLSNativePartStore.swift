@@ -41,22 +41,12 @@ final class HLSNativePartStore: HLSNativePartMaker {
         let queue = self.queue
         let readTiming = self.readTiming
 
-        let initData: Signal<Data?, NoError>
-        if let initRange = request.initRange {
-            initData = self.engine.resources.rangeData(resource: resource, size: size, range: initRange)
+        func read(_ range: Range<Int64>) -> Signal<Data?, NoError> {
+            self.engine.resources.rangeData(resource: resource, size: size, range: range)
             |> take(1)
-            |> map { data, isComplete -> Data? in
-                return isComplete ? data : nil
-            }
-        } else {
-            initData = .single(Data())
+            |> map { data, isComplete in isComplete ? data : nil }
         }
-        let segmentData = self.engine.resources.rangeData(resource: resource, size: size, range: request.dataRange)
-        |> take(1)
-        |> map { data, isComplete -> Data? in
-            return isComplete ? data : nil
-        }
-        let bytes = combineLatest(initData, segmentData)
+        let bytes = combineLatest(request.initRange.map(read) ?? .single(Data()), read(request.dataRange))
         |> take(1)
         |> map { initData, segmentData -> (Data, Data)? in
             guard let initData, let segmentData else {

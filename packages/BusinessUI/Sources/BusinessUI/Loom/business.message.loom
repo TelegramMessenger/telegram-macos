@@ -1,6 +1,7 @@
 title "Business.GreetingMessage.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
+meta doneState = "saving"
 meta analytics = kind == "away" ? "settings.business.away" : "settings.business.greeting"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
@@ -11,7 +12,6 @@ import app
 import business
 import nameMark from "telegram:peerStatus"
 import navigate
-import time
 import previews from "telegram:preview"
 import ui
 import dates from "telegram:dates"
@@ -21,7 +21,6 @@ import "./business.shared.loom"
 state kind = "greetings"
 state barTitle = ""
 state data = nil from business.message(kind)
-state now = 0 from time.now(60000)
 state locale = nil from app.locale()
 state draft = nil
 state recipientUpdate = nil from business.recipients(activeIds(draft))
@@ -30,11 +29,12 @@ state contactLabel = ""
 state nonContactLabel = ""
 state deletedShortcut = nil
 state changed = false
+state saving = nil
 state unsaved = false from ui.unsaved(changed)
 state picking = nil
 
 func away() = kind == "away"
-func dateLabel(timestamp) = timestamp == nil ? "" : dates.mediumDate(timestamp, floor(now), locale == nil ? nil : locale.dates)
+func dateLabel(timestamp) = timestamp == nil ? "" : dates.mediumDate(timestamp, floor(app.now()), locale == nil ? nil : locale.dates)
 func messageKey() = away() ? "Business.AwayMessage" : "Business.GreetingMessage"
 func activeIds(settings) = (settings.recipientMode == "selected" ? settings.include : settings.exclude) ?? []
 func shortcut() = deletedShortcut != nil && data.shortcut.id == deletedShortcut ? nil : data.shortcut
@@ -111,10 +111,12 @@ on open(id) {
         draft["schedule"] = "outside"
     } else if id == "schedule_custom" {
         if draft.schedule != "custom" {
-            let current = floor(now)
             draft["schedule"] = "custom"
-            draft["start"] = current
-            draft["end"] = current + 604800
+            if draft.start == nil || draft.end == nil {
+                let current = floor(app.now())
+                draft["start"] = current
+                draft["end"] = current + 604800
+            }
         }
     } else if id == "start_time" {
         ui.pickDate("startPicked", draft.start, l10n("Business.ScheduleStart"), l10n("Modal.Done"))
@@ -183,7 +185,7 @@ on startPicked(timestamp) {
 on endPicked(timestamp) {
     draft["end"] = timestamp
     if draft.start > timestamp {
-        draft["start"] = min(timestamp, max(floor(now), timestamp - 86400))
+        draft["start"] = min(timestamp, max(floor(app.now()), timestamp - 86400))
     }
     changed = needsSave()
 }
@@ -196,16 +198,22 @@ on select(id, index) {
 }
 
 on done() {
-    if changed {
+    if changed && saving?.loading != true {
         if draft.enabled && draft.recipientMode == "selected" && count(draft.include) == 0 {
             ui.shake("include_chats")
             ui.shake("recipient_selected", true)
         } else if draft.enabled && shortcut().id == nil {
             ui.shake(shortcut() == nil ? "create_message" : "message")
         } else {
-            business.setMessage(kind, saveDraft())
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
+            saving = ["loading": true]
+            try {
+                await business.setMessage(kind, saveDraft())
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            } catch e {
+                if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            saving = ["loading": false]
         }
     }
 }
@@ -300,4 +308,4 @@ SettingsPage(sections: [
             Header(text: l10n("Business.GreetingMessage.NoActivity.Info"))
         }
     }
-}
+}.busy(saving?.loading == true)

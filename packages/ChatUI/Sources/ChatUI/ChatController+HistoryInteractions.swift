@@ -10,45 +10,23 @@ extension ChatController {
         let chatInteraction = self.chatInteraction
         let mode = self.mode
         chatInteraction.setupReplyMessage = { [weak self] message, subject in
-            guard let `self` = self else { return }
-            
+            guard let self else { return }
             switch self.mode {
-            case .scheduled, .pinned, .preview:
-                return
-            default:
-                break
+            case .scheduled, .pinned, .preview: return
+            default: break
             }
-            
-            if let peer = self.chatInteraction.presentation.mainPeer {
-                let threadInfo = self.chatInteraction.presentation.threadInfo
-                let composerIsOpen = self.chatInteraction.presentation.textRestriction != nil && self.chatInteraction.presentation.state == .normal
-                if let subject = subject, !composerIsOpen, !peer.canSendMessage(self.mode.isThreadMode, threadData: threadInfo, cachedData: self.chatInteraction.presentation.cachedData) {
-                    self.chatInteraction.replyToAnother(subject, false)
-                    return
-                }
+            let state = self.chatInteraction.presentation, composerIsOpen = state.textRestriction != nil && state.state == .normal
+            if let subject, let peer = state.mainPeer, !composerIsOpen, !peer.canSendMessage(self.mode.isThreadMode, threadData: state.threadInfo, cachedData: state.cachedData) {
+                return self.chatInteraction.replyToAnother(subject, false)
             }
-            
-            
             self.chatInteraction.focusInputField()
-            self.cancel(.reply)
-            let replyMessage = message.flatMap { $0.id == subject?.messageId ? $0 : nil }
-            self.chatInteraction.update({ current in
-                var current = current.updatedInterfaceState({ $0.withUpdatedReplyMessageId(subject).withUpdatedReplyMessage(replyMessage) })
-                if subject?.messageId == current.keyboardButtonsMessage?.replyAttribute?.messageId {
-                    current = current.updatedInterfaceState({ $0.withUpdatedDismissedForceReplyId(subject?.messageId) })
+            self.chatInteraction.update { current in
+                let isForced = subject?.messageId == current.keyboardButtonsMessage?.replyAttribute?.messageId
+                return current.updatedInterfaceState {
+                    let next = $0.withUpdatedReplyMessageId(subject).withUpdatedDismissedForceReplyId(isForced ? subject?.messageId : $0.dismissedForceReplyId)
+                    return message?.id == subject?.messageId ? next.withUpdatedReplyMessage(message) : next
                 }
-                return current
-            })
-            guard let subject, replyMessage == nil else { return }
-            let message = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: subject.messageId))
-            self.run(.reply, (message |> deliverOnMainQueue).start(next: { [weak self] result in
-                self?.chatInteraction.update({ current in
-                    guard current.interfaceState.replyMessageId == subject else { return current }
-                    return current.updatedInterfaceState({ $0.withUpdatedReplyMessage(result?._asMessage()) })
-                })
-            }))
-            
-            
+            }
         }
 
         installRecordingActions()

@@ -15,7 +15,7 @@ public enum PlatformFiles {
 
     public static let maximumLength = 16384
 
-    private static let unfinishedMark = ".writing-"
+    private static let unfinishedMark = ".writing-", sessionPrefix = "telegram-session-"
 
     private static let uuid = "[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}"
 
@@ -63,6 +63,19 @@ public enum PlatformFiles {
         }
         _ = synchronize(directory)
         return true
+    }
+
+    public static func replace(_ file: URL, withDirectoryKeepingItAt kept: URL) -> Bool {
+        #if canImport(Darwin)
+        guard makeDirectory(kept) else { return false }
+        if renamex_np(kept.path, file.path, UInt32(RENAME_SWAP)) == 0 { return true }
+        removeDirectory(kept)
+        #else
+        guard move(file, over: kept) else { return false }
+        if makeDirectory(file) { return true }
+        _ = move(kept, over: file)
+        #endif
+        return false
     }
 }
 
@@ -180,15 +193,6 @@ extension PlatformFiles {
 
     public static func makeDirectory(_ url: URL) -> Bool {
         CreateDirectoryW(nativePath(url.path), nil)
-    }
-
-    public static func replace(_ file: URL, withDirectoryKeepingItAt kept: URL) -> Bool {
-        guard move(file, over: kept) else { return false }
-        guard makeDirectory(file) else {
-            _ = move(kept, over: file)
-            return false
-        }
-        return true
     }
 
     public static func synchronize(_ directory: URL) -> Bool {
@@ -323,23 +327,6 @@ extension PlatformFiles {
         mkdir(url.path, 0o700) == 0
     }
 
-    public static func replace(_ file: URL, withDirectoryKeepingItAt kept: URL) -> Bool {
-        #if canImport(Darwin)
-        guard makeDirectory(kept) else { return false }
-        guard renamex_np(kept.path, file.path, UInt32(RENAME_SWAP)) == 0 else {
-            removeDirectory(kept)
-            return false
-        }
-        #else
-        guard move(file, over: kept) else { return false }
-        guard makeDirectory(file) else {
-            _ = move(kept, over: file)
-            return false
-        }
-        #endif
-        return true
-    }
-
     public static func synchronize(_ directory: URL) -> Bool {
         let descriptor = open(directory.path, O_RDONLY | O_CLOEXEC)
         guard descriptor >= 0 else { return false }
@@ -354,7 +341,7 @@ extension PlatformFiles {
             keepFromCleaners(present)
             return nil
         }
-        var template = Array(present.appendingPathComponent("tg-XXXXXX").path.utf8CString)
+        var template = Array(present.appendingPathComponent(sessionPrefix + "XXXXXX").path.utf8CString)
         guard mkdtemp(&template) != nil else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         let folder = URL(fileURLWithPath: String(cString: template), isDirectory: true)
         guard setenv("TMPDIR", folder.path, 1) == 0 else {
@@ -362,7 +349,7 @@ extension PlatformFiles {
             throw POSIXError(.ENOMEM)
         }
         keepFromCleaners(folder)
-        restrictTemporaryLeftovers(in: present)
+        clean(present)
         return folder
     }
 
@@ -371,14 +358,18 @@ extension PlatformFiles {
         if descriptor >= 0 { _ = flock(descriptor, LOCK_SH | LOCK_NB) }
     }
 
-    static func restrictTemporaryLeftovers(in folder: URL) {
-        for name in entries(folder) ?? [] where isTemporaryName(name) {
-            let descriptor = open(folder.appendingPathComponent(name).path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+    private static func clean(_ shared: URL) {
+        for name in entries(shared) ?? [] where name.hasPrefix(sessionPrefix) || isTemporaryName(name) {
+            let url = shared.appendingPathComponent(name), descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }
             var attributes = stat()
-            guard fstat(descriptor, &attributes) == 0, attributes.st_uid == getuid(), attributes.st_mode & S_IFMT == S_IFREG, attributes.st_nlink == 1 else { continue }
-            _ = fchmod(descriptor, S_IRUSR | S_IWUSR)
+            guard fstat(descriptor, &attributes) == 0, attributes.st_uid == getuid() else { continue }
+            if isTemporaryName(name), attributes.st_mode & S_IFMT == S_IFREG, attributes.st_nlink == 1 { _ = fchmod(descriptor, S_IRUSR | S_IWUSR) }
+            guard name.hasPrefix(sessionPrefix), name.utf8.count == sessionPrefix.utf8.count + 6, attributes.st_mode & (S_IFMT | 0o777) == S_IFDIR | S_IRWXU,
+                  let changed = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed.timeIntervalSinceNow < -60,
+                  flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { continue }
+            try? FileManager.default.removeItem(at: url)
         }
     }
 

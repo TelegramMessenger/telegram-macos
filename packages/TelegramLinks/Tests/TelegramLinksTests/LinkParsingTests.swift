@@ -19,7 +19,6 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(actualAction, action, file: file, line: line)
     }
 
-
     func testAddressedLinksIncludeEveryTelegramHostWithoutScheme() {
         for value in ["t.me/durov", "telegram.me/durov", "telegram.dog/+inviteHash", "Telegram.Me/joinchat/inviteHash", "https://telegram.me/durov", "tg://resolve?domain=durov", "@durov"] {
             XCTAssertTrue(isAddressedTelegramLink(value), value)
@@ -266,21 +265,24 @@ final class LinkParsingTests: XCTestCase {
     func testChatActionPayloads() {
         assertPeer("https://t.me/alice?start=hello%20world", username: "alice", action: .start(parameter: "hello world", behavior: .none))
         assertPeer("tg://resolve?domain=alice&text=hello%20world", username: "alice", action: .inputText(text: "hello world", behavior: .automatic))
-        assertPeer("tg://resolve?phone=1112223333&text=hello%20world", username: "1112223333", action: .inputText(text: "hello world", behavior: .automatic))
-        assertPeer("tg://resolve?domain=alice&voicechat", username: "alice", action: .joinVoiceChat(nil))
-        assertPeer("tg://resolve?domain=alice&voicechat=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("tg://resolve?domain=alice&videochat", username: "alice", action: .joinVoiceChat(nil))
-        assertPeer("tg://resolve?domain=alice&videochat=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("tg://resolve?domain=alice&livestream=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("https://t.me/alice?videochat", username: "alice", action: .joinVoiceChat(nil))
-        assertPeer("https://t.me/alice?videochat=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("https://t.me/alice?voicechat", username: "alice", action: .joinVoiceChat(nil))
+        assertPeer("tg://resolve?phone=%2B1112223333&text=hello%20world", username: "1112223333", action: .inputText(text: "hello world", behavior: .automatic))
+        for link in ["tg://resolve?domain=alice&", "https://t.me/alice?"] {
+            for name in ["voicechat", "videochat", "livestream"] {
+                assertPeer(link + name, username: "alice", action: .joinVoiceChat(nil))
+                assertPeer(link + name + "=abc", username: "alice", action: .joinVoiceChat("abc"))
+            }
+        }
         assertPeer("tg://resolve?domain=alice&startapp", username: "alice", action: .makeWebview(appname: "", command: nil))
         assertPeer("tg://resolve?domain=alice&attach=bot&choose=users+groups", username: "alice", action: .attachBot("bot", nil, ["bot"]))
         assertPeer("tg://resolve?domain=alice&direct", username: "alice", action: .direct)
         assertPeer("https://t.me/alice/app?startapp=payload", username: "alice", action: .makeWebview(appname: "app", command: "payload"))
         assertPeer("https://t.me/alice/a/4", username: "alice", action: .album(album: 4, mode: .stories))
         assertPeer("https://t.me/alice/c/5", username: "alice", action: .album(album: 5, mode: .gifts))
+    }
+
+    func testMiniAppLinks() {
+        for link in ["https://t.me/alice/app", "t.me/alice?startapp", "t.me/alice?startApp", "tg://resolve?domain=alice&appname=app", "https://t.me/alice?attach=bot"] { XCTAssertTrue(opensMiniApp(link), link) }
+        for link in ["https://t.me/alice", "https://t.me/alice/42", "https://t.me/alice?start=app", "https://example.org/alice/app"] { XCTAssertFalse(opensMiniApp(link), link) }
     }
 
     func testADraftThatStartsWithAMentionGetsASpace() {
@@ -306,7 +308,7 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testPhoneLinksOpenTheAttachedBotInBothForms() {
-        for link in ["https://t.me/+1112223333?", "tg://resolve?phone=1112223333&"] {
+        for link in ["https://t.me/+1112223333?", "tg://resolve?phone=+1112223333&"] {
             assertPeer(link + "attach=bot&startattach=x", username: "1112223333", action: .attachBot("bot", "x", ["bot"]))
             assertPeer(link + "text=hi&attach=bot", username: "1112223333", action: .attachBot("bot", nil, ["bot"]))
         }
@@ -379,13 +381,13 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice?videochat&x=1", username: "alice", action: .joinVoiceChat(nil))
         assertPeer("https://t.me/alice?videochat&text=hi", username: "alice", action: .inputText(text: "hi", behavior: .automatic))
         assertPeer("https://t.me/alice?direct&x=1", username: "alice", action: .direct)
-        for link in ["https://t.me/alice?boost&x=1", "https://t.me/alice?x&boost"] {
+        for link in ["https://t.me/alice?boost&x=1", "https://t.me/alice?x&boost", "tg://resolve?domain=alice&boost"] {
             guard case .boost(_, "alice") = parse(link) else { return XCTFail("Expected a boost: \(link)") }
         }
         for query in ["?boost&single", "?single&boost", "?x&y&boost"] {
             guard case .boost(_, "_private_123") = parse("https://t.me/c/123" + query) else { return XCTFail("Expected a boost: \(query)") }
         }
-        for (link, profile) in [("https://t.me/alice?text=hi&profile", true), ("https://t.me/alice?profile&text=hi", true), ("https://t.me/profile", false), ("https://t.me/profile/42", false)] {
+        for (link, profile) in [("https://t.me/alice?text=hi&profile", true), ("https://t.me/alice?profile&text=hi", true), ("https://t.me/alice?Profile", true), ("https://t.me/profile", false), ("https://t.me/profile/42", false)] {
             guard case let .followResolvedName(_, _, _, forceProfile, _) = parse(link) else { return XCTFail("Expected a peer: \(link)") }
             XCTAssertEqual(forceProfile, profile, link)
         }
@@ -1308,6 +1310,16 @@ final class LinkParsingTests: XCTestCase {
         ]
         for (url, options, matches) in cases {
             XCTAssertTrue(matches(parse(url, options: options)), "Unexpected parse result for \(url)")
+        }
+    }
+
+    func testNumbersOfALinkAreReadFromAnyLetters() {
+        for (letters, number) in [("7%F0%9D%9F%B6", Int32(7)), ("%F0%9F%98%80", 0), ("-%D9%A3", 0), ("%20+12x", 12), ("99999999999", Int32.max)] {
+            guard case let .story(_, _, story, _) = parse("t.me/durov?story=\(letters)") else { return XCTFail(letters) }
+            XCTAssertEqual(story, number, letters)
+            guard case let .comments(_, _, thread, comment) = parse("tg://resolve?domain=durov&post=5&thread=\(letters)") else { return XCTFail(letters) }
+            XCTAssertEqual(thread, number, letters)
+            XCTAssertEqual(comment, 5, letters)
         }
     }
 }

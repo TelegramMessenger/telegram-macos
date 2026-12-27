@@ -1,0 +1,81 @@
+import shades from "telegram:colors"
+import "./settings.color.shared.loom"
+
+state style = nil
+
+func lightness(tone) = tone.brightness * (1 - tone.saturation / 2)
+func isColor(value) = value != nil && startsWith(value, "#") && len(value) > 6
+func fixedKey(key) = any(["peerAvatar", "groupPeerName", "red", "green", "danger", "premium"], prefix => startsWith(key, prefix))
+
+func chosenTone(color, dark) {
+    let tone = shades.hsb(hexComponents(color))
+    let own = lightness(tone)
+    let limited = dark ? max(own, 64 / 255) : min(own, 160 / 255)
+    let spread = min(own, 1 - own)
+    let brightness = limited + (spread > 0 ? (tone.brightness - own) / spread : 0) * min(limited, 1 - limited)
+    return ["hue": tone.hue, "saturation": brightness > 0 ? 2 * (1 - limited / brightness) : 0, "brightness": brightness]
+}
+
+func change(own, chosen, dark) {
+    let was = isColor(own) ? shades.hsb(hexComponents(own)) : nil
+    return !isColor(chosen) || was == nil || was.saturation == 0 || upper(chosen) == upper(own) ? nil : ["was": was, "now": chosenTone(chosen, dark)]
+}
+
+func moved(value, was, now, raised) = raised && was < 1 ? now + (value - was) * (1 - now) / (1 - was) : value * now / was
+
+func shifted(tone, was, now) = upper(shades.hexColor(shades.rgbFromHSB((tone.hue + now.hue - was.hue + 720) % 360 / 360,
+    moved(tone.saturation, was.saturation, now.saturation, tone.saturation > was.saturation && now.saturation > was.saturation),
+    moved(tone.brightness, was.brightness, now.brightness, tone.brightness > was.brightness))))
+
+func sameHue(a, b) = min(abs(a.hue - b.hue), 360 - abs(a.hue - b.hue)) < 15
+
+func tinted(color, change) {
+    let tone = change != nil && isColor(color) ? shades.hsb(hexComponents(color)) : nil
+    return tone == nil || tone.saturation == 0 || !sameHue(tone, change.was) ? color : shifted(tone, change.was, change.now) + substring(color, 7)
+}
+
+func readable(ink, fill, paper) =
+    isColor(ink) && isColor(fill) && isColor(paper) && abs(lightness(shades.hsb(hexComponents(ink))) - lightness(shades.hsb(hexComponents(fill)))) < 64 / 255 ? paper : ink
+
+func keyed(pairs) = jsonParse("{" + join(map(pairs, pair => "\"" + pair[0] + "\":\"" + pair[1] + "\""), ",") + "}")
+
+func readableInk(key, colors) =
+    key == "filledButtonText" ? readable(colors[key], colors.filledButton, colors.card)
+        : key == "fileActivityForegroundBubble_incoming" ? readable(colors[key], colors.fileActivityBackgroundBubble_incoming, colors.bubbleBackground_incoming)
+        : key == "fileActivityForegroundBubble_outgoing" ? readable(colors[key], colors.fileActivityBackgroundBubble_outgoing, colors.bubbleBackground_outgoing)
+        : colors[key]
+
+func recolored(colors, change, dark) {
+    let next = colors == nil || change == nil ? nil : keyed(map(keys(colors), key => [key, fixedKey(key) ? colors[key] : tinted(colors[key], change)]))
+    return next == nil ? colors : dark ? keyed(map(keys(next), key => [key, readableInk(key, next)])) : next
+}
+
+func palette(own, base, chosen, change, dark) {
+    let outgoing = own == nil ? nil : own.bubbleBackground_outgoing
+    return change == nil ? own : [...recolored(outgoing == nil ? base : [...base, "bubbleBackground_outgoing": outgoing], change, dark), "basicAccent": chosen]
+}
+
+func restyled(style, chosen, bases) {
+    let light = change(bases.day == nil ? nil : bases.day.own, chosen.day, false)
+    let deep = change(bases.night == nil ? nil : bases.night.own, chosen.night, true)
+    let menu = style.menu
+    let bar = style.scrollbar
+    let paper = style.wallpaper
+    return [...style,
+        "day": recolored(style.day, light, false), "night": recolored(style.night, deep, true),
+        "palette": [
+            "day": palette(style.palette == nil ? nil : style.palette.day, light == nil ? nil : bases.day.colors, chosen.day, light, false),
+            "night": palette(style.palette == nil ? nil : style.palette.night, deep == nil ? nil : bases.night.colors, chosen.night, deep, true)],
+        "menu": menu == nil ? nil : [...menu, "day": recolored(menu.day, light, false), "night": recolored(menu.night, deep, true)],
+        "scrollbar": bar == nil ? nil : [...bar, "day": tinted(bar.day, light), "night": tinted(bar.night, deep)],
+        "wallpaper": paper == nil ? nil : [
+            "day": paper.day == nil ? nil : [...paper.day, "colors": map(paper.day.colors, color => tinted(color, light))],
+            "night": paper.night == nil ? nil : [...paper.night, "colors": map(paper.night.colors, color => tinted(color, deep))]]
+    ]
+}
+
+on tint(source, chosen, bases) {
+    style = restyled(source, chosen, bases)
+}
+
+Spacer()

@@ -10,7 +10,7 @@
     "business.recipients": {
       "value": []
     },
-    "time.now": {
+    "app.now": {
       "value": 1800000000
     },
     "app.locale": {
@@ -25,6 +25,14 @@
     }
   },
   "scenarios": {
+    "refused": {
+      "libraries": {
+        "business.setMessage": {
+          "error": "refused",
+          "delayMs": 400
+        }
+      }
+    },
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "greeting": {
       "libraries": {

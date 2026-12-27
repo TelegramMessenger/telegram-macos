@@ -1,10 +1,11 @@
 title "Contacts.AddContact"
+meta titleState = "heading"
 meta presentation = "modal"
 meta button = "Modal.Create"
 meta buttonState = "button"
 meta closeButton = true
 meta returnKey = "primary"
-meta width = 300
+meta width = accountInfoLayout == 1 ? 364 : 300
 meta height = 300
 meta analytics = "contacts.add"
 
@@ -16,6 +17,8 @@ import navigate
 import text
 import ui
 
+state layout = accountInfoLayout
+state heading = accountInfoLayout == 1 ? "NewContact.Title" : ""
 state firstName = ""
 state lastName = ""
 state phone = ""
@@ -84,24 +87,41 @@ on primary() {
                 if err != "cancelled" {
                     saving = false
                     button = ["loading": false]
+                    ui.info(l10n("UnknownError"))
                 }
             }
         }
     }
 }
 
+func nameKind() = layout == 1 ? "person" : "input"
+
 FormPage(sections: [
     ["rows": [
-        ["kind": "input", "id": "firstName", "value": $firstName, "placeholder": l10n("Contacts.FirstName.Placeholder"), "limit": typedName.personLimit()],
-        ["kind": "input", "id": "lastName", "value": $lastName, "placeholder": l10n("Contacts.LastName.Placeholder"), "limit": typedName.personLimit()],
-        ["kind": "input", "id": "phone", "value": $phone, "placeholder": l10n("Contacts.PhoneNumber.Placeholder"), "limit": 30]]],
+        ["kind": nameKind(), "id": "firstName", "value": $firstName, "placeholder": l10n("Contacts.FirstName.Placeholder"), "limit": typedName.personLimit()],
+        ["kind": nameKind(), "id": "lastName", "value": $lastName, "placeholder": l10n("Contacts.LastName.Placeholder"), "limit": typedName.personLimit()],
+        ["kind": nameKind(), "id": "phone", "value": $phone, "placeholder": l10n("Contacts.PhoneNumber.Placeholder"), "limit": 30]]],
     ["id": "phoneError", "gap": 0, "hidden": phoneError == ""],
     ["trailing": 0, "rows": [["kind": "note", "id": "note"]]]
 ]) {
     slot row(r) {
-        RichInputRow(text: $note, id: r.id, entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: 128, counter: true, emoji: true)
+        if r.kind != "person" {
+            RichInputRow(text: $note, id: r.id, entities: noteEntities, placeholder: l10n("AddContact.AddNotesPlaceholder"), limit: 128, counter: true, emoji: true)
+        } else if r.id == "firstName" {
+            ZStack(alignment: .topLeading) {
+                InputRow(text: $firstName, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0).padding(leading: 73)
+                SettingsSectionIcon(image: "account-name", name: "").padding(leading: 21, top: 44).id("nameIcon")
+            }.fillWidth()
+        } else if r.id == "lastName" {
+            InputRow(text: $lastName, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0).padding(leading: 73)
+        } else {
+            ZStack(alignment: .topLeading) {
+                InputRow(text: $phone, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0).padding(leading: 73)
+                SettingsSectionIcon(image: "account-phone", name: "").padding(leading: 21, top: 44).id("phoneIcon")
+            }.fillWidth()
+        }
     }
     slot section(s) {
-        InputError(text: l10n(phoneError)).padding(leading: headerInset, top: 2, bottom: 2, trailing: 6)
+        InputError(text: l10n(phoneError)).padding(leading: layout == 1 ? 73 : headerInset, top: 2, bottom: 2, trailing: 6)
     }
 }

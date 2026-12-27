@@ -93,7 +93,9 @@ on open(id) {
 }
 
 on primary() {
-    if actionKind == "url" {
+    if utf16(label) > 64 {
+        ui.shake("label")
+    } else if actionKind == "url" {
         let raw = trim(actionText)
         let valid = app.urlDetect(raw) ?? app.urlDetect(app.urlNormalize(raw))
         if valid == nil {
@@ -102,7 +104,11 @@ on primary() {
             ui.done(["label": label, "actionKind": "url", "actionText": valid, "profileId": "", "style": style])
         }
     } else if actionKind == "copyText" {
-        ui.done(["label": label, "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])
+        if actionText == "" {
+            ui.shake("url")
+        } else {
+            ui.done(["label": label, "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])
+        }
     } else if actionKind == "userProfile" {
         if profileId == "" {
             ui.shake("user")

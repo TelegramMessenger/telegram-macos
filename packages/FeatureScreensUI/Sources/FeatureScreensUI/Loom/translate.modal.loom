@@ -158,9 +158,13 @@ func canToggleAlwaysUse() = data.hasAlwaysUse && (data.alwaysUse || alwaysUseHas
 
 func primaryTitle() = data.limitExceeded ? "Premium.Limit.Increase" : (data.isInputMode ? "Translate.Apply" : (data.dismissOnly ? "Modal.OK" : "Context.Copy"))
 
+func promptWaiting() = !data.limitExceeded && data.mode == "style" && data.styleId == "prompt" && trim(customPrompt) != data.customPrompt
+
+func canFinish() = hasTranslated() && !data.isTranslating && !promptWaiting()
+
 func primaryButton() = mergeRecord([
     "title": primaryTitle(),
-    "enabled": hasTranslated() && !data.isTranslating,
+    "enabled": canFinish(),
     "badge": data.limitExceeded ? "X50" : "",
     "imageInset": data.limitExceeded ? 6 : 0
 ], data.isInputMode && data.hasSend ? ["extraImage": "icon.sendMessageLarge"] : [:])
@@ -369,7 +373,7 @@ on rightButton() {
 func copyTranslationResult() { translate.copyTranslation(); ui.toast(l10n("Share.Link.Copied")) }
 
 on primary() {
-    if hasTranslated() && !data.isTranslating {
+    if canFinish() {
         if data.limitExceeded {
             ui.done()
             navigate.premium("aiCompose")
@@ -385,7 +389,7 @@ on primary() {
 }
 
 on extraAction() {
-    if hasTranslated() && !data.isTranslating && data.isInputMode && data.hasSend {
+    if canFinish() && data.isInputMode && data.hasSend {
         translate.apply(true)
         ui.done()
     }
@@ -440,8 +444,13 @@ on deleteStyleNonAuthorConfirmed() { finishDeleteStyle(false) }
 on input(id, text) {
     if id == "custom_prompt" {
         customPrompt = text
+        button = primaryButton()
         debounce("customPrompt", 1.0) { emit("promptChanged") }
     }
+}
+
+on submit(id) {
+    if id == "custom_prompt" { emit("promptChanged") }
 }
 
 on promptChanged() {
@@ -664,7 +673,7 @@ Screen {
                                         }.justify(.center).pixelCenter("round").frame(height: moreHeight)
                                     }
                                 }.frame(height: moreHeight)
-                            }.spacing(0).pressScale(1.03).pressOpacity(1).margin(trailing: 14, bottom: 11)
+                            }.spacing(0).pressScale(1.03).pressOpacity(1).margin(trailing: rowInset, bottom: 11)
                                 .onTap { revealed = true }
                                 .accessibility(l10n("Translate.ShowMore"), role: "button")
                                 .id(usesStandaloneOriginalReveal ? "standalone_reveal_from" : "reveal_from")
@@ -677,7 +686,7 @@ Screen {
             if isStyleMode {
                 StyleStrip(styles: activeStyles(), selectedId: data.styleId)
                 if data.styleId == "prompt" {
-                    InputRow(text: $customPrompt, id: "custom_prompt", placeholder: l10n("TranslateModal.PromptPlaceholder"), limit: 1024)
+                    InputRow(text: $customPrompt, id: "custom_prompt", placeholder: l10n("TranslateModal.PromptPlaceholder"), limit: 1024, multiline: true)
                     RowSeparator()
                 }
             }
@@ -714,10 +723,10 @@ Screen {
                     } else {
                         RichLabel(spans: translatedSpans(), role: .text).selectable(data.canCopy).fillWidth().id("translated_text")
                     }
-                }.padding(leading: 14, top: 12, bottom: showCopy ? 16 : 12, trailing: 14).fillWidth().id("translated")
+                }.padding(leading: rowInset, top: 12, bottom: showCopy ? 16 : 12, trailing: rowInset).fillWidth().id("translated")
 
                 if showCopy {
-                    ImageButton(image: "theme:Icon_CopyLink:accent", scale: 1.03).margin(trailing: 14, bottom: 8)
+                    ImageButton(image: "theme:Icon_CopyLink:accent", scale: 1.03).margin(trailing: rowInset, bottom: 8)
                         .onTap { copyTranslationResult() }
                         .accessibility(l10n("VoiceOver.Common.Copy"), role: "button")
                         .id("copy_button")

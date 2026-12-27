@@ -129,7 +129,10 @@ on menu(id) {
     }
 }
 
-on rowMenu(m) { ui.menu("rowMenuPick", rowMenus.rowMenu(m), "rowMenuHover") }
+on rowMenu(m) {
+    let items = rowMenus.rowMenu(m)
+    ui.menu("rowMenuPick", items, "rowMenuHover", rowMenus.rowMenuPlacement(items))
+}
 on openPeerWindow(id) { chats.rememberCommunityPeer(id, true) }
 
 on rowMenuPick(id) { ui.rowMenuPick(id) }

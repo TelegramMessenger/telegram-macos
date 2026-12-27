@@ -1,6 +1,7 @@
 import Foundation
 import Postbox
 import TelegramCore
+import TelegramRust
 
 extension String {
     func replacingUnits(in range: Range<Int>, with text: String) -> String {
@@ -146,46 +147,12 @@ public struct Updated_ChatTextInputState: Equatable {
         return Updated_ChatTextInputState(string: updated, attributes: result, selectionRange: end ..< end)
     }
 
+    init(normalized string: String, attributes: [ChatTextInputAttribute], selectionRange: Range<Int>) { (self.string, self.attributes, self.selectionRange) = (string, attributes, selectionRange) }
+
     public var fencingPreBlocks: Updated_ChatTextInputState {
-        let pres = attributes.compactMap { attribute -> (range: Range<Int>, language: String)? in
-            if case let .pre(range, language) = attribute { return (range, language ?? "") }
-            return nil
-        }.sorted { $0.range.lowerBound < $1.range.lowerBound }
-        var result = Updated_ChatTextInputState(string: string, attributes: attributes.filter { if case .pre = $0 { return false } else { return true } })
-        var offset = 0
-        for (pre, language) in pres {
-            let code = (string as NSString).substring(with: NSRange(pre))
-            var longestBacktickRun = 0
-            var run = 0
-            for byte in code.utf8 {
-                run = byte == UInt8(ascii: "`") ? run + 1 : 0
-                longestBacktickRun = max(longestBacktickRun, run)
-            }
-            let symbols = String(repeating: "`", count: max(3, longestBacktickRun + 1))
-            let multiline = code.rangeOfCharacter(from: CharacterSet(charactersIn: "\n\u{2028}")) != nil
-            let opening = symbols + language + (language.isEmpty && !multiline && !code.hasPrefix("`") ? "" : "\n")
-            let start = pre.lowerBound + offset
-            let quoteStart = result.attributes.first { attribute in
-                guard case .quote = attribute else { return false }
-                return attribute.range.contains(start) && attribute.range.upperBound >= pre.upperBound + offset
-            }?.range.lowerBound
-            func fence(_ text: String, at position: Int) {
-                let range = position ..< position
-                let quote = quoteStart.flatMap { lower in result.attributes.first { if case .quote = $0 { return $0.range.lowerBound == lower } else { return false } } }
-                guard let quote else {
-                    result = result.replacing(range, with: Updated_ChatTextInputState(string: text))
-                    return
-                }
-                let source = max(quote.range.lowerBound, min(position, quote.range.upperBound - 1))
-                result = result.replacing(range, with: Updated_ChatTextInputState(string: text), inheritingAt: source) { $0 == quote }
-            }
-            fence(opening, at: start)
-            offset += opening.utf16.count
-            fence(symbols, at: pre.upperBound + offset)
-            offset += symbols.utf16.count
-        }
-        result.selectionRange = result.length ..< result.length
-        return result
+        let input = draftEditsInput(string, attributes)
+        guard let bytes = telegram_draft_fence(0, input, input.count).bytes, let decoded = draftEditsDecode(bytes, attributes: attributes) else { return self }
+        return Updated_ChatTextInputState(normalized: decoded.text, attributes: decoded.attributes, selectionRange: decoded.selection)
     }
 
     public func inserting(_ text: Updated_ChatTextInputState, replacing range: Range<Int>) -> Updated_ChatTextInputState {
@@ -423,4 +390,63 @@ package func chatTextInputNormalizedAttributes(_ attributes: [ChatTextInputAttri
         }
     }
     return merged
+}
+
+func draftEditsPut(_ value: UInt64, _ out: inout [UInt8]) { for s in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> s)) } }
+func draftEditsPut(_ value: String, _ out: inout [UInt8]) { draftEditsPut(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
+func draftEditsInput(_ text: String, _ attributes: [ChatTextInputAttribute]) -> [UInt8] {
+    var input = [UInt8]()
+    input.reserveCapacity(text.utf8.count + attributes.count * 25 + 24)
+    draftEditsPut(text, &input)
+    var languages = [String](), indices = [[UInt8]: Int]()
+    for case let .pre(_, lang) in attributes {
+        let language = lang ?? ""
+        let key = Array(language.utf8)
+        if indices[key] == nil {
+            indices[key] = languages.count
+            languages.append(language)
+        }
+    }
+    draftEditsPut(UInt64(languages.count), &input)
+    for language in languages { draftEditsPut(language, &input) }
+    draftEditsPutMarks(attributes, languages: indices, &input)
+    return input
+}
+
+func draftEditsPutMarks(_ attributes: [ChatTextInputAttribute], languages: [[UInt8]: Int]?, _ out: inout [UInt8]) {
+    var pres: [String: Int] = [:], uids: [Int64: Int] = [:], urls: [[UInt8]: Int] = [:], dates: [Int64: Int] = [:]
+    draftEditsPut(UInt64(attributes.count), &out)
+    for (i, attr) in attributes.enumerated() {
+        let payload: Int
+        switch attr {
+        case let .pre(_, lang): let k = lang ?? ""; payload = languages?[Array(k.utf8)] ?? pres[k] ?? { pres[k] = i; return i }()
+        case let .uid(_, uid): payload = uids[uid] ?? { uids[uid] = i; return i }()
+        case let .url(_, url): let k = Array(url.utf8); payload = urls[k] ?? { urls[k] = i; return i }()
+        case let .date(_, d, f): let k = Int64(d) << 32 | Int64(UInt32(bitPattern: f?.rawValue ?? -1)); payload = dates[k] ?? { dates[k] = i; return i }()
+        case .quote, .animated: payload = i
+        default: payload = 0
+        }
+        out.append(UInt8(attr.weight)); draftEditsPut(UInt64(bitPattern: Int64(attr.range.lowerBound)), &out); draftEditsPut(UInt64(bitPattern: Int64(attr.range.upperBound)), &out); draftEditsPut(UInt64(payload), &out)
+    }
+}
+func draftEditsDecode(_ bytes: [UInt8], attributes: [ChatTextInputAttribute]) -> (text: String, selection: Range<Int>, attributes: [ChatTextInputAttribute])? {
+    var c = 0
+    func nextU64() -> UInt64? { guard bytes.count - c >= 8 else { return nil }; let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[c + $1]) << ($1 * 8) }; c += 8; return v }
+    guard let len = nextU64().flatMap(Int.init(exactly:)), len >= 0, len <= bytes.count - c else { return nil }
+    let text = String(decoding: bytes[c ..< c + len], as: UTF8.self); c += len
+    guard let s0 = nextU64().flatMap(Int.init(exactly:)), let s1 = nextU64().flatMap(Int.init(exactly:)), s0 <= s1, let n = nextU64().flatMap(Int.init(exactly:)) else { return nil }
+    var out: [ChatTextInputAttribute] = []; out.reserveCapacity(n)
+    for _ in 0 ..< n {
+        guard c < bytes.count else { return nil }
+        let kind = bytes[c]; c += 1
+        guard let lo = nextU64().map({ Int(Int64(bitPattern: $0)) }), let hi = nextU64().map({ Int(Int64(bitPattern: $0)) }), let p = nextU64().flatMap(Int.init(exactly:)), lo <= hi else { return nil }
+        let r = lo ..< hi
+        switch kind {
+        case 0: out.append(.bold(r)); case 1: out.append(.italic(r)); case 3: out.append(.code(r)); case 4: out.append(.strikethrough(r))
+        case 7: out.append(.spoiler(r)); case 8: out.append(.underline(r)); case 12: out.append(.analyticsExcluded(r))
+        case 2, 5, 6, 9, 10, 11: guard p < attributes.count else { return nil }; out.append(attributes[p].updateRange(r))
+        default: return nil
+        }
+    }
+    return c == bytes.count ? (text, s0 ..< s1, out) : nil
 }

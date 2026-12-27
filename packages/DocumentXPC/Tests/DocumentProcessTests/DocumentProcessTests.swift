@@ -299,7 +299,8 @@ final class DocumentProcessTests: XCTestCase {
     }
 
     private func page(_ client: DocumentClient, _ source: String) -> DocumentPreparedMarkdown? {
-        answer { client.importPreparedMarkdown(data: Data(source.utf8), completion: $0) }
+        let article: DocumentMarkdownArticle? = answer { client.importMarkdownArticle(data: Data(source.utf8), completion: $0) }
+        return DocumentWire.decode(DocumentPreparedMarkdown.self, data: article?.message)
     }
 
     private static let page = "# Title\n\nText **bold** $x^2$ [site](<https://пример.рф/ё?q=a b>)\n\n$$\n\\frac{a}{b}\n$$\n\n| a |\n|--:|\n| $\\text{цена}$ |\n\n<b>raw</b>"
@@ -441,6 +442,22 @@ final class DocumentProcessTests: XCTestCase {
             XCTAssertEqual(pieces(value) { $0.bold }, ["bold"])
         }
         XCTAssertEqual(running().count, 1)
+    }
+
+    func testOnlyTextNeedingShapingFallsBackToImportedWordsWhenPDFIsUnavailable() throws {
+        let client = client(service())
+        let cases: [(String, String, String?)] = [
+            ("a.rtf", #"{\rtf1 {\b Test} \u1513?\u1500?\u1493?\u1501?}"#, "Test שלום"),
+            ("b.md", "**Test** مرحبا", "Test مرحبا"),
+            ("c.md", "Test", nil),
+        ]
+        for (name, source, words) in cases {
+            let file = scratch.appendingPathComponent(name)
+            try Data(source.utf8).write(to: file)
+            let preview = answer { DocumentFilePreview.prepareDocument(at: file, client: client, allowPlainText: true, pdf: { _ in nil }, completion: $0) }
+            XCTAssertEqual(preview?.ext, words == nil ? nil : "txt", name)
+            XCTAssertEqual(preview?.data, words.map { Data($0.utf8) }, name)
+        }
     }
 
     func testRichTextThatIsDamagedOrTooLargeIsRefusedAndTheHelperGoesOn() throws {

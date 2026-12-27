@@ -41,3 +41,15 @@ test "folder picker and media group toggles update state" {
     tap("media_all")
     expect(count(state("excluded")) == 0)
 }
+
+test "the last section disables Export until a section is selected again" {
+    set(folder: ["path": "/Downloads"], defaultSections: 8)
+    tap("chats_all")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expect(state("button").enabled == false)
+    tap("contacts")
+    expect(state("button").enabled == true)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}

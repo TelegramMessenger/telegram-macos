@@ -681,14 +681,14 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    func storyIndex(peerId: PeerId, key: String, token: Int) -> StoryInitialIndex {
+    func storyIndex(peerId: PeerId, key: String, token: Int, unavailable: @escaping () -> Void) -> StoryInitialIndex {
         let valid = activation(key, token: token)
         let view = screen?.loomView
         return StoryInitialIndex(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self, weak view] requestedPeer, _, _ in
             guard requestedPeer == peerId, self?.isInteractive == true else { return nil }
             return view?.interactionView(id: "avatar-" + key).map(ObjectIdentifier.init)
         }, setProgress: { [weak view] signal in
-            ChatListLoomRows.updateStoryOpeningProgress(signal) { [weak view] loading in
+            trackStoryOpening(signal) { [weak view] loading in
                 guard let view else { return }
                 if loading, valid() {
                     view.publish("storyLoading", .int(token))
@@ -696,7 +696,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                     view.publish("storyLoading", .int(0))
                 }
             }
-        })
+        }, unavailable: { if valid() { unavailable() } })
     }
 
     func apply(_ evaluated: ChatListSearchEvaluated, location: ChatLocation?, scrollToTop: Bool, keepSelection: Bool) {

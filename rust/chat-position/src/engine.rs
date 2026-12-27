@@ -65,6 +65,7 @@ pub struct PositionEngine {
     pub(crate) geometry: RowGeometry,
     pub(crate) current_lines: Lines,
     pub(crate) offset: Px,
+    pub(crate) short_of_start: Px,
     pub(crate) slack: Px,
     pub(crate) mode: Mode,
     pub(crate) edges: WindowEdges,
@@ -93,6 +94,7 @@ impl PositionEngine {
             geometry: RowGeometry::with_capacity(expected_rows.max(16)),
             current_lines: lines,
             offset: 0,
+            short_of_start: 0,
             slack: 0,
             mode: Mode::Empty,
             edges: WindowEdges::WHOLE,
@@ -198,6 +200,9 @@ impl PositionEngine {
         let was_visible = self.visible;
         self.visible = s.is_visible;
         if self.tracking.is_some() {
+            if s.model_offset_px != self.offset {
+                self.short_of_start = 0;
+            }
             self.offset = s.model_offset_px;
         }
         let mut out = DecisionBuilder::new(self.sequence);

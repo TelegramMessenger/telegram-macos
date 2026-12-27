@@ -50,3 +50,15 @@ test "the sound row names the saved tone inherited from this device" {
     set(stories: true, appSounds: ["cloud": [["id": "cloud.7", "fileName": "Night.m4a", "voice": false]]], settings: ["ready": true, "loaded": true, "enabled": true, "storyMute": "default", "hideSender": "default", "tone": "default", "appTone": "cloud.7", "defaultCloud": "", "file": nil, "exceptions": [], "automatic": []])
     expect(element("sound").text == "Sound Default (Night)")
 }
+
+test "Delete All includes chats with only a message preview override" {
+    set(settings: [...settings, "ready": true, "loaded": true, "category": "privateChats", "exceptions": [
+        ["id": "1", "kind": "user", "title": "Ada", "mute": "default", "tone": "default", "previews": "hide"],
+        ["id": "2", "kind": "user", "title": "Bo", "mute": "default", "tone": "default", "previews": "default"]]])
+    expect(element("1").exists && !element("2").exists)
+    expect(status(rows()[0]) == "Hide Preview")
+    tap("deleteAll")
+    expectCall("ui.confirm", count: 1)
+    handle("deleteAll")
+    expectCall("notifications.removeExceptions", args: ["privateChats", ["1"]])
+}

@@ -1,5 +1,6 @@
 import ApiCredentials
 import CallsUI
+import ChatExportUI
 import FeatureScreensUI
 import GalleryUI
 import GroupCallScreenUI
@@ -63,6 +64,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func accountContext(for id: AccountRecordId) -> (any AccountContextProtocol)? { openWindows.first { $0.account.id == id } }
     public func getCrossInlinePlayer() -> InlineAudioPlayer? { player.with { $0 } }
     public func getAudioPlayer() -> APController? { getCrossInlinePlayer()?.controller }
+    private func dropDevicesWithoutCall() { if getCrossAccountCallSession() == nil, getCrossAccountGroupCall() == nil { _ = devices.swap(nil) } }
 
     public func closeCallWindowModals() {
         if let window = peerCall?.window { LoomModals.closeAll(in: window) }
@@ -72,9 +74,10 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func dropCrossCall() {
         _ = groupCall.swap(nil)
         _ = session.swap(nil)
+        dropDevicesWithoutCall()
     }
 
-    public func removeCall(_ call: PCallSession) { _ = session.modify { callSlot($0, removing: call) } }
+    public func removeCall(_ call: PCallSession) { _ = session.modify { callSlot($0, removing: call) }; dropDevicesWithoutCall() }
 
     open func showCall(with call: PCallSession) {
         _ = session.swap(call)
@@ -89,6 +92,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func showRunning(in context: any AppAccountContext) {
         for call in [getCrossAccountCallSession(), getCrossAccountGroupCall()] as [Any?] { if let call { showNavigationCall(call, in: context) } }
         getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
+        showExportBanner(in: context)
     }
 
     public func joinConference(_ context: any AccountContextProtocol, _ info: GroupCallInfo, _ reference: InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError> {
@@ -112,7 +116,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
         if getAudioPlayer()?.account.id == id { endInlinePlayer(animated: false) }
     }
 
-    public func updateCurrentGroupCallValue(_ value: GroupCallContext?) { groupCalls.set(.single(groupCall.modify { _ in value })) }
+    public func updateCurrentGroupCallValue(_ value: GroupCallContext?) { groupCalls.set(.single(groupCall.modify { _ in value })); dropDevicesWithoutCall() }
 
     public func endCurrentCall() -> Signal<Bool, NoError> {
         if let call = getCrossAccountGroupCall() { return call.leaveSignal() |> filter { $0 } }

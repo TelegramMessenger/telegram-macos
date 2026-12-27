@@ -88,8 +88,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    public func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     private func publish(_ value: Value) {
         guard case let .record(fields) = value else { return }
         if let ids = fields["visible"]?.asList {
@@ -351,7 +349,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
 
     private func send(_ draft: Value) {
         let prepared = buildState(from: draft).forSending(isPremium: context.isPremium)
-        chatInteraction.sendPoll(prepared.media(accountPeerId: context.peerId), caption: prepared.descriptionState.textInputState())
+        chatInteraction.sendPoll(prepared.media(accountPeerId: context.peerId), caption: prepared.descriptionState.textInputState()) { [weak screen] in screen?.finish(.null) }
     }
 
     private func addOption(_ value: Value) {

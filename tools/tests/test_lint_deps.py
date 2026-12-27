@@ -266,6 +266,23 @@ class RuleTests(unittest.TestCase):
             'deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + [.product(name: "TelegramCore", package: "TelegramCore")]')
         repo.package("SharedCore", manifest, repo.swift("SharedCore", "Foundation"))
 
+    def test_local_plugin_name_and_external_plugin_keep_package_checks(self):
+        self.repo.package("Bridge", '''let package = Package(name: "Bridge",
+    dependencies: [.package(path: "../Tools"), .package(path: "../BuildRust")],
+    targets: [
+        .plugin(name: "BuildRust", capability: .buildTool()),
+        .target(name: "Bridge", plugins: ["BuildRust", .plugin(name: "Plans", package: "Tools")])
+    ])
+''')
+        result = self.repo.analyze()
+        self.assertEqual(result["graph"].errors, [])
+        self.assertIn(("Bridge (package)", "BuildRust"), found(result, "unused"))
+        self.assertNotIn(("Bridge (package)", "Tools"), found(result, "unused"))
+
+    def test_a_nonliteral_plugin_is_still_reported(self):
+        self.repo.package("Bridge", simple("Bridge", settings=", plugins: [unknown]"))
+        self.assertIn("plugin of Bridge", " ".join(self.repo.analyze()["graph"].errors))
+
     def test_unused_declared_dependency(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
@@ -375,6 +392,15 @@ import Other
         repo.package("Strings", simple("Strings"), repo.swift("Strings"))
         repo.package("TelegramUtils", simple("TelegramUtils", ["Feature", "Strings"]), repo.swift("TelegramUtils", "Feature", "Strings"))
         self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
+
+    def test_telegram_rust_is_a_foundation_dependency_of_hubs(self):
+        repo = self.repo
+        repo.package("InputDataUI", simple("InputDataUI"))
+        repo.package("TelegramRust", simple("TelegramRust", ["InputDataUI"]), repo.swift("TelegramRust", "InputDataUI"))
+        repo.package("InAppSettings", simple("InAppSettings", ["TelegramRust"]), repo.swift("InAppSettings", "TelegramRust"))
+        result = repo.analyze()
+        self.assertEqual(found(result, "hub_feature"), set())
+        self.assertEqual(found(result, "foundation_ui"), {("TelegramRust", "InputDataUI")})
 
     def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
         self.core(("LoomAppKit",))
@@ -945,6 +971,116 @@ let important = "import Fake"
         start = text.index(".b")
         cut = lint_deps.removal_span(text, (start, start + 2))
         self.assertEqual(text[:cut[0]] + text[cut[1]:], "[\n    .a,\n]")
+
+    def test_fix_unused_keeps_linux_and_windows_dependencies(self):
+        repo = Repo(self)
+        repo.package("LinuxLib", simple("LinuxLib"), {"Sources/LinuxLib/LinuxLib.swift": "public struct LinuxValue {}\n"})
+        repo.package("WinLib", simple("WinLib"), {"Sources/WinLib/WinLib.swift": "public struct WinValue {}\n"})
+        repo.package("DeadLib", simple("DeadLib"), {"Sources/DeadLib/DeadLib.swift": "public struct DeadValue {}\n"})
+        repo.package("Feature", simple("Feature", ["LinuxLib", "WinLib", "DeadLib"]), {
+            "Sources/Feature/Feature.swift": (
+                "#if os(Linux)\nimport LinuxLib\npublic typealias L = LinuxLib.LinuxValue\n"
+                "#elseif os(Windows)\nimport WinLib\npublic typealias W = WinLib.WinValue\n"
+                "#endif\n"
+            ),
+        })
+        before = repo.analyze()
+        self.assertEqual(found(before, "unused"), {("Feature", "LinuxLib"), ("Feature", "WinLib"), ("Feature", "DeadLib")})
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("still used on Linux", out)
+        self.assertIn("still used on Windows", out)
+        with open(os.path.join(repo.root, "packages/Feature/Package.swift"), encoding="utf-8") as fh:
+            manifest = fh.read()
+        self.assertIn("LinuxLib", manifest)
+        self.assertIn("WinLib", manifest)
+        self.assertNotIn("DeadLib", manifest)
+        code2, out2 = repo.run("--fix-unused")
+        self.assertEqual(code2, 0)
+        self.assertNotIn("--- a/packages/Feature/Package.swift", out2)
+
+    def test_fix_unused_preserves_each_portable_manifest_architecture(self):
+        for platform in ("Linux", "Windows"):
+            for architecture, alternative in (("x86_64", "arm64"), ("arm64", "x86_64")):
+                with self.subTest(platform=platform, architecture=architecture):
+                    repo = Repo(self)
+                    repo.package("Native", simple("Native"))
+                    repo.package("Dead", simple("Dead"))
+                    manifest = simple("Feature", ["Native", "Dead"], sources_path="Sources/Normal")
+                    branch = f"""#if os({platform}) && arch({alternative})
+let featurePath = "Sources/Normal"
+#elseif os({platform}) && arch({architecture})
+let featurePath = "Sources/Specific"
+#else
+let featurePath = "Sources/Normal"
+#endif
+"""
+                    manifest = manifest.replace("let package = Package(", branch + "let package = Package(")
+                    manifest = manifest.replace('path: "Sources/Normal"', "path: featurePath")
+                    folder = repo.package("Feature", manifest, {
+                        "Sources/Normal/Feature.swift": "public let ordinary = 1\n",
+                        "Sources/Specific/Feature.swift": "import Native\npublic let specific = 1\n",
+                    })
+                    code, output = repo.run("--fix-unused")
+                    self.assertEqual(code, 0, output)
+                    after = (folder / "Package.swift").read_text()
+                    self.assertIn('("Native", "../Native")', after, output)
+                    self.assertNotIn('("Dead", "../Dead")', after, output)
+
+    def test_fix_unused_keeps_shared_package_used_by_platform_target(self):
+        repo = Repo(self)
+        repo.package("SharedDep", simple("SharedDep"), {"Sources/SharedDep/SharedDep.swift": "public struct SharedValue {}\n"})
+        manifest = '''// swift-tools-version: 5.10
+import PackageDescription
+
+let package = Package(
+    name: "Multi",
+    dependencies: [
+        .package(path: "../SharedDep"),
+    ],
+    targets: [
+        .target(name: "Core", dependencies: [.product(name: "SharedDep", package: "SharedDep")]),
+        .target(name: "LinuxAdapter", dependencies: [.product(name: "SharedDep", package: "SharedDep", condition: .when(platforms: [.linux]))]),
+    ]
+)
+'''
+        repo.package("Multi", manifest, {
+            "Sources/Core/Core.swift": "public let core = 1\n",
+            "Sources/LinuxAdapter/LinuxAdapter.swift": "#if os(Linux)\nimport SharedDep\npublic typealias S = SharedDep.SharedValue\n#endif\n",
+        })
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("still used on Linux", out)
+        with open(os.path.join(repo.root, "packages/Multi/Package.swift"), encoding="utf-8") as fh:
+            after = fh.read()
+        self.assertIn('.package(path: "../SharedDep")', after)
+        self.assertIn('.when(platforms: [.linux])', after)
+
+    def test_a_dependency_for_android_is_not_one_of_the_mac(self):
+        repo = Repo(self)
+        repo.package("Base", simple("Base"), {"Sources/Base/Base.swift": "public struct BaseValue {}\n"})
+        repo.package("Consumer", simple("Consumer", ["Base"]).replace("condition: nil", "condition: .when(platforms: [.linux, .android])"),
+                     {"Sources/Consumer/Consumer.swift": "import Base\n"})
+        dependency = lint_deps.Graph(repo.root).targets["Consumer"].dependencies[0]
+        self.assertEqual(dependency.platforms, {"Linux", "android"})
+        self.assertFalse(dependency.is_on_mac)
+        self.assertTrue(dependency.is_on("Linux"))
+
+    def test_fix_unused_keeps_exported_dependency_on_linux(self):
+        repo = Repo(self)
+        repo.package("Base", simple("Base"), {"Sources/Base/Base.swift": "public struct BaseValue {}\n"})
+        repo.package("Reexport", simple("Reexport", ["Base"]), {
+            "Sources/Reexport/Reexport.swift": "#if os(Linux)\n@_exported import Base\n#endif\n",
+        })
+        repo.package("Consumer", simple("Consumer", ["Reexport"]), {
+            "Sources/Consumer/Consumer.swift": "#if os(Linux)\nimport Base\npublic typealias B = Base.BaseValue\n#endif\n",
+        })
+        code, out = repo.run("--fix-unused")
+        self.assertEqual(code, 0)
+        self.assertIn("still used on Linux", out)
+        with open(os.path.join(repo.root, "packages/Consumer/Package.swift"), encoding="utf-8") as fh:
+            consumer_manifest = fh.read()
+        self.assertIn("Reexport", consumer_manifest)
 
 
 if __name__ == "__main__":

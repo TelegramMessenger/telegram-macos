@@ -8,6 +8,7 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import TelegramTheme
+import TelegramUtils
 import Colors; import FoundationUtils
 import InputView
 import ReactionsLayout
@@ -23,6 +24,47 @@ enum ChatCompactCaption {
         var string: String { spans.string }
 
         var isPlain: Bool { !spans.hasStyles && spans.links.isEmpty }
+    }
+
+    final class State {
+        let message: Message
+        let index: Int
+        let text: Text
+        let decorations: ChatCompactTextLayout.Decorations?
+        let rich: Rich?
+        let interactions: TextViewInteractions
+        private(set) var layout: Layout?
+        private(set) var host: ChatHostSelectableText?
+
+        var menuText: ChatDrawnSelectableText? { host as ChatDrawnSelectableText? ?? layout?.menuText }
+        var quoteLayout: ChatLoomQuoteLayout? { layout?.quoteLayout(selectable: host) }
+
+        init(message: Message, index: Int = 0, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
+                    incoming: Bool, bubbled: Bool, video: TelegramMediaFile? = nil, timecode: @escaping (Double?) -> Void = { _ in }) {
+            self.message = message
+            self.index = index
+            let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
+            let text = ChatCompactCaption.text(message, entry: entry, interaction: interaction, presentation: presentation,
+                                               incoming: incoming, bubbled: bubbled, video: video, timecode: timecode)
+            self.interactions = interactions
+            self.text = text
+            self.decorations = ChatCompactCaption.decorations(text, presentation: presentation, incoming: incoming, bubbled: bubbled,
+                                                              interactions: interactions, searchQuery: entry.additionalData.highlightFoundText?.query)
+            self.rich = ChatCompactCaption.Rich.make(text, message: message, entry: entry, interaction: interaction, presentation: presentation,
+                                                     incoming: incoming, bubbled: bubbled, interactions: interactions)
+        }
+
+        func layout(width: CGFloat, fallbackPlain: Bool = false) -> Layout? {
+            ChatCompactCaption.layout(text, width: width, decorations: decorations, rich: rich, fallbackPlain: fallbackPlain)
+        }
+
+        func apply(_ next: Layout?, presentation: TelegramPresentationTheme, incoming: Bool, bubbled: Bool, cachedData: CachedPeerData?) {
+            next?.preserveFoldedSelection(from: layout)
+            layout = next
+            let mayItems = !message.containsSecretMedia && !message.isCopyProtected(cachedData: cachedData)
+            host = next?.selectable(interactions: interactions, mayItems: mayItems,
+                                    selectText: presentation.chat.bubble(incoming, bubbled).selectText, replacing: host)
+        }
     }
 
     static func richEntity(_ type: MessageTextEntityType) -> Bool {

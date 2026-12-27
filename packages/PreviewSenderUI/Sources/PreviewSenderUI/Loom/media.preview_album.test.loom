@@ -88,6 +88,8 @@ test "the album mounts two keyed media surfaces and moves the selected URL" {
     expectEvent("albumMove", args: ["b", "a"], count: 1)
     handle("tileAction", args: [0, "paint"])
     expectEvent("paint", args: ["a"], count: 1)
+    tap("tile.a")
+    expectEvent("edit", args: ["a"], count: 1)
 }
 
 test "the album clears the rendering overlay when an edit completes" {

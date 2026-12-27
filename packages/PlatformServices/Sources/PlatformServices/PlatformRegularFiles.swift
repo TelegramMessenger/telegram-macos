@@ -54,13 +54,12 @@ public extension PlatformServicing {
 
 public extension URL {
     var followingLinks: URL {
-        let target = resolvingSymlinksInPath()
         #if os(Windows)
-        let share = URL(fileURLWithPath: "UNC").path + "/"
-        guard target.path.hasPrefix(share), !path.hasPrefix(share) else { return path.hasPrefix("//") ? self : target }
-        return URL(fileURLWithPath: "//" + target.path.dropFirst(share.count))
+        let target = absoluteURL.resolvingSymlinksInPath()
+        guard target.relativePath.hasPrefix("UNC/") else { return path.hasPrefix("//") ? self : target }
+        return URL(fileURLWithPath: "//" + target.relativePath.dropFirst(4))
         #else
-        return target
+        return resolvingSymlinksInPath()
         #endif
     }
 
@@ -159,11 +158,15 @@ public struct PlatformRegularFiles {
     public func append(_ bytes: [UInt8], to path: String, synchronize: Bool = false) -> Int? {
         guard !path.utf8.contains(0) else { return nil }
         #if os(Windows)
-        guard let file = openFile(path, DWORD(FILE_APPEND_DATA)) else { return nil }
-        defer { CloseHandle(file.handle) }
+        guard let handle = CreateFileW(nativePath(path), DWORD(FILE_APPEND_DATA | FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
+                                       DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
+        defer { CloseHandle(handle) }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
+              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) == 0 else { return nil }
         var count: DWORD = 0
-        guard WriteFile(file.handle, bytes, DWORD(bytes.count), &count, nil) else { return -1 }
-        if synchronize { FlushFileBuffers(file.handle) }
+        guard WriteFile(handle, bytes, DWORD(bytes.count), &count, nil) else { return -1 }
+        if synchronize { FlushFileBuffers(handle) }
         return Int(count)
         #else
         let descriptor = open(path, O_WRONLY | O_APPEND | O_CLOEXEC | O_NOFOLLOW)
@@ -400,18 +403,6 @@ public struct PlatformRegularFiles {
         }
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         return readOnlySize(handle, maximumBytes: maximumBytes) == nil ? nil : handle
-    }
-
-    private func openFile(_ path: String, _ access: DWORD) -> (handle: HANDLE, length: UInt64, info: BY_HANDLE_FILE_INFORMATION)? {
-        guard let handle = CreateFileW(nativePath(path), access | DWORD(FILE_READ_ATTRIBUTES), DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE), nil,
-                                      DWORD(OPEN_EXISTING), DWORD(FILE_FLAG_OPEN_REPARSE_POINT), nil), handle != INVALID_HANDLE_VALUE else { return nil }
-        var info = BY_HANDLE_FILE_INFORMATION()
-        guard GetFileType(handle) == DWORD(FILE_TYPE_DISK), GetFileInformationByHandle(handle, &info),
-              info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY) == 0 else {
-            CloseHandle(handle)
-            return nil
-        }
-        return (handle, UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow), info)
     }
 
     static func openForReading(_ path: [WCHAR], followLinks: Bool = false) -> (handle: HANDLE, info: BY_HANDLE_FILE_INFORMATION?)? {

@@ -19,16 +19,16 @@ let package = Package(
     products: portableOnly ? [] : [
         .library(name: "LottiePlayer", targets: ["LottiePlayer"]),
     ],
-    dependencies: portableOnly ? [] : [
+    dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")] + (portableOnly ? [] : [
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(path: "../ApiCredentials"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "TelegramXPC", path: "../TelegramXPC"),
-    ] + platform,
+    ] + platform),
     targets: [
-        .target(name: "LottieFrameStorage"),
+        .target(name: "LottieFrameStorage", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "LottieFrameStorageTests", dependencies: ["LottieFrameStorage"]),
     ] + (portableOnly ? [] : [
         .target(

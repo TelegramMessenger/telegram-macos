@@ -2,6 +2,7 @@ import Foundation
 import XCTest
 import ChatModeTypes
 import InputDataUI
+import InputView
 import LoomCore
 import LoomUI
 import SwiftSignalKit
@@ -39,10 +40,67 @@ final class BusinessLoomScreensTests: XCTestCase {
         var results: [[EngineMessage.Id?]] = []
         var completed = false
         _ = Signal<[EngineMessage.Id?], NoError> { subscriber in
-            AutomaticBusinessMessageSetupChatContents.deliverEnqueued([nil], to: subscriber, startsShortcut: false, track: { _ in XCTFail() })
+            AutomaticBusinessMessageEditor.deliverEnqueued([nil], to: subscriber, startsShortcut: false, track: { _ in XCTFail() })
             return EmptyDisposable
         }.start(next: { results.append($0) }, completed: { completed = true })
         XCTAssertEqual(results, [[nil]])
         XCTAssertTrue(completed)
+    }
+
+    private final class LinkServer {
+        var asked: [(text: String, name: String)] = [], answers: [Subscriber<TelegramBusinessChatLinks.Link, AddBusinessChatLinkError>] = []
+        var newName = "", saved = 0, refused = 0, closed = 0, cancelled = 0
+        let link = TelegramBusinessChatLinks.Link(url: "https://t.me/m/a", message: "Hello", entities: [], title: "Shop", viewCount: 0)
+
+        func open() -> ChatCustomLinkContent {
+            BusinessLinkChats.contents(link, edit: { text, name in
+                Signal { subscriber in
+                    self.asked.append((text.inputText, name))
+                    self.answers.append(subscriber)
+                    return ActionDisposable { self.cancelled += 1 }
+                }
+            }, askName: { _, answer in answer(self.newName) }, saved: { self.saved += 1 }, refused: { self.refused += 1 })
+        }
+
+        func save(_ text: String, in contents: ChatCustomLinkContent) {
+            contents.saveText?(ChatTextInputState(inputText: text, selectionRange: 0 ..< 0, attributes: [])) { self.closed += 1 }
+        }
+    }
+
+    func testAChatLinkClosesOnlyWhenItsTextIsSaved() {
+        let server = LinkServer(), contents = server.open()
+        server.save("Prices", in: contents)
+        server.save("Prices", in: contents)
+        XCTAssertEqual(server.asked.map(\.text), ["Prices"])
+        XCTAssertEqual([server.saved, server.closed], [0, 0])
+        XCTAssertEqual(contents.text.inputText, "Hello")
+        server.answers[0].putError(.generic)
+        XCTAssertEqual([server.refused, server.saved, server.closed], [1, 0, 0])
+        XCTAssertEqual(contents.text.inputText, "Hello")
+        server.save("Prices", in: contents)
+        server.answers[1].putNext(server.link)
+        server.answers[1].putCompletion()
+        XCTAssertEqual([server.refused, server.saved, server.closed], [1, 1, 1])
+        XCTAssertEqual(contents.text.inputText, "Prices")
+    }
+
+    func testLeavingAChatLinkDropsItsRequest() {
+        let server = LinkServer()
+        var contents: ChatCustomLinkContent? = server.open()
+        server.save("Prices", in: contents!)
+        contents = nil
+        XCTAssertEqual(server.cancelled, 1)
+        XCTAssertEqual([server.saved, server.refused, server.closed], [0, 0, 0])
+    }
+
+    func testARefusedNameOfAChatLinkGoesBack() {
+        let server = LinkServer(), contents = server.open()
+        server.newName = "Orders"
+        contents.editName?()
+        XCTAssertEqual(contents.name, "Orders")
+        XCTAssertEqual(server.asked.map(\.name), ["Orders"])
+        server.answers[0].putError(.generic)
+        XCTAssertEqual(contents.name, "Shop")
+        XCTAssertEqual(server.refused, 1)
     }
 }

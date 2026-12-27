@@ -40,7 +40,6 @@ extension LoomHostView: @retroactive PlatformHost {
     public var hostWindow: PlatformWindow? { window as? PlatformWindow }
     public var parentHost: PlatformHost? { superview }
     public var subhosts: [PlatformHost] { subviews }
-    public var compositingSurface: PlatformSurface? { nil }
 
     public func isWithin(_ ancestor: PlatformHost) -> Bool { (ancestor as? LoomHostView).map(isDescendant) == true }
     public func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint { convert(point, to: target as? LoomHostView) }
@@ -77,10 +76,7 @@ private extension LoomDocumentTextInput {
 }
 
 private func watch(_ name: Notification.Name, of object: AnyObject, _ changed: @escaping () -> Void) -> PlatformObservation {
-    let token = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak object] note in
-        if let object, note.object.map({ $0 as AnyObject }) === object { changed() }
-    }
-    return PlatformBlockObservation { NotificationCenter.default.removeObserver(token) }
+    NotificationCenter.default.observe([name], object: object, changed)
 }
 
 final class HostInput: LoomInputEvent {
@@ -207,8 +203,12 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
                 self?.track(event == .windowDidBecomeKey ? .raised : .changed)
             }
         } + [watch(LoomHostView.frameDidChangeNotification, of: root) { [weak self] in self?.announce(.windowDidResize) }]
+        let exposureEvents = [Self.didChangeOcclusionStateNotification, Self.didMiniaturizeNotification, Self.didDeminiaturizeNotification]
         let application = Platform.current.application
         observers += [
+            NotificationCenter.default.observe(exposureEvents, object: self) { [weak self] in
+                if let self { shown.set(isExposed) }
+            },
             NotificationCenter.default.observe([application.notification(.didResignActive)]) { [weak self] in self?.programResigned() },
             NotificationCenter.default.observe([application.notification(.didBecomeActive)]) { [weak self] in self?.programBecameActive() },
         ]
@@ -262,7 +262,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { false }
     open override func shownChanged(_ isShown: Bool) {
         if !isShown { isKeyWindow = false }
-        shown.set(isShown)
         track(isShown ? .raised : .changed)
         for child in attached { isShown ? child.orderFront(nil) : child.orderOut(nil) }
     }
@@ -292,7 +291,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         let window = PortableBrowserWindow(size: frame.size)
         window.startHidden(at: frame.origin)
         window.minSize = frame.size
-        window.modalInset = 10
         return window
     }
 
@@ -309,15 +307,18 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         track(.closing)
     }
 
-    public override func orderFrontRegardless() { orderFront(nil) }
     public func deminiaturize(_ sender: Any?) { makeKeyAndOrderFront(sender) }
     public func performClose(_ sender: Any?) { close() }
     public func setTyping(_ typing: Bool, over main: PlatformWindow) {}
-    public func raise(by offset: CGFloat, display: Bool) { slide(by: CGSize(width: 0, height: -offset)) }
-
     public func sendEvent(_ event: PlatformInputEvent) { event.loomEvent.map { _ = send($0) } }
-    public override var canBecomeKey: Bool { _canBecomeKey }
-    public override var visibleScreenFrame: CGRect? { super.visibleScreenFrame ?? Platform.current.screens.main?.visibleFrame }
+    public override var visibleScreenFrame: CGRect? {
+        if let visible = super.visibleScreenFrame { return visible }
+        let screens = Platform.current.screens
+        guard let top = screens.primary?.frame.maxY else { return nil }
+        let flip: (CGRect) -> CGRect = { CGRect(x: $0.minX, y: top - $0.maxY, width: $0.width, height: $0.height) }
+        guard let screen = screens.screen(for: flip(frame)), frame.width <= screen.frame.width + 1, frame.height <= screen.frame.height + 1 else { return nil }
+        return flip(screen.visibleFrame)
+    }
     public var contentHost: PlatformHost? { root }
     public func hasFocus(in host: PlatformHost) -> Bool {
         guard let host = host as? LoomHostView, let view = focusTarget as? LoomHostView ?? input?.view else { return false }
@@ -325,7 +326,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     }
 
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
-    public var isExposed: Bool { isVisible }
+    public var isExposed: Bool { isVisible && !isMiniaturized && isOccluded != true }
     public var hasSheet: Bool { false }
     public var titlebarButtonFrames: [CGRect] { [] }
     public func host(at point: CGPoint) -> PlatformHost? { root.hitTest(point) }
@@ -343,7 +344,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         return PlatformBlockObservation { active = false }
     }
 
-    public func replaceEditedText(of field: AnyObject, with text: String) {}
     public override var isFullScreen: Bool { super.isFullScreen ?? isShownFullScreen }
     open func setTitle(_ title: String) { self.title = title }
     public func apply(appearance: PlatformAppearance, background: PlatformColor, titlebar: PlatformColor) { root.background = background.cgColor }
@@ -378,6 +378,9 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
 
 private final class PortableBrowserWindow: PortableWindow, BrowserWindow {
     private var observation: PlatformObservation?
+    var staysHidden = true
+
+    override func makeKeyAndOrderFront(_ sender: Any?) { if !staysHidden { super.makeKeyAndOrderFront(sender) } }
 
     func host(_ content: LoomHost, resized: @escaping (CGSize) -> Void) {
         guard let view = Self.view(of: content) else { return }
@@ -532,14 +535,8 @@ final class PortableHosts: HostProvider {
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow { stageWindow(frame, title: title, on: screen) }
 
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow {
-        let window = stageWindow(frame, on: screen)
-        var isRouting = false
-        window.router.setKey(LoomWindowRouter.anyKey, with: window, priority: .supreme) { [weak window, weak parent] event in
-            guard let window, window.isKeyWindow, !isRouting else { return .rejected }
-            isRouting = true
-            defer { isRouting = false }
-            return [window.router, parent?.router].contains { $0?.key(event, isKeyWindow: { true }) == .invoked } ? .invoked : .invokeNext
-        }
+        let window = parent as? PortableWindow ?? stageWindow(frame, on: screen)
+        if !window.isShownFullScreen { window.toggleFullScreen(nil) }
         return window
     }
 
@@ -555,6 +552,7 @@ final class PortableHosts: HostProvider {
         let window = PortableWindow(size: size)
         (window.name, window.minSize) = (name, size)
         window.present(content)
+        content.storedWindow = nil
         return window
     }
 
@@ -567,6 +565,7 @@ final class PortableHosts: HostProvider {
 
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget { FocusAnchor(copied: copied, resigned: resigned) }
     var controlsInset: CGFloat { 0 }
+    var flipsScreenY: Bool { true }
     func controlClickHandled() {}
     func clip(_ host: LoomHost) { host.hostView?.masksToBounds = true }
     func layOut(_ host: LoomPlatformView) {

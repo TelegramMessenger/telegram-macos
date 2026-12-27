@@ -127,7 +127,7 @@ public func MTCheckIsSafeGAOrB(_ provider: EncryptionProvider, _ value: Data, _ 
     return isLess(lower, value) && isLess(value, upper)
 }
 
-private func hex(_ data: Data) -> String {
+func hex(_ data: Data) -> String {
     return data.map { String(format: "%02x", $0) }.joined()
 }
 

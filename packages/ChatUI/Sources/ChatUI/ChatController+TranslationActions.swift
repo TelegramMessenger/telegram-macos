@@ -54,7 +54,7 @@ extension ChatController {
                 if !current.contains(code) {
                     current.insert(code)
                 }
-                return settings.withUpdatedDoNotTranslate(current)
+                return settings.with(\.doNotTranslate, current)
             }).start()
         }
     }

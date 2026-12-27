@@ -16,11 +16,13 @@
   "scenarios": {
     "pending": {"state": {"creating": true, "bar": {"loading": true}}},
     "error": {"state": {"creating": false, "bar": {"loading": false}}},
+    "refused": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"error": "privacy"}}},
     "done": {"state": {"creating": true, "bar": {"loading": true}}},
     "forum": {"state": {"requiresForum": true}},
     "noTimer": {"libraries": {"account.privacyTimer": {"value": null}}},
     "username": {"height": 900, "state": {"requiresUsername": true, "username": "weekendtrip"}},
     "usernameEmpty": {"height": 900, "state": {"requiresUsername": true}},
+    "cancelled": {"height": 1000, "state": {"requiresUsername": true, "requiresForum": true}, "libraries": {"peers.publicChannels": {"value": {"ready": true, "requiresUsername": false, "prefix": "t.me/", "channels": [{"id": "502", "avatar": "peer:502", "title": "Travel Notes", "username": "travelnotes", "created": 1600000000}, {"id": "500", "avatar": "peer:500", "title": "Design Weekly", "username": "designweekly", "created": 1700000000}, {"id": "501", "avatar": "peer:501", "title": "Old Shop", "username": "oldshop", "created": 1650000000}]}}, "peers.revokePublicName": {"error": "cancelled"}}},
     "revoke": {
       "height": 1000,
       "state": {"requiresUsername": true, "requiresForum": true},

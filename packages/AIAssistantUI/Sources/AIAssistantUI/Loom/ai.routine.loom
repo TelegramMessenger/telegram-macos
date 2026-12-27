@@ -24,6 +24,8 @@ state nextRun = 0
 state allChats = nil
 state chats = []
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func intervalMenu(kind, current) {
     let choices = kind == "watch" ? [1, 5, 15, 30, 60, 180, 1440] : [0, 60, 120, 360, 720, 1440, 10080]
@@ -33,11 +35,16 @@ func intervalMenu(kind, current) {
 
 func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])
 func includesEveryChat() = allChats ?? (routine.chats == nil)
+func fields() = [name, instructions, everyMinutes, nextRun, includesEveryChat(), map(chats, "id")]
+func hasDraft() = !saving && opened != nil && fields() != opened
 
-on appear() { heading = editorRoutineTitle(routine) }
+on appear() {
+    heading = editorRoutineTitle(routine)
+    if opened == nil { opened = fields() }
+}
 on submit(id) { emit("save") }
 on save() {
-    if trim(name) == "" { ui.shake("title") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
+    if trim(name) == "" || utf16(name) > 80 { ui.shake("title") } else if trim(instructions) == "" || utf16(instructions) > 8000 { ui.shake("instructions") } else if !saving {
         if routine.kind == "hook" && !includesEveryChat() && count(chats) == 0 {
             ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
         } else {
@@ -70,7 +77,7 @@ SettingsPage(sections: [
     ["header": l10n("AIRoutine.EditorController.Title"), "rows": [
         ["kind": "input", "id": "title", "value": $name, "placeholder": l10n("AIRoutine.EditorController.RoutineName"), "limit": 80, "counter": true]]],
     ["header": routine.kind == "hook" ? l10n("AIRoutine.EditorController.Instructions") : l10n("AIRoutine.EditorController.Prompt"), "rows": [
-        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIRoutine.EditorController.InstructionsPlaceholder"), "limit": 8000, "counter": true]]],
+        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIRoutine.EditorController.InstructionsPlaceholder"), "limit": 8000, "counter": true, "multiline": true]]],
     ["id": "chats", "hidden": routine.kind != "hook", "header": l10n("AIRoutine.EditorController.Chats"), "footer": l10n("AIRoutine.EditorController.RemoveChatHelp")],
     ["hidden": routine.kind == "hook", "header": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Checks") : l10n("AIRoutine.EditorController.Schedule"), "rows": [
         ["kind": "selector", "id": "repeat", "title": routine.kind == "watch" ? l10n("AIRoutine.EditorController.Check") : l10n("AIRoutine.EditorController.Repeat"), "value": routineInterval(everyMinutes)],

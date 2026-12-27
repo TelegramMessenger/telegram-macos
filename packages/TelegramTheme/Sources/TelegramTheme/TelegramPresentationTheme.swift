@@ -9,7 +9,6 @@ import Postbox
 import TelegramIconsTheme
 import ColorPalette
 import ThemeSettings
-import LoomUI
 
 private var _presentationTheme: Atomic<PresentationTheme> = Atomic(value: defaultPresentation)
 private let presentationThemeUpdates = ValuePipe<PresentationTheme>()
@@ -305,7 +304,7 @@ open class TelegramPresentationTheme : PresentationTheme {
                 resolved = getAverageColor(image)
             }
         case let .color(color):
-            resolved = PlatformColor(color)
+            resolved = MessageBubbleStyle.current.servicePill ? PlatformColor(color).withMultiplied(hue: 1, saturation: 1, brightness: colors.isDark ? 1.25 : 0.65) : PlatformColor(color)
         case let .gradient(colors, _):
             resolved = blendedThemeServiceTint(colors.map { PlatformColor($0) })
         case let .tiled(image):
@@ -321,16 +320,11 @@ open class TelegramPresentationTheme : PresentationTheme {
     open var chatServiceItemTextColor: PlatformColor {
         if let cached = _chatServiceItemTextColor { return cached }
 
-        let resolved: PlatformColor
-        switch bubbled ? backgroundMode : .plain {
-        case .background:
-            resolved = PlatformColor(rgb: 0xffffff)
-        case let .color(color):
-            resolved = PlatformColor(color) == colors.background ? colors.grayText : chatServiceItemColor.sRGB.brightnessAdjustedColor
-        case .plain:
-            resolved = colors.grayText
-        case .gradient, .tiled:
-            resolved = chatServiceItemColor.sRGB.brightnessAdjustedColor
+        let resolved = switch bubbled ? backgroundMode : .plain {
+        case .background: PlatformColor(rgb: 0xffffff)
+        case let .color(color) where PlatformColor(color) == colors.background && !MessageBubbleStyle.current.servicePill: colors.grayText
+        case .plain: colors.grayText
+        case .color, .gradient, .tiled: chatServiceItemColor.sRGB.brightnessAdjustedColor
         }
         _chatServiceItemTextColor = resolved
         return resolved
@@ -339,14 +333,13 @@ open class TelegramPresentationTheme : PresentationTheme {
     public let fontSize: CGFloat
 
     open var hasWallpaper: Bool {
-        guard bubbled else { return false }
         switch wallpaper.wallpaper {
-        case .color, .none:
-            return false
-        default:
-            return true
+        case .color, .none: false
+        default: bubbled
         }
     }
+
+    public var showsServicePill: Bool { wallpaper.wallpaper != .none || MessageBubbleStyle.current.servicePill }
 
     open var shouldBlurService: Bool { false }
 

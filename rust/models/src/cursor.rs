@@ -7,6 +7,18 @@ pub struct ByteCursor<'a> {
     pub offset: usize,
 }
 
+fn array8(bytes: &[u8]) -> [u8; 8] {
+    let mut out = [0u8; 8];
+    out.copy_from_slice(bytes);
+    out
+}
+
+#[inline(always)]
+fn has_byte(word: u64, byte: u8) -> bool {
+    let pattern = word ^ (u64::from(byte) * 0x0101_0101_0101_0101);
+    pattern.wrapping_sub(0x0101_0101_0101_0101) & !pattern & 0x8080_8080_8080_8080 != 0
+}
+
 pub const fn key(word: &[u8]) -> u64 {
     if word.len() > 8 {
         return 0;
@@ -49,6 +61,16 @@ impl<'a> ByteCursor<'a> {
         let start = self.offset;
         let mut index = start;
         while index < self.end {
+            while index + 8 <= self.end {
+                let word = u64::from_le_bytes(array8(&self.bytes[index..index + 8]));
+                if has_byte(word, 10) || has_byte(word, 13) || has_byte(word, 35) {
+                    break;
+                }
+                index += 8;
+            }
+            if index >= self.end {
+                break;
+            }
             let byte = self.bytes[index];
             if byte <= 35 {
                 if byte == 10 || byte == 13 {

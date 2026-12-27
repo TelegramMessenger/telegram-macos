@@ -1,0 +1,78 @@
+A aliases application/alias application/real
+A aliases application/X application/y
+A aliases application/y application/x
+A icons application/real:mine
+A icons image/foo:../bad
+A generic-icons application/real:document
+A subclasses application/real text/plain
+A subclasses text/plain application/alias
+A subclasses application/real image/foo
+A subclasses text/plain image/foo
+B aliases application/alias application/other
+B icons application/real:system
+B generic-icons text/plain:text-file
+A globs2 80:application/real:*.real
+A globs2 80:application/real:*.other
+A globs2 40:text/plain:*.txt
+A globs2 10:application/fixed:READ.ME
+A globs2 99:application/dot:*.me
+A globs2 50:application/case:*.TXT:cs
+A globs2 50:application/plain:*.txt
+A globs2 66:application/a:*.same
+A globs2 66:application/b:*.same
+A globs2 50:application/x:*.shared
+A globs2 60:application/tar:*.tar.gz
+A globs2 60:application/gzip:*.gz
+A globs2 10:application/backup:*~
+A globs2 80:application/accent:*é
+A globs2 40:application/drop:__NOGLOBS__
+A globs2 40:application/drop:*.held
+A globs2 101:application/bad:*.bad
+A globs2 99:bad:*.bad
+A globs2 70:application/upper:*.UP:cs
+A globs2 75:application/other:*.tie
+A globs2 8:text/a:conflict.md
+A globs2 8:text/b:conflict.md
+A globs2 80:text/md:*.md
+B globs2 50:application/y:*.shared
+B globs2 80:application/drop:*.gone
+B globs2 100:application/other:*.best
+B globs2 75:application/third:*.TIE:cs
+B globs2 75:application/real:*.lower
+name read.me	application/fixed
+name conflict.md	-
+name a.txt	application/plain
+name a.TXT	application/case
+name a.TxT	application/plain
+name a.same	-
+name a.shared	application/x
+name a.TIE	application/third
+name a.tie	application/other
+name a.TAR.GZ	application/tar
+name a.gz	application/gzip
+name a.bad	-
+name a.gone	-
+name a.held	application/drop
+name a.UP	application/upper
+name a.up	-
+name 東京~	application/backup
+name café	application/accent
+name café	application/accent
+ext .TXT	application/case
+ext txt	application/plain
+ext ~	-
+ext tar.gz	application/tar
+ext .bad	-
+ext /b	-
+type application/alias	real
+type APPLICATION/OTHER	best
+type application/upper	UP
+type application/drop	held
+type application/real	real
+icons application/alias	mine,application-real,document,text-plain,text-file,image-foo,application-x-generic,unknown
+icons application/x	application-x,application-x-generic,unknown
+icons application/y	application-y,application-x-generic,unknown
+icons image/foo	image-foo,image-x-generic,unknown
+icons text/plain	text-plain,text-file,mine,application-real,document,image-foo,text-x-generic,unknown
+icons application/none	application-none,application-x-generic,unknown
+icons text/..	unknown

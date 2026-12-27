@@ -57,11 +57,7 @@ public final class LinkHandover {
         var left: TimeInterval { max(0, end - ProcessInfo.processInfo.systemUptime) }
         while left > 0 {
             if let place = HandoverSocket(folder: folder), place.connects(), HandoverSocket.isSameUser(place.socket), HandoverSocket.write(message, to: place.socket) {
-                do {
-                    while left > 0 {
-                        if try place.socket.read(upTo: 1, for: left) != nil { return true }
-                    }
-                } catch {}
+                do { if try place.socket.read(upTo: 1, for: left + 14 * seconds) != nil { return true } } catch {}
             }
             usleep(20_000)
         }

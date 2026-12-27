@@ -256,7 +256,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         subscriptions.add(engine.peers.updatedChatListFilters().start(next: { filters in
             defer { previousCount = filters.count }
             guard let previousCount, filters.count > previousCount, filters.count > 3 else { return }
-            _ = updateChatListFolderSettings(postbox, { $0.interacted ? $0 : $0.withUpdatedSidebar(true) }).start()
+            _ = updateChatListFolderSettings(postbox, { $0.interacted ? $0 : $0.with(\.sidebar, true) }).start()
         }))
     }
 

@@ -6,36 +6,31 @@ import TelegramUtils
 import InputDataUI
 import AppAnalytics
 import LoomCore
+import LoomTelegramAPI
 import SettingsRules
+import TelegramEngineBackend
 
-public final class PrivacyRuleDraft: LoomBoundLibrary {
+public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     private let images: any LoomPeerAvatarSource, media: ProfileMedia, kind: SelectivePrivacySettingsKind
     private let observe: (@escaping (Value) -> Void) -> () -> Void
     private let select: (String) -> Void
     private let exceptions: (LoomCall, String, String) -> Void
     private let save: (LoomRecord) -> Void
 
-    private static func draft(_ call: LoomCall) -> PrivacyRuleDraft? {
-        call.ownerScreen?.hostObject("privacy.rule")
+    public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .privacyRule else { return nil }
+        return observe { emit(LoomAppDataUpdate($0)) }
     }
 
-    public static func observe(_ call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        draft(call)?.observe(update) ?? {}
-    }
-
-    public static func select(_ call: LoomCall, mode: String) { draft(call)?.select(mode) }
-    public static func exceptions(_ call: LoomCall, list: String, title: String) {
-        if let draft = draft(call) {
-            draft.exceptions(call, list, title)
-        } else if list == "enable", let screen = call.ownerScreen, let context = screen.account as? any AccountContextProtocol,
-                  let fees: MessageFeeExceptions = screen.hostObject("feeExceptions") {
-            PrivacyExceptions(title: title, initialPeers: fees.exceptions.peers, feeExceptions: true) { [weak screen] peers in
-                fees.exceptions.peers = peers
-                screen?.handle("exceptionsUpdated", [selectivePrivacyPeerUsers(peers), .bool(fees.exceptions.changed)])
-            }.open(context, from: call)
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .selectPrivacyMode(mode): select(mode)
+        case let .privacyExceptions(list, title): exceptions(call, list, title)
+        case let .savePrivacyRule(selection): save(selection)
+        default: return false
         }
+        return true
     }
-    public static func save(_ call: LoomCall, selection: LoomRecord) { draft(call)?.save(selection) }
 
     private final class Store {
         var edit: PrivacyRuleEdit

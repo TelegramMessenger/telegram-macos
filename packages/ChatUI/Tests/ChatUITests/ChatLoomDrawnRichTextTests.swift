@@ -171,7 +171,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         XCTAssertTrue(anchors(tableContent).contains("richtext:tableScroller") && !children.isEmpty)
 
         let backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 220, height: tableLayout.contentSize.height + 20))
-        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, width: 220, textOffset: 0, backdrop: backdrop, content: backdrop.frame, stamp: .zero, time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: .richDocument)
+        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: backdrop, content: backdrop.frame, stamp: .zero, time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: .richDocument)
         var body: ChatLoomTextBubble.Text?
         for piece in tableContent.pieces { XCTAssertTrue(ChatLoomDrawnRichText.place(piece, body: &body, chrome: &chrome)) }
         let placed = try XCTUnwrap(chrome.extras.texts.first)
@@ -215,10 +215,21 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         XCTAssertEqual(drawnTexts.filter { $0.role == .body }.map(\.selectable), [false])
         XCTAssertEqual(drawnTexts.filter { $0.role == .other }.map(\.selectable), [true])
 
-        let listRich = try XCTUnwrap(content([.list(items: [.text(.plain("One"), "1.", nil), .text(.plain("Two"), "2.", nil)], ordered: true), .paragraph(.plain("After"))]))
+        let listRich = try XCTUnwrap(content([.heading(text: .plain("A heading long enough to wrap across two lines"), level: 1), .list(items: [.text(.plain("One"), "1.", nil), .text(.plain("Two"), "2.", nil)], ordered: true), .paragraph(.plain("After"))]))
         let listEntries = texts(listRich).map(\.0)
+        let selectableEntries = listEntries.filter { !$0.isListMarker }
         XCTAssertEqual(listEntries.filter(\.isListMarker).count, 2)
-        XCTAssertEqual(listEntries.filter { !$0.isListMarker }.map(\.label.string), ["One", "Two", "After"])
+        XCTAssertEqual(selectableEntries.map(\.label.string), ["A heading long enough to wrap across two lines", "One", "Two", "After"])
+        let formulaEntry = try XCTUnwrap(texts(try XCTUnwrap(content([.paragraph(.concat([.plain("x = "), .formula(latex: "\\frac{\\frac{a}{b}}{\\frac{c}{d}}"), .plain(" end")]))]))).first?.0)
+        XCTAssertGreaterThan(selectableEntries[0].origins.count, 1)
+        for item in selectableEntries + [formulaEntry] {
+            let text = ChatHostSelectableText(host: try XCTUnwrap(item.drawingSource()).host, label: item.label, interactions: TextViewInteractions(), alwaysStaticItems: true)
+            text.selectedRange.range = NSRange(location: 0, length: text.value.length)
+            let rects = text.drawnSelectionRects(size: item.size)
+            XCTAssertEqual(rects.count, text.drawnLines.count)
+            XCTAssertTrue(zip(rects, zip(text.drawnLines, text.drawnOrigins)).allSatisfy { $0.minY <= $1.1.y - max($1.0.metrics.ascent, item.lineHeight * 0.88) + 0.01 && $0.maxY >= $1.1.y + $1.0.metrics.descent - 0.01 })
+            if item === formulaEntry { XCTAssertGreaterThan(item.lineHeight * 0.88, text.drawnLines[0].metrics.ascent) }
+        }
 
         let payload = MemoryBuffer(data: Data("tap".utf8))
         let rich = try XCTUnwrap(content([

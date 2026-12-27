@@ -17,6 +17,8 @@ state choices = []
 state palettes = 12
 state shapes = 6
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state initial = ["emoji": "", "palette": 0, "shape": 0]
 
 func draftAvatar() = ["emoji": emoji ?? initial.emoji, "palette": palette ?? initial.palette, "shape": shape ?? initial.shape]
@@ -26,12 +28,16 @@ func changedAvatar() {
     return avatar.emoji != initial.emoji || avatar.palette != initial.palette || avatar.shape != initial.shape ? avatar : nil
 }
 
+func fields() = [name, instructions, draftAvatar()]
+func hasDraft() = !saving && opened != nil && fields() != opened
+
 func saveAgent() {
     if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
         saving = true
         ai.saveAgent("saved", agentId, trim(name), trim(instructions), changedAvatar())
     }
 }
+on appear() { if opened == nil { opened = fields() } }
 on submit(id) { saveAgent() }
 on open(id) { saveAgent() }
 on saved(error, agent) {
@@ -49,7 +55,7 @@ SettingsPage(sections: [
     ["header": l10n("AIAgent.EditController.Name"), "rows": [
         ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("AIAgent.EditController.NamePlaceholder"), "limit": 60]]],
     ["header": l10n("AIAgent.EditController.InstructionsHeader"), "rows": [
-        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.EditController.InstructionsPlaceholder"), "limit": 8000]]],
+        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.EditController.InstructionsPlaceholder"), "limit": 8000, "multiline": true]]],
     ["rows": [["kind": "action", "id": "save", "title": saving ? l10n("AIAgent.EditController.Saving") : l10n("AIAgent.EditController.Save"), "enabled": !saving, "loading": saving]]]
 ]) {
     slot section(s) { Card {

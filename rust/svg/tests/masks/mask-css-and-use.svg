@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="116" height="72" viewBox="0 0 116 72">
+
+<style>.window {mask:url(#m)}</style>
+<defs>
+  <path id="leaf" d="M0 12C7 2 17 1 24 0C21 8 16 13 0 12Z"/>
+  <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="116" height="72">
+    <g fill="white"><use href="#leaf" x="18" y="20"/><use href="#leaf" x="43" y="29"/><use href="#leaf" x="70" y="18"/></g>
+    <path d="M16 56Q55 24 102 55" fill="none" stroke="#a4a4a4" stroke-width="6"/>
+  </mask>
+</defs>
+<path class="window" d="M10 5H107V65H10Z" fill="#4094bb"/>
+
+</svg>

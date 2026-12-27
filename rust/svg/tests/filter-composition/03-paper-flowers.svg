@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <filter id="outline" filterUnits="userSpaceOnUse" x="35" y="25" width="325" height="200" color-interpolation-filters="sRGB">
+        <feMorphology in="SourceAlpha" operator="dilate" radius="3 2" result="spread"/>
+        <feFlood flood-color="#3b3949" flood-opacity=".8" result="ink"/>
+        <feComposite in="ink" in2="spread" operator="in" result="edge"/>
+        <feBlend in="SourceGraphic" in2="edge" mode="normal"/>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#f0dbb5"/>
+    <g filter="url(#outline)">
+      <path d="M78 213Q127 159 168 91M156 219Q202 164 244 112M233 220Q266 183 301 82" fill="none" stroke="#526b57" stroke-width="6"/>
+      <path d="M137 142Q97 111 65 134Q99 169 137 142M202 176Q177 130 147 154Q166 185 202 176M271 144Q302 108 335 130Q313 156 271 144" fill="#799069"/>
+      <path d="M169 87C112 49 168 26 177 65C217 35 232 88 181 90C215 128 165 132 169 87Z" fill="#c76061"/>
+      <path d="M249 107C197 75 242 51 253 85C283 56 306 103 260 108C291 148 243 148 249 107Z" fill="#d4a55a"/>
+      <path d="M303 80C272 32 313 25 320 62C354 42 370 79 324 82C336 119 296 116 303 80Z" fill="#9e83a9"/>
+    </g>
+</svg>

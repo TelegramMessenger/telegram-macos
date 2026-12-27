@@ -1,0 +1,208 @@
+use crate::letters::{Needle, words};
+use crate::text::{Body, lower, normalized, snippet};
+use crate::{Batch, Message};
+use std::borrow::Cow;
+use std::collections::HashSet;
+use std::ops::{Range, RangeInclusive};
+
+pub struct Search<'a> {
+    pub query: &'a str,
+    pub peers: Option<&'a [&'a str]>,
+    pub filter: &'a str,
+    pub dates: RangeInclusive<i64>,
+    pub count: i64,
+    pub offset: i64,
+    pub reference: Option<i64>,
+}
+
+impl Default for Search<'_> {
+    fn default() -> Self {
+        Self {
+            query: "",
+            peers: None,
+            filter: "all",
+            dates: i64::MIN..=i64::MAX,
+            count: 30,
+            offset: 0,
+            reference: None,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Page<'a> {
+    pub scanned: usize,
+    pub truncated: bool,
+    pub next_offset: Option<usize>,
+    pub terms: Vec<String>,
+    pub hits: Vec<Hit<'a>>,
+}
+
+pub struct Hit<'a> {
+    pub index: usize,
+    pub score: f64,
+    pub terms: Vec<usize>,
+    pub snippet: Cow<'a, str>,
+}
+
+struct Candidate {
+    index: usize,
+    length: usize,
+    matches: Range<usize>,
+    position: usize,
+    phrase: bool,
+    score: f64,
+}
+
+impl<'a> Batch<'a> {
+    pub fn search(&self, search: &Search) -> Page<'a> {
+        let mut page = Page::default();
+        let lower_query = lower(search.query.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}'));
+        let query = normalized(&lower_query);
+        let mut terms: Vec<_> = words(&query).zip(words(&lower_query)).collect();
+        terms.sort_by_key(|&(key, _)| key);
+        terms.dedup_by_key(|pair| pair.0);
+        if terms.is_empty() {
+            return page;
+        }
+        let peers = search.peers.map(|ids| ids.iter().map(|id| normalized(id)).collect::<HashSet<_>>());
+        let mut newest = search.reference.unwrap_or(0);
+        let mut counts = vec![0usize; terms.len()];
+        let mut frequencies = vec![0usize; terms.len()];
+        let mut matches = Vec::new();
+        let mut candidates = Vec::new();
+        let mut total_length = 0;
+        let mut buffer = String::new();
+        let needles: Vec<_> = terms.iter().map(|&(term, _)| Needle::new(term)).collect();
+        let phrase = Needle::new(&query);
+        for (index, message) in self.messages.iter().enumerate() {
+            let text = self.body(message);
+            if !search.dates.contains(&message.timestamp)
+                || peers.as_ref().is_some_and(|ids| !ids.contains(&normalized(message.peer)))
+                || !matches_filter(message, text, search.filter)
+            {
+                continue;
+            }
+            if page.scanned == 10_000 {
+                page.truncated = true;
+                break;
+            }
+            page.scanned += 1;
+            newest = newest.max(message.timestamp);
+
+            let body = Body::new(text, &mut buffer);
+            let mut hits = needles
+                .iter()
+                .enumerate()
+                .filter_map(|(i, needle)| body.position(needle).map(|offset| (i, offset)))
+                .peekable();
+            let Some(&(_, position)) = hits.peek() else { continue };
+            let mut length = 0;
+            frequencies.fill(0);
+            if let [(key, _)] = terms.as_slice() {
+                for word in words(&body.text) {
+                    length += 1;
+                    frequencies[0] += usize::from(word == *key);
+                }
+            } else {
+                for word in words(&body.text) {
+                    length += 1;
+                    if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
+                        frequencies[i] += 1;
+                    }
+                }
+            }
+            let start = matches.len();
+            for (i, _) in hits {
+                matches.push((i, frequencies[i].max(1)));
+                counts[i] += 1;
+            }
+            let phrase = terms.len() == 1 && terms[0].0 == query || body.position(&phrase).is_some();
+            total_length += length;
+            candidates.push(Candidate { index, length, matches: start..matches.len(), position, phrase, score: 0.0 });
+        }
+        if candidates.is_empty() {
+            return page;
+        }
+        let average = total_length.max(1) as f64 / candidates.len() as f64;
+        let weights: Vec<_> =
+            counts.iter().map(|&n| ((page.scanned as f64 - n as f64 + 0.5) / (n as f64 + 0.5) + 1.0).ln()).collect();
+        let mut last_title = None;
+        let mut title_match = false;
+        for candidate in &mut candidates {
+            let message = &self.messages[candidate.index];
+            let length = candidate.length.max(1) as f64;
+            let mut score = 0.0;
+            for &(term, frequency) in &matches[candidate.matches.clone()] {
+                let tf = frequency as f64;
+                score += weights[term] * (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * length / average));
+            }
+            if candidate.phrase {
+                score += 2.5;
+            }
+            if terms.len() > 1 && candidate.matches.len() == terms.len() {
+                score += 1.5;
+            }
+            if last_title != Some(message.title) {
+                title_match = Body::new(message.title, &mut buffer).position(&phrase).is_some();
+                last_title = Some(message.title);
+            }
+            if title_match {
+                score += 0.5;
+            }
+            let days = newest.abs_diff(message.timestamp) as f64 / 86400.0;
+            score += 0.5 / (1.0 + days / 30.0);
+            candidate.score = (score * 1000.0).round() / 1000.0;
+        }
+        let rank = |a: &Candidate, b: &Candidate| {
+            let (left, right) = (&self.messages[a.index], &self.messages[b.index]);
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| right.timestamp.cmp(&left.timestamp))
+                .then_with(|| normalized(right.id).cmp(&normalized(left.id)))
+                .then_with(|| a.index.cmp(&b.index))
+        };
+        let start = (search.offset.clamp(0, candidates.len() as i64)) as usize;
+        let end = (start + search.count.clamp(1, 200) as usize).min(candidates.len());
+        page.next_offset = (end < candidates.len()).then_some(end);
+        page.terms = terms.iter().map(|&(_, word)| word.to_owned()).collect();
+        if start == end {
+            return page;
+        }
+        if !candidates.is_sorted_by(|a, b| rank(a, b).is_le()) {
+            if end < candidates.len() {
+                candidates.select_nth_unstable_by(end, rank);
+            }
+            if start > 0 {
+                candidates[..end].select_nth_unstable_by(start - 1, rank);
+            }
+            candidates[start..end].sort_unstable_by(rank);
+        }
+        page.hits = candidates[start..end]
+            .iter()
+            .map(|c| Hit {
+                index: c.index,
+                score: c.score,
+                terms: matches[c.matches.clone()].iter().map(|m| m.0).collect(),
+                snippet: snippet(self.body(&self.messages[c.index]), c.position),
+            })
+            .collect();
+        page
+    }
+}
+
+fn matches_filter(message: &Message, text: &str, filter: &str) -> bool {
+    let has = |kind| message.kinds.contains(&kind);
+    match filter {
+        "photos" => has("photo"),
+        "videos" => has("video"),
+        "media" => has("photo") || has("video"),
+        "files" => has("file"),
+        "music" => has("music"),
+        "voice" | "voiceOrVideo" => has("voice"),
+        "links" => message.link || text.contains("http://") || text.contains("https://"),
+        "gifs" => has("gif"),
+        "polls" => has("poll"),
+        _ => true,
+    }
+}

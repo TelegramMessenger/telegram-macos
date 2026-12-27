@@ -331,6 +331,7 @@ on saved(e) {
         button = primaryButton()
         if e == "convert.tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
         else if e == "convert.generic" { ui.info(l10n("UnknownError")) }
+        else if e == "notMember" { ui.info(l10n("MemberTagActions.NotMember", info.admin.title, info.title)) }
         else if e != "failed" { ui.info(adminRightsError(e, isGroup())) }
     }
 }

@@ -168,9 +168,9 @@ public final class LoomCompilerClient {
     private func reply(to request: LoomCompileRequest, modules: LoomModuleResolver?) throws -> LoomCompileReply {
         var request = request
         if modules != nil { request.modules = [:] }
-        let deadline = ProcessInfo.processInfo.systemUptime + LoomCompilerXPCInterface.clientTimeout
+        let deadline = PlatformClock.now + LoomCompilerXPCInterface.clientTimeout
         while true {
-            let payload = try send(.loomCompile, request.encode(), timeout: deadline - ProcessInfo.processInfo.systemUptime,
+            let payload = try send(.loomCompile, request.encode(), timeout: deadline - PlatformClock.now,
                                    unavailable: "the Loom compiler service is unavailable", timedOut: "the Loom compiler service timed out")
             guard let reply = LoomCompileReply(payload, to: request) else { throw Self.invalidReply }
             guard case let .imports(imports) = reply, let modules else { return reply }

@@ -72,8 +72,6 @@ final class AIShortcutsBox: LoomScreenLibrary, LoomPageBackend {
         }
         return true
     }
-
-    func write(_ requestWrite: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 }
 
 final class AIProfileBox: LoomBoundLibrary, LoomPageBackend {

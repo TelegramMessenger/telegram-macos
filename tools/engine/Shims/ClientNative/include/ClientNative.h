@@ -39,5 +39,6 @@ int32_t pc_qr_encode(const uint8_t *_Nonnull text, size_t count, uint8_t *_Nonnu
 void pc_carriers_attach(struct MTEngine *_Nonnull engine);
 void pc_web_proxy_set(const uint8_t *_Nonnull address, size_t count);
 void pc_web_proxy_want(bool wanted);
+void pc_web_proxy_renew(void);
 int32_t pc_proxy_check(int32_t kind, const uint8_t *_Nonnull place, size_t place_length, uint16_t port, const uint8_t *_Nonnull user, size_t user_length, const uint8_t *_Nonnull key, size_t key_length, int16_t datacenter, const uint8_t *_Nonnull address, size_t address_length);
 bool pc_verify_x509_signature(int32_t algorithm, const uint8_t *_Nullable signature, size_t signature_length, const uint8_t *_Nullable message, size_t message_length, const uint8_t *_Nullable certificate, size_t certificate_length);

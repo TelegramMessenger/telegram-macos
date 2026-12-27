@@ -39,7 +39,7 @@ final class StartTray {
         guard let shared else { return nil }
         let locked = shared.lock.state.isLocked
         let toggleNotifications = { [manager = shared.accountManager] in
-            _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.withUpdatedEnables(!$0.enabled) }.start()
+            _ = updateInAppNotificationSettingsInteractively(accountManager: manager) { $0.with(\.enabled, !$0.enabled) }.start()
         }
         let application = Platform.current.application
         let notifications = locked || info.accounts.isEmpty ? nil : (info.notificationsEnabled, toggleNotifications)

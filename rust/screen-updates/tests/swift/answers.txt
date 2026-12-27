@@ -1,0 +1,14 @@
+numbers: 902 of 1499, e2b2d2c7
+texts: 156 of 322, 04f875b3
+structure: 113 of 468, 7bf81b78
+names: 63 of 63, 9ede4f0c
+limits: 28 of 56, 52ee439c
+fields: 123 of 216, 587ac734
+manifest digests: 21 of 21, ffa8d7ae
+signatures: 13 of 58, ab0fe628
+flavours: 9 of 27, c13d2500
+changed index: 801 of 4167, 99941a5f
+changed manifest: 345 of 1954, 36fa5bc9
+changed sources manifest: 295 of 1963, e28c5276
+changed archive: 722 of 2053, c29816b3
+random: 1342 of 4000, aca47fa5

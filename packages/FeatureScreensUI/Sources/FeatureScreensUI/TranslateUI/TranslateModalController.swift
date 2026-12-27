@@ -121,9 +121,6 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? { nil }
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     private func apply(_ output: Output, _ send: Bool) {
         TranslateAnalytics.withPresentation(context, peerId: messageId?.peerId, inherited: origin) { current in
             if !send, let onUseRich { if let page = output.page { onUseRich(coreBlocks(fromOutgoing: richTextOutgoing(from: page).blocks)) } } else {

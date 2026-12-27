@@ -1,90 +1,77 @@
 import Foundation
+import TelegramRust
 
 public struct PhotoCut: Equatable, Sendable {
     public enum Turn: String, Sendable { case right, down, left }
 
+    private final class Handle: Sendable {
+        let id: UInt64
+        init(_ id: UInt64) { self.id = id }
+        deinit { _ = loom_bridge_free(id) }
+    }
+
     public let columns: Int
     public let rows: Int
-    private let width: Int
-    private let height: Int
-    private let turn: Turn?
-    private let isMirrored: Bool
-    private let x: Int
-    private let y: Int
+    public let fullSize: CGSize
+    public let transform: AffineTransform
+    public let frame: CGRect
+    private let sourceBytes: Int
+    private let handle: Handle
+
+    private static func turnCode(_ turn: Turn?) -> UInt64 {
+        switch turn { case nil: 0; case .right?: 1; case .down?: 2; case .left?: 3 }
+    }
 
     public init?(width: Int, height: Int, turn: Turn? = nil, isMirrored: Bool = false, crop: CGRect? = nil) {
-        let row = width.multipliedReportingOverflow(by: 4)
-        guard width > 0, height > 0, !row.overflow, !row.partialValue.multipliedReportingOverflow(by: height).overflow else { return nil }
-        let full = turn == .right || turn == .left ? (columns: height, rows: width) : (columns: width, rows: height)
-        let part = NSIntegralRect(Self.upright(crop ?? NSMakeRect(0, 0, CGFloat(full.columns), CGFloat(full.rows))))
-        guard let x = Int(exactly: part.origin.x), let y = Int(exactly: part.origin.y),
-              let columns = Int(exactly: part.size.width), let rows = Int(exactly: part.size.height),
-              (1 ... full.columns).contains(columns), (1 ... full.rows).contains(rows),
-              (0 ... full.columns - columns).contains(x), (0 ... full.rows - rows).contains(y) else { return nil }
-        (self.width, self.height, self.turn, self.isMirrored) = (width, height, turn, isMirrored)
-        (self.x, self.y, self.columns, self.rows) = (x, y, columns, rows)
+        let flags = Self.turnCode(turn) | (isMirrored ? (1 << 8) : 0) | (crop != nil ? (1 << 9) : 0)
+        let input: [UInt64] = [
+            UInt64(bitPattern: Int64(width)), UInt64(bitPattern: Int64(height)), flags,
+            Double(crop?.origin.x ?? 0).bitPattern, Double(crop?.origin.y ?? 0).bitPattern,
+            Double(crop?.size.width ?? 0).bitPattern, Double(crop?.size.height ?? 0).bitPattern,
+        ]
+        guard let id = telegram_photo_cut_open(0, input, input.count * 8).object else { return nil }
+        let handle = Handle(id)
+        var out = [UInt64](repeating: 0, count: 14)
+        let none: [UInt8] = []
+        guard telegram_photo_cut_info(id, none, 0, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+        (columns, rows, sourceBytes, self.handle) = (Int(out[0]), Int(out[1]), width * height * 4, handle)
+        fullSize = NSMakeSize(Double(bitPattern: out[2]), Double(bitPattern: out[3]))
+        transform = AffineTransform(m11: Double(bitPattern: out[4]), m12: Double(bitPattern: out[5]),
+                                    m21: Double(bitPattern: out[6]), m22: Double(bitPattern: out[7]),
+                                    tX: Double(bitPattern: out[8]), tY: Double(bitPattern: out[9]))
+        frame = NSMakeRect(Double(bitPattern: out[10]), Double(bitPattern: out[11]),
+                           Double(bitPattern: out[12]), Double(bitPattern: out[13]))
     }
 
-    public var fullSize: CGSize { Self.size(NSMakeSize(CGFloat(width), CGFloat(height)), turned: turn) }
-
-    public var transform: AffineTransform {
-        let (cosine, sine): (CGFloat, CGFloat) = turn == .right ? (0, 1) : turn == .left ? (0, -1) : turn == .down ? (-1, 0) : (1, 0)
-        let mirror: CGFloat = isMirrored ? -1 : 1, width = CGFloat(width), height = CGFloat(height), full = fullSize
-        return AffineTransform(m11: cosine * mirror, m12: sine, m21: -sine * mirror, m22: cosine,
-                               tX: (full.width - mirror * (cosine * width - sine * height)) / 2,
-                               tY: (full.height - sine * width - cosine * height) / 2)
-    }
-
-    public var frame: CGRect {
-        NSMakeRect(CGFloat(x), fullSize.height - CGFloat(y + rows), CGFloat(columns), CGFloat(rows))
+    public static func == (lhs: PhotoCut, rhs: PhotoCut) -> Bool {
+        var none: [UInt8] = []
+        let other: [UInt64] = [rhs.handle.id]
+        return telegram_photo_cut_equal(lhs.handle.id, other, 8, &none, 0) == TELEGRAM_RUST_DONE
     }
 
     public func pixels(_ source: [UInt8]) -> [UInt8]? {
-        guard source.count == width * height * 4 else { return nil }
-        let start = place(x, y), across = place(x + 1, y) - start, down = place(x, y + 1) - start
-        var part: [UInt8] = []
-        part.reserveCapacity(columns * rows * 4)
-        for row in 0 ..< rows {
-            var pixel = start + row * down
-            for _ in 0 ..< columns {
-                part.append(source[pixel])
-                part.append(source[pixel + 1])
-                part.append(source[pixel + 2])
-                part.append(source[pixel + 3])
-                pixel += across
-            }
-        }
-        return part
-    }
-
-    private func place(_ x: Int, _ y: Int) -> Int {
-        let x = isMirrored ? (turn == .right || turn == .left ? height : width) - 1 - x : x
-        switch turn {
-        case .right: return (x * width + width - 1 - y) * 4
-        case .down: return ((height - 1 - y) * width + width - 1 - x) * 4
-        case .left: return ((height - 1 - x) * width + y) * 4
-        case nil: return (y * width + x) * 4
-        }
-    }
-
-    private static func upright(_ rect: CGRect) -> CGRect {
-        NSMakeRect(min(NSMinX(rect), NSMaxX(rect)), min(NSMinY(rect), NSMaxY(rect)), abs(NSWidth(rect)), abs(NSHeight(rect)))
+        guard source.count == sourceBytes else { return nil }
+        var out = [UInt8](repeating: 0, count: columns * rows * 4)
+        return telegram_photo_cut_pixels(handle.id, source, source.count, &out, out.count) == TELEGRAM_RUST_DONE ? out : nil
     }
 
     public static func size(_ size: CGSize, turned turn: Turn?) -> CGSize {
-        turn == .right || turn == .left ? NSMakeSize(size.height, size.width) : size
+        let input: [UInt64] = [Double(size.width).bitPattern, Double(size.height).bitPattern, turnCode(turn)]
+        var out: [UInt64] = [0, 0]
+        _ = telegram_photo_cut_size(0, input, 24, &out, 16)
+        return NSMakeSize(Double(bitPattern: out[0]), Double(bitPattern: out[1]))
     }
 
     public static func crop(_ selection: CGRect, from selectedSize: CGSize, to size: CGSize) -> CGRect? {
-        let selection = upright(selection), (x, y, width, height) = (NSMinX(selection), NSMinY(selection), NSWidth(selection), NSHeight(selection))
-        let values: [CGFloat] = [x, y, width, height, selectedSize.width, selectedSize.height, size.width, size.height]
-        guard values.allSatisfy({ $0.isFinite }), width > 0, height > 0,
-              selectedSize.width > 0, selectedSize.height > 0, size.width > 0, size.height > 0 else { return nil }
-        let scaleX = size.width / selectedSize.width, scaleY = size.height / selectedSize.height
-        let scaled = NSMakeRect(x * scaleX, y * scaleY, width * scaleX, height * scaleY)
-        let edges: [CGFloat] = [NSMinX(scaled), NSMinY(scaled), NSMaxX(scaled), NSMaxY(scaled)]
-        guard edges.allSatisfy({ $0.isFinite }) else { return nil }
-        let clipped = NSIntersectionRect(scaled, NSMakeRect(0, 0, size.width, size.height))
-        return NSIsEmptyRect(clipped) ? nil : clipped
+        let input: [UInt64] = [
+            Double(selection.origin.x).bitPattern, Double(selection.origin.y).bitPattern,
+            Double(selection.size.width).bitPattern, Double(selection.size.height).bitPattern,
+            Double(selectedSize.width).bitPattern, Double(selectedSize.height).bitPattern,
+            Double(size.width).bitPattern, Double(size.height).bitPattern,
+        ]
+        var out: [UInt64] = [0, 0, 0, 0]
+        guard telegram_photo_cut_crop(0, input, 64, &out, 32) == TELEGRAM_RUST_DONE else { return nil }
+        return NSMakeRect(Double(bitPattern: out[0]), Double(bitPattern: out[1]),
+                          Double(bitPattern: out[2]), Double(bitPattern: out[3]))
     }
 }

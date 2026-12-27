@@ -11,9 +11,11 @@ import UniqueGiftBackground
 import InlineStickerLayer
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI; import PlatformServices
+import TelegramEngineBackend
 
-public final class GiftCraftMedia: LoomAudioAssetSource {
+public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
     public typealias OwnedGift = ProfileGiftsContext.State.StarGift
     private let context: any AccountContextProtocol
     private let gift: StarGift.UniqueGift, profile: ProfileGiftsContext, craft: CraftGiftsContext
@@ -37,7 +39,7 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
 
     func attach(_ screen: LoomScreenController?) {
         self.screen = screen
-        _ = screen?.hostObject("giftCraft") { self }
+        _ = screen?.hostObject("page") { self }
     }
 
     func close() {
@@ -59,15 +61,53 @@ public final class GiftCraftMedia: LoomAudioAssetSource {
         return value ?? .null
     }
 
-    public var binding: (id: Int64, craft: CraftGiftsContext, profile: ProfileGiftsContext, appearance: Signal<Void, NoError>,
-        state: (CraftGiftsContext.State?, [StarGift.UniqueGift.Attribute]?, StarGift.Gift?) -> Value, item: (String) -> OwnedGift?,
-        allowMinted: Bool, busy: (Bool) -> Bool, finish: (OwnedGift?) -> Value, now: () -> Int) {
-        (gift.giftId, craft, profile, appearanceSignal |> map { _ in () }, state, { self.gifts[$0] },
-         context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false), { active in
-            guard !active || (!self.crafting && !self.closed && self.outcome != nil) else { return false }
-            self.crafting = active
-            return true
-         }, finish, { Int(self.context.timestamp) })
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .crafting else { return nil }
+        let id = gift.giftId, payments = context.engine.payments
+        let owned: Signal<CraftGiftsContext.State?, NoError> = .single(nil) |> then(craft.state |> map(Optional.some))
+        let models: Signal<[StarGift.UniqueGift.Attribute]?, NoError> = .single(nil) |> then(payments.getStarGiftUpgradeAttributes(giftId: id))
+        let collection = payments.cachedStarGifts() |> map { items -> StarGift.Gift? in
+            for case let .generic(item) in items ?? [] where item.id == id { return item }
+            return nil
+        } |> distinctUntilChanged
+        let updates = combineLatest(owned, models, collection, appearanceSignal |> map { _ in () }) |> deliverOnMainQueue
+        return updates.start(next: { [self] owned, models, collection, _ in
+            emit(LoomAppDataUpdate(state(owned, models, collection)))
+        }).dispose
+    }
+
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .craft(inputIds) = action.fields else { return false }
+        let ids = inputIds.map(\.text)
+        @discardableResult func reply(_ value: Value) -> Bool { call.send("crafted", [value]); return true }
+        let selected = ids.compactMap { gifts[$0] }, refs = selected.compactMap(\.reference)
+        guard refs.count == ids.count, let first = selected.first, case let .unique(firstGift) = first.gift else { return reply(["outcome": "error", "kind": "generic"]) }
+        guard firstGift.giftAddress == nil || context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false) else { return reply(["outcome": "error", "kind": "firstSlot"]) }
+        guard !crafting && !closed && outcome != nil else { return true }
+        crafting = true
+        func consume() {
+            craft.removeGifts(references: refs)
+            profile.removeStarGifts(references: refs + ids.map { .slug(slug: $0) })
+            Queue.mainQueue().after(1) { [weak craft] in craft?.reload() }
+        }
+        _ = (craft.craft(references: refs) |> deliverOnMainQueue).startStandalone(next: { [self] result in
+            consume()
+            profile.insertStarGifts(gifts: [result])
+            let item = finish(result)
+            reply(item.isNull ? ["outcome": "error", "kind": "generic"] : ["outcome": "success", "gift": item])
+        }, error: { [self] error in
+            crafting = false
+            switch error {
+            case .craftFailed:
+                consume()
+                _ = finish(nil)
+                reply(["outcome": "fail"])
+            case let .tooEarly(delay): reply(["outcome": "error", "kind": "tooEarly", "value": .integer(delay), "now": .int(Int(context.timestamp))])
+            case .unavailable: reply(["outcome": "error", "kind": "unavailable"])
+            case .generic: reply(["outcome": "error", "kind": "generic"])
+            }
+        })
+        return true
     }
 
     private func prefetch(_ file: TelegramMediaFile) {

@@ -1,27 +1,18 @@
 import Postbox
 import SwiftSignalKit
 import TelegramCore
-import Strings
 
-
-
-public class DockSettings: Codable, ValueEquatable {
-    public func isValueEqual(to rhs: DockSettings) -> Bool {
-        let lhs = self
-        return lhs.iconSelected == rhs.iconSelected
-    }
+public struct DockSettings: Codable, SettingsRecord, Equatable {
     
-    public let iconSelected: String?
+    public var iconSelected: String?
     
     public static var defaultSettings: DockSettings {
         return DockSettings(iconSelected: nil)
     }
-    
-    init(iconSelected: String?) {
-        self.iconSelected = iconSelected
-    }
-    
-    public required init(from decoder: Decoder) throws {
+}
+
+extension DockSettings {
+    public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
         
         self.iconSelected = try container.decodeIfPresent(String.self, forKey: "is")
@@ -33,11 +24,6 @@ public class DockSettings: Codable, ValueEquatable {
         try container.encodeIfPresent(self.iconSelected, forKey: "is")
 
     }
-    
-    public func withUpdatedIcon(_ iconSelected: String?) -> DockSettings {
-        return DockSettings(iconSelected: iconSelected)
-    }
-
 }
 
 public func dockSettings(accountManager: AccountManager<TelegramAccountManagerTypes>) -> Signal<DockSettings, NoError> {

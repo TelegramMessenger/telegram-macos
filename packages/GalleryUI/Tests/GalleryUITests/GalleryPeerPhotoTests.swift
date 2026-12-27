@@ -11,16 +11,13 @@ final class GalleryPeerPhotoTests: XCTestCase {
         TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: resource, progressiveSizes: [], immediateThumbnailData: nil)
     }
 
-    private func image(_ id: Int64, withResource: Bool = false) -> TelegramMediaImage {
-        let sizes = withResource ? [representation(CloudPhotoSizeMediaResource(datacenterId: 1, photoId: id, accessHash: 0, sizeSpec: "c", size: nil, fileReference: nil))] : []
-        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: sizes, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
-    }
-
     private func entries(_ media: [Media], header: [TelegramMediaImageRepresentation] = []) -> (entries: [GalleryEntry], selected: Int, publicPhoto: TelegramMediaImage?) {
         let peer = TelegramUser(id: peerId, accessHash: nil, firstName: "Owner", lastName: nil, username: nil, phone: nil, photo: header, botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [], forwardInfo: nil, author: peer, text: "", attributes: [], media: media, peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
-        return buildPeerPhotoGalleryEntries(photos: [3, 2, 1].enumerated().map { index, id in
-            TelegramPeerPhoto(image: image(Int64(id), withResource: !header.isEmpty), reference: nil, date: Int32(id * 10), index: index, totalCount: 3, messageId: nil)
+        return buildPeerPhotoGalleryEntries(photos: [Int64(3), 2, 1].enumerated().map { index, id in
+            let resource = CloudPhotoSizeMediaResource(datacenterId: 1, photoId: id, accessHash: 0, sizeSpec: "c", size: nil, fileReference: nil)
+            let photo = TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.CloudImage, id: id), representations: [representation(resource)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+            return TelegramPeerPhoto(image: photo, reference: nil, date: Int32(id * 10), index: index, totalCount: 3, messageId: nil)
         }, peer: peer, cachedData: nil, peerId: peerId, firstStableId: header.isEmpty ? AnyHashable(ChatHistoryEntryId.message(message)) : AnyHashable("profile"), isLoading: false)
     }
 
@@ -29,23 +26,20 @@ final class GalleryPeerPhotoTests: XCTestCase {
         func photo(_ key: Int, _ version: Int64) -> GalleryEntry {
             .photo(index: key, stableId: key, photo: image(version), reference: nil, peer: peer, message: nil, date: 0, caption: nil, publicPhoto: nil)
         }
-        func versions(_ items: [GalleryEntry]) -> [Int64] {
-            items.compactMap { $0.photo?.imageId.id }
-        }
         var items = [photo(1, 10), photo(1, 11)]
         let removed = [photo(1, 12), photo(2, 20), photo(2, 21)]
         let additions = [(0, photo(1, 13)), (1, photo(2, 22)), (7, photo(3, 30)), (3, photo(3, 31))]
         var registered: [GalleryEntry] = []
         GalleryPages.insertItems(additions, into: &items, removed: removed, id: \.stableId) { registered.append($0) }
-        XCTAssertEqual(versions(registered), [10, 20, 30, 30])
-        XCTAssertEqual(versions(items), [10, 20, 10, 30, 11, 30])
+        XCTAssertEqual(registered.compactMap(\.photo?.imageId.id), [10, 20, 30, 30])
+        XCTAssertEqual(items.compactMap(\.photo?.imageId.id), [10, 20, 10, 30, 11, 30])
 
         items.removeAll()
         registered.removeAll()
         let album = (0 ..< 6000).map { ($0, photo($0, Int64($0))) }
         GalleryPages.insertItems(album, into: &items, removed: [], id: \.stableId) { registered.append($0) }
-        XCTAssertEqual(versions(items), Array(Int64(0) ..< 6000))
-        XCTAssertEqual(versions(registered), versions(items))
+        XCTAssertEqual(items.compactMap(\.photo?.imageId.id), Array(Int64(0) ..< 6000))
+        XCTAssertEqual(registered.compactMap(\.photo?.imageId.id), items.compactMap(\.photo?.imageId.id))
     }
 
     func testProfileGalleryKeepsHistoryWhenTheHeaderMatchesALaterPhoto() {

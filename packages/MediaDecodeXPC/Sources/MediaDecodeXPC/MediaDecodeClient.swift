@@ -134,7 +134,7 @@ public final class MediaDecodeClient {
         var attempt: UInt64 = 0
         var isRequesting = false
         var isFetching = false
-        var isBlamed = false
+        var blame: IsolatedServiceError?
         var isRecovering = false
         var isClosing = false
         var failure: MediaDecodeError?
@@ -150,6 +150,8 @@ public final class MediaDecodeClient {
         var releaseStamp: UInt64 = 0
         var releaseFlush: DispatchWorkItem?
         var state: MediaDecodeStreamState = .ready
+        var lastUse = 0.0
+        var longestPicture = 0.0
         var stateHandler: ((MediaDecodeStreamState) -> Void)?
         let bufferedAudio = MediaDecodeAudioReadBuffer()
 
@@ -167,7 +169,14 @@ public final class MediaDecodeClient {
             set { bufferedAudio.resumeTime = newValue }
         }
 
-        func finish() { operation = nil }
+        func finish() {
+            operation = nil
+            lastUse = ProcessInfo.processInfo.systemUptime
+        }
+
+        var isResting: Bool {
+            !audio && id != 0 && info != nil && operation == nil && !isRequesting && !isRecovering && !isClosing && lastUse + longestPicture + 0.5 < ProcessInfo.processInfo.systemUptime
+        }
 
         func takeReleased() -> [Int64] {
             defer { released.removeAll() }
@@ -276,7 +285,7 @@ public final class MediaDecodeClient {
             let epoch = worker.epoch
             guard self.entries[entry.token] === entry, entry.attempt == attempt else { return }
             switch result {
-            case .failure(.crashed), .failure(.timeLimitExceeded): entry.isBlamed = true
+            case let .failure(error) where error.isBlame: entry.blame = error
             case .failure(.connectionLost): break
             case .failure(.unavailable): self.lost(worker, epoch: epoch, error: .unavailable)
             case let .failure(error):
@@ -320,17 +329,16 @@ public final class MediaDecodeClient {
         let interrupted = Array(entries.values)
         for entry in interrupted {
             entry.forgetHelper()
-            if entry.isBlamed {
+            if let blame = entry.blame {
                 poisoned += 1
-                attribute(key: entry.key)
-                if let key = entry.resourceKey { attribute(key: key) }
+                for key in [entry.key, entry.resourceKey] { key.map { attribute(blame, key: $0) } }
                 end(entry, .poisoned)
             } else if entry.isClosing {
                 remove(entry)
             } else if entry.failure == nil {
                 if entry.info == nil {
                     end(entry, error)
-                } else if entry.recovery.interrupted(at: ProcessInfo.processInfo.systemUptime) {
+                } else if entry.recovery.interrupted(at: PlatformClock.now) {
                     entry.isRecovering = true
                     entry.setState(.recovering)
                 } else {
@@ -344,14 +352,14 @@ public final class MediaDecodeClient {
         if active !== worker { hold(worker) }
     }
 
-    private func attribute(key: String, file: MediaDecodeFile? = nil) {
-        policy.record(key: key)
+    private func attribute(_ error: IsolatedServiceError, key: String, file: MediaDecodeFile? = nil) {
+        policy.record(key: key, isLate: error == .timeLimitExceeded)
         guard let file, fingerprintsBeingAttributed.insert(file.fingerprint).inserted else { return }
         hashQueue.async {
             let digest = file.digest
             self.queue.async {
                 self.fingerprintsBeingAttributed.remove(file.fingerprint)
-                if let digest { self.policy.record(fingerprint: file.fingerprint, digest: digest) }
+                if let digest { self.policy.record(fingerprint: file.fingerprint, digest: digest, isLate: error == .timeLimitExceeded) }
             }
         }
     }
@@ -367,6 +375,7 @@ public final class MediaDecodeClient {
             guard reply.status == .opened else {
                 entry.id = 0
                 guard reply.status == .busy else { return self.end(entry, .rejected) }
+                self.makeRoom()
                 let attempt = entry.attempt
                 return self.queue.asyncAfter(deadline: .now() + 0.1) {
                     if self.entries[entry.token] === entry, entry.isRecovering, entry.attempt == attempt { self.reopen(entry) }
@@ -384,6 +393,12 @@ public final class MediaDecodeClient {
                 self.resumed(entry)
             }
         }
+    }
+
+    private func makeRoom() {
+        guard let entry = entries.values.filter(\.isResting).min(by: { $0.lastUse < $1.lastUse }) else { return }
+        submit(.close(stream: entry.id), to: active) { _ in }
+        entry.forgetHelper()
     }
 
     private func resumed(_ entry: Entry) {
@@ -455,7 +470,6 @@ public final class MediaDecodeClient {
     private static func accepts(size: Int64, identity: String) -> Bool { MediaDecodeInput.accepts(size: size) && !identity.isEmpty && identity.utf8.count <= 8192 }
     private static func key(_ identity: String) -> String { MediaDecodeInput.digest(Data(("resource:" + identity).utf8)) }
 
-    @discardableResult
     private func open(_ entry: Entry, replyQueue: DispatchQueue?, prefetchVideo: Bool, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) -> Bool {
         guard !policy.contains(entry.key) else {
             admissions.release(audio: entry.audio)
@@ -474,6 +488,7 @@ public final class MediaDecodeClient {
         sendOpen(entry) { reply, surface in
             guard reply.status == .opened else {
                 entry.id = 0
+                if reply.status == .busy { self.makeRoom() }
                 return self.end(entry, reply.status == .busy ? .busy : reply.status == .missingTrack ? .missingTrack : .rejected)
             }
             guard let info = MediaDecodeInfo(values: reply.info), (info.channels > 0) == entry.audio else { return self.end(entry, .rejected) }
@@ -488,32 +503,18 @@ public final class MediaDecodeClient {
         return true
     }
 
-    public func open(input: MediaDecodeInputSource, size: Int64, identity: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
+    public func open(input: MediaDecodeInputSource, size: Int64, identity: String, audio: Bool, hardware: Bool = true, ignoreEditList: Bool = false, prefetchVideo: Bool = false, replyQueue: DispatchQueue? = nil, cancellation: MediaDecodeOpenCancellation? = nil, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
         let deliver: (Result<MediaDecodeStream, MediaDecodeError>) -> Void = { result in
-            if let replyQueue { replyQueue.async { completion(result) } } else { completion(result) }
+            let answer = cancellation?.isCancelled == true ? .failure(.closed) : result
+            if let replyQueue { replyQueue.async { completion(answer) } } else { completion(answer) }
         }
-        guard Self.accepts(size: size, identity: identity) else { return queue.async { deliver(.failure(.rejected)) } }
+        guard cancellation?.isCancelled != true, Self.accepts(size: size, identity: identity) else { return queue.async { deliver(.failure(.rejected)) } }
         guard admissions.reserve(audio: audio) else { return queue.async { deliver(.failure(.busy)) } }
         queue.async {
             let entry = Entry(key: Self.key(identity), input: input, size: size, audio: audio, hardware: hardware, ignoreEditList: ignoreEditList)
-            self.open(entry, replyQueue: replyQueue, prefetchVideo: prefetchVideo && !audio, completion: deliver)
-        }
-    }
-
-    public func openCancellableLocalInput(_ input: MediaDecodeInputSource, size: Int64, identity: String, audio: Bool, hardware: Bool = true,
-                                          cancellation: MediaDecodeOpenCancellation, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
-        queue.async {
-            guard !cancellation.isCancelled else { return completion(.failure(.closed)) }
-            guard Self.accepts(size: size, identity: identity) else { return completion(.failure(.rejected)) }
-            guard self.admissions.reserve(audio: audio) else { return completion(.failure(.busy)) }
-            let entry = Entry(key: Self.key(identity), input: input, size: size, audio: audio, hardware: hardware, ignoreEditList: false)
-            entry.inputTimeout = self.localInputTimeout
-            guard self.open(entry, replyQueue: nil, prefetchVideo: false, completion: { result in
-                guard cancellation.isCancelled else { return completion(result) }
-                self.close(entry)
-                completion(.failure(.closed))
-            }) else { return }
-            cancellation.register { [weak self, weak entry] in
+            entry.inputTimeout = cancellation == nil ? nil : self.localInputTimeout
+            guard self.open(entry, replyQueue: replyQueue, prefetchVideo: prefetchVideo && !audio, completion: deliver) else { return }
+            cancellation?.register { [weak self, weak entry] in
                 guard let self else { return }
                 self.queue.async { if let entry { self.close(entry) } }
             }
@@ -575,6 +576,10 @@ public final class MediaDecodeClient {
 
     private func proceed(_ entry: Entry) {
         guard !entry.isRecovering, entry.failure == nil else { return }
+        guard entry.id != 0 else {
+            entry.isRecovering = true
+            return reopen(entry)
+        }
         switch entry.operation {
         case let .read(completion): proceed(entry, reading: completion)
         case let .seek(time, completion) where !entry.isFetching:
@@ -659,6 +664,7 @@ public final class MediaDecodeClient {
     private func accept(_ frame: MediaDecodeVideoFrame, for entry: Entry) -> MediaDecodeOutput? {
         let end = frame.pts + frame.duration
         if entry.discardBefore > .zero, end <= entry.discardBefore { return nil }
+        entry.longestPicture = max(entry.longestPicture, min(5, frame.duration.seconds))
         advance(entry, to: end)
         return .video(frame)
     }
@@ -741,7 +747,7 @@ public final class MediaDecodeClient {
 #if os(Linux) || os(Android) || os(Windows)
     private struct FileProbe {
         let stream = Int64.random(in: 1 ... Int64.max)
-        let deadline = ProcessInfo.processInfo.systemUptime + MediaDecodeClient.requestTimeout
+        let deadline = PlatformClock.now + MediaDecodeClient.requestTimeout
         let file: MediaDecodeFile
         let kind: MediaDecodeCommand.Kind
         let worker: Worker
@@ -768,7 +774,7 @@ public final class MediaDecodeClient {
 
     private func send(_ command: MediaDecodePortableCommand, for probe: FileProbe) {
         guard probe.connected else { return probe.finish(.failure(.interrupted)) }
-        let remaining = probe.deadline - ProcessInfo.processInfo.systemUptime
+        let remaining = probe.deadline - PlatformClock.now
         guard remaining > 0 else { return probe.abort(.interrupted) }
         let kind = command.kind
         probe.service.submit(kind.id, payload: command.data, timeout: remaining, priority: .background) { result in
@@ -776,7 +782,7 @@ public final class MediaDecodeClient {
                 switch result {
                 case let .failure(error):
                     switch error {
-                    case .crashed, .timeLimitExceeded: self.attribute(key: probe.file.key, file: probe.file)
+                    case .crashed, .timeLimitExceeded: self.attribute(error, key: probe.file.key, file: probe.file)
                     case .cancelled, .deadlineExceeded: return probe.abort(.interrupted)
                     case .overloaded, .invalidRequest, .unsupportedOperation, .rejected:
                         if kind == .supply { return probe.abort(MediaDecodeError(error)) }
@@ -819,7 +825,7 @@ public final class MediaDecodeClient {
                 guard let reply = MediaDecodeFrames(message)?.reply else { return completion(.failure(.invalidReply)) }
                 completion(reply.status == .facts || reply.status == .artwork ? .success(reply) : .failure(.rejected))
             case let .failure(error):
-                if error.isBlame { self.attribute(key: file.key, file: file) }
+                if error.isBlame { self.attribute(error, key: file.key, file: file) }
                 completion(.failure(MediaDecodeError(error)))
             }
         }
@@ -903,8 +909,7 @@ public final class MediaDecodeClient {
             let entry = waitingPictures.removeFirst()
             guard case let .picture(completion)? = entry.operation, let maximumSize = entry.pictureSize else { continue }
             let keys = [entry.key] + (entry.resourceKey.map { [$0] } ?? [])
-            guard !keys.contains(where: { policy.contains($0) }) else {
-                keys.forEach { policy.record(key: $0) }
+            guard !policy.refuses(keys) else {
                 admissions.release()
                 completion(.failure(.poisoned))
                 continue

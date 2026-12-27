@@ -63,7 +63,7 @@ final class ChatCompactPollSolutionTests: XCTestCase {
     private func draw(_ source: ChatCompactPollCard.Source) throws -> (card: ChatCompactPollCard, bubble: ChatLoomTextBubble) {
         let card = try XCTUnwrap(ChatCompactPollCard.make(source, blockWidth: 300))
         let backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 400, height: card.contentSize.height + 40))
-        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, width: 400, textOffset: 0, backdrop: backdrop,
+        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: backdrop,
                                          content: CGRect(x: 11, y: 8, width: card.contentSize.width, height: card.contentSize.height), stamp: .zero,
                                          time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
         return (card, try XCTUnwrap(ChatLoomDrawnPoll.draw(card.drawn(presentation: theme), chrome: &chrome, listScale: 2)))

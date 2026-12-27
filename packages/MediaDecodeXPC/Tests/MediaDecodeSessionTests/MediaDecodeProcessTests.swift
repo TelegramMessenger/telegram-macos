@@ -342,7 +342,7 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
             asked.fulfill()
             return nil
         }
-        client.openCancellableLocalInput(silent, size: Int64(Self.film.count), identity: "silent", audio: false, cancellation: cancellation) { result in
+        client.open(input: silent, size: Int64(Self.film.count), identity: "silent", audio: false, cancellation: cancellation) { result in
             if case .failure(.closed) = result { closed.fulfill() }
         }
         wait(for: [asked], timeout: 10)

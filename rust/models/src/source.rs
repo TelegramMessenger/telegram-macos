@@ -14,6 +14,7 @@ pub struct MeshSource {
     pub normals: Vec<f32>,
     pub texcoords: Vec<f32>,
     pub skin: Option<SkinWeights>,
+    pub normals_unique: bool,
 }
 
 impl MeshSource {

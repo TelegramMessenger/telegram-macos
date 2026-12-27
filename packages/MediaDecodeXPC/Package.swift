@@ -23,14 +23,14 @@ if portableOnly {
 let ffmpeg = !macFrames.isEmpty ? nil : [processor].map { URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../core-xprojects/ffmpeg/build/" + $0).standardized.path }.first { FileManager.default.fileExists(atPath: $0 + "/include/libavformat/avformat.h") }
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices"), process = Target.Dependency.product(name: "IsolatedProcess", package: "PlatformIsolation")
 let macSources = ["MacMediaDecoder.swift", "MediaDecodeImages.swift", "MediaDecodeService.swift", "MediaDecodeThumbnail.swift"]
-let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate"), platform],
+let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecodeValidation", "MediaDecodeXPC", .product(name: "BoundedMemory", package: "BoundedInflate"), platform, .product(name: "TelegramRust", package: "TelegramRust")],
     exclude: macSources + ["H264Units.swift", "MediaDecodeHelperCore.swift", "MediaDecodeHelperStream.swift", "MediaDecodeTimingProbe.swift", "MediaEncodeHelperStream.swift", "Portable"], swiftSettings: [.define("LOOM_PORTABLE")])
 package = Package(
     name: "MediaDecodeXPC",
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
-    dependencies: ["BoundedInflate", "PlatformServices"].map { .package(name: $0, path: "../" + $0) } + macPackages,
+    dependencies: ["BoundedInflate", "PlatformServices", "TelegramRust"].map { .package(name: $0, path: "../" + $0) } + macPackages,
     targets: [
-        .target(name: "MediaDecodeValidation"),
+        .target(name: "MediaDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform] + macFrames),
         server,
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
@@ -80,10 +80,11 @@ package = Package(
         .package(path: "../HLSPlayback"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "PlatformServices", path: "../PlatformServices")
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust")
     ],
     targets: [
-        .target(name: "MediaDecodeValidation"),
+        .target(name: "MediaDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "MediaDecodeTransport", linkerSettings: [.linkedFramework("CoreFoundation"), .linkedFramework("Foundation")]),
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),

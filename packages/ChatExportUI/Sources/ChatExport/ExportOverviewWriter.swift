@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 package struct ExportInfoRow {
     public let label: String
@@ -87,166 +88,83 @@ package final class ExportOverviewWriter {
         try ExportHTMLAssets.write(to: baseURL, colors: themeColors)
     }
 
-    // MARK: - Pages
-
-    @discardableResult
-    package func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) -> String {
-        var headerOverride: String?
-        if let accountName = accountName, !accountName.isEmpty {
-            let avatar = ExportHTMLAssets.userpicHtml(colorIndex: accountColorIndex, initials: accountInitials, photoSrc: accountAvatarSrc, size: 44)
-            headerOverride = "<div class=\"page_header chat_header\">\n<div class=\"content bubble\">\n\(avatar)<div class=\"body\">\n<div class=\"name bold\">\(esc(accountName))</div>\n<div class=\"subtitle details\">\(esc(title))</div>\n</div>\n</div>\n</div>"
-        }
-
-        write(fileName: fileName, title: title, backLink: nil, bodyClass: "list_page", body: try indexBody(menu: menu, chatsHeader: chatsHeader, chats: chats), headerOverride: headerOverride)
-        return fileName
-    }
-
-    @discardableResult
-    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) -> String {
-        let avatar = photoSrcs.first.map {
-            "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"userpic\" style=\"width: 96px; height: 96px\" src=\"\(esc($0))\"/>\n</a>\n"
-        } ?? ExportHTMLAssets.userpicHtml(colorIndex: colorIndex, initials: initials, photoSrc: nil, size: 96)
-        let photos = photoSrcs.count > 1
-            ? "<div class=\"profile_photos\">\n" + photoSrcs.dropFirst().map {
-                "<a class=\"photo_wrap\" href=\"\(esc($0))\">\n<img class=\"profile_photo_thumb\" src=\"\(esc($0))\"/>\n</a>\n"
-            }.joined() + "</div>\n"
-            : ""
-        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: nil, body: try ExportHTMLTemplate.profile.render([
-            "avatar": avatar,
-            "rows": rows.filter { !$0.value.isEmpty }.map {
-                try ExportHTMLTemplate.profileRow.render(["label": esc($0.label), "value": escMultiline($0.value)])
-            }.joined(),
-            "photos": photos,
-        ]))
-        return fileName
-    }
-
-    @discardableResult
-    package func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) -> String {
-        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + entryListHtml(entries))
-        return fileName
-    }
-
-    @discardableResult
-    package func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) -> String {
-        write(fileName: fileName, title: title, backLink: "export_results.html", bodyClass: "list_page", body: try textBlock(about, className: "page_about details") + "<div class=\"stories_grid\">\n" + items.map(storyCell).joined() + "</div>\n")
-        return fileName
-    }
-
-    @discardableResult
-    package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) -> String {
-        write(fileName: fileName, template: .chatsPane, fields: [
-            "title": esc(title),
-            "sidebar": "<div class=\"dialog_list\">\n" + (try chats.enumerated().map { index, chat in
-                try ExportHTMLTemplate.dialog.render([
-                    "active": index == 0 ? " active" : "",
-                    "href": esc(ExportHTMLAssets.localHref(chat.messagesHref)),
-                    "avatar": ExportHTMLAssets.userpicHtml(colorIndex: chat.colorIndex, initials: chat.initials, photoSrc: chat.photoSrc, size: 48),
-                    "name": esc(chat.title),
-                    "subtitle": textBlock(chat.subtitle, className: "subname details"),
-                ])
-            }.joined()) + "</div>\n",
-            "initialPage": esc(ExportHTMLAssets.localHref(chats.first?.messagesHref ?? "")),
-        ])
-        return fileName
-    }
-
-    // MARK: - Building blocks
-
-    private func indexBody(menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) throws -> String {
-        let sections = try menu.map { item in
-            try ExportHTMLTemplate.menuItem.render([
-                "href": esc(item.href),
-                "counter": textBlock(item.counter, className: "counter details"),
-                "label": esc(item.title),
-            ])
-        }.joined()
-        let recent = try chats.isEmpty ? "" : textBlock(chatsHeader, className: "page_about details with_divider") + entryListHtml(chats)
-        return try ExportHTMLTemplate.indexBody.render(["sections": sections, "chats": recent])
-    }
-
-    private func storyCell(_ item: ExportStoryGridItem) throws -> String {
-        let media = item.mediaSrc
-        let thumb = item.thumbSrc ?? media
-        let wrapClass = item.isVideo ? " video_file_wrap" : " photo_wrap"
-        let classSuffix: String
-        let body: String
-        if let thumb {
-            classSuffix = media == nil ? "" : wrapClass
-            let playOverlay = item.isVideo ? "<div class=\"story_play\"></div>\n" : ""
-            body = "<img class=\"story_thumb\" src=\"\(esc(thumb))\"/>\n" + playOverlay + textBlock(item.dateBadge, className: "story_date_badge")
-        } else {
-            classSuffix = " story_placeholder userpic\((item.colorIndex % 8) + 1)"
-            body = textBlock(item.isVideo ? "Video" : "Photo", className: "story_type") + textBlock(item.dateBadge, className: "story_date")
-        }
-        let attributes = media.map {
-            " href=\"\(esc($0))\"" + (item.caption.isEmpty ? "" : " data-caption=\"\(esc(item.caption))\"")
-        } ?? ""
-        return try ExportHTMLTemplate.storyCell.render([
-            "tag": media == nil ? "div" : "a",
-            "class": classSuffix,
-            "attributes": attributes,
-            "body": body,
-        ])
-    }
-
-    private func entryListHtml(_ entries: [ExportListEntry]) throws -> String {
-        let rows = try entries.map { entry in
-            let details = textBlock(entry.subtitle, className: "subname details") + entry.info.map {
-                textBlock($0, className: "info details")
-            }.joined()
-            return try ExportHTMLTemplate.entry.render([
-                "tag": entry.href == nil ? "div" : "a",
-                "linkClass": entry.href == nil ? "" : " block_link",
-                "href": entry.href.map { " href=\"\(esc(ExportHTMLAssets.localHref($0)))\"" } ?? "",
-                "avatar": ExportHTMLAssets.userpicHtml(colorIndex: entry.colorIndex, initials: entry.initials, photoSrc: entry.photoSrc, size: 48),
-                "name": esc(entry.title),
-                "details": details,
-            ])
-        }.joined()
-        return "<div class=\"entry_list\">\n" + rows + "</div>\n"
-    }
-
-    private func textBlock(_ value: String?, className: String) -> String {
-        guard let value, !value.isEmpty else { return "" }
-        return "<div class=\"\(className)\">\(esc(value))</div>\n"
-    }
-
-    private func write(fileName: String, title: String, backLink: String?, bodyClass: String?, body: @autoclosure () throws -> String, headerOverride: String? = nil) {
-        let headerBlock: String
-        if let headerOverride = headerOverride {
-            headerBlock = headerOverride
-        } else {
-            let headerContent: String
-            if let backLink = backLink {
-                headerContent = "<a class=\"content\" href=\"\(esc(backLink))\">\n<div class=\"text bold\">\(esc(title))</div>\n</a>"
-            } else {
-                headerContent = "<div class=\"content\">\n<div class=\"text bold\">\(esc(title))</div>\n</div>"
+    package func writeIndex(fileName: String, title: String, accountName: String?, accountAvatarSrc: String?, accountColorIndex: Int, accountInitials: String, menu: [ExportMenuItem], chatsHeader: String?, chats: [ExportListEntry]) {
+        write(fileName, kind: 0, title: title) { text in
+            text.put(accountName ?? "")
+            text.put(accountAvatarSrc)
+            text.put(accountColorIndex)
+            text.put(accountInitials)
+            text.put(menu) {
+                $0.put($1.title)
+                $0.put($1.counter)
+                $0.put($1.href)
             }
-            headerBlock = "<div class=\"page_header\">\n\(headerContent)\n</div>"
+            text.put(chatsHeader)
+            text.put(chats, Self.put)
         }
-        let bodyClassAttr = bodyClass.map { " \($0)" } ?? ""
-        write(fileName: fileName, template: .overview, fields: [
-            "title": esc(title),
-            "header": headerBlock,
-            "bodyClass": bodyClassAttr,
-            "body": try body(),
-        ])
     }
 
-    private func write(fileName: String, template: ExportHTMLTemplate, fields: @autoclosure () throws -> [String: String]) {
+    package func writePersonalInfo(fileName: String, title: String, colorIndex: Int, initials: String, photoSrcs: [String], rows: [ExportInfoRow]) {
+        write(fileName, kind: 1, title: title) { text in
+            text.put(colorIndex)
+            text.put(initials)
+            text.put(photoSrcs) { $0.put($1) }
+            text.put(rows) {
+                $0.put($1.label)
+                $0.put($1.value)
+            }
+        }
+    }
+
+    package func writeListPage(fileName: String, title: String, about: String?, entries: [ExportListEntry]) {
+        write(fileName, kind: 2, title: title) { text in
+            text.put(about)
+            text.put(entries, Self.put)
+        }
+    }
+
+    package func writeStoriesGrid(fileName: String, title: String, about: String?, items: [ExportStoryGridItem]) {
+        write(fileName, kind: 3, title: title) { text in
+            text.put(about)
+            text.put(items) {
+                $0.put($1.mediaSrc)
+                $0.put($1.thumbSrc)
+                $0.put($1.isVideo)
+                $0.put($1.caption)
+                $0.put($1.dateBadge)
+                $0.put($1.colorIndex)
+            }
+        }
+    }
+
+    package func writeChatsPane(fileName: String, title: String, chats: [ExportChatPaneItem]) {
+        write(fileName, kind: 4, title: title) { text in
+            text.put(chats) {
+                $0.put($1.colorIndex)
+                $0.put($1.initials)
+                $0.put($1.title)
+                $0.put($1.subtitle)
+                $0.put($1.messagesHref)
+                $0.put($1.photoSrc)
+            }
+        }
+    }
+
+    private static func put(_ text: inout ExportText, _ entry: ExportListEntry) {
+        text.put(entry.colorIndex)
+        text.put(entry.initials)
+        text.put(entry.title)
+        text.put(entry.subtitle)
+        text.put(entry.href)
+        text.put(entry.photoSrc)
+        text.put(entry.info) { $0.put($1) }
+    }
+
+    private func write(_ fileName: String, kind: UInt64, title: String, _ page: (inout ExportText) -> Void) {
+        var text = ExportText { $0.put(title) }
+        page(&text)
         do {
-            try Data(template.render(fields()).utf8).write(to: baseURL.appendingPathComponent(fileName))
+            try Data(text.answer(telegram_export_overview, kind)).write(to: baseURL.appendingPathComponent(fileName))
         } catch { writeError = writeError ?? error }
-    }
-
-    // MARK: - Escaping
-
-    private func esc(_ string: String) -> String {
-        return ExportHTMLAssets.escapePlain(string, convertNewlines: false)
-    }
-
-    private func escMultiline(_ string: String) -> String {
-        return esc(string).replacingOccurrences(of: "\n", with: "<br>")
     }
 }

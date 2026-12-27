@@ -1,4 +1,5 @@
 import ChatHistoryModel
+import ChatModeTypes
 import Foundation
 import HostedRows
 import LoomCompiler
@@ -161,6 +162,58 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testASkinNamesTheChannelAboveItsPosts() throws {
+        defer { applyChatTokens(nil) }
+        try cardContext { context, peer, _ in
+            let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_005)), title: "Channel", info: .broadcast(.init(flags: [])))
+            let interaction = ChatInteraction(chatLocation: .peer(channel.id), context: context, mode: .history)
+            let forward = MessageForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let photo = cardMessage(chat: channel, media: [localTestPhoto(77)]).withUpdatedAuthor(channel).withUpdatedFlags([.Incoming]).withUpdatedForwardInfo(forward)
+            for named in [false, true] {
+                applyChatTokens(named ? ["channelPostName": 1] : nil)
+                let rows = prepareRows([bubbleTestEntry(photo), bubbleTestEntry(photo.withUpdatedMedia([]).withUpdatedText("A post"))], interaction: interaction)
+                let names = rows.map { ($0 as? ChatCompactTextItem)?.chrome.header ?? ($0 as? ChatCompactMediaItem)?.mediaHeader }
+                XCTAssertEqual(names.map { $0?.author.attributedString.string }, Array(repeating: named ? "Channel" : nil, count: 2))
+                for name in names.compactMap({ $0 }) {
+                    guard case .peerInfo(_, channel.id, _, false, _, _)? = name.author.attributedString.attribute(.link, at: 0, effectiveRange: nil) as? inAppLink else { return XCTFail("The name does not open the channel's page") }
+                }
+            }
+        }
+    }
+
+    func testAPostShowsItsAuthorOnce() throws {
+        try cardContext { context, alice, _ in
+            let photo = localTestPhoto(77), file = localTestFile(79, mime: "application/zip", attributes: [.FileName(fileName: "Notes.zip")])
+            let music = localTestFile(78, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: "Track", performer: "Band", waveform: nil), .FileName(fileName: "track.mp3")])
+            let forward = MessageForwardInfo(author: user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(3)), name: "Bob"), source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let posts: [(name: String, person: Bool, media: Media?, forward: MessageForwardInfo?, album: MessageGroupInfo?, inChannel: String, inComments: String)] = [
+                ("text", true, nil, nil, nil, "name, avatar", "name"), ("photo", true, photo, nil, nil, "avatar", "Signed"), ("album", true, photo, nil, MessageGroupInfo(stableId: 9), "avatar", "Signed"),
+                ("forwarded photo", true, photo, forward, nil, "avatar", "Signed"), ("music", true, music, nil, nil, "name, avatar", "name"), ("file", true, file, nil, nil, "name, avatar", "name"),
+                ("the channel's text", false, nil, nil, nil, "Signed", "Signed"), ("the channel's photo", false, photo, nil, nil, "Signed", "Signed"), ("the channel's album", false, photo, nil, MessageGroupInfo(stableId: 9), "Signed", "Signed")
+            ]
+            for (profiles, comments) in [(true, false), (true, true), (false, false), (false, true)] {
+                let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(profiles ? 9_310_006 : 9_310_007)), title: "Channel", info: .broadcast(.init(flags: profiles ? [.messagesShouldHaveProfiles] : [])))
+                let ids = [1, 2].map { MessageId(peerId: channel.id, namespace: Namespaces.Message.Cloud, id: $0) }
+                let thread = ChatReplyThreadMessage(peerId: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_008)), threadId: 100, channelMessageId: ids[0], isChannelPost: true, isForumPost: false, isMonoforumPost: false,
+                                                    maxMessage: nil, maxReadIncomingMessageId: nil, maxReadOutgoingMessageId: nil, unreadCount: 0, initialFilledHoles: IndexSet(), initialAnchor: .automatic, isNotAvailable: false)
+                let interaction = ChatInteraction(chatLocation: comments ? .thread(thread) : .peer(channel.id), context: context, mode: comments ? .thread(mode: .comments(origin: ids[0])) : .history)
+                for post in posts {
+                    let entries = ids.prefix(post.album == nil ? 1 : 2).map { id in
+                        bubbleTestEntry(makeChatTestMessage(
+                            stableId: UInt32(id.id), id: id, groupingKey: post.album.map { Int64($0.stableId) }, groupInfo: post.album, timestamp: 1_800_000_000, flags: [.Incoming], forwardInfo: post.forward,
+                            author: post.person && profiles ? alice : channel, text: post.media == nil ? "A post" : "", attributes: [ViewCountMessageAttribute(count: 5), AuthorSignatureMessageAttribute(signature: "Signed")],
+                            media: post.media.map { [$0] } ?? [], peers: SimpleDictionary([channel.id: channel, alice.id: alice])))
+                    }
+                    let row = try XCTUnwrap(prepareRows(post.album.map { [.groupedPhotos(entries, groupInfo: $0)] } ?? entries, interaction: interaction).first)
+                    let chrome = try XCTUnwrap((row as? ChatCompactTextItem)?.chrome ?? (row as? any ChatCompactMediaChromeRow)?.mediaChrome, "\(type(of: row))")
+                    let shown = [chrome.header == nil ? nil : "name", chrome.avatarInset > 0 ? "avatar" : nil, chrome.channel?.signature?.attributedString.string].compactMap { $0 }.joined(separator: ", ")
+                    XCTAssertEqual(shown, !profiles ? "Signed" : comments ? post.inComments : post.inChannel, "\(post.name), profiles: \(profiles), comments: \(comments)")
+                    XCTAssertEqual(chrome.channel?.signatureName, "Signed")
+                }
+            }
+        }
+    }
+
     func testMusicAndRoundVideosShowTheirInlineKeyboard() throws {
         try cardContext { context, peer, interaction in
             context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))
@@ -256,6 +309,12 @@ extension ChatHistoryMediaModeTests {
             let ev2 = AdminLogEvent(id: 101, peerId: peer.id, date: 1_800_000_020, action: .editMessage(prev: edit1, new: edit2))
             let (older, newer) = (logRow(edit1, ev1), logRow(edit2, ev2))
             XCTAssertTrue(edit1.stableId == edit2.stableId && older.stableId != newer.stableId && logRow(edit2, ev2).stableId == newer.stableId)
+            let hidden = edit1.withUpdatedText("The gardener").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 4 ..< 12, type: .Spoiler)])])
+            for page in [nil, localTestPhoto(1)].map({ (photo: TelegramMediaImage?) in TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: "Original", title: nil, text: hidden.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: photo, file: nil, story: nil, attributes: [], instantPage: nil))) }) {
+                let row = try XCTUnwrap(logRow(edit2.withUpdatedMedia([page]), .init(id: 102, peerId: peer.id, date: 1_800_000_030, action: .editMessage(prev: hidden, new: edit2))) as? ChatCompactTextItem)
+                _ = row.makeSize(460, oldWidth: 0)
+                XCTAssertEqual(((row.original ?? row.webpageLayout)?.textLayout?.value as? ChatTextSpans)?.spoilerRanges, [NSRange(location: 13, length: 8)])
+            }
             let model = ChatLoomHistoryModel()
             model.container.frame = NSRect(x: 0, y: 0, width: 460, height: 120)
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, newer)], updated: [], state: .down(false)))

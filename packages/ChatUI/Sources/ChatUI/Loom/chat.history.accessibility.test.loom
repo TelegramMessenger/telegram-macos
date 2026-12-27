@@ -5,6 +5,17 @@ test "text message reads the author and the text" {
     expect(state("spoken").help == nil)
 }
 
+test "text and link previews without an author use the generic message label" {
+    handle("describe", args: [["kind": ["type": "text", "text": "Hi"], "incoming": true, "author": ""]])
+    expect(state("spoken").label == "Message")
+    expect(state("spoken").value == "Hi")
+    expect(state("spoken").help == nil)
+    handle("describe", args: [["kind": ["type": "linkPreview", "text": "See", "title": "Site"], "incoming": true]])
+    expect(state("spoken").label == "Message")
+    expect(state("spoken").value == "See. Page preview. Title: Site")
+    expect(state("spoken").help == nil)
+}
+
 test "outgoing text is your message with its delivery status" {
     handle("describe", args: [["kind": ["type": "text", "text": "Hi"], "incoming": false, "status": "sent", "read": true]])
     expect(state("spoken").label == "Your message")

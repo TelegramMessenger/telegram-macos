@@ -233,7 +233,7 @@ final class ChatSearchController {
             case .previousSearchResult: self.prevAction()
             case .nextSearchResult: self.nextAction()
             case .searchFrom: self.searchView.initToken()
-            case .searchCalendar: self.showCalendar()
+            case .searchCalendar: _ = self.parentInteractions.showCalendar(at: Date())
             case .cancelSearch: self.cancelSearch()
             case .selectSearchTag:
                 guard self.chatInteraction.interactionContext.isPremium, let key = args.first?.asString else { return }
@@ -332,11 +332,6 @@ final class ChatSearchController {
             window.makeFirstResponder(searchView.field.textInput)
         }
         searchView.change(state: .Focus, animated)
-    }
-
-    private func showCalendar() {
-        let interaction = parentInteractions
-        _ = interaction.showCalendar(at: Date(), select: interactions.calendarAction)
     }
 
     private func closeCalendarPopover() {
@@ -470,7 +465,7 @@ final class ChatSearchController {
                 }
                 return []
             }
-            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: value.searchState.request, includeRecent: false), currentQuery: contextQueryState?.0, context: context, includeSelf: true) {
+            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: value.searchState.request, includeRecent: false), currentQuery: nil, context: context, includeSelf: true) {
                 contextQueryState?.1.dispose()
                 contextQueryState = (updatedQuery, (updates |> deliverOnMainQueue).start(next: { [weak self] result in
                     self?.publishResults(animated: animated) { state in

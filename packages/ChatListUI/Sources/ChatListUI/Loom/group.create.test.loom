@@ -30,7 +30,27 @@ test "missing owner" {
 test "a group's name loses the spaces around it" {
     set(name: " Friends ", requiresUsername: false)
     handle("done")
-    expectCall("peers.createGroup", args: ["Friends", peerIds, autoremove, "", requiresForum, supergroup || requiresForum], count: 1)
+    expectCall("peers.createGroup", args: ["Friends", peerIds, timeout(), "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
+test "a new group gets the auto-delete time that the page shows" {
+    set(name: "Friends", requiresUsername: false, privacy: ["available": true, "timeout": 86400])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Friends", peerIds, 86400, "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
+test "a new group without auto-delete says so" {
+    set(name: "Friends", requiresUsername: false, privacy: ["available": true, "timeout": 86400])
+    handle("timerPicked", args: [0])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Friends", peerIds, 0, "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
+test "a refused group stays open and says why" {
+    scenario("refused")
+    handle("done")
+    expectCall("ui.info", args: ["Sorry, you can't create a group with these users due to their privacy settings."], count: 1)
+    expect(!creating && !bar.loading)
 }
 
 test "no members" {
@@ -214,6 +234,22 @@ test "revoking a link reveals the username field and photo menu removes a photo"
     expect(state("photo") == "")
 }
 
+test "a cancelled release of a link is no refusal" {
+    scenario("cancelled")
+    handle("remove", args: ["500"])
+    handle("revokeConfirmed")
+    expectCall("peers.revokePublicName", args: ["500"], count: 1)
+    expect(state("revoking") == "" && !state("revoked"))
+    expectCall("ui.info", count: 0)
+}
+
+test "a link that couldn't be released says so" {
+    scenario("revoke")
+    handle("revokeFinished", args: [false])
+    expect(!element("username").exists)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
+
 test "a month for a new group is the month of the settings and the chat" {
     set(options: ["ready": true])
     set(privacy: ["available": true, "timeout": 0])
@@ -229,4 +265,22 @@ test "a pasted link or name is checked as the name in it" {
     set(username: "")
     type("username", "@abcdefghijklmnopqrstuvwxyz_12345")
     expect(username == "abcdefghijklmnopqrstuvwxyz_12345")
+}
+
+test "the group name clears the photo by the gap of the creation box" {
+    expect((element("photo").frame.x == 34 && element("photo").frame.width == 52) || (element("photo").frame.x == 24 && element("photo").frame.width == 72))
+    expect(element("name").frame.x == element("photo").frame.x + (element("photo").frame.x == 34 ? 62 : 99))
+}
+
+test "a suggested name leaves out the people who don't fit, so the group can be created" {
+    set(name: "", requiresUsername: false, options: ["ready": true, "requiresUsername": false, "prefix": "", "channels": []])
+    set(suggestedMembers: [["user": ["firstName": "Alexandria Konstantinopolskaya of the Northern Mountains"]], ["user": ["firstName": "Maximiliano Fernandez de la Vega y Santiago"]], ["user": ["firstName": "Christopher Montgomery Wellington the Third"]]])
+    handle("change", args: ["suggestedMembers"])
+    expect(name == "Alexandria Konstantinopolskaya of the Northern Mountains & Maximiliano Fernandez de la Vega y Santiago" && opened == name)
+    handle("done")
+    expectCall("peers.createGroup", count: 1)
+}
+
+test "two people whose names don't fit together get no suggested name" {
+    expect(suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Alexandria Konstantinopolskaya of the Northern Mountains and Sea"]) == "" && suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Lin"]) == "Alexandria Konstantinopolskaya of the Northern Mountains and Sea & Lin")
 }

@@ -22,23 +22,14 @@ import TelegramTheme
 import TelegramUtils
 
 final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
-    static var screenId: String { PeerMediaMyStories.screenId }
-
     static func pushMyStories(context: Context) {
         let navigation = context.bindings.rootNavigation()
-        switch PeerMediaMyStories.destination(isShowingMyStories: isShowingMyStories(navigation.controller, context: context), makeLoomPage: {
+        let showing = (navigation.controller as? LoomScreenController).map { screen in
+            PeerMediaMyStories.isCurrentPage(screenId: screen.screenId, screenAccount: screen.account, account: context, marker: myStoriesMarker(for: screen))
+        } ?? false
+        if case let .loom(page) = PeerMediaMyStories.destination(isShowingMyStories: showing, makeLoomPage: {
             LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "myStoriesOnly": true], native: ["mode": PeerMediaMyStories.mode]) as? LoomScreenController
-        }) {
-        case .current, .unavailable:
-            break
-        case let .loom(page):
-            LoomScreens.open(page, in: navigation)
-        }
-    }
-
-    private static func isShowingMyStories(_ controller: LoomScreenHost?, context: Context) -> Bool {
-        guard let screen = controller as? LoomScreenController else { return false }
-        return PeerMediaMyStories.isCurrentPage(screenId: screen.screenId, screenAccount: screen.account, account: context, marker: myStoriesMarker(for: screen))
+        }) { LoomScreens.open(page, in: navigation) }
     }
 
     private static func myStoriesMarker(for screen: LoomScreenController) -> PeerMediaMyStories.Marker {
@@ -51,7 +42,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private let isProfileIntended: Bool
     private let isBot: Bool
     private let myStoriesOnly: Bool
-    private let owner: PeerMediaOwner
+    let owner: PeerMediaOwner
     private let starGiftsProfile: ProfileGiftsContext?
     private var origin: AnalyticsContext
     let interactions: ChatInteraction
@@ -72,7 +63,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private var listSearches: [PeerMediaCollectionMode: any PeerMediaSearchable] = [:]
     private let tabsDisposable = MetaDisposable(), countersDisposable = MetaDisposable()
     var subtitleChanged: ((String?) -> Void)?
-    var isBarReal: Bool { owner.hasRealBar(isDirectory: directory != nil) }
     var accountDirectory = false
     private let peerDisposable = MetaDisposable(), deleteDisposable = MetaDisposable()
     private let selectionMessagesDisposable = MetaDisposable()
@@ -201,8 +191,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         }
         return true
     }
-
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
     func perform(_ value: Value) {
         guard case let .list(command) = value, let name = command.first?.asString else { return }

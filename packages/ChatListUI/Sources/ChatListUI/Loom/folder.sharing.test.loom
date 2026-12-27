@@ -30,3 +30,16 @@ test "a folder without a name reads as All Chats" {
     set(folder: ["mode": "remove", "name": nil, "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
     expect(count(folderNameSpans()) == 1 && folderNameSpans()[0].text == folderName())
 }
+
+test "a channel of a shared folder counts subscribers and a group counts members" {
+    set(counts: ["1": 15, "2": 15])
+    expect(peerStatus(["id": "1", "isChannel": true, "isForum": false]) == "15 subscribers")
+    expect(peerStatus(["id": "2", "isChannel": false, "isForum": false]) == "15 members")
+}
+
+test "the question before a shared folder is deleted has a delete button" {
+    set(folder: ["mode": "remove", "name": "Work", "nameEmoji": [], "localFilterId": 3, "hasSharedLinks": true, "defaultSelection": nil, "peers": []])
+    handle("refreshButtons")
+    handle("primary")
+    expectCall("ui.confirm", args: ["removeConfirmed", "Delete Folder?", "Are you sure you want to delete this folder? This will also deactivate all the invite links created to share this folder.", "Delete", true])
+}

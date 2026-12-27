@@ -22,7 +22,7 @@ extension InstantPageHostedEmbed {
     }
 
     func request(_ changed: @escaping (Value) -> Void) -> PlatformWebEmbed {
-        PlatformWebEmbed(url: url, html: html, scrolls: enableScrolling, restrict: { LockdownMode.applyWebLockdown(to: $0) }, decide: { confirmPageNavigation(of: .webEmbeds, to: $0, completion: $1) }) { event, data in
+        PlatformWebEmbed(url: url, html: html, site: site, scrolls: enableScrolling, restrict: { LockdownMode.applyWebLockdown(to: $0) }, decide: { confirmPageNavigation(of: .webEmbeds, to: $0, completion: $1) }) { event, data in
             guard event == "resize_frame", let fields = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String: Any],
                   let height = fields["height"] as? Int else { return }
             changed(.double(Double(height)))

@@ -31,39 +31,34 @@ public struct GPreviewValue {
 }
 
 public func <(lhs: GalleryEntry, rhs: GalleryEntry) -> Bool {
-    switch lhs {
-    case let .message(left):
-        guard case let .message(right) = rhs else { return false }
+    switch (lhs, rhs) {
+    case let (.message(left), .message(right)):
         return left < right
-    case let .photo(left, _, _, _, _, _, _, _, _):
-        guard case let .photo(right, _, _, _, _, _, _, _, _) = rhs else { return false }
+    case let (.photo(left, _, _, _, _, _, _, _, _), .photo(right, _, _, _, _, _, _, _, _)):
         return left < right
-    case let .media(_, left, _):
-        guard case let .media(_, right, _) = rhs else { return false }
+    case let (.media(_, left, _), .media(_, right, _)):
         return left < right
-    case let .instantMedia(left, _):
-        guard case let .instantMedia(right, _) = rhs else { return false }
+    case let (.instantMedia(left, _), .instantMedia(right, _)):
         return left.index < right.index
+    default:
+        return false
     }
 }
 
 public func ==(lhs: GalleryEntry, rhs: GalleryEntry) -> Bool {
-    switch lhs {
-    case let .message(left):
-        guard case let .message(right) = rhs else { return false }
+    switch (lhs, rhs) {
+    case let (.message(left), .message(right)):
         return left.stableId == right.stableId
-    case let .photo(lhsIndex, lhsId, lhsPhoto, lhsReference, lhsPeer, _, lhsDate, lhsCaption, lhsPublicPhoto):
-        guard case let .photo(rhsIndex, rhsId, rhsPhoto, rhsReference, rhsPeer, _, rhsDate, rhsCaption, rhsPublicPhoto) = rhs else {
-            return false
-        }
+    case let (.photo(lhsIndex, lhsId, lhsPhoto, lhsReference, lhsPeer, _, lhsDate, lhsCaption, lhsPublicPhoto),
+              .photo(rhsIndex, rhsId, rhsPhoto, rhsReference, rhsPeer, _, rhsDate, rhsCaption, rhsPublicPhoto)):
         return lhsIndex == rhsIndex && lhsId == rhsId && lhsPhoto.isEqual(to: rhsPhoto) && lhsReference == rhsReference
             && lhsPeer.isEqual(rhsPeer) && lhsDate == rhsDate && lhsCaption == rhsCaption && lhsPublicPhoto == rhsPublicPhoto
-    case let .instantMedia(left, _):
-        guard case let .instantMedia(right, _) = rhs else { return false }
+    case let (.instantMedia(left, _), .instantMedia(right, _)):
         return left == right
-    case let .media(left, lhsIndex, _):
-        guard case let .media(right, rhsIndex, _) = rhs else { return false }
+    case let (.media(left, lhsIndex, _), .media(right, rhsIndex, _)):
         return left.isEqual(to: right) && lhsIndex == rhsIndex
+    default:
+        return false
     }
 }
 public enum GalleryEntry: Comparable {
@@ -79,10 +74,6 @@ public enum GalleryEntry: Comparable {
         case let .instantMedia(media, _): return media.pageId ?? AnyHashable(media.index)
         case let .media(_, index, message): return ChatHistoryEntryId.mediaId(index, message)
         }
-    }
-
-    public var canShare: Bool {
-        canShare(cachedData: nil)
     }
 
     public func canShare(cachedData: CachedPeerData?) -> Bool {
@@ -157,11 +148,6 @@ public enum GalleryEntry: Comparable {
         }
     }
 
-    public var chatEntry: ChatHistoryEntry? {
-        guard case let .message(entry) = self else { return nil }
-        return entry
-    }
-
     public var message: Message? {
         switch self {
         case let .message(entry): return entry.message
@@ -178,10 +164,6 @@ public enum GalleryEntry: Comparable {
         case let .media(media, _, _): return media
         default: return nil
         }
-    }
-
-    public var isProtected: Bool {
-        isProtected(cachedData: nil)
     }
 
     func isProtected(cachedData: CachedPeerData?) -> Bool {
@@ -253,10 +235,6 @@ public class MGalleryItem {
     public struct PublicPhoto {
         public let image: TelegramMediaImage
         public let peer: TelegramUser
-        public init(image: TelegramMediaImage, peer: TelegramUser) {
-            self.image = image
-            self.peer = peer
-        }
     }
     public var publicPhoto: PublicPhoto?
     public var disableAnimations = false
@@ -276,6 +254,7 @@ public class MGalleryItem {
     public func request(immediately: Bool = true) {}
     public func fetch() {}
     public func releaseResources() {}
+    func export(for window: PlatformWindow) -> MediaExport? { entry.file.map { export($0, for: window) } }
     public func appear(for view: PlatformHost?) { appearSignal.set(true) }
     public func disappear(for view: PlatformHost?) { appearSignal.set(false) }
 
@@ -296,7 +275,7 @@ public class MGalleryItem {
         if let message = entry.message, !message.text.isEmpty, !(message.anyMedia is TelegramMediaWebpage) {
             var text = message.text
             var entities = message.entities
-            if case let .complete(toLang: toLang)? = entry.chatEntry?.additionalData.translate,
+            if case let .message(chatEntry) = entry, case let .complete(toLang: toLang)? = chatEntry.additionalData.translate,
                let attribute = message.translationAttribute(toLang: toLang) {
                 text = attribute.text
                 entities = attribute.entities
@@ -304,15 +283,14 @@ public class MGalleryItem {
             if let adAttribute = message.adAttribute {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
-            let close: () -> Void = { [weak viewer] in viewer?.close() }
             let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: theme.colors.link, code: theme.colors.monospacedCode,
                                                  quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: theme.colors.accent.cgColor), space: 4, collapsable: $0) },
                                                  underlineLinks: false)
             let source = LoomCaptionSpans(text: text, entities: entities, fontSize: .text, colors: colors, associatedMedia: message.associatedMedia) {
-                AppActions.perform(.galleryCaptionLink, context, (message, $0, $1, close)) ?? nil
+                AppActions.perform(.galleryCaptionLink, context, (message, $0, $1)) ?? nil
             }
             let interactions = TextViewInteractions(processURL: { link in
-                GalleryHooks.executeLink(link, { if $0 { viewer?.close() } })
+                AppActions.perform(.linkOpen, context, (link, viewer?.window, false, nil, { if $0 { viewer?.close() } }, nil))
             })
             self.caption = GalleryMessageCaption(source.sections, context: context, interactions: interactions)
             self.photoCaption = nil
@@ -396,6 +374,10 @@ public class MGalleryItem {
                 return EmptyDisposable
             } |> deliverOn(graphicsThreadPool) |> map { $0.execute(arguments, $0.data)?.makeImage() }
         }
+    }
+
+    final func export(_ file: TelegramMediaFile, for window: PlatformWindow) -> MediaExport {
+        MediaExport(entry.reference(for: file), from: context.account.postbox, for: window)
     }
 
     func bindResourcePath(_ resource: TelegramMediaResource, extension pathExtension: String) {

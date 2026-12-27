@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum DocumentRecognitionMode: Int32 {
     case text = 1, qr, textAndQR
@@ -62,30 +63,21 @@ public extension DocumentSubject {
 
     static func crop(bgra: Data, width: Int, height: Int, bytesPerRow: Int) -> (subject: DocumentSubject, rgba: Data)? {
         guard DocumentLimits.validPixels(width: width, height: height, bytesPerRow: bytesPerRow),
-              bgra.count >= height * bytesPerRow else { return nil }
-        var pixels = [UInt8](bgra.prefix(height * bytesPerRow))
-        var left = width, top = height, right = 0, bottom = 0
-        for y in 0 ..< height {
-            for x in 0 ..< width where pixels[y * bytesPerRow + x * 4 + 3] > 8 {
-                left = min(left, x)
-                right = max(right, x + 1)
-                top = min(top, y)
-                bottom = y + 1
-            }
+              bgra.count >= height * bytesPerRow,
+              width <= 0xFFFF, height <= 0xFFFF, bytesPerRow <= Int(UInt32.max) else { return nil }
+        let header = UInt64(width) | (UInt64(height) << 16) | (UInt64(bytesPerRow) << 32)
+        let pixels = [UInt8](bgra.prefix(height * bytesPerRow))
+        guard let raw = telegram_document_records_crop(header, pixels, pixels.count).bytes, raw.count >= 40 else { return nil }
+        func u32(_ at: Int) -> Int {
+            Int(UInt32(raw[at]) | UInt32(raw[at + 1]) << 8 | UInt32(raw[at + 2]) << 16 | UInt32(raw[at + 3]) << 24)
         }
-        guard left < right else { return nil }
-        let cropWidth = right - left, cropHeight = bottom - top
-        let x = CGFloat(left) / CGFloat(width), y = 1 - CGFloat(bottom) / CGFloat(height)
-        let rect = CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: CGFloat(cropWidth) / CGFloat(width), height: CGFloat(cropHeight) / CGFloat(height)))
-        let subject = DocumentSubject(width: cropWidth, height: cropHeight, rect: rect)
-        var rgba = Data(capacity: subject.width * subject.height * 4)
-        for y in top ..< bottom {
-            let start = y * bytesPerRow + left * 4, end = start + subject.width * 4
-            for offset in stride(from: start, to: end, by: 4) {
-                pixels.swapAt(offset, offset + 2)
-            }
-            rgba.append(contentsOf: pixels[start ..< end])
+        func f64(_ at: Int) -> CGFloat {
+            var bits: UInt64 = 0
+            for i in 0 ..< 8 { bits |= UInt64(raw[at + i]) << (i * 8) }
+            return CGFloat(Double(bitPattern: bits))
         }
-        return (subject, rgba)
+        let rect = CGRect(origin: CGPoint(x: f64(8), y: f64(16)), size: CGSize(width: f64(24), height: f64(32)))
+        let subject = DocumentSubject(width: u32(0), height: u32(4), rect: rect)
+        return (subject, Data(raw[40...]))
     }
 }

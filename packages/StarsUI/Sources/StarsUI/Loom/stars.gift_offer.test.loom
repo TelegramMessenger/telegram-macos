@@ -1,11 +1,17 @@
-test "a failed offer gives the button back silently, as before" {
+test "a failed offer gives the button back with the unknown error, and leaving stays silent" {
     scenario("error")
     expectCall("ui.confirmTable", count: 1)
     expectCall("gifts.sendOffer", count: 1)
     expect(state("sending") == false)
     expect(state("canClose") == true)
     expect(state("button").loading == false)
-    expectCall("ui.info", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(25)
+    advance(25)
+    expectCall("gifts.sendOffer", count: 2)
+    expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
 
@@ -97,4 +103,16 @@ test "an offer takes the digits of another keyboard" {
     set(currency: "TON")
     handle("input", args: ["amount", "٢,٥"])
     expect(state("amountText") == "2,5")
+}
+
+test "an offer before the balance is known does not open a top-up" {
+    scenario("ready")
+    set(currency: "XTR", amountText: "500", stars: ["available": false, "ready": false, "balance": 0, "nanos": 0], ton: nil)
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("ui.confirmTable", count: 0)
+    set(stars: ["available": true, "ready": true, "balance": 5000, "nanos": 0])
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("ui.confirmTable", count: 1)
 }

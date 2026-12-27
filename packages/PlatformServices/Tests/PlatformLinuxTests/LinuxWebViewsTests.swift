@@ -16,9 +16,9 @@ final class LinuxWebViewsTests: XCTestCase {
 
         init(_ setup: PlatformWebViewSetup, _ client: LinuxWebPageClient) { (self.setup, self.client) = (setup, client) }
 
-        func load(_ url: URL, prefersCache: Bool) {
-            calls.append("load \(url.absoluteString)\(prefersCache ? " cached" : "")")
-            send(.address(url.absoluteString))
+        func load(_ request: PlatformWebRequest) {
+            calls.append("load \(request.url.absoluteString)\(request.prefersCache ? " cached" : "")\(request.referrer.map { " from \($0)" } ?? "")")
+            send(.address(request.url.absoluteString))
         }
 
         func reload() { calls.append("reload") }
@@ -532,9 +532,9 @@ final class LinuxWebViewsTests: XCTestCase {
     func testTheSetupAndTheCacheReachTheEngine() {
         let setup = PlatformWebViewSetup(messageName: "a", store: .ephemeral), browser = Browser(setup)
         XCTAssertTrue(browser.page.setup === setup)
-        _ = browser.view.load(PlatformWebRequest(URL(string: one)!, prefersCache: true))
+        _ = browser.view.load(PlatformWebRequest(URL(string: one)!, prefersCache: true, referrer: two))
         browser.view.loadFile(URL(string: "file:///a")!)
-        XCTAssertEqual(browser.page.calls, ["load \(one) cached", "load file:///a"])
+        XCTAssertEqual(browser.page.calls, ["load \(one) cached from \(two)", "load file:///a"])
     }
 
     func testLockdownAndAMissingEngineLoadNothing() {

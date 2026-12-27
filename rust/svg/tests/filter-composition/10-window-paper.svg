@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <filter id="soft-paper" x="-14%" y="-16%" width="128%" height="132%" color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="1.7" result="edge"/>
+        <feOffset in="edge" dx="2.5" dy="1.25" result="offset"/>
+        <feMerge><feMergeNode in="offset"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#eedbb9"/>
+    <rect x="59" y="40" width="268" height="176" rx="15" fill="#548293"/>
+    <svg x="74" y="54" width="237" height="149" viewBox="0 0 170 105" filter="url(#soft-paper)">
+      <path d="M-8 104L26 44L74 74L115 24L179 88V111H-8Z" fill="#7eaa8d"/>
+      <path d="M10 123L55 66L89 89L130 48L177 93V130Z" fill="#d1a57c"/>
+      <circle cx="148" cy="16" r="28" fill="#df916c" opacity=".87"/>
+      <path d="M-10 70C43 31 48 107 91 54" fill="none" stroke="#eee6b2" stroke-width="5"/>
+    </svg>
+</svg>

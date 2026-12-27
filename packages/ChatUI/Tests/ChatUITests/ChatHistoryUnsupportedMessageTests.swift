@@ -1,5 +1,7 @@
 import Foundation
 import ChatHistoryModel
+@testable import InputDataUI
+import LoomCompiler
 import LoomUI
 import Postbox
 import TelegramCore
@@ -57,6 +59,18 @@ final class ChatHistoryUnsupportedMessageTests: ChatUITestCase {
 }
 
 extension ChatHistoryMediaModeTests {
+    func testThePressedUpdateOfAnUnsupportedMessageOpensThePageThatLooksForOne() throws {
+        try cardContext { context, peer, _ in
+            let interaction = ChatInteraction(chatLocation: .peer(peer.id), context: LoomMediaTestContext(account: context.account, accountManager: context.accountManager), mode: .history)
+            let message = makeChatTestMessage(stableId: 82, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 82), timestamp: 1, flags: [.Incoming], author: peer, media: [TelegramMediaUnsupported()])
+            let item = try XCTUnwrap(ChatCompactUnsupportedItem.make(CGSize(width: 420, height: 0), entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: nil)), page = "settings.appupdate"
+            LoomScreenIndex.added[page] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"ChatUITests.OpenedGiftPage\"\nRect()").encoded()), header: LoomScreenHeader(id: page))
+            defer { (LoomScreenIndex.added[page], OpenedGiftPage.opened) = (nil, []) }
+            item.updateApp()
+            XCTAssertEqual(OpenedGiftPage.opened.map(\.state), [["modal": true, "check": true]])
+        }
+    }
+
     func testUnsupportedWarningUsesTheSameHitFrameAfterArtworkRefusal() throws {
         applyMacEnglishStrings()
         try cardContext { _, peer, interaction in

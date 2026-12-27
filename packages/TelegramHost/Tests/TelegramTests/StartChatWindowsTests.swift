@@ -1,14 +1,15 @@
-import AppWiring
-import BuildConfig
+@testable import AppWiring
 import ChatListUI
+import ChatModeTypes
 import ChatUI
 import Foundation
 import InputDataUI
+import LoomCompiler
 import LoomDesktop
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
+import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -16,16 +17,16 @@ import TelegramCore
 import TelegramUtils
 import XCTest
 
-final class StartChatWindowsTests: XCTestCase {
-    private final class Presenter: LoomWindowPresenter {
-        var shown: [ObjectIdentifier] = []
-        func present(_ window: LoomPresentedWindow) { if !shown.contains(ObjectIdentifier(window)) { shown.append(ObjectIdentifier(window)) } }
-        func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 == ObjectIdentifier(window) } }
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-    }
+final class ShownWindows: LoomWindowPresenter {
+    private(set) var shown: [LoomPresentedWindow] = []
+    func present(_ window: LoomPresentedWindow) { if !shown.contains(where: { $0 === window }) { shown.append(window) } }
+    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func place(_: LoomPresentedWindow, _: CGRect) {}
+    func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
+    func hidesInTray(_ window: LoomPresentedWindow) -> Bool { !shown.contains { $0 === window } }
+}
 
+final class StartChatWindowsTests: XCTestCase {
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static var started: TelegramStart?
 
@@ -33,53 +34,65 @@ final class StartChatWindowsTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("telegram-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
         _ = try LoomHostProgram([], size: TelegramStart.size)
-        let usual = Platform.current
-        addTeardownBlock {
-            LoomPresentedWindow.presenter = nil
-            Platform.install(usual)
-        }
-        Platform.install(Platform.headless())
+        addTeardownBlock { LoomPresentedWindow.presenter = nil }
         let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in })
         Self.started = start
         start.start(sample: folder.path)
         let app = try XCTUnwrap(start.app)
         XCTAssertTrue(wait { app.context != nil }, "the account is not open")
         let main = try XCTUnwrap(app.context), id = main.account.id
+        XCTAssertEqual(start.window.perform(shortcut: "lock_passcode"), .invoked)
 
         LoomPresentedWindow.presenter = nil
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
         XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
 
-        let presenter = Presenter()
+        let presenter = ShownWindows()
         LoomPresentedWindow.presenter = presenter
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
         let own = try XCTUnwrap(app.chats.context(peerId: Self.friend, accountId: id)), window = try XCTUnwrap(own.hostWindow as? PortableWindow)
         XCTAssertFalse(window === start.window)
         XCTAssertTrue(StartContext.current === main)
-        XCTAssertTrue(wait { presenter.shown == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
+        XCTAssertTrue(wait { presenter.shown.map(ObjectIdentifier.init) == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
         XCTAssertEqual(ChatController<StartContext>.binding(own.bindings.rootNavigation().controller)?.chatLocation.peerId, Self.friend)
+        let pages = own.bindings.rootNavigation(), message = MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 1), whole = ChatLocation.peer(Self.friend), topic = ChatLocation.makeSaved(Self.friend, threadId: 1), inTopic = ChatMode.thread(mode: .topic(origin: message))
+        for (location, mode, target, depth) in [(whole, ChatMode.history, MessageId?.none, 1), (whole, .history, message, 1), (topic, inTopic, nil, 2), (topic, inTopic, nil, 2), (whole, .scheduled, nil, 3)] {
+            var opened: LoomScreenHost?
+            main.openChat(location, mode: mode, focus: .init(messageId: target)) { opened = $0 }
+            XCTAssertTrue(wait { opened === pages.controller } && pages.stack.count == depth, "\(location) \(mode): \(pages.stack.count)")
+        }
         XCTAssertEqual(own.bindings.rootNavigation().view.frame.size, CGSize(width: 500, height: 600))
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
+        start.window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: start.window, keyPress: KeyboardKey.W.rawValue, modifiers: .meta, location: .zero))
+        XCTAssertTrue(start.window.isVisible)
 
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 
         window.close()
-        XCTAssertFalse(presenter.shown.contains(ObjectIdentifier(window)))
+        XCTAssertFalse(presenter.shown.contains { $0 === window })
         XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
     }
 
     private func checkTheLock(of shared: StartShared, over windows: [PortableWindow], titled window: PortableWindow) throws {
         let title = window.title
-        XCTAssertTrue(wait { shared.lock.isResolved })
-        XCTAssertTrue(shared.appEncryptionValue.change("1234"))
+        XCTAssertTrue(wait { shared.lock.isResolved } && shared.appEncryptionValue.change("1234"))
         _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
-        let isCovered = { windows.map { LoomModals.controllers(in: $0).contains { shared.lock.isLockScreen($0) } } }
-        XCTAssertEqual(isCovered(), [false, false])
+        let boxes = try ["", "", "meta holdsInput = true\n"].map { LoomScreenModal(try LoomScreenController(.binary(LoomCompiler.compile($0 + "Rect()").encoded()), environment: XCTUnwrap(StartContext.current).loomUI)) }
+        boxes[1].screen.hasUnsavedInput = true
+        for (box, window) in zip(boxes, [window] + windows) { XCTAssertTrue(LoomScreens.present(box, for: window, style: .overlay.animated(false))) }
+        let shown = { boxes.map { $0.modal.map { !$0.isClosing && !$0.rootView.view.isHidden } ?? false } }
+        let covers = { windows.map { LoomModals.controllers(in: $0).filter { shared.lock.isLockScreen($0) }.count } }
+        XCTAssertEqual(covers(), [0, 0])
         let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil)
         viewer.makeKeyAndOrderFront(nil)
         XCTAssertTrue(wait { viewer.perform(shortcut: "lock_passcode") == .invoked })
-        XCTAssertTrue(wait { isCovered() == [true, true] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(isCovered())")
-        XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") }, window.title)
-        XCTAssertNotEqual(window.title, title)
+        XCTAssertTrue(wait { covers() == [1, 1] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(covers())")
+        XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") && window.title != title }, window.title)
+        shared.lock.update { $0.isPasscodeLocked = false }
+        shared.lock.lock()
+        XCTAssertFalse(Self.wait(1) { covers() != [1, 1] || shown() != [false, false, false] }, "a second signal adds nothing, and nothing typed is seen over the lock")
+        shared.lock.update { $0.isPasscodeLocked = true }
+        windows.forEach { (LoomModals.controllers(in: $0).last as? LoomScreenModal)?.screen.onResult?(.bool(true)) }
+        XCTAssertTrue(wait { !shared.lock.state.isPasscodeLocked && shown() == [false, true, true] }, "what was typed or chosen is there again: \(shown())")
     }
 }

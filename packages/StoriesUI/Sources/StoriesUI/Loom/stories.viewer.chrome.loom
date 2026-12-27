@@ -87,8 +87,9 @@ let repostImage = "theme:Icon_StoryView_Repost:white"
 let musicImage = "theme:Icon_Peer_Music_Waveform:white"
 
 func storyHeader(raw, w, animated, images) {
-    let target = raw.authorId ?? (raw.broadcasting ? nil : raw.repostId)
-    let f = [...raw, "own": raw.isSelf && !raw.hasItemPeer, "position": raw.hasDay == false ? nil : raw.position,
+    let named = !raw.broadcasting && !raw.isLive && raw.repostName == nil
+    let target = named ? raw.authorId : raw.broadcasting ? nil : raw.repostId
+    let f = [...raw, "authorName": named ? raw.authorName : nil, "own": raw.isSelf && !raw.hasItemPeer, "position": raw.hasDay == false ? nil : raw.position,
         "avatar": raw.peerId == nil ? raw.avatar : "peer:" + raw.peerId,
         "repostAvatar": raw.repostId == nil ? nil : "peer:" + raw.repostId,
         "authorAvatar": raw.authorId == nil ? nil : "peer:" + raw.authorId]
@@ -97,10 +98,10 @@ func storyHeader(raw, w, animated, images) {
     let repost = !f.broadcasting && f.repostName != nil
     let repostSize = repost ? imageSize(repostImage) ?? [12, 12] : [0, 0]
     let repostW = !repost ? 0 : f.repostAvatar == nil ? 12 : 27
-    let name = storyText([dateRun(f.authorName ?? "")], 11, 100, nil, "end")
+    let name = storyText([dateRun(f.authorName ?? "")], 11, 100, 1, "end")
     let bylineW = f.authorName == nil ? 0 : 15 + name.w
     let limit = storyWidth(w, f.canMute, more, privacy != "", repostW, bylineW)
-    let title = storyText(storyHeading(f), 14, limit, 1, "middle")
+    let title = storyText(storyHeading(f), 14, storyWidth(w, f.canMute, more, privacy != "", 0, 0), 1, "middle")
     let date = storyText(storyDate(f), 11, limit, 1, "end")
     return ["visible": true, "animated": animated, "avatar": f.avatar, "ring": f.isLive ? f.ringColor : "", "width": w,
         "author": ["label": join(map(title.spans, s => s.text), ""), "value": join(map(date.spans, s => s.text), ""),
@@ -299,8 +300,8 @@ component SideShade(side, visible) {
         .id(side + "Shade")
 }
 
-component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil) {
-    MeasuredText(spans: spans).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
+component HeaderText(spans, x, y, limit = nil, middle = false, lines = nil, size = 11) {
+    MeasuredText(spans: spans).font(size: size).lineLimit(lines).truncation(middle ? "middle" : "end").frame(maxWidth: limit)
         .padding(h: 2, v: 3)
         .margin(leading: x - 2, trailing: -2, top: y - 3)
         .accessibility(role: "none")
@@ -337,13 +338,13 @@ component DateChildren() {
             Avatar(image: head.byline.avatar, size: 12).clip(false)
                 .margin(top: 2)
                 .accessibilityRole("none")
-            HeaderText(spans: head.byline.spans, x: 15, y: centered(16, head.byline.nameH), limit: 100)
+            HeaderText(spans: head.byline.spans, x: 15, y: centered(16, head.byline.nameH), limit: 100, lines: 1).id("byline.name")
         }.frame(width: head.byline.w, height: 16)
             .margin(top: centered(head.date.h, 16))
             .id("byline")
             .transition("none|fade").animation(duration: move(), curve: "easeOut")
     }
-    HeaderText(spans: head.date.spans, x: dateX(), y: 0, limit: head.date.limit, lines: 1)
+    HeaderText(spans: head.date.spans, x: dateX(), y: 0, limit: head.date.limit, lines: 1).id("date.text")
 }
 
 component DateFrame() {
@@ -402,7 +403,7 @@ component AuthorButton() {
                 .id("ring")
                 .transition("none|fade").animation(duration: move(), curve: "easeOut")
         }
-        HeaderText(spans: head.title.spans, x: 42, y: head.title.bot ? centered(32, head.title.h) : 0, limit: head.title.limit, middle: true, lines: 1)
+        HeaderText(spans: head.title.spans, x: 42, y: head.title.bot ? centered(32, head.title.h) : 0, limit: head.title.limit, middle: true, lines: 1, size: 14)
         DateRow()
     }.frame(width: anchor[2], height: anchor[3])
         .margin(leading: anchor[0], top: anchor[1])
@@ -579,9 +580,9 @@ component CaptionRepost() {
         if cap.repost.border {
             QuoteBar(bar: ["c": "#ffffff", "h": h, "w": 3, "x": 0, "y": 0])
         }
-        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2, limit: cap.repost.limit, lines: 1)
+        HeaderText(spans: cap.repost.nameSpans, x: 6, y: 2, limit: cap.repost.limit, lines: 1, size: 13)
         if cap.repost.textOn {
-            HeaderText(spans: cap.repost.textSpans, x: 8, y: h - cap.repost.textHeight - 3, limit: cap.repost.limit, lines: 1)
+            HeaderText(spans: cap.repost.textSpans, x: 8, y: h - cap.repost.textHeight - 3, limit: cap.repost.limit, lines: 1, size: 13)
         }
     }.frame(width: w, height: h)
         .margin(leading: 10, top: y)

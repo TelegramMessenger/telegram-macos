@@ -11,7 +11,7 @@ import navigate
 import peers
 import stats
 import theme
-import time
+import dates from "telegram:dates"
 
 state peerId = ""
 state data = nil from stats.group(peerId)
@@ -61,13 +61,10 @@ func loadedOverviewTiles(values, colors) {
     return map(filter(items, "visible"), (item, index) => overviewTile(item, index, colors ?? [:]))
 }
 
-func formatPeriodDate(ts) {
-    let p = time.dateParts(ts)
-    return p == nil ? "" : padStart(str(p.day), 2, "0") + "." + padStart(str(p.month), 2, "0") + "." + padStart(str(p.year), 4, "0")
-}
+func formatPeriodDate(ts, locale) = ts == nil ? "" : dates.numeric(dateParts(ts), dates.style(locale))
 
-func periodRange(dates) = dates == nil ? ""
-    : (dates.start ?? formatPeriodDate(dates.minDate)) + " – " + (dates.end ?? formatPeriodDate(dates.maxDate))
+func periodRange(period) = period == nil ? ""
+    : (period.start ?? formatPeriodDate(period.minDate, nil)) + " – " + (period.end ?? formatPeriodDate(period.maxDate, nil))
 
 func groupOverview(stats, loading) = overviewModel(loading ? [] : loadedOverviewTiles(stats.overview, overviewInks(inks)), loading, 4)
 

@@ -80,7 +80,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersShare(let id): menu(.share, id)
         case .foldersDeleteShared(let id): menu(.delete, id)
         case .foldersCreate:
-            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": ChatListFilter.new(excludeIds: filters.map(\.sidebarId)), "isNew": true], presentation: .push)
+            LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": ChatListFilter.new(excludeIds: filters.map(\.sidebarId)), "isNew": true])
         case .foldersLimitReached: AppActions.perform(.featureShowPremiumLimit, context, (.folders, nil))
         case .foldersAddRecommended(let index):
             guard featured.indices.contains(index) else { return }
@@ -89,7 +89,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
         case .foldersMove(let from, let to):
             let isPremium = context.isPremium
             update { movingFolder(in: $0, from: from, to: to, showsAllChats: isPremium) }
-        case .foldersSetSidebar(let on): _ = updateChatListFolderSettings(context.account.postbox) { $0.withUpdatedSidebar(on).withUpdatedSidebarInteracted(true) }.start()
+        case .foldersSetSidebar(let on): _ = updateChatListFolderSettings(context.account.postbox) { $0.with(\.sidebar, on).with(\.interacted, true) }.start()
         case .foldersSetTags(let on): context.engine.peers.updateChatListFiltersDisplayTags(isEnabled: on)
         case .foldersTagsPremium, .folderEditorShowFolderTagsPremium: environment.showFolderTagsPremium()
         case .foldersRemove(let id): update { $0.filter { $0.sidebarId != Int32(id) } }

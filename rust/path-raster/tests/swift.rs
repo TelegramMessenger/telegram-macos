@@ -3,8 +3,9 @@ mod cases;
 use cases::{Case, Digest, KINDS, angles};
 use path_raster::Contours;
 
-fn compare(kind: &str, answers: &str, skips: impl Fn(u64) -> bool) {
+fn compare(kind: &str, answers: &str, recorded: usize, skips: impl Fn(u64) -> bool) {
     let (_, answer) = KINDS.iter().find(|(name, _)| *name == kind).expect("a kind of cases");
+    assert_eq!(answers.split_whitespace().count(), recorded, "{kind}: recorded answers");
     let cases = answers.split_whitespace().zip(0..).filter(|(_, seed)| !skips(*seed));
     let results: Vec<(u64, bool)> = cases.map(|(expected, seed)| (seed, answer(seed) == expected)).collect();
     let wrong: Vec<u64> = results.iter().filter(|(_, is_same)| !is_same).map(|(seed, _)| *seed).collect();
@@ -19,7 +20,12 @@ fn shapes_and_strokes_are_the_same_as_in_swift() {
     if !has_same_sine {
         println!("the sine of this system differs from the recorded one, cases with arcs are left to the next test");
     }
-    compare("shapes", answers, |seed| !has_same_sine && Case::new(seed).has_arcs);
+    compare("shapes", answers, 3000, |seed| !has_same_sine && Case::new(seed).has_arcs);
+}
+
+#[test]
+fn crowds_narrow_pictures_and_clipped_shapes_are_the_same_as_in_swift() {
+    compare("crowds", include_str!("answers/crowds.txt"), 1000, |_| false);
 }
 
 #[test]
@@ -57,20 +63,39 @@ fn whole_answers_with_arcs_are_the_same_up_to_the_sine_of_the_system() {
 
 #[test]
 fn letters_of_real_fonts_are_the_same_as_in_swift() {
-    compare("letters", include_str!("answers/letters.txt"), |_| false);
+    compare("letters", include_str!("answers/letters.txt"), 192, |_| false);
 }
 
 #[test]
 fn damaged_letters_and_character_maps_are_the_same_as_in_swift() {
-    compare("damaged", include_str!("answers/damaged.txt"), |_| false);
+    compare("damaged", include_str!("answers/damaged.txt"), 2000, |_| false);
 }
 
 #[test]
 fn compact_fonts_are_the_same_as_in_swift() {
-    compare("compact", include_str!("answers/compact.txt"), |_| false);
+    compare("compact", include_str!("answers/compact.txt"), 1000, |_| false);
 }
 
 #[test]
 fn blend_modes_are_the_same_as_in_swift() {
-    compare("blends", include_str!("answers/blends.txt"), |_| false);
+    compare("blends", include_str!("answers/blends.txt"), 320, |_| false);
+}
+
+#[test]
+fn missing_curve_flags_match_the_default_swift_line() {
+    use path_raster::{Cap, Join, Line, Stroke};
+
+    let stroke = Stroke::new(2.0, 10.0, Cap::Butt, Join::Bevel, 0.1);
+    let mut expected = Contours::new();
+    expected.push([[0.0, -1.0], [1.0, -1.0], [1.0, 1.0], [0.0, 1.0]]);
+    expected.push([[1.0, 0.0], [1.0, -1.0], [2.0, 0.0]]);
+    expected.push([[2.0, 0.0], [2.0, 1.0], [0.0, 1.0], [0.0, 0.0]]);
+    for points in [&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]][..], &[[0.0, 0.0], [1.0, 0.0], [1.0, 0.0], [1.0, 1.0]]] {
+        for inside_curve in [&[][..], &[false], &[false; 4]] {
+            let mut out = Contours::new();
+            let line = Line { points, inside_curve, is_closed: false };
+            assert_eq!(stroke.outline(line, 100, &mut out), 11);
+            assert_eq!(out, expected);
+        }
+    }
 }

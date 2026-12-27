@@ -188,6 +188,33 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(transport.read(.excludeFromMonitor), Data())
     }
 
+    func testOneCopyIsOneChangeWithAllItsFormats() {
+        let parts: [(PlatformPasteboardType, Data)] = [(.html, Data("<b>hi</b>".utf8)), (.rtf, Data("rtf".utf8)), (.string, Data("hi".utf8))]
+        let markers: [WindowsClipboardFormat] = [.excludeFromMonitor, .canIncludeInHistory, .canUploadToCloud]
+        for (contents, formats) in [(parts, [.html, .rtf, .unicodeText]), (parts + [(.concealed, Data("hi".utf8))], [.html, .rtf, .unicodeText, .concealedMarker] + markers)] {
+            let count = pasteboard.changeCount
+            XCTAssertTrue(pasteboard.write(contents))
+            XCTAssertEqual(pasteboard.changeCount, count + 1)
+            XCTAssertEqual(transport.availableFormats(), formats)
+            XCTAssertEqual(pasteboard.string(forType: .string), "hi")
+            XCTAssertEqual(pasteboard.string(forType: .html), "<b>hi</b>")
+        }
+        XCTAssertFalse(pasteboard.write([(.url, Data("javascript:alert(1)".utf8)), (.string, Data("text".utf8))]))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        transport.refused = .rtf
+        XCTAssertTrue(pasteboard.write(parts))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        XCTAssertEqual(pasteboard.string(forType: .string), "hi")
+        transport.refused = nil
+        let count = pasteboard.changeCount
+        XCTAssertTrue(pasteboard.copy("next"))
+        XCTAssertEqual(pasteboard.changeCount, count + 1)
+        transport.acceptWrites = false
+        XCTAssertFalse(pasteboard.write(parts))
+        XCTAssertEqual(pasteboard.string(forType: .string), "next")
+        XCTAssertFalse(transport.availableFormats().contains(.html))
+    }
+
     func testAPlainCopyAfterAConcealedOneAndAnotherProgramHasNoMarkers() {
         for addsTypes in [false, true] {
             pasteboard.declareTypes([.string, .concealed])
@@ -523,6 +550,9 @@ final class WindowsPasteboardTests: XCTestCase {
         let png24 = try XCTUnwrap(pasteboard.data(forType: .png))
         XCTAssertTrue(png24.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
 
+        transport.duringRead = { board, _ in board.setExternal([]) }
+        let first = try XCTUnwrap(pasteboard.deferredPNG())
+        transport.duringRead = nil
         var dib32BGRX = makeDIBHeader(size: 40, width: 2, height: -1, bitCount: 32, compression: 0)
         dib32BGRX.append(contentsOf: [10, 20, 30, 0, 40, 50, 60, 0])
         let pngBGRX = try XCTUnwrap(WindowsClipboardCodec.decodeDIBToPNG(dib32BGRX))
@@ -538,18 +568,17 @@ final class WindowsPasteboardTests: XCTestCase {
         writeUInt32LE(0xFF00_0000, at: 52, in: &dibV5)
         dibV5.append(contentsOf: [200, 100, 50, 255])
         transport.setExternal([WindowsClipboardEntry(format: .dibV5, data: dibV5)])
+        XCTAssertEqual(first(), png24)
+        XCTAssertEqual(try XCTUnwrap(pasteboard.deferredPNG())(), pasteboard.data(forType: .png))
         XCTAssertEqual(
             pasteboard.data(forType: .png),
             PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [200, 100, 50, 255])
         )
 
-        var truncated = makeDIBHeader(size: 40, width: 100, height: 100, bitCount: 32, compression: 0)
-        truncated.append(contentsOf: [0, 0, 0, 0])
-        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(truncated))
-
-        var huge = makeDIBHeader(size: 40, width: 20_000, height: 20_000, bitCount: 32, compression: 0)
-        huge.append(contentsOf: [0, 0, 0, 0])
-        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(huge))
+        for (width, height, count) in [(100, 100, 4), (20_000, 20_000, 4), (4096, 4097, 0)] {
+            let header = makeDIBHeader(size: 40, width: Int32(width), height: Int32(height), bitCount: 32, compression: 0)
+            XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(header + Data(count: count)))
+        }
 
         var badMasks = makeDIBHeader(size: 56, width: 1, height: 1, bitCount: 32, compression: 3)
         writeUInt32LE(0x00FF_0000, at: 40, in: &badMasks)
@@ -573,11 +602,16 @@ final class WindowsPasteboardTests: XCTestCase {
     }
 
     func testABitmapOverTheLimitIsHalved() {
+        let white = Data(repeating: 255, count: 4_097 * 4_096 * 4)
+        transport.setExternal([WindowsClipboardEntry(format: .dib, data: makeDIBHeader(size: 40, width: 4_097, height: 4_096, bitCount: 32, compression: 0) + white)])
+        XCTAssertEqual(pasteboard.data(forType: .png), PlatformPNG.encode(width: 2_048, height: 2_048, premultipliedRGBA: [UInt8](white.prefix(1 << 24))))
         var dib = makeDIBHeader(size: 40, width: 3, height: -2, bitCount: 32, compression: 0)
         dib.append(contentsOf: [10, 20, 30, 0, 20, 30, 40, 0, 1, 1, 1, 0, 30, 40, 50, 0, 41, 50, 60, 0, 1, 1, 1, 0])
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 6), WindowsClipboardCodec.decodeDIBToPNG(dib))
         XCTAssertEqual(WindowsClipboardCodec.decodeDIBToPNG(dib, maximumPixels: 5),
                        PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [45, 35, 25, 255]))
+        XCTAssertNotNil(WindowsClipboardCodec.decodeDIBToPNG(dib + Data(count: (128 << 20) - dib.count)))
+        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(dib + Data(count: (128 << 20) - dib.count + 1)))
     }
 
     func testMalformedDIBHeadersAndPixels() {
@@ -591,8 +625,6 @@ final class WindowsPasteboardTests: XCTestCase {
             writeUInt32LE(UInt32(value), at: offset, in: &bad)
             XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(bad), "offset \(offset), value \(value)")
         }
-        let oversized = makeDIBHeader(size: 40, width: 4096, height: 4097, bitCount: 32, compression: 0)
-        XCTAssertNil(WindowsClipboardCodec.decodeDIBToPNG(oversized))
     }
 
     func testAlphaBitfieldsRequireFourCompleteDisjointContiguousMasks() {
@@ -703,6 +735,7 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
     private var entries: [WindowsClipboardEntry] = []
     private(set) var sequenceNumber: UInt32 = 1
     var acceptWrites = true
+    var refused: WindowsClipboardFormat?
     var duringDiscovery: ((FakeClipboardTransport) -> Void)?
     var duringRead: ((FakeClipboardTransport, WindowsClipboardFormat) -> Void)?
     var beforeWrite: ((FakeClipboardTransport) -> Void)?
@@ -719,7 +752,7 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
 
     func write(_ entries: [WindowsClipboardEntry], expecting sequence: UInt32?) -> Bool {
         beforeWrite?(self)
-        guard acceptWrites, sequence == nil || sequence == sequenceNumber else { return false }
+        guard acceptWrites, !entries.contains(where: { $0.format == refused }), sequence == nil || sequence == sequenceNumber else { return false }
         self.entries = entries
         sequenceNumber &+= 1
         return true

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="116" height="74" viewBox="0 0 116 74">
+
+<defs>
+  <pattern id="tile" patternUnits="userSpaceOnUse" width="19" height="16" viewBox="0 0 32 18" preserveAspectRatio="xMinYMid meet">
+    <rect width="32" height="18" fill="#462a45"/>
+    <path d="M2 15Q8 1 16 11T29 3L32 16Z" fill="#b96a7b"/>
+  </pattern>
+</defs>
+<path d="M7 10H108V64H7Z" fill="url(#tile)"/>
+
+</svg>

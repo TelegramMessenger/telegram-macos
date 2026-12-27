@@ -1,0 +1,240 @@
+use loom_bridge::{LoomBridgeAnswer, find, keep};
+use std::sync::Mutex;
+use telegram_particles::{Burst, Confirmation, Effect, Input, SPRITES, STATES};
+
+type KeptBurst = Mutex<Burst>;
+type KeptConfirmation = Mutex<Confirmation>;
+
+fn u64s<const N: usize>(input: &[u8]) -> Option<[u64; N]> {
+    if input.len() != N * 8 {
+        return None;
+    }
+    let chunks = input.as_chunks::<8>().0;
+    Some(std::array::from_fn(|i| u64::from_le_bytes(chunks[i])))
+}
+
+fn burst_meta(burst: &Burst) -> usize {
+    let count = burst.pieces().sprite.len();
+    let has_first = usize::from(burst.first_step().is_some());
+    let hidden = usize::from(burst.is_hidden());
+    (count << 2) | (has_first << 1) | hidden
+}
+
+fn burst_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    keep(
+        |kept: &KeptBurst| kept.lock().map(|b| burst_meta(&b)).unwrap_or(0),
+        || {
+            if id != 0 {
+                if !input.is_empty() {
+                    return None;
+                }
+                let kept = find::<KeptBurst>(id)?;
+                let guard = kept.lock().ok()?;
+                return Some(Mutex::new(guard.clone()));
+            }
+            let [flags, width, height, seed] = u64s::<4>(input)?;
+            let effect = if flags & 1 != 0 {
+                Effect::Strike
+            } else {
+                Effect::Confetti
+            };
+            let stars = flags & 2 != 0;
+            let reduce_motion = flags & 4 != 0;
+            Some(Mutex::new(Burst::new(
+                effect,
+                [f64::from_bits(width), f64::from_bits(height)],
+                stars,
+                reduce_motion,
+                seed,
+            )))
+        },
+    )
+}
+
+fn burst_advance(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let Ok(place) = <&mut [u8; 16]>::try_from(output) else {
+        return false;
+    };
+    let Some([duration, reduce]) = u64s::<2>(input) else {
+        return false;
+    };
+    let Some(kept) = find::<KeptBurst>(id) else {
+        return false;
+    };
+    let Ok(mut burst) = kept.lock() else {
+        return false;
+    };
+    let done = burst.advance(f64::from_bits(duration), reduce != 0);
+    let count = burst.pieces().sprite.len() as u32;
+    let hidden = u32::from(burst.is_hidden());
+    let has_first = u32::from(burst.first_step().is_some());
+    place[0..4].copy_from_slice(&u32::from(done).to_le_bytes());
+    place[4..8].copy_from_slice(&hidden.to_le_bytes());
+    place[8..12].copy_from_slice(&count.to_le_bytes());
+    place[12..16].copy_from_slice(&has_first.to_le_bytes());
+    true
+}
+
+fn burst_read(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if !input.is_empty() {
+        return false;
+    }
+    let (records, []) = output.as_chunks_mut::<72>() else {
+        return false;
+    };
+    let Some(kept) = find::<KeptBurst>(id) else {
+        return false;
+    };
+    let Ok(burst) = kept.lock() else {
+        return false;
+    };
+    let pieces = burst.pieces();
+    if records.len() != pieces.sprite.len() {
+        return false;
+    }
+    for (i, slot) in records.iter_mut().enumerate() {
+        slot[0..8].copy_from_slice(&pieces.width[i].to_le_bytes());
+        slot[8..16].copy_from_slice(&pieces.height[i].to_le_bytes());
+        slot[16..24].copy_from_slice(&pieces.x[i].to_le_bytes());
+        slot[24..32].copy_from_slice(&pieces.y[i].to_le_bytes());
+        slot[32..40].copy_from_slice(&pieces.scale[i].to_le_bytes());
+        slot[40..44].copy_from_slice(&u32::from(pieces.sprite[i]).to_le_bytes());
+        slot[44..48].copy_from_slice(&pieces.mass[i].to_le_bytes());
+        slot[48..52].copy_from_slice(&pieces.spin[i].to_le_bytes());
+        slot[52..56].copy_from_slice(&pieces.velocity_x[i].to_le_bytes());
+        slot[56..60].copy_from_slice(&pieces.velocity_y[i].to_le_bytes());
+        slot[60..64].copy_from_slice(&pieces.rotation[i].to_le_bytes());
+        slot[64..68].copy_from_slice(&pieces.opacity[i].to_le_bytes());
+        slot[68..72].copy_from_slice(&0u32.to_le_bytes());
+    }
+    true
+}
+
+fn confirm_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
+    keep(
+        |_| 0,
+        || (id == 0 && input.is_empty()).then(|| Mutex::new(Confirmation::new())),
+    )
+}
+
+fn confirm_advance(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let (slots, []) = output.as_chunks_mut::<16>() else {
+        return false;
+    };
+    if slots.len() != STATES {
+        return false;
+    }
+    let Some([width, height, progress, steps, delta, flags]) = u64s::<6>(input) else {
+        return false;
+    };
+    let Some(kept) = find::<KeptConfirmation>(id) else {
+        return false;
+    };
+    let Ok(mut confirm) = kept.lock() else {
+        return false;
+    };
+    confirm.advance(&Input {
+        size: [f64::from_bits(width), f64::from_bits(height)],
+        progress: f64::from_bits(progress),
+        steps: steps as i64,
+        delta: f64::from_bits(delta),
+        reduced_motion: flags & 1 != 0,
+        emitting: flags & 2 != 0,
+    });
+    for (dst, &[x, y, z, w]) in slots.iter_mut().zip(confirm.states()) {
+        dst[0..4].copy_from_slice(&x.to_le_bytes());
+        dst[4..8].copy_from_slice(&y.to_le_bytes());
+        dst[8..12].copy_from_slice(&z.to_le_bytes());
+        dst[12..16].copy_from_slice(&w.to_le_bytes());
+    }
+    true
+}
+
+fn confirm_sprites(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if !input.is_empty() {
+        return false;
+    }
+    let (slots, []) = output.as_chunks_mut::<32>() else {
+        return false;
+    };
+    if slots.len() != SPRITES {
+        return false;
+    }
+    let Some(kept) = find::<KeptConfirmation>(id) else {
+        return false;
+    };
+    let Ok(confirm) = kept.lock() else {
+        return false;
+    };
+    for (dst, sprite) in slots.iter_mut().zip(confirm.sprites()) {
+        for (chunk, &value) in dst.as_chunks_mut::<4>().0.iter_mut().zip(sprite) {
+            *chunk = value.to_le_bytes();
+        }
+    }
+    true
+}
+
+loom_bridge::border! {
+    answer telegram_particles_burst_open = burst_open;
+    answer telegram_particles_confirm_open = confirm_open;
+}
+
+loom_bridge::border! {
+    fill telegram_particles_burst_advance = burst_advance;
+    fill telegram_particles_burst_read = burst_read;
+    fill telegram_particles_confirm_advance = confirm_advance;
+    fill telegram_particles_confirm_sprites = confirm_sprites;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id(answer: LoomBridgeAnswer) -> Option<u64> {
+        let text = format!("{answer:?}");
+        let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok();
+        id.filter(|_| text.ends_with("state: 0 }"))
+    }
+
+    #[test]
+    fn particles_border_validates_inputs_and_advances() {
+        assert!(id(burst_open(0, &[0u8; 8])).is_none());
+        let args: Vec<u8> = [0u64, 800.0f64.to_bits(), 600.0f64.to_bits(), 42]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        let burst = id(burst_open(0, &args)).unwrap();
+        let clone = id(burst_open(burst, &[])).unwrap();
+        assert_ne!(burst, clone);
+        let step: Vec<u8> = [(1.0f64 / 60.0).to_bits(), 0]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect();
+        let mut status = [0u8; 16];
+        assert!(burst_advance(burst, &step, &mut status));
+        let count = u32::from_le_bytes(status[8..12].try_into().unwrap()) as usize;
+        assert_eq!(count, 150);
+        let mut records = vec![0u8; count * 72];
+        assert!(burst_read(burst, &[], &mut records));
+        assert!(!burst_read(burst, &[], &mut records[..72]));
+
+        assert!(id(confirm_open(1, &[])).is_none());
+        let confirm = id(confirm_open(0, &[])).unwrap();
+        let cargs: Vec<u8> = [
+            300.0f64.to_bits(),
+            46.0f64.to_bits(),
+            0.5f64.to_bits(),
+            1,
+            (1.0f64 / 60.0).to_bits(),
+            2,
+        ]
+        .into_iter()
+        .flat_map(u64::to_le_bytes)
+        .collect();
+        let mut states = vec![0u8; STATES * 16];
+        assert!(confirm_advance(confirm, &cargs, &mut states));
+        let mut sprites = vec![0u8; SPRITES * 32];
+        assert!(confirm_sprites(confirm, &[], &mut sprites));
+        assert!(!confirm_sprites(confirm, &[], &mut sprites[..32]));
+    }
+}

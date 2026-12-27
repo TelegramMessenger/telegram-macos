@@ -10,18 +10,11 @@ final class PeerMediaEntriesTests: XCTestCase {
     private let peerId = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(77))
 
     private func makeTimestamp(year: Int, month: Int, day: Int, hour: Int = 12) -> Int32 {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone.current
-        var components = DateComponents()
-        components.year = year
-        components.month = month
-        components.day = day
-        components.hour = hour
-        let date = calendar.date(from: components) ?? Date(timeIntervalSince1970: 1_700_000_000)
-        return Int32(date.timeIntervalSince1970)
+        let components = DateComponents(calendar: Calendar(identifier: .gregorian), timeZone: .current, year: year, month: month, day: day, hour: hour)
+        return Int32((components.date ?? Date(timeIntervalSince1970: 1_700_000_000)).timeIntervalSince1970)
     }
 
-    private func makeFileMessage(id: Int32, timestamp: Int32, mimeType: String = "application/pdf", attributes: [TelegramMediaFileAttribute]? = nil, tags: MessageTags = [.file]) -> Message {
+    private func makeFileMessage(id: Int32, timestamp: Int32, mimeType: String = "application/pdf", attributes: [TelegramMediaFileAttribute]? = nil, tags: MessageTags = [.file], timer: [MessageAttribute] = []) -> Message {
         let file = TelegramMediaFile(
             fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: Int64(id)),
             partialReference: nil,
@@ -51,7 +44,7 @@ final class PeerMediaEntriesTests: XCTestCase {
             forwardInfo: nil,
             author: nil,
             text: "",
-            attributes: [],
+            attributes: timer,
             media: [file],
             peers: SimpleDictionary(),
             associatedMessages: SimpleDictionary(),
@@ -67,6 +60,12 @@ final class PeerMediaEntriesTests: XCTestCase {
         let target = PeerMediaListSource.instantVideoTarget("peerMediaVideo:clip", rows: ["clip": round]) { $0 == "clip" }
         XCTAssertTrue(target?.key == "clip" && target?.message.id == round.id && target?.file.isInstantVideo == true)
         XCTAssertTrue(PeerMediaListSource.instantVideoTarget("peerMediaVideo:clip", rows: ["clip": round]) { _ in false } == nil && PeerMediaListSource.instantVideoTarget("peerMediaVideo:plain", rows: ["plain": makeFileMessage(id: 24, timestamp: 123)]) { _ in true } == nil)
+    }
+
+    func testAVoiceMessageThatPlaysOnceCannotBeSaved() {
+        let timers: [[MessageAttribute]] = [[], [AutoclearTimeoutMessageAttribute(timeout: viewOnceTimeout, countdownBeginTime: nil)]]
+        let messages = timers.map { makeFileMessage(id: 25, timestamp: 123, attributes: [.Audio(isVoice: true, duration: 6, title: nil, performer: nil, waveform: nil)], tags: [.voiceOrInstantVideo], timer: $0) }
+        XCTAssertEqual(messages.map { PeerMediaListPresentation.copyProtected($0, cachedData: nil) }, [false, true])
     }
 
     func testSharedListsSkipUnresolvedEmptyHistoryBeforeReplacingRows() {

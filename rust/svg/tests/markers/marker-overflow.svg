@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="118" height="74" viewBox="0 0 118 74">
+
+<defs>
+  <marker id="hidden" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="14" refX="8" refY="7">
+    <path d="M-4 2L19 -3L22 14L1 18Z" fill="#b96763"/>
+  </marker>
+  <marker id="full" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="14" refX="8" refY="7" overflow="visible">
+    <path d="M-4 2L19 -3L22 14L1 18Z" fill="#d4a559"/>
+  </marker>
+</defs>
+<path d="M16 25L50 17L93 25" fill="none" stroke="#407f80" stroke-width="3" marker-end="url(#hidden)"/>
+<path d="M16 57L50 44L93 57" fill="none" stroke="#407f80" stroke-width="3" marker-end="url(#full)"/>
+
+</svg>

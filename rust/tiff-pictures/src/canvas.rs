@@ -70,6 +70,11 @@ pub struct Plan {
     pub threads: usize,
 }
 
+fn worker_count(pixels: usize, limit: usize) -> usize {
+    let most = limit.min(pixels / THREAD_PIXELS);
+    if most > 1 { thread::available_parallelism().map_or(1, usize::from).min(most) } else { 1 }
+}
+
 impl Plan {
     pub fn rows(source: Size, target: Size) -> Self {
         Self { source, target, cell_width: source.width, cell_height: 1, threads: MOST_THREADS }
@@ -85,8 +90,7 @@ impl Plan {
     fn jobs(&self) -> (usize, Vec<Range<usize>>) {
         let height = self.source.height;
         let bands = height.div_ceil(self.cell_height);
-        let most = self.threads.min(self.source.width * height / THREAD_PIXELS).min(bands).max(1);
-        let threads = if most > 1 { thread::available_parallelism().map_or(1, usize::from).min(most) } else { 1 };
+        let threads = worker_count(self.source.width * height, self.threads.min(bands));
         let jobs = if threads > 1 { bands.min(threads * JOBS_PER_THREAD) } else { 1 };
         let start = |job: usize| height.min(job * bands / jobs * self.cell_height);
         (threads, (0..jobs).map(|job| start(job)..start(job + 1)).collect())
@@ -224,6 +228,14 @@ impl Part<'_> {
         self.rows.clone()
     }
 
+    pub fn can_skip_clear_row(&self, y: usize) -> bool {
+        if self.line.is_empty() {
+            return true;
+        }
+        let row = self.lines.index(y);
+        self.band_own.contains(&row) && self.lines.start(row + 1) == self.lines.start(row) + 1
+    }
+
     pub fn start_band(&mut self, band: Range<usize>) {
         self.band_own = self.lines.inside(&band);
         self.band = band;
@@ -247,6 +259,24 @@ impl Part<'_> {
             let start = (carry.row - self.own.start) * row_bytes;
             carry.finish(self.columns, self.lines, &mut self.pixels[start..start + row_bytes]);
         }
+    }
+
+    pub(crate) fn preview(&mut self, y: usize, channels: usize) -> Option<Preview<'_>> {
+        let side = self.columns.source / self.columns.target;
+        if !(2..=4).contains(&side)
+            || self.columns.source != side * self.columns.target
+            || self.lines.source != side * self.lines.target
+            || !self.band_own.contains(&(y / side))
+        {
+            return None;
+        }
+        let Heights::Narrow(sums) = &mut self.heights else { return None };
+        let sums = sums.get_mut(..self.columns.source * channels)?;
+        let output = (y + 1).is_multiple_of(side).then(|| {
+            let start = (y / side - self.own.start) * self.columns.target * 4;
+            &mut self.pixels[start..][..self.columns.target * 4]
+        });
+        Some(Preview { sums, output, side })
     }
 
     pub fn paint(&mut self, places: Range<usize>, y: usize, draw: impl FnOnce(&mut [u8])) {
@@ -290,6 +320,49 @@ impl Part<'_> {
             Heights::Narrow(heights) => target.flush(places, &mut heights[..count]),
             Heights::Wide(heights) => target.flush(places, &mut heights[..count]),
         }
+    }
+}
+
+pub(crate) struct Preview<'a> {
+    pub(crate) sums: &'a mut [u16],
+    output: Option<&'a mut [u8]>,
+    side: usize,
+}
+
+impl Preview<'_> {
+    pub(crate) fn add(&mut self, samples: impl Iterator<Item = u8>) {
+        for (sum, byte) in self.sums.iter_mut().zip(samples) {
+            *sum += u16::from(byte);
+        }
+    }
+
+    pub(crate) fn finish<const C: usize>(self, color: impl Fn([u8; C]) -> [u8; 4]) {
+        if let Some(output) = self.output {
+            let sums = self.sums;
+            let columns = sums.as_chunks::<C>().0;
+            match self.side {
+                2 => average::<2, C>(columns, output, color),
+                3 => average::<3, C>(columns, output, color),
+                _ => average::<4, C>(columns, output, color),
+            }
+            sums.fill(0);
+        }
+    }
+}
+
+fn average<const SIDE: usize, const C: usize>(
+    columns: &[[u16; C]],
+    output: &mut [u8],
+    color: impl Fn([u8; C]) -> [u8; 4],
+) {
+    for (group, pixel) in columns.as_chunks::<SIDE>().0.iter().zip(output.as_chunks_mut::<4>().0) {
+        let mut sum = [0u16; C];
+        for column in group {
+            for i in 0..C {
+                sum[i] += column[i];
+            }
+        }
+        *pixel = color(sum.map(|value| (value / (SIDE * SIDE) as u16) as u8));
     }
 }
 
@@ -459,8 +532,24 @@ fn transpose(pixels: &[[u8; 4]], size: Size, orientation: usize, output: &mut [[
     let Size { width, height } = size;
     let is_mirrored_x = matches!(orientation, 7 | 8);
     let is_mirrored_y = matches!(orientation, 6 | 7);
-    for (block, rows) in output.chunks_mut(height * SIDE).enumerate() {
+    let blocks = output.chunks_mut(height * SIDE);
+    let threads = worker_count(pixels.len(), MOST_THREADS.min(blocks.len()));
+    let blocks = Mutex::new(blocks.enumerate());
+    let work = || loop {
+        let Some((block, rows)) = blocks.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
         for first in (0..height).step_by(SIDE) {
+            if rows.len() == height * SIDE && first + SIDE <= height {
+                let x = if is_mirrored_x { width - (block + 1) * SIDE } else { block * SIDE };
+                let tile: [_; SIDE] = std::array::from_fn(|i| {
+                    let y = if is_mirrored_y { height - 1 - first - i } else { first + i };
+                    &pixels[y * width + x..].as_chunks::<SIDE>().0[0]
+                });
+                for (i, row) in rows.chunks_exact_mut(height).enumerate() {
+                    let x = if is_mirrored_x { SIDE - 1 - i } else { i };
+                    row[first..first + SIDE].copy_from_slice(&tile.map(|line| line[x]));
+                }
+                continue;
+            }
             for (index, row) in rows.chunks_exact_mut(height).enumerate() {
                 let column = block * SIDE + index;
                 let column = if is_mirrored_x { width - 1 - column } else { column };
@@ -471,5 +560,14 @@ fn transpose(pixels: &[[u8; 4]], size: Size, orientation: usize, output: &mut [[
                 }
             }
         }
+    };
+    if threads == 1 {
+        return work();
     }
+    thread::scope(|scope| {
+        for _ in 1..threads {
+            let _ = thread::Builder::new().spawn_scoped(scope, work);
+        }
+        work();
+    });
 }

@@ -213,6 +213,6 @@ pub fn layout_of_slots(data: &[u8], width: f64, height: f64, limit: Option<usize
 }
 
 pub fn neat_slot(count: usize, hash: i64) -> usize {
-    let place = (count / 2) as i64 + hash % 5 - 2;
-    place.clamp(0, (count.max(1) - 1) as i64) as usize
+    let last = i64::try_from(count.saturating_sub(1)).unwrap_or(i64::MAX);
+    ((count / 2) as i64).saturating_add(hash % 5 - 2).clamp(0, last) as usize
 }

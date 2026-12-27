@@ -18,6 +18,7 @@
 		A21643B1D0C5E7F8A2134601 /* LoomBindings+TelegramShare.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21643B1D0C5E7F8A2134602 /* LoomBindings+TelegramShare.generated.swift */; };
 		D3981A001344283544000001 = {isa = PBXBuildFile; fileRef = D3981A001344283544000002; };
 		2718920E2B0DD1550008B238 /* grammars.dat in Resources */ = {isa = PBXBuildFile; fileRef = 2718920D2B0DD1550008B238 /* grammars.dat */; };
+		5C1A0E2D7F3B4A6E8D9C0B16 /* libloom_bridge.dylib in Copy Files */ = {isa = PBXBuildFile; fileRef = 5C1A0E2D7F3B4A6E8D9C0B15 /* libloom_bridge.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		4D742E7310758E9989CFA62D /* SharedCore in Copy Files */ = {isa = PBXBuildFile; productRef = 50A9F4F6C4D604961D7B4B92 /* SharedCore */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		5EFEE8DF189097D9118E068B /* SharedCore in Frameworks */ = {isa = PBXBuildFile; productRef = BCF7EB00F72E1C39D7CE69BA /* SharedCore */; };
 		72987C22D5F6EA94A649C690 /* MTProtoRustEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 755D0B1D97E784CB7C6ECA2C /* MTProtoRustEngine */; };
@@ -955,6 +956,7 @@
 			dstSubfolderSpec = 10;
 			files = (
 				4D742E7310758E9989CFA62D /* SharedCore in Copy Files */,
+				5C1A0E2D7F3B4A6E8D9C0B16 /* libloom_bridge.dylib in Copy Files */,
 			);
 			name = "Copy Files";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1023,6 +1025,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		5C1A0E2D7F3B4A6E8D9C0B15 /* libloom_bridge.dylib */ = {isa = PBXFileReference; lastKnownFileType = "compiled.mach-o.dylib"; name = libloom_bridge.dylib; path = rust/app/build/libloom_bridge.dylib; sourceTree = SOURCE_ROOT; };
 		F26000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = Sparkle.xcodeproj; path = "core-xprojects/Sparkle2/Sparkle.xcodeproj"; sourceTree = SOURCE_ROOT; };
 		6A6E76417ABACF0103849110 = {isa = PBXFileReference; lastKnownFileType = folder; path = skins/OfficialSkins; sourceTree = SOURCE_ROOT; };
 		B3F8A472829173DF4EA92168 /* Telegram Apps.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Telegram Apps.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -3250,6 +3253,7 @@
 		D098C7311D7E18CB007784E4 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				5C1A0E2D7F3B4A6E8D9C0B15 /* libloom_bridge.dylib */,
 				27D858142F36056500E09EF7 /* EventKit.framework */,
 				277335612ED48C0800E4BF4B /* AuthenticationServices.framework */,
 				275192872E5DFBDC00E419DE /* UniformTypeIdentifiers.framework */,
@@ -3553,6 +3557,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = D098C7221D7E175A007784E4 /* Build configuration list for PBXNativeTarget "Telegram" */;
 			buildPhases = (
+				5C1A0E2D7F3B4A6E8D9C0B14 /* Build Rust Library */,
 				CE4D72C9B2A34D84A52D6A02 /* Check TelegramApi Sources */,
 				161B8B778DC5A90FA234F9E6 /* Check Wallet Engine Bindings */,
 				5C1A0E2D7F3B4A6E8D9C0B13 /* Pack Official Skins */,
@@ -4684,6 +4689,18 @@
 
 
 /* Begin PBXShellScriptBuildPhase section */
+		5C1A0E2D7F3B4A6E8D9C0B14 /* Build Rust Library */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ();
+			name = "Build Rust Library";
+			outputPaths = ();
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "exec \"$SRCROOT/rust/app/build.sh\"\n";
+		};
 		5C1A0E2D7F3B4A6E8D9C0B12 /* Strip Loom Apps Helper */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;

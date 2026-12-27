@@ -17,3 +17,20 @@ test "a search that matches nothing says so and names what was typed" {
     tap("value-1")
     expectCall("ui.done", args: [1], count: 1)
 }
+
+test "return takes the first value that the search found" {
+    set(values: [["title": "Austria"], ["title": "Brazil"], ["title": "Chile"], ["title": "Denmark"], ["title": "Estonia"], ["title": "France"], ["title": "Germany"], ["title": "Hungary"], ["title": "Iceland"], ["title": "Japan"], ["title": "Kenya"]])
+    type("search", "ger")
+    handle("key", args: ["return"])
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [6], count: 1)
+}
+
+test "return with no search or nothing found chooses no value" {
+    set(values: [["title": "Austria"], ["title": "Brazil"]])
+    handle("key", args: ["return"])
+    set(query: "harbour")
+    handle("key", args: ["return"])
+    expectCall("ui.done", count: 0)
+    expectCall("ui.pass", count: 2)
+}

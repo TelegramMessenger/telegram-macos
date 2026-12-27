@@ -3,6 +3,7 @@ meta header = false
 meta modalBackground = "card"
 meta returnKey = "primary"
 meta analytics = "group_call.invite_link"
+meta host = "CallsUI.CallPage"
 requires account
 
 import calls
@@ -24,14 +25,16 @@ func linkMenu(canRevoke) = [
 
 on primary() { emit("copyLink") }
 on copyLink() {
-    ui.copy(link, "")
-    ui.toast(l10n("Share.Link.Copied"))
+    if pending != "revoke" {
+        ui.copy(link, "")
+        ui.toast(l10n("Share.Link.Copied"))
+    }
 }
 on linkMenuPicked(choice) {
     if choice == "copy" {
         emit("copyLink")
     } else {
-        let answer = choice == "revoke" && canRevoke && pending == "" ? await ui.ask(removals.inviteLink(true)) : nil
+        let answer = choice == "revoke" && canRevoke && pending == "" ? await ui.ask(removals.inviteLink(true, false)) : nil
         if answer?.ok && pending == "" {
             pending = "revoke"
             try {
@@ -95,10 +98,10 @@ FillScreen(bottom: 0) {
             SectionGap()
             Grid(columns: 2) {
                 TextButton(title: l10n("GroupCall.InviteLinks.CopyLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
-                    .onTap { emit("copyLink") }.id("copy")
+                    .onTap { emit("copyLink") }.disabled(pending == "revoke").id("copy")
                 TextButton(title: l10n("GroupCall.InviteLinks.ShareLink"), weight: "medium", color: "accentText", background: "accent", radius: 10, height: 40, scale: 1.03).fillWidth().pixelCenter("round")
-                    .onTap { ui.publish(link) }.id("share")
-            }.spacing(10).padding(h: infoInset).fillWidth()
+                    .onTap { ui.publish(link) }.disabled(pending == "revoke").id("share")
+            }.opacity(pending == "revoke" ? 0.5 : 1).spacing(10).padding(h: infoInset).fillWidth()
             if !shareMode {
                 VStack(spacing: 0) {
                     ZStack(alignment: .top) {

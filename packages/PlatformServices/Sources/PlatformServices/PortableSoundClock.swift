@@ -2,7 +2,6 @@ import Foundation
 
 public final class PortableSoundClock {
     public let clock: PortableMediaClock
-    public var onMove: (() -> Void)?
     private let now: () -> Double
     private let output: PortableSoundOutput
     private let lock = NSLock()
@@ -43,7 +42,7 @@ public final class PortableSoundClock {
         }
         guard changed else { return }
         output.update()
-        onMove?()
+        clock.notifyObservers()
     }
 
     public func addSound(_ format: PlatformPCMFormat, muted: Bool, volume: Float,
@@ -51,7 +50,6 @@ public final class PortableSoundClock {
         let sound = PortableSoundQueue(format, clock: clock, muted: muted, volume: volume, now: now, onRoom: onRoom)
         sound.onGain = { [weak output] in output?.update() }
         sound.onFlush = { [weak output] in output?.reset() }
-        sound.onClock = { [weak self] in self?.onMove?() }
         let (closed, previous) = lock.withLock {
             let previous = self.sound
             if !isClosed { self.sound = sound }
@@ -72,9 +70,9 @@ public final class PortableSoundClock {
         }
         guard found else { return }
         removed.close()
-        clock.release()
+        clock.setHeld(false)
         output.play(nil)
-        onMove?()
+        clock.notifyObservers()
     }
 
     public func tick() {

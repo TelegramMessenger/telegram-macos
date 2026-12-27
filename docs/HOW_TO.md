@@ -126,6 +126,14 @@ Read: [screens/registry.md](loom/screens/registry.md) "App actions", [AGENTS.md]
 
 Use an existing `navigate.*` action or `ui.open("settings.aitools", [:], "modal")` with the registered ID from Loom. In Swift call `LoomScreens.open` as in [START_HERE §5](START_HERE.md#5-creating-a-new-screen). Keep feature packages independent. See the [registry](loom/screens/registry.md) for arguments and results.
 
+## Use Rust in the app
+1. A module in Rust is a crate in `rust/` without outside packages and without `unsafe`. `rust/app` is the only crate that becomes a library of the app: it depends on `packages/Loom/rust/bridge`, so Loom's own Rust comes with it, and on each crate the app uses.
+2. To call a crate from Swift, add a small adapter in `rust/app/src/<name>.rs` that exports its functions with `loom_bridge::border!`, a line in `packages/TelegramRust/Sources/CTelegramRust/telegram_rust.h`, and `import TelegramRust` in the package. `answer.bytes` reads and frees an answer. The adapter checks every size it is given: a wrong one is a refusal, never a panic.
+3. **One Rust library in each program.** On the Mac this is `Contents/Frameworks/libloom_bridge.dylib`. It is a shared library because the frameworks and the app need the same copy, and because the static Rust libraries of the wallet, the network, speech and widgets end the program at a panic that ours has to catch. On Linux and Windows `rust/window` puts the same crates into `loom_gpui`. Never link a crate in another way; `buildbox/rust-library-check.sh <app>` finds a second copy.
+4. `rust/app/build.sh [arm64 x86_64]` builds the library into `rust/app/build`, which Git ignores. Xcode does this as the first step of the target `Telegram`; `fw`, `tools/tgtest` and `tools/loom/loom` do it before they build. Before a plain `swift test` of a package run it yourself.
+
+A Mac needs `rustup` with the toolchain of `rust/rust-toolchain.toml` and, for a universal app, `rustup target add aarch64-apple-darwin x86_64-apple-darwin`.
+
 ## Run a package's tests
 
 Use `tools/tgdocs/tgdocs module ChatUI` with the package name to find test classes. Apply [START_HERE §7](START_HERE.md#7-testing) to choose the suite.

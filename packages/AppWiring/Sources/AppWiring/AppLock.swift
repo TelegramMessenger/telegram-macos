@@ -63,12 +63,12 @@ public final class AppLock {
         ]
         let keyed = NotificationCenter.default.addObserver(forName: Platform.current.application.notification(.windowDidBecomeKey), object: nil, queue: nil) { [weak self] in self?.installShortcut(in: $0.object) }
         observations.append(PlatformBlockObservation { NotificationCenter.default.removeObserver(keyed) })
-        installShortcut(in: Platform.current.application.keyWindow)
+        Platform.current.application.openWindows.forEach(installShortcut(in:))
         if workspace.isScreenLocked == true {
             absences = [.screenDidLock]
             update { $0.isScreenLocked = true }
         }
-        let windows = trigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) } } |> deliverOnMainQueue
+        let windows = trigger.signal |> mapToSignal { show in additionalSettings(accountManager: accountManager) |> take(1) |> map { (show, $0.useTouchId) } } |> deliverOnMainQueue |> filter { [weak self] show, _ in !show || self?.screens.isEmpty == true }
             |> mapToSignal { [weak self] show, useTouchId -> Signal<Bool, NoError> in
                 guard let self else { return .never() }
                 return show ? lockWindows(useTouchId: useTouchId) : isResolved ? .never() : .single(false)
@@ -77,6 +77,7 @@ public final class AppLock {
             guard let self else { return }
             host.hideContent(isLocked)
             if !isLocked {
+                LoomModals.bringBack()
                 let closing = screens
                 screens = []
                 closing.reversed().forEach { $0.close() }
@@ -119,8 +120,10 @@ public final class AppLock {
         var value = state
         change(&value)
         if value.isLocked, !state.isLocked { MediaBoxPlaintextLeaseStore.shared.purgeAll() }
+        if value.isPasscodeLocked, !state.isPasscodeLocked { DeliveredNotifications.lock() }
         host?.willChange(value)
         state = value
+        MediaPlaybackControlCenter.isLocked = value.isPasscodeLocked
         host?.didChange()
         if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(!value.isPasscodeLocked) }
         changes.set(value)
@@ -138,7 +141,7 @@ public final class AppLock {
         _ = shared.getAudioPlayer()?.pause()
         let unlocks = (host?.windows() ?? []).map { context -> Signal<Bool, NoError> in
             LoomPopovers.closeAll(in: context.window)
-            LoomModals.closeAll(in: context.window)
+            LoomModals.putAway(in: context.window)
             let unlocked = ValuePromise(false)
             let session = PasscodeLock(shared.accountManager, useTouchId: useTouchId, logoutImpl: { [weak self] in self?.logOutAndErase() ?? .single(false) })
             guard let environment = InputDataUIHooks.loomEnvironment(theme),

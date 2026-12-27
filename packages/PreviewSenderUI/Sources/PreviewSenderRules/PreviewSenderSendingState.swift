@@ -6,7 +6,7 @@ public struct PreviewSenderSendingState: Equatable {
     }
 
     public var mode: Mode
-    public var isCollage: Bool
+    public var isCollage: Bool, wantsCollage: Bool
     public var captionAbove = false
     public var photoLimit: CGFloat = 0
     public private(set) var payAmount: Int64?
@@ -14,7 +14,7 @@ public struct PreviewSenderSendingState: Equatable {
     private var hidden: [URL: Bool] = [:]
 
     public init(mode: Mode, isCollage: Bool = false) {
-        (self.mode, self.isCollage) = (mode, isCollage)
+        (self.mode, self.isCollage, self.wantsCollage) = (mode, isCollage, isCollage)
     }
 
     public var takesSpoilers: Bool { mode == .media && payAmount == nil }
@@ -41,12 +41,11 @@ public struct PreviewSenderSendingState: Equatable {
 }
 
 public enum PreviewSenderAttachmentKind {
-    case media, music, alone, sticker
+    case media, music, alone
 
     public static func canCollage<Kinds: Sequence>(_ kinds: Kinds) -> Bool where Kinds.Element == Self {
         var count = 0, music = 0, hasAlone = false
         for kind in kinds {
-            if kind == .sticker { return false }
             count += 1
             if kind == .music { music += 1 }
             if kind == .alone { hasAlone = true }

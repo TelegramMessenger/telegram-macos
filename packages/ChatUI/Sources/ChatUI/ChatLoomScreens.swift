@@ -59,13 +59,6 @@ public enum ChatLoomScreens {
         AppActions.register(.chatCloseDeletedSavedChat) { context, threadId in
             SavedChatControllerRegistry.shared.remove(accountId: context.account.id, peerId: context.peerId, threadId: threadId)
         }
-        AppActions.register(.chatConfirmDiscardRecording) { context, input in
-            func check<C: AccountContextProtocol>(_ ctx: C) -> Bool {
-                guard let chat = ChatController<C>.binding(ctx.bindings.rootNavigation().controller) else { return true }
-                return chat.confirmDiscardRecordingIfNeeded(confirmed: input)
-            }
-            return check(context)
-        }
         AppActions.register(.chatHandleReselect) { context, input in
             func handle<C: AccountContextProtocol>(_ ctx: C) -> Bool {
                 let navigation = ctx.bindings.rootNavigation()

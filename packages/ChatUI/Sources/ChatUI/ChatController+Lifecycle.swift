@@ -4,8 +4,8 @@ import SwiftSignalKit
 import HiddenChats
 
 enum ChatTask: Hashable {
-    case addMembers, appearance, buttonCallback, comments, date, deleteChat, editedMedia, editedMessage, editedPhoto, failures, focus, forwards
-    case joinRequests, jump, linkPreview, members, messagesToDelete, nextUnseen, peek, reading, readingReactions, recording, reply
+    case addMembers, appearance, buttonCallback, comments, composerMessages, date, deleteChat, editedMedia, editedMessage, editedPhoto, failures, focus
+    case joinRequests, jump, linkPreview, members, messagesToDelete, nextUnseen, peek, reading, readingReactions, recording
     case report, rewrite, selectRange, selection, sidebarFocus, slowMode, suggestions, topic, unblock, walletAddress
     case pin(MessageId), poll(MessageId), transcription(MessageId)
 }

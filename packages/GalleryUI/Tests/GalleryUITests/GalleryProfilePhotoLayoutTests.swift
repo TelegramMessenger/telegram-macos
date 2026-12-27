@@ -7,6 +7,7 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+import SwiftSignalKit
 import XCTest
 @testable import GalleryUI
 
@@ -18,7 +19,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
     func pageFrame(for object: Any) -> CGRect { pageFrame }
     func makePage(for identifier: String) -> HostedPage {
         let photo = GalleryPageController.makePager().view
-        return GMagnifyView(photo, contentSize: pageFrame.size, progressContext: nil, navigation: nil, fillFrame: { [pageFrame] _ in pageFrame }, prevAction: {}, nextAction: {}, hasPrev: { false }, hasNext: { false }, dismiss: {})
+        return GMagnifyView(photo, contentSize: pageFrame.size, progressContext: nil, navigation: nil, fillFrame: { [pageFrame] _ in pageFrame })
     }
     func prepare(_ page: HostedPage, for object: Any) { if let id = object as? Int { prepared.append(id) } }
     func pageTransitionBegan() {}
@@ -111,7 +112,7 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         _ = NSApplication.shared
         let frame = NSRect(x: 0, y: 0, width: 300, height: 200)
         let photo = NSView(frame: frame)
-        let page = GMagnifyView(photo, contentSize: frame.size, progressContext: nil, navigation: nil, fillFrame: { _ in frame }, prevAction: {}, nextAction: {}, hasPrev: { false }, hasNext: { false }, dismiss: {})
+        let page = GMagnifyView(photo, contentSize: frame.size, progressContext: nil, navigation: nil, fillFrame: { _ in frame })
         page.view.frame = frame
         let overlay = NSView(frame: frame)
         page.view.addSubview(overlay)
@@ -189,20 +190,41 @@ final class GalleryProfilePhotoLayoutTests: XCTestCase, PageStripSource {
         return view.convert(try XCTUnwrap(find(runtime.root, origin: .zero)), to: pager)
     }
 
-    func testGalleryZoomTracksTheCurrentTileInPagerCoordinates() throws {
+    private func pagerOverTile() throws -> (grid: LoomHostView, tile: LoomHostView, pager: LoomPlatformView) {
         let source = Hosts.current.popupWindow(CGRect(x: 150, y: 140, width: 400, height: 400))
         let target = Hosts.current.popupWindow(CGRect(x: 50, y: 60, width: 600, height: 550))
-        defer {
-            source.orderOut(nil)
-            target.orderOut(nil)
-        }
-        let grid = LoomHostView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
-        let tile = LoomHostView(frame: CGRect(x: 30, y: 60, width: 70, height: 90))
-        let slot = GalleryPageController.makePager(), pager = slot.view
+        addTeardownBlock { [source, target].forEach { $0.orderOut(nil) } }
+        let grid = LoomHostView(frame: CGRect(x: 0, y: 0, width: 400, height: 400)), tile = LoomHostView(frame: CGRect(x: 30, y: 60, width: 70, height: 90))
+        let pager = GalleryPageController.makePager().view
         pager.frame = CGRect(x: 8, y: 12, width: 500, height: 450)
         try XCTUnwrap(source.contentHost).attachSlot(grid, below: nil)
         grid.addSubview(tile)
         try XCTUnwrap(target.contentHost).attachSlot(pager, below: nil)
+        return (grid, tile, pager)
+    }
+
+    func testThePhotoOfTheChatLiesOverTheDimmerUntilTheBigOneIsThere() throws {
+        let (_, tile, pager) = try pagerOverTile(), anchor = InteractionContentAnchor(view: tile), place = try XCTUnwrap(anchor.resolve()?.frame(in: pager))
+        for (picture, flies) in [(LoomImage(size: tile.frame.size), true), (nil, false)] {
+            let big = Promise<GPreviewValue>()
+            var handed: [LoomPlatformView?] = []
+            let wait = GalleryPageController.cover(anchor, in: pager, until: big.get()) { handed.append($1) }
+            let copy = try XCTUnwrap(pager.subviews.last)
+            XCTAssertEqual(copy.frame, place)
+            XCTAssertTrue(handed.isEmpty)
+            big.set(.single(.image(picture, nil)))
+            XCTAssertEqual(handed, [flies ? copy : nil])
+            XCTAssertEqual(pager.subviews, flies ? [copy] : [])
+            copy.removeFromSuperview()
+            wait.dispose()
+        }
+        tile.removeFromSuperview()
+        GalleryPageController.cover(anchor, in: pager, until: .single(.image(LoomImage(size: place.size), nil))) { XCTAssertNil($1) }.dispose()
+        XCTAssertTrue(pager.subviews.isEmpty)
+    }
+
+    func testGalleryZoomTracksTheCurrentTileInPagerCoordinates() throws {
+        let (grid, tile, pager) = try pagerOverTile(), source = try XCTUnwrap(grid.window), target = try XCTUnwrap(pager.window)
         let anchor = InteractionContentAnchor(view: tile)
         func checkPosition() throws {
             let rect = try XCTUnwrap(anchor.resolve()?.frame(in: pager))

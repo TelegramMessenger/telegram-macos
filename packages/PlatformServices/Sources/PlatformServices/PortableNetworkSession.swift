@@ -16,16 +16,6 @@ public enum PortableNetworkSession {
     }
 }
 
-public final class PortableNetwork: PlatformNetwork {
-    private let path = UnknownNetwork()
-
-    public init() {}
-
-    public func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { path.observePath(on: queue, handler) }
-
-    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? { PortableNetworkSession.make(configuration, handlers: handlers) }
-}
-
 enum SessionRedirect {
     private static let portableHeaders: Set = ["accept", "accept-encoding", "accept-language", "range", "sec-websocket-protocol", "user-agent"]
 

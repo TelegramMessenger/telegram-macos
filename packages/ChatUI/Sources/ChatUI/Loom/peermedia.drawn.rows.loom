@@ -25,17 +25,18 @@ component PeerMediaDrawnRow(row, ix, live, hover, retracting) {
         if b.kind == "unsupported" {
             UnsupportedWarningRow(s: b, x: x, k: row.k ?? row % 4294967296, h: height)
         } else {
+            let hovered = x && x.ck ? nil : hover == row.k
             InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height) {
                 if b.svc || b.vm {
                     if b.svc {
                         ServiceRow(s: b, x: x, ins: row.ins)
                     } else {
-                        VisualBubble(b: b, hovered: hover == row.k, x: x, ins: row.ins)
+                        VisualBubble(b: b, hovered: hovered, x: x, ins: row.ins)
                     }
                 } else if b.audio || b.sticker == true || b.card {
                     if b.card && !b.audio && b.sticker != true {
                         let pending = contains(retracting, row.k ?? row % 4294967296)
-                        MessageCard(c: b, x: x, ins: row.ins, hovered: hover == row.k) {
+                        MessageCard(c: b, x: x, ins: row.ins, hovered: hovered) {
                             slot selection(x) {
                                 if x && (x.qh || x.sp) {
                                     DrawnSelection(x: x)
@@ -46,13 +47,13 @@ component PeerMediaDrawnRow(row, ix, live, hover, retracting) {
                             RowSpinner().margin(leading: 12, top: 8).id("retract_\(row.k)")
                         }
                     } else if b.audio {
-                        AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hover == row.k, ins: row.ins, upd: row.upd)
+                        AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: row.upd)
                             .frame(height: row.h).fillWidth()
                     } else {
-                        DrawnSticker(b: b, x: x, ins: row.ins, hovered: hover == row.k).frame(height: row.h).fillWidth()
+                        DrawnSticker(b: b, x: x, ins: row.ins, hovered: hovered).frame(height: row.h).fillWidth()
                     }
                 } else {
-                    TextBubble(b: b, hovered: hover == row.k, x: x, ins: row.ins, upd: row.upd)
+                    TextBubble(b: b, hovered: hovered, x: x, ins: row.ins, upd: row.upd)
                 }
                 if b.shimmer || b.reactions || b.reply {
                     if b.shimmer {

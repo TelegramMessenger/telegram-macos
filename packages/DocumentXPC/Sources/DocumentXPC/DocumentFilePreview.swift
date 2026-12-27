@@ -28,58 +28,56 @@ public enum DocumentFilePreview {
     @discardableResult
     public static func prepare(at url: URL, formatHint: String? = nil, size: CGSize = CGSize(width: 900, height: 1200), client: DocumentClient = .fast, raster: @escaping (Text, CGSize) -> PlatformImage?, completion: @escaping (PlatformImage?) -> Void) -> DocumentCancellation {
         guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(size.width), height: Double(size.height)) else { return client.deliver(nil, to: completion) }
-        return importContent(at: url, formatHint: formatHint, imageBounds: size, client: client) { content in
-            switch content {
-            case let .image(image): completion(image)
-            case let .text(text): completion(raster(text, size))
-            case nil: completion(nil)
-            }
-        }
+        return importContent(at: url, formatHint: formatHint, imageBounds: size, client: client,
+                             image: { $0.raster }, text: { raster($0, size) }, completion: completion)
     }
 
     @discardableResult
-    public static func prepareDocument(at url: URL, formatHint: String? = nil, client: DocumentClient = .fast, pdf: @escaping (Text) -> Data?, completion: @escaping ((data: Data, ext: String)?) -> Void) -> DocumentCancellation {
-        importContent(at: url, formatHint: formatHint, imageBounds: CGSize(width: maximumImageSide, height: maximumImageSide), client: client) { content in
-            switch content {
-            case let .image(image):
-                completion(image.png.map { ($0, "png") })
-            case let .text(text):
-                completion(pdf(text).map { ($0, "pdf") })
-            case nil: completion(nil)
-            }
-        }
+    public static func prepareDocument(at url: URL, formatHint: String? = nil, client: DocumentClient = .fast, allowPlainText: Bool = false, pdf: @escaping (Text) -> Data?, completion: @escaping ((data: Data, ext: String)?) -> Void) -> DocumentCancellation {
+        importContent(at: url, formatHint: formatHint, client: client,
+                      image: { $0.raster.png.map { ($0, "png") } }, text: { $0.document(pdf: pdf($0), allowPlainText: allowPlainText) }, completion: completion)
     }
 
     public enum Text {
         case rich(DocumentAttributedText)
         case markdown(DocumentInlineMarkdown)
+
+        func document(pdf: Data?, allowPlainText: Bool) -> (data: Data, ext: String)? {
+            if let pdf { return (pdf, "pdf") }
+            guard allowPlainText else { return nil }
+            let string: String
+            switch self {
+            case let .rich(value) where value.isSanitized: string = value.text
+            case let .markdown(value) where value.isValid:
+                guard !value.entities.contains(where: { $0.type == .Spoiler || $0.type == .BlockQuote(isCollapsed: true) }) else { return nil }
+                string = value.text
+            default: return nil
+            }
+            guard string.utf8.count <= DocumentTextPolicy.maximumInputBytes, PortablePDF.needsShaping(string) else { return nil }
+            return (Data(string.utf8), "txt")
+        }
     }
 
-    private enum Content {
-        case image(PlatformImage)
-        case text(Text)
-    }
-
-    private static func importContent(at url: URL, formatHint: String?, imageBounds: CGSize, client: DocumentClient, completion: @escaping (Content?) -> Void) -> DocumentCancellation {
+    private static func importContent<Output>(at url: URL, formatHint: String?, imageBounds: CGSize = CGSize(width: maximumImageSide, height: maximumImageSide), client: DocumentClient,
+                                              image: @escaping (DocumentPDFPage) -> Output?, text: @escaping (Text) -> Output?,
+                                              completion: @escaping (Output?) -> Void) -> DocumentCancellation {
         let cancellation = DocumentCancellation()
         DispatchQueue.global(qos: .userInitiated).async {
             guard !cancellation.isCancelled else { return }
             guard let input = read(url, formatHint: formatHint) else { completion(nil); return }
-            let finish: (Content?) -> Void = { content in
-                if !cancellation.isCancelled { completion(content) }
+            func finish(_ convert: @autoclosure () -> Output?) {
+                guard !cancellation.isCancelled else { return }
+                let result = convert()
+                if !cancellation.isCancelled { completion(result) }
             }
             let request: DocumentCancellation
             switch input.format {
             case "svg":
-                request = client.renderBoundedImage(data: input.data, bounds: imageBounds, scale: imageScale) { finish($0.map { .image($0.raster) }) }
+                request = client.renderBoundedImage(data: input.data, bounds: imageBounds, scale: imageScale) { finish($0.flatMap(image)) }
             case "rtf", "rtfd":
-                request = client.importSanitizedText(data: input.data, format: input.format == "rtf" ? .rtf : .rtfd) { value in
-                    finish(value.map { .text(.rich($0)) })
-                }
+                request = client.importSanitizedText(data: input.data, format: input.format == "rtf" ? .rtf : .rtfd) { finish($0.flatMap { text(.rich($0)) }) }
             default:
-                request = client.importInlineMarkdown(data: input.data) { value in
-                    finish(value.map { .text(.markdown($0)) })
-                }
+                request = client.importInlineMarkdown(data: input.data) { finish($0.flatMap { text(.markdown($0)) }) }
             }
             cancellation.install { request.cancel() }
         }
@@ -91,14 +89,13 @@ extension DocumentClient {
     @discardableResult
     func renderBoundedImage(data: Data, bounds: CGSize, scale: CGFloat, completion: @escaping (DocumentPDFPage?) -> Void) -> DocumentCancellation {
         let input = DocumentFaviconInput(data: data, size: bounds, scale: scale, allowSVG: false)
-        guard input.isValid, bounds.width >= 1, bounds.height >= 1, bounds.width <= DocumentFilePreview.maximumImageSide, bounds.height <= DocumentFilePreview.maximumImageSide, let bytes = DocumentWire.encode(input) else {
+        guard input.isValid, DocumentFilePreviewPolicy.isValidImageBounds(width: Double(bounds.width), height: Double(bounds.height)), let bytes = DocumentWire.encode(input) else {
             return deliver(nil, to: completion)
         }
-        let valid: (DocumentPDFPage) -> Bool = { page in
-            page.pageCount >= 1 && CGFloat(page.raster.width) <= bounds.width && CGFloat(page.raster.height) <= bounds.height
-        }
         return parseNative(data: bytes, kind: .boundedImage, decode: { reply in
-            DocumentNaturalWire.decode(reply).flatMap { valid($0) ? $0 : nil }
+            guard let page = DocumentNaturalWire.decode(reply), page.pageCount >= 1,
+                  CGFloat(page.raster.width) <= bounds.width, CGFloat(page.raster.height) <= bounds.height else { return nil }
+            return page
         }, completion: completion)
     }
 }

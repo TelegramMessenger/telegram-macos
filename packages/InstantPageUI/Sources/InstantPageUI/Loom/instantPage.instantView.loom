@@ -1,5 +1,6 @@
 title "Telegram.InstantViewInBrowser"
 meta barHeight = 0
+meta host = "InstantPageUI.InstantViewFont"
 requires account
 import articles
 import navigate

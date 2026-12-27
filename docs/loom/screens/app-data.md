@@ -100,7 +100,7 @@ Separate reads arrive one at a time, in no fixed order. Logic that compares seve
 | `app.theme()` | `{dark, monochrome, name, accent, bubbles, plainBackground, fontSize, fontFamily, liquidGlassEnabled}` with the parent palette’s monochrome flag and accent as `#rrggbb` |
 | `app.locale()` | `{language, baseLanguage, rtl, region, uses24h, decimalSeparator, groupingSeparator}`; the separators are the Mac's number format, so a document formats amounts without a library sending them |
 | `app.info()` | `{name, version, build, channel, liquidGlass, arch}` including the running architecture. Use `info.liquidGlass` for platform support and `theme.liquidGlassEnabled` for the current setting. Works without an account |
-| `app.features()` | `{assistantTab, plugins, loomDeveloper, forceTouch, grammarCheck}`: the AI assistant tab replaces Contacts (live), the plugin manager and the Loom Developer window are in this build, a trackpad can report a Force Touch click and text fields can check grammar (both on a Mac). Works without an account |
+| `app.features()` | `{assistantTab, plugins, loomDeveloper, forceTouch, grammarCheck, accountWindows}`: the AI assistant tab replaces Contacts (live), the plugin manager and the Loom Developer window are in this build, a trackpad can report a Force Touch click, text fields can check grammar and another account can open in a window of its own (all three on a Mac). Works without an account |
 | `app.shortcuts()` | `{overrides: [{id, key}], custom: [{command, key}], commands: [{id, title, section, scope}]}`: the user's changed actions and command shortcuts, sorted by id, and the commands that can take one (catalog and runtime). Keys are written `opt+cmd+J`. Live; works without an account |
 | `transcription.settings()` | `{ready, available, autoDetect, enabledLanguages, picked, liveText, localTranscriptionPremium, localTranscriptionFree, hasDownloads, languages: [{language, bytes, state, progress, modelDownloading, downloadGivenUp, variants}]}`: the on-device speech models of this Mac. Works without an account; the Premium state comes from `account.me()` (`settings.transcription` merges both) |
 | `app.update()` | The app updater: `{status, error, downloadedBytes, totalBytes, version, text}`, status `checking`, `failed`, `downloading`, `uptodate`, `unarchiving`, `ready` or `installing`; never delivers in App Store builds |
@@ -302,6 +302,8 @@ A document reads and writes only these keys. Every other key reads as nil and re
 | `input.send_with` | `enter` or `cmd_enter` | |
 | `app.folder_tabs` | `default`, `text`, `both` or `icons` | Folder tab appearance |
 | `app.force_touch` | `react`, `reply`, `edit`, `forward` or `preview_media` | |
+| `app.autostart` | bool | Whether the system starts Telegram at login (Linux: the entry in `~/.config/autostart`). It reads the entry itself, so an entry removed by hand reads as off; false where the platform has no step |
+| `app.close_action` | `tray`, `minimize` or `quit` | What the close button of the main window does (`PlatformCloseAction`); `tray` is the default and quits while there is no tray icon |
 
 A value of the wrong type, out of range, off the step or outside the choices is refused, and nothing changes. A write to a `power.*` key refreshes the theme, as the old Power Saving page did.
 

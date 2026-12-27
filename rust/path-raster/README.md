@@ -54,20 +54,31 @@ Keep `Coverage`, `Lines` and `Contours` between shapes: they keep their memory.
 
 - The number that `Coverage::take` returns is the work: the rows that every edge crosses, added up. Callers count it against their own limit before they ask for rows.
 - A polygon with a point that is not finite is left out, like in Swift.
-- Rows come from top to bottom and only where something is covered. A cover can be a little above 1, `Ink` treats it as 1.
+- Rows come from top to bottom and only where something is covered. The raster jumps to the next edge when there are no active edges. A cover can be a little above 1, `Ink` treats it as 1.
 - `Stroke::outline` stops when it has made more points than `room`, and returns how many it made.
 - `Outlines::outline` spends `room` (start with `Outlines::MOST_STEPS`) for every contour, point and part, goes eight parts deep, and returns `false` when something is missing or the room is used up. What could be read stays in the list. `room` can end below zero.
 - `cff::index` asks `spend` before it reserves memory for its items.
+- `cff::charset` gives at most 65536 letters, whatever number of letters the caller names. Like Swift it reads every unknown format as format 2, so a caller that needs a certain format checks the first byte.
+- `Stroke::outline` takes points without a mark in `Line::inside_curve` as corners.
 - No function panics on what a file contains.
-- `Coverage` keeps 12 bytes per column, two lists of edges (48 bytes each), 4 bytes per line of the shape and a list of crossings (16 bytes each) that holds 2048 of them or those of one line, whichever is more. It counts at most 33554432 rows.
+- `Coverage` keeps 12 bytes per column, 32 bytes per edge, 16 bytes per piece, 4 bytes per point of the longest polygon and, with 16 lines, up to 280 bytes per piece that passes through the same row. A piece is a run of edges that go only up or only down. It counts at most 33554432 rows. A width above 33554432 gives an empty raster and reserves nothing. Callers check the size of a picture before they make a `Coverage`, because the 12 bytes per column are reserved at once.
 
 ## The same bits
 
-A cover is a sum of `f32`, so the order of the additions decides its last bit. The crate adds the parts of a pixel in the order of Swift: line by line from the top, from left to right in a line. The crossings of up to 2048 lines are computed edge by edge, and only the additions go line by line.
+A cover is a sum of `f32`, so the order of the additions decides its last bit. The crate adds the parts of a pixel in the order of Swift: line by line from the top, from left to right in a line. Everything else is free, and that is where the time is saved:
 
-`tests/swift.rs` compares the crate with recorded answers of Swift: 3000 random shapes and strokes with their coverage and pixels, all letters and characters of the four fonts in `skins/OfficialSkins/Fonts`, 2000 damaged fonts, 1000 cases with compact fonts and 320 with blend modes. One hash per case is in `tests/answers`, and 16 answers are there in full. The generator in `tests/cases` makes the same input from the same seed.
+- A polygon is cut into pieces where it turns between up and down, so a piece crosses a line once and keeps its place in the order from row to row.
+- The crossings of a piece with all lines of a row are computed at once, four lines at a time.
+- Pieces that share no pixel in a row are handled one after another. A piece that stands alone needs no order at all.
+- Two opposite pieces active on the same sample lines can fill the span between them directly when no other piece contributes to the winding there.
+- Up to 16 pieces that share pixels go line by line through small tables. Each short piece fills only the sample lines it crosses. The group records which pieces start on each line, in their original order. Larger groups use one list that stays in order from line to line.
+- Such a list is repaired by moving neighbours. When that takes more than eight moves per piece, the crossings are distributed into as many slots as there are pieces, so crossings in a wild order cost no more than a sort.
+
+`tests/swift.rs` compares the crate with recorded answers of Swift: 3000 random shapes and strokes with their coverage and pixels, 1000 crowded, narrow or clipped shapes with 1 to 64 lines per row, all letters and characters of the four fonts in `skins/OfficialSkins/Fonts`, 2000 damaged fonts, 1000 cases with compact fonts and 320 with blend modes. One hash per case is in `tests/answers`, and 16 answers are there in full. The generator in `tests/cases` makes the same input from the same seed.
 
 Arcs use the sine and cosine of the system. Where these differ in the last bit from the system that recorded the answers, the cases with arcs are compared by the 16 full answers, with a tolerance.
+
+An edge with an infinite slope can yield NaN at its first sample. Rust places that crossing at the right edge before sorting. Swift sorts before clipping, so its coverage can differ in this case. For the polygons `[(1e308, 0.03125), (-1e308, 1), (2, 1)]` and `[(1, 0), (1, 2), (5, 2), (5, 0)]` in an 8 × 1 image with 16 samples and non-zero winding, the last three covers are 0.9375 in Rust and 1.0 in Swift.
 
 ```sh
 cargo test --release -p path-raster
@@ -75,4 +86,4 @@ cargo run --release -p path-raster --example compare -- shapes 0 100
 cargo run --release -p path-raster --example compare -- page 5
 ```
 
-The second command prints the hashes of cases 0 to 99, the third one measures a page of 4000 letters (`shape`, `tangle`, `strokes`, `glyphs` and `page`).
+The second command prints the hashes of cases 0 to 99, the third one measures a page of 4000 letters. There are `shape`, `tangle`, `strokes`, `glyphs` and `page`, and shapes that are hard on purpose: `spikes`, `hatching`, `scribble`, `band`, `stack`, `weave` and `dust`.

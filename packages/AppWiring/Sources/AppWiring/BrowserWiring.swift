@@ -196,7 +196,4 @@ func connectBrowser() {
         }
         return context.loomAppData.prepareWebApp(app, bot: id, attach: attach, theme: theme)
     }
-    BrowserHooks.linkAuthorization = { context, request in
-        (context as? any AppAccountContext)?.loomAppData.linkAuthorization(request)
-    }
 }

@@ -60,7 +60,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
     }
 
     // A stopped player's load leaves the link: the next player's first load is charged from its own start.
-    func testAStoppedControllerReleasesItsLinkShare() {
+    func testAStoppedControllerReleasesItsLinkShare() throws {
         let store = HLSBandwidthStore()
         let stopped = ControllerHarness(store: store)
         stopped.environment.bandwidth = 1_000_000.0
@@ -74,10 +74,7 @@ final class HLSPlaybackControllerEstimateTests: XCTestCase {
         next.setPlaylists()
         next.controller.start()
         next.environment.advance(by: 5.0)
-        guard let sample = next.loggedSamples.first, let load = next.segmentLoads.first(where: { $0.completed && $0.networkBytes > 0 }) else {
-            XCTFail("no sample")
-            return
-        }
+        let sample = try XCTUnwrap(next.loggedSamples.first), load = try XCTUnwrap(next.segmentLoads.first(where: { $0.completed && $0.networkBytes > 0 }))
         XCTAssertEqual(sample.durationMs, (load.completionTime - load.startTime) * 1000.0, accuracy: 0.01)
         next.assertInvariants()
     }

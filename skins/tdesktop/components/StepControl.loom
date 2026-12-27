@@ -1,0 +1,29 @@
+component StepControl(value, steps, markers = [], variant = "row", id = "") {
+    let last = max(1, count(steps) - 1)
+    let titles = map(steps, step => step.title ?? (step.label != nil ? "" : step))
+    let titled = any(titles, title => title != "")
+    let inset = variant == "row" || variant == "quota"
+    HStack(spacing: 15, alignment: .center) {
+        if count(markers) > 0 { Text("A").font(size: markers[0]).color(.text).accessibility(role: "none") }
+        VStack(spacing: 7, alignment: .leading) {
+            if titled {
+                ZStack(alignment: .topLeading) {
+                    for title, i in titles {
+                        HStack(spacing: 0) {
+                            if i > 0 { Rect().fill(.clear).frame(height: 1).grow(i) }
+                            Text(title).font(size: 13).color(i == value ? "accent" : "secondary").lineLimit(1)
+                            if i < last { Rect().fill(.clear).frame(height: 1).grow(last - i) }
+                        }.fillWidth()
+                    }
+                }.fillWidth().accessibility(role: "none")
+            }
+            Slider(value, min: 0, max: last, lineWidth: 3, step: 1)
+                .linear(["align": "center", "round": true, "live": false, "scrubber": "theme:td_slider_knob:chatBadge"])
+                .tint("accentFill").background("#E1EAEF|#364554").padding(h: 7)
+                .frame(height: 15).fillWidth().cursor("pointingHand")
+                .onChange { emit("select", id, round(newValue)) }
+                .accessibility(role: "slider", value: titled ? titles[value] : (steps[value].label ?? str(value)))
+        }.fillWidth()
+        if count(markers) > 1 { Text("A").font(size: markers[1]).color(.text).accessibility(role: "none") }
+    }.padding(h: inset ? rowInset : 0, v: inset ? 12 : 0).fillWidth()
+}

@@ -49,9 +49,9 @@ final class PaletteJSONFormatTests: XCTestCase {
     }
 
     func testASkinGoesThroughTheSameReadabilityRulesAsAnImportedPalette() throws {
-        let palette = try file(##"{"name": "Low contrast", "parent": "day", "colors": {"background": "#ffffff", "text": "#fefefe", "badge": "#ff0000:0.1"}}"##).palette()
+        let palette = try file(##"{"name": "Low contrast", "parent": "day", "colors": {"background": "#ffffff", "text": "#fefefe", "badge": "#ff0000:0.1", "selectMessageBubble": "#358cd4:0.2"}}"##).palette()
         XCTAssertNotEqual(palette.text.argb, PlatformColor(rgb: 0xfefefe).argb)
-        XCTAssertEqual(palette.badge.alphaComponent, 0.6, accuracy: 0.0001)
+        XCTAssertEqual([palette.badge.argb, palette.selectMessageBubble.argb], [0x99ff0000, 0x33358cd4])
     }
 
     func testIncomingTextAndIconsUseTheirOwnBubbleForContrast() {

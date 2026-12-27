@@ -8,7 +8,6 @@ import TelegramCore
 import TelegramTheme
 import ThemeSettings
 import ChatModeTypes
-import LoomCore
 import LoomUI
 import PlatformServices
 
@@ -23,7 +22,6 @@ public protocol SettingsPeerInfoController: AnyObject {
 
 public enum SettingsHooks {
     public static var themePreviewPNG: (ColorPalette, Wallpaper, TableBackgroundMode) -> Data? = { _, _, _ in nil }
-    public static var appUpdateState: () -> Signal<Value?, NoError>? = { nil }
 
     public static func install() {
         AppActions.register(.featurePeerColors) { settingsPeerColorsLabelValue(peer: $1, context: $0) }

@@ -14,6 +14,11 @@ struct Place {
 
 struct Curves([Vec<f32>; 3]);
 
+enum Output {
+    LinearLab,
+    Curves(Curves),
+}
+
 pub struct ColorTable {
     channels: usize,
     max_level: f32,
@@ -21,7 +26,7 @@ pub struct ColorTable {
     strides: [usize; 4],
     grid: Vec<u16>,
     middle: Option<(Curves, [f32; 12])>,
-    output: Curves,
+    output: Output,
     lab: Lab,
     is_xyz: bool,
 }
@@ -171,12 +176,22 @@ impl ColorTable {
         let inputs = curves.into_iter().map(|curve| move |level| lookup(&curve, level as f32 / top));
         let places = shape.places(inputs, levels);
         let output_scale = if is_wide || is_xyz { 1.0 } else { 256.0 / 257.0 };
-        let output = [0, 1, 2].map(|channel| {
+        let output = Curves([0, 1, 2].map(|channel| {
             samples(&bytes[(output_start + channel * outputs) * step..], outputs, is_wide)
                 .iter()
                 .map(|value| f32::from(*value) * output_scale)
                 .collect()
-        });
+        }));
+        let output = if outputs == 256
+            && output
+                .0
+                .iter()
+                .all(|curve| curve.iter().enumerate().all(|(index, value)| *value == (index * 256) as f32))
+        {
+            Output::LinearLab
+        } else {
+            Output::Curves(output)
+        };
         Some(Self {
             channels,
             max_level: (levels.count - 1) as f32,
@@ -184,7 +199,7 @@ impl ColorTable {
             strides: shape.strides(),
             grid: samples(&bytes[grid_start * step..], shape.points, is_wide),
             middle: None,
-            output: Curves(output),
+            output,
             lab: Lab::new(65536, LabEncoding::Icc),
             is_xyz,
         })
@@ -256,7 +271,7 @@ impl ColorTable {
             strides,
             grid,
             middle,
-            output,
+            output: Output::Curves(output),
             lab: Lab::new(65536, LabEncoding::IccV4),
             is_xyz,
         })
@@ -282,6 +297,9 @@ impl ColorTable {
         }
         let p = self.point(start);
         let q = self.point(start + first.1);
+        if second.0 == 0.0 {
+            return [0, 1, 2, 3].map(|i| p[i] + (q[i] - p[i]) * first.0);
+        }
         let r = self.point(start + first.1 + second.1);
         let s = self.point(start + first.1 + second.1 + third.1);
         let mut value = [0.0; 4];
@@ -316,8 +334,12 @@ impl ColorTable {
                 let start = start + (second.offset + third.offset + fourth.offset) as usize;
                 let edges = [edge(1, second), edge(2, third), edge(3, fourth)];
                 let lower = self.tetrahedron(start, edges);
-                let upper = self.tetrahedron(start + self.strides[0], edges);
-                [0, 1, 2].map(|index| lower[index] + (upper[index] - lower[index]) * first.fraction)
+                if first.fraction == 0.0 {
+                    [lower[0], lower[1], lower[2]]
+                } else {
+                    let upper = self.tetrahedron(start + self.strides[0], edges);
+                    [0, 1, 2].map(|index| lower[index] + (upper[index] - lower[index]) * first.fraction)
+                }
             }
         };
         value.map(|value| value / 65535.0)
@@ -337,7 +359,10 @@ impl ColorTable {
                 within(part[0] * x + part[1] * y + part[2] * z + matrix[9 + row])
             });
         }
-        self.output.values(value)
+        match &self.output {
+            Output::Curves(output) => output.values(value),
+            Output::LinearLab => value.map(|v| within(v) * 255.0 * 256.0),
+        }
     }
 
     pub fn color(&self, levels: [usize; 4]) -> [u8; 3] {
@@ -370,4 +395,18 @@ impl ColorTable {
 fn within(value: f32) -> f32 {
     let value = if value > 0.0 { value } else { 0.0 };
     if value < 1.0 { value } else { 1.0 }
+}
+
+#[test]
+fn black_ink_alone_follows_the_lab_grid_edge() {
+    let mut bytes = vec![0; 48];
+    bytes[10] = 2;
+    bytes.extend((0..=255).cycle().take(4 * 256));
+    bytes.extend([0, 128, 128, 255, 128, 128].repeat(8));
+    bytes.extend((0..=255).cycle().take(3 * 256));
+    let levels = Levels { count: 256, uses: 256 };
+    let table = ColorTable::with_tables(Reader { bytes: &bytes }, false, 4, levels, false).unwrap();
+    let mut pixels = [[0; 4]; 4];
+    table.paint([0, 64, 128, 255].into_iter().map(|k| [0, 0, 0, k]), &mut pixels);
+    assert_eq!(pixels, [[0, 0, 0, 255], [59, 60, 60, 255], [119, 119, 119, 255], [255; 4]]);
 }

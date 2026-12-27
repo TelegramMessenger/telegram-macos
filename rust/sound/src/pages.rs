@@ -1,4 +1,4 @@
-use crate::{Decoder, LARGEST_SOUND, RATE, checksum};
+use crate::{Decoder, LARGEST_SOUND, checksum};
 use std::ops::Range;
 
 const HEAD: usize = 27;
@@ -145,6 +145,15 @@ fn checked_end(bytes: &[u8]) -> Option<i64> {
     (!inside).then_some(end)
 }
 
+pub fn packets(bytes: &[u8]) -> Option<(Vec<Vec<u8>>, i64)> {
+    let end = checked_end(bytes)?;
+    let (mut walk, mut list) = (Walk::default(), Vec::new());
+    while let Some(packet) = walk.packet(bytes) {
+        list.push(packet.to_vec());
+    }
+    Some((list, end))
+}
+
 pub fn stored_samples(bytes: &[u8]) -> i64 {
     if bytes.len() <= 47 || !bytes[28..].starts_with(b"OpusHead") {
         return 0;
@@ -218,10 +227,6 @@ impl<B: AsRef<[u8]>> Reader<B> {
 
     pub fn is_at_end(&self) -> bool {
         self.left == 0
-    }
-
-    pub fn duration(&self) -> f64 {
-        self.left as f64 / RATE as f64
     }
 
     pub fn next<'a>(&mut self, decoder: &mut impl Decoder, sound: &'a mut [i16; LARGEST_SOUND]) -> Option<&'a [i16]> {

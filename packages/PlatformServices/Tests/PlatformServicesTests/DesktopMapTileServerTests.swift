@@ -5,6 +5,13 @@ import FoundationNetworking
 @testable import PlatformServices
 import XCTest
 
+final class Silence: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {}
+    override func stopLoading() {}
+}
+
 final class DesktopMapTileServerTests: XCTestCase {
     private final class Network: PlatformNetwork {
         struct Opened { let handlers: PlatformSessionHandlers, configuration: URLSessionConfiguration, session: URLSession }
@@ -27,13 +34,6 @@ final class DesktopMapTileServerTests: XCTestCase {
             handlers.complete(isTaken ? error : URLError(.cancelled))
             return isTaken
         }
-    }
-
-    private final class Silence: URLProtocol {
-        override class func canInit(with request: URLRequest) -> Bool { true }
-        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-        override func startLoading() {}
-        override func stopLoading() {}
     }
 
     private let network = Network(), address = "https://maps.example/{style}/{look}/{z}/{x}/{y}.png", tile = DesktopMapTile(zoom: 3, x: 5, y: 2)

@@ -171,6 +171,58 @@ test "Rotation from left restores the original orientation" {
     expectCall("imageCanvas.perform", args: ["rotate"], count: 1)
 }
 
+test "A click beside Reset asks before dismissing an applied drawing" {
+    handle("canvasStatus", args: [["paintingCount": 1, "entityCount": 0]])
+    tap("reset-backdrop")
+    expectCall("ui.confirm", count: 1)
+    expectCall("imageCanvas.perform", count: 0)
+    expectCall("ui.done", count: 0)
+    tap("done")
+    expectCall("imageCanvas.perform", args: ["save"], count: 1)
+}
+
+test "Escape after applying text waits for Discard and closes once" {
+    handle("canvasStatus", args: [["paintingCount": 0, "entityCount": 1]])
+    handle("key", args: ["escape", []])
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("discardConfirmed")
+    handle("close")
+    expectCall("imageCanvas.perform", args: ["cancel"], count: 1)
+    expectCall("ui.done", args: ["cancelled"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "Applying another drawing after keeping the first still asks on Cancel" {
+    handle("canvasStatus", args: [["paintingCount": 1, "entityCount": 0]])
+    tap("controls-backdrop")
+    handle("canvasStatus", args: [["paintingCount": 2, "entityCount": 0]])
+    tap("cancel")
+    expectCall("ui.confirm", count: 2)
+    expectCall("ui.done", count: 0)
+}
+
+test "Opening Draw and returning without marks does not block dismissal" {
+    handle("canvasStatus", args: [["paintingCount": 0, "entityCount": 0]])
+    tap("cancel")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: ["cancelled"], count: 1)
+}
+
+test "A photo opened with an existing drawing can be closed unchanged" {
+    set(data: ["paintingCount": 1, "entityCount": 0, "elementsHidden": false])
+    handle("key", args: ["escape", []])
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", args: ["cancelled"], count: 1)
+}
+
+test "Escape belongs to the child editor while it is open" {
+    handle("canvasStatus", args: [["elementsHidden": true]])
+    handle("key", args: ["escape", []])
+    expectCall("ui.pass", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
 test "Save returns the exported file once" {
     handle("saveResult", args: ["file:///tmp/edited%20photo.jpg"])
     handle("close")

@@ -194,3 +194,12 @@ a_b
 \\(x\\)
 \\(y\\)
 $$
+1\\xrightarrow [2]{3}4
+1\\xleftarrow [2]{3}4
+\\cfrac [ l ]{1}{2}
+\\cfrac[l{1}{2}
+\\cfrac[x]{1}{2}
+\\begin{matrix*} [r]1\\\\222\\end{matrix*}
+1\\not α=2
+\\left({1\\right)
+\\substack{1\\\\2

@@ -36,8 +36,7 @@ final class DiceStakeImages: LoomBoundLibrary {
     func attach(_ screen: LoomScreenController) {
         screen.onEvent = { [weak chatInteraction] name, args in
             guard name == "send" else { return }
-            let amount = args.first?.asInt.map { Int64($0) }
-            chatInteraction?.sendMedias([TelegramMediaDice(emoji: "🎲", tonAmount: amount)], ChatTextInputState(), false, nil, false, nil, false, nil, false)
+            chatInteraction?.sendPaidMedias([TelegramMediaDice(emoji: "🎲", tonAmount: args.first?.asInt.map { Int64($0) })])
         }
 
         disposable.set((context.diceCache.interactiveSymbolData(baseSymbol: "🎲", synchronous: false) |> deliverOnMainQueue).start(next: { [weak self, weak screen] data in

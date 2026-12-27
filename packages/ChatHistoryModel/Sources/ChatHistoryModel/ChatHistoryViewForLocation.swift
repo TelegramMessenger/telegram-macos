@@ -290,7 +290,7 @@ private func extractAdditionalData(view: MessageHistoryView, initialData: Initia
     }
     let preloadVideos = result.autoplayMedia.preloadVideos && result.autodownloadSettings.automaticDownload
         && (result.autodownloadSettings.categories.video.fileSize ?? 0) >= 5 * 1024 * 1024
-    result.autoplayMedia = result.autoplayMedia.withUpdatedAutoplayPreloadVideos(preloadVideos)
+    result.autoplayMedia = result.autoplayMedia.with(\.preloadVideos, preloadVideos)
     return result
 }
 

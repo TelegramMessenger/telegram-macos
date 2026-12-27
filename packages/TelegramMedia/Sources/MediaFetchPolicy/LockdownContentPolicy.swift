@@ -9,11 +9,11 @@ public enum LockdownContentPolicy {
     public static let trustChanged = Notification.Name("LockdownContentTrustChanged")
 
     public static let stillAutoplay: AutoplayMediaPreferences = AutoplayMediaPreferences.defaultSettings
-        .withUpdatedAutoplayGifs(false)
-        .withUpdatedAutoplayVideos(false)
-        .withUpdatedAutoplayPreloadVideos(false)
-        .withUpdatedLoopAnimatedStickers(false)
-        .withUpdatedAutoplaySoundOnHover(false)
+        .with(\.gifs, false)
+        .with(\.videos, false)
+        .with(\.preloadVideos, false)
+        .with(\.loopAnimatedStickers, false)
+        .with(\.soundOnHover, false)
 
     private static let lock = NSLock()
     private static var contacts: [PeerId: Set<PeerId>] = [:]

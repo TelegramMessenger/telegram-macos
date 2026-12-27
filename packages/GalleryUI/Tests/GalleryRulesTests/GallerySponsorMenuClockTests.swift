@@ -3,9 +3,11 @@ import XCTest
 @testable import GalleryRules
 
 final class GallerySponsorMenuClockTests: XCTestCase {
+    private var clock = GallerySponsorMenuClock()
+
+    override func setUp() { clock.replaceAd(deadline: 115) }
+
     func testDismissalRestoresTheTimeHeldAtOpening() {
-        var clock = GallerySponsorMenuClock()
-        clock.replaceAd(deadline: 115)
         let token = UUID()
 
         clock.open(token, adId: clock.adId, at: 105)
@@ -21,8 +23,6 @@ final class GallerySponsorMenuClockTests: XCTestCase {
     }
 
     func testStaleMenuCannotRetargetAReplacementAdOrAlterItsPause() {
-        var clock = GallerySponsorMenuClock()
-        clock.replaceAd(deadline: 115)
         let firstAd = clock.adId
         let firstMenu = UUID()
         clock.open(firstMenu, adId: firstAd, at: 105)
@@ -45,8 +45,6 @@ final class GallerySponsorMenuClockTests: XCTestCase {
     }
 
     func testSamplingSchedulesOnlyTheNextVisibleTransition() throws {
-        var clock = GallerySponsorMenuClock()
-        clock.replaceAd(deadline: 115)
         XCTAssertEqual(try XCTUnwrap(clock.nextUpdateDelay(at: 100, minDuration: 15)), 1.001, accuracy: 0.0001)
         XCTAssertEqual(try XCTUnwrap(clock.nextUpdateDelay(at: 104.75, minDuration: 15)), 0.251, accuracy: 0.0001)
         XCTAssertEqual(try XCTUnwrap(clock.nextUpdateDelay(at: 114.75, minDuration: 15)), 0.25, accuracy: 0.0001)
@@ -63,8 +61,6 @@ final class GallerySponsorMenuClockTests: XCTestCase {
     }
 
     func testExpiredAndRemovedAdsDoNotRestartOnDismissal() {
-        var clock = GallerySponsorMenuClock()
-        clock.replaceAd(deadline: 115)
         let expiredMenu = UUID()
         clock.open(expiredMenu, adId: clock.adId, at: 115)
         XCTAssertTrue(clock.isOpen)

@@ -98,20 +98,28 @@ impl PdfStreamScan {
         let at = self.filter_names.partition_point(|&name| name < range.start);
         self.filter_names.get(at).is_some_and(|&name| name < range.end)
     }
+
+    pub fn filter_names(&self) -> &[usize] {
+        &self.filter_names
+    }
 }
 
 fn keyword(bytes: &[u8], start: usize) -> Option<Range<usize>> {
-    let mut end = start + 6;
-    while end <= bytes.len() {
-        match bytes[end - 1] {
-            b's' => end += 5,
-            b't' => end += 4,
-            b'r' => end += 3,
-            b'e' => end += 2,
-            b'a' => end += 1,
-            b'm' if &bytes[end - 6..end] == b"stream" => return Some(end - 6..end),
-            _ => end += 6,
+    let mut from = start;
+    while from + 6 <= bytes.len() {
+        let block = |offset| bytes.get(from + offset..).and_then(<[u8]>::first_chunk::<32>);
+        if let (Some(first), Some(fifth), Some(sixth)) = (block(0), block(4), block(5)) {
+            let found = |any, at| any | (first[at] == b's') & (fifth[at] == b'a') & (sixth[at] == b'm');
+            if !(0..32).fold(false, found) {
+                from += 32;
+                continue;
+            }
         }
+        let last = (from + 32).min(bytes.len() - 5);
+        if let Some(at) = (from..last).find(|&at| &bytes[at..at + 6] == b"stream") {
+            return Some(at..at + 6);
+        }
+        from = last;
     }
     None
 }

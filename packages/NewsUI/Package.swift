@@ -45,7 +45,10 @@ let deps: [(String, String)] = [
 ]
 
 let rules: [Target] = [
-    .target(name: "NewsRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+    .target(name: "NewsRules", dependencies: [
+        .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
+    ]),
     .testTarget(name: "NewsRulesTests", dependencies: ["NewsRules"]),
 ]
 
@@ -57,7 +60,7 @@ let portableOnly = true
 
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 
-let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)], dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: rules) : Package(
+let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.macOS(.v10_13)], dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")], targets: rules) : Package(
     name: "NewsUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -66,6 +69,7 @@ let package = portableOnly && !hasEngine ? Package(name: "NewsUI", platforms: [.
     dependencies: [
         .package(name: "LockdownMode", path: "../LockdownMode"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },

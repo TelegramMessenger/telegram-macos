@@ -1,6 +1,7 @@
 component ModalChromeFooter(f, width, cancel = "") {
     let corner = f.corner ?? 9
     let title = f.cancel != "" ? f.cancel : (f.hasClose || f.single != true ? cancel : "")
+    let leading = f.cancelLeft && f.cancelColor != "red"
     ZStack(alignment: .topLeading) {
         if f.subtitle != "" || f.footerView {
             BuiltIn()
@@ -14,13 +15,14 @@ component ModalChromeFooter(f, width, cancel = "") {
                     if f.extra != "" {
                         ImageButton(image: f.extra, width: 34, height: 34, background: "accentFill", radius: 17, enabled: f.extraEnabled).ripple("accentHighlight").onTap { emit("extra") }.id("modal.extra")
                     }
-                    Spacer()
+                    if !leading { Spacer() }
                     if title != "" {
                         TextButton(title: title, size: 14, weight: "semibold", color: f.cancelColor == "red" ? "red" : "accent", hover: f.cancelColor == "red" ? "dangerHover" : "buttonHover", highlight: f.cancelColor == "red" ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30).ripple(f.cancelColor == "red" ? "red@0.2" : "buttonRipple")
                             .onTap { emit("cancel") }.accessibility(label: title).id("modal.cancel")
                     }
+                    if leading { Spacer() }
                     if !f.hidden {
-                        TextButton(title: f.accept, size: 14, weight: "semibold", color: f.destructive ? "red" : "accent", hover: f.destructive ? "dangerHover" : "buttonHover", highlight: f.destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: f.enabled && !f.loading).ripple(f.destructive ? "red@0.2" : "buttonRipple")
+                        TextButton(title: f.loading ? f.label : f.accept, size: 14, weight: "semibold", color: f.destructive ? "red" : "accent", hover: f.destructive ? "dangerHover" : "buttonHover", highlight: f.destructive ? "dangerHover" : "buttonHover", radius: 4, height: 34, padH: 30, enabled: f.enabled && !f.loading).ripple(f.destructive ? "red@0.2" : "buttonRipple")
                             .onTap { emit("accept") }.accessibility(label: f.label, value: f.loading ? f.busyLabel : "").id("modal.accept")
                     }
                 }.pixelCenter("round").padding(leading: infoInset - 15, trailing: infoInset - 15).frame(height: f.height).fillWidth()

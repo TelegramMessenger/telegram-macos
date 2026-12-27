@@ -1,10 +1,6 @@
 import Foundation
 import PlatformServices
 
-private func hexString(_ data: Data) -> String {
-    return data.map { String(format: "%02x", $0) }.joined()
-}
-
 private func parseHex(_ string: String) -> Data? {
     let digits = Array(string)
     guard digits.count % 2 == 0 else {
@@ -63,11 +59,11 @@ public class MTProxySecret: NSObject, NSCoding {
     }
 
     public func serializeToString() -> String {
-        return hexString(self.serialize())
+        return hex(self.serialize())
     }
 
     public override var description: String {
-        return hexString(self.serialize())
+        return hex(self.serialize())
     }
 
     public override func isEqual(_ object: Any?) -> Bool {
@@ -261,7 +257,7 @@ public final class MTApiEnvironment: NSObject {
         func text(_ value: Any?) -> String {
             return value.map { "\($0)" } ?? "(null)"
         }
-        return "apiId=\(self.apiId)&deviceModel=\(text(self.deviceModel))&systemVersion=\(text(self.systemVersion))&appVersion=\(text(self.appVersion))&langCode=\(text(self.systemLangCode))&layer=\(text(self.layer))&langPack=\(text(self.langPack))&langPackCode=\(text(self.langPackCode))&proxy=\(text(self.socksProxySettings))&systemCode=\(text(self.systemCode.map(hexString)))"
+        return "apiId=\(self.apiId)&deviceModel=\(text(self.deviceModel))&systemVersion=\(text(self.systemVersion))&appVersion=\(text(self.appVersion))&langCode=\(text(self.systemLangCode))&layer=\(text(self.layer))&langPack=\(text(self.langPack))&langPackCode=\(text(self.langPackCode))&proxy=\(text(self.socksProxySettings))&systemCode=\(text(self.systemCode.map(hex)))"
     }
 
     private func updated(_ change: (MTApiEnvironment) -> Void) -> MTApiEnvironment {

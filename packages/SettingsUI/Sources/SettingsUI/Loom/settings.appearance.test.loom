@@ -66,6 +66,17 @@ test "the font menu offers the families with a title and leaves skin-only Open S
     ]])
 }
 
+test "an unavailable saved font shows System as checked and keeps only the families the system can draw" {
+    set(data: [...state("data"), "families": ["system", "serif", "monospaced"], "fontFamily": "rounded"])
+    expect(element("theme_font_family").text == "Font System")
+    handle("menu", args: ["theme_font_family"])
+    expectCall("ui.menu", args: ["pickFont", [
+        ["id": "system", "title": "System", "icon": "menu_check_selected"], ["id": "serif", "title": "Serif"],
+        ["id": "monospaced", "title": "Monospaced"]
+    ]])
+    expectCall("themes.fontFamily", count: 0)
+}
+
 test "one saved theme preserves its long RTL title and creator menu" {
     scenario("single")
     expect(element("theme.c7").text == "سمة المساء الطويلة جدًا لإعدادات المظهر — مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر مظهر ")
@@ -97,7 +108,7 @@ test "cloud accents stay in the swatch strip and share the matching slug" {
     expect(!element("theme.c9223372036854775807").exists)
     expect(element("theme_font_family").text == "Font Rounded")
     expect(element("theme_auto_night").text == "Auto-Night Mode System")
-    expect(element("theme_accent_list").frame.height == 60)
+    expect(element("theme_accent_list").frame.height == element("accent.custom").frame.height + 24)
     handle("menu", args: ["dayClassic"])
     expectCall("ui.menu", args: ["themeMenu", [
         ["title": "Edit", "id": ["action": "edit", "target": ["theme": "dayClassic"]], "icon": "menu_edit"],

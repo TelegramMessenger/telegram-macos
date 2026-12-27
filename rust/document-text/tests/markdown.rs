@@ -24,6 +24,12 @@ const LINES: &str = "# H¦## H ##¦### ¦#H¦Title\n===¦Title\n---¦---¦***¦*
 const PREFIXES: &str = "> ¦>¦- ¦  ¦    ¦   ¦\t¦1. ¦ ¦* ¦> > ¦-\t¦  - ";
 const FORMULAS: &str =
     "$¦$$¦\\¦\\(¦\\)¦\\[¦\\]¦`¦``¦ ¦\n¦\n$$\n¦\n```\n¦a¦1¦9¦0¦x^2¦{¦}¦5\u{301}¦9\u{301}¦\n\n¦    $$¦   \\]\n";
+const TICKS: &str = "`¦`¦\u{1fef}¦\u{1fef}¦$a$¦\\(b\\)¦\\¦\u{301}¦\u{600}¦ ";
+const EQUAL_LETTERS: &str = "\u{105c9}=\u{105d2}\u{307}¦\u{105e4}=\u{105da}\u{307}¦\u{11383}=\u{11382}\u{113c9}¦\u{11385}=\u{11384}\u{113bb}\
+¦\u{1138e}=\u{1138b}\u{113c2}¦\u{11391}=\u{11390}\u{113c9}¦\u{113c5}=\u{113c2}\u{113c2}¦\u{113c7}=\u{113c2}\u{113b8}\
+¦\u{113c8}=\u{113c2}\u{113c9}¦\u{16121}=\u{1611e}\u{1611e}¦\u{16122}=\u{1611e}\u{16129}¦\u{16123}=\u{1611e}\u{1611f}\
+¦\u{16124}=\u{16129}\u{1611f}¦\u{16125}=\u{1611e}\u{16120}¦\u{16126}=\u{16121}\u{1611f}¦\u{16127}=\u{16122}\u{1611f}\
+¦\u{16128}=\u{16121}\u{16120}¦\u{16d68}=\u{16d67}\u{16d67}¦\u{16d69}=\u{16d63}\u{16d67}¦\u{16d6a}=\u{16d69}\u{16d67}";
 const HTML: &str = "<p>¦</p>¦<br>¦<b>¦<pre>¦</pre>¦<td>¦</td>¦<th x='>'>¦<script>¦</script>¦<style a=\"¦\">¦</style >¦<!--¦-->¦<?\
 ¦?>¦<![CDATA[¦]]>¦<!d>¦<h1>¦<DIV>¦<x-y:z>¦</¦<¦&amp;¦&nbsp;¦&#65;¦&#x1F600;¦&#+66;¦&#x+42;¦&#xD800;¦&#0;¦&#99999999999;¦&\0amp;\
 ¦&amp¦&copy;¦&;¦&#;¦&#x;¦&#00000000000000000000000000065;¦&#000000000000000000000000000065;¦&#13;¦&#10;¦&#32;¦&hellip;¦&hellipx;\
@@ -104,6 +110,12 @@ fn random_cases() -> Vec<Case> {
         for end in 0..=bytes.len() {
             cases.push(case("document", &bytes[..end]));
         }
+    }
+    for (letter, parts) in EQUAL_LETTERS.split('¦').filter_map(|pair| pair.split_once('=')) {
+        cases.push(case("document", format!("[{letter}]: /u\n\n[{parts}] [x](y '{letter}')[x](y '{parts}')")));
+    }
+    for _ in 0..600 {
+        cases.push(case("prepare", mixed(&mut source, 12, &[(1, TICKS)])));
     }
     cases
 }
@@ -268,4 +280,25 @@ fn a_mark_at_the_start_goes_except_on_apple() {
     let prepared = markdown::prepare(b"\xef\xbb\xbf# a").unwrap();
     let kept = if cfg!(target_vendor = "apple") { "\u{feff}# a" } else { "# a" };
     assert_eq!(prepared.text, kept.as_bytes());
+}
+
+#[test]
+fn a_composed_letter_names_the_same_link_as_its_two_parts() {
+    for target in ["/u", "https://example.org/u"] {
+        let source = format!("[\u{105c9}]: {target}\n\n[x][\u{105d2}\u{0307}]");
+        let (page, _) = markdown::read(source.as_bytes(), |_| panic!("unexpected address"));
+        let page = page.unwrap();
+        assert_eq!(page.text, b"x");
+        let link = page.runs[0].link.map(|span| &page.strings[span.range()]);
+        assert_eq!(link, target.starts_with("https://").then_some(target.as_bytes()));
+    }
+}
+
+#[test]
+fn the_greek_grave_accent_opens_and_closes_inline_code() {
+    let code = markdown::prepare("a \u{1fef}$x$\u{1fef} b".as_bytes()).unwrap();
+    assert!(code.formulas.is_empty());
+    let mixed = markdown::prepare("`$x$\u{1fef} b $y$".as_bytes()).unwrap();
+    assert_eq!(mixed.formulas.len(), 1);
+    assert_eq!(mixed.formulas[0].latex, b"y");
 }

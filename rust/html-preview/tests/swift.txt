@@ -1,0 +1,113 @@
+[bounded_markup]
+<!--prelude--><style>.sample { display: none }</style><div CLASS='open widget' data-width=320 data-height='210' data-morph>First &amp; <b>second</b></div>|First & second|1
+<!DOCTYPE html><div class='widget'>||1
+<!doctype html><style>.x{}</style><div CLASS='open widget'>||1
+<div class=widget>||0
+<div title='class=widget'>||0
+<!--unfinished|<!--unfinished|0
+
+[complete_tags]
+||0
+<|<|0
+plain|plain|0
+a < b > c|a < b > c|0
+<3>|<3>|0
+<div|<div|0
+<div class='widget'|<div class='widget'|0
+</p|</p|0
+<!--|<!--|0
+<!-->|<!-->|0
+&lt;b&gt;|<b>|0
+<b>||0
+</b>||0
+<br/>||0
+<!doctype html>||0
+<!---->||0
+<!--a-->||0
+1 < 2 <i>|1 < 2|0
+<div <b>|<div|0
+
+[unclosed_markup]
+one <b>two</b> <i three|one two <i three|0
+one <b <i>two|one <b two|0
+one <a title='two>three|one <a title='two>three|0
+one <a title="it's > two">three|one three|0
+one <!-- two <b>three</b>|one <!-- two <b>three</b>|0
+one <!-- > ' -- <b> -->two|one two|0
+<div class='widget>|<div class='widget>|0
+<!-- <div class='widget'>|<!-- <div class='widget'>|0
+one <a x='<' two <b>three|one <a x='<' two three|0
+a <x"b>c|a c|0
+
+[script_and_style]
+one<SCRIPT>if (a < b) '</b>'</Script >two<style>p{}</style>three|one two three|0
+one<script>a</scripts>b</script x>c</script\n>two|one two|0
+one<script>two|one|0
+one<style>two</style|one|0
+a<style/>x</STYLE\v>b|a b|0
+a<script>1</scré></ScRiPt>b|a b|0
+a<script>1</scripé>hidden</script>b|a b|0
+a<scripture>x</scripture>b|a x b|0
+
+[entities]
+  <p>😀&nbsp;Բարև</p>\n\t<p>&lt;b&gt; &quot;&#39;&copy;</p>|😀 Բարև <b> "'&copy;|0
+&amp;lt;b&amp;gt;|&lt;b&gt;|0
+ \n<p> </p>||0
+&amp;amp; &amp;nbsp; &amp;quot; &amp;#39; &#039; &GT;|&amp; &nbsp; &quot; &#39; &#039; &GT;|0
+&amp;́ &lt;️ &amp;🏽 &quot;‍ &nbsp;ः &lt;|&amp;́ &lt;️ &amp;🏽 "‍ <|0
+a&nbsp;́b &lt;̸ &amp;|a&nbsp;́b &lt;̸ &|0
+
+[first_element]
+ \n<section class="widget">||1
+<div id=a class = 'x\nWIDGET y'>||1
+<script>x</script><div class='widget'>||1
+<p class='widget'/>||1
+||0
+text<div class='widget'>|text|0
+</p><div class='widget'>||0
+<div><p class='widget'>||0
+<div class='widgets my-widget'>||0
+<div class='a' class='widget'>||0
+<div id=a/class='widget'>||0
+<div class>||0
+<div class=>||0
+<style class='widget'></style>||0
+<div /== /title=">" CLASS\v=\v'x\vWidget\f'>||1
+<div class class='widget'>||0
+<div class=widget class='widget'>||0
+<div class='x widget'>||0
+ <div class='widget'>||0
+&nbSp;<div class='widget'>|&nbSp;|0
+<!--a-->text<script>skip</script><div class='widget'>|text|0
+<3><div class='widget'>|<3>|0
+<div id=widget /class="widget">||1
+</p class='widget'>||0
+<div data-a='foo' /class='widget'>||1
+<div class='widget\vother'>||1
+<div class="widget" class="not">||1
+<div data-a=1 class="widget" foo='><'>||1
+<div title='<' class='widget'>||1
+<div title='class="widget"' class='a'>||0
+<div class='widget=ok'>||0
+<div /class=widget>||0
+<div CLASS='x\fwidget\ry'>||1
+<div =class="widget">||1
+<div id=>text<div class="widget">|text|0
+<script>1</script >text<div class="widget">|text|0
+<script>1</script ><!--done--><div class="widget">||1
+<script>1</script x><div class="widget">||0
+<style>x</style></div><div class='widget'>||0
+<style>stuff</style class='widget'><b class='widget'>||0
+
+[whitespace]
+a ́b\t́c\ńd　́e|a b ́c ́d e|0
+a<b>́b ️c 🏽d ‍e ःf|a b c d e f|0
+é́ ́ f́|é́ f́|0
+a؀  b؀<b>́c؀\t́d|a؀  b؀ ́c؀ ́d|0
+a\r\ńb\v́c\f́d|a ́b ́c ́d|0
+a ́b ́c|a b c|0
+a ́b ́c|a ́b ́c|0
+a؀　́b|a؀　́b|0
+👋🏽　 é|👋🏽 é|0
+a؀\t ́b|a؀ b|0
+a𑨺 ́b|a𑨺 b|0

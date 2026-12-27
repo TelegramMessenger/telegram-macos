@@ -1,4 +1,5 @@
 title "CallSettings.Title"
+meta titleState = "heading"
 meta analytics = "settings.calls"
 meta ready = "devices"
 meta backKeyPassThrough = true
@@ -13,6 +14,7 @@ meta presentation = modal ? "modal" : "push"
 import calls
 import ui
 
+state heading = accountInfoLayout == 1 ? "AccountSettings.SpeakersAndCamera" : ""
 state modal = false
 state devices = nil from calls.devices()
 state visible = true
@@ -56,8 +58,10 @@ component DeviceCard(kind, value, active, activeTitle) {
 
 component CameraPreview(id, title) {
     CallClip(shape: "preview") { ZStack {
-        BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
-        Media("camera:\(id)").fillWidth().fillHeight().accessibility(role: "none")
+        if visible {
+            BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
+            Media("camera:\(id)").fillWidth().fillHeight().id("cameraFeed").accessibility(role: "none")
+        }
     }.frame(height: 220).fillWidth() }.fillWidth().id("cameraPreview").accessibility(title, role: "image")
 }
 

@@ -13,7 +13,7 @@ fn every_formula_is_read_as_recorded() {
     let different: Vec<_> = cases
         .iter()
         .zip(ANSWERS.as_chunks::<4>().0)
-        .filter(|(case, answer)| (tree::fingerprint(&tree::reading(case)) as u32).to_le_bytes() != **answer)
+        .filter(|(case, answer)| (corpus::fingerprint(&tree::reading(case)) as u32).to_le_bytes() != **answer)
         .map(|(case, _)| case.chars().take(200).collect::<String>())
         .collect();
     assert!(different.is_empty(), "{} different, first: {:#?}", different.len(), &different[..different.len().min(5)]);

@@ -2,7 +2,7 @@ use telegram_chat_position::*;
 
 use super::support::harness::{self, assert_approx, default_tolerance, key, run_checked, DEFAULT_INVARIANTS};
 use super::support::invariants::InvariantId;
-use super::support::scenario::{InsertSpec, JumpSpec, LocationSpec, OpeningSpec, RowRef, Scenario, ScenarioEvent, ScenarioStart};
+use super::support::scenario::{InsertSpec, JumpSpec, LocationSpec, OpeningSpec, RowRef, RowSelection, Scenario, ScenarioEvent, ScenarioStart};
 use super::support::world::{Viewport, World, WorldRow};
 use super::support::{open_fixture, test_snapshot};
 
@@ -238,4 +238,63 @@ fn testFocusAnchorOnlyOldestAndHiddenOpenings() {
     c16.assert_still(&[key(150)], 20..=59, default_tolerance(), "C16");
     assert_eq!(c16.result.highlight_starts.first().map(|h| h.frame), Some(20));
     let _ = harness::DEFAULT_INVARIANTS;
+}
+#[test]
+fn testSavedOpeningKeepsItsPlaceWhileTheWindowChangesSize() {
+    let steps = [700.0, 860.0, 640.0, 1_032.0, 760.0, 800.0];
+    for distance_pt in [-60.0, -20.0, 0.0, 30.0] {
+        let mut scenario =
+            Scenario::new("Saved window size", ScenarioStart::Open(OpeningSpec::Saved(120, distance_pt)), 60);
+        for (step, height_pt) in steps.into_iter().enumerate() {
+            let factor = if step % 2 == 0 { 1.25 } else { 0.8 };
+            scenario = scenario
+                .at(5 + step * 8, ScenarioEvent::Reflow { rows: RowSelection::All, factor })
+                .at(5 + step * 8, ScenarioEvent::Viewport(height_pt));
+        }
+        let run =
+            run_checked(scenario, PositionConfiguration::new(), None, &[InvariantId::Presence, InvariantId::Rest]);
+        assert_eq!(run.result.mode(59).and_then(|m| m.hold), Some(HoldKind::OpeningSaved));
+        assert_approx(
+            run.result.displacement(key(120), 0, 59).unwrap_or(f64::NAN),
+            0.0,
+            0.5,
+            "same message, same offset",
+        );
+    }
+}
+
+#[test]
+fn testAJumpAfterReopeningKeepsItsRowInViewWhenTheWindowShrinks() {
+    let height_pt = 520.0;
+    let bottom_pt = height_pt - (Viewport::default().height_pt - Viewport::default().bottom_pt);
+    let centred = JumpSpec { animated: false, ..JumpSpec::default() };
+    let edge = JumpSpec { placement: JumpPlacement::MinimalVisible, ..centred };
+    let openings = [
+        (OpeningSpec::Saved(120, -20.0), Some((140, centred)), 140, HoldKind::Jump),
+        (OpeningSpec::Saved(120, -20.0), Some((140, edge)), 140, HoldKind::Jump),
+        (OpeningSpec::Saved(120, -20.0), Some((102, edge)), 102, HoldKind::Jump),
+        (OpeningSpec::Saved(120, -20.0), Some((122, centred)), 122, HoldKind::Jump),
+        (OpeningSpec::Focus(125, None), None, 125, HoldKind::OpeningFocus),
+        (OpeningSpec::AnchorOnly(125), None, 125, HoldKind::OpeningAnchorOnly),
+    ];
+    for (opening, jump, target, hold) in openings {
+        let mut scenario = Scenario::new("Jump then shrink", ScenarioStart::Open(opening), 60);
+        if let Some((row, spec)) = jump {
+            scenario = scenario.at(5, ScenarioEvent::Jump(RowRef::R(row), spec));
+        }
+        let run = run_checked(
+            scenario.at(30, ScenarioEvent::Viewport(height_pt)),
+            PositionConfiguration::new(),
+            None,
+            &[InvariantId::Presence, InvariantId::Rest],
+        );
+        assert_eq!(run.result.mode(59).and_then(|m| m.hold), Some(hold));
+        let row = run.result.row(key(target), 59).expect("the row jumped to");
+        assert!(row.presented_top_pt >= Viewport::default().top_pt - 0.5, "{target} top {}", row.presented_top_pt);
+        assert!(
+            row.presented_bottom_pt() <= bottom_pt + 0.5,
+            "{target} bottom {} > {bottom_pt}",
+            row.presented_bottom_pt()
+        );
+    }
 }

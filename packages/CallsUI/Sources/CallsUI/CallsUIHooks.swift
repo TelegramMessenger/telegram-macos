@@ -22,8 +22,8 @@ public func callActionBlockedByPasscodeLock(_ lock: AppLockState, _ window: Plat
     return true
 }
 
-public enum GroupCallIdentity {
-    public static func records(_ peers: [FoundPeer], account: Peer, chat: Peer) -> Value {
+enum GroupCallIdentity {
+    static func records(_ peers: [FoundPeer], account: Peer, chat: Peer) -> Value {
         .record([
             "ready": true, "isGroup": .bool(chat.isGroup), "isSupergroup": .bool(chat.isSupergroup),
             "account": peerRecord(account, subscribers: nil),

@@ -1,5 +1,4 @@
 import ChatCore; import FeatureNavigation
-import ImageDecodeXPC
 import AppAnalytics
 import Foundation
 import LoomUI; import PlatformServices; import FoundationUtils
@@ -224,26 +223,6 @@ private func chatMenuItemsData(for message: Message, textLayout: (ChatDrawnSelec
     }
 }
 
-private func copyImageToPasteboard(path: String, completion: @escaping (Bool) -> Void) {
-    let pasteboardChange = Platform.current.pasteboard.changeCount
-    ImageDecodeClient.synchronousQueue.async {
-        guard let path = MediaBoxContent.temporaryCopy(path: path, fileName: (path as NSString).lastPathComponent + ".jpg") else {
-            DispatchQueue.main.async { completion(false) }
-            return
-        }
-        let url = NSURL(fileURLWithPath: path)
-        let image = isolatedCGImage(contentsOf: url as URL)
-        DispatchQueue.main.async {
-            let pasteboard = Platform.current.pasteboard
-            guard pasteboard.changeCount == pasteboardChange else {
-                completion(false)
-                return
-            }
-            completion(pasteboard.write(fileURLs: [url as URL], images: image.map { [PlatformImage($0)] } ?? []))
-        }
-    }
-}
-
 private func copyLayoutText(_ layout: ChatDrawnSelectableText, range: NSRange) -> Bool {
     layout.value.copy(range, trims: false, linkURL: { ($0 as? inAppLink)?.copied })?.write() == true
 }
@@ -255,21 +234,15 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
 }
 
 private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
-    Platform.current.pasteboard.copy(text)
-    guard !isTranslated else {
-        return
+    var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
+    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
+        contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
     }
-    if let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
-        Platform.current.pasteboard.addTypes([PlatformPasteboardType("TelegramRichTextMessagePboardType")])
-        Platform.current.pasteboard.setData(data, forType: PlatformPasteboardType("TelegramRichTextMessagePboardType"))
-    }
-    if !page.media.isEmpty {
+    if !isTranslated, !page.media.isEmpty {
         let ref = "\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
-        if let data = ref.data(using: .utf8) {
-            Platform.current.pasteboard.addTypes([PlatformPasteboardType("TelegramRichTextMessageRefPboardType")])
-            Platform.current.pasteboard.setData(data, forType: PlatformPasteboardType("TelegramRichTextMessageRefPboardType"))
-        }
+        contents.append((PlatformPasteboardType("TelegramRichTextMessageRefPboardType"), Data(ref.utf8)))
     }
+    Platform.current.pasteboard.write(contents)
 }
 
 private func messageTranslationAnalyticsContext(_ message: Message, chatInteraction: ChatInteraction, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
@@ -465,13 +438,9 @@ func buildChatMenuItems(
             })
         }
     }
-    if let resourceData = data.resourceData {
+    if let image = data.image {
         actions["copyMedia"] = {
-            copyImageToPasteboard(path: resourceData.storagePath) { copied in
-                if copied {
-                    LoomAppUI.toast(L.context.alertCopied, for: context.window)
-                }
-            }
+            MediaExport(.message(message: MessageReference(data.message), media: image), from: context.account.postbox, for: context.hostWindow)?.copy()
         }
     }
     if let textLayout = data.textLayout?.0 {
@@ -586,15 +555,7 @@ func buildChatMenuItems(
             let data = ModalAlertData(title: L.chat.messageSponsoredWhat, info: info, alignment: .leading, width: 400, showCloseButton: true)
             showModalAlert(for: context.window, data: data, completion: { _ in })
         }
-        actions["hideAd"] = {
-            if context.isPremium, let opaqueId = message.adAttribute?.opaqueId {
-                _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
-                chatInteraction.removeAd(opaqueId)
-                LoomAppUI.toast(L.chat.disableAdTooltip, for: context.window)
-            } else {
-                context.showPremium(.no_ads, features: true)
-            }
-        }
+        actions["hideAd"] = { WPLayout.hideAd(message.adAttribute, context: context, chatInteraction: chatInteraction) }
     } else if mode.customChatContents?.kind != .welcomeMessages {
         buildChatMenuGeneralFacts(&facts, actions: &actions, customRows: &customRows, data: data, message: message, entry: entry, textLayout: textLayout, chatInteraction: chatInteraction, useGroupIfNeeded: useGroupIfNeeded, source: source, fromAdPromo: fromAdPromo, translationOrigin: translationOrigin, isService: isService, protected: protected, translateConfig: translateConfig)
     }
@@ -809,21 +770,9 @@ private func buildChatMenuGeneralFacts(
     }
 
     actions["sendNow"] = {
-        if data.message.pendingProcessingAttribute != nil {
-            ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in
-                _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
-            }
-        } else {
-            _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start()
-        }
-    }
-    if let peer = data.peer {
-        actions["reschedule"] = {
-            showDateSelector(context: context, defaultDate: message.timestamp == scheduleWhenOnlineTimestamp ? Date() : Date(timeIntervalSince1970: TimeInterval(message.timestamp)), repeatPeriod: data.message.scheduleRepeatPeriod, mode: .schedule(peer.id), selectedAt: { date, repeatPeriod in
-                let schedule = Int32(min(date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp)))
-                _ = data.chatInteraction.messageWait(context.engine.messages.requestEditMessage(messageId: messageId, text: data.message.text, media: .keep, entities: data.message.textEntities, richText: nil, inlineStickers: data.message.associatedMedia, scheduleInfoAttribute: .init(scheduleTime: schedule, repeatPeriod: repeatPeriod)), on: messageId)?.start()
-            })
-        }
+        let send = { _ = context.engine.messages.sendScheduledMessageNowInteractively(messageId: messageId).start() }
+        guard data.message.pendingProcessingAttribute != nil else { return send() }
+        ChatSendPresentation.present(messageMenuPresentation(["kind": .string("sendNow")]), in: context) { _ in send() }
     }
 
     if let action = data.message.media.first as? TelegramMediaAction, case .starGift = action.action {
@@ -1124,11 +1073,8 @@ private func buildChatMenuTranslationFacts(
                 actions["copySelectedLink"] = { [weak textLayout] in
                     if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                        let selectedText = textLayout.value.substring(range) {
-                        let pb = Platform.current.pasteboard
-                        pb.clearContents()
-                        pb.declareTypes([.string])
                         let url = textLayout.value.textUrl(at: range.location)
-                        pb.setString(url.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText, forType: .string)
+                        Platform.current.pasteboard.copy(url.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
                     }
                 }
             } else if !protected {
@@ -1140,12 +1086,9 @@ private func buildChatMenuTranslationFacts(
                         if selectManager.coversSeveralTexts { return selectManager.copy(for: data.chatInteraction) }
                         if let textLayout = textLayout, let range = NSRange(location: 0, length: textLayout.value.length).intersection(textLayout.selectedRange.range), range.length > 0,
                            let selectedText = textLayout.value.substring(range) {
-                            let pb = Platform.current.pasteboard
-                            pb.clearContents()
-                            pb.declareTypes([.string])
                             if !copyLayoutText(textLayout, range: range) {
                                 let link = (textLayout.value.link(at: range.location)?.value as? inAppLink)?.link
-                                pb.setString(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText, forType: .string)
+                                Platform.current.pasteboard.copy(link.flatMap { $0.isEmpty ? nil : $0 } ?? selectedText)
                             }
                         }
                     }
@@ -1221,22 +1164,10 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
         }
         if isHLSVideo(file: file), let quality = HLSQualitySet(baseFile: .message(message: MessageReference(message), media: file)) {
             let downloadOrShow: (TelegramMediaFile) -> Void = { file in
-                let status = chatMessageFileStatus(context: context, message: message, file: file)
-                |> take(1)
-                |> deliverOnMainQueue
-                _ = status.startStandalone(next: { status in
-                    if status != .Local {
-                        _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: MessageReference(message), file: file, userInitiated: true).startStandalone()
-                    }
-                    guard let text = messageMenuPresentation(["kind": .string("downloadFeedback"), "local": .bool(status == .Local)])?.asString else { return }
-                    LoomAppUI.toast(text, for: context.window, callback: { _ in
-                        if status == .Local {
-                            showInFinder(file, account: context.account)
-                        } else {
-                            context.mainShell?.makeDownloadSearch()
-                        }
-                    })
-                })
+                downloadToShow(file, from: message, context: context, in: { context.window }) { window, isLocal, show in
+                    guard let text = messageMenuPresentation(["kind": .string("downloadFeedback"), "local": .bool(isLocal)])?.asString else { return }
+                    LoomAppUI.toast(text, for: window, callback: { _ in show() })
+                }
             }
             let variants = quality.qualityFiles.map { key, value -> Value in
                 if value.media.size != nil { actions["hls:\(key)"] = { downloadOrShow(value.media) } }

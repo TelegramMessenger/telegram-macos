@@ -1,0 +1,57 @@
+use std::fmt::Write;
+use telegram_design_review::{Severity, findings};
+
+#[test]
+fn matches_swift() {
+    for case in include_str!("swift.txt").split("\n===\n") {
+        let (source, expected) = case.split_once("\n---\n").unwrap();
+        let mut rows = String::new();
+        for f in findings(source, 60).unwrap() {
+            let severity = match f.severity {
+                Severity::Error => "error",
+                Severity::Warning => "warning",
+                Severity::Info => "info",
+            };
+            writeln!(rows, "{}\t{}\t{}\t{}\t{}\t{}\t{}", f.line, f.rule, severity, f.code, f.problem, f.fix, f.guide)
+                .unwrap();
+        }
+        assert_eq!(rows.trim_end_matches('\n'), expected.trim_end_matches('\n'), "{source}");
+    }
+}
+
+#[test]
+fn keeps_the_highest_priority_even_when_it_comes_last() {
+    let source = "state xs from feed\nfor x in xs {\nText(\"A long title\")\nText(\"Next title\")\n.animation(1)\n}";
+    let all = findings(source, 60).unwrap();
+    assert_eq!(
+        all.iter().map(|f| f.rule).collect::<Vec<_>>(),
+        ["row-animation", "missing-states", "slow-motion", "literal-text", "literal-text"]
+    );
+    for n in 0..=all.len() {
+        assert_eq!(findings(source, n).unwrap(), all[..n]);
+    }
+}
+
+#[test]
+fn tracks_a_card_reopened_on_the_same_line() {
+    let found = findings("Card { } {\n} Card {", 60).unwrap();
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].line, found[0].rule), (2, "nested-card"));
+}
+
+#[test]
+fn leaves_the_entire_review_to_swift_on_refusal() {
+    for source in [
+        "a\r\nb",
+        "e\u{301}",
+        "Text(\"你好 世界\")",
+        "\u{200b}",
+        "\0",
+        "spacing: ２",
+        "keyframes(scale: [1,0x1.2p2,1])",
+    ] {
+        assert!(findings(source, 60).is_none());
+    }
+    assert!(findings("", 257).is_none());
+    assert!(findings(&"x".repeat(2 * 1024 * 1024 + 1), 60).is_none());
+}

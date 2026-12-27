@@ -1,3 +1,5 @@
+use std::panic::{self, AssertUnwindSafe};
+
 use crate::{thread_count_with, valid_rgba_layout};
 
 #[derive(Clone, Copy)]
@@ -138,6 +140,23 @@ pub fn averaged_into(
     target_row_bytes: usize,
     rounded: bool,
 ) -> bool {
+    let threads = thread_count_with(source.0.saturating_mul(source.1), target.1, 1 << 20);
+    let mut fill =
+        |threads| fill_averaged(pixels, source, source_row_bytes, output, target, target_row_bytes, rounded, threads);
+    panic::catch_unwind(AssertUnwindSafe(|| fill(threads))).unwrap_or_else(|_| fill(1))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fill_averaged(
+    pixels: &[u8],
+    source: (usize, usize),
+    source_row_bytes: usize,
+    output: &mut [u8],
+    target: (usize, usize),
+    target_row_bytes: usize,
+    rounded: bool,
+    threads: usize,
+) -> bool {
     if !valid_rgba_layout(pixels.len(), source.0, source.1, source_row_bytes)
         || !valid_rgba_layout(output.len(), target.0, target.1, target_row_bytes)
     {
@@ -150,7 +169,6 @@ pub fn averaged_into(
     let narrow = (source.0 / target.0).max(1);
     let src_active = source.0 * 4;
     let use_narrow = tallest <= 257 && widest.checked_mul(tallest).is_some_and(|area| area <= (1 << 24));
-    let threads = thread_count_with(source.0.saturating_mul(source.1), target.1, 1 << 20);
     let out_rows = &mut output[..target.1 * target_row_bytes];
 
     if target.0.checked_mul(2) == Some(source.0) && target.1.checked_mul(2) == Some(source.1) {
