@@ -33,7 +33,7 @@ final class StartApp {
     private static let savingTime: TimeInterval = 2
     let window: PortableWindow
     private(set) var unopened: String?
-    private var waitingLink: String?
+    private var waitingLink: (link: String, receivedWhileLocked: Bool)?, waitingFiles: [URL] = []
     private let folder: StartFolder
     let warn: (String) -> Void
     private let language: AppLanguage
@@ -127,32 +127,39 @@ final class StartApp {
         shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))
         followAppearance(isDark, scale)
-        folder.openLink = { [weak self] in self?.open(link: $0) }
     }
 
-    private func open(link: String, receivedWhileLocked: Bool = false) {
-        guard AppLinks.accepts(link) else { return }
+    func open(_ arrival: StartArrival, receivedWhileLocked: Bool) {
+        switch arrival {
+        case let .link(link):
+            guard AppLinks.accepts(link) else { return }
+            waitingLink = (link, receivedWhileLocked || shared.lock.state.isPasscodeLocked)
+        case let .files(files): for file in files where !waitingFiles.contains(file) { waitingFiles.append(file) }
+        }
         window.makeKeyAndOrderFront(nil)
-        guard !shared.lock.deferUntilUnlock({ [weak self] in self?.open(link: link, receivedWhileLocked: true) }) else { return }
-        if let context { return AppLinks.open(link, startsInteractively: receivedWhileLocked, in: context) }
-        waitingLink = signIn != nil && AppLinks.openSignedOut(link, accountManager: shared.accountManager) ? nil : link
+        openArrivals()
     }
 
-    func share(files: [URL]) {
-        window.makeKeyAndOrderFront(nil)
-        guard !shared.lock.deferUntilUnlock({ [weak self] in self?.share(files: files) }) else { return }
+    private func openArrivals() {
+        guard !shared.lock.state.isPasscodeLocked, context != nil || signIn != nil && shared.openAccounts.state?.primary == nil else { return }
+        if let (link, startsInteractively) = waitingLink {
+            if let context {
+                waitingLink = nil
+                window.makeKeyAndOrderFront(nil)
+                AppLinks.open(link, startsInteractively: startsInteractively, in: context)
+            } else if AppLinks.openSignedOut(link, accountManager: shared.accountManager) {
+                waitingLink = nil
+            }
+        }
+        let files = waitingFiles
+        guard !files.isEmpty else { return }
+        waitingFiles = []
         guard let context else {
             warn("Not shared: Telegram is not signed in")
             LoomAppUI.info("Sign in to Telegram first, then share the files again.", for: window)
             return
         }
         if !ShareFilesObject.present(files, in: context, window: window) { warn("Not shared: the share window can't be loaded") }
-    }
-
-    private func openWaitingLink() {
-        guard let link = waitingLink else { return }
-        waitingLink = nil
-        open(link: link)
     }
 
     private func followAppearance(_ fixed: Bool?, _ scale: Signal<CGFloat, NoError>) {
@@ -198,6 +205,7 @@ final class StartApp {
             self?.presence?.update()
             self?.spotlights.update()
             self?.shared.refreshTray()
+            DispatchQueue.main.async { [weak self] in self?.openArrivals() }
         }
         shared.lock.start(lock)
         notifications = StartNotifications(shared, window: window)
@@ -237,7 +245,7 @@ final class StartApp {
         if let context { HiddenChatsCoordinator.shared.reconcilePins(context: context) }
         navigation.view.isHidden = session != nil
         if main == nil { window.rootController = navigation }
-        openWaitingLink()
+        openArrivals()
         searchRequests.openWaiting()
         guard context != nil, let screen, !open(screen, state: state) else { return }
         unopened = screen
@@ -250,7 +258,7 @@ final class StartApp {
         signIn?.modal.close(animationType: .common)
         signIn = request.flatMap { SignIn($0, accounts: shared.openAccounts, window: window, frame: window.root.bounds, switchToAccount: { [shared] in shared.switchToAccount(id: $0, action: nil) }) }
         if let signIn { LoomScreens.present(signIn.modal, for: window, style: .sheet.animated(false), replacesSameClass: true, ordersFront: true) }
-        openWaitingLink()
+        openArrivals()
     }
 
     private func saveBeforeExit() {

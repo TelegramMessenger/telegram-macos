@@ -59,6 +59,17 @@ final class RequestedSendWindow: LoomBoundLibrary {
     }
 }
 
+extension XCTestCase {
+    static func settles(_ isReady: () -> Bool) -> Bool {
+        wait {
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            return isReady()
+        }
+    }
+
+    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
+}
+
 private final class ChosenPlace: PlatformFilePanels, PlatformPanel {
     let url: URL
     private(set) var name: String?, window: AnyObject?
