@@ -176,8 +176,8 @@ final class DesktopWindowsTests: XCTestCase {
     }
 
     func testAWindowThatStaysOnTopIsInFrontOfTheOneWithTheFocus() {
-        let main = Window("main", app), film = Window("film", app), menu = Window("menu", app)
-        (film.staysOnTop, menu.canBecomeKey) = (true, false)
+        let main = Window("main", app), film = Window("film", app), menu = Window("menu", app), large = Window("large", app)
+        (film.staysOnTop, menu.canBecomeKey, large.isFullScreen) = (true, false, true)
         running {
             film.show()
             main.show()
@@ -185,6 +185,9 @@ final class DesktopWindowsTests: XCTestCase {
             menu.show(focused: false)
             main.show()
             XCTAssertEqual(names(app.windows), ["menu", "film", "main"])
+            XCTAssertNil(app.competingWindow(excluding: main))
+            large.show()
+            XCTAssertTrue(app.competingWindow(excluding: main) === large)
         }
     }
 

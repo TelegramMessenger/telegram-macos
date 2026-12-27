@@ -245,7 +245,7 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
-    private func withFilm(_ check: (PortableWindow, SVideoView) throws -> Void) throws {
+    private func withFilm(fromFullScreen: Bool = false, _ check: (PortableWindow, SVideoView) throws -> Void) throws {
         try withScreens(screens(
             PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 40, width: 1920, height: 1040), backingScaleFactor: 1),
             PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 360, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 400, width: 1280, height: 680), backingScaleFactor: 2)
@@ -256,6 +256,8 @@ final class GalleryWiringTests: XCTestCase {
             defer { closePipVideo() }
             item = viewer?.pager.items.first as? MGalleryVideoItem
             let video = try XCTUnwrap(item?.singleView() as? SVideoView)
+            if fromFullScreen { video.interactions?.toggleFullScreen() }
+            XCTAssertEqual(video.window !== window && (video.window as? PortableWindow)?.isShownFullScreen == true, fromFullScreen)
             video.interactions?.togglePictureInPicture()
             let film = try XCTUnwrap(screens.shown.last as? PortableWindow)
             XCTAssertFalse(film === window)
@@ -266,16 +268,18 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testAFilmOpensInTheTopRightCornerAndComesBackToTheViewer() throws {
-        try withFilm { film, video in
-            XCTAssertEqual([film.frame.minY, film.frame.maxX], [50, 3170])
-            XCTAssertTrue(film.frame.height >= 250 && film.frame.height < 252, "\(film.frame)")
-            XCTAssertNil(viewer)
-            XCTAssertLessThanOrEqual(film.limits.minimum.width, film.frame.width)
-            XCTAssertLessThanOrEqual(film.limits.minimum.height, film.frame.height)
-            XCTAssertEqual(film.limits.aspectRatio.width / film.limits.aspectRatio.height, 1.5, accuracy: 0.01)
-            video.interactions?.togglePictureInPicture()
-            XCTAssertFalse(film.isVisible || hasPictureInPicture)
-            XCTAssertNotNil(viewer)
+        for fromFullScreen in [false, true] {
+            try withFilm(fromFullScreen: fromFullScreen) { film, video in
+                XCTAssertEqual([film.frame.minY, film.frame.maxX], [50, 3170])
+                XCTAssertTrue(film.frame.height >= 250 && film.frame.height < 252, "\(film.frame)")
+                XCTAssertNil(viewer)
+                XCTAssertLessThanOrEqual(film.limits.minimum.width, film.frame.width)
+                XCTAssertLessThanOrEqual(film.limits.minimum.height, film.frame.height)
+                XCTAssertEqual(film.limits.aspectRatio.width / film.limits.aspectRatio.height, 1.5, accuracy: 0.01)
+                video.interactions?.togglePictureInPicture()
+                XCTAssertFalse(film.isVisible || hasPictureInPicture)
+                XCTAssertNotNil(viewer)
+            }
         }
     }
 
