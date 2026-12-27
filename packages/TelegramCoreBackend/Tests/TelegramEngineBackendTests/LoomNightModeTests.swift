@@ -56,7 +56,8 @@ final class LoomNightModeTests: XCTestCase {
         return settings
     }
 
-    private func settle() {
+    private func answer(_ index: Int, _ result: Result<PlatformLocationFix, PlatformLocationError>) {
+        location.answers[index](result)
         let turn = expectation(description: "The answers")
         DispatchQueue.main.async { DispatchQueue.main.async { turn.fulfill() } }
         wait(for: [turn], timeout: 10)
@@ -66,13 +67,11 @@ final class LoomNightModeTests: XCTestCase {
         night.setMode("sunrise")
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 0, longitude: 0, localizedGeo: nil))
         _ = locate("page")
-        location.answers[0](.success(lisbon))
-        settle()
+        answer(0, .success(lisbon))
         XCTAssertEqual(answers, ["page done"])
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon"))
         _ = locate("again")
-        location.answers[1](.success(north))
-        settle()
+        answer(1, .success(north))
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 69.65, longitude: 18.96, localizedGeo: nil))
     }
 
@@ -99,8 +98,7 @@ final class LoomNightModeTests: XCTestCase {
             XCTAssertEqual(location.cancelled, index + 1)
             XCTAssertEqual(answers.last, "search \(index) cancelled")
             let chosen = settings()
-            location.answers[index](.success(lisbon))
-            settle()
+            answer(index, .success(lisbon))
             XCTAssertEqual(settings(), chosen)
         }
         XCTAssertNil(settings().schedule)
@@ -108,34 +106,34 @@ final class LoomNightModeTests: XCTestCase {
     }
 
     func testALateAnswerLeavesAModeThatWasChosenElsewhere() {
-        night.setMode("sunrise")
+        night.setHours(22, 9)
         _ = locate("page")
         _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSchedule(.timeSensitive(from: 21, to: 7)) }.start()
-        location.answers[0](.success(lisbon))
-        settle()
+        answer(0, .success(lisbon))
         XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
     }
 
     func testTheSearchGoesOnWithoutThePage() {
-        night.setMode("sunrise")
+        night.setHours(21, 7)
         locate("page").cancel()
+        XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
         XCTAssertEqual(location.cancelled, 0)
-        location.answers[0](.success(lisbon))
-        settle()
+        answer(0, .success(lisbon))
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon"))
         XCTAssertEqual(answers, [])
     }
 
     func testWithoutAPlaceThePageSaysSoAndKeepsTheLastOne() {
-        night.setMode("sunrise")
+        night.setHours(21, 7)
+        _ = locate("denied")
+        answer(0, .failure(.denied))
+        XCTAssertEqual(settings().schedule, .timeSensitive(from: 21, to: 7))
         _ = locate("first")
-        location.answers[0](.success(lisbon))
-        settle()
+        answer(1, .success(lisbon))
         _ = locate("second")
         _ = locate("third")
-        location.answers[2](.failure(.denied))
-        settle()
-        XCTAssertEqual(answers, ["first done", "second cancelled", "third failed"])
+        answer(3, .failure(.denied))
+        XCTAssertEqual(answers, ["denied failed", "first done", "second cancelled", "third failed"])
         XCTAssertEqual(settings().schedule, .sunrise(latitude: 38.72, longitude: -9.14, localizedGeo: "Lisbon"))
     }
 }
