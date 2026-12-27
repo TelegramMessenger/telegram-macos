@@ -33,10 +33,11 @@ final class StoryRecorderOverlayWindowController {
     }
     private var hudSize: CGSize
     private let statusDisposable = MetaDisposable()
+    private var pointerInside = true
     private var visible = false
     private(set) var removing = false
 
-    init?(bar: StoryInputBar, recorder: ChatRecordingState, state: StoryInteraction.State, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
+    init?(bar: StoryInputBar, recorder: ChatRecordingState, arguments: StoryArguments, parent: RecorderWindow, animated: Bool) {
         self.bar = bar
         Self.serial += 1
         key = "storyInput:recording:\(Self.serial)"
@@ -54,11 +55,12 @@ final class StoryRecorderOverlayWindowController {
             "background": .string(colors.background.storyInputHex), "ink": .string(colors.accentIcon.storyInputHex),
             "voiceWidth": .double(icons[.chatVoiceRecording].backingSize.width), "videoWidth": .double(icons[.chatVideoRecording].backingSize.width)
         ])
+        let isAudio = recorder is ChatRecordingAudioState
         func screen(_ frame: NSRect) -> LoomEmbeddedScreen? {
             guard let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return nil }
             return LoomEmbeddedScreen(.bundled(id: "stories.viewer.recording", bundle: .module), environment: environment, account: nil,
                                       frame: frame, state: ["recordingIcons": .record(sizes), "recordingColors": palette,
-                                          "recordingAudio": .bool((recorder is ChatRecordingAudioState)), "recordingVoice": .bool(state.recordType == .voice),
+                                          "recordingAudio": .bool(isAudio), "recordingVoice": .bool(isAudio),
                                           "recordingAnimated": .bool(animated)], images: images)
         }
         hud = screen(hudSize.bounds)
@@ -76,7 +78,7 @@ final class StoryRecorderOverlayWindowController {
               let lockWindow = parent.makeOverlay(lock?.view, size: lockFrame.size) as? RecorderWindow else { return nil }
         (self.window, self.lockWindow) = (window, lockWindow)
         lock?.onEvent = { [weak self] name, _ in
-            if name == "hold" { self?.hold() }
+            if name == "held" { self?.hold() }
         }
         overlay?.onEvent = { [weak self] name, _ in
             switch name {
@@ -92,7 +94,7 @@ final class StoryRecorderOverlayWindowController {
         hud?.view.layer?.masksToBounds = true
         statusDisposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
-                if duration > 0, (recorder is ChatRecordingAudioState) {
+                if duration > 0, isAudio {
                     recorder.analyticsRecordingJourney?.started()
                     recorder.analyticsRecordingJourney?.resumed()
                 }
@@ -104,7 +106,7 @@ final class StoryRecorderOverlayWindowController {
     }
 
     private func publishOverlay(peak: Value = .null) {
-        overlay?.handle("microphone", [.bool(overlay?.view._mouseInside() == true), .bool(!visible),
+        overlay?.handle("microphone", [.bool(pointerInside), .bool(!visible),
                                         .double(window.frame.width), .double(window.frame.height), peak])
     }
 
@@ -166,31 +168,24 @@ final class StoryRecorderOverlayWindowController {
         publishOverlay()
         window.slide(by: CGSize(width: 0, height: defaultY - window.frame.minY))
         
-        for kind in [PlatformEventKind.mouseDown, .mouseUp, .mouseDragged] { parent.remove(kind, of: self) }
-        window.remove(.mouseUp, of: self)
-        
-        parent.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
-            self?.publishOverlay()
-            return .invoked
-        }
-        for target in [parent, window] {
-            target.set(.mouseDown, with: self, priority: .modal) { [weak self] _ in
-                guard LoomModals.find(LoomScreenModal.self) == nil else { return .rejected }
-                return self?.finishRecording() ?? .rejected
-            }
-        }
-
         parent.detach(lockWindow)
         lock?.handle("leave", [false])
         lockWindow.orderOut(nil)
     }
 
-    private func finishRecording() -> KeyHandlerResult {
-        overlay?.handle("finish", [.bool(overlay?.view._mouseInside() == true)])
-        return .invoked
+    private var locked: Bool { overlay?.view.runtime.value(of: "locked")?.isTruthy == true }
+
+    private func insideButton(_ event: PlatformInputEvent) -> Bool {
+        guard let point = window.point(of: event) else { return false }
+        let radius = window.frame.width / 2
+        return hypot(point.x - radius, point.y - radius) <= radius
     }
-    
-    private func show() {
+
+    func setAttached(_ inWindow: Bool) {
+        let attached = inWindow && !removing
+        guard visible != attached else { return }
+        visible = attached
+        guard attached else { return hide() }
         window.setFrameOrigin(restingOrigin)
         lockWindow.setFrameOrigin(NSMakePoint(window.frame.midX - 12.5, window.frame.minY + 160))
 
@@ -205,32 +200,33 @@ final class StoryRecorderOverlayWindowController {
             self.previousTime = now
             self.publishOverlay(peak: .double(Double(value)))
         }))
-       
 
+        let events: [PlatformEventKind] = [.mouseMoved, .mouseDragged, .mouseDown, .mouseUp]
         for target in [parent, window] {
-            target.set(.mouseMoved, with: self, priority: .modal) { [weak self] _ in
-                self?.publishOverlay()
-                return .invoked
+            for kind in events where kind != .mouseDragged || target === parent {
+                target.set(kind, with: self, priority: .modal) { [weak self] event in
+                    guard let self else { return .rejected }
+                    self.pointerInside = self.insideButton(event)
+                    if kind == .mouseMoved || kind == .mouseDragged {
+                        self.publishOverlay()
+                        if kind == .mouseDragged && !self.locked { self.moveWindow() }
+                    } else {
+                        guard self.arguments.actions?.modalsAbove.allSatisfy({ $0 === self.arguments.recordingPreview }) == true else { return .rejected }
+                        guard self.locked == (kind == .mouseDown) else { return kind == .mouseDown ? .invoked : .rejected }
+                        self.overlay?.handle("finish", [.bool(self.pointerInside)])
+                    }
+                    return .invoked
+                }
             }
-            target.set(.mouseUp, with: self, priority: .modal) { [weak self] _ in self?.finishRecording() ?? .rejected }
         }
-
-        parent.set(.mouseDragged, with: self, priority: .modal) { [weak self] _ in
-            guard let self else { return .rejected }
-            self.publishOverlay()
-            self.moveWindow()
-            return .invoked
-        }
-        parent.set(.mouseDown, with: self, priority: .modal) { _ in .invoked }
-
         if recorder.autohold {
             lock?.handle("hold")
         }
-        self.startMouseLocation = window.pointerLocation
-
+        startMouseLocation = window.pointerLocation
         publishOverlay()
+        publish(duration: .double(0), held: .bool(false))
     }
-    
+
     private func hide() {
         micDisposable.set(nil)
         parent.detach(window)
@@ -246,30 +242,15 @@ final class StoryRecorderOverlayWindowController {
         window.removeAllHandlers(for: self)
     }
 
-    func setAttached(_ inWindow: Bool) {
-        let attached = inWindow && !removing
-        guard visible != attached else { return }
-        visible = attached
-        if attached {
-            show()
-            publish(duration: .double(0), held: .bool(false))
-        } else {
-            hide()
-        }
-    }
-
     func remove(animated: Bool, completion: @escaping () -> Void) {
         removing = true
-        if animated, let hud {
-            hud.onEvent = { [weak self] name, _ in
-                if name == "left" { self?.remove(animated: false, completion: completion) }
-            }
-            hud.handle("leave", [true])
-            return
-        }
-        statusDisposable.dispose()
         setAttached(false)
-        completion()
+        statusDisposable.dispose()
+        guard animated, let hud else { return completion() }
+        hud.onEvent = { name, _ in
+            if name == "left" { completion() }
+        }
+        hud.handle("leave", [true])
     }
 
     private func resize(_ size: CGSize) {
@@ -278,13 +259,9 @@ final class StoryRecorderOverlayWindowController {
         publish()
     }
 
-    func updateState(_ state: StoryInteraction.State) {
-        publish(voice: .bool(state.recordType == .voice))
-    }
-
-    private func publish(voice: Value = .null, duration: Value = .null, held: Value = .null) {
+    private func publish(duration: Value = .null, held: Value = .null) {
         guard let hud else { return }
-        hud.handle("recordingStatus", [.double(hud.view.backingScaleFactor), .double(hudSize.width), .double(hudSize.height), voice, duration, held])
+        hud.handle("recordingStatus", [.double(hud.view.backingScaleFactor), .double(hudSize.width), .double(hudSize.height), .null, duration, held])
     }
 
     deinit {

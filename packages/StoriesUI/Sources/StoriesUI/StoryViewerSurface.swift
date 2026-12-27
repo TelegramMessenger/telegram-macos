@@ -181,6 +181,21 @@ final class StoryInteraction {
         recorder?.cancel()
     }
 
+    func startRecording(_ make: () -> ChatRecordingState?) {
+        guard presentation.inputRecording == nil, !presentation.inTransition, let recorder = make() else { return }
+        update { $0.inputRecording = recorder }
+    }
+
+    typealias RecordingSender = ([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void
+
+    func recordingSender(_ send: @escaping ([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void?) -> RecordingSender {
+        { [isCurrent = captureReplyValidity()] media, request in
+            if isCurrent(), send(media, request) != nil { return }
+            media.forEach { removeFile(at: $0.path) }
+            request?.end()
+        }
+    }
+
     func updateMagnify(_ value: CGFloat) { update { $0.magnified = value != 1.0 } }
     func resetRecording() { update { $0.inputRecording = nil } }
     func hasNoSound(_ story: EngineStoryItem) -> Bool { (story.media._asMedia() as? TelegramMediaFile)?.hasNoSound ?? true }
@@ -218,6 +233,7 @@ final class StoryArguments {
     let interaction: StoryInteraction
     let chatSession: ChatInteraction
     weak var actions: StoryViewerLoomLibrary.Session?
+    private(set) weak var recordingPreview: LoomScreenModal?
 
     init(context: any AccountContextProtocol, interaction: StoryInteraction, chatSession: ChatInteraction, actions: StoryViewerLoomLibrary.Session) {
         self.context = context
@@ -226,7 +242,7 @@ final class StoryArguments {
         self.actions = actions
     }
 
-    func startRecording(analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via?) {
+    func makeRecording(analyticsContext: AnalyticsContext, autohold: Bool, via: AnalyticsValues.Via?) -> ChatRecordingState? {
         let isAudio = interaction.presentation.recordType == .voice
         let journey = AnalyticsRecordingJourney(context: analyticsContext, kind: isAudio ? .voice : .video, surface: .storyReply, initialMode: autohold ? .locked : .hold, via: via)
         let session: ChatRecordingState = isAudio ? ChatRecordingAudioState(context: context, liveUpload: false, autohold: autohold) : ChatRecordingVideoState(context: context, liveUpload: false, autohold: autohold)
@@ -234,21 +250,18 @@ final class StoryArguments {
         session.analyticsRecordingJourney = journey
         if let video = session as? ChatRecordingVideoState {
             let send = recordingSender(analyticsContext)
-            guard VideoRecorderModal.present(context, video, { send($0, nil) }, send, { [weak interaction] in interaction?.resetRecording() }) != nil else { return }
+            recordingPreview = VideoRecorderModal.present(context, video, { send($0, nil) }, send, { [weak interaction] in interaction?.resetRecording() })
+            guard recordingPreview != nil else { return nil }
         } else {
+            recordingPreview = nil
             session.start()
         }
-        interaction.update { $0.inputRecording = session }
+        return session
     }
 
-    func recordingSender(_ analyticsContext: AnalyticsContext) -> ([MediaSenderContainer], AnalyticsRecordingRequest?) -> Void {
-        let isCurrent = interaction.captureReplyValidity()
-        return { [weak chatSession] medias, request in
-            guard isCurrent(), let chatSession else {
-                request?.end()
-                return
-            }
-            chatSession.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
+    func recordingSender(_ analyticsContext: AnalyticsContext) -> StoryInteraction.RecordingSender {
+        interaction.recordingSender { [weak chatSession] media, request in
+            chatSession?.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request)
         }
     }
 
@@ -839,11 +852,11 @@ public enum StoryViewerLoomLibrary {
             return p.hasModal || p.hasPopover || p.hasMenu || hasLoomModalAbove
         }
 
-        private var hasLoomModalAbove: Bool {
-            guard let hostModal, let window = hostModal.modal?.window else { return false }
-            let controllers = LoomModals.controllers(in: window)
-            guard let index = controllers.firstIndex(where: { $0 === hostModal }) else { return false }
-            return controllers.dropFirst(index + 1).contains { $0 is LoomScreenModal }
+        private var hasLoomModalAbove: Bool { modalsAbove.contains { $0 is LoomScreenModal } }
+
+        var modalsAbove: ArraySlice<ModalPresentable> {
+            guard let hostModal, let window = hostModal.modal?.window else { return [] }
+            return LoomModals.controllers(in: window).drop(while: { $0 !== hostModal }).dropFirst()
         }
 
         private func shouldPassStageHitThrough(atWindowPoint windowPoint: NSPoint) -> Bool {
@@ -1299,7 +1312,7 @@ public enum StoryViewerLoomLibrary {
                 current?.showVoiceError()
             } else if checkSendRateAndPermission(slice: stories.stateValue?.slice, rights: [interactions.presentation.recordType == .voice ? .banSendVoice : .banSendInstantVideos]) {
                 let analyticsContext = chatSession.peer.map { chatSession.captureAnalyticsContext(sourcePeerId: $0.id) } ?? Analytics.shared.unresolvedContext()
-                arguments?.startRecording(analyticsContext: analyticsContext, autohold: autohold, via: via)
+                interactions.startRecording { arguments?.makeRecording(analyticsContext: analyticsContext, autohold: autohold, via: via) }
             }
         }
 
