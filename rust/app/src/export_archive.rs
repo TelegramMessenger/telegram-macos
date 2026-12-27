@@ -1025,7 +1025,7 @@ mod tests {
     }
 
     fn step_until(session: u64, last: u8) -> Vec<u8> {
-        let mut reply = vec![0];
+        let (mut reply, mut asked) = (vec![0], 0);
         loop {
             let event = find::<Vec<u8>>(id(session_step(session, &reply))).unwrap();
             if event[0] == last {
@@ -1034,6 +1034,11 @@ mod tests {
             reply = match event[0] {
                 1 => vec![1, 0],
                 2 => vec![2, 0],
+                6 => {
+                    asked += 1;
+                    let count = u32::from_le_bytes(event[1..5].try_into().unwrap());
+                    [5].into_iter().chain((0..count).map(|_| asked)).collect()
+                }
                 7 => [6]
                     .into_iter()
                     .chain(event[5..].iter().map(|_| 0))
