@@ -915,9 +915,10 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let size = frame.size
         let widthChanged = old.width != size.width && size.width > 0 && size.height > 0
         if widthChanged { remeasure(visibleRows(), oldWidth: old.width) }
+        let snapshot = widthChanged ? nil : positionBridge.snapshot()
         surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
         if size.width > 0, size.height > 0, (!widthChanged || surface?.surfaceSyncsWidthLayout != true) {
-            presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow)
+            presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow, snapshot: snapshot)
         }
         if old.width != size.width, size.width > 0, !isLiveResizing { scheduleStaleRowsLayout() }
     }
@@ -1271,9 +1272,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    private func presentEngine(cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end) {
+    private func presentEngine(cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, snapshot: Snapshot? = nil) {
         let bridge = positionBridge
-        let decision = bridge.transact(cause: cause, animated: animated, locations: locations, defaultLocation: defaultLocation)
+        let decision = bridge.transact(cause: cause, animated: animated, locations: locations, defaultLocation: defaultLocation, snapshot: snapshot)
         if cause == .insets, animated, bridge.glide == nil, bridge.tracking == nil, decision.mode.kind != .pinned, decision.mode.navigating == nil,
            case .none = decision.navigation, let target = bridge.loomDistance(for: decision.offsetPx), let current = surface?.surfaceDistance, abs(target - current) > 0.5 {
             presentForEngine(nil, hold: nil)
