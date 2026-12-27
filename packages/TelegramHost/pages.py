@@ -14,7 +14,7 @@ from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cache, cached_property
-from itertools import chain
+from itertools import chain, tee
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
@@ -65,9 +65,18 @@ class Code:
         libraries = json.loads((PACKAGES / "LoomTelegram/Sources/LoomTelegram/Resources/TelegramLibraries.json").read_text(encoding="utf-8"))
         self.bindings = {library["name"]: library["binding"] for library in libraries if "binding" in library}
 
-    def place(self, function):
+    def place(self, function, candidates=None):
+        library, dot, _ = function.partition(".")
+        prefix = f'"{library}.'
+        literal = f'"{function}"'
         for files, answer in ((self.linked, "caller"), (self.others, "package"), (self.mac, "mac")):
-            file = next((file for file, text in files.items() if f'"{function}"' in text), None)
+            sources = files.items()
+            if candidates is not None and dot:
+                key = answer, library
+                if key not in candidates:
+                    candidates[key] = ((file, text) for file, text in sources if prefix in text)
+                sources, candidates[key] = tee(candidates[key])
+            file = next((file for file, text in sources if literal in text), None)
             if file:
                 return answer, file.relative_to(PACKAGES).parts[0] if answer != "mac" else file.name
         return "nowhere", ""
@@ -390,9 +399,13 @@ def some(items):
 
 
 def table(pages, sources, runs, facts, code):
+    missing_names = {name for results in runs.values() for page in pages for name in missing_functions(results[page])}
+    libraries = Counter(name.partition(".")[0] for name in missing_names)
+    candidates = {}
+
     @cache
     def locate(function):
-        return code.place(function)
+        return code.place(function, candidates if libraries[function.partition(".")[0]] > 1 else None)
 
     lines, counts, functions, absent = [], {theme: Counter() for theme in runs}, defaultdict(set), defaultdict(set)
     separate, mac = False, defaultdict(set)

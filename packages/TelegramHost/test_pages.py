@@ -24,7 +24,7 @@ class Pipe(queue.Queue):
 
 
 class Code:
-    def place(self, function):
+    def place(self, function, candidates=None):
         return ("caller", "ChatUI") if function == "app.row" else ("mac", "Install.swift")
 
     def natives(self, header, source):
@@ -444,6 +444,56 @@ final class Host {
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_function_locations_keep_exact_names_and_first_source_order(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            pages.PACKAGES / "First/A.swift": '"app.open" "app.closeAll" "app.more.open" "bare"',
+            pages.PACKAGES / "Second/B.swift": '"app.open" "app.second" "app.more"',
+            pages.PACKAGES / "Third/C.swift": '"audio.play" "audio.pause"'
+        }
+        code.others = {pages.PACKAGES / "Other/C.swift": '"app.open" "app.close"'}
+        code.mac = {Path("Install.swift"): '"app.open" "app.close" "app.mac"', Path("Later.swift"): '"app.mac"'}
+        candidates = {}
+        for name, expected in [
+            ("app.second", ("caller", "Second")), ("audio.play", ("caller", "Third")),
+            ("app.open", ("caller", "First")), ("audio.pause", ("caller", "Third")),
+            ("app.close", ("package", "Other")), ("app.mac", ("mac", "Install.swift")),
+            ("app.missing", ("nowhere", "")), ("app.more.open", ("caller", "First")),
+            ("bare", ("caller", "First")), ("app", ("nowhere", ""))
+        ]:
+            self.assertEqual(code.place(name, candidates), expected, name)
+
+    def test_table_scans_a_library_once_and_stops_at_the_last_needed_file(self):
+        visited = []
+
+        class Sources(dict):
+            def items(self):
+                for file, text in super().items():
+                    visited.append(file.name)
+                    yield file, text
+
+        code = pages.Code.__new__(pages.Code)
+        code.linked = Sources({
+            pages.PACKAGES / "UI/A.swift": '"unrelated"',
+            pages.PACKAGES / "UI/B.swift": '"app.first"',
+            pages.PACKAGES / "UI/C.swift": '"app.second"',
+            pages.PACKAGES / "UI/D.swift": '"unused"'
+        })
+        code.others = code.mac = {}
+        code.unset = Code().unset
+        day = self.follow("page-opens a", shown("a", missing=["app.first"]), "page-closed a", "page-end")[0].results
+        pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertEqual(visited, ["A.swift", "B.swift"])
+        visited.clear()
+        day["a"]["previous_missing"] = {"app.second"}
+        text = pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertIn("| `app.first`, `app.second` |", text)
+        self.assertEqual(visited, ["A.swift", "B.swift", "C.swift"])
+        code.linked.clear()
+        text = pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertIn("| `app.first` | nowhere |", text)
+        self.assertIn("| `app.second` | nowhere |", text)
+
     def test_the_table_looks_up_each_function_once_per_report(self):
         def results(extra):
             return self.follow("page-opens a", shown("a", missing=["app.row", "mac.row", "app.row", *extra]), "page-closed a",
@@ -454,7 +504,7 @@ final class Host {
         places = {"app.row": ("caller", "ChatUI"), "mac.row": ("mac", "Install.swift"),
                   "other.row": ("package", "OtherUI"), "new.row": ("nowhere", "")}
         code = Code()
-        with patch.object(code, "place", side_effect=places.__getitem__) as lookup:
+        with patch.object(code, "place", side_effect=lambda name, candidates: places[name]) as lookup:
             text = pages.table(headers, {}, runs, {}, code)
             self.assertIn("| `a` (day) | yes | 2 texts | `mac.row`, `new.row` | `app.row` |", text)
             self.assertIn("| `a` (night) | yes | 2 texts | `mac.row` | `app.row` |", text)
@@ -462,6 +512,7 @@ final class Host {
             self.assertIn("| `other.row` | `OtherUI`, which this program doesn't link | 1: `b` |", text)
             self.assertIn("| `new.row` | nowhere | 1: `a` |", text)
             self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+            self.assertTrue(all(call.args[1] is None for call in lookup.call_args_list))
             lookup.reset_mock()
             places["new.row"] = ("caller", "NewUI")
             text = pages.table(headers, {}, runs, {}, code)
