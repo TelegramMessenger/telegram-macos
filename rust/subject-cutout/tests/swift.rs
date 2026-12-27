@@ -1,6 +1,7 @@
 mod scene;
 
 use scene::{Scene, hash};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use telegram_subject_cutout::Photo;
 
@@ -26,15 +27,21 @@ fn random_pictures_give_the_answers_of_swift() {
     let larger = larger.parse().expect("a scale");
     let lines: Vec<&str> = lines.lines().collect();
     assert!(lines.iter().any(|line| line.ends_with("nil")) && lines.iter().any(|line| !line.ends_with("nil")));
-    let next = AtomicUsize::new(0);
+    let (next, different) = (AtomicUsize::new(0), Mutex::new(Vec::new()));
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
                 while let Some(line) = lines.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let seed = line.split(' ').next().and_then(|seed| seed.parse().ok()).expect("a seed");
-                    assert_eq!(answer(seed, larger), *line);
+                    let answer = answer(seed, larger);
+                    if answer != *line {
+                        different.lock().expect("the list").push(format!("{line}\n{answer}"));
+                    }
                 }
             });
         }
     });
+    let different = different.into_inner().expect("the list");
+    let first = &different[..different.len().min(5)];
+    assert!(different.is_empty(), "{} of {} differ\n{}", different.len(), lines.len(), first.join("\n"));
 }
