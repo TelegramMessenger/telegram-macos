@@ -187,7 +187,7 @@ func headerTitleText(kind, f) {
     return kind == "link" ? (f.name != "" ? f.name : f.status) :
         kind == "custom" || kind == "topic" ? f.name :
         kind == "pinned" ? l10nPlural("Chat.Title.PinnedMessages", f.pins) :
-        kind == "scheduled" ? l10n("Chat.Title.ScheduledMessages") :
+        kind == "scheduled" ? (f.own ? l10n("Chat.Title.Reminders") : l10n("Chat.Title.ScheduledMessages")) :
         kind == "comments" || kind == "replies" ? l10n("Chat.Title.Discussion") :
         kind == "saved" ? (f.notes ? l10n("Peer.MyNotes") : f.peer) :
         kind == "self" ? l10n("Peer.SavedMessages") : nil
