@@ -68,7 +68,7 @@ pub fn paste<'a>(runs: &[Run<'a>]) -> PastedText<'a> {
         }
         let label = &text[bytes];
         let start = units;
-        units += label.encode_utf16().count();
+        units += utf16_length(label);
         let range = start..units;
         if let Some(url) = run.link {
             if !repeats_label(label, url, &mut decoded) {
@@ -95,6 +95,11 @@ pub fn paste<'a>(runs: &[Run<'a>]) -> PastedText<'a> {
     }
     styles.extend(links);
     PastedText { text, styles, attachments }
+}
+
+fn utf16_length(text: &str) -> usize {
+    let units = |byte: u8| u8::from(byte & 0xc0 != 0x80) + u8::from(byte >= 0xf0);
+    text.as_bytes().chunks(128).map(|chunk| usize::from(chunk.iter().fold(0, |sum, &byte| sum + units(byte)))).sum()
 }
 
 fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
