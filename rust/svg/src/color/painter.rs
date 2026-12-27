@@ -35,7 +35,7 @@ pub struct Painter<'a> {
     pub(super) tree: &'a Tree,
     pub(super) canvas: Canvas,
     pub(super) outline: line::Lines,
-    path: Vec<usize>,
+    pub(super) path: Vec<usize>,
     lines: Lines,
     dashes: Lines,
     pieces: Contours,
@@ -308,7 +308,14 @@ impl<'a> Painter<'a> {
     }
 
     fn draw_part(&mut self, part: &mut Part<'a>) {
-        if part.spot.opacity <= 0.0 || !self.cut(part) {
+        if part.spot.opacity <= 0.0 {
+            return;
+        }
+        let window = self.canvas.window;
+        self.narrow(&part.spot);
+        let is_cut = self.cut(part);
+        self.canvas.window = window;
+        if !is_cut {
             return;
         }
         let (opacity, veil) = (part.spot.opacity, part.spot.veil.clone());
@@ -672,7 +679,7 @@ impl<'a> Painter<'a> {
         Some(spot)
     }
 
-    fn children(&mut self, spot: &Spot) -> Vec<usize> {
+    pub(super) fn children(&mut self, spot: &Spot) -> Vec<usize> {
         let tree = self.tree;
         let path = &self.path[..spot.depth];
         let kept = &mut self.kept;
@@ -725,7 +732,7 @@ impl<'a> Painter<'a> {
         look.read(self.tree, &declarations, [0.0; 2]);
     }
 
-    fn trace(&mut self, spot: &Spot, records_joints: bool) {
+    pub(super) fn trace(&mut self, spot: &Spot, records_joints: bool) {
         let index = self.path[spot.depth - 1];
         let element = &self.tree.elements()[index];
         self.outline.restart(Memory::of(0));

@@ -1,5 +1,5 @@
 use super::budget::Mode;
-use super::canvas::{Sheet, Sheets};
+use super::canvas::{Area, Sheet, Sheets};
 use super::painter::{Painter, Spot};
 use super::words::Name;
 
@@ -20,6 +20,7 @@ struct Key {
 
 struct Veil {
     key: Key,
+    window: Area,
     number: usize,
     asked: Vec<usize>,
     sheets: Sheets,
@@ -35,6 +36,14 @@ pub(super) struct Kept {
 }
 
 impl Kept {
+    pub fn count(&self) -> usize {
+        self.asked.len()
+    }
+
+    pub fn forget(&mut self, count: usize) {
+        self.asked.truncate(count);
+    }
+
     pub fn asks(&mut self, index: usize) {
         if self.depth > 0 {
             self.asked.push(index);
@@ -66,6 +75,10 @@ impl<'a> Painter<'a> {
 
     fn veil_again(&mut self, key: &Key, user: &Spot<'a>) -> Option<Sheet> {
         let veil = self.kept.veils.iter().find(|veil| veil.key == *key)?;
+        if !veil.window.holds(self.canvas.window) {
+            self.canvas.window = Area::ALL;
+            return None;
+        }
         let sheets = self.canvas.sheets();
         let has_sheets = sheets.layers >= veil.sheets.layers && sheets.veils >= veil.sheets.veils;
         if !has_sheets || veil.asked.iter().any(|index| self.is_above(user, *index)) {
@@ -83,6 +96,13 @@ impl<'a> Painter<'a> {
     }
 
     pub(super) fn mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
+        let window = self.canvas.window;
+        let sheet = self.mask_within(target, user, is_clip);
+        self.canvas.window = window;
+        sheet
+    }
+
+    fn mask_within(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
         let Some(key) = self.key(target, user, is_clip) else {
             return self.draw_mask(target, user, is_clip);
         };
@@ -102,7 +122,8 @@ impl<'a> Painter<'a> {
             && asked.len() <= MOST_QUESTIONS
             && !asked.iter().any(|index| self.is_above(user, *index));
         if let (true, Some(sheet), Some(spent)) = (is_steady, &sheet, self.canvas.budget.spent_since(before)) {
-            let veil = Veil { key, number: sheet.number(), asked: asked.to_vec(), sheets, spent };
+            let veil =
+                Veil { key, window: self.canvas.window, number: sheet.number(), asked: asked.to_vec(), sheets, spent };
             self.kept.veils.retain(|kept| kept.key != veil.key);
             if self.kept.veils.len() == MOST_VEILS {
                 self.kept.veils.remove(0);

@@ -6,6 +6,7 @@ use telegram_svg::color::{ColorPicture, Limits};
 const SHARED: &[u8] = include_bytes!("masks/mask-shared.svg");
 const CASES: &[(&str, &[u8])] = &[
     ("mask-alpha", include_bytes!("masks/mask-alpha.svg")),
+    ("mask-apart", include_bytes!("masks/mask-apart.svg")),
     ("mask-clip-and-opacity", include_bytes!("masks/mask-clip-and-opacity.svg")),
     ("mask-collage", include_bytes!("masks/mask-collage.svg")),
     ("mask-css-and-use", include_bytes!("masks/mask-css-and-use.svg")),
