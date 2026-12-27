@@ -9,6 +9,15 @@ func featureLoomFile(_ path: String) -> URL {
     return root.appendingPathComponent(path)
 }
 
+func featureLoomFiles() -> [URL] {
+    let walker = FileManager.default.enumerator(at: featureLoomFile(""), includingPropertiesForKeys: nil)
+    return walker?.compactMap { item in
+        guard let file = item as? URL else { return nil }
+        if file.lastPathComponent == ".build" { walker?.skipDescendants() }
+        return file.pathExtension == "loom" ? file : nil
+    } ?? []
+}
+
 func compileFeatureLoom(_ source: String, file: URL?, libraries: LoomLibraries, trust: LoomTrust = .app) throws -> Document {
     let modules = file.map { LoomScreenBuild.moduleFiles(root: $0.deletingLastPathComponent()) }
     let sourceID = file?.standardizedFileURL.resolvingSymlinksInPath().path
