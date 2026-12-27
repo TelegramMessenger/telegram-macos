@@ -4,6 +4,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import ChatInputText
+import ChatModeTypes
 import TelegramContext
 import TelegramUtils
 import TelegramMediaImages
@@ -263,13 +264,14 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public private(set) var replyMessage: Message?
     public private(set) var themeEditing = false
     public private(set) var forwardMessageIds: [MessageId] = []
-    public private(set) var hideSendersName = false
-    public private(set) var hideCaptions = false
+    public private(set) var forwardOptions = ChatForwardOptions()
+    public var hideSendersName: Bool { forwardOptions.hideNames }
+    public var hideCaptions: Bool { forwardOptions.hideCaptions }
+    public var tempSenderName: Bool? { forwardOptions.chosenNames }
     public private(set) var suggestPost: ChannelSuggestPost?
     private var offerUnderEdit: ChannelSuggestPost?
     public private(set) var linkBelowMessage = true
     public private(set) var largeMedia: Bool?
-    public private(set) var tempSenderName: Bool?
     public private(set) var forwardMessages: [Message] = []
     public private(set) var dismissedPinnedMessageId: [MessageId] = []
     public private(set) var composeDisableUrlPreview: String?
@@ -289,9 +291,9 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
             && inputState == rhs.inputState && replyMessageId == rhs.replyMessageId && forwardMessageIds == rhs.forwardMessageIds
             && dismissedPinnedMessageId == rhs.dismissedPinnedMessageId && composeDisableUrlPreview == rhs.composeDisableUrlPreview
             && dismissedForceReplyId == rhs.dismissedForceReplyId && messageActionsState == rhs.messageActionsState
-            && isEqualMessageList(lhs: forwardMessages, rhs: rhs.forwardMessages) && hideSendersName == rhs.hideSendersName
-            && themeEditing == rhs.themeEditing && hideCaptions == rhs.hideCaptions && revealedSpoilers == rhs.revealedSpoilers
-            && tempSenderName == rhs.tempSenderName && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
+            && isEqualMessageList(lhs: forwardMessages, rhs: rhs.forwardMessages) && forwardOptions == rhs.forwardOptions
+            && themeEditing == rhs.themeEditing && revealedSpoilers == rhs.revealedSpoilers
+            && linkBelowMessage == rhs.linkBelowMessage && largeMedia == rhs.largeMedia
             && messageEffect == rhs.messageEffect && suggestPost == rhs.suggestPost
     }
 
@@ -316,8 +318,8 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         composeDisableUrlPreview = try c.decodeIfPresent(String.self, forKey: "dup")
         historyScrollState = try c.decodeIfPresent(ChatInterfaceHistoryScrollState.self, forKey: "hss")
         dismissedForceReplyId = try c.decodeIfPresent(MessageId.self, forKey: "dismissed_force_reply")
-        hideSendersName = try c.decodeIfPresent(Bool.self, forKey: "f.sn") ?? false
-        hideCaptions = try c.decodeIfPresent(Bool.self, forKey: "f.hc") ?? false
+        forwardOptions.hideNames = try c.decodeIfPresent(Bool.self, forKey: "f.sn") ?? false
+        forwardOptions.hideCaptions = try c.decodeIfPresent(Bool.self, forKey: "f.hc") ?? false
         messageEffect = try c.decodeIfPresent(ChatInterfaceMessageEffect.self, forKey: "me")
         linkBelowMessage = try c.decodeIfPresent(Bool.self, forKey: "l.bm") ?? true
         largeMedia = try c.decodeIfPresent(Bool.self, forKey: "l.lm")
@@ -394,7 +396,7 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public func withUpdatedHistoryScrollState(_ state: ChatInterfaceHistoryScrollState?) -> ChatInterfaceState { updating { $0.historyScrollState = state } }
     public func withUpdatedThemeEditing(_ editing: Bool) -> ChatInterfaceState { updating { $0.themeEditing = editing } }
     public func withRevealedSpoiler(_ messageId: MessageId) -> ChatInterfaceState { updating { $0.revealedSpoilers.insert(messageId) } }
-    public func withUpdatedHideCaption(_ hideCaption: Bool) -> ChatInterfaceState { updating { $0.hideCaptions = hideCaption } }
+    public func withUpdatedHideCaption(_ hideCaption: Bool) -> ChatInterfaceState { updating { $0.forwardOptions.hideCaptions = hideCaption } }
     public func withUpdatedLinkBelowMessage(_ value: Bool) -> ChatInterfaceState { editState != nil ? updatedEditState { $0?.withUpdatedLinkBelowMessage(value) } : updating { $0.linkBelowMessage = value } }
     public func withUpdatedLargeMedia(_ value: Bool?) -> ChatInterfaceState { editState != nil ? updatedEditState { $0?.withUpdatedLargeMedia(value) } : updating { $0.largeMedia = value } }
     public func withUpdatedMessageEffect(_ effect: ChatInterfaceMessageEffect?) -> ChatInterfaceState { updating { $0.messageEffect = effect } }
@@ -407,15 +409,11 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
         }
     }
 
-    public func withUpdatedForwardMessageIds(_ ids: [MessageId]) -> ChatInterfaceState {
+    public func withUpdatedForwardMessageIds(_ ids: [MessageId], options: ChatForwardOptions? = nil) -> ChatInterfaceState {
         let keep = !ids.isEmpty && !forwardMessageIds.isEmpty
         return updating {
             $0.forwardMessageIds = ids
-            if !keep {
-                $0.hideSendersName = false
-                $0.hideCaptions = false
-                $0.tempSenderName = nil
-            }
+            $0.forwardOptions = options ?? (keep ? $0.forwardOptions : .init())
         }
     }
 
@@ -425,8 +423,8 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
 
     public func withUpdatedHideSendersName(_ hideSendersName: Bool, saveTempValue: Bool) -> ChatInterfaceState {
         updating {
-            $0.hideSendersName = hideSendersName
-            if saveTempValue { $0.tempSenderName = hideSendersName }
+            $0.forwardOptions.hideNames = hideSendersName
+            if saveTempValue { $0.forwardOptions.chosenNames = hideSendersName }
         }
     }
 }

@@ -1303,9 +1303,9 @@ public final class ChatInteraction {
             guard !includeAuto || behavior == .automatic else { return }
             showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil)
             clearInitialAction()
-        case let .forward(messageIds, comment, _):
+        case let .forward(messageIds, options, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds).withUpdatedDraft(comment) }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds, options: options).withUpdatedDraft(comment) }.withoutInitialAction()
             }
         case let .reply(subject, _):
             update(animated: animated) {
