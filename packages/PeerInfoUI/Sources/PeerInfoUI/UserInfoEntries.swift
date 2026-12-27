@@ -503,11 +503,10 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
         
     func reportReaction(_ messageId: MessageId) {
-        let block: Signal<Never, NoError> = context.blockedPeersContext.add(peerId: peerId) |> `catch` { _ in .complete() }
-        let report = context.engine.peers.reportPeerReaction(authorId: self.peerId, messageId: messageId) |> ignoreValues
+        let report = context.engine.peers.reportPeerReaction(authorId: self.peerId, messageId: messageId) |> map { _ -> Void in } |> then(.single(Void()))
         let notice = self.notice
-        _ = peerInfoWork(combineLatest(block, report), work: PeerInfoWork.current, window: context.window).start(completed: {
-            notice("reactionReported", [])
+        _ = peerInfoWork(combineLatest(context.setBlocked(peerId), report), work: PeerInfoWork.current, window: context.window).start(next: { blocked, _ in
+            if blocked { notice("reactionReported", []) }
         })
     }
     

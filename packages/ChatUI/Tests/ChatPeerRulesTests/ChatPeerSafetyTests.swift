@@ -10,7 +10,7 @@ final class ChatPeerSafetyTests: XCTestCase {
     private let group = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2))
     private var requests: [String] = []
 
-    private func safety(blockAnswer: Signal<Never, NoError> = .complete()) -> ChatPeerSafety {
+    private func safety(blockAnswer: Signal<Bool, NoError> = .single(true)) -> ChatPeerSafety {
         ChatPeerSafety(blocks: { self.requests.append("block \(self.name($0))"); return blockAnswer }, reports: { self.requests.append("report \(self.name($0))"); return .single(Void()) },
                        removes: { self.requests.append("remove \(self.name($0))\($1 ? " as spam" : "")"); return .single(Void()) })
     }
@@ -36,9 +36,12 @@ final class ChatPeerSafetyTests: XCTestCase {
         }
     }
 
-    func testBlockingWaitsForEveryRequest() {
-        XCTAssertFalse(finishes(safety(blockAnswer: .never()).block(person, in: person, report: true, deleteChat: false)))
-        XCTAssertEqual(requests, ["block person", "report person"])
+    func testTheChatStaysUntilThePersonIsBlocked() {
+        for answer in [Signal<Bool, NoError>.never(), .single(false)] {
+            requests = []
+            _ = safety(blockAnswer: answer).block(person, in: person, report: true, deleteChat: true).start(next: { XCTFail() })
+            XCTAssertEqual(requests, ["block person"])
+        }
     }
 
     func testSpamIsReportedBeforeTheChatIsDeleted() {
@@ -46,7 +49,7 @@ final class ChatPeerSafetyTests: XCTestCase {
         XCTAssertEqual(requests, ["report group", "remove group as spam"])
         requests = []
         XCTAssertTrue(finishes(safety().reportSpam(person)))
-        XCTAssertEqual(requests, ["report person", "remove person as spam", "block person"])
+        XCTAssertEqual(requests, ["report person", "block person", "remove person as spam"])
     }
 
     func testTheAnswerThatClosesTheChatIsKeptWhenItArrivesBeforeTheReportEnds() {
@@ -56,9 +59,11 @@ final class ChatPeerSafetyTests: XCTestCase {
             answered.wait()
             return EmptyDisposable
         }
-        let closes = expectation(description: "closes the chat")
-        XCTAssertTrue(finishes(ChatPeerSafety(blocks: { _ in .never() }, reports: { _ in .single(Void()) }, removes: { _, _ in removal }).reportSpam(group) |> beforeNext { closes.fulfill() }))
-        wait(for: [closes], timeout: 0)
+        for chat in [group, person] {
+            let closes = expectation(description: "closes the chat")
+            XCTAssertTrue(finishes(ChatPeerSafety(blocks: { _ in .single(true) }, reports: { _ in .single(Void()) }, removes: { _, _ in removal }).reportSpam(chat) |> beforeNext { closes.fulfill() }))
+            wait(for: [closes], timeout: 0)
+        }
     }
 
     func testAnUnarchivedChatKeepsTheDetailsOfPeopleOnly() {

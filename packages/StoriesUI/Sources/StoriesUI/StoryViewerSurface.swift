@@ -1848,7 +1848,7 @@ public enum StoryViewerLoomLibrary {
                     call.deleteMessage(id: message.id, authorId: authorId, reportSpam: result[1] == .bool(true), deleteAll: result[2] == .bool(true))
                     switch StoryStreamBan(result, storyPeerId: storyPeerId, accountPeerId: context.peerId) {
                     case .block:
-                        _ = context.engine.privacy.requestUpdatePeerIsBlocked(peerId: authorId, isBlocked: true).startStandalone()
+                        _ = context.setBlocked(authorId, window: context.hostWindow).startStandalone()
                     case let .channel(peerId):
                         _ = context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: authorId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)).startStandalone()
                     case nil:

@@ -145,14 +145,12 @@ private func setBlocked(_ peerId: PeerId, _ block: Bool, _ context: any AppAccou
         var target = peer.id
         if case let .secretChat(chat) = peer { target = chat.regularPeerId }
         guard block else {
-            _ = context.blockedPeersContext.remove(peerId: target).start()
+            _ = context.setBlocked(target, false).start()
             return
         }
         LoomAppUI.ask(L.peerInfo.blockText(peer._asPeer().displayTitle), title: L.peerInfo.blockHeader, ok: L.peerInfo.blockOK, for: context.window) { answer in
             guard answer.ok else { return }
-            _ = pendingToast(context.blockedPeersContext.add(peerId: target) |> deliverOnMainQueue, for: context.window).start(error: { _ in
-                LoomAppUI.info(L.unscoped.unknownError, for: context.window)
-            })
+            _ = pendingToast(context.setBlocked(target), for: context.window).start()
         }
     })
 }
