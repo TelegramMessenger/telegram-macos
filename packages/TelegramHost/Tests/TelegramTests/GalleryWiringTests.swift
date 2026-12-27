@@ -7,7 +7,6 @@ import InputDataUI
 import IsolatedProcess
 import LockdownMode
 import LoomNavigation
-import LoomSignalBridge
 import LoomUI
 import PlatformServices
 import Postbox
