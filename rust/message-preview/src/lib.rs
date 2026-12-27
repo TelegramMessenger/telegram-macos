@@ -1,7 +1,14 @@
 #![forbid(unsafe_code)]
 
+mod letters;
 mod page;
+mod shorten;
+mod table;
+#[cfg(test)]
+mod tests;
+mod walk;
 pub use page::{Emoji, Item, Part, Preview, preview};
+pub use shorten::{Shortened, shorten, sorted_marks};
 
 use std::collections::HashMap;
 use std::ops::Range;

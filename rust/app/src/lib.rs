@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod album_grid;
 mod blur;
 mod call_pixels;
 mod frame_pixels;
@@ -16,6 +17,7 @@ mod images;
 mod models;
 mod svg;
 mod webp_writer;
+mod folder_badges;
 mod chat_position;
 mod chat_changes;
 mod photo_editing;
@@ -23,9 +25,11 @@ mod document_text;
 mod speech_features;
 mod jpeg_writer;
 mod clipboard_pictures;
+mod windows_clipboard;
 mod assistant_motion;
 mod sticker;
 mod document_records;
+mod markdown_article;
 mod media_checks;
 mod media_mix;
 mod pdf;
@@ -40,6 +44,7 @@ mod sticker_frames;
 mod theme_filter;
 mod qr_writer;
 
+mod reveal_plan;
 mod rich_text_copy;
 
 mod text_paste;
@@ -64,11 +69,17 @@ mod agent_markup;
 mod quote_slices;
 mod selection_copy;
 mod video_trim;
+mod video_thumbnail;
 mod duck_wire;
+mod png_pixels;
 mod png_writer;
 mod subject_cutout;
 mod news_avatars;
 mod news_changes;
+mod skin_folder;
+mod currency_format;
+mod text_fields;
+mod notification_store;
 
 pub use loom_bridge;
 
@@ -137,10 +148,16 @@ loom_bridge::border! {
     answer telegram_jpeg_writer_open = jpeg_writer::writer_open;
     answer telegram_jpeg_writer_take = jpeg_writer::writer_take;
     answer telegram_clipboard_write_bitmap = clipboard_pictures::write_bitmap;
+    answer telegram_clipboard_read_unicode = windows_clipboard::read_unicode;
+    answer telegram_clipboard_read_ansi = windows_clipboard::read_ansi;
+    answer telegram_clipboard_write_html = windows_clipboard::write_html;
+    answer telegram_clipboard_write_files = windows_clipboard::write_files;
+    answer telegram_clipboard_read_files = windows_clipboard::read_files;
     answer telegram_sticker_open = sticker::open;
     answer telegram_sticker_prepare = sticker::prepare;
     answer telegram_document_records_cards = document_records::contact_cards;
     answer telegram_document_records_crop = document_records::crop_subject;
+    answer telegram_markdown_article = markdown_article::article;
     answer telegram_pdf_names_tables = pdf::names_tables;
     answer telegram_pdf_open = pdf::open;
     answer telegram_pdf_step = pdf::step;
@@ -157,6 +174,7 @@ loom_bridge::border! {
     answer telegram_open_type_outlines_create = open_type::outlines_create;
     answer telegram_open_type_outlines_outline = open_type::outlines_outline;
 
+    answer telegram_reveal_plan = reveal_plan::reveal;
     answer telegram_rich_text_copy = rich_text_copy::copy;
     answer telegram_zip_store = zip_archive::store;
     answer telegram_zip_directory = zip_archive::directory;
@@ -181,6 +199,7 @@ loom_bridge::border! {
 
     answer telegram_draft_shortcuts = draft_edits::shortcuts;
     answer telegram_draft_expand = draft_edits::expand;
+    answer telegram_message_parts = draft_edits::message_parts;
     answer telegram_draft_fence = draft_edits::fence;
     answer telegram_draft_literals = draft_edits::literals;
     answer telegram_draft_find_shortcuts = draft_edits::find_shortcuts;
@@ -237,6 +256,7 @@ loom_bridge::border! {
     fill telegram_jpeg_photo_fits = jpeg_writer::photo_fits;
     fill telegram_jpeg_photo_add = jpeg_writer::photo_add;
     fill telegram_jpeg_writer_put = jpeg_writer::writer_put;
+    fill telegram_clipboard_html_range = windows_clipboard::html_range;
     fill telegram_clipboard_bitmap_bytes = clipboard_pictures::bitmap_bytes;
     fill telegram_clipboard_probe_bitmap = clipboard_pictures::probe_bitmap;
     fill telegram_clipboard_decode_bitmap = clipboard_pictures::decode_bitmap;
@@ -282,4 +302,9 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+}
+
+loom_bridge::border! {
+    answer telegram_skin_folder_pack = skin_folder::packed;
+    answer telegram_skin_folder_split = skin_folder::parts;
 }

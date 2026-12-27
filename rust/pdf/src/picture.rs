@@ -5,6 +5,7 @@ use crate::{
     filters::{ImageKind, LARGEST},
     function::truncated,
     jbig2, jpeg,
+    marks::Marks,
     work::{bands, threads},
 };
 use std::{collections::HashMap, ops::Range};
@@ -54,7 +55,7 @@ struct Samples<'a> {
 }
 
 struct Shades {
-    all: HashMap<u32, Color>,
+    all: HashMap<u32, Color, Marks>,
     recent: Vec<Option<(u32, Color)>>,
 }
 
@@ -627,7 +628,7 @@ impl<'a> Plate<'a> {
         let weight = if plain { 2 } else { 4 + self.components * 4 };
         let cost = self.space.cost();
         let kept = self.components <= 4;
-        let mut shades = Shades { all: HashMap::new(), recent: vec![None; 1 << RECENT] };
+        let mut shades = Shades { all: HashMap::with_hasher(Marks::new()), recent: vec![None; 1 << RECENT] };
         let mut found = 0;
         let columns = self.width.div_ceil(across);
         let mut sums = vec![[0f32; 4]; columns];

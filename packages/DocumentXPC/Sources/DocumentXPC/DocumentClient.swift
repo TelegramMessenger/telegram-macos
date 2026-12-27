@@ -111,9 +111,9 @@ public final class DocumentClient {
 
     @available(macOS 12.0, *)
     @discardableResult
-    public func importPreparedMarkdown(data: Data, completion: @escaping (DocumentPreparedMarkdown?) -> Void) -> DocumentCancellation {
+    public func importMarkdownArticle(data: Data, completion: @escaping (DocumentMarkdownArticle?) -> Void) -> DocumentCancellation {
         submit(.text(.preparedMarkdown, nil), data: data, to: document, decode: { reply in
-            DocumentWire.decode(DocumentPreparedMarkdown.self, data: reply.copyBulk()).map(Reply.value) ?? .malformed
+            reply.copyBulk().flatMap { DocumentMarkdownArticle(message: $0) }.map(Reply.value) ?? .malformed
         }, completion: completion)
     }
 

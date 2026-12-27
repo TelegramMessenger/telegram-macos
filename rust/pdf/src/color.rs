@@ -3,6 +3,7 @@ use crate::{
     budget::{Budget, nearest},
     function::{Function, bounded},
 };
+use std::array;
 
 pub type Color = [f32; 4];
 
@@ -288,12 +289,12 @@ impl<'a> ColorSpace<'a> {
     }
 
     pub fn mixed([cyan, magenta, yellow, black]: [f64; 4]) -> Color {
+        let share = |ink: f64, on: usize| if on != 0 { ink } else { 1.0 - ink };
+        let pairs: [f64; 4] = array::from_fn(|i| share(cyan, i & 1) * share(magenta, i & 2));
+        let light: [f64; 8] = array::from_fn(|i| pairs[i & 3] * share(yellow, i & 4));
         let mut sum = [0.0; 3];
         for (i, ink) in INKS.iter().enumerate() {
-            let mut weight = if i & 1 != 0 { cyan } else { 1.0 - cyan };
-            weight *= if i & 2 != 0 { magenta } else { 1.0 - magenta };
-            weight *= if i & 4 != 0 { yellow } else { 1.0 - yellow };
-            weight *= if i & 8 != 0 { black } else { 1.0 - black };
+            let weight = light[i & 7] * share(black, i & 8);
             for (value, channel) in sum.iter_mut().zip(ink) {
                 *value += channel * weight;
             }

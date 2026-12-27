@@ -108,7 +108,7 @@ pub fn answer(record: &str) -> String {
         .collect();
     let actual = plan(&items, (50., (n * 30 + 6) as f64), streams, &pieces);
     let mut answer = String::new();
-    if let Ok(p) = actual {
+    if let Ok(Decision::Show(p)) = actual {
         assert!(p.kept.windows(2).all(|pair| pair[0] < pair[1]));
         answer.push_str(&p.delay.map_or("-".to_owned(), |v| format!("{:x}", v.to_bits())));
         for i in 0..pieces.len() {
@@ -123,7 +123,10 @@ pub fn answer(record: &str) -> String {
                 answer.push_str(" 0");
             }
         }
+    } else if let Ok(Decision::Refresh { delay }) = actual {
+        answer = format!("refresh {}", delay.map_or("-".to_owned(), |d| format!("{:x}", d.to_bits())));
     } else {
+        assert_eq!(actual, Err(Refusal::NoSamples));
         answer.push_str("nil");
     }
     assert!(fields.next().is_none());

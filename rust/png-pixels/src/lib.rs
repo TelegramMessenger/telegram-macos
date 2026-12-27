@@ -252,6 +252,11 @@ struct Pass {
     stride: usize,
 }
 
+pub fn dimensions(bytes: &[u8], pixel_limit: usize) -> Option<(usize, usize)> {
+    let png = Png::read(bytes, pixel_limit, None)?;
+    Some((png.width, png.height))
+}
+
 pub fn decode(
     bytes: &[u8],
     pixel_limit: usize,

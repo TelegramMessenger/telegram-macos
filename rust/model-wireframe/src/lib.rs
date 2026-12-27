@@ -9,6 +9,8 @@ const BASIS: [[f32; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 const MAX_MESHES: usize = 4096;
 const MAX_VERTICES: usize = 1_500_000;
 const MAX_TRIANGLES: usize = 2_000_000;
+const TRIANGLES_PER_THREAD: usize = 16_384;
+const PART: usize = 2048;
 const INDICES: [u32; 18] = [0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5];
 
 #[derive(Clone, Copy, Debug)]
@@ -78,12 +80,14 @@ pub fn wireframe(
     }
     let step = triangles.div_ceil(most_triangles.get()).max(1);
     let mut result = reserved(meshes.len())?;
-    let limit = (triangles / step / 16_384).min(meshes.len()).min(8);
+    let limit = (triangles / step / TRIANGLES_PER_THREAD).min(8);
     let workers = if limit < 2 {
         1
     } else {
         thread::available_parallelism().map_or(1, |n| n.get().min(limit))
     };
+    let share = triangles / workers;
+    let is_split = |mesh: &MeshInput| workers > 1 && mesh.indices.len() / 3 > share;
     for &mesh in meshes {
         let mut wire = allocate(mesh, step)?;
         if workers == 1 {
@@ -91,16 +95,29 @@ pub fn wireframe(
             if wire.indices.is_empty() {
                 continue;
             }
+        } else if is_split(&mesh) {
+            wire.zero();
         }
         result.push(wire);
     }
     if workers > 1 {
-        let jobs = Mutex::new(meshes.iter().zip(&mut result));
+        let mut jobs = Vec::new();
+        for (&mesh, wire) in meshes.iter().zip(&mut result) {
+            if is_split(&mesh) {
+                jobs.extend(parts(mesh, step, wire));
+            } else {
+                jobs.push(Job::Whole(mesh, wire));
+            }
+        }
+        let queue = Mutex::new(jobs.iter_mut());
         let work = || {
             loop {
-                let job = jobs.lock().unwrap_or_else(PoisonError::into_inner).next();
-                let Some((&mesh, slot)) = job else { break };
-                expand(mesh, step, half_width, slot);
+                let job = queue.lock().unwrap_or_else(PoisonError::into_inner).next();
+                match job {
+                    Some(Job::Whole(mesh, wire)) => expand(*mesh, step, half_width, wire),
+                    Some(Job::Part(part)) => part.kept = part.fill(step, half_width),
+                    None => break,
+                }
             }
         };
         thread::scope(|scope| {
@@ -111,6 +128,18 @@ pub fn wireframe(
             }
             work();
         });
+        let kept = jobs.iter().filter_map(|job| match job {
+            Job::Whole(..) => None,
+            Job::Part(part) => Some(part.kept),
+        });
+        let kept: Vec<usize> = kept.collect::<Result<_, _>>()?;
+        let mut kept = kept.into_iter();
+        for (mesh, wire) in meshes.iter().zip(&mut result) {
+            if is_split(mesh) {
+                let count = (mesh.indices.len() / 3).div_ceil(step * PART);
+                wire.close_gaps(kept.by_ref().take(count));
+            }
+        }
         result.retain(|wire| !wire.indices.is_empty());
     }
     Ok(result)
@@ -137,6 +166,95 @@ fn allocate(mesh: MeshInput<'_>, step: usize) -> Result<Mesh, WireframeError> {
         indices: reserved(capacity * 3)?,
         material: mesh.material,
     })
+}
+
+impl Mesh {
+    fn zero(&mut self) {
+        for values in [&mut self.positions, &mut self.normals, &mut self.texcoords] {
+            *values = vec![0.0; values.capacity()];
+        }
+        self.indices = vec![0; self.indices.capacity()];
+    }
+
+    fn close_gaps(&mut self, kept: impl Iterator<Item = usize>) {
+        let mut lists = [
+            (&mut self.positions, 18),
+            (&mut self.normals, 18),
+            (&mut self.texcoords, 12),
+        ];
+        let mut end = 0;
+        for (number, kept) in kept.enumerate() {
+            let start = number * PART;
+            for (values, size) in &mut lists {
+                if end < start && !values.is_empty() {
+                    values.copy_within(start * *size..(start + kept) * *size, end * *size);
+                }
+            }
+            end += kept;
+        }
+        for (values, size) in lists {
+            values.truncate(end * size);
+        }
+        self.indices.truncate(end * INDICES.len());
+    }
+}
+
+enum Job<'a> {
+    Whole(MeshInput<'a>, &'a mut Mesh),
+    Part(Part<'a>),
+}
+
+struct Part<'a> {
+    mesh: MeshInput<'a>,
+    first: u32,
+    positions: &'a mut [f32],
+    normals: &'a mut [f32],
+    texcoords: &'a mut [f32],
+    indices: &'a mut [u32],
+    kept: Result<usize, WireframeError>,
+}
+
+fn parts<'a>(
+    mesh: MeshInput<'a>,
+    step: usize,
+    wire: &'a mut Mesh,
+) -> impl Iterator<Item = Job<'a>> {
+    let mut positions = wire.positions.chunks_mut(PART * 18);
+    let mut normals = wire.normals.chunks_mut(PART * 18);
+    let mut texcoords = wire.texcoords.chunks_mut(PART * 12);
+    let outputs = wire.indices.chunks_mut(PART * INDICES.len());
+    let inputs = mesh.indices.as_chunks::<3>().0.chunks(step * PART);
+    inputs
+        .zip(outputs)
+        .zip(0..)
+        .map(move |((input, indices), number)| {
+            Job::Part(Part {
+                mesh: MeshInput {
+                    indices: input.as_flattened(),
+                    ..mesh
+                },
+                first: number * PART as u32,
+                positions: positions.next().unwrap_or_default(),
+                normals: normals.next().unwrap_or_default(),
+                texcoords: texcoords.next().unwrap_or_default(),
+                indices,
+                kept: Ok(0),
+            })
+        })
+}
+
+impl Part<'_> {
+    fn fill(&mut self, step: usize, half_width: f32) -> Result<usize, WireframeError> {
+        let mut wire = allocate(self.mesh, step)?;
+        expand(self.mesh, step, half_width, &mut wire);
+        self.positions[..wire.positions.len()].copy_from_slice(&wire.positions);
+        self.normals[..wire.normals.len()].copy_from_slice(&wire.normals);
+        self.texcoords[..wire.texcoords.len()].copy_from_slice(&wire.texcoords);
+        for (face, base) in self.indices.as_chunks_mut().0.iter_mut().zip(self.first..) {
+            *face = INDICES.map(|index| base * 6 + index);
+        }
+        Ok(wire.indices.len() / INDICES.len())
+    }
 }
 
 fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32, wire: &mut Mesh) {
@@ -344,6 +462,27 @@ mod tests {
         assert_eq!([result[0].material, result[1].material], [3, 7]);
         for mesh in result {
             assert_eq!(mesh.indices.len(), 16_385 * INDICES.len());
+        }
+    }
+
+    #[test]
+    fn one_large_mesh_in_parts_equals_the_same_mesh_in_one_go() {
+        let mut face = triangle();
+        for index in 0..40_000 {
+            let is_skipped = index % 7 == 0 || (PART * 2..PART * 4).contains(&index);
+            face.indices
+                .extend(if is_skipped { [0, 0, 9] } else { [2, 0, 1] });
+        }
+        for normals in [face.normals.clone(), Vec::new()] {
+            face.normals = normals;
+            let mut whole = allocate(face.as_input(), 1).unwrap();
+            expand(face.as_input(), 1, 0.1, &mut whole);
+            let small = triangle();
+            let meshes = [small.as_input(), face.as_input(), small.as_input()];
+            let result = wireframe(&meshes, 0.1, DEFAULT_MOST_TRIANGLES).unwrap();
+            assert_eq!(result.len(), 3);
+            assert!(result[1] == whole);
+            assert_eq!(result[0], result[2]);
         }
     }
 

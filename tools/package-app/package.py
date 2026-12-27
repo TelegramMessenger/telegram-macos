@@ -86,13 +86,17 @@ icon=$(printf '%s' "$here" | sed 's/\\/\\\\/g; s/\t/\\t/g')
 argument=$(printf '%s' "$here" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
 prefix=
 case $here in *%* | *=*) prefix='/bin/sh ' ;; esac
-applications=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+data=${XDG_DATA_HOME:-}
+case $data in /*) ;; *) data=$HOME/.local/share ;; esac
+applications=$data/applications
 entry=$applications/@ENTRY@
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     rm -f "$applications/$1"
-    links=$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" || :)
+    config=${XDG_CONFIG_HOME:-}
+    case $config in /*) ;; *) config=$HOME/.config ;; esac
+    links=$(readlink -f "$config/mimeapps.list" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
     sed -i -E '
@@ -391,35 +395,97 @@ def load(script):
     return module
 
 
-def system_licence(path):
-    real = Path(path).resolve()
-    if "/lib/swift/linux/" in real.as_posix():
-        return "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
-    for candidate in (str(real), str(path), str(real).removeprefix("/usr")):
-        found = subprocess.run(["dpkg", "-S", candidate], capture_output=True, text=True) if shutil.which("dpkg") else None
-        if found and found.returncode == 0:
-            owner = found.stdout.split(":")[0]
-            return f"{owner}.txt", DOCUMENTS / owner / "copyright"
-    return None, None
+def system_licences(paths):
+    licences, candidates = {}, {}
+    for path in paths:
+        real = Path(path).resolve()
+        if "/lib/swift/linux/" in real.as_posix():
+            licences[path] = "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
+        else:
+            candidates[path] = str(real), str(path), str(real).removeprefix("/usr")
+    if not candidates or not shutil.which("dpkg"):
+        return licences
+    names = dict.fromkeys(name for group in candidates.values() for name in group)
+    found = subprocess.run(["dpkg", "-S", *names], capture_output=True, text=True)
+    if found.returncode not in (0, 1):
+        return licences
+    owners = {}
+    for line in found.stdout.splitlines():
+        package, _, name = line.partition(": ")
+        owners.setdefault(name, package.partition(":")[0])
+    for path, group in candidates.items():
+        for name in group:
+            if name in owners:
+                owner = owners[name]
+                licences[path] = f"{owner}.txt", DOCUMENTS / owner / "copyright"
+                break
+    return licences
+
+
+def copy_pacman_licences(path: str, folder: Path, copied: set[str]) -> bool:
+    pacman = shutil.which("pacman")
+    if not pacman:
+        return False
+
+    def query(*arguments: str) -> str | None:
+        done = subprocess.run([pacman, *arguments], capture_output=True, text=True,
+                              env=os.environ | {"LC_ALL": "C", "COLUMNS": "0"})
+        return done.stdout if done.returncode == 0 else None
+
+    owner = (query("-Qoq", "--", str(Path(path).resolve())) or "").strip()
+    if not re.fullmatch(r"[a-zA-Z0-9@._+-]+", owner) or owner in (".", ".."):
+        return False
+    if owner in copied:
+        return True
+    package_licenses = Path("/usr/share/licenses") / owner
+    package_files = query("-Qlq", "--", owner)
+    if package_files is None:
+        return False
+    listed = [Path(name) for name in package_files.splitlines()
+              if name.startswith(f"{package_licenses}/") and not name.endswith("/")]
+    if not all(file.is_file() for file in listed):
+        return False
+    declared = re.search(r"^Licenses[ \t]*:[ \t]*(.+)$", query("-Qi", "--", owner) or "", re.M)
+    identifiers = re.split(r"[ \t]{2,}", declared[1].strip()) if declared else []
+    common = Path("/usr/share/licenses/spdx")
+    shared = [common / f"{name}.txt" for name in identifiers if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+-]*", name)]
+    shared = [file for file in shared if file.is_file()]
+    if not listed and (not shared or len(shared) != len(identifiers)):
+        return False
+    destination = folder / "arch" / owner
+    for source in listed + shared:
+        base = package_licenses if source.is_relative_to(package_licenses) else common.parent
+        target = destination / source.relative_to(base)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    copied.add(owner)
+    return True
 
 
 def library_licences(output, found, own):
     folder = output / "licenses"
     folder.mkdir(exist_ok=True)
+    missing = []
+    copied = set()
+    licences = system_licences(path for name, path in found.items() if name not in own)
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
             if absent or not own[name]:
-                sys.exit(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
+                missing.append(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
             continue
-        target, source = system_licence(path)
+        target, source = licences.get(path, (None, None))
         if not source or not source.is_file():
-            sys.exit(f"no licence for {name} from {path}: name its files under libraries in package.json")
+            if source or not copy_pacman_licences(path, folder, copied):
+                missing.append(f"no licence for {name} from {path}: name its files under libraries in package.json")
+            continue
         shutil.copy2(source, folder / target)
         for common in set(re.findall(rb"/usr/share/common-licenses/([\w.+-]*[\w+])", source.read_bytes())):
             if (COMMON_LICENCES / common.decode()).is_file():
                 (folder / "common-licenses").mkdir(exist_ok=True)
                 shutil.copy2(COMMON_LICENCES / common.decode(), folder / "common-licenses" / common.decode())
+    if missing:
+        sys.exit("\n".join(missing))
 
 
 def rust_licences(output, folders):

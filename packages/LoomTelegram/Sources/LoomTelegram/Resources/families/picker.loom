@@ -184,7 +184,7 @@ component PickerActionRowFace(icon, iconWidth, iconHeight, title, color) {
         Text(title).font(.row).color(color).lineLimit(1).padding(leading: 47, trailing: 10)
     }.frame(height: 42).fillWidth().pressColor(.highlight)
 }
-component SharePanel(caption, destination, selected, link) {
+component SharePanel(caption, destination, selected, link, heading = "") {
     slot body(["footer": false, "fieldInset": 10, "commentInset": 10, "commentMax": 180]) {}
 }
 let topicBadgeTones = [

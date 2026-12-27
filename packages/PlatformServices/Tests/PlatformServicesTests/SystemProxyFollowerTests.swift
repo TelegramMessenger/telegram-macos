@@ -534,19 +534,14 @@ final class SystemProxyFollowerTests: XCTestCase {
     }
 
     func testPlatformInstallSystemProxyAndOverlay() {
-        final class Overlay: ForwardingPlatform {
-            let base: PlatformServicing
-            init(_ base: PlatformServicing = Platform.headless()) { self.base = base }
-        }
+        final class Overlay: StandInServices, PlatformServicing {}
 
-        final class Overriding: ForwardingPlatform {
-            let base: PlatformServicing
-            let own: PlatformSystemProxy
-            init(_ base: PlatformServicing = Platform.headless(), own: PlatformSystemProxy) {
-                self.base = base
-                self.own = own
+        final class Overriding: StandInServices, PlatformServicing {
+            let systemProxy: PlatformSystemProxy
+            init(own: PlatformSystemProxy) {
+                systemProxy = own
+                super.init()
             }
-            var systemProxy: PlatformSystemProxy { own }
         }
 
         let previous = Platform.current

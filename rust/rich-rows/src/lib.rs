@@ -51,8 +51,9 @@ pub fn column_widths(
     if columns > MAX_COLUMNS
         || cells.len() > MAX_COLUMNS
         || ![empty_minimum, available, border].into_iter().all(small)
-        || cells.iter().any(|c| c.columns.start > c.columns.end || c.columns.end > columns)
-        || !cells.iter().all(|c| small(c.minimum) && small(c.preferred))
+        || cells.iter().any(|c| {
+            c.columns.start > c.columns.end || c.columns.end > columns || !small(c.minimum) || !small(c.preferred)
+        })
     {
         return None;
     }
@@ -60,14 +61,20 @@ pub fn column_widths(
     if columns == 0 {
         return Some(widths);
     }
-    let single = || cells.iter().filter(|c| c.columns.len() == 1);
-    let mut spanned: Vec<&TableCell> = cells.iter().filter(|c| c.columns.len() > 1).collect();
-    spanned.sort_by_key(|c| (c.columns.len(), c.row, c.columns.start));
-
-    for cell in single() {
-        let width = &mut widths[cell.columns.start];
-        *width = (*width).max(cell.minimum);
+    let span = |cell: &TableCell| cell.columns.end - cell.columns.start;
+    let mut spanned = Vec::new();
+    for cell in cells {
+        match span(cell) {
+            0 => (),
+            1 => {
+                let width = &mut widths[cell.columns.start];
+                *width = (*width).max(cell.minimum);
+            }
+            _ => spanned.push(cell),
+        }
     }
+    spanned.sort_by_key(|c| (span(c), c.row, c.columns.start));
+
     // Keeps every sum inside i64.
     let too_wide = |widths: &[i64]| widths.iter().any(|&w| !(-LIMIT * 16..=LIMIT * 16).contains(&w));
     for cell in &spanned {
@@ -79,12 +86,12 @@ pub fn column_widths(
     }
 
     let mut extra = available - (widths.iter().sum::<i64>() + (columns as i64 + 1) * border);
-    if extra < 0 {
+    if extra <= 0 {
         return Some(widths);
     }
 
     let mut deficits = vec![0; columns];
-    for cell in single() {
+    for cell in cells.iter().filter(|c| span(c) == 1) {
         let column = cell.columns.start;
         deficits[column] = max(deficits[column], cell.preferred - widths[column]);
     }

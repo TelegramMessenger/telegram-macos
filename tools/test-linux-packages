@@ -16,10 +16,20 @@ RULE = "Packages on the list keep building whole on Linux and Windows: fix the p
 
 
 def recorded(base):
-    if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", base + "^{commit}"], stdout=subprocess.DEVNULL).returncode:
+    git = ["git", "-C", str(ROOT)]
+    resolved = subprocess.run([*git, "rev-parse", "--verify", "--quiet", "--end-of-options", base + "^{commit}"], stdout=subprocess.PIPE, text=True)
+    if resolved.returncode:
         raise SystemExit(f"error: {base} is not a commit in this checkout")
-    shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{LIST}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return [] if shown.returncode else whole(json.loads(shown.stdout))
+    commit = resolved.stdout.strip()
+    tree = subprocess.run([*git, "ls-tree", "--full-tree", commit, "--", LIST], stdout=subprocess.PIPE)
+    if tree.returncode:
+        raise SystemExit(f"error: cannot read the tree at {base} to check {LIST}")
+    if not tree.stdout:
+        return []
+    shown = subprocess.run([*git, "show", f"{commit}:{LIST}"], stdout=subprocess.PIPE)
+    if shown.returncode:
+        raise SystemExit(f"error: cannot read {LIST} at {base}")
+    return whole(json.loads(shown.stdout))
 
 
 def whole(listed):

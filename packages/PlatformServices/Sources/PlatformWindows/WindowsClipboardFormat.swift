@@ -107,11 +107,6 @@ public enum WindowsClipboardCodec {
     public static let maxImagePixels = 16 << 20
     public static let maxPastedBitmapBytes = 2 * maxPayloadBytes
 
-    private static let htmlPrefix = Array("<html><body>\r\n<!--StartFragment-->".utf8)
-    private static let htmlSuffix = Array("<!--EndFragment-->\r\n</body></html>".utf8)
-    private static let fragmentStartToken = Array("<!--StartFragment-->".utf8)
-    private static let fragmentEndToken = Array("<!--EndFragment-->".utf8)
-
     public static func encodeUnicodeText(_ text: String) -> Data {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(text.utf16.count * 2 + 2)
@@ -154,189 +149,51 @@ public enum WindowsClipboardCodec {
 
     public static func decodeUnicodeText(_ data: Data) -> String? {
         guard data.count <= maxTextBytes else { return nil }
-        let bytes = Array(data)
-        var units: [UInt16] = []
-        units.reserveCapacity(bytes.count / 2)
-        var index = bytes.starts(with: [0xFF, 0xFE]) ? 2 : 0
-        while index + 1 < bytes.count {
-            let unit = UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
-            index += 2
-            if unit == 0 { break }
-            if unit == 0x000D {
-                if index + 1 < bytes.count {
-                    let next = UInt16(bytes[index]) | (UInt16(bytes[index + 1]) << 8)
-                    if next == 0x000A {
-                        index += 2
-                    }
-                }
-                units.append(0x000A)
-            } else {
-                units.append(unit)
-            }
-        }
-        return String(decoding: units, as: UTF16.self)
+        return telegram_clipboard_read_unicode(0, Array(data), data.count).bytes.map { String(decoding: $0, as: UTF8.self) }
     }
 
     public static func decodeANSIText(_ data: Data) -> String? {
         guard data.count <= maxTextBytes else { return nil }
-        let bytes = Array(data)
-        let end = bytes.firstIndex(of: 0) ?? bytes.count
-        guard var decoded = String(bytes: bytes[..<end], encoding: .utf8) else { return nil }
-        if decoded.utf8.count == end, decoded.unicodeScalars.first == "\u{feff}" { decoded.unicodeScalars.removeFirst() }
-        return decoded
-            .replacingOccurrences(of: "\r\n", with: "\n", options: .literal)
-            .replacingOccurrences(of: "\r", with: "\n", options: .literal)
+        return telegram_clipboard_read_ansi(0, Array(data), data.count).bytes.map { String(decoding: $0, as: UTF8.self) }
     }
 
     public static func encodeHTML(_ html: String) -> Data {
-        let fragment = Array(html.utf8).filter { $0 != 0 }
-        let headerSize = 105
-        let startHTML = headerSize
-        let startFragment = startHTML + htmlPrefix.count
-        let endFragment = startFragment + fragment.count
-        let endHTML = endFragment + htmlSuffix.count
-        let header = "Version:0.9\r\n"
-            + "StartHTML:\(tenDigits(startHTML))\r\n"
-            + "EndHTML:\(tenDigits(endHTML))\r\n"
-            + "StartFragment:\(tenDigits(startFragment))\r\n"
-            + "EndFragment:\(tenDigits(endFragment))\r\n"
-        var output = Array(header.utf8)
-        output.reserveCapacity(endHTML)
-        output.append(contentsOf: htmlPrefix)
-        output.append(contentsOf: fragment)
-        output.append(contentsOf: htmlSuffix)
-        return Data(output)
+        guard html.utf8.count <= maxTextBytes else { return Data() }
+        return Data(telegram_clipboard_write_html(0, Array(html.utf8), html.utf8.count).bytes ?? [])
     }
 
     public static func decodeHTML(_ data: Data) -> String? {
-        guard !data.isEmpty, data.count <= maxTextBytes else { return nil }
+        guard data.count <= maxTextBytes else { return nil }
         let bytes = Array(data)
-        func trimmed(_ range: Range<Int>) -> ArraySlice<UInt8> {
-            var slice = bytes[range]
-            while slice.last == 0 { slice.removeLast() }
-            return slice
-        }
-        let headerLimit = min(bytes.count, 4_096)
-        let probe = String(decoding: bytes[..<headerLimit], as: UTF8.self)
-        let hasVersion = probe.lowercased().hasPrefix("version:")
-        guard hasVersion else {
-            let html = trimmed(bytes.indices)
-            return html.isEmpty ? nil : String(bytes: html, encoding: .utf8)
-        }
-        var startHTML: Int?
-        var endHTML: Int?
-        var startFragment: Int?
-        var endFragment: Int?
-        var offset = 0
-        while offset < headerLimit {
-            var lineEnd = offset
-            while lineEnd < headerLimit && bytes[lineEnd] != 0x0A && bytes[lineEnd] != 0x0D {
-                lineEnd += 1
-            }
-            if offset < lineEnd, bytes[offset] == 0x3C {
-                break
-            }
-            if let line = String(bytes: bytes[offset..<lineEnd], encoding: .utf8),
-               let colon = line.firstIndex(of: ":") {
-                let key = line[..<colon].trimmingCharacters(in: .whitespaces).lowercased()
-                let rawValue = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-                if let value = Int(rawValue), value >= 0 {
-                    switch key {
-                    case "starthtml": startHTML = value
-                    case "endhtml": endHTML = value
-                    case "startfragment": startFragment = value
-                    case "endfragment": endFragment = value
-                    default: break
-                    }
-                }
-            }
-            offset = lineEnd
-            while offset < headerLimit && (bytes[offset] == 0x0D || bytes[offset] == 0x0A) {
-                offset += 1
-            }
-        }
-        if let start = startFragment, let end = endFragment, start <= end, end <= bytes.count {
-            return String(bytes: trimmed(start..<end), encoding: .utf8)
-        }
-        if let start = startHTML, let end = endHTML, start <= end, end <= bytes.count {
-            let htmlSlice = Array(trimmed(start..<end))
-            if let fragment = extractFragmentMarkers(from: htmlSlice) {
-                return String(bytes: fragment, encoding: .utf8)
-            }
-            return String(bytes: htmlSlice, encoding: .utf8)
-        }
-        return nil
+        var range = [UInt8](repeating: 0, count: 8)
+        guard telegram_clipboard_html_range(0, bytes, bytes.count, &range, range.count) == TELEGRAM_RUST_DONE else { return nil }
+        let start = Int(readUInt32LE(range, at: 0))
+        let end = Int(readUInt32LE(range, at: 4))
+        guard start <= end, end <= bytes.count else { return nil }
+        return String(decoding: bytes[start..<end], as: UTF8.self)
     }
 
     public static func encodeDropFiles(_ urls: [URL]) -> Data? {
-        var paths: [String] = []
-        var seen = Set<[UInt16]>()
+        guard let data = dropFileData(urls), !data.isEmpty else { return nil }
+        return data
+    }
+
+    static func dropFileData(_ urls: [URL]) -> Data? {
+        var paths: [UInt8] = []
         for url in urls {
-            guard paths.count < maxFiles,
-                  let path = WindowsFilePath.windowsPath(from: url),
-                  isAllowedClipboardFilePath(path) else { continue }
-            let key = Array(path.lowercased().utf16)
-            if seen.insert(key).inserted {
-                paths.append(path)
-            }
+            guard let path = WindowsFilePath.windowsPath(from: url) else { continue }
+            guard path.utf8.count < maxPayloadBytes - paths.count else { return nil }
+            paths.append(contentsOf: path.utf8)
+            paths.append(0)
         }
-        guard !paths.isEmpty else { return nil }
-        var bytes: [UInt8] = []
-        appendUInt32LE(20, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(1, to: &bytes)
-        for path in paths {
-            for unit in path.utf16 {
-                bytes.append(UInt8(unit & 0xFF))
-                bytes.append(UInt8(unit >> 8))
-            }
-            bytes.append(0)
-            bytes.append(0)
-        }
-        bytes.append(0)
-        bytes.append(0)
-        return Data(bytes)
+        guard !paths.isEmpty else { return Data() }
+        return telegram_clipboard_write_files(0, paths, paths.count).bytes.map { Data($0) }
     }
 
     public static func decodeDropFiles(_ data: Data) -> [String] {
-        guard data.count >= 20, data.count <= maxPayloadBytes else { return [] }
-        let bytes = Array(data)
-        let offset = Int(readUInt32LE(bytes, at: 0))
-        let isWide = readUInt32LE(bytes, at: 16) != 0
-        guard offset >= 20, offset <= bytes.count else { return [] }
-        var paths: [String] = []
-        var seen = Set<[UInt16]>()
-        var cursor = offset
-        if isWide {
-            while cursor + 1 < bytes.count && paths.count < maxFiles {
-                var units: [UInt16] = []
-                while cursor + 1 < bytes.count {
-                    let unit = UInt16(bytes[cursor]) | (UInt16(bytes[cursor + 1]) << 8)
-                    if unit == 0 { break }
-                    units.append(unit)
-                    cursor += 2
-                }
-                guard !units.isEmpty, cursor + 1 < bytes.count else { break }
-                cursor += 2
-                let raw = String(decoding: units, as: UTF16.self)
-                appendValidatedPath(raw, to: &paths, seen: &seen)
-            }
-        } else {
-            while cursor < bytes.count && paths.count < maxFiles {
-                let start = cursor
-                while cursor < bytes.count && bytes[cursor] != 0 {
-                    cursor += 1
-                }
-                guard cursor > start, cursor < bytes.count else { break }
-                if let raw = String(bytes: bytes[start..<cursor], encoding: .utf8) {
-                    appendValidatedPath(raw, to: &paths, seen: &seen)
-                }
-                cursor += 1
-            }
-        }
-        return paths
+        guard data.count >= 20, data.count <= maxPayloadBytes,
+              let bytes = telegram_clipboard_read_files(0, Array(data), data.count).bytes else { return [] }
+        return bytes.split(separator: 0).map { String(decoding: $0, as: UTF8.self) }
     }
 
     public static func validClipboardURL(_ raw: String) -> URL? {
@@ -403,51 +260,6 @@ public enum WindowsClipboardCodec {
     static func fileURL(from path: String) -> URL? {
         guard isAllowedClipboardFilePath(path) else { return nil }
         return WindowsFilePath.fileURL(from: path, isDirectory: false)
-    }
-
-    private static func appendValidatedPath(_ raw: String, to paths: inout [String], seen: inout Set<[UInt16]>) {
-        guard let normalized = WindowsFilePath.normalizeReturnedPath(raw),
-              isAllowedClipboardFilePath(normalized) else { return }
-        let key = Array(normalized.lowercased().utf16)
-        if seen.insert(key).inserted {
-            paths.append(normalized)
-        }
-    }
-
-    private static func extractFragmentMarkers(from bytes: [UInt8]) -> [UInt8]? {
-        guard let start = findSubsequence(fragmentStartToken, in: bytes, from: 0) else { return nil }
-        let contentStart = start + fragmentStartToken.count
-        guard let end = findSubsequence(fragmentEndToken, in: bytes, from: contentStart) else { return nil }
-        return Array(bytes[contentStart..<end])
-    }
-
-    private static func findSubsequence(_ needle: [UInt8], in haystack: [UInt8], from start: Int) -> Int? {
-        guard !needle.isEmpty, start >= 0, haystack.count >= start + needle.count else { return nil }
-        let limit = haystack.count - needle.count
-        var index = start
-        while index <= limit {
-            var matched = true
-            for offset in 0..<needle.count where haystack[index + offset] != needle[offset] {
-                matched = false
-                break
-            }
-            if matched { return index }
-            index += 1
-        }
-        return nil
-    }
-
-    private static func tenDigits(_ value: Int) -> String {
-        let raw = String(max(0, value))
-        if raw.count >= 10 { return raw }
-        return String(repeating: "0", count: 10 - raw.count) + raw
-    }
-
-    private static func appendUInt32LE(_ value: UInt32, to bytes: inout [UInt8]) {
-        bytes.append(UInt8(value & 0xFF))
-        bytes.append(UInt8((value >> 8) & 0xFF))
-        bytes.append(UInt8((value >> 16) & 0xFF))
-        bytes.append(UInt8((value >> 24) & 0xFF))
     }
 
     private static func readUInt32LE(_ bytes: [UInt8], at offset: Int) -> UInt32 {

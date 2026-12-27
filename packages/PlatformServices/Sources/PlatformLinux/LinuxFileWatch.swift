@@ -24,7 +24,7 @@ struct LinuxFileSignature: Equatable {
 final class LinuxFileWatch: PlatformObservation, @unchecked Sendable {
     private let files: [String], changed: () -> Void
     private let queue = DispatchQueue(label: "org.telegram.LinuxFileWatch", qos: .utility)
-    private var signatures: [LinuxFileSignature], folders: [String: PlatformObservation] = [:], isCancelled = false
+    private var signatures: [LinuxFileSignature], folders: [String: PlatformObservation] = [:], identities: [String: Int] = [:], isCancelled = false
 
     init?(_ files: [String], changed: @escaping () -> Void) {
         (self.files, self.changed, signatures) = (files, changed, files.map(LinuxFileSignature.init))
@@ -46,14 +46,21 @@ final class LinuxFileWatch: PlatformObservation, @unchecked Sendable {
         for file in files {
             let folder = (file as NSString).deletingLastPathComponent
             for path in [folder, (folder as NSString).deletingLastPathComponent] {
-                folders[path] = folders[path] ?? Platform.current.regularFiles.observeDirectory(path, includingLinuxFileWrites: true, queue: queue) { [weak self] _ in self?.look() }
+                // A renamed folder keeps its watch: the one now under this name is another.
+                let identity = (try? FileManager.default.attributesOfItem(atPath: path))?[.systemFileNumber] as? Int
+                if identities[path] != identity {
+                    identities[path] = identity
+                    folders.removeValue(forKey: path)?.cancel()
+                }
+                folders[path] = folders[path] ?? Platform.current.regularFiles.observeDirectory(path, includingItself: true, includingLinuxFileWrites: true, queue: queue) { [weak self] isGone in self?.look(gone: isGone ? path : nil) }
                 if folders[path] != nil { break }
             }
         }
     }
 
-    private func look() {
+    private func look(gone: String?) {
         guard !isCancelled else { return }
+        if let gone { folders.removeValue(forKey: gone)?.cancel() }
         follow()
         let current = files.map(LinuxFileSignature.init)
         guard current != signatures else { return }

@@ -1,4 +1,4 @@
-import PlatformLinux
+@testable import PlatformLinux
 import PlatformServices
 import XCTest
 
@@ -36,10 +36,10 @@ final class LinuxMemoryPressureTests: XCTestCase {
         observation = LinuxMemoryPressure(bus: withPortal ? bus : nil, readFile: { [unowned self] path in
             self.reads.append(path)
             return self.files[path].map { Data($0.utf8) }
-        }, clock: { [unowned self] in self.now }) { [unowned self] action in
+        }, clock: { [unowned self] in self.now }, timer: { [unowned self] _, action in
             self.poll = action
             return PlatformBlockObservation { self.poll = nil }
-        }.observe(on: queue) { [unowned self] in self.levels.append($0) }
+        }, trigger: { _ in nil }).observe(on: queue) { [unowned self] in self.levels.append($0) }
     }
 
     private func stall(some: String, full: String) -> String {
@@ -351,6 +351,7 @@ final class LinuxMemoryPressureTests: XCTestCase {
         XCTAssertNil(bus.warn)
         XCTAssertNil(self.poll)
         warn?(255)
+        reads = []
         files[Self.system] = stall(some: "20.00", full: "20.00")
         poll?()
         XCTAssertEqual(reads, [])
@@ -360,15 +361,51 @@ final class LinuxMemoryPressureTests: XCTestCase {
     #if os(Linux)
     func testTheFilesOfThisComputerAreReadable() {
         let read = expectation(description: "read")
-        var isRead = false
-        let observation = LinuxMemoryPressure(bus: nil) { action in
-            action()
-            if !isRead { read.fulfill() }
-            isRead = true
+        let observation = LinuxMemoryPressure(bus: nil, readFile: { try? FileHandle(forReadingAtPath: $0)?.readToEnd() }, clock: { PlatformClock.now }, timer: { _, action in
+            DispatchQueue.global().async { action(); read.fulfill() }
             return PlatformBlockObservation {}
-        }.observe(on: queue) { _ in }
+        }, trigger: { _ in nil }).observe(on: queue) { _ in }
         wait(for: [read], timeout: 1)
         observation.cancel()
+    }
+    #endif
+
+    func testATriggerReadsTheFilesAndTheTimerOnlyRunsWhileShort() {
+        var fire: (() -> Void)?, ticks = 0
+        var timer: (() -> Void)?
+        files[Self.system] = stall(some: "20.00", full: "0.00")
+        let memory = LinuxMemoryPressure(bus: nil, readFile: { [unowned self] in self.files[$0].map { Data($0.utf8) } }, clock: { [unowned self] in self.now },
+                                         timer: { _, action in ticks += 1; timer = action; return PlatformBlockObservation { timer = nil } },
+                                         trigger: { fire = $0; return PlatformBlockObservation { fire = nil } })
+        var seen: [PlatformMemoryPressureLevel] = []
+        let watch = memory.observe(on: queue) { seen.append($0) }
+        XCTAssertEqual(queue.sync { seen }, [.warning])
+        XCTAssertNotNil(timer)
+        files[Self.system] = stall(some: "0.00", full: "0.00")
+        now += 10
+        timer?()
+        XCTAssertNil(timer)
+        XCTAssertNotNil(fire)
+        files[Self.system] = stall(some: "20.00", full: "20.00")
+        fire?()
+        XCTAssertEqual(queue.sync { seen }, [.warning, .critical])
+        XCTAssertNotNil(timer)
+        watch.cancel()
+        XCTAssertNil(fire)
+        XCTAssertNil(timer)
+        XCTAssertGreaterThan(ticks, 0)
+    }
+
+    #if os(Linux)
+    func testTheStallTriggerFailsQuietlyAndDoesNotLeakDescriptors() throws {
+        XCTAssertNil(LinuxPressureTrigger(path: "/nonexistent/memory.pressure", fire: {}))
+        XCTAssertNil(LinuxPressureTrigger(path: "/proc/self/status", fire: {}))
+        let before = try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count
+        guard let trigger = LinuxPressureTrigger(path: "/proc/pressure/memory", fire: {}) else { throw XCTSkip("no PSI here") }
+        trigger.cancel()
+        let end = Date().addingTimeInterval(2)
+        while try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count > before, Date() < end { usleep(10_000) }
+        XCTAssertLessThanOrEqual(try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").count, before)
     }
     #endif
 }

@@ -106,11 +106,7 @@ fn valid_line(line: &Line<'_>) -> bool {
         }
 }
 
-pub(super) fn valid(items: &[Item<'_>], depth: usize, left: &mut usize) -> bool {
-    if depth > 64 || items.len() > *left {
-        return false;
-    }
-    *left -= items.len();
+pub(super) fn valid(items: &[Item<'_>]) -> bool {
     if !items.windows(2).all(|pair| pair[0].end == pair[1].start) {
         return false;
     }
@@ -128,7 +124,7 @@ pub(super) fn valid(items: &[Item<'_>], depth: usize, left: &mut usize) -> bool 
                     title_height.is_finite()
                         && body.first().is_none_or(|b| b.start >= i.start)
                         && body.last().is_none_or(|b| b.end <= i.end)
-                        && valid(body, depth + 1, left)
+                        && valid(body)
                 }
                 Kind::Table { title_height, rows } => {
                     title_height.is_finite()

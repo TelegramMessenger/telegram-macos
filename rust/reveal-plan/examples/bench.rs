@@ -35,13 +35,16 @@ fn main() {
             })
             .collect();
         let run = || {
-            plan(
+            let Decision::Show(p) = plan(
                 black_box(&items),
                 (340., (n * 20 + 5) as f64),
                 if group == 0 { Streams::Main(black_box(&samples)) } else { Streams::Draft(black_box(&segments)) },
                 black_box(&pieces),
             )
-            .unwrap()
+            .unwrap() else {
+                unreachable!()
+            };
+            p
         };
         let result = run();
         assert_eq!(result.kept.len(), n);

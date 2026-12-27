@@ -17,11 +17,17 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         let pixels: [UInt8]
         let width: Int
         let height: Int
-        var turns = 0
+        let turns: Int
+
+        init(_ buffer: MediaPlaneBuffer, turnedBy change: Int, to turns: Int) {
+            pixels = buffer.bgra(processors: ProcessInfo.processInfo.activeProcessorCount, turns: change)
+            (width, height) = change % 2 == 0 ? (buffer.width, buffer.height) : (buffer.height, buffer.width)
+            self.turns = turns
+        }
 
         func turned(to turns: Int) -> Picture {
-            let turned = PortableSampleVideoLayer.turned(pixels, width: width, height: height, by: (turns - self.turns + 4) % 4)
-            return Picture(pixels: turned.pixels, width: turned.width, height: turned.height, turns: turns)
+            guard turns != self.turns, let buffer = MediaPlaneBuffer(format: .bgra, width: width, height: height, bytes: pixels) else { return self }
+            return Picture(buffer, turnedBy: turns - self.turns, to: turns)
         }
     }
 
@@ -100,8 +106,7 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         }
         guard display != .hidden else { return onMain { $0.advance() } }
         Self.decoding.async { [weak self] in
-            let pixels = buffer.bgra(processors: ProcessInfo.processInfo.activeProcessorCount)
-            let picture = Picture(pixels: pixels, width: buffer.width, height: buffer.height).turned(to: turns)
+            let picture = Picture(buffer, turnedBy: turns, to: turns)
             DispatchQueue.main.async {
                 entry.picture = picture
                 self?.advance()
@@ -168,42 +173,5 @@ final class PortableSampleVideoLayer: PlatformSampleVideoLayer {
         guard let picture = shown?.turned(to: layer.quarterTurns) else { return }
         shown = picture
         layer.contents = LoomPixelImage(width: picture.width, height: picture.height, bytesPerRow: picture.width * 4, pixels: picture.pixels)
-    }
-
-    static func turned(_ pixels: [UInt8], width: Int, height: Int, by turns: Int, processors: Int = ProcessInfo.processInfo.activeProcessorCount) -> (pixels: [UInt8], width: Int, height: Int) {
-        guard turns != 0 else { return (pixels, width, height) }
-        let sideways = turns % 2 == 1, columns = sideways ? height : width, rows = sideways ? width : height
-        let first = turns == 1 ? (height - 1) * width : turns == 2 ? width * height - 1 : width - 1
-        let across = turns == 1 ? -width : turns == 2 ? -1 : width, down = turns == 1 ? 1 : turns == 2 ? -width : -1
-        let count = max(1, min(processors, 8, width * height / 262_144))
-        var parts = [[UInt8]](repeating: [], count: count)
-        let lock = NSLock()
-        DispatchQueue.concurrentPerform(iterations: count) { index in
-            let part = copied(pixels, from: first, across: across, down: down, columns: columns, rows: rows * index / count ..< rows * (index + 1) / count)
-            lock.withLock { parts[index] = part }
-        }
-        var result = parts[0]
-        result.reserveCapacity(pixels.count)
-        for part in parts.dropFirst() { result += part }
-        return (result, columns, rows)
-    }
-
-    private static func copied(_ pixels: [UInt8], from first: Int, across: Int, down: Int, columns: Int, rows: Range<Int>) -> [UInt8] {
-        var result = [UInt8](repeating: 0, count: rows.count * columns * 4)
-        for left in stride(from: 0, to: columns, by: 32) {
-            let right = min(columns, left + 32)
-            for row in rows {
-                var source = (first + row * down + left * across) * 4, target = ((row - rows.lowerBound) * columns + left) * 4
-                for _ in left ..< right {
-                    result[target] = pixels[source]
-                    result[target &+ 1] = pixels[source &+ 1]
-                    result[target &+ 2] = pixels[source &+ 2]
-                    result[target &+ 3] = pixels[source &+ 3]
-                    source &+= across &* 4
-                    target &+= 4
-                }
-            }
-        }
-        return result
     }
 }

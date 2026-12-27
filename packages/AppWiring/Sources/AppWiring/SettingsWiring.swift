@@ -36,14 +36,7 @@ func installSettings() {
 
 extension LoomAppDataAccountHooks {
     mutating func connectSettingsPages(_ context: any AppAccountContext) {
-        passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
-        privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
-        privacy = (AccountPrivacySession.observe, AccountPrivacySession.open, AccountPrivacySession.refresh, AccountPrivacySession.timeout)
         profile = .init(ProfileMedia.observe, ProfileMedia.perform, ProfileMedia.birthday)
-        themeCatalog = AppearanceAssets.observe
-        themeCommand = AppearanceAssets.perform
-        previewTheme = AppearanceThemeDraft.observe
-        applyTheme = AppearanceThemeDraft.apply
         nightThemes = { [weak context] data in context.map { LoomThemeThumbnails.catalog(data, context: $0) } ?? .complete() }
         nightTheme = LoomThemeThumbnails.preferredTheme
         nightModeChanged = SettingsUI.nightModeChanged
@@ -52,14 +45,6 @@ extension LoomAppDataAccountHooks {
             guard let context else { return call.reply() }
             SettingsAgentSearch.openResult(context: context, id: id, index: index, call: call)
         }
-        themeDraft = { [manager = context.sharedContext.accountManager] call, title in
-            if let title { return AppearanceThemeDraft.upload(call, title: title) }
-            let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
-            let preview = SettingsHooks.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
-            return (nil, palette.toString, preview, { cloud in updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) } })
-        }
-        choosePalette = AppearanceThemeDraft.choosePalette
-        messagePrivacy = MessageFeeExceptions.commit
         pickAutoremoveChats = { [weak context] timeout, apply in
             guard let context else { return }
             LoomScreens.present("share.modal", context: context, native: ["share": SettingsAutoremoveCallbackObject(context, currentValue: timeout, callback: apply)], window: context.window)

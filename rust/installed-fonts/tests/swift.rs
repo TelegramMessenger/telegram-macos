@@ -54,3 +54,21 @@ fn ambiguous_emoji_order_stays_with_swift() {
     let faces = [face(&["Emoji éx"], &[]), face(&["Emoji e\u{301}"], &[])];
     assert!(matches!(Catalog::new(&faces), Err(telegram_installed_fonts::Refusal::EmojiNameOrder)));
 }
+
+#[test]
+fn style_and_emoji_words_need_both_character_boundaries() {
+    let faces = [
+        face(&["Text"], &["Italic"]),
+        face(&["Text"], &["\u{600}Bold Oblique\u{301}"]),
+        face(&["Text"], &["Bold\u{301}Bold \u{600}ItalicOblique"]),
+        face(&["Text"], &["Bold"]),
+        face(&["\u{600}Emoji"], &[]),
+        face(&["EMOJI\u{301}"], &[]),
+        face(&["EmoJi"], &[]),
+    ];
+    let fonts = Catalog::new(&faces).unwrap();
+    assert_eq!(fonts.named("Text"), Some(1));
+    assert_eq!(fonts.covering('A', &[], Style::default(), |_, _| true), Some(1));
+    assert_eq!(fonts.file(None, &["Text"], Style { bold: true, italic: true }), Some(2));
+    assert_eq!(fonts.typeface(None, &[], &[], |_| true).unwrap().primary, 6);
+}

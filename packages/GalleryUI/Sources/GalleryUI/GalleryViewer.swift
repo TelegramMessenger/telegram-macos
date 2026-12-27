@@ -1,5 +1,5 @@
 import CaptureExclusion
-import ImageDecodeXPC; import PlatformServices
+import PlatformServices
 import Foundation
 import LockdownDialogs
 import SwiftSignalKit
@@ -228,6 +228,7 @@ public class GalleryViewer {
     let isReached = ValuePromise(true)
     private var stickerRequest: (item: MGalleryItem, task: MetaDisposable)?
     private let operationDisposable = MetaDisposable()
+    private let saveDisposable = MetaDisposable()
     public private(set) weak var delegate: InteractionContentViewProtocol?
     private let context: any AccountContextProtocol
     private let analyticsOrigin: GalleryAnalyticsContext
@@ -764,27 +765,13 @@ public class GalleryViewer {
         controls.showMenu("prepareMoreMenu", facts: .record(facts), actions: actions, options: .init(event: event, anchor: control, betterInside: true))
     }
 
-    private func downloadVideo(_ file: TelegramMediaFile, message: Message) {
-        let context = self.context
-        let status = chatMessageFileStatus(context: context, message: message, file: file) |> take(1) |> deliverOnMainQueue
-        _ = status.startStandalone(next: { [weak self] status in
-            guard let window = self?.window else { return }
-            let text: String
-            if status == .Local {
-                text = L.gallery.contextAlertDownloaded
-            } else {
-                _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: true).startStandalone()
-                text = L.gallery.contextAlertDownloading
-            }
-            LoomAppUI.toast(text, for: window, callback: { _ in
+    func downloadVideo(_ file: TelegramMediaFile, message: Message) {
+        downloadToShow(file, from: message, context: context, in: { [weak self] in self?.window }) { [weak self] window, isLocal, show in
+            LoomAppUI.toast(isLocal ? L.gallery.contextAlertDownloaded : L.gallery.contextAlertDownloading, for: window, callback: { _ in
                 self?.close()
-                if status == .Local {
-                    showInFinder(file, account: context.account)
-                } else {
-                    context.mainShell?.makeDownloadSearch()
-                }
+                show()
             })
-        })
+        }
     }
 
     public func showControlsPopover(_ control: LoomPresentationHost) {
@@ -880,62 +867,45 @@ public class GalleryViewer {
         item.entry.isProtected(cachedData: cachedPeerData)
     }
 
-    private func authorizeFileExport(for item: MGalleryItem?, action: @escaping () -> Void) {
-        if let item, let file = item.entry.file {
-            confirmLockdownFileExport(file, for: window) { [weak self] confirmed in
-                if confirmed, self?.pager.selectedItem?.stableId == item.stableId { action() }
-            }
-        } else {
-            action()
-        }
-    }
-
     public func saveAs(_ fast: Bool = false) {
-        if let item = pager.selectedItem, item.entry.file != nil {
-            guard !isItemProtected(item), item.entry.message?.adAttribute == nil else { return }
+        guard let item = pager.selectedItem, !isItemProtected(item), item.entry.message?.adAttribute == nil else { return }
+        guard fast else {
+            return saveDisposable.set(item.export(for: window)?.save())
         }
-        authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.saveAuthorizedMedia(fast) }
+        guard let file = item.entry.file else { return saveToDownloads(item) }
+        confirmLockdownFileExport(file, for: window) { [weak self] confirmed in
+            if confirmed, self?.pager.selectedItem?.stableId == item.stableId { self?.saveToDownloads(item) }
+        }
     }
 
-    private func saveAuthorizedMedia(_ fast: Bool) {
-        guard let item = pager.selectedItem, item.entry.message?.adAttribute == nil else { return }
+    private func saveToDownloads(_ item: MGalleryItem) {
         if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
         guard !isItemProtected(item) else { return }
         let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
-        let path = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<String, NoError> in
+        let isReady = item.realStatus |> take(1) |> deliverOnMainQueue |> mapToSignal { [weak self] status -> Signal<Void, NoError> in
             guard let self else { return .complete() }
-            if case .Local = status { return item.path.get() |> take(1) }
+            if case .Local = status { return item.path.get() |> take(1) |> map { _ in } }
             self.controls.notice(isPhoto ? "waitDownloadPhoto" : "waitDownloadVideo")
             return .complete()
         }
-        operationDisposable.set((path |> deliverOnMainQueue).start(next: { [weak self] path in
+        operationDisposable.set((isReady |> deliverOnMainQueue).start(next: { [weak self] in
             guard let self else { return }
             if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-            if fast {
-                let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
-                func syntheticPhotoFile(_ resource: TelegramMediaResource) -> TelegramMediaFile {
-                    TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
-                }
-                let file: TelegramMediaFile?
-                if let video = item as? MGalleryVideoItem { file = video.media }
-                else if let gif = item as? MGalleryGIFItem { file = gif.media }
-                else if let photo = item as? MGalleryPhotoItem { file = photo.entry.file ?? syntheticPhotoFile(photo.media.representations.last!.resource) }
-                else if let photo = item as? MGalleryPeerPhotoItem { file = syntheticPhotoFile(photo.media.representations.last!.resource) }
-                else { file = nil }
-                if let file {
-                    let context = self.context
-                    let reveal: () -> Void = { [weak self] in
-                        showInFinder(file, account: context.account)
-                        self?.close(false)
-                    }
-                    let window = self.window
-                    _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
-                        LoomAppUI.toast(L.unscoped.unknownError, for: window)
-                    }).start()
-                    return
-                }
+            let kind = item is MGalleryVideoItem ? "video" : (item is MGalleryGIFItem ? "gif" : "image")
+            let photo = (item as? MGalleryPhotoItem)?.media ?? (item as? MGalleryPeerPhotoItem)?.media
+            let file = item.entry.file ?? (item as? MGalleryGIFItem)?.media ?? photo.map {
+                TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: $0.representations.last!.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/jpeg", size: nil, attributes: [.FileName(fileName: "photo_\(savedFileDate()).jpeg")], alternativeRepresentations: [])
             }
-            FeatureFilePanelsHooks.savePanel(file: path.nsstring.deletingPathExtension, ext: path.nsstring.pathExtension, for: self.window)
+            guard let file else { return }
+            let context = self.context
+            let reveal: () -> Void = { [weak self] in
+                showInFinder(file, account: context.account)
+                self?.close(false)
+            }
+            let window = self.window
+            _ = saveNotice(after: copyToDownloads(file, postbox: context.account.postbox, saveAnyway: true), success: showSaveModal(for: window, context: context, animation: LocalAnimatedSticker.success_saved, kind: kind, onReveal: reveal, delay: 3.0), failure: {
+                LoomAppUI.toast(L.unscoped.unknownError, for: window)
+            }).start()
         }))
     }
 
@@ -991,30 +961,13 @@ public class GalleryViewer {
     }
 
     public func copy(_: Any? = nil) {
-        if pager.selectedItem.map(isItemProtected) != true, pager.copySelectedText() { return }
-        authorizeFileExport(for: pager.selectedItem) { [weak self] in self?.copyAuthorizedMedia() }
-    }
-
-    private func copyAuthorizedMedia() {
         guard let item = pager.selectedItem else { return }
-        if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-        if let message = item.entry.message, isItemProtected(item) {
+        let isProtected = isItemProtected(item)
+        if !isProtected, pager.copySelectedText() { return }
+        if let message = item.entry.message, isProtected {
             showProtectedCopyAlert(message, for: window)
         } else if item.entry.message?.containsSecretMedia != true {
-            let isPhoto = item is MGalleryPhotoItem || item is MGalleryPeerPhotoItem
-            let prepared = item.path.get() |> take(1) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { path -> (URL?, LoomPixelImage?) in
-                let source = (try? FileManager.default.destinationOfSymbolicLink(atPath: path)) ?? path
-                var name = source.nsstring.lastPathComponent
-                if name.nsstring.pathExtension.isEmpty, !path.nsstring.pathExtension.isEmpty { name += "." + path.nsstring.pathExtension }
-                let copy = item.entry.file.map { lockdownFileTemporaryCopy($0, path: path, fileName: name) }
-                    ?? MediaBoxContent.temporaryCopy(path: path, fileName: name)
-                let image = isPhoto ? copy.flatMap { isolatedCGImage(contentsOf: URL(fileURLWithPath: $0)) } : nil
-                return (copy.map { URL(fileURLWithPath: $0) }, image)
-            } |> deliverOnMainQueue
-            operationDisposable.set(prepared.start(next: { url, image in
-                if let file = item.entry.file, lockdownFileRule(file, scope: .extended) == .never { return }
-                Platform.current.pasteboard.write(fileURLs: url.map { [$0] } ?? [], images: image.map { [PlatformImage($0)] } ?? [])
-            }))
+            operationDisposable.set(item.export(for: window)?.copy())
         }
     }
 
@@ -1107,7 +1060,7 @@ public class GalleryViewer {
         analyticsOrigin.end()
         removeCaptureExclusion()
         stickerRequest?.task.dispose()
-        [indexDisposable, disposable, operationDisposable, readyDispose].forEach { $0.dispose() }
+        [indexDisposable, disposable, operationDisposable, saveDisposable, readyDispose].forEach { $0.dispose() }
         window.removeAllHandlers(for: self)
         contentInteractions?.remove_timeCodeInitializer()
     }

@@ -233,9 +233,19 @@ impl<Id: Clone + PartialEq, Block: Clone, Style: Clone + Default> Table<Id, Bloc
         if anchor.colspan <= 1 && anchor.rowspan <= 1 {
             return;
         }
-        let Some(cell) = self.cell_mut(&anchor.id) else { return };
+        let Some((source, index)) = self.location(&anchor.id) else { return };
+        let cell = &mut self.rows[source].cells[index];
         cell.colspan = 1;
         cell.rowspan = 1;
+        if source == anchor.row && index == map.declared_before(source, anchor.column) && map.covers_each_slot_once() {
+            for row in anchor.row..anchor.row + anchor.rowspan {
+                let keep = usize::from(row == anchor.row);
+                let at = map.declared_before(row, anchor.column) + keep;
+                let fresh = (keep..anchor.colspan).map(|_| empty_cell(editor, false));
+                self.rows[row].cells.splice(at..at, fresh);
+            }
+            return;
+        }
         for row in anchor.row..anchor.row + anchor.rowspan {
             for column in anchor.column..anchor.column + anchor.colspan {
                 if (row, column) == (anchor.row, anchor.column) {

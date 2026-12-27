@@ -37,7 +37,13 @@ import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
-HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()), ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust", "")]
+BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
+MEDIA_LIBRARIES = (
+    ("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""),
+    ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""),
+    ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
+)
+HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -46,7 +52,10 @@ SYSTEM_HEADERS = Path("/usr/include")
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
-    return subprocess.run([str(part) for part in command], cwd=cwd, env=os.environ | environment, check=True, stdout=output, encoding="utf-8").stdout
+    env = os.environ | environment
+    if SYSTEM == "Windows" and command[0] == "swift" and not env.get("PYTHON") and sys.executable:
+        env["PYTHON"] = sys.executable
+    return subprocess.run([str(part) for part in command], cwd=cwd, env=env, check=True, stdout=output, encoding="utf-8").stdout
 
 
 def architecture():
@@ -117,7 +126,8 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
 def window_library(jobs):
     """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
     shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
-    run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, cwd=WINDOW, output=subprocess.DEVNULL)
+    target = ["--filter-platform", os.environ.get("CARGO_BUILD_TARGET") or "host-tuple"] if SYSTEM == "Linux" else []
+    run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
     run("cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
 
 
@@ -275,8 +285,8 @@ def check_helpers(ready):
         sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
 
 
-def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
-    for script, name, sources, inside in HELPER_LIBRARIES:
+def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=HELPER_LIBRARIES):
+    for script, name, sources, inside in libraries:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
     declared = set() if SYSTEM in ("Linux", "Windows") else None
@@ -530,12 +540,18 @@ def main():
         if current != checked or unfinished:
             first = f"Set {calls} aside and run" if not current and not unfinished and (calls / "SHA256SUMS").is_file() else "Run"
             sys.exit(f"--only-app cannot reuse the helpers because the call engine for {calls.name} changed during the build. {first} build.py once without --only-app")
+    if SYSTEM == "Darwin":
+        bash(BRIDGE[0])
+    elif not options.only_app:
+        rust_library(*BRIDGE)
     flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
         flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
+    elif SYSTEM == "Darwin":
+        flags += [*mac.FLAGS, "-Xlinker", "-rpath", "-Xlinker", ROOT / "rust/app/build"]
     else:
-        flags += mac.FLAGS if SYSTEM == "Darwin" else ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
+        flags += ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     with short_folder(scratch) as short:
@@ -544,7 +560,7 @@ def main():
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)
-        elif not build_helpers(output, options.jobs, helpers):
+        elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES):
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)

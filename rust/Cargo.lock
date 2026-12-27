@@ -351,6 +351,9 @@ dependencies = [
 [[package]]
 name = "telegram-assistant-chats"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-assistant-motion"
@@ -422,6 +425,14 @@ name = "telegram-clipboard-format"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+]
+
+[[package]]
+name = "telegram-clipboard-links"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-host-names",
 ]
 
 [[package]]
@@ -727,6 +738,9 @@ dependencies = [
 [[package]]
 name = "telegram-message-preview"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-message-rules"
@@ -813,6 +827,10 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "telegram-password-key"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-pdf"
@@ -928,15 +946,18 @@ dependencies = [
  "code-highlight",
  "loom-bridge",
  "loom-mini-app-rules",
+ "loom-wire-bytes",
  "movie-file",
  "open-type",
  "telegram-agent-markup",
+ "telegram-album-grid",
  "telegram-assistant-motion",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-pictures",
+ "telegram-currency-format",
  "telegram-document-records",
  "telegram-document-text",
  "telegram-draft-blocks",
@@ -945,21 +966,25 @@ dependencies = [
  "telegram-emoji-glyphs",
  "telegram-encodings",
  "telegram-export-archive",
+ "telegram-folder-badges",
  "telegram-frame-pixels",
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-image-blur",
  "telegram-images",
  "telegram-jpeg-writer",
+ "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-menu-icons",
+ "telegram-message-parts",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
  "telegram-neural-motion",
  "telegram-news-avatars",
  "telegram-news-changes",
+ "telegram-notification-store",
  "telegram-particles",
  "telegram-pdf",
  "telegram-photo-editing",
@@ -967,12 +992,15 @@ dependencies = [
  "telegram-picture-filters",
  "telegram-pixel-buffer",
  "telegram-plain-pictures",
+ "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-qr-reader",
  "telegram-qr-writer",
  "telegram-quote-slices",
+ "telegram-reveal-plan",
  "telegram-rich-text-copy",
  "telegram-selection-copy",
+ "telegram-skin-folder",
  "telegram-sound",
  "telegram-sound-speed",
  "telegram-source-diff",
@@ -982,10 +1010,13 @@ dependencies = [
  "telegram-subject-cutout",
  "telegram-svg",
  "telegram-text-paste",
+ "telegram-text-reveal",
  "telegram-text-runs",
  "telegram-theme-filter",
+ "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
+ "telegram-windows-clipboard",
  "telegram-zip-archive",
 ]
 
@@ -1004,6 +1035,9 @@ dependencies = [
 [[package]]
 name = "telegram-script-arguments"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-security-key-cbor"
@@ -1116,6 +1150,7 @@ version = "0.1.0"
 name = "telegram-text-runs"
 version = "0.1.0"
 dependencies = [
+ "telegram-characters",
  "telegram-shared-links",
 ]
 

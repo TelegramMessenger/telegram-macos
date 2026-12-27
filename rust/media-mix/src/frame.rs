@@ -1,3 +1,7 @@
+use std::thread;
+
+use crate::color::render;
+
 #[derive(Clone, Copy)]
 pub struct Size {
     pub width: usize,
@@ -59,6 +63,8 @@ impl Transform {
 
 const ONE: i32 = 1 << 14;
 const LANES: usize = 16;
+const SHARE: usize = 1 << 17;
+const MOST_WORKERS: usize = 8;
 
 struct Axis {
     pairs: usize,
@@ -154,7 +160,11 @@ pub fn place_into(planes: &[u8], size: Size, target: Size, transform: Transform,
         for _ in 0..part {
             let (plane, rest) = input.split_at(src.width * src.height);
             let (to, next) = output.split_at_mut(cols * rows);
-            resample(plane, src.width, &across, &down, to, upright);
+            if upright {
+                banded(plane, src.width, &across, &down, to);
+            } else {
+                resample(plane, src.width, &across, &down, 0, to, false);
+            }
             input = rest;
             output = next;
         }
@@ -162,7 +172,17 @@ pub fn place_into(planes: &[u8], size: Size, target: Size, transform: Transform,
     true
 }
 
-fn resample(plane: &[u8], stride: usize, across: &Axis, down: &Axis, out: &mut [u8], upright: bool) {
+fn banded(plane: &[u8], stride: usize, across: &Axis, down: &Axis, out: &mut [u8]) {
+    let count = across.first.len();
+    let most = (out.len() / SHARE).min(MOST_WORKERS);
+    let workers = if most < 2 { 1 } else { thread::available_parallelism().map_or(1, |all| all.get().min(most)) };
+    let band = down.first.len().div_ceil(workers);
+    render(out.chunks_mut(count * band).enumerate(), |(index, part)| {
+        resample(plane, stride, across, down, index * band, part, true);
+    });
+}
+
+fn resample(plane: &[u8], stride: usize, across: &Axis, down: &Axis, from: usize, out: &mut [u8], upright: bool) {
     let count = across.first.len();
     let span = count.next_multiple_of(LANES);
     let shift = across.shift();
@@ -171,9 +191,9 @@ fn resample(plane: &[u8], stride: usize, across: &Axis, down: &Axis, out: &mut [
     let mut row = vec![0; span];
     let mut block = vec![0; LANES * span];
     let mut spare = block.clone();
-    for (y, (first, weights)) in down.rows().enumerate() {
+    for (y, (first, weights)) in down.rows().enumerate().skip(from).take(out.len() / count) {
         let lane = y % LANES;
-        let to = if upright { &mut out[y * count..][..count] } else { &mut block[lane * span..][..count] };
+        let to = if upright { &mut out[(y - from) * count..][..count] } else { &mut block[lane * span..][..count] };
         if let Some(shift) = shift
             && let Some(tap) = only(weights)
         {

@@ -67,7 +67,7 @@ impl ButtonRow {
         }
         let limit = self.limit.max(1);
         packed.attachments.reserve(count);
-        packed.frames.resize(count, Frame::default());
+        packed.frames.reserve(count);
         let mut y = 0.0;
         let mut measure_button = |index: usize, available: f64, attachments: &mut Vec<A>| {
             let style = style(index);
@@ -86,21 +86,25 @@ impl ButtonRow {
         };
 
         if alignment == Alignment::Justify {
-            for (row, frames) in packed.frames.chunks_mut(limit).enumerate() {
-                let length = frames.len();
+            for start in (0..count).step_by(limit) {
+                let length = (count - start).min(limit);
                 let gaps = (length - 1) as f64;
                 let gap = if gaps == 0.0 { 0.0 } else { smaller(self.spacing, width / gaps) };
                 let cell = larger(0.0, (width - gap * gaps) / length as f64);
-                for (offset, frame) in frames.iter_mut().enumerate() {
-                    measure_button(row * limit + offset, cell, &mut packed.attachments);
+                for offset in 0..length {
+                    measure_button(start + offset, cell, &mut packed.attachments);
                     let column = if is_rtl { length - 1 - offset } else { offset };
-                    *frame = Frame { x: column as f64 * (cell + gap), y, width: cell, height: self.height };
+                    packed.frames.push(Frame { x: column as f64 * (cell + gap), y, width: cell, height: self.height });
                 }
                 y += self.height + self.spacing;
             }
         } else {
-            let place = |frames: &mut [Frame], y: &mut f64| {
-                let widths = frames.iter().fold(0.0, |sum, frame| sum + frame.width);
+            let place_as_measured = alignment == Alignment::Left && !is_rtl;
+            let finish_row = |frames: &mut [Frame], widths: f64, y: &mut f64| {
+                *y += self.height + self.spacing;
+                if place_as_measured {
+                    return;
+                }
                 let row_width = widths + (frames.len() as f64 - 1.0) * self.spacing;
                 let slack = larger(0.0, width - row_width);
                 let mut x = match alignment {
@@ -112,23 +116,25 @@ impl ButtonRow {
                 let length = frames.len();
                 for offset in 0..length {
                     let frame = &mut frames[if is_rtl { length - 1 - offset } else { offset }];
-                    (frame.x, frame.y) = (x, *y);
+                    frame.x = x;
                     x += frame.width + self.spacing;
                 }
-                *y += self.height + self.spacing;
             };
             let mut start = 0;
             let mut used = 0.0;
+            let mut advance = 0.0;
             for index in 0..count {
                 let cell = measure_button(index, width, &mut packed.attachments);
                 if start < index && (index - start >= limit || used + self.spacing + cell > width) {
-                    place(&mut packed.frames[start..index], &mut y);
+                    finish_row(&mut packed.frames[start..], advance, &mut y);
+                    advance = 0.0;
                     start = index;
                 }
                 used = if start == index { cell } else { used + self.spacing + cell };
-                (packed.frames[index].width, packed.frames[index].height) = (cell, self.height);
+                packed.frames.push(Frame { x: advance, y, width: cell, height: self.height });
+                advance += if place_as_measured { cell + self.spacing } else { cell };
             }
-            place(&mut packed.frames[start..], &mut y);
+            finish_row(&mut packed.frames[start..], advance, &mut y);
         }
         packed.total_height = larger(0.0, y - self.spacing);
         packed
