@@ -63,7 +63,7 @@ fn max_work_keeps_the_same_pixels() {
 
 #[test]
 fn what_cannot_be_drawn_yet_is_told() {
-    let pattern = "<pattern id='a' width='9' height='9'><path d='M0 0h5v5z'/></pattern>";
+    let pattern = "<pattern id='a' width='9' height='9'><text x='1' y='5'>text</text></pattern>";
     let bodies = [
         "<text x='9' y='30'>text</text>",
         "<mask id='a'><text x='9' y='30'>text</text></mask><g mask='url(#a)'><circle r='50'/></g>",

@@ -6,6 +6,8 @@ use super::frame::Frame;
 use super::geometry::trace;
 use super::look::Look;
 use super::paint::{Paint, Reference};
+use super::pattern::{TileKey, TilePixels};
+use super::region::{Rect, Units};
 use super::shade::Shade;
 use super::tint;
 use super::tree::Tree;
@@ -17,6 +19,7 @@ use crate::memory::{Error, Memory};
 use crate::number::{Reach, pixels, starts_number};
 use crate::scan::byte;
 use path_raster::{Bend, Cap, Contours, Join, Line, Lines, Point, Rule, Stroke};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 pub(super) const DEPTH: usize = 64;
@@ -31,6 +34,7 @@ pub struct Painter<'a> {
     lines: Lines,
     dashes: Lines,
     pieces: Contours,
+    tiles: HashMap<TileKey, Rc<TilePixels>>,
 }
 
 #[derive(Clone)]
@@ -95,21 +99,66 @@ impl<'a> Painter<'a> {
         scale: f64,
         limits: Limits,
     ) -> Result<Image, Error> {
-        let mut painter = Self {
-            tree,
-            canvas: Canvas::new(size.map(|side| f64::from(side) * scale), limits)?,
-            outline: line::Lines::new(Memory::of(0)),
-            path: Vec::new(),
-            lines: Lines::new(),
-            dashes: Lines::new(),
-            pieces: Contours::new(),
-        };
+        let canvas = Canvas::new(size.map(|side| f64::from(side) * scale), limits)?;
+        let mut painter = Self::new(tree, canvas);
         let mut spot = Spot::new(Look::PLAIN, Affine::scaled(scale), size);
         if let Some(frame) = frame {
             painter.fit(&mut spot, frame, size, 0);
         }
         painter.paint(0, &spot);
         painter.canvas.image()
+    }
+
+    fn new(tree: &'a Tree, canvas: Canvas) -> Self {
+        Self {
+            tree,
+            canvas,
+            outline: line::Lines::new(Memory::of(0)),
+            path: Vec::new(),
+            lines: Lines::new(),
+            dashes: Lines::new(),
+            pieces: Contours::new(),
+            tiles: HashMap::new(),
+        }
+    }
+
+    pub(super) fn path_contains(&self, spot: &Spot, index: usize) -> bool {
+        self.path[..spot.depth].contains(&index)
+    }
+
+    pub(super) fn tile_pixels(
+        &mut self,
+        key: TileKey,
+        content: Affine,
+        view: [f32; 2],
+        user: &Spot,
+    ) -> Option<Rc<TilePixels>> {
+        if let Some(texture) = self.tiles.get(&key) {
+            return Some(Rc::clone(texture));
+        }
+        let bytes = key.size[0] * key.size[1] * 4;
+        if !self.canvas.budget.has_room(bytes) {
+            self.tiles.clear();
+        }
+        let canvas = self.canvas.open_tile(key.size)?;
+        let mut child = Self::new(self.tree, canvas);
+        child.path.extend_from_slice(&self.path[..user.depth]);
+        child.tiles = std::mem::take(&mut self.tiles);
+        let look = child.inherited(key.owner);
+        let spot = Spot { depth: user.depth, ..Spot::new(look, content, view) };
+        let drawn = child.enter(key.owner, &spot).is_some_and(|spot| {
+            for child_index in child.children(&spot) {
+                child.paint(child_index, &spot);
+            }
+            true
+        });
+        if !child.canvas.budget.has_room(bytes) {
+            child.tiles.clear();
+        }
+        self.tiles = child.tiles;
+        let texture = Rc::new(self.canvas.finish_tile(child.canvas, drawn)?);
+        self.tiles.insert(key, Rc::clone(&texture));
+        Some(texture)
     }
 
     fn fit(&self, spot: &mut Spot, frame: &Frame, room: [f32; 2], index: usize) {
@@ -301,7 +350,7 @@ impl<'a> Painter<'a> {
     }
 
     fn mask(&mut self, target: usize, user: &Spot<'a>, is_clip: bool) -> Option<Sheet> {
-        if self.path[..user.depth].contains(&target) {
+        if self.path_contains(user, target) {
             return None;
         }
         let look = self.inherited(target);
@@ -360,29 +409,16 @@ impl<'a> Painter<'a> {
         let tree = self.tree;
         let attribute = |name| tree.attribute(target, name);
         let is_box = !attribute(Name::MaskUnits).is_some_and(|units| units.eq_ignore_ascii_case(b"userSpaceOnUse"));
-        let bounds = if is_box { self.box_of(user)? } else { Bounds::default() };
+        let bounds = if is_box { Rect::from(self.box_of(user)?) } else { Rect::EMPTY };
         if !self.canvas.budget.allows(tree.elements()[target].cost as usize) {
             return None;
         }
-        let origin = [bounds.left, bounds.top].map(f64::from);
-        let high = [bounds.right, bounds.bottom].map(f64::from);
-        let size = if is_box { [high[0] - origin[0], high[1] - origin[1]] } else { user.view.map(f64::from) };
-        let standard_low = [0, 1].map(|axis| origin[axis] - size[axis] * 0.1);
-        let standard_size = [0, 1].map(|axis| (standard_low[axis] + size[axis] * 1.2) - standard_low[axis]);
-        let length = |name, axis: usize| {
-            let value = attribute(name).filter(|value| starts_number(byte(value, 0)))?;
-            let reach = Reach::of(if is_box { 1.0 } else { user.view[axis] });
-            let result = f64::from(pixels(value, user.look.font_size, reach));
-            result.is_finite().then(|| if is_box { result * size[axis] } else { result })
-        };
-        let low = [0, 1].map(|axis| {
-            length([Name::X, Name::Y][axis], axis).map_or(standard_low[axis], |value| value + origin[axis])
-        });
-        let high = [0, 1]
-            .map(|axis| low[axis] + length([Name::Width, Name::Height][axis], axis).unwrap_or(standard_size[axis]));
-        let [x, y] = low;
-        let [right, bottom] = high;
-        (right > x && bottom > y).then(|| [[x, y], [right, y], high, [x, bottom]].map(|point| user.matrix.point(point)))
+        let units = Units { is_box, bounds, view: user.view, font_size: user.look.font_size };
+        let size = if is_box { bounds.size() } else { user.view.map(f64::from) };
+        let low = [0, 1].map(|axis| bounds.low[axis] - size[axis] * 0.1);
+        let high = [0, 1].map(|axis| low[axis] + size[axis] * 1.2);
+        let region = units.rect(Rect { low, high }, attribute);
+        (!region.is_empty()).then(|| region.corners().map(|corner| user.matrix.point(corner)))
     }
 
     fn clip_shape(&mut self, text: &[u8], spot: &Spot<'a>) -> Option<Sheet> {
@@ -459,10 +495,10 @@ impl<'a> Painter<'a> {
         let mut spot = Spot { depth: parent.depth + 1, room: [None; 2], window: None, ..parent.clone() };
         spot.look.read(tree, &declarations, parent.view);
         let kind = self.kind(index);
-        if !spot.look.own.is_shown && !matches!(kind, Kind::ClipPath | Kind::Mask) {
+        if !spot.look.own.is_shown && !matches!(kind, Kind::ClipPath | Kind::Mask | Kind::Pattern) {
             return None;
         }
-        if kind != Kind::Mask
+        if !matches!(kind, Kind::Mask | Kind::Pattern)
             && let Some(matrix) = spot.look.own.matrix
         {
             spot.matrix = Affine::from(matrix).followed_by(&spot.matrix);
@@ -515,7 +551,14 @@ impl<'a> Painter<'a> {
                 };
                 return tree.link(index).filter(is_drawn).into_iter().collect();
             }
-            Kind::Group | Kind::Svg | Kind::Symbol | Kind::Anchor | Kind::Switch | Kind::ClipPath | Kind::Mask => {}
+            Kind::Group
+            | Kind::Svg
+            | Kind::Symbol
+            | Kind::Anchor
+            | Kind::Switch
+            | Kind::ClipPath
+            | Kind::Mask
+            | Kind::Pattern => {}
             _ => return Vec::new(),
         }
         if !self.canvas.budget.allows(tree.children(index).count()) {
@@ -605,32 +648,30 @@ impl<'a> Painter<'a> {
         let tolerance = TOLERANCE / spot.matrix.scale();
         self.trace(spot);
         self.flatten(tolerance);
-        let rule = if spot.is_clip { look.clips_even_odd } else { look.is_even_odd };
-        for ink in &part.inks {
-            self.look_for_a_pattern(&ink.paint);
-            let Some(shade) = self.shade(&ink.paint, ink.opacity * spot.opacity, spot) else {
-                continue;
-            };
-            if ink.is_stroke {
-                self.stroke(look, tolerance);
+        let even_odd = if spot.is_clip { look.clips_even_odd } else { look.is_even_odd };
+        for &ink in &part.inks {
+            let opacity = ink.opacity * spot.opacity;
+            let rule = if even_odd && !ink.is_stroke { Rule::EvenOdd } else { Rule::NonZero };
+            let covered = ink.paint.server.is_some()
+                && self
+                    .attempt(|painter| {
+                        let shade = painter.pattern(&ink.paint, spot, opacity)?;
+                        painter.paint_ink(spot, ink, tolerance, rule, &shade);
+                        Some(())
+                    })
+                    .is_some();
+            if !covered && let Some(shade) = self.shade(&ink.paint, opacity, spot) {
+                self.paint_ink(spot, ink, tolerance, rule, &shade);
             }
-            self.place(ink.is_stroke, &spot.matrix);
-            let rule = if rule && !ink.is_stroke { Rule::EvenOdd } else { Rule::NonZero };
-            self.canvas.paint(&self.pieces, rule, &shade, spot.veil.as_deref());
         }
     }
 
-    fn look_for_a_pattern(&mut self, paint: &Paint) {
-        let Some(server) = paint.server else {
-            return;
-        };
-        self.attempt(|painter| {
-            let is_allowed = painter.canvas.budget.allows(server.length / 4);
-            if is_allowed && painter.target(Some(server), Kind::Pattern).is_some() {
-                painter.canvas.budget.leave_out();
-            }
-            None::<()>
-        });
+    fn paint_ink(&mut self, spot: &Spot, ink: Ink, tolerance: f64, rule: Rule, shade: &Shade) {
+        if ink.is_stroke {
+            self.stroke(&spot.look, tolerance);
+        }
+        self.place(ink.is_stroke, &spot.matrix);
+        self.canvas.paint(&self.pieces, rule, shade, spot.veil.as_deref());
     }
 
     fn stroke(&mut self, look: &Look, tolerance: f64) {

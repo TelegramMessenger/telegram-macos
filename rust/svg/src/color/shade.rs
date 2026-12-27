@@ -1,4 +1,5 @@
 use super::affine::Affine;
+use super::pattern::Pattern;
 use super::pixels::Color;
 use super::tint::Tint;
 use crate::number::{larger, smaller};
@@ -10,6 +11,7 @@ const TINY: f64 = 1e-12;
 pub enum Shade {
     Solid(Color),
     Ramp(Ramp),
+    Pattern(Pattern),
 }
 
 pub fn premultiplied(tint: Tint, opacity: f32) -> Color {
@@ -145,6 +147,7 @@ impl Shade {
         match self {
             Self::Solid(_) => 1,
             Self::Ramp(_) => 4,
+            Self::Pattern(pattern) => pattern.cost(),
         }
     }
 
@@ -153,6 +156,7 @@ impl Shade {
         match self {
             Self::Solid(color) => colors.resize(columns.len(), *color),
             Self::Ramp(ramp) => colors.extend(columns.map(|column| ramp.color(column, row))),
+            Self::Pattern(pattern) => colors.extend(columns.map(|column| pattern.color(column, row))),
         }
         colors
     }

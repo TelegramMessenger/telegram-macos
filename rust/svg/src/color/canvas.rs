@@ -1,4 +1,5 @@
 use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK};
+use super::pattern::TilePixels;
 use super::pixels::{Color, Covers, byte, cover, lay, share};
 use super::shade::Shade;
 use super::words::Blend;
@@ -64,6 +65,7 @@ pub struct Canvas {
     pub budget: Budget,
     width: usize,
     height: usize,
+    room: Point,
     coverage: Coverage<LINES>,
     top: Sheet,
     layers: Vec<Sheet>,
@@ -83,12 +85,35 @@ impl Canvas {
             budget: Budget::new(limits),
             width,
             height,
+            room: size,
             coverage: Coverage::new(width, height),
             top: Sheet::new(width, height, 4, None),
             layers: Vec::new(),
             spare: Vec::new(),
             colors: Vec::new(),
         })
+    }
+
+    pub(super) fn open_tile(&mut self, size: [usize; 2]) -> Option<Self> {
+        let count = size[0].checked_mul(size[1])?;
+        if !self.budget.allows(1 + count / PIXELS_PER_WORK) {
+            return None;
+        }
+        let hold = self.budget.hold(count * 4)?;
+        let mut tile = Self::new(size.map(|side| side as f64), Limits { work: 0, bytes: 0 }).ok()?;
+        tile.top._hold = Some(hold);
+        std::mem::swap(&mut self.budget, &mut tile.budget);
+        Some(tile)
+    }
+
+    pub(super) fn finish_tile(&mut self, mut tile: Self, drawn: bool) -> Option<TilePixels> {
+        std::mem::swap(&mut self.budget, &mut tile.budget);
+        if !drawn || !self.budget.allows(1 + tile.width * tile.height / PIXELS_PER_WORK) {
+            return None;
+        }
+        let room_for_texture = self.budget.hold(tile.top.values.len())?;
+        drop(room_for_texture);
+        Some(TilePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top._hold? })
     }
 
     pub fn image(self) -> Result<Image, Error> {
@@ -213,7 +238,7 @@ impl Canvas {
     }
 
     pub fn is_covered_by(&self, corners: &[Point; 4]) -> bool {
-        let (width, height) = (self.width as f64, self.height as f64);
+        let [width, height] = self.room;
         let own = [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]];
         let mut gaps = (0..4).flat_map(|index| {
             let [x, y] = corners[index];

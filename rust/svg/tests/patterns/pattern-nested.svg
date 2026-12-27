@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="106" height="72" viewBox="0 0 106 72">
+
+<defs>
+  <pattern id="fine" width="6" height="5" patternUnits="userSpaceOnUse">
+    <rect width="6" height="5" fill="#deb688"/>
+    <rect width="3" height="2" fill="#a64951"/>
+  </pattern>
+  <pattern id="tiles" width="18" height="15" patternUnits="userSpaceOnUse" x="-3">
+    <rect width="18" height="15" fill="#32545d"/>
+    <path d="M0 1H16V12H3Z" fill="url(#fine)"/>
+  </pattern>
+</defs>
+<rect x="4" y="7" width="94" height="56" rx="4" fill="url(#tiles)" opacity=".8"/>
+
+</svg>
