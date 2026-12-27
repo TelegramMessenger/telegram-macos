@@ -29,10 +29,10 @@ FEED = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
-def architecture(program):
-    if program[:4] == b"\x7fELF" and len(program) >= 20:
+def architecture(program, system=None):
+    if system in (None, "linux") and program[:4] == b"\x7fELF" and len(program) >= 20:
         return ELF_MACHINES.get(struct.unpack_from("<H", program, 18)[0])
-    if program[:2] == b"MZ" and len(program) >= 0x40:
+    if system in (None, "windows") and program[:2] == b"MZ" and len(program) >= 0x40:
         header = struct.unpack_from("<I", program, 0x3C)[0]
         if program[header:header + 4] == b"PE\0\0" and len(program) >= header + 6:
             return PE_MACHINES.get(struct.unpack_from("<H", program, header + 4)[0])
@@ -72,7 +72,7 @@ def read_package(path):
         information = plistlib.loads(files["Info.plist"])
     except (OSError, KeyError, ValueError, tarfile.TarError, zipfile.BadZipFile, plistlib.InvalidFileException):
         sys.exit(f"{path} is not a package of the app")
-    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b"")))), None)
+    system = next((f"{system}-{machine}" for name, system in PROGRAMS.items() if (machine := architecture(files.get(name, b""), system))), None)
     if system is None:
         sys.exit(f"{path} holds no program for Linux or Windows")
     if not information.get("SUFeedURL") or not information.get("SUPublicEDKey"):
@@ -92,6 +92,10 @@ def check(packages):
         values = sorted({package[name] for package in packages})
         if len(values) != 1:
             sys.exit(f"the packages don't belong together: {name} is {' and '.join(values)}")
+    names = [package["path"].name for package in packages]
+    for name in names:
+        if names.count(name) > 1:
+            sys.exit(f"more than one package is named {name}")
     systems = [package["system"] for package in packages]
     for system in systems:
         if systems.count(system) > 1:

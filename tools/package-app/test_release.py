@@ -147,6 +147,26 @@ class ReleaseTests(unittest.TestCase):
             self.run_script(package)
         self.assertEqual(signer.call_count, 1)
 
+    def test_mismatched_binary_format_is_rejected_before_signing(self):
+        with patch.object(release, "signer", side_effect=self.stand_in) as signer:
+            for name, program in (("wrong.zip", linux_program(62)), ("wrong.tar.gz", windows_program(0x8664))):
+                with self.subTest(name=name), self.assertRaisesRegex(SystemExit, "holds no program"):
+                    self.run_script(self.package(name, program))
+            signer.assert_not_called()
+
+    def test_duplicate_package_filenames_are_rejected_before_signing(self):
+        first, second = self.four()[:2]
+        renamed = []
+        for index, source in enumerate((first, second)):
+            folder = self.folder / f"dir{index}"
+            folder.mkdir()
+            target = folder / "Telegram.zip"
+            source.rename(target)
+            renamed.append(target)
+        with patch.object(release, "signer", side_effect=self.stand_in) as signer, self.assertRaisesRegex(SystemExit, "more than one package is named"):
+            self.run_script(*renamed)
+        signer.assert_not_called()
+
     @unittest.skipUnless(sys.platform == "darwin" and shutil.which("swift"), "ed25519-sign.swift needs CryptoKit")
     def test_the_signatures_are_those_of_the_key(self):
         key = self.folder / "key"
