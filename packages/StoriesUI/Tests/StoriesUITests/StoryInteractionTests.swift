@@ -1,0 +1,136 @@
+import Foundation
+import PlatformServices
+import Postbox
+import SwiftSignalKit
+import TelegramCore
+import XCTest
+@testable import StoriesUI
+@testable import StoryContent
+
+func testStory(id: Int32, owner: PeerId) -> StoryContentItem {
+    let peer = TelegramUser(id: owner, accessHash: nil, firstName: "Owner", lastName: nil, username: "storyowner", phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    let media = TelegramMediaImage(imageId: MediaId(namespace: 0, id: 1), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+    let item = EngineStoryItem(id: id, timestamp: 0, expirationTimestamp: 3600, media: EngineMedia(media), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: [])
+    return StoryContentItem(position: nil, dayCounters: nil, peer: .user(peer), storyItem: item, itemPeer: nil)
+}
+
+final class StoryInteractionTests: XCTestCase {
+    private func author(_ id: Int64) -> EnginePeer {
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id))
+        return .user(TelegramUser(id: peerId, accessHash: .personal(id), firstName: "Author", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
+    }
+
+    func testEqualStoryNumbersSwitchMediaAndInvalidateThePreviousAuthorsReply() {
+        let group = author(100)
+        let other = author(101)
+        let source = testStory(id: 7, owner: group.id)
+        func slice(_ peer: EnginePeer?) -> StoryContentContextState.FocusedSlice {
+            let item = StoryContentItem(position: 0, dayCounters: nil, peer: peer ?? group, storyItem: source.storyItem, itemPeer: peer)
+            let data = StoryContentContextState.AdditionalPeerData(areVoiceMessagesAvailable: false, canViewStats: false, premiumRequired: false, preferHighQualityStories: false, slowModeTimeout: nil, slowModeValidUntilTimestamp: nil, canAvoidRestrictions: false, paidMessage: nil)
+            return .init(peer: group, additionalPeerData: data, item: item, totalCount: 2, previousItemId: nil, nextItemId: 7, allItems: [item], forwardInfoStories: [:])
+        }
+        let profile = slice(nil)
+        let search = slice(other)
+        XCTAssertEqual(profile.mediaId, StoryId(peerId: group.id, id: 7))
+        XCTAssertEqual(search.mediaId, StoryId(peerId: other.id, id: 7))
+        XCTAssertEqual(search.mediaPeer, other)
+        let interaction = StoryInteraction()
+        func present(_ slice: StoryContentContextState.FocusedSlice) {
+            interaction.update { value in
+                value.entryId = slice.peer.id
+                value.focusedStoryId = slice.mediaId
+            }
+        }
+        present(profile)
+        let canReply = interaction.captureReplyValidity()
+        present(profile)
+        XCTAssertTrue(canReply())
+        present(search)
+        XCTAssertFalse(canReply())
+    }
+
+    func testNestedInteractionUpdatePublishesBothSnapshotsInOrder() {
+        let interaction = StoryInteraction()
+        var updates: [StoryInteraction.Update] = []
+        let disposable = interaction.presentationUpdates.start(next: { update in
+            XCTAssertEqual(update.value, interaction.presentation)
+            updates.append(update)
+        })
+        defer { disposable.dispose() }
+
+        interaction.update(animated: false) { outer in
+            interaction.update { inner in
+                inner.longDown = true
+            }
+            XCTAssertTrue(interaction.presentation.longDown)
+            outer.inputInFocus = true
+        }
+        interaction.update { _ in }
+
+        XCTAssertEqual(updates.map { $0.value.longDown }, [false, true, false])
+        XCTAssertEqual(updates.map { $0.value.inputInFocus }, [false, false, true])
+        XCTAssertEqual(updates.map(\.animated), [false, true, false])
+    }
+
+    func testStoryInteractionReplyValidityAndLock() {
+        let interaction = StoryInteraction(presentation: .init(isMuted: false))
+        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(101))
+        interaction.update(animated: false) { current in
+            current.entryId = peerId
+            current.focusedStoryId = StoryId(peerId: peerId, id: 1)
+        }
+
+        let validity = interaction.captureReplyValidity()
+        let oneShot = interaction.captureReplyAction()
+        XCTAssertTrue(validity())
+        XCTAssertTrue(oneShot())
+        XCTAssertFalse(oneShot())
+
+        interaction.update(animated: false) { current in
+            current.focusedStoryId = StoryId(peerId: peerId, id: 2)
+        }
+        XCTAssertFalse(validity())
+
+        interaction.update(animated: false) { current in
+            current.lock = true
+        }
+        XCTAssertTrue(interaction.presentation.inTransition)
+
+        interaction.update(animated: false) { current in
+            current.lock = false
+        }
+        XCTAssertFalse(interaction.presentation.inTransition)
+    }
+
+    func testOnlyTheReactionsWindowCountsAsAnOpenMenu() {
+        let previous = Platform.current
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        defer { Platform.install(previous) }
+        let reactions = NSObject(), other = NSObject()
+
+        XCTAssertFalse(StoryInteraction.menuIsShown)
+        windows.setName("sticker-picker", of: other)
+        XCTAssertFalse(StoryInteraction.menuIsShown)
+        windows.setName("reactions", of: reactions)
+        XCTAssertTrue(StoryInteraction.menuIsShown)
+        windows.close(reactions)
+        XCTAssertFalse(StoryInteraction.menuIsShown)
+    }
+
+    func testAReleasedReactionsWindowNoLongerCountsAsAnOpenMenu() {
+        let previous = Platform.current
+        let windows = HeadlessWindows()
+        Platform.install(Platform.headless(windows: windows))
+        defer { Platform.install(previous) }
+        weak var released: NSObject?
+        autoreleasepool {
+            let reactions = NSObject()
+            released = reactions
+            windows.setName("reactions", of: reactions)
+            XCTAssertTrue(StoryInteraction.menuIsShown)
+        }
+        XCTAssertNil(released)
+        XCTAssertFalse(StoryInteraction.menuIsShown)
+    }
+}
