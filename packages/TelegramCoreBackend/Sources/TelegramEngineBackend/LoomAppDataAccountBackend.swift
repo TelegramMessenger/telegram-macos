@@ -133,7 +133,6 @@ public struct LoomAppDataAccountHooks {
     public var crafting: (LoomCall) -> CraftSource? = { _ in nil }, giftCatalog: (LoomCall) -> GiftCatalog? = { _ in nil }
     public var premiumOrder: (LoomCall) -> PremiumOrder? = { _ in nil }, starInvoice: (LoomCall) -> StarInvoice? = { _ in nil }
     public var shipping: (LoomCall) -> Shipping? = { _ in nil }, paidReaction: (LoomCall) -> PaidReaction? = { _ in nil }
-    public var sharedFolder: (LoomCall) -> SharedFolder? = { _ in nil }, folderLink: (LoomCall) -> FolderLink? = { _ in nil }
     public typealias GiftCard = (String, ProfileGiftsContext.State.StarGift) -> Value
     public var giftCard: (LoomCall) -> GiftCard? = { _ in nil }
     public var savedChatChanged: (LoomAppDataAction, PeerId) -> Void = { _, _ in }
@@ -390,7 +389,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             emit(LoomAppDataUpdate(hooks.shipping(call)?.initial ?? .null))
             return {}
         }
-        if let stop = startFolderSharing(requestRead.fields, call, emit) { return stop }
         guard case let .inventory(peer) = requestRead.fields else { return start(requestRead, emit) }
         guard let id = peerId(.string(peer)), let origin = call.origin else { emit(.emptyUpdate); return {} }
         let key = ObjectIdentifier(origin)
@@ -1750,7 +1748,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 result.insert(result.remove(at: from), at: to)
                 return result
             }.startStandalone()
-        case .dismissUpdates, .leaveFolder: performFolderSharing(requestAction.fields, call)
+        case let .dismissUpdates(folderId):
+            if let id = folderId.flatMap(Int32.init(exactly:)) { _ = engine.peers.hideChatFolderUpdates(folderId: id).startStandalone() }
         case .loadInventory, .sortInventory, .filterInventory:
             if let origin = call.origin, let inventory = inventories[ObjectIdentifier(origin)] { Self.arrange(inventory, requestAction) }
         case .unhideSaved(let inputId), .deleteSaved(let inputId):
@@ -2026,7 +2025,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
             guard !peers.isEmpty else { return call.reply(.null) }
             complete(call, engine.account.postbox.transaction { updatePeersCustom(transaction: $0, peers: peers, update: { _, updated in updated }) })
-        case .joinFolderInvite, .exportLink, .removeLink, .editLink, .deleteLink: writeFolderSharing(requestWrite.fields, call)
         case .revokePublicName(let inputPeerId):
             guard let id = peerId(inputPeerId) else { return call.fail("failed") }
             let eligible = combineLatest(engine.peers.adminedPublicChannels(), hooks.visibility) |> take(1)

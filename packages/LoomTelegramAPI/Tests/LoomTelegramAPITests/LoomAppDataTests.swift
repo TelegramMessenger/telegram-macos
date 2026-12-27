@@ -235,6 +235,7 @@ final class LoomAppDataTests: XCTestCase {
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
             (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
             (.lockdown, "lockdown"), (.lockdownPrivacy, "lockdown"),
+            (.folderCounts, "folder.sharing"), (.invitations, "folder.sharing"), (.linkPeers, "folder.sharelink"),
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
@@ -256,10 +257,13 @@ final class LoomAppDataTests: XCTestCase {
             (.enableLockdown, "lockdown"), (.disableLockdown, "lockdown"), (.setLockdownRule, "lockdown"),
             (.confirmDissolve, "confirmSlider"), (.confirmSlide, "confirmSlider"), (.confirmInteracting, "confirmSlider"),
             (.openModel, "modelViewer"), (.showModelInFinder, "modelViewer"), (.saveModelAs, "modelViewer"),
+            (.leaveFolder, "folder.sharing"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
         XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "language", "lockdown"])
         for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
+        for write in [LoomAppDataWrite.joinFolderInvite, .exportLink, .removeLink] { XCTAssertEqual(write.hostKey, "folder.sharing", write.rawValue) }
+        for write in [LoomAppDataWrite.editLink, .deleteLink] { XCTAssertEqual(write.hostKey, "folder.sharelink", write.rawValue) }
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {

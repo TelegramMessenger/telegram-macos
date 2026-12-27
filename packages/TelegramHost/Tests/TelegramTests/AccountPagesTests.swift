@@ -259,7 +259,7 @@ final class AccountPagesTests: AccountPageTestCase {
         try press("createLink", in: page)
         XCTAssertEqual(field("kind", value("limit", in: try opened("premium.limit"))), "community_invites")
 
-        let shared = try XCTUnwrap(try hooks().sharedFolder(LoomCall(origin: page.loomView) { _, _ in }))
+        let shared = try XCTUnwrap(LoomCall(origin: page.loomView) { _, _ in }.host() as SharedFolderBinding?)
         XCTAssertEqual(shared.link("two"), links[1])
         XCTAssertEqual(value(shared.limits(["two"]))?.limitInvites, false)
         shared.change("two", nil)
@@ -274,7 +274,9 @@ final class AccountPagesTests: AccountPageTestCase {
         let content = ChatFolderLinkContents(localFilterId: nil, title: ChatFolderTitle(text: "Lab", entities: [], enableAnimations: false), peers: [EnginePeer(group)], alreadyMemberPeerIds: [], memberCounts: [:])
         let page = try page("folder.sharing", native: ["content": JoinCloudFolderMode.join(slug: "lab", content: content)])
         XCTAssertTrue(Self.wait { field(text(Self.group), value("counts", in: page)) == 3 })
-        XCTAssertEqual(try hooks().sharedFolder(LoomCall(origin: page.loomView) { _, _ in })?.slug, "lab")
+        let shared = try XCTUnwrap(LoomCall(origin: page.loomView) { _, _ in }.host() as SharedFolderBinding?)
+        guard case let .join(slug, _) = shared.content else { return XCTFail() }
+        XCTAssertEqual(slug, "lab")
 
         let list = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())).chatList
         XCTAssertTrue(Self.wait { list.filterValue.tabs.contains(Self.lab) })
@@ -283,17 +285,19 @@ final class AccountPagesTests: AccountPageTestCase {
     }
 
     func testThePageOfAFolderLinkKnowsWhichChatsCanBeShared() throws {
-        let new = link("new"), updated: (ExportedChatFolderLink, ExportedChatFolderLink?) -> Void = { _, _ in }
-        let page = try page("folder.sharelink", native: ["filter": Self.lab, "link": link("one"), "updated": updated])
+        let new = link("new")
+        var updates: [(ExportedChatFolderLink, ExportedChatFolderLink?)] = []
+        let page = try page("folder.sharelink", native: ["filter": Self.lab, "link": link("one"), "updated": { updates.append(($0, $1)) }])
         XCTAssertTrue(Self.wait { texts("peers", "id", in: page) == [Self.group, Self.bob].map(text) })
         XCTAssertEqual(texts("peers", "eligible", in: page), ["true", "false"])
 
-        let call = LoomCall(origin: page.loomView) { _, _ in }, binding = try XCTUnwrap(call.host() as FolderLinkBinding?), scope = try XCTUnwrap(try hooks().folderLink(call))
-        XCTAssertEqual(scope.id, 15)
-        scope.result(new)
-        XCTAssertTrue(binding.saved == new && !binding.deleted)
-        scope.result(nil)
-        XCTAssertTrue(binding.saved == nil && binding.deleted)
+        let binding = try XCTUnwrap(LoomCall(origin: page.loomView) { _, _ in }.host() as FolderLinkBinding?)
+        XCTAssertEqual(binding.id, 15)
+        binding.saved = new
+        binding.finish("saved")
+        binding.deleted = true
+        binding.finish("deleted")
+        XCTAssertEqual(updates.map(\.1), [new, nil])
     }
 
     func testTheProxyPageListsTheSavedServer() throws {
