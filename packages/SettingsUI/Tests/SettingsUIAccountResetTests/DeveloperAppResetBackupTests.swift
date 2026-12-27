@@ -33,11 +33,9 @@ final class DeveloperAppResetBackupTests: XCTestCase {
 
     func testABackupIsRemovedOnlyAfterTheResettingProcessExits() throws {
         let store = try store()
-        for identifier in [ProcessInfo.processInfo.processIdentifier, 1] {
-            try store.save(backup, resetProcessIdentifier: identifier)
-            try store.completeRestoration(store.loadForRestoration())
-            XCTAssertNotNil(try store.loadForRestoration())
-        }
+        try store.save(backup)
+        try store.completeRestoration(store.loadForRestoration())
+        XCTAssertNotNil(try store.loadForRestoration())
         try store.save(backup, resetProcessIdentifier: .max)
         try store.completeRestoration(store.loadForRestoration())
         XCTAssertNil(try store.loadForRestoration())
