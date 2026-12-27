@@ -108,3 +108,37 @@ fn invalid_selection_or_overflow() {
     };
     assert_eq!(selected_bytes(&[chat], &[]), None);
 }
+
+#[test]
+fn excluded_sizes_are_local_to_each_chat() {
+    let large: Vec<_> = (0..4096).map(|i| (key(i), 1)).collect();
+    let small: Vec<_> = (0..128).map(|i| (key(i), 2)).collect();
+    let groups = [
+        SelectedChat {
+            total: 4096,
+            messages: &large,
+        },
+        SelectedChat {
+            total: 256,
+            messages: &small,
+        },
+        SelectedChat {
+            total: 7,
+            messages: &[],
+        },
+        SelectedChat {
+            total: 30,
+            messages: &[(key(0), 5), (key(0), 15), (key(1), 10)],
+        },
+        SelectedChat {
+            total: 4096,
+            messages: &large,
+        },
+    ];
+    let selected = [(key(1), 100), (key(4096), 4)];
+    assert_eq!(
+        selected_bytes(&groups, &selected),
+        Some(1 + 2 + 7 + 15 + 1 + 4)
+    );
+    assert_eq!(selected_bytes(&groups, &[]), Some(7 + 5));
+}
