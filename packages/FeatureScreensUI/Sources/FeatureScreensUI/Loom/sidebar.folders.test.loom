@@ -153,7 +153,8 @@ test "a shared folder uses the same selected id for styling and drops" {
     expect(folderSelected("3") && !folderSelected("-1") && !folderSelected("2"))
     expect(selectedFolderElementId() == "folder.3" && dropFolderSelected("folder.3"))
     expect(element("folder.3").exists && element("folder.icon.3").exists && element("folder.title.3").exists && element("folder.badge.3").exists)
-    expect(count(folderMenu(m.rows[2], false)) == 7 && folderMenu(m.rows[2], false)[4].id == "share")
+    expect(count(folderMenu(m.rows[2], false)) == (iconMenu() ? 3 : 7))
+    expect(iconMenu() ? folderMenu(m.rows[2], false)[2].id == "delete" : folderMenu(m.rows[2], false)[4].id == "share")
     focus("folder.3")
     tap("folder.3")
     expectCall("foldersSidebar.select", args: ["3", true], count: 1)
@@ -202,7 +203,23 @@ test "with premium every folder reorders" {
     expectCall("foldersSidebar.move", args: [2, 0], count: 1)
 }
 
+test "the compact folder menu offers only edit, an unread action when needed, and remove" {
+    set(compact: true)
+    expect(folderMenu(m.rows[0], false)[0].id == "editFolders")
+    expect(count(folderMenu(["unread": 0], false)) == 2)
+    expect(folderMenu(["unread": 0], false)[0].id == "edit" && folderMenu(["unread": 0], false)[1].id == "delete")
+    expect(count(folderMenu(m.rows[2], false)) == 3)
+    expect(folderMenu(m.rows[2], false)[0].id == "edit" && folderMenu(m.rows[2], false)[1].id == "markRead")
+    expect(folderMenu(m.rows[2], false)[2].id == "delete")
+    expect(folderMenu(m.rows[2], false)[2].destructive)
+    menu("folder.3")
+    advance(10)
+    expectCall("foldersSidebar.allMuted", count: 0)
+    expectCall("foldersSidebar.perform", args: ["3", "markRead"], count: 1)
+}
+
 test "the folder menu lists only the actions the folder allows" {
+    set(compact: false)
     expect(count(folderMenu(m.rows[0], false)) == 1 && folderMenu(m.rows[0], false)[0].id == "editFolders")
     expect(count(folderMenu(m.rows[1], false)) == 5)
     expect(folderMenu(m.rows[1], false)[2].id == "markRead" && folderMenu(m.rows[1], false)[4].id == "delete")
@@ -221,6 +238,7 @@ test "a folder menu pick runs on that folder" {
 
 test "a folder of listed chats asks whether they are all muted before its menu" {
     scenario("menuUnmute")
+    set(compact: false)
     menu("folder.3")
     advance(10)
     expectCall("foldersSidebar.allMuted", args: ["3"], count: 1)

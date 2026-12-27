@@ -11,6 +11,8 @@ meta widthState = "pw"
 meta heightState = "ph"
 
 state appearance = "default" from settings.get("app.folder_tabs")
+state compact = nil
+func iconMenu() = compact ?? (folderSettingsLayout == 1)
 state pw = 80
 state ph = 0
 state m = ["scale": 2, "rows": [], "selectedId": "-1", "premium": false, "editIcon": "", "edge": true, "under": true, "full": false, "skinBar": false, "animated": false]
@@ -56,7 +58,7 @@ func motion() = m.animated ? 0.2 : 0
 
 func rowLabel(r) = r.unread > 0 ? r.title + "\n" + l10n("AccountFacts.UnreadChats") + ": " + formatNumber(r.unread) : r.title
 
-func folderMenu(r, muted) = actions.folderMenu(r, muted)
+func folderMenu(r, muted) = !iconMenu() || r.all ? actions.folderMenu(r, muted) : actions.shortMenu(r)
 
 func badgeHalfWidth(r) = floor(r.bw / 2 * m.scale) / m.scale
 func badgeRadius(r) = floor(r.bh / 2 * m.scale) / m.scale
@@ -98,14 +100,14 @@ func dropFolderSelected(id) = id == selectedElementId
 component Folder(r, selectedText) {
     SidebarFolderItem(id: r.id, icon: r.icon, spans: r.spans, selected: folderSelected(r.id),
         badge: r.badge, unmuted: r.hasUnmutedUnread ?? false, width: pw, scale: m.scale,
-        metrics: [...folderDimensions(r), "mode": folderSettingsLayout == 1 ? appearance : "default"], cutout: folderCutout(r))
+        metrics: [...folderDimensions(r), "mode": iconMenu() ? appearance : "default"], cutout: folderCutout(r))
         .pressOpacity(1)
         .accessibility(rowLabel(r), role: "button")
         .accessibilityValue(folderSelected(r.id) ? selectedText : "")
         .onTap { foldersSidebar.select(r.id, folderSelected(r.id)) }
         .onMenu {
             var muted = false
-            if r.plain { muted = await foldersSidebar.allMuted(r.id) }
+            if r.plain && !iconMenu() { muted = await foldersSidebar.allMuted(r.id) }
             let picked = await ui.menu(folderMenu(r, muted))
             if picked != nil { foldersSidebar.perform(r.id, picked) }
         }
