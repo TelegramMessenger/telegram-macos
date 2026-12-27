@@ -1127,6 +1127,21 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
 
+    def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
+        self.library()
+        self.ffmpeg_header()
+        marker = self.engine / "cache/unfinished"
+        self.write(marker)
+        for arguments in ((), ("--only-app",)):
+            with self.subTest(arguments=arguments):
+                message = self.start(*arguments)
+                self.assertIn(f'Run python -B tools/engine/stage.py "{self.engine}"', message)
+                self.assertIn("submodules/telegram-ios", message)
+                self.assertEqual(self.commands, [])
+        marker.unlink()
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
+
     def test_interrupted_ffmpeg_cache_needs_tools_even_with_the_header(self):
         self.library()
         self.ffmpeg_header()
