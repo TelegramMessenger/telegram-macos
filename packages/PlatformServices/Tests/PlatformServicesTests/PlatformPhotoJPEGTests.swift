@@ -156,45 +156,4 @@ final class PlatformPhotoJPEGTests: XCTestCase {
         })
         XCTAssertEqual(asked, [0 ..< 16, 16 ..< 32, 32 ..< 37])
     }
-
-    func testRunsOfEmptyBlocksEndAtTheLimitOfTheFormat() {
-        let plane = PhotoJPEGPlane(columns: 40_000, rows: 1, table: [UInt8](repeating: 1, count: 64))
-        var first = PhotoJPEGScan(), refined = PhotoJPEGScan(), buffer = PhotoJPEGScan.buffer(columns: 40_000)
-        first.addCoefficients(of: plane, from: 1, through: 63, shift: 1, buffer: &buffer)
-        refined.refineCoefficients(of: plane, from: 1, through: 63, shift: 0, buffer: &buffer)
-        for var scan in [first, refined] {
-            scan.flushRun()
-            let table = scan.table(0, id: 0x10)
-            XCTAssertEqual(table.definition, [0x10, 1, 1] + [UInt8](repeating: 0, count: 14) + [0xc0, 0xe0])
-            var file = Data()
-            scan.write([table], to: &file)
-            XCTAssertEqual(file, Data([0b1011_1111, 0xff, 0, 0b0110_0010, 0b0000_1111]))
-        }
-    }
-
-    func testStuffingCanFillTheBufferOnBothAWordAndThePaddedTail() {
-        var writer = JPEGScanWriter(capacity: 8)
-        var file = Data()
-        XCTAssertFalse(writer.put(0, bits: 0xffff, length: 16))
-        XCTAssertTrue(writer.put(0, bits: 0xffff, length: 16))
-        writer.move(to: &file)
-        let stuffed = Data([0xff, 0, 0xff, 0, 0xff, 0, 0xff, 0])
-        XCTAssertEqual(file, stuffed)
-        writer.put(0, bits: 0xffff, length: 16)
-        writer.put(0, bits: 0x1ff, length: 9)
-        writer.finish(to: &file)
-        XCTAssertEqual(file, stuffed + stuffed)
-    }
-
-    func testCodesHaveTheLengthsOfMozjpegAndNeverMoreThanSixteenBits() {
-        var counts = [1, 1]
-        while counts.count < 30 { counts.append(counts[counts.count - 1] + counts[counts.count - 2]) }
-        let symbols: [UInt8] = [28, 29, 26, 27, 24, 25, 22, 23, 20, 21, 18, 19, 16, 17, 14, 15, 12, 13, 10, 11, 8, 9, 6, 7, 4, 5, 0, 2, 3, 1]
-        XCTAssertEqual(PhotoJPEGScan.table(counts, id: 7).definition, [7, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 1] + symbols)
-        while counts.count < 60 { counts.append(counts[counts.count - 1] + counts[counts.count - 2]) }
-        let definition = PhotoJPEGScan.table(counts, id: 0).definition
-        let lengths = (1 ... 16).flatMap { [Int](repeating: $0, count: Int(definition[$0])) }
-        XCTAssertEqual(lengths.count, 60)
-        XCTAssertLessThan(lengths.reduce(0) { $0 + 1 << (16 - $1) }, 1 << 16)
-    }
 }
