@@ -5,9 +5,7 @@ import LoomUI
 import XCTest
 
 final class LoomFocusStateTests: XCTestCase {
-    private func makeScreen() throws -> LoomScreenController {
-        UITestBootstrap.install()
-        let document = try LoomCompiler.compile("""
+    private let fields = """
         title "Focus"
         meta focusState = "focused"
         meta pressFocusState = "pressed"
@@ -19,17 +17,19 @@ final class LoomFocusStateTests: XCTestCase {
             TextField("First", text: $first).id("first").frame(height: 30)
             TextField("Second", text: $second).id("second").frame(height: 30)
         }
-        """, trust: .app)
-        let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        return try LoomScreenController(.binary(document.encoded()), environment: environment)
+        """
+
+    private func screen(_ source: String, in window: Window? = nil) throws -> LoomScreenController {
+        UITestBootstrap.install()
+        let screen = try LoomScreenController(.binary(LoomCompiler.compile(source, trust: .app).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        if let window { screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200)); window.contentView?.addSubview(screen.view) }
+        return screen
     }
 
     func testFocusStateFollowsTheFocusedFieldWhileTheScreenIsVisible() throws {
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
-        let screen = try makeScreen()
-        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200))
-        window.contentView?.addSubview(screen.view)
+        let screen = try screen(fields, in: window)
         screen.viewWillAppear(false)
         screen.viewDidAppear(false)
         let loom = try XCTUnwrap(screen.loomView)
@@ -55,16 +55,13 @@ final class LoomFocusStateTests: XCTestCase {
         UITestBootstrap.install()
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
-        let document = try LoomCompiler.compile("""
+        let screen = try screen("""
         title "Return"
         meta returnKey = "submit"
         state sent = 0
         on submit() { sent += 1 }
         TimePicker(time: ["hours": 9, "minutes": 5]).id("time")
-        """, trust: .app)
-        let screen = try LoomScreenController(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
-        screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200))
-        window.contentView?.addSubview(screen.view)
+        """, in: window)
         let page = try XCTUnwrap(screen.loomView), rules = Rules()
         let editor = try XCTUnwrap(Platform.textEditors).makeEditor(size: CGSize(width: 200, height: 30), attributes: [:], rules: rules), field = try XCTUnwrap(editor.surface as? LoomView)
         page.addSubview(field)
@@ -79,6 +76,18 @@ final class LoomFocusStateTests: XCTestCase {
         XCTAssertTrue(window.makeFirstResponder(nil) && screen.returnKeyAction() == .invoked)
         XCTAssertTrue(page.focusField(id: "time") && screen.returnKeyAction() == .invoked)
         XCTAssertEqual(page.runtime.value(of: "sent"), .int(3))
+    }
+
+    func testAPanelThatTakesNoFocusLeavesTheKeyboardInTheField() throws {
+        let window = UITestBootstrap.window(300, 200, titled: true, key: true)
+        defer { LoomPopovers.closeAll(in: window); window.close() }
+        let loom = try XCTUnwrap(screen(fields, in: window).loomView), panel = try screen("title \"Panel\"\nmeta autoFocus = false\nText(\"Panel\")")
+        XCTAssertTrue(loom.focusField(id: "first"))
+        let field = window.focusTarget
+        XCTAssertNotNil(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        UITestBootstrap.press(.Space, " ", in: window)
+        XCTAssertTrue(window.focusTarget === field)
     }
 
     #if !os(macOS)
