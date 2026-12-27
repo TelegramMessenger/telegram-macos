@@ -57,6 +57,7 @@ fn edge_cases_for_fast_paths() {
     assert_eq!(suggested_name(Rules::Windows, "com1  .a", &["b"]), Some("_com1  .a.b".into()));
     assert_eq!(suggested_name(Rules::Windows, "LPT9 ", &["png"]), Some("_LPT9.png".into()));
     assert_eq!(suggested_name(Rules::Windows, "conin$", &["png"]), Some("_conin$.png".into()));
+    assert_eq!(suggested_name(Rules::Windows, "conout$", &["png"]), Some("_conout$.png".into()));
     assert_eq!(suggested_name(Rules::Windows, "COM¹", &["png"]), Some("_COM¹.png".into()));
     assert_eq!(suggested_name(Rules::Windows, "фото.PNG", &["png", "jpg"]), Some("фото.PNG".into()));
     assert_eq!(suggested_name(Rules::Windows, "photo.\u{212a}pg", &["kpg"]), Some("photo.\u{212a}pg".into()));

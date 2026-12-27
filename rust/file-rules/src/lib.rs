@@ -185,7 +185,8 @@ fn is_reserved_on_windows(name: &str) -> bool {
                 matches!(last, b'1'..=b'9')
                     && (stem[..3].eq_ignore_ascii_case("COM") || stem[..3].eq_ignore_ascii_case("LPT"))
             }
-            6 => stem.eq_ignore_ascii_case("CONIN$") || stem.eq_ignore_ascii_case("CONOUT$"),
+            6 => stem.eq_ignore_ascii_case("CONIN$"),
+            7 => stem.eq_ignore_ascii_case("CONOUT$"),
             _ => false,
         };
     }
