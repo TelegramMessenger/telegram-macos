@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-mod marks;
+use telegram_draft_marks as marks;
 mod shortcuts;
 
 pub use marks::{Kind, Mark};
@@ -92,7 +92,7 @@ impl Edits {
             }
             let end = mark.end + delta;
             if start < end {
-                marks::append(&mut moved, Mark { start, end, ..mark });
+                marks::append(&mut moved, Mark { start, end, ..mark }, |a, b| a == b);
             }
         }
         Draft {
@@ -105,7 +105,7 @@ impl Edits {
 
 pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
     let source: Vec<_> = text.encode_utf16().collect();
-    let marks = marks::normalize(marks.to_vec(), source.len());
+    let marks = marks::normalize(marks, source.len(), marks::Priority::Input, |a, b| a == b);
     let mut edits = Edits::default();
     for &block in marks.iter().filter(|m| m.kind == Kind::Pre) {
         let start = block.start as usize;
