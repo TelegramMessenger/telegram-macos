@@ -111,6 +111,7 @@
   "ChatCore -> ChatHistoryChanges": "Computes chat history change events and motion plans in the core history model.",
   "ChatCore -> ChatHistoryModel": "Uses shared chat history entry, state, and presentation model types.",
   "ChatCore -> ChatHistoryPosition": "Drives chat history scroll anchoring and position bridging in ChatLoomHistoryModel.",
+  "AlbumGeometry -> TelegramRust": "ChatAlbumGrid lays out photo and video albums through the album-grid crate in the app's shared Rust library",
   "ChatHistoryPosition -> TelegramRust": "Chat history position runs on the crate chat-position in the one Rust library of the app",
   "ChatHistoryChanges -> TelegramRust": "Chat history change classification and motion planning run on the crate chat-changes in the one Rust library of the app",
   "PhotoEditing -> TelegramRust": "Photo cropping, rotation and pixel transposition run on the crate photo-editing in the one Rust library of the app",
