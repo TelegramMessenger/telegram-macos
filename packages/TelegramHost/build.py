@@ -112,6 +112,12 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
     return True
 
 
+def forget_older(program):
+    libraries = [file for pattern in ("*/build", "*/build/*") for file in (ROOT / "core-xprojects").glob(f"{pattern}/{stamp.NAME}")]
+    if program.is_file() and (not executable(program) or any(library.stat().st_mtime > program.stat().st_mtime for library in libraries)):
+        program.unlink()
+
+
 def executable(program):
     return SYSTEM != "Linux" or os.access(program, os.X_OK)
 
@@ -119,12 +125,6 @@ def executable(program):
 def check_executable(program):
     if not executable(program):
         sys.exit(f"Cannot execute the helper just built: {program}")
-
-
-def forget_older(program):
-    libraries = [file for pattern in ("*/build", "*/build/*") for file in (ROOT / "core-xprojects").glob(f"{pattern}/{stamp.NAME}")]
-    if program.is_file() and (not executable(program) or any(library.stat().st_mtime > program.stat().st_mtime for library in libraries)):
-        program.unlink()
 
 
 def build_ffmpeg(jobs):
