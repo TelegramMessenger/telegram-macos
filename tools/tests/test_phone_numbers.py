@@ -23,6 +23,17 @@ EXPECTED = r'''let phoneNumberTable: [Int: String] = [
 ]
 '''
 
+RUST_EXPECTED = r'''pub(crate) static ROWS: &[(u16, &str)] = &[
+    (7, r"RU/80\d{8}|9\d{9}/KZ/7\d*;8;;[789]\d{9};;;(\d{3})(\d{3})(\d{4});$1 $2-$3"),
+    (54, r"AR;0(?:11)?(15)?;9;;;1;(\d{2})(\d{4})(\d{4});$1 $2-$3;9;(9)(\d{2})(\d{4})(\d{4});$2 15-$3-$4"),
+    (
+        99,
+        r"AA/1\d{7}|2\d{7}|(?=(?:[0-5]\d{7})$)(?:6\d{7}|7\d{7})/BB/(?:8|9[01])\d*;0|9(?:1)?;;[0-5]\d{7};;;(\d{4})(\d{4});$1-$2",
+    ),
+    (800, r"001;;;; ext ;;(\d{4})(\d{4});$1 $2"),
+];
+'''
+
 
 def quoted(text):
     return "nil" if text is None else '@"' + text.replace("\\", "\\\\") + '"'
@@ -70,6 +81,8 @@ class PhoneNumbersTests(unittest.TestCase):
         self.metadata.mkdir(parents=True)
         self.table = self.root / tool.TABLE
         self.table.parent.mkdir(parents=True)
+        self.rust_table = self.root / tool.RUST_TABLE
+        self.rust_table.parent.mkdir(parents=True)
         (self.root / "tools").mkdir()
         (self.root / "tools/phone-numbers").write_bytes((TOOLS / "phone-numbers").read_bytes())
         self.write()
@@ -82,10 +95,16 @@ class PhoneNumbersTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", str(self.root / "tools/phone-numbers"), *arguments], capture_output=True, text=True)
         return result.returncode, result.stdout + result.stderr
 
-    def test_writes_the_table_in_the_order_of_the_calling_codes(self):
+    def test_writes_the_tables_in_the_order_of_the_calling_codes(self):
         self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual(self.table.read_text(), EXPECTED)
-        self.assertEqual(self.run_tool("--check"), (0, f"{tool.TABLE} is up to date: 4 calling codes\n"))
+        self.assertEqual(self.rust_table.read_text(), RUST_EXPECTED)
+        self.assertEqual(self.run_tool("--check"), (0, f"{tool.TABLE} is up to date: 4 calling codes\n{tool.RUST_TABLE} is up to date: 4 calling codes\n"))
+
+    def test_a_row_of_rust_is_as_wide_as_its_formatter_allows(self):
+        width = tool.RUST_WIDTH - len('    (7, r""),')
+        self.assertEqual(tool.rust_row(7, "1" * width).count("\n"), 1)
+        self.assertEqual(tool.rust_row(7, "1" * (width + 1)).count("\n"), 4)
 
     def test_check_reports_an_old_table_and_leaves_it_alone(self):
         self.assertIn("out of date", self.run_tool("--check")[1])
@@ -96,6 +115,12 @@ class PhoneNumbersTests(unittest.TestCase):
         self.assertIn("UZ", self.table.read_text())
         self.table.write_bytes(EXPECTED.replace("\n", "\r\n").encode())
         self.assertIn("out of date", self.run_tool("--check")[1])
+        self.table.write_text(EXPECTED)
+        self.rust_table.write_text(RUST_EXPECTED.replace("KZ", "UZ"))
+        code, output = self.run_tool("--check")
+        self.assertEqual(code, 1)
+        self.assertIn(f"{tool.RUST_TABLE} is out of date", output)
+        self.assertIn("UZ", self.rust_table.read_text())
 
     def test_reads_another_folder(self):
         other = self.root / "other"
@@ -126,7 +151,7 @@ class PhoneNumbersTests(unittest.TestCase):
                 code, output = self.run_tool()
                 self.assertEqual(code, 1)
                 self.assertIn(message, output)
-                self.assertFalse(self.table.exists())
+                self.assertFalse(self.table.exists() or self.rust_table.exists())
 
     def test_refuses_lines_it_cannot_read(self):
         broken = {
