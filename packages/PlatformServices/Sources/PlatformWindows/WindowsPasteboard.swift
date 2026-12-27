@@ -149,7 +149,9 @@ public final class WindowsPasteboard: PlatformPasteboard {
         case .string:
             return commit(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText(string), marksConcealed: false)
         case .html:
-            return commit(format: .html, data: WindowsClipboardCodec.encodeHTML(string), marksConcealed: false)
+            let encoded = WindowsClipboardCodec.encodeHTML(string)
+            guard !encoded.isEmpty else { return false }
+            return commit(format: .html, data: encoded, marksConcealed: false)
         case .url:
             guard let url = WindowsClipboardCodec.validClipboardURL(string),
                   let encoded = WindowsClipboardCodec.encodeURL(url) else { return false }
@@ -231,7 +233,8 @@ public final class WindowsPasteboard: PlatformPasteboard {
     @discardableResult
     public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
         var entries: [WindowsClipboardEntry] = []
-        if let drop = WindowsClipboardCodec.encodeDropFiles(fileURLs) {
+        guard let drop = WindowsClipboardCodec.dropFileData(fileURLs) else { return false }
+        if !drop.isEmpty {
             entries.append(WindowsClipboardEntry(format: .dropFiles, data: drop))
         }
         if let first = images.first {
