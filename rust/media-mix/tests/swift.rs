@@ -153,3 +153,28 @@ fn invalid_buffers_and_transforms() {
         assert!(place(&[0, 1, 2], size, size, Transform { matrix, ..transform }).is_none());
     }
 }
+
+#[test]
+fn large_frames_like_before() {
+    let sum = |data: &[u8]| data.iter().fold(0u32, |sum, &v| sum.wrapping_mul(16_777_619) ^ u32::from(v));
+    for (width, height, x, y, expected) in [
+        (384, 216, 256, 144, [397092328, 785443680]),
+        (256, 144, 384, 216, [3064767172, 3038502216]),
+        (481, 271, 96, 54, [2734375905, 823373981]),
+        (240, 135, 240, 135, [360499782, 787943164]),
+        (4096, 34, 20, 18, [3637662339, 764986985]),
+    ] {
+        let mut random = Random(4493);
+        let size = Size { width, height };
+        let data: Vec<_> = (0..size.bytes().unwrap()).map(|_| random.byte()).collect();
+        let (across, down) = (f64::from(x) / width as f64, f64::from(y) / height as f64);
+        let (x, y) = (x as usize, y as usize);
+        let upright = Transform { matrix: [across, 0.0, 0.0, down], translation: [0.0, 0.0] };
+        let upright = place(&data, size, Size { width: x, height: y }, upright).unwrap();
+        let swapped = Transform { matrix: [0.0, across, down, 0.0], translation: [0.0, 0.0] };
+        let swapped = place(&data, size, Size { width: y, height: x }, swapped).unwrap();
+        assert_eq!([sum(&upright), sum(&swapped)], expected, "{width}x{height} to {x}x{y}");
+        assert!((0..x * y).all(|i| upright[i] == swapped[i % x * y + i / x]));
+        assert_eq!(upright == data, x == width);
+    }
+}
