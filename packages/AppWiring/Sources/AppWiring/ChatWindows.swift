@@ -155,8 +155,7 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
             guard let chat, !LoomModals.has(in: chat.context.window) else { return .rejected }
             return inMainWindow { $0.window.perform(shortcut: "quick_search", event: event) }
         }
-        let closed = LoomNavigationHost(LoomScreenHost.self, LoomScreenHost(), chat.context.window.native())
-        chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? closed },
+        chat.context.bindings = AccountContextBindings(rootNavigation: { [weak navigation = chat.navigation] in navigation ?? LoomNavigationHost(LoomScreenHost(), nil) },
                                                        mainController: { [account] in account(key.accountId)?.bindings.mainController() ?? LoomScreenHost() },
                                                        globalSearch: { query, peer, cached in
                                                            _ = inMainWindow {

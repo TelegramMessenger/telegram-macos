@@ -29,7 +29,8 @@ final class ChatWindowsTests: WiringTestCase {
     }
 
     private final class Window: PortableWindow {
-        var fronts = 0
+        var fronts = 0, ended: XCTestExpectation?
+        deinit { if Thread.isMainThread { ended?.fulfill() } }
         override func makeKeyAndOrderFront(_ sender: Any?) {
             fronts += 1
             super.makeKeyAndOrderFront(sender)
@@ -178,6 +179,16 @@ final class ChatWindowsTests: WiringTestCase {
         defer { named.dispose() }
         follows(_NSLocalizedString("Peer.SavedMessages") + " @ " + people[0].compactDisplayTitle) {}
         follows(appName) { context.globalPeerHandler.set(.single(nil)) }
+    }
+
+    func testAWindowEndsOnTheMainThreadWhenItsAccountIsLetGoElsewhere() throws {
+        try open(accounts: 1)
+        request(friend)
+        let ended = expectation(description: "The window ends on the main thread"), account = Unmanaged.passRetained(windows.contexts[0])
+        made[0].ended = ended
+        made.removeLast().close()
+        DispatchQueue.global().async { account.release() }
+        wait(for: [ended], timeout: 5)
     }
 
     func testHashtagReturnsToTheMatchingAccount() throws {
