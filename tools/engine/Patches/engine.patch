@@ -2592,6 +2592,23 @@
  final class AlbumCoverResource: TelegramMediaResource, MediaResourceWithWebFileReference {
      var id: MediaResourceId {
          return MediaResourceId("AlbumCoverResource-\(self.datacenterId)-\(self.title)-\(self.performer)")
+--- a/Sources/TelegramCore/SyncCore/SyncCore_Namespaces.swift
++++ b/Sources/TelegramCore/SyncCore/SyncCore_Namespaces.swift
+@@ -639,12 +639,14 @@
+     public static func secureBotStorageState() -> ValueBoxKey {
+         let key = ValueBoxKey(length: 4 + 8)
+         key.setInt32(0, value: PreferencesKeyValues.secureBotStorageState.rawValue)
++        key.setInt64(4, value: 0)
+         return key
+     }
+     
+     public static func serverSuggestionInfo() -> ValueBoxKey {
+         let key = ValueBoxKey(length: 4 + 8)
+         key.setInt32(0, value: PreferencesKeyValues.serverSuggestionInfo.rawValue)
++        key.setInt64(4, value: 0)
+         return key
+     }
+     
 --- a/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaMap.swift
 +++ b/Sources/TelegramCore/SyncCore/SyncCore_TelegramMediaMap.swift
 @@ -129,11 +129,12 @@
