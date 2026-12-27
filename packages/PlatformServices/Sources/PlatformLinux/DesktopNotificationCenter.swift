@@ -139,7 +139,8 @@ public final class DesktopNotificationCenter: DesktopNotifications {
             limitToThisRun()
             let call = DesktopNotificationCall(post.request, reply: replyAction(for: post.request.categoryIdentifier), capabilities: capabilities)
             let update = store.post(post.request, call: call)
-            for case let .notify(ticket, _, _) in update.commands { sent[ticket] = post }
+            guard case let .notify(ticket, _, _)? = update.commands.first else { return finish(post, .rejected) }
+            sent[ticket] = post
             apply(update)
         }
     }

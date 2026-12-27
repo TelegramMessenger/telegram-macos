@@ -67,13 +67,7 @@ private enum PeerMediaPhotoExports {
             reply("")
             return
         }
-        let status = chatMessageFileStatus(context: context, message: message, file: target) |> take(1) |> deliverOnMainQueue
-        _ = status.startStandalone(next: { status in
-            if status != .Local {
-                _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: MessageReference(message), file: target, userInitiated: true).startStandalone()
-            }
-            reply(status == .Local ? "downloaded" : "downloading")
-        })
+        downloadToShow(target, from: message, context: context, in: { context.hostWindow }) { _, isLocal, _ in reply(isLocal ? "downloaded" : "downloading") }
     }
 
     static func qualityFile(_ message: Message, quality: Int?) -> TelegramMediaFile? {

@@ -5,11 +5,12 @@ import tempfile
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
-sources = here.parents[1] / "packages/PlatformServices/Sources"
+before_the_switch = "d7e134111a:packages/PlatformServices/Sources/"
 
 
 def source(name):
-    return (sources / (name + ".swift")).read_text().replace("import PlatformServices", "")
+    text = subprocess.check_output(["git", "show", before_the_switch + name + ".swift"], cwd=here, text=True)
+    return text.replace("import PlatformServices", "")
 
 
 types = source("PlatformServices/PlatformNotifications").split("public protocol PlatformNotificationsDelegate")[0]

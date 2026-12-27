@@ -36,7 +36,10 @@ pub fn arrow_head(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Some([a, b, c]) = make_arrow_head(&points, line_width, canvas_width, canvas_height) else {
         return false;
     };
-    for (dst, value) in output.chunks_exact_mut(8).zip([a[0], a[1], b[0], b[1], c[0], c[1]]) {
+    for (dst, value) in output
+        .chunks_exact_mut(8)
+        .zip([a[0], a[1], b[0], b[1], c[0], c[1]])
+    {
         dst.copy_from_slice(&value.to_ne_bytes());
     }
     true

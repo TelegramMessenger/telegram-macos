@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+const MAX_SIDE: usize = 256;
 const EAST: u8 = 1;
 const SOUTH: u8 = 2;
 const WEST: u8 = 4;
@@ -13,30 +14,32 @@ pub struct Point {
 
 /// The outline of the largest solid shape of a `side` by `side` RGBA picture, in parts of the side.
 pub fn trace(rgba: &[u8], side: usize) -> Option<Vec<Point>> {
-    if !(1..=256).contains(&side) || rgba.len() != side * side * 4 {
+    if !(1..=MAX_SIDE).contains(&side) || rgba.len() != side * side * 4 {
         return None;
     }
-    let peak = rgba.iter().skip(3).step_by(4).copied().max().filter(|&peak| peak > 0)?;
+    let pixels = rgba.as_chunks::<4>().0;
+    let peak = pixels.iter().map(|pixel| pixel[3]).max().filter(|&peak| peak > 0)?;
     let pitch = side + 1;
     let mut edges = vec![0u8; pitch * pitch];
-    let filled = |x: usize, y: usize| x < side && y < side && rgba[4 * (y * side + x) + 3] > peak / 2;
-    for y in 0..side {
-        for x in (0..side).filter(|&x| filled(x, y)) {
-            let at = y * pitch + x;
-            // `wrapping_sub` leaves the picture, as -1 does.
-            if !filled(x, y.wrapping_sub(1)) {
-                edges[at] |= EAST;
+    let mut above = &mut [false; MAX_SIDE + 2];
+    let mut below = &mut [false; MAX_SIDE + 2];
+    for (y, row) in edges.chunks_exact_mut(pitch).enumerate() {
+        if y < side {
+            for (filled, pixel) in below[1..pitch].iter_mut().zip(&pixels[y * side..][..side]) {
+                *filled = pixel[3] > peak / 2;
             }
-            if !filled(x + 1, y) {
-                edges[at + 1] |= SOUTH;
-            }
-            if !filled(x, y + 1) {
-                edges[at + pitch + 1] |= WEST;
-            }
-            if !filled(x.wrapping_sub(1), y) {
-                edges[at + pitch] |= NORTH;
-            }
+        } else {
+            below[1..pitch].fill(false);
         }
+        for (x, edge) in row.iter_mut().enumerate() {
+            let (nw, ne) = (above[x], above[x + 1]);
+            let (sw, se) = (below[x], below[x + 1]);
+            *edge = (u8::from(se & !ne) * EAST)
+                | (u8::from(sw & !se) * SOUTH)
+                | (u8::from(nw & !sw) * WEST)
+                | (u8::from(ne & !nw) * NORTH);
+        }
+        std::mem::swap(&mut above, &mut below);
     }
     let best = largest(&mut edges, pitch)?;
     if best.len() < 3 {

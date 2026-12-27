@@ -1400,9 +1400,11 @@ impl Curve {
     #[inline(always)]
     pub fn value(&self, input: f32) -> f32 {
         let x = swift_min_f32(1.0, swift_max_f32(0.0, input)) * 4.0;
-        let index = (x as usize).min(3);
-        let p = self.segments[index];
-        let t = x - index as f32;
+        let [first, second, third, last] = self.segments;
+        let (start, p) = if x >= 1.0 { (1.0, second) } else { (0.0, first) };
+        let (start, p) = if x >= 2.0 { (2.0, third) } else { (start, p) };
+        let (start, p) = if x >= 3.0 { (3.0, last) } else { (start, p) };
+        let t = x - start;
         let u = 1.0 - t;
         u * (p[0] + (u * u - 1.0) * p[2]) + t * (p[1] + (t * t - 1.0) * p[3])
     }

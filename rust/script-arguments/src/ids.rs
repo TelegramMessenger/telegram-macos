@@ -177,10 +177,44 @@ pub(crate) fn is_word(text: &str) -> bool {
     text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
+pub(crate) fn ends_cluster(text: &str, byte_end: usize) -> bool {
+    byte_end == text.len() || telegram_characters::cluster_end(text, byte_end - 1) == byte_end
+}
+
 fn without_prefix<'a>(text: &'a str, prefixes: &[&str]) -> Option<&'a str> {
     prefixes.iter().find_map(|prefix| {
         let start = text.as_bytes().get(..prefix.len())?;
-        start.eq_ignore_ascii_case(prefix.as_bytes()).then(|| &text[prefix.len()..])
+        (start.eq_ignore_ascii_case(prefix.as_bytes()) && ends_cluster(text, prefix.len()))
+            .then(|| &text[prefix.len()..])
+    })
+}
+
+fn split_once_separator(text: &str, sep: u8) -> (&str, Option<&str>) {
+    for (index, byte) in text.bytes().enumerate() {
+        if byte == sep && ends_cluster(text, index + 1) {
+            return (&text[..index], Some(&text[index + 1..]));
+        }
+    }
+    (text, None)
+}
+
+fn split_separator(text: &str, sep: u8) -> impl Iterator<Item = &str> {
+    let mut start = 0;
+    let mut bytes = text.bytes().enumerate();
+    let mut done = false;
+    std::iter::from_fn(move || {
+        if done {
+            return None;
+        }
+        for (index, byte) in bytes.by_ref() {
+            if byte == sep && ends_cluster(text, index + 1) {
+                let part = &text[start..index];
+                start = index + 1;
+                return Some(part);
+            }
+        }
+        done = true;
+        Some(&text[start..])
     })
 }
 
@@ -194,8 +228,8 @@ pub fn message_link(text: &str) -> Option<MessageLink<'_>> {
     }
     let body = without_prefix(text, &["https://", "http://"]).unwrap_or(text);
     let path = without_prefix(body, &["t.me/", "telegram.me/", "www.t.me/"])?;
-    let path = path.split_once('?').map_or(path, |(path, _)| path);
-    let mut segments = path.split('/').filter(|segment| !segment.is_empty());
+    let path = split_once_separator(path, b'?').0;
+    let mut segments = split_separator(path, b'/').filter(|segment| !segment.is_empty());
     let first = segments.next()?;
     let target = if first == "c" {
         LinkTarget::Channel(canonical::<i64>(segments.next()?).filter(|id| *id > 0)?)

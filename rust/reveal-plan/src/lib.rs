@@ -4,18 +4,13 @@ mod geometry;
 use geometry::{State, valid};
 use telegram_text_reveal::Line;
 
-const ITEM_LIMIT: usize = 65_536;
-const SAMPLE_LIMIT: usize = 1_048_576;
-const VISIT_LIMIT: usize = 16_777_216;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     InvalidLayout,
     InvalidSegments,
     InvalidSamples,
     NoSamples,
-    TooLarge,
-    UnsupportedPiece,
+    Capacity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,6 +80,12 @@ pub struct Plan {
     pub delay: Option<f64>,
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Decision {
+    Show(Plan),
+    Refresh { delay: Option<f64> },
+}
+
 struct Track<'a> {
     end: usize,
     start: usize,
@@ -132,10 +133,9 @@ impl History {
     }
 }
 
-pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: &[Piece]) -> Result<Plan, Refusal> {
-    let mut left = ITEM_LIMIT;
+pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: &[Piece]) -> Result<Decision, Refusal> {
     if items.first().is_some_and(|item| item.start != 0)
-        || !valid(items, 0, &mut left)
+        || !valid(items)
         || !size.0.is_finite()
         || !size.1.is_finite()
         || size.0 < 0.0
@@ -173,9 +173,7 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
     }
     let mut times = Vec::new();
     for t in &tracks {
-        if t.samples.len() > SAMPLE_LIMIT - times.len() {
-            return Err(Refusal::TooLarge);
-        }
+        times.try_reserve(t.samples.len()).map_err(|_| Refusal::Capacity)?;
         if !t.samples.is_sorted_by(|a, b| a.time <= b.time) {
             return Err(Refusal::InvalidSamples);
         }
@@ -213,10 +211,9 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
         skip += 1;
     }
     let tracks = &mut tracks[skip..];
-    if (ITEM_LIMIT - left - prefix).checked_mul(times.len()).ok_or(Refusal::TooLarge)? > VISIT_LIMIT {
-        return Err(Refusal::TooLarge);
-    }
-    let mut history: Vec<_> = (prefix..items.len()).map(|_| History::default()).collect();
+    let mut history = Vec::new();
+    history.try_reserve_exact(items.len() - prefix).map_err(|_| Refusal::Capacity)?;
+    history.resize_with(items.len() - prefix, History::default);
     let mut first_size = None;
     let mut delay = None;
     for (index, time) in times.into_iter().enumerate() {
@@ -259,18 +256,18 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
             }
             if !h.all_full {
                 if !matches!(items[i].kind, Kind::Text(_) | Kind::Thinking) {
-                    return Err(Refusal::UnsupportedPiece);
+                    return Ok(Decision::Refresh { delay: result.delay });
                 }
                 match piece {
                     Piece::Text(_) if !h.frames.is_empty() => {
                         result.animations.push(Animation { piece: index, frames: std::mem::take(&mut h.frames) })
                     }
                     Piece::Element(_) if !h.ever_hidden => (),
-                    _ => return Err(Refusal::UnsupportedPiece),
+                    _ => return Ok(Decision::Refresh { delay: result.delay }),
                 }
             }
         }
         result.kept.push(index);
     }
-    Ok(result)
+    Ok(Decision::Show(result))
 }

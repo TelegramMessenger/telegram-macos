@@ -105,4 +105,12 @@ fn links_have_their_bounds() {
     assert!(message_link(&longest).is_some() && message_link(&(longest + "x")).is_none());
     assert!(message_link("t.me/abc/2147483647").is_some() && message_link("t.me/abc/2147483648").is_none());
     assert!(message_link("t.me/c/9223372036854775807/1").is_some() && message_link("t.me/c/0/1").is_none());
+    assert!(message_link("t.me/abc/1?\u{301}x").is_none());
+    assert!(message_link("t.me/abc/\u{301}1").is_none());
+    assert!(message_link("https://\u{301}t.me/abc/1").is_none());
+    assert!(message_link("t.me/abc/1?single").is_some());
+    assert!(text(Kind::ReactionKey, "custom:\u{301}1"));
+    assert!(text(Kind::ReactionKey, "custom:\u{200D}1"));
+    assert!(!text(Kind::ReactionKey, "custom:abc"));
+    assert!(text(Kind::ReactionKey, "custom:123"));
 }

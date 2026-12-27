@@ -39,6 +39,7 @@ telegram-windows-clipboard = { path = "../windows-clipboard" }
 telegram-assistant-motion = { path = "../assistant-motion" }
 telegram-sticker-colors = { path = "../sticker-colors" }
 telegram-document-records = { path = "../document-records" }
+telegram-markdown-article = { path = "../markdown-article" }
 telegram-media-checks = { path = "../media-checks" }
 telegram-video-thumbnail = { path = "../video-thumbnail" }
 telegram-media-mix = { path = "../media-mix" }
@@ -50,6 +51,8 @@ telegram-particles = { path = "../particles" }
 telegram-sticker-frames = { path = "../sticker-frames" }
 open-type = { path = "../open-type" }
 
+telegram-reveal-plan = { path = "../reveal-plan" }
+telegram-text-reveal = { path = "../text-reveal" }
 telegram-rich-text-copy = { path = "../rich-text-copy" }
 telegram-theme-filter = { path = "../theme-filter" }
 telegram-qr-writer = { path = "../qr-writer" }
@@ -58,6 +61,7 @@ telegram-export-archive = { path = "../export-archive" }
 
 telegram-text-paste = { path = "../text-paste" }
 
+telegram-message-parts = { path = "../message-parts" }
 telegram-draft-edits = { path = "../draft-edits" }
 telegram-source-diff = { path = "../source-diff" }
 telegram-host-names = { path = "../host-names" }
@@ -84,3 +88,6 @@ telegram-news-avatars = { path = "../news-avatars" }
 telegram-news-changes = { path = "../news-changes" }
 telegram-skin-folder = { path = "../skin-folder" }
 telegram-currency-format = { path = "../currency-format" }
+telegram-album-grid = { path = "../album-grid" }
+telegram-notification-store = { path = "../notification-store" }
+telegram-chart-columns = { path = "../chart-columns" }

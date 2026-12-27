@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Runs the Swift speech routing of loom beside the crate on the same inputs and compares the answers."""
 import argparse
+import json
 import math
 import random
+import shutil
 import struct
 import subprocess
 import sys
@@ -10,7 +12,8 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCES = HERE.parents[1] / "packages/OnDeviceSpeech/Sources/SpeechRoutingCore"
+ROOT = HERE.parents[1]
+SOURCES = ROOT / "packages/OnDeviceSpeech/Sources/SpeechRoutingCore"
 
 DRIVER = r'''
 import Foundation
@@ -221,12 +224,30 @@ def case(rng, scripts):
 
 
 def swift_program(work):
-    source = "\n".join((SOURCES / name).read_text(encoding="utf-8") for name in ("SpeechRouting.swift", "SpeechModelPolicy.swift"))
-    source = source.replace("import Foundation", "").replace("package ", "").replace("public ", "")
-    (work / "core.swift").write_text("import Foundation\n" + source, encoding="utf-8")
-    (work / "main.swift").write_text(DRIVER, encoding="utf-8")
-    subprocess.run(["swiftc", "-O", "-wmo", "core.swift", "main.swift", "-o", "reference"], cwd=work, check=True)
-    return work / "reference"
+    library = ROOT / "rust/app/build"
+    if not library.is_dir():
+        sys.exit("Build TelegramRust first with rust/app/build.sh from the repository root.")
+    package = work / "swift"
+    sources = package / "Sources/reference"
+    sources.mkdir(parents=True, exist_ok=True)
+    for name in ("SpeechRouting.swift", "SpeechModelPolicy.swift"):
+        shutil.copyfile(SOURCES / name, sources / name)
+    (sources / "main.swift").write_text(DRIVER, encoding="utf-8")
+    rust = json.dumps((ROOT / "packages/TelegramRust").as_posix(), ensure_ascii=False)
+    (package / "Package.swift").write_text(f"""// swift-tools-version:5.9
+import PackageDescription
+let package = Package(name: "Reference", platforms: [.macOS(.v13)], dependencies: [
+    .package(name: "TelegramRust", path: {rust})
+], targets: [
+    .executableTarget(name: "reference", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")])
+])
+""", encoding="utf-8")
+    command = ["swift", "build", "-c", "release"]
+    if sys.platform == "darwin":
+        command += ["-Xlinker", "-rpath", "-Xlinker", str(library)]
+    subprocess.run(command, cwd=package, check=True)
+    directory = subprocess.check_output(command + ["--show-bin-path"], cwd=package, text=True).strip()
+    return Path(directory) / ("reference.exe" if sys.platform == "win32" else "reference")
 
 
 def answers(program, lines):

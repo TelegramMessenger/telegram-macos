@@ -20,8 +20,10 @@ impl Store {
         if id == 0 {
             return;
         }
-        if let Some(key) = self.key(id).or_else(|| self.pending.iter().find_map(|(&k, r)| (r.id == id).then_some(k))) {
-            self.delivered.remove(&key);
+        if let Some(key) =
+            self.key(id).cloned().or_else(|| self.pending.iter().find_map(|(k, r)| (r.id == id).then(|| k.clone())))
+        {
+            self.drop_delivered(&key);
             if let Some(p) = self.pending.get_mut(&key).filter(|r| r.id == id) {
                 p.replacement_closed = true;
             }
@@ -46,7 +48,7 @@ impl Store {
         let action = response.action();
         let mut update = Update::default();
         if let Some(key) = self.key(id) {
-            if let Some(record) = self.delivered.get(&key).copied().filter(|r| r.offers(action)) {
+            if let Some(record) = self.delivered.get(key).copied().filter(|r| r.offers(action)) {
                 self.closed(id);
                 update.commands.push(Command::Close(id));
                 update.events.push(Event::Response(record.ticket, response));

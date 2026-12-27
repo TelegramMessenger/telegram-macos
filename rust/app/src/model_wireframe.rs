@@ -67,13 +67,15 @@ pub fn build(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
             let inputs: Vec<MeshInput<'_>> = owned
                 .iter()
-                .map(|(material, positions, normals, texcoords, indices)| MeshInput {
-                    positions,
-                    normals,
-                    texcoords,
-                    indices,
-                    material: *material,
-                })
+                .map(
+                    |(material, positions, normals, texcoords, indices)| MeshInput {
+                        positions,
+                        normals,
+                        texcoords,
+                        indices,
+                        material: *material,
+                    },
+                )
                 .collect();
             make_wireframe(&inputs, half_width, most_triangles).ok()
         },
@@ -94,10 +96,18 @@ pub fn meta(id: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     }
     for (dst, mesh) in output.chunks_exact_mut(20).zip(meshes.iter()) {
-        let Ok(p) = u32::try_from(mesh.positions.len()) else { return false };
-        let Ok(n) = u32::try_from(mesh.normals.len()) else { return false };
-        let Ok(t) = u32::try_from(mesh.texcoords.len()) else { return false };
-        let Ok(i) = u32::try_from(mesh.indices.len()) else { return false };
+        let Ok(p) = u32::try_from(mesh.positions.len()) else {
+            return false;
+        };
+        let Ok(n) = u32::try_from(mesh.normals.len()) else {
+            return false;
+        };
+        let Ok(t) = u32::try_from(mesh.texcoords.len()) else {
+            return false;
+        };
+        let Ok(i) = u32::try_from(mesh.indices.len()) else {
+            return false;
+        };
         dst[0..4].copy_from_slice(&(mesh.material as u32).to_ne_bytes());
         dst[4..8].copy_from_slice(&p.to_ne_bytes());
         dst[8..12].copy_from_slice(&n.to_ne_bytes());
@@ -181,7 +191,10 @@ mod tests {
         assert_eq!(count, 1);
         let mut info = [0u8; 20];
         assert!(meta(id, &[], &mut info));
-        let got: Vec<u32> = info.chunks_exact(4).map(|c| u32::from_ne_bytes(c.try_into().unwrap())).collect();
+        let got: Vec<u32> = info
+            .chunks_exact(4)
+            .map(|c| u32::from_ne_bytes(c.try_into().unwrap()))
+            .collect();
         assert_eq!(got, [2, 18, 0, 0, 18]);
         let mut out_pos = vec![0u8; 18 * 4];
         let req = [0u32, 0u32].map(u32::to_ne_bytes).concat();
@@ -191,7 +204,11 @@ mod tests {
         assert!(part(id, &req_idx, &mut out_idx));
         assert!(!meta(id, &[0], &mut info));
         assert!(!part(id, &[0u8; 4], &mut out_pos));
-        assert!(!part(id, &[0u32, 4u32].map(u32::to_ne_bytes).concat(), &mut out_pos));
+        assert!(!part(
+            id,
+            &[0u32, 4u32].map(u32::to_ne_bytes).concat(),
+            &mut out_pos
+        ));
         assert!(answer_parts(build(0, &raw[..raw.len() - 4])).is_none());
         assert!(answer_parts(build(0, &[0u8; 3])).is_none());
     }

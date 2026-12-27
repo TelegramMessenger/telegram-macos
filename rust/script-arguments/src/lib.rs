@@ -127,10 +127,13 @@ fn reaction(text: &str) -> bool {
     if text.is_empty() || !plain(text, 64) {
         return false;
     }
-    match text.strip_prefix("custom:") {
-        Some(raw) => raw.len() <= 20 && canonical::<i64>(raw).is_some(),
-        None => text == "stars" || !trimmed(text).is_empty(),
+    if text == "stars" {
+        return true;
     }
+    if let Some(raw) = text.strip_prefix("custom:").filter(|_| ids::ends_cluster(text, 7)) {
+        return raw.len() <= 20 && canonical::<i64>(raw).is_some();
+    }
+    !trimmed(text).is_empty()
 }
 
 fn each(values: &[Value], kind: Kind) -> bool {

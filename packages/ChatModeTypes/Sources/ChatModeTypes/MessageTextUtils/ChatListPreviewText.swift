@@ -316,9 +316,9 @@ private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountCon
     let (pulledText, pulledJustSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, messagesCount: messagesCount, notifications: notifications, innerSubject: innerSubject)
     let messageText: String
     let justSpoiled: String
-    if !applyUserName, !pulledText.isEmpty, pulledText.utf8.contains(0x0A) {
+    if !applyUserName, !pulledText.isEmpty {
         messageText = pulledText.replacingOccurrences(of: "\n", with: " ")
-        justSpoiled = pulledJustSpoiled == pulledText ? messageText : (pulledJustSpoiled.utf8.contains(0x0A) ? pulledJustSpoiled.replacingOccurrences(of: "\n", with: " ") : pulledJustSpoiled)
+        justSpoiled = pulledJustSpoiled == pulledText ? messageText : pulledJustSpoiled.replacingOccurrences(of: "\n", with: " ")
     } else {
         messageText = pulledText
         justSpoiled = pulledJustSpoiled

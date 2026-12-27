@@ -299,7 +299,8 @@ final class DocumentProcessTests: XCTestCase {
     }
 
     private func page(_ client: DocumentClient, _ source: String) -> DocumentPreparedMarkdown? {
-        answer { client.importPreparedMarkdown(data: Data(source.utf8), completion: $0) }
+        let article: DocumentMarkdownArticle? = answer { client.importMarkdownArticle(data: Data(source.utf8), completion: $0) }
+        return DocumentWire.decode(DocumentPreparedMarkdown.self, data: article?.message)
     }
 
     private static let page = "# Title\n\nText **bold** $x^2$ [site](<https://пример.рф/ё?q=a b>)\n\n$$\n\\frac{a}{b}\n$$\n\n| a |\n|--:|\n| $\\text{цена}$ |\n\n<b>raw</b>"

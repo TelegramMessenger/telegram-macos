@@ -1,20 +1,34 @@
-use super::{Command, Event, Key, Record, Refusal, Store, Update};
+use super::{Command, Event, Key, Record, Store, Update};
 
 impl Store {
-    pub fn acknowledge(&mut self, ticket: u64, id: u32) -> Result<Update, Refusal> {
+    pub fn acknowledge(&mut self, ticket: u64, id: u32) -> Update {
         if id == 0 {
-            return Ok(self.fail(ticket));
+            return self.fail(ticket);
         }
-        let Some(&key) = self.tickets.get(&ticket) else { return Ok(Update::default()) };
-        if self.delivered.iter().chain(&self.pending).any(|(&k, r)| k != key && r.id == id)
-            || self.earlier.iter().any(|(&k, v)| k != key && v.first().is_some_and(|r| r.id == id))
-        {
-            return Err(Refusal::ConflictingBanner);
-        }
-        self.tickets.remove(&ticket);
+        let Some(key) = self.tickets.remove(&ticket) else { return Update::default() };
+        self.take_banner(&key, id);
         let update = self.accept(key, ticket, id);
         self.discard_obsolete_signals();
-        Ok(update)
+        update
+    }
+
+    fn take_banner(&mut self, owner: &Key, id: u32) {
+        if let Some(previous) = self.key(id)
+            && previous != owner
+        {
+            let previous = previous.clone();
+            self.drop_delivered(&previous);
+        }
+        for (_, r) in self.pending.iter_mut().filter(|(key, r)| *key != owner && r.id == id) {
+            r.id = 0;
+            r.replacement_closed = false;
+        }
+        self.earlier.retain(|key, records| {
+            if key != owner && records.first().is_some_and(|r| r.id == id) {
+                records.remove(0);
+            }
+            !records.is_empty()
+        });
     }
 
     fn accept(&mut self, key: Key, ticket: u64, id: u32) -> Update {
@@ -39,7 +53,7 @@ impl Store {
             if let Some(earlier) = self.earlier.remove(&key) {
                 self.supersede(&earlier, id, &mut update);
             }
-            return self.deliver(key, record, id, update);
+            return self.deliver(&key, record, id, update);
         }
         if let Some(records) = self.earlier.get_mut(&key)
             && let Some(i) = records.iter().position(|r| r.ticket == ticket)
@@ -57,9 +71,9 @@ impl Store {
             && replacement.id == id
             && delivered.is_some_and(|r| r.ticket < ticket)
         {
-            self.delivered.insert(key, replacement);
+            self.insert_delivered(&key, replacement);
             update.events.push(Event::Delivered(ticket));
-            self.release_older_edits(key, ticket, &mut update);
+            self.release_older_edits(&key, ticket, &mut update);
             return update;
         }
         if let Some(p) = current {
@@ -72,7 +86,7 @@ impl Store {
             if record.ticket >= ticket {
                 return update;
             }
-            self.delivered.remove(&key);
+            self.drop_delivered(&key);
         }
         if !was_closed {
             update.commands.push(Command::Close(id));
@@ -80,9 +94,9 @@ impl Store {
         update
     }
 
-    fn release_older_edits(&mut self, key: Key, before: u64, update: &mut Update) {
+    fn release_older_edits(&mut self, key: &Key, before: u64, update: &mut Update) {
         self.edits.retain(|&ticket, _| {
-            if ticket < before && self.tickets.get(&ticket) == Some(&key) {
+            if ticket < before && self.tickets.get(&ticket) == Some(key) {
                 update.superseded.push(ticket);
                 false
             } else {
@@ -101,7 +115,7 @@ impl Store {
         }
     }
 
-    fn deliver(&mut self, key: Key, mut record: Record, id: u32, mut update: Update) -> Update {
+    fn deliver(&mut self, key: &Key, mut record: Record, id: u32, mut update: Update) -> Update {
         if record.id != 0 {
             self.release_older_edits(key, record.ticket, &mut update);
         }
@@ -113,16 +127,16 @@ impl Store {
             .iter()
             .position(|r| r.id == id && record.ticket <= r.through && record.offers(r.response.action()))
         {
-            self.delivered.remove(&key);
+            self.drop_delivered(key);
             if !closed {
                 update.commands.push(Command::Close(id));
             }
             update.events.push(Event::Response(record.ticket, self.responses.remove(i).response));
         } else if closed {
-            self.delivered.remove(&key);
+            self.drop_delivered(key);
         } else {
             record.id = id;
-            self.delivered.insert(key, record);
+            self.insert_delivered(key, record);
         }
         self.responses.retain(|r| r.id != id);
         update
@@ -140,9 +154,9 @@ impl Store {
             self.pending.remove(&key);
             if let Some(previous) = self.earlier.get_mut(&key).and_then(Vec::pop) {
                 if previous.id != 0 {
-                    update = self.deliver(key, previous, previous.id, update);
+                    update = self.deliver(&key, previous, previous.id, update);
                 } else {
-                    self.pending.insert(key, previous);
+                    self.pending.insert(key.clone(), previous);
                 }
             } else if pending.live_replacement() != 0 && !self.delivered.contains_key(&key) {
                 update.commands.push(Command::Close(pending.id));

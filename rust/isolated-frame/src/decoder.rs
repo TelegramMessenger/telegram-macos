@@ -48,7 +48,15 @@ impl<A> Decoder<A> {
         if let Some((header, payload)) = &mut self.arriving {
             let taken = (header.payload_bytes - payload.len()).min(bytes.len());
             if taken > 0 {
+                if payload.is_empty() && bytes.len() == header.payload_bytes && bytes.capacity() == bytes.len() {
+                    *payload = bytes;
+                    return;
+                }
+                payload.reserve_exact(header.payload_bytes - payload.len());
                 payload.extend_from_slice(&bytes[..taken]);
+                if taken == bytes.len() {
+                    return;
+                }
                 bytes.drain(..taken);
             }
         }
@@ -105,9 +113,18 @@ impl<A> Decoder<A> {
         let header = self.header(length - HEADER_BYTES)?;
         admit(&header).map_err(Refusal::NotAdmitted)?;
         let start = self.position + LENGTH_BYTES + HEADER_BYTES;
+        if self.position == 0
+            && header.payload_bytes != 0
+            && start + header.payload_bytes == self.buffer.len()
+            && self.buffer.capacity() == self.buffer.len()
+        {
+            let mut payload = std::mem::take(&mut self.buffer);
+            payload.drain(..start);
+            return Ok(Some(Frame::new(header, payload)));
+        }
         self.position = (start + header.payload_bytes).min(self.buffer.len());
         let is_whole = self.position - start == header.payload_bytes;
-        let mut payload = Vec::with_capacity(header.payload_bytes);
+        let mut payload = Vec::with_capacity(if start == self.position { 0 } else { header.payload_bytes });
         payload.extend_from_slice(&self.buffer[start..self.position]);
         if self.available() == 0 {
             self.buffer = Vec::new();

@@ -16,7 +16,7 @@ public struct PrivateChats {
         var messages: [Message] = []
         let opened = try OfflineAccount.open(at: root.path) { transaction in
             transaction.updatePeersInternal(ids.map {
-                TelegramUser(id: $0, accessHash: nil, firstName: "Friend", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+                TelegramUser(id: $0, accessHash: .personal(1), firstName: "Friend", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
             }) { $1 }
             transaction.updatePeerCachedData(peerIds: Set(ids)) { id, _ in CachedUserData().withUpdatedFlags(id == ids[1] ? .copyProtectionEnabled : []) }
             _ = transaction.addMessages(ids.map {

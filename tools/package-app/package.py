@@ -86,13 +86,17 @@ icon=$(printf '%s' "$here" | sed 's/\\/\\\\/g; s/\t/\\t/g')
 argument=$(printf '%s' "$here" | sed 's/\\/\\\\\\\\/g; s/["`$]/\\\\&/g; s/%/%%/g; s/\t/\\t/g')
 prefix=
 case $here in *%* | *=*) prefix='/bin/sh ' ;; esac
-applications=${XDG_DATA_HOME:-$HOME/.local/share}/applications
+data=${XDG_DATA_HOME:-}
+case $data in /*) ;; *) data=$HOME/.local/share ;; esac
+applications=$data/applications
 entry=$applications/@ENTRY@
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     rm -f "$applications/$1"
-    links=$(readlink -f "${XDG_CONFIG_HOME:-$HOME/.config}/mimeapps.list" || :)
+    config=${XDG_CONFIG_HOME:-}
+    case $config in /*) ;; *) config=$HOME/.config ;; esac
+    links=$(readlink -f "$config/mimeapps.list" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
     sed -i -E '
@@ -226,7 +230,7 @@ def needed_versions(data):
 
 def check_versions(output, oldest):
     refused = []
-    for path in sorted(output.rglob("*")):
+    for path in sorted(output.rglob("*"), key=lambda path: path.relative_to(output).parts):
         if not path.is_file():
             continue
         with path.open("rb") as file:

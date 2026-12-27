@@ -285,17 +285,15 @@ def main():
             cases = list(cases)
             expected, found = run([swift], lines_of(cases)).split("\n"), run([rust], lines_of(cases)).split("\n")
             unequal = [i for i, (a, b) in enumerate(zip(expected, found)) if a != b]
-            wrong = [i for i in unequal if not marks_a_separator(cases[i])]
-            if wrong or len(expected) != len(found):
-                first = wrong[0] if wrong else 0
-                codes = sorted({ord(bytes.fromhex(cases[i][1][1:]).decode()[-1]) for i in wrong if name == "every scalar"})
-                raise SystemExit(f"{name}: {len(wrong)} differ, {cases[first]!r}: Swift {expected[first][:200]} Rust {found[first][:200]}\n" + " ".join(f"{c:X}" for c in codes)[:1500])
+            if unequal or len(expected) != len(found):
+                first = unequal[0] if unequal else 0
+                codes = sorted({ord(bytes.fromhex(cases[i][1][1:]).decode()[-1]) for i in unequal if name == "every scalar"})
+                raise SystemExit(f"{name}: {len(unequal)} differ, {cases[first]!r}: Swift {expected[first][:200]} Rust {found[first][:200]}\n" + " ".join(f"{c:X}" for c in codes)[:1500])
             accepted = sum(line.startswith("yes") for line in expected)
             read = {letter: sum(line.split("|")[-1].count(" " + letter) for line in expected) for letter in "PMEDUCL"}
             print(f"{name}: fields compared from " + ", ".join(f"{read[letter]} {word}" for letter, word in
                   zip("PMEDUCL", ["chat ids", "message ids", "media ids", "dates", "message cursors", "chat cursors", "links"])))
-            print(f"{name}: {len(cases)} calls, {accepted} accepted, {sum(line.startswith('yes hidden|') for line in expected)} hidden, "
-                  f"0 differences beside {len(unequal)} with a mark on a separator")
+            print(f"{name}: {len(cases)} calls, {accepted} accepted, {sum(line.startswith('yes hidden|') for line in expected)} hidden, 0 differences")
             if options.record and name == "random":
                 chosen = [(case, answer) for case, answer in zip(cases, expected) if len(lines_of([case])) < 400 and not marks_a_separator(case)]
                 yes = [pair for pair in chosen if not pair[1].startswith("no|")][:60]

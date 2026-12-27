@@ -13,7 +13,10 @@ pub fn open(_: u64, grammars: &[u8]) -> LoomBridgeAnswer {
         || {
             let grammars = grammars.to_vec();
             let tokenizer = Mutex::new(Some(Tokenizer::new(grammars.clone())?));
-            Some(Highlighter { grammars, tokenizer })
+            Some(Highlighter {
+                grammars,
+                tokenizer,
+            })
         },
     )
 }
@@ -25,8 +28,13 @@ pub fn tokenize(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         let language = std::str::from_utf8(language).ok()?;
         let code = std::str::from_utf8(code).ok()?;
         let held = find::<Highlighter>(id)?;
-        let mut place = held.tokenizer.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut tokenizer = place.take().or_else(|| Tokenizer::new(held.grammars.clone()))?;
+        let mut place = held
+            .tokenizer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let mut tokenizer = place
+            .take()
+            .or_else(|| Tokenizer::new(held.grammars.clone()))?;
         let reply = tokenizer.tokenize(language, code);
         *place = Some(tokenizer);
         reply

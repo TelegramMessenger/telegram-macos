@@ -950,9 +950,11 @@ dependencies = [
  "movie-file",
  "open-type",
  "telegram-agent-markup",
+ "telegram-album-grid",
  "telegram-assistant-motion",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
+ "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
  "telegram-clipboard-pictures",
@@ -972,15 +974,18 @@ dependencies = [
  "telegram-image-blur",
  "telegram-images",
  "telegram-jpeg-writer",
+ "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-menu-icons",
+ "telegram-message-parts",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
  "telegram-neural-motion",
  "telegram-news-avatars",
  "telegram-news-changes",
+ "telegram-notification-store",
  "telegram-particles",
  "telegram-pdf",
  "telegram-photo-editing",
@@ -993,6 +998,7 @@ dependencies = [
  "telegram-qr-reader",
  "telegram-qr-writer",
  "telegram-quote-slices",
+ "telegram-reveal-plan",
  "telegram-rich-text-copy",
  "telegram-selection-copy",
  "telegram-skin-folder",
@@ -1005,6 +1011,7 @@ dependencies = [
  "telegram-subject-cutout",
  "telegram-svg",
  "telegram-text-paste",
+ "telegram-text-reveal",
  "telegram-text-runs",
  "telegram-theme-filter",
  "telegram-video-thumbnail",
@@ -1029,6 +1036,9 @@ dependencies = [
 [[package]]
 name = "telegram-script-arguments"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-security-key-cbor"

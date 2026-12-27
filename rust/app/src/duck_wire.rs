@@ -1,8 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::Mutex;
 use telegram_duck_wire::{
-    ColorSpace, Framer, MAX_ADDS, RenderStatus, WelcomeStatus, encode_hello, encode_render, encode_rendered,
-    encode_welcome, validate_frame,
+    ColorSpace, Framer, MAX_ADDS, RenderStatus, WelcomeStatus, encode_hello, encode_render,
+    encode_rendered, encode_welcome, validate_frame,
 };
 
 struct Reader<'a>(&'a [u8]);
@@ -58,20 +58,25 @@ fn encode_border(_: u64, input: &[u8], output: &mut [u8]) -> bool {
             let height = r.i64()?;
             let slots = r.i64()?;
             let color_space = *[ColorSpace::Srgb, ColorSpace::DisplayP3].get(r.u8()? as usize)?;
-            r.0.is_empty().then(|| encode_hello(version, width, height, slots, color_space, output))?
+            r.0.is_empty()
+                .then(|| encode_hello(version, width, height, slots, color_space, output))?
         })(),
         2 => (|| {
             use WelcomeStatus::*;
             let version = r.u16()?;
             let oldest = r.u16()?;
-            let status = *[Ok, UnsupportedVersion, BadConfiguration, Unavailable].get(r.u8()? as usize)?;
+            let status =
+                *[Ok, UnsupportedVersion, BadConfiguration, Unavailable].get(r.u8()? as usize)?;
             let slots = r.i64()?;
             let width = r.i64()?;
             let height = r.i64()?;
             let slot_bytes = r.i64()?;
             let converts = r.u8()? != 0;
-            r.0.is_empty()
-                .then(|| encode_welcome(version, oldest, status, slots, width, height, slot_bytes, converts, output))?
+            r.0.is_empty().then(|| {
+                encode_welcome(
+                    version, oldest, status, slots, width, height, slot_bytes, converts, output,
+                )
+            })?
         })(),
         3 => (|| {
             let sequence = r.u32()?;
@@ -96,7 +101,20 @@ fn encode_border(_: u64, input: &[u8], output: &mut [u8]) -> bool {
                 }
             }
             r.0.is_empty().then(|| {
-                encode_render(sequence, slot, width, height, style, pose, sample, dim, look_x, look_y, &adds[..kept], output)
+                encode_render(
+                    sequence,
+                    slot,
+                    width,
+                    height,
+                    style,
+                    pose,
+                    sample,
+                    dim,
+                    look_x,
+                    look_y,
+                    &adds[..kept],
+                    output,
+                )
             })?
         })(),
         4 => (|| {
@@ -111,8 +129,19 @@ fn encode_border(_: u64, input: &[u8], output: &mut [u8]) -> bool {
             let beak_y = r.f32()?;
             let micros = r.u32()?;
             let beak = (flags & 2 != 0).then_some([beak_x, beak_y]);
-            r.0.is_empty()
-                .then(|| encode_rendered(sequence, slot, status, width, height, flags & 1 != 0, beak, micros, output))?
+            r.0.is_empty().then(|| {
+                encode_rendered(
+                    sequence,
+                    slot,
+                    status,
+                    width,
+                    height,
+                    flags & 1 != 0,
+                    beak,
+                    micros,
+                    output,
+                )
+            })?
         })(),
         _ => None,
     };

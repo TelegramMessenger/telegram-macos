@@ -37,7 +37,13 @@ import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
-HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()), ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust", "")]
+BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
+MEDIA_LIBRARIES = (
+    ("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""),
+    ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""),
+    ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
+)
+HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -279,8 +285,8 @@ def check_helpers(ready):
         sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
 
 
-def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
-    for script, name, sources, inside in HELPER_LIBRARIES:
+def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=HELPER_LIBRARIES):
+    for script, name, sources, inside in libraries:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
     declared = set() if SYSTEM in ("Linux", "Windows") else None
@@ -477,14 +483,14 @@ def copy_plane(output):
 
 
 def native_builds(engine):
-    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", *ROOT.glob("core-xprojects/*/build")]
+    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
 
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
     return unchanged.inputs(sources, [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
-                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS])
+                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
 
 
 def main():
@@ -507,6 +513,15 @@ def main():
         requirements.check(ROOT, SYSTEM, options.engine, unbuilt_calls, unbuilt_ffmpeg)
     elif not options.engine:
         sys.exit("Stage the engine first: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
+    if SYSTEM == "Linux":
+        target = os.environ.pop("CARGO_BUILD_TARGET", "")
+        if target:
+            version = run("cargo", "-vV", cwd=WINDOW, output=subprocess.PIPE)
+            host = re.search(r"^host: (\S+)$", version, re.M)
+            if not host:
+                sys.exit("Cannot determine the native Linux target from cargo -vV")
+            if target != host[1]:
+                sys.exit(f"TelegramHost builds natively on Linux: CARGO_BUILD_TARGET={target} does not match {host[1]}")
     if SYSTEM != "Darwin" and not GRAMMARS.is_file():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
@@ -534,12 +549,18 @@ def main():
         if current != checked or unfinished:
             first = f"Set {calls} aside and run" if not current and not unfinished and (calls / "SHA256SUMS").is_file() else "Run"
             sys.exit(f"--only-app cannot reuse the helpers because the call engine for {calls.name} changed during the build. {first} build.py once without --only-app")
+    if SYSTEM == "Darwin":
+        bash(BRIDGE[0])
+    elif not options.only_app:
+        rust_library(*BRIDGE)
     flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")
         flags += ["-Xlinker", windows_resource(PACKAGE, scratch, information)]
+    elif SYSTEM == "Darwin":
+        flags += [*mac.FLAGS, "-Xlinker", "-rpath", "-Xlinker", ROOT / "rust/app/build"]
     else:
-        flags += mac.FLAGS if SYSTEM == "Darwin" else ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
+        flags += ["-Xswiftc", "-use-ld=lld", "-Xlinker", "-z", "-Xlinker", "nostart-stop-gc", "-Xlinker", "-lfreetype", "-Xlinker", "-lfontconfig"]
     if options.sample_account:
         flags += ["-Xswiftc", "-DSAMPLE_ACCOUNT"]
     with short_folder(scratch) as short:
@@ -548,7 +569,7 @@ def main():
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)
-        elif not build_helpers(output, options.jobs, helpers):
+        elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES):
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
