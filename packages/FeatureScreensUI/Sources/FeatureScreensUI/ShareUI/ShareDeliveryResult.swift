@@ -124,10 +124,6 @@ protocol ShareDeliveryProviding: AnyObject {
 extension ShareDeliveryProviding { func outgoingMessageCount(comment: ChatTextInputState?) -> Int { messagesCount + (comment?.inputText.isEmpty == false ? 1 : 0) } }
 
 extension TelegramEngine {
-    func sharePeerWithSendAs(_ id: PeerId) -> Signal<(Peer, PeerId?), NoError> {
-        combineLatest(account.postbox.loadedPeerWithId(id), getCachedDataView(peerId: id, postbox: account.postbox))
-        |> take(1) |> map { ($0, ($1 as? CachedChannelData)?.sendAsPeerId) }
-    }
     func shareMessages(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
         account.postbox.transaction { transaction in
             ids.flatMap { id -> [Message] in

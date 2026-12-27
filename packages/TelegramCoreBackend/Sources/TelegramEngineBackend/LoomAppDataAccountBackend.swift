@@ -1174,14 +1174,11 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
 
     public func draftMessages() -> (
         load: (MessageId) -> Signal<Message?, NoError>,
-        enqueue: (PeerId, EnqueueMessage) -> Signal<[MessageId?], NoError>,
         edit: (MessageId, String, [MessageAttribute], OutgoingScheduleInfoMessageAttribute?) -> Signal<RequestEditMessageResult, RequestEditMessageError>
     ) {
         let engine = self.engine
         return ({ id in
             engine.data.get(EngineItem.Messages.Message(id: id)) |> map { $0?._asMessage() } |> deliverOnMainQueue
-        }, { peer, message in
-            enqueueMessages(account: engine.account, peerId: peer, messages: [message])
         }, { id, text, attributes, schedule in
             let entities = attributes.compactMap { $0 as? TextEntitiesMessageAttribute }.first
             let rich = attributes.compactMap { $0 as? RichTextMessageAttribute }.first

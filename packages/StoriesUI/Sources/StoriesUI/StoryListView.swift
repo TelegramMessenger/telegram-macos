@@ -645,7 +645,7 @@ final class StoryListView {
             guard let context else { return }
             switch id {
             case "saved":
-                _ = Sender.enqueue(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), context: context, peerId: context.peerId).start()
+                _ = Sender.enqueue(messages: [.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: context, peerId: context.peerId).start()
                 arguments?.actions?.notice("musicSaved")
             case "profile":
                 _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()
