@@ -1,3 +1,5 @@
+import catalog from "./entertainment.emoji.catalog.loom"
+
 func hasBanDeadline(personal, until) = personal && until != 0 && until != 2147483647
 func bandScrolled(offset) = min(max(offset, 0), 46)
 func bandAlpha(searching, offset) = searching ? 1 : 1 - bandScrolled(offset) / 46
@@ -13,6 +15,26 @@ component PickerSearchBand(searching, offset, menuPanel, fill) {
         PickerSearchPill(fill: fill) { content }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
         ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
     }.frame(height: 46).fillWidth().id("searchBand")
+}
+
+func categorySelectionFill() = pickerFillInks["tab"]
+func categoryArtwork(item) = mergeRecord(item, ["icon": catalog.categoryIcon(item.title) == "" ? nil : catalog.categoryIcon(item.title)])
+
+component PickerCategorySearch(text, query, category, categories, searchFocused) {
+    let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
+    if category != nil {
+        ZStack {
+            TintedMedia(name: "lottie:emoji_category_search_to_arrow:once", ink: "grayIcon@0.8").frame(width: 18, height: 18)
+        }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
+            .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+            .onTap { emit("closeSearch") }
+    } else {
+        ZStack(alignment: .leading) {
+            Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25, trailing: searchFocused ? 40 : 0).opacity(0).accessibility(role: "none")
+            PickerSearchInput(text: text).id("search").frame(width: 0).fillWidth().fillHeight()
+        }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1)
+    }
+    if showCategories { StickerCategories(category: category, categoryOrder: map(categories, item => categoryArtwork(item)), selectionFill: categorySelectionFill()).grow(1) }
 }
 
 component PickerTabBar(height, dividerTop, menuPanel, cardBacking = false) {

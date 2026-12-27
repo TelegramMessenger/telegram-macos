@@ -77,13 +77,14 @@ func freshResults() = search.answers(found, searchRequest(), selectedCategory, s
 func browsePacks() = catalog.browsePacks(data.packs, data.previewBudget, data.mode)
 func foundPacks() = search.matchingPacks(freshResults()?.infos ?? [], freshResults()?.entries ?? [], filter(data.packs, pack => pack.kind == "installed"))
 func packTabs() = catalog.packTabs(browsePacks(), data.mode, data.customTint)
-func tints() = catalog.pickerTints(data.mode, data.isGlass, data.dark, data.customTint)
+func tints() = catalog.pickerTints(data.mode, data.isGlass && data.mode != "emoji", data.dark, data.customTint)
+func tabTints() = catalog.pickerTints(data.mode, data.isGlass, data.dark, data.customTint)
 func animatedRecents() = catalog.recentAnimated(data.recentAnimated, data.reactions, data.topics, data.topicIcon, data.mode, data.isPremium)
 func reactionMode() = contains(["reactions", "quickReaction", "defaultTags"], data.mode)
 func reactionRows() = reactionMode() ? catalog.reactionSections(catalog.reactionPlan(data.topReactions, data.recentReactions, data.reactions, data.mode, data.userIsPremium, data.ignorePremium)) : []
 func statusRows() = data.mode == "status" || data.mode == "backgroundIcon" ? catalog.statusSections(
     catalog.statusItems(catalog.clearStatus(data.mode), data.statusDefaults, data.recentStatus, data.featuredStatus), data.mode == "status", data.expirationDate, data.timestamp) : []
-func unicodeRows() = hasSegmentsTab() ? catalog.unicodeSections(data.segments, data.recentEmoji, data.skins, count(animatedRecents()) > 0) : []
+func unicodeRows() = hasSegmentsTab() ? catalog.unicodeSections(data.segments, data.recentEmoji, data.skins, count(animatedRecents()) > 0, unicodeColumns()) : []
 func recentRows() = catalog.recentSections(animatedRecents(), hasSegmentsTab())
 func searchRows() = search.searchSections(data.mode, searchValues() ?? [], freshResults()?.items ?? [], freshResults()?.local ?? [], search.matchingLabels(data.statusSearch, searchValues()))
 
@@ -129,7 +130,7 @@ func selectionTone() = usesPickerStyle() || data.isGlass ? "tabGlass" : "tab"
 func selectionFill() = pickerFillInks[selectionTone()]
 func segmentsSelectionTone() = usesPickerStyle() || data.isGlass ? "tabGlassSoft" : "tabSoft"
 func tabBorderColor() = data.mode == "reactions" || data.isGlass ? color(.grayIcon, opacity: 0.1) : color(.separator)
-func searchPillFill() = isClearBg() || usesPickerStyle() ? "picker" : "surface"
+func searchPillFill() = data.mode != "emoji" && (isClearBg() || usesPickerStyle()) ? "picker" : "surface"
 func unicodeColumns() = packs.gridColumns(width, 20, 40)
 func unicodeCellWidth() = packs.gridCellWidth(width, 20, 40)
 func isPopup() = popupMaterial != ""
@@ -603,7 +604,7 @@ component TabsBar(footer, entries) {
                     if selected {
                         PickerFill(tone: selectionTone()).frame(width: tabHighlightSize(), height: tabHighlightSize()).matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
                     }
-                    TintedIcon(name: catalog.recentTabIcon(), ink: selected ? tints().recentActive : tints().recent, size: 26)
+                    TintedIcon(name: catalog.recentTabIcon(), ink: selected ? tabTints().recentActive : tabTints().recent, size: 26)
                 }.frame(width: 36, height: 36).pixelCenter().id("recent")
                     .keyframes(scale: appearScale(), duration: 0.35, delay: 0.1, curve: cubicBezier(0.5, 1.4, 0.6, 1), since: appearAt)
                     .pressScale(1.03).pressOpacity(1)
@@ -622,7 +623,7 @@ component TabsBar(footer, entries) {
                                     if segSelected {
                                         PickerFill(tone: selectionTone()).frame(width: 30, height: 30).matchedGeometry("segsel").animation(duration: 0.2, curve: "easeOut")
                                     }
-                                    TintedIcon(name: segSelected ? seg.activeIcon : seg.icon, ink: segSelected ? tints().activeIcon : tints().icon, size: 24)
+                                    TintedIcon(name: segSelected ? seg.activeIcon : seg.icon, ink: segSelected ? tabTints().activeIcon : tabTints().icon, size: 24)
                                 }.frame(width: 36, height: 36).pixelCenter().id("segTab." + str(seg.id))
                                     .pressOpacity(1)
                                     .accessibility(segmentTitle(seg.id), role: "radioButton", value: segSelected ? "1" : "0")
@@ -633,7 +634,7 @@ component TabsBar(footer, entries) {
                 } else {
                     ZStack {
                         if count(segments) > 0 {
-                            TintedIcon(name: segments[0].icon, ink: tints().icon, size: 24)
+                            TintedIcon(name: segments[0].icon, ink: tabTints().icon, size: 24)
                         }
                     }.frame(width: 36, height: 36).pixelCenter().id("segments")
                         .pressScale(1.03).pressOpacity(1)

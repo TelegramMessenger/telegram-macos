@@ -50,7 +50,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
         return ItemCollectionId(namespace: namespace, id: id)
     }
 
-    typealias Source = StickerGridSource<TelegramMediaFile, EmojiSearchCategories.Group, Signal<TelegramMediaFile?, NoError>>
+    typealias Source = StickerGridSource<TelegramMediaFile, Signal<TelegramMediaFile?, NoError>>
     private typealias Asset = (file: TelegramMediaFile?, emoji: Int64?, pending: Signal<TelegramMediaFile?, NoError>?)
 
     private final class Page {
@@ -107,10 +107,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     let peerId = ValuePromise<PeerId>(PeerId(0), ignoreRepeated: true)
     private let viewport = StickerViewport()
-    lazy var avatars = LoomPeerAvatars.make(account: context.account, fallback: LoomClosureImageSource(prefix: "stickerPanel:g:") { [weak self] name in
-        guard let id = name.split(separator: ":").dropFirst(2).first else { return nil }
-        return self?.categories[String(id)]?.categoryIcon()
-    })
+    lazy var avatars = LoomPeerAvatars.make(account: context.account)
     weak var view: LoomView? {
         didSet {
             guard view !== oldValue else { return }
@@ -219,21 +216,12 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
                 update([])
                 return {}
             }
-            var categoryRevision = 0
-            return (combineLatest(context.engine.stickers.emojiSearchCategories(kind: .combinedChatStickers), themeSignal) |> deliverOnMainQueue).start(next: { [weak self] categories, presentation in
+            return (context.engine.stickers.emojiSearchCategories(kind: .combinedChatStickers) |> deliverOnMainQueue).start(next: { [weak self] categories in
                 guard let self else { return }
-                categoryRevision &+= 1
-                let groups = categories?.groups ?? []
-                self.categories = Dictionary(groups.map { (String($0.id), $0) }, uniquingKeysWith: { first, next in
+                self.categories = Dictionary((categories?.groups ?? []).map { (String($0.id), $0) }, uniquingKeysWith: { first, next in
                     self.mode == .intro && next.kind == .greeting && first.kind != .greeting ? next : first
                 })
-                update(.list(groups.map { group in
-                    let icon = self.categories[String(group.id)]?.categoryIcon(theme: presentation)
-                    return ["id": .string(String(group.id)), "title": .string(group.title),
-                            "icon": icon == nil ? .null : .string("stickerPanel:g:\(group.id):\(categoryRevision)"),
-                            "greeting": .bool(group.kind == .greeting), "premium": .bool(group.kind == .premium),
-                            "identifiers": .list(group.identifiers.map(Value.string))]
-                }))
+                update(categories.pickerRows)
             }).dispose
         default: return {}
         }
@@ -341,6 +329,10 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     }
 
     var analyticsScreen: AnalyticsScreen? { viewport.analyticsScreen(mode: mode.rawValue).flatMap(AnalyticsScreen.init(rawValue:)) }
+    static func categoryLayer(_ element: Element, context: any AccountContextProtocol) -> LoomHostedLayer? {
+        Source.media(element.style.image) { _, _, _ in nil }.map { StickersPanelCell(context: context, source: $0) }
+    }
+
     var layers: LoomHostedLayerFactory {
         { [weak self] element in
             guard let self else { return nil }
@@ -460,7 +452,7 @@ public final class StickerGridMedia: LoomMediaViewport, LoomBoundLibrary, LoomAp
     }
 
     func source(media name: String) -> Source? {
-        Source.media(name, categories: categories) { self.asset($0, $1, $2) }
+        Source.media(name) { self.asset($0, $1, $2) }
     }
 
     private func track(_ cell: StickersPanelCell, name: String) {
@@ -709,7 +701,7 @@ private extension TelegramEngine {
     }
 }
 
-fileprivate extension StickerGridSource where File == TelegramMediaFile, Category == EmojiSearchCategories.Group, Pending == Signal<TelegramMediaFile?, NoError> {
+fileprivate extension StickerGridSource where File == TelegramMediaFile, Pending == Signal<TelegramMediaFile?, NoError> {
     @discardableResult
     func resolve(_ apply: @escaping (TelegramMediaFile) -> Void) -> Disposable? {
         switch self {
@@ -828,8 +820,8 @@ private final class StickersPanelCell: LoomLayerProvider {
             }
         case let .emoji(fileId):
             layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: animation, tint: tint ?? LoomColor.clear)
-        case let .category(group):
-            layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: group.id, file: nil, emoji: ""), size: size, playPolicy: animation, getColors: { _ in tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? [] }, ignorePreview: true)
+        case let .category(fileId):
+            layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: animation, getColors: { _ in tint.map { [LottieColor(keyPath: "", cgColor: $0)] } ?? [] }, ignorePreview: true)
         }
         layer.superview = view as? PlatformHost
         layer.frame = size.bounds

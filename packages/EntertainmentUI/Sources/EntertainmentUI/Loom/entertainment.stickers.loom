@@ -70,10 +70,10 @@ func categoryOrder() {
 }
 
 func fittedSize(w, h) {
-    let scale = min(60 / max(1, w), 60 / max(1, h))
+    let scale = min(cellSide() / max(1, w), cellSide() / max(1, h))
     return ["w": floor(w * scale), "h": floor(h * scale)]
 }
-func cellFitted(item) = item.w != nil && item.h != nil ? fittedSize(item.w, item.h) : ["w": 60, "h": 60]
+func cellFitted(item) = item.w != nil && item.h != nil ? fittedSize(item.w, item.h) : ["w": cellSide(), "h": cellSide()]
 func cellMedia(section, item) = "stickerPanel:c:" + section.id + ":" + item.id
 func packTitle(pack) = pack.title == "" ? pack.shortName : pack.title
 func uniqueById(items) {
@@ -165,12 +165,13 @@ func searchFiles(result) {
     return map(result.related ?? [], "token") + found + map(result.premium ?? [], "token")
 }
 func searchEmpty() = search.related == nil && count(search.found) == 0 && search.premium == nil
-func gridColumns() = ceil((max(width, 350) - 65) / 70)
+func gridColumns() = ceil((max(width, 300) - 65) / 70)
+func cellSide() = floor(max(width, 300) / gridColumns()) - 10
 func sectionRows(group, columns) {
     let header = group.header
     let lines = chunk(group.items, columns)
     let prefix = "l." + header.id + "."
-    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": prefix + str(index), "height": 65, "section": header, "cells": cells])
+    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": prefix + str(index), "height": cellSide() + 5, "section": header, "cells": cells])
 }
 func sectionRowRange(groups, columns, start, end) {
     let middle = floor((start + end) / 2)
@@ -207,7 +208,7 @@ func activeTab() {
 }
 func isFavorite(id) = contains(map(packs.saved ?? [], "id"), id)
 func favoriteLimit() = limits.current.favedStickers ?? count(packs.saved ?? []) + 1
-func selectionFill() = menuPanel ? color(light: "#858e9933", dark: "#80808040") : color(.surface)
+func selectionFill() = categorySelectionFill()
 func sectionTitle(section) = section.kind == "recent" ? l10n("Stickers.Recent") : section.kind == "premium" ? l10n("Stickers.Premium") : section.title
 func tabIcon(tab, active) = tab.kind == "saved" ? (active ? "icon.stickerPanelFavoriteActive" : "icon.stickerPanelFavorite")
     : tab.kind == "recent" ? (active ? "icon.stickerPanelRecentActive" : "icon.stickerPanelRecent")
@@ -497,9 +498,9 @@ on prepare() { stickerPanel.mediaVisibility("prepare") }
 
 component StickerCell(section, item, column) {
     Media(cellMedia(section, item))
-        .frame(width: 60, height: 60)
-        .margin(leading: 5 + 70 * column + (item.w >= 1 && item.w >= item.h ? 0 : floor((60 - cellFitted(item).w) / 2)),
-                top: item.h >= 1 && item.h >= item.w ? 0 : floor((60 - cellFitted(item).h) / 2))
+        .frame(width: cellSide(), height: cellSide())
+        .margin(leading: 5 + floor(max(width, 300) * column / gridColumns()) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
+                top: item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2))
         .id(section.cellPrefix + item.id)
         .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
@@ -513,7 +514,7 @@ component CreateTile(cell) {
     Surface(role: "surface", shape: "tile") {
         Surface(role: "accent", shape: "capsule") {}.frame(width: 16, height: 2)
         Surface(role: "accent", shape: "capsule") {}.frame(width: 2, height: 16)
-    }.frame(width: 60, height: 60)
+    }.frame(width: cellSide(), height: cellSide())
         .margin(leading: 5, top: 0)
         .id(cell.id)
         .accessibility(l10n("Stickers.ViewController.CreateSticker"), role: "button")
@@ -542,7 +543,7 @@ component TabItem(tab, active) {
 }
 
 PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searching: searching(), offset: offset,
-                  menuPanel: menuPanel, searchFill: menuPanel ? "window" : "surface", emptySearch: search != nil && searchEmpty(),
+                  menuPanel: menuPanel, searchFill: "surface", emptySearch: search != nil && searchEmpty(),
                   footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, animateSpacer: true) {
     slot grid(footer) {
         ScrollView {
@@ -568,20 +569,7 @@ PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searchin
         }.frame(height: 36).fillWidth().margin(top: footer ? 1 : 5)
     }
     slot search {
-        let showCategories = count(categories) > 0 && query == "" && (category != nil || !searchFocused)
-        if category != nil {
-            ZStack {
-                TintedMedia(name: "lottie:emoji_category_search_to_arrow:once", ink: "grayIcon@0.8").frame(width: 18, height: 18)
-            }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
-                .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
-                .onTap { emit("closeSearch") }
-        } else {
-            ZStack(alignment: .leading) {
-                Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
-                PickerSearchInput(text: $query).id("search").frame(width: 0).fillWidth().fillHeight()
-            }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1)
-        }
-        if showCategories { StickerCategories(category: category, categoryOrder: categoryOrder(), selectionFill: selectionFill()).grow(1) }
+        PickerCategorySearch(text: $query, query: query, category: category, categories: categoryOrder(), searchFocused: searchFocused)
     }
-    slot emptyStatus { StickerSearchStatus(searchLoading: searchLoading(), search: search, category: category, columns: gridColumns()) }
+    slot emptyStatus { StickerSearchStatus(searchLoading: searchLoading(), search: search, category: category, columns: gridColumns(), side: cellSide()) }
 }

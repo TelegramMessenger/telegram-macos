@@ -183,7 +183,7 @@ test "virtual rows preserve header and line keys across widths" {
     ]])
     expect(count(gridRows(searchSections(), 5)) == 3)
     expect(gridRows(searchSections(), 5)[0].id == "h.found.1_9" && gridRows(searchSections(), 5)[1].id == "l.found.1_9.0" && gridRows(searchSections(), 5)[2].id == "l.found.1_9.1")
-    expect(count(gridRows(searchSections(), 6)) == 2 && gridRows(searchSections(), 6)[0].height == 55 && gridRows(searchSections(), 6)[1].height == 65)
+    expect(count(gridRows(searchSections(), 6)) == 2 && gridRows(searchSections(), 6)[0].height == 55 && gridRows(searchSections(), 6)[1].height == 64)
     expect(gridRows(searchSections(), 5)[2].cells == [["id": "6", "premium": false]])
 }
 
@@ -454,4 +454,13 @@ test "a favourite with Premium, or where it can't be bought, offers nothing" {
     expect(!favReached)
     set(limits: nil)
     expect(favoriteLimit() == 6)
+}
+
+test "stickers fill the row at any width" {
+    set(width: 308)
+    expect(gridColumns() == 4 && cellSide() == 67)
+    set(width: 350)
+    expect(gridColumns() == 5 && cellSide() == 60)
+    set(width: 400)
+    expect(gridColumns() == 5 && cellSide() == 70)
 }
