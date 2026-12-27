@@ -672,3 +672,13 @@ test "the page slide timer follows its configured duration" {
     advance(210)
     expect(state("sliding") == false)
 }
+
+test "the stars of a like leave the dislike in its place" {
+    set(rows: [["key": 5, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "avatarMode": "hidden", "bar": ["motion": true, "liked": false, "burst": nil], "actions": ["y": 40, "comments": false, "forward": false, "views": nil, "feedback": true, "liked": false]]]])
+    expect(element("news_post_action_notInterested_5").frame.x == element("news_post_action_interesting_5").frame.x + 37)
+    expect(element("news_post_action_notInterested_5").frame.y == element("news_post_action_interesting_5").frame.y)
+    set(rows: [["key": 5, "kind": "post", "mode": "expanded", "height": 100, "width": 600, "reader": true, "x": ["nameH": 18, "columnW": 526, "avatarMode": "hidden", "bar": ["motion": true, "liked": true, "burst": ["kind": "interesting", "at": 0]], "actions": ["y": 40, "comments": false, "forward": false, "views": nil, "feedback": true, "liked": true]]]])
+    expect(element("news_post_burst_5").exists)
+    expect(element("news_post_action_notInterested_5").frame.x == element("news_post_action_interesting_5").frame.x + 37)
+    expect(element("news_post_action_notInterested_5").frame.y == element("news_post_action_interesting_5").frame.y)
+}
