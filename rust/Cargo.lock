@@ -727,6 +727,9 @@ dependencies = [
 [[package]]
 name = "telegram-message-preview"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-message-rules"
