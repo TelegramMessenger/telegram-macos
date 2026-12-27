@@ -24,6 +24,8 @@ state modifiedFlags = nil
 state mediaRevealed = false
 state price = nil
 state boosters = nil
+state lastPrice = nil
+state lastBoosters = nil
 state seeded = false
 state slowShown = nil
 state slowBusy = false
@@ -82,10 +84,14 @@ on change(name) {
 
 on toggle(id) {
     if id == "chargeStars" {
-        price = price != nil ? nil : deferChanges ? min(10, data.maxStars) : 500
+        let before = price
+        price = before != nil ? nil : lastPrice ?? (deferChanges ? min(10, data.maxStars) : 500)
+        lastPrice = before
         if !deferChanges { peers.setPaidMessagePrice(peerId, price) }
     } else if id == "restrictBoosters" {
-        boosters = boosters != nil ? nil : 1
+        let before = boosters
+        boosters = before != nil ? nil : lastBoosters ?? 1
+        lastBoosters = before
         if !deferChanges { peers.setBoostsToUnrestrict(peerId, boosters) }
     }
 }
