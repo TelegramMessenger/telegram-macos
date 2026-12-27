@@ -122,6 +122,10 @@ name = "telegram-svg"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-text-runs"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-theme-filter"
 version = "0.1.0"
 
