@@ -43,9 +43,10 @@ extension ChatController {
         })
     }
 
-    private func canSend(to peer: Peer, media: Media? = nil) -> Bool {
-        let presentation = chatInteraction.presentation
-        return peer.canSendMessage(mode.isThreadMode, media: media, threadData: presentation.threadInfo, cachedData: presentation.cachedData)
+    private func canSend(_ media: Media? = nil) -> Bool {
+        guard let text = chatInteraction.presentation.sendRefusal(for: media) else { return true }
+        LoomAppUI.toast(text, for: context.window)
+        return false
     }
 
     private var canSendRichDraft: Bool {
@@ -755,14 +756,14 @@ extension ChatController {
         }
 
         let sendPlainText: (String, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] text, inheritedContext, request in
-            guard let strongSelf = self, let peer = strongSelf.chatInteraction.presentation.peer else {
+            guard let strongSelf = self, strongSelf.chatInteraction.presentation.peer != nil else {
                 request?.end()
                 return
             }
             let analyticsContext = (inheritedContext ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
             let analyticsPresentation = analyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
-            guard strongSelf.canSend(to: peer) else {
+            guard strongSelf.canSend() else {
                 request?.fail(.chatPermission)
                 return
             }
@@ -795,13 +796,9 @@ extension ChatController {
             })
         }
 
-        chatInteraction.sendPlainText = { text in
-            sendPlainText(text, nil, nil)
-        }
+        chatInteraction.sendPlainText = { sendPlainText($0, nil, nil) }
 
-        chatInteraction.hashtag = { [weak self] hashtag in
-            context.bindings.globalSearch(hashtag, self?.chatInteraction.hiddenChatsFloor == nil ? peerId : nil, nil)
-        }
+        chatInteraction.hashtag = { [weak self] in context.bindings.globalSearch($0, self?.chatInteraction.hiddenChatsFloor == nil ? peerId : nil, nil) }
 
         chatInteraction.sendLocation = { [weak self] coordinate, venue in
             let media = TelegramMediaMap(latitude: coordinate.latitude, longitude: coordinate.longitude, heading: nil, accuracyRadius: nil, venue: venue, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil)
@@ -848,9 +845,7 @@ extension ChatController {
             }
         }
 
-        chatInteraction.sendMedia = { [weak self] media in
-            self?.chatInteraction.sendMediaWithJourney?(media, nil, nil)
-        }
+        chatInteraction.sendMedia = { [weak self] in self?.chatInteraction.sendMediaWithJourney?($0, nil, nil) }
 
         let sendMediaWithAnalytics: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?, ChatInteraction.Schedule?) -> Void = { [weak self] media, journey, analyticsContext, recordingRequest, schedule in
             let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext()) ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
@@ -931,7 +926,6 @@ extension ChatController {
         }
 
         chatInteraction.sendMediaWithJourney = { sendMediaWithAnalytics($0, $1, $2, nil, nil) }
-
         chatInteraction.sendRecordingMediaWithAnalytics = { sendMediaWithAnalytics($0, nil, $1, $2, $3) }
 
         let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, inheritedContext, stickerRequest in
@@ -947,7 +941,7 @@ extension ChatController {
                 stickerRequest?.end()
                 return
             }
-            if strongSelf.canSend(to: peer, media: file) {
+            if strongSelf.canSend(file) {
                 let invoke:()->Void = { [strongSelf] in
                     let origin = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: peerId)
                     let presentation = origin.beginPresentation()
@@ -1053,21 +1047,11 @@ extension ChatController {
             }
         }
 
-        chatInteraction.sendAppFile = { file, silent, query, schedule, collectionId, caption, preSchedule in
-            sendAppFileWithAnalytics(file, silent, query, schedule, collectionId, caption, preSchedule, nil, nil)
-        }
+        chatInteraction.sendAppFile = { sendAppFileWithAnalytics($0, $1, $2, $3, $4, $5, $6, nil, nil) }
+        chatInteraction.sendAppFileWithContext = { sendAppFileWithAnalytics($0, $1, $2, $3, $4, $5, $6, $7, nil) }
+        chatInteraction.sendCreatedStickerWithAnalytics = { sendAppFileWithAnalytics($0, false, nil, false, nil, nil, nil, $1, $2) }
 
-        chatInteraction.sendAppFileWithContext = { file, silent, query, schedule, collectionId, caption, preSchedule, analyticsContext in
-            sendAppFileWithAnalytics(file, silent, query, schedule, collectionId, caption, preSchedule, analyticsContext, nil)
-        }
-
-        chatInteraction.sendCreatedStickerWithAnalytics = { file, analyticsContext, request in
-            sendAppFileWithAnalytics(file, false, nil, false, nil, nil, nil, analyticsContext, request)
-        }
-
-        chatInteraction.sendMedias = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText in
-            self?.chatInteraction.sendMediasWithAnalytics?(medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, nil, 0, [])
-        }
+        chatInteraction.sendMedias = { [weak self] in self?.chatInteraction.sendMediasWithAnalytics?($0, $1, $2, $3, $4, $5, $6, $7, $8, nil, 0, []) }
 
         chatInteraction.sendMediasWithAnalytics = { [weak self] medias, caption, isCollage, additionText, silent, atDate, isSpoiler, messageEffect, leadingText, submission, part, spoilerIndices in
             let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
@@ -1076,19 +1060,14 @@ extension ChatController {
             submission?.restrict(to: schedulingAnalyticsContext)
             let analyticsPresentation = schedulingAnalyticsContext.beginPresentation()
             defer { analyticsPresentation.end() }
-            if customChatContents != nil {
-                submission?.discard()
-            }
+            if customChatContents != nil { submission?.discard() }
             if let strongSelf = self, let contents = customChatContents, contents.acceptsStagedFiles, caption.inputText.isEmpty, atDate == nil, contents.stageMedia(medias) {
                 _ = strongSelf.context.window.makeFirstResponder(strongSelf.genericView.inputView.textView.responder)
                 return
             }
             if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
                 let presentation = strongSelf.chatInteraction.presentation
-                
-                let canSend = medias.allSatisfy { strongSelf.canSend(to: peer, media: $0) } && ((additionText?.inputText.isEmpty ?? true) || presentation.textRestriction == nil)
-                
-                if canSend {
+                if medias.allSatisfy({ strongSelf.canSend($0) }), additionText?.inputText.isEmpty != false || strongSelf.canSend() {
                     func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
                         let schedulingAnalyticsContext = controller.chatInteraction.captureAnalyticsContext(inherited: schedulingAnalyticsContext).restricting(peerId: peerId)
                         submission?.restrict(to: schedulingAnalyticsContext)
@@ -1128,12 +1107,10 @@ extension ChatController {
         }
 
         chatInteraction.shareSelfContact = { [weak self] replyId in
-            if self?.mode.customChatContents?.kind.isLocalConversation == true {
-                return
-            }
-            guard let strongSelf = self, let peer = strongSelf.chatInteraction.peer, let myPeer = context.myPeer as? TelegramUser else { return }
+            if self?.mode.customChatContents?.kind.isLocalConversation == true { return }
+            guard let strongSelf = self, strongSelf.chatInteraction.peer != nil, let myPeer = context.myPeer as? TelegramUser else { return }
             let media = TelegramMediaContact(firstName: myPeer.firstName ?? "", lastName: myPeer.lastName ?? "", phoneNumber: myPeer.phone ?? "", peerId: myPeer.id, vCardData: nil)
-            guard strongSelf.canSend(to: peer, media: media) else { return }
+            guard strongSelf.canSend(media) else { return }
             let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(sourcePeerId: replyId?.peerId)
             confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: analyticsContext, invoke: { [weak strongSelf] in
                 guard let strongSelf else { return }
@@ -1159,7 +1136,7 @@ extension ChatController {
                 strongSelf.chatInteraction.sendMessage(false, nil, nil)
                 return
             }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer, strongSelf.canSend(to: peer) {
+            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer, strongSelf.canSend() {
                 func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
                     var commandText = "/" + command.command.text
                     if controller.chatInteraction.peerId.namespace != Namespaces.Peer.CloudUser, let addressName = command.peer.addressName, !addressName.isEmpty {
@@ -1191,9 +1168,7 @@ extension ChatController {
             }
         }
 
-        chatInteraction.presentPreviewSender = { [weak self] urls, asMedia, caption, analyticsContext in
-            self?.chatInteraction.presentPreviewSenderWithJourney?(urls, asMedia, caption, analyticsContext, nil)
-        }
+        chatInteraction.presentPreviewSender = { [weak self] in self?.chatInteraction.presentPreviewSenderWithJourney?($0, $1, $2, $3, nil) }
 
         chatInteraction.presentPreviewSenderWithJourney = { [weak self] urls, asMedia, caption, analyticsContext, journey in
             if let `self` = self {
@@ -1251,10 +1226,8 @@ extension ChatController {
         }
 
         chatInteraction.setChatMessageAutoremoveTimeout = { [weak self] seconds in
-            guard let strongSelf = self else {
-                return
-            }
-            if let peer = strongSelf.chatInteraction.peer, strongSelf.canSend(to: peer) {
+            guard let strongSelf = self else { return }
+            if let peer = strongSelf.chatInteraction.peer, strongSelf.canSend() {
                 _ = (context.engine.peers.setChatMessageAutoremoveTimeoutInteractively(peerId: peer.id, timeout: seconds) |> deliverOnMainQueue).start(completed: scrollAfterSend)
             }
             scrollAfterSend()

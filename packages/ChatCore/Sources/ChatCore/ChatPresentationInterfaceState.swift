@@ -562,6 +562,14 @@ public final class ChatPresentationInterfaceState: Equatable {
         return texts.contains(nil) ? nil : texts.first ?? nil
     }
 
+    public func sendRefusal(for media: Media? = nil, cachedData newer: CachedPeerData? = nil) -> String? {
+        let cachedData = newer ?? cachedData
+        if let text = permissionText(from: peer, forAll: sendingRights(for: media), cachedData: cachedData) { return text }
+        if peer?.canSendMessage(chatMode.isThreadMode, media: media, threadData: threadInfo, cachedData: cachedData) != false { return nil }
+        if case let .restricted(text) = state { return text }
+        return L.chatSend.failureChatWriteForbidden
+    }
+
     public var allowedSendingKinds: [String] {
         let kinds: [(TelegramChatBannedRightsFlags, String)] = [
             (.banSendText, "text"),

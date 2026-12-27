@@ -54,6 +54,10 @@ enum L {
         static var openChat: String { Localization.translate(key: "ChatInput.OpenChat", hash: 0xa73f4b53b539659f) }
     }
 
+    enum chatSend {
+        static var failureChatWriteForbidden: String { Localization.translate(key: "ChatSend.Failure.ChatWriteForbidden", hash: 0x4e25722df961e0fc) }
+    }
+
     enum chatService {
         static var giftUsedForCrafting: String { Localization.translate(key: "ChatService.GiftUsedForCrafting", hash: 0x6ba4c91ca25ba72b) }
     }

@@ -437,6 +437,7 @@ on sendResult(status, detail) {
         ui.confirm("boostConfirmed", nil, l10n("BoostGroup.ChatInput.SendMedia"), l10n("BoostGroup.ChatInput.Boost"), false)
     } else if status == "sourceInvalid" {
         ui.shake("sendButton")
+        if detail == true { ui.toast(l10n("ChatSend.Failure.TopicDeleted")) }
     } else if status == "slowModeMultiple" {
         ui.tooltip("sendButton", l10n("SlowMode.Multiple.Error"))
     }
