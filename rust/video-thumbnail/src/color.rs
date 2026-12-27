@@ -1,0 +1,87 @@
+use crate::average::Planes;
+use crate::wide;
+use crate::{Color, Format};
+
+pub struct Conversion {
+    pub red: f64,
+    pub blue: f64,
+    pub red_weight: f64,
+    pub blue_weight: f64,
+    pub luma_gain: f64,
+    pub chroma_gain: f64,
+    pub base: f64,
+}
+
+impl Conversion {
+    fn new(format: Format, matrix: i64) -> Self {
+        let (red, blue, red_weight, blue_weight) = match matrix {
+            2 => (1.5748, 1.8556, 0.2126, 0.0722),
+            3 => (1.4746, 1.8814, 0.2627, 0.0593),
+            _ => (1.402, 1.772, 0.299, 0.114),
+        };
+        let (luma_gain, chroma_gain, base) =
+            if format == Format::FullRange { (1.0, 1.0, 0.0) } else { (255.0 / 219.0, 255.0 / 224.0, 16.0) };
+        Self { red, blue, red_weight, blue_weight, luma_gain, chroma_gain, base }
+    }
+
+    pub fn factors(&self) -> [f64; 4] {
+        let green = 1.0 - self.red_weight - self.blue_weight;
+        [
+            self.red * self.chroma_gain,
+            self.red * self.red_weight / green * self.chroma_gain,
+            self.blue * self.blue_weight / green * self.chroma_gain,
+            self.blue * self.chroma_gain,
+        ]
+    }
+}
+
+pub fn bgra(format: Format, width: usize, height: usize, planes: &Planes, color: Color) -> Vec<u8> {
+    let conversion = Conversion::new(format, color.matrix);
+    let mut result = vec![255; width * height * 4];
+    if color.primaries == 3 && format != Format::VideoRangeAlpha {
+        wide::convert(&conversion, color.transfer, width, planes, &mut result);
+    } else {
+        matrixed(&conversion, width, planes, &mut result);
+        if format == Format::VideoRangeAlpha {
+            premultiply(&planes.alpha, &mut result);
+        }
+    }
+    result
+}
+
+type Line<'a> = ((&'a mut [u8], &'a [u8]), &'a [u8]);
+
+pub fn lines<'a>(width: usize, planes: &'a Planes, result: &'a mut [u8]) -> impl Iterator<Item = Line<'a>> {
+    let chroma = planes.chroma.chunks_exact(width.div_ceil(2) * 2).flat_map(|row| [row, row]);
+    result.chunks_exact_mut(width * 4).zip(planes.luma.chunks_exact(width)).zip(chroma)
+}
+
+fn matrixed(conversion: &Conversion, width: usize, planes: &Planes, result: &mut [u8]) {
+    let fixed = |value: f64| (value * 65536.0).round() as i32;
+    let scale = fixed(conversion.luma_gain);
+    let offset = 32768 - conversion.base as i32 * scale;
+    let [red, green_red, green_blue, blue] = conversion.factors().map(fixed);
+    for ((line, luma), chroma) in lines(width, planes, result) {
+        for ((pixels, luma), pair) in line.chunks_mut(8).zip(luma.chunks(2)).zip(chroma.as_chunks::<2>().0) {
+            let (cb, cr) = (i32::from(pair[0]) - 128, i32::from(pair[1]) - 128);
+            let shifts = [offset + cb * blue, offset - cb * green_blue - cr * green_red, offset + cr * red];
+            for (pixel, &luma) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(luma) {
+                let value = i32::from(luma) * scale;
+                for (byte, shift) in pixel.iter_mut().zip(shifts) {
+                    *byte = ((value + shift) >> 16).clamp(0, 255) as u8;
+                }
+            }
+        }
+    }
+}
+
+fn premultiply(alpha: &[u8], result: &mut [u8]) {
+    for (pixel, &alpha) in result.as_chunks_mut::<4>().0.iter_mut().zip(alpha) {
+        pixel[3] = alpha;
+        if alpha != 255 {
+            for byte in &mut pixel[..3] {
+                *byte = ((u32::from(*byte) * u32::from(alpha) + 127) / 255) as u8;
+            }
+        }
+    }
+}

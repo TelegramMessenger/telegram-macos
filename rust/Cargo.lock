@@ -182,6 +182,10 @@ name = "telegram-tiff-pictures"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-video-thumbnail"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
 
