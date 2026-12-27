@@ -9,9 +9,35 @@ func plainLetter(letter) {
     return at < 0 ? letter : substring(plainLetters, at, at + 1)
 }
 
-func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё̀-ͯ]", 4096) ?? []
 
-func plain(text, accents) = reduce(unique(accents), text, (plain, letter) => replace(plain, letter, plainLetter(letter)))
+func combiningMark(letter) {
+    let point = codepoints(letter)[0]
+    return point >= 768 && point <= 879
+}
+
+func plainBase(base, letter) {
+    let plain = plainLetter(base)
+    return plain != base || contains(plainLetters, base) ? plain : letter
+}
+
+func plainAccent(letter) {
+    let points = codepoints(letter)
+    return letter == "й" ? "й" : letter == "i̇" ? letter :
+        count(points) == 1 ? plainLetter(letter) : plainBase(fromCodepoints([points[0]]), letter)
+}
+
+func plainClusters(text) {
+    let letters = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й", 4096) ?? []
+    let longestFirst = sortBy(unique(letters), letter => -count(codepoints(letter)))
+    return reduce(longestFirst, text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
+}
+
+func plain(text, accents) {
+    let letters = unique(accents)
+    return any(letters, letter => combiningMark(letter)) ? plainClusters(text) :
+        reduce(letters, text, (plain, letter) => replace(plain, letter, plainLetter(letter)))
+}
 
 func latinKey(key) {
     let at = indexOf(russianKeys, key)
