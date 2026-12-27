@@ -67,8 +67,8 @@ enum ChatInputAttachMenu {
                 "user": .bool(peer.isUser), "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel),
                 "channelBansText": .bool(peer.hasBannedRights(.banSendText)),
             ])
-            let supportsWallet: Bool
-            if #available(macOS 10.15, *) { supportsWallet = true } else { supportsWallet = false }
+            let hasWallet: Bool
+            if #available(macOS 10.15, *) { hasWallet = context.appConfiguration.isWalletAvailable && AppActions.perform(.featureHasWallet, context) == true } else { hasWallet = false }
             let supportsEditor: Bool
             if #available(macOS 12, *) { supportsEditor = true } else { supportsEditor = false }
             let facts: Value = .record(LoomRecord([
@@ -82,7 +82,7 @@ enum ChatInputAttachMenu {
                 "interactionUser": .bool(chatInteraction.peer?.isUser == true), "interactionBot": .bool(chatInteraction.peer?.isBot == true),
                 "mainUser": .bool(mainPeer?.isUser == true), "mainPremium": .bool(mainPeer?.isPremium == true),
                 "giftMenu": .bool(context.premiumLimits.show_premium_gift_in_attach_menu),
-                "walletSupported": .bool(supportsWallet), "wallet": .bool(context.appConfiguration.getBoolValue("wallet_available", orElse: false)),
+                "wallet": .bool(hasWallet),
                 "moneyRecipient": .bool((peer as? TelegramUser)?.canBeDirectRecipient(accountPeerId: context.peerId) == true),
                 "editorSupported": .bool(supportsEditor), "editor": .bool(context.appConfiguration.isRichTextEditorEnabled),
                 "assistantLayout": .bool(chatInteraction.assistantLayout), "restricted": .bool(presentation.textRestriction != nil),

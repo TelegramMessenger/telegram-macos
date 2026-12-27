@@ -172,3 +172,8 @@ test "selected text of a message that cannot be replied to offers no quote" {
     handle("menu", args: [["action": false, "saved": false, "preview": false, "log": false, "storyMention": false, "mode": "history", "chatMode": "history", "threadMode": false, "textCopyAllowed": true, "failed": true, "unsent": true, "sending": false, "incoming": false, "protected": false, "scheduled": false, "scheduledCloud": false, "processing": false, "hasPeer": true, "peerAlive": true, "sameChat": true, "ephemeral": false, "ephemeralNoReply": false, "canReply": false, "pollOption": false, "canDelete": true, "canEdit": false, "textLayout": true, "premium": false, "premiumBlocked": false, "fromAdPromo": false, "assistantLayout": false, "canViewAuthor": false, "showsPinnedSource": false, "translating": false, "summarizing": false, "textSelected": true, "muteTranslate": false, "translateEnabled": true, "untranslated": ["en"], "rich": false, "isPoll": false, "knownPlainPeer": true, "selectedText": false, "translations": ["message": ["lang": "de"]], "mediaStory": false, "groupPhotos": 0, "editFiles": [], "pinned": false, "pinRule": "user", "forward": ["submenu": false], "threadRoot": false, "readStats": false, "isRead": true, "channelNotAdmin": false, "factCheck": false, "canReport": false, "updatingMedia": false]])
     expect(count(where(state("items"), "id", "quote")) == 0 && count(where(state("items"), "id", "reply")) == 0)
 }
+
+test "Transfer message menu offers Send Money only when sendMoney is enabled" {
+    expect(firstBlock(["sendMoney": true]) == [["title": "Send Money", "icon": "menu_gram", "id": "sendMoney"]])
+    expect(firstBlock(["sendMoney": false]) == [])
+}

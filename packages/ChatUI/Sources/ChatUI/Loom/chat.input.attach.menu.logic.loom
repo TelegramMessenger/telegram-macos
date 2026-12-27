@@ -39,7 +39,7 @@ func attachmentNormalRows(v, bots) {
         ? [attachmentMenuItem("quickReply", l10n("Chat.Input.Attach.QuickReply"), "menu_reply")] : []
     let gift = !v.assistant && v.giftMenu && v.mainUser && !v.mainPremium
         ? [attachmentMenuItem("gift", l10n("InputAttach.Popover.Gift"), "menu_gift")] : []
-    let money = !v.assistant && !v.scheduled && v.wallet && v.walletSupported && v.moneyRecipient
+    let money = !v.assistant && !v.scheduled && v.wallet && v.moneyRecipient
         ? [attachmentMenuItem("money", l10n("ChatInput.AttachView.Money"), "menu_gram")] : []
     let files = v.files ? [attachmentMenuItem("files", l10n("InputAttach.Popover.File"), "menu_file")] : []
     let folders = v.files && v.folders ? [attachmentMenuItem("folders", l10n("ChatExport.Folder"), "menu_folder")] : []
