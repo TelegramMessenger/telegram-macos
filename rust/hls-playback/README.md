@@ -18,6 +18,8 @@ Reads the two things a streamed video gets from strangers: the list of its parts
 
 `read_playlist(text, add)` calls `add` for each part in order and returns the rest of the playlist, or the first error with its tag. Parts that were already added before an error are worth nothing. Characters, spaces and equal names follow the rules of Swift's `String`, and durations those of `Double(_:)` in Swift 6.4, hexadecimal numbers included.
 
+The rules of the list come from hls.js v1.7.3 (`src/loader/m3u8-parser.ts`, `src/loader/fragment.ts`), Copyright (c) Dailymotion and hls.js contributors, Apache License 2.0, as `HLSMediaPlaylist.swift` says of itself.
+
 ## Tests
 
 - `tests/fragment.rs` and `tests/playlist.rs` have the cases and expectations of the Swift tests.
