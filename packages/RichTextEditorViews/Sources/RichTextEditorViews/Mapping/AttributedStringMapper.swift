@@ -101,7 +101,7 @@ public struct AttributedStringMapper {
             ca.italic = font.isItalic
             if !isCode {
                 ca.fontSize = Double(font.pointSize)
-                if let family = font.familyName, !Self.systemFamilies.contains(family) {
+                if let family = font.familyName, !family.hasPrefix("."), !Self.systemFamilies.contains(family) {
                     ca.fontFamily = family
                 }
             }
