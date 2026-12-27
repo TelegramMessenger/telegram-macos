@@ -15,6 +15,7 @@ const SETS: usize = 4 * 8 * 3;
 const NODES: usize = SETS * 11;
 const EMPTY: u8 = 0x40;
 const NIBBLES: u8 = 0x80;
+const FULL: u32 = 0xfffe_0000;
 #[derive(Clone, Copy)]
 struct Costs {
     single: [[u16; 15]; SETS],
@@ -148,11 +149,61 @@ static INITIAL: LazyLock<Costs> = LazyLock::new(|| {
     costs
 });
 
+pub struct Record {
+    counts: [u32; NODES],
+    halved: bool,
+    blocks: Vec<u8>,
+}
+
 pub struct Coefficients {
     probabilities: [u8; NODES],
     counts: [u32; NODES],
     costs: Box<Costs>,
     blocks: Vec<u8>,
+}
+
+impl Record {
+    pub fn new() -> Self {
+        Self { counts: [0; NODES], halved: false, blocks: Vec::new() }
+    }
+
+    pub fn add(&mut self, levels: &Levels, kind: Kind, context: usize) {
+        let tag = (kind as u8) * 3 + context as u8;
+        let used = levels.used;
+        if used == 0 {
+            self.blocks.push(tag | EMPTY);
+        } else if used.count_ones() >= 4 && levels.values.iter().all(|&v| (-8..8).contains(&v)) {
+            let packed: [u8; 8] =
+                array::from_fn(|i| (levels.values[i] as u8 & 15) | ((levels.values[i + 8] as u8) << 4));
+            self.blocks.push(tag | NIBBLES);
+            self.blocks.extend_from_slice(&used.to_le_bytes());
+            self.blocks.extend_from_slice(&packed);
+        } else {
+            self.blocks.push(tag);
+            self.blocks.extend_from_slice(&used.to_le_bytes());
+            let mut remaining = used;
+            while remaining != 0 {
+                let value = levels.values[remaining.trailing_zeros() as usize];
+                self.blocks.extend_from_slice(&value.to_le_bytes());
+                remaining &= remaining - 1;
+            }
+        }
+        self.halved |= count(&mut self.counts, levels, kind, context);
+    }
+}
+
+fn count(counts: &mut [u32; NODES], levels: &Levels, kind: Kind, context: usize) -> bool {
+    let mut halved = false;
+    walk(levels, kind, context, |p, bit| {
+        let Probability::Adaptive(set, node) = p else { return };
+        let n = &mut counts.as_chunks_mut::<11>().0[set][node.min(9)];
+        if *n >= FULL {
+            *n = ((*n + 1) >> 1) & 0x7fff_7fff;
+            halved = true;
+        }
+        *n += 0x10000 + u32::from(bit);
+    });
+    halved
 }
 
 impl Coefficients {
@@ -221,35 +272,16 @@ impl Coefficients {
         total
     }
 
-    pub fn record(&mut self, levels: &Levels, kind: Kind, context: usize) {
-        let tag = (kind as u8) * 3 + context as u8;
-        let used = levels.used;
-        if used == 0 {
-            self.blocks.push(tag | EMPTY);
-        } else if used.count_ones() >= 4 && levels.values.iter().all(|&v| (-8..8).contains(&v)) {
-            let packed: [u8; 8] =
-                array::from_fn(|i| (levels.values[i] as u8 & 15) | ((levels.values[i + 8] as u8) << 4));
-            self.blocks.push(tag | NIBBLES);
-            self.blocks.extend_from_slice(&used.to_le_bytes());
-            self.blocks.extend_from_slice(&packed);
+    pub fn append(&mut self, record: Record) {
+        let fits = |(&a, &b): (&u32, &u32)| (a >> 16) + (b >> 16) <= FULL >> 16;
+        if !record.halved && self.counts.iter().zip(&record.counts).all(fits) {
+            self.counts.iter_mut().zip(record.counts).for_each(|(a, b)| *a += b);
         } else {
-            self.blocks.push(tag);
-            self.blocks.extend_from_slice(&used.to_le_bytes());
-            let mut remaining = used;
-            while remaining != 0 {
-                let value = levels.values[remaining.trailing_zeros() as usize];
-                self.blocks.extend_from_slice(&value.to_le_bytes());
-                remaining &= remaining - 1;
-            }
+            read(&record.blocks, |levels, kind, context| {
+                count(&mut self.counts, levels, kind, context);
+            });
         }
-        walk(levels, kind, context, |p, bit| {
-            let Probability::Adaptive(set, node) = p else { return };
-            let n = &mut self.counts.as_chunks_mut::<11>().0[set][node.min(9)];
-            if *n >= 0xfffe_0000 {
-                *n = ((*n + 1) >> 1) & 0x7fff_7fff
-            }
-            *n += 0x10000 + u32::from(bit);
-        });
+        self.blocks.extend_from_slice(&record.blocks);
     }
 
     pub fn adapt(&mut self, final_pass: bool) {
@@ -280,20 +312,29 @@ impl Coefficients {
 
     pub fn tokens(&self) -> Vec<u8> {
         let mut writer = Writer::new();
-        let mut bytes = &self.blocks[..];
-        while !bytes.is_empty() {
-            let tag = bytes[0];
-            let id = (tag & 15) as usize;
-            let kind = [Kind::Details, Kind::Averages, Kind::Chroma, Kind::Luma][id / 3];
-            let context = id % 3;
-            bytes = &bytes[1..];
-            if tag & EMPTY != 0 {
-                writer.put(false, self.probabilities[kind.set(kind.start(), context) * 11]);
-                continue;
-            }
-            let used = u16::from_le_bytes([bytes[0], bytes[1]]);
+        read(&self.blocks, |levels, kind, context| {
+            walk(levels, kind, context, |p, bit| {
+                let probability = match p {
+                    Probability::Adaptive(set, node) => self.probabilities.as_chunks::<11>().0[set][node],
+                    Probability::Fixed(p) => p,
+                };
+                writer.put(bit, probability);
+            });
+        });
+        writer.finish()
+    }
+}
+
+fn read(mut bytes: &[u8], mut emit: impl FnMut(&Levels, Kind, usize)) {
+    while !bytes.is_empty() {
+        let tag = bytes[0];
+        let id = (tag & 15) as usize;
+        let kind = [Kind::Details, Kind::Averages, Kind::Chroma, Kind::Luma][id / 3];
+        bytes = &bytes[1..];
+        let mut levels = Levels::default();
+        if tag & EMPTY == 0 {
+            levels.used = u16::from_le_bytes([bytes[0], bytes[1]]);
             bytes = &bytes[2..];
-            let mut levels = Levels { used, ..Levels::default() };
             if tag & NIBBLES != 0 {
                 for (i, &pair) in bytes[..8].iter().enumerate() {
                     levels.values[i] = i16::from((pair << 4) as i8 >> 4);
@@ -301,22 +342,15 @@ impl Coefficients {
                 }
                 bytes = &bytes[8..];
             } else {
-                let mut remaining = used;
+                let mut remaining = levels.used;
                 while remaining != 0 {
                     levels.values[remaining.trailing_zeros() as usize] = i16::from_le_bytes([bytes[0], bytes[1]]);
                     bytes = &bytes[2..];
                     remaining &= remaining - 1;
                 }
             }
-            walk(&levels, kind, context, |p, bit| {
-                let probability = match p {
-                    Probability::Adaptive(set, node) => self.probabilities.as_chunks::<11>().0[set][node],
-                    Probability::Fixed(p) => p,
-                };
-                writer.put(bit, probability);
-            });
         }
-        writer.finish()
+        emit(&levels, kind, id % 3);
     }
 }
 
