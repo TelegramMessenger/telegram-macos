@@ -144,7 +144,10 @@ final class ColorProfileTests: XCTestCase {
             let p1 = sample(xi + legs[0].1.0, yi + legs[0].1.1, zi + legs[0].1.2)
             let p2 = sample(xi + legs[0].1.0 + legs[1].1.0, yi + legs[0].1.1 + legs[1].1.1, zi + legs[0].1.2 + legs[1].1.2)
             let p3 = sample(xi + 1, yi + 1, zi + 1)
-            let raw = (0 ..< 3).map { p0[$0] + (p1[$0] - p0[$0]) * legs[0].0 + (p2[$0] - p1[$0]) * legs[1].0 + (p3[$0] - p2[$0]) * legs[2].0 }
+            let raw = (0 ..< 3).map { (i: Int) -> Double in
+                let first: Double = (p1[i] - p0[i]) * legs[0].0, second: Double = (p2[i] - p1[i]) * legs[1].0, third: Double = (p3[i] - p2[i]) * legs[2].0
+                return p0[i] + first + second + third
+            }
             let m0 = min(1, max(0, fullMatrix[0] * raw[0] + fullMatrix[1] * raw[1] + fullMatrix[2] * raw[2] + fullMatrix[9])) * 65535
             let m1 = min(1, max(0, fullMatrix[3] * raw[0] + fullMatrix[4] * raw[1] + fullMatrix[5] * raw[2] + fullMatrix[10])) * 65535
             let m2 = min(1, max(0, fullMatrix[6] * raw[0] + fullMatrix[7] * raw[1] + fullMatrix[8] * raw[2] + fullMatrix[11])) * 65535

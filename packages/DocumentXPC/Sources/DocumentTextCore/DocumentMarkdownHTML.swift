@@ -13,7 +13,7 @@ extension UInt8: DocumentHTMLCodeUnit {
 
 extension Unicode.Scalar: DocumentHTMLCodeUnit {
     @inline(__always) var htmlASCII: UInt8? { value < 0x80 ? UInt8(value) : nil }
-    @inline(__always) func appendUTF8(to buffer: inout [UInt8]) { for b in utf8 { buffer.append(b) } }
+    @inline(__always) func appendUTF8(to buffer: inout [UInt8]) { UTF8.encode(self) { buffer.append($0) } }
 }
 
 public enum DocumentMarkdownHTML {
