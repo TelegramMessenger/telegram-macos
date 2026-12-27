@@ -247,6 +247,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-news-changes"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-page-tables"
