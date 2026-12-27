@@ -63,7 +63,6 @@ public struct LoomAppDataAccountHooks {
         Logger.shared.log("LoomAppData", "\(name) has no host")
         call?.fail("unavailable")
     }
-    public var recommendation: (EnginePeer, Int32?) -> Value = { _, _ in .null }
     public var openMiniApp: (EnginePeer) -> Bool = { _ in false }
     public package(set) var present: ([Peer], LoomCall) -> Void = { _, _ in }
 
@@ -94,7 +93,6 @@ public struct LoomAppDataAccountHooks {
     public enum MemberList: Equatable { case admins, banned(String), restricted }
     public typealias MemberPage = (participants: [RenderedChannelParticipant], loading: Bool, more: Bool)
     public var members: ((PeerId, MemberList, Int) -> Signal<MemberPage, NoError>)?
-    public var peerPhotos: ((PeerId) -> Signal<[TelegramPeerPhoto], NoError>)?
     public var presentAvatarVideo: (LoomAppDataAvatarVideo, LoomCall) -> Void = { _, _ in }
     public var openStarTransaction: (PeerId, EnginePeer?, StarsContext.State.Transaction, String, Bool, LoomCall) -> Void = { Self.unset("openStarTransaction", $5) }
     public var analytics: (LoomCall) -> () -> AnyObject? = { _ in { nil } }
@@ -600,18 +598,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return engine.data.subscribe(EngineDataList(unique.map(EngineItem.Peer.Peer.init))) |> map { $0.compactMap { $0 } }
             }
             return peerList(peers, limit: limit, records)
-        case .recommendedBots(let inputPeerId): return visiblePeer(inputPeerId) { id in
-            engine.peers.recommendedBots(peerId: id) |> deliverOnMainQueue |> map { [record = hooks.recommendation] result in
-                let bots = result?.bots
-                return LoomAppDataUpdate(["ready": true, "bots": bots.map { .list($0.map { record($0, nil) }) } ?? .null], native: bots?.map { $0._asPeer() })
-            }
-        }
-        case .recommendedChannels(let inputPeerId): return visiblePeer(inputPeerId) { id in
-            engine.peers.recommendedChannels(peerId: id) |> deliverOnMainQueue |> map { [record = hooks.recommendation] result in
-                let channels = result?.channels
-                return LoomAppDataUpdate(["channels": channels.map { .list($0.map { record($0.peer, $0.subscribers) }) } ?? .null], native: channels?.map { $0.peer._asPeer() })
-            }
-        }
         case .pollTimeline(let inputPeerId, let number), .message(let inputPeerId, let number):
             guard let peer = peerId(inputPeerId) else { return nil }
             let id = cloudMessage(peer, number)

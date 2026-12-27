@@ -82,7 +82,7 @@ final class DataWiringTests: WiringTestCase {
         let context = try account(), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), key = Value.string(String(friend.toInt64())), page = PeerInfoRequests()
         var shown: [LoomAppDataRead: Value] = [:]
         let call = LoomCall(trust: .app, token: LoomCallToken { _ in }) { _, _ in }
-        let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"])]
+        let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"]), (.recommendedBots, [key]), (.recommendedChannels, [key])]
         for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { shown[read] = $0.value } }
         waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
         _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
@@ -349,12 +349,11 @@ final class DataWiringTests: WiringTestCase {
     }
 
     func testASimilarBotHasItsNameAndItsUsers() throws {
-        let context = try account()
-        guard case let .record(bot) = context.hooks.recommendation(EnginePeer(person(bot: true)), nil) else { return XCTFail("There is no record") }
+        guard case let .record(bot) = PeerRecommendation.record(EnginePeer(person(bot: true)), subscribers: nil) else { return XCTFail("There is no record") }
         XCTAssertEqual(bot["id"], .string("42"))
         XCTAssertEqual(bot["title"], .string("Anna Lee"))
         XCTAssertEqual(bot["users"], .int(1200))
-        guard case let .record(channel) = context.hooks.recommendation(EnginePeer(person()), 7) else { return XCTFail("There is no record") }
+        guard case let .record(channel) = PeerRecommendation.record(EnginePeer(person()), subscribers: 7) else { return XCTFail("There is no record") }
         XCTAssertEqual(channel["subscribers"], .int(7))
     }
 
