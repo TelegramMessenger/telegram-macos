@@ -102,10 +102,10 @@ final class RefusedEditsTests: XCTestCase {
     }
 
     func testTheEditComesBackWithItsLinkPreview() throws {
-        refuse(edit(7, "typed"), over: composer().withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true))
+        refuse(edit(7, "typed").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true))
         let state = try XCTUnwrap(edits.take(message(7).id, account: me)).reopened(in: composer("a draft"))
-        XCTAssertFalse(state.linkBelowMessage)
-        XCTAssertEqual(state.largeMedia, true)
+        XCTAssertFalse(state.effectiveLinkBelowMessage)
+        XCTAssertEqual(state.effectiveLargeMedia, true)
         XCTAssertEqual(state.inputState.inputText, "a draft")
     }
 }

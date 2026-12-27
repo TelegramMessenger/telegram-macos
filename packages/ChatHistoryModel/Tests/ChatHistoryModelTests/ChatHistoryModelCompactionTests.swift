@@ -85,10 +85,13 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
             .withEditMessage(message)
             .withUpdatedInputState(ChatTextInputState(inputText: "edited"))
             .withUpdatedEffectiveComposeDisableUrlPreview("https://example.com")
+            .withUpdatedLinkBelowMessage(false)
         XCTAssertEqual(editing.inputState.inputText, "draft")
         XCTAssertEqual(editing.editState?.inputState.inputText, "edited")
         XCTAssertEqual(editing.effectiveComposeDisableUrlPreview, "https://example.com")
         XCTAssertEqual(editing.composeDisableUrlPreview, "https://t.me")
+        XCTAssertFalse(editing.effectiveLinkBelowMessage)
+        XCTAssertTrue(editing.linkBelowMessage)
 
         let exited = editing.withoutEditMessage()
         XCTAssertNil(exited.editState)
@@ -110,6 +113,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(updated.revealedSpoilers.contains(m2))
         XCTAssertFalse(updated.linkBelowMessage)
         XCTAssertEqual(updated.largeMedia, true)
+        XCTAssertNil(updated.withEditMessage(message).effectiveLargeMedia)
         XCTAssertNil(updated.messageActionsState.closedButtonKeyboardMessageId)
 
         let editState = ChatEditState(message: message)

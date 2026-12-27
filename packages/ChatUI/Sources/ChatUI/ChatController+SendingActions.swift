@@ -81,23 +81,21 @@ extension ChatController {
                 let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
                 let keepsOffer = !flushInput && !sentOffer && !suggestsEdit && !presentation.interfaceState.inputState.inputText.isEmpty
                 let keepsInput = keepsEdit || ((!flushInput || presentation.textRestriction != nil) && presentation.interfaceState.editState == nil && !presentation.interfaceState.inputState.inputText.isEmpty)
-                return presentation.updatedInputQueryResult { current in
-                    return keepsInput ? current : nil
-                }.updatedInterfaceState { current in
-                    var value: ChatInterfaceState = current
+                return presentation.updatedInputQueryResult { keepsInput ? $0 : nil }.updatedInterfaceState { current in
+                    var value = current
                     if !keepsInput {
                         value = value
                             .withUpdatedInputState(current.inputState.typed(after: sentText))
                             .withUpdatedEffectiveComposeDisableUrlPreview(nil)
+                            .withUpdatedLinkBelowMessage(true)
+                            .withUpdatedLargeMedia(nil)
                     }
                     if flushInput { value = value.withUpdatedForwardMessageIds([]) }
                     value = value.withUpdatedReplyMessageId(nil).withUpdatedMessageEffect(nil)
                     if !keepsOffer { value = value.withUpdatedSuggestPost(nil) }
                     if !keepsEdit { value = value.withoutEditMessage() }
-                    if let message = presentation.keyboardButtonsMessage, let replyMarkup = message.replyMarkup {
-                        if replyMarkup.flags.contains(.setupReply) {
-                            value = value.withUpdatedDismissedForceReplyId(message.id)
-                        }
+                    if let message = presentation.keyboardButtonsMessage, message.replyMarkup?.flags.contains(.setupReply) == true {
+                        value = value.withUpdatedDismissedForceReplyId(message.id)
                     }
                     return value
                 }.updatedUrlPreview(keepsInput ? presentation.urlPreview : nil).updatingHeader { $0.botMenu?.revealed = false }.withUpdatedAcknowledgedPaidMessage(false)
@@ -119,12 +117,8 @@ extension ChatController {
             let presentation = chatInteraction.presentation
 
             let rawLength = state.inputState.inputText.length
-            let inputState: ChatTextInputState
-            if rawLength > ChatTextInputState.markdownParsingLimit && rawLength > Int(chatInteraction.maxInputCharacters) {
-                inputState = ChatTextInputState(inputText: state.inputState.inputText)
-            } else {
-                inputState = state.inputState.subInputState(from: NSMakeRange(0, rawLength))
-            }
+            let isTooLong = rawLength > ChatTextInputState.markdownParsingLimit && rawLength > Int(chatInteraction.maxInputCharacters)
+            let inputState = isTooLong ? ChatTextInputState(inputText: state.inputState.inputText) : state.inputState.subInputState(from: NSMakeRange(0, rawLength))
 
             let text = inputState.inputText.trimmed
             if text.length > chatInteraction.maxInputCharacters {
@@ -145,25 +139,15 @@ extension ChatController {
 
             Analytics.shared.send(AnalyticsEvents.chatMessageEdit(kind: chatAnalyticsMessageKind(state.message.anyMedia)))
             let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
-            let disableUrlPreview = presentation.interfaceState.effectiveComposeDisableUrlPreview != nil && (urlPreview == nil || urlPreview?.0 == presentation.interfaceState.effectiveComposeDisableUrlPreview)
+            let disableUrlPreview = state.disableUrlPreview != nil && (urlPreview == nil || urlPreview?.0 == state.disableUrlPreview)
 
             self.urlPreviewQueryState?.1.dispose()
 
-            let webpagePreviewAttribute: WebpagePreviewMessageAttribute?
-            
-            let media: RequestEditMessageMedia
-            if let webpreview = urlPreview?.1 {
-                webpagePreviewAttribute = .init(leadingPreview: !presentation.interfaceState.linkBelowMessage, forceLargeMedia: presentation.interfaceState.largeMedia, isManuallyAdded: false, isSafe: true)
-                if urlPreview?.0 == presentation.interfaceState.effectiveComposeDisableUrlPreview {
-                    media = .keep
-                } else {
-                    media = .update(.webPage(webPage: WebpageReference(webpreview), media: webpreview))
-                }
-            } else {
-                webpagePreviewAttribute = nil
-                media = state.editMedia
-            }
-            
+            let webpagePreviewAttribute = urlPreview.map { _ in WebpagePreviewMessageAttribute(leadingPreview: !state.linkBelowMessage, forceLargeMedia: state.largeMedia, isManuallyAdded: false, isSafe: true) }
+            let media = urlPreview.map { url, page in
+                url == state.disableUrlPreview ? RequestEditMessageMedia.keep : .update(.webPage(webPage: WebpageReference(page), media: page))
+            } ?? state.editMedia
+
             if let contents = self.mode.customChatContents, contents.kind.isAIAssistant {
                 let queued = state.message.attributes.first { $0 is ChatQueuedMessageAttribute } as? ChatQueuedMessageAttribute
                 if text.isEmpty && queued?.hasFile != true {
@@ -403,15 +387,8 @@ extension ChatController {
                         let destinationReply = chatInteraction.replySubject
                         let destinationThreadId = chatInteraction.sendingThread(forwarding: true)
                         var makeTextSignal: (AnalyticsContext) -> Signal<Never, NoError> = { _ in .complete() }
-                        
-                        let isSuggestEditing: Bool
-                        switch presentation.interfaceState.suggestPost?.mode {
-                        case .edit, .suggest:
-                            isSuggestEditing = true
-                        default:
-                            isSuggestEditing = false
-                        }
-                        
+                        let isSuggestEditing = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
+
                         if let state = presentation.interfaceState.editState, !isSuggestEditing {
                             submission?.discard()
                             editMessage(state, atDate)
@@ -431,7 +408,7 @@ extension ChatController {
                                         observe(context.peerId.toInt64(), peerId, controller.chatInteraction.peer?.displayTitle ?? "", .messageSent(text: presentation.inputForSending.inputText))
                                     }
                                     let sendObservation = controller.makeMessageSendObservation(.text, analyticsContext: textContext, scheduled: atDate != nil, silent: silent)
-                                    return Sender.enqueue(input: rewrittenInput ?? presentation.inputForSending, context: context, peerId: peerId, replyId: destinationReply, threadId: destinationThreadId, disablePreview: disablePreview, linkBelowMessage: presentation.interfaceState.linkBelowMessage, largeMedia: presentation.interfaceState.largeMedia, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, mediaPreview: rewrittenInput == nil ? urlPreview?.1 : nil, emptyHandler: { [weak controller] in
+                                    return Sender.enqueue(input: rewrittenInput ?? presentation.inputForSending, context: context, peerId: peerId, replyId: destinationReply, threadId: destinationThreadId, disablePreview: disablePreview, linkBelowMessage: presentation.interfaceState.effectiveLinkBelowMessage, largeMedia: presentation.interfaceState.effectiveLargeMedia, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, mediaPreview: rewrittenInput == nil ? urlPreview?.1 : nil, emptyHandler: { [weak controller] in
                                         controller?.nextTransaction.swap(nil)?()
                                     }, customChatContents: customChatContents, messageEffect: messageEffect, sendPaidMessageStars: paidMessageStars, suggestPost: presentation.interfaceState.suggestPost, observedResult: { expectedCount, ids in
                                         sendObservation?.complete(expectedCount: expectedCount, ids: ids)
@@ -448,8 +425,6 @@ extension ChatController {
                                 let analyticsPresentation = origin.beginPresentation()
                                 defer { analyticsPresentation.end() }
                                 let fwdIds: [MessageId] = presentation.interfaceState.forwardMessageIds
-                                let hideNames = presentation.interfaceState.hideSendersName
-                                let hideCaptions = presentation.interfaceState.hideCaptions
                                 var startedSending = false
                                 let startSending: (Bool) -> Void = { [weak controller] goesOut in
                                     guard goesOut, let controller else { return }
@@ -490,7 +465,7 @@ extension ChatController {
                                                 return .complete()
                                             }
 
-                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, sendPaidMessageStars: paidMessageStars) |> afterNext { ids in
+                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: presentation.interfaceState.hideSendersName, hideCaptions: presentation.interfaceState.hideCaptions, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, sendPaidMessageStars: paidMessageStars) |> afterNext { ids in
                                                 resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                                             } |> ignoreValues
                                         }))
@@ -518,21 +493,15 @@ extension ChatController {
                     
                     switch strongSelf.mode {
                     case .scheduled:
-                        if let atDate = atDate {
-                            apply(strongSelf, atDate: atDate.date, repeatPeriod: atDate.repeatPeriod)
-                        } else if presentation.state != .editing, let peer = chatInteraction.peer {
+                        if atDate == nil, presentation.state != .editing, let peer = chatInteraction.peer {
                             DispatchQueue.main.async { [strongSelf] in
                                 strongSelf.selectSendDate(for: peer.id, analyticsContext: schedulingAnalyticsContext, action: deferredSendAction, onInvalidated: { submission?.discard() }, selected: apply)
                             }
                         } else {
-                            apply(strongSelf, atDate: nil, repeatPeriod: nil)
+                            apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
                         }
                     case .history, .thread, .pinned, .customChatContents:
-                        delay(0.1, closure: {
-                            if atDate != nil {
-                                strongSelf.openScheduledChat()
-                            }
-                        })
+                        if atDate != nil { delay(0.1, closure: { strongSelf.openScheduledChat() }) }
                         apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
                     case let .customLink(contents):
                         submission?.discard()
@@ -646,8 +615,7 @@ extension ChatController {
                     self.cancelAlwaysUseAIRequest()
                     self.alwaysUseAIFailedDraft = draft
                     submission?.discard()
-                    let message = L.chat.controllerAIRewriteFailed
-                    LoomAppUI.toast(message, for: context.window)
+                    LoomAppUI.toast(L.chat.controllerAIRewriteFailed, for: context.window)
                     return
                 }
                 guard let animation = self.alwaysUseAIAnimation else {
@@ -749,9 +717,7 @@ extension ChatController {
                 }
             }
 
-            let reactions:Signal<[AvailableMessageEffects.MessageEffect], NoError> = context.engine.stickers.availableMessageEffects() |> map { view in
-                return view?.messageEffects ?? []
-            } |> deliverOnMainQueue |> take(1)
+            let reactions = context.engine.stickers.availableMessageEffects() |> map { $0?.messageEffects ?? [] } |> deliverOnMainQueue |> take(1)
                         
             return origin.preservingPresentation(reactions) |> map { [weak self] reactions in
                 let openPremium = {
@@ -764,18 +730,9 @@ extension ChatController {
                 let selectedItems = selected.map { [ChatHistoryEmojiSelectedItem(source: .custom($0), type: .transparent)] } ?? []
 
                 let update:(Int64, NSRect?)->Void = { fileId, fromRect in
-                    let effect = reactions.first(where: {
-                        $0.effectSticker.fileId.id == fileId
-                    })
-                    let current = self?.chatInteraction.presentation.interfaceState.messageEffect
-                    let value: ChatInterfaceMessageEffect?
-                    if let effect, current?.effect != effect {
-                        value = ChatInterfaceMessageEffect(effect: effect, fromRect: fromRect)
-                    } else {
-                        value = nil
-                    }
+                    let effect = reactions.first { $0.effectSticker.fileId.id == fileId }
                     self?.chatInteraction.update {
-                        $0.updatedInterfaceState { $0.withUpdatedMessageEffect(value) }
+                        $0.updatedInterfaceState { $0.withUpdatedMessageEffect($0.messageEffect?.effect == effect ? nil : effect.map { .init(effect: $0, fromRect: fromRect) }) }
                     }
                 }
                 
@@ -862,10 +819,7 @@ extension ChatController {
             let schedulingAnalyticsContext = self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()
             if let strongSelf = self {
                 let invoke:()->Void = { [weak strongSelf] in
-                    guard confirmationAction?.takeIfCurrent() == true else { return }
-                    guard let strongSelf = strongSelf else {
-                        return
-                    }
+                    guard confirmationAction?.takeIfCurrent() == true, let strongSelf else { return }
                     func apply(_ controller: ChatController, atDate: Int32?) {
                         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
                         let presentation = origin.beginPresentation()
