@@ -565,6 +565,13 @@ name = "telegram-message-preview"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-message-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-message-search"
 version = "0.1.0"
 dependencies = [
