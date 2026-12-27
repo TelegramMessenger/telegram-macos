@@ -1,0 +1,29 @@
+mod support;
+
+use telegram_display_layout::{Layout, MOST_MONITORS, Monitor, Rect};
+
+#[test]
+fn the_answers_of_swift_are_repeated_to_the_bit() {
+    for (number, line) in include_str!("swift.txt").lines().enumerate() {
+        let (case, expected) = line.split_once('\t').expect("a case and its answer");
+        assert_eq!(support::answer(case).as_deref(), Some(expected), "case {number}");
+    }
+}
+
+#[test]
+fn a_list_it_does_not_answer_for_is_left_to_the_caller() {
+    let bounds = Rect { left: 0, top: 0, right: 1920, bottom: 1080 };
+    let monitor =
+        Monitor { identifier: "a", bounds, work_area: None, scale: 1.0, refresh_rate: 60.0, is_primary: true };
+    assert!(Layout::new(&[monitor]).is_some());
+    assert!(Layout::new(&[Monitor { identifier: "экран", ..monitor }]).is_none());
+    for scale in [0.0, 0.24, 16.5, f64::NAN, f64::INFINITY, -1.0] {
+        assert!(Layout::new(&[Monitor { scale, ..monitor }]).is_none(), "{scale}");
+    }
+    assert!(Layout::new(&vec![monitor; MOST_MONITORS + 1]).is_none());
+    let empty = Layout::new(&[]).expect("no monitors");
+    assert!(empty.screens().is_empty() && empty.frame_of(bounds).is_none() && empty.location(1, 2).is_none());
+    let far = Rect { left: i32::MIN, top: i32::MIN, right: i32::MAX, bottom: i32::MAX };
+    let layout = Layout::new(&[Monitor { bounds: far, ..monitor }]).expect("the largest monitor");
+    assert!(layout.frame_of(far).is_some() && layout.location(i32::MIN, i32::MAX).is_some());
+}

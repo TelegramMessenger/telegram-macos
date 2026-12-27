@@ -75,6 +75,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-display-layout"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-document-records"
 version = "0.1.0"
 dependencies = [
