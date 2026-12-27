@@ -59,6 +59,11 @@ public struct ChatListPreviewText: Equatable {
         self.marks = style.map { length > 0 ? [Mark(location: 0, length: length, style: $0)] : [] } ?? []
     }
 
+    public init(draft: EngineChatList.Draft) {
+        self.init(draft.entities.reduce(draft.text) { $1.type == .Spoiler ? $0.spoiler(NSRange($1.range)) : $0 })
+        embedEmoji(draft.entities, associatedMedia: [:], ignoreSpoiler: true)
+    }
+
     public var length: Int { text.utf16.count }
 
     public var coalescedMarks: [Mark] {
@@ -247,9 +252,7 @@ public func chatListPreviewText(accountPeerId: PeerId, context: (any AccountCont
 private func chatListPreviewBody(accountPeerId: PeerId, context: (any AccountContextProtocol)?, for message: Message?, messagesCount: Int, renderedPeer: EngineRenderedPeer?, draft: EngineChatList.Draft?, folder: Bool, applyUserName: Bool, isReplied: Bool, notifications: Bool, innerSubject: EngineMessageReplyInnerSubject?) -> ChatListPreviewText {
     if let draft, !draft.text.isEmpty {
         var result = ChatListPreviewText("\(L.chatList.draft) ", style: .draft)
-        var body = ChatListPreviewText(draft.text)
-        body.embedEmoji(draft.entities, associatedMedia: [:], ignoreSpoiler: true)
-        result.append(body)
+        result.append(ChatListPreviewText(draft: draft))
         result.singleLine()
         return result
     }
