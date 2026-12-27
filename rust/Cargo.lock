@@ -867,6 +867,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-pdf-writer"
+version = "0.1.0"
+dependencies = [
+ "open-type",
+ "path-raster",
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-photo-editing"
 version = "0.1.0"
 
