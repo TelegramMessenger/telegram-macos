@@ -29,9 +29,21 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                  "menu_disable_sharing": "share_off", "menu_enable_sharing": "share_on", "menu_folder": "add_to_folder", "menu_folder_add": "add_to_folder",
                  "menu_restrict": "block", "menu_unblock": "unblock", "menu_delete": "delete", "menu_add_story": "add_story",
                  "menu_settings": "manage"]
+    let walletIcon = key == "menu_message" && contains([l10n("Wallet.SendController.AddComment"), l10n("Wallet.SendController.EditComment")], title) ? "chat_bubble"
+        : key == "menu_globe" && startsWith(title, l10n("Wallet.Controller.Currency") + ": ") ? "ip_address"
+        : key == "menu_cloud" && title == l10n("Wallet.Controller.KeysAndBackup") ? "permissions"
+        : key == "menu_apps" && title == l10n("Wallet.Controller.ConnectedApps") ? "link"
+        : key == "menu_show_info" && contains([l10n("Wallet.Controller.HowItWorks"), l10n("Wallet.TransactionController.WhatIsGram")], title) ? "faq"
+        : key == "menu_atsign" && title == l10n("Wallet.Username.UseAsAddress") ? "payment_email"
+        : key == "menu_transfer" && title == l10n("Gift.Context.Transfer") ? "input_replace"
+        : key == "menu_open_with" && contains([l10n("Wallet.TransactionController.ViewInExplorer"), l10n("Wallet.CollectibleDetailsController.ViewInExplorer")], title) ? "search"
+        : key == "menu_change_colors" && contains([l10n("Wallet.Collectables.ApplyColor"), l10n("Wallet.Collectables.RemoveColor")], title) ? "palette"
+        : key == "menu_add" && title == l10n("Wallet.Collectables.AddToCard") ? "stickers"
+        : key == "menu_hide" && title == l10n("Wallet.Collectables.RemoveFromCard") ? "stickers" : nil
     let orderIcon = key != "menu_music" ? nil : title == l10n("AudioPlayer.ReverseOrder") ? "td_audio_player_order" : title == l10n("VoiceOver.Common.Shuffle") ? "td_audio_player_shuffle" : nil
     let speed = key == "menu_speed" && plain.sliderPreset != nil
-    let icon = speed ? "speed_" + str(round(plain.sliderPreset * 10))
+    let icon = walletIcon != nil ? walletIcon
+        : speed ? "speed_" + str(round(plain.sliderPreset * 10))
         : key == "menu_edit" && contains([l10n("Star.Nft.Price.Edit"), l10n("StarGift.Nft.Controller.ChangePrice"), l10n("StarGift.Nft.Controller.ChangeFragmentPrice")], title) ? "tag_sell"
         : key == "menu_add_member" && title == l10n("AccountSettings.AddAccount") ? "add_account"
         : key != "menu_plus" ? icons[key]
