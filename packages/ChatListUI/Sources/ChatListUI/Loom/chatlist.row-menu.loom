@@ -186,3 +186,7 @@ func kindMenu(m) = m.kind == "community" ? [danger(l10n("ChatList.RemoveFromComm
     : chatMenu(m)
 
 export func rowMenu(m) = m == nil || m.frozen ? [] : withPlugins(withHidden(m, kindMenu(m)), m.plugins ?? [])
+
+export func rowMenuPlacement(items) {
+    return count(items) > 2 && items[0].id == ["openInWindow"] && items[1].separator == true ? ["firstSeparatorCenter": 4 + 6 / 2] : nil
+}

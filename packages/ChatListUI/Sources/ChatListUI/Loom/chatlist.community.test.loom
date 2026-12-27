@@ -150,7 +150,10 @@ test "Linked rows keep their titles, previews and section order" {
         "pinMessages": true, "pinned": false, "muted": false, "general": false, "manageTopics": false, "deleteMessages": false,
         "ownedByMe": false, "generalHidden": false, "closed": false]])
     expectCall("ui.menu", args: ["rowMenuPick", [["title": "Pin", "icon": "menu_pin", "id": ["pin"]],
-        ["title": "Mute", "icon": "menu_mute", "id": ["mute"]]], "rowMenuHover"])
+        ["title": "Mute", "icon": "menu_mute", "id": ["mute"]]], "rowMenuHover", nil])
+    handle("rowMenu", args: [["peer": true, "unread": true]])
+    expectCall("ui.menu", args: ["rowMenuPick", [["title": "Open In Window", "icon": "menu_open_with", "id": ["openInWindow"]],
+        ["separator": true], ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]], "rowMenuHover", ["firstSeparatorCenter": 7]])
     handle("rowMenuPick", args: [["pin"]])
     expectCall("ui.rowMenuPick", args: [["pin"]])
     handle("rowMenuHover", args: [["sound", "modern:1"]])
