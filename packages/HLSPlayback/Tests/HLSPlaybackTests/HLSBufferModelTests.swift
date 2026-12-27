@@ -8,6 +8,8 @@ final class HLSBufferModelTests: XCTestCase {
     
     func testInsertKeepsPartsSortedByStart() {
         var model = HLSBufferModel()
+        model.insert(self.part(3, 4, .nan, 1))
+        XCTAssertTrue(model.bufferedRanges.isEmpty)
         model.insert(self.part(1, 2, 10.0, 15.0))
         model.insert(self.part(1, 0, 0.0, 5.0))
         model.insert(self.part(2, 1, 5.0, 10.0))
