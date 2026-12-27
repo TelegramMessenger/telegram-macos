@@ -27,7 +27,7 @@ func keepMenu() = [
     ["title": l10n("Timer.Days_other", 1), "id": 86400, "icon": "menu_autodelete_1d"],
     ["title": l10n("Timer.Weeks_other", 1), "id": 604800, "icon": "menu_autodelete_1w"],
     ["title": l10n("Timer.Months_other", 1), "id": 2678400, "icon": "menu_autodelete_1m"],
-    ["title": l10n("Timer.Forever"), "id": 2147483647, "icon": "menu_forever"],
+    ["title": l10n("Timer.Never"), "id": 2147483647, "icon": "menu_forever"],
     ["separator": true],
     ["title": l10n("StorageExceptions.Remove"), "id": 0, "destructive": true, "icon": "menu_delete"]
 ]
