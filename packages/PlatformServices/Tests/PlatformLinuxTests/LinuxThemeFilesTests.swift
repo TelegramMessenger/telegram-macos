@@ -82,7 +82,7 @@ final class LinuxThemeFilesTests: XCTestCase {
         let path = ".config/gtk-4.0/settings.ini"
         let bus = Bus()
         var poll: (() -> Void)?
-        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), timer: { _, action in poll = action; return PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
         let refresh = try XCTUnwrap(poll)
         var motions: [Bool] = []
         let token = appearance.observeDisplayOptions { motions.append(appearance.reduceMotion) }
@@ -167,7 +167,7 @@ final class LinuxThemeFilesTests: XCTestCase {
         try write(selection + "51,102,153,0", to: path)
         let bus = Bus()
         var poll: (() -> Void)?
-        let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), timer: { _, action in poll = action; return PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
         var changes = 0, displayChanges = 0
         let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
         defer { tokens.forEach { $0.cancel() } }
@@ -215,7 +215,7 @@ final class LinuxThemeFilesTests: XCTestCase {
             if hasColor { try write("[Colors:Selection]\nBackgroundNormal=0,0,255", to: ".config/kdeglobals") }
             let bus = Bus()
             bus.snapshot = PortalAppearanceSnapshot(colorScheme: 1, accentColor: PortalRGB(red: 0.25, green: 0.5, blue: 1), enableAnimations: false)
-            let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), schedule: { _ in PlatformBlockObservation {} }, deliver: { $0() })
+            let appearance = PortalAppearance(bus: bus, themeFiles: files("KDE"), timer: { _, _ in PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
             var changes = 0, displayChanges = 0
             let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
             defer { tokens.forEach { $0.cancel() } }
@@ -236,7 +236,7 @@ final class LinuxThemeFilesTests: XCTestCase {
         try write("[Settings]\ngtk-theme-name=Adwaita-dark\ngtk-enable-animations=0\n", to: ".config/gtk-3.0/settings.ini")
         let bus = Bus()
         var poll: (() -> Void)?
-        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), schedule: { poll = $0; return PlatformBlockObservation {} }, deliver: { $0() })
+        let appearance = PortalAppearance(bus: bus, themeFiles: files("sway"), timer: { _, action in poll = action; return PlatformBlockObservation {} }, watch: { _ in nil }, deliver: { $0() })
         var changes = 0, displayChanges = 0
         let tokens = [appearance.observeAppearance { changes += 1 }, appearance.observeDisplayOptions { displayChanges += 1 }]
         defer { tokens.forEach { $0.cancel() } }
@@ -265,5 +265,58 @@ final class LinuxThemeFilesTests: XCTestCase {
         XCTAssertFalse(appearance.reduceMotion)
         XCTAssertEqual([changes, displayChanges], [3, 1])
     }
+
+    #if os(Linux)
+    private func waitForScheme(_ appearance: PortalAppearance, _ dark: Bool) -> Bool {
+        let end = Date().addingTimeInterval(2)
+        while (appearance.effectiveAppearance == .dark) != dark, Date() < end { usleep(10_000) }
+        return (appearance.effectiveAppearance == .dark) == dark
+    }
+
+    func testAReplacedMissingOrLinkedThemeFileIsSeenAtOnce() throws {
+        let path = ".config/gtk-3.0/settings.ini"
+        var timers = 0
+        try FileManager.default.createDirectory(at: root.appendingPathComponent(".config"), withIntermediateDirectories: true)
+        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway"), timer: { _, _ in timers += 1; return PlatformBlockObservation {} }, deliver: { $0() })
+        XCTAssertEqual(timers, 0)
+        XCTAssertEqual(appearance.effectiveAppearance, .light)
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: path)
+        XCTAssertTrue(waitForScheme(appearance, true), "file created in a folder that was missing")
+        let file = root.appendingPathComponent(path)
+        try Data("[Settings]\ngtk-theme-name=Adwaita\n".utf8).write(to: file.appendingPathExtension("new"))
+        _ = try FileManager.default.replaceItemAt(file, withItemAt: file.appendingPathExtension("new"))
+        XCTAssertTrue(waitForScheme(appearance, false), "file replaced by a rename")
+    }
+
+    func testTheTargetOfALinkedThemeFileIsWatched() throws {
+        let file = root.appendingPathComponent(".config/gtk-3.0/settings.ini")
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: "elsewhere/dark.ini")
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: root.appendingPathComponent("elsewhere/dark.ini"))
+        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway"), timer: { _, _ in XCTFail("timer"); return PlatformBlockObservation {} }, deliver: { $0() })
+        XCTAssertTrue(waitForScheme(appearance, true))
+        try write("[Settings]\ngtk-theme-name=Adwaita\n", to: "elsewhere/dark.ini")
+        XCTAssertTrue(waitForScheme(appearance, false), "target of the link changed")
+    }
+
+    func testAThemeFolderRemovedAndMadeAgainIsStillWatched() throws {
+        let path = ".config/gtk-3.0/settings.ini"
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: path)
+        let appearance = PortalAppearance(bus: Bus(), themeFiles: files("sway"), timer: { _, _ in PlatformBlockObservation {} }, deliver: { $0() })
+        XCTAssertTrue(waitForScheme(appearance, true))
+        try FileManager.default.removeItem(at: root.appendingPathComponent(path).deletingLastPathComponent())
+        XCTAssertTrue(waitForScheme(appearance, false), "folder removed")
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: path)
+        XCTAssertTrue(waitForScheme(appearance, true), "folder made again")
+        try write("[Settings]\ngtk-theme-name=Adwaita\n", to: path)
+        XCTAssertTrue(waitForScheme(appearance, false), "file in the new folder changed")
+        let folder = root.appendingPathComponent(path).deletingLastPathComponent()
+        try FileManager.default.moveItem(at: folder, to: folder.appendingPathExtension("old"))
+        try write("[Settings]\ngtk-theme-name=Adwaita-dark\n", to: path)
+        XCTAssertTrue(waitForScheme(appearance, true), "folder renamed and made again")
+        try write("[Settings]\ngtk-theme-name=Adwaita\n", to: path)
+        XCTAssertTrue(waitForScheme(appearance, false), "file in the folder after the rename changed")
+    }
+    #endif
 }
 #endif
