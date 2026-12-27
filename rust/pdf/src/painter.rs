@@ -156,7 +156,11 @@ impl<'f, 'a> Painter<'f, 'a> {
             file,
             canvas,
             source,
-            systems: Fonts::new(source),
+            systems: {
+                let mut systems = Fonts::new(source);
+                systems.text_only = text_only;
+                systems
+            },
             fonts: Rc::default(),
             pictures: images::Pictures::default(),
             text_only,
