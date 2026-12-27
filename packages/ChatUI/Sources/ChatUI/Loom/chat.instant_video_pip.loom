@@ -88,22 +88,24 @@ func move(dx, dy, ended) {
     }
 }
 
-ZStack {
-    let frame = videoMessageFrameAt(videoLayout, eventIndex)
-    let progress = playbackRing(ring)
-    VideoMessagePicture(source: videoSource, side: 200, layout: frame).id("video")
-    VideoPipProgress(progress: [...progress, "shape": frame.shape ?? 0])
-        .aboveNatives()
-        .accessibility(progress.visible ? l10n("VoiceOver.Common.Loading") : "",
-                       role: progress.visible ? "progressIndicator" : "none", value: "\(round(progress.progress * 100))%")
-        .id("progress")
+ZStack(alignment: .topLeading) {
+    ZStack {
+        let frame = videoMessageFrameAt(videoLayout, eventIndex)
+        let progress = playbackRing(ring)
+        VideoMessagePicture(source: videoSource, side: 200, layout: frame).id("video")
+        VideoPipProgress(progress: [...progress, "shape": frame.shape ?? 0])
+            .aboveNatives()
+            .accessibility(progress.visible ? l10n("VoiceOver.Common.Loading") : "",
+                           role: progress.visible ? "progressIndicator" : "none", value: "\(round(progress.progress * 100))%")
+            .id("progress")
+    }
+        .frame(width: 200, height: 200)
+        .onTap { emit("playOrPause") }
+        .onDrag { move(dx, dy, ended) }
+        .dragThreshold(4)
+        .opacity(opacity)
+        .offset(x: bubbleX(), y: bubbleY())
+        .id("bubble")
 }
-    .frame(width: 200, height: 200)
-    .onTap { emit("playOrPause") }
-    .onDrag { move(dx, dy, ended) }
-    .dragThreshold(4)
-    .opacity(opacity)
-    .offset(x: bubbleX(), y: bubbleY())
-    .id("bubble")
-    .frame(width: width, height: height, alignment: .topLeading)
+    .frame(width: width, height: height)
     .layoutDirection(.leftToRight)

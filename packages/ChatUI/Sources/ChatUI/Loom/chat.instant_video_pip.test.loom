@@ -4,6 +4,7 @@ test "Missing, waiting, fetching, stopped and unknown player states keep the vid
     expect(element("video").visible)
     expect(element("video").frame.width == 200 && element("video").frame.height == 200)
     expect(element("progress").frame.width == 200 && element("progress").frame.height == 200)
+    expect(element("bubble").frame.width == 200 && element("bubble").frame.height == 200)
     set(ring: ["phase": "waiting"])
     expect(element("video").visible)
     set(ring: ["phase": "fetching", "progress": 0.42])
