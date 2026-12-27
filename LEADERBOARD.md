@@ -59,8 +59,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@shttrkk](https://github.com/shttrkk) | 3799 | Legend | 89 | 31 | 433 |
-| 13 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
-| 14 | [@adirov](https://github.com/adirov) | 3718 | Legend | 59 | 33 | 413 |
+| 13 | [@adirov](https://github.com/adirov) | 3733 | Legend | 60 | 33 | 413 |
+| 14 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3571 | Legend | 109 | 35 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3445 | Legend | 88 | 27 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3184 | Legend | 93 | 15 | 154 |
