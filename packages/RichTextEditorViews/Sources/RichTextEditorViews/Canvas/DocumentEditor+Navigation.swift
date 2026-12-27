@@ -89,9 +89,9 @@ extension DocumentEditor {
         }
         guard let (region, local) = leafRegion(containingGlobal: pos) else { return pos }
         let caret = region.layout.caretRect(atOffset: local).offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y)
-        let step = max(caret.height, 16)
+        let step = max(caret.height, 16), x = verticalGoal ?? caret.midX
         let targetY = down ? caret.maxY + step / 2 : caret.minY - step / 2
-        let snapped = closestGlobalPosition(to: CGPoint(x: caret.midX, y: targetY))
+        let snapped = closestGlobalPosition(to: CGPoint(x: x, y: targetY))
 
         if let active = activeTable(at: pos) {
             let table = active.box
@@ -102,10 +102,10 @@ extension DocumentEditor {
             let neighborRow = down ? loc.row + 1 : loc.row - 1
             if neighborRow >= 0, neighborRow < table.rowCount, let rect = table.cellRect(row: neighborRow, column: loc.column) {
                 let edgeY = down ? rect.minY + min(step / 2, rect.height / 2) : rect.maxY - min(step / 2, rect.height / 2)
-                return table.cells[neighborRow][loc.column].closestPosition(toCanvasPoint: CGPoint(x: caret.midX, y: edgeY))
+                return table.cells[neighborRow][loc.column].closestPosition(toCanvasPoint: CGPoint(x: x, y: edgeY))
             }
             let escapeY = down ? table.frame.maxY + step / 2 : table.frame.minY - step / 2
-            let escaped = closestGlobalPosition(to: CGPoint(x: caret.midX, y: escapeY))
+            let escaped = closestGlobalPosition(to: CGPoint(x: x, y: escapeY))
             return escaped != pos ? escaped : snapped
         }
 
@@ -113,7 +113,7 @@ extension DocumentEditor {
            snapRegion.globalStart == region.globalStart, snapped == pos,
            let owner = boxes.first(where: { caret.midY >= $0.frame.minY && caret.midY < $0.frame.maxY }) {
             let escapeY = down ? owner.frame.maxY + step / 2 : owner.frame.minY - step / 2
-            let escaped = closestGlobalPosition(to: CGPoint(x: caret.midX, y: escapeY))
+            let escaped = closestGlobalPosition(to: CGPoint(x: x, y: escapeY))
             if escaped != pos { return escaped }
         }
         return snapped

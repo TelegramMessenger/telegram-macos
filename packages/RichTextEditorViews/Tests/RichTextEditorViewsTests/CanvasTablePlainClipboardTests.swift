@@ -88,6 +88,19 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
         }
     }
 
+    func testCopyAndCutKeepTheLineBreaksBetweenBlocks() {
+        let quote = Block.blockQuote(BlockQuote(id: BlockID("q"), children: [para("c", "three"), para("d", "four")], collapsed: false))
+        for (from, to, expected) in [(0, 5, "one\n\ntwo\nthree\nfour\nfive"), (0, 1, "one\n"), (2, 3, "two\nthree")] {
+            for cuts in [false, true] {
+                let (view, pasteboard) = canvas([para("a", "one"), para("e"), para("b", "two"), quote, para("f", "five")])
+                let texts = view.allLeafRegions()
+                view.selectedGlobalRange = (texts[from].globalStart, texts[to].globalStart + texts[to].length)
+                if cuts { view.cut() } else { view.copy(nil) }
+                XCTAssertEqual(pasteboard.string, expected)
+            }
+        }
+    }
+
     func test_nestedSurroundingFormattingAndPullQuoteCoexistence() throws {
         let (cn, pbn) = canvas([para("before", "before"), .blockQuote(BlockQuote(id: BlockID("outer"), children: [table()], collapsed: false)), para("after", "after")])
         cn.selectedGlobalRange = (try reg(cn, "r0c0p0").globalStart + 1, try reg(cn, "r1c1p0").globalStart + 2); cn.copy(nil)
@@ -98,7 +111,7 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
 
         let (cp, pbp) = canvas([para("before", "before"), table(), para("after", "after")])
         cp.selectAllText(); cp.copy(nil)
-        XCTAssertEqual(pbp.string, "before111\t333\n222\t444after")
+        XCTAssertEqual(pbp.string, "before\n111\t333\n222\t444\nafter")
 
         let (cf, pbf) = canvas([.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 120)], rows: [
             Row(id: BlockID("r"), cells: [Cell(id: BlockID("c"), blocks: [
@@ -117,13 +130,13 @@ final class CanvasTablePlainClipboardTests: XCTestCase {
             .pullQuote(PullQuote(id: BlockID("after"), runs: [TextRun(text: "Other")], author: [TextRun(text: "Grace")]))
         ])
         cq.selectAllText(); cq.copy(nil)
-        XCTAssertEqual(pbq.string, "Quote\nAda111\t333\n222\t444Other\nGrace")
+        XCTAssertEqual(pbq.string, "Quote\nAda\n111\t333\n222\t444\nOther\nGrace")
 
         let (cx, pbx) = canvas([table(), quote])
         let r10 = try reg(cx, "r1c0p0"), auth = try XCTUnwrap(region(cx, .quoteAuthor(BlockID("q"))))
         for range in [(r10.globalStart + 1, auth.globalStart + 2), (auth.globalStart + 2, r10.globalStart + 1)] {
             cx.selectedGlobalRange = range; cx.copy(nil)
-            XCTAssertEqual(pbx.string, "22\t444Quote\nAd")
+            XCTAssertEqual(pbx.string, "22\t444\nQuote\nAd")
         }
     }
 }
