@@ -2,6 +2,7 @@ import ChatModeTypes
 import FeatureNavigation
 import Foundation
 import LocalAnimations
+import Localization
 import InputDataUI
 import InputTextView
 import LoomCore
@@ -29,12 +30,12 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     private var picker: (any EmojiPicker)?
     private var picked: ((Int64, String) -> Void)?
     private var pickedFiles: [Int64: TelegramMediaFile] = [:]
+    private var opened: PeerReactionSettings?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer() ?? arguments.peer("peer") else { return nil }
         (self.context, self.peerId, opening) = (context, peerId, arguments)
-        let available: AvailableReactions? = arguments.native("availableReactions") ?? context.reactions.available
-        let reactions = available?.reactions ?? []
+        let reactions = (arguments.native("availableReactions") ?? context.reactions.available)?.reactions ?? []
         builtins = Dictionary(reactions.map { ($0.activateAnimation.fileId.id, $0.value) }, uniquingKeysWith: { first, _ in first })
         paidPickerId = reactions.first(where: { $0.value == .stars })?.activateAnimation.fileId.id
     }
@@ -53,12 +54,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
         } else {
             screen.stickers.append(Self.paidReactionFile)
             screen.state["paidId"] = .string(String(paidId))
-            switch allowed {
-            case .all?: screen.state["allowed"] = "all"
-            case .empty?: screen.state["allowed"] = "empty"
-            case let .limited(reactions)?: screen.state["allowed"] = .list(reactions.map { $0.loomReaction.value })
-            case nil: break
-            }
+            screen.state["allowed"] = allowed.map { if case let .limited(reactions) = $0 { .list(reactions.map { $0.loomReaction.value }) } else { $0 == .all ? "all" : "empty" } }
         }
     }
 
@@ -72,9 +68,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard case let .channelBoosts(key) = read.fields, opening.id == "channel.reactions",
               context.account === backend.engine.account, key == String(peerId.toInt64()) else { return nil }
-        let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { status in
-            LoomAppDataUpdate(["status": status?.loomBoostStatus ?? .null])
-        }
+        let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { LoomAppDataUpdate(["status": $0?.loomBoostStatus ?? .null]) }
         let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
         boostRequest.set(request)
         return request.dispose
@@ -82,65 +76,66 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setReactions(key, fields) = write.fields, let id = backend.peerId(key) else { return false }
-        let allowed: PeerAllowedReactions, stars: Bool? = if case let .bool(on)? = fields["starsAllowed"] { on } else { nil }
-        switch fields["allowed"] {
-        case "all": allowed = .all
-        case "empty": allowed = .empty
-        case let .list(items)?: allowed = .limited(items.compactMap(LoomAppDataAccountBackend.reaction))
-        default: call.fail("invalid"); return true
+        guard let own = Self.settings(fields["allowed"], fields["maxReactionCount"], fields["starsAllowed"]) else { call.fail("invalid"); return true }
+        let engine = backend.engine, opened = opened, window = context.hostWindow
+        let stored = engine.peers.fetchAndUpdateCachedPeerData(peerId: id) |> mapToSignal { $0 ? engine.data.get(TelegramEngine.EngineData.Item.Peer.ReactionSettings(id: id)) : .single(.unknown) }
+        let save = stored |> then(.single(.unknown)) |> take(1) |> castError(UpdatePeerAllowedReactionsError.self) |> mapToSignal { now in
+            now.knownValue.map { engine.peers.updatePeerReactionSettings(peerId: id, reactionSettings: own.laid(over: $0, since: opened ?? $0)) } ?? .fail(.generic)
         }
-        let settings = PeerReactionSettings(allowedReactions: allowed, maxReactionCount: fields["maxReactionCount"]?.asInt.flatMap(Int32.init(exactly:)), starsAllowed: stars)
+        call.waiveTimeout()
         backend.whenVisible(id, otherwise: { call.fail("hidden") }) {
-            backend.complete(call, backend.engine.peers.updatePeerReactionSettings(peerId: id, reactionSettings: settings), error: { $0 == .boostRequired ? "boostRequired" : "failed" })
+            _ = (save |> deliverOnMainQueue).startStandalone(error: { error in
+                if call.isCancelled { LoomAppUI.info(translate(key: "UnknownError", []), for: window) }
+                call.fail(error == .boostRequired ? "boostRequired" : "failed")
+            }, completed: { call.reply(.null) })
         }
         return true
     }
 
+    private static func settings(_ allowed: Value?, _ maximum: Value?, _ stars: Value?) -> PeerReactionSettings? {
+        let listed = allowed?.asList.map { PeerAllowedReactions.limited($0.compactMap(LoomAppDataAccountBackend.reaction)) }, paid: Bool? = if case let .bool(on)? = stars { on } else { nil }
+        guard let reactions = allowed == "all" ? .all : allowed == "empty" ? .empty : listed else { return nil }
+        return PeerReactionSettings(allowedReactions: reactions, maxReactionCount: maximum?.asInt.flatMap(Int32.init(exactly:)), starsAllowed: paid)
+    }
+
     private func selectedIds(_ selected: Value) -> [Int64] {
-        (selected.asList ?? []).compactMap { value in
-            Int64(value.text).map { $0 == paidId ? (paidPickerId ?? $0) : $0 }
-        }
+        (selected.asList ?? []).compactMap { Int64($0.text).map { $0 == paidId ? (paidPickerId ?? $0) : $0 } }
     }
 
     private func handle(_ command: String, args: [Value], call: LoomCall) {
         switch command {
+        case "opened": opened = Self.settings(args.first, args.dropFirst().first, args.last)
         case "pick":
             guard args.count == 3, let event = args[0].asString, let anchor = args[1].asString,
                   let view = call.origin as? LoomView, view.element(id: anchor) != nil else { return }
             if picker == nil {
                 picker = AppActions.perform(.featureEmojiPicker, context, ("channelReactions", peerId, selectedIds(args[2]), { [weak self] sticker, _ in
                     guard let self else { return }
-                    let file = sticker.file._parse()
-                    let id = file.fileId.id
-                    let builtinEmoji = self.builtins[id]?.string
+                    let file = sticker.file._parse(), id = file.fileId.id
                     let customEmojiText = file.attributes.compactMap { if case let .CustomEmoji(_, _, alt, _) = $0 { return alt }; return nil }.first
                     self.pickedFiles[id] = file
-                    self.picked?(id, builtinEmoji ?? customEmojiText ?? file.stickerText ?? clown)
+                    self.picked?(id, self.builtins[id]?.string ?? customEmojiText ?? file.stickerText ?? clown)
                 })) ?? nil
             }
             guard let picker else { return }
             picked = { id, emoji in call.send(event, [.string(String(id)), .string(emoji)]) }
             picker.select(selectedIds(args[2]))
             LoomPopovers.show(picker.controller, in: view, element: anchor, edge: .maxY, inset: NSMakePoint(-325, -200), isStatic: true, closeOnMouseExit: false)
-        case "syncPicker":
-            if let selected = args.first { picker?.select(selectedIds(selected)) }
-        case "closePicker":
-            picker?.controller.closePopover()
+        case "syncPicker": if let selected = args.first { picker?.select(selectedIds(selected)) }
+        case "closePicker": picker?.controller.closePopover()
         case "toggle":
             guard args.count == 4, let field = args[0].asString, let id = args[1].asString, let emoji = args[2].asString,
                   let fileId = Int64(id) else { return }
             let prepend = args[3].isTruthy
             guard let view = call.origin as? LoomView,
                   let input = LoomRichInputControl.find(in: view, id: field) else {
-                call.send("toggleFallback", [.string(field), .string(id), .string(emoji), .bool(prepend)])
-                return
+                return call.send("toggleFallback", [.string(field), .string(id), .string(emoji), .bool(prepend)])
             }
             if !input.removeCustomEmoji(fileId), !emoji.isEmpty {
                 let file = fileId == paidId ? Self.paidReactionFile : pickedFiles[fileId]
                 input.insert(file.map { .animated($0, text: emoji) } ?? .animated(fileId, text: emoji), at: prepend ? 0 : nil)
             }
-        default:
-            break
+        default: break
         }
     }
 

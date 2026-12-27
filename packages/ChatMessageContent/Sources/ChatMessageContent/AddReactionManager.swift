@@ -91,7 +91,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             states.set(player.state.start(next: { [weak self] state in
                 self?.event("clipState", [.string(String(describing: state))])
             }))
-            let signal = reaction.selectAnimation(context) |> mapToSignal { [context] file in
+            let signal = reaction.selectAnimation |> mapToSignal { [context] file in
                 if let resource = file.resource as? LocalBundleResource, let path = resource.path {
                     return .single(MediaResourceData(path: path, offset: 0, size: 0, complete: true))
                 }
