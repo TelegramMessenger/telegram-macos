@@ -66,10 +66,14 @@ final class ContextWiringTests: WiringTestCase {
         XCTAssertEqual(OpenedScreen.opened.count, 1)
     }
 
-    func testTheStoredChoiceOfLogsHoldsAtTheNextStart() throws {
-        let manager = try account().sharedContext.accountManager
-        _ = updateLoggingSettings(accountManager: manager) { $0.withUpdatedLogToFile(true) }.start()
-        waitUntil("The choice is stored") { Logger.shared.logToFile }
+    func testALinkStoresTheChoiceOfLogsAfterTheAnswerAndItHoldsAtTheNextStart() throws {
+        let context = try account(), manager = context.sharedContext.accountManager
+        for stored in [false, true] {
+            LoomAsk.presentProvider = { $7(["button": stored ? "ok" : "cancel"]) }
+            execute(inapp: .route(.settings(link: "", section: .enable_log), context), window: window)
+            settle()
+            waitUntil("The choice is stored") { Logger.shared.logToFile == stored }
+        }
         Logger.shared.logToFile = false
         _ = WiredShared(accountManager: manager)
         waitUntil("The log is written to a file") { Logger.shared.logToFile }
