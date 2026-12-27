@@ -90,13 +90,13 @@ data=${XDG_DATA_HOME:-}
 case $data in /*) ;; *) data=$HOME/.local/share ;; esac
 applications=$data/applications
 entry=$applications/@ENTRY@
-autostart=${XDG_CONFIG_HOME:-$HOME/.config}/autostart/@AUTOSTART@.desktop
+config=${XDG_CONFIG_HOME:-}
+case $config in /*) ;; *) config=$HOME/.config ;; esac
+autostart=$config/autostart/@AUTOSTART@.desktop
 started_by() { sed -n 's/^TryExec=//p' "$applications/$1" 2>/dev/null || :; }
 forget() {
     [ "$(started_by "$1")" = "$icon/Telegram" ] || return 0
     rm -f "$applications/$1"
-    config=${XDG_CONFIG_HOME:-}
-    case $config in /*) ;; *) config=$HOME/.config ;; esac
     links=$(readlink -f "$config/mimeapps.list" || :)
     [ -w "$links" ] || return 0
     id=$(printf '%s\n' "$1" | sed 's/\./[.]/g')
