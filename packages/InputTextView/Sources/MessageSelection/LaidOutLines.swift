@@ -98,10 +98,11 @@ public struct LaidOutLines<Line: PlatformTextLine> {
     public func selectionRects(of range: NSRange) -> [CGRect] {
         var remaining = range
         guard remaining.location != NSNotFound, !lines.isEmpty else { return [] }
-        return zip(lines, origins).compactMap { line, origin in
-            line.chatSelectionMetrics(range: line.stringRange, remaining: &remaining).map { metrics in
-                CGRect(x: origin.x + metrics.start, y: origin.y - lineHeight + lineHeight * 0.12,
-                       width: metrics.width, height: lineHeight + metrics.heightAdjustment)
+        return zip(lines, origins).flatMap { line, origin -> [CGRect] in
+            guard let metrics = line.chatSelectionMetrics(range: line.stringRange, remaining: &remaining) else { return [] }
+            let spans = line.containsRightToLeft ? line.spans(of: NSIntersectionRange(range, line.stringRange)) : []
+            return (spans.isEmpty ? [(minX: metrics.start, maxX: metrics.start + metrics.width)] : spans).map { span in
+                CGRect(x: origin.x + span.minX, y: origin.y - lineHeight + lineHeight * 0.12, width: span.maxX - span.minX, height: lineHeight + metrics.heightAdjustment)
             }
         }
     }
