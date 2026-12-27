@@ -7,6 +7,8 @@
 
 #include <chrono>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <thread>
@@ -14,6 +16,7 @@
 
 #include "call_engine.h"
 #include "../../packages/TelegramCallsCore/Sources/CCallEngine/call_camera.h"
+#include "../../packages/TelegramCallsCore/Sources/CCallEngine/call_sound.h"
 
 using std::chrono::milliseconds;
 using std::chrono::steady_clock;
@@ -80,6 +83,19 @@ static bool findsCameras() {
         && call_engine::cameraID(gone, ids) == gone && call_engine::cameraID("", ids).empty() && call_engine::cameraID(second, {}) == second;
 }
 
+static bool findsSounds() {
+    const auto folder = std::filesystem::temp_directory_path() / ("call-sounds-" + std::to_string(steady_clock::now().time_since_epoch().count()));
+    for (const auto &[card, id] : {std::pair("card0", "PCH"), std::pair("card12", "Headset")}) {
+        std::filesystem::create_directories(folder / card);
+        std::ofstream(folder / card / "id") << id << "\n";
+    }
+    const auto find = [&](const char *name) { return call_engine::soundID(name, folder.string()); };
+    const bool isFound = find("hw:CARD=PCH,DEV=3") == "hw:0,3" && find("hw:CARD=Headset,DEV=0") == "hw:12,0"
+        && find("hw:CARD=Head,DEV=0") == "hw:CARD=Head,DEV=0" && find("{0.0.1.00000000}.{a}") == "{0.0.1.00000000}.{a}" && find("").empty();
+    std::filesystem::remove_all(folder);
+    return isFound;
+}
+
 int main(int count, char **arguments) {
 #ifdef _WIN32
     program = arguments[0];
@@ -92,6 +108,10 @@ int main(int count, char **arguments) {
 #endif
     if (!findsCameras()) {
         std::cerr << "the chosen camera isn't found" << std::endl;
+        return 1;
+    }
+    if (!findsSounds()) {
+        std::cerr << "the chosen microphone or speakers aren't found" << std::endl;
         return 1;
     }
     if (!succeeds([](int limit) { return connect(milliseconds(limit)) ? 0 : 1; }, 60000)) {

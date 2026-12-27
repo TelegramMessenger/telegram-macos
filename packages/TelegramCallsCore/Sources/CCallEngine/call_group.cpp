@@ -2,6 +2,7 @@
 #include "call_conference.h"
 #include "call_reference.h"
 #include "call_session.h"
+#include "call_sound.h"
 
 #include "AudioFrame.h"
 #include "StaticThreads.h"
@@ -133,15 +134,15 @@ public:
             case CallEngineTextLogPath: _config.logPath = filePath(string); break;
             case CallEngineTextStatisticsPath: _statisticsPath = string; break;
             case CallEngineTextAudioInput:
-                _input = string;
+                _input = soundID(string);
                 if (_instance) {
-                    _instance->setAudioInputDevice(string);
+                    _instance->setAudioInputDevice(_input);
                 }
                 break;
             case CallEngineTextAudioOutput:
-                _output = string;
+                _output = soundID(string);
                 if (_instance) {
-                    _instance->setAudioOutputDevice(string);
+                    _instance->setAudioOutputDevice(_output);
                 }
                 break;
             case CallEngineTextVersion:

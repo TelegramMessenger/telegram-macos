@@ -27,7 +27,7 @@ extension XCTestCase {
 final class LoomCallDevicesTests: XCTestCase {
     private let source = HeadlessCaptureDevices(microphones: ["built-in", "headset"].map { HeadlessMicrophoneInput(uniqueID: $0) })
     private lazy var manager = temporaryAccountManager()
-    private lazy var devices = LoomAppDataCallDevices(manager, source: source, cameras: nil)
+    private lazy var devices = LoomAppDataCallDevices(manager, source: source)
 
     private let platform = Platform.current
 
@@ -63,30 +63,18 @@ final class LoomCallDevicesTests: XCTestCase {
         stop()
     }
 
-    func testACallUsesTheChosenMicrophoneWhileItIsThere() {
-        var inputs: [String] = []
-        let watching = devices.chosen.start(next: { inputs.append($0.input) })
-        wait("the default") { inputs == ["built-in"] }
-        choose("headset")
-        wait("the headset") { inputs == ["built-in", "headset"] }
-        source.unplug("headset")
-        wait("the default again") { inputs == ["built-in", "headset", "built-in"] }
-        watching.dispose()
-    }
-
-    func testCamerasComeFromTheirOwnServiceAndTheChosenOneIsUsed() {
-        let cameras = HeadlessCaptureDevices()
-        cameras.cameras = ["built-in", "usb"].map { HeadlessMicrophoneInput(uniqueID: $0) }
-        let devices = LoomAppDataCallDevices(manager, source: source, cameras: cameras)
-        var seen: [String?] = []
-        let watching = devices.chosen.start(next: { seen.append($0.camera) })
-        wait("the default") { seen == ["built-in"] }
-        _ = updateVoiceCallSettingsSettingsInteractively(accountManager: manager) { $0.withUpdatedCameraInputDeviceId("usb") }.start()
-        wait("the chosen one") { seen == ["built-in", "usb"] }
-        cameras.cameras = []
-        cameras.makeDefault("built-in")
-        wait("none") { seen == ["built-in", "usb", nil] }
-        watching.dispose()
+    func testThePageOffersEveryDeviceOfTheSystem() {
+        Platform.install(Platform.headless(captureDevices: SystemDevices()))
+        var offered: [String] = []
+        let stop = LoomAppDataCallDevices(manager).start(LoomReadRequest(.callDevices, [])!) {
+            guard case let .record(fields) = $0.value else { return }
+            offered = ["camera", "input", "output"].flatMap { kind -> [String] in
+                guard case let .list(devices)? = fields[kind] else { return [] }
+                return devices.compactMap { if case let .record(device) = $0, case let .string(id)? = device["id"] { id } else { nil } }
+            }
+        }
+        wait("camera, microphone and speakers") { offered == ["webcam", "headset", "headphones"] }
+        stop()
     }
 
     func testTheLevelFollowsTheMicrophoneUntilThePageStops() {
@@ -114,4 +102,15 @@ final class LoomCallDevicesTests: XCTestCase {
         XCTAssertTrue(source.opened.isEmpty)
         stop()
     }
+}
+
+private final class SystemDevices: PlatformCaptureDevices {
+    let microphones: [PlatformCaptureInput] = [HeadlessMicrophoneInput(uniqueID: "headset")]
+    let audioOutputs = [PlatformAudioOutput(id: 1, uniqueID: "headphones", localizedName: "Headphones")]
+    let defaultCamera: PlatformCaptureInput? = nil, defaultMicrophone: PlatformCaptureInput? = nil, defaultAudioOutputID = ""
+    func cameras(includingMuxed: Bool) -> [PlatformCaptureInput] { [HeadlessMicrophoneInput(uniqueID: "webcam")] }
+    func observeChanges(on queue: DispatchQueue, _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func observeSampleRates(of outputs: [PlatformAudioOutput], _ handler: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
+    func cameraPreview(uniqueID: String, mirrored: Bool?, fills: Bool) -> PlatformCameraPreview? { nil }
+    func afterCameraPreviewChanges(_ action: @escaping () -> Void) {}
 }
