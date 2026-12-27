@@ -133,6 +133,8 @@ class MGalleryGIFItem: MGalleryItem {
         fetch()
     }
 
+    override func export(for window: PlatformWindow) -> MediaExport? { export(media, for: window) }
+
     override func fetch() {
         fetching.set(chatMessageFileInteractiveFetched(account: context.account, fileReference: entry.reference(for: media)).start())
     }

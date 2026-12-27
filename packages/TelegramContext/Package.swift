@@ -27,7 +27,7 @@ let package = Package(
             dependencies: common,
             path: "Sources/TelegramContextShare",
             swiftSettings: [.define("SHARE")]),
-        .target(name: "AccountTestSupport", dependencies: [.product(name: "SharedCore", package: "SharedCore")]),
+        .target(name: "AccountTestSupport", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "SharedCore", package: "SharedCore")]),
         .testTarget(name: "TelegramContextTests", dependencies: ["TelegramContext", "AccountTestSupport", .product(name: "SharedCore", package: "SharedCore")]),
     ]
 )
