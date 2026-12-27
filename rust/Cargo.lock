@@ -782,6 +782,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-plugin-composer"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-plugin-rules"
 version = "0.1.0"
 dependencies = [
