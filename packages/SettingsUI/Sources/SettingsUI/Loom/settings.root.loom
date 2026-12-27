@@ -37,6 +37,7 @@ state expandedPreferences = false
 state destination = nil from settingsRoot.destination()
 state appInfo = nil from app.info()
 state update = ["status": "unavailable"] from app.update()
+state features = nil from app.features()
 state fills = nil from theme.components([.background, .card])
 state statusEffect = nil from settingsRoot.statusEffect()
 state statusFlying = false
@@ -537,9 +538,10 @@ component AccountRow(a, isCurrent = false) {
         if a.unread > 0 { Counter(text: formatCompactNumber(a.unread)) }
     }.pressOpacity(1).onTap { emit("open", "account:\(a.id)") }.onMenu {
         if !isCurrent {
-            ui.menu("accountMenu", [
+            ui.menu("accountMenu", (features.accountWindows == true ? [
                 ["id": ["action": "open", "id": a.id], "title": l10n("Account.OpenInWindow"), "icon": "menu_open_profile"],
-                ["separator": true],
+                ["separator": true]
+            ] : []) + [
                 ["id": ["action": "delete", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
             ])
         }
