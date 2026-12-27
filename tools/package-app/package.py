@@ -391,28 +391,44 @@ def load(script):
     return module
 
 
-def system_licence(path):
-    real = Path(path).resolve()
-    if "/lib/swift/linux/" in real.as_posix():
-        return "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
-    for candidate in (str(real), str(path), str(real).removeprefix("/usr")):
-        found = subprocess.run(["dpkg", "-S", candidate], capture_output=True, text=True) if shutil.which("dpkg") else None
-        if found and found.returncode == 0:
-            owner = found.stdout.split(":")[0]
-            return f"{owner}.txt", DOCUMENTS / owner / "copyright"
-    return None, None
+def system_licences(paths):
+    licences, candidates = {}, {}
+    for path in paths:
+        real = Path(path).resolve()
+        if "/lib/swift/linux/" in real.as_posix():
+            licences[path] = "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
+        else:
+            candidates[path] = str(real), str(path), str(real).removeprefix("/usr")
+    if not candidates or not shutil.which("dpkg"):
+        return licences
+    names = dict.fromkeys(name for group in candidates.values() for name in group)
+    found = subprocess.run(["dpkg", "-S", *names], capture_output=True, text=True)
+    if found.returncode not in (0, 1):
+        return licences
+    owners = {}
+    for line in found.stdout.splitlines():
+        package, _, name = line.partition(": ")
+        owners.setdefault(name, package.partition(":")[0])
+    for path, group in candidates.items():
+        for name in group:
+            if name in owners:
+                owner = owners[name]
+                licences[path] = f"{owner}.txt", DOCUMENTS / owner / "copyright"
+                break
+    return licences
 
 
 def library_licences(output, found, own):
     folder = output / "licenses"
     folder.mkdir(exist_ok=True)
+    licences = system_licences(path for name, path in found.items() if name not in own)
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
             if absent or not own[name]:
                 sys.exit(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
             continue
-        target, source = system_licence(path)
+        target, source = licences.get(path, (None, None))
         if not source or not source.is_file():
             sys.exit(f"no licence for {name} from {path}: name its files under libraries in package.json")
         shutil.copy2(source, folder / target)
