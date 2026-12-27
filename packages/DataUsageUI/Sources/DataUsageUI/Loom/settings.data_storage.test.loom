@@ -102,7 +102,7 @@ test "the proxy row follows the system choice unless a custom server is active" 
 }
 
 test "switching a chat type off and on restores its previous kinds without turning on files" {
-    set(groupedDownloads: true)
+    set(groupedDownloads: true, savedSources: [:])
     tap("toggle.groupChats")
     expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 1)
     expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 1)
@@ -168,4 +168,72 @@ test "the usage icons are gray in a monochrome theme" {
     expect(usageIcon("storage") == "icon.dataStorageUsage" && usageIcon("network") == "icon.dataNetworkUsage")
     set(theme: ["monochrome": true])
     expect(usageIcon("storage") == "gray:icon.dataStorageUsage" && usageIcon("network") == "gray:icon.dataNetworkUsage")
+}
+
+test "enabling and disabling a kind on the detail page clears stale saved choices" {
+    set(groupedDownloads: true,
+        savedSources: [:],
+        data: [...data,
+            "photo": [...data.photo, "groups": false],
+            "video": [...data.video, "groups": false],
+            "file": [...data.file, "groups": true]
+        ])
+    handle("change", args: ["data"])
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 1)
+    set(data: [...data, "file": [...data.file, "groups": false]])
+    handle("change", args: ["data"])
+    set(data: [...data, "photo": [...data.photo, "groups": true]])
+    handle("change", args: ["data"])
+    set(data: [...data, "photo": [...data.photo, "groups": false]])
+    handle("change", args: ["data"])
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 1)
+}
+
+test "tapping grouped switches before saved choices arrive does not lose them" {
+    set(groupedDownloads: true,
+        data: [...data,
+            "photo": ["privateChats": true, "groups": false, "channels": false, "fileSize": nil],
+            "video": ["privateChats": true, "groups": false, "channels": false, "fileSize": 10485760],
+            "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": 10485760]
+        ])
+    handle("change", args: ["data"])
+    tap("toggle.privateChats")
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", count: 0)
+    expectCall("store.set", count: 0)
+    set(savedSources: [
+        "privateChats": ["photo": false, "video": false, "file": true],
+        "groupChats": ["photo": false, "video": false, "file": true]
+    ])
+    handle("change", args: ["savedSources"])
+    expect(state("savedSources").privateChats == nil)
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 0)
+    expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 0)
+}
+
+test "two quick taps before preferences update do not turn on every kind" {
+    set(groupedDownloads: true,
+        savedSources: ["groupChats": ["photo": false, "video": false, "file": true]],
+        data: [...data,
+            "photo": [...data.photo, "groups": false],
+            "video": [...data.video, "groups": false],
+            "file": [...data.file, "groups": false]
+        ])
+    handle("change", args: ["data"])
+    tap("toggle.groupChats")
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 0)
+    expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 0)
+    set(data: [...data, "file": [...data.file, "groups": true]])
+    handle("change", args: ["data"])
+    expect(state("savedSources").groupChats == nil)
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 2)
 }
