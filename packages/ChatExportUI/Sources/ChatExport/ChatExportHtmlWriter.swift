@@ -101,9 +101,7 @@ final class ChatExportHtmlWriter {
     private var lastTimestamp: Int32 = 0
     private var lastDayKey: String = ""
 
-    private let dividerFormatter = DateFormatter()
-    private let timeFormatter = DateFormatter()
-    private let fullTimeFormatter = DateFormatter()
+    private let dividerFormatter = DateFormatter(), timeFormatter = DateFormatter(), fullTimeFormatter = DateFormatter()
 
     init(baseURL: URL, chatName: String, avatarSrc: String? = nil, colorIndex: Int = 0, initials: String = "", subtitle: String? = nil, messagesPerPage: Int = 5000, themeColors: ExportThemeColors? = nil, locale: Locale = exportLocale) {
         self.baseURL = baseURL
@@ -116,8 +114,8 @@ final class ChatExportHtmlWriter {
         self.themeColors = themeColors
         for formatter in [dividerFormatter, timeFormatter, fullTimeFormatter] { formatter.locale = locale }
         dividerFormatter.dateFormat = "d MMMM yyyy"
-        timeFormatter.timeStyle = .short
-        fullTimeFormatter.timeStyle = .medium
+        timeFormatter.setLocalizedDateFormatFromTemplate("jmm")
+        fullTimeFormatter.setLocalizedDateFormatFromTemplate("jmmss")
     }
 
     // MARK: - Lifecycle

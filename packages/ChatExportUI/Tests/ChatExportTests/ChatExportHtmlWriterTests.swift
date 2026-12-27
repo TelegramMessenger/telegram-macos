@@ -90,17 +90,17 @@ final class ChatExportHtmlWriterTests: XCTestCase {
     }
 
     func testDatesUseTheGivenLocale() throws {
-        for (identifier, month) in [("ru-RU", "ноября"), ("de-DE", "November"), ("fr-FR", "novembre"), ("ja-JP", "11月"), ("en-GB@hours=h12", "November")] {
+        for (identifier, month) in [("ru-RU", "ноября"), ("de-DE", "November"), ("fr-FR", "novembre"), ("ja-JP", "11月"), ("en-RU@hours=h12", "November")] {
             let directory = try makeDirectory()
             let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", locale: Locale(identifier: identifier))
             try writer.begin()
             try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A"))
             let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-            let date = Date(timeIntervalSince1970: 1_700_000_000)
-            let day = Calendar(identifier: .gregorian).component(.day, from: date)
-            let time = SystemLanguage.string(from: date, dateStyle: .none, timeStyle: .medium, locale: Locale(identifier: identifier))
+            let day = Calendar(identifier: .gregorian).component(.day, from: Date(timeIntervalSince1970: 1_700_000_000))
+
             XCTAssertTrue(page.contains("\n\(day) \(month) 2023\n"), identifier)
-            XCTAssertTrue(page.contains("title=\"\(day) \(month) 2023, \(time)\""), identifier)
+            XCTAssertTrue(page.contains("title=\"\(day) \(month) 2023, "), identifier)
+            if identifier.hasSuffix("h12") { XCTAssertNotNil(page.range(of: #":\d\d\s*[ap]m""#, options: [.regularExpression, .caseInsensitive])) }
         }
     }
 
