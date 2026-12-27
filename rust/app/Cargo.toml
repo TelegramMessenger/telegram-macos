@@ -15,6 +15,7 @@ movie-file = { path = "../movie-file" }
 telegram-linux-mime = { path = "../linux-mime" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
+telegram-gift-background = { path = "../gift-background" }
 telegram-image-blur = { path = "../image-blur" }
 telegram-neural-motion = { path = "../neural-motion" }
 telegram-picture-filters = { path = "../picture-filters" }

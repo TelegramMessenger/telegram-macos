@@ -17,6 +17,7 @@ mod export_text;
 mod folder_badges;
 mod formulas;
 mod frame_pixels;
+mod gift_background;
 mod gift_pattern;
 mod html_preview;
 mod images;
