@@ -1,6 +1,7 @@
 #if canImport(AppKit)
 import AppKit
 #endif
+import ColorPalette
 import Foundation
 import InlineStickerLayer
 import LoomCore
@@ -174,6 +175,21 @@ extension ChatHistoryMediaModeTests {
         send(36, "\r")
         XCTAssertEqual(forwarded, [5])
         XCTAssertFalse(menu.isShown)
+    }
+
+    func testLetterPhotosBesideMessagesTakeTheColorsOfANewTheme() throws {
+        let previous = theme, group = try resizeConversation(id: 774, title: "Photos"), message = group.message(1, incoming: true, text: "Hi"), images = ChatLoomDrawnChromeAvatars()
+        addTeardownBlock { telegramUpdateTheme(previous, animated: false) }
+        let name = ChatLoomDrawnChromeAvatars.name(group.friend, message: message)
+        images.register([(peer: group.friend, message: message, name: name, frame: .zero)], account: group.interaction.context.account)
+        var pictures: [[UInt8]] = [], request: LoomImageRequest?
+        for (count, palette) in [dayClassicPalette, nightAccentPalette].enumerated() {
+            telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false)
+            request = request ?? images.loadImage(name, size: CGSize(width: 36, height: 36), scale: 1) { image, _ in image.map { pictures.append(ChatDecorationProbe.pixels($0)) } }
+            waitUntil("a photo in the new colors") { pictures.count > count }
+        }
+        request?.cancel()
+        XCTAssertEqual(Set(pictures).count, 2)
     }
 
     func testReactedSubmenuShowsOwnProfilePhoto() throws {
