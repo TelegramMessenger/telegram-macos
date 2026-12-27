@@ -5,6 +5,18 @@
     "ui.confirm": {"value": false, "delayMs": 1000}
   },
   "scenarios": {
+    "returnToLogout": {"libraries": {
+      "account.logoutWarning": {"sequence": [{"delayMs": 300, "error": "timeout"}, {"value": {"balance": null}}, {"error": "cancelled"}, {"value": null}]},
+      "ui.confirm": {"value": false}
+    }},
+    "warningRetry": {"libraries": {
+      "account.logoutWarning": {"sequence": [{"delayMs": 300, "value": null}, {"value": {"balance": 2000000000}}]},
+      "ui.confirm": {"value": false}
+    }},
+    "warningTimeout": {"libraries": {
+      "account.logoutWarning": {"sequence": [{"delayMs": 300, "error": "timeout"}, {"value": {"balance": null}}]},
+      "ui.confirm": {"value": true}
+    }},
     "noAdd": {"libraries": {"account.canAdd": {"value": false}}}
   }
 }
