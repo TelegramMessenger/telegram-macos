@@ -376,6 +376,7 @@ fn fax<'a>(bytes: &[u8], dict: &Dict<'a>, file: &mut File<'a>, height: usize) ->
 struct Allowance<'a, 'b> {
     budget: &'a mut Budget<'b>,
     hold: Option<Hold>,
+    is_full: bool,
 }
 
 impl Limits for Allowance<'_, '_> {
@@ -385,7 +386,8 @@ impl Limits for Allowance<'_, '_> {
     fn hold(&mut self, bytes: usize) -> bool {
         self.hold = None;
         self.hold = self.budget.hold(bytes);
-        self.hold.is_some()
+        self.is_full = self.hold.is_none();
+        !self.is_full
     }
 }
 
@@ -514,12 +516,21 @@ impl<'a> Plate<'a> {
                     let (across, down) = steps(size, wide as i64, tall as i64);
                     let indices = matches!(space, Some(ColorSpace::Indexed(_)));
                     let keyed = file.numbers(dict.get("Mask")).is_some();
-                    let options = Options {
+                    let mut options = Options {
                         halvings: if keyed { 0 } else { halvings(across.min(down)) },
                         indices,
                         channels: space.as_ref().map(ColorSpace::components),
                     };
-                    let picture = image.decode(options, &mut Allowance { budget: &mut file.budget, hold: None })?;
+                    let picture = loop {
+                        let mut allowance = Allowance { budget: &mut file.budget, hold: None, is_full: false };
+                        if let Some(picture) = image.decode(options, &mut allowance) {
+                            break picture;
+                        }
+                        if !allowance.is_full || indices || options.halvings >= image.most_halvings() {
+                            return None;
+                        }
+                        options.halvings += 1;
+                    };
                     let used = file.integer(dict.get("SMaskInData")).unwrap_or_default();
                     opacity = picture.opacity.filter(|_| used == 1 || used == 2);
                     premultiplied = used == 2;

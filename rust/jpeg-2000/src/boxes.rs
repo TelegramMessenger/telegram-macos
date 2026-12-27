@@ -128,6 +128,7 @@ fn uses(body: &[u8]) -> Vec<(usize, Use)> {
         .map(|[channel, kind, target]| {
             let used = match (kind, target) {
                 (0, 1..=0xfffe) => Use::Color(usize::from(target) - 1),
+                (0, _) => Use::Color(channel.into()),
                 (1 | 2, 0) => Use::Opacity { premultiplied: kind == 2 },
                 _ => Use::Other,
             };

@@ -228,18 +228,23 @@ impl<'a> Painter<'_, 'a> {
                 if let Some(veil) = &mut veil {
                     veil.turn();
                 }
-            } else if other.whole() == plate.whole()
-                && let Some(input) = self.file.numbers(mask.dictionary.get("Matte"))
-                && input.len() == plate.space().components()
-            {
-                matte = Some(plate.space().color(&input, &mut self.file.budget).map(|n| n * 255.));
+            } else if other.whole() == plate.whole() {
+                matte = self.matte(&mask.dictionary, &plate);
             }
         } else if let Some(other) = plate.opacity() {
             let (across, down) = steps(size, other.width() as i64, other.height() as i64);
             veil = other.veil(across, down, &mut self.file.budget);
-            matte = plate.is_premultiplied().then_some([0.; 4]);
+            if plate.is_premultiplied() {
+                matte = self.matte(dict, &plate).or(Some([0.; 4]));
+            }
         }
         self.draw_plate(&plate, reference, veil, matte, resources);
+    }
+
+    fn matte(&mut self, dict: &Dict<'a>, plate: &Plate<'a>) -> Option<Color> {
+        let input = self.file.numbers(dict.get("Matte"))?;
+        (input.len() == plate.space().components())
+            .then(|| plate.space().color(&input, &mut self.file.budget).map(|n| n * 255.))
     }
 
     fn draw_plate(
