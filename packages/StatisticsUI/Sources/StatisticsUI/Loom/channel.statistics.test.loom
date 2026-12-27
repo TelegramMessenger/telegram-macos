@@ -172,3 +172,71 @@ test "returning to the same day accepts only the latest zoom request" {
     expect(state("chartDetails").interactionsGraph.data.x[0] == 1795176000)
     expect(state("chartDetails").interactionsGraph.data.series[0].values == [30, 31])
 }
+
+test "a failed day keeps the overview and a second press loads its details" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(100)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    expect(chartDetails.interactionsGraph == nil && data.charts.interactionsGraph.zoomable)
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(25)
+    expectCall("stats.chartDetail", args: ["chart:interactionsGraph#3", 1795262400], count: 2)
+    expect(chartDetails.interactionsGraph.data.x[0] == 1795262400)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late failure stays silent after another day loads and the next failure is reported" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(100)
+    expect(chartDetails.interactionsGraph.data.x[0] == 1795262400)
+    expectCall("ui.info", count: 0)
+    handle("statsChartZoomOut", args: ["interactionsGraph"])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    advance(50)
+    expectCall("ui.info", count: 1)
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    advance(25)
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    expectCall("ui.info", count: 1)
+}
+
+test "selecting another chart silences the old failure without losing the new detail" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:storyInteractionsGraph#4", 1795176000])
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795262400])
+    advance(100)
+    expect(pendingZoom["chart:storyInteractionsGraph#4"] == nil)
+    expectCall("ui.info", count: 0)
+    expect(chartDetails.interactionsGraph.data.x[0] == 1795262400)
+}
+
+test "replacing a graph discards the failure for its previous source" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    set(data: ["ready": true, "loading": false, "overview": [:], "posts": [], "charts": ["interactionsGraph": ["id": "interactionsGraph", "source": "chart:interactionsGraph#5", "state": "skeleton", "seriesCount": 2]]])
+    advance(100)
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    expectCall("ui.info", count: 0)
+}
+
+test "zooming out dismisses a pending request and its error" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    handle("statsChartZoomOut", args: ["interactionsGraph"])
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    advance(100)
+    expectCall("ui.info", count: 0)
+}
+
+test "leaving statistics drops a pending request and its error" {
+    scenario("failedZoom")
+    handle("statsChartZoom", args: ["chart:interactionsGraph#3", 1795176000])
+    handle("willDisappear")
+    expect(pendingZoom["chart:interactionsGraph#3"] == nil)
+    advance(100)
+    expectCall("ui.info", count: 0)
+}
