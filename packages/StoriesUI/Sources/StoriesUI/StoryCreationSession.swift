@@ -1316,7 +1316,7 @@ private final class StoryCreationSession {
         guard canChooseMedia, let window else { return }
         setChoosingMedia(true)
         let allowMultiple = collage.map { $0.count - collageTiles.count > 1 } ?? true
-        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts + ["webp"], allowMultiple: allowMultiple, for: window) { [weak self] paths in
+        FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: allowMultiple, for: window) { [weak self] paths in
             guard let self else { return }
             self.setChoosingMedia(false)
             if let paths {
