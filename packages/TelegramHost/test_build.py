@@ -595,6 +595,12 @@ class BuildTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
             self.build_program("--only-app")
 
+    def test_the_host_prepares_each_native_library_once(self):
+        with patch.object(build, "rust_library", return_value=True) as library:
+            self.build_program()
+        names = [name for _, name, _, _ in build.HELPER_LIBRARIES]
+        self.assertCountEqual([call.args[1] for call in library.call_args_list], ["telegram_speech", *names])
+
     def test_packaging_the_helpers_directly_also_prepares_the_rust_bridge(self):
         with patch.object(build, "rust_library", return_value=True) as library:
             self.helpers()

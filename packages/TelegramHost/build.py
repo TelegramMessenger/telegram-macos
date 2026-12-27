@@ -38,7 +38,12 @@ import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
 BRIDGE = ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust")
-HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()), (*BRIDGE, "")]
+MEDIA_LIBRARIES = (
+    ("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""),
+    ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""),
+    ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()),
+)
+HELPER_LIBRARIES = (*MEDIA_LIBRARIES, (*BRIDGE, ""))
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -257,8 +262,8 @@ def check_helpers(ready):
         sys.exit(f"--only-app needs the helpers of the same sources, and these are missing or older: {', '.join(missing)}. {first} build.py once without it")
 
 
-def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
-    for script, name, sources, inside in HELPER_LIBRARIES:
+def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers", *, libraries=HELPER_LIBRARIES):
+    for script, name, sources, inside in libraries:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
     declared = set() if SYSTEM in ("Linux", "Windows") else None
@@ -532,7 +537,7 @@ def main():
     if SYSTEM != "Darwin":
         if options.only_app:
             place_helpers(output, helpers)
-        elif not build_helpers(output, options.jobs, helpers):
+        elif not build_helpers(output, options.jobs, helpers, libraries=MEDIA_LIBRARIES):
             before = None
     run(sys.executable, "-I", OFFICIAL_SKINS.with_name("pack.py"), "--official", cwd=ROOT)
     copy_data(ROOT, "Telegram-Mac/en.lproj/*", output)
