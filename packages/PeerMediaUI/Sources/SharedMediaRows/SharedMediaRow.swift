@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import LoomCore
 import MessageTypes
 import Postbox
@@ -18,9 +19,17 @@ public enum SharedMediaRow: String {
     }
 
     public struct Link: Equatable {
-        public let url: String
-        public let label: String
+        public let url, label: String
         public let isEmail: Bool
+    }
+
+    public static func covered(_ message: Message) -> Message {
+        let shown = message.shownText, covers = shown.entities.filter { $0.type == .Spoiler }.map(\.range)
+        guard !covers.isEmpty else { return message }
+        let text = covers.reduce(shown.text) { $0.spoiler(NSRange($1)) }, open = shown.entities.filter { mark in !covers.contains(where: mark.range.overlaps) }
+        let bare = message.withUpdatedText(text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: open)]), links = links(bare)
+        guard links.count < Self.links(message).count, case let .Loaded(page)? = message.media.lazy.compactMap({ ($0 as? TelegramMediaWebpage)?.content }).first else { return bare }
+        return links.contains { [$0.url, "http://" + $0.url, "https://" + $0.url].contains(page.url) } ? bare : bare.withUpdatedMedia([])
     }
 
     public static func links(_ message: Message) -> [Link] {
@@ -90,7 +99,7 @@ public enum SharedMediaRow: String {
 
     private static func linkFields(_ message: Message, _ webpage: TelegramMediaWebpage?, _ webURL: (String) -> String?) -> [String: Value] {
         let links = links(message), text = message.shownText.text
-        var title = "", subtitle = "", initial = "H", address: String?
+        var title = "", subtitle = text, initial = "L", address: String?
         if case let .Loaded(page)? = webpage?.content {
             let host = host(page.url) ?? ""
             address = page.url
@@ -103,9 +112,7 @@ public enum SharedMediaRow: String {
             subtitle = text == link.url ? "" : text
             initial = host.map { String($0.prefix(1)) } ?? "L"
         }
-        let records: [Value] = links.enumerated().map { index, link in
-            ["id": .int(index), "url": .string(link.url), "label": .string(link.label), "webURL": webURL(link.url).map(Value.string) ?? .null]
-        }
+        let records: [Value] = links.enumerated().map { ["id": .int($0), "url": .string($1.url), "label": .string($1.label), "webURL": webURL($1.url).map(Value.string) ?? .null] }
         return ["kind": "link", "message": .string(text), "hasPage": .bool(address != nil), "pageURL": address.map(Value.string) ?? .null,
                 "title": .string(title), "subtitle": .string(subtitle), "initial": .string(initial), "links": .list(records)]
     }
