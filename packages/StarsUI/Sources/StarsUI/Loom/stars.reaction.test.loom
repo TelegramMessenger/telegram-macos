@@ -116,3 +116,16 @@ test "live track clicks use the inset and clamp to both ends" {
     handle("liveSliderPress", args: [true, 320, 15, 100])
     expect(liveSliderPointer.fraction == 1)
 }
+
+test "a tap before the balance is known does not open a top-up" {
+    set(maximum: 1000)
+    set(details: ["target": ["id": "7"], "own": ["id": "1"]])
+    set(stars: ["available": false, "ready": false, "balance": 0, "nanos": 0])
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expect(!sent)
+    set(stars: ["available": true, "ready": true, "balance": 500, "nanos": 0])
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("messages.sendPaidReaction", count: 1)
+}
