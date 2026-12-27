@@ -361,7 +361,7 @@ on sendMenu(choice) {
         if choice == "silent" {
             emit("doSubmit", "silent", 0, "sendMenu")
         } else if choice == "schedule" {
-            share.pickScheduleDate("schedulePicked")
+            share.pickScheduleDate("schedulePicked", count(tokens) == 1 ? tokens[0].id : "0")
         }
     }
 }
