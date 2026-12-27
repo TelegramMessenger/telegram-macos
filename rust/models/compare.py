@@ -222,7 +222,15 @@ def pinned_corpus():
         pin("obj", b"mtllib a.mtl\nusemtl m\nv 0 0 0\nv 1 0 0\nv 1 1 0\nf 1 2 3\n", (0,), [("a.mtl", mtl)])
     for index in ("1/1/1", "-1/-1/-1", "3//1", "1/", "1//", "1/2/3/4", "0", "4"):
         pin("obj", f"v 0 0 0\nv 1 0 0\nv 1 1 0\nvt 0 0\nvt 1 0\nvn 0 0 1\nf {index} 2 3\nf 1 2 3\n".encode(), (0,))
+    for count in (3, 17, 40, 90):
+        pin("ply", fan_ply(count), (0, 1))
     pin("obj", b"v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0.25\nf 1/1 2/2 3/1 4/2\nf 1 2 3\n", (0,))
+
+def fan_ply(count):
+    rows = ["0 0 0"] + ["%.6f %.6f %.6f" % (math.cos(i * 0.31), math.sin(i * 0.31), 3.0 * (i % 2)) for i in range(count + 1)]
+    faces = ["3 0 %d %d" % (i + 1, i + 2) for i in range(count)]
+    header = f"ply\nformat ascii 1.0\nelement vertex {len(rows)}\nproperty float x\nproperty float y\nproperty float z\nelement face {count}\nproperty list uchar int vertex_indices\nend_header\n"
+    return (header + "\n".join(rows + faces) + "\n").encode()
 
 def mutate(data, count):
     data = bytearray(data)
