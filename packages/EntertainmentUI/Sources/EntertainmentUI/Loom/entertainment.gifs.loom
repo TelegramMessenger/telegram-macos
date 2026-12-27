@@ -27,6 +27,7 @@ state live = true
 state tab = "recent"
 state query = ""
 state searchFocused = false
+state category = nil
 state search = nil
 state feeds = [:]
 state pending = [:]
@@ -39,15 +40,17 @@ state limits = nil from account.limits()
 state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state emojiTexts = [] from account.config("gif_search_emojies")
 state emojiCatalog = ["requested": [], "candidates": []] from stickers.animatedEmoji(live ? (emojiTexts ?? []) : [])
+state groups = []
 state restriction = nil from gifs.restriction(revision)
 
 func preciseDate(parts) = l10n("Time.PreciseDate_m\(parts.month)", str(parts.day), str(parts.year), shortTime(parts.hour, parts.minute))
 func restrictionText(ban) = ban == nil ? ""
     : hasBanDeadline(ban.personal, ban.untilDate) ? l10n("Channel.Persmission.Denied.SendGifs.Until", preciseDate(dateParts(ban.untilDate)))
     : l10n(ban.personal ? "Channel.Persmission.Denied.SendGifs.Forever" : "Channel.Persmission.Denied.SendGifs.DefaultRestrictedText")
-func searching() = searchFocused || search != nil
+func searching() = search != nil
 func recentTab() = ["id": "recent", "image": tab == "recent" ? "icon.gifPanelRecentActive" : "icon.gifPanelRecent", "label": l10n("Emoji.Recent")]
 func trendingTab() = ["id": "trending", "image": tab == "trending" ? "icon.gifPanelTrendingActive" : "icon.gifPanelTrending", "label": l10n("GifsPane.Trending")]
+func categories() = map(filter(groups, group => !group.premium && count(group.identifiers) > 0), group => mergeRecord(group, ["query": join(group.identifiers, " ")]))
 func emojiTabs() {
     let grouped = groupBy(emojiCatalog?.candidates ?? [], "stickerText")
     let matches = map(emojiCatalog?.requested ?? [], text => first(grouped[text] ?? []))
@@ -145,16 +148,25 @@ on released(gone) {
 }
 
 on searchFocus(focused, responder) {
-    searchFocused = responder
+    searchFocused = focused
 }
 
-on queryChanged(text) {
-    let request = trim(text)
+on queryChanged(text) { emit("runSearch", trim(text)) }
+
+on selectCategory(id) {
+    category = first(categories(), item => item.id == id)
+    if category != nil {
+        emit("runSearch", category.query)
+    }
+}
+
+on runSearch(request) {
     if (search != nil ? search.query : "") != request {
         pending["search"] = nil
         done["search"] = nil
         gifs.cancelSearch("search")
         search = request == "" ? nil : ["query": request, "items": [], "next": nil, "loading": true]
+        emit("scrollToTop")
         if request != "" {
             emit("load", "search", request, "")
         }
@@ -165,6 +177,7 @@ on closeSearch() {
     if searchFocused {
         ui.unfocus()
     }
+    category = nil
     query = ""
     emit("queryChanged", "")
 }
@@ -213,7 +226,6 @@ on willAppear() {
 }
 
 on willDisappear() {
-    searchFocused = false
     visible = false
     emit("visibility", "willDisappear")
 }
@@ -282,9 +294,11 @@ on captioned() {
     emit("closePicker")
 }
 
+func gifColumn() = floor((max(width, 300) - 2) / 3)
+
 component GifCell(cell, x, gapped) {
     Media("gif:" + cell.id)
-        .frame(width: gapped ? 114 : 116, height: gapped ? 98 : 100)
+        .frame(width: gapped ? gifColumn() - 2 : gifColumn(), height: gapped ? 98 : 100)
         .margin(leading: gapped ? x + 3 : x, top: gapped ? 1 : 0)
         .id(cell.id)
         .accessibility(l10n("Chat.List.GIF"), role: "button")
@@ -296,16 +310,16 @@ component GifCell(cell, x, gapped) {
 }
 
 component GifRow(cells) {
-    let gapped = count(cells) * 116 < width
+    let gapped = true
     ZStack(alignment: .topLeading) {
         for cell, i in slice(cells, 0, 3) key cell.id {
-            GifCell(cell: cell, x: i * 116, gapped: gapped)
+            GifCell(cell: cell, x: i * gifColumn(), gapped: gapped)
         }
     }.frame(height: 100).fillWidth().id("row." + cells[0].id)
 }
 
 PickerPanelScreen(restriction: restrictionText(restriction), bottomInset: bottomInset, searching: searching(), offset: offset,
-                  menuPanel: menuPanel, searchFill: menuPanel ? "tintMenu" : "tint", emptySearch: search != nil && count(search.items) == 0,
+                  menuPanel: menuPanel, searchFill: "surface", emptySearch: search != nil && count(search.items) == 0,
                   footerHeight: 45, headerHeight: 47, headerDivider: 46, viewportSearch: true) {
     slot grid(footer) {
         ScrollView(offset: $offset) {
@@ -321,6 +335,8 @@ PickerPanelScreen(restriction: restrictionText(restriction), bottomInset: bottom
             Spacer().frame(width: 6, height: 36)
         }.frame(height: 36).fillWidth().margin(top: 5)
     }
-    slot search { PickerSearchInput(text: $query, tint: "text|none", radius: 15).id("search").frame(height: 30).fillWidth() }
-    slot emptyStatus { GifSearchStatus(search: search, width: width) }
+    slot search {
+        PickerCategorySearch(text: $query, query: query, category: category, categories: categories(), searchFocused: searchFocused)
+    }
+    slot emptyStatus { GifSearchStatus(search: category == nil ? search : mergeRecord(search, ["query": ""]), width: width) }
 }

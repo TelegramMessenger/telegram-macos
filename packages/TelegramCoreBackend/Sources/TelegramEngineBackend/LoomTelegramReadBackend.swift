@@ -1040,6 +1040,14 @@ func parseReactionKey(_ raw: String) -> MessageReaction.Reaction? {
     }
     return .builtin(raw)
 }
+private func chatCategory(_ peer: Peer, isContact: Bool) -> ChatListFilterPeerCategories {
+    switch peer {
+    case let user as TelegramUser: return user.botInfo != nil ? .bots : isContact ? .contacts : .nonContacts
+    case is TelegramGroup: return .groups
+    case let channel as TelegramChannel: if case .group = channel.info { return .groups } else { return .channels }
+    default: return []
+    }
+}
 func chatListPredicate(for filter: String, includeArchive: Bool) -> ChatListFilterPredicate {
     let extraGroups: [PeerGroupId] = includeArchive ? [Namespaces.PeerGroup.archive] : []
     return ChatListFilterPredicate(includePeerIds: [], excludePeerIds: [], pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: extraGroups
@@ -1049,20 +1057,12 @@ func chatListPredicate(for filter: String, includeArchive: Bool) -> ChatListFilt
         case "unread": return isUnread
         case "muted": return isMuted
         case "unmuted": return !isMuted
-        case "bots": if let user = peer as? TelegramUser { return user.botInfo != nil }
-            return false
-        case "users": if let user = peer as? TelegramUser { return user.botInfo == nil }
-            return false
-        case "contacts": if let user = peer as? TelegramUser { return user.botInfo == nil && isContact }
-            return false
-        case "nonContacts": if let user = peer as? TelegramUser { return user.botInfo == nil && !isContact }
-            return false
-        case "groups":
-            if peer is TelegramGroup { return true }
-            if let channel = peer as? TelegramChannel, case .group = channel.info { return true }
-            return false
-        case "channels": if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
-            return false
+        case "bots": return chatCategory(peer, isContact: isContact) == .bots
+        case "users": return !chatCategory(peer, isContact: isContact).isDisjoint(with: [.contacts, .nonContacts])
+        case "contacts": return chatCategory(peer, isContact: isContact) == .contacts
+        case "nonContacts": return chatCategory(peer, isContact: isContact) == .nonContacts
+        case "groups": return chatCategory(peer, isContact: isContact) == .groups
+        case "channels": return chatCategory(peer, isContact: isContact) == .channels
         default: return true
         }
     }
@@ -1150,18 +1150,7 @@ private func folderPredicate(_ data: ChatListFilterData, includePeers: Set<PeerI
         guard peer.id.namespace != Namespaces.Peer.SecretChat else { return false }
         if excludeMuted && isMuted { return false }
         if excludeRead && !isUnread { return false }
-        if let user = peer as? TelegramUser {
-            if user.botInfo != nil { return categories.contains(.bots) }
-            return isContact ? categories.contains(.contacts) : categories.contains(.nonContacts)
-        }
-        if peer is TelegramGroup { return categories.contains(.groups) }
-        if let channel = peer as? TelegramChannel {
-            switch channel.info {
-            case .group: return categories.contains(.groups)
-            case .broadcast: return categories.contains(.channels)
-            }
-        }
-        return false
+        return !categories.isDisjoint(with: chatCategory(peer, isContact: isContact))
     }
 }
 func archivedNamespace(_ name: String) -> ArchivedStickerPacksNamespace { LoomAppDataAccountBackend.archivedNamespace(name) ?? .stickers }

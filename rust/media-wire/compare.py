@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Runs the Swift source of the app beside the crate on the same requests.
+"""Runs the Swift source of the app beside the crate on the same requests and on the same values to write.
 
 compare.py [--cases 200000] [--seeds 1 2 3] [--bench] [--record FILE]
 The Swift sources are cut out of the files of the app at run time; only the two types of the platform
@@ -11,6 +11,7 @@ import random
 import statistics
 import struct
 import subprocess
+import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -71,6 +72,48 @@ func line(_ kind: UInt32, _ data: Data) -> String {
     }
 }
 
+func written(_ kind: UInt32, _ n: [Int64], _ bytes: Data?) -> Data {
+    func int(_ i: Int) -> Int32 { Int32(truncatingIfNeeded: n[i]) }
+    let command: MediaDecodeCommand
+    switch kind {
+    case 1: command = .warmUp
+    case 2: command = .open(stream: n[0], size: n[1], audio: n[2] != 0, hardware: n[3] != 0, ignoreEditList: n[4] != 0)
+    case 3: command = .read(stream: n[0], released: Array(n.dropFirst()))
+    case 4: command = .supply(stream: n[0], offset: n[1], bytes: bytes)
+    case 5: command = .seek(stream: n[0], value: n[1], timescale: int(2), released: Array(n.dropFirst(3)))
+    case 6: command = .release(stream: n[0], frames: Array(n.dropFirst()))
+    case 7: command = .close(stream: n[0])
+    case 8: command = .firstFrame(stream: n[0], size: n[1], width: int(2), height: int(3))
+    case 9: command = .timing(fragment: n[0] != 0)
+    case 10: command = .metadata(fileExtension: String(decoding: bytes!, as: UTF8.self))
+    case 11: command = .artwork
+    case 12 where n[1] != 0:
+        command = .encode(stream: n[0], .pictures(.init(width: int(2), height: int(3), thousandthsOfFrameRate: int(4), keyFrameInterval: int(5),
+                                                        timescale: int(6), bitRate: int(7), isBT601: n[8] != 0, isFullRange: n[9] != 0)))
+    case 12: command = .encode(stream: n[0], .sounds(.init(inputRate: int(2), inputChannels: int(3), rate: int(4), channels: int(5), bitRate: int(6))))
+    case 13: command = .write(stream: n[0], time: n[1], bytes: bytes!)
+    default: command = .finish(stream: n[0])
+    }
+    return command.data
+}
+
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "write" {
+    while let text = readLine() {
+        let fields = text.split(separator: " ", omittingEmptySubsequences: false)
+        var bytes: Data?
+        if fields[2] != "-" {
+            var digits = fields[2].dropFirst().utf8.makeIterator()
+            func digit(_ c: UInt8) -> UInt8 { c < 58 ? c - 48 : c - 87 }
+            var out = [UInt8]()
+            while let high = digits.next() { out.append(digit(high) << 4 | digit(digits.next()!)) }
+            bytes = Data(out)
+        }
+        let data = written(UInt32(fields[0])!, fields[1].split(separator: ",").map { Int64($0)! }, bytes)
+        print("\(data.count) \(hash(data))")
+    }
+    exit(0)
+}
+
 let input = Data(FileHandle.standardInput.readDataToEndOfFile())
 let turns = CommandLine.arguments.count > 2 ? Int(CommandLine.arguments[2])! : 0
 var position = 0
@@ -88,6 +131,11 @@ while position < input.count {
     position += count
     if turns == 0 {
         out += line(kind, data) + "\n"
+    } else if CommandLine.arguments[1] == "rewrite", let kind = MediaDecodeCommand.Kind(rawValue: kind), let command = MediaDecodeCommand(kind, data) {
+        let clock = ContinuousClock(), start = clock.now
+        for _ in 0 ..< turns { keep(command.data) }
+        let spent = (clock.now - start).components
+        out += "\((Double(spent.seconds) * 1e9 + Double(spent.attoseconds) / 1e9) / Double(turns))\n"
     } else if let kind = MediaDecodeCommand.Kind(rawValue: kind) {
         let clock = ContinuousClock(), start = clock.now
         for _ in 0 ..< turns { keep(MediaDecodeCommand(kind, data)) }
@@ -198,6 +246,45 @@ def large():
         yield 13, head + struct.pack(">I", count) + bytes(count)
 
 
+def values(seed, count):
+    """Lines of kind, numbers and bytes of a command to write, also values the reader would refuse."""
+    rng = random.Random(seed)
+    top, low = (1 << 63) - 1, -(1 << 63)
+    long_ = lambda: rng.choice([0, 1, -1, top, low, rng.randint(low, top), rng.randint(0, 1 << 40)])
+    int_ = lambda: rng.choice([0, 1, -1, (1 << 31) - 1, -(1 << 31), rng.randint(-(1 << 31), (1 << 31) - 1), 48000])
+    bit = lambda: rng.randint(0, 1)
+    many = lambda: [long_() for _ in range(rng.choice([0, 1, 2, 16, 17, 40]))]
+    raw = lambda: "x" + rng.randbytes(rng.choice([0, 1, 7, 64, 300])).hex()
+    text = lambda: "x" + "".join(rng.choice(["m", "p4", ".", "\ufeff", "é", "😀", "\0"])
+                                 for _ in range(rng.choice([0, 1, 3, 6, 20]))).encode().hex()
+    for _ in range(count):
+        kind, data = rng.randint(1, 14), "-"
+        if kind in (1, 11):
+            numbers = [0]
+        elif kind == 2:
+            numbers = [long_(), long_(), bit(), bit(), bit()]
+        elif kind in (3, 6):
+            numbers = [long_()] + many()
+        elif kind == 4:
+            numbers, data = [long_(), long_()], rng.choice(["-", raw()])
+        elif kind == 5:
+            numbers = [long_(), long_(), int_()] + many()
+        elif kind == 8:
+            numbers = [long_(), long_(), int_(), int_()]
+        elif kind == 9:
+            numbers = [bit()]
+        elif kind == 10:
+            numbers, data = [0], text()
+        elif kind == 12:
+            numbers = [long_(), bit()]
+            numbers += [int_() for _ in range(6)] + [bit(), bit()] if numbers[1] else [int_() for _ in range(5)]
+        elif kind == 13:
+            numbers, data = [long_(), long_()], raw()
+        else:
+            numbers = [long_()]
+        yield f"{kind} {','.join(map(str, numbers))} {data}"
+
+
 def packed(cases):
     return b"".join(struct.pack(">II", kind, len(data)) + data for kind, data in cases)
 
@@ -213,6 +300,7 @@ def main():
     parser.add_argument("--bench", action="store_true")
     parser.add_argument("--record", type=Path)
     options = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
     with TemporaryDirectory() as folder:
         source, swift = Path(folder, "main.swift"), str(Path(folder, "swift"))
         source.write_text(swift_source())
@@ -233,6 +321,16 @@ def main():
             for i in different[:5]:
                 print("  kind", cases[i][0], cases[i][1][:80].hex(), "Swift:", expected[i], "Rust:", actual[i])
             failed += bool(different) or not len(expected) == len(actual) == len(cases)
+        for seed in options.seeds:
+            lines = list(values(seed, options.cases))
+            data = ("\n".join(lines) + "\n").encode()
+            expected, actual = run(swift, data, "write"), run(rust, data, "write")
+            different = [i for i, (a, b) in enumerate(zip(expected, actual)) if a != b]
+            print(f"seed {seed}: {len(lines)} commands written, {len(different)} differences in the bytes, "
+                  f"answers {len(expected)} and {len(actual)}")
+            for i in different[:5]:
+                print("  ", lines[i][:200], "Swift:", expected[i], "Rust:", actual[i])
+            failed += bool(different) or not len(expected) == len(actual) == len(lines)
         if options.record:
             chosen, seen = [], {}
             for kind, data in requests(7, 20000):
@@ -261,6 +359,12 @@ def main():
                 medians = [statistics.median(float(run(program, packed([case]), "bench", str(turns))[0]) for _ in range(15))
                            for program in (swift, rust)]
                 print(f"| {label} | {medians[0]:.1f} ns | {medians[1]:.1f} ns |")
+            for label, case, turns in table[:-1]:
+                if len(case[1]) > 1 << 20:
+                    turns = 200
+                medians = [statistics.median(float(run(program, packed([case]), "rewrite", str(turns))[0]) for _ in range(15))
+                           for program in (swift, rust)]
+                print(f"| written: {label} | {medians[0]:.1f} ns | {medians[1]:.1f} ns |")
         raise SystemExit(1 if failed else 0)
 
 

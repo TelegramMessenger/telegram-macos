@@ -5,6 +5,7 @@ mod click;
 mod floating;
 mod geometry;
 mod pace;
+mod planner;
 mod viewport;
 
 pub use bubble::{
@@ -13,6 +14,9 @@ pub use bubble::{
 pub use click::{Click, Decision, Source, decide, moved_location, screen_point};
 pub use floating::{AIFloatingPhysics, Deformation};
 pub use pace::{Pace, Pacer, display_rate};
+pub use planner::{
+    Clip, EXIT_RATE, Pose, Position, Program, Run, Scene, Style, exit, frame_count, loop_runs, program, sample,
+};
 pub use viewport::{Viewport, screen_frame};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

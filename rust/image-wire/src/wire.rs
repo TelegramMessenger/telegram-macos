@@ -1,4 +1,4 @@
-pub(crate) struct Reader<'a>(pub &'a [u8]);
+pub struct Reader<'a>(pub &'a [u8]);
 
 impl<'a> Reader<'a> {
     fn word<const N: usize>(&mut self) -> Option<[u8; N]> {
@@ -66,7 +66,7 @@ impl<'a> Reader<'a> {
     }
 }
 
-pub(crate) struct Writer(pub Vec<u8>);
+pub struct Writer(pub Vec<u8>);
 
 impl Writer {
     pub fn byte(&mut self, value: u8) {

@@ -635,7 +635,10 @@ $(SRCROOT)/skins/tdesktop/icons/td_menu_mute_for_plain.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_name_hide.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_name_show.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_new_window.svg
+$(SRCROOT)/skins/tdesktop/icons/td_menu_palette.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_payment_address.svg
+$(SRCROOT)/skins/tdesktop/icons/td_menu_payment_email.svg
+$(SRCROOT)/skins/tdesktop/icons/td_menu_permissions.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_phone.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_photo_set.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_photo_suggest.svg

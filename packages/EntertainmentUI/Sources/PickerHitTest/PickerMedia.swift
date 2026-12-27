@@ -1,19 +1,18 @@
 package let stickerPanelPrefix = "stickerPanel:"
 package let stickerCellPrefix = stickerPanelPrefix + "c:"
 
-package enum StickerGridSource<File, Category, Pending> {
+package enum StickerGridSource<File, Pending> {
     case file(File)
     case emoji(Int64)
-    case category(Category)
+    case category(Int64)
     case loading(Pending)
 
-    package static func media(_ name: String, categories: [String: Category],
-                              lookup: ((String, String, String) -> (file: File?, emoji: Int64?, pending: Pending?)?)?) -> Self? {
+    package static func media(_ name: String, lookup: (String, String, String) -> (file: File?, emoji: Int64?, pending: Pending?)?) -> Self? {
         guard name.hasPrefix(stickerPanelPrefix) else { return nil }
         let parts = name.dropFirst(stickerPanelPrefix.count).split(separator: ":")
         guard parts.count >= 2 else { return nil }
-        if parts[0] == "g" { return categories[String(parts[1])].map(Self.category) }
-        guard parts.count == 3, let asset = lookup?(String(parts[0]), String(parts[1]), String(parts[2])) else { return nil }
+        if parts[0] == "g" { return Int64(parts[1]).map(Self.category) }
+        guard parts.count == 3, let asset = lookup(String(parts[0]), String(parts[1]), String(parts[2])) else { return nil }
         return asset.file.map(Self.file) ?? asset.emoji.map(Self.emoji) ?? asset.pending.map(Self.loading)
     }
 

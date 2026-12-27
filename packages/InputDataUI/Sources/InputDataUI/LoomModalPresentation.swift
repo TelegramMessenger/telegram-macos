@@ -175,6 +175,9 @@ public enum LoomModals {
         }
         return nil
     }
+    public static func keep(_ page: AnyObject, in window: PlatformWindow) {
+        for case let box as LoomScreenModal in controllers(in: window) { box.keptPages.append(page) }
+    }
     public static func closeAll(in window: PlatformWindow? = nil) {
         for modal in LoomDocumentModal.presented where (modal.content as? ModalPresentable)?.closable == true {
             if window.map({ ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false }) ?? true { modal.close() }

@@ -113,7 +113,7 @@ Then Swift 6.2 or newer from [swift.org](https://swift.org/install) and Rust fro
 ```sh
 git clone --branch loom https://github.com/TelegramMessenger/telegram-macos.git
 cd telegram-macos
-git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init -- packages/Loom third-party/widget-sandbox submodules/tlottie submodules/tg_owt submodules/tgcalls
+git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init -- packages/Loom third-party/widget-sandbox submodules/tlottie submodules/tinyasr submodules/libprisma submodules/tg_owt submodules/tgcalls
 git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
 git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine third-party/td/td
 python3 -B tools/engine/stage.py ../telegram-engine

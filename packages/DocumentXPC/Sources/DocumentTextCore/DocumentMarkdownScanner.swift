@@ -3,10 +3,6 @@ import Foundation
 public enum DocumentMarkdownScanner {
     public typealias RawTag = (range: NSRange, name: NSRange)
 
-    public static func content(of line: String) -> (content: String, ending: String) {
-        line.hasSuffix("\n") ? (String(line.dropLast()), "\n") : (line, "")
-    }
-
     public static func rawTags(in line: String) -> [RawTag] {
         line.utf8.contains(60) ? rawTags(Array(line.utf16)) : []
     }
@@ -174,84 +170,6 @@ public enum DocumentMarkdownScanner {
         if properties.isGraphemeExtend || properties.generalCategory == .format { return false }
         let continues = properties.isAlphabetic || [.nonspacingMark, .spacingMark, .enclosingMark, .decimalNumber, .connectorPunctuation].contains(properties.generalCategory)
         return continues != isWord(units[index - 1])
-    }
-}
-
-public struct DocumentMarkdownBlockFormulas<Lines: RandomAccessCollection> where Lines.Element == String, Lines.Index == Int {
-    public typealias Match = (indentation: String, latex: String, ending: String, nextLine: Int)
-    private typealias Closer = (line: Int, body: String, following: [Int: Int])
-
-    private let lines: Lines
-    private let isFenced: [Bool]
-    private var closers: [String: Closer] = [:]
-
-    public init(_ lines: Lines, isFenced: [Bool] = []) {
-        self.lines = lines
-        self.isFenced = isFenced
-    }
-
-    public mutating func match(at start: Int, maximumLength: Int) -> Match? {
-        let rawLine = lines[start]
-        var hasBlockPrefix = false
-        for byte in rawLine.utf8 {
-            if byte == 0x20 || byte == 0x09 { continue }
-            hasBlockPrefix = byte == 0x24 || byte == 0x5c
-            break
-        }
-        guard hasBlockPrefix else { return nil }
-        let (content, ending) = DocumentMarkdownScanner.content(of: rawLine)
-        let indentation = content.prefix { $0 == " " || $0 == "\t" }
-        let text = content[indentation.endIndex...]
-        guard text.hasPrefix("$$") || text.hasPrefix("\\[") else { return nil }
-        let mark = text.hasPrefix("$$") ? "$$" : "\\]"
-        let opening = text.dropFirst(2)
-        if let close = opening.firstUnescaped(mark, from: opening.startIndex) {
-            guard Self.isBlank(opening[close.upperBound...]) else { return nil }
-            return (String(indentation), String(opening[..<close.lowerBound]), ending, start + 1)
-        }
-        let closer = closers[mark].flatMap { $0.line > start ? $0 : nil } ?? self.closer(mark, after: start, maximumLength: maximumLength)
-        closers[mark] = closer
-        guard let length = closer.following[start], length <= maximumLength else { return nil }
-        let latex = opening + ending + lines[start + 1 ..< closer.line].joined() + closer.body
-        return (String(indentation), latex, DocumentMarkdownScanner.content(of: lines[closer.line]).ending, closer.line + 1)
-    }
-
-    private func closer(_ mark: String, after start: Int, maximumLength: Int) -> Closer {
-        for line in lines.indices[(start + 1)...] {
-            if line < isFenced.count, isFenced[line] { return (line, "", [:]) }
-            let content = DocumentMarkdownScanner.content(of: lines[line]).content
-            guard let close = content.firstUnescaped(mark, from: content.startIndex) else { continue }
-            guard Self.isBlank(content[close.upperBound...]) else { return (line, "", [:]) }
-            let body = String(content[..<close.lowerBound])
-            return (line, body, followingLengths(from: start, to: line, body: body, maximumLength: maximumLength))
-        }
-        return (lines.endIndex, "", [:])
-    }
-
-    private func followingLengths(from start: Int, to closer: Int, body: String, maximumLength: Int) -> [Int: Int] {
-        var following: [Int: Int] = [:]
-        var length = 0
-        var gap = 0
-        for line in (start ... closer).reversed() where length <= maximumLength {
-            let text = line == closer ? body : lines[line]
-            let scalars = text.unicodeScalars
-            if let first = scalars.firstIndex(where: Self.isWritten), let last = scalars.lastIndex(where: Self.isWritten) {
-                following[line] = length
-                length += gap + text.utf16.distance(from: first, to: length == 0 ? scalars.index(after: last) : text.endIndex)
-                gap = text.utf16.distance(from: text.startIndex, to: first)
-            } else if length > 0 {
-                gap += text.utf16.count
-            }
-        }
-        return following
-    }
-
-    private static func isWritten(_ scalar: Unicode.Scalar) -> Bool {
-        !CharacterSet.whitespacesAndNewlines.contains(scalar)
-    }
-
-    private static func isBlank(_ text: Substring) -> Bool {
-        !text.unicodeScalars.contains(where: isWritten)
     }
 }
 

@@ -10,6 +10,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 loom-bridge = { path = "../../packages/Loom/rust/bridge", default-features = false }
+loom-wire-bytes = { path = "../../packages/Loom/rust/wire-bytes" }
 movie-file = { path = "../movie-file" }
 telegram-call-pixels = { path = "../call-pixels" }
 telegram-frame-pixels = { path = "../frame-pixels" }
@@ -26,6 +27,7 @@ telegram-images = { path = "../images" }
 telegram-models = { path = "../models" }
 telegram-svg = { path = "../svg" }
 telegram-webp-writer = { path = "../webp-writer" }
+telegram-folder-badges = { path = "../folder-badges" }
 telegram-chat-position = { path = "../chat-position" }
 telegram-chat-changes = { path = "../chat-changes" }
 telegram-photo-editing = { path = "../photo-editing" }
@@ -73,7 +75,9 @@ telegram-quote-slices = { path = "../quote-slices" }
 telegram-selection-copy = { path = "../selection-copy" }
 telegram-video-trim = { path = "../video-trim" }
 telegram-duck-wire = { path = "../duck-wire" }
+telegram-png-pixels = { path = "../png-pixels" }
 telegram-png-writer = { path = "../png-writer" }
 telegram-subject-cutout = { path = "../subject-cutout" }
 telegram-news-avatars = { path = "../news-avatars" }
 telegram-news-changes = { path = "../news-changes" }
+telegram-skin-folder = { path = "../skin-folder" }

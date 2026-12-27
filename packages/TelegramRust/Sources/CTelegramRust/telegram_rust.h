@@ -109,6 +109,7 @@ TELEGRAM_RUST_ANSWER(telegram_webp_alpha);
 TELEGRAM_RUST_FILL(telegram_webp_levels);
 #define TELEGRAM_RUST_RAW_ANSWER(name) TelegramRustAnswer name(uint64_t id, const void *_Nonnull input, size_t count)
 #define TELEGRAM_RUST_RAW_FILL(name) uint32_t name(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length)
+TELEGRAM_RUST_RAW_FILL(telegram_folder_badges);
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_picture_adjustments_open);
 TELEGRAM_RUST_RAW_ANSWER(telegram_picture_vignette_open);
@@ -319,6 +320,8 @@ TELEGRAM_RUST_ANSWER(telegram_source_diff_edits);
 TELEGRAM_RUST_ANSWER(telegram_source_diff_hunks);
 
 TELEGRAM_RUST_FILL(telegram_host_name_to_ascii);
+TELEGRAM_RUST_ANSWER(telegram_skin_folder_pack);
+TELEGRAM_RUST_ANSWER(telegram_skin_folder_split);
 
 TELEGRAM_RUST_ANSWER(telegram_lzw_expand);
 TELEGRAM_RUST_ANSWER(telegram_lzw_open);
@@ -371,6 +374,8 @@ TELEGRAM_RUST_FILL(telegram_duck_wire_encode);
 TELEGRAM_RUST_FILL(telegram_duck_wire_decode);
 TELEGRAM_RUST_FILL(telegram_duck_wire_framer_feed);
 
+TELEGRAM_RUST_FILL(telegram_png_dimensions);
+TELEGRAM_RUST_ANSWER(telegram_png_pixels);
 TELEGRAM_RUST_ANSWER(telegram_png_encode);
 
 TELEGRAM_RUST_ANSWER(telegram_subject_cutout_open);

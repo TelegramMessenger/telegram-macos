@@ -39,17 +39,10 @@ extension ChatController {
 
         if !files.isEmpty {
             var selectionBlocker: AnalyticsMediaJourney.Spec.LastBlocker?
-            let list = files.filter { path -> Bool in
-                if let size = fileSize(path) {
-                    let exceed = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-                    if !exceed { selectionBlocker = .sizeLimit }
-                    return exceed
-                }
-                if selectionBlocker == nil { selectionBlocker = .fileUnavailable }
-                return false
-            }
+            let list = sendableFiles(files.map { URL(fileURLWithPath: $0) }, context: context) { _ in selectionBlocker = .sizeLimit }.map(\.path)
+            if selectionBlocker == nil, list.count < files.count { selectionBlocker = .fileUnavailable }
 
-            if list.count == 1, let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia {
+            if list.count == 1, let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia, !readableFiles([URL(fileURLWithPath: list[0])], refused: { _ in }).isEmpty {
                 return ["edit": editMediaItem(editState.message.id) { controller, _ in
                     Sender.generateMedia(for: MediaSenderContainer(path: list[0], isFile: false), account: controller.chatInteraction.interactionContext.account,
                                          isSecretRelated: peerId.namespace == Namespaces.Peer.SecretChat)
@@ -77,7 +70,7 @@ extension ChatController {
                 if let selectionBlocker { journey?.blocked(selectionBlocker) }
                 let containers = list.map { MediaSenderContainer(path: $0, caption: "", isFile: true) }
                 guard containers.allSatisfy({ self.acceptsDrop(ofAny: [$0.sendingRight], journey: journey) }) else { return }
-                if shift, self.mode.customChatContents?.acceptsStagedFiles != true {
+                if shift, self.mode.customChatContents?.acceptsStagedFiles != true, readableFiles(list.map { URL(fileURLWithPath: $0) }, refused: { _ in }).count == list.count {
                     journey?.selected(count: list.count, mode: .file)
                     confirmChatPaidMessages(self.chatInteraction, count: list.count, analyticsContext: analyticsContext, invoke: { [weak self] in
                         self?.chatInteraction.sendMediaObserved(containers, journey: journey, analyticsContext: analyticsContext)

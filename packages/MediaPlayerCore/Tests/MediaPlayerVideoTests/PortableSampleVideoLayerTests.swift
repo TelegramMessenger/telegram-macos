@@ -118,12 +118,8 @@ final class PortableSampleVideoLayerTests: XCTestCase {
     }
 
     func testARotatedVideoTurnsItsPixels() throws {
-        let row: [UInt8] = [1, 0, 0, 255, 2, 0, 0, 255]
-        let quarter = PortableSampleVideoLayer.turned(row, width: 2, height: 1, by: 1)
-        XCTAssertEqual([quarter.width, quarter.height], [1, 2])
-        XCTAssertEqual([quarter.pixels[0], quarter.pixels[4]], [1, 2])
-        XCTAssertEqual(PortableSampleVideoLayer.turned(row, width: 2, height: 1, by: 2).pixels[0], 2)
-        XCTAssertEqual(PortableSampleVideoLayer.turned(row, width: 2, height: 1, by: 3).pixels[0], 2)
+        let row = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: 2, height: 1, bytes: [1, 0, 0, 255, 2, 0, 0, 255]))
+        XCTAssertEqual([1, 2, 3, -1, 4].map { row.bgra(turns: $0)[0] }, [1, 2, 2, 2, 1])
         layer.setAffineTransform(CGAffineTransform(rotationAngle: .pi / 2))
         XCTAssertEqual(layer.quarterTurns, 1)
         layer.setAffineTransform(CGAffineTransform(rotationAngle: -.pi / 2))
@@ -140,18 +136,18 @@ final class PortableSampleVideoLayerTests: XCTestCase {
         XCTAssertNil(kept)
     }
 
-    func testEveryPixelOfATurnedPictureComesFromItsPlace() {
+    func testEveryPixelOfATurnedPictureComesFromItsPlace() throws {
         for (width, height) in [(1, 1), (5, 3), (33, 65), (1031, 769)] {
             let pixels = (0 ..< width * height * 4).map { UInt8(truncatingIfNeeded: ($0 &* 2_654_435_761) >> 13) }
+            let buffer = try XCTUnwrap(MediaPlaneBuffer(format: .bgra, width: width, height: height, bytes: pixels))
             for turns in 0 ... 3 {
-                let turned = PortableSampleVideoLayer.turned(pixels, width: width, height: height, by: turns, processors: 4)
-                XCTAssertEqual([turned.width, turned.height], turns % 2 == 1 ? [height, width] : [width, height])
-                var wrong = turned.pixels.count == pixels.count ? 0 : 1
-                for row in 0 ..< turned.height {
-                    for column in 0 ..< turned.width {
+                let turned = buffer.bgra(processors: 4, turns: turns), columns = turns % 2 == 1 ? height : width
+                var wrong = turned.count == pixels.count ? 0 : 1
+                for row in 0 ..< width * height / columns {
+                    for column in 0 ..< columns {
                         let (x, y) = [(column, row), (row, height - 1 - column), (width - 1 - column, height - 1 - row), (width - 1 - row, column)][turns]
-                        let from = (y * width + x) * 4, to = (row * turned.width + column) * 4
-                        if (0 ..< 4).contains(where: { turned.pixels[to + $0] != pixels[from + $0] }) { wrong += 1 }
+                        let from = (y * width + x) * 4, to = (row * columns + column) * 4
+                        if (0 ..< 4).contains(where: { turned[to + $0] != pixels[from + $0] }) { wrong += 1 }
                     }
                 }
                 XCTAssertEqual(wrong, 0, "\(width)x\(height) by \(turns)")

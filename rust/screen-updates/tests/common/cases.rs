@@ -822,6 +822,18 @@ fn fields() -> Vec<Case> {
     cases
 }
 
+fn manifest_digests() -> Vec<Case> {
+    let mut cases = Vec::new();
+    for part in ["af09", "Ab09", "Zx09", "\\u0041Bcd", "A\\r\\nB9", "ÄİAz", "E\\u0301af9"] {
+        let entry = file("chat.row", 1).replace(DIGEST, &part.repeat(16));
+        let list = format!("[{entry}]");
+        cases.push((b'U', manifest_with("update", "files", &list)));
+        cases.push((b'U', manifest_with("update", "skins", &list)));
+        cases.push((b'O', manifest_with("sources", "files", &list)));
+    }
+    cases
+}
+
 pub fn groups() -> Vec<(&'static str, Vec<Case>)> {
     let json = |text: String| (b'J', text.into_bytes());
     let mut numbers: Vec<_> = NUMBERS.iter().map(|number| json(format!("[{number}]"))).collect();
@@ -930,6 +942,7 @@ pub fn groups() -> Vec<(&'static str, Vec<Case>)> {
         ("names", names),
         ("limits", limits),
         ("fields", fields()),
+        ("manifest digests", manifest_digests()),
         ("signatures", signatures()),
         ("flavours", flavours()),
         ("changed index", cuts_and_changes(b'I', &index)[1..].to_vec()),

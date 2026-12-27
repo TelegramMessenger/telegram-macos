@@ -33,14 +33,11 @@ final class DatabaseKeyCompatibilityTests: XCTestCase {
     ]
     private static let deviceKey = Data((0 ..< 32).map { UInt8($0 * 7 + 3) })
 
-    private var root = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("database-key-\(UUID().uuidString)", isDirectory: true)
     private var committed: String? = ""
 
     override func setUp() {
         super.setUp()
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("database-key-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        committed = ""
         AppEncryptionParameters.setTransactionResolver { [weak self] in self?.committed }
         AppEncryptionParameters.setDeviceKeyProvider(nil, owner: false)
     }
@@ -101,13 +98,31 @@ final class DatabaseKeyCompatibilityTests: XCTestCase {
         }
     }
 
+    func testWithoutADeviceKeyOnlyAPasscodeTakesManyRounds() throws {
+        #if canImport(CommonCrypto)
+        let openRounds: [UInt8] = [0, 9, 39, 192]
+        #else
+        let openRounds: [UInt8] = [0, 0, 0, 1]
+        #endif
+        for fixture in Self.filesOfTheObjectiveCModule where fixture.name == "v2" {
+            try install(fixture)
+            AppEncryptionParameters.setDeviceKeyProvider({ _, _ in .unavailable() }, owner: true)
+            for _ in 0 ..< 2 { XCTAssertEqual(keys(open(fixture.passcode)), bytes(fixture.keys)) }
+            XCTAssertEqual([UInt8](try Data(contentsOf: envelope)[8 ..< 12]), fixture.passcode == "1234" ? [0, 9, 39, 192] : openRounds)
+            XCTAssertTrue(open(fixture.passcode).change("5678"))
+            let stored = try Data(contentsOf: envelope), derivations = AppEncryptionParameters.keyDerivationCount()
+            XCTAssertEqual([UInt8](stored[8 ..< 12]), [0, 9, 39, 192])
+            try (stored[..<8] + [0, 0, 0, 1] + stored[12...]).write(to: envelope)
+            XCTAssertNil(keys(open("5678")))
+            XCTAssertEqual(AppEncryptionParameters.keyDerivationCount(), derivations)
+        }
+    }
+
     func testTheOldFileBecomesAGuardDirectory() throws {
         let fixture = try XCTUnwrap(Self.filesOfTheObjectiveCModule.first { $0.name == "legacy" })
         try install(fixture)
         XCTAssertEqual(keys(open(fixture.passcode)), bytes(fixture.keys))
-        var isDirectory: ObjCBool = false
-        XCTAssertTrue(FileManager.default.fileExists(atPath: legacy.path, isDirectory: &isDirectory))
-        XCTAssertTrue(isDirectory.boolValue)
+        XCTAssertEqual(try legacy.resourceValues(forKeys: [.isDirectoryKey]).isDirectory, true)
         XCTAssertEqual(try Data(contentsOf: envelope).count, 141)
         let left = try FileManager.default.contentsOfDirectory(atPath: root.path)
         XCTAssertEqual(left.sorted(), [".tempkeyEncrypted", ".tempkeyEncrypted.lock", ".tempkeyEncrypted.v2"])

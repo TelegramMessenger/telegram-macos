@@ -7,3 +7,11 @@ Pass one page to `preview`. Map paragraphs and captions to their content, format
 `conceal` applies ranges in input order. A second range can cover the dots left by the first. Call it before adding media labels. `coalesced` takes the chat list marks after edits, with a shared style number for equal styles. Emoji marks stay separate. Use the same numbers to look up the original styles.
 
 Run `cargo test` for recorded Swift cases. Set `PREVIEW_CASES` to the path of a longer recording to compare more seeds. Each line contains a seed, the preview units, emoji ranges and file IDs, the concealed units and the coalesced marks.
+
+## Shortening
+
+`shorten` takes a text, the number of lines a row shows and the ranges of its custom emoji. It returns the UTF-16 offset where the preview ends, after 400 visible characters or 400 marks for each line, and the ranges to remove before it. A character keeps four marks, and none when nothing visible is under them. A custom emoji keeps all of its marks and is never cut. The ranges come in order and don't touch. The caller applies them, from the last to the first.
+
+`sorted_marks` puts rows of more than four marks into their canonical order. `None` means that the text stays as it is.
+
+What counts as one character is what `rangeOfComposedCharacterSequence` of Foundation answers on Linux, which isn't a `Character` of Swift. `letters.rs` is generated: each number in `RUNS` is a count of letters × 64 plus the place of their facts in `KINDS`, and `table.rs` names the bits. The facts are answers of that function and of `Unicode.Scalar.Properties` in Swift 6.4.4. The program that asks is in the pull request that added the file, as is the one that records the hashes for `tests.rs`. A newer Unicode in Swift means a new table.

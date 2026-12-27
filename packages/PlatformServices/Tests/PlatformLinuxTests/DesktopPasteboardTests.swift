@@ -28,6 +28,10 @@ final class DesktopPasteboardTests: XCTestCase {
             (["STRING": Data([0x63, 0x61, 0x66, 0xE9]), "UTF8_STRING": Data("café".utf8)], "café"),
             (["STRING": Data([0x63, 0x61, 0x66, 0xE9])], "café"),
             (["text/plain; charset=\"UTF-8\"": Data("да".utf8)], "да"),
+            (["text/plain;charset=utf8": Data("да".utf8)], "да"),
+            (["text/plain;charset=utf-8;format=flowed": Data("да".utf8)], "да"),
+            (["text/plain; format=flowed; charset = \"UTF8\"": Data("да".utf8)], "да"),
+            (["text/plain;format=flowed;charset=unknown": Data("no".utf8)], nil),
             (["text/plain": Data([0xFF, 0xFE, 0x41, 0x00])], "A"),
             (["UTF8_STRING": Data("end\0".utf8)], "end"),
             (["text/plain;charset=utf-8": Data([0xC3]), "text/plain": Data("next".utf8)], "next"),
@@ -43,7 +47,7 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testX11StringReturnsLatin1TextAndItsUTF8Bytes() {
-        let cases: [([String: Data], String)] = [
+        for (contents, expected): ([String: Data], String) in [
             (["STRING": Data([0xFF, 0xFE, 9, 0xE9, 10, 0, 0])], "ÿþ\té\n"),
             (["STRING": Data([0xFE, 0xFF, 65, 66])], "þÿAB"),
             (["STRING": Data([99, 97, 102, 0xE9])], "café"),
@@ -51,8 +55,7 @@ final class DesktopPasteboardTests: XCTestCase {
             (["STRING": Data([65, 0, 66, 0])], "A\0B"),
             (["STRING": Data()], ""),
             (["STRING": Data([0xE9]), "UTF8_STRING": Data("Привет".utf8)], "Привет"),
-        ]
-        for (contents, expected) in cases {
+        ] {
             clipboard.copyElsewhere(contents)
             XCTAssertEqual(pasteboard.string(forType: .string), expected)
             XCTAssertEqual(pasteboard.data(forType: .string), Data(expected.utf8))
@@ -122,8 +125,7 @@ final class DesktopPasteboardTests: XCTestCase {
         let old = Data([1]), next = Data([2])
         XCTAssertNil(reader.pictureWithoutText)
         clipboard.copyElsewhere(["image/png": old, "image/jpeg": next])
-        let load = try XCTUnwrap(reader.pictureWithoutText)
-        let pending = try XCTUnwrap(reader.pictureWithoutText)
+        let load = try XCTUnwrap(reader.pictureWithoutText), pending = try XCTUnwrap(reader.pictureWithoutText)
         XCTAssertTrue(clipboard.reads.isEmpty)
         XCTAssertEqual(load(), old)
         clipboard.copyElsewhere(["image/png": next])
@@ -170,13 +172,18 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testFilesFromAFileManager() {
-        clipboard.copyElsewhere(["text/uri-list": Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\nfile:/home/u/c%23d.txt\r\n".utf8)])
-        XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
-        XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
-        XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///home/u/a%20b.txt")
-        XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
-        XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
-        XCTAssertEqual(clipboard.reads, ["text/uri-list"])
+        let formats = ["text/uri-list", "text/uri-list;charset=utf-8", "Text/URI-List; charset = \"UTF8\"", "text/uri-list;version=1"]
+        for format in formats {
+            clipboard.copyElsewhere([format: Data("# comment\r\nfile:///home/u/a%20b.txt\r\nfile://localhost/home/u/%D1%84/\r\nfile:/home/u/c%23d.txt\r\n".utf8)])
+            XCTAssertEqual(pasteboard.filePaths, ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
+            XCTAssertEqual(pasteboard.pasteboardItems.map(\.fileURL?.path), ["/home/u/a b.txt", "/home/u/ф", "/home/u/c#d.txt"])
+            XCTAssertEqual(pasteboard.string(forType: .fileURL), "file:///home/u/a%20b.txt")
+            XCTAssertEqual(pasteboard.types, [.fileURL, .fileNames])
+            XCTAssertEqual(pasteboard.availableType(from: [.string, .fileURL]), .fileURL)
+        }
+        XCTAssertEqual(clipboard.reads, formats)
+        clipboard.copyElsewhere(["text/uri-list;charset=utf-16": Data("file:///bad".utf8)])
+        XCTAssertNil(pasteboard.filePaths)
     }
 
     func testFilesStayWithTheOriginalClipboardDuringPaste() {
@@ -212,11 +219,8 @@ final class DesktopPasteboardTests: XCTestCase {
                 _ = pasteboard.clearContents()
                 XCTAssertTrue(pasteboard.setString(next, forType: .url))
             }
-            if bytes {
-                XCTAssertNil(pasteboard.data(forType: .url))
-            } else {
-                XCTAssertNil(pasteboard.string(forType: .url))
-            }
+            if bytes { XCTAssertNil(pasteboard.data(forType: .url)) }
+            else { XCTAssertNil(pasteboard.string(forType: .url)) }
             XCTAssertEqual(pasteboard.string(forType: .url), next)
             settle()
         }
@@ -264,15 +268,14 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testAWebAddressIsNotAFile() {
-        clipboard.copyElsewhere(["text/uri-list": Data("https://telegram.org/?a=1\r\n".utf8)])
+        clipboard.copyElsewhere(["text/uri-list": Data("https://telegram.org/?a=1\r\n".utf8), "Text/URI-List;charset=utf8": Data("file:///other".utf8)])
         XCTAssertNil(pasteboard.filePaths)
         XCTAssertEqual(pasteboard.string(forType: .url), "https://telegram.org/?a=1")
         XCTAssertEqual(pasteboard.types, [.url])
     }
 
     func testMozillaLinksSkipTitlesAndKeepURIListPriority() throws {
-        let format = "text/x-moz-url"
-        let url = "https://telegram.org/?a=1"
+        let format = "text/x-moz-url", url = "https://telegram.org/?a=1"
         let bookmarks = "file:///tmp/a\r\nhttps://title.invalid/\r\n\(url)\nЗаголовок"
         let bytes = try XCTUnwrap(bookmarks.data(using: .utf16LittleEndian))
         clipboard.copyElsewhere([format: bytes])
@@ -306,8 +309,7 @@ final class DesktopPasteboardTests: XCTestCase {
     }
 
     func testCopiedFileAndWebAddressSurviveAnOwnershipChange() {
-        let file = "file:///tmp/report.pdf"
-        let url = "https://telegram.org/"
+        let file = "file:///tmp/report.pdf", url = "https://telegram.org/"
         let reader = DesktopPasteboard(bus: clipboard, encodePNG: { _ in nil })
         pasteboard.declareTypes([.fileURL, .url])
         XCTAssertTrue(pasteboard.setString(file, forType: .fileURL))
@@ -519,10 +521,9 @@ final class DesktopPasteboardTests: XCTestCase {
 
 private final class FakeClipboard: DesktopClipboardBus {
     private(set) var contents: [String: Data] = [:]
-    private(set) var formats: [String] = []
+    private(set) var formats: [String] = [], reads: [String] = []
     private(set) var offers: [[DesktopClipboardContent]] = []
     private(set) var releases = 0
-    private(set) var reads: [String] = []
     var refuses = false
     var unavailable: String?
     var duringRead: (() -> Void)?
@@ -534,11 +535,10 @@ private final class FakeClipboard: DesktopClipboardBus {
 
     func read(_ format: String, limit: Int) -> Data? {
         reads.append(format)
-        let data = format == unavailable ? nil : contents[format].flatMap { $0.count <= limit ? $0 : nil }
         let hook = duringRead
         duringRead = nil
-        hook?()
-        return data
+        defer { hook?() }
+        return format == unavailable ? nil : contents[format].flatMap { $0.count <= limit ? $0 : nil }
     }
 
     func offer(_ contents: [DesktopClipboardContent]) -> Bool {

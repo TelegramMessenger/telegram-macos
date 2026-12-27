@@ -1,8 +1,9 @@
-//! The requests of the media decoding helper, read as `MediaDecodeCommand(kind, data)` reads them in
-//! `MediaDecodeMessages.swift` and `MediaEncodeMessages.swift`. Numbers are big endian. A request is
+//! The requests of the media decoding helper, read and written as `MediaDecodeCommand(kind, data)` and
+//! `MediaDecodeCommand.data` do it in `MediaDecodeMessages.swift` and `MediaEncodeMessages.swift`. Numbers are big endian. A request is
 //! refused as a whole: a short or long body, a value outside its limits, bytes left over.
 
 mod reader;
+mod writer;
 
 use reader::Reader;
 

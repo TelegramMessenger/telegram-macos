@@ -2,7 +2,7 @@
 
 mod reply;
 mod request;
-mod wire;
+pub mod wire;
 
 pub use reply::{Property, Reply};
 pub use request::{Format, Request, SvgSlot};

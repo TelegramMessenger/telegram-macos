@@ -8,6 +8,19 @@ test "A channel offers live stream, export and leave, with translation and plugi
     expect(state("items") == [["custom": "translation"], ["separator": true], ["title": "Edit", "icon": "menu_edit", "id": "edit"], ["title": "Info", "icon": "menu_show_info", "id": "info"], ["title": "Unmute", "icon": "menu_unmuted", "id": "notifications"], ["title": "Live Stream", "icon": "menu_video_chat", "id": "voiceChat"], ["title": "Export Chat History", "icon": "menu_file", "id": "export"], ["separator": true], ["title": "Leave Channel", "icon": "menu_leave", "id": "leave", "destructive": true], ["separator": true], ["custom": "plugins"]])
 }
 
+test "The Desktop skin names what Info opens and leaves selecting out of the header" {
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "desktop": true, "peer": ["voiceChat": false, "me": false, "clearHistory": false, "user": false, "kind": "supergroup", "discussion": false, "creator": false]]])
+    expect(state("items") == [["title": "Group Info", "icon": "menu_show_info", "id": "info"], ["title": "Report", "icon": "menu_report", "id": "report"], ["separator": true], ["title": "Leave Group", "icon": "menu_leave", "id": "leave", "destructive": true]])
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "desktop": true, "peer": ["voiceChat": false, "me": false, "clearHistory": false, "user": false, "kind": "channel", "discussion": true, "creator": false]]])
+    expect(count(items) == 5 && items[0].title == "Channel Info" && items[1].title == "View discussion" && items[1].id == "discussion" && items[2].id == "report" && items[4].id == "leave")
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "desktop": true, "peer": ["voiceChat": false, "me": false, "clearHistory": false, "user": false, "kind": "supergroup", "discussion": false, "creator": true]]])
+    expect(count(items) == 3 && items[0].id == "info" && items[2].id == "leave")
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "desktop": true, "peer": ["voiceChat": false, "me": false, "clearHistory": false, "user": true, "kind": "chat", "discussion": false, "creator": false, "bot": true, "servicePeer": true]]])
+    expect(count(items) == 3 && items[0].title == "View Profile" && items[2].id == "leave")
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "desktop": true, "peer": ["voiceChat": false, "me": false, "clearHistory": false, "user": false, "kind": "chat", "discussion": false, "creator": false]]])
+    expect(count(items) == 3 && items[0].title == "View Profile" && items[2].id == "leave")
+}
+
 test "Scheduled messages offer clear scheduled" {
     handle("menu", args: [["mode": "scheduled", "plugins": true]])
     expect(state("items") == [["title": "Cancel All", "icon": "menu_schedule_message", "id": "clearScheduled"]])
