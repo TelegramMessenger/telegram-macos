@@ -41,17 +41,26 @@ def architecture(program):
 
 def beginnings(path, wanted):
     found = {}
+    roots = set()
+
+    def parts_in_root(name):
+        parts = name.split("/")
+        roots.add(parts[0])
+        if parts[0] in ("", ".", "..") or len(roots) != 1:
+            raise ValueError("archive must contain a single app directory")
+        return parts
+
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as archive:
             for name in archive.namelist():
-                parts = name.split("/")
+                parts = parts_in_root(name)
                 if len(parts) == 2 and parts[1] in wanted:
                     with archive.open(name) as file:
                         found[parts[1]] = file.read(1 << 16)
         return found
     with tarfile.open(path) as archive:
         for member in archive:
-            parts = member.name.split("/")
+            parts = parts_in_root(member.name)
             if len(parts) == 2 and parts[1] in wanted and member.isfile():
                 found[parts[1]] = archive.extractfile(member).read(1 << 16)
     return found
