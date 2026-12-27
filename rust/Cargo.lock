@@ -799,6 +799,10 @@ name = "telegram-sticker-outline"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-storage-usage"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-studio-snapshot"
 version = "0.1.0"
 
