@@ -90,6 +90,8 @@ mod video_trim;
 mod heif_canvas;
 mod language_model;
 
+mod update_feed;
+
 pub use loom_bridge;
 
 loom_bridge::border! {
