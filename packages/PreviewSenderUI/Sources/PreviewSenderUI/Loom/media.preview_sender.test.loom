@@ -227,6 +227,20 @@ test "effect removal is scoped to history and thread views" {
     expectCall("app.openSendMenu", args: ["sendMenuPicked", "effectBadge", [], true, "Add an animation effect"])
 }
 
+test "a saved GIF keeps silent and scheduled sending without offering or previewing effects" {
+    set(session: ["ready": true, "isAppFile": true, "mode": "file", "captionLength": 4, "hasPeer": true, "isNormalState": true,
+        "isUserPeer": true, "isSelfChat": false, "historyOrThread": true, "sendMode": "normal", "effectId": "42", "effectOrigin": true, "rows": []])
+    handle("change", args: ["session"])
+    expect(!element("effectBadge").exists)
+    expectCall("app.flyMessageEffect", count: 0)
+    handle("openSendMenu")
+    expectCall("app.openSendMenu", count: 0)
+    expectCall("ui.menu", args: ["sendMenuPicked", [
+        ["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"],
+        ["id": "schedule", "title": "Schedule Message", "icon": "menu_schedule_message"]
+    ]])
+}
+
 test "the effects panel send menu and the effect badge menu follow the chat mode" {
     set(session: ["ready": true, "mode": "media", "totalCount": 1, "rows": [], "hasPeer": true, "isUserPeer": true, "isSecretChat": false, "isSelfChat": false, "sendMode": "normal", "canScheduleWhenOnline": false, "spoilerAttachments": [], "historyOrThread": true])
     expect(sendMenuItems(true) == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"], ["id": "schedule", "title": "Schedule Message", "icon": "menu_schedule_message"]])
@@ -569,6 +583,27 @@ test "the options menu offers placement for an album caption and keeps pricing f
     expect(count(filterEq(optionMenuItems(), "id", "sort")) == 1)
     set(session: [...session, "captionLength": 0])
     expect(count(filterEq(optionMenuItems(), "id", "sort")) == 1)
+}
+
+test "unpacking photos restores grouped documents without changing the grouping preference" {
+    set(session: ["ready": true, "mode": "file", "totalCount": 2, "canMedia": true, "mediaOnlyOptions": true, "urlsCanCollage": true, "isCollage": true, "rows": []])
+    handle("dialogPicked", args: [dialogMenuItems(true)[0].id])
+    expectCall("app.setAttachmentMode", args: ["archive"])
+    expectCall("app.groupAttachments", count: 0)
+    set(session: [...session, "mode": "archive", "isCollage": false])
+    handle("dialogPicked", args: [dialogMenuItems(true)[0].id])
+    expectCall("app.setAttachmentMode", args: ["file"])
+    expectCall("app.groupAttachments", args: [true])
+    expectCall("settings.set", count: 0)
+}
+
+test "unpacking rechecks media and grouping support after the attachments change" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "canMedia": true, "mediaOnlyOptions": true, "urlsCanCollage": true, "isCollage": true, "rows": []])
+    handle("dialogPicked", args: ["archive"])
+    set(session: [...session, "mode": "archive", "isCollage": false, "canMedia": false, "mediaOnlyOptions": false, "urlsCanCollage": false])
+    handle("dialogPicked", args: [dialogMenuItems(true)[0].id])
+    expectCall("app.setAttachmentMode", args: ["file"])
+    expectCall("app.groupAttachments", count: 0)
 }
 
 test "mixed selections hide all and individual changes keep the item key" {
