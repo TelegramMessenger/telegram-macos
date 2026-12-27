@@ -100,3 +100,10 @@ test "a loading preview does not submit a join" {
     expectCall("ui.done", count: 0)
     expect(state("phase") == "preview")
 }
+
+test "a channel has subscribers, a group has members" {
+    set(broadcast: true)
+    expect(contains(element("group").text, "subscribers"))
+    set(broadcast: false)
+    expect(contains(element("group").text, "members"))
+}

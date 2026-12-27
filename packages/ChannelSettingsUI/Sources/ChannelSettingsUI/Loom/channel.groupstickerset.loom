@@ -103,7 +103,7 @@ FillScreen(bottom: 0) {
             ZStack(alignment: .bottomLeading) {
                 ZStack(alignment: .topTrailing) {
                     HStack(spacing: 0) {
-                        PlainTextInput(text: $input).limit(55).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
+                        PlainTextInput(text: $input).limit(utf16(stickerLink(urlPrefix())) + 64).prefix(stickerLink(urlPrefix())).id("packLink").fillWidth()
                             .accessibility(l10n("PeerInfo.SetGroupStickersSet"))
                             .onChange { emit("input", "packLink", newValue) }
                             .onTap { emit("submit", "packLink") }

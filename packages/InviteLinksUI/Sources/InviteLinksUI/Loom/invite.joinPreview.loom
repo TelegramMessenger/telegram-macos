@@ -16,6 +16,7 @@ import ui
 
 state hash = ""
 state preview = nil
+state broadcast = false
 state locale = nil from app.locale()
 state phase = "preview"
 state button = ["loading": false]
@@ -95,7 +96,7 @@ Screen {
     if preview != nil {
         let title = nonemptyTitle(preview.title)
         let memberCount = preview.count ?? 0
-        let status = l10n("Peer.Status.Member_other", memberCount, format.number(memberCount))
+        let status = l10n(broadcast ? "Peer.Status.Subscribers_other" : "Peer.Status.Member_other", memberCount, format.number(memberCount))
         VStack(spacing: 0) {
             Avatar(image: preview.avatar ?? "joinLinkPreview:group", size: 70)
             Label(title, role: .row).textAlign(.center).padding(h: infoInset, top: 10)
