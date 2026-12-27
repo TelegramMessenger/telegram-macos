@@ -25,6 +25,7 @@ let free = name.names(LengthUnit::Bytes).find(|name| !folder.join(name).exists()
 | `index_page`, `profile_page`, `list_page`, `stories_page`, `chats_page` | The overview pages, written once into one buffer |
 | `userpic`, `Template::render`, `style`, `script` | The parts that the pages of messages use too |
 | `JsonText` | The JSON file in parts, so that one message at a time is in memory; `messages` takes many at once and writes them on several threads |
+| `ExportState`, `ExportSelection` | The steps of a running export: what an update or a cancel asks for, which messages are exported and which are the newest N, as `ExportState.swift` and `ChatExportSelection.swift` do |
 | `ExportName` | Names for files and folders: `component` for one suffix, `names` for `x`, `x_2`, `x_3` and so on |
 
 ## What the caller can rely on
@@ -44,5 +45,6 @@ The templates are the files in `packages/ChatExportUI/Sources/ChatExport/Templat
 
 ```sh
 cargo test -p telegram-export-text
+python3 rust/export-text/tests/swift/steps.py 1000000 1
 cargo run --release -p telegram-export-text --example export_text_speed -- marks 100000000 5 /dev/null
 ```
