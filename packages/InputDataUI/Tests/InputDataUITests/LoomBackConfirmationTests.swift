@@ -187,7 +187,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",
             "a search, a code or a secret": "passkeys.setup_email payments.card peerinfo.agentpicker peerinfo.agentprovider.key settings.twostep settings.twostep.entry settings.twostep.reset stars.marketplace",
             "a line beside the main choice": "boost.giveaway calls.groupcall developer.workspace peermedia.sendaudio share.modal translate.modal",
-            "not covered yet": "ai.agent.basic ai.agent.edit ai.agent.instructions ai.agent.profile ai.group.create ai.routine ai.shortcut.edit stars.gift.preview wallet.sendComment wallet.transaction",
+            "not covered yet": "ai.agent.profile stars.gift.preview wallet.sendComment wallet.transaction",
         ]
         let field = #"\b(Plain|Rich)?TextInput\(|\b(Rich)?InputRow\(|\bSocketInput\(|"kind": "(input|rich|note|instructions)""#
         var found: Set<String> = []

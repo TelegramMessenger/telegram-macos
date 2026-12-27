@@ -37,3 +37,20 @@ test "the call notes switch flips the choice" {
     expect(state("callNotes") == true)
     expect(!element("create").exists)
 }
+
+test "a new agent counts as unsaved only when something was changed" {
+    scenario("both")
+    handle("appear")
+    expect(!hasDraft())
+    type("instructions", "Answer in rhymes.")
+    handle("appear")
+    expect(hasDraft())
+    set(instructions: "Do it.")
+    expect(!hasDraft())
+    tap("call_notes")
+    expect(hasDraft())
+    handle("primary")
+    expect(!hasDraft())
+    handle("saved", args: [["kind": "stopped"]])
+    expect(hasDraft())
+}

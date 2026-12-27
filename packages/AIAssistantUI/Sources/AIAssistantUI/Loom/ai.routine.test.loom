@@ -87,3 +87,33 @@ test "save sends the routine once while saving" {
     tap("save")
     expectCall("ui.shake", args: ["title"], count: 1)
 }
+
+test "a changed routine counts as unsaved until it is put back or saved" {
+    handle("appear")
+    expect(!hasDraft())
+    type("instructions", "Summarise the news.")
+    handle("appear")
+    expect(hasDraft())
+    set(instructions: "Summarise unread channels.")
+    expect(!hasDraft())
+    handle("every", args: [60])
+    expect(hasDraft())
+    handle("every", args: [1440])
+    handle("nextPicked", args: [1765864800])
+    expect(hasDraft())
+    tap("save")
+    expect(!hasDraft())
+    handle("saved", args: [["kind": "stopped"], nil])
+    expect(hasDraft())
+}
+
+test "the chats of a hook count as unsaved until they are the same again" {
+    scenario("hook")
+    handle("appear")
+    handle("chatMenu", args: [1])
+    expect(hasDraft())
+    handle("chatPicked", args: [["id": 2, "title": "Work"]])
+    expect(!hasDraft())
+    tap("all_chats")
+    expect(hasDraft())
+}
