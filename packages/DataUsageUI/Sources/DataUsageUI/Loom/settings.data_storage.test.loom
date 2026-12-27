@@ -100,3 +100,65 @@ test "the proxy row follows the system choice unless a custom server is active" 
     set(data: [...data, "proxy": "disabled"], systemProxy: false)
     expect(contains(element("proxy").text, "Disabled"))
 }
+
+test "switching a chat type off and on restores its previous kinds without turning on files" {
+    set(groupedDownloads: true)
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 0)
+    expectCall("store.set", args: ["savedSources", ["groupChats": ["photo": true, "video": true, "file": false]]], count: 1)
+    set(data: [...data,
+        "photo": [...data.photo, "groups": false],
+        "video": [...data.video, "groups": false],
+        "file": [...data.file, "groups": false]
+    ])
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 2)
+    expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 2)
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 0)
+}
+
+test "switching on restores custom choices saved before leaving the page for every chat type" {
+    set(groupedDownloads: true,
+        savedSources: [
+            "privateChats": ["photo": true, "video": false, "file": true],
+            "channels": ["photo": false, "video": false, "file": true]
+        ],
+        data: [...data,
+            "photo": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil],
+            "video": ["privateChats": false, "groups": false, "channels": false, "fileSize": 10485760],
+            "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": 10485760]
+        ])
+    tap("toggle.privateChats")
+    expectCall("autoDownload.toggle", args: ["photo", "privateChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["video", "privateChats"], count: 0)
+    expectCall("autoDownload.toggle", args: ["file", "privateChats"], count: 1)
+    tap("toggle.channels")
+    expectCall("autoDownload.toggle", args: ["photo", "channels"], count: 0)
+    expectCall("autoDownload.toggle", args: ["video", "channels"], count: 0)
+    expectCall("autoDownload.toggle", args: ["file", "channels"], count: 1)
+}
+
+test "switching on with nothing saved uses the default photo and video choices and reset clears saved ones" {
+    set(groupedDownloads: true,
+        savedSources: ["groupChats": ["photo": false, "video": false, "file": false]],
+        data: [...data,
+            "photo": ["privateChats": false, "groups": false, "channels": false, "fileSize": nil],
+            "video": ["privateChats": false, "groups": false, "channels": false, "fileSize": 10485760],
+            "file": ["privateChats": false, "groups": false, "channels": false, "fileSize": 10485760]
+        ])
+    tap("toggle.privateChats")
+    expectCall("autoDownload.toggle", args: ["photo", "privateChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["video", "privateChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["file", "privateChats"], count: 0)
+    tap("toggle.groupChats")
+    expectCall("autoDownload.toggle", args: ["photo", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["video", "groupChats"], count: 1)
+    expectCall("autoDownload.toggle", args: ["file", "groupChats"], count: 0)
+    set(savedSources: ["channels": ["photo": false, "video": false, "file": true]])
+    handle("resetConfirmed")
+    expectCall("store.remove", args: ["savedSources"], count: 1)
+    expectCall("dataStorage.reset", count: 1)
+    expect(state("savedSources") == [:])
+}

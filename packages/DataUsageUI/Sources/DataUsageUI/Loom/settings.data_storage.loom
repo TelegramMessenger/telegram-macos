@@ -11,6 +11,7 @@ import autoDownload
 import dataStorage
 import navigate
 import proxy
+import store
 import transcription
 import ui
 import sizes from "telegram:sizes"
@@ -22,16 +23,20 @@ state locale = nil from app.locale()
 state focus = ""
 state speech = ["ready": false] from transcription.settings()
 state loaded = false
+state savedSources = [:] from store.watch("savedSources", [:])
 
-let groupedDownloads = dataStorageLayout == 1
+state groupedDownloads = dataStorageLayout == 1
 let sourceTitles = ["privateChats": "DataAndStorage.CategorySettings.PrivateChats", "groupChats": "DataAndStorage.CategorySettings.GroupChats", "channels": "DataAndStorage.CategorySettings.Channels"]
+let defaultSourceChoices = ["photo": true, "video": true, "file": false]
 func sourceChoices(id) {
     let field = id == "groupChats" ? "groups" : id
-    return ["photo": data.photo[field], "video": data.video[field], "file": data.file[field]]
+    return ["photo": data.photo[field] == true, "video": data.video[field] == true, "file": data.file[field] == true]
 }
-func sourceEnabled(id) {
-    let types = sourceChoices(id)
-    return types.photo || types.video || types.file
+func anySourceChoice(types) = types != nil && (types.photo == true || types.video == true || types.file == true)
+func sourceEnabled(id) = anySourceChoice(sourceChoices(id))
+func restoredSourceChoices(id) {
+    let saved = savedSources[id]
+    return anySourceChoice(saved) ? ["photo": saved.photo == true, "video": saved.video == true, "file": saved.file == true] : defaultSourceChoices
 }
 func usageLabel(bytes) = bytes != nil && bytes > 1_048_576 ? sizes.decimal(bytes) : ""
 
@@ -76,7 +81,11 @@ on willAppear() {
 }
 func usageIcon(id) = id == "storage" ? "icon.dataStorageUsage" : "icon.dataNetworkUsage"
 
-on resetConfirmed() { dataStorage.reset() }
+on resetConfirmed() {
+    savedSources = [:]
+    store.remove("savedSources")
+    dataStorage.reset()
+}
 on folderPicked(folder) { if folder.path != nil && folder.path != "" { dataStorage.setDownloadFolder(folder.path) } }
 
 on open(id) {
@@ -105,10 +114,17 @@ on disabled(id) { }
 on toggleSource(id) {
     if groupedDownloads && data.autoDownload && sourceTitles[id] != nil {
         let choices = sourceChoices(id)
-        let next = !sourceEnabled(id)
-        if choices.photo != next { autoDownload.toggle("photo", id) }
-        if choices.video != next { autoDownload.toggle("video", id) }
-        if choices.file != next { autoDownload.toggle("file", id) }
+        let target = anySourceChoice(choices) ? ["photo": false, "video": false, "file": false] : restoredSourceChoices(id)
+        if anySourceChoice(choices) {
+            savedSources[id] = choices
+            store.set("savedSources", savedSources)
+        } else if savedSources[id] != nil {
+            savedSources[id] = nil
+            store.set("savedSources", savedSources)
+        }
+        if choices.photo != target.photo { autoDownload.toggle("photo", id) }
+        if choices.video != target.video { autoDownload.toggle("video", id) }
+        if choices.file != target.file { autoDownload.toggle("file", id) }
     }
 }
 on toggle(id) {
