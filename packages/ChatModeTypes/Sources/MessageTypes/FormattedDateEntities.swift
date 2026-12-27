@@ -56,7 +56,7 @@ public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextE
         cursor = replacement.upper
     }
     if cursor < sourceLength {
-        result += source.substring(from: cursor)
+        result += source.substring(with: NSRange(location: cursor, length: sourceLength - cursor))
     }
 
     let replacementCount = replacements.count
