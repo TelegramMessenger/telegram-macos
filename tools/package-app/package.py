@@ -391,28 +391,44 @@ def load(script):
     return module
 
 
-def system_licence(path):
-    real = Path(path).resolve()
-    if "/lib/swift/linux/" in real.as_posix():
-        return "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
-    for candidate in (str(real), str(path), str(real).removeprefix("/usr")):
-        found = subprocess.run(["dpkg", "-S", candidate], capture_output=True, text=True) if shutil.which("dpkg") else None
-        if found and found.returncode == 0:
-            owner = found.stdout.split(":")[0]
-            return f"{owner}.txt", DOCUMENTS / owner / "copyright"
-    return None, None
+def system_licences(paths):
+    licences, candidates = {}, {}
+    for path in paths:
+        real = Path(path).resolve()
+        if "/lib/swift/linux/" in real.as_posix():
+            licences[path] = "Swift.txt", real.parents[3] / "share/swift/LICENSE.txt"
+        else:
+            candidates[path] = str(real), str(path), str(real).removeprefix("/usr")
+    if not candidates or not shutil.which("dpkg"):
+        return licences
+    names = dict.fromkeys(name for group in candidates.values() for name in group)
+    found = subprocess.run(["dpkg", "-S", *names], capture_output=True, text=True)
+    if found.returncode not in (0, 1):
+        return licences
+    owners = {}
+    for line in found.stdout.splitlines():
+        package, _, name = line.partition(": ")
+        owners.setdefault(name, package.partition(":")[0])
+    for path, group in candidates.items():
+        for name in group:
+            if name in owners:
+                owner = owners[name]
+                licences[path] = f"{owner}.txt", DOCUMENTS / owner / "copyright"
+                break
+    return licences
 
 
 def library_licences(output, found, own):
     folder = output / "licenses"
     folder.mkdir(exist_ok=True)
+    licences = system_licences(path for name, path in found.items() if name not in own)
     for name, path in found.items():
         if name in own:
             absent = [file for file in own[name] if not (output / file).is_file()]
             if absent or not own[name]:
                 sys.exit(f"{name} has no licence: {', '.join(absent) or 'package.json names no file for it'}")
             continue
-        target, source = system_licence(path)
+        target, source = licences.get(path, (None, None))
         if not source or not source.is_file():
             sys.exit(f"no licence for {name} from {path}: name its files under libraries in package.json")
         shutil.copy2(source, folder / target)
@@ -426,9 +442,11 @@ def rust_licences(output, folders):
     notices = output / "licenses/rust"
     notices.mkdir(parents=True, exist_ok=True)
     listed = {}
-    for folder in folders:
+    for entry in folders:
+        folder, manifest = entry if isinstance(entry, tuple) else (entry, None)
         host = re.search("^host: (.*)$", run("rustc", "-vV", cwd=folder, capture_output=True, encoding="utf-8").stdout, re.M).group(1)
-        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, cwd=folder, capture_output=True, encoding="utf-8").stdout)
+        manifest_args = ("--manifest-path", manifest) if manifest is not None else ()
+        metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", host, *manifest_args, cwd=folder, capture_output=True, encoding="utf-8").stdout)
         nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
         crates = {crate["id"]: crate for crate in metadata["packages"]}
         waiting = [metadata["resolve"]["root"]] if metadata["resolve"]["root"] else list(metadata["workspace_members"])
@@ -847,7 +865,15 @@ class App:
 
     def rust_folders(self):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine") if self.script else None
-        return [(engine / folder.removeprefix("engine:") if folder.startswith("engine:") else self.tree / folder).resolve() for folder in self.rust_crates]
+        folders = []
+        for crate in self.rust_crates:
+            if isinstance(crate, dict):
+                folders.append(((self.tree / crate["cwd"]).resolve(), (self.tree / crate["manifest"]).resolve()))
+            elif crate.startswith("engine:"):
+                folders.append((engine / crate.removeprefix("engine:")).resolve())
+            else:
+                folders.append((self.tree / crate).resolve())
+        return folders
 
     def libraries(self):
         return [] if self.script else [LIBRARY(self.window["library"]), *(path.name for path in self.prebuilt)]

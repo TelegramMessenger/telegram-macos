@@ -74,12 +74,12 @@ struct Lane {
     text: Vec<u8>,
 }
 
-pub fn write_chunks(shared: &Shared, results: Sender<Written>) {
+pub fn write_chunks(shared: &Shared, results: Sender<Written>, most_lanes: usize) {
     let _stopping = Stopping(shared);
     let mut lanes: [Lane; LANES] = from_fn(|_| Lane::new());
     let mut states = [shared.keys.mac.start(); LANES];
     loop {
-        for index in 0..LANES {
+        for index in 0..most_lanes {
             while lanes[index].work.is_none() {
                 let is_idle = lanes.iter().all(|lane| lane.work.is_none());
                 let next = if is_idle { shared.chunks.take() } else { shared.chunks.take_what_nobody_waits_for() };

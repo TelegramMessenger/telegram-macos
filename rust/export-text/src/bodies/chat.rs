@@ -1,3 +1,6 @@
+mod records;
+pub use records::chat_json;
+
 use super::{Input, MAX_MESSAGE, MAX_PAGE, allowed};
 use crate::{Marks, Template, escape, userpic};
 use std::fmt::Write;

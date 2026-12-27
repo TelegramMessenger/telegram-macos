@@ -27,7 +27,7 @@ func keysOf(action) {
     return o == nil ? action.keys : (o.key == "" ? [] : [o.key])
 }
 func isChanged(action) = overrideOf(action.id) != nil
-func holderOf(text, scope, except) = find(catalog.actions, a => a.id != except && catalog.scopesOverlap(a.scope, scope) && contains(keysOf(a), text))
+func actionHolders(text, scope, except) = filter(catalog.actions, a => a.id != except && catalog.scopesOverlap(a.scope, scope) && contains(keysOf(a), text))
 func withKey(list, id, key) = filter(list, o => o.id != id) + [["id": id, "key": key]]
 func withoutKey(list, id) = filter(list, o => o.id != id)
 func overridesWith(list, action, key) = action.keys == [key] ? withoutKey(list, action.id) : withKey(list, action.id, key)
@@ -46,7 +46,7 @@ func sectionTitle(id) {
     let section = find(catalog.commandSections + catalog.sections, s => s.id == id)
     return section == nil ? id : l10n(section.title)
 }
-func customHolderOf(text, scope, except) = find(stored.custom, c => c.command != except && c.key == text && catalog.scopesOverlap(scopeOfCommand(c.command), scope))
+func customHolders(text, scope, except) = filter(stored.custom, c => c.command != except && c.key == text && catalog.scopesOverlap(scopeOfCommand(c.command), scope))
 func pickable() = filter(stored.commands, c => customOf(c.id) == nil && actionById(c.id) == nil)
 func matches(command, typed) = names.fits(l10n(command.title) + "\n" + sectionTitle(command.section), typed)
 func refusal(text) = text == "" ? l10n("ShortcutsController.Notice.Unsupported") : (catalog.isSystem(text) ? l10n("ShortcutsController.Notice.System", catalog.label(text)) : (catalog.isTaken(text) ? l10n("ShortcutsController.Notice.Taken", catalog.label(text)) : (catalog.needsModifier(text) ? keyLabel(l10n("ShortcutsController.Notice.NeedsModifier")) : "")))
@@ -73,38 +73,49 @@ func askToReplace(text, holderTitle, title) {
     ui.confirm("replaceConfirmed", l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.ReplaceText", catalog.label(text), holderTitle, title), l10n("ShortcutsController.Conflict.Replace"), false)
 }
 
-func assign(action, key) {
-    app.setShortcuts(overridesWith(stored.overrides, action, key), stored.custom)
+func assign(id, key, overrides, custom) {
+    let action = actionById(id)
+    if action != nil {
+        app.setShortcuts(overridesWith(overrides, action, key), custom)
+    } else {
+        app.setShortcuts(overrides, withCustom(custom, id, key))
+    }
 }
 
-func requestKey(action, text) {
-    let other = holderOf(text, action.scope, action.id)
-    let otherCustom = customHolderOf(text, action.scope, "")
-    let previous = first(keysOf(action))
-    if other == nil && otherCustom == nil {
-        stopRecording()
-        assign(action, text)
-    } else if other != nil && !other.editable {
-        notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
-    } else if other != nil && (previous == nil || holderOf(previous, other.scope, action.id) != nil || customHolderOf(previous, other.scope, "") != nil) {
-        stopRecording()
-        conflict = ["target": "action", "id": action.id, "holder": "action", "holderId": other.id, "key": text]
-        askToReplace(text, l10n(other.title), l10n(action.title))
-    } else if other != nil {
-        stopRecording()
-        conflict = ["id": action.id, "other": other.id, "key": text]
+func canSwap(action, actions, custom) {
+    let previous = action == nil ? nil : first(keysOf(action))
+    let scope = first(actions)?.scope
+    return previous != nil && count(actions) == 1 && count(custom) == 0 && count(actionHolders(previous, scope, action.id)) == 0 && count(customHolders(previous, scope, "")) == 0
+}
+
+func requestKey(id, text) {
+    let action = actionById(id)
+    let scope = action?.scope ?? scopeOfCommand(id)
+    let actions = actionHolders(text, scope, id)
+    let custom = customHolders(text, scope, id)
+    let fixed = find(actions, a => !a.editable)
+    if fixed != nil {
+        notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(fixed.title))
+        return
+    }
+    stopRecording()
+    if count(actions) == 0 && count(custom) == 0 {
+        assign(id, text, stored.overrides, stored.custom)
+    } else if canSwap(action, actions, custom) {
+        let other = first(actions)
+        conflict = ["id": id, "other": other.id, "key": text]
         ui.choose("conflictChosen", l10n("ShortcutsController.Conflict.Text", catalog.label(text), l10n(other.title)), l10n("ShortcutsController.Conflict.Swap"), l10n("ShortcutsController.Conflict.Title"), l10n("ShortcutsController.Conflict.Replace"))
     } else {
-        stopRecording()
-        conflict = ["target": "action", "id": action.id, "holder": "custom", "holderId": otherCustom.command, "key": text]
-        askToReplace(text, commandTitle(otherCustom.command), l10n(action.title))
+        let titles = map(actions, a => l10n(a.title)) + map(custom, c => commandTitle(c.command))
+        conflict = ["id": id, "key": text, "actions": actions, "custom": custom]
+        askToReplace(text, join(titles, ", "), action == nil ? commandTitle(id) : l10n(action.title))
     }
 }
 
 func reset(id) {
     let action = actionById(id)
     if count(action.keys) == 1 {
-        requestKey(action, first(action.keys))
+        requestKey(id, first(action.keys))
     } else {
         app.setShortcuts(withoutKey(stored.overrides, id), stored.custom)
     }
@@ -186,7 +197,7 @@ func recorded(text) {
             stopRecording()
         } else if plain && (key == "Delete" || key == "ForwardDelete") {
             stopRecording()
-            assign(action, "")
+            assign(action.id, "", stored.overrides, stored.custom)
         } else if catalog.isSystem(text) {
             notice = l10n("ShortcutsController.Notice.System", catalog.label(text))
         } else if catalog.isTaken(text) {
@@ -196,16 +207,13 @@ func recorded(text) {
         } else if contains(keysOf(action), text) {
             stopRecording()
         } else {
-            requestKey(action, text)
+            requestKey(action.id, text)
         }
     } else if recordingCustom != "" {
         let id = recordingCustom
-        let scope = scopeOfCommand(id)
         let plain = count(catalog.modifiersOf(text)) == 0
         let key = catalog.keyOf(text)
         let reason = refusal(text)
-        let other = holderOf(text, scope, "")
-        let otherCustom = customHolderOf(text, scope, id)
         if text != "" && plain && key == "Escape" {
             stopRecording()
         } else if text != "" && plain && (key == "Delete" || key == "ForwardDelete") {
@@ -217,33 +225,17 @@ func recorded(text) {
             notice = reason
         } else if customOf(id)?.key == text {
             stopRecording()
-        } else if other != nil && !other.editable {
-            notice = l10n("ShortcutsController.Notice.Fixed", catalog.label(text), l10n(other.title))
-        } else if other != nil {
-            stopRecording()
-            conflict = ["target": "custom", "id": id, "holder": "action", "holderId": other.id, "key": text]
-            askToReplace(text, l10n(other.title), commandTitle(id))
-        } else if otherCustom != nil {
-            stopRecording()
-            conflict = ["target": "custom", "id": id, "holder": "custom", "holderId": otherCustom.command, "key": text]
-            askToReplace(text, commandTitle(otherCustom.command), commandTitle(id))
         } else {
-            stopRecording()
-            app.setShortcuts(stored.overrides, withCustom(stored.custom, id, text))
+            requestKey(id, text)
         }
     }
 }
 
 on replaceConfirmed() {
     if conflict != nil {
-        let holderAction = conflict.holder == "action" ? actionById(conflict.holderId) : nil
-        let overrides = holderAction == nil ? stored.overrides : overridesWith(stored.overrides, holderAction, "")
-        let custom = conflict.holder == "custom" ? withoutCustom(stored.custom, conflict.holderId) : stored.custom
-        if conflict.target == "action" {
-            app.setShortcuts(overridesWith(overrides, actionById(conflict.id), conflict.key), custom)
-        } else {
-            app.setShortcuts(overrides, withCustom(custom, conflict.id, conflict.key))
-        }
+        let overrides = reduce(conflict.actions, stored.overrides, (list, a) => overridesWith(list, a, ""))
+        let custom = reduce(conflict.custom, stored.custom, (list, c) => withoutCustom(list, c.command))
+        assign(conflict.id, conflict.key, overrides, custom)
         conflict = nil
     }
 }

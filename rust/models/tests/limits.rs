@@ -1,4 +1,6 @@
-use telegram_models::{Assembly, Corner, Error, Limits, MeshSource, NoResources, math, read, read_with_threads};
+use telegram_models::{
+    Assembly, Corner, Error, Limits, MeshSource, NoResources, math, read, read_with_threads, swift_double, swift_float,
+};
 
 fn unbounded() -> Limits {
     Limits {
@@ -116,6 +118,14 @@ fn small_groups_among_many_unused_vertices_are_read_the_same() {
     };
     let read = |unused| read(text(unused).as_bytes(), "obj", Limits::STANDARD, &NoResources).expect("a model").encode();
     assert_eq!(read(0), read(1000));
+}
+
+#[test]
+fn a_zero_byte_ends_a_number_only_on_apple_systems() {
+    let apple = cfg!(target_vendor = "apple");
+    assert_eq!(swift_float(b"1\0abc").is_some(), apple);
+    assert_eq!(swift_double(b"1\0").is_some(), apple);
+    assert_eq!(swift_float(b"1"), Some(1.0));
 }
 
 #[test]

@@ -177,7 +177,7 @@ public final class DocumentCanvasSession: DocumentEditor {
         }
     }
 
-    private var visibleRect: CGRect { scrolledRect ?? (view.visibleRect.isEmpty ? bounds : view.visibleRect) }
+    var visibleRect: CGRect { scrolledRect ?? (view.visibleRect.isEmpty ? bounds : view.visibleRect) }
 
     override init(mapper: AttributedStringMapper = AttributedStringMapper()) {
         view = LoomView(document: LoomCore.Document(nodes: [Node(kind: .spacer)]), trust: .app, usesContextInk: true)

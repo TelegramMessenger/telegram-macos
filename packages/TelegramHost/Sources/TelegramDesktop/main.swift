@@ -32,6 +32,7 @@ do { temporary = try PlatformFiles.usePrivateTemporaryDirectory() } catch { repo
 var arguments = given
 let shareArguments = TelegramStart.takeShare(from: &arguments)
 let markedLinks = TelegramStart.takeMarkedLinks(from: &arguments)
+let options = arguments
 
 func take(_ name: String) -> String? {
     guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -56,7 +57,7 @@ let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sampl
 let removesData = takeFlag("--remove-data")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
-let restart = TelegramStart.restartArguments(given, links: links + (shareArguments ?? []))
+let restart = TelegramStart.restartArguments(options, links: links)
 var windowButtons: CGPoint?
 
 func end(_ status: Int32) -> Never {
@@ -65,18 +66,10 @@ func end(_ status: Int32) -> Never {
     exit(status)
 }
 
-let sharedFiles: [String]
 do {
     let files = try shareArguments.map { try TelegramStart.sharedFiles($0) }
     files?.problems.forEach { report("Not shared: \($0)") }
-    sharedFiles = files?.paths ?? []
-    if !sharedFiles.isEmpty, try TelegramStart.handOver(files: sharedFiles, to: folder) { end(0) }
-} catch {
-    report("\(error)")
-    end(1)
-}
-
-do {
+    let sharedFiles = files?.paths ?? []
     #if os(macOS)
     Platform.install(MacPlatform(input: WindowInput.start(), portableWindows: true))
     windowButtons = CGPoint(x: 19, y: 19)
@@ -116,16 +109,14 @@ do {
     }
     let start: TelegramStart
     do {
-        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, warn: report)
+        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, files: sharedFiles, warn: report)
     } catch let error where !(error is TelegramStart.LinksHandedOver) {
         let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size, isDark: isDark)
         report(failure.text)
         _ = try program.run(message.window, title: "Telegram")
         guard message.triesAgain else { end(1) }
-        do { try Platform.current.application.relaunchAfterExit() } catch {
-            report("\(error)")
-            end(1)
-        }
+        Platform.current.application.restartArguments = TelegramStart.retryArguments(restart, links: links, files: sharedFiles)
+        try Platform.current.application.relaunchAfterExit()
         exit(0)
     }
     start.window.drawsToFile = arguments.contains("--shot")
@@ -138,7 +129,6 @@ do {
     } else {
         start.start()
     }
-    start.share(sharedFiles)
     registerShare(in: folder)
     let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
     start.finish(restart: restart)

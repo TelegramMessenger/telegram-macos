@@ -5,7 +5,7 @@ use std::{
 
 use crate::{
     Bytes, Dict, Lexer, Object, Reference, Stream, Unpack,
-    budget::Budget,
+    budget::{Bill, Budget},
     cipher::Cipher,
     lexer::beyond_free,
     painter::Stencils,
@@ -22,6 +22,7 @@ const MOST_ITEMS: usize = 1 << 21;
 const MOST_NUMBERS: usize = 1 << 16;
 const MOST_PAGE_ITEMS: usize = 1 << 22;
 const DEEPEST: usize = 32;
+const MOST_KEPT_BYTES: usize = 32 << 20;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PageBox {
@@ -100,6 +101,11 @@ impl Page<'_> {
     }
 }
 
+struct Decoding<'a> {
+    bytes: Bytes<'a>,
+    bill: Bill,
+}
+
 #[derive(Default)]
 struct Visited {
     ordinary: Vec<u64>,
@@ -129,6 +135,8 @@ pub struct File<'a> {
     known: Index<Object<'a>>,
     pub(crate) stencils: Stencils,
     pub(crate) gradients: Gradients<'a>,
+    decoded: HashMap<Reference, Option<Decoding<'a>>>,
+    kept_bytes: usize,
     opening: Vec<usize>,
     pub(crate) packs: HashMap<usize, Index<Object<'a>>>,
     pub(crate) repaired: bool,
@@ -171,6 +179,8 @@ impl<'a> File<'a> {
             known: Index::default(),
             stencils: Stencils::default(),
             gradients: Gradients::default(),
+            decoded: HashMap::new(),
+            kept_bytes: 0,
             opening: Vec::new(),
             packs: HashMap::new(),
             repaired: false,
@@ -221,6 +231,8 @@ impl<'a> File<'a> {
         self.known = Index::default();
         self.stencils = Stencils::default();
         self.gradients = Gradients::default();
+        self.decoded.clear();
+        self.kept_bytes = 0;
         self.budget.void();
         self.packs.clear();
         self.items = 0;
@@ -241,6 +253,8 @@ impl<'a> File<'a> {
                 Dict::new(encryption.pairs().iter().map(|(k, v)| (k.clone(), self.resolve(Some(v)))).collect());
             let Some(cipher) = Cipher::new(&resolved, id.string().unwrap_or_default(), self) else { return false };
             self.cipher = Some(cipher);
+            self.decoded.clear();
+            self.kept_bytes = 0;
             self.known = Index::default();
             self.packs.clear();
         }
@@ -382,6 +396,29 @@ impl<'a> File<'a> {
 
     pub fn matrix(&mut self, value: Option<&Object<'a>>) -> [f64; 6] {
         self.numbers(value).and_then(|v| v.get(..6)?.try_into().ok()).unwrap_or([1., 0., 0., 1., 0., 0.])
+    }
+
+    pub(crate) fn kept_data(&mut self, stream: &Stream<'a>) -> Option<Bytes<'a>> {
+        match self.decoded.get(&stream.reference) {
+            Some(Some(kept)) if self.budget.repeat(&kept.bill) => {
+                let bytes = kept.bytes.clone();
+                return (self.budget.left() != 0).then_some(bytes);
+            }
+            Some(_) => {}
+            None => {
+                self.decoded.insert(stream.reference, None);
+                return self.data(stream);
+            }
+        }
+        let (bytes, bill) = Budget::record(self, |file| file.data(stream));
+        let bytes = bytes?;
+        if let Some(bill) = bill
+            && bytes.len() <= MOST_KEPT_BYTES - self.kept_bytes
+        {
+            self.kept_bytes += bytes.len();
+            self.decoded.insert(stream.reference, Some(Decoding { bytes: bytes.clone(), bill }));
+        }
+        Some(bytes)
     }
 
     pub fn load(&mut self, number: usize) -> Object<'a> {
@@ -573,5 +610,29 @@ impl<'a> File<'a> {
 impl Object<'_> {
     pub(crate) fn indirect(number: usize) -> Self {
         Self::Reference(Reference { number, generation: 0 })
+    }
+}
+
+#[cfg(test)]
+mod kept_tests {
+    use super::*;
+
+    const DOCUMENT: &[u8] = b"%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R >> endobj\n4 0 obj << /Length 9 /Filter /ASCIIHexDecode >> stream\n41424344>\nendstream endobj\n";
+
+    #[test]
+    fn a_kept_stream_gives_the_same_bytes_and_costs_the_same() {
+        let mut file = File::open(DOCUMENT).unwrap();
+        let stream = file.stream(Some(&Object::indirect(4))).unwrap();
+        let mut costs = Vec::new();
+        for _ in 0..4 {
+            let (work, data) = (file.budget.left(), file.budget.data());
+            assert_eq!(&*file.kept_data(&stream).unwrap(), b"ABCD");
+            costs.push((work - file.budget.left(), data - file.budget.data()));
+        }
+        assert!(costs.iter().all(|&cost| cost == costs[0]));
+        assert_eq!(file.kept_bytes, 4);
+        file.budget = Budget::new(costs[0].0, &|| false);
+        file.kept_data(&stream);
+        assert_eq!(file.budget.left(), 0);
     }
 }

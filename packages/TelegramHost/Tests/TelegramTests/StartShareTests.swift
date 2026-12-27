@@ -109,7 +109,10 @@ final class StartShareTests: XCTestCase {
         let option = try start(["--", "--share", file], takes: 0)
         XCTAssertEqual(option.status, 0, option.log)
         XCTAssertEqual(shared, [])
-        XCTAssertEqual(links, [["tg://resolve?domain=a"], ["tg://resolve?domain=a"], []])
+        let mixed = try start(["tg://settings", "--share", file])
+        XCTAssertEqual(mixed.status, 0, mixed.log)
+        XCTAssertEqual(shared, [[file]])
+        XCTAssertTrue(wait { self.links == [["tg://resolve?domain=a"], ["tg://resolve?domain=a"], [], ["tg://settings"]] }, "\(links)")
         withExtendedLifetime(first) {}
     }
 
@@ -141,10 +144,10 @@ final class StartShareTests: XCTestCase {
 
     func testTheFirstStartKeepsItsFilesAndACopyThatDoesNotAnswerIsAnError() throws {
         let file = try make("real.txt")
-        XCTAssertFalse(try TelegramStart.handOver(files: [file], to: root), "nobody runs: this start takes the files itself")
+        let lock = try StartLinks.acquire(root, links: [], files: [file])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path), ["lock"], "the folder is left as it was found")
-        let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
-        XCTAssertThrowsError(try TelegramStart.handOver(files: [file], to: root)) { XCTAssertTrue($0 is StartAccounts.AlreadyRunning, "\($0)") }
+        XCTAssertNil(try PlatformFileLock.hold(root.appendingPathComponent("lock").path))
+        XCTAssertThrowsError(try StartLinks.acquire(root, links: [], files: [file])) { XCTAssertTrue($0 is StartAccounts.AlreadyRunning, "\($0)") }
         withExtendedLifetime(lock) {}
     }
 
@@ -200,7 +203,15 @@ final class StartShareTests: XCTestCase {
         XCTAssertEqual(warnings, ["Not shared: only the first \(StartShare.pathLimit) of \(StartShare.pathLimit + 5) files are taken"])
     }
 
-    #if !os(Windows)
+    #if os(Windows)
+    func testAFileOnAShareIsTaken() throws {
+        _ = try make("ok.txt")
+        let link = folder.appendingPathComponent("share"), share = "//localhost/" + work.path.replacingOccurrences(of: ":", with: "$")
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: share + "/ok.txt"), "this computer has no administrative share")
+        do { try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: share)) } catch { throw XCTSkip("Creating symbolic links is unavailable on this host") }
+        XCTAssertEqual([link.path + "/ok.txt", link.path].compactMap { StartShare.problem($0) }, [])
+    }
+    #else
     func testOnlyAnAbsolutePathThatCanBeReadIsAFile() throws {
         XCTAssertEqual(StartShare.problem("/dev/null"), "/dev/null is neither a file nor a folder")
         let file = try make("ok.txt"), unreadable = try make("locked.txt")

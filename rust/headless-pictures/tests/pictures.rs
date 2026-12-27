@@ -212,6 +212,9 @@ fn wide_pictures_over_each_other_are_drawn() {
     let picture = layer(RED).composited(&layer(BLUE)).composited(&layer(GREEN));
     let image = LINEAR.image(&picture, picture.extent()).unwrap();
     assert!(image.pixels.as_chunks::<4>().0.iter().all(|pixel| *pixel == RED));
+    let many = (0..11).fold(picture.clone(), |picture, _| layer([255; 4]).composited(&picture));
+    let image = LINEAR.image(&many, many.extent()).unwrap();
+    assert!(image.pixels.iter().all(|byte| *byte == 255));
 }
 
 #[test]

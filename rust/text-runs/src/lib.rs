@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 
 pub mod blocks;
+pub mod bold;
 pub mod caption;
+pub mod entities;
 pub mod links;
 pub mod replacements;
 pub mod segments;

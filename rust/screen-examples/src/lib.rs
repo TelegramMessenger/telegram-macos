@@ -1,7 +1,14 @@
 #![forbid(unsafe_code)]
 
+mod known;
+mod lookup;
 mod scanner;
+mod words;
 
+pub use lookup::{Example, File, Found, Index, KeyUses};
+
+use known::Known;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
@@ -55,15 +62,17 @@ pub struct Scan {
     pub fallback: Vec<Line>,
 }
 
-struct Collector {
+struct Collector<'a> {
+    known: Known<'a>,
     names: HashMap<String, u32>,
     previous: Vec<(usize, u32)>,
     result: Scan,
 }
 
-impl Collector {
-    fn new(screens: usize) -> Self {
+impl<'a> Collector<'a> {
+    fn new(screens: usize, bytes: usize) -> Self {
         Self {
+            known: Known::new(bytes),
             names: HashMap::new(),
             previous: Vec::new(),
             result: Scan {
@@ -75,19 +84,38 @@ impl Collector {
         }
     }
 
-    fn record(&mut self, name: &str, line: &Line, start: usize) -> Option<()> {
-        let id = match self.names.get(name) {
-            Some(&id) => id,
+    fn id(&mut self, name: &str) -> Option<u32> {
+        if let Some(&id) = self.names.get(name) {
+            return Some(id);
+        }
+        if self.names.len() == MAX_KEYS {
+            return None;
+        }
+        let id = self.names.len() as u32;
+        self.names.insert(name.to_owned(), id);
+        self.previous.push((usize::MAX, 0));
+        Some(id)
+    }
+
+    fn record(
+        &mut self,
+        source: &'a str,
+        line: &Line,
+        start: usize,
+        name: impl FnOnce() -> Option<Cow<'a, str>>,
+    ) -> Option<()> {
+        let id = match self.known.get(source) {
+            Some(id) => id,
             None => {
-                if self.names.len() == MAX_KEYS {
-                    return None;
-                }
-                let id = self.names.len() as u32;
-                self.names.insert(name.to_owned(), id);
-                self.previous.push((usize::MAX, 0));
+                let id = match name() {
+                    Some(name) => Some(self.id(&name)?),
+                    None => None,
+                };
+                self.known.set(source, id);
                 id
             }
         };
+        let Some(id) = id else { return Some(()) };
         let prior = &mut self.previous[id as usize];
         if (start..self.result.uses.len()).contains(&prior.0) {
             if prior.1 != line.number {
@@ -108,67 +136,79 @@ impl Collector {
         Some(())
     }
 
-    fn screen(&mut self, source: &str, vocabulary: &Vocabulary<'_>) -> Option<()> {
+    fn line(
+        &mut self,
+        text: &'a str,
+        line: &Line,
+        start: usize,
+        vocabulary: &Vocabulary<'_>,
+    ) -> Option<()> {
+        for item in scanner::Matches::new(text) {
+            use scanner::Matched::{Component, Handler, Modifier, Path};
+            match item {
+                Component(name) => self.record(name, line, start, || {
+                    vocabulary.components.contains(name).then_some(name.into())
+                })?,
+                Handler(name) => self.record(name, line, start, || Some(name.into()))?,
+                Modifier(name, literal) => {
+                    self.record(name, line, start, || Some(name.into()))?;
+                    if let Some(literal) = literal {
+                        self.record(literal.source, line, start, || {
+                            Some([name, ":", literal.content].concat().into())
+                        })?;
+                    }
+                }
+                Path(name, library) => self.record(name, line, start, || {
+                    vocabulary
+                        .libraries
+                        .contains(library)
+                        .then_some(name.into())
+                })?,
+            }
+        }
+        Some(())
+    }
+
+    fn screen(&mut self, source: &'a str, vocabulary: &Vocabulary<'_>) -> Option<()> {
         let start = self.result.uses.len();
         let fallback = self.result.fallback.len();
-        let swift_only = source.contains("\r\n");
+        let is_plain = is_printable(source, b'\n');
+        let swift_only = !is_plain && source.contains("\r\n");
         if !swift_only {
-            let mut key = String::new();
-            let mut offset = 0;
-            for (index, raw) in source.split('\n').enumerate() {
-                let number = (index + 1) as u32;
-                let trimmed = raw.trim_matches([' ', '\t']);
+            let bytes = source.as_bytes();
+            let (mut number, mut next) = (0, 0);
+            while next <= bytes.len() {
+                let begin = next;
+                let end = words::line_end(bytes, begin);
+                (number, next) = (number + 1, end + 1);
+                let left = words::spaces_end(&bytes[..end], begin);
+                if left == end {
+                    continue;
+                }
+                let is_letter = |byte: &u8| !matches!(byte, b' ' | b'\t');
+                let right = bytes[left..end].iter().rposition(is_letter).unwrap_or(0);
+                let trimmed = &source[left..=left + right];
                 let comment = trimmed
                     .strip_prefix("//")
                     .is_some_and(|rest| rest.bytes().next().is_none_or(|byte| byte.is_ascii()));
-                if trimmed.is_empty() || comment {
-                    offset += raw.len() + 1;
+                if comment {
                     continue;
                 }
-                if !trimmed
-                    .bytes()
-                    .all(|byte| byte == b'\t' || (b' '..=b'~').contains(&byte))
-                {
+                if !is_plain && !is_printable(trimmed, b'\t') {
                     if self.result.fallback.len() == MAX_RECORDS {
                         return None;
                     }
                     self.result.fallback.push(Line {
                         number,
-                        bytes: offset as u32..(offset + raw.len()) as u32,
+                        bytes: begin as u32..end as u32,
                     });
-                } else {
-                    let left = raw.len() - raw.trim_start_matches([' ', '\t']).len();
-                    let begin = offset + left;
-                    let line = Line {
-                        number,
-                        bytes: begin as u32..(begin + trimmed.len()) as u32,
-                    };
-                    for item in scanner::Matches::new(trimmed) {
-                        use scanner::Matched::{Component, Handler, Modifier, Path};
-                        match item {
-                            Component(name) if vocabulary.components.contains(name) => {
-                                self.record(name, &line, start)?
-                            }
-                            Handler(name) => self.record(name, &line, start)?,
-                            Modifier(name, literal) => {
-                                self.record(name, &line, start)?;
-                                if let Some(literal) = literal {
-                                    key.clear();
-                                    key.reserve(name.len() + 1 + literal.len());
-                                    key.push_str(name);
-                                    key.push(':');
-                                    key.push_str(literal);
-                                    self.record(&key, &line, start)?;
-                                }
-                            }
-                            Path(name, library) if vocabulary.libraries.contains(library) => {
-                                self.record(name, &line, start)?
-                            }
-                            _ => {}
-                        }
-                    }
+                    continue;
                 }
-                offset += raw.len() + 1;
+                let line = Line {
+                    number,
+                    bytes: left as u32..(left + trimmed.len()) as u32,
+                };
+                self.line(trimmed, &line, start, vocabulary)?;
             }
         }
         self.result.screens.push(Screen {
@@ -178,6 +218,12 @@ impl Collector {
         });
         Some(())
     }
+}
+
+fn is_printable(text: &str, also: u8) -> bool {
+    text.bytes().fold(true, |is_printable, byte| {
+        is_printable & (matches!(byte, b' '..=b'~' | b'\t') | (byte == also))
+    })
 }
 
 pub fn scan(sources: &[&str], vocabulary: &Vocabulary<'_>) -> Option<Scan> {
@@ -190,7 +236,7 @@ pub fn scan(sources: &[&str], vocabulary: &Vocabulary<'_>) -> Option<Scan> {
     if bytes > MAX_SOURCE_BYTES {
         return None;
     }
-    let mut collector = Collector::new(sources.len());
+    let mut collector = Collector::new(sources.len(), bytes);
     for source in sources {
         collector.screen(source, vocabulary)?;
     }

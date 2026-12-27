@@ -465,13 +465,15 @@ def table(pages, sources, runs, facts, code):
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
 
 
-def answer(result):
+def answer(result, *, discovery=False):
     if result["end"] != "opened":
         return result["end"]
     if result["actions"]:
         return "unanswered " + ", ".join(sorted(result["actions"]))
     if result["log"].error:
         return "error " + result["log"].error
+    if discovery and result.get("controls"):
+        return None
     response = result.get("answer", "incomplete")
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 
@@ -491,8 +493,9 @@ def clicks(program, pages, jobs, limit):
                     key = (page["id"], *path)
                     result = run.results[key]
                     controls = result.get("controls", [])
-                    if path or not controls or result["end"] != "opened":
-                        answers[key][run.theme] = answer(result)
+                    response = answer(result, discovery=not path)
+                    if response is not None:
+                        answers[key][run.theme] = response
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 

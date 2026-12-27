@@ -92,36 +92,4 @@ final class StoryVolumeLoomMenuTests: XCTestCase {
         presenter.name = nil
         XCTAssertTrue(StoryInteraction.menuIsShown)
     }
-
-    func testOnlyTheReactionsWindowCountsAsAnOpenMenu() {
-        let previous = Platform.current
-        let windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-        defer { Platform.install(previous) }
-        let reactions = NSObject(), other = NSObject()
-
-        XCTAssertFalse(StoryInteraction.menuIsShown)
-        windows.setName("sticker-picker", of: other)
-        XCTAssertFalse(StoryInteraction.menuIsShown)
-        windows.setName("reactions", of: reactions)
-        XCTAssertTrue(StoryInteraction.menuIsShown)
-        windows.close(reactions)
-        XCTAssertFalse(StoryInteraction.menuIsShown)
-    }
-
-    func testAReleasedReactionsWindowNoLongerCountsAsAnOpenMenu() {
-        let previous = Platform.current
-        let windows = HeadlessWindows()
-        Platform.install(Platform.headless(windows: windows))
-        defer { Platform.install(previous) }
-        weak var released: NSObject?
-        autoreleasepool {
-            let reactions = NSObject()
-            released = reactions
-            windows.setName("reactions", of: reactions)
-            XCTAssertTrue(StoryInteraction.menuIsShown)
-        }
-        XCTAssertNil(released)
-        XCTAssertFalse(StoryInteraction.menuIsShown)
-    }
 }

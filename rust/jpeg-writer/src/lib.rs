@@ -1,13 +1,14 @@
 #![forbid(unsafe_code)]
 
 mod baseline;
+mod parts;
 pub mod photo;
 mod scan;
 mod stream;
 mod tables;
 mod transform;
 
-pub use baseline::encode;
+pub use baseline::{encode, encode_on};
 pub use stream::Writer;
 
 pub fn huffman_table(counts: &[u64], id: u8) -> Vec<u8> {

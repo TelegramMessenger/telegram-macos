@@ -1,0 +1,93 @@
+#![forbid(unsafe_code)]
+mod common;
+
+use telegram_reveal_plan::*;
+use telegram_text_reveal::{Content, Line};
+
+#[test]
+fn swift_plans() {
+    let records = include_str!("swift.txt");
+    for line in records.lines() {
+        let (input, expected) = line.split_once(" => ").unwrap();
+        assert_eq!(common::answer(input), expected, "{input}");
+    }
+    assert_eq!(records.lines().count(), 400);
+}
+
+#[test]
+fn damaged_inputs_return_no_plan() {
+    let size = (100., 100.);
+    let samples = [Sample { time: 0.1, count: 0 }, Sample { time: 0., count: 1 }];
+    assert_eq!(plan(&[], size, Streams::Main(&samples), &[]), Err(Refusal::InvalidSamples));
+    for time in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+        assert_eq!(plan(&[], size, Streams::Main(&[Sample { time, count: 0 }]), &[]), Err(Refusal::InvalidSamples));
+    }
+    assert_eq!(plan(&[], size, Streams::Main(&[]), &[]), Err(Refusal::NoSamples));
+    let item = Item { start: 0, end: 10, frame: Rect { x: 0., y: 0., width: 10., height: 10. }, kind: Kind::Other };
+    let past = [Segment { end: usize::MAX, no_animate: true, samples: &samples[..1] }];
+    assert_eq!(plan(&[item], size, Streams::Draft(&past), &[]), Err(Refusal::InvalidSegments));
+}
+
+#[test]
+fn completed_items_keep_their_order_across_a_partial_paragraph() {
+    let line =
+        [Line { left: 0., bottom: 20., visual_right: 10., content: Content::Unmeasured { length: 10, width: 10. } }];
+    let items: Vec<_> = (0..4)
+        .map(|i| Item {
+            start: i * 10,
+            end: i * 10 + 10,
+            frame: Rect { x: 0., y: (i * 20) as f64, width: 10., height: 20. },
+            kind: Kind::Text(&line),
+        })
+        .collect();
+    let samples = [
+        Sample { time: 0., count: 22 },
+        Sample { time: 0.25, count: 22 },
+        Sample { time: 0.5, count: 33 },
+        Sample { time: 1., count: 40 },
+    ];
+    let pieces = [Piece::Text(3), Piece::Text(2), Piece::Unmapped, Piece::Element(1), Piece::Group(0)];
+    let result = plan(&items, (10., 80.), Streams::Main(&samples), &pieces).unwrap();
+    assert_eq!(result.kept, [1, 2, 3, 4]);
+    assert_eq!(result.delay, Some(0.5));
+    assert_eq!(
+        result.animations,
+        [Animation {
+            piece: 1,
+            frames: vec![Sample { time: 0., count: 2 }, Sample { time: 0.5, count: i32::MAX as usize }]
+        }]
+    );
+}
+
+#[test]
+fn invalid_geometry_and_ambiguous_time() {
+    let size = (20., 10.);
+    let samples = [Sample { time: -0., count: 0 }, Sample { time: 0., count: 1 }];
+    assert_eq!(plan(&[], size, Streams::Main(&samples), &[]), Err(Refusal::InvalidSamples));
+    let frame = Rect { x: 0., y: 0., width: 10., height: 10. };
+    let lines = [Line { left: 0., bottom: 1., visual_right: f64::NAN, content: Content::Characters(&[]) }];
+    let item = Item { start: 0, end: 10, frame, kind: Kind::Text(&lines) };
+    assert_eq!(plan(&[item], size, Streams::Main(&samples[..1]), &[]), Err(Refusal::InvalidLayout));
+    let items = [0, 9].map(|start| Item { start, end: start + 10, frame, kind: Kind::Other });
+    assert_eq!(plan(&items, size, Streams::Main(&samples[..1]), &[]), Err(Refusal::InvalidLayout));
+}
+
+#[test]
+fn a_fixed_group_waits_for_the_previous_stream() {
+    let frame = Rect { x: 0., y: 0., width: 10., height: 10. };
+    let items = [0, 10].map(|start| Item { start, end: start + 10, frame, kind: Kind::Other });
+    let samples = [Sample { time: 0., count: 0 }, Sample { time: 0.5, count: 10 }, Sample { time: 1., count: 10 }];
+    let tracks =
+        [Segment { end: 1, no_animate: false, samples: &samples }, Segment { end: 2, no_animate: true, samples: &[] }];
+    let result = plan(&items, (10., 10.), Streams::Draft(&tracks), &[Piece::Group(1)]).unwrap();
+    assert!(result.kept.is_empty());
+    assert_eq!(result.delay, Some(0.5));
+}
+
+#[test]
+fn refuses_an_excessive_timeline_before_allocating_histories() {
+    let frame = Rect { x: 0., y: 0., width: 1., height: 1. };
+    let items: Vec<_> = (0..4097).map(|start| Item { start, end: start + 1, frame, kind: Kind::Other }).collect();
+    let samples: Vec<_> = (0..4096).map(|n| Sample { time: n as f64, count: n }).collect();
+    assert_eq!(plan(&items, (1., 1.), Streams::Main(&samples), &[]), Err(Refusal::TooLarge));
+}

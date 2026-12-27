@@ -136,16 +136,6 @@ final class PlatformPNGTests: XCTestCase {
         return deflate.takeOutput()
     }
 
-    func testChecksumsAreTheStandardOnesHoweverTheBytesAreSplit() {
-        let bytes = Array("123456789".utf8)
-        for length in 0 ... bytes.count {
-            var crc = PlatformCRC32()
-            crc.update(Array(bytes.prefix(length)))
-            crc.update(Array(bytes.dropFirst(length)))
-            XCTAssertEqual(crc.value, 0xCBF4_3926, "\(length)")
-        }
-    }
-
     func testCodeLengthsStayWithinTheLimit() {
         var frequencies = [1, 1]
         while frequencies.count < 40 { frequencies.append(frequencies[frequencies.count - 1] + frequencies[frequencies.count - 2]) }

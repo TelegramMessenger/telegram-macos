@@ -50,6 +50,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             data.start()
             root.start()
         case "prepare":
+            data.pollNotificationStatus.set(true)
             LoomShareArtwork.preload(context.engine)
         case "refresh": data.refresh()
         case "activate":
@@ -62,6 +63,7 @@ func attachSettingsRoot(_ context: some AccountContextProtocol, _ screen: LoomSc
             context.starsContext.load(force: true)
             context.tonContext.load(force: true)
         case "hide":
+            data.pollNotificationStatus.set(false)
             screen.window?.removeAllHandlers(for: screen)
             root.viewWillDisappear()
         case "focus": _ = root.focusSearch(animated: true, text: args.first?.asString)

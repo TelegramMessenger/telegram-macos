@@ -104,13 +104,8 @@ public struct LoomAppDataAccountHooks {
     public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
     public typealias ThemePreview = (LoomCall, @escaping (Value) -> Void) -> () -> Void
-    public typealias PrivacyRule = (observe: ThemePreview, select: (LoomCall, String) -> Void, exceptions: (LoomCall, String, String) -> Void, save: (LoomCall, LoomRecord) -> Void)
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
-    public typealias Passkeys = (initial: (LoomCall) -> [TelegramPasskey], authorize: (LoomCall, String) -> Signal<LoomPasskeyAuthorization, NoError>)
-    public var passkeys: Passkeys?, privacyRule: PrivacyRule?
-    public typealias Privacy = (observe: ThemePreview, open: (LoomCall, String) -> Void, refresh: (LoomCall) -> Void, timeout: (LoomCall, Signal<Void, NoError>) -> Void)
-    public var privacy: Privacy?
     public typealias Profile = (LoomCall, Signal<(TelegramUser?, CachedUserData?, EnginePeer?), NoError>, @escaping (Value) -> Void) -> () -> Void
     public struct ProfileAccess {
         let observe: Profile, perform: (LoomCall, LoomProfileCommand) -> Void, birthday: (LoomCall, Int?) -> (Bool, TelegramBirthday?)
@@ -131,7 +126,6 @@ public struct LoomAppDataAccountHooks {
     public var hiddenPhrase: HiddenPhrase = { _, _, _, _, reply in reply("unavailable") }, deleteHiddenSpace: (LoomCall) -> Void = { Self.unset("deleteHiddenSpace", $0) }
     public typealias ThemeUpload = (cloud: TelegramTheme?, palette: String?, preview: Data?, applied: (TelegramTheme) -> Signal<Void, NoError>)
     public var themeDraft: (LoomCall, String?) -> ThemeUpload? = { _, _ in nil }, choosePalette: (LoomCall) -> Void = { $0.fail("failed") }
-    public var messagePrivacy: (LoomCall, GlobalPrivacySettings.NonContactChatsPrivacy?) -> SelectivePrivacySettings? = { _, _ in nil }
     package var accountManager: AccountManager<TelegramAccountManagerTypes>?
     package var activeAccounts: Signal<[(Account, Peer, Bool)], NoError> = .single([]), chatLocation: Signal<(PeerId?, Int64?), NoError> = .never()
     package var savedAvatarName: (PeerId) -> String = \.avatarName
@@ -273,31 +267,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
         if let key = read.hostKey { return hooks.host(key, call)?.observe(requestRead, call: call, update: emit) ?? {} }
-        if read.handler == .passkeys, let passkeys = hooks.passkeys {
-            func row(_ key: TelegramPasskey) -> Value { LoomAppData.passkeyRow(id: key.id, name: key.name, date: key.date, emojiId: key.emojiId) }
-            if read == .passkeys { emit(.list(passkeys.initial(call).map(row))); return {} }
-            guard case let .createPasskey(attempt) = requestRead.fields, attempt > 0 else { return {} }
-            var settled = false
-            func finish(_ status: String, _ key: TelegramPasskey? = nil) {
-                guard !settled else { return }
-                settled = true
-                emit(LoomAppData.passkeyResult(attempt: attempt, status: status, passkey: key.map(row) ?? .null))
-            }
-            let registration = engine.auth.requestPasskeyRegistration() |> take(1) |> deliverOnMainQueue
-                |> mapToSignal { options in options.map { passkeys.authorize(call, $0) } ?? .single(.failed) }
-                |> deliverOnMainQueue |> mapToSignal { [engine] result -> Signal<TelegramPasskey?, NoError> in
-                    switch result {
-                    case let .authorized(id, clientData, attestation):
-                        return engine.auth.requestCreatePasskey(id: id, clientData: clientData, attestationObject: attestation) |> take(1)
-                    case .cancelled: finish("cancelled"); return .complete()
-                    case .failed: return .complete()
-                    }
-                }
-            let disposable = (registration |> deliverOnMainQueue).start(next: { finish($0 == nil ? "failed" : "created", $0) }, completed: { finish("failed") })
-            return { settled = true; disposable.dispose() }
-        }
-        if read == .privacyRule { return hooks.privacyRule?.observe(call, emit) ?? {} }
-        if read == .privacyState { return hooks.privacy?.observe(call, emit) ?? {} }
         if read == .profile, let profile = hooks.profile {
             let id = engine.account.peerId, channel = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: id))
             |> mapToSignal { [engine] value -> Signal<EnginePeer?, NoError> in
@@ -1405,12 +1374,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setSponsoredEnabled(let inputEnabled): _ = engine.accountData.updateAdMessagesEnabled(enabled: inputEnabled).startStandalone()
         case .fetchSharedMedia(let key, let item): transfers[key]?.activate(item, play: false, cancel: false)
         case .cancelSharedMedia(let key, let item, _): transfers[key]?.activate(item, play: false, cancel: true)
-        case .selectPrivacyMode(let inputMode): hooks.privacyRule?.select(call, inputMode)
-        case .privacyExceptions(let inputList, let inputTitle): hooks.privacyRule?.exceptions(call, inputList, inputTitle)
-        case .savePrivacyRule(let inputSelection): hooks.privacyRule?.save(call, inputSelection)
-        case .openPrivacy(let inputKind): hooks.privacy?.open(call, inputKind)
-        case .refreshTwoStep: hooks.privacy?.refresh(call)
-        case .setAccountTimeout(let inputSeconds): hooks.privacy?.timeout(call, engine.privacy.updateAccountRemovalTimeout(timeout: Int32(inputSeconds)))
         case .setSecretPreview(let inputOn): FastSettings.setSecretChatWebPreviewAvailable(for: engine.account.id.int64, value: inputOn)
         case .setSuggestions(let enabled):
             _ = (engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
@@ -1446,14 +1409,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .clearRecentSettings:
             _ = engine.account.postbox.transaction { $0.replaceOrderedItemListItems(collectionId: ApplicationSpecificOrderedItemListCollectionId.settingsSearchRecentItems, items: []) }.startStandalone()
         case .deleteHiddenSpace: hooks.deleteHiddenSpace(call)
-        case .setMessagePrivacy(let inputSelection):
-            var selection: GlobalPrivacySettings.NonContactChatsPrivacy?
-            if let rule = inputSelection, let mode = rule["mode"]?.asString, let price = rule["price"]?.asInt, let nanos = rule["nanos"]?.asInt {
-                selection = mode == "paid" ? .paidMessages(.init(value: Int64(price), nanos: Int32(nanos))) : mode == "contacts" ? .requirePremium : .everybody
-            }
-            if let selection { _ = engine.privacy.updateNonContactChatsPrivacy(value: selection).startStandalone() }
-            guard let exceptions = hooks.messagePrivacy(call, selection) else { return }
-            _ = engine.privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: exceptions).startStandalone()
         case .setUsername(let inputName): _ = engine.peers.updateAddressName(domain: .account, name: (inputName ?? "")).startStandalone()
         case .setStickerSuggestion(let inputMode):
             guard let mode = Self.suggestionModes[inputMode] else { return }

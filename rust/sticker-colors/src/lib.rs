@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod key_paths;
 mod unicode;
 
 pub const MAXIMUM_JSON_SIZE: usize = 32 * 1024 * 1024;

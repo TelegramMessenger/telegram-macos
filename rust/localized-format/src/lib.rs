@@ -1,0 +1,154 @@
+#![forbid(unsafe_code)]
+
+use std::ops::Range;
+
+use telegram_characters::is_same;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Inserted {
+    pub argument: Option<usize>,
+    pub utf16: Range<usize>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Formatted {
+    pub text: String,
+    pub inserted: Vec<Inserted>,
+}
+
+struct Slot {
+    range: Range<usize>,
+    position: i64,
+}
+
+const DIGIT_ZEROS: [u32; 76] = [
+    0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66, 0x0DE6,
+    0x0E50, 0x0ED0, 0x0F20, 0x1040, 0x1090, 0x17E0, 0x1810, 0x1946, 0x19D0, 0x1A80, 0x1A90, 0x1B50, 0x1BB0, 0x1C40,
+    0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10, 0x104A0, 0x10D30, 0x10D40, 0x11066,
+    0x110F0, 0x11136, 0x111D0, 0x112F0, 0x11450, 0x114D0, 0x11650, 0x116C0, 0x116D0, 0x116DA, 0x11730, 0x118E0,
+    0x11950, 0x11BF0, 0x11C50, 0x11D50, 0x11DA0, 0x11F50, 0x16130, 0x16A60, 0x16AC0, 0x16B50, 0x16D70, 0x1CCF0,
+    0x1D7CE, 0x1D7D8, 0x1D7E2, 0x1D7EC, 0x1D7F6, 0x1E140, 0x1E2F0, 0x1E4F0, 0x1E5F1, 0x1E950, 0x1FBF0,
+];
+
+/// Tolong Siki digits, added in Unicode 17: digits for Foundation on a current Mac, not yet on Linux.
+const NEWER_ZERO: u32 = 0x11DE0;
+
+fn is_digit(letter: char) -> bool {
+    let code = u32::from(letter);
+    if cfg!(target_vendor = "apple") && code.wrapping_sub(NEWER_ZERO) < 10 {
+        return true;
+    }
+    let before = DIGIT_ZEROS.partition_point(|zero| *zero <= code);
+    before > 0 && code - DIGIT_ZEROS[before - 1] < 10
+}
+
+impl Formatted {
+    /// The UTF-16 range of the first inserted argument that equals `wanted` as two Swift strings do, that is
+    /// canonically. An empty `wanted` has no range.
+    pub fn range_of(&self, arguments: &[&str], wanted: &str) -> Option<Range<usize>> {
+        let is_wanted = |argument: usize| arguments.get(argument).is_some_and(|value| is_same(value, wanted));
+        let part = self.inserted.iter().find(|part| !wanted.is_empty() && part.argument.is_some_and(is_wanted));
+        part.map(|part| part.utf16.clone())
+    }
+}
+
+fn after_number(format: &str, start: usize) -> Option<usize> {
+    let rest = &format[start..];
+    let end = rest.find(|letter| !is_digit(letter))?;
+    (end > 0 && rest.as_bytes()[end] == b'$').then_some(start + end + 1)
+}
+
+fn placeholder_end(format: &str, start: usize) -> Option<usize> {
+    let bytes = format.as_bytes();
+    let is_type = |at: usize| matches!(bytes.get(at), Some(b'@' | b'd' | b'f'));
+    let after = start + 1;
+    let places = [after_number(format, after), Some(after)];
+    for place in places.into_iter().flatten() {
+        if bytes.get(place).is_some_and(u8::is_ascii_digit) && bytes.get(place + 1) == Some(&b'%') {
+            let second = place + 2;
+            for last in [after_number(format, second), Some(second)].into_iter().flatten() {
+                if is_type(last) {
+                    return Some(last + 1);
+                }
+            }
+        }
+    }
+    places.into_iter().flatten().find(|place| is_type(*place)).map(|place| place + 1)
+}
+
+fn slots(format: &str) -> Vec<Slot> {
+    let bytes = format.as_bytes();
+    let mut slots: Vec<Slot> = Vec::new();
+    let mut from = 0;
+    while let Some(found) = format[from..].find('%') {
+        let start = from + found;
+        let Some(end) = placeholder_end(format, start) else {
+            from = start + 1;
+            continue;
+        };
+        let written = (end - start >= 4).then(|| &bytes[start + 1..end - 2]);
+        let number = written
+            .filter(|digits| digits.iter().all(u8::is_ascii_digit))
+            .and_then(|digits| std::str::from_utf8(digits).ok()?.parse().ok());
+        let position = number.unwrap_or(slots.len() as i64);
+        slots.push(Slot { range: start..end, position });
+        from = end;
+    }
+    slots
+}
+
+fn chosen(slots: &[Slot], count: usize) -> Vec<Option<usize>> {
+    if slots.len() == 1 {
+        return vec![count.checked_sub(1)];
+    }
+    let mut order: Vec<usize> = (0..slots.len()).collect();
+    order.sort_by_key(|slot| slots[*slot].position);
+    let mut ranks = vec![0; slots.len()];
+    for (rank, slot) in order.iter().enumerate() {
+        ranks[*slot] = rank;
+    }
+    if count >= slots.len() {
+        return ranks.iter().map(|rank| Some(count - slots.len() + rank)).collect();
+    }
+    let mut positions: Vec<i64> = order.iter().map(|slot| slots[*slot].position).collect();
+    positions.dedup();
+    let taken = positions.len().min(count);
+    let shared: Vec<usize> = order
+        .iter()
+        .filter_map(|slot| {
+            let distinct = positions.binary_search(&slots[*slot].position).ok()?;
+            (distinct < taken).then(|| count - taken + distinct)
+        })
+        .collect();
+    let offset = shared.len().checked_sub(slots.len());
+    ranks.iter().map(|rank| offset.and_then(|offset| shared.get(offset + rank).copied())).collect()
+}
+
+fn utf16_length(text: &str) -> usize {
+    if text.is_ascii() {
+        return text.len();
+    }
+    text.bytes().map(|byte| usize::from(byte & 0xC0 != 0x80) + usize::from(byte >= 0xF0)).sum()
+}
+
+pub fn format(format: &str, arguments: &[&str]) -> Formatted {
+    let slots = slots(format);
+    if slots.is_empty() {
+        return Formatted { text: format.to_owned(), inserted: Vec::new() };
+    }
+    let mut text = String::with_capacity(format.len());
+    let mut inserted = Vec::with_capacity(slots.len());
+    let (mut cursor, mut length) = (0, 0);
+    for (slot, argument) in slots.iter().zip(chosen(&slots, arguments.len())) {
+        let literal = &format[cursor..slot.range.start];
+        let value = argument.map_or("", |argument| arguments[argument]);
+        text.push_str(literal);
+        text.push_str(value);
+        let start = length + utf16_length(literal);
+        length = start + utf16_length(value);
+        inserted.push(Inserted { argument, utf16: start..length });
+        cursor = slot.range.end;
+    }
+    text.push_str(&format[cursor..]);
+    Formatted { text, inserted }
+}

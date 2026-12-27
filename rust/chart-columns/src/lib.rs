@@ -78,11 +78,11 @@ fn strings<T>(value: &Json, read: impl Fn(&str) -> T) -> Option<HashMap<String, 
         .collect()
 }
 
-fn number(value: &Json) -> Option<f64> {
+fn number(value: &Json, apple: bool) -> Option<f64> {
     match value {
         Json::Number(number) => number.cast(),
         Json::Bool(flag) => Some(f64::from(u8::from(*flag))),
-        Json::String(text) => text::double(text).filter(|value| value.is_finite()),
+        Json::String(text) => text::double(text, apple).filter(|value| value.is_finite()),
         _ => None,
     }
 }

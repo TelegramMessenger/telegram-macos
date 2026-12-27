@@ -211,7 +211,11 @@ pub fn encode_object(object: &Json) -> String {
     if !matches!(object, Json::Object(_)) || !object.is_writable() {
         return "{}".to_owned();
     }
-    object.written().replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
+    let written = object.written();
+    if !written.contains('\u{2028}') && !written.contains('\u{2029}') {
+        return written;
+    }
+    written.replace('\u{2028}', "\\u2028").replace('\u{2029}', "\\u2029")
 }
 
 pub fn custom_method_invoked(request_id: &str, result_json: &str) -> Event {

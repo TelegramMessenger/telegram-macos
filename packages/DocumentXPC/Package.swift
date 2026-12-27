@@ -67,7 +67,6 @@ let otherRecognition = "LinuxRecognitionService.swift", otherTests = ["LinuxReco
 package.dependencies.removeAll { $0.name == "PlatformMac" }
 package.dependencies.append(.package(name: "Loom", path: "../Loom"))
 package.dependencies.append(.package(name: "PlatformIsolation", path: "../PlatformIsolation"))
-package.dependencies.append(.package(name: "TelegramRust", path: "../TelegramRust"))
 package.targets.removeAll { macOnly.contains($0.name) }
 for target in package.targets where target.name == "DocumentXPC" {
     target.linkerSettings = nil

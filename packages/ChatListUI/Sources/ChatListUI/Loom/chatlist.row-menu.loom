@@ -84,10 +84,10 @@ func destructKind(m) = !m.peer || m.saved ? ""
     : m.peerKind == "broadcast" ? "broadcast"
     : m.peerKind == "megagroup" ? (m.publicName ? "publicGroup" : "megagroup") : ""
 
-func destructItems(kind) =
+func destructItems(kind, clearsChannel) =
     kind == "user" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteChat"), "menu_delete", ["delete"])]
     : kind == "group" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_delete", ["clearHistory"]), danger(l10n("ChatList.Context.DeleteAndExit"), "menu_delete", ["delete"])]
-    : kind == "broadcast" ? [danger(l10n("ChatList.Context.LeaveChannel"), "menu_leave", ["delete"])]
+    : kind == "broadcast" ? (clearsChannel ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"])] : []) + [danger(l10n("ChatList.Context.LeaveChannel"), "menu_leave", ["delete"])]
     : kind == "megagroup" ? [entry(l10n("ChatList.Context.ClearHistory"), "menu_clear_history", ["clearHistory"]), danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
     : kind == "publicGroup" ? [danger(l10n("ChatList.Context.LeaveGroup"), "menu_delete", ["delete"])]
     : []
@@ -106,7 +106,7 @@ func chatFirstGroup(m) {
     let expanded = archiveExpanded(m)
     return filter([
         !m.ad && m.root ? pinItem(m.pinned) : nil,
-        m.peer && m.resolved && !m.resolvedSelf && !m.ad && !m.saved ? muteItem(m) : nil,
+        m.peer && !m.resolvedSelf && !m.ad && !m.saved ? muteItem(m) : nil,
         m.peer && !m.secret && m.markAsUnread ? entry(l10n("ChatList.Context.MaskAsUnread"), "menu_unread", ["unread"]) : nil,
         m.peer && !m.secret && !m.markAsUnread && m.unread ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"]) : nil,
         m.peer && m.ad ? entry(l10n("ChatList.Context.HidePromo"), "menu_archive", ["hidePromo"]) : nil,
@@ -130,7 +130,7 @@ func chatSecondGroup(m) {
     ], item => item != nil)
 }
 
-func chatThirdGroup(m) = (m.peer ? destructItems(destructKind(m)) : [])
+func chatThirdGroup(m) = (m.peer ? destructItems(destructKind(m), messageMenuLayout == 1 && m.deleteMessages == true) : [])
     + (m.saved ? [["separator": true], danger(l10n("ChatList.Context.Delete"), "menu_delete", ["delete"])] : [])
 
 func chatMenu(m) {

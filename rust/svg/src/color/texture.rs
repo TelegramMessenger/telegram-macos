@@ -45,6 +45,21 @@ impl Texture {
         }
     }
 
+    fn after(&self, value: i64, wrapped: usize, side: usize) -> usize {
+        if !self.repeats {
+            self.wrap(value + 1, side)
+        } else if wrapped + 1 == side {
+            0
+        } else {
+            wrapped + 1
+        }
+    }
+
+    fn line(&self, row: usize) -> &[[u8; 4]] {
+        let width = self.pixels.size[0];
+        self.pixels.bytes[row * width * 4..][..width * 4].as_chunks().0
+    }
+
     fn pixel(&self, x: i64, y: i64) -> Color {
         let [width, height] = self.pixels.size;
         let offset = (self.wrap(y, height) * width + self.wrap(x, width)) * 4;
@@ -110,14 +125,18 @@ impl Texture {
             return [0.0; 4];
         }
         let [left, top] = point.map(f64::floor);
-        let (x, y) = (left as i64, top as i64);
-        let upper_left = self.pixel(x, y);
+        let [width, height] = self.pixels.size;
+        let (x, y) = (self.wrap(left as i64, width), self.wrap(top as i64, height));
+        let upper = self.line(y);
+        let upper_left = upper[x].map(share);
         if !self.smooth {
             return upper_left.map(|value| value * self.opacity);
         }
         let (fx, fy) = ((point[0] - left) as f32, (point[1] - top) as f32);
+        let right = self.after(left as i64, x, width);
+        let lower = self.line(self.after(top as i64, y, height));
         let (upper_right, lower_left, lower_right) =
-            (self.pixel(x + 1, y), self.pixel(x, y + 1), self.pixel(x + 1, y + 1));
+            (upper[right].map(share), lower[x].map(share), lower[right].map(share));
         [0, 1, 2, 3].map(|lane| {
             let upper = upper_left[lane] * (1.0 - fx) + upper_right[lane] * fx;
             let lower = lower_left[lane] * (1.0 - fx) + lower_right[lane] * fx;

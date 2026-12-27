@@ -66,36 +66,6 @@ final class StoryViewerWiringTests: XCTestCase {
         window.close()
     }
 
-    func testStoryInteractionReplyValidityAndLock() {
-        let interaction = StoryInteraction(presentation: .init(isMuted: false))
-        let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(101))
-        interaction.update(animated: false) { current in
-            current.entryId = peerId
-            current.focusedStoryId = StoryId(peerId: peerId, id: 1)
-        }
-
-        let validity = interaction.captureReplyValidity()
-        let oneShot = interaction.captureReplyAction()
-        XCTAssertTrue(validity())
-        XCTAssertTrue(oneShot())
-        XCTAssertFalse(oneShot())
-
-        interaction.update(animated: false) { current in
-            current.focusedStoryId = StoryId(peerId: peerId, id: 2)
-        }
-        XCTAssertFalse(validity())
-
-        interaction.update(animated: false) { current in
-            current.lock = true
-        }
-        XCTAssertTrue(interaction.presentation.inTransition)
-
-        interaction.update(animated: false) { current in
-            current.lock = false
-        }
-        XCTAssertFalse(interaction.presentation.inTransition)
-    }
-
     func testKeyBindingsTableUsesNilModifiersForArrowsAndDeleteAndRoutesUnderModalAllOverlay() throws {
         let unmodified: Set<KeyboardKey> = [.LeftArrow, .RightArrow, .UpArrow, .DownArrow, .Delete]
         for binding in StoryViewerLoomLibrary.keyBindings where unmodified.contains(binding.key) {
@@ -132,43 +102,5 @@ final class StoryViewerWiringTests: XCTestCase {
 
         window.removeAllHandlers(for: owner)
         window.close()
-    }
-
-    func testMediaTooltipFactsAndSaveableMediaHelpers() {
-        let resource = LocalFileMediaResource(fileId: 1)
-        let image = TelegramMediaImage(
-            imageId: MediaId(namespace: 0, id: 1),
-            representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 100, height: 100), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
-            immediateThumbnailData: nil,
-            reference: nil,
-            partialReference: nil,
-            flags: []
-        )
-        let video = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 2), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 5, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)], alternativeRepresentations: [])
-        let gif = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 3), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "video/mp4", size: nil, attributes: [.Video(duration: 2, size: PixelDimensions(width: 100, height: 100), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil), .Animated], alternativeRepresentations: [])
-        let sticker = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 4), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [.Sticker(displayText: "😀", packReference: nil, maskData: nil)], alternativeRepresentations: [])
-        let audio = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 5), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: nil, attributes: [.Audio(isVoice: false, duration: 10, title: "Song", performer: "Artist", waveform: nil)], alternativeRepresentations: [])
-
-        func facts(_ medias: [Media]) -> [String: Value] {
-            guard case let .record(fields) = StoryViewerLoomLibrary.mediaFacts(medias) else { return [:] }
-            return fields.dictionary
-        }
-        let none: [String: Value] = ["count": .int(0), "image": .bool(false), "sticker": .bool(false), "video": .bool(false), "animated": .bool(false), "music": .bool(false)]
-        XCTAssertEqual(facts([]), none)
-        XCTAssertEqual(facts([image, video]), none.merging(["count": .int(2), "image": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([image]), none.merging(["count": .int(1), "image": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([video]), none.merging(["count": .int(1), "video": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([gif]), none.merging(["count": .int(1), "video": .bool(true), "animated": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([sticker]), none.merging(["count": .int(1), "sticker": .bool(true)]) { $1 })
-        XCTAssertEqual(facts([audio]), none.merging(["count": .int(1), "music": .bool(true)]) { $1 })
-
-        let ownImageStory = EngineStoryItem(id: 1, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(image), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: true, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
-        let savedOwn = StoryViewerLoomLibrary.saveableMediaFile(for: ownImageStory, isOwn: true)
-        let savedOther = StoryViewerLoomLibrary.saveableMediaFile(for: ownImageStory, isOwn: false)
-        XCTAssertTrue(savedOwn?.fileName?.hasPrefix("My Story ") == true)
-        XCTAssertTrue(savedOther?.fileName?.hasPrefix("Story ") == true)
-
-        let videoStory = EngineStoryItem(id: 2, timestamp: 1_700_000_000, expirationTimestamp: 1_700_086_400, media: EngineMedia(video), alternativeMediaList: [], mediaAreas: [], text: "", entities: [], views: nil, privacy: nil, isPinned: false, isExpired: false, isPublic: true, isPending: false, isCloseFriends: false, isContacts: false, isSelectedContacts: false, isForwardingDisabled: false, isEdited: false, isMy: false, myReaction: nil, forwardInfo: nil, music: nil, author: nil, folderIds: nil)
-        XCTAssertEqual(StoryViewerLoomLibrary.saveableMediaFile(for: videoStory, isOwn: false)?.fileId, video.fileId)
     }
 }

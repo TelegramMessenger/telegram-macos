@@ -48,6 +48,7 @@ Format 2 skins declare version 1 for each implemented name below. Keep a single 
 | Contract | Caller and behaviour |
 |---|---|
 | `ListSectionGap()` | `SectionGap()` forwards here so older skins can still supply their bounded spacer. Respect caller height overrides. |
+| `ListSectionBand(part:)` | Wrap the first gap, a divider, a break after a visible footer, a footer, or a grouped-settings footer. The default passes the original content through. |
 | `ListSectionBreak(gap:first:)` | The page kit's section boundary: a section with a positive gap starts with it. `first` is true when no visible section precedes it. A footer stays a `Footer` above the break, so a skin can draw one band that holds both. |
 | `ListCard(trailing:) { }` | `Card` forwards its content. Place it once, in order, inside the clipped card. Keep the final spacer (1 pt by default, 0 for flush content) inside and the page inset outside. |
 | `ListSectionHeader(text:selectable:tight:table:)` | `Header` forwards all four parameters. Preserve selectable Markdown and emit `link(url)`. Tight or table layout uses 5 pt below the text. |

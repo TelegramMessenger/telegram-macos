@@ -36,6 +36,7 @@ enum L {
 
     enum peerInfo {
         static var confirmClear: String { Localization.translate(key: "PeerInfo.Confirm.Clear", hash: 0xa31e99ee9dfc7abf) }
+        static func confirmClearHistoryChannel(_ p1: String) -> String { Localization.translate(key: "peerInfo.Confirm.ClearHistory.Channel", hash: 0xf1346717f3d5b80c, [p1]) }
         static var confirmClearHistoryGroup: String { Localization.translate(key: "peerInfo.Confirm.ClearHistory.Group", hash: 0xcf247f5111ebe03c) }
         static var confirmClearHistorySavedMesssages: String { Localization.translate(key: "peerInfo.Confirm.ClearHistory.SavedMesssages", hash: 0x4e206efe3df29b14) }
         static var confirmClearHistoryUser: String { Localization.translate(key: "peerInfo.Confirm.ClearHistory.User", hash: 0x34f847f9b43daebc) }

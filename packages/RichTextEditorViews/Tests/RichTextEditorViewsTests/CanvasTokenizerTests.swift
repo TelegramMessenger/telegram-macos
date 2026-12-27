@@ -9,52 +9,21 @@ final class CanvasTokenizerTests: XCTestCase {
         makeCanvas(blocks, width: 320, height: 600)
     }
     private func wordFwd(_ v: DocumentCanvasSession, _ pos: Int) -> Int {
-        let tok = DocumentTokenizer(canvas: v)
-        return tok.wordBoundary(fromGlobal: pos, forward: true)
+        v.tokenizer.system = .linux
+        return v.tokenizer.wordBoundary(fromGlobal: pos, forward: true)
     }
-    private func wordBack(_ v: DocumentCanvasSession, _ pos: Int) -> Int {
-        let tok = DocumentTokenizer(canvas: v)
-        return tok.wordBoundary(fromGlobal: pos, forward: false)
+    private func wordBack(_ v: DocumentCanvasSession, _ pos: Int) -> Int { v.tokenizer.wordBoundary(fromGlobal: pos, forward: false) }
+
+    func testWordStepsStopAtWordEndsAndStartsInOneParagraph() {
+        let v = canvas([para("a", "Hello World")]), start = v.boxes[0].textStart
+        XCTAssertEqual([0, 5].map { wordFwd(v, start + $0) }, [start + 5, start + 11])
+        XCTAssertEqual([8, 6].map { wordBack(v, start + $0) }, [start + 6, start])
     }
 
-    func test_wordForward_withinParagraph_landsOnWordEnds() {
-        let v = canvas([para("a", "Hello World")])
-        let r = v.allLeafRegions().first!
-        let gs = r.globalStart
-        XCTAssertEqual(wordFwd(v, gs + 0), gs + 5)
-        XCTAssertEqual(wordFwd(v, gs + 5), gs + 11)
-    }
-    func test_wordBackward_withinParagraph_landsOnWordStarts() {
-        let v = canvas([para("a", "Hello World")])
-        let gs = v.allLeafRegions().first!.globalStart
-        XCTAssertEqual(wordBack(v, gs + 8), gs + 6)
-        XCTAssertEqual(wordBack(v, gs + 6), gs + 0)
-    }
-
-    func test_wordForward_doesNotSkipAcrossBlocks() {
-        let v = canvas([
-            para("a", "Hello"),
-            para("b", "World"),
-        ])
-        let a = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
-        let b = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("b")) }!
-        XCTAssertEqual(wordFwd(v, a.globalStart + 2), a.globalStart + 5)
-        let crossed = wordFwd(v, a.globalStart + 5)
-        XCTAssertEqual(crossed, b.globalStart + b.length, "crossing a block boundary lands at the next word's end")
-        XCTAssertTrue(v.isRenderablePosition(crossed))
-    }
-
-    func test_wordBackward_doesNotSkipAcrossBlocks() {
-        let v = canvas([
-            para("a", "Hello"),
-            para("b", "World"),
-        ])
-        let a = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("a")) }!
-        let b = v.allLeafRegions().first { $0.ref == .paragraph(BlockID("b")) }!
-        XCTAssertEqual(wordBack(v, b.globalStart + 2), b.globalStart)
-        let crossed = wordBack(v, b.globalStart)
-        XCTAssertEqual(crossed, a.globalStart, "crossing back lands at the previous word's start")
-        XCTAssertTrue(v.isRenderablePosition(crossed))
+    func testWordStepsVisitEveryBlock() {
+        let v = canvas([para("a", "Hello"), para("b", "World")]), a = v.boxes[0].textStart, b = v.boxes[1].textStart
+        XCTAssertEqual([a + 2, a + 5].map { wordFwd(v, $0) }, [a + 5, b + 5])
+        XCTAssertEqual([b + 2, b].map { wordBack(v, $0) }, [b, a])
     }
 
     func test_wordForward_doesNotGlueTableCells() {

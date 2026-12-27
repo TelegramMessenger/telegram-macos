@@ -74,6 +74,16 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         XCTAssertFalse(canCollagesFromUrl([photoA, anim], fileAttributes: attrs))
     }
 
+    func testAPictureOnAShareIsReadFromThatShare() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), share = "//localhost/" + file.path.replacingOccurrences(of: ":", with: "$")
+        try Data("picture".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try XCTSkipUnless(FileManager.default.fileExists(atPath: share), "this computer has no administrative share")
+        let shown = originalPicture(URL(fileURLWithPath: share), size: CGSize(width: 640, height: 480))
+        let resource = try XCTUnwrap(shown.representations.first?.resource as? LocalFileReferenceMediaResource)
+        XCTAssertEqual(FileManager.default.contents(atPath: resource.localFilePath), Data("picture".utf8), resource.localFilePath)
+    }
+
     func testOnlyLocalNonRoundVideosOfferEditing() {
         let photo = makeImage()
         let localVideo = makeFile(

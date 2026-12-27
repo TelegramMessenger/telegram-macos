@@ -574,6 +574,7 @@ fn references(value: Option<&Value>) -> Vec<Reference> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::bytes::Bytes;
     use super::*;
     use crate::NoResources;
 
@@ -582,7 +583,7 @@ mod tests {
         let text = b"#usda 1.0\ndef \"Proto\" {\n rel r = [</Proto/a>, </Proto/b>, </Proto/c>]\n}\ndef \"W\" (\n references = </Proto>\n) {\n}\n";
         let mut symbols = Symbols::new();
         let mut files = Files::new(1 << 20, false, &NoResources);
-        let (layer, name) = files.layer(text, "", 0, &mut symbols).expect("layer");
+        let (layer, name) = files.layer(Bytes::new(text), "", 0, &mut symbols).expect("layer");
         let mut stage = Stage::new(layer, name, symbols, files).expect("stage");
         let node = stage.node_at("/W").expect("node");
         let key = stage.symbols.find("r").expect("key");

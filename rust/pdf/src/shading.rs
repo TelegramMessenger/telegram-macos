@@ -7,14 +7,15 @@ use crate::{
     budget::{Bill, Budget},
     canvas::Brush,
     color::{Color, ColorSpace},
-    function::Function,
+    function::{Function, LANES, Row},
     matrix::Matrix,
 };
 use mesh::{Mesh, Sheet};
 use path_raster::Point;
-use std::{collections::VecDeque, rc::Rc};
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 const MOST_KNOWN: usize = 64;
+const LEAST_ROW: usize = 4;
 
 pub(crate) struct Shading<'a> {
     pub(crate) bounds: Option<PageBox>,
@@ -49,7 +50,7 @@ impl<'a> Gradients<'a> {
 }
 
 enum Kind<'a> {
-    Plain { place: Matrix, domain: [f64; 4], source: Box<Source<'a>> },
+    Plain { place: Matrix, domain: [f64; 4], source: Box<Source<'a>>, row: Option<RefCell<Row>> },
     Line(Rc<Gradient>, f64),
     Rings(Rc<Gradient>, Circles),
     Mesh(Sheet),
@@ -199,7 +200,8 @@ impl<'a> Shading<'a> {
             1 if source.function.is_some() => {
                 let place = Matrix(file.matrix(values.get("Matrix"))).inverse()?;
                 let domain = domain.first_chunk().copied().unwrap_or([0., 1., 0., 1.]);
-                Kind::Plain { place, domain, source: Box::new(source) }
+                let row = source.function.as_ref().and_then(|function| function.row(2)).map(RefCell::new);
+                Kind::Plain { place, domain, source: Box::new(source), row }
             }
             ty @ (2 | 3) if source.function.is_some() && places.len() >= ty as usize * 2 && domain.len() >= 2 => {
                 back?;
@@ -245,16 +247,37 @@ impl Brush for Shading<'_> {
         let left = x as f64 + 0.5;
         let center = y as f64 + 0.5;
         match &self.kind {
-            Kind::Plain { place, domain, source } => {
-                for (i, pixel) in colors.iter_mut().enumerate() {
+            Kind::Plain { place, domain, source, row } => {
+                let place = |i: usize| {
                     let point = self.back.apply([left + i as f64, center]);
-                    if !self.contains(point) {
-                        *pixel = [0.; 4];
-                        continue;
-                    }
                     let [u, v] = place.apply(point);
-                    *pixel = if u >= domain[0] && u <= domain[1] && v >= domain[2] && v <= domain[3] {
-                        source.color(&[u, v], budget)
+                    let inside = u >= domain[0] && u <= domain[1] && v >= domain[2] && v <= domain[3];
+                    (self.contains(point), inside, [u, v])
+                };
+                if let (Some(row), Some(function), true) = (row, &source.function, colors.len() >= LEAST_ROW) {
+                    let row = &mut *row.borrow_mut();
+                    for (part, pixels) in colors.chunks_mut(LANES).enumerate() {
+                        let places: [_; LANES] = std::array::from_fn(|i| place(part * LANES + i));
+                        function.prepare(row, &[places.map(|(.., [u, _])| u), places.map(|(.., [_, v])| v)]);
+                        for (i, (pixel, (seen, inside, _))) in pixels.iter_mut().zip(places).enumerate() {
+                            *pixel = if !seen {
+                                [0.; 4]
+                            } else if inside {
+                                let mut output = [0.; 32];
+                                source.space.color(function.take(row, i, &mut output, budget), budget)
+                            } else {
+                                self.clear
+                            };
+                        }
+                    }
+                    return;
+                }
+                for (i, pixel) in colors.iter_mut().enumerate() {
+                    let (seen, inside, point) = place(i);
+                    *pixel = if !seen {
+                        [0.; 4]
+                    } else if inside {
+                        source.color(&point, budget)
                     } else {
                         self.clear
                     };

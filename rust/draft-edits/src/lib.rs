@@ -1,9 +1,11 @@
 #![forbid(unsafe_code)]
 
 use telegram_draft_marks as marks;
+mod replacement;
 mod shortcuts;
 
 pub use marks::{Kind, Mark};
+pub use replacement::{Replacement, replace_selection};
 pub use shortcuts::{Shortcuts, expand_shortcuts, literal_ranges, typing_in_code};
 use std::ops::Range;
 use telegram_characters::cluster_end;
@@ -103,10 +105,14 @@ impl Edits {
     }
 }
 
-fn without_blocks(text: &str, marks: &[Mark]) -> Draft {
+fn utf16_len(text: &str) -> usize {
     let units = |byte: u8| u8::from(byte & 0xc0 != 0x80) + u8::from(byte >= 0xf0);
     let chunks = text.as_bytes().chunks(128);
-    let length = chunks.map(|chunk| usize::from(chunk.iter().fold(0, |sum, &byte| sum + units(byte)))).sum();
+    chunks.map(|chunk| usize::from(chunk.iter().fold(0, |sum, &byte| sum + units(byte)))).sum()
+}
+
+fn without_blocks(text: &str, marks: &[Mark]) -> Draft {
+    let length = utf16_len(text);
     let marks = marks::normalize(marks, length, marks::Priority::Input, |a, b| a == b);
     let mut kept = Vec::with_capacity(marks.len());
     for mark in marks.into_iter().filter(|mark| mark.start < mark.end) {

@@ -180,3 +180,25 @@ fn ranking_keeps_substring_hits_and_counts_repeated_words() {
     assert_eq!(page.hits[1].score, page.hits[2].score);
     assert_eq!(lower("ΟΣ 🙂 INVOICE"), "οσ 🙂 invoice");
 }
+
+#[test]
+fn ranked_pages_keep_input_order_when_normalized_ids_tie() {
+    let ids = ["a", "e\u{301}", "z", "é"];
+    let messages: Vec<_> = (0..256)
+        .map(|i| Message { text: 0..3, id: ids[i % 4], timestamp: (i / 4 % 2) as i64, ..Default::default() })
+        .collect();
+    let batch = Batch::new("hit", &messages).unwrap();
+    let mut expected = Vec::new();
+    for timestamp in [1, 0] {
+        for group in [&[1, 3][..], &[2], &[0]] {
+            expected.extend((0..256).filter(|i| i / 4 % 2 == timestamp && group.contains(&(i % 4))));
+        }
+    }
+    for (offset, count) in [(0, 30), (30, 30), (61, 4), (120, 25), (55, 200), (255, 30), (256, 1)] {
+        let page = batch.search(&Search { query: "hit", offset, count, ..Default::default() });
+        let start = offset as usize;
+        let end = (start + count as usize).min(messages.len());
+        assert_eq!(page.hits.iter().map(|hit| hit.index).collect::<Vec<_>>(), expected[start..end]);
+        assert_eq!(page.next_offset, (end < messages.len()).then_some(end));
+    }
+}

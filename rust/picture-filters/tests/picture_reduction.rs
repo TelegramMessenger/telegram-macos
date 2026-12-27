@@ -95,25 +95,27 @@ fn a_reduction_stops_when_its_source_fails() {
 
 #[test]
 fn the_tile_cache_keeps_only_the_newest_tiles() {
-    let mut tiles = Tiles::new();
-    let mut made = 0usize;
-    let ask = |tiles: &mut Tiles, made: &mut usize, column: i64| {
-        tiles
-            .tile(TileKey { owner: 1, column, row: 0 }, |_| {
-                *made += 1;
-                Some(vec![[column as f32; 4]])
-            })
-            .map(|t| t[0])
-    };
-    for column in 0..=Tiles::LIMIT as i64 {
-        assert_eq!(ask(&mut tiles, &mut made, column), Some([column as f32; 4]));
+    for limit in [2, 3, Tiles::LIMIT] {
+        let mut tiles = if limit == Tiles::LIMIT { Tiles::new() } else { Tiles::limited(limit) };
+        let mut made = 0usize;
+        let ask = |tiles: &mut Tiles, made: &mut usize, column: i64| {
+            tiles
+                .tile(TileKey { owner: 1, column, row: 0 }, |_| {
+                    *made += 1;
+                    Some(vec![[column as f32; 4]])
+                })
+                .map(|t| t[0])
+        };
+        for column in 0..=limit as i64 {
+            assert_eq!(ask(&mut tiles, &mut made, column), Some([column as f32; 4]));
+        }
+        assert_eq!(ask(&mut tiles, &mut made, 1), Some([1.0; 4]));
+        assert_eq!(made, limit + 1);
+        assert_eq!(ask(&mut tiles, &mut made, 0), Some([0.0; 4]));
+        assert_eq!(made, limit + 2);
+        assert!(tiles.tile(TileKey { owner: 2, column: 0, row: 0 }, |_| None).is_none());
+        assert!(ask(&mut tiles, &mut made, 5000).is_none());
     }
-    assert_eq!(ask(&mut tiles, &mut made, 1), Some([1.0; 4]));
-    assert_eq!(made, Tiles::LIMIT + 1);
-    assert_eq!(ask(&mut tiles, &mut made, 0), Some([0.0; 4]));
-    assert_eq!(made, Tiles::LIMIT + 2);
-    assert!(tiles.tile(TileKey { owner: 2, column: 0, row: 0 }, |_| None).is_none());
-    assert!(ask(&mut tiles, &mut made, 5000).is_none());
 }
 
 fn lanczos(center: f64, step: f64, length: usize) -> Vec<f64> {

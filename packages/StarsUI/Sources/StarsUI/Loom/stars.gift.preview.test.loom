@@ -145,6 +145,13 @@ test "auction info receives the current sticker and round size" {
     expectCall("ui.modal", args: ["stars.auction.info", ["gift": "sticker:19", "roundSize": 42], "", ["stickers": ["sticker:19"]]], count: 1)
 }
 
+test "the message ends before the smiley, which answers on all its sides" {
+    set(live: ["kind": "premium", "premiumMonths": 12, "premiumCurrency": "USD", "premiumAmount": 4000, "myName": "Mia"])
+    expect(element("message").frame.x + element("message").frame.width <= element("emojiButton").frame.x)
+    expect(element("emojiButton").frame.width == 48 && element("emojiButton").frame.height == 52)
+    expect(element("emojiButton").frame.y + 26 == element("message").frame.y + element("message").frame.height / 2)
+}
+
 test "the smiley puts an emoji into the message at the caret" {
     tap("emojiButton")
     expectCall("ui.insertEmoji", args: ["message", "emojiButton"], count: 1)

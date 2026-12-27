@@ -9,7 +9,9 @@ import Postbox
 import TelegramContext
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import SettingsRules
+import TelegramEngineBackend
 
 struct PrivacyExceptions {
     let title: String
@@ -62,7 +64,7 @@ struct PrivacyExceptions {
     }
 }
 
-public final class MessageFeeExceptions: LoomBoundLibrary {
+public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
     private let original: SelectivePrivacySettings
     private let settings: GlobalPrivacySettings
     private let updated: ((SelectivePrivacySettings, GlobalPrivacySettings) -> Void)?
@@ -78,12 +80,28 @@ public final class MessageFeeExceptions: LoomBoundLibrary {
         screen.state["initial"] = ["selection": settings.nonContactChatsPrivacy.loomSelection, "exceptionCounts": selectivePrivacyPeerUsers(exceptions.peers)]
     }
 
-    public static func commit(_ call: LoomCall, _ selection: GlobalPrivacySettings.NonContactChatsPrivacy?) -> SelectivePrivacySettings? {
-        guard let draft: MessageFeeExceptions = call.ownerScreen?.hostObject("feeExceptions") else { return nil }
-        var settings = draft.settings
-        if let selection { settings.nonContactChatsPrivacy = selection }
-        let exceptions = draft.exceptions.settings
-        draft.updated?(exceptions ?? draft.original, settings)
-        return exceptions
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .privacyExceptions(list, title):
+            guard list == "enable", let screen = call.ownerScreen, let context = screen.account as? any AccountContextProtocol else { return true }
+            PrivacyExceptions(title: title, initialPeers: exceptions.peers, feeExceptions: true) { [weak self, weak screen] peers in
+                guard let self else { return }
+                self.exceptions.peers = peers
+                screen?.handle("exceptionsUpdated", [selectivePrivacyPeerUsers(peers), .bool(self.exceptions.changed)])
+            }.open(context, from: call)
+        case let .setMessagePrivacy(inputSelection):
+            var selection: GlobalPrivacySettings.NonContactChatsPrivacy?
+            if let rule = inputSelection, let mode = rule["mode"]?.asString, let price = rule["price"]?.asInt, let nanos = rule["nanos"]?.asInt {
+                selection = mode == "paid" ? .paidMessages(.init(value: Int64(price), nanos: Int32(nanos))) : mode == "contacts" ? .requirePremium : .everybody
+            }
+            if let selection { _ = backend.engine.privacy.updateNonContactChatsPrivacy(value: selection).startStandalone() }
+            var updatedSettings = settings
+            if let selection { updatedSettings.nonContactChatsPrivacy = selection }
+            let changed = exceptions.settings
+            updated?(changed ?? original, updatedSettings)
+            if let changed { _ = backend.engine.privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: changed).startStandalone() }
+        default: return false
+        }
+        return true
     }
 }

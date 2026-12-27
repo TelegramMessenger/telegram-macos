@@ -1,0 +1,164 @@
+=
+F
+S	chat.list
+S	chat.a
+L	text
+U	EmptyA	0,0,0,1	
+U	EmptyB	0,1,0,1	
+U	EmptyC	0,2,0,1	
+U	EmptyD	0,3,0,1	
+U	EmptyE	0,4,0,1	
+U	EmptyF	0,5,0,1	
+U	EmptyG	0,6,0,1	
+U	EmptyH	0,7,0,1	
+U	EmptyI	0,8,0,1	
+U	EmptyJ	0,9,0,1	
+U	EmptyK	0,10,0,1	
+U	Tie	0,1,0,1;1,1,0,1	
+Q	3	40	Emp
+Q	3	40	Em
+Q	3	40	emp.
+Q	3	40	EmptyA
+Q	3	40	empty
+Q	3	40	.emptyb
+Q	3	40	Tie
+=
+F
+S	chat.URL4
+S	chat.Empty5
+S	chat.transition6
+L	a
+L	a…
+L	aaaaa…
+L	a x
+U	.EmptyMore	1,30,3,3	0
+U	.navigate	0,88,2,7;3,11,2,0;-1,14,-1,8;1,31,4,6	2,3
+U	.tap	1,67,0,1;0,30,2,8;3,79,-1,4	0
+U	Empty		
+U	LoadState	2,58,0,0;-1,23,1,5	-1
+U	ab	0,58,1,8;3,18,3,0	
+U	on Emptycounter	1,40,-1,0;3,82,-1,7;-1,40,1,2	
+U	on loadab		3,1,-1
+U	tapxnavigate	1,46,-1,7	
+U	transition.State	-1,64,3,0;3,85,2,6;3,2,3,1	
+Q	0	40	MQorex}.
+Q	0	2	URL
+Q	1	40	abnavigatetap.transition
+Q	1	40	.Empty
+Q	3	40	on tap
+Q	12	0	_on counternavigateload
+Q	0	2	uRL.transi}tion
+Q	3	40	transition.State
+Q	0	2	.ab("-Growon  
+Q	1	2	Empty
+Q	1	0	}on .State("on sof")
+Q	3	0	`on URLchatnavigate.
+Q	1	2	}.navigatetapnavigate
+Q	12	0	navigatetapnavigat.e)
+Q	1	0	(`on Emptycounter(
+Q	0	2	URL
+Q	12	2	.on urlchatnavigate
+Q	3	40	.rowchat(x(""
+Q	1	40	Empty
+Q	3	40	on Emptycounter
+Q	3	0	.{.counter
+Q	0	40	on URLchatnavigate
+Q	12	40	..State("sof")Q`
+Q	12	2	.MoreURL("softGr")
+Q	1	40	}"on counter_
+Q	0	40	on URLnavigate
+Q	12	0	..E.mptyMore
+Q	1	40	counter
+Q	1	2	emptytapstate.tap
+Q	0	0	.x{
+Q	1	0	.EmptyMore
+Q	0	0	counter
+Q	0	40	Q.EmptyMore\t
+Q	0	0	``LoadState
+Q	1	0	counter
+Q	12	0	mor)eURL.chat
+Q	0	40	.ab("-"_
+Q	3	2	..State(")Q
+Q	3	2	on MoreQ`
+Q	1	0	Tap
+=
+F
+S	chat.x6
+S	chat.navigate5
+S	chat.ab4
+S	chat.navigate1
+S	chat.counter1
+S	chat.URL3
+S	chat.chat6
+S	chat.Empty7
+S	chat.x1
+S	chat.chat3
+L	aaaaa x
+L	aaaa…
+L	a x
+L	aaaaa()
+L	aaaaa…
+L	aa()
+L	aaaaa
+U	.State		-1,3,2
+U	Rowx	-1,42,1,1;6,58,7,6	4
+U	URL	2,6,3,0;6,41,3,5;6,19,6,3;2,38,-1,3	4,6
+F
+S	chat.tap8
+L	aa…
+L	aa
+L	a x
+U	.State	1,30,1,2;1,29,1,2;1,86,-1,7;-1,57,3,1	
+U	.load		1,0
+U	.navigate:-soft-	1,12,0,4;-1,32,0,4;1,71,-1,2	-1
+U	.navigatenavigatetap	0,75,2,0;0,8,0,1;1,83,1,5;1,62,-1,8	1,1
+U	.row:soft-	1,69,0,2;-1,78,2,3;1,57,3,4;1,31,1,7	1
+U	.rowrow:softasoft	0,34,-1,3;1,7,3,7;-1,42,0,0;1,64,2,8	1,0,-1
+U	.tap		
+U	Counternavigate	1,82,3,3	-1
+U	Rowx	0,6,1,8;0,76,2,1	0
+U	URL	-1,21,2,7;-1,41,2,7	1,-1
+U	abtap		0
+U	counter.URL	-1,19,2,8;1,6,-1,3;0,68,0,1;0,72,1,7	-1,-1,1
+U	on rowabtap	-1,38,1,1;1,31,2,7;-1,30,1,4;0,79,0,0	0
+U	on tapload	1,8,1,2;0,51,0,6;0,7,0,6;0,32,0,8	0
+Q	1	2	_abtransitionURL.URL`{
+Q	3	2	.moresta{tenavigat_e\t
+Q	3	0	on rowab
+Q	0	2	tap
+Q	3	40	}on StateURLx
+Q	0	0	on Empty.
+Q	1	40	navigatexnavigate.ab
+Q	12	40	State{.
+Q	3	0	.(.loadload("")"
+Q	3	40	counterab
+Q	12	0	more.navigate}
+Q	3	0	on coun\tterURLabQ"
+Q	3	40	.navigatenavigatetap
+Q	12	0	.navigate("-so
+Q	12	2	).navigatenavigatetap\t"
+Q	3	2	on tap)load
+Q	3	0	(.rowrow("s")"
+Q	0	2	on rowloadchat
+Q	1	40	abtap 
+Q	1	40	.{countertransition
+Q	12	40	.navigate("-sof
+Q	3	0	`on abx
+Q	1	0	.MoreStatenavigate)
+Q	12	2	.`load
+Q	3	2	\(ton tapload.
+Q	12	0	URLEon mptyloa{d
+Q	3	2	.load
+Q	3	0	.Stat\ne
+Q	3	0	.More(")_(
+Q	12	2	{`.state_
+Q	3	0	more.navigate
+Q	3	2	navi{gatenavigatetapQ`
+Q	3	0	\non tapload
+Q	3	0	URLURL
+Q	3	40	abtap
+Q	0	2	.chattransition("")
+Q	0	0	on URLrow)
+Q	12	40	.chat("-
+Q	12	40	on stateurlx
+Q	0	40	.loadEmpty("sof")

@@ -202,6 +202,25 @@ impl<'a> Text<'a> {
 }
 
 fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Writer) -> Option<BodyRanges> {
+    let start = out.len();
+    let runs = segments(record, format, out)?.runs;
+    let split = out.len();
+    if let Some(runs) = runs {
+        let mut nodes = vec![Node::List(runs.len())];
+        for run in &runs {
+            run.nodes(&mut nodes);
+        }
+        writer.write(&nodes, out);
+    }
+    (out.len() <= MAX_PAGE).then_some(BodyRanges { html: start..split, json: split..out.len() })
+}
+
+struct Segments<'a> {
+    text: &'a str,
+    runs: Option<Vec<Run<'a>>>,
+}
+
+fn segments<'a>(record: &'a [u8], format: BodyFormat, out: &mut Vec<u8>) -> Option<Segments<'a>> {
     if out.len() >= MAX_PAGE {
         return None;
     }
@@ -250,7 +269,6 @@ fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Wr
         }
     }
     edges.push((source.len(), false, marks.len()));
-    let start = out.len();
     let mut position = 0;
     let mut active = BTreeSet::<usize>::new();
     let mut quote = None;
@@ -291,15 +309,7 @@ fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Wr
     if quote.is_some() {
         out.extend_from_slice(b"</blockquote>");
     }
-    let split = out.len();
-    if format != BodyFormat::Html && !marks.is_empty() {
-        let mut nodes = vec![Node::List(runs.len())];
-        for run in &runs {
-            run.nodes(&mut nodes);
-        }
-        writer.write(&nodes, out);
-    }
-    (out.len() <= MAX_PAGE).then_some(BodyRanges { html: start..split, json: split..out.len() })
+    Some(Segments { text, runs: (format != BodyFormat::Html && !marks.is_empty()).then_some(runs) })
 }
 
 struct Run<'a> {
@@ -388,7 +398,7 @@ where
     Some(Run { piece, name, extra, emoji })
 }
 
-fn allowed(url: &str) -> bool {
+pub(crate) fn allowed(url: &str) -> bool {
     let mut scheme = [0u8; 7];
     let mut len = 0;
     for byte in url.bytes().filter(|&b| b > 32 && b != 127) {
@@ -526,4 +536,4 @@ where
 }
 
 mod chat;
-pub use chat::chat_page;
+pub use chat::{chat_json, chat_page};

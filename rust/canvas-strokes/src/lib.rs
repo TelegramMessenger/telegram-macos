@@ -1,5 +1,10 @@
 #![forbid(unsafe_code)]
 
+pub mod manipulation;
+mod geometry;
+
+pub use geometry::{CanvasTransform, dense_points, mid_point, normalized_mid};
+
 pub type Point = [f64; 2];
 
 fn midpoint(a: Point, b: Point) -> Point {

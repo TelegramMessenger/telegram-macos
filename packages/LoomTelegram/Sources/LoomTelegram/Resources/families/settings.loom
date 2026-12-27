@@ -895,6 +895,8 @@ component FlatSettingsRow(id, height = 39, enabled = true) {
         .hoverColor(enabled ? "highlight" : "clear").ripple("track").disabled(!enabled).id(id)
 }
 
+component ListSectionBand(part) { content }
+
 component FlatSettingsBand(text, footer = false) {
     if text == "" {
         Rect().frame(height: 8).fillWidth().background(.highlight)

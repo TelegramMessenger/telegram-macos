@@ -95,11 +95,12 @@ impl Renderer {
         let mut setup = Setup::new(space, exact);
         let encoded = picture.encoded().filter(|_| self.linear && picture.cost() <= MOST_NODES);
         let source = encoded.unwrap_or(picture).prepare(&mut setup);
+        setup.work.share(threads(target.width * target.height * picture.cost(), SAMPLES_PER_THREAD));
         let work = &setup.work;
         if let Some(source) = &source
             && !work.has_failed()
         {
-            target.fill(source, pixels, picture.cost(), work, |ink| match encoded {
+            target.fill(source, pixels, work, |ink| match encoded {
                 Some(_) => space.encoded_bytes(ink),
                 None => space.bytes(ink),
             });
@@ -122,11 +123,9 @@ impl Target {
         &self,
         source: &Source<'_>,
         pixels: &mut [u8],
-        cost: usize,
         work: &Work,
         bytes: impl Fn(Ink) -> [u8; 4] + Sync,
     ) {
-        let threads = if work.exact { 1 } else { threads(self.width * self.height * cost, SAMPLES_PER_THREAD) };
         let row_bytes = self.width * 4;
         let lead = (self.area.max_y().rem_euclid(ROWS as f64) as usize).min(self.height);
         let (first, rest) = pixels.split_at_mut(lead * row_bytes);
@@ -151,7 +150,7 @@ impl Target {
             }
         };
         thread::scope(|scope| {
-            for _ in 1..threads {
+            for _ in 1..work.threads {
                 if thread::Builder::new().spawn_scoped(scope, run).is_err() {
                     break;
                 }

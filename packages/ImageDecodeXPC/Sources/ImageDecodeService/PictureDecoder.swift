@@ -9,7 +9,7 @@ enum PictureDecoder {
 
     private static func read(_ source: [UInt8], pixelCount: Int) -> (pixels: [UInt8], width: Int, height: Int)? {
         var pixels = [UInt8](repeating: 0, count: pixelCount * 4), width: UInt32 = 0, height: UInt32 = 0
-        guard loom_picture_read(source, source.count, &pixels, pixels.count, &width, &height) else { return nil }
+        guard loom_picture_decode(source, source.count, &pixels, pixels.count, &width, &height) else { return nil }
         pixels.removeLast(pixels.count - Int(width) * Int(height) * 4)
         return (pixels, Int(width), Int(height))
     }

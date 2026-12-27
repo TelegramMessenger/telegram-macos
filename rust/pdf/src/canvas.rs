@@ -79,7 +79,11 @@ pub(crate) fn flatten_into<'a>(
             let to = matrix.apply(end);
             let bend = Bend::new(from, matrix.apply(first), matrix.apply(second), to, tolerance);
             total += bend.parts();
-            lines.curve(&bend);
+            if bend.parts() == 1 {
+                lines.line(to, false);
+            } else {
+                lines.curve(&bend);
+            }
             from = to;
         }
         if closed {

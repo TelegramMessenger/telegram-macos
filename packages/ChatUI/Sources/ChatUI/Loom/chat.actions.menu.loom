@@ -61,17 +61,28 @@ func peerTail(p) = present([
     leaveItem(p.kind)
 ])
 
+func infoTitle(m) = !m.desktop || m.peer == nil || m.peer.me ? l10n("Chat.Context.Info")
+    : m.peer.user || m.peer.kind == "chat" ? l10n("StoryList.Context.ViewProfile")
+    : m.peer.kind == "channel" ? l10n("ChannelEventFilter.ChannelInfo")
+    : l10n("ChannelEventFilter.GroupInfo")
+
+func desktopLinks(m, p) = !m.desktop ? [] : present([
+    p.discussion ? entry(l10n("PeerInfo.Directory.Discussion"), "menu_view_replies", "discussion") : nil
+])
+
+func desktopReport(m, p) = m.desktop && !p.user && p.kind != "chat" && !p.creator ? [entry(l10n("PeerInfo.Report"), "menu_report", "report")] : []
+
 func historyHead(m) = (m.forumTab ? [entry(l10n("ForumTopic.Context.New"), "menu_plus", "newTopic"), separator()] : [])
     + (m.locationPeer ? present([
-        editItem(),
-        m.repliesChat ? nil : entry(l10n("Chat.Context.Info"), "menu_show_info", "info"),
+        m.desktop ? nil : editItem(),
+        m.repliesChat ? nil : entry(infoTitle(m), "menu_show_info", "info"),
         m.muted == nil ? nil : toggle(m.muted, l10n("Chat.Context.DisableNotifications"), "menu_unmuted", l10n("Chat.Context.EnableNotifications"), "menu_mute", "notifications")
     ]) : [])
 
 func historyItems(m) {
     let head = historyHead(m)
     let p = m.peer
-    return p == nil || !m.locationPeer ? head : groups([head + peerHead(m, p), peerTail(p)])
+    return p == nil || !m.locationPeer ? head : groups([head + desktopLinks(m, p) + peerHead(m, p) + desktopReport(m, p), peerTail(p)])
 }
 
 func threadItems(m) {

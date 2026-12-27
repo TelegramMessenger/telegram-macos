@@ -221,6 +221,26 @@ final class ChatWindowsTests: WiringTestCase {
         XCTAssertFalse(hidden.isPrivate)
     }
 
+    func testAWindowThatMovedOnGoesBackToItsChatWhenHiddenChatsClose() throws {
+        try open(accounts: 1)
+        let ids = [friend, ChatWindowsTests.person(15)], hidden = other, account = parents[0].account.id
+        defer { windows.close(peerIds: Set(ids), accountId: account) }
+        ids.forEach { request($0) }
+        let contexts = ids.compactMap { windows.context(peerId: $0, accountId: account) }, chats = contexts.map { $0.bindings.rootNavigation().controller }
+        contexts[0].bindings.rootNavigation().push(try XCTUnwrap(LoomScreens.controller("chat.screen", context: contexts[0], state: ["peerId": .int(Int(hidden.toInt64()))]) as? LoomScreenController), false)
+        waitUntil("The first window shows the hidden chat") { contexts[0].bindings.rootNavigation().controller !== chats[0] }
+        let id = "hidden.box"
+        LoomScreenIndex.added[id] = LoomScreenEntry(source: .screen(id: id, bundled: "meta presentation = \"modal\"\nRect()"), header: LoomScreenHeader(id: id))
+        defer { LoomScreenIndex.added[id] = nil }
+        contexts.forEach { LoomScreens.open(id, context: $0) }
+        XCTAssertEqual(made.map { LoomModals.has(in: $0) }, [true, true])
+        windows.close(peerIds: [hidden], accountId: account)
+        XCTAssertEqual(contexts.map { $0.bindings.rootNavigation().stack.map { ObjectIdentifier($0) } }, chats.map { [ObjectIdentifier($0)] })
+        XCTAssertTrue(contexts[0].bindings.rootNavigation().controller === chats[0])
+        XCTAssertEqual(made.map { LoomModals.has(in: $0) }, [false, true])
+        XCTAssertEqual(windows.contexts.count, 2)
+    }
+
     func testLoggingOutOrAServerEndingTheSessionClosesTheWindowsOfThatAccount() throws {
         try open(accounts: 3)
         (0 ..< 3).reversed().forEach { request(friend, from: $0) }

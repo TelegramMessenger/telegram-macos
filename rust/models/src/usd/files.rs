@@ -1,3 +1,4 @@
+use super::bytes::Bytes;
 use super::crate_file;
 use super::layer::Layer;
 use super::symbols::Symbols;
@@ -9,7 +10,7 @@ const MAX_ARCHIVES: usize = 16;
 pub struct Files<'a> {
     limit: usize,
     resources: Option<&'a dyn Resources>,
-    archives: Vec<(String, super::archive::Archive)>,
+    archives: Vec<(String, super::archive::Archive<'a>)>,
     pub threads: usize,
     loaded_bytes: usize,
 }
@@ -50,7 +51,7 @@ impl<'a> Files<'a> {
 
     pub fn layer(
         &mut self,
-        bytes: &[u8],
+        bytes: Bytes<'a>,
         name: &str,
         depth: usize,
         symbols: &mut Symbols,
@@ -59,11 +60,11 @@ impl<'a> Files<'a> {
         if self.loaded_bytes / 3 > self.limit {
             return Err(Error::TooLarge);
         }
-        if !is_archive(bytes) {
-            let layer = if crate_file::is_crate(bytes) {
-                crate_file::read(bytes, symbols)?
+        if !is_archive(&bytes) {
+            let layer = if crate_file::is_crate(&bytes) {
+                crate_file::read(&bytes, symbols)?
             } else {
-                super::usda::parse_with_threads(bytes, symbols, self.threads)?
+                super::usda::parse_with_threads(&bytes, symbols, self.threads)?
             };
             return Ok((layer, name.to_string()));
         }
@@ -73,21 +74,21 @@ impl<'a> Files<'a> {
         let archive = super::archive::Archive::new(bytes)?;
         let folder = if name.is_empty() { String::new() } else { format!("{name}/") };
         let root = archive.root_name().to_string();
-        let root_bytes = archive.file(&root).unwrap_or_default();
+        let root_bytes = archive.file(&root).ok_or(Error::EmptyModel)?;
         self.archives.push((folder.clone(), archive));
-        self.layer(&root_bytes, &format!("{folder}{root}"), depth + 1, symbols)
+        self.layer(root_bytes, &format!("{folder}{root}"), depth + 1, symbols)
     }
 
     pub fn referenced(&mut self, name: &str, symbols: &mut Symbols) -> Result<Option<(Layer, String)>, Error> {
         let Some(bytes) = self.file(name) else { return Ok(None) };
-        match self.layer(&bytes, name, 0, symbols) {
+        match self.layer(bytes, name, 0, symbols) {
             Ok(found) => Ok(Some(found)),
             Err(Error::Malformed | Error::UnsupportedFormat | Error::EmptyModel) => Ok(None),
             Err(error) => Err(error),
         }
     }
 
-    pub fn file(&self, name: &str) -> Option<Vec<u8>> {
+    pub fn file(&self, name: &str) -> Option<Bytes<'a>> {
         for (folder, archive) in self.archives.iter().rev() {
             if let Some(rest) = name.strip_prefix(folder.as_str())
                 && let Some(bytes) = archive.file(rest)
@@ -95,6 +96,6 @@ impl<'a> Files<'a> {
                 return Some(bytes);
             }
         }
-        self.resources.and_then(|resources| resources.file(name, self.limit))
+        self.resources.and_then(|resources| resources.file(name, self.limit)).map(Bytes::new)
     }
 }

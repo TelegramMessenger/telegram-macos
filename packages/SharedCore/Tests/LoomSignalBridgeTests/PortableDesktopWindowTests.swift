@@ -284,6 +284,19 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertEqual(log, ["player", "refused", "parent space", "parent letter"])
     }
 
+    func testAPlaybackWindowOpensInFullScreenAndStretchesItsFilm() throws {
+        for frame in [CGRect(x: 320, y: 180, width: 640, height: 360), CGRect(origin: .zero, size: second.frame.size)] {
+            let window = try XCTUnwrap(Hosts.current.playbackWindow(frame, on: second, routingKeysTo: nil) as? PortableWindow)
+            XCTAssertTrue(window.isShownFullScreen && window.isBorderless)
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+            let film = LoomHostView(frame: window.root.bounds)
+            film.autoresizingMask = [.width, .height]
+            window.contentHost?.attachSlot(film, below: nil)
+            window.setFrame(second.frame, display: true, animate: true)
+            XCTAssertEqual(film.frame.size, second.frame.size)
+        }
+    }
+
     func testAPlaybackWindowDoesNotKeepItsParent() {
         weak var left: PortableWindow?
         var window: StageWindow?

@@ -32,7 +32,11 @@ case "$(uname -s)" in
             libraries+=("$TARGETS/$target/release/libtelegram_rust.dylib")
         done
         ;;
-    Linux) build staticlib; libraries=("$TARGETS/release/libtelegram_rust.a") ;;
+    Linux)
+        build staticlib
+        libraries=("$TARGETS/release/libtelegram_rust.functions.a")
+        bash "$APP/../../core-xprojects/keep-c-functions.sh" "$TARGETS/release/libtelegram_rust.a" "${libraries[0]}" '^(loom|telegram)_'
+        ;;
     *) build staticlib; libraries=("$TARGETS/release/telegram_rust.lib"); output="$APP/build/loom_bridge.lib" ;;
 esac
 

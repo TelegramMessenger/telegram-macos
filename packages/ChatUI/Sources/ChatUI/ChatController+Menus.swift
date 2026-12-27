@@ -112,6 +112,7 @@ extension ChatController {
             }
             if case let .peer(peerId) = chatLocation {
                 facts["locationPeer"] = .bool(true)
+                facts["desktop"] = .bool(LoomSkinHost.token("messageMenuLayout", screen: "chat.message.menu") == 1)
                 facts["repliesChat"] = .bool(peerId == repliesPeerId)
                 actions["info"] = { [weak self] in
                     self?.chatInteraction.openInfo(peerId, false, nil, nil)
@@ -193,15 +194,11 @@ extension ChatController {
 
     private func buildChatActionsPeerFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: PeerView, peer: Peer, mainPeer: Peer) {
         let context = self.context
-        let chatInteraction = self.chatInteraction
         let peerId = chatLocation.peerId
-        var activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall
-        activeCall = activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
+        let activeCall = (peerView.cachedData as? CachedGroupData)?.activeCall ?? (peerView.cachedData as? CachedChannelData)?.activeCall
         let canDeleteForAll: Bool? = (peerView.cachedData as? CachedChannelData)?.flags.contains(.canDeleteHistory)
-        var isLiveStream = false
-        if let peer = peer as? TelegramChannel {
-            isLiveStream = peer.isChannel || peer.flags.contains(.isGigagroup)
-        }
+        let isLiveStream = (peer as? TelegramChannel).map { $0.isChannel || $0.flags.contains(.isGigagroup) } ?? false
+        let discussion = peer.isChannel ? (peerView.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId : nil
         let kind: String = peer.isGroup ? "group" : peer.isChannel ? "channel" : peer.isSupergroup ? "supergroup" : "chat"
         let canExport = self.chatInteraction.hiddenChatsFloor == nil && !chatExportIsRestricted(peer: peer, cachedData: peerView.cachedData)
         let paidMessages = chatInteraction.presentation.sendPaidMessageStars != nil
@@ -217,6 +214,8 @@ extension ChatController {
             "exportTitle": canExport ? Value.string(L.chatExport.menuTitle) : Value.null,
             "clearHistory": .bool(peer.canClearHistory || canManageTimer),
             "kind": .string(kind),
+            "discussion": .bool(discussion != nil),
+            "creator": .bool(peer.groupAccess.isCreator),
         ]
         if canManageTimer, !isServicePeer(peer), !peer.isSecretChat, !paidMessages {
             let selected = chatInteraction.presentation.messageSecretTimeout?.timeout?.effectiveValue ?? 0
@@ -243,12 +242,12 @@ extension ChatController {
         actions["export"] = {
             LoomScreens.open("chat.export", context: context, native: ["peer": mainPeer], presentation: .modal)
         }
-        actions["autoDelete"] = {
-            clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
-        }
         actions["clearHistory"] = {
             clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
         }
+        actions["autoDelete"] = actions["clearHistory"]
+        actions["discussion"] = discussion.map { id in { [weak self] in self?.chatInteraction.openInfo(id, true, nil, nil) } }
+        actions["report"] = { AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle))) }
         actions["leave"] = { [weak self] in
             self?.removeChatInteractively()
         }

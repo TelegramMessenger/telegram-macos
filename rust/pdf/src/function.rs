@@ -1,10 +1,15 @@
 mod calculator;
+mod plan;
+#[cfg(test)]
+mod tests;
 
 use crate::{
     Bytes, File, Object,
     budget::{Budget, Hold, whole},
 };
 use calculator::Program;
+use plan::Plan;
+pub(crate) use plan::{LANES, Lanes};
 
 const OUTPUTS: usize = 32;
 const MOST_NODES: usize = 1 << 13;
@@ -25,6 +30,12 @@ enum Kind<'a> {
     Program(Program),
     List(Vec<Function<'a>>),
     Identity,
+}
+
+pub(crate) struct Row {
+    plan: Plan,
+    values: Vec<Lanes>,
+    steps: [u32; LANES],
 }
 
 struct Samples<'a> {
@@ -235,11 +246,19 @@ impl<'a> Function<'a> {
             }
             Kind::Samples(samples) => {
                 budget.charge((self.outputs + samples.sizes.len()) * 16, 1 << samples.sizes.len());
-                samples.evaluate(input, &self.domain, &mut output[..count]);
+                let evaluate = if samples.sizes.len() <= 2 {
+                    Samples::evaluate::<4>
+                } else {
+                    Samples::evaluate::<{ 1 << MOST_AXES }>
+                };
+                evaluate(samples, input, &self.domain, &mut output[..count]);
             }
             Kind::Program(program) => program.evaluate(input, &self.domain, &mut output[..count], budget),
         }
-        let result = &mut output[..count];
+        self.finish(&mut output[..count])
+    }
+
+    fn finish<'b>(&self, result: &'b mut [f64]) -> &'b [f64] {
         for (value, pair) in result.iter_mut().zip(self.range.as_chunks::<2>().0) {
             *value = bounded(*value, pair[0], pair[1]);
         }
@@ -251,14 +270,46 @@ impl<'a> Function<'a> {
         result
     }
 
+    pub(crate) fn row(&self, inputs: usize) -> Option<Row> {
+        let Kind::Program(program) = &self.kind else { return None };
+        Some(Row {
+            plan: Plan::new(program, inputs, self.outputs)?,
+            values: vec![[0.; LANES]; self.outputs],
+            steps: [0; LANES],
+        })
+    }
+
+    pub(crate) fn prepare(&self, row: &mut Row, inputs: &[Lanes]) {
+        row.steps = row.plan.run(inputs, &self.domain, &mut row.values);
+    }
+
+    pub(crate) fn take<'b>(
+        &self,
+        row: &Row,
+        lane: usize,
+        output: &'b mut [f64; OUTPUTS],
+        budget: &mut Budget<'_>,
+    ) -> &'b [f64] {
+        let output = &mut output[..self.outputs];
+        if !budget.spend(16 + self.outputs * 8) {
+            output.fill(0.0);
+            return output;
+        }
+        for (value, lanes) in output.iter_mut().zip(&row.values) {
+            *value = lanes[lane];
+        }
+        budget.charge(row.steps[lane] as usize, 32);
+        self.finish(output)
+    }
+
     fn first(&self, input: &[f64]) -> f64 {
         input.first().map_or(0.0, |&x| bounded(x, self.domain[0], self.domain[1]))
     }
 }
 
 impl Samples<'_> {
-    fn evaluate(&self, input: &[f64], domain: &[f64], result: &mut [f64]) {
-        let mut corners = [(0, 1.0); 1 << MOST_AXES];
+    fn evaluate<const N: usize>(&self, input: &[f64], domain: &[f64], result: &mut [f64]) {
+        let mut corners = [(0, 1.0); N];
         let mut stride = result.len() * self.bits;
         let mut base = 0;
         for (i, &size) in self.sizes.iter().enumerate() {
@@ -281,6 +332,13 @@ impl Samples<'_> {
         for &(place, weight) in &corners[..1 << self.sizes.len()] {
             if weight > 0.0 {
                 let mut offset = base + place;
+                if self.bits == 8 {
+                    let bytes = self.bytes.get(offset / 8..).unwrap_or_default();
+                    for (sum, &byte) in result.iter_mut().zip(bytes) {
+                        *sum += weight * f64::from(byte);
+                    }
+                    continue;
+                }
                 for sum in result.iter_mut() {
                     *sum += weight * f64::from(bits(&self.bytes, offset, self.bits));
                     offset += self.bits;

@@ -1,0 +1,138 @@
+#![forbid(unsafe_code)]
+
+use std::ops::Range;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviewEdits {
+    ranges: Vec<Range<i64>>,
+    indices: Vec<usize>,
+    source: Vec<u16>,
+    ends: Vec<i64>,
+}
+
+pub fn offsets(location: i64, length: i64) -> Range<i64> {
+    location..location.saturating_add(length.max(0))
+}
+
+fn clamped(range: &Range<i64>, limits: Range<i64>) -> Range<i64> {
+    let lower = range.start.clamp(limits.start, limits.end);
+    lower..range.end.clamp(limits.start, limits.end).max(lower)
+}
+
+fn position(ranges: &[Range<i64>], is_before: impl Fn(&Range<i64>) -> bool) -> usize {
+    let (mut lower, mut upper) = (0, ranges.len());
+    while lower < upper {
+        let middle = lower + (upper - lower) / 2;
+        if is_before(&ranges[middle]) {
+            lower = middle + 1;
+        } else {
+            upper = middle;
+        }
+    }
+    lower
+}
+
+pub fn pieces(range: Range<i64>, cuts: &[Range<i64>]) -> Vec<Range<i64>> {
+    let mut pieces = Vec::new();
+    let mut lower = range.start;
+    for cut in &cuts[position(cuts, |cut| cut.end <= lower)..] {
+        if cut.start >= range.end {
+            break;
+        }
+        if lower < cut.start {
+            pieces.push(lower..cut.start);
+        }
+        lower = cut.end;
+    }
+    if lower < range.end {
+        pieces.push(lower..range.end);
+    }
+    pieces
+}
+
+impl PreviewEdits {
+    pub fn new(back_to_front: &[(Range<i64>, &str)], text: &mut Vec<u16>) -> Option<Self> {
+        let mut free = 0..text.len() as i64;
+        let mut ranges = Vec::new();
+        let mut indices = Vec::new();
+        for (index, (range, _)) in back_to_front.iter().enumerate() {
+            let range = clamped(range, free.clone());
+            if range.is_empty() {
+                continue;
+            }
+            free = 0..range.start;
+            ranges.push(range);
+            indices.push(index);
+        }
+        if ranges.is_empty() {
+            return None;
+        }
+        ranges.reverse();
+        indices.reverse();
+        let source = std::mem::take(text);
+        text.reserve(source.len());
+        let mut ends = Vec::with_capacity(ranges.len());
+        let mut cursor = 0;
+        for (&index, range) in indices.iter().zip(&ranges) {
+            text.extend_from_slice(&source[cursor..range.start as usize]);
+            text.extend(back_to_front[index].1.encode_utf16());
+            ends.push(text.len() as i64);
+            cursor = range.end as usize;
+        }
+        text.extend_from_slice(&source[cursor..]);
+        Some(Self { ranges, indices, source, ends })
+    }
+
+    pub fn remove(ranges: &[Range<i64>], text: &mut String) -> Option<Self> {
+        let mut units: Vec<u16> = text.encode_utf16().collect();
+        let splits = |bound: i64| {
+            usize::try_from(bound)
+                .ok()
+                .and_then(|bound| units.get(bound))
+                .is_some_and(|unit| (0xDC00..=0xDFFF).contains(unit))
+        };
+        let whole: Vec<(Range<i64>, &str)> = ranges
+            .iter()
+            .rev()
+            .filter(|range| !splits(range.start) && !splits(range.end))
+            .map(|range| (range.clone(), ""))
+            .collect();
+        let edits = Self::new(&whole, &mut units)?;
+        *text = String::from_utf16_lossy(&units);
+        Some(edits)
+    }
+
+    pub fn ranges(&self) -> &[Range<i64>] {
+        &self.ranges
+    }
+
+    pub fn indices(&self) -> &[usize] {
+        &self.indices
+    }
+
+    pub fn original(&self, range: Range<i64>) -> Option<String> {
+        let start = usize::try_from(range.start).ok()?;
+        let end = usize::try_from(range.end).ok()?;
+        self.source.get(start..end).map(String::from_utf16_lossy)
+    }
+
+    pub fn remap(&self, range: Range<i64>) -> Option<Range<i64>> {
+        let mark = clamped(&range, 0..self.source.len() as i64);
+        let result = self.offset(mark.start)..self.offset(mark.end);
+        (!result.is_empty()).then_some(result)
+    }
+
+    pub fn remaining(&self, range: Range<i64>) -> Vec<Range<i64>> {
+        pieces(clamped(&range, 0..self.source.len() as i64), &self.ranges)
+            .into_iter()
+            .map(|piece| self.offset(piece.start)..self.offset(piece.end))
+            .collect()
+    }
+
+    fn offset(&self, index: i64) -> i64 {
+        match position(&self.ranges, |range| range.start < index) {
+            0 => index,
+            next => self.ends[next - 1] + (index - self.ranges[next - 1].end).max(0),
+        }
+    }
+}

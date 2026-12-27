@@ -123,10 +123,10 @@ on liveSliderWheel(progress) {
     }
 }
 
-on chooseIdentity() {
-    let senderId = sender().id
-    ui.menu("identityPicked", map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "checked": senderId == peer.id]))
-}
+func identityRows() = map(sendingOptions(), peer => ["id": peer.id, "title": peer.title, "avatar": "peer:" + peer.id, "ring": sender().id == peer.id,
+    "status": peer.user != nil ? l10n("Chat.SendAs.PersonalAccount") : (peer.username ?? "") == "" ? "" : "@" + peer.username])
+
+on chooseIdentity() { ui.menu("identityPicked", identityRows()) }
 
 on identityPicked(id) {
     let peer = find(sendingOptions(), peer => peer.id == id)

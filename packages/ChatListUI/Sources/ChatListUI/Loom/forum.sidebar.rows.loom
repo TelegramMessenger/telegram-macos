@@ -262,7 +262,7 @@ component ForumSidebarRow(chat, active, edge = false) {
         }
     }.frame(height: directory ? 68 : (tokens.chatRowHeight ?? 70)).fillWidth()
         .pressOpacity(1).tapOnPress().onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id)
-        .accessibility(chat.label != nil ? chat.label : rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless), role: "button")
+        .accessibility(chat.label != nil ? chat.label : rowFields.label(chat.title == nil ? rowFields.selfTitle(chat.myNotes) : chat.title, chat.badge, chat.peerless), role: "button", selected: active)
 }
 
 ScrollView {
