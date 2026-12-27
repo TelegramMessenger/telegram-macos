@@ -468,3 +468,33 @@ test "deleting a restored custom style in its editor clears the restored selecti
     expect(data.styleId == "" && selection() == "" && count(data.styles) == 0)
     expectCall("translate.request", args: [2, "original", "en", "es", "", nil, false])
 }
+
+test "a text is not applied before an instruction that was just typed is used" {
+    set(data: mergeRecord(data, ["ready": true, "isInputMode": true, "hasSend": true, "mode": "style", "styleId": "prompt", "text": "Hello", "translated": "Hello"]))
+    handle("appear")
+    expect(state("button").enabled)
+    type("custom_prompt", "Make it polite")
+    handle("primary")
+    handle("extraAction")
+    expectCall("translate.apply", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(!state("button").enabled)
+    handle("submit", args: ["custom_prompt"])
+    expect(data.customPrompt == "Make it polite" && data.isTranslating)
+    handle("translated", args: [state("revision"), "Good day", [], false, nil])
+    expect(state("button").enabled)
+    handle("primary")
+    expectCall("translate.apply", args: [false], count: 1)
+}
+
+test "taking the typed instruction back lets the text be applied again" {
+    set(data: mergeRecord(data, ["ready": true, "isInputMode": true, "mode": "style", "styleId": "prompt", "text": "Hello", "translated": "Hello"]))
+    type("custom_prompt", "Make")
+    expect(!state("button").enabled)
+    handle("input", args: ["custom_prompt", ""])
+    expect(state("button").enabled)
+    type("custom_prompt", "Short")
+    set(data: mergeRecord(data, ["styleId": "formal"]))
+    handle("primary")
+    expectCall("translate.apply", args: [false], count: 1)
+}
