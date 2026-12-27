@@ -5,15 +5,17 @@ state result = nil
 
 func visibleCommands(commands) = filter(commands, id => id != nil)
 
+func officialAccount(d) = d.support || !d.identity && !d.deleted
+
 func personalCommands(d) = visibleCommands([
     d.autoDelete && !d.paidMessages && d.identity ? "autoDelete" : nil,
     d.canExport ? "exportHistory" : nil,
     d.report ? "reportUser" : nil,
-    !d.secret && d.identity && !d.paidMessages ? "secretChat" : nil,
+    !d.secret && d.identity && !d.support && !d.paidMessages ? "secretChat" : nil,
     d.contact && d.phone ? "shareContact" : nil,
-    !d.deleted && d.cached && !d.giftsDisallowed ? "giftUser" : nil,
-    d.walletPlatform && d.hasWallet && d.walletEnabled && d.cloud && !d.deleted && !d.bot && !d.support ? "sendMoney" : nil,
-    !d.secret && d.cached ? (d.myCopyProtected ? "enableSharing" : "disableSharing") : nil,
+    !d.deleted && !officialAccount(d) && d.cached && !d.giftsDisallowed ? "giftUser" : nil,
+    d.walletPlatform && d.hasWallet && d.walletEnabled && d.cloud && !d.deleted && !d.bot && !officialAccount(d) ? "sendMoney" : nil,
+    !d.secret && !officialAccount(d) && d.cached ? (d.myCopyProtected ? "enableSharing" : "disableSharing") : nil,
     d.cached && d.contact ? "blockUser" : nil
 ])
 
