@@ -89,6 +89,7 @@ struct EarlyResponse {
 pub struct Store {
     pending: BTreeMap<Key, Record>,
     delivered: BTreeMap<Key, Record>,
+    delivered_by_id: BTreeMap<u32, Key>,
     tickets: BTreeMap<u64, Key>,
     earlier: BTreeMap<Key, Vec<Record>>,
     edits: BTreeMap<u64, Record>,
@@ -114,7 +115,23 @@ impl Store {
     }
 
     fn key(&self, id: u32) -> Option<Key> {
-        self.delivered.iter().find_map(|(&k, r)| (r.id == id).then_some(k))
+        self.delivered_by_id.get(&id).copied()
+    }
+
+    fn insert_delivered(&mut self, key: Key, record: Record) {
+        if let Some(old) = self.delivered.insert(key, record) {
+            if old.id == record.id {
+                return;
+            }
+            self.delivered_by_id.remove(&old.id);
+        }
+        self.delivered_by_id.insert(record.id, key);
+    }
+
+    fn drop_delivered(&mut self, key: Key) {
+        if let Some(old) = self.delivered.remove(&key) {
+            self.delivered_by_id.remove(&old.id);
+        }
     }
 
     pub fn post(&mut self, key: Key, call: Call) -> Result<Update, Refusal> {
@@ -178,6 +195,7 @@ impl Store {
             if !ids.contains(&k.identifier) {
                 return true;
             }
+            self.delivered_by_id.remove(&r.id);
             if self.pending.get(k).is_none_or(|p| p.id != r.id) {
                 removed.push((r.ticket, r.id));
             }
