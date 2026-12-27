@@ -190,23 +190,10 @@ extension ChatController {
     }
 
     private func applySlowModeChange(_ slowMode: SlowMode?) {
-        if let until = slowMode?.validUntil, until > context.timestamp {
-            let signal = Signal<Void, NoError>.single(()) |> then(.single(()) |> delay(0.2, queue: .mainQueue()) |> restart)
-            run(.slowMode, signal.start(next: { [weak self] in
-                guard let self else { return }
-                let timestamp = self.context.timestamp
-                let timeout: Int32? = until <= timestamp ? nil : until - timestamp
-                guard let current = self.chatInteraction.presentation.slowMode, current.timeout != timeout else { return }
-                self.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(timeout) } }
-            }))
-        } else {
-            cancel(.slowMode)
-            if slowMode?.timeout != nil {
-                DispatchQueue.main.async { [weak self] in
-                    self?.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(nil) } }
-                }
-            }
-        }
+        run(.slowMode, slowMode?.countdown(now: { [context] in context.serverNow }).start(next: { [weak self] timeout in
+            guard let self, let current = self.chatInteraction.presentation.slowMode, current.timeout != timeout else { return }
+            self.chatInteraction.update { $0.updatingHeader { $0.slowMode = $0.slowMode?.withUpdatedTimeout(timeout) } }
+        }))
     }
 
     private func bindMainQueryState<Key, Result>(_ storage: ReferenceWritableKeyPath<ChatController, (Key, Disposable)?>, key: Key, signal: Signal<Result, NoError>, apply: @escaping (ChatController, Result) -> Void) {
