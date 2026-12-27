@@ -26,16 +26,9 @@ import TelegramHelpers
 import TelegramLinks
 import TelegramUtils
 
-extension PeerMediaPhotosPage: @retroactive PeerInfoMediaPhotosSearchable {}
 extension GiftAlbumAssets: @retroactive PeerInfoGiftAlbums {}
 
-extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive PeerInfoStoryMediaController {
-    public func setPeerInfoProfileTheme(_ colors: PeerInfoStoryMediaColors?) {
-        setProfileTheme(colors.map {
-            StoryMediaColors(text: storyMediaHex($0.textColor), grayText: storyMediaHex($0.grayTextColor), accent: storyMediaHex($0.accentColor), background: storyMediaHex($0.backgroundColor), selectedImage: $0.selectedImage)
-        })
-    }
-}
+extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive PeerInfoStoryMediaController {}
 
 public extension AppHooks {
     static func installProfile() {
@@ -43,15 +36,8 @@ public extension AppHooks {
             let request = addBotAsMember(context: context, peer: bot, to: group)
             _ = pendingToast(request, for: context.window).start(error: failed, completed: { added(group.id) })
         }
-        PeerInfoUIHooks.makeMediaPhotosPage = { PeerMediaPhotosPage() }
         PeerInfoUIHooks.openForum = { ForumUI.open($0, addition: $1, context: $2) }
         PeerInfoUIHooks.selectReportReason = reportReasonSelector(context:)
-        PeerInfoUIHooks.selectVideoAvatar = { context, path, localize, signal, confirm in
-            selectVideoAvatar(context: context, path: path, localize: localize, signal: { signal($0 |> map(profileVideoAvatarState)) }, confirm: confirm)
-        }
-        PeerInfoUIHooks.showAvatarConstructor = { context, photo, video in
-            presentAvatarConstructor(context: context) { makeAvatarVideo($0, updatePhoto: photo, updateVideo: { video($0 |> map(profileVideoAvatarState)) }) }
-        }
         PeerInfoUIHooks.install()
         register(.peerInfoMakeInviteLinksManager, or: nil) { context, peerId in
             let store = InviteLinkStore.shared(context, peerId)
@@ -107,25 +93,4 @@ public func openVoiceChat(context: any AccountContextProtocol, peerId: PeerId, c
 
 func pushProfile<Context: AccountContextProtocol>(_ context: Context, _ peerId: PeerId, from screen: LoomScreenController? = nil, thread: ThreadInfo? = nil, stories: PeerExpiringStoryListContext? = nil, media: PeerMediaCollectionMode? = nil, album: Int32? = nil, reaction: MessageId? = nil, editing: Bool = false, origin: AnalyticsContext? = nil) {
     PeerInfoSession.push(navigation: screen?.navigationController ?? context.bindings.rootNavigation(), context: context, peerId: peerId, threadInfo: thread, stories: stories, source: reaction.map { .reaction($0) } ?? .none, mediaMode: media, albumId: album, initialState: editing ? .Edit : .Normal, analyticsContext: origin)
-}
-
-func peerMediaProfileColors(_ arguments: LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> {
-    let colors: Signal<PeerInfoRowTheme?, NoError> = arguments.native("colors") ?? .single(nil)
-    return colors |> map { $0.map { PeerMediaProfileColors(backgroundColor: $0.backgroundColor, textColor: $0.textColor, accentColor: $0.accentColor, borderColor: $0.borderColor, grayForeground: $0.grayForeground,
-                                                           grayTextColor: $0.grayTextColor, selectedImage: $0.selectedImage, unselectedImage: $0.unselectedImage) } }
-}
-
-private func profileVideoAvatarState(_ state: VideoAvatarGeneratorState) -> PeerInfoVideoAvatarState {
-    switch state {
-    case let .start(thumb): return .start(thumb: thumb)
-    case let .progress(progress): return .progress(progress)
-    case let .complete(thumb, video, keyFrame): return .complete(thumb: thumb, video: video, keyFrame: keyFrame)
-    case .error: return .error
-    }
-}
-
-private func storyMediaHex(_ color: PlatformColor) -> String {
-    let rgb = color.sRGB
-    let r = Int((rgb.redComponent * 255).rounded()), g = Int((rgb.greenComponent * 255).rounded()), b = Int((rgb.blueComponent * 255).rounded()), a = Int((rgb.alphaComponent * 255).rounded())
-    return String(format: "#%02x%02x%02x%02x", r, g, b, a)
 }

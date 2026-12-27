@@ -1,4 +1,5 @@
 import TelegramCore
+import FeatureNavigation
 import PlatformServices
 import Foundation; import PeerInfoLayout
 import Postbox
@@ -61,6 +62,10 @@ public struct PeerInfoRowTheme: Equatable {
     public var unselectedImage: LoomPixelImage = theme.icons[.chatToggleUnselected]
     public var selectedImage: LoomPixelImage = theme.icons[.chatToggleSelected]
     var cardLayout: PeerInfoCardLayout?
+
+    var colors: ProfileColors {
+        ProfileColors(backgroundColor: backgroundColor, textColor: textColor, accentColor: accentColor, borderColor: borderColor, grayForeground: grayForeground, grayTextColor: grayTextColor, selectedImage: selectedImage, unselectedImage: unselectedImage)
+    }
 
     func documentColor(_ color: KeyPath<PeerInfoRowTheme, PlatformColor>) -> String {
         let value = self[keyPath: color]

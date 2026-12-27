@@ -113,9 +113,9 @@ test "an edited commission uses the existing lower bound" {
 
 test "the commission stays between the limits of the server" {
     set(data: ["ready": true, "minCommission": 0, "hasProgram": false, "duration": 3, "minDuration": 0, "ending": false])
-    expect(permille() == 100 && percent() == 10)
+    expect(permille() == 100)
     handle("update", args: ["commission", 1])
-    expect(permille() == 800 && percent() == 80)
+    expect(permille() == 800)
     handle("update", args: ["commission", 0])
     expect(permille() == 10)
     set(minimumConfig: 1, maximumConfig: 500)
@@ -183,4 +183,24 @@ test "a program that has ended delays nothing" {
     handle("done")
     expectCall("ui.confirmTable", count: 1)
     expectCall("ui.info", count: 0)
+}
+
+test "the rate on the page is the rate that is sent, with its tenth" {
+    handle("update", args: ["commission", 0.01])
+    expect(permille() == 17)
+    expect(affiliateCommission(permille()) == "1.7%")
+    expect(affiliateCommission(100) == "10%" && affiliateCommission(lowest()) == "1%")
+    handle("done")
+    expectCall("ui.confirmTable", count: 1)
+    handle("applyConfirmed")
+    expectCall("peers.setStarRefProgram", args: ["", 17, 3])
+}
+
+test "the caption says the chosen time" {
+    set(data: ["ready": true, "commission": 250, "minCommission": 0, "duration": 1, "minDuration": 0, "hasProgram": false, "ending": false])
+    expect(durationCaption() == "1 MONTH")
+    handle("select", args: ["duration", 1])
+    expect(durationCaption() == "3 MONTHS")
+    handle("select", args: ["duration", 6])
+    expect(durationCaption() == "LIFETIME")
 }

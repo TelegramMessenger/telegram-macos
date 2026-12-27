@@ -19,13 +19,14 @@ private let preparedPlatform: Void = {
 
 func prepareTestPlatform() { _ = preparedPlatform }
 
-func makeTestWindow() -> NSWindow {
-    NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 800), styleMask: [.borderless], backing: .buffered, defer: false)
+func makeTestWindow(_ frame: NSRect = NSRect(x: 0, y: 0, width: 600, height: 800)) -> NSWindow {
+    let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    return window
 }
 
 func makeEditorWindow(_ view: NSView, dark: Bool) -> NSWindow {
-    let window = NSWindow(contentRect: view.bounds, styleMask: [.borderless], backing: .buffered, defer: false)
-    window.isReleasedWhenClosed = false
+    let window = makeTestWindow(view.bounds)
     window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
     show(view, in: window)
     return window
@@ -54,9 +55,7 @@ func keyEvent(_ characters: String, code: UInt16, shift: Bool = false, in window
 @available(macOS 12, *)
 func sendKey(_ event: NSEvent, to canvas: DocumentCanvasSession) { canvas.view.keyDown(with: event) }
 
-func inEveryAppearance(_ body: () -> Void) throws {
-    for name in [NSAppearance.Name.aqua, .darkAqua] { try XCTUnwrap(NSAppearance(named: name)).performAsCurrentDrawingAppearance(body) }
-}
+func inEveryAppearance(_ body: () -> Void) throws { try [.aqua, .darkAqua].forEach { try XCTUnwrap(NSAppearance(named: $0)).performAsCurrentDrawingAppearance(body) } }
 
 func georgia(size: CGFloat) -> LoomFont? { LoomFont.named("Georgia", size: size) }
 func emojiFont(size: CGFloat) -> LoomFont? { LoomFont.named("AppleColorEmoji", size: size) }

@@ -1,5 +1,4 @@
 import Foundation
-import ChatCompactRows
 import ChatCore
 import LoomCore
 import LoomUI

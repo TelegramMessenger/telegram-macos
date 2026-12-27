@@ -1,6 +1,6 @@
 import Foundation
 import Postbox
-import HostedRows
+import HostedRows; import LoomUI
 import ChatHistoryModel
 import TelegramTheme
 import TelegramContext
@@ -55,4 +55,19 @@ public extension ChatHistoryMessageRow {
         case let .Short(_, _, header): return isBubbled && header == .normal
         }
     }
+}
+
+public typealias ChatLoomHistoryMotion = LoomRowMotionPlan
+
+public protocol ChatHistoryEntryRow: HostedRowItem {
+    var entry: ChatHistoryEntry { get }
+}
+
+public protocol ChatHistorySeparatorEntryRow: ChatHistoryEntryRow {}
+
+public protocol ChatHistoryServiceEntryRow: ChatHistoryEntryRow {}
+
+public protocol ChatVoiceDictation: AnyObject {
+    var isActive: Bool { get }
+    func dismiss(animated: Bool, keepsRecording: Bool)
 }

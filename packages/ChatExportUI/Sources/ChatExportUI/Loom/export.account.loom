@@ -106,7 +106,7 @@ FormPage(sections: [
     ["header": l10n("ExportData.OtherHeader"), "rows": [
         ["kind": "switch", "id": "sessions", "title": l10n("ExportData.Sessions"), "on": contains(selectedSections(), "sessions")],
         ["kind": "switch", "id": "other", "title": l10n("ExportData.Other"), "on": contains(selectedSections(), "other")]]],
-    ["header": l10n("ExportData.FormatHeader"), "footer": folder.path, "plain": true, "rows": [
+    ["header": l10n("ExportData.FormatHeader"), "footer": folderDisplayPath(folder.path), "plain": true, "rows": [
         ["kind": "selector", "id": "format", "title": l10n("ExportData.Format"), "value": l10n(formats()[format])],
         ["kind": "folder", "id": "folder"]]],
     ["footer": l10n(encrypted ? "EncryptedExport.EncryptedDescription" : "EncryptedExport.RegularDescription"), "rows": [

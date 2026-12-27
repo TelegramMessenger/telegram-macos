@@ -1,5 +1,4 @@
 import Foundation
-import ChatCompactRows
 import ChatModeTypes
 import InlineStickerLayer
 import InputView

@@ -15,7 +15,7 @@ import TelegramUtils
 import TelegramTheme
 import PlatformServices
 
-internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
+internal func renderLottieFrameImage(renderer: any LottieRendererBridge, frame: Int32, size: CGSize, scale: CGFloat) -> LoomPixelImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
         return nil
     }
@@ -29,7 +29,7 @@ internal func renderLottieFrameImage(renderer: MediaLottieRenderer, frame: Int32
         return nil
     }
     var pixels = [UInt8](repeating: 0, count: bytesPerRow * height)
-    guard renderer.renderFrameIfPossible(frame, &pixels, rowWidth, rowCount, rowBytes) else {
+    guard renderer.renderFrameIfPossible(with: frame, pixels: &pixels, width: rowWidth, height: rowCount, bytesPerRow: rowBytes) else {
         return nil
     }
     return LoomBitmap.image(pixels, width: width, height: height, bytesPerRow: bytesPerRow, space: deviceColorSpace)
@@ -45,12 +45,12 @@ internal func writeCachedImageFile(_ image: LoomPixelImage, name: String = "\(ar
     return writeCachedImage(image, to: URL(fileURLWithPath: path), type: type, quality: quality) ? path : nil
 }
 
-func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip: UInt32 = 8 * 1024 * 1024) -> LoomPixelImage? {
+func lottieRaster(from zippedData: Data, size: CGSize, scale: CGFloat, maxUnzip: UInt32 = 8 * 1024 * 1024, renderer: (Data, Int) -> (any LottieRendererBridge)? = { LottieRemoteHooks.makeRenderer($0, maximumOutputSize: $1) }) -> LoomPixelImage? {
     guard size.width > 0, size.height > 0, scale > 0 else {
         return nil
     }
     return autoreleasepool {
-        MediaRenderHooks.makeLottieRendererFromData(zippedData, nil, Int(maxUnzip)).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
+        renderer(zippedData, Int(maxUnzip)).flatMap { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: scale) }
     }
 }
 
@@ -297,7 +297,7 @@ private func fetchCachedAnimatedStickerRepresentation(account: Account, resource
                 decodeFallback: { isolatedCGImage(data: $0) }
             )
         }
-        if image == nil, compressed, let renderer = MediaRenderHooks.makeLottieRendererFromData(data, representation.fitzModifier, 8 * 1024 * 1024) {
+        if image == nil, compressed, let renderer = LottieRemoteHooks.makeRenderer(data, fitzModifier: representation.fitzModifier) {
             image = renderLottieFrameImage(renderer: renderer, frame: 0, size: representation.size, scale: 2.0)
         }
         if let image = image, let path = writeCachedImageFile(image, type: "public.png", quality: 0.4) {
@@ -428,7 +428,7 @@ private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation
     return Signal { subscriber in
         var images: [LoomPixelImage] = []
         for (data, frame) in data {
-            guard let renderer = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024) else {
+            guard let renderer = LottieRemoteHooks.makeRenderer(data) else {
                 subscriber.putCompletion()
                 return EmptyDisposable
             }
@@ -455,7 +455,7 @@ private func fetchCachedSlotRepresentation(data: [(Data, Int32)], representation
 private func fetchCachedDiceRepresentation(data: Data, representation: CachedDiceRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
     return Signal { subscriber in
         if !data.isEmpty,
-           let renderer = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024),
+           let renderer = LottieRemoteHooks.makeRenderer(data),
            let colorImage = renderLottieFrameImage(renderer: renderer, frame: representation.value == diceIdle ? 0 : max(0, renderer.endFrame() - 1), size: representation.size, scale: 2.0) {
             if let path = writeCachedImageFile(colorImage, type: "public.png", quality: 0.4) {
                 subscriber.putNext(.temporaryPath(path))
@@ -468,7 +468,7 @@ private func fetchCachedDiceRepresentation(data: Data, representation: CachedDic
 
 public func getAnimatedStickerThumb(data: Data, size: CGSize = CGSize(width: 512, height: 512)) -> Signal<String?, NoError> {
     return .single(data) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { data -> String? in
-        let image = MediaRenderHooks.makeLottieRendererFromData(data, nil, 8 * 1024 * 1024).map { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: 2.0) } ?? isolatedWebPRaster(data)?.cgImage
+        let image = LottieRemoteHooks.makeRenderer(data).map { renderLottieFrameImage(renderer: $0, frame: 0, size: size, scale: 2.0) } ?? isolatedWebPRaster(data)?.cgImage
         return image.flatMap { writeCachedImageFile($0, name: "temp_as_\(arc4random64()).png", type: "public.png", quality: 1) }
     } |> deliverOnMainQueue
 }

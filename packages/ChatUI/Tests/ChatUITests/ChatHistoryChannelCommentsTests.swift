@@ -1,6 +1,5 @@
 import Foundation
 import XCTest
-import ChatCompactRows
 import ChatCore
 import ChatHistoryModel
 import HostedRows

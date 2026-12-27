@@ -1,7 +1,7 @@
+@testable import ChatUI
 import Foundation
 import XCTest
 import TelegramMedia; import OnDeviceSpeech
-@testable import ChatCompactRows
 
 final class AudioWaveformPeaksTests: XCTestCase {
     private var ramp: Data {

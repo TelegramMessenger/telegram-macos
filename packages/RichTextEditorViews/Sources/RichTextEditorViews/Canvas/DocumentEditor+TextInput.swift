@@ -82,7 +82,7 @@ extension DocumentEditor {
         return applyPendingFormat(to: mapper.attributes(for: CharacterAttributes(), style: .body))
     }
 
-    var selectedGlobalRange: (Int, Int) {
+    public var selectedGlobalRange: (Int, Int) {
         get { (anchor, head) }
         set {
             clearTableSelection()
@@ -129,7 +129,7 @@ extension DocumentEditor {
 
 @available(macOS 12, *)
 extension DocumentEditor {
-    func insert(_ text: String, replacing replacementRange: NSRange) {
+    public func insert(_ text: String, replacing replacementRange: NSRange) {
         let range = textInputReplacementRange(replacementRange)
         guard !text.isEmpty || range.length > 0 else {
             unmark()
@@ -152,7 +152,7 @@ extension DocumentEditor {
         notifySelectionChanged()
     }
 
-    func mark(_ text: String, selecting selectedRange: NSRange, replacing replacementRange: NSRange) {
+    public func mark(_ text: String, selecting selectedRange: NSRange, replacing replacementRange: NSRange) {
         if text.isEmpty, hasMarkedText() || replacementRange.location == NSNotFound {
             cancelMarkedText()
             return
@@ -181,7 +181,7 @@ extension DocumentEditor {
         notifySelectionChanged()
     }
 
-    func unmark() {
+    public func unmark() {
         guard markedTextState != nil else { return }
         markedTextState = nil
         discardMarkedText()
@@ -200,8 +200,8 @@ extension DocumentEditor {
     }
 
     func hasMarkedText() -> Bool { markedTextState != nil }
-    var markedRange: NSRange { markedTextState?.range ?? NSRange(location: NSNotFound, length: 0) }
-    var selection: NSRange { NSRange(location: selFrom, length: selTo - selFrom) }
+    public var markedRange: NSRange { markedTextState?.range ?? NSRange(location: NSNotFound, length: 0) }
+    public var selection: NSRange { NSRange(location: selFrom, length: selTo - selFrom) }
 
     private func textInputReplacementRange(_ range: NSRange) -> NSRange {
         let range = range.location == NSNotFound ? markedTextState?.range ?? selection : range
@@ -209,12 +209,12 @@ extension DocumentEditor {
         return NSRange(location: location, length: min(max(0, range.length), documentSize - location))
     }
 
-    func substring(in proposedRange: NSRange) -> (text: NSAttributedString, range: NSRange)? {
+    public func substring(in proposedRange: NSRange) -> (text: NSAttributedString, range: NSRange)? {
         let range = clampedTextInputRange(proposedRange)
         return (NSAttributedString(string: text(inGlobalRange: range.location, NSMaxRange(range))), range)
     }
 
-    func rect(for proposedRange: NSRange) -> (rect: NSRect, range: NSRange)? {
+    public func rect(for proposedRange: NSRange) -> (rect: NSRect, range: NSRange)? {
         let range = clampedTextInputRange(proposedRange)
         let rect = selectionRects(globalFrom: range.location, globalTo: NSMaxRange(range)).first ?? caretRect(forGlobal: range.location)
         return (rect, range)
@@ -226,5 +226,5 @@ extension DocumentEditor {
         return NSRange(location: start, length: length)
     }
 
-    func index(at point: NSPoint) -> Int { closestGlobalPosition(to: point) }
+    public func index(at point: NSPoint) -> Int { closestGlobalPosition(to: point) }
 }

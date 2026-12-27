@@ -158,7 +158,6 @@ final class MediaPlayerContext {
     }
     private let audioFeatureTap: (any MediaPlayerAudioTap)?
     private(set) var audioRenderer: MediaPlayerAudioRendererContext?
-    private var forceAudioToSpeaker = false
     fileprivate let videoRenderer: VideoPlayerProxy<MediaPlayerSurface>
     
     func primeAudioFeatures() {

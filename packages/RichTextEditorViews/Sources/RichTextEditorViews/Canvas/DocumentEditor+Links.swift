@@ -30,9 +30,9 @@ extension DocumentEditor {
         }
     }
 
-    func selectedText() -> String { text(inGlobalRange: selFrom, selTo) }
+    public func selectedText() -> String { text(inGlobalRange: selFrom, selTo) }
 
-    func applyLink(text rawText: String, url: String?) {
+    public func applyLink(text rawText: String, url: String?) {
         let text = rawText.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ")
         if !text.isEmpty, text == selectedText() {
             if let url { setLink(url) } else { removeLink() }
@@ -44,7 +44,7 @@ extension DocumentEditor {
         if let url { setLink(url) } else { removeLink() }
     }
 
-    func currentLink() -> String? {
+    public func currentLink() -> String? {
         let targets = characterFormatTargets()
         guard !targets.isEmpty else { return nil }
         var values = Set<String>()

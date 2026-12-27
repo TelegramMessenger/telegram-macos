@@ -9,8 +9,8 @@ import TelegramContext
 import CallEngine
 import MediaPlayerCore
 
-public extension AppAction where Input == (any SharedAccountContextProtocol, PresentationGroupCall, PlatformWindow), Output == Void {
-    static var callsCorePresentUpgradedConferenceCall: Self { .init("callsCore.presentUpgradedConferenceCall") }
+public extension AppAction {
+    static var callsCorePresentUpgradedConferenceCall: AppAction<(any SharedAccountContextProtocol, PresentationGroupCall, PlatformWindow), Void> { .init("callsCore.presentUpgradedConferenceCall") }
 }
 
 public protocol CallHost: SharedAccountContextProtocol {

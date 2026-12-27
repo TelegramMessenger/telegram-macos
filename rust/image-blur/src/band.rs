@@ -1,6 +1,10 @@
+use std::sync::Mutex;
+use std::thread::Builder;
+
 use crate::number::Number;
 
 const LINES: usize = 4;
+const BLOCK: usize = 32;
 
 pub struct Picture {
     pub width: usize,
@@ -40,12 +44,16 @@ impl Picture {
         for (band, rows) in bands.iter_mut().zip(rows.chunks_mut(lines * self.row_bytes)) {
             band.rows = rows;
         }
-        let Some(mut own) = bands.pop() else { return };
-        std::thread::scope(|scope| {
-            for mut band in bands {
-                scope.spawn(move || self.blur_band::<Column, Sum>(&mut band, mean));
+        let helpers = bands.len() - 1;
+        let bands = Mutex::new(bands);
+        let work = || {
+            while let Some(mut band) = bands.lock().ok().and_then(|mut bands| bands.pop()) {
+                self.blur_band::<Column, Sum>(&mut band, mean);
             }
-            self.blur_band::<Column, Sum>(&mut own, mean);
+        };
+        std::thread::scope(|scope| {
+            let _ = (0..helpers).try_for_each(|_| Builder::new().spawn_scoped(scope, work).map(drop));
+            work();
         });
     }
 
@@ -141,11 +149,33 @@ impl Picture {
             add(x, 1);
         }
         add(last, half.saturating_sub(last));
-        for x in 0..=last {
-            out[x] = sum.map(mean);
-            let (entering, leaving) = (&columns[(x + half + 1).min(last)], &columns[x.saturating_sub(half)]);
-            for channel in 0..4 {
-                sum[channel] = sum[channel].plus(Sum::from(entering[channel])).minus(Sum::from(leaving[channel]));
+        let mut sums = [[Sum::ZERO; 4]; BLOCK];
+        for (block, out) in out.chunks_mut(BLOCK).enumerate() {
+            let (start, count) = (block * BLOCK, out.len());
+            if start < half || start + count + half > last {
+                for (x, out) in (start..).zip(out) {
+                    *out = sum.map(mean);
+                    let (entering, leaving) = (&columns[(x + half + 1).min(last)], &columns[x.saturating_sub(half)]);
+                    for channel in 0..4 {
+                        sum[channel] =
+                            sum[channel].plus(Sum::from(entering[channel])).minus(Sum::from(leaving[channel]));
+                    }
+                }
+                continue;
+            }
+            let (entering, leaving) = (&columns[start + half + 1..][..count], &columns[start - half..][..count]);
+            let sums = &mut sums[..count];
+            for ((step, entering), leaving) in sums.iter_mut().zip(entering).zip(leaving) {
+                for channel in 0..4 {
+                    step[channel] = Sum::from(entering[channel]).minus(Sum::from(leaving[channel]));
+                }
+            }
+            for step in sums.iter_mut() {
+                let next = [0, 1, 2, 3].map(|channel| sum[channel].plus(step[channel]));
+                *step = std::mem::replace(&mut sum, next);
+            }
+            for (out, &sum) in out.as_flattened_mut().iter_mut().zip(sums.as_flattened()) {
+                *out = mean(sum);
             }
         }
     }

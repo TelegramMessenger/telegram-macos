@@ -110,7 +110,7 @@ on primary() {
 
 FormPage(ready: available(), sections: [
     ["id": "member"],
-    ["id": "rights", "gap": 16, "header": l10n("GroupPermission.SectionTitle"), "table": true],
+    ["id": "rights", "header": l10n("GroupPermission.SectionTitle")],
     ["id": "duration", "hidden": !durationChoices, "header": l10n("GroupPermission.Duration")],
     ["hidden": durationChoices && attribution() == nil, "rows": [
         ["kind": "value", "id": "timeout", "hidden": durationChoices, "title": l10n("GroupPermission.Duration"), "value": duration(until())],

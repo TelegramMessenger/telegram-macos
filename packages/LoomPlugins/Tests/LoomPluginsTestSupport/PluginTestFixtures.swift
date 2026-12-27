@@ -21,6 +21,12 @@ extension XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
         return directory
     }
+
+    @discardableResult public func waitFor(seconds: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+        let deadline = Date(timeIntervalSinceNow: seconds)
+        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
+        return condition()
+    }
 }
 
 public func pluginSoundPayload(seconds: Double, rate: Int, channels: Int, seed: Int) -> Data {

@@ -1,5 +1,5 @@
 import InlineStickerLayer; import Foundation
-import ChatCompactRows; import ChatCore; import ChatHistoryModel; import ChatModeTypes
+import ChatCore; import ChatHistoryModel; import ChatModeTypes
 import LoomUI
 import Postbox; import TelegramCore; import TelegramTheme
 import LoomSignalBridge; import PlatformServices; import FoundationUtils; import Colors

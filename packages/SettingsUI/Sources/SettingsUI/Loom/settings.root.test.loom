@@ -784,3 +784,9 @@ test "a found power saving setting has the icon of General and one a section" {
     ]])
     expect(element("1-icon").exists && element("2-icon").exists)
 }
+
+test "a new search starts at the top of the results" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "a")
+    set(query: "an")
+    expectCall("scroll.to", args: ["search-scroll", "top", false], count: 1)
+}

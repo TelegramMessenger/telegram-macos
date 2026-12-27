@@ -33,37 +33,22 @@ public struct FragmentItemInfoScreenInitialData: Equatable {
         ]
     }
 
-    private var purchaseFields: [String: Value] {
+    public var usernameDetails: Value {
         let info = collectibleItemInfo
-        return [
+        return .record([
             "date": .string(stringForMediumDate(timestamp: info.purchaseDate)),
             "crypto": .string(formatCurrencyAmount(info.cryptoCurrencyAmount, currency: info.cryptoCurrency).prettyCurrencyNumber),
             "fiat": .string(formatCurrencyAmount(info.currencyAmount, currency: info.currency).prettyCurrencyNumber),
-            "url": .string(info.url),
-        ]
-    }
-
-    public var usernameDetails: Value {
-        var fields = purchaseFields
-        fields["subject"] = .string(subject)
-        fields["peerTitle"] = peer.map { .string($0._asPeer().displayTitle) } ?? .null
-        return .record(fields)
+            "url": .string(info.url), "subject": .string(subject),
+            "peerTitle": peer.map { .string($0._asPeer().displayTitle) } ?? .null,
+        ])
     }
 }
 
 public func FragmentItemInitialData(context: any AccountContextProtocol, peerId: EnginePeer.Id, subject: FragmentItemInfoScreenSubject) -> Signal<FragmentItemInfoScreenInitialData?, NoError> {
-    let info: Signal<TelegramCollectibleItemInfo?, NoError>
-    let value: String
-    let isPhone: Bool
-    switch subject {
-    case let .username(username):
-        info = context.engine.peers.getCollectibleUsernameInfo(username: username)
-        value = username
-        isPhone = false
-    case let .phoneNumber(phoneNumber):
-        info = context.engine.peers.getCollectiblePhoneNumberInfo(phoneNumber: phoneNumber)
-        value = phoneNumber
-        isPhone = true
+    let (info, value, isPhone) = switch subject {
+    case let .username(username): (context.engine.peers.getCollectibleUsernameInfo(username: username), username, false)
+    case let .phoneNumber(number): (context.engine.peers.getCollectiblePhoneNumberInfo(phoneNumber: number), number, true)
     }
     return combineLatest(context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)), info)
         |> map { peer, result in

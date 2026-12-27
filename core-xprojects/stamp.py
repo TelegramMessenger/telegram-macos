@@ -29,10 +29,22 @@ def link_bytes(path):
 def contents(path, exclude=LEFT_OUT):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() and not path.is_symlink() else (path.parent, f":(literal){path.name}")
-    entries = [entry.split(b"\t", 1) for entry in git(folder, "ls-files", "-s", "-z", "--", chosen, *exclude).split(b"\0") if entry]
-    found = {os.fsdecode(name): kind.split()[1].decode() for kind, name in entries}
-    nested = {os.fsdecode(name) for kind, name in entries if kind.startswith(b"160000")}
-    changed = {os.fsdecode(name) for name in git(folder, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude).split(b"\0") if name}
+    found, nested, changed = {}, set(), set()
+    listing = git(folder, "ls-files", "-t", "-s", "-c", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude)
+    for entry in listing.split(b"\0"):
+        if not entry:
+            continue
+        if entry.startswith(b"? "):
+            changed.add(os.fsdecode(entry[2:]))
+            continue
+        header, raw = entry.split(b"\t", 1)
+        tag, mode, blob, _ = header.split()
+        name = os.fsdecode(raw)
+        found[name] = blob.decode()
+        if mode == b"160000":
+            nested.add(name)
+        if tag == b"C":
+            changed.add(name)
     written = []
     for name in sorted(nested | changed):
         place = folder / name

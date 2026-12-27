@@ -4,13 +4,14 @@ meta ready = "data"
 meta analytics = "auth.qr"
 
 import auth
+import time
 
 state data = ["ready": false, "token": nil, "updatedAt": 0, "passkeyAvailable": false] from auth.step("qr")
 state qrLoad = ["ready": false, "token": nil, "loadingCycle": 0, "loadingStartedAt": nil, "loadingElapsed": nil]
-state revealTimer = nil
-state matrixTimer = nil
 state revealed = false
 state matrixVisible = true
+state revealTick = 0 from time.tick(revealDelay() * 1000, 1, qrLoad.loadingCycle, !loading() && !revealed)
+state matrixTick = 0 from time.tick(1200, 1, qrLoad.loadingCycle, revealed && matrixVisible)
 
 func loading() = data.token == nil
 func revealDelay() = max(1, 3 - (qrLoad.loadingElapsed ?? 2))
@@ -35,24 +36,12 @@ on change(name) {
         let cycleChanged = next.loadingCycle != qrLoad.loadingCycle
         qrLoad = next
         if cycleChanged {
-            revealTimer.cancel()
-            revealTimer = nil
-            matrixTimer.cancel()
-            matrixTimer = nil
             revealed = false
             matrixVisible = true
         }
-        if !loading() && !revealed && revealTimer == nil {
-            revealTimer = after(revealDelay()) {
-                revealTimer = nil
-                revealed = true
-                matrixTimer = after(1.2) {
-                    matrixTimer = nil
-                    matrixVisible = false
-                }
-            }
-        }
     }
+    if name == "revealTick" && revealTick > 0 { revealed = true }
+    if name == "matrixTick" && matrixTick > 0 { matrixVisible = false }
 }
 
 ScrollView {

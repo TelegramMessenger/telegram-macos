@@ -124,7 +124,7 @@ final class BlockStackTests: AppKitTestCase {
         let viewport = CGRect(x: 0, y: 0, width: 320, height: 240)
         let editor = RichTextEditorView(frame: viewport)
         editor.document = Document(blocks: blocks)
-        editor.layoutSubtreeIfNeeded()
+        editor.view.layoutSubtreeIfNeeded()
         let canvas = editor.canvas
         let visible = canvas.root.visibleRange(in: viewport)
         XCTAssertTrue(visible.count > 0 && visible.count < canvas.boxes.count)

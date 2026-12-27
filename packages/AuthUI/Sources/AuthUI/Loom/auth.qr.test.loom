@@ -60,6 +60,20 @@ test "loading cycles and elapsed reveal delay update from token transitions" {
     expectCall("auth.cancelQr", count: 1)
 }
 
+test "the code opens after its delay and closes the matrix" {
+    set(data: ["ready": true, "token": nil, "updatedAt": 100.0, "passkeyAvailable": false])
+    handle("change", args: ["data"])
+    set(data: ["ready": true, "token": "abc", "updatedAt": 102.5, "passkeyAvailable": false])
+    handle("change", args: ["data"])
+    expect(!state("revealed") && state("matrixVisible"))
+    set(revealTick: 1)
+    handle("change", args: ["revealTick"])
+    expect(state("revealed") && state("matrixVisible"))
+    set(matrixTick: 1)
+    handle("change", args: ["matrixTick"])
+    expect(state("revealed") && !state("matrixVisible"))
+}
+
 test "a short viewport scrolls from the full QR code to both sign-in actions" {
     scenario("short")
     expect(element("qr").frame.y >= 0)

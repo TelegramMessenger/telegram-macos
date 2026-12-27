@@ -40,7 +40,7 @@ final class CanvasTableNavTests: XCTestCase {
         XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: a.globalStart + 2, down: false)), .paragraph(BlockID("top")))
         XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: a.globalStart + 2, down: true)), .paragraph(BlockID("cp")))
         XCTAssertEqual(ref(v2, at: v2.verticalPosition(from: c.globalStart + 2, down: true)), .paragraph(BlockID("bot")))
-        v2.setCaret(global: top.globalStart); v2.moveDown(nil)
+        v2.setCaret(global: top.globalStart); XCTAssertTrue(v2.performCommand("moveDown:"))
         XCTAssertEqual(ref(v2, at: v2.head), .paragraph(BlockID("ap")))
     }
 

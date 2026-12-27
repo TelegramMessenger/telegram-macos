@@ -275,6 +275,10 @@
     "description": "UTF-8 files by path relative to the skin folder, including manifest.json, theme.json, style.json, palette.json, components/<Contract>.loom or skin.json.",
     "type": "object"
   },
+  "fix": {
+    "description": "Write the certain repairs; with dry_run only show their diff.",
+    "type": "boolean"
+  },
   "goal": {
     "description": "One validation rule, e.g. fix spacing, fix truncation, align edges or fix field insets.",
     "type": "string"

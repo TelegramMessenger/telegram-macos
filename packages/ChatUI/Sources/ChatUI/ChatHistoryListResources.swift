@@ -90,7 +90,7 @@ extension ChatLoomHistoryList {
             if fallback.oldWidth != width { measureCompact(fallback, width: width) }
             return .service(fallback.drawn())
         }
-        if let service = item as? ChatHistoryServiceRow {
+        if let service = item as? ChatLoomHistoryServiceItem {
             let width = drawnWidth?.points ?? root.bounds.width
             if service.oldWidth != width { measureCompact(service, width: width) }
             return ChatLoomDrawnService.service(service, width: width).map { .service($0) } ?? .hosted

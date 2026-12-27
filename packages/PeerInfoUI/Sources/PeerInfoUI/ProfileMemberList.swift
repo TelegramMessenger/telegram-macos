@@ -5,6 +5,7 @@ import ChatHistoryModel
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -14,7 +15,7 @@ import TelegramTheme
 import TelegramUtils
 import Colors
 
-final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrary {
+final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrary, LoomAppDataHost {
     private struct Member {
         var peer: Peer
         var presence: TelegramUserPresence?
@@ -49,7 +50,6 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
     let context: Context
     let editMode: Signal<Bool, NoError>
     let colors: Signal<PeerInfoRowTheme?, NoError>
-    private(set) var source: (key: String, close: () -> Void)?
     let peerId: PeerId
     let origin: AnalyticsContext
     var images: any LoomPeerAvatarSource
@@ -72,17 +72,15 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         self.peerId = peerId
         self.origin = origin
         self.images = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages)
-        source = (context as? any LoomAppDataAccountProviding)?.loomAppData.memberList(peerId: peerId, rows: rows, loadMore: { [weak self] in self?.loadMore() }, refresh: { [weak self] in self?.refresh($0, run: $1) },
-            remove: { [weak self] in self?.remove($0, peer: $1, request: $2, failed: $3) },
-            ban: { context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)) })
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
-        screen.state["source"] = .string(source?.key ?? "")
+        screen.state["source"] = .string("members")
         screen.images = images
     }
 
     func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("memberList") { self }
         screen.onPublish = { [weak self, weak screen] in self?.present($0, screen: screen) }
         screen.onScroll = { [weak screen] offset, height in
             guard let screen else { return }
@@ -90,12 +88,38 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         }
     }
 
-    func close() { source?.close() }
+    func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        guard case .memberList = request.fields else { return {} }
+        let engine = context.engine
+        return rows(engine.loomProfileView(peerId: peerId), stories: engine.peerStoryStats, activities: engine.peerInputActivitiesMap(peerId: peerId)).start(next: update).dispose
+    }
+
+    func perform(_ request: LoomActionRequest, call: LoomCall) {
+        let engine = context.engine
+        switch request.fields {
+        case .loadMoreMembers:
+            loadMore()
+        case .refreshMemberStories(_, let inputPeerIds):
+            refresh(inputPeerIds.compactMap { Int64($0.text).map(PeerId.init) }, run: engine.refreshStoryStats)
+        case .removeMember(_, let inputPeerId, let inputFailed):
+            guard let id = Int64(inputPeerId).map(PeerId.init) else { return }
+            let failed = { call.send(inputFailed, []) }
+            let peer = engine.data.get(EngineItem.Peer.Peer(id: id))
+            let request: Signal<Void, NoError> = peerId.namespace == Namespaces.Peer.CloudChannel
+                ? context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: id, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max))
+                : engine.peers.removePeerMember(peerId: peerId, memberId: id) |> deliverOnMainQueue |> `catch` { _ -> Signal<Void, NoError> in
+                    failed()
+                    return .complete()
+                }
+            remove(id, peer: peer, request: request, failed: failed)
+        default:
+            break
+        }
+    }
 
     deinit {
         actions.dispose()
         storyProgress.dispose()
-        close()
     }
 
     func rows(_ views: Signal<PeerView, NoError>, stories: @escaping (Set<PeerId>) -> Signal<[PeerId: PeerStoryStats], NoError>, activities: Signal<[PeerId: PeerInputActivity], NoError>) -> Signal<Value, NoError> {

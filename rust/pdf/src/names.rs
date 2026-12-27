@@ -1,0 +1,162 @@
+use std::{collections::HashMap, sync::LazyLock};
+
+const OTHERS: &str = "notequal ≠ infinity ∞ lessequal ≤ greaterequal ≥ partialdiff ∂ summation ∑ product ∏ pi π integral ∫ Omega Ω radical √ approxequal ≈ Delta ∆ lozenge ◊ Euro € Gbreve Ğ gbreve ğ Idotaccent İ Scedilla Ş scedilla ş Cacute Ć cacute ć Ccaron Č ccaron č dcroat đ Dcroat Đ Abreve Ă abreve ă Aogonek Ą aogonek ą Dcaron Ď dcaron ď Ecaron Ě ecaron ě Eogonek Ę eogonek ę Lacute Ĺ lacute ĺ Lcaron Ľ lcaron ľ Nacute Ń nacute ń Ncaron Ň ncaron ň Ohungarumlaut Ő ohungarumlaut ő Racute Ŕ racute ŕ Rcaron Ř rcaron ř Sacute Ś sacute ś Tcaron Ť tcaron ť Tcommaaccent Ţ tcommaaccent ţ Uhungarumlaut Ű uhungarumlaut ű Uring Ů uring ů Zacute Ź zacute ź Zdotaccent Ż zdotaccent ż Amacron Ā amacron ā Emacron Ē emacron ē Imacron Ī imacron ī Omacron Ō omacron ō Umacron Ū umacron ū Alpha Α Beta Β Gamma Γ Epsilon Ε Zeta Ζ Eta Η Theta Θ Iota Ι Kappa Κ Lambda Λ Mu Μ Nu Ν Xi Ξ Omicron Ο Pi Π Rho Ρ Sigma Σ Tau Τ Upsilon Υ Phi Φ Chi Χ Psi Ψ alpha α beta β gamma γ delta δ epsilon ε epsilon1 ϵ zeta ζ eta η theta θ theta1 ϑ iota ι kappa κ lambda λ nu ν xi ξ omicron ο rho ρ rho1 ϱ sigma σ sigma1 ς tau τ upsilon υ phi φ phi1 ϕ chi χ psi ψ omega ω omega1 ϖ Upsilon1 ϒ universal ∀ existential ∃ suchthat ∋ asteriskmath ∗ congruent ≅ therefore ∴ perpendicular ⊥ similar ∼ minute ′ second ″ club ♣ diamond ♦ heart ♥ spade ♠ arrowboth ↔ arrowleft ← arrowup ↑ arrowright → arrowdown ↓ proportional ∝ equivalence ≡ aleph ℵ Ifraktur ℑ Rfraktur ℜ weierstrass ℘ circlemultiply ⊗ circleplus ⊕ emptyset ∅ intersection ∩ union ∪ propersuperset ⊃ reflexsuperset ⊇ notsubset ⊄ propersubset ⊂ reflexsubset ⊆ element ∈ notelement ∉ angle ∠ gradient ∇ dotmath ⋅ logicaland ∧ logicalor ∨ arrowdblboth ⇔ arrowdblleft ⇐ arrowdblup ⇑ arrowdblright ⇒ arrowdbldown ⇓ angleleft 〈 angleright 〉 ff ﬀ ffi ﬃ ffl ﬄ nbspace \u{A0} sfthyphen \u{AD} dotlessj ȷ afii61352 № checkmark ✓ filledbox ■ H18533 ■ openbullet ◦ apple \u{F8FF} franc ₣";
+const EXTRA_MAC: &str = "Lslash lslash Scaron scaron Zcaron zcaron brokenbar Eth eth Yacute yacute Thorn thorn minus multiply onesuperior twosuperior threesuperior onehalf onequarter threequarters franc Gbreve gbreve Idotaccent Scedilla scedilla Cacute cacute Ccaron ccaron dcroat";
+
+pub struct GlyphNames {
+    pub standard: &'static [&'static str],
+    pub scalars: HashMap<&'static str, char>,
+    names: HashMap<char, &'static str>,
+    pub standard_codes: [Option<&'static str>; 256],
+    pub mac_order: Vec<&'static str>,
+}
+
+pub static GLYPHS: LazyLock<GlyphNames> = LazyLock::new(GlyphNames::new);
+
+impl GlyphNames {
+    fn new() -> Self {
+        let standard = &path_raster::STANDARD_NAMES[1..=228];
+        let text = " !\"#$%&’()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_‘abcdefghijklmnopqrstuvwxyz{|}~¡¢£⁄¥ƒ§¤'“«‹›ﬁﬂ–†‡·¶•‚„”»…‰¿`´ˆ˜¯˘˙¨˚¸˝˛ˇ—ÆªŁØŒºæıłøœß¹¬µ™Ð½±Þ¼÷¦°þ¾²®−ð×³©ÁÂÄÀÅÃÇÉÊËÈÍÎÏÌÑÓÔÖÒÕŠÚÛÜÙÝŸŽáâäàåãçéêëèíîïìñóôöòõšúûüùýÿž";
+        let mut map: HashMap<_, _> = standard.iter().copied().zip(text.chars()).collect();
+        let mut pairs = OTHERS.split(' ');
+        while let (Some(name), Some(value)) = (pairs.next(), pairs.next()) {
+            if let Some(ch) = value.chars().next() {
+                map.insert(name, ch);
+            }
+        }
+        let scalars = map;
+        let mut map = HashMap::new();
+        for (&name, &ch) in scalars.iter() {
+            let slot = map.entry(ch).or_insert(name);
+            *slot = name.min(*slot);
+        }
+        let names = map;
+        let mut codes = [None; 256];
+        let ranges = [
+            32..=126,
+            161..=175,
+            177..=180,
+            182..=189,
+            191..=191,
+            193..=200,
+            202..=203,
+            205..=208,
+            225..=225,
+            227..=227,
+            232..=235,
+            241..=241,
+            245..=245,
+            248..=251,
+        ];
+        for (index, &name) in ranges.into_iter().flatten().zip(standard.iter()) {
+            codes[index] = Some(name)
+        }
+
+        let mac_order = [".notdef", ".null", "nonmarkingreturn"]
+            .into_iter()
+            .chain(MAC[32..].iter().flatten().map(|ch| names.get(ch).copied().unwrap_or_default()))
+            .chain(EXTRA_MAC.split_ascii_whitespace())
+            .collect();
+        Self { standard, scalars, names, standard_codes: codes, mac_order }
+    }
+
+    pub fn placed(&self, glyph: usize) -> Option<char> {
+        self.scalar(self.mac_order.get(glyph)?)
+    }
+    pub fn name(&self, ch: char) -> Option<&'static str> {
+        self.names.get(&ch).copied()
+    }
+
+    pub fn scalar(&self, name: &str) -> Option<char> {
+        let base = name.split_once('.').filter(|(head, _)| !head.is_empty()).map_or(name, |(head, _)| head);
+        if let Some(&ch) = self.scalars.get(base) {
+            return Some(ch);
+        }
+        let (hex, count) =
+            if let Some(hex) = base.strip_prefix("uni") { (hex, 4) } else { (base.strip_prefix('u')?, 6) };
+        let digits = hex.get(..hex.len().min(count))?;
+        if digits.len() < 4 || !digits.is_ascii() {
+            return None;
+        }
+        char::from_u32(u32::from_str_radix(digits, 16).ok()?)
+    }
+}
+type Encoding = [Option<char>; 256];
+
+fn codes(groups: &[(usize, &str)]) -> Encoding {
+    let mut codes = [None; 256];
+    for &(start, text) in groups {
+        for (slot, ch) in codes[start..].iter_mut().zip(text.chars()) {
+            *slot = Some(ch)
+        }
+    }
+    codes
+}
+
+fn latin(start: usize, end: usize, codes: &mut Encoding) {
+    for (i, slot) in codes.iter_mut().enumerate().take(end + 1).skip(start) {
+        *slot = char::from_u32(i as u32)
+    }
+}
+
+pub static WINDOWS: LazyLock<Encoding> = LazyLock::new(|| {
+    let mut table = codes(&[(128, "€•‚ƒ„…†‡ˆ‰Š‹Œ•Ž••‘’“”•–—˜™š›œ•žŸ")]);
+    latin(32, 126, &mut table);
+    latin(160, 255, &mut table);
+    table
+});
+
+pub static MAC: LazyLock<Encoding> = LazyLock::new(|| {
+    let mut table = codes(&[(
+        128,
+        "ÄÅÇÉÑÖÜáàâäãåçéèêëíìîïñóòôöõúùûü†°¢£§•¶ß®©™´¨≠ÆØ∞±≤≥¥µ∂∑∏π∫ªºΩæø¿¡¬√ƒ≈∆«»…\u{A0}ÀÃÕŒœ–—“”‘’÷◊ÿŸ⁄¤‹›ﬁﬂ‡·‚„‰ÂÊÁËÈÍÎÏÌÓÔ\u{F8FF}ÒÚÛÙıˆ˜¯˘˙˚¸˝˛ˇ",
+    )]);
+    latin(32, 126, &mut table);
+    table
+});
+
+pub static SYMBOL: LazyLock<Encoding> = LazyLock::new(|| {
+    codes(&[
+        (32, " !∀#∃%&∋()∗+,−./0123456789:;<=>?≅ΑΒΧ∆ΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ[∴]⊥_‾αβχδεφγηιϕκλµνοπθρστυϖωξψζ{|}∼"),
+        (160, "€ϒ′≤⁄∞ƒ♣♦♥♠↔←↑→↓°±″≥×∝∂•÷≠≡≈…⏐⎯↵ℵℑℜ℘⊗⊕∅∩∪⊃⊇⊄⊂⊆∈∉∠∇®©™∏√⋅¬∧∨⇔⇐⇑⇒⇓◊〈®©™∑⎛⎜⎝⎡⎢⎣⎧⎨⎩⎪ 〉∫⌠⎮⌡⎞⎟⎠⎤⎥⎦⎫⎬⎭"),
+    ])
+});
+
+pub static DINGBATS: LazyLock<Encoding> = LazyLock::new(|| {
+    let mut codes = [None; 256];
+    codes[32] = Some(' ');
+    for (start, end, base) in [
+        (33, 126, 0x2701),
+        (0xa1, 0xa7, 0x2761),
+        (0xac, 0xb5, 0x2460),
+        (0xb6, 0xd4, 0x2776),
+        (0xd8, 0xef, 0x2798),
+        (0xf1, 0xfe, 0x27b1),
+    ] {
+        for (i, slot) in codes[start..=end].iter_mut().enumerate() {
+            *slot = char::from_u32(base + i as u32)
+        }
+    }
+    for (code, ch) in [
+        (0x25, 0x260e),
+        (0x2a, 0x261b),
+        (0x2b, 0x261e),
+        (0x48, 0x2605),
+        (0x6c, 0x25cf),
+        (0x6e, 0x25a0),
+        (0x73, 0x25b2),
+        (0x74, 0x25bc),
+        (0x75, 0x25c6),
+        (0x77, 0x25d7),
+        (0xa8, 0x2663),
+        (0xa9, 0x2666),
+        (0xaa, 0x2665),
+        (0xab, 0x2660),
+        (0xd5, 0x2192),
+        (0xd6, 0x2194),
+        (0xd7, 0x2195),
+    ] {
+        codes[code] = char::from_u32(ch)
+    }
+    codes
+});

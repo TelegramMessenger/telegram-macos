@@ -15,6 +15,7 @@ meta host = "SettingsUI.SettingsRootHost"
 requires account
 
 import ui
+import scroll
 import navigate
 import settingsRoot
 import account
@@ -841,7 +842,7 @@ component SearchDirectory() {
                 }
                 Spacer().frame(height: max(10, bottomInset))
             }.fillWidth()
-        }.fillWidth().fillHeight().id("directory-scroll")
+        }.fillWidth().fillHeight().id("directory-scroll").onChange(of: query) { scroll.to("directory-scroll", "top", false) }
     }.fillWidth().fillHeight()
 }
 
@@ -870,8 +871,9 @@ component SearchResults() {
                 }
                 Spacer().frame(height: bottomInset)
             }.fillWidth()
-        }.fillWidth().fillHeight().opacity(hasItems ? 1 : 0)
+        }.fillWidth().fillHeight().opacity(hasItems ? 1 : 0).id("search-scroll")
             .animation(duration: animated ? 0.2 : 0, curve: "easeOut")
+            .onChange(of: query) { scroll.to("search-scroll", "top", false) }
     }.fillWidth().fillHeight()
 }
 

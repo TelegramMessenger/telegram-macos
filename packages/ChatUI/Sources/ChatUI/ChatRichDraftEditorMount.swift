@@ -48,11 +48,11 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
         self.screen = screen
     }
 
-    func currentOutgoing() -> [RichTextOutgoingBlock]? { editor.outgoingBlocks() }
+    func currentOutgoing() -> [RichTextOutgoingBlock]? { editor.canvas.outgoingBlocks() }
     func currentMedia() -> [String: Media] { mediaCache }
     func reseedEditorOnNextUpdate() { _ = screen.view.runtime.handle("requestReseed", []) }
-    func undoInline() { editor.undo() }
-    func redoInline() { editor.redo() }
+    func undoInline() { editor.canvas.undoManager?.undo() }
+    func redoInline() { editor.canvas.undoManager?.redo() }
 
     func update(instantPage: InstantPage, width: CGFloat, chatInteraction: ChatInteraction?, theme presentationTheme: TelegramPresentationTheme) -> CGFloat {
         self.chatInteraction = chatInteraction
@@ -62,20 +62,20 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             configured = true
             configure()
         }
-        editor.editorAppearance = presentationTheme.colors.richTextEditorAppearance
+        editor.canvas.editorAppearance = presentationTheme.colors.richTextEditorAppearance
         let runtime = screen.view.runtime
-        if runtime.handle("prepareSeed", [.double(width), .double(editor.frame.height)]),
+        if runtime.handle("prepareSeed", [.double(width), .double(editor.view.frame.height)]),
            let size = runtime.value(of: "seedSize")?.asList,
            size.count == 2, let width = size[0].asDouble, let height = size[1].asDouble {
-            editor.setFrameSize(NSSize(width: width, height: height))
+            editor.view.setFrameSize(NSSize(width: width, height: height))
         }
         let focused = screen.view.hostWindow?.hasFocus(in: editor.view) == true
         if runtime.handle("receiveDraft", [.bool(focused)]), let seed = runtime.value(of: "seed")?.asString, seed != "keep" {
             let (blocks, media) = richTextOutgoing(from: instantPage)
             mediaCache = media
             editor.setOutgoingBlocks(blocks)
-            if seed == "reset" { editor.removeAllUndoActions() }
-            editor.moveCaretToEnd()
+            if seed == "reset" { editor.canvas.undoManager?.removeAllActions() }
+            editor.canvas.moveCaretToEnd()
         }
         return relayout(width: width)
     }
@@ -95,23 +95,23 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
     private func configure() {
         editor.isScrollEnabled = true
         editor.showsScroller = false
-        editor.showsTableControls = false
-        editor.pasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
-        editor.withPasteContext = { [weak self] paste in
+        editor.canvas.showsTableControls = false
+        editor.canvas.hostPasteFragmentProvider = { richTextBlocksFromInAppPasteboard() }
+        editor.canvas.withPasteContext = { [weak self] paste in
             let presentation = Analytics.shared.unresolvedContext().beginPresentation()
             defer { presentation.end() }
             self?.chatInteraction?.excludeRichTextDraftAnalytics()
             paste()
         }
-        editor.onReturnKey = { [weak self] in
+        editor.canvas.onReturnKey = { [weak self] in
             guard let self, let event = Platform.current.input.currentEvent, FastSettings.checkSendingAbility(for: event) else { return false }
             self.onSend?()
             return true
         }
         editor.onContentHeightChange = { [weak self] in self?.onEditorHeightChange?() }
-        editor.onFormatStateChange = { [weak self] in self?.onEditorContentChange?() }
+        editor.canvas.onSelectionOrFormatChange = { [weak self] in self?.onEditorContentChange?() }
         if let context = chatInteraction?.interactionContext {
-            editor.registerEmojiLayerProvider { id, size in
+            editor.canvas.emojiLayerProvider = { id, size in
                 guard let fileId = Int64(id) else { return nil }
                 let emoji = TextInputTextCustomEmojiAttribute(fileId: fileId, file: nil, emoji: "")
                 let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: emoji, size: size)
@@ -131,7 +131,7 @@ final class ChatRichDraftEditorMount: ChatInputRichDraftPreview {
             }
         }
 
-        editor.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
+        editor.canvas.spoilerEffectProvider = { _ in RichEditorSpoilerEffect() }
         editor.contentMargin = 0
     }
 }

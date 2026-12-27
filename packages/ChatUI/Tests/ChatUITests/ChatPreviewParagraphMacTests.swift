@@ -1,5 +1,4 @@
 import AppKit
-import ChatCompactRows
 import Colors
 import InlineStickerLayer
 import InputView

@@ -53,7 +53,7 @@ public final class ChatDictationTextEffect {
     private var editObserver: PlatformObservation?
     private var pending: (text: String, animated: NSRange, kept: Int)?
     private var ticker: LoomFrameLink?
-    private var images: [String: (image: LoomPixelImage, size: NSSize)] = [:]
+    private let images = MemoryCache<String, (image: LoomPixelImage, size: NSSize)>(maximumCount: 256)
 
     public init(editor: InputEditingSession, animationsEnabled: Bool) {
         self.editor = editor
@@ -433,13 +433,10 @@ public final class ChatDictationTextEffect {
     }
 
     private func image(_ symbol: String, font: LoomFont, color: PlatformColor, scale: CGFloat) -> (image: LoomPixelImage, size: NSSize)? {
-        let key = "\(symbol)|\(font.fontName)|\(font.pointSize)|\(color.loomSRGBHex)|\(scale)"
-        if let cached = images[key] { return cached }
-        let string = LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor)
-        let size = NSSize(width: ceil(string.size.width) + 2, height: ceil(string.size.height) + 2)
-        guard let image = string.picture(size: size, at: CGPoint(x: 1, y: 1), scale: scale) else { return nil }
-        if images.count > 256 { images.removeAll() }
-        images[key] = (image, size)
-        return (image, size)
+        images.value("\(symbol)|\(font.fontName)|\(font.pointSize)|\(color.loomSRGBHex)|\(scale)") {
+            let string = LoomCoreTextBackend.Label(symbol, font: font, color: color.cgColor)
+            let size = NSSize(width: ceil(string.size.width) + 2, height: ceil(string.size.height) + 2)
+            return string.picture(size: size, at: CGPoint(x: 1, y: 1), scale: scale).map { ($0, size) }
+        }
     }
 }

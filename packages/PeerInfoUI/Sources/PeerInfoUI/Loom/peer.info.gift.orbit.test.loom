@@ -219,9 +219,9 @@ test "Glints sit on the sparkles inside the bubble and split front from rear" {
 }
 
 test "The bubble look keeps the native gradient, rim and glint" {
-    expect(look.diameter == 60 && look.bubble.sticker == 32 && look.bubble.sparkles == 12 && look.bubble.glints == 12)
-    expect(look.plain.sticker == 22 && look.plain.sparkles == 0)
-    expect(look.glass.sticker == 64 && look.glass.sparkles == 16 && look.glass.pattern == 64)
+    expect(look.diameter == 60 && look.bubble.sticker == 32 && look.bubble.picture == look.glass.picture && look.bubble.sparkles == 12 && look.bubble.glints == 12)
+    expect(look.plain.sticker == 22 && look.plain.picture == 22 && look.plain.sparkles == 0)
+    expect(look.glass.picture == 64 && look.glass.sparkles == 16 && look.glass.pattern == 64)
     expect(look.bubble.fill.locations == [0, 0.57, 0.82, 1] && look.bubble.rimWidth == 1.6 && look.bubble.fill.radial && look.bubble.rim.radial == nil && look.bubble.specular.frame == [8, 7, 22, 15])
     expect(count(look.glint.points) == 8 && look.glint.size == 12)
 }

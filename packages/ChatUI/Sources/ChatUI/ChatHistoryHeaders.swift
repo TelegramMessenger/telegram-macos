@@ -1,4 +1,3 @@
-import ChatCompactRows
 import Foundation
 import FoundationUtils
 import HostedRows
@@ -14,7 +13,7 @@ import TelegramUtils
 final class ChatHistoryHeaders {
     private unowned let pins: ChatHistoryPins
     private var list: ChatLoomHistoryList? { pins.list }
-    private(set) lazy var assets = ChatLoomDrawnServiceAssets(rowForKey: { [weak pins] in pins?.list?.item(for: $0) }, topicColor: { [weak self] in self?.ink ?? $0.drawnTopicColor },
+    private(set) lazy var assets = ChatLoomDrawnServiceAssets(rowForKey: { [weak pins] in pins?.list?.item(for: $0) }, topicColor: { [weak self] in self?.ink ?? $0.color },
                                                               topicChanged: { [weak self] _ in self?.update() })
     private var ink: PlatformColor = .black
     private var floating = Set<Int>()
@@ -30,7 +29,7 @@ final class ChatHistoryHeaders {
         let items = list.lastList
         let rows = items.indices.reversed().compactMap { index in (items[index] as? ChatLoomHistorySeparatorItem).map { (row: items.count - 1 - index, item: $0) } }
         guard let first = rows.last?.item else { return pins.send("historyHeaders", [.null, .list([])]) }
-        let presentation = items.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.presentation ?? ($0 as? ChatHistoryDateSeparator)?.presentation }.first ?? first.presentation
+        let presentation = items.lazy.compactMap { ($0 as? ChatHistoryMessageRow)?.presentation ?? ($0 as? ChatLoomHistoryDateItem)?.presentation }.first ?? first.presentation
         let lite = isLite
         ink = lite(.blur) ? presentation.chatServiceItemTextColor : presentation.colors.text
         let page: Value = .record([

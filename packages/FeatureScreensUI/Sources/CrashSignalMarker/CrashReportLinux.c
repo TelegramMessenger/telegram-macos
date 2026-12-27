@@ -313,7 +313,11 @@ static void bindFunctions(void) {
     ucontext_t here;
     struct sigaction action;
     char name[16];
+#if defined(__ANDROID__)
+    memset(&here, 0, sizeof(here));
+#else
     getcontext(&here);
+#endif
     readCrashRegisters(&request.context, &here.uc_mcontext);
     collectImages();
     addCurrentTime();

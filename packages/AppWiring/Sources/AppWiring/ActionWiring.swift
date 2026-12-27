@@ -69,11 +69,6 @@ public enum AppHooks {
     public static func installMedia(_ account: @escaping () -> (any AppAccountContext)?) {
         MediaRenderHooks.interactiveSymbolData = { account()?.diceCache.interactiveSymbolData(baseSymbol: $0, synchronous: $1) ?? .complete() }
         MediaRenderHooks.presentStickerPreview = { QuickPreviewPlayback.present($0, window: $1, context: $2, initial: $3, tracksPress: $4) }
-        MediaRenderHooks.makeLottieRendererFromData = { data, fitzModifier, maximumOutputSize in
-            LottieRemoteHooks.makeRenderer(data, fitzModifier: fitzModifier, maximumOutputSize: maximumOutputSize).map { renderer in
-                MediaLottieRenderer(endFrame: { renderer.endFrame() }, renderFrameIfPossible: { renderer.renderFrameIfPossible(with: $0, pixels: &$1, width: $2, height: $3, bytesPerRow: $4) })
-            }
-        }
     }
 
     public static func installTexts() {

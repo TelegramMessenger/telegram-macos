@@ -29,7 +29,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     private var revisionBySlot: [String: Int] = [:]
     private var uploadingSlots: Set<String> = []
     private var uploadProgress: [String: Float] = [:]
-    private var customEmojiFiles: [Int64: TelegramMediaFile] = [:]
     private let uploadDisposables = DisposableDict<String>()
     private var mapRequests: [String: LoomImageRequest] = [:]
     private let attachments = ValuePromise<Value>(.record([:]))
@@ -95,8 +94,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         guard case let .record(fields) = value else { return }
         if let ids = fields["visible"]?.asList {
             screen?.handle("quizAnchor", [.string(visibleOption(ids.map(\.text)))])
-        } else if let field = fields["emoji"]?.asString, let anchor = fields["anchor"]?.asString {
-            pickEmoji(field: field, anchorId: anchor)
         } else if let slot = fields["slot"]?.asString, let kind = fields["kind"]?.asString {
             pickMedia(slot: slot, kind: kind, anchorId: fields["anchor"]?.asString ?? "")
         }
@@ -292,18 +289,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         setSlotMedia(slot, nil)
     }
 
-    private func pickEmoji(field: String, anchorId: String) {
-        guard let view = loomView else { return }
-        guard let emojis = LoomScreens.controller("entertainment.emojies", context: context, state: ["input": true, "ignorePremium": true]) as? LoomScreenController else { return }
-        emojis.onResult = { [weak self, weak emojis] result in
-            if case let .record(record) = result, let file = emojis?.stickerFiles.file(record["file"]?.text ?? "") {
-                self?.customEmojiFiles[file.fileId.id] = file
-                self?.screen?.handle("emojiPicked", [.string(field), .string(file.customEmojiText ?? file.stickerText ?? clown), .string(String(file.fileId.id))])
-            } else if let string = result.asString { self?.screen?.handle("emojiPicked", [.string(field), .string(string), .null]) }
-        }
-        LoomPopovers.show(emojis, in: view, element: anchorId)
-    }
-
     private func visibleOption(_ optionIds: [String]) -> String {
         guard let view = loomView else { return "" }
         for optionId in optionIds {
@@ -374,7 +359,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
               case let .record(fields) = value else { return }
         let id = fields["id"]?.asString ?? ""
         let text = fields["text"]?.asString ?? ""
-        let inputState = richTextInputState(text, fields["entities"])
+        let inputState = ChatTextRecords.state(text, fields["entities"])
         let pollOption = NewPollOption(identifier: id, textState: inputState.textInputState(), selected: false, media: mediaBySlot[id])
         let state = NewPollState(options: [pollOption], mode: .normal(anonymous: true), textState: .init())
         guard let result = state.addedOption(existingOptionCount: existingOptions.count, accountPeerId: context.peerId, timestamp: context.timestamp, isPremium: context.isPremium) else {
@@ -384,19 +369,7 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func buildState(from draft: Value) -> NewPollState {
-        NewPollState(draft: draft, media: mediaBySlot, input: richTextInputState)
-    }
-
-    private func richTextInputState(_ text: String, _ entities: Value?) -> ChatTextInputState {
-        let state = ChatTextRecords.state(text, entities)
-        guard !customEmojiFiles.isEmpty else { return state }
-        let attributes = state.attributes.map { attribute -> ChatTextInputAttribute in
-            if case let .animated(range, text, fileId, nil, info) = attribute, let file = customEmojiFiles[fileId] {
-                return .animated(range, text, fileId, file, info)
-            }
-            return attribute
-        }
-        return ChatTextInputState(inputText: state.inputText, selectionRange: state.selectionRange, attributes: attributes)
+        NewPollState(draft: draft, media: mediaBySlot, input: ChatTextRecords.state)
     }
 }
 

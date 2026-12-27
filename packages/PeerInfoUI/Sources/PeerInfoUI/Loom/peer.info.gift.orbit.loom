@@ -38,10 +38,10 @@ state look = [
         "specular": ["radial": true, "frame": [8, 7, 22, 15], "startX": 0.5, "startY": 0.5, "endX": 1, "endY": 1,
                      "colors": [["white", 0.52], ["clear", 0]]],
         "specularAngle": -3.141592653589793 / 6,
-        "sticker": 32, "sparkles": 12, "glints": 12
+        "sticker": 32, "picture": 64, "sparkles": 12, "glints": 12
     ],
-    "plain": ["sticker": 22, "sparkles": 0],
-    "glass": ["sticker": 64, "sparkles": 16, "pattern": 64],
+    "plain": ["sticker": 22, "picture": 22, "sparkles": 0],
+    "glass": ["picture": 64, "sparkles": 16, "pattern": 64],
     "glint": ["size": 12, "points": [[6, 0], [7, 5], [12, 6], [7, 7], [6, 12], [5, 7], [0, 6], [5, 5]]]
 ]
 

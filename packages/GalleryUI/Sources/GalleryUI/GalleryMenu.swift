@@ -25,9 +25,6 @@ enum GalleryMenuPresentation {
     }
 
     static func event(at anchor: PlatformHost) -> PlatformInputEvent? {
-        if let current = Platform.current.input.currentEvent, current.hostWindow === anchor.hostWindow {
-            return current
-        }
-        return anchor.centeredMenuEvent()
+        Platform.current.input.currentEvent.flatMap { $0.hostWindow === anchor.hostWindow ? $0 : nil } ?? anchor.centeredMenuEvent()
     }
 }

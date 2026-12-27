@@ -7,7 +7,6 @@ import TelegramTheme
 import TelegramUtils
 import LoomCore; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
@@ -194,7 +193,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(selectManager.selectedText, title.value.string.trimmingCharacters(in: .whitespacesAndNewlines) + "\nFirst 😀")
             let expected = (text as NSString).range(of: "First 😀")
             XCTAssertEqual(collapsed.foldedBody?.selectedRange, expected)
-            let hit = try XCTUnwrap(try XCTUnwrap(ChatDrawnRowsHooks.quoteLookupLayout(collapsed, richQuoteMsg.id)).selections(text: "First 😀", offset: expected.location).first)
+            let hit = try XCTUnwrap(try XCTUnwrap(ChatLoomQuoteLayout.lookup(collapsed, messageId: richQuoteMsg.id)).selections(text: "First 😀", offset: expected.location).first)
             XCTAssertTrue(hit.layout === run.layout && !hit.rects().isEmpty)
             XCTAssertTrue(run.perform(item: collapsed, window: nil))
             let (expanded, expRun, updated) = try buildRow(412)

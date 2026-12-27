@@ -38,12 +38,6 @@ final class PluginPaymentTests: XCTestCase {
                                bot: bot ?? (grants.contains("bot.call") ? self.bot : nil))
     }
 
-    private func waitFor(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 5)
-        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02)) }
-        return condition()
-    }
-
     private func open(grants: Set<String> = ["bot.call", "payments"]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView, Backend) {
         let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-pay-", files: files(), consent: grants)
         let backend = Backend()

@@ -609,7 +609,7 @@ private struct SchemeLink {
         return table
     }()
 
-    private static let prefixes = routes.keys.sorted { $0.count > $1.count }
+    private static let prefixes = routes.keys.filter { !["socks", "proxy", "webproxy", "confirmphone"].contains($0) }.sorted { $0.count > $1.count }
 
     func parse() -> ParsedInAppLink? {
         let command = telegramSchemeCommand(action)

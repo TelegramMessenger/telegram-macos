@@ -1,0 +1,730 @@
+#![forbid(unsafe_code)]
+
+use std::collections::HashSet;
+use telegram_qr_reader::{Correction, QrMessage, QrPicture, QrVersion, codes_in_rgba, codes_in_rgba_strided};
+
+const LINK: &str = "https://t.me/telegram";
+const LETTERS: &[u8; 45] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+
+enum Part<'a> {
+    Digits(&'a str),
+    Letters(&'a str),
+    Bytes(&'a [u8]),
+    Characters(&'a [u32]),
+    Bits(u32, usize),
+}
+
+struct Drawing {
+    size: usize,
+    modules: Vec<bool>,
+}
+
+impl Drawing {
+    fn checked(value: usize, generator: usize, length: usize) -> usize {
+        let mut rest = value;
+        for _ in 0..length {
+            rest = (rest << 1) ^ ((rest >> (length - 1)) * generator);
+        }
+        (value << length) | rest
+    }
+
+    fn content(parts: &[Part<'_>], version: usize) -> Vec<bool> {
+        let lengths = if version < 10 {
+            [10, 9, 8, 8]
+        } else if version < 27 {
+            [12, 11, 16, 10]
+        } else {
+            [14, 13, 16, 12]
+        };
+        let mut bits = Vec::new();
+        let put = |bits: &mut Vec<bool>, value: u32, count: usize| {
+            for shift in (0..count).rev() {
+                bits.push(((value >> shift) & 1) == 1);
+            }
+        };
+        let put_group = |bits: &mut Vec<bool>, values: &[u32], kind: usize, base: u32, widths: &[usize]| {
+            put(bits, 1 << kind, 4);
+            put(bits, values.len() as u32, lengths[kind]);
+            for chunk in values.chunks(widths.len()) {
+                let v = chunk.iter().fold(0u32, |acc, &x| acc * base + x);
+                put(bits, v, widths[chunk.len() - 1]);
+            }
+        };
+        for part in parts {
+            match *part {
+                Part::Digits(text) => {
+                    let vals: Vec<u32> = text.bytes().map(|b| u32::from(b - b'0')).collect();
+                    put_group(&mut bits, &vals, 0, 10, &[4, 7, 10]);
+                }
+                Part::Letters(text) => {
+                    let vals: Vec<u32> =
+                        text.bytes().filter_map(|b| LETTERS.iter().position(|&c| c == b).map(|i| i as u32)).collect();
+                    put_group(&mut bits, &vals, 1, 45, &[6, 11]);
+                }
+                Part::Bytes(bytes) => {
+                    let vals: Vec<u32> = bytes.iter().map(|&b| u32::from(b)).collect();
+                    put_group(&mut bits, &vals, 2, 0, &[8]);
+                }
+                Part::Characters(values) => put_group(&mut bits, values, 3, 0, &[13]),
+                Part::Bits(value, count) => put(&mut bits, value, count),
+            }
+        }
+        bits
+    }
+
+    fn codewords(content: &[bool], count: usize) -> Vec<u8> {
+        let mut bits = content.to_vec();
+        bits.resize(bits.len() + (count * 8 - content.len()).min(4), false);
+        bits.resize(bits.len() + (8 - bits.len() % 8) % 8, false);
+        let mut data: Vec<u8> =
+            bits.chunks_exact(8).map(|c| c.iter().fold(0u8, |a, &b| (a << 1) | u8::from(b))).collect();
+        let rem = count - data.len();
+        for i in 0..rem {
+            data.push(if i % 2 == 0 { 0xEC } else { 0x11 });
+        }
+        data
+    }
+
+    fn product(a: usize, b: usize) -> usize {
+        let mut result = 0usize;
+        for place in (0..8).rev() {
+            result = (result << 1) ^ ((result >> 7) * 0x11D) ^ (((b >> place) & 1) * a);
+        }
+        result
+    }
+
+    fn check(data: &[u8], length: usize) -> Vec<u8> {
+        let mut divisor = vec![0usize; length];
+        divisor[length - 1] = 1;
+        let mut root = 1usize;
+        for _ in 0..length {
+            let mut next = vec![0usize; length];
+            for i in 0..length {
+                next[i] = Self::product(divisor[i], root) ^ if i + 1 < length { divisor[i + 1] } else { 0 };
+            }
+            divisor = next;
+            root = Self::product(root, 2);
+        }
+        let mut rest = vec![0usize; length];
+        for &value in data {
+            let factor = usize::from(value) ^ rest[0];
+            let mut next = vec![0usize; length];
+            for i in 0..length {
+                next[i] = (if i + 1 < length { rest[i + 1] } else { 0 }) ^ Self::product(divisor[i], factor);
+            }
+            rest = next;
+        }
+        rest.into_iter().map(|v| v as u8).collect()
+    }
+
+    fn interleaved(content: &[bool], count: usize, blocks: (usize, usize)) -> Vec<u8> {
+        let plain = Self::codewords(content, count - blocks.0 * blocks.1);
+        let mut rest = &plain[..];
+        let mut data = Vec::with_capacity(blocks.0);
+        for index in 0..blocks.0 {
+            let take = (count + index) / blocks.0 - blocks.1;
+            data.push(rest[..take].to_vec());
+            rest = &rest[take..];
+        }
+        let checks: Vec<Vec<u8>> = data.iter().map(|b| Self::check(b, blocks.1)).collect();
+        let mut result = Vec::with_capacity(count);
+        for parts in [&data, &checks] {
+            let max_len = parts.iter().map(|p| p.len()).max().unwrap_or(0);
+            for index in 0..max_len {
+                for p in parts {
+                    if index < p.len() {
+                        result.push(p[index]);
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    fn new(parts: &[Part<'_>], version: &QrVersion, level: usize, mask: usize) -> Self {
+        let size = version.size();
+        let last = version.centers().last().copied().unwrap_or(0);
+        let mut modules = vec![false; size * size];
+        let mut is_fixed = vec![false; size * size];
+        let mut put = |x: isize, y: isize, is_dark: bool| {
+            if x >= 0 && y >= 0 && (x as usize) < size && (y as usize) < size {
+                modules[y as usize * size + x as usize] = is_dark;
+                is_fixed[y as usize * size + x as usize] = true;
+            }
+        };
+        for place in 0..size as isize {
+            put(6, place, place % 2 == 0);
+            put(place, 6, place % 2 == 0);
+        }
+        {
+            let mut square = |x: isize, y: isize, rings: &[bool]| {
+                let r = rings.len() as isize;
+                for row in 1 - r..r {
+                    for col in 1 - r..r {
+                        put(x + col, y + row, rings[row.abs().max(col.abs()) as usize]);
+                    }
+                }
+            };
+            for (x, y) in [(3, 3), (size as isize - 4, 3), (3, size as isize - 4)] {
+                square(x, y, &[true, true, false, true, false]);
+            }
+            for &y in version.centers() {
+                for &x in version.centers() {
+                    if ![(6, 6), (6, last), (last, 6)].contains(&(x, y)) {
+                        square(x as isize, y as isize, &[true, false, true]);
+                    }
+                }
+            }
+        }
+        let format = Self::checked((level << 3) | mask, 0x537, 10) ^ 0x5412;
+        let number = Self::checked(version.number(), 0x1F25, 12);
+        for place in 0..15 {
+            let bit = ((format >> place) & 1) == 1;
+            if place < 8 {
+                put(8, if place < 6 { place } else { place + 1 } as isize, bit);
+                put((size - 1 - place) as isize, 8, bit);
+            } else {
+                put(if place == 8 { 7 } else { 14 - place } as isize, 8, bit);
+                put(8, (size - 15 + place) as isize, bit);
+            }
+        }
+        put(8, (size - 8) as isize, true);
+        if version.number() >= 7 {
+            for place in 0..18 {
+                let bit = ((number >> place) & 1) == 1;
+                put((place / 3) as isize, (size - 11 + place % 3) as isize, bit);
+                put((size - 11 + place % 3) as isize, (place / 3) as isize, bit);
+            }
+        }
+        let free = is_fixed.iter().filter(|&&f| !f).count() / 8;
+        let codewords =
+            Self::interleaved(&Self::content(parts, version.number()), free, version.blocks(level).unwrap());
+        let mut place = 0usize;
+        let mut pair = size - 1;
+        while pair > 0 {
+            let right = if pair > 6 { pair } else { pair - 1 };
+            for step in 0..size {
+                let y = if (right + 1) % 4 < 2 { size - 1 - step } else { step };
+                for x in [right, right - 1] {
+                    if !is_fixed[y * size + x] {
+                        let is_set =
+                            place / 8 < codewords.len() && ((codewords[place / 8] >> (7 - place % 8)) & 1) == 1;
+                        modules[y * size + x] = is_set != QrVersion::is_masked(x, y, mask);
+                        place += 1;
+                    }
+                }
+            }
+            if pair < 2 {
+                break;
+            }
+            pair -= 2;
+        }
+        Self { size, modules }
+    }
+}
+
+struct Pose {
+    center: [f64; 2],
+    across: [f64; 2],
+    down: [f64; 2],
+    height: f64,
+    slope: f64,
+}
+
+impl Pose {
+    fn new(center: [f64; 2], module: f64, turn: f64, tilt: f64, distance: f64, is_mirrored: bool) -> Self {
+        let turn = turn * std::f64::consts::PI / 180.0;
+        let tilt = tilt * std::f64::consts::PI / 180.0;
+        let sx = if is_mirrored { -module } else { module };
+        Self {
+            center,
+            across: [turn.cos() * sx, turn.sin() * sx],
+            down: [-turn.sin() * module, turn.cos() * module],
+            height: tilt.cos(),
+            slope: tilt.sin() / (module * distance),
+        }
+    }
+
+    fn place(&self, x: f64, y: f64) -> [f64; 2] {
+        let fx = self.across[0] * x + self.down[0] * y;
+        let fy = self.across[1] * x + self.down[1] * y;
+        let d = 1.0 + fy * self.slope;
+        [self.center[0] + fx / d, self.center[1] + (fy * self.height) / d]
+    }
+
+    fn module(&self, place: [f64; 2]) -> [f64; 2] {
+        let ox = place[0] - self.center[0];
+        let oy = place[1] - self.center[1];
+        let y = oy / (self.height - oy * self.slope);
+        let fx = ox * (1.0 + y * self.slope);
+        let denom = self.down[0] * self.down[0] + self.down[1] * self.down[1];
+        [(fx * self.across[0] + y * self.across[1]) / denom, (fx * self.down[0] + y * self.down[1]) / denom]
+    }
+}
+
+struct Painting {
+    width: usize,
+    height: usize,
+    gray: Vec<f64>,
+}
+
+impl Painting {
+    fn new(width: usize, height: usize, ground: f64) -> Self {
+        Self { width, height, gray: vec![ground; width * height] }
+    }
+
+    fn add(&mut self, code: &Drawing, pose: &Pose, dark: f64, light: f64, softness: f64, bend: f64) {
+        let half = code.size as f64 / 2.0;
+        let side = if softness > 1.0 { 5usize } else { 3usize };
+        let corners =
+            [pose.place(-half, -half), pose.place(half, -half), pose.place(-half, half), pose.place(half, half)];
+        let low_x = corners.iter().map(|c| c[0]).fold(f64::INFINITY, f64::min) - 9.0;
+        let low_y = corners.iter().map(|c| c[1]).fold(f64::INFINITY, f64::min) - 9.0;
+        let high_x = corners.iter().map(|c| c[0]).fold(f64::NEG_INFINITY, f64::max) + 9.0;
+        let high_y = corners.iter().map(|c| c[1]).fold(f64::NEG_INFINITY, f64::max) + 9.0;
+        let y0 = (low_y as isize).max(0) as usize;
+        let y1 = (high_y as isize).min(self.height as isize).max(0) as usize;
+        let x0 = (low_x as isize).max(0) as usize;
+        let x1 = (high_x as isize).min(self.width as isize).max(0) as usize;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let ground = self.gray[y * self.width + x];
+                let mx = x as f64 + 0.5;
+                let my = y as f64 + 0.5;
+                let mut sum = 0.0;
+                for sample in 0..side * side {
+                    let sx = ((sample % side) as f64 * 2.0 + 1.0 - side as f64) * softness / (side * 2) as f64;
+                    let sy = ((sample / side) as f64 * 2.0 + 1.0 - side as f64) * softness / (side * 2) as f64;
+                    let mut m = pose.module([mx + sx, my + sy]);
+                    if bend > 0.0 {
+                        m[0] = (m[0] / half * bend.sin()).clamp(-1.0, 1.0).asin() / bend * half;
+                    }
+                    m[0] += half;
+                    m[1] += half;
+                    let inside = m[0] >= 0.0 && m[1] >= 0.0 && m[0] < code.size as f64 && m[1] < code.size as f64;
+                    sum += if !inside {
+                        ground
+                    } else if code.modules[m[1] as usize * code.size + m[0] as usize] {
+                        dark
+                    } else {
+                        light
+                    };
+                }
+                self.gray[y * self.width + x] = sum / (side * side) as f64;
+            }
+        }
+    }
+
+    fn rgba(&self, noise: i64) -> Vec<u8> {
+        let mut random = QrRandom::new();
+        let mut out = Vec::with_capacity(self.width * self.height * 4);
+        for &v in &self.gray {
+            let delta = (random.next((2 * noise + 1) as usize) as i64 - noise) as f64;
+            let byte = (v + delta).clamp(0.0, 255.0) as u8;
+            out.extend_from_slice(&[byte, byte, byte, 255]);
+        }
+        out
+    }
+}
+
+struct QrRandom {
+    state: u64,
+}
+
+impl QrRandom {
+    fn new() -> Self {
+        Self { state: 0x9E37_79B9_7F4A_7C15 }
+    }
+
+    fn next(&mut self, limit: usize) -> usize {
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 7;
+        self.state ^= self.state << 17;
+        ((self.state >> 33) as usize) % limit
+    }
+}
+
+fn code(text: &str, version: usize, level: usize, mask: usize) -> Drawing {
+    Drawing::new(&[Part::Bytes(text.as_bytes())], &QrVersion::new(version).unwrap(), level, mask)
+}
+
+fn texts(painting: &Painting, noise: i64) -> Vec<String> {
+    codes_in_rgba(&painting.rgba(noise), painting.width, painting.height).into_iter().map(|c| c.text).collect()
+}
+
+fn digest(codes: &[Drawing]) -> u32 {
+    codes.iter().fold(0x811C_9DC5u32, |acc, code| {
+        code.modules.iter().fold(acc, |h, &m| (h ^ u32::from(m)).wrapping_mul(0x0100_0193))
+    })
+}
+
+#[test]
+fn corrects_the_example_of_the_standard() {
+    let data: [u8; 16] =
+        [0x10, 0x20, 0x0C, 0x56, 0x61, 0x80, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11, 0xEC, 0x11];
+    let mut block = data.to_vec();
+    block.extend_from_slice(&[0xA5, 0x24, 0xD4, 0xC1, 0xED, 0x36, 0xC7, 0x87, 0x2C, 0x55]);
+    assert_eq!(Drawing::codewords(&Drawing::content(&[Part::Digits("01234567")], 1), 16), data);
+    let mut built = data.to_vec();
+    built.extend_from_slice(&Drawing::check(&data, 10));
+    assert_eq!(built, block);
+    assert_eq!(QrMessage::decode(&data, 1).unwrap().text, "01234567");
+    let mut damaged = block.clone();
+    for (errors, place) in [25usize, 0, 7, 16, 11].into_iter().enumerate() {
+        assert_eq!(Correction::corrected(&damaged, 10, 4).as_deref(), Some(block.as_slice()), "{errors}");
+        damaged[place] ^= 0x55 + errors as u8;
+    }
+    assert!(Correction::corrected(&damaged, 10, 4).is_none());
+}
+
+#[test]
+fn reads_every_version_and_level_as_another_encoder_draws_them() {
+    for (level, expected) in [0x416C_F7B9u32, 0xF4FB_C377, 0x3BB3_8F25, 0x7BA7_93F1].into_iter().enumerate() {
+        let mut codes = Vec::new();
+        for number in 1..=40 {
+            let version = QrVersion::new(number).unwrap();
+            let blocks = version.blocks(level).unwrap();
+            let across = version.centers().len();
+            let free = (16 * number + 128) * number + 64
+                - if number == 1 { 0 } else { (25 * across - 10) * across - 55 }
+                - if number < 7 { 0 } else { 36 };
+            let count = (free / 8 - blocks.0 * blocks.1 - if number < 10 { 2 } else { 3 }) * 3 / 4;
+            let bytes: Vec<u8> = (0..count).map(|i| (i * 7 + number) as u8).collect();
+            let code = Drawing::new(&[Part::Bytes(&bytes)], &version, level, number % 8);
+            assert_eq!(version.message(&code.modules).map(|m| m.bytes), Some(bytes), "{number} {level}");
+            codes.push(code);
+        }
+        assert_eq!(digest(&codes), expected, "{level}");
+    }
+}
+
+#[test]
+fn reads_mixed_content_with_every_mask() {
+    let utf8 = "Щ€😀".as_bytes();
+    let parts = [
+        Part::Digits("31415926535"),
+        Part::Letters("LOOM: $%*+-./9"),
+        Part::Letters("QR7"),
+        Part::Characters(&[0x0D9F, 0x1AAA]),
+        Part::Bits(0x71A, 12),
+        Part::Bytes(utf8),
+        Part::Digits("7"),
+    ];
+    let mut codes = Vec::new();
+    for number in [9usize, 10, 26, 27] {
+        let version = QrVersion::new(number).unwrap();
+        for mask in 0..8 {
+            let code = Drawing::new(&parts, &version, 3, mask);
+            assert_eq!(
+                version.message(&code.modules).map(|m| m.text).as_deref(),
+                Some("31415926535LOOM: $%*+-./9QR7点茗Щ€😀7"),
+                "{number} {mask}"
+            );
+            codes.push(code);
+        }
+    }
+    assert_eq!(digest(&codes), 0x27F7_2673);
+}
+
+#[test]
+fn reads_encodings_and_marks() {
+    let cafe_utf8 = "café".as_bytes();
+    let e_acute = "é".as_bytes();
+    let cases: [(&[Part<'_>], Option<&str>); 31] = [
+        (&[], Some("")),
+        (&[Part::Digits("0"), Part::Digits("00"), Part::Digits("007")], Some("000007")),
+        (&[Part::Bytes(&[0x63, 0x61, 0x66, 0xE9])], Some("café")),
+        (&[Part::Bytes(cafe_utf8)], Some("café")),
+        (&[Part::Bytes(&[0xC3]), Part::Digits("1"), Part::Bytes(&[0xA9])], Some("Ã1©")),
+        (&[Part::Bytes(&[0xC3]), Part::Bytes(&[0xA9])], Some("é")),
+        (&[Part::Bits(0x703, 12), Part::Bytes(e_acute)], Some("Ã©")),
+        (&[Part::Bits(0x704, 12), Part::Bytes(&[0xB1])], Some("ą")),
+        (&[Part::Bits(0x714, 12), Part::Bytes(&[0x93, 0x5F])], Some("点")),
+        (&[Part::Bits(0x715, 12), Part::Bytes(&[0xB9])], Some("ą")),
+        (&[Part::Bits(0x716, 12), Part::Bytes(&[0xCF, 0xF0])], Some("Пр")),
+        (&[Part::Bits(0x717, 12), Part::Bytes(&[0x80])], Some("€")),
+        (&[Part::Bits(0x71B, 12), Part::Bytes(&[0x41])], Some("A")),
+        (&[Part::Bits(0x7801A, 20), Part::Bytes(e_acute)], Some("é")),
+        (&[Part::Bits(0x7C0001A, 28), Part::Bytes(e_acute)], Some("é")),
+        (
+            &[
+                Part::Bits(0x716, 12),
+                Part::Bytes(&[0xCF]),
+                Part::Bits(0x71A, 12),
+                Part::Bytes(e_acute),
+                Part::Characters(&[0x0D9F]),
+            ],
+            Some("Пé点"),
+        ),
+        (&[Part::Bits(5, 4), Part::Letters("10%%5%"), Part::Bytes(&[0x25])], Some("10%5\u{1D}%")),
+        (&[Part::Bits(0x925, 12), Part::Letters("A%B")], Some("A\u{1D}B")),
+        (&[Part::Letters("A%%B")], Some("A%%B")),
+        (&[Part::Bits(0x31234, 20), Part::Digits("12")], Some("12")),
+        (&[Part::Bits(0x71A, 12), Part::Bytes(&[0xE9])], None),
+        (&[Part::Bits(0x71B, 12), Part::Bytes(&[0xE9])], None),
+        (&[Part::Bits(0x71E, 12), Part::Bytes(&[0x41])], None),
+        (&[Part::Bits(0x7E0, 12)], None),
+        (&[Part::Bits(0b1_0000_0000_1111_1110_1000, 24)], None),
+        (&[Part::Bits(0b10_0000_0001_0111_1110_1001, 24)], None),
+        (&[Part::Bits(0b10_0000_0000_1101_101, 19)], None),
+        (&[Part::Bits(0x7034FF, 24)], None),
+        (&[Part::Bits(0x7038FF, 24)], None),
+        (&[Part::Bits(13, 4)], None),
+        (&[Part::Digits("5"), Part::Bits(6, 4)], None),
+    ];
+    for (index, (parts, text)) in cases.into_iter().enumerate() {
+        let data = Drawing::codewords(&Drawing::content(parts, 5), 40);
+        assert_eq!(QrMessage::decode(&data, 5).map(|m| m.text).as_deref(), text, "{index}");
+    }
+    assert!(QrMessage::decode(&[0x40], 1).is_none());
+    assert_eq!(QrMessage::decode(&[], 1).map(|m| m.text).as_deref(), Some(""));
+}
+
+#[test]
+fn follows_turned_tilted_and_mirrored_codes() {
+    for (version, turn, tilt, module, is_mirrored) in [
+        (2, 0.0, 0.0, 6.0, false),
+        (3, 90.0, 0.0, 3.0, false),
+        (3, 180.0, 0.0, 3.0, true),
+        (3, 270.0, 0.0, 4.0, true),
+        (3, 33.0, 0.0, 4.0, false),
+        (7, 12.0, 40.0, 4.0, false),
+        (12, 200.0, 30.0, 3.0, true),
+        (3, -70.0, 50.0, 6.0, false),
+        (25, 17.0, 35.0, 3.0, false),
+        (40, 45.0, 40.0, 3.0, false),
+    ] {
+        let drawing = code(LINK, version, 0, 2);
+        let size = drawing.size as f64;
+        let side = size * module * 1.6;
+        let pose = Pose::new([side / 2.0, side / 2.0], module, turn, tilt, size * 1.5, is_mirrored);
+        let mut painting = Painting::new(side as usize, side as usize, 220.0);
+        painting.add(&drawing, &pose, 30.0, 220.0, 1.0, 0.0);
+        let found = codes_in_rgba(&painting.rgba(0), painting.width, painting.height);
+        let accuracy = if tilt > 0.0 || turn % 90.0 == 0.0 { 0.6 } else { 0.15 };
+        assert_eq!(found.len(), 1, "{version} {turn} {tilt}");
+        assert_eq!(found[0].text, LINK);
+        assert_eq!(found[0].bytes, LINK.as_bytes());
+        for (corner, x, y) in [
+            (found[0].top_left, -0.5, -0.5),
+            (found[0].top_right, 0.5, -0.5),
+            (found[0].bottom_left, -0.5, 0.5),
+            (found[0].bottom_right, 0.5, 0.5),
+        ] {
+            let place = pose.place(x * size, y * size);
+            assert!((corner.x * painting.width as f64 - place[0]).abs() <= accuracy);
+            assert!(((1.0 - corner.y) * painting.height as f64 - place[1]).abs() <= accuracy);
+        }
+    }
+}
+
+#[test]
+fn follows_bent_paper() {
+    for (version, turn, module, bend, dark, light) in [
+        (2, 0.0, 4.0, 0.5, 30.0, 220.0),
+        (7, 20.0, 4.0, 0.6, 220.0, 30.0),
+        (25, 0.0, 3.0, 0.6, 30.0, 220.0),
+        (40, 75.0, 3.0, 0.35, 30.0, 220.0),
+    ] {
+        let drawing = code(LINK, version, 0, 2);
+        let side = drawing.size as f64 * module * 1.5;
+        let mut painting = Painting::new(side as usize, side as usize, light);
+        let pose = Pose::new([side / 2.0, side / 2.0], module, turn, 0.0, 100.0, false);
+        painting.add(&drawing, &pose, dark, light, 1.0, bend);
+        assert_eq!(texts(&painting, 0), vec![LINK], "{version}");
+    }
+}
+
+#[test]
+fn reads_blurred_faint_noisy_small_and_inverted_codes() {
+    let drawing = code(LINK, 3, 0, 2);
+    for (label, module, dark, light, softness, noise) in [
+        ("blurred", 5.0, 30.0, 220.0, 8.0, 0),
+        ("faint", 4.0, 110.0, 140.0, 1.0, 0),
+        ("noisy", 5.0, 30.0, 220.0, 1.0, 90),
+        ("large and noisy", 12.0, 30.0, 220.0, 1.0, 150),
+        ("small", 1.75, 30.0, 220.0, 1.0, 0),
+        ("inverted", 4.0, 220.0, 30.0, 1.0, 0),
+    ] {
+        let side = (drawing.size as f64 * module * 1.6).max(100.0);
+        let mut painting = Painting::new(side as usize, side as usize, light);
+        let pose = Pose::new([side / 2.0, side / 2.0], module, 20.0, 0.0, 100.0, false);
+        painting.add(&drawing, &pose, dark, light, softness, 0.0);
+        assert_eq!(texts(&painting, noise), vec![LINK], "{label}");
+    }
+    for (dark, light) in [(0.0, 255.0), (255.0, 0.0)] {
+        let mut painting = Painting::new(drawing.size * 4, drawing.size * 4, 220.0);
+        let pose = Pose::new([58.0, 58.0], 4.0, 0.0, 0.0, 100.0, false);
+        painting.add(&drawing, &pose, dark, light, 1.0, 0.0);
+        assert_eq!(texts(&painting, 0), vec![LINK], "without a margin");
+    }
+    let mut painting = Painting::new(240, 240, 220.0);
+    painting.add(&drawing, &Pose::new([120.0, 120.0], 4.0, 0.0, 0.0, 100.0, false), 30.0, 220.0, 1.0, 0.0);
+    for index in 0..painting.gray.len() {
+        painting.gray[index] *= 0.15 + 0.85 * (index % painting.width) as f64 / painting.width as f64;
+    }
+    assert_eq!(texts(&painting, 0), vec![LINK], "in a shadow");
+}
+
+#[test]
+fn reads_transparent_and_coloured_codes() {
+    let mut painting = Painting::new(240, 240, 255.0);
+    painting.add(&code(LINK, 3, 0, 2), &Pose::new([120.0, 120.0], 4.0, 0.0, 0.0, 100.0, false), 0.0, 255.0, 1.0, 0.0);
+    let mut transparent = Vec::with_capacity(240 * 240 * 4);
+    let mut blue = Vec::with_capacity(240 * 240 * 4);
+    for &v in &painting.gray {
+        transparent.extend_from_slice(&[0, 0, 0, (255.0 - v) as u8]);
+        blue.extend_from_slice(&[v as u8, (v * 0.8 + 40.0) as u8, 230, 255]);
+    }
+    for pixels in [transparent, blue] {
+        let found: Vec<String> = codes_in_rgba(&pixels, 240, 240).into_iter().map(|c| c.text).collect();
+        assert_eq!(found, vec![LINK]);
+    }
+}
+
+#[test]
+fn repairs_damaged_codes() {
+    for (version, level, share) in [(3, 2, 0.12), (8, 2, 0.09), (8, 3, 0.07), (8, 0, 0.04), (8, 1, 0.02)] {
+        let mut drawing = code(LINK, version, level, 2);
+        let mut painting = Painting::new(280, 280, 220.0);
+        let side = ((drawing.size * drawing.size) as f64 * share).sqrt() as usize;
+        let start = drawing.size / 2 + 1;
+        for index in 0..side * side {
+            drawing.modules[(start + index / side) * drawing.size + start + index % side] = true;
+        }
+        painting.add(&drawing, &Pose::new([140.0, 140.0], 4.0, 5.0, 0.0, 100.0, false), 30.0, 220.0, 1.0, 0.0);
+        assert_eq!(texts(&painting, 0), vec![LINK], "{version} {level}");
+    }
+}
+
+#[test]
+fn refuses_repairs_that_small_codes_cannot_prove() {
+    let version = QrVersion::new(1).unwrap();
+    let mut damaged = Drawing::new(&[Part::Digits("12345")], &version, 1, 3).modules;
+    for (count, row) in [20usize, 16, 12].into_iter().enumerate() {
+        assert_eq!(version.message(&damaged).map(|m| m.text).as_deref(), Some("12345"), "{count}");
+        let idx = row * version.size() + 20;
+        damaged[idx] = !damaged[idx];
+    }
+    assert!(version.message(&damaged).is_none());
+}
+
+#[test]
+fn accepts_three_wrong_bits_in_the_format() {
+    let version = QrVersion::new(7).unwrap();
+    let size = version.size();
+    let mut damaged = code(LINK, 7, 0, 5).modules;
+    for (count, x) in [0usize, 2, 4, 5].into_iter().enumerate() {
+        assert_eq!(version.message(&damaged).map(|m| m.text).as_deref(), Some(LINK), "{count}");
+        for place in [8 * size + x, 8 * size + size - 1 - count] {
+            damaged[place] = !damaged[place];
+        }
+    }
+    assert!(version.message(&damaged).is_none());
+    assert!(QrVersion::new(0).is_none());
+    assert!(QrVersion::new(41).is_none());
+}
+
+#[test]
+fn reads_every_code_of_a_picture_once_and_stops_at_64() {
+    for (columns, rows, count) in [(3usize, 2usize, 6usize), (10, 7, 64)] {
+        let mut painting = Painting::new(columns * 84, rows * 84, 220.0);
+        let mut expected = HashSet::new();
+        for index in 0..columns * rows {
+            let center = [(index % columns) as f64 * 84.0 + 42.0, (index / columns) as f64 * 84.0 + 42.0];
+            let label = format!("code {index}");
+            expected.insert(label.clone());
+            let drawing = code(&label, 1, 0, index % 8);
+            painting.add(
+                &drawing,
+                &Pose::new(center, 2.5, (index * 13) as f64, 0.0, 100.0, false),
+                30.0,
+                220.0,
+                1.0,
+                0.0,
+            );
+        }
+        let found = texts(&painting, 0);
+        assert_eq!(found.len(), count);
+        let unique: HashSet<String> = found.into_iter().collect();
+        assert_eq!(unique.len(), count);
+        assert!(expected.is_superset(&unique));
+    }
+}
+
+#[test]
+fn reduces_huge_pictures() {
+    let drawing = code(LINK, 3, 0, 2);
+    let (width, height, left, top, module) = (5200usize, 3400usize, 4000usize, 3000usize, 12usize);
+    let mut pixels = vec![255u8; width * height * 4];
+    for y in 0..drawing.size * module {
+        for x in 0..drawing.size * module {
+            if drawing.modules[(y / module) * drawing.size + (x / module)] {
+                let at = ((top + y) * width + left + x) * 4;
+                pixels[at] = 0;
+                pixels[at + 1] = 0;
+                pixels[at + 2] = 0;
+            }
+        }
+    }
+    let levels = QrPicture::levels_from_rgba(&pixels, width, height);
+    let gray_bytes: usize = levels.iter().map(|l| l.gray().len()).sum();
+    assert!(gray_bytes < width * height / 16);
+    let found = codes_in_rgba(&pixels, width, height);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].text, LINK);
+    let corner = found[0].bottom_right;
+    assert!((corner.x * width as f64 - (left + drawing.size * module) as f64).abs() <= 3.0);
+    assert!(((1.0 - corner.y) * height as f64 - (top + drawing.size * module) as f64).abs() <= 3.0);
+}
+
+#[test]
+fn finds_nothing_in_other_pictures() {
+    for (width, height) in [(1usize, 1usize), (20, 400), (21, 21), (64, 1), (300, 21)] {
+        for value in [0u8, 255] {
+            let pixels = vec![value; width * height * 4];
+            assert_eq!(codes_in_rgba(&pixels, width, height), Vec::new(), "{width} {height}");
+        }
+    }
+    let mut board = Painting::new(300, 300, 220.0);
+    for index in 0..board.gray.len() {
+        board.gray[index] = if (index % 300 / 7 + index / 2100) % 2 == 0 { 0.0 } else { 255.0 };
+    }
+    assert_eq!(texts(&board, 0), Vec::<String>::new());
+    let mut empty = Painting::new(240, 240, 220.0);
+    empty.add(&code("", 1, 0, 2), &Pose::new([120.0, 120.0], 4.0, 0.0, 0.0, 100.0, false), 30.0, 220.0, 1.0, 0.0);
+    assert_eq!(texts(&empty, 0), Vec::<String>::new());
+    assert_eq!(texts(&Painting::new(240, 240, 128.0), 120), Vec::<String>::new());
+
+    let mut random = QrRandom::new();
+    for _ in 0..3000 {
+        let num = if random.next(8) == 0 { random.next(40) + 1 } else { random.next(6) + 1 };
+        let version = QrVersion::new(num).unwrap();
+        let mods: Vec<bool> = (0..version.size() * version.size()).map(|_| random.next(2) == 0).collect();
+        assert!(version.message(&mods).is_none());
+        let len = random.next(60);
+        let bytes: Vec<u8> = (0..len).map(|_| random.next(256) as u8).collect();
+        let _ = QrMessage::decode(&bytes, version.number());
+    }
+}
+
+#[test]
+fn limits_and_malformed_inputs_never_panic() {
+    assert!(codes_in_rgba(&[], 0, 0).is_empty());
+    assert!(codes_in_rgba(&[0; 16], usize::MAX, 2).is_empty());
+    assert!(codes_in_rgba(&[0; 16], 21, 21).is_empty());
+    assert!(codes_in_rgba_strided(&[0; 21 * 84], 21, 21, 80).is_empty());
+    assert!(codes_in_rgba_strided(&[0; 21 * 84 - 1], 21, 21, 84).is_empty());
+    assert!(Correction::divisor(0).is_none());
+    assert!(Correction::divisor(256).is_none());
+    assert!(Correction::corrected(&[0u8; 256], 10, 4).is_none());
+    assert!(Correction::corrected(&[0u8; 5], 10, 4).is_none());
+    assert_eq!(Correction::corrected(&[1, 2, 3], 0, 0), Some(vec![1, 2, 3]));
+    let v1 = QrVersion::new(1).unwrap();
+    assert!(v1.blocks(4).is_none());
+    assert!(v1.message(&[false; 10]).is_none());
+    assert!(QrPicture::thresholds(&[], 0, None).is_empty());
+    assert!(QrPicture::thresholds(&[0; 10], 0, None).is_empty());
+    assert_eq!(QrPicture::spread(&[1, 2, 3], 0, 1), vec![1, 2, 3]);
+    assert_eq!(QrPicture::spread(&[1, 2, 3], 2, 1), vec![1, 2, 3]);
+}

@@ -6,6 +6,8 @@ import InputTextView
 import LoomUI
 import PlatformServices
 import Postbox
+import SwiftSignalKit
+import TelegramCore
 import XCTest
 
 final class LinkWiringTests: WiringTestCase {
@@ -28,6 +30,27 @@ final class LinkWiringTests: WiringTestCase {
             XCTAssertEqual(links.makeLinkType((link, "text")), type)
             XCTAssertEqual(links.localizeLinkCopy(type), localizedString("Text.Context.Copy." + words))
         }
+    }
+
+    func testAProxyLinkWithoutAServerLeavesTheProxyOnBeforeSignIn() throws {
+        let manager = try account().sharedContext.accountManager, server = ProxyServerSettings(host: "proxy.example", port: 1080, connection: .socks5(username: nil, password: nil))
+        var kept: [ProxySettings] = []
+        func change(_ update: @escaping (ProxySettings) -> ProxySettings) {
+            let count = kept.count
+            _ = (updateProxySettingsInteractively(accountManager: manager) { settings in
+                let changed = update(settings)
+                DispatchQueue.main.async { kept.append(changed) }
+                return changed
+            }).start()
+            waitUntil("The settings are saved") { kept.count > count }
+        }
+        change { _ in ProxySettings(enabled: true, servers: [server], activeServer: server, useForCalls: false) }
+        for link in ["tg://socks", "tg://socks?server=proxy.example&port=none"] {
+            XCTAssertTrue(AppLinks.openSignedOut(link, accountManager: manager))
+            change { $0 }
+            XCTAssertEqual(kept.last?.activeServer, server, link)
+        }
+        XCTAssertEqual(notices, 0)
     }
 
     func testTextOfAPageKeepsItsFormatWhenCopied() throws {

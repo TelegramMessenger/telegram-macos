@@ -91,6 +91,7 @@ public protocol PeerMediaSearchable: AnyObject {
     func toggleSearch()
     func setSearchValue(_ value: Signal<SearchState, NoError>)
     var mediaSearchValue: Signal<MediaSearchState, NoError> { get }
+    var onTheTop: Bool { get }
 }
 
 public struct MediaSearchState: Equatable {

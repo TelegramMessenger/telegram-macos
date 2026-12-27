@@ -63,11 +63,9 @@ let loading = LoomScreens.controller("auth.loading", environment: environment)
 
 ```swift
 // in the package that needs it (declares the key, never implements it)
-public extension AppAction where Input == Void, Output == Void {
-    static var hiddenChatsOpen: Self { .init("hiddenChats.open") }
-}
-public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
-    static var hiddenChatsIsPrivate: Self { .init("hiddenChats.isPrivate") }
+public extension AppAction {
+    static var hiddenChatsOpen: AppAction<Void, Void> { .init("hiddenChats.open") }
+    static var hiddenChatsIsPrivate: AppAction<Void, Signal<Bool, NoError>> { .init("hiddenChats.isPrivate") }
 }
 
 // call sites: typed, no strings

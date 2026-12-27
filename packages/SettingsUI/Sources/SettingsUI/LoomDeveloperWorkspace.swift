@@ -799,6 +799,7 @@ extension LoomDeveloperWorkspace: LoomWorkspaceEditing {
             Platform.current.filePanels.save(request, host: host) { response in
                 guard let url = response.value else { return }
                 perform { try workspace.projects.exportArchive(key).write(to: url, options: .atomic) }
+                workspace.runner.logFindings(key)
             }
         case let .item(.install, first):
             workspace.save()

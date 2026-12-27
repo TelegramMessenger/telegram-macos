@@ -317,7 +317,7 @@ public final class ImageDecodeClient {
     private let sourceSession = UInt64.random(in: 1 ... .max)
     private var usesSourceSession = false
     private let cachesResults: Bool
-    private let cache: ImageDecodeCache<CacheKey, CachedResult>
+    private let cache: MemoryCache<CacheKey, CachedResult>
     private let identityIndex: IdentityIndex
     private let admission = ImageDecodeAdmission(maximumCount: ImageDecodeLimits.maximumQueued, maximumBytes: ImageDecodeLimits.maximumPendingBytes)
     private var requests: [UUID: Request] = [:]
@@ -349,7 +349,7 @@ public final class ImageDecodeClient {
         self.cachesResults = cachesResults
         let identityIndex = IdentityIndex()
         self.identityIndex = identityIndex
-        self.cache = ImageDecodeCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, clock: cacheClock, onRemove: { identityIndex.remove($0) })
+        self.cache = MemoryCache(maximumCost: ImageDecodeClient.cacheCostLimit, maximumCount: 128, maximumAge: 120, hitLifetime: ImageDecodeClient.cacheHitLifetime, waitsOnMainThread: false, clock: cacheClock, onRemove: { identityIndex.remove($0) })
         admission.onRelease = { [weak self] in
             self?.queue.async { [weak self] in self?.admitWaiters() }
         }

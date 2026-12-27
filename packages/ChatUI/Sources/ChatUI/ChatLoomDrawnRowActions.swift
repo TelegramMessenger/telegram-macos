@@ -462,7 +462,7 @@ extension ChatLoomHistoryList {
         if frame == nil, let sticker = target.item as? ChatCompactStickerItem, sticker.staticSticker != nil {
             frame = sticker.geometry.content
         }
-        if frame == nil, target.item is ChatHistoryServiceRow {
+        if frame == nil, target.item is ChatLoomHistoryServiceItem {
             frame = drawnRows.serviceRegions[target.key]?.first(where: { $0.region == .photo })?.frame
                 ?? target.anchors.first(where: { $0.id == ChatLoomDrawnCard.anchorPrefix + "photo" })?.frame
         }

@@ -2,7 +2,18 @@ use crate::memory::Error;
 use crate::scan::{below, byte, equal, find, find_byte, find_word, is_digit, prefix, starts};
 use std::borrow::Cow;
 
-pub type Attribute<'a> = (&'a [u8], &'a [u8]);
+#[derive(Clone, Copy)]
+pub struct Attribute<'a> {
+    pub name: &'a [u8],
+    pub value: &'a [u8],
+    pub is_escaped: bool,
+}
+
+impl<'a> Attribute<'a> {
+    pub fn decoded(&self) -> Cow<'a, [u8]> {
+        if self.is_escaped { decoded(self.value, true) } else { Cow::Borrowed(self.value) }
+    }
+}
 
 pub trait Visitor<'a> {
     fn start(&mut self, name: &'a [u8], attributes: &[Attribute<'a>]) -> Result<(), Error>;
@@ -76,12 +87,23 @@ fn is_space(byte: u8) -> bool {
     matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
 }
 
-fn starts_name(byte: u8) -> bool {
+const fn starts_name(byte: u8) -> bool {
     byte >= 128 || byte.is_ascii_alphabetic() || byte == b'_' || byte == b':'
 }
 
+const CONTINUES_NAME: [bool; 256] = {
+    let mut result = [false; 256];
+    let mut byte = 0;
+    while byte < 256 {
+        let next = byte as u8;
+        result[byte] = starts_name(next) || is_digit(next) || next == b'-' || next == b'.';
+        byte += 1;
+    }
+    result
+};
+
 fn continues_name(byte: u8) -> bool {
-    starts_name(byte) || is_digit(byte) || byte == b'-' || byte == b'.'
+    CONTINUES_NAME[usize::from(byte)]
 }
 
 fn is_name(name: &[u8]) -> bool {
@@ -240,11 +262,14 @@ impl<'a> Reader<'a> {
         visitor.text(&self.text[start..self.index], true)
     }
 
-    fn value(&mut self) -> Result<&'a [u8], Error> {
+    fn attribute(&mut self) -> Result<Attribute<'a>, Error> {
+        let name = self.name();
+        check(!name.is_empty())?;
         self.equals_sign()?;
         let quote = self.next();
         check(quote == b'"' || quote == b'\'')?;
         let start = self.index + 1;
+        let mut is_escaped = false;
         self.index = start;
         loop {
             let place = find(self.text, self.index, |word| {
@@ -254,9 +279,10 @@ impl<'a> Reader<'a> {
             let next = self.next();
             if next == quote {
                 self.index += 1;
-                return Ok(&self.text[start..self.index - 1]);
+                return Ok(Attribute { name, value: &self.text[start..self.index - 1], is_escaped });
             }
             if next == b'&' {
+                is_escaped = true;
                 self.index = self.entity(self.index, quote)?;
             } else {
                 check(is_space(next))?;
@@ -286,10 +312,9 @@ impl<'a> Reader<'a> {
                 self.open.push(name);
                 return Ok(());
             }
-            let attribute = self.name();
-            check(has_space && !attribute.is_empty())?;
-            let value = self.value()?;
-            self.attributes.push((attribute, value));
+            check(has_space)?;
+            let attribute = self.attribute()?;
+            self.attributes.push(attribute);
         }
     }
 
@@ -297,11 +322,11 @@ impl<'a> Reader<'a> {
         if self.attributes.len() <= MOST_COMPARED_NAMES {
             return (1..self.attributes.len()).any(|index| {
                 let (known, rest) = self.attributes.split_at(index);
-                known.iter().any(|(name, _)| *name == rest[0].0)
+                known.iter().any(|attribute| attribute.name == rest[0].name)
             });
         }
         self.names.clear();
-        self.names.extend(self.attributes.iter().map(|&(name, _)| name));
+        self.names.extend(self.attributes.iter().map(|attribute| attribute.name));
         self.names.sort_unstable();
         self.names.windows(2).any(|pair| pair[0] == pair[1])
     }

@@ -20,7 +20,7 @@ enum PictureDecoder {
         requested: Int,
         workingSet: ImageDecodeWorkingSet,
         isCancelled: () -> Bool,
-        pixels: () -> PlatformPixels?
+        pixels: () -> [UInt8]?
     ) throws -> PlatformImage? {
         guard !isCancelled(), let maximum = ImageDecodeLimits.thumbnailMaximum(width: width, height: height, requested: requested) else { return nil }
         let side = max(width, height)
@@ -35,28 +35,34 @@ enum PictureDecoder {
         guard !o1, !o2, !o3, !o4, !o5 else { return nil }
         try workingSet.reserve(total)
         guard let decoded = pixels(), !isCancelled() else { return nil }
-        return PlatformImage(width: width, height: height, pixels: decoded)?.resized(width: outputWidth, height: outputHeight)
+        return shrunk(decoded, width: width, height: height, to: (outputWidth, outputHeight))
     }
 
-    private static func read(_ source: [UInt8], pixelCount: Int) -> (pixels: ArraySlice<UInt8>, width: Int, height: Int)? {
+    private static func read(_ source: [UInt8], pixelCount: Int) -> (pixels: [UInt8], width: Int, height: Int)? {
         var pixels = [UInt8](repeating: 0, count: pixelCount * 4), width: UInt32 = 0, height: UInt32 = 0
         guard loom_picture_read(source, source.count, &pixels, pixels.count, &width, &height) else { return nil }
-        return (pixels.prefix(Int(width) * Int(height) * 4), Int(width), Int(height))
+        pixels.removeLast(pixels.count - Int(width) * Int(height) * 4)
+        return (pixels, Int(width), Int(height))
     }
 
     static func packedJPEG(_ source: [UInt8], width: Int, height: Int) -> [UInt8]? {
         guard let picture = read(source, pixelCount: width * height), (picture.width, picture.height) == (width, height) else { return nil }
-        return Array(picture.pixels)
+        return picture.pixels
     }
 
     static func decode(_ source: [UInt8], pixelCount: Int, maximumSide: Int) -> PlatformImage? {
         guard let (pixels, width, height) = read(source, pixelCount: pixelCount) else { return nil }
-        return picture(Data(pixels), width: width, height: height, maximumSide: maximumSide)
+        return picture(pixels, width: width, height: height, maximumSide: maximumSide)
     }
 
-    static func picture(_ pixels: Data, width: Int, height: Int, maximumSide: Int) -> PlatformImage? {
-        let size = ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximumSide)
-        return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: pixels))?
-            .resized(width: size.width, height: size.height)
+    static func picture(_ pixels: [UInt8], width: Int, height: Int, maximumSide: Int) -> PlatformImage? {
+        shrunk(pixels, width: width, height: height, to: ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximumSide))
+    }
+
+    private static func shrunk(_ pixels: [UInt8], width: Int, height: Int, to size: (width: Int, height: Int)) -> PlatformImage? {
+        guard size != (width, height) else { return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels))) }
+        var output = [UInt8](repeating: 0, count: size.width * size.height * 4)
+        guard loom_picture_shrink(pixels, pixels.count, UInt32(width), UInt32(height), &output, output.count, UInt32(size.width), UInt32(size.height)) else { return nil }
+        return PlatformImage(width: size.width, height: size.height, pixels: PlatformPixels(premultipliedRGBA: Data(output)))
     }
 }

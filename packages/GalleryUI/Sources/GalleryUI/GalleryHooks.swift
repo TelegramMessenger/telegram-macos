@@ -26,8 +26,6 @@ enum GalleryAppActions {
 public enum GalleryHooks {
     public static var executeLink: (Any, @escaping (Bool) -> Void) -> Void = { _, _ in }
     public static var previewLoomFile: (any AccountContextProtocol, Media) -> Bool = { _, _ in false }
-    public static var addCaptureExclusion: (any AccountContextProtocol, PlatformWindow, PlatformHost) -> (() -> Void)? = { _, _, _ in nil }
-    public static var reapplyCaptureExclusion: (any AccountContextProtocol, PlatformWindow) -> Void = { _, _ in }
 
     public static func install() {
         AppActions.register(.galleryOpen) { openGallery(context: $0, $1.0, from: $1.1, $1.2) }

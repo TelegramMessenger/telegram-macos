@@ -2,7 +2,6 @@ import ChatPollRules
 import Foundation; import PlatformServices
 import ChatCore
 import LoomCore
-import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette

@@ -37,6 +37,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         var editingScreen: String?
         var selection: ((URL?) -> Void)?
         var closes = 0
+        var changes: [(written: [String], before: [String: Data], after: [String: Data])] = []
 
         init(root: URL) throws {
             host = try Host(root: root.appendingPathComponent("installed"))
@@ -48,6 +49,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         func publish() {}
         func load() {}
         func closeWindow() { closes += 1 }
+        func recordAssistantChange(_ written: [String], before: [String: Data], after: [String: Data], key: String) { changes.append((written, before, after)) }
         func open(_ key: String, check: Bool) { self.key = key }
         func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void {
             selection = completion
@@ -97,7 +99,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
             guard !holdingRequests else { return }
             let request = try? JSONDecoder().decode(DeveloperRequest.self, from: data)
             complete(request?.id, request?.method, request?.token, request?.params)
-        }, inspectionQueue: worker, uptime: { [clock] in clock.now }, schedule: clock.schedule)
+        }, inspectionQueue: worker, compile: LoomPluginPackage.compileInProcess, uptime: { [clock] in clock.now }, schedule: clock.schedule)
     }
 
     private func drain() {
@@ -110,6 +112,13 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         let reply = Reply()
         let bytes = try JSONEncoder().encode(DeveloperRequest(method: method, token: token, params: params))
         bridge.receive(bytes) { reply.rows.append($0) }
+        drain()
+        return reply
+    }
+
+    private func answered(_ method: String, _ params: [String: String], token: String) throws -> Reply {
+        let reply = try send(method, params, token: token)
+        worker.sync {}
         drain()
         return reply
     }
@@ -235,7 +244,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         workspace.host.hold = true
         let path = "documents/main.loom"
         let source = try workspace.projects.read(project.key, path: path)
-        let write = try send("write_file", ["project": project.key, "path": path, "text": source.replacingOccurrences(of: "Header(text:", with: "Header(text: \"Updated \" +")], token: token)
+        let write = try answered("write_file", ["project": project.key, "path": path, "text": source.replacingOccurrences(of: "Header(text:", with: "Header(text: \"Updated \" +")], token: token)
         XCTAssertNotNil(write.result)
         let deadline = Date().addingTimeInterval(5)
         while workspace.host.reviews.count < 2 && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
@@ -244,6 +253,49 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertTrue(workspace.host.reviews.last?.1.contains("chats.read") == true)
         XCTAssertEqual(workspace.host.registry?.record(project.pluginID)?.digest, first.digest)
         workspace.runner.stop()
+    }
+
+    func testCheckRepairsAProjectOnlyWhenAskedAndEveryWriteAnswersWithFindings() throws {
+        let token = try pair("Reviewer"), path = "documents/main.loom"
+        let key = try XCTUnwrap(send("create_project", ["kind": "plugin", "name": "Checked"], token: token).result?["project"] as? String)
+        func answer(_ method: String, _ params: [String: String]) throws -> Reply { try answered(method, params.merging(["project": key]) { own, _ in own }, token: token) }
+        let source = try workspace.projects.read(key, path: path) + "\ncomponent Unused() { Text(\"u\") }\n", fading = "VStack { Text(\"a\").keyframes(opacity: [1, 0], duration: 0.2) }\n"
+        XCTAssertEqual((try answer("write_file", ["path": path, "text": source]).result?["findings"] as? [Any])?.count, 0)
+        let finding = try XCTUnwrap((answer("write_file", ["path": path, "text": fading]).result?["findings"] as? [[String: Any]])?.first)
+        XCTAssertEqual([finding["file"] as? String, finding["severity"] as? String], [path, "warning"])
+        XCTAssertEqual(finding["repairable"] as? Bool, true)
+        XCTAssertEqual(try answer("check", [:]).result?["repairable"] as? Int, 1)
+        let shown = try XCTUnwrap(answer("check", ["fix": "true", "dry_run": "true"]).result)
+        XCTAssertTrue((shown["diff"] as? String)?.contains("+VStack { Text(\"a\").opacity(0).keyframes") == true, "\(shown)")
+        XCTAssertEqual(try workspace.projects.read(key, path: path), fading)
+        XCTAssertTrue(workspace.changes.isEmpty)
+        XCTAssertEqual((try answer("check", ["fix": "true"]).result?["repaired"] as? [Any])?.count, 1)
+        XCTAssertEqual(try workspace.projects.read(key, path: path), fading.replacingOccurrences(of: ".keyframes", with: ".opacity(0).keyframes"))
+        XCTAssertEqual(workspace.changes.map(\.written), [[path]])
+        XCTAssertEqual(workspace.changes.first?.before[path], Data(fading.utf8))
+        XCTAssertEqual(try send("check", ["project": key], token: pair("Other")).code, "scope")
+        let broken = try answer("write_file", ["path": path, "text": "VStack {\n    Nope()\n}\n"])
+        XCTAssertEqual((broken.result?["findings"] as? [[String: Any]])?.first?["severity"] as? String, "error")
+    }
+
+    func testARepairedScreenGoesThroughTheWriteToolWithItsHistory() throws {
+        var calls: [(String, [String: Any])] = []
+        LoomDeveloperHooks.screenTool = { name, params, completion in
+            calls.append((name, params))
+            completion(name == "loom_check" ? ["ok": true, "findings": [], "repaired": [["line": 1]], "source": "Text(\"b\")", "diff": "-a\n+b"] : ["ok": true, "version": 2, "canUndo": true])
+        }
+        defer { LoomDeveloperHooks.screenTool = nil }
+        let token = try pair("Claude")
+        let shown = try XCTUnwrap(send("check", ["screen": "main.tabbar", "fix": "true", "dry_run": "true"], token: token).result)
+        XCTAssertNil(shown["source"])
+        XCTAssertEqual(calls.map(\.0), ["loom_check"])
+        let repaired = try XCTUnwrap(send("check", ["screen": "main.tabbar", "fix": "true"], token: token).result)
+        XCTAssertEqual([repaired["diff"] as? String, (repaired["version"] as? Int).map(String.init)], ["-a\n+b", "2"])
+        XCTAssertEqual(calls.last?.0, "loom_write_screen")
+        XCTAssertEqual([calls.last?.1["id"] as? String, calls.last?.1["source"] as? String], ["main.tabbar", "Text(\"b\")"])
+        (workspace.editingScreen, workspace.dirty) = ("main.tabbar", true)
+        XCTAssertEqual(try send("check", ["screen": "main.tabbar", "fix": "true"], token: token).code, "unsaved_changes")
+        XCTAssertEqual(calls.last?.0, "loom_check")
     }
 
     func testScreenToolsReachTheSharedScreenActionsAfterPairing() throws {
@@ -327,29 +379,23 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         defer { LoomDeveloperHooks.screenTool = nil }
         XCTAssertEqual(try send("component", ["name": "EmptyState"]).code, "unauthorized")
         let token = try pair("Claude")
-        func answered(_ method: String, _ params: [String: String]) throws -> Reply {
-            let reply = try send(method, params, token: token)
-            worker.sync {}
-            drain()
-            return reply
-        }
-        let component = try answered("component", ["name": "EmptyState"])
+        let component = try answered("component", ["name": "EmptyState"], token: token)
         XCTAssertEqual(component.result?["name"] as? String, "EmptyState")
         XCTAssertTrue((component.result?["signature"] as? String)?.hasPrefix("EmptyState(text: ") == true)
-        let kit = try answered("component", ["name": "SettingsPage"])
+        let kit = try answered("component", ["name": "SettingsPage"], token: token)
         XCTAssertEqual(kit.result?["name"] as? String, "SettingsPage")
-        let missing = try answered("component", ["name": "SettingsPag"])
+        let missing = try answered("component", ["name": "SettingsPag"], token: token)
         XCTAssertTrue((missing.result?["didYouMean"] as? [String])?.contains("SettingsPage") == true)
-        let skins = try answered("examples", ["query": "skins"])
+        let skins = try answered("examples", ["query": "skins"], token: token)
         let recipes = try XCTUnwrap(skins.result?["examples"] as? [[String: String]])
         XCTAssertEqual(recipes.map { $0["title"] ?? "" }, ["Compact desktop", "Airy rounded", "High contrast", "Square bubbles"])
         XCTAssertTrue(recipes.allSatisfy { $0["source"]?.hasPrefix("loom_skin_create ") == true })
-        let api = try answered("api", ["query": "navigate.chat", "limit": "3"])
+        let api = try answered("api", ["query": "navigate.chat", "limit": "3"], token: token)
         XCTAssertEqual((api.result?["functions"] as? [[String: Any]])?.first?["name"] as? String, "navigate.chat")
-        let examples = try answered("examples", ["query": ".counter()"])
+        let examples = try answered("examples", ["query": ".counter()"], token: token)
         XCTAssertNotNil(examples.result?["examples"] as? [Any])
         XCTAssertTrue(calls.isEmpty)
-        let review = try answered("design_review", ["id": "settings.main"])
+        let review = try answered("design_review", ["id": "settings.main"], token: token)
         XCTAssertEqual(calls.map(\.0), ["loom_design_review"])
         XCTAssertEqual(calls.first?.1["id"] as? String, "settings.main")
         XCTAssertEqual((review.result?["images"] as? [[String: Any]])?.count, 1)
@@ -378,7 +424,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         XCTAssertEqual(folder.result?["project"] as? String, manual.key)
         XCTAssertEqual(workspace.runner.runningKey, manual.key)
         XCTAssertEqual(try send("write_file", args, token: other).code, "scope")
-        XCTAssertNotNil(try send("write_file", args, token: token).result)
+        XCTAssertNotNil(try answered("write_file", args, token: token).result)
         XCTAssertNil(workspace.runner.runningKey)
         XCTAssertEqual(workspace.host.registry?.record(manual.pluginID)?.enabled, false)
         XCTAssertTrue(workspace.projects.runSettings(manual.key).toolManaged)

@@ -6,6 +6,33 @@ import PlatformServices
 @testable import RichTextEditorViews
 
 final class PortableEditorTests: AppKitTestCase {
+    func testHomeAndEndThroughTheWindow() throws {
+        let (canvas, window) = host(blocks: [para("p", "ABCD")])
+        func key(_ name: String, _ modifiers: LoomModifierFlags = []) throws {
+            let code = try XCTUnwrap(LoomKeyNames.code(of: name))
+            XCTAssertTrue(window.send(RawTestEvent(.keyDown, in: window, key: code, modifiers: modifiers)))
+        }
+        canvas.moveCaretToEnd()
+        try key("home")
+        canvas.commitText("X")
+        try key("left")
+        try key("end")
+        canvas.commitText("Y")
+        XCTAssertEqual(canvas.string, "XABCDY")
+        XCTAssertEqual(canvas.head, canvas.lastRenderableGlobal())
+
+        canvas.setBlocks([para("p", "ABCD")], width: 400)
+        canvas.moveCaretToEnd()
+        try key("home", .shift)
+        XCTAssertEqual(canvas.selectedText(), "ABCD")
+        canvas.commitText("X")
+        try key("home", .command)
+        try key("end", .shift)
+        XCTAssertEqual(canvas.selectedText(), "X")
+        canvas.commitText("Y")
+        XCTAssertEqual(canvas.string, "Y")
+    }
+
     func testPlainWindowEventsPlaceTheCaretAndSelectText() throws {
         let (canvas, window) = host(blocks: [para("p", "Hello world")])
         let start = canvas.boxes[0].textStart

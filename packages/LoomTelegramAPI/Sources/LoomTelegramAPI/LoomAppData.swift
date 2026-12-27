@@ -4,7 +4,6 @@ import LoomCore
 public enum LoomAppDataScope {
     case app
     case account
-    case mediaHistory
     case auth
 }
 

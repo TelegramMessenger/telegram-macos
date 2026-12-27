@@ -8,7 +8,6 @@ import Postbox
 import TelegramCore
 import TelegramMedia
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnStickerTests: ChatUITestCase {
@@ -141,7 +140,6 @@ final class ChatLoomDrawnStickerTests: ChatUITestCase {
     }
 
     func testCardAndGiveawayStickerLayersFollowLoomPlayback() throws {
-        installChatDrawnRowsHooksIfNeeded()
         XCTAssertTrue(ChatLoomDrawnCard.hostsLayer("chatcard:12:gift.sticker.3") && ChatLoomDrawnCard.hostsLayer("chatcard:12:action.video.5"))
         XCTAssertFalse(ChatLoomDrawnCard.hostsLayer("chatcard:x:gift.sticker") || ChatLoomDrawnCard.hostsLayer("chatrich:12:gw:gift"))
         XCTAssertTrue(ChatLoomDrawnRich.hostsLayer("chatrich:4:gw:\(LocalAnimatedSticker.premium_gift_3.rawValue)"))

@@ -53,7 +53,7 @@ public enum LoomCompileHelper {
 
     private static func compile(_ request: LoomCompileRequest, shaderError: ShaderCheck?) -> Result<Data, IsolatedFailureCode> {
         #if APP_STORE
-        guard !request.diagnoses else { return .failure(.unsupportedInput) }
+        guard !request.checks else { return .failure(.unsupportedInput) }
         #endif
         var missing: [LoomCompileRequest.Import] = []
         var resolver: LoomModuleResolver?
@@ -69,25 +69,13 @@ public enum LoomCompileHelper {
                 }
             }
         }
-        var diagnostics: [LoomCompileDiagnostic] = []
-        let main = request.sourceID ?? ""
         let output = LoomSourceCompiler.compile(
             request.source, profile: request.profile, prelude: request.prelude, trust: Int32(request.trust.rawValue),
             modules: request.profile == .widget ? resolver.map(LoomSourceCompiler.widgetModules) : resolver, sourceID: request.sourceID,
-            includeTelegramReads: request.includesTelegramReads, shaderError: shaderError
-        ) { severity, file, line, column, message in
-            let file = file.flatMap { $0.utf8.count <= LoomCompileRequest.maximumPathBytes ? $0 : nil } ?? main
-            diagnostics.append(LoomCompileDiagnostic(isError: severity == "error", file: file, line: line, column: column, message: message))
-        }
+            includeTelegramReads: request.includesTelegramReads, shaderError: shaderError, checks: request.checks
+        )
         if !missing.isEmpty { return .success(LoomCompileReply.imports(missing).encode()) }
-        let failure = output.message.map {
-            LoomCompileDiagnostic(isError: true, file: main, line: Int(output.line), column: Int(output.column), message: $0)
-        }
-        if request.diagnoses {
-            if let failure, diagnostics.last?.isError != true { diagnostics.append(failure) }
-            return .success(LoomCompileReply.diagnosed(diagnostics).encode())
-        }
-        if let failure { return .success(LoomCompileReply.failed(failure).encode()) }
+        if let failure = output.failure { return .success(LoomCompileReply.failed(failure).encode()) }
         guard let document = output.bytes, let map = output.map else { return .failure(.internalError) }
         return .success(LoomCompileReply.compiled(document: document, sourceMap: map, warnings: output.warnings).encode())
     }

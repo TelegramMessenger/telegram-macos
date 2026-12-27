@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import ChatCore
 import TelegramMedia
@@ -94,7 +95,7 @@ final class PeerMediaListPresentation {
         }
     }
 
-    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
+    func record(entries: [PeerMediaSharedEntry], status: (String) -> MediaResourceStatus?, complete: (String) -> Bool, hasVideo: (String) -> Bool, onStage: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?, ready: Bool, loading: Bool, provider: String, search: SearchState) -> Value {
         let peer = interface.presentation.peer
         let cachedData = interface.presentation.cachedData
         if !PeerMediaHistorySupport.samePeer(lastPeer, peer) || !PeerMediaHistorySupport.sameCachedData(lastCachedData, cachedData) {
@@ -159,7 +160,7 @@ final class PeerMediaListPresentation {
         message.isCopyProtected(cachedData: interface.presentation.cachedData)
     }
 
-    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: PeerMediaProfileColors?) -> [String: Value] {
+    private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?) -> [String: Value] {
         let file = message.anyMedia as? TelegramMediaFile
         var fields: [String: Value] = [
             "id": .string(id),
@@ -299,13 +300,13 @@ struct PeerMediaListChromeCache {
 
     private(set) var revision = 0
     private var lastTheme: TelegramPresentationTheme?
-    private var lastProfile: PeerMediaProfileColors?
+    private var lastProfile: ProfileColors?
     private var lastScale: CGFloat = 0
     private var snapshot: Snapshot?
 
     mutating func prepare(
         theme: TelegramPresentationTheme,
-        profile: PeerMediaProfileColors?,
+        profile: ProfileColors?,
         tags: MessageTags,
         scale: CGFloat = System.backingScale,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>
@@ -329,7 +330,7 @@ struct PeerMediaListChromeCache {
 
     private func buildSnapshot(
         theme: TelegramPresentationTheme,
-        profile: PeerMediaProfileColors?,
+        profile: ProfileColors?,
         tags: MessageTags,
         revision: Int,
         artwork: inout PeerMediaListPresentation.ArtworkChanges<LoomMediaImages.Item>

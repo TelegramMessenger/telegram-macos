@@ -618,7 +618,6 @@ private final class TelegramLoomPluginStudio {
         studioEnvironment.localize = _NSLocalizedString
         studioEnvironment.isDraftAvailable = { [weak pluginRuntime] in pluginRuntime?.available == true }
         studioEnvironment.screenChangesAvailable = { LoomAgentScreens.tools != nil }
-        studioEnvironment.compileReportingWarnings = LoomPluginPackage.compileIsolatedReportingWarnings
         let studio = AssistantStudio(environment: studioEnvironment, prepared: prepared)
         self.studio = studio
         pluginInterface.origin = { [weak studio] in studio?.origin(of: $0) }

@@ -1,5 +1,4 @@
 import ChatCore
-import ChatCompactRows
 import FoundationUtils
 import HostedRows
 import InputDataUI

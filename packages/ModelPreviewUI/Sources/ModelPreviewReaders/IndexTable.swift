@@ -4,7 +4,7 @@ struct IndexTable {
 
     @inline(__always)
     static func hash(_ seed: UInt64, _ first: UInt64, _ second: UInt64, _ third: UInt64 = 0) -> UInt32 {
-        let mixed = folded(folded(first ^ seed, second ^ 0x9e37_79b9_7f4a_7c15) ^ third, seed | 1)
+        let mixed = folded(folded(first ^ seed, second ^ seed.byteSwapped) ^ third, seed | 1)
         return UInt32(truncatingIfNeeded: mixed ^ mixed >> 32)
     }
 

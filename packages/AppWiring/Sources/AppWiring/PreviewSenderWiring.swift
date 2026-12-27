@@ -1,4 +1,4 @@
-import ChatCompactRows
+import ChatMessageContent
 import ChatCore
 import ChatHistoryModel
 import ChatUI
@@ -29,13 +29,6 @@ func previewSenderChatHooks() -> PreviewSenderChatHooks {
     hooks.makeMediaContentView = { ChatLoomAttachmentPreview.forSender(context: $1, kind: ChatLoomMediaView.kind(for: $0)) }
     hooks.mediaContentIdentifier = { ChatLoomMediaView.kind(for: $0).rawValue }
     hooks.makeMessageEffectsPanel = { context, peerId, reactions, current, resolvedTheme, aboveText, openPremium, updateEffect in
-        let width = ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: true)
-        let w_width = width + 20
-        let aboveText = ContextAddReactionsListView.premiumHint(aboveText, width: w_width, presentation: resolvedTheme, openPremium: openPremium)
-
-        let rect = CGRect(x: 0, y: 0, width: w_width, height: 40 + 20 + aboveText.frame.height + 4)
-        let panel = Hosts.current.popupPanel(rect, holding: nil)
-
         let selected = current.map { [EmojiesSectionRowItem.SelectedItem(source: .custom($0.effect.effectSticker.fileId.id), style: .transparent)] } ?? []
         let reveal: (StickerFrameSource) -> Void = { view in
             ReactionsWindowController(context, peerId: peerId, selectedItems: selected, react: { sticker, fromRect in
@@ -43,18 +36,8 @@ func previewSenderChatHooks() -> PreviewSenderChatHooks {
             }, moveTop: true, mode: .messageEffects).show(view)
         }
 
-        let available: [ContextReaction] = Array(reactions.map { value in
-            .custom(value: .custom(value.effectSticker.fileId.id), fileId: value.effectSticker.fileId.id, value.effectSticker._parse(), isSelected: current?.effect.effectSticker.fileId.id == value.effectSticker.fileId.id)
-        }.prefix(7))
-
-        let reactionsView = ContextAddReactionsListView.make(frame: rect, context: context, list: available, add: { value, _, fromRect in
-            if case let .custom(fileId) = value {
-                updateEffect(fileId, fromRect)
-            }
-        }, revealReactions: reveal, aboveText: aboveText)
-        panel.contentHost?.attachSlot(reactionsView, below: nil)
-        reactionsView.autoresizingMask = [.width, .height]
-        return panel
+        return ContextAddReactionsListView.messageEffectsPanel(context: context, effects: reactions, selected: current?.effect.effectSticker.fileId.id,
+            title: aboveText, presentation: resolvedTheme, openPremium: openPremium, reveal: reveal, update: updateEffect)
     }
     hooks.makeAgentGlow = { host, rect, cornerRadius in
         InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: cornerRadius, environment: $0) }

@@ -5,8 +5,8 @@ extension DocumentEditor {
     private var maxListLevel: Int { 8 }
     private var paragraphIndentStep: Double { 24 }
 
-    func indent() { changeIndent(by: 1) }
-    func outdent() { changeIndent(by: -1) }
+    public func indent() { changeIndent(by: 1) }
+    public func outdent() { changeIndent(by: -1) }
 
     private func changeIndent(by delta: Int) {
         guard !boxes.isEmpty else { return }

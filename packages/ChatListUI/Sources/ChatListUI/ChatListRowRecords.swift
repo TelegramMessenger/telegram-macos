@@ -747,7 +747,7 @@ enum ChatListLoomRows {
 
         let closedTopic = thread?.data.isClosed == true
         let closed = draft == nil && message != nil && closedTopic
-        let failed = item.hasFailed && message != nil
+        let failed = message != nil && ChatListRowItem.isFailed(messages, inFailedChat: item.hasFailed)
         let sending = message?.flags.contains(.Unsent) == true
 
         let hasGram = chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId)
@@ -987,7 +987,7 @@ enum ChatListLoomRows {
             "id": .string(key), "kind": .string("chat"), "next": .string(""), "peerId": .string(String(item.renderedPeer.peerId.toInt64())), "avatar": .string(""),
             "title": .string(""), "titleColor": .string("text"), "secret": .bool(false),
             "muted": .bool(item.isMuted), "pinned": .bool(entry.index.pinningIndex != nil), "date": .string(date),
-            "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(item.hasFailed && message != nil),
+            "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(message != nil && ChatListRowItem.isFailed(messages, inFailedChat: item.hasFailed)),
             "sending": .bool(message?.flags.contains(.Unsent) == true), "outgoingRead": outgoingRead(message, readState: item.readCounters, context: context),
             "senderName": .string(""), "text": preview, "typing": .string(""), "badge": .string(badge),
             "spoken": .string(LoomSpans.plainText(preview).trimmingCharacters(in: .whitespacesAndNewlines)),

@@ -1,6 +1,5 @@
 import AppKit
 import ChatCore
-import ChatCompactRows
 import ChatModeTypes
 import Colors
 import FoundationUtils
@@ -61,7 +60,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testReplySurfaceSpeaksAndNeverCopiesProtectedReplies() throws {
-        installChatDrawnRowsHooksIfNeeded()
         let text = "A reply that is much longer than the bubble and has to be cut at the end of its only line, whatever the width is"
         let group = makeChatTestGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(0)), title: "Group", participantCount: 3)
         let source = cardMessage(id: 9, chat: group, media: []).withUpdatedText(text), interaction = try previewInteraction()
@@ -76,7 +74,7 @@ extension ChatHistoryMediaModeTests {
         let window = PreviewPointerWindow.host(row); defer { window.close() }
         let btn = try XCTUnwrap(surface.accessibilityChildren()?.compactMap { $0 as? NSAccessibilityElement }.first { $0.accessibilityLabel() == acc.style.accessibilityLabel })
         XCTAssertTrue(btn.accessibilityPerformPress() && focused == 1 && opened == [source.id])
-        let preview = ChatLoomAppearancePreview(interaction: interaction, layout: .settings); preview.update(entries: [item.entry], presentation: theme)
+        let preview = ChatLoomAppearancePreview(context: interaction.context, layout: .settings); preview.interaction.isMemberTagPreview = true; preview.update(entries: [item.entry], presentation: theme)
         XCTAssertTrue(preview.height(width: 460) > 24 && preview.makeControl() != nil)
 
         let elsewhere = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")

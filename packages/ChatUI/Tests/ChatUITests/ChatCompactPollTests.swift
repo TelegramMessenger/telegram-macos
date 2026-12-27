@@ -1,6 +1,5 @@
 import ChatPollRules
 import Foundation
-import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI

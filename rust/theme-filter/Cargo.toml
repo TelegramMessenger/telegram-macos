@@ -1,0 +1,6 @@
+[package]
+name = "telegram-theme-filter"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false

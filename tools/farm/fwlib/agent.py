@@ -15,11 +15,12 @@ from .host import CLAUDE, CONFIG, FARM, HANDOVER, HOME, MAIN, QUEUE, STATE, Fail
 MODEL = ["--model", "claude-opus-5-6", "--effort", "high"]
 CODEX = ["-m", "gpt-6.3-astra", "-c", "model_reasoning_effort=high", "-c", "service_tier=priority", "--dangerously-bypass-approvals-and-sandbox", "--json"]
 ULTRAFAST = ["gpt-6.2-astra" if a == "gpt-6.3-astra" else a.replace("=priority", "=ultrafast") for a in CODEX]
+GEMINI = ["--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions", "--output-format", "stream-json"]
 CACHES = ("Library/Caches/org.swift.swiftpm", "Library/org.swift.swiftpm", "Library/Caches/com.apple.dt.Xcode", "Library/Caches/com.apple.dt.xcodebuild",
           "Library/Caches/com.apple.python", "Library/Caches/com.apple.DeveloperTools", "Library/Caches/TelegramBuild", "Library/Caches/claude-cli-nodejs",
           "Library/Caches/com.apple.dt.xctest.tool", "Library/Developer/Xcode", "Library/Developer/CoreSimulator", "Library/Logs/CoreSimulator",
           "Library/Developer/XCTestDevices", "Library/Logs/DiagnosticReports", ".cargo/registry", ".cargo/git", ".claude", ".cache/claude", ".local/state/claude",
-          ".local/share/claude", ".codex")
+          ".local/share/claude", ".codex", ".gemini")
 FILES = (".cargo/.package-cache", ".cargo/.package-cache-mutate", ".cargo/.global-cache", ".cargo/.global-cache-journal")
 PREFERENCES = ("com.apple.dt.Xcode", "com.apple.dt.xcodebuild", "com.apple.dt.xctest.tool")
 
@@ -56,7 +57,7 @@ def wrap(slot, lane, command):
 
 def environment(slot):
     keep = {k: v for k, v in os.environ.items() if k in ("HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "SSH_AUTH_SOCK", "TERM")}
-    return dict(keep, **slot.environment(), FW_SANDBOX="1")
+    return dict(keep, **slot.environment(), FW_SANDBOX="1", GIT_COMMITTER_NAME="tmacos", GIT_COMMITTER_EMAIL="")
 
 
 def token():
@@ -98,21 +99,24 @@ def run_agent(arguments, option):
     session, base = option(arguments, "--resume"), option(arguments, "--base", "beta")
     ultrafast = "--ultrafast" in arguments
     codex = ultrafast or "--codex" in arguments
-    arguments = [a for a in arguments if a not in ("--codex", "--ultrafast")]
+    gemini = "--gemini" in arguments
+    arguments = [a for a in arguments if a not in ("--codex", "--ultrafast", "--gemini")]
     if len(arguments) != 2:
-        raise Failure("usage: fw run <lane> <prompt file> [--codex | --ultrafast] [--resume <session>] [--base <commit>]")
+        raise Failure("usage: fw run <lane> <prompt file> [--codex | --ultrafast | --gemini] [--resume <session>] [--base <commit>]")
     lane, prompt = arguments[0], Path(arguments[1]).expanduser().resolve()
     if not prompt.is_file():
         raise Failure(f"no prompt file {prompt}")
-    secret = None if codex else token()
+    secret = None if codex or gemini else token()
     slot = slots.start(lane, base, os.getpid())
-    if not codex:
+    if not codex and not gemini:
         share_notes(slot, session)
     text = prompt.read_text() + AGAIN.format(number=slot.number, tree=slot.tree, handover=HANDOVER / lane) if session else INTRO.format(prompt=prompt, tree=slot.tree, out=slot.out, handover=HANDOVER / lane, report=report(lane))
     if codex:
         local = HOME / "codex-local/bin/codex"
         command = [str(local) if local.exists() else "codex", "exec", *(["resume"] if session else []), *(ULTRAFAST if ultrafast else CODEX), *([session] if session else []), text]
         raise SystemExit(hold(slot, lane, command, environment(slot), append=bool(session)))
+    if gemini:
+        raise SystemExit(hold(slot, lane, ["agy", *(["--resume", session] if session else []), *GEMINI, "-p", text], environment(slot), append=bool(session)))
     command = ["claude", "-p", *(["--resume", session] if session else []), *MODEL, "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose", text]
     code = hold(slot, lane, command, dict(environment(slot), CLAUDE_CODE_OAUTH_TOKEN=secret), append=bool(session))
     raise SystemExit(code)

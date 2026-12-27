@@ -39,12 +39,6 @@ final class LinuxSoundServerTests: XCTestCase {
         }
     }
 
-    private func waitUntil(_ line: UInt = #line, _ isDone: () -> Bool) {
-        let limit = Date(timeIntervalSinceNow: 30)
-        while !isDone(), Date() < limit { Thread.sleep(forTimeInterval: 0.02) }
-        XCTAssertTrue(isDone(), line: line)
-    }
-
     private func isRunning(_ renderer: MediaPlayerAudioRenderer) -> Bool {
         let answered = DispatchSemaphore(value: 0)
         var value = false

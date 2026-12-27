@@ -1,0 +1,9 @@
+[package]
+name = "open-type"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+path-raster = { path = "../path-raster" }

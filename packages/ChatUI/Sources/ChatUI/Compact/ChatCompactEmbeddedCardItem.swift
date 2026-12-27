@@ -1,0 +1,84 @@
+import LoomCore; import LoomUI; import Colors
+import ChatCore
+import Foundation
+import ChatHistoryModel
+import ChatModeTypes
+import HostedRows
+
+final class ChatCompactEmbeddedCardItem: HostedRowItem, ChatSurfaceRow {
+    struct Layout {
+        let x: CGFloat
+        let width: CGFloat
+        let padding: CGFloat
+    }
+
+    let entry: ChatHistoryEntry
+    let card: ChatEmbeddedCard
+    let revision: Int
+    private let measureLayout: (CGFloat) -> Layout?
+    private var layout: Layout
+    private var contentHeight: CGFloat = 0
+    private var measuredWidth: CGFloat = 0
+
+    static func make(_ size: NSSize, entry: ChatHistoryEntry, interaction: ChatInteraction, initial: Layout,
+                            measureLayout: @escaping (CGFloat) -> Layout?) -> ChatCompactEmbeddedCardItem? {
+        guard let message = entry.message, interaction.mode.customChatContents?.kind.isAIAssistant == true,
+              let attribute = message.attributes.first(where: { $0 is ChatEmbeddedCardAttribute }) as? ChatEmbeddedCardAttribute,
+              let card = attribute.card else { return nil }
+        return ChatCompactEmbeddedCardItem(size, entry: entry, card: card, initial: initial, measureLayout: measureLayout)
+    }
+
+    private init(_ size: NSSize, entry: ChatHistoryEntry, card: ChatEmbeddedCard, initial: Layout,
+                 measureLayout: @escaping (CGFloat) -> Layout?) {
+        self.entry = entry
+        self.card = card
+        self.revision = card.revision
+        self.measureLayout = measureLayout
+        self.layout = initial
+        super.init(size, stableId: entry.stableId)
+    }
+
+    func surface(key: Int) -> Value? {
+        let frame = CGRect(x: layout.x, y: layout.padding, width: layout.width, height: contentHeight)
+        return card.view(width: frame.width).map { ChatSurfaceControl.record(key: key, view: $0, frame: frame) }
+    }
+
+    func surfaceControl(for _: Element, key _: Int, in _: LoomView) -> LoomNativeControl? {
+        card.view(width: layout.width).map(ChatSurfaceControl.init)
+    }
+
+    override var height: CGFloat {
+        contentHeight + layout.padding * 2
+    }
+
+    override var backdorColor: PlatformColor { .clear }
+
+    override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
+        let result = super.makeSize(width, oldWidth: oldWidth)
+        guard width.isFinite, width > 0, measuredWidth != width || layout.width == 0,
+              let layout = measureLayout(width) else { return result }
+        measuredWidth = width
+        self.layout = layout
+        if Thread.isMainThread {
+            contentHeight = card.measure(width: layout.width)
+        } else {
+            contentHeight = card.estimatedHeight(for: layout.width)
+            DispatchQueue.main.async { [weak self] in
+                self?.settle(layout.width)
+            }
+        }
+        return result
+    }
+
+    private func settle(_ width: CGFloat) {
+        guard layout.width == width else { return }
+        let height = card.measure(width: width)
+        guard abs(height - contentHeight) > 0.5 else { return }
+        contentHeight = height
+        if let model = owner as? ChatLoomHistoryModel {
+            model.noteStructuralHeight(of: self) {}
+        } else {
+            noteHeightOfRow(animated: false)
+        }
+    }
+}

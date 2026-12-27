@@ -56,7 +56,6 @@ public enum AppData {
             case .app: app()
             case .auth: SignIn.data(for: call)
             case .account: AppCall.account(call)?.loomAppData
-            case .mediaHistory: call.ownerScreen?.hostObject("mediaHistory") as LoomMediaHistoryBackend?
             }
         }
     }

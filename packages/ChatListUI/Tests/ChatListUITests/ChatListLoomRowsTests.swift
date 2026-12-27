@@ -347,7 +347,7 @@ final class ChatListLoomRowsTests: XCTestCase {
         XCTAssertLessThanOrEqual(week.labels.count, 1_440)
         applyMacEnglishStrings(strings.merging(["Weekday.ShortMonday": "Lunes"]) { $1 })
         week.prepare(now: tuesday, dayStart: tuesday.timeIntervalSince1970)
-        XCTAssertTrue(week.labels.isEmpty); XCTAssertEqual(week.label(start - 1), "Lunes")
+        XCTAssertEqual(week.labels.count, 0); XCTAssertEqual(week.label(start - 1), "Lunes")
         let tomorrow = tuesday.addingTimeInterval(36 * 3600)
         week.prepare(now: tomorrow, dayStart: Calendar.current.startOfDay(for: tomorrow).timeIntervalSince1970)
         XCTAssertEqual(week.label(start), "Tue")

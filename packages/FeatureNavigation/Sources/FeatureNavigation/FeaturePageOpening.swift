@@ -4,7 +4,9 @@ import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import Postbox
 import TelegramContext
 
-public extension AppAction where Input == (String, AnalyticsContext), Output == Bool { static var aboutFeatureOpenLink: Self { .init("aboutFeature.openLink") } }
+public extension AppAction {
+    static var aboutFeatureOpenLink: AppAction<(String, AnalyticsContext), Bool> { .init("aboutFeature.openLink") }
+}
 
 public func aboutFeature(_ kind: String, environment: LoomUIEnvironment?, context: any AccountContextProtocol, analytics origin: AnalyticsContext, onResult: @escaping (Value) -> Void) -> LoomScreenModal? {
     guard let environment else { return nil }

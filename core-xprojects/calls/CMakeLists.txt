@@ -143,10 +143,11 @@ endif()
 
 set(system_libraries avformat avcodec avutil opus vpx openh264 dav1d jpeg ssl crypto ${platform_libraries})
 
-add_executable(probe probe.cpp)
+add_executable(probe probe.cpp $<TARGET_OBJECTS:call_engine>)
 set_target_properties(probe PROPERTIES LINK_LIBRARY_OVERRIDE "WHOLE_ARCHIVE,tgcalls,tg_owt")
 target_link_directories(probe PRIVATE ${CALLS_OUTPUT}/lib)
-target_link_libraries(probe PRIVATE tgcalls ${system_libraries})
+target_include_directories(probe PRIVATE ${engine_loc} ${engine_loc}/include)
+target_link_libraries(probe PRIVATE tgcalls tde2e tdutils ${system_libraries})
 
 file(GLOB engine_sources ${engine_loc}/*.cpp)
 add_library(call_engine SHARED ${engine_sources})

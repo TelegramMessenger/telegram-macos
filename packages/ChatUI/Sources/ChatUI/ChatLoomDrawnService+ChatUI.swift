@@ -1,5 +1,4 @@
 import ChatCore
-import ChatCompactRows
 import Foundation
 import HostedRows
 import LoomCore
@@ -57,7 +56,7 @@ extension ChatLoomDrawnService {
         return result
     }
 
-    static func service(_ item: any ChatHistoryServiceRow, width: CGFloat) -> Self? {
+    static func service(_ item: ChatLoomHistoryServiceItem, width: CGFloat) -> Self? {
         let text = item.serviceText
         let layout = item.serviceLayout(width: width, textSize: text.layoutSize)
         let frame = layout.frame("text")
@@ -99,8 +98,8 @@ extension ChatLoomDrawnService {
     }
 
     static func handles(_ item: HostedRowItem) -> Bool {
-        item is ChatHistoryDateSeparator || item is ChatLoomHistoryHeaderItem || item is ChatLoomUnreadRowItem
-            || item is ChatLoomHistoryTopicItem || item is ChatHistoryServiceRow || item is ChatLoomHistoryUserInfoItem
+        item is ChatLoomHistoryDateItem || item is ChatLoomHistoryHeaderItem || item is ChatLoomUnreadRowItem
+            || item is ChatLoomHistoryTopicItem || item is ChatLoomHistoryServiceItem || item is ChatLoomHistoryUserInfoItem
     }
 
     @discardableResult
@@ -111,7 +110,7 @@ extension ChatLoomDrawnService {
         case let (.topic, item as ChatLoomHistoryTopicItem):
             guard let interaction = item.interaction, case let .topicSeparator(_, type, _, _) = item.entry else { return false }
             interaction.updateChatLocationThread(type.threadId)
-        case let (.datePill, item as ChatHistoryDateSeparator):
+        case let (.datePill, item as ChatLoomHistoryDateItem):
             item.activateDate()
         case let (.updateApp, item as ChatCompactUnsupportedItem):
             item.updateApp()

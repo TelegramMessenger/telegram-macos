@@ -107,3 +107,12 @@ fn random_pictures_give_the_answers_of_swift() {
         }
     });
 }
+
+#[test]
+fn a_wide_window_over_several_threads_gives_the_answer_of_swift() {
+    let (width, height) = (700, 1200);
+    let mut random = Random(0x9E37_79B9_7F4A_7C15);
+    let mut pixels: Vec<u8> = (0..width * height * 4).map(|_| random.next(256) as u8).collect();
+    assert!(Plan::new(501.0, 2).is_some_and(|plan| plan.apply(&mut pixels, width, height, width * 4)));
+    assert_eq!(hash(&pixels), 0x236e_b9f9_4b33_4b18);
+}

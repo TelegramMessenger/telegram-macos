@@ -1,6 +1,9 @@
 import Foundation
 import LoomAppsCore
+import LoomCompilerXPC
 import LoomCore
+import LoomTools
+import LoomUI
 
 public enum LoomAppsTool {
     private static let compileQueue = DispatchQueue(label: "loomapps.tool.compile", qos: .userInitiated)
@@ -49,23 +52,25 @@ public enum LoomAppsTool {
             guard let source = params["source"] as? String, LoomAppManifest.validSource(source) else {
                 return fail("source must be UTF-8 Loom text up to 256 KiB.")
             }
-            let compile = manager.hooks.compile
-            compileQueue.async {
-                let result = compile(source, "app:" + id + "/main.loom")
-                DispatchQueue.main.async {
-                    switch result {
-                    case let .failure(failure):
-                        completion(["installed": false, "errors": [["line": failure.line, "column": failure.column, "message": failure.message]]])
-                    case .success:
-                        do {
-                            try store.writeSource(id, source)
-                            manager.sourceChanged(id)
-                            completion(["installed": true, "running": manager.isRunning(id)])
-                        } catch {
-                            fail(error.localizedDescription)
-                        }
-                    }
+            check(source, id: id, fix: false, manager: manager) { _, issues, _ in
+                let found = issues.map(\.dictionary)
+                guard !issues.contains(where: \.isError) else { return completion(["installed": false, "errors": found]) }
+                do {
+                    try store.writeSource(id, source)
+                    manager.sourceChanged(id)
+                    completion(["installed": true, "running": manager.isRunning(id), "findings": found])
+                } catch {
+                    fail(error.localizedDescription)
                 }
+            }
+        case "loom_check":
+            do {
+                let source = try store.source(id)
+                check(source, id: id, fix: params["fix"] as? Bool == true, manager: manager) { text, issues, repaired in
+                    completion(["findings": issues.map(\.dictionary), "repaired": repaired.map(\.dictionary), "source": text, "diff": LoomPortableAST.shortDiff(from: source, to: text, name: "main")])
+                }
+            } catch {
+                fail(error.localizedDescription)
             }
         case "loom_run_app":
             manager.run(id) { result in
@@ -92,6 +97,17 @@ public enum LoomAppsTool {
             }
         default:
             fail("Unknown app tool \(name).")
+        }
+    }
+
+    private static func check(_ source: String, id: String, fix: Bool, manager: LoomAppsManager, completion: @escaping (String, [LoomCheckIssue], [LoomCheckIssue]) -> Void) {
+        let compile = manager.hooks.compile
+        compileQueue.async {
+            let run: (String) throws -> Void = { text in
+                if case let .failure(failure) = compile(text, "app:" + id + "/main.loom") { throw LoomCompilation.Failure(message: failure.message, line: failure.line, column: failure.column) }
+            }
+            let result = fix ? LoomCheckFix.repair(source, file: "main.loom", compile: run) : (source, LoomCheckFix.findings(source, file: "main.loom", compile: run), [])
+            DispatchQueue.main.async { completion(result.0, result.1, result.2) }
         }
     }
 

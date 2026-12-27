@@ -85,7 +85,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     private let switchToAccountHandler: (AccountRecordId) -> Void
     private let steps: AuthStepsHost
 
-    private let subscriptions = DisposableSet()
+    private var subscriptions = DisposableSet()
     private let tokenEventsDisposable = MetaDisposable()
     private let tokenDisposable = MetaDisposable()
     private let exportTokenDisposable = MetaDisposable()
@@ -108,7 +108,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     private var promptId = 0
     private var shell: LoomRecord
     private var switchAccounts: [String: AccountRecordId] = [:]
-    private var started = false
+    private var readers = 0
 
     private var errorRevisions: [String: Int] = [:]
     private var phoneRecord: [String: Value] = [:]
@@ -151,7 +151,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         shellState.set(.record(shell))
     }
 
-    deinit { stop() }
+    deinit { readers = 1; stop() }
 
     func present(_ native: Any, for call: LoomCall) {}
     func setting(_ key: String) -> LoomAppSetting? { nil }
@@ -233,7 +233,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
                 $0.tokenResult = nil
             }
         case .authPasskey:
-            triggerPasskeyLogin()
+            if let challengeData = stateValue.with({ $0.passkeyChallengeData }) { performPasskeyLogin(challengeData: challengeData) }
         case .authSubmitPhone(let inputNumber):
             publishPrompt("confirmPhone", value: inputNumber)
         case .authSubmitSignup(let inputFirstName, let inputLastName, let photo):
@@ -263,11 +263,8 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         guard codeReady else { return }
         let digits = code.filter { $0.isASCII && $0.isNumber }
         guard !digits.isEmpty, digits.count == codeLength else { return }
-        guard let secret = secrets["code"], secret.isAttached else {
-            pendingExternalCode = digits
-            return
-        }
-        secret.fill(digits, submits: !codeLocked)
+        pendingExternalCode = digits
+        flushPendingExternalCode()
     }
 
     private func bindSecret(step: String, call: LoomCall) {
@@ -307,14 +304,16 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
     }
 
     private func stop() {
-        for item in [subscriptions, tokenEventsDisposable, tokenDisposable, exportTokenDisposable, actionDisposable, stepRequestDisposable] as [Disposable] {
-            item.dispose()
-        }
+        readers -= 1
+        guard readers < 1 else { return }
+        subscriptions.dispose()
+        subscriptions = DisposableSet()
+        [tokenEventsDisposable, tokenDisposable, exportTokenDisposable, actionDisposable, stepRequestDisposable].forEach { $0.set(nil) }
     }
 
     private func startIfNeeded() {
-        guard !started else { return }
-        started = true
+        readers += 1
+        guard readers == 1 else { return }
         if otherAccounts.isEmpty {
             _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.withUpdatedBubbled(true) }).start()
         }
@@ -594,12 +593,6 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
         state.passkeyChallengeData != nil && state.passkeyWindowDismissed
     }
 
-    private func triggerPasskeyLogin() {
-        if let challengeData = stateValue.with({ $0.passkeyChallengeData }) {
-            performPasskeyLogin(challengeData: challengeData)
-        }
-    }
-
     private func updateTokenStep(_ token: AuthTransferExportedToken?, state: State) {
         qrToken = token?.value.base64EncodedString()
         stepStates["qr"]?.set(.record([
@@ -664,22 +657,18 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
                     observeLoginTokenEvents(on: account)
                 case let .changeAccountAndRetry(nextAccount):
                     stage = "changeAccountAndRetry"
-                    exportTokenDisposable.set(nil)
                     account = nextAccount
                     refreshToken()
                     observeLoginTokenEvents(on: nextAccount)
                 case let .passwordRequested(nextAccount):
                     account = nextAccount
-                    exportTokenDisposable.set(nil)
-                    tokenEventsDisposable.set(nil)
                     stage = "passwordRequested"
                     updateState {
                         $0.tokenResult = nil
                         $0.tokenAvailable = false
                     }
                 case .loggedIn:
-                    exportTokenDisposable.set(nil)
-                    tokenEventsDisposable.set(nil)
+                    break
                 }
             } else {
                 stage = "requestToken"

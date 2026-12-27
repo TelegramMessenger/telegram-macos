@@ -1,5 +1,6 @@
 title "Stats.MessageTitle"
 requires account, postId
+meta host = "StatisticsUI.StatisticsPage"
 meta analytics = isStory ? "stories.stats" : "chat.message_stats"
 meta navigationTitleState = "barTitle"
 meta analyticsPeer = "peerId"

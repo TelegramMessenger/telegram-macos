@@ -63,9 +63,6 @@ func connectStories() {
         let restored = try EditImageCanvasArchive.decode(data)
         return RetainedStoryCanvasEdits(paintings: restored.paintings, entities: restored.entities)
     }
-    StoriesHooks.reverseGeocodeCityStreet = { latitude, longitude in
-        return reverseGeocodeLocation(latitude: latitude, longitude: longitude) |> map { ($0?.city, $0?.street) }
-    }
     StoriesHooks.makeStoryEntertainment = { context, size, presentation, analyticsContext in
         guard let context = context as? any AppAccountContext else { return nil }
         return StoryEntertainmentHostImpl(context: context, size: size, presentation: presentation, analyticsContext: analyticsContext)
