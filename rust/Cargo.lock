@@ -941,6 +941,10 @@ name = "telegram-story-reveal"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-studio-lookup"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-studio-snapshot"
 version = "0.1.0"
 
