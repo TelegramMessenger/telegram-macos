@@ -59,6 +59,7 @@ final class ChatLayoutUtilsTests: XCTestCase {
             (file("video/webm"), 500, false, false, CGSize(width: 208, height: 208)),
             (file("video/webm", attrs: [videoAttr(0, 0)]), 500, false, false, CGSize(width: 208, height: 208)),
             (file("video/webm", attrs: [videoAttr(512, 256)]), 500, false, false, CGSize(width: 208, height: 104)),
+            (file("video/webm", attrs: [videoAttr(512, 256)]), 500, false, true, CGSize(width: 500, height: 70)),
             (file("video/webm", attrs: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "🙂", packReference: nil), .ImageSize(size: PixelDimensions(width: 100, height: 50))]), 500, false, false, CGSize(width: 112, height: 56)),
             (animSticker, 500, false, false, CGSize(width: 208, height: 104)),
             (animSticker, 500, false, true, CGSize(width: 500, height: 70)),
@@ -92,8 +93,8 @@ final class ChatLayoutUtilsTests: XCTestCase {
             (paidMulti, 500, false, false, CGSize(width: 500, height: 40)),
             (TelegramMediaAction(action: .unknown), 310, false, false, CGSize(width: 310, height: 40))
         ]
-        for (media, width, hasText, webpIsFile, expected) in cases {
-            XCTAssertEqual(ChatLayoutUtils.contentSize(for: media, with: width, hasText: hasText, webpIsFile: webpIsFile), expected)
+        for (media, width, hasText, isFile, expected) in cases {
+            XCTAssertEqual(ChatLayoutUtils.contentSize(for: media, with: width, hasText: hasText, isFile: isFile), expected)
         }
 
         let peerId = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))

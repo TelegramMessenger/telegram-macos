@@ -15,7 +15,7 @@ extension TelegramMediaFile {
 }
 
 public enum ChatLayoutUtils {
-    public static func contentSize(for media: Media, with width: CGFloat, hasText: Bool = false, webpIsFile: Bool = false, groupedLayout: GroupedLayout? = nil, spacing: CGFloat = 4.0, bubble: Bool = false, captionWidth: CGFloat? = nil) -> NSSize {
+    public static func contentSize(for media: Media, with width: CGFloat, hasText: Bool = false, isFile: Bool = false, groupedLayout: GroupedLayout? = nil, spacing: CGFloat = 4.0, bubble: Bool = false, captionWidth: CGFloat? = nil) -> NSSize {
         let metrics = ChatHistoryMetrics.current
         let side = min(width, metrics.mediaMaxSize)
         let limit = CGSize(width: side, height: side)
@@ -47,14 +47,14 @@ public enum ChatLayoutUtils {
                 }
             }
             if audio && !video { return dimensions("audio") }
-            if file.isWebm || file.isVideoSticker || (file.isAnimatedSticker && !webpIsFile) {
+            if !isFile && (file.isWebm || file.isVideoSticker || file.isAnimatedSticker) {
                 return dimensions("sticker", file.dimensions?.size, animated: true, emoji: file.isEmojiAnimatedSticker || file.isCustomEmoji)
             }
-            if file.isChatStaticSticker && !webpIsFile {
+            if !isFile && file.isChatStaticSticker {
                 return dimensions("sticker", size, emoji: file.fileName == "telegram-animoji.tgs")
             }
             if round { return dimensions("round") }
-            if video || (file.isAnimated && !file.hasGifMimeType) {
+            if !isFile && (video || (file.isAnimated && !file.hasGifMimeType)) {
                 return dimensions("video", size, video: video)
             }
             return dimensions("file", preview: size.height > 0 || !file.previewRepresentations.isEmpty)
