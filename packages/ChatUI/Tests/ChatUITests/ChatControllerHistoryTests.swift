@@ -119,6 +119,7 @@ final class OpenChat {
 
     var chat: ChatController<LoomMediaTestContext> { ChatController<LoomMediaTestContext>.binding(page)! }
     var history: ChatLoomHistoryModel { chat.chatHistory }
+    var lookingUpDate: Bool { (Mirror(reflecting: chat.tasks).descendant("disposables") as? [ChatTask: Disposable])?[.date] != nil }
     var state: ChatPresentationInterfaceState { chat.chatInteraction.presentation }
 
     @discardableResult func reach(within seconds: TimeInterval = 10, _ done: () -> Bool) -> Bool {
@@ -506,14 +507,29 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(Set(drawn.values.map(\.count)), [2])
     }
 
+    func testJumpToDateScrollsToTheFirstLoadedDay() throws {
+        let chat = try openAnna(35)
+        XCTAssertFalse(chat.shown.contains(1))
+        chat.chat.chatInteraction.jumpToDate(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: 1_790_000_060)))
+        XCTAssertTrue(chat.reach { chat.shown.first == 1 })
+    }
+
+    func testJumpToDateLooksUpAPartiallyLoadedDay() throws {
+        let chat = try openAnna()
+        let view = try XCTUnwrap(chat.chat.historyView?.originalView)
+        XCTAssertNotNil(view.earlierId)
+        let first = try XCTUnwrap(view.entries.first?.message.timestamp)
+        chat.chat.chatInteraction.jumpToDate(Calendar.current.startOfDay(for: Date(timeIntervalSince1970: TimeInterval(first))))
+        XCTAssertTrue(chat.lookingUpDate)
+    }
+
     func testJumpToDateSearchesInsideATopic() throws {
         let chat = try makeChat(), forum = channel(54, .group(.init(flags: [])), flags: .isForum, rights: .all)
         chat.seed([forum, boris], (1 ... 60).map { message($0, in: forum, from: boris, thread: 2) })
         chat.open(forum, topic: 2, mode: .thread(mode: .topic(origin: MessageId(peerId: forum.id, namespace: cloud, id: 2))))
-        func isSearching() -> Bool { (Mirror(reflecting: chat.chat.tasks).descendant("disposables") as? [ChatTask: Disposable])?[.date] != nil }
-        XCTAssertFalse(isSearching())
+        XCTAssertFalse(chat.lookingUpDate)
         chat.chat.chatInteraction.jumpToDate(Date(timeIntervalSince1970: 1_790_000_600))
-        XCTAssertTrue(isSearching())
+        XCTAssertTrue(chat.lookingUpDate)
     }
 
     func testChatKeepsTheUnreadDividerWhileReading() throws {
