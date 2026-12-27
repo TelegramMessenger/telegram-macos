@@ -104,3 +104,51 @@ fn refresh_without_frames_keeps_the_size_change_time() {
         Ok(Decision::Refresh { delay: Some(1.) })
     );
 }
+
+#[test]
+fn the_growing_paragraph_reuses_lines_until_the_first_full_frame() {
+    use telegram_text_reveal::Character;
+
+    let glyphs = [2., 0., 3., 5.].map(|width| Character { width, offset: 0. });
+    let lines = [10., 20., 30.].map(|bottom| Line {
+        left: 0.,
+        bottom,
+        visual_right: 10.,
+        content: Content::Characters(&glyphs),
+    });
+    let frame = Rect { x: 0., y: 0., width: 10., height: 10. };
+    let items = [
+        Item { start: 0, end: 10, frame, kind: Kind::Other },
+        Item { start: 10, end: 40, frame: Rect { y: 10., height: 30., ..frame }, kind: Kind::Text(&lines) },
+    ];
+    let prefix = [Sample { time: 0.25, count: 10 }];
+    let samples = [
+        Sample { time: 0., count: 2 },
+        Sample { time: 0.5, count: 20 },
+        Sample { time: 0.5, count: 10 },
+        Sample { time: 1., count: 12 },
+        Sample { time: 1.5, count: 30 },
+        Sample { time: 2., count: 5 },
+    ];
+    let segments = [
+        Segment { end: 1, no_animate: false, samples: &prefix },
+        Segment { end: 2, no_animate: false, samples: &samples },
+    ];
+    let pieces = [Piece::Element(0), Piece::Text(1)];
+    let Decision::Show(p) = plan(&items, (10., 40.), Streams::Draft(&segments), &pieces).unwrap() else { panic!() };
+    assert_eq!(p.delay, Some(1.));
+    assert_eq!(p.kept, [0, 1]);
+    assert_eq!(
+        p.animations,
+        [Animation {
+            piece: 1,
+            frames: vec![
+                Sample { time: 0., count: 2 },
+                Sample { time: 0.5, count: 4 },
+                Sample { time: 1., count: 6 },
+                Sample { time: 1.5, count: i32::MAX as usize },
+                Sample { time: 2., count: 3 },
+            ]
+        }]
+    );
+}
