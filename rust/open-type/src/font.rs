@@ -6,6 +6,7 @@ use path_raster::uint;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
+use std::sync::OnceLock;
 
 const MAXIMUM_GLYPH_NAMES: usize = u16::MAX as usize + 1;
 const MAXIMUM_NAMING_STEPS: usize = 1 << 24;
@@ -63,7 +64,8 @@ impl GlyphNames {
 
 #[derive(Clone, Debug)]
 pub struct Font<'a> {
-    glyph_names: GlyphNames,
+    glyph_names: OnceLock<GlyphNames>,
+    glyphs: usize,
     units_per_em: usize,
     metrics: usize,
     advances: Cow<'a, [u8]>,
@@ -83,9 +85,10 @@ impl<'a> Font<'a> {
         let substitutions =
             face.table(b"GSUB").map(|t| LookupTable::read(t, LookupKind::Substitution)).unwrap_or_default();
         let adjustments = face.table(b"GPOS").map(|t| LookupTable::read(t, LookupKind::Adjustment)).unwrap_or_default();
-        let glyph_names = build_glyph_names(&characters, &substitutions, count);
+        let glyph_names = OnceLock::new();
         Some(Self {
             glyph_names,
+            glyphs: count,
             units_per_em,
             metrics,
             advances: Cow::Borrowed(advances),
@@ -98,6 +101,7 @@ impl<'a> Font<'a> {
     pub fn into_owned(self) -> Font<'static> {
         Font {
             glyph_names: self.glyph_names,
+            glyphs: self.glyphs,
             units_per_em: self.units_per_em,
             metrics: self.metrics,
             advances: Cow::Owned(self.advances.into_owned()),
@@ -116,7 +120,7 @@ impl<'a> Font<'a> {
     }
 
     pub fn glyph_names(&self) -> &GlyphNames {
-        &self.glyph_names
+        self.glyph_names.get_or_init(|| build_glyph_names(&self.characters, &self.substitutions, self.glyphs))
     }
 
     pub fn glyph(&self, scalar: char) -> Option<u16> {
