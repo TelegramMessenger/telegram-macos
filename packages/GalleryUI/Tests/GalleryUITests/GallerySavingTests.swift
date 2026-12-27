@@ -128,9 +128,9 @@ final class GallerySavingTests: XCTestCase {
         for (name, isLocked, isLockedLate) in [("plan.png", false, false), ("plan.png", true, false), ("setup.sh", false, false), ("setup.sh", false, true)] {
             LockdownMode.isEnabled = name == "setup.sh"
             let viewer = try open(name, isLoaded: true, isLocked: isLocked)
+            if isLockedLate { forbid() }
             viewer.copy()
             for _ in 0 ..< 2 { viewer.saveAs() }
-            if isLockedLate { forbid() }
             settle()
             let names = isLocked || isLockedLate ? [] : [name]
             XCTAssertTrue(waits { saved == (names.isEmpty ? nil : picture) })
