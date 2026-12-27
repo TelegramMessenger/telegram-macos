@@ -130,7 +130,7 @@ final class BoundedInflateTests: XCTestCase {
         let gzip = Self.storedGzip(payload)
         var header = Data([0x1f, 0x8b, 8, 0x1e, 0, 0, 0, 0, 0, 3, 3, 0, 1, 2, 3])
         header.append(Data("name.tgs\0description\0".utf8))
-        let crc = Self.crc32(header)
+        let crc = BoundedInflate.crc32(header)
         header.append(UInt8(truncatingIfNeeded: crc))
         header.append(UInt8(truncatingIfNeeded: crc >> 8))
         let encoded = header + gzip.dropFirst(10)
