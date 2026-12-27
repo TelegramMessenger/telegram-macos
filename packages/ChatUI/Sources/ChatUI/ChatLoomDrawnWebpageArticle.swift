@@ -11,7 +11,7 @@ import TelegramUtils
 
 extension ChatLoomDrawnWebpage {
     static func addArticleProgress(_ layout: WPArticleLayout, image: TelegramMediaImage, frame: CGRect, token: String, to chrome: inout ChatLoomDrawnChrome) -> Bool {
-        guard let item = chrome.rowItem,
+        guard !layout.smallThumb, let item = chrome.rowItem,
               let representation = image.representationForDisplayAtSize(PixelDimensions(1280, 1280)) else { return true }
         let resource = representation.resource.id.stringRepresentation
         let id = "wpProgress.\(resource)"

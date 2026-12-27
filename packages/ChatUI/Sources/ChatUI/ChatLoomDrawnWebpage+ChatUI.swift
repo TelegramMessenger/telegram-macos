@@ -485,7 +485,7 @@ extension ChatLoomDrawnRichActions {
     }
 
     static func article(_ layout: WPArticleLayout) -> Bool {
-        if let image = layout.content.image, let representation = image.representationForDisplayAtSize(PixelDimensions(1280, 1280)) {
+        if !layout.smallThumb, let image = layout.content.image, let representation = image.representationForDisplayAtSize(PixelDimensions(1280, 1280)) {
             var status: MediaResourceStatus?
             layout.context.account.postbox.mediaBox.resourceStatus(representation.resource, approximateSynchronousValue: true).start(next: { value in
                 if status == nil { status = value }
