@@ -14,6 +14,7 @@ public func telegramAndroidMain() {
     for name in ["TELEGRAM_API_ID", "TELEGRAM_API_HASH"] {
         if let value = Bundle.main.object(forInfoDictionaryKey: name) as? String { setenv(name, value, 1) }
     }
+    DispatchQueue.global(qos: .userInitiated).async { _ = NSStringFromClass(NSKeyedArchiver.self) }
     let files = URL(fileURLWithPath: environment["LOOM_ANDROID_FILES"] ?? NSHomeDirectory())
     let folder = files.appendingPathComponent("accounts")
     var arguments = launchArguments().split(separator: " ").map(String.init)
@@ -23,11 +24,7 @@ public func telegramAndroidMain() {
         Platform.install(Platform.headless(input: WindowInput.start(), films: StartFilms.make()))
         let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size)
         let start = try TelegramStart(folder: isSample ? files.appendingPathComponent("sample") : folder, size: program.size, usesTestServers: usesTestServers, warn: report)
-        if isSample {
-            start.start(sample: files.appendingPathComponent("sample-media").path)
-        } else {
-            start.start()
-        }
+        start.start(sample: isSample ? files.appendingPathComponent("sample-media").path : nil)
         _ = try program.run(start.window, title: "Telegram")
         start.finish()
     } catch {
