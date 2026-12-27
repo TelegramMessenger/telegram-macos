@@ -31,6 +31,9 @@ final class LinkWiringTests: WiringTestCase {
             XCTAssertEqual(links.makeLinkType((link, "text")), type)
             XCTAssertEqual(links.localizeLinkCopy(type), localizedString("Text.Context.Copy." + words))
         }
+        for (entity, words) in [(MessageTextEntityType.PhoneNumber, "PhoneNumber"), (.BankCard, "CardNumber"), (.TonAddress, "Address"), (.TextMention(peerId: context.peerId), "Name")] {
+            XCTAssertEqual(links.localizeLinkCopy(links.makeLinkType((ChatMessageEntities.linkValue(entity, text: String(repeating: "4", count: 48), message: nil, context: context, openInfo: { _, _, _, _ in }, botCommand: { _ in }, hashtag: { _ in }, applyProxy: { _ in }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: { _ in }, confirm: false)!, "text"))), localizedString("Text.Context.Copy." + words))
+        }
     }
 
     func testAProxyLinkWithoutAServerLeavesTheProxyOnBeforeSignIn() throws {
