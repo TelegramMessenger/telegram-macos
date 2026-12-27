@@ -17,13 +17,15 @@ public final class WindowInput: DesktopInputHost {
             .primaryDown, .primaryDragged, .primaryUp, .secondaryDown, .secondaryDragged, .secondaryUp, .otherDown, .otherDragged, .otherUp,
             .moved, .scroll, .magnify, .rotate, .swipe, .keyDown, .keyUp, .modifiersChanged,
         ]) { event in
-            host.followButtons(event.eventKind)
-            return Self.event(event).map { input.dispatchLocal($0, isHardware: true) == nil } == true
+            let desktopEvent = Self.event(event)
+            host.follow(event.eventKind, desktopEvent)
+            return desktopEvent.map { input.dispatchLocal($0, isHardware: true) == nil } == true
         }
         return input
     }
 
-    func followButtons(_ kind: LoomEventKind) {
+    func follow(_ kind: LoomEventKind, _ event: DesktopInputEvent? = nil) {
+        if ![.moved, .secondaryDragged].contains(kind) { lastPress = [.primaryDown, .secondaryDown].contains(kind) ? event : nil }
         switch kind {
         case .primaryDown, .primaryDragged: trackedMouseButtons |= 1
         case .primaryUp: trackedMouseButtons &= ~1
@@ -48,7 +50,8 @@ public final class WindowInput: DesktopInputHost {
     private var trackedMouseButtons = 0
     public var pressedMouseButtons: Int { trackedMouseButtons | LoomHostPointerButtons.pressed }
     public let keyboardSelectionDidChange = Notification.Name("WindowInputKeyboardSelectionDidChange")
-    public var currentEvent: DesktopInputEvent? { LoomView.input.currentEvent.flatMap(Self.event) }
+    private var lastPress: DesktopInputEvent?
+    public var currentEvent: DesktopInputEvent? { LoomView.input.currentEvent.map(Self.event) ?? lastPress }
     public var mouseLocation: CGPoint { LoomView.input.pointer }
     public func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
 }
