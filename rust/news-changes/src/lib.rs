@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+pub mod viewed;
+
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 
