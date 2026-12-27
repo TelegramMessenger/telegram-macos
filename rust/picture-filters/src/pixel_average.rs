@@ -144,13 +144,7 @@ pub fn averaged_into(
     {
         return false;
     }
-    let Some(columns) = spans(target.0, source.0) else { return false };
-    let Some(row_spans) = spans(target.1, source.1) else { return false };
-    let tallest = source.1 / target.1 + 1;
-    let widest = source.0 / target.0 + 1;
-    let narrow = (source.0 / target.0).max(1);
     let src_active = source.0 * 4;
-    let use_narrow = tallest <= 257 && widest.checked_mul(tallest).is_some_and(|area| area <= (1 << 24));
     let threads = thread_count_with(source.0.saturating_mul(source.1), target.1, 1 << 20);
     let out_rows = &mut output[..target.1 * target_row_bytes];
 
@@ -228,8 +222,54 @@ pub fn averaged_into(
         return true;
     }
 
+    if target.0.checked_mul(3) == Some(source.0) && target.1.checked_mul(3) == Some(source.1) {
+        let run = |first: usize, out_chunk: &mut [u8]| {
+            let mut line = vec![0u16; src_active];
+            let row = |y: usize| &pixels[y * source_row_bytes..][..src_active];
+            let half = if rounded { 4 } else { 0 };
+            for (offset, out_row) in out_chunk.chunks_exact_mut(target_row_bytes).enumerate() {
+                let start = (first + offset) * 3;
+                let rows = row(start).iter().zip(row(start + 1)).zip(row(start + 2));
+                for (sum, ((&a, &b), &c)) in line.iter_mut().zip(rows) {
+                    *sum = u16::from(a) + u16::from(b) + u16::from(c);
+                }
+                for (dst, src) in out_row.as_chunks_mut::<4>().0.iter_mut().zip(line.as_chunks::<12>().0) {
+                    for i in 0..4 {
+                        dst[i] = ((src[i] + src[i + 4] + src[i + 8] + half) / 9) as u8;
+                    }
+                }
+            }
+        };
+        if threads <= 1 {
+            run(0, out_rows);
+        } else {
+            let chunk_rows = target.1.div_ceil(threads);
+            share(out_rows.chunks_mut(chunk_rows * target_row_bytes).enumerate(), |(idx, out_chunk)| {
+                run(idx * chunk_rows, out_chunk)
+            });
+        }
+        return true;
+    }
+
+    let Some(columns) = spans(target.0, source.0) else { return false };
+    let Some(row_spans) = spans(target.1, source.1) else { return false };
+    let tallest = source.1 / target.1 + 1;
+    let widest = source.0 / target.0 + 1;
+    let narrow = (source.0 / target.0).max(1);
+    let use_narrow = tallest <= 257 && widest.checked_mul(tallest).is_some_and(|area| area <= (1 << 24));
     if use_narrow {
         let run = |spans_slice: &[Span], out_chunk: &mut [u8]| {
+            if source.0 <= target.0 && source.1 <= target.1 {
+                for (span, row) in spans_slice.iter().zip(out_chunk.chunks_exact_mut(target_row_bytes)) {
+                    let start = span.start * source_row_bytes;
+                    let input = pixels[start..start + src_active].as_chunks::<4>().0;
+                    for (dst, column) in row.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
+                        *dst = input[column.start];
+                    }
+                }
+                return;
+            }
+
             let mut line = vec![0u16; src_active];
             for (lines, out_row) in spans_slice.iter().zip(out_chunk.chunks_exact_mut(target_row_bytes)) {
                 line.fill(0);

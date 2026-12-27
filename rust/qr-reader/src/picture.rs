@@ -13,6 +13,11 @@ pub struct QrPicture {
     pub(crate) thresholds: Vec<u8>,
 }
 
+fn gray(pixel: &[u8]) -> u8 {
+    let color = u16::from(pixel[0]) * 77 + u16::from(pixel[1]) * 150 + u16::from(pixel[2]) * 29;
+    ((color >> 8) as u8).saturating_add(255 - pixel[3])
+}
+
 impl QrPicture {
     pub fn width(&self) -> usize {
         self.width
@@ -89,7 +94,7 @@ impl QrPicture {
         if width.min(height) < MINIMUM_SIDE {
             return Vec::new();
         }
-        let mut sums = vec![0u64; if step > 1 { width } else { 0 }];
+        let mut sums = vec![0u64; if step > 2 { width } else { 0 }];
         let mut level = Self::build(
             width,
             height,
@@ -111,16 +116,18 @@ impl QrPicture {
                     let mut src_chunks = row.chunks_exact(32);
                     for (dst, src) in (&mut out_chunks).zip(&mut src_chunks) {
                         for k in 0..8 {
-                            let i = k * 4;
-                            let color =
-                                u16::from(src[i]) * 77 + u16::from(src[i + 1]) * 150 + u16::from(src[i + 2]) * 29;
-                            dst[k] = ((color >> 8) as u8).saturating_add(255 - src[i + 3]);
+                            dst[k] = gray(&src[k * 4..]);
                         }
                     }
                     for (dst, px) in out_chunks.into_remainder().iter_mut().zip(src_chunks.remainder().chunks_exact(4))
                     {
-                        let color = u16::from(px[0]) * 77 + u16::from(px[1]) * 150 + u16::from(px[2]) * 29;
-                        *dst = ((color >> 8) as u8).saturating_add(255 - px[3]);
+                        *dst = gray(px);
+                    }
+                } else if step == 2 {
+                    let row = |y: usize| pixels[y * row_bytes..][..width * 8].as_chunks::<8>().0;
+                    for ((dst, top), bottom) in out_row.iter_mut().zip(row(2 * y)).zip(row(2 * y + 1)) {
+                        let pair = |p: &[u8; 8]| u16::from(gray(&p[..4])) + u16::from(gray(&p[4..]));
+                        *dst = ((pair(top) + pair(bottom)) / 4) as u8;
                     }
                 } else {
                     sums.fill(0);
@@ -132,8 +139,7 @@ impl QrPicture {
                         for (dst_sum, group) in sums.iter_mut().zip(row.chunks_exact(step * 4)) {
                             let mut acc = 0u64;
                             for px in group.chunks_exact(4) {
-                                let color = u16::from(px[0]) * 77 + u16::from(px[1]) * 150 + u16::from(px[2]) * 29;
-                                let value = ((color >> 8) as u8).saturating_add(255 - px[3]);
+                                let value = gray(px);
                                 acc += u64::from(value);
                             }
                             *dst_sum += acc;
