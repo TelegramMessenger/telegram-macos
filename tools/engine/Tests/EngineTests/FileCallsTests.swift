@@ -13,8 +13,7 @@ final class FileCallsTests: FolderTests {
 
     func testAnOpenFileOnANetworkVolumeIsNotLost() throws {
         let folder = try share(), fresh = folder + "/fresh", kept = folder + "/kept"
-        try write("fresh", to: "fresh")
-        try write("kept", to: "kept")
+        for name in ["fresh", "kept"] { try write(name, to: name) }
         let file = try FileHandle(forReadingFrom: root.appendingPathComponent("kept"))
         let result = posix_rename(fresh, kept)
         try file.close()
@@ -73,6 +72,16 @@ final class FileCallsTests: FolderTests {
         for (name, copy) in names {
             XCTAssertEqual(MediaBoxPlaintextLeaseStore.shared.lease(sourcePath: root.appendingPathComponent("source").path, fileName: name)?.path.split(separator: "/").last.map(String.init), copy)
         }
+    }
+
+    func testAJumpAheadLeavesAHole() {
+        let file = posix_open(root.path + "/film", POSIX_O_RDWR | POSIX_O_CREAT, 0o600), far: Int64 = 1 << 28
+        defer { posix_close(file) }
+        XCTAssertEqual([posix_lseek(file, far, 0), Int64(posix_write(file, "b", 1)), Int64(posix_pwrite(file, "c", 1, far * 2))], [far, 1, 1])
+        var value = posix_stat()
+        XCTAssertEqual(posix_fstat(file, &value), 0)
+        XCTAssertEqual(value.st_size, far * 2 + 1)
+        XCTAssertLessThan(value.st_blocks * 512, 1 << 20)
     }
 
     private func write(_ text: String, to name: String) throws {

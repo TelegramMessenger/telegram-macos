@@ -90,17 +90,9 @@ final class MapPictureTests: XCTestCase {
     func testWidthHeightZoomAndScaleStayInTheLimitsOfTheDocumentation() {
         XCTAssertNotNil(resource(width: 16, height: 16, zoom: 13, scale: 1))
         XCTAssertNotNil(resource(width: 1024, height: 1024, zoom: 20, scale: 3))
-        XCTAssertNil(resource(width: 15))
-        XCTAssertNil(resource(width: 1025))
-        XCTAssertNil(resource(height: 15))
-        XCTAssertNil(resource(height: 1025))
-        XCTAssertNil(resource(zoom: 12))
-        XCTAssertNil(resource(zoom: 21))
-        XCTAssertNil(resource(scale: 0))
-        XCTAssertNil(resource(scale: 4))
-        XCTAssertNil(resource(latitude: 91))
-        XCTAssertNil(resource(latitude: .nan))
-        XCTAssertNil(resource(longitude: -181))
+        let outside = [resource(width: 15), resource(width: 1025), resource(height: 15), resource(height: 1025), resource(zoom: 12), resource(zoom: 21), resource(scale: 0), resource(scale: 4),
+                       resource(latitude: 91), resource(latitude: .nan), resource(longitude: -181)]
+        for (index, picture) in outside.enumerated() { XCTAssertNil(picture, "number \(index)") }
     }
 
     func testAPictureIsKnownByItsPlaceAndSizeNotByTheHash() throws {
@@ -109,9 +101,7 @@ final class MapPictureTests: XCTestCase {
         XCTAssertEqual(one.id, same.id)
         XCTAssertEqual(one.id, other.id)
         XCTAssertFalse(one.isEqual(to: other))
-        XCTAssertNotEqual(one.id, try XCTUnwrap(resource(width: 321)).id)
-        XCTAssertNotEqual(one.id, try XCTUnwrap(resource(zoom: 16)).id)
-        XCTAssertNotEqual(one.id, try XCTUnwrap(resource(scale: 3)).id)
+        for changed in [resource(width: 321), resource(zoom: 16), resource(scale: 3)] { XCTAssertNotEqual(one.id, try XCTUnwrap(changed).id) }
         XCTAssertNil(one.size)
     }
 
