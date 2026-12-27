@@ -505,13 +505,14 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public var sendPaidMessageStars: StarsAmount? {
-        if let _sendPaidMessageStars {
-            return _sendPaidMessageStars.value > 0 ? _sendPaidMessageStars : nil
-        } else {
-            return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
-        }
+        if let price = _sendPaidMessageStars { return price.value > 0 ? price : nil }
+        return paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: chatLocation.peerId.namespace == Namespaces.Peer.SecretChat)
     }
     
+    public var paidTextMessageCount: Int {
+        sendPaidMessageStars == nil ? 0 : Sender.textMessageCount(inputForSending)
+    }
+
     public var isTopicMode: Bool {
         if let peer = peer, peerIsChannelForum(peer), peer.displayForumAsTabs {
             return chatLocation.threadId != nil

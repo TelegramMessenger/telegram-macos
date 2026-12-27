@@ -78,8 +78,9 @@ public enum Sender {
     }
 
     public static func textMessageCount(_ state: ChatTextInputState) -> Int {
-        let text = preparedText(state).inputText
-        return text.isEmpty ? 0 : cut_long_message(text, 4096).count
+        let input = preparedText(state)
+        if input.inputText.utf16.count <= 4096 { return input.inputText.isEmpty ? 0 : 1 }
+        return outgoingParts(input).lazy.filter { !$0.inputText.isEmpty }.count
     }
 
     public static func enqueue(input:ChatTextInputState, context: any AccountContextProtocol, peerId:PeerId, replyId:EngineMessageReplySubject?, threadId: Int64?, replyStoryId: StoryId? = nil, disablePreview:Bool = false, linkBelowMessage: Bool = false, largeMedia: Bool? = nil, silent: Bool = false, atDate:Date? = nil, repeatPeriod: Int32? = nil, mediaPreview: TelegramMediaWebpage? = nil, emptyHandler:(()->Void)? = nil, customChatContents: ChatCustomContentsProtocol? = nil, messageEffect: AvailableMessageEffects.MessageEffect? = nil, sendPaidMessageStars: StarsAmount? = nil, suggestPost: ChatInterfaceState.ChannelSuggestPost? = nil, ephemeralBotPeerId: PeerId? = nil, observedResult: ((Int, [MessageId?]) -> Void)? = nil) -> Signal<[MessageId?],NoError> {
@@ -97,31 +98,17 @@ public enum Sender {
         if let media = mediaPreview, !disablePreview {
             mediaReference = AnyMediaReference.standalone(media: media)
         }
-        
-        
-        
-        
-        
-        
 
         let mapped = outgoingParts(input).compactMap { subState -> EnqueueMessage? in
-            
-
+            guard !subState.inputText.isEmpty || mediaReference != nil else { return nil }
             var attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, effect: messageEffect, suggestPost: suggestPost, paidStars: sendPaidMessageStars)
             if disablePreview {
                 attributes.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
             }
             attributes.append(WebpagePreviewMessageAttribute(leadingPreview: !linkBelowMessage, forceLargeMedia: largeMedia, isManuallyAdded: false, isSafe: true))
-
-            
-           
-            if !subState.inputText.isEmpty || mediaReference != nil {
-                return .message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: mediaReference, threadId: threadId, replyToMessageId: replyId, replyToStoryId: replyStoryId, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])
-            } else {
-                return nil
-            }
+            return .message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: mediaReference, threadId: threadId, replyToMessageId: replyId, replyToStoryId: replyStoryId, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])
         }
-        
+
         func observe(_ signal: Signal<[MessageId?], NoError>) -> Signal<[MessageId?], NoError> {
             guard let observedResult else { return signal }
             let expectedCount = mapped.count
