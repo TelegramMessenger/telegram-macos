@@ -40,13 +40,44 @@ pub fn embed(text: &str, entities: &[Entity<'_>], syntax: &[Range<i64>]) -> Mess
     replace(text, entities, syntax, true)
 }
 
+fn utf16_len(text: &str) -> i64 {
+    if text.is_ascii() {
+        return text.len() as i64;
+    }
+    text.bytes().map(|b| i64::from(b & 0xc0 != 0x80) + i64::from(b >= 0xf0)).sum()
+}
+
+struct Utf16Cursor<'a> {
+    chars: std::str::CharIndices<'a>,
+    ascii: bool,
+    units: i64,
+    scalar_start: usize,
+}
+
+impl Utf16Cursor<'_> {
+    fn boundary(&mut self, at: i64) -> Range<usize> {
+        if self.ascii {
+            return at as usize..at as usize;
+        }
+        while self.units < at {
+            let Some((index, ch)) = self.chars.next() else { break };
+            self.scalar_start = index;
+            self.units += ch.len_utf16() as i64;
+        }
+        let end = self.chars.offset();
+        let start = if self.units > at { self.scalar_start } else { end };
+        start..end
+    }
+}
+
 fn replace(text: &str, entities: &[Entity<'_>], syntax: &[Range<i64>], emoji: bool) -> Message {
+    const EMOJI: &str = "🤡";
     let mut order = Vec::new();
     let mut marks = Vec::with_capacity(entities.len());
     for (i, entity) in entities.iter().enumerate() {
         match entity.kind {
             Kind::Emoji if emoji => {
-                order.push((i, "🤡"));
+                order.push((i, EMOJI));
                 continue;
             }
             Kind::Date(s) if !emoji => order.push((i, s)),
@@ -54,24 +85,34 @@ fn replace(text: &str, entities: &[Entity<'_>], syntax: &[Range<i64>], emoji: bo
         }
         marks.push(Mark { source: i, range: entity.range.clone() });
     }
-    let mut result = Message { text: String::new(), entities: marks, syntax: Vec::new(), emoji: Vec::new() };
+    let unchanged = |marks| Message {
+        text: text.to_owned(),
+        entities: marks,
+        syntax: syntax.iter().enumerate().map(|(source, r)| Mark { source, range: r.clone() }).collect(),
+        emoji: Vec::new(),
+    };
+    if order.is_empty() {
+        return unchanged(marks);
+    }
+    let len = utf16_len(text);
+    let mut result = Message {
+        text: String::with_capacity(text.len() + 3 * order.len().min(text.len())),
+        entities: marks,
+        syntax: Vec::new(),
+        emoji: Vec::new(),
+    };
     order.sort_by_key(|&(i, _)| {
         let start = entities[i].range.start;
         if emoji { start.max(0) } else { start }
     });
-    let units: Vec<_> = text.encode_utf16().collect();
-    let len = units.len() as i64;
     let mut raw_end = i64::MIN;
     let mut cursor = 0;
     let mut out = 0;
     let mut changes = Vec::with_capacity(order.len());
     let mut dates = vec![false; if emoji { 0 } else { entities.len() }];
-    let append = |s: &mut String, range: Range<i64>| {
-        s.extend(
-            char::decode_utf16(units[range.start as usize..range.end as usize].iter().copied())
-                .map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)),
-        );
-    };
+    let mut input =
+        Utf16Cursor { chars: text.char_indices(), ascii: len == text.len() as i64, units: 0, scalar_start: 0 };
+    let mut from = 0..0;
     for (source, value) in order {
         let r = &entities[source].range;
         let start = r.start.clamp(0, len);
@@ -80,10 +121,21 @@ fn replace(text: &str, entities: &[Entity<'_>], syntax: &[Range<i64>], emoji: bo
             continue;
         }
         raw_end = r.end;
-        append(&mut result.text, cursor..start);
+        if cursor < start {
+            if !from.is_empty() {
+                result.text.push(char::REPLACEMENT_CHARACTER);
+            }
+            let to = input.boundary(start);
+            result.text.push_str(&text[from.end..to.start]);
+            if !to.is_empty() {
+                result.text.push(char::REPLACEMENT_CHARACTER);
+            }
+        }
+        from = input.boundary(end);
         result.text.push_str(value);
         out += start - cursor;
-        let range = out..out + value.encode_utf16().count() as i64;
+        let width = if emoji { utf16_len(EMOJI) } else { utf16_len(value) };
+        let range = out..out + width;
         out = range.end;
         cursor = end;
         changes.push(Change { input: start..end, output: range.clone() });
@@ -94,14 +146,21 @@ fn replace(text: &str, entities: &[Entity<'_>], syntax: &[Range<i64>], emoji: bo
             result.entities[source].range = range;
         }
     }
-    if changes.is_empty() {
-        result.text = text.to_owned();
-        result.syntax = syntax.iter().enumerate().map(|(source, r)| Mark { source, range: r.clone() }).collect();
-        return result;
+    let Some(last) = changes.last() else {
+        return unchanged(result.entities);
+    };
+    if !from.is_empty() {
+        result.text.push(char::REPLACEMENT_CHARACTER);
     }
-    append(&mut result.text, cursor..len);
+    result.text.push_str(&text[from.end..]);
+    if result.text.len() < result.text.capacity() / 2 {
+        result.text.shrink_to_fit();
+    }
     let offset = |pos: i64, upper: bool| {
         let pos = if emoji { pos.clamp(0, len) } else { pos };
+        if pos > last.input.end || (emoji && pos == last.input.end) {
+            return pos.saturating_add(last.output.end - last.input.end);
+        }
         let i =
             changes.partition_point(|c| c.input.end < pos || (c.input.end == pos && (!upper || !c.input.is_empty())));
         if let Some(c) = changes.get(i)
