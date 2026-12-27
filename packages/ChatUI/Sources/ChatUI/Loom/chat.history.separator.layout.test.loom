@@ -77,10 +77,10 @@ test "A forum topic aligns its icon and chevron to the label and paints the line
         ["w": 400, "h": 34, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": true, "vertical": false],
         ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 40]
     ])
-    expect(state("layout").background == [131, 6, 135, 22])
-    expect(state("layout").icon == [135, 8, 18, 18])
-    expect(state("layout").text == [158, 9])
-    expect(state("layout").chevron == [261, 11, 6, 10])
+    expect(state("layout").background == [132.5, 6, 135, 22])
+    expect(state("layout").icon == [136.5, 8, 18, 18])
+    expect(state("layout").text == [159.5, 9])
+    expect(state("layout").chevron == [262.5, 11, 6, 10])
     expect(state("layout").line == [0, 16, 400, 2])
 }
 
@@ -89,11 +89,11 @@ test "Peer topics use the taller pill and shared monoforum offset" {
         ["w": 400, "h": 28, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": false, "vertical": true],
         ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 40]
     ])
-    expect(state("layout").background == [171, 2, 135, 24])
-    expect(state("layout").icon == [174, 5, 18, 18])
+    expect(state("layout").background == [172.5, 2, 135, 24])
+    expect(state("layout").icon == [175.5, 5, 18, 18])
 }
 
-test "A wide history centres dates, the unread plate, comments and topics in its leading column" {
+test "A wide history centres dates, the unread plate and comments in its leading column" {
     handle("date", args: [
         ["w": 1000, "h": 30, "text": ["w": 81, "h": 17], "list": false, "floating": false, "expanded": false],
         ["verticalOffset": 40, "dateInset": 40, "verticalDateInset": 120, "pillX": 8, "pillY": 3, "counterGap": 6, "wideWidth": 880, "column": 542]
@@ -104,12 +104,21 @@ test "A wide history centres dates, the unread plate, comments and topics in its
     expect(state("layout").text == [221, 8])
     handle("comments", args: [["w": 1000, "h": 30, "text": ["w": 101, "h": 17]], ["x": 8, "y": 3, "wideWidth": 880, "column": 542]])
     expect(state("layout").background == [213, 4, 117, 23])
+}
+
+test "Wide topic dividers span the history and center the pill in the visible chat" {
     handle("topic", args: [
         ["w": 1000, "h": 34, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": true, "vertical": false],
         ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 40, "wideWidth": 880, "column": 542]
     ])
-    expect(state("layout").background == [202, 6, 135, 22])
-    expect(state("layout").line == [0, 16, 542, 2])
+    expect(state("layout").background == [432.5, 6, 135, 22])
+    expect(state("layout").line == [0, 16, 1000, 2])
+    handle("topic", args: [
+        ["w": 1000, "h": 34, "text": ["w": 100, "h": 17], "chevron": ["w": 6, "h": 10], "topic": true, "vertical": true],
+        ["forumHeight": 22, "peerHeight": 24, "iconSize": 18, "iconOffset": 1, "titleGap": 5, "chevronGap": 3, "chevronRise": 1, "lineHeight": 2, "verticalOffset": 32, "wideWidth": 880, "column": 542]
+    ])
+    expect(state("layout").background == [464.5, 6, 135, 22])
+    expect(state("layout").line == [0, 16, 1000, 2])
 }
 
 test "Below the wide width, or with no column, separators centre in the whole row" {
