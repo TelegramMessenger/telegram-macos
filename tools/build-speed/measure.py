@@ -208,6 +208,8 @@ def main():
     parser.add_argument("--label", default="")
     parser.add_argument("--build-arg", "--xcodebuild-arg", action="append", default=[], help="extra argument of xcodebuild or build.py, repeatable")
     args = parser.parse_args()
+    if args.runs < 1:
+        parser.error("--runs must be positive")
     if args.scenario in ("body", "public", "internal") and not (args.module in PROBE_SITES or args.site):
         parser.error("pick a module with a probe site or pass --site")
     if args.xcode_package:
@@ -227,8 +229,10 @@ def main():
         results.setdefault("edit", []).append(run(f"{label} edit {number + 1}", folder, args.out, args.build_arg, args.xcode_package, saved))
         if saved:
             results.setdefault("undo", []).append(run(f"{label} undo {number + 1}", folder, args.out, args.build_arg, args.xcode_package))
+    if any(result["status"] for runs in results.values() for result in runs):
+        sys.exit(f"A build failed. See {os.path.join(args.out, 'results.jsonl')} for each status and log.")
     for name, runs in results.items():
-        times = [result["wall_seconds"] for result in runs if result["status"] == 0]
+        times = [result["wall_seconds"] for result in runs]
         if len(times) > 1:
             print(f"{label} {name}: median {statistics.median(times)} s, {min(times)} to {max(times)} s, {len(times)} runs")
 
