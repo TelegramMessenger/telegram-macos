@@ -207,6 +207,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-message-preview"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-message-search"
 version = "0.1.0"
 dependencies = [
