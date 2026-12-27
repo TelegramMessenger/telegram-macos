@@ -27,6 +27,12 @@ public struct PeerPickerSettings: OptionSet {
         return contains(.botAdminChannels) ? .localChannels(count: .max) : .recent(count: 100)
     }
 
+    package func chatFilter(exclude: Set<PeerId>) -> ChatListFilterPredicate {
+        ChatListFilterPredicate(includePeerIds: [], excludePeerIds: exclude, pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: []) { peer, _, _, _, _ in
+            peer is TelegramSecretChat ? contains(.contacts) : allows(peer, exclude: exclude)
+        }
+    }
+
     package func allows(_ peer: Peer, exclude: Set<PeerId>) -> Bool {
         if exclude.contains(peer.id) { return false }
         if contains(.botAdminChannels), let channel = peer as? TelegramChannel {
@@ -120,12 +126,12 @@ package enum PeerPickerRules {
     }
 
     package static func contactMatchRows(_ matches: (local: [Peer], global: [Peer]), excluded: Set<PeerId>, presences: [PeerId: PeerPresence]) -> [PeerPickerRow] {
-        var rows: [PeerPickerRow] = matches.local.map { .peer($0, presence: presences[$0.id], enabled: !excluded.contains($0.id)) }
-        if !matches.global.isEmpty {
-            rows.append(.section(.globalPeers))
-            rows += matches.global.map { .peer($0, presence: nil, enabled: !excluded.contains($0.id)) }
-        }
-        return rows
+        matches.local.map { .peer($0, presence: presences[$0.id], enabled: !excluded.contains($0.id)) }
+            + sections([(.globalPeers, matches.global.map { .peer($0, presence: nil, enabled: !excluded.contains($0.id)) })])
+    }
+
+    private static func sections(_ found: [(PeerPickerSection, [PeerPickerRow])]) -> [PeerPickerRow] {
+        found.flatMap { section, rows in rows.isEmpty ? [] : [.section(section)] + rows }
     }
 
     package static func communityChats(_ peers: [Peer], query: String, excluded: Set<PeerId>, title: (Peer) -> String) -> [Peer] {
@@ -154,26 +160,18 @@ package enum PeerPickerRules {
 
     package static func memberRows(_ members: [RenderedChannelParticipant], contacts: [(Peer, PeerPresence?)], global: [(Peer, PeerPresence?)], accountPeerId: PeerId) -> [PeerPickerRow] {
         var seen: Set<PeerId> = [accountPeerId]
-        var rows = members.filter { seen.insert($0.peer.id).inserted }.map(row)
-        for (section, found) in [(PeerPickerSection.memberContacts, contacts), (.memberGlobal, global)] {
-            let added = found.filter { seen.insert($0.0.id).inserted }
-            guard !added.isEmpty else { continue }
-            rows.append(.section(section))
-            rows += added.map { .peer($0.0, presence: $0.1, enabled: true) }
-        }
-        return rows
+        let rows = members.filter { seen.insert($0.peer.id).inserted }.map(row)
+        return rows + sections([(PeerPickerSection.memberContacts, contacts), (.memberGlobal, global)].map { section, found in
+            (section, found.filter { seen.insert($0.0.id).inserted }.map { .peer($0.0, presence: $0.1, enabled: true) })
+        })
     }
 
     package static func ownerRows(admins: [RenderedChannelParticipant], members: [RenderedChannelParticipant], query: String, accountPeerId: PeerId, title: (Peer) -> String) -> [PeerPickerRow] {
         let typed = TypedPeerName(query), admins = admins.filter { typed.matches($0.peer._asPeer(), title: title($0.peer._asPeer())) }
-        var seen: Set<PeerId> = [accountPeerId], rows: [PeerPickerRow] = []
-        for (section, list) in [(PeerPickerSection.groupAdmins, admins), (.groupMembers, members)] {
-            let added = list.filter { !PickerPeerKind($0.peer._asPeer()).isBot && seen.insert($0.peer.id).inserted }
-            guard !added.isEmpty else { continue }
-            rows.append(.section(section))
-            rows += added.map(row)
-        }
-        return rows
+        var seen: Set<PeerId> = [accountPeerId]
+        return sections([(PeerPickerSection.groupAdmins, admins), (.groupMembers, members)].map { section, list in
+            (section, list.filter { !PickerPeerKind($0.peer._asPeer()).isBot && seen.insert($0.peer.id).inserted }.map(row))
+        })
     }
 
     package static func row(_ participant: RenderedChannelParticipant) -> PeerPickerRow {
