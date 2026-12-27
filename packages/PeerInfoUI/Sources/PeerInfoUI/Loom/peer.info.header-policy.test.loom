@@ -128,7 +128,7 @@ test "Block and unblock metadata preserve the pending target and the destructive
 test "Primary and overflow matching uses the resolved animation order" {
     handle("commands", args: [["channel": true, "broadcast": true, "channelArguments": true, "member": true, "other": true,
         "profile": true, "width": 360, "band": 360, "channelCache": true, "channelGifts": true, "stats": true, "statsId": 2,
-        "changeInfo": true, "voiceChat": true, "translationHidden": true, "translateChats": true, "muted": false]])
+        "changeInfo": true, "editStories": true, "voiceChat": true, "translationHidden": true, "translateChats": true, "muted": false]])
     expect(result.order.primary == [4, 1, 9, 8])
     expect(result.order.menu == [0, 2, 3, 5, 6, 7])
 }
@@ -259,4 +259,15 @@ test "Supergroup admin can edit archived stories without post rights" {
     expect(result.buttons[3].subItems[0].text == "Add members" && result.buttons[3].subItems[1].action == "groupStats")
     expect(result.buttons[3].subItems[2].action == "boostStats" && result.buttons[3].subItems[3].action == "archiveStories")
     expect(result.buttons[3].subItems[4].text == "Manage group" && result.buttons[3].subItems[5].text == "Leave group")
+}
+
+test "Archived stories take the right to edit stories, not the right to change the profile" {
+    handle("commands", args: [["group": false, "channel": true, "groupArguments": true, "supergroup": true, "member": true, "admin": true, "changeInfo": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 0)
+    handle("commands", args: [["channel": true, "groupArguments": true, "supergroup": true, "member": true, "admin": true, "editStories": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 1)
+    handle("commands", args: [["channel": true, "channelArguments": true, "broadcast": true, "member": true, "admin": true, "changeInfo": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 0)
+    handle("commands", args: [["channel": true, "channelArguments": true, "broadcast": true, "member": true, "admin": true, "editStories": true]])
+    expect(count(where(result.actions, "id", "archiveStories")) == 1)
 }
