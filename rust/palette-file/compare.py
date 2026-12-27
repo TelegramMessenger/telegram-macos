@@ -9,6 +9,77 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 PACKAGES = ROOT / "packages"
 HERE = pathlib.Path(__file__).resolve().parent
 
+STUBS = r'''import Foundation
+
+public struct PlatformColor: Equatable {
+    var components: [CGFloat]
+    init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1) { components = [red, green, blue, alpha] }
+    var alpha: CGFloat { components[3] }
+    var channels: [CGFloat] { Array(components.prefix(3)) }
+}
+public struct PaletteAccentColor {
+    let accent: PlatformColor
+    let messages: [PlatformColor]?
+    init(_ accent: PlatformColor, _ messages: [PlatformColor]? = nil) {
+        var a = accent
+        a.components[3] = 1
+        self.accent = a
+        self.messages = messages?.map { var c = $0; c.components[3] = 1; return c }
+    }
+}
+'''
+
+DRIVER = r'''
+func hexText(_ value: String) -> String { value.utf8.map { String(format: "%02x", $0) }.joined() }
+func describe(_ color: PlatformColor) -> String {
+    color.components.map { " " + String(format: "%016llx", Double($0).bitPattern) }.joined() + ";"
+}
+while let line = readLine() {
+    let isPatch = line.hasPrefix("p")
+    let digits = Array(line.utf8.dropFirst(isPatch ? 1 : 0))
+    var data = Data(capacity: digits.count / 2)
+    var at = 0
+    while at + 1 < digits.count {
+        data.append(UInt8(String(decoding: digits[at ..< at + 2], as: UTF8.self), radix: 16)!)
+        at += 2
+    }
+    if isPatch {
+        let parsed = PaletteFile.parsed(["k": String(decoding: data, as: UTF8.self)])
+        print("ok" + parsed.values.map(describe).joined())
+        continue
+    }
+    do {
+        let file = try PaletteFile(json: data)
+        var out = "ok " + hexText(file.name) + " \(file.parent) \(file.isDark) \(file.tinted) "
+        switch file.wallpaper {
+        case nil: out += "-"
+        case .some(.none): out += "none"
+        case .some(.builtin): out += "builtin"
+        case let .some(.url(url)): out += "url " + hexText(url)
+        case let .some(.color(value)): out += describe(value)
+        }
+        out += " " + hexText(file.copyright) + " A"
+        for accent in file.accentList {
+            out += "[" + describe(accent.accent)
+            if let messages = accent.messages { out += messages.map(describe).joined() } else { out += "-" }
+            out += "]"
+        }
+        out += " E"
+        for entry in file.entries { out += hexText(entry.name) + describe(entry.color) }
+        out += " O" + file.outgoing.map(describe).joined() + " B"
+        do {
+            try file.builtinPalette()
+            out += "ok"
+        } catch let PaletteFile.Error.invalid(text) {
+            out += hexText(text)
+        }
+        print(out)
+    } catch let PaletteFile.Error.invalid(text) {
+        print("error " + hexText(text))
+    }
+}
+'''
+
 
 def source(path):
     return (PACKAGES / path).read_text(encoding="utf-8")
@@ -55,10 +126,10 @@ def swift():
     keys = "enum PaletteColor: String, CaseIterable, CodingKey {\n    case basicAccent, background\n    static let all = allCases\n}\n"
     theme = block(palette, "public enum TelegramBuiltinTheme : String")
     theme = theme[:theme.index("    public init?(paletteName")] + "}\n"
-    parts = [(HERE / "compare_stubs.swift").read_text(), "".join(x + "\n" for x in extension),
+    parts = [STUBS, "".join(x + "\n" for x in extension),
              source("Strings/Sources/ColorLiterals/HexColorLiteral.swift"),
              block(palette, "public enum PaletteWallpaper : Equatable").split("    public var toString")[0] + "}\n",
-             theme, keys, file.replace("import Foundation\n", ""), (HERE / "compare_driver.swift").read_text()]
+             theme, keys, file.replace("import Foundation\n", ""), DRIVER]
     return "".join(parts)
 
 
