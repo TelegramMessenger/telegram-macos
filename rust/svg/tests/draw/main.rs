@@ -130,6 +130,26 @@ fn formerly_unsupported_paint_matches_swift() {
 }
 
 #[test]
+fn formerly_unsupported_blur_matches_swift() {
+    let body = "<filter id='a'><feGaussianBlur stdDeviation='3'/></filter><circle r='50' filter='url(#a)'/>";
+    let shown = Case::sized(format!("<svg viewBox='0 0 100 100'>{body}</svg>"), 100.0);
+    let hidden = Case::sized(format!("<svg viewBox='0 0 100 100'><g display='none'>{body}</g></svg>"), 100.0);
+    let groups = vec![("blur", vec![shown, hidden])];
+    let answers = include_str!("former-filter-fallback.txt");
+    let compared = compare(
+        answers,
+        groups,
+        |_| false,
+        |case| {
+            let result = image(case);
+            assert!(matches!(result, Some(Ok(_))));
+            answer(&result)
+        },
+    );
+    assert_eq!(compared, 2);
+}
+
+#[test]
 fn any_document_is_drawn_or_refused() {
     let mut drawn = 0;
     for case in random(5, 400) {
