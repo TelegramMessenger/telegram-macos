@@ -197,6 +197,8 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-27 | dd25969f9 | f, second unchanged run in the same series | 1.39 s (1.29–2.01) → 1.59 s (1.36–2.12) | | | | Both versions reused the last build. |
 | 2026-12-27 | 7b51fbe1 → 7b1475d0c6 | Ubuntu 24.04 x64, collect Linux licences for 40 libraries from FFmpeg | 2.306 s → 65 ms | 0 | 0 | 0 | Seven warm pairs, 2173–2355 → 52–82 ms. One dpkg search instead of 40, all 47 files identical. One library took 55 → 58 ms. |
 | 2026-12-27 | f41eb37d → 18dd4166 | Ubuntu 24.04 x64, package.py --jobs 2, test app with two Release Swift helpers | 7.788 → 7.202 s | 0 | 0 | 0 | Seven warm pairs, 7.726–7.911 → 7.155–7.346 s. One helper pass instead of two. All 26 unpacked files matched and both helpers ran after moving. Ryzen 9 9950X VM, 3 vCPUs, 4.8 GiB, container limited to 1 CPU and 1450 MiB. Swift 6.4.4, Python 3.12.3, background services and a separate Rust build. |
+| 2026-12-27 | db1bd9293 | macOS 27.2.1, M4, 10 cores, 24 GiB, TelegramHost `build.py --unchecked` Debug cache hit | 276.37 → 159.36 ms | 0 | 0 | 0 | 12 warm pairs in alternating order, 268.92–325.28 → 156.89–196.78 ms. Swift 6.4.4 and rustc 1.96.1 report their versions during the source scan. Timed `main()` on the checkout with Loom, an empty engine directory and a fixture output, with downloads in the background. |
+| 2026-12-27 | db1bd9293 | Same check with `--configuration release` | 276.31 → 159.51 ms | 0 | 0 | 0 | 12 warm pairs, 268.60–306.02 → 154.33–180.83 ms. Both configurations reused the original records and rejected them after a change to `--sample-account`. |
 
 ## 5. Next ideas
 
