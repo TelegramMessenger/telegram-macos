@@ -119,10 +119,6 @@ public extension LoomAppDataAccountHooks {
             return ChatListRowItem.dialogFields(peer: item.renderedPeer.peer?._asPeer(), peerId: item.renderedPeer.peerId, messages: item.messages.map { $0._asMessage() },
                                                 renderedPeer: item.renderedPeer, pinned: item.chatListIndex.pinningIndex != nil, muted: item.isMuted, context: context)
         }
-        downloads = binding("downloads") { (source: DownloadResources) in (source.entries, source.query, source.bind, { $0.file }, source.attributes, source.status, source.perform) }
-        chatThemes = binding("themes.chat") { (assets: ChatThemeAssets) in assets.binding(LoomAppDataAccountBackend.chatThemeId) }
-        moderation = binding("messages.moderation", \GroupMessageSelection.binding)
-        composeRich = binding("messages.composeRich") { (draft: RichMessageDraft) in draft.generate }
         presentImages = { images, call in
             guard let screen = call.ownerScreen else { return }
             let media = LoomMediaImages.attached(to: screen, current: screen.images, install: { screen.images = $0 })
