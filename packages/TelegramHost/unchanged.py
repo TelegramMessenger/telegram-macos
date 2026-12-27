@@ -44,8 +44,16 @@ def inputs(folders, left_out, *options, generated_in=()):
 def program(record, before):
     with suppress(OSError, ValueError, KeyError):
         last = json.loads(record.read_text(encoding="utf-8"))
-        if last["inputs"] == before and last["outputs"] == footprint(last["folders"]):
-            return last["program"]
+        if not isinstance(last, dict):
+            return None
+        folders = last["folders"]
+        made = last["program"]
+        if not isinstance(folders, list) or not all(isinstance(folder, str) for folder in folders):
+            return None
+        if not isinstance(made, str):
+            return None
+        if last["inputs"] == before and last["outputs"] == footprint(folders):
+            return made
 
 
 def finish(record, before, folders, made):

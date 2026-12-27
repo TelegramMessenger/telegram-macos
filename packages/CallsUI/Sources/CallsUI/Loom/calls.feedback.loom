@@ -40,7 +40,9 @@ on toggle(id) {
     }
 }
 on primary() {
-    if !submitted {
+    if utf16(comment) > 255 {
+        ui.shake("comment")
+    } else if !submitted {
         submitted = true
         calls.rate(call, stars, message(), userInitiated, logs)
         ui.done()
@@ -61,7 +63,7 @@ FormPage(sections: [
         ["kind": "reason", "id": "silent_local", "title": l10n("CallFeedback.ReasonSilentLocal"), "on": contains(picked, "silent_local")],
         ["kind": "reason", "id": "silent_remote", "title": l10n("CallFeedback.ReasonSilentRemote"), "on": contains(picked, "silent_remote")],
         ["kind": "reason", "id": "dropped", "title": l10n("CallFeedback.ReasonDropped"), "on": contains(picked, "dropped")]]],
-    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("CallFeedback.AddComment"), "limit": 255, "counter": true]]],
+    ["rows": [["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("CallFeedback.AddComment"), "limit": 255, "counter": true, "multiline": true]]],
     ["footer": l10n("CallFeedback.IncludeLogsInfo"), "rows": [["kind": "reason", "id": "logs", "title": l10n("CallFeedback.IncludeLogs"), "on": logs]]]
 ]) {
     slot row(r) { ReasonSwitch(title: r.title, on: r.on, id: r.id) }

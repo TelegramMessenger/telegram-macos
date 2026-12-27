@@ -241,8 +241,8 @@ final class LoomBackConfirmationTests: XCTestCase {
               case let .record(presentations)? = style["presentations"] else { throw CocoaError(.coderReadCorrupt) }
         return presentations.dictionary
     }
-    private func compiledPage(_ id: String, _ source: String) throws -> LoomScreenController {
-        let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment)
+    private func compiledPage(_ id: String, _ source: String, removed: ((String) -> Void)? = nil) throws -> LoomScreenController {
+        let page = try LoomScreenController(.screen(id: id, bundled: source), environment: environment); page.onEvent = { name, _ in if name == "gone" { removed?(id) } }
         page.replaceDocument(try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry()))
         page.readyOnce(); return page
     }
@@ -251,8 +251,8 @@ final class LoomBackConfirmationTests: XCTestCase {
         let chrome = try setupChrome(height: 62); LoomSkinHost.official = true
         let desktop = try desktopPresentations(), empty = LoomScreenHost(), frame = try XCTUnwrap(window.contentView).bounds
         let navigation = LoomNavigationHost(empty, window); navigation._frameRect = frame; window.contentView?.addSubview(navigation.view); navigation.loadViewIfNeeded(frame)
-        let settings = "settings.root", root = #"title "Settings""# + "\nVStack { Text(\"Settings\") }"
-        let appearance = try compiledPage("settings.appearance", "title \"Appearance\"\nmeta boxHeaderHeight = 62\nstate selected = \"coral\"\nScrollView { VStack(spacing: 12) { for i in range(30) key i { Text(\"Row\").frame(height: 40) } } }.fillWidth().fillHeight().id(\"scroll\")")
+        let settings = "settings.root", root = #"title "Settings""# + "\non removed() { emit(\"gone\") }\nVStack { Text(\"Settings\") }"; var told: [String] = []
+        let appearance = try compiledPage("settings.appearance", "title \"Appearance\"\non removed() { emit(\"gone\") }\nmeta boxHeaderHeight = 62\nstate selected = \"coral\"\nScrollView { VStack(spacing: 12) { for i in range(30) key i { Text(\"Row\").frame(height: 40) } } }.fillWidth().fillHeight().id(\"scroll\")") { told.append($0) }
         var tab: String?
         func apply(_ useDesktop: Bool) {
             LoomSkinHost.presentations = useDesktop ? desktop : [:]
@@ -264,7 +264,7 @@ final class LoomBackConfirmationTests: XCTestCase {
                 apply(useDesktop)
                 LoomSkinHost.rebuildPresentation(in: window, navigation: navigation, host: (
                     activeTab: tab, hasTab: { $0 == settings }, selectTab: { tab = $0 }, selectDefaultTab: { tab = nil },
-                    makeTabRoot: { id in id == settings ? try? self.compiledPage(id, root) : nil }))
+                    makeTabRoot: { id in id == settings ? try? self.compiledPage(id, root) { told.append($0) } : nil }))
             }
             XCTAssertEqual(tab, useDesktop ? nil : settings); XCTAssertEqual(navigation.stack.count, useDesktop ? 1 : 2)
             XCTAssertEqual(LoomModals.has(in: window), useDesktop); XCTAssertEqual(appearance.navigationBarSurface?.isHidden, useDesktop)
@@ -276,8 +276,7 @@ final class LoomBackConfirmationTests: XCTestCase {
             XCTAssertTrue(box.controller === appearance && appearance.navigationController === box)
             XCTAssertEqual(box.modalHeader?.center?.title, "Appearance"); XCTAssertNotNil(box.modalHeader?.left); XCTAssertTrue(navigation.controller === empty)
         }
-        apply(true)
-        XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root), in: window))
+        apply(true); XCTAssertTrue(try LoomSkinHost.present(settings, controller: compiledPage(settings, root) { told.append($0) }, in: window))
         let box = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); box.push(appearance, false); checkBox(box)
         XCTAssertEqual(try LoomScreenModal(compiledPage("alerts.modal", root)).background, box.background)
         try XCTUnwrap(appearance.loomView?.element(id: "scroll")).scrollOffset = CGPoint(x: 0, y: 140)
@@ -285,8 +284,9 @@ final class LoomBackConfirmationTests: XCTestCase {
         try switchSkin(false); XCTAssertTrue(LoomModals.controllers(in: window).isEmpty)
         XCTAssertTrue(navigation.controller === appearance && appearance.navigationController === navigation)
         try switchSkin(true); let restored = try XCTUnwrap(LoomModals.controllers(in: window).last as? LoomNavigationHost); checkBox(restored)
-        restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1)
-        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings)
+        XCTAssertEqual(told, [settings]); restored.back(animated: false); XCTAssertEqual(restored.stack.count, 1); XCTAssertEqual(told, [settings, "settings.appearance"])
+        XCTAssertEqual((restored.controller as? LoomScreenController)?.screenId, settings); restored.push(appearance, false); restored.modal?.dismiss(.noneDelayed(duration: 0))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05)); XCTAssertEqual(told, [settings, "settings.appearance", "settings.appearance", settings])
     }
     func testAPageFitsItsSheetAndShowsWhatLiesAboveItsList() throws {
         let window = UITestBootstrap.window(800, 700); defer { LoomModals.closeAll(in: window); window.close() }

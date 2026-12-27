@@ -9,21 +9,41 @@ test "own-chat pickers use tags while the message-effect picker keeps its route"
     expect(configuration.mode == "stories" && configuration.analytics == "" && configuration.material == "plain")
 }
 
-test "compact reaction bars ignore the row offset and retain the screen origin" {
-    handle("place", args: [["x": 100, "y": 200, "width": 300, "height": 60], 300, 60, 27, true])
-    expect(placement.window.x == 90 && placement.window.y == 24)
-    expect(placement.window.width == 360 && placement.window.height == 340 && placement.inset == 20)
-    expect(placement.bar.x == 10 && placement.bar.y == 5 && placement.bar.width == 280 && placement.bar.height == 40)
-    expect(placement.raiseBy == 0 && placement.animateNew && placement.moveMenuBy == -216)
+test "compact reaction bars ignore the row offset and keep Mac placement in the middle" {
+    handle("place", args: [rect(100, 200, 300, 60), 300, 60, 27, true, rect(0, 0, 1920, 1080), false])
+    expect(placement.window == rect(90, 24, 360, 340) && placement.inset == 20)
+    expect(placement.bar == rect(10, 5, 280, 40) && placement.animateNew && placement.raiseBy == nil && placement.moveMenuBy == nil)
 }
 
-test "a tall picker reserves its submenu offset and raises near the lower screen edge" {
-    handle("place", args: [["x": -540, "y": 199, "width": 312, "height": 91], 312, 91, 24, true])
-    expect(placement.window.x == -550 && placement.window.y == -8)
-    expect(placement.bar.width == 292 && placement.bar.height == 71)
-    expect(placement.raiseBy == 100 && !placement.animateNew && placement.moveMenuBy == -216)
-    handle("place", args: [["x": 0, "y": 400, "width": 320, "height": 91], 320, 91, nil, false])
-    expect(placement.window.y == 255 && placement.moveMenuBy == 0 && placement.animateNew)
+test "a tall picker reserves its submenu offset and raises near the lower edge" {
+    handle("place", args: [rect(-540, 199, 312, 91), 312, 91, 24, true, rect(-1920, 0, 1920, 1080), false])
+    expect(placement.window == rect(-550, 92, 360, 340) && placement.bar == rect(10, 5, 292, 71) && !placement.animateNew)
+    expect(pickerPlacement(rect(20, 400, 320, 91), 320, 91, nil, false, rect(0, 0, 1920, 1080), false).window == rect(10, 255, 360, 340))
+}
+
+test "the same anchor gives the same distance from the top in both y directions and raises near the bottom" {
+    expect(pickerPlacement(rect(100, 880, 300, 60), 300, 60, nil, false, rect(0, 48, 1920, 1032), false).window == rect(90, 704, 360, 340))
+    expect(pickerPlacement(rect(100, 140, 300, 60), 300, 60, nil, false, rect(0, 0, 1920, 1032), true).window == rect(90, 36, 360, 340))
+    expect(pickerPlacement(rect(100, 140, 300, 60), 300, 60, nil, false, rect(0, 0, 1920, 1032), true).animateNew)
+    handle("place", args: [rect(100, 220, 300, 60), 300, 60, nil, false, rect(0, 48, 1920, 1032), false])
+    expect(!placement.animateNew && placement.window == rect(90, 144, 360, 340))
+    handle("place", args: [rect(100, 800, 300, 60), 300, 60, nil, false, rect(0, 0, 1920, 1032), true])
+    expect(!placement.animateNew && placement.window == rect(90, 596, 360, 340))
+}
+
+test "a non-zero work area keeps the picker inside every edge and handles a smaller area" {
+    expect(pickerPlacement(rect(1924, 340, 300, 60), 300, 60, nil, false, rect(1920, 300, 2560, 1392), true).window == rect(1920, 300, 360, 340))
+    expect(pickerPlacement(rect(4200, 1612, 300, 60), 300, 60, nil, false, rect(1920, 300, 2560, 1392), true).window == rect(4120, 1352, 360, 340))
+    expect(pickerPlacement(rect(100, 68, 300, 60), 300, 60, nil, false, rect(0, 48, 1920, 1032), false).window == rect(90, 48, 360, 340))
+    expect(pickerPlacement(rect(100, 100, 300, 60), 300, 60, nil, false, rect(10, 20, 300, 300), true).window == rect(10, 20, 360, 340))
+    expect(pickerPlacement(rect(100, 100, 300, 60), 300, 60, nil, false, rect(10, 20, 300, 300), false).window == rect(10, -20, 360, 340))
+}
+
+test "a clamped window starts the reveal morph over the strip" {
+    handle("place", args: [rect(100, 72, 300, 60), 300, 60, nil, false, rect(0, 32, 1920, 1048), true])
+    handle("startReveal", args: [rect(110 - placement.window.x - placement.inset, 77 - placement.window.y - placement.inset, placement.bar.width, placement.bar.height), rect(0, 0, 320, 300), true, 20])
+    expect(first(frames).x == 0 && first(frames).y == 25 && first(frames).width == 280 && first(frames).height == 40)
+    expect(last(frames).x == 0 && last(frames).y == 0 && last(frames).width == 320 && last(frames).height == 300)
 }
 
 test "mask keyframes and native glass samples share the same reveal curve" {

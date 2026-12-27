@@ -267,32 +267,6 @@ struct ChatLoomDrawnChrome {
         return ChatLoomTextBubble(backdrop: backdrop ?? self.backdrop, body: body, time: time, state: state, read: read,
                                   fillMode: fillMode, extras: extras, families: families, chrome: rowChrome)
     }
-
-    init(
-        rowItem: HostedRowItem?,
-        rowContext: (any AccountContextProtocol)?,
-        width _: CGFloat,
-        textOffset _: CGFloat,
-        backdrop: ChatLoomBubbleBackdrop,
-        content: CGRect,
-        stamp: CGRect,
-        time: ChatLoomTextBubble.Text?,
-        state: ChatLoomTextBubble.Check?,
-        read: ChatLoomTextBubble.Check?,
-        fillMode: String,
-        families: ChatLoomBubbleFamilies
-    ) {
-        self.rowItem = rowItem
-        self.rowContext = rowContext
-        self.backdrop = backdrop
-        self.content = content
-        self.stamp = stamp
-        self.time = time
-        self.state = state
-        self.read = read
-        self.fillMode = fillMode
-        self.families = families
-    }
 }
 
 enum ChatLoomDrawnRich {

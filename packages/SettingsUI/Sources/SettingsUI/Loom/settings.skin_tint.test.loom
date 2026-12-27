@@ -1,0 +1,44 @@
+test "a chosen color gives the shades of Telegram Desktop by day and at night" {
+    expect(tinted("#419FD9", change("#40A7E3", "#D46C99", false)) == "#CB6A92")
+    expect(tinted("#168ACD", change("#40A7E3", "#D46C99", false)) == "#BF4B7D")
+    expect(tinted("#F1F1F1", change("#40A7E3", "#D46C99", false)) == "#F1F1F1")
+    expect(tinted("#EFFDDE", change("#40A7E3", "#D46C99", false)) == "#EFFDDE")
+    expect(tinted("#419FD94C", change("#40A7E3", "#D46C99", false)) == "#CB6A924C")
+    expect(tinted("#242F3D", change("#5288C1", "#FFF6E0", true)) == "#514F4A")
+    expect(tinted("#17212B", change("#5288C1", "#FFF6E0", true)) == "#393733")
+    expect(tinted("#2B5278", change("#5288C1", "#FFF6E0", true)) == "#9F9889")
+    expect(tinted("#6AB3F3", change("#5288C1", "#FFF6E0", true)) == "#FFF5E1")
+    expect(tinted("#2F6EA5", change("#5288C1", "#FFF6E0", true)) == "#DACFB9")
+}
+
+test "gray, black and white work, and the own accent changes nothing" {
+    expect(tinted("#40A7E3", change("#40A7E3", "#808080", false)) == "#808080")
+    expect(tinted("#40A7E3", change("#40A7E3", "#000000", false)) == "#000000")
+    expect(tinted("#40A7E3", change("#40A7E3", "#FFFFFF", false)) == "#A0A0A0")
+    expect(tinted("#5288C1", change("#5288C1", "#000000", true)) == "#404040")
+    expect(change("#40A7E3", "#40a7e3", false) == nil)
+    expect(change("#808080", "#D46C99", false) == nil)
+    expect(change("#40A7E3", nil, false) == nil)
+    expect(change(nil, "#D46C99", false) == nil)
+    expect(tinted("accent", change("#40A7E3", "#D46C99", false)) == "accent")
+}
+
+test "only the chosen half of a skin changes, and people and premium keep their colors" {
+    handle("tint", args: [["glass": "flat", "tokens": ["row": 40], "day": ["accent": "#168ACD"],
+        "night": ["card": "#17212B", "filledButton": "#2F6EA5", "filledButtonText": "#FFFFFF"], "palette": ["night": ["bubbleBackground_outgoing": "#2B5278"]],
+        "menu": ["radius": 5, "night": ["background": "#17212B", "text": "#F5F5F5"]], "scrollbar": ["width": 4, "night": "#5288C153"],
+        "wallpaper": ["night": ["colors": ["#17212B"], "rotation": 45]]], ["night": "#FFF6E0"],
+        ["day": ["own": "#40A7E3", "colors": ["accent": "#168ACD"]], "night": ["own": "#5288C1", "colors": ["accent": "#6AB3F3", "premium": "#5288C1"]]]])
+    expect(state("style") == ["glass": "flat", "tokens": ["row": 40], "day": ["accent": "#168ACD"],
+        "night": ["card": "#393733", "filledButton": "#DACFB9", "filledButtonText": "#393733"],
+        "palette": ["day": nil, "night": ["accent": "#FFF5E1", "basicAccent": "#FFF6E0", "bubbleBackground_outgoing": "#9F9889", "premium": "#5288C1"]],
+        "menu": ["radius": 5, "day": nil, "night": ["background": "#393733", "text": "#F5F5F5"]], "scrollbar": ["width": 4, "day": nil, "night": "#FFF6E053"],
+        "wallpaper": ["day": nil, "night": ["colors": ["#393733"], "rotation": 45]]])
+}
+
+test "a chosen color for a missing half is left out" {
+    handle("tint", args: [["day": ["accent": "#168ACD", "peerAvatarBlueTop": "#5CAFFA"]], ["day": "#D46C99", "night": "#FFF6E0"], ["day": ["own": "#40A7E3", "colors": ["accent": "#168ACD"]]]])
+    expect(state("style").day == ["accent": "#BF4B7D", "peerAvatarBlueTop": "#5CAFFA"])
+    expect(state("style").night == nil)
+    expect(state("style").menu == nil)
+}

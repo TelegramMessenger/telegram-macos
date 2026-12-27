@@ -686,7 +686,7 @@ Screen {
             if isStyleMode {
                 StyleStrip(styles: activeStyles(), selectedId: data.styleId)
                 if data.styleId == "prompt" {
-                    InputRow(text: $customPrompt, id: "custom_prompt", placeholder: l10n("TranslateModal.PromptPlaceholder"), limit: 1024)
+                    InputRow(text: $customPrompt, id: "custom_prompt", placeholder: l10n("TranslateModal.PromptPlaceholder"), limit: 1024, multiline: true)
                     RowSeparator()
                 }
             }

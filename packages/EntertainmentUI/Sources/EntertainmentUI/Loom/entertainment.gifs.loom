@@ -72,8 +72,8 @@ func gifMenu(id) = mode != "common" ? [] : [
     isSaved(id)
         ? ["id": "remove", "title": l10n("Message.Context.RemoveGif"), "icon": "menu_remove_gif"]
         : ["id": "save", "title": l10n("Message.Context.SaveGif"), "icon": "menu_add_gif"],
-    sendSilentMenuItem(),
-    sendScheduleMenuItem(),
+    sendSilentMenuItem()
+] + (restriction?.canSchedule == true ? [sendScheduleMenuItem()] : []) + [
     ["id": "caption", "title": l10n("Gif.Keyboard.AddCaption"), "icon": "menu_bio"],
     ["id": "saveAs", "title": l10n("Chat.Context.SaveMedia"), "icon": "menu_save_as"]
 ]
@@ -334,7 +334,7 @@ component GifRow(cells) {
     }.frame(height: 100).fillWidth().id("row." + cells[0].id)
 }
 
-PickerPanelScreen(restriction: restrictionText(restriction), bottomInset: bottomInset, searching: searching(), offset: offset,
+PickerPanelScreen(restriction: restrictionText(restriction?.ban), bottomInset: bottomInset, searching: searching(), offset: offset,
                   menuPanel: menuPanel, searchFill: "surface", emptySearch: search != nil && count(search.items) == 0,
                   footerHeight: 45, headerHeight: 47, headerDivider: 46, viewportSearch: true) {
     slot grid(footer) {

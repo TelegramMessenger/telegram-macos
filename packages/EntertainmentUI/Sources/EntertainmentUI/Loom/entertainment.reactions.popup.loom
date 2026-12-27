@@ -19,16 +19,19 @@ func rect(x, y, width, height) = ["x": x, "y": y, "width": width, "height": heig
 func blend(a, b, t) = a + (b - a) * t
 func blendRect(a, b, t) = rect(blend(a.x, b.x, t), blend(a.y, b.y, t), blend(a.width, b.width, t), blend(a.height, b.height, t))
 
-func pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop) {
+func pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped) {
     let extra = anchorHeight == 60 ? 0 : anchorHeight - 60 + ((rowY ?? 8) - 8) + (moveTop ? 46 : 0)
-    let raise = screen.y < 200
+    let fromBottom = flipped ? work.y + work.height - screen.y - screen.height : screen.y - work.y
+    let raise = fromBottom < 200
+    let rawBottom = fromBottom + 2 * screen.height - 296 - extra + (raise ? 100 : 0)
+    let top = clamp(work.height - rawBottom - 340, 0, max(0, work.height - 340))
+    let x = clamp(screen.x - 10, work.x, work.x + max(0, work.width - 360))
+    let y = flipped ? work.y + top : work.y + work.height - top - 340
     return [
-        "window": rect(screen.x - 10, screen.y + screen.height - 320 + (screen.height + 20) - 32 + 36 - extra, 360, 340),
+        "window": rect(x, y, 360, 340),
         "inset": 20,
         "bar": rect(10, 5, anchorWidth - 20, anchorHeight - 20),
-        "raiseBy": raise ? 100 : 0,
-        "animateNew": !raise,
-        "moveMenuBy": moveTop ? -216 : 0
+        "animateNew": !raise
     ]
 }
 
@@ -49,8 +52,8 @@ on configure(mode, ownPeer, glass, blur) {
     ]
 }
 
-on place(screen, anchorWidth, anchorHeight, rowY, moveTop) {
-    placement = pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop)
+on place(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped) {
+    placement = pickerPlacement(screen, anchorWidth, anchorHeight, rowY, moveTop, work, flipped)
 }
 
 func revealMask(frames, end, radius) = [

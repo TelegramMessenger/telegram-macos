@@ -37,3 +37,13 @@ test "a reason longer than its line goes on in a second line" {
     scenario("narrow")
     expect(element("interruptions").frame.height > element("echo").frame.height)
 }
+
+test "a comment over the limit is not sent" {
+    type("comment", join(range(256), ""))
+    handle("primary")
+    expectCall("calls.rate", count: 0)
+    expectCall("ui.done", count: 0)
+    set(comment: "Froze")
+    handle("primary")
+    expectCall("calls.rate", count: 1)
+}

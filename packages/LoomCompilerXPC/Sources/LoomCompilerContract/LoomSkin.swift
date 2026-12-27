@@ -202,6 +202,7 @@ public struct LoomSkinStyle: Codable {
     public let titlebar: Titlebar?
     public let fontFamily: String?
     public let palette: Palette?
+    public let accents: [String: [String]]?
     public let presentations: [String: Presentation]?
     public let motion: Motion?
     public let tokens: [String: Int]?
@@ -250,7 +251,7 @@ public struct LoomSkinPackage: Codable {
     public static let maxSourceBytes = 128 << 10
     public static let maxCheckSteps = 6_000_000
     public let manifest: LoomSkinManifest
-    public let style: LoomSkinStyle?
+    public var style: LoomSkinStyle?
     public let assets: [String: LoomSkinAsset]
     public let slots: [String: String]
     public let prelude, protectedPrelude: String?
@@ -567,6 +568,9 @@ public struct LoomSkinPackage: Codable {
             guard values.allSatisfy({ key, value in value.map { Self.toastRanges[key]?.contains($0) == true } ?? true }) else {
                 throw LoomCompilationFailure(message: "Use toast.fadeIn 0–1000 ms, toast.fadeOut 0–2000 ms and toast.duration 1000–10000 ms.")
             }
+        }
+        guard (style?.accents ?? [:]).values.allSatisfy({ (1...12).contains($0.count) && $0.allSatisfy { $0.utf8.count == 7 && Self.isPaletteColor($0) } }) else {
+            throw LoomCompilationFailure(message: "Use accents.day or accents.night with 1–12 #RRGGBB colors, the skin's own accent first.")
         }
         for wallpaper in [style?.wallpaper?.day, style?.wallpaper?.night].compactMap({ $0 }) {
             guard (1...4).contains(wallpaper.colors.count), wallpaper.colors.allSatisfy({ $0.utf8.count == 7 && Self.isPaletteColor($0) }),

@@ -953,3 +953,13 @@ test "media revisions and emoji indices preserve the native attachment identity"
     expect(suggestionMedia(["kind": "emoji", "id": "b", "customEmoji": [["file": "f"]], "plainEmoji": [["text": "🍏"]]]).plainEmoji[0].action == "b:1")
     expect(count(visibleSuggestions([["kind": "quickHashtag", "hashtag": "abc"]], "hashtags")) == 0)
 }
+
+test "A sticker can't be scheduled where the chat takes no scheduled messages" {
+    set(width: 400)
+    handle("update", args: [[["id": "s", "kind": "stickerRow", "height": 80, "gridWidth": 400, "gridScale": 2, "columns": 5, "cells": [
+        ["id": "s:0", "media": "m0", "label": "Cat", "width": 80, "height": 80, "hasSet": false]
+    ]]], "stickers", -1, false, "", false])
+    menu("s:0")
+    advance(25)
+    expectCall("ui.menu", args: [[["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
+}

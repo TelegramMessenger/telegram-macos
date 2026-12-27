@@ -10,6 +10,7 @@ import TelegramMediaImages
 import MediaPlayerCore
 import PlatformServices
 import TelegramMediaResources
+import MessageTypes
 
 public enum APEntryId: Hashable {
     case message(Message)
@@ -31,33 +32,14 @@ public enum APEntryId: Hashable {
     }
 }
 
-private let audioSharedMediaNamespaceBase: Int32 = 0x0010_0000
-
 public func audioMessageFile(_ message: Message) -> TelegramMediaFile? {
-    if let file = message.anyMedia as? TelegramMediaFile {
-        return file
-    } else if let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
-        return content.file
-    }
-    return nil
+    let media = message.anyMedia
+    if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content { return content.file }
+    return media as? TelegramMediaFile
 }
 
 public func expandSharedMusicMessages(_ messages: [Message]) -> [Message] {
-    var result: [Message] = []
-    for message in messages {
-        guard message.media.isEmpty, message.richText != nil else {
-            result.append(message)
-            continue
-        }
-        let medias = message.effectiveMedia.filter { ($0 as? TelegramMediaFile)?.isMusic ?? false }
-        for (index, media) in medias.enumerated() {
-            let id = index == 0 ? message.id : MessageId(peerId: message.id.peerId, namespace: audioSharedMediaNamespaceBase &+ Int32(index), id: message.id.id)
-            let stableId = index == 0 ? message.stableId : 0x8000_0000 | (UInt32(truncatingIfNeeded: index) << 24) | (message.stableId & 0x00FF_FFFF)
-            let synthetic = Message(stableId: stableId, stableVersion: message.stableVersion, id: id, globallyUniqueId: message.globallyUniqueId, groupingKey: message.groupingKey, groupInfo: message.groupInfo, threadId: message.threadId, timestamp: message.timestamp, flags: message.flags, tags: message.tags, globalTags: message.globalTags, localTags: message.localTags, customTags: [], forwardInfo: message.forwardInfo, author: message.author, text: message.text, attributes: message.attributes, media: [media], peers: message.peers, associatedMessages: message.associatedMessages, associatedMessageIds: message.associatedMessageIds, associatedMedia: message.associatedMedia, associatedThreadInfo: message.associatedThreadInfo, associatedStories: message.associatedStories)
-            result.append(synthetic)
-        }
-    }
-    return result
+    expandSharedMediaMessages(messages, where: sharedMediaPredicate(for: .music))
 }
 
 public final class APSingleWrapper {
@@ -184,27 +166,19 @@ public final class APSongItem: APItem {
         self.ext = item.ext
     }
 
-    public var reference: MediaResourceReference {
+    public var fileReference: FileMediaReference? {
         switch entry {
-        case let .song(message):
-            guard let mediaFile else { return .standalone(resource: resource) }
-            return FileMediaReference.message(message: MessageReference(message), media: mediaFile).resourceReference(resource)
-        case let .savedMusic(reference, _):
-            return reference.resourceReference(reference.media.resource)
-        default:
-            return MediaResourceReference.standalone(resource: resource)
+        case let .song(message): return mediaFile.map { .message(message: MessageReference(message), media: $0) }
+        case let .savedMusic(reference, _): return reference
+        case .single: return nil
         }
     }
 
-    public var mediaFile: TelegramMediaFile? { entry.file }
-
-    public var coverFileMediaReference: FileMediaReference? {
-        guard let coverResource else { return nil }
-        let preview = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: coverResource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
-        let cover = TelegramMediaFile(fileId: MediaId(namespace: 0, id: arc4random64()), partialReference: nil, resource: resource, previewRepresentations: [preview], videoThumbnails: [], immediateThumbnailData: nil, mimeType: ext, size: nil, attributes: [], alternativeRepresentations: [])
-        if case let .song(message) = entry { return .message(message: MessageReference(message), media: cover) }
-        return .standalone(media: cover)
+    public var reference: MediaResourceReference {
+        fileReference?.resourceReference(resource) ?? .standalone(resource: resource)
     }
+
+    public var mediaFile: TelegramMediaFile? { entry.file }
 
     public var coverResource: TelegramMediaResource? {
         if case .song = entry, let file = mediaFile {

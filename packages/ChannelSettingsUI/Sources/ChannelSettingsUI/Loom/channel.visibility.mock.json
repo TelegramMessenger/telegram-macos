@@ -67,6 +67,9 @@
   "scenarios": {
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
+    "refusedLater": {"libraries": {"peers.reorderUsernames": {"error": "failed", "delayMs": 50}, "peers.setUsernameActive": {"error": "failed", "delayMs": 50}}},
+    "revokeFails": {"libraries": {"peers.revokePublicName": {"value": false}}},
+    "cancelled": {"libraries": {"peers.setUsernameActive": {"error": "cancelled"}, "peers.reorderUsernames": {"error": "cancelled"}, "peers.revokePublicName": {"error": "cancelled"}}},
     "none": {
       "state": {
         "data": {

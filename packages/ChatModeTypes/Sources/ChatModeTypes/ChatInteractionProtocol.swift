@@ -28,7 +28,7 @@ public protocol ChatInteractionProtocol: AnyObject {
     var presentationPeer: Peer? { get }
     var presentationCachedData: (any CachedPeerData)? { get }
     var presentationSlowMode: SlowMode? { get }
-    var presentationSendPaidMessageStars: StarsAmount? { get }
+    var presentationCanSchedule: Bool { get }
     var presentationIsNormalState: Bool { get }
     var appendAttributedText: (Updated_ChatTextInputState) -> Void { get }
     var showEmojiUseTooltip: () -> Void { get }

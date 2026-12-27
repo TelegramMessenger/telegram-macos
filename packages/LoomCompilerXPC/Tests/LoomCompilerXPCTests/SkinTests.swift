@@ -1584,22 +1584,22 @@ extension LoomCompilerXPCTests {
 }
 
 extension LoomCompilerXPCTests {
-    func testEveryOfficialSkinKeepsTheBoxAndNavigationChromeContracts() throws {
+    func testEveryOfficialSkinKeepsTheContractsOfChromeAndProtectedScreens() throws {
         let libraries = LoomTelegramLibraries.registry()
-        let paths = ["modal.chrome": "InputDataUI/Sources/InputDataUI/Loom/modal.chrome.loom", "navigation.bar": "LoomAppKit/Sources/WindowChrome/Loom/navigation.bar.loom",
-                     "chatlist.search-field": "ChatListUI/Sources/ChatListUI/Loom/chatlist.search-field.loom"]
-        var sources = [String: String]()
-        var bundled = [String: Document]()
-        for (id, path) in paths {
-            let source = try String(contentsOf: packages.appendingPathComponent(path), encoding: .utf8)
-            sources[id] = source
-            bundled[id] = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
+        let chrome = ["modal.chrome", "navigation.bar", "chatlist.search-field"], builtIn = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram)
+        var sources = [String: String](), modules = [String: LoomModuleResolver](), bundled = [String: Document]()
+        for case let file as URL in try XCTUnwrap(FileManager.default.enumerator(at: packages, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) where file.pathExtension == "loom" && file.path.contains("/Sources/") {
+            let page = file.deletingPathExtension(), id = page.lastPathComponent
+            guard chrome.contains(id) || LoomSkinPolicy.isProtected(id), !["test", "mock"].contains(page.pathExtension),
+                  try LoomScreenBuild.compile(file: file, prelude: builtIn, libraries: libraries).binary != nil else { continue }
+            sources[id] = try String(contentsOf: file, encoding: .utf8); modules[id] = LoomModules.fileResolver(root: file.deletingLastPathComponent())
+            bundled[id] = try LoomCompiler.compile(XCTUnwrap(sources[id]), prelude: builtIn, libraries: libraries, trust: .app, modules: modules[id])
         }
         let base = try officialSkin("desktop-base")
         for leaf in ["desktop-base", "tdesktop"] {
             let layers = leaf == "desktop-base" ? [(base, true)] : [(base, true), (try officialSkin(leaf), true)]
             let official = try client.compileSkin(LoomSkinPackage.chain(layers), build: 1)
-            let prelude = try XCTUnwrap(official.prelude, leaf)
+            let prelude = try LoomCompiler.PreparedPrelude(XCTUnwrap(official.prelude, leaf))
             if leaf == "tdesktop" {
                 for contract in ["ModalChromeHeader", "NavigationBarSurface", "NavigationBarContent", "SearchFieldFrame"] {
                     XCTAssertEqual(official.implementations?[contract], "tdesktop", contract)
@@ -1607,14 +1607,14 @@ extension LoomCompilerXPCTests {
             }
             var skinned = [String: Document]()
             for (id, source) in sources {
-                skinned[id] = try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: .app)
+                skinned[id] = try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: .app, modules: modules[id])
                 let contract = LoomScreenContract(try XCTUnwrap(bundled[id]))
                 let candidate = LoomScreenContract(try XCTUnwrap(skinned[id]))
                 XCTAssertTrue(contract.accepts(candidate), "\(leaf) \(id): host events \(candidate.hostEvents) for \(contract.hostEvents), missing ids \(Set(contract.ids).subtracting(candidate.ids).sorted())")
             }
             #if os(macOS)
-            let resolver = try installedResolver(official, sources)
-            for id in paths.keys {
+            let resolver = try installedResolver(official, sources.filter { chrome.contains($0.key) })
+            for id in chrome {
                 let (document, origin) = resolver.resolve(id: id, bundled: try XCTUnwrap(bundled[id]))
                 XCTAssertEqual(document, skinned[id], "\(leaf) \(id) resolves with the skin's look, origin \(origin)")
             }

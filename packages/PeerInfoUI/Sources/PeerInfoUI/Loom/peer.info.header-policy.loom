@@ -43,7 +43,7 @@ func groupCommands(d) = visibleCommands([
     d.addMembers ? "addMembers" : nil,
     d.muted != nil ? "mute" : nil,
     d.supergroup ? "boostGroup" : nil,
-    d.supergroup && d.changeInfo ? "archiveStories" : nil,
+    d.supergroup && (d.creator || d.editStories) ? "archiveStories" : nil,
     d.voiceChat ? (d.channelCache && d.channel ? (d.broadcast || d.gigagroup ? "liveStream" : "channelVoiceChat")
         : d.groupCache ? "basicVoiceChat" : nil) : nil,
     d.channelCache ? (d.stats && d.statsId > 0 ? "groupStats" : d.broadcast && d.trustedAdmin ? "groupStatsFallback" : nil) : nil,
@@ -63,7 +63,7 @@ func broadcastCommands(d) = visibleCommands([
     d.channelCache && d.stats && d.statsId > 0 ? "channelStats" : nil,
     d.channelCache && d.voiceChat ? "liveStream" : nil,
     "boostChannel",
-    d.changeInfo ? "archiveStories" : nil,
+    d.creator || d.editStories ? "archiveStories" : nil,
     d.public ? "shareChannel" : nil,
     d.report && (d.directory != true || d.channel && !d.member && !d.creator && !d.admin) ? "report" : nil,
     d.member ? "leave" : nil

@@ -28,11 +28,6 @@ final class WindowsPCMProcessor {
         return min(max(speed, minimumSpeed), maximumSpeed)
     }
 
-    static func sanitizeGain(_ gain: Float) -> Float {
-        guard gain.isFinite, gain > 0 else { return 0 }
-        return min(gain, maximumGain)
-    }
-
     func reset() {
         guard let id else { return }
         var none: [UInt8] = []

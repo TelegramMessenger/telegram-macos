@@ -85,7 +85,7 @@ public struct PaletteFile {
         )
     }
 
-    public static func patched(_ base: ColorPalette, hexColors: [String: String]) -> ColorPalette {
+    public static func patched(_ base: ColorPalette, hexColors: [String: String], accentList: [PaletteAccentColor]? = nil) -> ColorPalette {
         var parsed = [String: PlatformColor]()
         for (key, value) in hexColors {
             let digits = value.dropFirst()
@@ -100,7 +100,7 @@ public struct PaletteFile {
         guard !parsed.isEmpty else { return base }
         let outgoing = parsed["bubbleBackground_outgoing"].map { [$0] } ?? []
         return makeThemePalette(isNative: false, isDark: base.isDark, tinted: base.tinted, name: base.name, parent: base.parent,
-                                wallpaper: base.wallpaper, copyright: base.copyright, accentList: base.accentList,
+                                wallpaper: base.wallpaper, copyright: base.copyright, accentList: accentList ?? base.accentList,
                                 outgoingColors: outgoing, from: base, color: { parsed[$0] })
     }
 

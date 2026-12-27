@@ -93,7 +93,9 @@ on open(id) {
 }
 
 on primary() {
-    if actionKind == "url" {
+    if utf16(label) > 64 {
+        ui.shake("label")
+    } else if actionKind == "url" {
         let raw = trim(actionText)
         let valid = app.urlDetect(raw) ?? app.urlDetect(app.urlNormalize(raw))
         if valid == nil {
