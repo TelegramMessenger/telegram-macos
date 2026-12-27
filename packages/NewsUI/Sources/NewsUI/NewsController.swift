@@ -506,7 +506,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         home?.loomView?.handleTaking("paneKey", [.string(key)]) == true ? .invoked : .rejected
     }
 
-    private func escape() -> KeyHandlerResult { context.layout == .minimisize ? .invoked : paneKey("escape") }
+    private func escape() -> KeyHandlerResult { context.layout == .minimisize ? .invoked : paneKey(Platform.hasBackButton && !model.standalone ? "clear" : "escape") }
 
     private func prepare() {
         reading.expectPlacement()

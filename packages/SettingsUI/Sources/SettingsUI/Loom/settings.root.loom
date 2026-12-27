@@ -311,8 +311,8 @@ on scrollUp(clicks, support) {
         settingsRoot.open("scrollToTop")
     }
 }
-on searchEscape(focused, hasQuery, editor) {
-    let action = data.modal ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
+on searchEscape(focused, hasQuery, editor, back) {
+    let action = data.modal || back ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
         : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
     searchEscapeHandled = action != nil
     if action != nil { settingsRoot.open(action) }

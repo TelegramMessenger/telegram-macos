@@ -77,9 +77,8 @@ public struct FilterData : Equatable {
         return self.tabs.isEmpty || (self.tabs.count == 1 && self.tabs[0] == .allChats)
     }
 
-    public var isFirst: Bool {
-        return self.tabs.firstIndex(of: filter) == 0
-    }
+    private var firstFilter: ChatListFilter { tabs.first ?? .allChats }
+    public var isFirst: Bool { filter == firstFilter }
     private func updating(_ edit: (inout FilterData) -> Void) -> FilterData {
         var copy = self
         edit(&copy)
@@ -91,7 +90,7 @@ public struct FilterData : Equatable {
     }
 
     public func withUpdatedFilter(_ filter: ChatListFilter?) -> FilterData {
-        updating { $0.filter = filter ?? tabs.first ?? .allChats }
+        updating { $0.filter = filter ?? firstFilter }
     }
 
     public func withUpdatedTabs(_ tabs: [ChatListFilter]) -> FilterData { updating { $0.tabs = tabs } }
