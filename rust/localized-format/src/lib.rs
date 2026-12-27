@@ -98,30 +98,28 @@ fn slots(format: &str) -> Vec<Slot> {
 }
 
 fn chosen(slots: &[Slot], count: usize) -> Vec<Option<usize>> {
-    if slots.len() == 1 {
-        return vec![count.checked_sub(1)];
+    let mut chosen = vec![None; slots.len()];
+    if count == 0 {
+        return chosen;
     }
     let mut order: Vec<usize> = (0..slots.len()).collect();
-    order.sort_by_key(|slot| slots[*slot].position);
-    let mut ranks = vec![0; slots.len()];
-    for (rank, slot) in order.iter().enumerate() {
-        ranks[*slot] = rank;
-    }
+    order.sort_by_key(|&i| slots[i].position);
     if count >= slots.len() {
-        return ranks.iter().map(|rank| Some(count - slots.len() + rank)).collect();
+        for (rank, i) in order.into_iter().enumerate() {
+            chosen[i] = Some(count - slots.len() + rank);
+        }
+    } else {
+        let same = |&a: &usize, &b: &usize| slots[a].position == slots[b].position;
+        let groups = order.chunk_by(same).count();
+        if groups <= count {
+            for (rank, group) in order.chunk_by(same).enumerate() {
+                for &i in group {
+                    chosen[i] = Some(count - groups + rank);
+                }
+            }
+        }
     }
-    let mut positions: Vec<i64> = order.iter().map(|slot| slots[*slot].position).collect();
-    positions.dedup();
-    let taken = positions.len().min(count);
-    let shared: Vec<usize> = order
-        .iter()
-        .filter_map(|slot| {
-            let distinct = positions.binary_search(&slots[*slot].position).ok()?;
-            (distinct < taken).then(|| count - taken + distinct)
-        })
-        .collect();
-    let offset = shared.len().checked_sub(slots.len());
-    ranks.iter().map(|rank| offset.and_then(|offset| shared.get(offset + rank).copied())).collect()
+    chosen
 }
 
 fn utf16_length(text: &str) -> usize {
@@ -139,7 +137,13 @@ pub fn format(format: &str, arguments: &[&str]) -> Formatted {
     let mut text = String::with_capacity(format.len());
     let mut inserted = Vec::with_capacity(slots.len());
     let (mut cursor, mut length) = (0, 0);
-    for (slot, argument) in slots.iter().zip(chosen(&slots, arguments.len())) {
+    let ordered = arguments.len() >= slots.len() && slots.is_sorted_by_key(|slot| slot.position);
+    let choices = (!ordered).then(|| chosen(&slots, arguments.len()));
+    for (index, slot) in slots.iter().enumerate() {
+        let argument = match &choices {
+            Some(choices) => choices[index],
+            None => Some(arguments.len() - slots.len() + index),
+        };
         let literal = &format[cursor..slot.range.start];
         let value = argument.map_or("", |argument| arguments[argument]);
         text.push_str(literal);
