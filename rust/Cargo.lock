@@ -661,6 +661,13 @@ name = "telegram-isolated-payload"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-isolated-session"
+version = "0.1.0"
+dependencies = [
+ "telegram-isolated-frame",
+]
+
+[[package]]
 name = "telegram-jpeg-writer"
 version = "0.1.0"
 
