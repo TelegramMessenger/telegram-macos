@@ -143,16 +143,11 @@ extension ChatController {
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
         let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, peerId: chatLocation.peerId, threadId: chatLocation.threadId, context: context, keepsEdit: chatInteraction.hiddenChatsFloor == nil)
         chatInteraction.update(animated: false) { current in
-            let present = current.updatedInterfaceState { interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
-            switch mode {
-            case .history, .thread, .preview:
-                let appeal = context.appConfiguration.getStringValue("freeze_appeal_url", orElse: "https://t.me/spambot").lowercased()
-                let name = appeal.components(separatedBy: "t.me/").dropFirst().first?.prefix { $0 == "_" || $0.isASCII && ($0.isLetter || $0.isNumber) }
-                return present.withUpdatedLimitConfiguration(data.limitsConfiguration)
-                    .withUpdatedFreezeAccount(context.appConfiguration.getGeneralValue("freeze_since_date", orElse: 0), appealAddress: name.flatMap { $0.isEmpty ? nil : String($0) })
-            default:
-                return present
-            }
+            let present = current.updatedInterfaceState { mode == .pinned ? $0 : interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
+            guard mode == .history || mode == .preview || mode.threadMode != nil else { return present }
+            let name = context.appConfiguration.getStringValue("freeze_appeal_url", orElse: "https://t.me/spambot").lowercased().components(separatedBy: "t.me/").dropFirst().first?.prefix { $0 == "_" || $0.isASCII && ($0.isLetter || $0.isNumber) }
+            return present.withUpdatedLimitConfiguration(data.limitsConfiguration)
+                .withUpdatedFreezeAccount(context.appConfiguration.getGeneralValue("freeze_since_date", orElse: 0), appealAddress: name.flatMap { $0.isEmpty ? nil : String($0) })
         }
     }
 

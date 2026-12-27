@@ -41,7 +41,6 @@ private func offer(_ price: Int64, date: Int32? = nil) -> ChatInterfaceState.Cha
 private var now: Int32 { Int32(Date().timeIntervalSince1970) }
 
 private extension OpenChat {
-    var field: String { state.interfaceState.inputState.inputText }
     var offer: ChatInterfaceState.ChannelSuggestPost? { state.interfaceState.suggestPost }
 
     func pause(_ seconds: TimeInterval = 0.3) { reach(within: seconds) { false } }
@@ -80,7 +79,7 @@ private extension OpenChat {
     }
 
     func expectField(_ text: String, line: UInt = #line) {
-        XCTAssertTrue(reach(within: 1) { field == text }, "field: \(field)", line: line)
+        XCTAssertTrue(reach(within: 1) { self.text == text }, "field: \(self.text)", line: line)
     }
 
     func pick(_ topic: Int, of topics: [Int64]) {
@@ -143,7 +142,7 @@ private extension OpenChat {
 
     func clear(keeping text: String?, _ name: String = "", line: UInt = #line) {
         clear()
-        XCTAssertEqual(field, text, name, line: line)
+        XCTAssertEqual(self.text, text, name, line: line)
     }
 
     func take(_ draft: SynchronizeableChatInputState, in peerId: PeerId = anna.id) {
@@ -159,7 +158,7 @@ extension ChatHistoryMediaModeTests {
         chat.seed([anna], (1 ... 60).map { message($0, in: anna.id) })
         if let stored { chat.phone(stored) }
         chat.open(anna)
-        XCTAssertEqual(chat.field, stored?.text ?? "")
+        XCTAssertEqual(chat.text, stored?.text ?? "")
         return chat
     }
 
@@ -321,7 +320,7 @@ extension ChatHistoryMediaModeTests {
         chat.type("typed on the Mac")
         chat.pick(1, of: topics)
         chat.pick(0, of: topics)
-        XCTAssertEqual(chat.field, "typed on the Mac")
+        XCTAssertEqual(chat.text, "typed on the Mac")
         chat.phone(nil, in: direct.id, topic: topics[0])
         chat.click(showing: "typed on the Mac")
         chat.leaveWindow()
@@ -515,11 +514,11 @@ extension ChatHistoryMediaModeTests {
         chat.typeAndLeave("typed on the Mac")
         chat.phone(nil, in: direct.id, topic: topics[0])
         chat.pick(1, of: topics)
-        XCTAssertEqual(chat.field, "")
+        XCTAssertEqual(chat.text, "")
         chat.leaveWindow()
         XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["typed on the Mac", nil])
         chat.pick(0, of: topics)
-        XCTAssertEqual(chat.field, "typed on the Mac")
+        XCTAssertEqual(chat.text, "typed on the Mac")
     }
 
     func testPhoneDraftReplacesStoredTextAndFollowsItsClearing() throws {
@@ -554,10 +553,10 @@ extension ChatHistoryMediaModeTests {
             chat.close()
             chat.open(direct)
             chat.pick(0, of: topics)
-            XCTAssertEqual(chat.field, "a post")
+            XCTAssertEqual(chat.text, "a post")
             XCTAssertEqual(chat.offer, offer)
             chat.chat.chatInteraction.sendMessage(false, nil, nil)
-            XCTAssertTrue(chat.reach { chat.field.isEmpty && chat.sent.first?.text == "a post" })
+            XCTAssertTrue(chat.reach { chat.text.isEmpty && chat.sent.first?.text == "a post" })
             XCTAssertEqual(chat.sent.first?.suggestPostAttribute, offer?.attribute)
             chat.leaveWindow()
             XCTAssertNil(chat.offer)
@@ -600,7 +599,7 @@ extension ChatHistoryMediaModeTests {
             second.typeAndLeave("newer")
             XCTAssertEqual(chat.offer?.mode, mode ?? price.map { _ in .new })
             chat.chat.chatInteraction.cancelEditing()
-            XCTAssertEqual(chat.field, "newer")
+            XCTAssertEqual(chat.text, "newer")
             XCTAssertEqual(chat.offer, price.map { offer($0) })
         }
     }
@@ -623,7 +622,7 @@ extension ChatHistoryMediaModeTests {
             return true
         }
         chat.pause()
-        XCTAssertEqual(chat.field, "typed on the Mac")
+        XCTAssertEqual(chat.text, "typed on the Mac")
         chat.leaveWindow(keeping: "typed on the Mac")
     }
 
@@ -684,12 +683,12 @@ extension ChatHistoryMediaModeTests {
             second.typeAndLeave(text + text)
             first.focus(true)
             first.pause(1)
-            XCTAssertEqual([first.field, first.stored()?.text ?? ""], [text + text, text + text])
+            XCTAssertEqual([first.text, first.stored()?.text ?? ""], [text + text, text + text])
             if let newer { first.type(newer) }
             if let caption {
                 first.chat.chatInteraction.setSendWindowText { ChatTextInputState(inputText: caption) }
                 first.typeAndLeave("")
-                XCTAssertEqual(second.field, caption)
+                XCTAssertEqual(second.text, caption)
             }
             second.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init()).withUpdatedReplyMessageId(nil).withUpdatedForwardMessageIds([]) } }
             second.leaveWindow()
@@ -699,7 +698,7 @@ extension ChatHistoryMediaModeTests {
             }
             for chat in [first, second] { chat.click() }
             if isPending { first.pause(11) }
-            XCTAssertEqual([first.field, second.field], [newer ?? "", newer ?? ""])
+            XCTAssertEqual([first.text, second.text], [newer ?? "", newer ?? ""])
             XCTAssertEqual(first.state.interfaceState.replyMessageId, newer == nil ? nil : answered)
             XCTAssertEqual(first.state.interfaceState.forwardMessageIds, newer == nil ? [] : [forwarded])
             first.leaveWindow(keeping: newer)
@@ -713,7 +712,7 @@ extension ChatHistoryMediaModeTests {
         second.typeAndLeave("newer")
         first.chat.chatInteraction.setSendWindowText { nil }
         first.pause()
-        XCTAssertEqual([first.field, second.field], ["", "newer"])
+        XCTAssertEqual([first.text, second.text], ["", "newer"])
     }
 
     func testPhoneDraftOfATopicSurvivesAClick() throws {
@@ -721,7 +720,7 @@ extension ChatHistoryMediaModeTests {
         chat.seed([forum, anna], (1 ... 60).map { message($0, in: forum.id, thread: 7) })
         chat.phone(draft("general", at: longAgo), in: forum.id)
         chat.open(forum, topic: 7)
-        XCTAssertEqual(chat.field, "")
+        XCTAssertEqual(chat.text, "")
         let phone = draft("from the phone", at: now - 100), syncs = chat.syncs(in: forum.id)
         chat.phone(phone, in: forum.id, topic: 7)
         chat.click(showing: "from the phone")
@@ -737,7 +736,7 @@ extension ChatHistoryMediaModeTests {
         chat.pick(0, of: topics)
         chat.phone(draft("from the phone", at: now), in: direct.id, topic: topics[0])
         chat.pick(1, of: topics)
-        XCTAssertEqual(chat.field, "second")
+        XCTAssertEqual(chat.text, "second")
         XCTAssertEqual(chat.stored(in: direct.id, topic: topics[0])?.text, "from the phone")
         chat.click()
         XCTAssertEqual(chat.stored(in: direct.id, topic: topics[1])?.timestamp, longAgo)
@@ -751,7 +750,7 @@ extension ChatHistoryMediaModeTests {
         chat.open(direct)
         for topic in topics.indices {
             chat.pick(topic, of: topics)
-            XCTAssertEqual(chat.field, "")
+            XCTAssertEqual(chat.text, "")
             chat.type("ok")
         }
         chat.leaveWindow()
@@ -779,7 +778,7 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertTrue(chat.reach { recording.isCancelled && chat.state.chatLocation.threadId == topics[1] })
         chat.pause()
-        XCTAssertEqual(chat.field, "second")
+        XCTAssertEqual(chat.text, "second")
         XCTAssertEqual(topics.map { chat.stored(in: direct.id, topic: $0)?.text }, ["first, typed on", "second"])
     }
 
@@ -791,11 +790,11 @@ extension ChatHistoryMediaModeTests {
             let chat = try openAnna(item.old.map { draft($0, at: longAgo) }), text = (item.old ?? "") + " typed on the Mac"
             chat.type(text)
             chat.phone(item.phone.map { draft($0, at: now) })
-            XCTAssertEqual(chat.field, text, item.name)
+            XCTAssertEqual(chat.text, text, item.name)
             let syncs = chat.syncs()
             chat.leaveWindow()
             chat.click()
-            XCTAssertEqual(chat.field, text, item.name)
+            XCTAssertEqual(chat.text, text, item.name)
             XCTAssertEqual(chat.stored()?.text, text, item.name)
             XCTAssertGreaterThan(chat.syncs(), syncs, item.name)
         }
@@ -854,7 +853,7 @@ extension ChatHistoryMediaModeTests {
             let chat = try openAnna(draft("old", at: longAgo))
             chat.focus(true)
             chat.typeAndLeave(text)
-            XCTAssertEqual(chat.field, text)
+            XCTAssertEqual(chat.text, text)
             XCTAssertEqual(chat.stored()?.text ?? "", text)
         }
     }
@@ -865,7 +864,7 @@ extension ChatHistoryMediaModeTests {
         chat.focus(true)
         _ = chat.chat.nextTransaction.swap({})
         chat.pause()
-        XCTAssertEqual(chat.field, "being sent")
+        XCTAssertEqual(chat.text, "being sent")
         XCTAssertEqual(chat.stored()?.text, "from the phone")
         XCTAssertNotNil(chat.chat.nextTransaction.swap(nil))
         chat.click(showing: "from the phone")
@@ -904,7 +903,7 @@ extension ChatHistoryMediaModeTests {
         chat.focus(true)
         chat.chat.chatInteraction.hiddenChatsFloor = now
         chat.pause()
-        XCTAssertEqual(chat.field, "")
+        XCTAssertEqual(chat.text, "")
         chat.click(showing: "")
         chat.chat.chatInteraction.hiddenChatsFloor = nil
         chat.click(showing: "from the phone")
