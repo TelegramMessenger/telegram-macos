@@ -234,14 +234,14 @@ impl<'a> Painter<'_, 'a> {
                 matte = Some(plate.space().color(&input, &mut self.file.budget).map(|n| n * 255.));
             }
         }
-        self.draw_plate(&plate, reference, veil.as_ref(), matte, resources);
+        self.draw_plate(&plate, reference, veil, matte, resources);
     }
 
     fn draw_plate(
         &mut self,
         plate: &Plate<'a>,
         reference: Option<Reference>,
-        veil: Option<&Veil>,
+        veil: Option<Veil>,
         matte: Option<Color>,
         resources: &Dict<'a>,
     ) {
@@ -258,7 +258,10 @@ impl<'a> Painter<'_, 'a> {
             return;
         }
         let smooth = plate.is_smooth() || size[0] < plate.width() as f64 * 2. && size[1] < plate.height() as f64 * 2.;
-        let Some(picture) = plate.picture(across, down, veil, matte, smooth, &mut self.file.budget) else { return };
+        let Some(picture) = plate.picture(across, down, veil.as_ref(), matte, smooth, &mut self.file.budget) else {
+            return;
+        };
+        drop(veil);
         let picture = if let Some(key) = reference
             && picture.pixels().len() < MOST_PICTURES / 4
         {
