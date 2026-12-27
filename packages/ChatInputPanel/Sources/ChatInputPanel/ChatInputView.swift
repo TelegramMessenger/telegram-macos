@@ -953,9 +953,7 @@ public final class ChatInputView {
 
     private func restoreComposerSelection(_ selection: Range<Int>) {
         guard isTranscribing || chatInteraction.mode.customChatContents is ChatCustomComposer else { return }
-        let length = textView.editorString.utf16.count
-        let lower = max(0, min(selection.lowerBound, length))
-        let range = NSRange(location: lower, length: max(lower, min(selection.upperBound, length)) - lower)
+        let range = NSRange(selection.clamped(to: 0 ..< textView.editorString.utf16.count))
         if textView.selectedRange != range { textView.select(range) }
     }
 
@@ -970,6 +968,7 @@ public final class ChatInputView {
         let prevAnimates = animatesInputLayout
         animatesInputLayout = animated && prevAnimates
         textView.set(input)
+        if state.interfaceState.editState?.message.id != prevState.interfaceState.editState?.message.id || state.interfaceState.timestamp != prevState.interfaceState.timestamp { textView.view.removeAllUndoActions() }
         animatesInputLayout = prevAnimates
         restoreComposerSelection(input.selectionRange)
         let placeholder = textPlaceholder
