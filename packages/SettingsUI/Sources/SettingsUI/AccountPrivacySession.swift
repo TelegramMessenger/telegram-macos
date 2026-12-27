@@ -59,9 +59,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
             guard let kind = SelectivePrivacySettingsKind(rawValue: name) else { return }
             whenLoaded(Self.canPresent(screen, context)) { info in
                 guard let navigation = navigation() else { return }
-                let input = PrivacyRuleInput(kind: kind, current: info[keyPath: kind.path], calls: kind.callSettings ? info.voiceCallsP2P : nil,
-                                             discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings)
-                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": input], navigation: navigation)
+                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)], navigation: navigation)
             }
         }
     }
