@@ -55,7 +55,7 @@ package final class PortableLottieAnimation: LottieAnimationRendering {
 
     private func painted() -> [UInt8] {
         var input: [UInt8] = []
-        func add(_ value: UInt64) { withUnsafeBytes(of: value) { input += $0 } }
+        func add(_ value: UInt64) { input += stride(from: 0, to: 64, by: 8).map { UInt8(truncatingIfNeeded: value >> $0) } }
         add(UInt64(colors.count))
         for color in colors {
             for component in [color.red, color.green, color.blue] { add(Double(component).bitPattern) }
