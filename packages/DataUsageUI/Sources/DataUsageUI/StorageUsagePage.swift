@@ -16,6 +16,15 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
+extension TelegramEngine {
+    func keepingUnsentFiles<T>(_ work: Signal<T, NoError>) -> Signal<T, NoError> {
+        messages.unsentAndFailedMessageResources() |> mapToSignal { [index = account.postbox.mediaBox.storageBox] resources in
+            index.remove(ids: resources.filter { !($0._asResource() is TelegramMultipartFetchableResource) }.map { Data($0.id.stringRepresentation.utf8) })
+            return work
+        }
+    }
+}
+
 func storageStats<T>(changes: ValuePipe<Void>, collect: @escaping () -> Signal<T, NoError>) -> Signal<T, NoError> {
     Signal<Void, NoError>.single(()) |> then(changes.signal()) |> mapToSignal { _ in collect() }
 }
@@ -50,7 +59,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         initial.totalDeviceBytes = (try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())[.systemSize] as? UInt64) ?? 0
         current = Atomic(value: initial)
         states.set(.single(initial))
-        let resources = context.engine.resources, data = context.engine.data
+        let engine = context.engine, resources = engine.resources, data = engine.data
         let settings = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.cacheStorageSettings]) |> map {
             $0.entries[SharedDataKeys.cacheStorageSettings]?.get(CacheStorageSettings.self) ?? .defaultSettings
         }
@@ -58,7 +67,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
             let ids = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions.map(\.key)
             return data.get(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init))) |> map { peers in ids.compactMap { peers[$0].flatMap { $0?._asPeer() } } }
         }
-        let stats = storageStats(changes: Self.statsChanges) { resources.collectStorageUsageStats() |> map(Optional.init) }
+        let stats = storageStats(changes: Self.statsChanges) { engine.keepingUnsentFiles(resources.collectStorageUsageStats()) |> map(Optional.init) }
         let appearance = appearanceSignal |> map { ObjectIdentifier($0.presentation).hashValue }
         disposables.add(combineLatest(settings, exceptions, stats, appearance, HiddenChatsContext.context(for: context.account).visibility).start(next: { [weak self] settings, exceptions, stats, appearance, visibility in
             self?.update { s in
@@ -118,6 +127,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         states.set(.single(current.modify { var copy = $0; body(&copy); return copy }))
     }
 
+    private func clear<T>(_ work: Signal<T, NoError>) { _ = context.engine.keepingUnsentFiles(work).start(completed: refresh) }
     private func refresh() {
         DispatchQueue.main.async { [weak self] in
             Self.statsChanges.putNext(())
@@ -188,19 +198,19 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         case .storageUsageClearAll(let ids, let all):
             let chosen = Set(ids.map(\.text)), s = current.with { $0 }
             let categories = Self.categories.filter { chosen.contains($0.1) && s.stats?.categories[$0.0] != nil }.map(\.0)
-            _ = resources.clearStorage(peerId: s.peerId, categories: categories, includeMessages: [], excludeMessages: []).start(completed: refresh)
+            clear(resources.clearStorage(peerId: s.peerId, categories: categories, includeMessages: [], excludeMessages: []))
             if all { AppActions.perform(.dataUsageClearWidgetStorage, context, s.peerId) }
             update { (s: inout StorageUsageSnapshot) in (s.cleared, s.editing, s.selectedPeers, s.selectedMessages) = (all, false, [], []) }
         case .storageUsageClearSelected:
             let s = current.with { $0 }, (messages, excluded) = s.selectionToClear
-            _ = resources.clearStorage(peerIds: s.selectedPeers, includeMessages: messages, excludeMessages: excluded).start(completed: refresh)
+            clear(resources.clearStorage(peerIds: s.selectedPeers, includeMessages: messages, excludeMessages: excluded))
             update { $0.clearSelection(removed: messages.map(\.id), kept: excluded.map(\.id)) }
         case .storageUsageScrollTop: outer?.pageScrollToTop(animated: true, completion: { _ in })
         case .storageUsageChatToggle(let id): peer(id) { id in update { $0.toggle(id) } }
         case .storageUsageChatOpen(let id): peer(id) { LoomScreens.open("storage.usage", context: context, native: ["peerId": $0, "parent": self], presentation: .push) }
         case .storageUsageChatClear(let id):
             peer(id) { id in
-                _ = resources.clearStorage(peerIds: [id], includeMessages: [], excludeMessages: []).start(completed: refresh)
+                clear(resources.clearStorage(peerIds: [id], includeMessages: [], excludeMessages: []))
                 update { $0.clearPeer(id) }
             }
         case .storageUsageLimit, .storageUsageKeepMedia:
@@ -227,7 +237,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
     func clear(_ message: Message) -> Int64 {
         let bytes = current.with { $0.allStats?.peers[message.id.peerId].flatMap { StorageUsageSnapshot.msgSizes($0.stats)[message.id] } ?? 0 }
         update { $0.clearMessage(message.id) }
-        _ = context.engine.resources.clearStorage(messages: [EngineMessage(message)]).start(completed: refresh)
+        clear(context.engine.resources.clearStorage(messages: [EngineMessage(message)]))
         return bytes
     }
 }

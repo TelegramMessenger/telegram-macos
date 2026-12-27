@@ -36,9 +36,7 @@ struct StorageUsageSnapshot {
         ignorePeerIds.insert(id)
         selectedPeers.remove(id)
         selectedMessages = selectedMessages.filter { $0.peerId != id }
-        if let stats = allStats?.peers[id]?.stats {
-            ignoreMsgIds.formUnion(Self.msgIds(stats))
-        }
+        ignoreMsgIds.formUnion(allStats?.peers[id].map { Self.msgIds($0.stats) } ?? [])
     }
 
     mutating func clearMessage(_ id: MessageId) {
@@ -47,11 +45,9 @@ struct StorageUsageSnapshot {
     }
 
     mutating func clearSelection(removed: [EngineMessage.Id], kept: [EngineMessage.Id]) {
-        editing = false
         ignoreMsgIds.formUnion(removed)
         ignorePeerIds.formUnion(selectedPeers.subtracting(kept.map(\.peerId)))
-        selectedPeers = []
-        selectedMessages = []
+        (editing, selectedPeers, selectedMessages) = (false, [], [])
     }
 
     var selectionToClear: (messages: [EngineMessage], excluded: [EngineMessage]) {
@@ -83,33 +79,23 @@ struct StorageUsageSnapshot {
     }
     var segments: [String] {
         guard !cleared else { return [] }
-        var present: Set<String> = []
-        for m in messages.values { if let c = Self.collection(of: m.media.first) { present.insert(c) } }
-        let peers = (peerId == nil && !self.peers.isEmpty) ? ["peers"] : []
-        return peers + ["media", "files", "music", "voice"].filter(present.contains)
+        let present = Set(messages.values.map { Self.collection(of: $0.media.first) })
+        return (peerId == nil && !peers.isEmpty ? ["peers"] : []) + ["media", "files", "music", "voice"].filter(present.contains)
     }
     var selectedSize: Int64? {
         guard let allStats else { return nil }
         var size: Int64 = 0, ignore: Set<MessageId> = []
-        for id in selectedPeers {
-            guard let p = allStats.peers[id] else { continue }
-            size += Self.totalCount(p.stats)
-            let ids = Self.msgIds(p.stats), sizes = Self.msgSizes(p.stats)
-            for msgId in ids where !selectedMessages.contains(msgId) { size -= sizes[msgId] ?? 0 }
-            ignore.formUnion(ids)
+        for stats in selectedPeers.compactMap({ allStats.peers[$0]?.stats }) {
+            let sizes = Self.msgSizes(stats)
+            size += Self.totalCount(stats) - sizes.reduce(0) { selectedMessages.contains($1.key) ? $0 : $0 + $1.value }
+            ignore.formUnion(sizes.keys)
         }
         for id in selectedMessages where !ignore.contains(id) { size += msgSizes[id] ?? 0 }
         return size
     }
     static func totalCount(_ stats: StorageUsageStats) -> Int64 { stats.categories.values.reduce(0) { $0 + $1.size } }
-    static func msgIds(_ stats: StorageUsageStats) -> Set<EngineMessage.Id> {
-        var ids: Set<EngineMessage.Id> = []
-        for v in stats.categories.values { ids.formUnion(v.messages.keys) }
-        return ids
-    }
+    static func msgIds(_ stats: StorageUsageStats) -> Set<EngineMessage.Id> { Set(msgSizes(stats).keys) }
     static func msgSizes(_ stats: StorageUsageStats) -> [EngineMessage.Id: Int64] {
-        var out: [EngineMessage.Id: Int64] = [:]
-        for v in stats.categories.values { for (k, s) in v.messages { out[k] = s } }
-        return out
+        stats.categories.values.reduce(into: [:]) { $0.merge($1.messages) { $1 } }
     }
 }
