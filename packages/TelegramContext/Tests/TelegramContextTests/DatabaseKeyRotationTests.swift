@@ -1,5 +1,6 @@
 import BuildConfig
 import Foundation
+import PlatformServices
 @testable import Postbox
 import sqlcipher
 import SwiftSignalKit
@@ -34,9 +35,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
     override func tearDown() {
         AppEncryptionParameters.setDeviceKeyProvider(nil, owner: false)
         closeAll()
-        for path in lockedPaths {
-            chmod(path, 0o755)
-        }
+        for path in lockedPaths { setAccess(path, 0o755) }
         lockedPaths.removeAll()
         if let rootPath {
             let _ = try? FileManager.default.removeItem(atPath: (rootPath as NSString).deletingLastPathComponent)
@@ -119,12 +118,18 @@ final class DatabaseKeyRotationTests: XCTestCase {
         return rootPath + "/" + relative
     }
 
-    private func canonical(_ path: String) -> String {
-        guard let resolved = realpath(path, nil) else {
-            return path
-        }
-        defer { free(resolved) }
-        return String(cString: resolved)
+    private func canonical(_ path: String) -> String { PlatformFiles.canonicalPath(path) ?? path }
+
+    private func setAccess(_ path: String, _ mode: Int) { try? FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path) }
+
+    private func hide(_ path: String) throws {
+        lockedPaths.append(path)
+        setAccess(path, 0)
+        try XCTSkipIf(FileManager.default.isReadableFile(atPath: path), "Permissions don't hide a folder here")
+    }
+
+    private func link(_ path: String, to destination: String) throws {
+        guard (try? FileManager.default.createSymbolicLink(atPath: path, withDestinationPath: destination)) != nil else { throw XCTSkip("No symbolic links here") }
     }
 
     private func resolved(_ relative: String) -> String {
@@ -220,15 +225,13 @@ final class DatabaseKeyRotationTests: XCTestCase {
         }
     }
 
-    func testEnumerationThroughASymlinkedContainerAndAnUnreadableFolder() {
+    func testEnumerationThroughASymlinkedContainerAndAnUnreadableFolder() throws {
         let databaseKey = parameters(0x11)
         let fixture = makeContainer(databaseKey: databaseKey, metadataKey: parameters(0x22))
         let link = (rootPath as NSString).deletingLastPathComponent + "/profile-link"
-        try! FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: rootPath)
+        try self.link(link, to: rootPath)
         XCTAssertEqual(Set(databaseKeyDatabases(rootPath: link).basePaths.map(canonical)), Set((fixture.keyed + fixture.plaintext).map(resolved)))
-        let hidden = path("account-2/postbox")
-        lockedPaths.append(hidden)
-        XCTAssertEqual(chmod(hidden, 0), 0)
+        try hide(path("account-2/postbox"))
         XCTAssertFalse(databaseKeyDatabases(rootPath: rootPath).complete)
         XCTAssertNil(databaseKeyStates(rootPath: rootPath, encryptionParameters: databaseKey))
         XCTAssertFalse(databaseKeyDatabases(rootPath: rootPath + "/missing").complete)
@@ -355,7 +358,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         }
     }
 
-    func testFinisherNeverFinishesWhileADatabaseOnlyOpensWithThePreviousKey() {
+    func testFinisherNeverFinishesWhileADatabaseOnlyOpensWithThePreviousKey() throws {
         let encryption = AppEncryptionParameters(path: rootPath)
         let old = databaseEncryptionParameters(encryption.decrypt()!)!
         createDatabase(path("account-1/postbox/db"), encryptionParameters: old)
@@ -367,12 +370,11 @@ final class DatabaseKeyRotationTests: XCTestCase {
             return encryption.finishRotation()
         }, log: { _ in }), finished: {})
         let hidden = path("account-1/postbox")
-        lockedPaths.append(hidden)
-        XCTAssertEqual(chmod(hidden, 0), 0)
+        try hide(hidden)
         XCTAssertEqual(finisher.attemptNow(), .enumerationIncomplete)
         XCTAssertEqual(finishCalls, 0)
         XCTAssertNotNil(AppEncryptionParameters(path: rootPath).decrypt()!.previousKey)
-        chmod(hidden, 0o755)
+        setAccess(hidden, 0o755)
         XCTAssertEqual(finisher.attemptNow(), .finished)
         XCTAssertEqual(finishCalls, 1)
     }
@@ -552,21 +554,21 @@ final class DatabaseKeyRotationTests: XCTestCase {
     func testSymlinksOutsideTheProfileOrDanglingBlockTheFinish() throws {
         let (encryption, _, rotated) = rotatedProfile()
         createDatabase(path("account-2/postbox/db"), encryptionParameters: rotated)
-        try FileManager.default.createSymbolicLink(atPath: path("account-1/inside"), withDestinationPath: path("account-2/postbox"))
+        try link(path("account-1/inside"), to: path("account-2/postbox"))
         FileManager.default.createFile(atPath: outsidePath + "/note.txt", contents: Data("x".utf8))
-        try FileManager.default.createSymbolicLink(atPath: path("account-1/note.txt"), withDestinationPath: outsidePath + "/note.txt")
+        try link(path("account-1/note.txt"), to: outsidePath + "/note.txt")
         var databases = databaseKeyDatabases(rootPath: rootPath)
         XCTAssertTrue(databases.complete)
         XCTAssertEqual(Set(databases.basePaths.map(canonical)), Set([resolved("account-1/postbox/db"), resolved("account-2/postbox/db")]))
 
         createDatabase(outsidePath + "/linked/db", encryptionParameters: rotated)
-        try FileManager.default.createSymbolicLink(atPath: path("account-3"), withDestinationPath: outsidePath + "/linked")
+        try link(path("account-3"), to: outsidePath + "/linked")
         databases = databaseKeyDatabases(rootPath: rootPath)
         XCTAssertFalse(databases.complete)
         let finisher = finisher(rotated, encryption)
         XCTAssertEqual(finisher.attemptNow(), .enumerationIncomplete)
         try FileManager.default.removeItem(atPath: path("account-3"))
-        try FileManager.default.createSymbolicLink(atPath: path("account-4"), withDestinationPath: path("missing-target"))
+        try link(path("account-4"), to: path("missing-target"))
         XCTAssertFalse(databaseKeyDatabases(rootPath: rootPath).complete)
         try FileManager.default.removeItem(atPath: path("account-4"))
         XCTAssertEqual(finisher.attemptNow(), .finished)
@@ -630,10 +632,9 @@ final class DatabaseKeyRotationTests: XCTestCase {
         XCTAssertTrue(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in 0 }))
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
 
-        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: rootPath)
-        defer {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: rootPath)
-        }
+        setAccess(rootPath, 0o500)
+        defer { setAccess(rootPath, 0o700) }
+        try XCTSkipIf(FileManager.default.createFile(atPath: path, contents: nil), "Permissions don't protect a folder here")
         XCTAssertFalse(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in 0 }))
         XCTAssertFalse(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in nil }))
         XCTAssertTrue(profileStorageAcceptsWrites(rootPath: rootPath, availableSpace: { _ in launchStorageAmpleSpace }))
@@ -876,14 +877,14 @@ final class DatabaseKeyRotationTests: XCTestCase {
         let scripts = path("Library/Application Scripts")
         try FileManager.default.createDirectory(atPath: scripts, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: path("Library/Caches"), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: scripts + "/6N38VWS5BX.ru.keepcoder.Telegram", withDestinationPath: "../../../../Application Scripts/6N38VWS5BX.ru.keepcoder.Telegram")
-        try FileManager.default.createSymbolicLink(atPath: path("Library/Caches/outside"), withDestinationPath: outsidePath)
+        try link(scripts + "/6N38VWS5BX.ru.keepcoder.Telegram", to: "../../../../Application Scripts/6N38VWS5BX.ru.keepcoder.Telegram")
+        try link(path("Library/Caches/outside"), to: outsidePath)
         let databases = databaseKeyDatabases(rootPath: rootPath)
         XCTAssertTrue(databases.complete)
         XCTAssertEqual(Set(databases.basePaths.map(canonical)), Set([resolved("account-1/postbox/db")]))
         XCTAssertEqual(finisher(rotated, encryption).attemptNow(), .finished)
         try FileManager.default.createDirectory(atPath: path("account-1/Library"), withIntermediateDirectories: true)
-        try FileManager.default.createSymbolicLink(atPath: path("account-1/Library/dangling"), withDestinationPath: path("missing-target"))
+        try link(path("account-1/Library/dangling"), to: path("missing-target"))
         XCTAssertFalse(databaseKeyDatabases(rootPath: rootPath).complete)
     }
 
@@ -895,7 +896,7 @@ final class DatabaseKeyRotationTests: XCTestCase {
         try FileManager.default.createDirectory(atPath: leftover + "/stuck", withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: leftover + "/stuck/db_sqlite", contents: Data())
         FileManager.default.createFile(atPath: leftover + "/stuck/db_sqlite-wal", contents: Data(repeating: 1, count: 4096))
-        try FileManager.default.createSymbolicLink(atPath: leftover + "/outside", withDestinationPath: outsidePath)
+        try link(leftover + "/outside", to: outsidePath)
         FileManager.default.createFile(atPath: path(".wipe-leftover-\(UUID().uuidString)"), contents: Data(count: 8))
         createDatabase(path("account-1/.wipe-leftover-nested/db"), encryptionParameters: rotated)
         let databases = databaseKeyDatabases(rootPath: rootPath)
