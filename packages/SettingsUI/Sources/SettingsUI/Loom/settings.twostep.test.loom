@@ -59,3 +59,12 @@ test "a password that can't be removed says so" {
     handle("disabled", args: ["generic"])
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 2)
 }
+
+test "a waiting reset keeps the password, shows the wait and offers to cancel it" {
+    set(now: 1000, config: ["set": true, "hint": "", "hasRecoveryEmail": false, "hasSecureValues": false, "resetAt": nil])
+    handle("resetDone", args: [["result": "waiting", "at": 605800]])
+    expect(config.set == true && config.resetAt == 605800)
+    expect(contains(passwordFooter(), "(reset)") && contains(passwordFooter(), "Cancel Reset"))
+    handle("link", args: ["reset"])
+    expectCall("ui.confirm", count: 1)
+}
