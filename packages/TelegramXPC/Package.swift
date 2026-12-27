@@ -143,7 +143,7 @@ let package = Package(
         .testTarget(
             name: "CodeHighlightCoreTests",
             dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
-            path: "Tests/CodeHighlightCoreTests"),
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows], configuration: .debug))]),
         .testTarget(
             name: "CodeHighlightXPCTests",
             dependencies: [
