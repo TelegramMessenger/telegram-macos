@@ -157,14 +157,17 @@ impl Pcm {
             && output_limit.abs_diff(self.origin as i64) <= 1 << 28
         {
             let origin = self.origin as i64;
-            self.downsample(input, samples, end, |index| frames_at_44100(index - origin));
-        } else if inputs_per_output.fract() == 0.0 && self.origin.fract() == 0.0 {
+            self.downsample(input, samples, end, 0, |index| {
+                frames_at_44100(index - origin)
+            });
+        } else if let Some(shift) = whole_shift(inputs_per_output, self.origin) {
             let step = inputs_per_output as i64;
-            let origin = self.origin as i64;
-            self.downsample(input, samples, end, |index| (index - origin) * step);
+            self.downsample(input, samples, end, step as usize, |index| {
+                index * step - shift
+            });
         } else {
             let origin = self.origin;
-            self.downsample(input, samples, end, |index| {
+            self.downsample(input, samples, end, 0, |index| {
                 rounded_frame((index as f64 - origin) * inputs_per_output)
             });
         }
@@ -176,6 +179,7 @@ impl Pcm {
         input: &[[u8; 2]],
         samples: &mut [f32],
         end: i64,
+        step: usize,
         boundary: impl Fn(i64) -> i64,
     ) {
         let output_limit = self.first_sample + samples.len() as i64;
@@ -186,7 +190,31 @@ impl Pcm {
         let sample_count = (input.len() / channels) as i64;
         let base = self.received - sample_count;
         let mut lower = (boundary(self.output_index) - base).max(0);
+        let whole = match step * channels {
+            1 => Some(whole::<1> as fn(&[[u8; 2]], &mut [f32])),
+            2 => Some(whole::<2> as _),
+            3 => Some(whole::<3> as _),
+            4 => Some(whole::<4> as _),
+            6 => Some(whole::<6> as _),
+            12 => Some(whole::<12> as _),
+            _ => None,
+        };
         while self.output_index < output_limit && lower < sample_count {
+            if let Some(whole) = whole
+                && self.partial_count == 0
+                && boundary(self.output_index) - base == lower
+            {
+                let count = ((sample_count - lower) / step as i64).min(end - self.output_index);
+                if count > 0 {
+                    let taken = lower as usize * channels
+                        ..(lower + count * step as i64) as usize * channels;
+                    let first = (self.output_index - self.first_sample) as usize;
+                    whole(&input[taken], &mut samples[first..first + count as usize]);
+                    self.output_index += count;
+                    lower += count * step as i64;
+                    continue;
+                }
+            }
             let upper = boundary(self.output_index + 1) - base;
             let limit = upper.min(sample_count).max(lower);
             self.partial_sum += sum(&input[lower as usize * channels..limit as usize * channels]);
@@ -217,6 +245,23 @@ fn rounded_frame(position: f64) -> i64 {
 fn frames_at_44100(sample: i64) -> i64 {
     let numerator = sample * 441;
     (numerator + if numerator >= 0 { 80 } else { -80 }) / 160
+}
+
+fn whole_shift(step: f64, origin: f64) -> Option<i64> {
+    let shift = origin * step;
+    let settled = origin.fract() == 0.0
+        || origin.abs() <= f64::from(1 << 28) && (shift - shift.floor() - 0.5).abs() > 0.001;
+    (step.fract() == 0.0 && settled).then(|| shift.round() as i64)
+}
+
+fn whole<const VALUES: usize>(input: &[[u8; 2]], samples: &mut [f32]) {
+    for (sample, values) in samples.iter_mut().zip(input.as_chunks::<VALUES>().0) {
+        let sum: i32 = values
+            .iter()
+            .map(|&bytes| i32::from(i16::from_le_bytes(bytes)))
+            .sum();
+        *sample = sum as f32 / (VALUES * 32768) as f32;
+    }
 }
 
 fn sum(input: &[[u8; 2]]) -> i64 {
