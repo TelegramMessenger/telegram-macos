@@ -48,13 +48,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 19243 | Legend | 258 | 141 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19165 | Legend | 867 | 140 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10378 | Legend | 160 | 83 | 2382 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19180 | Legend | 868 | 140 | 3574 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10431 | Legend | 162 | 83 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5379 | Legend | 392 | 33 | 319 |
-| 8 | [@amrual](https://github.com/amrual) | 5186 | Legend | 82 | 19 | 2178 |
+| 8 | [@amrual](https://github.com/amrual) | 5196 | Legend | 83 | 19 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@shttrkk](https://github.com/shttrkk) | 3837 | Legend | 90 | 31 | 433 |
@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@adirov](https://github.com/adirov) | 3768 | Legend | 62 | 33 | 413 |
 | 14 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 3445 | Legend | 88 | 27 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 3460 | Legend | 89 | 27 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3219 | Legend | 96 | 15 | 154 |
 | 18 | [@null00x](https://github.com/null00x) | 2938 | Legend | 53 | 24 | 651 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
@@ -112,8 +112,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 64 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
 | 65 | [@RealMidnightman](https://github.com/RealMidnightman) | 666 | Legend | 15 | 8 | – |
-| 66 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
-| 67 | [@ivan-magda](https://github.com/ivan-magda) | 640 | Legend | 21 | 2 | – |
+| 66 | [@ivan-magda](https://github.com/ivan-magda) | 655 | Legend | 22 | 2 | – |
+| 67 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 68 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
 | 69 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
 | 70 | [@Kapuletti27](https://github.com/Kapuletti27) | 626 | Legend | 19 | 3 | – |
