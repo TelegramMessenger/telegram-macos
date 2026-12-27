@@ -135,7 +135,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
     ["kind": "profile", "gap": sectionGap],
     ["kind": "section", "gap": sectionGap, "section": ["id": "routines", "header": l10n("AIAgent.ProfileController.Routines"), "footer": data.loaded && count(data.routines) == 0 ? l10n("AIAgent.ProfileController.NoRoutines", profileAgent().name) : l10n("AIAgent.ProfileController.RoutinesInfo"), "plain": true]],
     ["kind": "section", "gap": sectionGap, "section": ["header": l10n("AIAgent.ProfileController.Settings"), "rows": [
-        ["kind": "instructions", "id": "instructions"],
+        ["kind": "preview", "id": "instructions"],
         ["kind": "selector", "id": "speed", "title": l10n("AIAgent.ProfileController.Speed"), "value": speedTitle(profileAgent().speed)],
         ["kind": "value", "id": "access", "title": l10n("AIAgent.ProfileController.Access"), "value": accessSummary(data.accessLevel, data.folderCount)],
         ["kind": "switch", "id": "chat_list", "title": l10n("AIAgent.ProfileController.ShowInChatList"), "on": data.chatList]]]],

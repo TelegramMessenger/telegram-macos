@@ -86,7 +86,8 @@ state data = [
 state artwork = nil from app.playbackState("collectible")
 state accentInk = [0, 0, 0, 1] from theme.components(.accent)
 state commentInput = ""
-state commentInitialized = false
+state openedComment = nil
+state unsaved = false from ui.unsaved(hasDraft())
 state commentExpanded = false
 state lockFrames = nil
 state lockPresented = false
@@ -184,6 +185,7 @@ func longCommentLayout(comment, incoming, scale) = comment == nil ? nil : [
     "expanded": longCommentGeometry(comment.expanded, incoming, scale)
 ]
 func showsCommentInput(d) = d.isPreview && !isTerminal(d)
+func hasDraft() = showsCommentInput(data) && data.previewOperation != "submitting" && openedComment != nil && commentInput != openedComment
 func lockEnabled(d) = (d.previewOperation == "ready" || d.previewOperation == "preparing") && !d.isAuthorizingComment
 func commentLockFrames(encrypted, animate) {
     let end = encrypted ? 29 : 10
@@ -306,9 +308,9 @@ on change(name) {
             : l10n(data.isPreview ? "Wallet.TransactionController.Confirmation" : "Wallet.TransactionController.Transaction")
         moreButton = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": data.isPreview]
         primaryButton = ["title": transactionButtonTitle(data), "enabled": primaryButtonEnabled(data)]
-        if !commentInitialized {
-            commentInitialized = true
-            commentInput = data.comment
+        if openedComment == nil {
+            openedComment = data.comment ?? ""
+            commentInput = openedComment
         }
         if showsCommentInput(data) && !data.hasCollectible {
             if lockFrames != nil && lockFrames.encrypted != data.encryptComment {
