@@ -47,18 +47,28 @@ pub fn between<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<Edit<'a>> {
 }
 
 fn common<'a>(removed: &[&'a str], added: &[&'a str], edits: &mut Vec<Edit<'a>>) {
-    let mut numbers: HashMap<Cow<str>, usize> = HashMap::with_capacity(added.len());
+    let index_old = removed.len() <= added.len();
+    let (short, long) = if index_old { (removed, added) } else { (added, removed) };
+    let mut numbers: HashMap<Cow<str>, usize> = HashMap::with_capacity(short.len());
     let mut written: HashMap<&str, usize> = HashMap::new();
-    let mut number = |line: &'a str| {
-        let next = numbers.len();
+    let mut number = |line: &'a str, insert: bool| {
+        let mut lookup = |text| {
+            if insert {
+                let next = numbers.len() + 1;
+                *numbers.entry(text).or_insert(next)
+            } else {
+                numbers.get(&text).copied().unwrap_or(0)
+            }
+        };
         if line.is_ascii() {
-            return *numbers.entry(line.into()).or_insert(next);
+            return lookup(line.into());
         }
-        *written.entry(line).or_insert_with(|| *numbers.entry(key(line)).or_insert(next))
+        *written.entry(line).or_insert_with(|| lookup(key(line)))
     };
-    let added_numbers: Vec<usize> = added.iter().map(|&line| number(line)).collect();
-    let removed_numbers: Vec<usize> = removed.iter().map(|&line| number(line)).collect();
-    let table = Table::new(&removed_numbers, &added_numbers);
+    let indexed: Vec<_> = short.iter().map(|&line| number(line, true)).collect();
+    let other: Vec<_> = long.iter().map(|&line| number(line, false)).collect();
+    let (removed_numbers, added_numbers) = if index_old { (indexed, other) } else { (other, indexed) };
+    let table = Table::new(&removed_numbers, &added_numbers, numbers.len());
     let (mut i, mut j) = (0, 0);
     while i < removed.len() && j < added.len() {
         let (rows, columns) = (removed.len() - i, added.len() - j);
