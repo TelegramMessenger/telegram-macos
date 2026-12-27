@@ -124,7 +124,6 @@ class StoryLayoutView {
     
     deinit {
         self.timer?.invalidate()
-        self.timer = nil
         self.disposable.dispose()
         self.priorityDisposable.dispose()
     }
@@ -171,9 +170,7 @@ class StoryLayoutView {
         onLoading?(loading)
     }
     
-    func layout() {
-        updateLayout(size: overlay.frame.size)
-    }
+    func layout() {}
     
     var duration: Double {
         return 7
@@ -181,10 +178,6 @@ class StoryLayoutView {
     
     func seek(toProgress progress: Double) {
         
-    }
-    
-    func updateLayout(size: CGSize) {
-        if let magnify { magnify.contentSize = magnify.bounds.size }
     }
     
     fileprivate func playbackStatus(_ status: MediaPlayerCore.MediaPlayerPlaybackStatus, generation: Double,
@@ -412,7 +405,6 @@ class StoryLiveStreamView: StoryLayoutView {
     }
     
     override func layout() {
-        super.layout()
         let resized = backgroundLayer.layer.frame.size != overlay.bounds.size
         backgroundLayer.layer.frame = overlay.bounds
         self.video?.view.frame = self.overlay.bounds
@@ -429,7 +421,7 @@ class StoryImageView : StoryLayoutView {
         super.init(frame: frameRect)
         imageLayer.didDisplay = { [weak self, weak overlay] image in
             if let overlay { LoomScopedImageCache.noteDisplayed(image, in: overlay) }
-            self?.handleImageCacheResult(hasImage: true)
+            self?.handleImageCacheResult()
         }
         imageLayer.layer.frame = overlay.bounds
         if self is StoryVideoView {
@@ -493,10 +485,8 @@ class StoryImageView : StoryLayoutView {
         })
     }
 
-    func handleImageCacheResult(hasImage: Bool) {
-        if hasImage {
-            self.ready.set(true)
-        }
+    func handleImageCacheResult() {
+        self.ready.set(true)
     }
 
     func applyMediaStatus(_ status: MediaResourceStatus) {
@@ -523,9 +513,8 @@ class StoryImageView : StoryLayoutView {
     }
     
     
-    override func updateLayout(size: CGSize) {
-        super.updateLayout(size: size)
-        if magnify == nil { imageLayer.layer.frame = size.bounds }
+    override func layout() {
+        if magnify == nil { imageLayer.layer.frame = overlay.bounds }
     }
 }
 
@@ -665,8 +654,8 @@ class StoryVideoView : StoryImageView {
     }
     
     
-    override func updateLayout(size: CGSize) {
-        super.updateLayout(size: size)
-        if view.frame != size.bounds { view.frame = size.bounds }
+    override func layout() {
+        super.layout()
+        if view.frame != overlay.bounds { view.frame = overlay.bounds }
     }
 }
