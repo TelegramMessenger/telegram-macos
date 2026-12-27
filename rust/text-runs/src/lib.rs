@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod blocks;
 pub mod caption;
 pub mod links;
 
