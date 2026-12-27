@@ -19,11 +19,14 @@ pub struct Formatted {
     pub selection: Range<isize>,
 }
 
-fn covered(marks: &mut &[Mark], at: isize) -> bool {
+fn covered(marks: &mut &[Mark], at: isize, end: &mut isize) -> bool {
     while marks.first().is_some_and(|m| m.end <= at) {
         *marks = &marks[1..];
     }
-    marks.first().is_some_and(|m| m.start <= at)
+    let Some(mark) = marks.first() else { return false };
+    let covered = mark.start <= at;
+    *end = (*end).min(if covered { mark.end } else { mark.start });
+    covered
 }
 
 fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind) -> Option<bool> {
@@ -32,18 +35,35 @@ fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind
     let mut animated = group(Kind::Animated);
     let mut text = false;
     let mut emoji = None;
-    for i in range.clone() {
-        let styled = covered(&mut style, i);
-        if covered(&mut animated, i) {
+    let mut start = range.start;
+    while start < range.end {
+        let mut end = range.end;
+        let styled = covered(&mut style, start, &mut end);
+        if covered(&mut animated, start, &mut end) {
             emoji = Some(emoji.unwrap_or(true) && styled);
-        } else if kind != Kind::Quote || units[i as usize] != 10 {
+        } else if kind != Kind::Quote || units[start as usize..end as usize].iter().any(|&u| u != 10) {
             if !styled {
                 return Some(false);
             }
             text = true;
         }
+        start = end;
     }
     if text { Some(true) } else { emoji }
+}
+
+fn add_style(marks: &mut Vec<Mark>, range: &Range<isize>, kind: Kind) {
+    let first = marks.partition_point(|m| m.kind < kind || (m.kind == kind && m.end < range.start));
+    let end = first + marks[first..].partition_point(|m| m.kind == kind && m.start <= range.end);
+    let mut mark = Mark { kind, start: range.start, end: range.end, payload: 0 };
+    if first < end {
+        if marks[first].start < mark.start {
+            mark.start = marks[first].start;
+            mark.payload = marks[first].payload;
+        }
+        mark.end = mark.end.max(marks[end - 1].end);
+    }
+    marks.splice(first..end, [mark]);
 }
 
 fn remove(marks: &[Mark], range: &Range<isize>, kind: Option<Kind>) -> Vec<Mark> {
@@ -107,8 +127,15 @@ fn line_breaks(units: &mut Vec<u16>, marks: &mut Vec<Mark>, range: &Range<isize>
 }
 
 pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: Command) -> Formatted {
-    let mut units: Vec<_> = text.encode_utf16().collect();
-    let len = units.len();
+    let mut units = Vec::new();
+    let len = match command {
+        Command::Toggle(Kind::Quote) => {
+            units = text.encode_utf16().collect();
+            units.len()
+        }
+        _ if text.is_ascii() => text.len(),
+        _ => text.encode_utf16().count(),
+    };
     let mut marks = normalize(marks, len, Priority::Input, |a, b| a == b);
     let target = match &command {
         Command::Quote { range, keep_selection, .. } => {
@@ -131,14 +158,14 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
                     quote(&mut marks, &range, false);
                     line_breaks(&mut units, &mut marks, &range, &mut selection);
                 }
-                Some(false)
-                    if matches!(
-                        kind,
-                        Kind::Bold | Kind::Italic | Kind::Code | Kind::Strike | Kind::Underline | Kind::Spoiler
-                    ) =>
-                {
+                Some(false) if kind == Kind::Code => {
                     marks.push(Mark { kind, start: range.start, end: range.end, payload: 0 });
                     marks = normalize(&marks, len, Priority::Input, |a, b| a == b);
+                }
+                Some(false)
+                    if matches!(kind, Kind::Bold | Kind::Italic | Kind::Strike | Kind::Underline | Kind::Spoiler) =>
+                {
+                    add_style(&mut marks, &range, kind);
                 }
                 _ => {}
             },
@@ -146,7 +173,7 @@ pub fn format(text: &str, marks: &[Mark], mut selection: Range<isize>, command: 
         }
     }
     Formatted {
-        text: if units.len() == len { text.to_owned() } else { String::from_utf16_lossy(&units) },
+        text: if units.len() > len { String::from_utf16_lossy(&units) } else { text.to_owned() },
         marks,
         selection,
     }
