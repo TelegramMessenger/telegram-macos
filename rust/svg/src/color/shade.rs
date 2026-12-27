@@ -187,7 +187,7 @@ impl Shade {
                     colors.extend(columns.map(|column| ramp.color(column, row, &mut next)));
                 }
             }
-            Self::Pattern(pattern) => colors.extend(columns.map(|column| pattern.color(column, row))),
+            Self::Pattern(pattern) => pattern.colors(columns, row, colors),
         }
         colors
     }
