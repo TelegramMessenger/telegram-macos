@@ -129,3 +129,10 @@ version = "0.1.0"
 [[package]]
 name = "telegram-zip-archive"
 version = "0.1.0"
+
+[[package]]
+name = "video-captions"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
