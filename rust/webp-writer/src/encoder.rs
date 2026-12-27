@@ -1,12 +1,15 @@
 use crate::bit_writer::Writer;
 use crate::block::batch::{Batch, Triples};
 use crate::block::{Block, Levels, Row};
-use crate::coefficients::{Coefficients, Kind};
+use crate::coefficients::{Coefficients, Kind, Tokens};
 use crate::planes::Planes;
 use crate::prediction::{Edges, SmallEdges};
 use crate::segments::{Quantizers, Segments};
 use crate::tables::{BLOCK_MODE_COSTS, BLOCK_MODES};
+use crate::threads::share;
 use std::array;
+use std::ops::Range;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 #[derive(Clone, Copy, Default)]
 struct Cost {
@@ -50,11 +53,12 @@ struct Border {
     chroma: [[Row; 2]; 2],
     used: [u8; 9],
     errors: [i32; 4],
+    modes: [u8; 4],
 }
 
 impl Border {
     fn new(pixel: i32) -> Self {
-        Self { luma: [[pixel; 4]; 4], chroma: [[[pixel; 4]; 2]; 2], used: [0; 9], errors: [0; 4] }
+        Self { luma: [[pixel; 4]; 4], chroma: [[[pixel; 4]; 2]; 2], used: [0; 9], errors: [0; 4], modes: [0; 4] }
     }
 
     fn corner(&self) -> [i32; 3] {
@@ -197,19 +201,20 @@ impl Search<'_> {
     }
 
     #[inline(never)]
-    fn small(&self, modes: &Modes, start: usize, beyond: Row, limit: i64, max_header: i64) -> Option<Luma> {
+    fn small(&self, outside: [[u8; 4]; 2], beyond: Row, limit: i64, max_header: i64) -> Option<Luma> {
         if max_header == 0 || limit <= 211 * self.quant.mode_rate {
             return None;
         }
         let q = self.quant;
+        let [top, side] = outside;
         let mut ctx = self.context;
         let mut best = Luma { header: 211, score: 211 * q.mode_rate, ..Luma::default() };
         let mut levels = [Levels::default(); 10];
         let mut edges = SmallEdges::new(&self.edges, beyond);
         for index in 0..16 {
             let (x, y) = (index % 4, index / 4);
-            let above = if y == 0 { modes.values[start + x - modes.stride] } else { best.modes[index - 4] };
-            let left = if x == 0 { modes.values[start + y * modes.stride - 1] } else { best.modes[index - 1] };
+            let above = if y == 0 { top[x] } else { best.modes[index - 4] };
+            let left = if x == 0 { side[y] } else { best.modes[index - 1] };
             let offset = (above as usize * 10 + left as usize) * 10;
             let source = self.luma[index];
             let texture = self.textures[index];
@@ -318,6 +323,8 @@ fn save(top: &mut Border, left: &mut Border, luma: &Luma, chroma: &Chroma) {
     for i in 0..4 {
         left.luma[i] = luma.blocks[4 * i + 3].right();
         top.luma[i] = luma.blocks[12 + i].0[3];
+        left.modes[i] = luma.modes[4 * i + 3];
+        top.modes[i] = luma.modes[12 + i];
     }
     for p in 0..2 {
         for i in 0..2 {
@@ -329,6 +336,36 @@ fn save(top: &mut Border, left: &mut Border, luma: &Luma, chroma: &Chroma) {
         left.errors[2 * p..2 * p + 2].copy_from_slice(&[right, kept]);
         top.errors[2 * p..2 * p + 2].copy_from_slice(&[bottom, last - kept]);
     }
+}
+
+#[derive(Clone, Copy)]
+struct Side {
+    left: Border,
+    corners: [i32; 3],
+}
+
+impl Side {
+    fn new(row: usize) -> Self {
+        Self { left: Border::new(129), corners: [if row == 0 { 127 } else { 129 }; 3] }
+    }
+}
+
+struct Line<'a> {
+    row: usize,
+    columns: Range<usize>,
+    side: Side,
+    above: Receiver<Box<Border>>,
+    below: Sender<Box<Border>>,
+    found: &'a mut Option<Found>,
+}
+
+struct Found {
+    side: Side,
+    header: i64,
+    strongest_edges: [i32; 4],
+    choices: Vec<(bool, usize)>,
+    modes: Vec<[u8; 16]>,
+    tokens: Tokens,
 }
 
 struct Encoder<'a> {
@@ -381,81 +418,129 @@ impl Encoder<'_> {
         let quant = self.segments.parts.map(|p| p.quantizers(self.segments.chroma_ac));
         self.coefficients.reset();
         self.choices.clear();
-        let mut above = vec![Border::new(127); self.columns];
-        let interval = (self.segments.map.len() >> 3).max(96);
-        for row in 0..self.planes.height.div_ceil(16) {
-            let mut left = Border::new(129);
-            let mut corners = [if row == 0 { 127 } else { 129 }; 3];
-            for column in 0..self.columns {
-                let index = row * self.columns + column;
-                if index % (interval + 1) == interval {
-                    self.coefficients.adapt(false)
-                }
-                let part = self.segments.map[index] as usize;
-                let (y, uv) = self.planes.tiles(column, row);
-                let luma: [Block; 16] = array::from_fn(|i| y.block(i % 4, i / 4));
-                let chroma = array::from_fn(|i| uv[i / 4].block(i % 2, i / 2 % 2));
-                let top = &above[column];
-                let mut context = Context { top: top.used, left: left.used };
-                let search = Search {
-                    quant: &quant[part],
-                    coefficients: &self.coefficients,
-                    context,
-                    luma,
-                    textures: luma.map(Block::texture),
-                    edges: Edges {
-                        top: top.luma,
-                        left: left.luma,
-                        corner: corners[0],
-                        has_top: row > 0,
-                        has_left: column > 0,
-                    },
-                };
-                let (whole, edge) = search.whole();
-                let segment = &mut self.segments.parts[part];
-                segment.strongest_edge = segment.strongest_edge.max(edge);
-                let beyond = above.get(column + 1).map_or([top.luma[3][3]; 4], |t| t.luma[0]);
-                let start = self.modes.start(column, row);
-                let small = search.small(&self.modes, start, beyond, whole.score, max_header);
-                let is_whole = small.is_none();
-                let luma = small.unwrap_or(whole);
-                self.modes.store(start, &luma.modes);
-                let edges = array::from_fn(|p| Edges {
-                    top: top.chroma[p],
-                    left: left.chroma[p],
-                    corner: corners[p + 1],
-                    has_top: row > 0,
-                    has_left: column > 0,
-                });
-                let chroma = search.chroma(chroma, edges, quality <= 0.98, top, &left);
-                self.choices.push((is_whole, chroma.mode));
-                header += luma.header + CHROMA_HEADERS[chroma.mode];
-                corners = top.corner();
-                let mut record = |levels: &Levels, kind, x, y| {
-                    self.coefficients.record(levels, kind, context.get(x, y));
-                    context.advance(x, y, levels);
-                };
-                if is_whole {
-                    record(&luma.averages, Kind::Averages, 8, 8)
-                }
-                for (i, level) in luma.levels.iter().enumerate() {
-                    record(level, if is_whole { Kind::Details } else { Kind::Luma }, i % 4, i / 4);
-                }
-                for (i, level) in chroma.levels.iter().enumerate() {
-                    let (x, y) = chroma_place(i);
-                    record(level, Kind::Chroma, x, y);
-                }
-                let top = &mut above[column];
-                top.used = context.top;
-                left.used = context.left;
-                save(top, &mut left, &luma, &chroma);
+        let mut above = vec![Box::new(Border::new(127)); self.columns];
+        let mut side = Side::new(0);
+        let threads = self.planes.threads().min(self.columns / 4);
+        let count = self.segments.map.len();
+        let interval = (count >> 3).max(96) + 1;
+        let mut start = 0;
+        while start < count {
+            if start > 0 {
+                self.coefficients.adapt(false)
             }
+            let end = ((start + 2).next_multiple_of(interval) - 1).min(count);
+            let rows = start / self.columns..end.div_ceil(self.columns);
+            let mut found: Vec<Option<Found>> = rows.clone().map(|_| None).collect();
+            let (sender, mut receiver) = channel();
+            above.drain(..).for_each(|border| _ = sender.send(border));
+            drop(sender);
+            let lines = rows.clone().zip(&mut found).map(|(row, found)| {
+                let first = row * self.columns;
+                let columns = start.max(first) - first..end.min(first + self.columns) - first;
+                let side = if columns.start > 0 { side } else { Side::new(row) };
+                let (below, next) = channel();
+                Line { row, columns, side, above: std::mem::replace(&mut receiver, next), below, found }
+            });
+            let lines: Vec<Line> = lines.collect();
+            let threads = threads.min((end - start).div_ceil(self.columns));
+            share(threads, lines.into_iter(), |mut line| {
+                *line.found = self.line(&quant, quality, max_header, &mut line)
+            });
+            above.extend(receiver);
+            for (row, found) in rows.zip(found) {
+                let Some(found) = found else { continue };
+                let column = self.choices.len() - row * self.columns;
+                for (column, modes) in (column..).zip(&found.modes) {
+                    self.modes.store(self.modes.start(column, row), modes);
+                }
+                for (segment, edge) in self.segments.parts.iter_mut().zip(found.strongest_edges) {
+                    segment.strongest_edge = segment.strongest_edge.max(edge);
+                }
+                header += found.header;
+                self.choices.extend(found.choices);
+                self.coefficients.append(&found.tokens);
+                side = found.side;
+            }
+            start = end;
         }
         for (segment, q) in self.segments.parts.iter_mut().zip(quant) {
             let edge = (segment.strongest_edge * q.averages.others) >> 3;
             segment.filter = segment.filter.max(edge.min(63));
         }
         header
+    }
+
+    fn line(&self, quant: &[Quantizers; 4], quality: f64, max_header: i64, line: &mut Line) -> Option<Found> {
+        let (row, count) = (line.row, line.columns.len());
+        let Side { mut left, mut corners } = line.side;
+        let (mut header, mut strongest_edges) = (0, [0; 4]);
+        let (mut choices, mut modes) = (Vec::with_capacity(count), Vec::with_capacity(count));
+        let mut tokens = Tokens::new();
+        let mut next = line.above.recv().ok();
+        for column in 0..self.columns {
+            let mut top = next?;
+            next = if column + 1 < self.columns { Some(line.above.recv().ok()?) } else { None };
+            if !line.columns.contains(&column) {
+                line.below.send(top).ok()?;
+                continue;
+            }
+            let part = self.segments.map[row * self.columns + column] as usize;
+            let (y, uv) = self.planes.tiles(column, row);
+            let luma: [Block; 16] = array::from_fn(|i| y.block(i % 4, i / 4));
+            let chroma = array::from_fn(|i| uv[i / 4].block(i % 2, i / 2 % 2));
+            let mut context = Context { top: top.used, left: left.used };
+            let search = Search {
+                quant: &quant[part],
+                coefficients: &self.coefficients,
+                context,
+                luma,
+                textures: luma.map(Block::texture),
+                edges: Edges {
+                    top: top.luma,
+                    left: left.luma,
+                    corner: corners[0],
+                    has_top: row > 0,
+                    has_left: column > 0,
+                },
+            };
+            let (whole, edge) = search.whole();
+            strongest_edges[part] = edge.max(strongest_edges[part]);
+            let beyond = next.as_ref().map_or([top.luma[3][3]; 4], |t| t.luma[0]);
+            let small = search.small([top.modes, left.modes], beyond, whole.score, max_header);
+            let is_whole = small.is_none();
+            let luma = small.unwrap_or(whole);
+            modes.push(luma.modes);
+            let edges = array::from_fn(|p| Edges {
+                top: top.chroma[p],
+                left: left.chroma[p],
+                corner: corners[p + 1],
+                has_top: row > 0,
+                has_left: column > 0,
+            });
+            let chroma = search.chroma(chroma, edges, quality <= 0.98, &top, &left);
+            choices.push((is_whole, chroma.mode));
+            header += luma.header + CHROMA_HEADERS[chroma.mode];
+            corners = top.corner();
+            let mut record = |levels: &Levels, kind, x, y| {
+                tokens.record(levels, kind, context.get(x, y));
+                context.advance(x, y, levels);
+            };
+            if is_whole {
+                record(&luma.averages, Kind::Averages, 8, 8)
+            }
+            for (i, level) in luma.levels.iter().enumerate() {
+                record(level, if is_whole { Kind::Details } else { Kind::Luma }, i % 4, i / 4);
+            }
+            for (i, level) in chroma.levels.iter().enumerate() {
+                let (x, y) = chroma_place(i);
+                record(level, Kind::Chroma, x, y);
+            }
+            top.used = context.top;
+            left.used = context.left;
+            save(&mut top, &mut left, &luma, &chroma);
+            line.below.send(top).ok()?;
+        }
+        Some(Found { side: Side { left, corners }, header, strongest_edges, choices, modes, tokens })
     }
 
     fn header(&self) -> Vec<u8> {

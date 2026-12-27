@@ -4,7 +4,9 @@ use crate::coefficients::cost;
 use crate::planes::Planes;
 use crate::prediction::Edges;
 use crate::tables::{AC_STEPS, DC_STEPS};
+use crate::threads::share;
 use std::array;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 #[derive(Clone, Copy, Default)]
 pub struct Segment {
@@ -139,19 +141,22 @@ pub struct Segments {
 impl Segments {
     pub fn analyze(planes: &Planes) -> Self {
         let mut histogram = [0i64; 256];
-        let mut map = Vec::new();
-        let mut chroma = 0;
-        for row in 0..planes.height.div_ceil(16) {
-            for column in 0..planes.width.div_ceil(16) {
+        let (columns, rows) = (planes.width.div_ceil(16), planes.height.div_ceil(16));
+        let mut map = vec![0; columns * rows];
+        let chroma = AtomicI32::new(0);
+        share(planes.threads(), map.chunks_mut(columns).enumerate(), |(row, map)| {
+            for (column, activity) in map.iter_mut().enumerate() {
                 let (y, uv) = planes.tiles(column, row);
                 let l = busiest::<4, 16, 1>(&[y]);
                 let c = busiest::<2, 8, 2>(&uv);
-                let activity = (255 - ((3 * l + c + 2) >> 2)).clamp(0, 255) as u8;
-                map.push(activity);
-                histogram[activity as usize] += 1;
-                chroma += c;
+                *activity = (255 - ((3 * l + c + 2) >> 2)).clamp(0, 255) as u8;
+                chroma.fetch_add(c, Ordering::Relaxed);
             }
+        });
+        for &activity in &map {
+            histogram[activity as usize] += 1;
         }
+        let chroma = chroma.into_inner();
         let chroma_ac = ((chroma / map.len() as i32 - 64) * 10 / 70 * 50 / 100).clamp(-4, 6);
         let parts = assign(&histogram, &mut map);
         Self { parts, used: 4, map, probabilities: [255; 3], chroma_ac }

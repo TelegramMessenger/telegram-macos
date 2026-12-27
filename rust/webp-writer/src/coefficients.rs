@@ -221,34 +221,24 @@ impl Coefficients {
         total
     }
 
-    pub fn record(&mut self, levels: &Levels, kind: Kind, context: usize) {
-        let tag = (kind as u8) * 3 + context as u8;
-        let used = levels.used;
-        if used == 0 {
-            self.blocks.push(tag | EMPTY);
-        } else if used.count_ones() >= 4 && levels.values.iter().all(|&v| (-8..8).contains(&v)) {
-            let packed: [u8; 8] =
-                array::from_fn(|i| (levels.values[i] as u8 & 15) | ((levels.values[i + 8] as u8) << 4));
-            self.blocks.push(tag | NIBBLES);
-            self.blocks.extend_from_slice(&used.to_le_bytes());
-            self.blocks.extend_from_slice(&packed);
-        } else {
-            self.blocks.push(tag);
-            self.blocks.extend_from_slice(&used.to_le_bytes());
-            let mut remaining = used;
-            while remaining != 0 {
-                let value = levels.values[remaining.trailing_zeros() as usize];
-                self.blocks.extend_from_slice(&value.to_le_bytes());
-                remaining &= remaining - 1;
+    pub fn append(&mut self, tokens: &Tokens) {
+        self.blocks.extend_from_slice(&tokens.blocks);
+        let totals = |(&count, &new): (&u32, &u64)| u64::from(count >> 16) + (new >> 32) < 0xfffe;
+        if self.counts.iter().zip(tokens.counts.iter()).all(totals) {
+            for (count, &new) in self.counts.iter_mut().zip(tokens.counts.iter()) {
+                *count += (new >> 32 << 16) as u32 + new as u32;
             }
+            return;
         }
-        walk(levels, kind, context, |p, bit| {
-            let Probability::Adaptive(set, node) = p else { return };
-            let n = &mut self.counts.as_chunks_mut::<11>().0[set][node.min(9)];
-            if *n >= 0xfffe_0000 {
-                *n = ((*n + 1) >> 1) & 0x7fff_7fff
-            }
-            *n += 0x10000 + u32::from(bit);
+        for_blocks(&tokens.blocks, |levels, kind, context| {
+            walk(levels, kind, context, |p, bit| {
+                let Probability::Adaptive(set, node) = p else { return };
+                let n = &mut self.counts.as_chunks_mut::<11>().0[set][node.min(9)];
+                if *n >= 0xfffe_0000 {
+                    *n = ((*n + 1) >> 1) & 0x7fff_7fff
+                }
+                *n += 0x10000 + u32::from(bit);
+            });
         });
     }
 
@@ -280,43 +270,91 @@ impl Coefficients {
 
     pub fn tokens(&self) -> Vec<u8> {
         let mut writer = Writer::new();
-        let mut bytes = &self.blocks[..];
-        while !bytes.is_empty() {
-            let tag = bytes[0];
-            let id = (tag & 15) as usize;
-            let kind = [Kind::Details, Kind::Averages, Kind::Chroma, Kind::Luma][id / 3];
-            let context = id % 3;
-            bytes = &bytes[1..];
-            if tag & EMPTY != 0 {
+        for_blocks(&self.blocks, |levels, kind, context| {
+            if levels.used == 0 {
                 writer.put(false, self.probabilities[kind.set(kind.start(), context) * 11]);
-                continue;
+                return;
             }
-            let used = u16::from_le_bytes([bytes[0], bytes[1]]);
-            bytes = &bytes[2..];
-            let mut levels = Levels { used, ..Levels::default() };
-            if tag & NIBBLES != 0 {
-                for (i, &pair) in bytes[..8].iter().enumerate() {
-                    levels.values[i] = i16::from((pair << 4) as i8 >> 4);
-                    levels.values[i + 8] = i16::from(pair as i8 >> 4);
-                }
-                bytes = &bytes[8..];
-            } else {
-                let mut remaining = used;
-                while remaining != 0 {
-                    levels.values[remaining.trailing_zeros() as usize] = i16::from_le_bytes([bytes[0], bytes[1]]);
-                    bytes = &bytes[2..];
-                    remaining &= remaining - 1;
-                }
-            }
-            walk(&levels, kind, context, |p, bit| {
+            walk(levels, kind, context, |p, bit| {
                 let probability = match p {
                     Probability::Adaptive(set, node) => self.probabilities.as_chunks::<11>().0[set][node],
                     Probability::Fixed(p) => p,
                 };
                 writer.put(bit, probability);
             });
-        }
+        });
         writer.finish()
+    }
+}
+
+pub struct Tokens {
+    counts: Box<[u64; NODES]>,
+    blocks: Vec<u8>,
+}
+
+impl Tokens {
+    pub fn new() -> Self {
+        Self { counts: Box::new([0; NODES]), blocks: Vec::new() }
+    }
+
+    pub fn record(&mut self, levels: &Levels, kind: Kind, context: usize) {
+        let tag = (kind as u8) * 3 + context as u8;
+        let used = levels.used;
+        if used == 0 {
+            self.blocks.push(tag | EMPTY);
+        } else if used.count_ones() >= 4 && levels.values.iter().all(|&v| (-8..8).contains(&v)) {
+            let packed: [u8; 8] =
+                array::from_fn(|i| (levels.values[i] as u8 & 15) | ((levels.values[i + 8] as u8) << 4));
+            self.blocks.push(tag | NIBBLES);
+            self.blocks.extend_from_slice(&used.to_le_bytes());
+            self.blocks.extend_from_slice(&packed);
+        } else {
+            self.blocks.push(tag);
+            self.blocks.extend_from_slice(&used.to_le_bytes());
+            let mut remaining = used;
+            while remaining != 0 {
+                let value = levels.values[remaining.trailing_zeros() as usize];
+                self.blocks.extend_from_slice(&value.to_le_bytes());
+                remaining &= remaining - 1;
+            }
+        }
+        walk(levels, kind, context, |p, bit| {
+            let Probability::Adaptive(set, node) = p else { return };
+            let n = &mut self.counts.as_chunks_mut::<11>().0[set][node.min(9)];
+            *n += (1 << 32) + u64::from(bit);
+        });
+    }
+}
+
+fn for_blocks(mut bytes: &[u8], mut visit: impl FnMut(&Levels, Kind, usize)) {
+    while !bytes.is_empty() {
+        let tag = bytes[0];
+        let id = (tag & 15) as usize;
+        let kind = [Kind::Details, Kind::Averages, Kind::Chroma, Kind::Luma][id / 3];
+        let context = id % 3;
+        bytes = &bytes[1..];
+        if tag & EMPTY != 0 {
+            visit(&Levels::default(), kind, context);
+            continue;
+        }
+        let used = u16::from_le_bytes([bytes[0], bytes[1]]);
+        bytes = &bytes[2..];
+        let mut levels = Levels { used, ..Levels::default() };
+        if tag & NIBBLES != 0 {
+            for (i, &pair) in bytes[..8].iter().enumerate() {
+                levels.values[i] = i16::from((pair << 4) as i8 >> 4);
+                levels.values[i + 8] = i16::from(pair as i8 >> 4);
+            }
+            bytes = &bytes[8..];
+        } else {
+            let mut remaining = used;
+            while remaining != 0 {
+                levels.values[remaining.trailing_zeros() as usize] = i16::from_le_bytes([bytes[0], bytes[1]]);
+                bytes = &bytes[2..];
+                remaining &= remaining - 1;
+            }
+        }
+        visit(&levels, kind, context);
     }
 }
 
@@ -353,6 +391,41 @@ fn walk(levels: &Levels, kind: Kind, context: usize, mut emit: impl FnMut(Probab
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_of_parts_equal_counts_one_by_one() {
+        let mut state = 77u32;
+        let mut next = |limit: u32| {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 8) % limit
+        };
+        let (mut coefficients, mut expected) = (Coefficients::new(), [0u32; NODES]);
+        for part in 0..60 {
+            let mut tokens = Tokens::new();
+            for _ in 0..if part % 7 == 3 { 9000 } else { 700 } {
+                let kind = [Kind::Details, Kind::Averages, Kind::Chroma, Kind::Luma][next(4) as usize];
+                let (largest, end) = ([1, 2, 9, 2000][next(4) as usize], next(17) as usize);
+                let mut levels = Levels::default();
+                for i in kind.start()..end.max(kind.start()) {
+                    levels.values[i] = next(2 * largest + 1) as i16 - largest as i16;
+                    levels.used |= u16::from(levels.values[i] != 0) << i;
+                }
+                let context = next(3) as usize;
+                tokens.record(&levels, kind, context);
+                walk(&levels, kind, context, |p, bit| {
+                    let Probability::Adaptive(set, node) = p else { return };
+                    let count = &mut expected[set * 11 + node.min(9)];
+                    if *count >= 0xfffe_0000 {
+                        *count = ((*count + 1) >> 1) & 0x7fff_7fff
+                    }
+                    *count += 0x10000 + u32::from(bit);
+                });
+            }
+            coefficients.append(&tokens);
+            assert!(coefficients.counts == expected, "part {part}");
+        }
+        assert!(expected.iter().any(|count| count & 0xffff > 0x7fff));
+    }
 
     #[test]
     fn grouped_rates_match_individual_branches() {

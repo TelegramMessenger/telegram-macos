@@ -1,3 +1,4 @@
+use crate::threads::{count, share};
 use std::array;
 use std::sync::LazyLock;
 
@@ -60,14 +61,20 @@ impl Planes {
         planes
     }
 
+    pub fn threads(&self) -> usize {
+        count(self.width.div_ceil(16) * self.height.div_ceil(16))
+    }
+
     fn convert<const OPAQUE: bool>(&mut self, rgba: &[[u8; 4]]) {
         let width = self.width;
         let cw = width.div_ceil(2);
+        let threads = self.threads();
         let linear = &*LINEAR;
         let gamma = &*GAMMA;
         let [u, v] = &mut self.chroma;
         let rows = rgba.chunks(2 * width).zip(self.luma.chunks_mut(2 * width));
-        for ((src, luma_rows), (u, v)) in rows.zip(u.chunks_exact_mut(cw).zip(v.chunks_exact_mut(cw))) {
+        let rows = rows.zip(u.chunks_exact_mut(cw).zip(v.chunks_exact_mut(cw)));
+        share(threads, rows, |((src, luma_rows), (u, v))| {
             let (top, bottom) = src.split_at(width);
             let bottom = if bottom.is_empty() { top } else { bottom };
             let (y0, y1) = luma_rows.split_at_mut(width);
@@ -105,7 +112,7 @@ impl Planes {
                 *u = chroma(-9719 * r - 19081 * g + 28800 * b);
                 *v = chroma(28800 * r - 24116 * g - 4684 * b);
             }
-        }
+        });
     }
 
     fn flatten(&mut self) {

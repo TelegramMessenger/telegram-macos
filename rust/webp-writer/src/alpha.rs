@@ -2,20 +2,20 @@ mod huffman;
 mod matches;
 
 use crate::tables::NEARBY_DISTANCES;
+use crate::threads::{both, count};
 use huffman::Writer;
 
 pub fn encode(alpha: &[u8], width: usize) -> Vec<u8> {
     let colors = palette(alpha);
     let filter = if colors.len() > 16 { best_filter(alpha, width) } else { 0 };
-    let mut best = encode_plane(alpha, width, 0, &colors);
-    if filter != 0 {
+    let is_shared = filter != 0 && count(alpha.len().div_ceil(256)) > 1;
+    let plain = || encode_plane(alpha, width, 0, &colors);
+    let predicted = || {
         let values = filtered(alpha, width, filter);
-        let other = encode_plane(&values, width, filter, &palette(&values));
-        if other.len() < best.len() {
-            best = other
-        }
-    }
-    best
+        encode_plane(&values, width, filter, &palette(&values))
+    };
+    let (plain, predicted) = both(is_shared, plain, || if filter != 0 { Some(predicted()) } else { None });
+    predicted.filter(|predicted| predicted.len() < plain.len()).unwrap_or(plain)
 }
 
 fn palette(values: &[u8]) -> Vec<u8> {

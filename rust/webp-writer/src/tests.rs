@@ -1,5 +1,6 @@
-use crate::alpha;
 use crate::block::{Block, Levels};
+use crate::threads::tests::with_threads;
+use crate::{ColorSpace, alpha, encode};
 use std::array;
 
 fn digest(bytes: &[u8]) -> u64 {
@@ -136,4 +137,24 @@ fn zigzag_mask_matches_the_values() {
         assert_eq!(levels.details() as usize, used.by_ref().filter(|(i, _)| *i > 0).count());
     }
     assert_eq!(Levels::default().used, 0);
+}
+
+#[test]
+fn threads_write_the_bytes_of_a_single_one() {
+    let mut next = noise();
+    for (w, h, quality, is_opaque) in [(331, 200, 80., false), (530, 130, 99., true)] {
+        let mut pixels = Vec::new();
+        for i in 0..w * h {
+            let (x, y, n) = (i % w, i / w, (next() % 32) as usize);
+            let color = [x * 200 / w + n, y * 200 / h + n, (x / 9 + y / 7) % 5 * 40 + n];
+            let a = if is_opaque { 255 } else { (x * 3 / 2 + y).min(300).saturating_sub(45) };
+            pixels.extend(color.map(|c| (c * a / 255) as u8));
+            pixels.push(a as u8);
+        }
+        let write = || encode(w as i64, h as i64, &pixels, ColorSpace::Srgb, quality).expect("a file");
+        let expected = with_threads(0, write);
+        for given in [1, usize::MAX] {
+            assert!(with_threads(given, write) == expected, "{w}x{h}, {given} threads");
+        }
+    }
 }
