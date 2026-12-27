@@ -11,6 +11,7 @@ fn bytes(s: &str) -> Vec<u8> {
 fn swift_pictures_and_both_overlays() {
     let records = include_str!("swift.txt");
     assert_eq!(records.lines().count(), 37);
+    let mut display = include_str!("display.txt").lines();
     for (i, line) in records.lines().enumerate() {
         let fields: Vec<_> = line.split_ascii_whitespace().collect();
         let [format, w, h, row, offset, opaque, opacity, input, pixels, dim, mask] = fields[..] else { panic!() };
@@ -32,6 +33,14 @@ fn swift_pictures_and_both_overlays() {
         let data = bytes(input);
         let expected = (pixels != "-").then(|| bytes(pixels));
         assert_eq!(layout.pixels(&data).as_deref(), expected.as_deref(), "pixels {i}");
+        let expected = match display.next().unwrap() {
+            "-" => None,
+            result => {
+                let (opaque, pixels) = result.split_once(' ').unwrap();
+                Some((bytes(pixels), opaque.parse().unwrap()))
+            }
+        };
+        assert_eq!(layout.display_bgra(&data), expected, "display {i}");
         for (as_mask, answer) in [(false, dim), (true, mask)] {
             let expected = match answer {
                 "-" => None,
@@ -41,6 +50,20 @@ fn swift_pictures_and_both_overlays() {
             assert_eq!(layout.black_overlay(&data, opacity.parse().unwrap(), as_mask), expected, "mask={as_mask} {i}");
         }
     }
+    assert!(display.next().is_none());
+}
+
+#[test]
+fn display_checks_the_buffer_and_the_packed_output_limit() {
+    let layout = rgba(4096, 4096);
+    let mut data = vec![255; 64 * 1024 * 1024 + 16384];
+    assert!(layout.display_bgra(&data[..64 * 1024 * 1024 - 1]).is_none());
+    assert!(rgba(4096, 4097).display_bgra(&data).is_none());
+    data[64 * 1024 * 1024 - 1] = 254;
+    let (pixels, opaque) = layout.display_bgra(&data).unwrap();
+    assert!(!opaque);
+    assert_eq!(pixels.len(), 64 * 1024 * 1024);
+    assert_eq!(pixels.last(), Some(&254));
 }
 
 fn rgba(width: usize, height: usize) -> Layout {

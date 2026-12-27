@@ -5,7 +5,7 @@ pub use recognition::{GrayPicture, linux_text_picture, windows_text_picture};
 
 use std::borrow::Cow;
 
-const OVERLAY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
+const PIXEL_BYTE_LIMIT: usize = 64 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Format {
@@ -54,7 +54,7 @@ impl Layout {
 
     pub fn black_overlay(self, data: &[u8], opacity: f64, as_mask: bool) -> Option<Overlay> {
         let rows = self.rows(data)?;
-        if !opacity.is_finite() || self.width * 4 > OVERLAY_BYTE_LIMIT / self.height {
+        if !opacity.is_finite() || self.width * 4 > PIXEL_BYTE_LIMIT / self.height {
             return None;
         }
         let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0).round() as u8;
@@ -79,7 +79,20 @@ impl Layout {
         Some(Overlay::Rgba(pixels))
     }
 
-    fn render(self, rows: &[u8], apply: impl Fn([u8; 4]) -> [u8; 4]) -> Vec<u8> {
+    pub fn display_bgra(self, data: &[u8]) -> Option<(Vec<u8>, bool)> {
+        let rows = self.rows(data)?;
+        if self.width * 4 > PIXEL_BYTE_LIMIT / self.height {
+            return None;
+        }
+        let mut alpha = 255;
+        let pixels = self.render(rows, |[r, g, b, a]| {
+            alpha &= a;
+            [b, g, r, a]
+        });
+        Some((pixels, alpha == 255))
+    }
+
+    fn render(self, rows: &[u8], mut apply: impl FnMut([u8; 4]) -> [u8; 4]) -> Vec<u8> {
         let mut output = vec![0; self.width * self.height * 4];
         let alpha = if self.opaque { 255 } else { 0 };
         match self.format {
@@ -91,7 +104,7 @@ impl Layout {
         output
     }
 
-    fn map<const N: usize>(self, rows: &[u8], output: &mut [u8], convert: impl Fn([u8; N]) -> [u8; 4]) {
+    fn map<const N: usize>(self, rows: &[u8], output: &mut [u8], mut convert: impl FnMut([u8; N]) -> [u8; 4]) {
         for (source, target) in rows.chunks_exact(self.bytes_per_row).zip(output.chunks_exact_mut(self.width * 4)) {
             for (&input, pixel) in source.as_chunks::<N>().0.iter().zip(target.as_chunks_mut::<4>().0) {
                 *pixel = convert(input);
