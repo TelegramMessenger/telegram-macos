@@ -1390,6 +1390,18 @@ class UnchangedTests(unittest.TestCase):
         self.source.write_text(self.source.read_text()[::-1])
         os.utime(self.source, ns=(date, date))
 
+    def test_packing_the_first_skin_does_not_make_the_next_build_stale(self):
+        skins = self.tree / "skins/OfficialSkins"
+        archive = skins / "default.tgskin"
+        archive.unlink()
+        font = self.write(skins / "Fonts/Example.ttf")
+        self.check_builds_once()
+        self.assertTrue(archive.is_file())
+        self.write(font, "changed")
+        self.check_builds_once()
+        archive.unlink()
+        self.check_builds_once()
+
     def test_whatever_a_build_reads_or_makes_is_built_again_once_it_changed(self):
         recipe = self.write(self.tree / "core-xprojects/ffmpeg/build.sh")
         self.check_builds_once()

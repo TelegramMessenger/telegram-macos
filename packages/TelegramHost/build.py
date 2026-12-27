@@ -434,7 +434,8 @@ def native_builds(engine):
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
-    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], str(scratch), options.configuration, options.sample_account, compilers)
+    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
+                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS])
 
 
 def main():
@@ -513,7 +514,7 @@ def main():
             run("swift", "test", "--skip-build", *short, *flags, **folders)
     program = mac.bundle(ROOT, output, resources(), options.configuration, options.services) if SYSTEM == "Darwin" else output / PROGRAM("Telegram")
     if not options.test:
-        unchanged.finish(last, before, [output, *native_builds(engine)], program)
+        unchanged.finish(last, before, [output, *native_builds(engine), OFFICIAL_SKINS], program)
     print(program)
 
 
