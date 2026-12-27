@@ -75,6 +75,9 @@ pub(crate) fn decoded(code: &str) -> Option<String> {
         Some((basic, rest)) if !basic.is_empty() => (basic, rest),
         _ => ("", code),
     };
+    if !basic.is_ascii() {
+        return None;
+    }
     let mut text: Vec<char> = basic.chars().collect();
     let mut digits = code_bytes.bytes();
     let (mut code, mut place, mut bias) = (FIRST_CODE, 0_i32, FIRST_BIAS);

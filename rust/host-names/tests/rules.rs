@@ -29,6 +29,7 @@ fn a_name_that_leads_nowhere_is_refused() {
         "a\u{200D}é",
         "xn--",
         "xn--é",
+        "xn--\u{1E9E}\u{200B}1-\u{FB01}\u{FB01}",
         "xn--80akhbyknj4f-",
         "xn--99999999",
         "אa",
