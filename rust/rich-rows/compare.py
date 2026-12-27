@@ -14,6 +14,9 @@ names = [
 
 stubs = r'''
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 enum RichText: Equatable { case empty, plain(String) }
 struct InstantPageCaption { var credit: RichText }
