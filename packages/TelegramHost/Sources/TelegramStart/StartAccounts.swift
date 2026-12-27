@@ -49,7 +49,7 @@ final class StartFolder {
         (key, encryption) = try DatabaseKey.open(in: folder, secrets: Platform.current.secrets, warn: warn)
         (url, waiting, self.hold, self.share) = (folder, links, hold, share)
         WalletSecrets.open(in: folder)
-        let logger = Logger(rootPath: folder.path, basePath: folder.path + "/logs")
+        let logger = Logger(rootPath: folder.path, basePath: ApiEnvironment.logsURL(in: folder).path)
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         Logger.setSharedLogger(logger)

@@ -161,6 +161,25 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testASkinNamesTheChannelAboveItsPosts() throws {
+        defer { applyChatTokens(nil) }
+        try cardContext { context, peer, _ in
+            let channel = makeChatTestChannel(id: PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(9_310_005)), title: "Channel", info: .broadcast(.init(flags: [])))
+            let interaction = ChatInteraction(chatLocation: .peer(channel.id), context: context, mode: .history)
+            let forward = MessageForwardInfo(author: peer, source: nil, sourceMessageId: nil, date: 1_700_000_000, authorSignature: nil, psaType: nil, flags: [])
+            let photo = cardMessage(chat: channel, media: [localTestPhoto(77)]).withUpdatedAuthor(channel).withUpdatedFlags([.Incoming]).withUpdatedForwardInfo(forward)
+            for named in [false, true] {
+                applyChatTokens(named ? ["channelPostName": 1] : nil)
+                let rows = prepareRows([bubbleTestEntry(photo), bubbleTestEntry(photo.withUpdatedMedia([]).withUpdatedText("A post"))], interaction: interaction)
+                let names = rows.map { ($0 as? ChatCompactTextItem)?.chrome.header ?? ($0 as? ChatCompactMediaItem)?.mediaHeader }
+                XCTAssertEqual(names.map { $0?.author.attributedString.string }, Array(repeating: named ? "Channel" : nil, count: 2))
+                for name in names.compactMap({ $0 }) {
+                    guard case .peerInfo(_, channel.id, _, false, _, _)? = name.author.attributedString.attribute(.link, at: 0, effectiveRange: nil) as? inAppLink else { return XCTFail("The name does not open the channel's page") }
+                }
+            }
+        }
+    }
+
     func testMusicAndRoundVideosShowTheirInlineKeyboard() throws {
         try cardContext { context, peer, interaction in
             context.reactions.installAvailable(AvailableReactions(hash: 0, reactions: []))

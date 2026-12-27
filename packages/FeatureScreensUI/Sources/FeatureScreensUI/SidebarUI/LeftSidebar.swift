@@ -112,8 +112,7 @@ public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, 
 func performFilterMenuAction(_ action: SidebarMenuAction, filter: ChatListFilter, context: any AccountContextProtocol, environment: SidebarUIEnvironment) {
     let data = filter.data
     switch action {
-    case .edit:
-        LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": filter], presentation: .push)
+    case .edit: LoomScreens.open("settings.folders.folder", context: context, native: ["environment": environment, "filter": filter])
     case .editFolders: LoomScreens.open("settings.folders", context: context, native: ["environment": environment], presentation: .push)
     case .addChats:
         guard let data else { return }

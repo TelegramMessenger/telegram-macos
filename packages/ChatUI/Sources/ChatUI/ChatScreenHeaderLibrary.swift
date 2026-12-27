@@ -70,12 +70,7 @@ enum ChatScreenHeaderLibrary {
         let channel = interfaceState.peer as? TelegramChannel
         let call = interfaceState.groupCall
         let pin = interfaceState.pinnedMessageId
-        let promo: EngineChatList.AdditionalItem.PromoInfo.Content?
-        if case let .ad(kind)? = interfaceState.initialAction {
-            promo = kind
-        } else {
-            promo = nil
-        }
+        let promo: EngineChatList.AdditionalItem.PromoInfo.Content? = if case let .ad(kind)? = interfaceState.initialAction { kind } else { nil }
         let facts = ChatHeaderFacts(
             width: width, mode: ChatModePolicy.modeName(interfaceState.chatMode), layout: interfaceState.monoforumState.map { "\($0)" },
             peerId: "\(chatInteraction.peerId.toInt64())", accountId: "\(chatInteraction.interactionContext.peerId.toInt64())",
@@ -94,16 +89,11 @@ enum ChatScreenHeaderLibrary {
         )
         guard let plan = layout.request("panels", [facts.loomValue]),
               let width = plan["width"]?.asFiniteDouble else { return nil }
-        func flag(_ name: String) -> Bool {
-            plan[name]?.isTruthy == true
-        }
+        func flag(_ name: String) -> Bool { plan[name]?.isTruthy == true }
         func pinned() -> ChatHeaderState.Value? {
             guard let pinnedMessageId = pin else { return nil }
-            let translation: ChatLiveTranslateContext.State.Result?
-            if let translate = interfaceState.translateState, let message = pinnedMessageId.message {
-                translation = translate.pinnedTranslationResult(for: message, accountPeerId: chatInteraction.interactionContext.peerId)
-            } else {
-                translation = nil
+            let translation = pinnedMessageId.message.flatMap {
+                interfaceState.translateState?.pinnedTranslationResult(for: $0, accountPeerId: chatInteraction.interactionContext.peerId)
             }
             return .pinned(pinnedMessageId, translation, doNotChangeTable: interfaceState.chatLocation.threadId != nil)
         }
@@ -158,14 +148,11 @@ enum ChatScreenHeaderLibrary {
                 tags = nil
             }
 
-            let selected: EmojiTag?
-            if let tag = interfaceState.searchMode.tag, case let .customTag(memoryBuffer, _) = tag {
-                let tag = ReactionsMessageAttribute.reactionFromMessageTag(tag: memoryBuffer)
-                selected = tags?.first(where: { $0.tag.reaction == tag })
-            } else {
-                selected = nil
+            var selected: EmojiTag?
+            if case let .customTag(memoryBuffer, _)? = interfaceState.searchMode.tag {
+                let reaction = ReactionsMessageAttribute.reactionFromMessageTag(tag: memoryBuffer)
+                selected = tags?.first { $0.tag.reaction == reaction }
             }
-
             value = .search(search, interfaceState.searchMode.peer?._asPeer(), interfaceState.searchMode.query, tags, selected, interfaceState.chatLocation)
         default:
             value = .none
@@ -194,8 +181,7 @@ extension ChatControllerView {
         let animated = animated && window != nil
 
         guard let screenLayout, let panel = ChatScreenHeaderLibrary.panel(interfaceState, chatInteraction: chatInteraction, search: searchInteractions, topics: monoforumHorizontalData, width: frame.width, layout: screenLayout) else { return }
-        let state = panel.state
-        header.updateState(state, animated: animated, width: panel.width)
+        header.updateState(panel.state, animated: animated, width: panel.width)
         if view.superview != nil {
             movePanels(animated: animated)
         } else if let screen = screenPlan() {

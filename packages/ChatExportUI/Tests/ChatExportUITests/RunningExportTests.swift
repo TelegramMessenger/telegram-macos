@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import SwiftSignalKit
 import XCTest
 @testable import ChatExportUI
 
@@ -57,6 +58,20 @@ final class RunningExportTests: XCTestCase {
         XCTAssertTrue(running.claim(started))
         running.release(preparation)
         XCTAssertTrue(running.session === started)
+    }
+
+    func testLogOutEndsOnlyARunningExport() {
+        let running = RunningExport(), loggedIn = ValuePromise(true), first = Session()
+        var ended = 0
+        XCTAssertTrue(running.claim(first, while: loggedIn.get()) { ended += 1 })
+        running.release(first)
+        loggedIn.set(false)
+        loggedIn.set(true)
+        XCTAssertTrue(running.claim(first, while: loggedIn.get()) { ended += 1 })
+        XCTAssertEqual(ended, 0)
+        loggedIn.set(false)
+        XCTAssertEqual(ended, 1)
+        XCTAssertNil(running.session)
     }
 
     func testBannerOpensTheExportAfterItFinished() {

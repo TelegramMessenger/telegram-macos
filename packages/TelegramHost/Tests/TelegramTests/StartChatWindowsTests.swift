@@ -75,7 +75,9 @@ final class StartChatWindowsTests: XCTestCase {
         _ = shared.accountManager.transaction { $0.setAccessChallengeData(.plaintextPassword(value: "")) }.start()
         let isCovered = { windows.map { LoomModals.controllers(in: $0).contains { shared.lock.isLockScreen($0) } } }
         XCTAssertEqual(isCovered(), [false, false])
-        XCTAssertEqual(window.perform(shortcut: "lock_passcode"), .invoked)
+        let viewer = Hosts.current.galleryWindow(window.frame, title: "", on: nil)
+        viewer.makeKeyAndOrderFront(nil)
+        XCTAssertTrue(wait { viewer.perform(shortcut: "lock_passcode") == .invoked })
         XCTAssertTrue(wait { isCovered() == [true, true] && shared.lock.state.isPasscodeLocked }, "the lock screen covers \(isCovered())")
         XCTAssertTrue(wait { window.title.hasPrefix(appName + " @ ") }, window.title)
         XCTAssertNotEqual(window.title, title)

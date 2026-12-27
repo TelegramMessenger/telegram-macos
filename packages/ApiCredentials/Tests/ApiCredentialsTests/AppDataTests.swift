@@ -13,4 +13,15 @@ final class AppDataTests: XCTestCase {
         XCTAssertEqual(ApiEnvironment.legacyContainerURL, base.appendingPathComponent(ApiEnvironment.group, isDirectory: true))
         #endif
     }
+    func testLogsFolderUsesOwnFolderOrContainerWithPrefix() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("api-logs-" + UUID().uuidString, isDirectory: true)
+        let previous = ApiEnvironment.ownFolder
+        defer { ApiEnvironment.ownFolder = previous }
+        ApiEnvironment.ownFolder = folder
+        XCTAssertEqual(ApiEnvironment.logsURL, folder.appendingPathComponent("logs"))
+        XCTAssertEqual(ApiEnvironment.logsURL, ApiEnvironment.logsURL(in: folder))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        ApiEnvironment.ownFolder = nil
+        XCTAssertEqual(ApiEnvironment.logsURL, ApiEnvironment.legacyContainerURL?.appendingPathComponent(ApiEnvironment.prefix).appendingPathComponent("logs"))
+    }
 }

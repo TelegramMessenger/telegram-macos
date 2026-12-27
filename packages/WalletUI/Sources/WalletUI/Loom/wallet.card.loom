@@ -223,7 +223,6 @@ func outer() = max(radius, 1)
 func soft() = max(0, (outer() - 18) / outer())
 func side() = 349.5 * unit()
 func shineStatic() = [cos(shineTurn), sin(shineTurn) * 1.65, 0, 0, -sin(shineTurn), cos(shineTurn) * 1.65, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
-func starStatic() = [cos(shineTurn), sin(shineTurn), 0, 0, -sin(shineTurn), cos(shineTurn), 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 func maskPixels() = max(8, ceil(side() * min(2, scale)))
 func maskScale() = maskPixels() / side()
 func boxIdeal() = sqrt(4 * pow(10 * unit() * maskScale(), 2) + 1)
@@ -1184,31 +1183,34 @@ component PatternSymbols(image, tint, approach, side) {
     }
 }
 
+func starLight(angle, tilt) {
+    let distance = abs(((angle - tilt * 60 + 360) % 180) - 90)
+    return "#FFFFFF" + hexByte(1 - distance / 57.6)
+}
+
 component Star(star, index, n) {
     let point = starPoint(star)
     let extent = starExtent(star)
-    WalletCardStar(star: star, index: index, n: n, point: point, extent: extent, unit: unit(), twinkling: twinkling(), twinkleDuration: twinkleDuration(n), twinkleOffset: twinkleOffset(n))
-}
-
-component StarsMask() {
-    ZStack(alignment: .topLeading) {
-        ZStack {
-            MetalView("walletCardSpokes", [0.16], still: true).fillWidth().fillHeight()
-        }.frame(width: side(), height: side()).pixelSnap(false)
-            .pointerTransform(reference: "card", rotate: 60, raw: true, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded)
-            .transform(matrix: starStatic()).offset(x: (size[0] - side()) / 2, y: (size[1] - side()) / 2)
-    }.fillWidth().fillHeight()
+    let radius = ceil(extent * max(1, unit() * 1.08))
+    let angle = (atan2(point[1] - size[1] / 2, point[0] - size[0] / 2) - shineTurn) * 180 / 3.141592653589793
+    let lights = map(range(65), i => starLight(angle, i / 32.0 - 1))
+    WalletCardMaskFrame(width: radius * 2, height: radius * 2) {
+        slot cutout {
+            ColorFill(color: lights[32]) {}.fillWidth().fillHeight()
+                .pointerTransform(reference: "card", raw: true, returnSpring: 0, roll: sway, suspended: tiltSuspended(), frozen: folded, colors: lights)
+        }
+        WalletCardStar(star: star, index: index, n: n, point: [radius, radius], extent: extent, unit: unit(), twinkling: twinkling(), twinkleDuration: twinkleDuration(n), twinkleOffset: twinkleOffset(n))
+    }.offset(x: point[0] - radius, y: point[1] - radius).id("starLight-\(index)")
 }
 
 component StarField(shown) {
-    WalletCardMaskedLayer {
-        slot cutout { StarsMask() }
+    ZStack(alignment: .topLeading) {
         for star, index in stars key index {
             if !starHidden(star, shown) {
                 Star(star: star, index: index, n: visibleBefore(index, shown))
             }
         }
-    }.id("stars")
+    }.fillWidth().fillHeight().id("stars")
 }
 
 component Rim() {

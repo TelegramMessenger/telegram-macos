@@ -101,6 +101,8 @@ def main():
     options = parser.parse_args()
     if options.command == "files":
         gather(options.products, options.folder, options.configuration)
+        if options.configuration == "release":
+            subprocess.run([sys.executable, "-I", build.ROOT / "buildbox/loom-strip-sources.py", options.folder], check=True)
         archive(options.folder, options.archive)
     else:
         libraries(options.readelf, options.system, options.search, options.output, options.roots)

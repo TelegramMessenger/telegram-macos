@@ -792,13 +792,13 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         let client = makeClient(), outline = Data([10, 138, 199, 50, 213, 50, 199, 10])
         var options = ImageDecodeOptions(maxPixelSize: 64, format: .stickerThumbnail)
         options.foregroundRGBA = [1, 0, 0, 1]
-        options.stickerSide = 64
-        let image = try XCTUnwrap(decode(client, outline, options).result?.raster)
-        XCTAssertEqual([image.width, image.height], [64, 64])
-        XCTAssertEqual(try pixel(image, 20, 20), Self.red)
-        XCTAssertEqual(try pixel(image, 55, 20), [0, 0, 0, 0])
-        options.stickerSide = 128
-        XCTAssertEqual(try pixel(XCTUnwrap(decode(client, outline, options).result?.raster), 40, 20), [0, 0, 0, 0])
+        for (side, outside) in [(64.0, 55), (128.0, 40)] {
+            options.stickerSide = side
+            let image = try XCTUnwrap(decode(client, outline, options).result?.raster)
+            XCTAssertEqual([image.width, image.height], [64, 64])
+            XCTAssertEqual(try pixel(image, 20, 20), Self.red)
+            XCTAssertEqual(try pixel(image, outside, 20), [0, 0, 0, 0])
+        }
         XCTAssertNil(decode(client, Data(count: 16385), options).result)
         options.size = CGSize(width: 8, height: 8)
         for (scale, side) in [(4.0, 32), (5, nil)] {

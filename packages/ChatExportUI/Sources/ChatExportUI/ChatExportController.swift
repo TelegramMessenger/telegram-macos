@@ -20,7 +20,6 @@ func sizeLimitBytes(_ mb: Int32) -> Int64 {
     return Int64(mb) * 1024 * 1024
 }
 
-
 // MARK: - Export session (single run, multicast progress)
 
 final class ExportSession {
@@ -30,6 +29,7 @@ final class ExportSession {
     private(set) var state: ExportState
     private let takeoutId: Int64?
     private weak var navigation: LoomNavigationHost?
+    fileprivate weak var progress: LoomScreenModal?
     private let statePipe = ValuePipe<Void>()
     private let disposable = MetaDisposable()
     fileprivate let banner = MetaDisposable()
@@ -58,6 +58,8 @@ final class ExportSession {
         state.cancel().forEach(perform)
     }
 
+    func end() { cancel(); progress?.close() }
+
     func reveal() {
         if let url = state.result {
             perform(.reveal(url))
@@ -69,7 +71,7 @@ final class ExportSession {
         case let .finish(success):
             disposable.dispose()
             if takeoutId != nil {
-                finishTakeoutSession(context: context, success: success)
+                _ = finishTakeoutSession(network: context.account.network, success: success).start()
             }
             runningExport.release(self)
         case let .showPassword(url):
@@ -169,7 +171,7 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
     let password = encrypted && !isRunning ? makeExportPassword() : nil
     if isRunning || (encrypted && password == nil) {
         if takeoutId != nil {
-            finishTakeoutSession(context: context, success: false)
+            _ = finishTakeoutSession(network: context.account.network, success: false).start()
         }
         if !isRunning {
             exportNotice("failed", [ExportFailure(.password).value], context: context)
@@ -178,7 +180,7 @@ private func startExport(context: any AccountContextProtocol, state: ExportState
     }
     let navigation = context.bindings.rootNavigation()
     let session = ExportSession(context: context, state: state, navigation: navigation, password: password, takeoutId: takeoutId, updates: updates(password))
-    _ = runningExport.claim(session)
+    _ = runningExport.claim(session, while: context.staysLoggedIn, end: session.end)
     presentExportHeader(on: navigation, session: session)
     _ = presentRunningExport(session)
 }
@@ -197,6 +199,7 @@ private func startFullExport(context: any AccountContextProtocol, settings: Full
 
 func presentRunningExport(_ session: AnyObject? = runningExport.session) -> Bool {
     if let session = session as? ExportSession, let modal = exportProgressScreen(session) {
+        session.progress = modal
         LoomScreens.present(modal, for: session.context.hostWindow)
     }
     return session != nil
@@ -207,10 +210,10 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         _ = presentRunningExport()
         return
     }
-    let preparation = RunningExport.Preparation()
-    guard runningExport.claim(preparation) else { return }
+    let preparation = RunningExport.Preparation(), request = MetaDisposable()
+    guard runningExport.claim(preparation, while: context.staysLoggedIn, end: request.dispose) else { return }
     let signal = requestTakeoutSession(context: context, settings: settings) |> take(1) |> deliverOnMainQueue
-    _ = pendingToast(signal, for: context.hostWindow, cancellable: false).startStandalone(next: { result in
+    request.set(pendingToast(signal, for: context.hostWindow, cancellable: false).start(next: { result in
         runningExport.release(preparation)
         switch result {
         case let .ready(takeoutId):
@@ -222,7 +225,7 @@ func beginFullExport(context: any AccountContextProtocol, settings: FullExportSe
         }
     }, completed: {
         runningExport.release(preparation)
-    })
+    }))
 }
 
 public func showFullExportModal(context: any AccountContextProtocol) {

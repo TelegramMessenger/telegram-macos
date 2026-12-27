@@ -573,7 +573,6 @@ final class PortableHosts: HostProvider {
         if let view = host as? LoomView { view.layoutSubtreeIfNeeded() } else { host.subviews.forEach(layOut) }
     }
 
-    func linkText(at hit: LoomPlatformView?) -> LoomPlatformView? { hit as? LoomView }
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval { host.transitionEnd(from: now) }
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void {
         let item = DispatchWorkItem(block: action)

@@ -208,9 +208,7 @@ final class ChatLoomAvatar {
     }
 
     func update(_ item: any ChatFloatingAvatarRow, peer: Peer) {
-        if self.item !== item {
-            view.runtime.handle("endAvatarStoryLoad", [.int(loadingToken)])
-        }
+        if self.item !== item { view.runtime.handle("endAvatarStoryLoad", [.int(loadingToken)]) }
         self.item = item
         pressEvent = nil
         if colors !== theme.colors {
@@ -319,6 +317,7 @@ final class ChatLoomInlineAvatarControl: LoomHostedControl, LoomSceneProjectedCo
         avatar = ChatLoomAvatar(document)
         super.init(avatar.view)
         avatar.view.setFrameSize(size)
+        avatar.view.runtime.set("avatarDiameter", .double(size.width))
         avatar.update(item, peer: peer)
         avatar.view.updateNow()
     }
@@ -326,8 +325,8 @@ final class ChatLoomInlineAvatarControl: LoomHostedControl, LoomSceneProjectedCo
     func show(_ key: Int) { self.key = key }
 
     override func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        guard let current = owner?.rowItem?(key) as? any ChatFloatingAvatarRow,
-              current !== avatar.item, let peer = current.peer else { return }
+        avatar.view.runtime.set("avatarDiameter", .double(element.frame.width))
+        guard let current = owner?.rowItem?(key) as? any ChatFloatingAvatarRow, current !== avatar.item, let peer = current.peer else { return }
         avatar.update(current, peer: peer)
         avatar.view.updateNow()
     }

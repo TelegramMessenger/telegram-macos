@@ -598,12 +598,8 @@ def compare(skin, update, out, problems, report, shots, only=None):
             return problems + [f"{skin}: --update is only supported on macOS; Linux LoomDesktop runs never overwrite macOS goldens"]
         if problems:
             return problems
-        if not system and path.exists():
-            try:
-                if json.loads(path.read_text()).get("macOS"):
-                    return problems + [f"{skin}: cannot overwrite macOS goldens from a non-macOS host"]
-            except (OSError, ValueError):
-                pass
+        if not system:
+            return problems + [f"{skin}: --update is only supported on macOS; non-macOS hosts cannot write macOS goldens"]
         GOLDENS.mkdir(parents=True, exist_ok=True)
         recorded = shots
         if only is not None and path.exists():

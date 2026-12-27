@@ -495,7 +495,7 @@ open class LoomScreenModal: ModalPresentable {
         guard let spec = rightButtonSpec(for: page) else { return nil }
         if let applied = appliedRight, applied.spec == spec { return applied.data }
         guard case let .record(r) = spec, r["hidden"]?.isTruthy != true else { appliedRight = (spec, nil); return nil }
-        let click: () -> Void = { [weak self] in self?.chromeScreen.handleAnchoredAtClickedControl("rightButton") }
+        let click: () -> Void = { [weak self] in self?.chromeScreen.handle("rightButton") }
         let label = r["label"].map { page.localize($0.text) }
         let data: ModalHeaderData?
         if let title = r["title"]?.asString, !title.isEmpty {

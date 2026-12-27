@@ -1570,7 +1570,7 @@ test "Composer presentation updates are scoped to each changed input" {
     expect(composerPresentationUpdate(["restricted": true, "allowedKinds": true]).refreshState)
     expect(composerPresentationUpdate(["restricted": true, "allowedKinds": true, "pluginMounted": true]).refreshPlugin)
     expect(!composerPresentationUpdate(["allowedKinds": true]).textPermission)
-    expect(composerPresentationUpdate(["previewMedia": true]).refreshAdditions)
+    expect(composerPresentationUpdate(["previewMedia": true]).refreshAdditions && composerPresentationUpdate(["state": true]).refreshAdditions)
     expect(composerPresentationUpdate(["stars": true]).refreshPlaceholder && composerPresentationUpdate(["threadLocation": true]).refreshPlaceholder)
     expect(!composerPresentationUpdate(["previewMedia": true, "stars": true]).refreshInput)
 }

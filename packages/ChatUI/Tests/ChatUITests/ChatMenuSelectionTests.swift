@@ -30,6 +30,7 @@ extension ChatHistoryMediaModeTests {
         let beside: CGPoint
         let highlighted: () -> [NSRange]
         let replaceRow: () throws -> Void
+        func click(_ point: CGPoint) throws { for kind in [PlatformEventKind.mouseDown, .mouseUp] { try send(kind, point) } }
     }
 
     func withHistory(_ text: String, links: [(String, String)], quote: String? = nil, _ body: (Mouse) throws -> Void) throws {
@@ -46,14 +47,11 @@ extension ChatHistoryMediaModeTests {
             let model = ChatLoomHistoryModel(frame: frame)
             let host = try XCTUnwrap(ChatLoomHistoryListHost(model: model, context: interaction.context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, bubbleShape: .direct))
             window.mount(model.container)
-            var entities = links.map { label, url -> MessageTextEntity in
-                let range = (text as NSString).range(of: label)
-                return MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .TextUrl(url: url))
+            func entity(_ part: String, _ type: MessageTextEntityType) -> MessageTextEntity {
+                let range = (text as NSString).range(of: part)
+                return MessageTextEntity(range: range.location ..< NSMaxRange(range), type: type)
             }
-            if let quote {
-                let range = (text as NSString).range(of: quote)
-                entities.append(MessageTextEntity(range: range.location ..< NSMaxRange(range), type: .BlockQuote(isCollapsed: false)))
-            }
+            let entities = links.map { entity($0.0, .TextUrl(url: $0.1)) } + (quote.map { [entity($0, .BlockQuote(isCollapsed: false))] } ?? [])
             let message = plainTextMessage(chat: peer, text: text).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
             func makeItem() throws -> ChatCompactTextItem { try XCTUnwrap(ChatCompactTextItem(frame.size, entry: bubbleTestEntry(message, isRead: false), interaction: interaction, presentation: theme, channelCommentButton: false)) }
             var item = try makeItem()
@@ -89,22 +87,29 @@ extension ChatHistoryMediaModeTests {
         let text = "firstlink\nplain words\nsecondlink"
         func range(_ part: String) -> NSRange { (text as NSString).range(of: part) }
         try withHistory(text, links: [("firstlink", "https://example.org/1"), ("secondlink", "https://example.org/2")]) { mouse in
-            try mouse.send(.rightMouseDown, mouse.point(0))
-            XCTAssertEqual(mouse.highlighted(), [range("firstlink")])
-
-            try mouse.send(.rightMouseDown, mouse.point(2))
-            XCTAssertEqual(mouse.highlighted(), [range("secondlink")])
-
-            try mouse.send(.rightMouseDown, mouse.point(1))
-            XCTAssertEqual(mouse.highlighted(), [])
-
+            for (line, expected) in [(0, [range("firstlink")]), (2, [range("secondlink")]), (1, [])] {
+                try mouse.send(.rightMouseDown, mouse.point(line))
+                XCTAssertEqual(mouse.highlighted(), expected)
+            }
             for point in [mouse.point(1), mouse.beside] {
                 try mouse.send(.rightMouseDown, mouse.point(0))
                 XCTAssertEqual(mouse.highlighted(), [range("firstlink")])
-                try mouse.send(.mouseDown, point)
-                try mouse.send(.mouseUp, point)
+                try mouse.click(point)
                 XCTAssertEqual(mouse.highlighted(), [])
                 XCTAssertTrue(selectManager.isEmpty)
+            }
+        }
+    }
+
+    func testATapOnAMessageOpensItsMenuOnAPhone() throws {
+        try withHistory("firstlink\nplain words\nlast words", links: [("firstlink", "https://example.org/1")]) { mouse in
+            var menus = 0
+            LoomAppMenuHooks.customPresenter = { _, _ in menus += 1; return true }
+            defer { ChatLoomDrawnRowNative.tapOpensMenu = false }
+            for (phone, line, count) in [(false, 1, 0), (true, 0, 0), (true, 1, 1)] {
+                ChatLoomDrawnRowNative.tapOpensMenu = phone
+                try mouse.click(mouse.point(line))
+                XCTAssertEqual(menus, count, "\(phone) \(line)")
             }
         }
     }
@@ -123,8 +128,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(mouse.highlighted().count, 1)
                     try mouse.send(.rightMouseDown, CGPoint(x: start.x + 10, y: start.y))
                     XCTAssertEqual(mouse.highlighted().count, 1)
-                    try mouse.send(.mouseDown, point)
-                    try mouse.send(.mouseUp, point)
+                    try mouse.click(point)
                     XCTAssertEqual(mouse.highlighted(), [])
                 }
             }
@@ -139,8 +143,7 @@ extension ChatHistoryMediaModeTests {
                     XCTAssertEqual(mouse.highlighted().count, 1)
                     for _ in 0 ..< replacements { try mouse.replaceRow() }
                     XCTAssertEqual(mouse.highlighted().count, 1, "the new row keeps the highlight")
-                    try mouse.send(.mouseDown, point)
-                    try mouse.send(.mouseUp, point)
+                    try mouse.click(point)
                     XCTAssertEqual(mouse.highlighted(), [], "\(replacements)")
                 }
                 try mouse.send(.rightMouseDown, mouse.point(0))

@@ -74,15 +74,7 @@ struct FullExportSettings {
     var sizeLimit: Int64
     public var path: String
     var format: ExportFormat
-    var encrypted: Bool
-    init(sections: FullExportSections, mediaTypes: ChatExportMediaTypes, sizeLimit: Int64, path: String, format: ExportFormat, encrypted: Bool = true) {
-        self.sections = sections
-        self.mediaTypes = mediaTypes
-        self.sizeLimit = sizeLimit
-        self.path = path
-        self.format = format
-        self.encrypted = encrypted
-    }
+    var encrypted: Bool = true
 }
 
 enum TakeoutSessionResult {
@@ -126,10 +118,6 @@ func requestTakeoutSession(context: any AccountContextProtocol, settings: FullEx
         }
         return .single(.failed(description))
     }
-}
-
-func finishTakeoutSession(context: any AccountContextProtocol, success: Bool) {
-    _ = finishTakeoutSession(network: context.account.network, success: success).start()
 }
 
 func exportAllChatsToHtml(context: any AccountContextProtocol, settings: FullExportSettings, password: String? = nil) -> Signal<ExportUpdate, NoError> {
