@@ -1,7 +1,7 @@
 #include "LoomMediaNative.h"
 #include "loom_media.h"
 
-bool loom_picture_read(const uint8_t *bytes, size_t count, uint8_t *rgba, size_t capacity, uint32_t *width, uint32_t *height) {
+bool loom_picture_decode(const uint8_t *bytes, size_t count, uint8_t *rgba, size_t capacity, uint32_t *width, uint32_t *height) {
     LoomMedia picture = loom_media_open_bytes((LoomMediaBytes){ bytes, count });
     *width = loom_media_width(picture);
     *height = loom_media_height(picture);
