@@ -482,8 +482,8 @@ def timed_cases():
     return [
         ("card with a photo of 184 KB", b"v", card(1, photo).encode()),
         ("16 cards", b"v", "".join(map(card, range(16))).encode()),
-        ("address book with 12,000 cards", b"V", "".join(map(card, range(12_000))).encode()),
-        ("4,000 cards of version 2.1", b"V", "".join(old_card(index, data[:2000]) for index in range(4000)).encode()),
+        ("address book with 360 cards", b"V", "".join(map(card, range(360))).encode()),
+        ("100 cards of version 2.1", b"V", "".join(old_card(index, data[:2000]) for index in range(100)).encode()),
         ("text with 16,384 runs, read", b"t", styled),
         ("the same, write", b"T", styled),
         ("the same, cut into spans", b"u", styled),

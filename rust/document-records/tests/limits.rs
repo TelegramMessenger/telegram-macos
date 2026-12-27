@@ -53,6 +53,8 @@ fn a_card_has_a_size_a_count_and_fields_within_limits() {
     let padded = |size: usize| [CARD.as_bytes(), &vec![b'\n'; size - CARD.len()]].concat();
     assert!(read_card(&padded(CONTACT_BYTES)).is_some());
     assert!(read_card(&padded(CONTACT_BYTES + 1)).is_none());
+    assert_eq!(cards(&padded(CONTACT_BYTES)).map(|cards| cards.len()), Some(1));
+    assert!(cards(&padded(CONTACT_BYTES + 1)).is_none());
     assert!(read_card(CARD.repeat(CONTACT_CARDS).as_bytes()).is_some());
     let mut formatted = 0;
     let count_phones = |_: &str| {
@@ -510,6 +512,21 @@ fn a_subject_has_an_area_in_the_picture() {
 }
 
 #[test]
+fn a_subject_is_cut_only_when_it_can_be_sent() {
+    let mut line = vec![0; 8192 * 4];
+    let mut size_between = |first: usize, last: usize, is_wide: bool| {
+        line.fill(0);
+        [first, last].into_iter().for_each(|pixel| line[pixel * 4 + 3] = 255);
+        let cut = if is_wide { crop(&line, 8192, 1, 8192 * 4) } else { crop(&line, 1, 8192, 4) }?;
+        assert!(cut.subject.write().is_some());
+        Some([cut.subject.width, cut.subject.height])
+    };
+    assert_eq!(size_between(4096, 8191, true), Some([SUBJECT_SIDE, 1]));
+    assert_eq!(size_between(4096, 8191, false), Some([1, SUBJECT_SIDE]));
+    assert!(size_between(4095, 8191, true).is_none() && size_between(4095, 8191, false).is_none());
+}
+
+#[test]
 fn a_prepared_text_is_covered_by_its_runs_and_one_tree() {
     fn run<'a>(components: &'a [Component<'a>], location: u32, length: u32) -> MarkdownRun<'a> {
         MarkdownRun { components, location, length, ..MarkdownRun::default() }
@@ -543,6 +560,24 @@ fn a_prepared_text_is_covered_by_its_runs_and_one_tree() {
     let text = "x".repeat(nodes.len());
     let runs: Vec<_> = (0..).zip(&nodes).map(|(at, node)| run(std::slice::from_ref(node), at, 1)).collect();
     assert!(Markdown::new(&text[1..], &runs[..10_000]).is_some() && Markdown::new(&text, &runs).is_none());
+}
+
+#[test]
+fn the_strings_of_a_prepared_text_have_a_size_with_the_hints_of_its_code() {
+    let hint = "x".repeat((32 << 10) + 1);
+    let code = |identity, size| [Component { identity, kind: 5, hint: Some(&hint[..size]), ..PARAGRAPH }];
+    let is_accepted = |blocks: &[[Component; 1]], link| {
+        let place = |(at, components)| MarkdownRun { location: at, length: 1, components, ..MarkdownRun::default() };
+        let mut runs: Vec<_> = (0..).zip(blocks.iter().map(<[_; 1]>::as_slice)).map(place).collect();
+        runs[0].link = link;
+        Markdown::new(&"x".repeat(runs.len()), &runs).is_some()
+    };
+    assert!(is_accepted(&[code(1, 32 << 10)], None) && !is_accepted(&[code(1, (32 << 10) + 1)], None));
+    let (different, same): (Vec<_>, Vec<_>) = (1..=512).map(|index| (code(index, 32 << 10), code(1, 32 << 10))).unzip();
+    for blocks in [different, same] {
+        assert!(is_accepted(&blocks, None) && !is_accepted(&blocks, Some("x")));
+        assert!(is_accepted(&blocks[1..], Some(&hint[..32 << 10])));
+    }
 }
 
 #[test]
