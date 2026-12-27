@@ -11,6 +11,7 @@ mod parts;
 mod template;
 
 pub use assets::{Colors, script, style, userpic};
+pub use bodies::rich::{CaptionRanges, RichPage, RichRanges, rich_bodies};
 pub use bodies::{BodyFormat, BodyPage, BodyRanges, message_bodies};
 pub use escape::{Marks, escape};
 pub use json::{JsonText, Node};

@@ -1,3 +1,5 @@
+pub mod rich;
+
 use crate::{Marks, Node, escape, json::Writer};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
@@ -108,25 +110,33 @@ impl<'a> Input<'a> {
 }
 
 pub fn message_bodies(page: &[u8], format: BodyFormat) -> Option<BodyPage> {
+    let mut bytes = Vec::new();
+    let mut writer = Writer::default();
+    let messages = records(page, |record| {
+        let start = bytes.len();
+        let ranges = message(record, format, &mut bytes, &mut writer);
+        if ranges.is_none() {
+            bytes.truncate(start);
+        }
+        ranges
+    })?;
+    Some(BodyPage { bytes, messages })
+}
+
+fn records<T>(page: &[u8], mut render: impl FnMut(&[u8]) -> Option<T>) -> Option<Vec<Option<T>>> {
     if page.len() > MAX_PAGE {
         return None;
     }
     let mut input = Input(page);
-    let mut result = BodyPage::default();
-    let mut writer = Writer::default();
+    let mut messages = Vec::new();
     while !input.0.is_empty() {
-        if result.messages.len() == 5000 {
+        if messages.len() == 5000 {
             return None;
         }
         let record = input.record()?;
-        let start = result.bytes.len();
-        let ranges = message(record, format, &mut result.bytes, &mut writer);
-        if ranges.is_none() {
-            result.bytes.truncate(start);
-        }
-        result.messages.push(ranges);
+        messages.push(if record.len() > MAX_MESSAGE { None } else { render(record) });
     }
-    Some(result)
+    Some(messages)
 }
 
 struct Text<'a> {
@@ -149,7 +159,7 @@ impl<'a> Text<'a> {
 }
 
 fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Writer) -> Option<BodyRanges> {
-    if record.len() > MAX_MESSAGE || out.len() >= MAX_PAGE {
+    if out.len() >= MAX_PAGE {
         return None;
     }
     let mut input = Input(record);
