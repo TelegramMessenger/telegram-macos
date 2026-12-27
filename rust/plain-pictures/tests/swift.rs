@@ -181,3 +181,21 @@ fn thumbnails_use_the_helpers_filter() {
     assert_eq!(picture.premultiplied_bgra(target, &|| false, &shrink).unwrap(), [0, 90, 180, 255, 180, 90, 0, 255]);
     assert!(picture.premultiplied_bgra(target, &|| false, &|_, _, _, _| false).is_none());
 }
+
+#[test]
+fn flat_radiance_rows_are_turned_inside_the_output_band() {
+    let size = Size { width: 1024, height: 1024 };
+    let mut bytes = [RADIANCE, b"+Y 1024 -X 1024\n"].concat();
+    for y in 0..size.height {
+        for x in 0..size.width {
+            bytes.extend_from_slice(&[if x == 0 { 255 } else { 0 }, 0, if y == 0 { 255 } else { 0 }, 130]);
+        }
+    }
+    let picture = RadiancePicture::new(&bytes).unwrap();
+    let output = picture.premultiplied_bgra(size, &|| false, &|_, _, _, _| false).unwrap();
+    for (i, &pixel) in output.as_chunks::<4>().0.iter().enumerate() {
+        let red = if i % size.width == size.width - 1 { 255 } else { 0 };
+        let blue = if i / size.width == size.height - 1 { 255 } else { 0 };
+        assert_eq!(pixel, [blue, 0, red, 255]);
+    }
+}

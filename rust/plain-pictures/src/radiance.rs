@@ -94,15 +94,37 @@ impl<'a> RadiancePicture<'a> {
 
     pub fn premultiplied_bgra(&self, target: Size, is_cancelled: IsCancelled, shrink: Shrink) -> Option<Vec<u8>> {
         let tones = Tones::new(self.inverse_exposure, self.width * self.height);
-        let start = || Reader { rest: &self.bytes[self.offset..], planes: Vec::new(), pixels: Vec::new() };
-        drawn([self.size(), target], false, is_cancelled, shrink, start, |reader, part, row| {
-            let y = if self.is_bottom_up { self.height - 1 - row } else { row };
-            self.draw(reader, part, y, &tones)
+        let data = &self.bytes[self.offset..];
+        let mut flat = None;
+        if self.width * self.height >= 1 << 20
+            && let Some(bytes) = data.get(..self.width * self.height * 4)
+        {
+            let pixels = bytes.as_chunks::<4>().0;
+            flat = Some(pixels);
+            for row in pixels.chunks_exact(self.width) {
+                if is_cancelled() {
+                    return None;
+                }
+                if packed(row[0], self.width) || has_repeat(row) {
+                    flat = None;
+                    break;
+                }
+            }
+        }
+        let start = || Reader { rest: data, planes: Vec::new(), pixels: Vec::new() };
+        drawn([self.size(), target], flat.is_some(), is_cancelled, shrink, start, |reader, part, row| {
+            let other = if self.is_bottom_up { self.height - 1 - row } else { row };
+            if let Some(pixels) = flat {
+                let start = other * self.width;
+                self.draw(Row::Pixels(&pixels[start..start + self.width]), part, row, &tones);
+            } else {
+                self.draw(reader.read(self.width)?, part, other, &tones);
+            }
+            Some(())
         })
     }
 
-    fn draw(&self, reader: &mut Reader, part: &mut Part, y: usize, tones: &Tones) -> Option<()> {
-        let row = reader.read(self.width)?;
+    fn draw(&self, row: Row<'_>, part: &mut Part, y: usize, tones: &Tones) {
         part.paint(0..self.width, y, |output| {
             let output = output.as_chunks_mut().0;
             match &tones.table {
@@ -113,7 +135,6 @@ impl<'a> RadiancePicture<'a> {
                 output.reverse();
             }
         });
-        Some(())
     }
 }
 
@@ -190,10 +211,10 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn read(&mut self, width: usize) -> Option<Row<'_>> {
-        if let Some(([2, 2, high @ 0..0x80, low], rest)) = self.rest.split_first_chunk()
-            && PACKED_WIDTHS.contains(&width)
+        if let Some((&header, rest)) = self.rest.split_first_chunk()
+            && packed(header, width)
         {
-            if usize::from(u16::from_be_bytes([*high, *low])) != width {
+            if usize::from(u16::from_be_bytes([header[2], header[3]])) != width {
                 return None;
             }
             self.rest = rest;
@@ -204,7 +225,7 @@ impl Reader<'_> {
             return Some(Row::Planes(&self.planes));
         }
         if let Some((row, rest)) = self.rest.split_at_checked(width * 4)
-            && !row.as_chunks().0.iter().fold(false, |has_repeat, pixel| has_repeat | is_repeat(*pixel))
+            && !has_repeat(row.as_chunks().0)
         {
             self.rest = rest;
             return Some(Row::Pixels(row.as_chunks().0));
@@ -213,6 +234,14 @@ impl Reader<'_> {
         repeated(&mut self.rest, &mut self.pixels)?;
         Some(Row::Pixels(&self.pixels))
     }
+}
+
+fn packed(header: [u8; 4], width: usize) -> bool {
+    matches!(header, [2, 2, 0..0x80, _]) && PACKED_WIDTHS.contains(&width)
+}
+
+fn has_repeat(row: &[[u8; 4]]) -> bool {
+    row.iter().fold(false, |found, pixel| found | is_repeat(*pixel))
 }
 
 fn is_repeat(pixel: [u8; 4]) -> bool {
