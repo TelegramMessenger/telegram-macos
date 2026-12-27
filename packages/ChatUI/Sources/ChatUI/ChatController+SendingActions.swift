@@ -821,13 +821,13 @@ extension ChatController {
             if let strongSelf = self {
                 let invoke:()->Void = { [weak strongSelf] in
                     guard confirmationAction?.takeIfCurrent() == true, let strongSelf else { return }
-                    func apply(_ controller: ChatController, atDate: Int32?) {
+                    func apply(_ controller: ChatController, atDate: Date?, repeatPeriod: Int32?) {
                         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: FastSettings.isChannelMessagesMuted(peerId), scheduleTime: atDate, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
+                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: FastSettings.isChannelMessagesMuted(peerId), scheduleTime: atDate.map { Int32($0.timeIntervalSince1970) }, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
                         let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(result), analyticsContext: origin, scheduled: atDate != nil, silent: false)
-                        _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: peerId, messages: [message])).start(next: { ids in
+                        _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: peerId, messages: [message.withUpdatedAttributes { $0.map { ($0 as? OutgoingScheduleInfoMessageAttribute)?.withUpdatedRepeatPeriod(repeatPeriod) ?? $0 } }])).start(next: { ids in
                             sendObservation?.complete(expectedCount: 1, ids: ids)
                         })
                         controller.chatInteraction.clearInput()
@@ -835,13 +835,10 @@ extension ChatController {
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
-                        apply(strongSelf, atDate: nil)
+                        apply(strongSelf, atDate: nil, repeatPeriod: nil)
                     case .scheduled:
-                        if let peer = strongSelf.chatInteraction.peer {
-                            strongSelf.selectSendDate(for: peer.id, analyticsContext: schedulingAnalyticsContext, action: deferredSendAction, selected: { controller, date, _ in
-                                apply(controller, atDate: Int32(date.timeIntervalSince1970))
-                            })
-                        }
+                        guard let peer = strongSelf.chatInteraction.peer else { return }
+                        strongSelf.selectSendDate(for: peer.id, analyticsContext: schedulingAnalyticsContext, action: deferredSendAction, selected: apply)
                     case .pinned, .customLink, .preview:
                         break
                     }
@@ -1111,11 +1108,7 @@ extension ChatController {
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
-                        DispatchQueue.main.async { [weak strongSelf] in
-                            if let _ = atDate {
-                                strongSelf?.openScheduledChat()
-                            }
-                        }
+                        if atDate != nil { DispatchQueue.main.async { [weak strongSelf] in strongSelf?.openScheduledChat() } }
                         apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
                     case .scheduled:
                         if let atDate = atDate {
@@ -1138,23 +1131,18 @@ extension ChatController {
             if self?.mode.customChatContents?.kind.isLocalConversation == true {
                 return
             }
-            if let strongSelf = self, let peer = strongSelf.chatInteraction.peer {
-                if let myPeer = context.myPeer as? TelegramUser {
-                    let media = TelegramMediaContact(firstName: myPeer.firstName ?? "", lastName: myPeer.lastName ?? "", phoneNumber: myPeer.phone ?? "", peerId: myPeer.id, vCardData: nil)
-                    let canSend = strongSelf.canSend(to: peer, media: media)
-                    if canSend {
-                        let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(sourcePeerId: replyId?.peerId)
-                        confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: analyticsContext, invoke: { [weak strongSelf] in
-                            guard let strongSelf else { return }
-                            let sendObservation = strongSelf.makeMessageSendObservation(.contact, analyticsContext: analyticsContext.restricting(peerId: peerId), scheduled: false, silent: false, hasReply: replyId != nil)
-                            _ = (Sender.shareContact(context: context, peerId: peerId, media: media, replyId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, threadId: strongSelf.chatInteraction.sendingThread(), sendPaidMessageStars: strongSelf.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
-                                sendObservation?.complete(expectedCount: 1, ids: ids)
-                            }, completed: scrollAfterSend)
-                            strongSelf.chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
-                        })
-                    }
-                }
-            }
+            guard let strongSelf = self, let peer = strongSelf.chatInteraction.peer, let myPeer = context.myPeer as? TelegramUser else { return }
+            let media = TelegramMediaContact(firstName: myPeer.firstName ?? "", lastName: myPeer.lastName ?? "", phoneNumber: myPeer.phone ?? "", peerId: myPeer.id, vCardData: nil)
+            guard strongSelf.canSend(to: peer, media: media) else { return }
+            let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(sourcePeerId: replyId?.peerId)
+            confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: analyticsContext, invoke: { [weak strongSelf] in
+                guard let strongSelf else { return }
+                let sendObservation = strongSelf.makeMessageSendObservation(.contact, analyticsContext: analyticsContext.restricting(peerId: peerId), scheduled: false, silent: false, hasReply: replyId != nil)
+                _ = (Sender.shareContact(context: context, peerId: peerId, media: media, replyId: replyId.flatMap { .init(messageId: $0, quote: nil, innerSubject: nil) }, threadId: strongSelf.chatInteraction.sendingThread(), sendPaidMessageStars: strongSelf.chatInteraction.presentation.sendPaidMessageStars) |> deliverOnMainQueue).start(next: { ids in
+                    sendObservation?.complete(expectedCount: 1, ids: ids)
+                }, completed: scrollAfterSend)
+                strongSelf.chatInteraction.update { $0.updatingHeader { $0.botMenu?.revealed = false } }
+            })
         }
 
         chatInteraction.sendCommand = { [weak self] command in
