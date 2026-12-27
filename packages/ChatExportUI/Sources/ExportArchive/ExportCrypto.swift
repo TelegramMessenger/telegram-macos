@@ -11,13 +11,11 @@ enum ExportCrypto {
     static let ivLength = 16
     static let tagLength = 32
     static let overhead = ivLength + tagLength
-    static let saltLength = 16
     static let exportIdLength = 16
     static let fileIdLength = 8
     static let maximumChunkSize = 1 << 30
     static let encryptionKeyLabel: [UInt8] = Array("TGX1 encryption key".utf8)
     static let authenticationKeyLabel: [UInt8] = Array("TGX1 authentication key".utf8)
-    static let checkLabel: [UInt8] = Array("TGX1 password check".utf8)
 
     struct MessagePart {
         let bytes: [UInt8]

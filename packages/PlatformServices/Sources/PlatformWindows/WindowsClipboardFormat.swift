@@ -103,7 +103,6 @@ public enum WindowsClipboardCodec {
     public static let maxPayloadBytes = 64 << 20
     public static let maxTextBytes = 16 << 20
     public static let maxFiles = 4_096
-    public static let maxImageDimension = 32_768
     public static let maxImagePixels = 16 << 20
     public static let maxPastedBitmapBytes = 2 * maxPayloadBytes
 

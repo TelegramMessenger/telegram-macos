@@ -1,6 +1,7 @@
 title "Business.Intro.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "canSave"
+meta doneState = "saving"
 meta analytics = "settings.business.intro"
 meta ready = "ready"
 meta priority = "medium"
@@ -21,6 +22,7 @@ state message = ""
 state sticker = ""
 state saved = nil
 state canSave = false
+state saving = nil
 state unsaved = false from ui.unsaved(canSave)
 
 func titleLimit() = configTitleLimit ?? 32
@@ -45,28 +47,40 @@ on picked(key) {
     canSave = draft() != saved
 }
 on done() {
-    if canSave {
+    if canSave && saving?.loading != true {
         if utf16(title) > titleLimit() {
             ui.shake("title")
         } else if utf16(message) > messageLimit() {
             ui.shake("message")
         } else {
-            canSave = false
-            business.setIntro(title, message, sticker)
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
+            saving = ["loading": true]
+            try {
+                await business.setIntro(title, message, sticker)
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            } catch e {
+                if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            saving = ["loading": false]
         }
     }
 }
 on reset() {
-    if customized() {
+    if customized() && saving?.loading != true {
         title = ""
         message = ""
         sticker = ""
-        saved = draft()
-        canSave = false
-        business.setIntro("", "", "")
-        ui.toast(l10n("Business.Updated"))
+        canSave = draft() != saved
+        saving = ["loading": true]
+        try {
+            await business.setIntro("", "", "")
+            saved = draft()
+            canSave = false
+            ui.toast(l10n("Business.Updated"))
+        } catch e {
+            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        saving = ["loading": false, "enabled": canSave]
     }
 }
 
@@ -115,4 +129,4 @@ SettingsPage(ready: ready, sections: [
         }
     }
     Spacer().frame(height: sectionGap)
-}
+}.busy(saving?.loading == true)

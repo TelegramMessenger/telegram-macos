@@ -1,6 +1,7 @@
 title "Business.GreetingMessage.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
+meta doneState = "saving"
 meta analytics = kind == "away" ? "settings.business.away" : "settings.business.greeting"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
@@ -28,6 +29,7 @@ state contactLabel = ""
 state nonContactLabel = ""
 state deletedShortcut = nil
 state changed = false
+state saving = nil
 state unsaved = false from ui.unsaved(changed)
 state picking = nil
 
@@ -196,16 +198,22 @@ on select(id, index) {
 }
 
 on done() {
-    if changed {
+    if changed && saving?.loading != true {
         if draft.enabled && draft.recipientMode == "selected" && count(draft.include) == 0 {
             ui.shake("include_chats")
             ui.shake("recipient_selected", true)
         } else if draft.enabled && shortcut().id == nil {
             ui.shake(shortcut() == nil ? "create_message" : "message")
         } else {
-            business.setMessage(kind, saveDraft())
-            ui.toast(l10n("Business.Updated"))
-            ui.done()
+            saving = ["loading": true]
+            try {
+                await business.setMessage(kind, saveDraft())
+                ui.toast(l10n("Business.Updated"))
+                ui.done()
+            } catch e {
+                if e != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            saving = ["loading": false]
         }
     }
 }
@@ -300,4 +308,4 @@ SettingsPage(sections: [
             Header(text: l10n("Business.GreetingMessage.NoActivity.Info"))
         }
     }
-}
+}.busy(saving?.loading == true)

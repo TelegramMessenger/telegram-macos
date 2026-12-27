@@ -251,7 +251,7 @@ final class LoomAppDataTests: XCTestCase {
             (.moreChannelMembers, "channelMembers"),
             (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
             (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"), (.renameDevice, "sessions"), (.reloadSessions, "sessions"),
-            (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
+            (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
             (.twoStepCheck, "twoStep"), (.twoStepSetPassword, "twoStep"), (.twoStepDisable, "twoStep"), (.twoStepReset, "twoStep"), (.loadBlockedPeers, "blockedPeople"),
             (.refreshSpeech, "transcription"), (.setSpeechSelection, "transcription"), (.setSpeechVariant, "transcription"), (.setSpeechLiveText, "transcription"), (.setSpeechLocalTranscription, "transcription"), (.downloadSpeechModel, "transcription"), (.pauseSpeechModel, "transcription"), (.deleteSpeechModels, "transcription"), (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
@@ -261,7 +261,7 @@ final class LoomAppDataTests: XCTestCase {
             (.leaveFolder, "folder.sharing"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
-        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage, .unblock, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "language", "blockedPeople", "lockdown"])
+        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .setBusinessMessage, .setChatbot, .createBusinessLink, .applyLanguage, .unblock, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "business", "business", "language", "blockedPeople", "lockdown"])
         for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
         for write in [LoomAppDataWrite.joinFolderInvite, .exportLink, .removeLink] { XCTAssertEqual(write.hostKey, "folder.sharing", write.rawValue) }
         for write in [LoomAppDataWrite.editLink, .deleteLink] { XCTAssertEqual(write.hostKey, "folder.sharelink", write.rawValue) }
@@ -1480,12 +1480,7 @@ final class LoomAppDataTests: XCTestCase {
             (.setPasscodeTimeout, [.int(Int(Int32.max) + 1)], [.int(Int(Int32.max))]),
             (.reviewJoinRequest, ["42", "7", true], ["42", "7", true]), (.reviewAllJoinRequests, ["42", false], ["42", false]),
             (.moreJoinRequests, ["42", "bo"], ["42", "bo"]), (.moreInviteImporters, ["42", "https://t.me/+AbC", true], ["42", "https://t.me/+AbC", true]),
-            (.moreInviteLinks, ["42", ""], ["42", ""]), (.setChatbot, [.null], [.null]),
-            (.setChatbot, [["bot": "42", "exclude": false, "categories": ["nonContacts", "contacts"], "peers": [3], "rights": 15]],
-             [["bot": "42", "exclude": false, "categories": ["contacts", "nonContacts"], "peers": ["3"], "excluded": [], "rights": 15]]),
-            (.setBusinessMessage, ["greetings", ["shortcutId": 21, "exclude": false, "ids": ["201"], "period": 28]],
-             ["greetings", ["shortcutId": 21, "exclude": false, "ids": ["201"], "period": 28]]),
-            (.setBusinessMessage, ["away", .null], ["away", .null]),
+            (.moreInviteLinks, ["42", ""], ["42", ""]),
             (.renameBusinessLink, ["https://t.me/m/a", ""], ["https://t.me/m/a", ""]), (.deleteBusinessLink, ["https://t.me/m/a"], ["https://t.me/m/a"]),
             (.renameQuickReply, [.double(5), "hello"], [5, "hello"]), (.deleteQuickReplies, [[1, 2]], [[1, 2]]),
             (.moreAffiliatePrograms, ["42", "revenue"], ["42", "revenue"]), (.leaveAffiliateProgram, ["42", "https://t.me/bot?start=_tgr_a"], ["42", "https://t.me/bot?start=_tgr_a"]),
@@ -1568,8 +1563,7 @@ final class LoomAppDataTests: XCTestCase {
             (.searchGifs, ["page", "recent", "", "", 0, 0]), (.searchGifs, ["page", "search", "", "", 0, 6]),
             (.setGifSaved, ["", true]), (.cancelGifSearch, []),
             (.setStickerSuggestion, ["other"]), (.setQuickReaction, [["stars": true]]), (.setQuickReaction, [["custom": 0]]),
-            (.setBusinessIntro, [.string(String(repeating: "x", count: 1025)), "", ""]),
-            (.setBusinessHours, [["timezone": "UTC", "intervals": [[0, 30_000]]]]), (.replayMedia, ["hero", "other"]), (.replayMedia, [1]),
+            (.replayMedia, ["hero", "other"]), (.replayMedia, [1]),
             (.resaleCurrencies, [["USD"]]), (.resaleCollections, [["1", "2", "3", "4", "5", "6"]]), (.resaleSort, ["other"]),
             (.walletRecipient, [0, "text"]), (.walletPeer, ["unknown", "missing"]), (.deleteReceived, ["other"]), (.convert, ["event", "other"]),
             (.selectCollection, [.int(Int.max)]), (.setNotifications, ["true"]),
@@ -1620,8 +1614,6 @@ final class LoomAppDataTests: XCTestCase {
             (.chooseSkin, [""]), (.setShortcuts, [[]]), (.setShortcuts, ["cmd+K", []]),
             (.setSpeechLiveText, ["on"]), (.deleteSpeechModels, [true]),
             (.reviewJoinRequest, ["42", "7", "yes"]), (.moreInviteImporters, ["42", "https://t.me/+AbC", "requested"]),
-            (.setChatbot, [["bot": "x"]]), (.setBusinessMessage, ["greetings", ["shortcutId": 21, "ids": [], "period": 5]]),
-            (.setBusinessMessage, ["away", ["shortcutId": 21, "ids": [], "schedule": "custom"]]),
             (.renameBusinessLink, ["", "Shop"]), (.deleteBusinessLink, [1]),
             (.renameQuickReply, [0, "hello"]), (.renameQuickReply, [5, ""]), (.reorderQuickReplies, [[1, "a"]]),
             (.moreAffiliatePrograms, ["42", "name"]), (.leaveAffiliateProgram, ["42", ""]),
@@ -1673,6 +1665,12 @@ final class LoomAppDataTests: XCTestCase {
             XCTAssertEqual(write.normalized([]), [], write.rawValue)
         }
         let valid: [(LoomAppDataWrite, [Value], [Value])] = [
+            (.setChatbot, [.null], [.null]),
+            (.setChatbot, [["bot": "42", "exclude": false, "categories": ["nonContacts", "contacts"], "peers": [3], "rights": 15]],
+             [["bot": "42", "exclude": false, "categories": ["contacts", "nonContacts"], "peers": ["3"], "excluded": [], "rights": 15]]),
+            (.setBusinessMessage, ["greetings", ["shortcutId": 21, "exclude": false, "ids": ["201"], "period": 28]],
+             ["greetings", ["shortcutId": 21, "exclude": false, "ids": ["201"], "period": 28]]),
+            (.setBusinessMessage, ["away", .null], ["away", .null]),
             (.listForSale, [20000000, "ton"], [20000000, "ton"]),
             (.sendGiftOffer, ["42", "Gift-1", ["currency": "TON", "amount": 1_000_000_000, "duration": 120]], ["42", "Gift-1", "TON", 1_000_000_000, 120, .null]),
             (.saveSharedMedia, ["photos", "m1", .null], ["photos", "m1", .null]), (.saveSharedMedia, ["photos", "m1", 720], ["photos", "m1", 720]),
@@ -1748,6 +1746,9 @@ final class LoomAppDataTests: XCTestCase {
             (.revokeInviteLink, ["42"]), (.revokeInviteLink, ["100", ""]), (.createInviteLink, ["42", ["usageLimit": -1]]), (.createInviteLink, ["42", ["stars": 0]]),
             (.createInviteLink, ["42", ["price": 5]]), (.createInviteLink, ["42", ["requestNeeded": "yes"]]),
             (.editInviteLink, ["42", link, ["stars": 100]]),
+            (.setBusinessIntro, [.string(String(repeating: "x", count: 1025)), "", ""]), (.setBusinessHours, [["timezone": "UTC", "intervals": [[0, 30_000]]]]),
+            (.setChatbot, [["bot": "x"]]), (.setBusinessMessage, ["greetings", ["shortcutId": 21, "ids": [], "period": 5]]),
+            (.setBusinessMessage, ["away", ["shortcutId": 21, "ids": [], "schedule": "custom"]]),
             (.createBusinessLink, ["x"]), (.connectAffiliate, [42]), (.fulfilStarsSubscription, []), (.setStarRefProgram, ["7", 1000, .null]), (.setStarRefProgram, ["7", 100, 0]), (.firstVisibleContact, [["not-an-id"]]),
             (.joinInvite, [.string(String(repeating: "a", count: 300))]),
             (.createBot, ["77", "", "HelpBot", false]), (.createBot, ["77", "Help", "HelpBot", "false"]),

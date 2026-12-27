@@ -112,3 +112,17 @@ test "a first custom schedule starts now and lasts a week" {
     handle("open", args: ["schedule_custom"])
     expect(draft.start != nil && draft.end == draft.start + 604800)
 }
+
+test "the page waits for the server and keeps a refused change" {
+    scenario("refused")
+    set(changed: true)
+    handle("done")
+    handle("done")
+    expect(saving.loading)
+    expectCall("ui.toast", count: 0)
+    advance(400)
+    expect(!saving.loading && changed)
+    expectCall("business.setMessage", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

@@ -122,30 +122,57 @@ extension BusinessPage {
                 return account.editBusinessChatLink(url: url, message: link.message, entities: link.entities, title: name.isEmpty ? nil : name)
             } |> deliverOnMainQueue).start(error: { _ in call.send("renameRefused", [.string(url)]) })
         case let .deleteBusinessLink(url): _ = account.deleteBusinessChatLink(url: url).start()
-        case let .setBusinessHours(schedule): _ = account.updateAccountBusinessHours(businessHours: schedule.flatMap(Self.hours)).start()
-        case let .setBusinessLocation(address, lat, lon):
-            let point = lat.flatMap { lat in lon.map { TelegramBusinessLocation.Coordinates(latitude: lat, longitude: $0) } }
-            _ = account.updateAccountBusinessLocation(businessLocation: address.isEmpty ? nil : TelegramBusinessLocation(address: address, coordinates: point)).start()
-        case let .setBusinessIntro(title, text, sticker):
-            let file = screen?.stickerFiles.file(sticker)
-            guard sticker.isEmpty || file != nil else { return }
-            _ = account.updateBusinessIntro(intro: title.isEmpty && text.isEmpty && file == nil ? nil : TelegramBusinessIntro(title: title, text: text, stickerFile: file)).start()
-        case let .setChatbot(config): _ = account.setAccountConnectedBot(bot: Self.record(config).flatMap(Self.connectedBot)).start()
-        case let .setBusinessMessage("away", draft):
-            if let draft = Self.record(draft) {
-                if let message = Self.away(draft) { _ = account.updateBusinessAwayMessage(awayMessage: message).start() }
-            } else { _ = account.updateBusinessAwayMessage(awayMessage: nil).start() }
-        case let .setBusinessMessage(_, draft):
-            if let draft = Self.record(draft) {
-                if let message = Self.greeting(draft) { _ = account.updateBusinessGreetingMessage(greetingMessage: message).start() }
-            } else { _ = account.updateBusinessGreetingMessage(greetingMessage: nil).start() }
         default: break
         }
     }
 
-    func write(_: LoomWriteRequest, call: LoomCall) {
-        call.onCancel((context.engine.accountData.createBusinessChatLink(message: "", entities: [], title: nil) |> deliverOnMainQueue).start(next: { call.reply(.string($0.url)) }, error: { error in
-            if case .tooManyLinks = error { call.fail("limit") } else { call.fail("failed") }
+    func write(_ request: LoomWriteRequest, call: LoomCall) {
+        let data = context.engine.data, account = context.engine.accountData, me = context.peerId
+        switch request.fields {
+        case let .setBusinessHours(schedule):
+            save(schedule.flatMap(Self.hours), over: data.get(Item.BusinessHours(id: me)), call) { account.updateAccountBusinessHours(businessHours: $0) }
+        case let .setBusinessLocation(address, lat, lon):
+            let point = lat.flatMap { lat in lon.map { TelegramBusinessLocation.Coordinates(latitude: lat, longitude: $0) } }
+            let location = address.isEmpty ? nil : TelegramBusinessLocation(address: address, coordinates: point)
+            save(location, over: data.get(Item.BusinessLocation(id: me)), call) { account.updateAccountBusinessLocation(businessLocation: $0) }
+        case let .setBusinessIntro(title, text, sticker):
+            let file = screen?.stickerFiles.file(sticker)
+            guard sticker.isEmpty || file != nil else { return call.fail("failed") }
+            let intro = title.isEmpty && text.isEmpty && file == nil ? nil : TelegramBusinessIntro(title: title, text: text, stickerFile: file)
+            save(.known(intro), over: data.get(Item.BusinessIntro(id: me)), call) {
+                guard case let .known(intro) = $0 else { return .complete() }
+                return account.updateBusinessIntro(intro: intro)
+            }
+        case let .setChatbot(config):
+            save(Self.record(config).flatMap(Self.connectedBot), over: data.get(Item.BusinessConnectedBot(id: me)), call) { account.setAccountConnectedBot(bot: $0) }
+        case let .setBusinessMessage("away", draft):
+            let message = Self.record(draft).flatMap(Self.away)
+            guard message != nil || draft == .null else { return call.fail("failed") }
+            save(message, over: data.get(Item.BusinessAwayMessage(id: me)), call) { account.updateBusinessAwayMessage(awayMessage: $0) }
+        case let .setBusinessMessage(_, draft):
+            let message = Self.record(draft).flatMap(Self.greeting)
+            guard message != nil || draft == .null else { return call.fail("failed") }
+            save(message, over: data.get(Item.BusinessGreetingMessage(id: me)), call) { account.updateBusinessGreetingMessage(greetingMessage: $0) }
+        default:
+            call.onCancel((account.createBusinessChatLink(message: "", entities: [], title: nil) |> deliverOnMainQueue).start(next: { call.reply(.string($0.url)) }, error: { error in
+                if case .tooManyLinks = error { call.fail("limit") } else { call.fail("failed") }
+            }).dispose)
+        }
+    }
+
+    private func save<Setting: Equatable>(_ value: Setting, over saved: Signal<Setting, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
+        Self.save(value, over: saved, refresh: context.engine.peers.fetchAndUpdateCachedPeerData(peerId: context.peerId) |> ignoreValues, call, by: send)
+    }
+
+    static func save<Setting: Equatable>(_ value: Setting, over saved: Signal<Setting, NoError>, refresh: Signal<Never, NoError>, _ call: LoomCall, by send: @escaping (Setting) -> Signal<Never, NoError>) {
+        call.waiveTimeout()
+        call.onCancel((saved |> take(1) |> deliverOnMainQueue).start(next: { old in
+            let answer = send(value) |> then(refresh) |> map { _ -> Setting in } |> then(saved |> take(1)) |> deliverOnMainQueue
+            let request = answer.start(next: { $0 == value || $0 != old ? call.reply() : call.fail("refused") })
+            call.onCancel {
+                request.dispose()
+                _ = send(old).start()
+            }
         }).dispose)
     }
 }
