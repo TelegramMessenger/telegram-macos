@@ -38,8 +38,7 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
         }
         var spoken = text as String
         if !emoji.isEmpty {
-            spoken = spoken.replacingOccurrences(of: "[ \u{2009}\u{200A}\u{202F}]{2,}", with: " ", options: .regularExpression)
-            spoken = spoken.replacingOccurrences(of: " *\n *", with: "\n", options: .regularExpression)
+            spoken = spokenTextCleanup(spoken)
         }
         return spoken.trimmingCharacters(in: .whitespacesAndNewlines)
     }
