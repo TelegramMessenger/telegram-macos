@@ -636,6 +636,10 @@ name = "telegram-quote-slices"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-rich-reveal"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-rich-text-copy"
 version = "0.1.0"
 
