@@ -1312,4 +1312,14 @@ final class LinkParsingTests: XCTestCase {
             XCTAssertTrue(matches(parse(url, options: options)), "Unexpected parse result for \(url)")
         }
     }
+
+    func testNumbersOfALinkAreReadFromAnyLetters() {
+        for (letters, number) in [("7%F0%9D%9F%B6", Int32(7)), ("%F0%9F%98%80", 0), ("-%D9%A3", 0), ("%20+12x", 12), ("99999999999", Int32.max)] {
+            guard case let .story(_, _, story, _) = parse("t.me/durov?story=\(letters)") else { return XCTFail(letters) }
+            XCTAssertEqual(story, number, letters)
+            guard case let .comments(_, _, thread, comment) = parse("tg://resolve?domain=durov&post=5&thread=\(letters)") else { return XCTFail(letters) }
+            XCTAssertEqual(thread, number, letters)
+            XCTAssertEqual(comment, 5, letters)
+        }
+    }
 }
