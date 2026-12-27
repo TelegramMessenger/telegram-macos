@@ -1,3 +1,6 @@
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +39,59 @@ class CheckoutTests(unittest.TestCase):
         absent = ("submodules/tg_owt", "submodules/tgcalls")
         self.assertEqual(self.check("Windows", absent, calls=True), self.expected(absent))
         self.assertEqual(self.check("Linux", calls=True), [])
+
+@unittest.skipUnless(shutil.which("git"), "requires Git")
+class WindowsCheckoutLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.git("init", "-q")
+        self.git("config", "core.symlinks", "false")
+
+    def git(self, *args, data=None):
+        return subprocess.run(["git", "-C", str(self.root), *args], input=data, capture_output=True, check=True).stdout
+
+    def link(self, name, target=b"real.swift"):
+        oid = self.git("hash-object", "-w", "--stdin", data=target).strip().decode("ascii")
+        self.git("update-index", "--add", "--cacheinfo", f"120000,{oid},{name}")
+        self.git("checkout-index", "-f", "--", name)
+        file = self.root / name
+        self.assertFalse(file.is_symlink())
+        self.assertEqual(file.read_bytes(), target)
+        return file
+
+    def test_exact_placeholder_is_reported_but_source_copy_is_not(self):
+        name = "packages/Example/Sources/space \u00e9 name.swift"
+        link = self.link(name)
+        self.assertIn(name, "\n".join(requirements.checkout_problems(self.root, "Windows", True, False, False)))
+        self.assertNotIn(name, "\n".join(requirements.checkout_problems(self.root, "Linux", True, False, False)))
+        link.write_text("let value = 42\n", encoding="utf-8")
+        self.assertEqual([p for p in requirements.checkout_problems(self.root, "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
+        link.unlink()
+        self.assertEqual([p for p in requirements.checkout_problems(self.root, "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
+
+    def test_test_only_and_generated_sources_do_not_block_app(self):
+        self.link("packages/Example/Tests/ExampleTests/Bootstrap.swift")
+        self.link("packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift")
+        self.assertEqual([p for p in requirements.checkout_problems(self.root, "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
+
+    def test_real_symlink_is_not_a_placeholder(self):
+        name = "packages/Example/Sources/link.swift"
+        link = self.link(name)
+        link.unlink()
+        (link.parent / "real.swift").write_text("let value = 42\n", encoding="utf-8")
+        try:
+            os.symlink("real.swift", link)
+        except OSError as error:
+            self.skipTest(f"creating symlinks is not available: {error}")
+        self.assertTrue(link.is_symlink())
+        self.assertNotIn(name, "\n".join(requirements.checkout_problems(self.root, "Windows", True, False, False)))
+
+    def test_archive_has_no_index(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual([p for p in requirements.checkout_problems(Path(folder), "Windows", True, False, False) if "Git checked out Swift symlinks" in p], [])
+
 
 if __name__ == "__main__":
     unittest.main()

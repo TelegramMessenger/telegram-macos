@@ -1,3 +1,4 @@
+import os
 import platform
 import re
 import shlex
@@ -119,6 +120,41 @@ def linux_problems(tools, libraries):
     return problems
 
 
+def windows_link_problems(root):
+    # Source archives and non-Git fixtures have no index to inspect.
+    if not (root / ".git").exists():
+        return []
+    def git(*args):
+        try:
+            result = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+            return result.stdout if result.returncode == 0 else None
+        except OSError:
+            return None
+    entries = git("ls-files", "--stage", "-z", "--", "packages")
+    if entries is None:
+        return []
+    broken = []
+    for entry in entries.split(b"\0"):
+        if not entry.startswith(b"120000 "):
+            continue
+        meta, name = entry.split(b"\t", 1)
+        _, oid, stage = meta.split()
+        name = os.fsdecode(name)
+        # Tests are not built by default; InlineStickersShare generates this source on Windows.
+        if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/") or name == "packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift":
+            continue
+        path = root / name
+        try:
+            if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+                continue
+            target = git("cat-file", "blob", oid.decode("ascii"))
+            if target and path.stat().st_size == len(target) and path.read_bytes() == target:
+                broken.append(name)
+        except OSError:
+            continue
+    return [f"Git checked out Swift symlinks as plain target names: {', '.join(broken)}. Use a checkout with working symlinks, or materialize the intended source files before building."] if broken else []
+
+
 def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     needed = {"packages/Loom": "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox": "third-party/widget-sandbox/Package.swift"}
     if system in ("Linux", "Windows"):
@@ -134,6 +170,8 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     absent = [name for name, wanted in nested.items() if wanted and not (root / "submodules/telegram-ios" / name / ("Cargo.toml" if name.endswith("engine") else "CMakeLists.txt")).is_file()]
     if absent:
         problems.append(f"not checked out in telegram-ios: {', '.join(absent)}: git -C submodules/telegram-ios submodule update --init -- {' '.join(absent)}")
+    if system == "Windows":
+        problems += windows_link_problems(root)
     return problems
 
 
