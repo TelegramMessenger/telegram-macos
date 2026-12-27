@@ -1,5 +1,6 @@
 import argparse
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -10,6 +11,7 @@ crate = Path(__file__).resolve().parent
 repository = crate.parents[1]
 module = "packages/SwiftMath/Sources/SwiftMath/"
 platform = "packages/PlatformServices/Sources/"
+platform_revision = "bda6b90a81e911f1d18eba131422d1d6920c4763"
 sources = [
     module + "MathRender/MTFont.swift",
     module + "MathRender/MTFontMathTable.swift",
@@ -380,7 +382,17 @@ x_i^2
 \displaystyle""".split("\n")
 
 
+added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hline cancel bcancel xcancel phantom hphantom vphantom
+    hspace mspace hskip mskip kern mkern tag label nonumber notag mathscr varGamma varDelta varTheta varLambda varXi varPi
+    varSigma varUpsilon varPhi varPsi varOmega lbrack rbrack lparen rparen oiint oiiint intop iddots adots ldotp
+    blacktriangleleft blacktriangleright Colon dblcolon eqcolon coloneq colonequals gtreqless lesseqgtr gtreqqless
+    lesseqqgtr eqslantgtr eqslantless curlyeqprec curlyeqsucc gtrdot lessdot mapsfrom Cap doublecap Cup
+    doublecup""".split()) + rb")(?![A-Za-z])|begin\{(?:dcases|rcases|drcases)\})")
+
+
 def original(path, revision):
+    if revision is None and path.startswith(platform):
+        revision = platform_revision
     if revision is None:
         return (repository / path).read_bytes()
     return subprocess.run(["git", "show", f"{revision}:{path}"], cwd=repository, check=True, stdout=subprocess.PIPE).stdout
@@ -453,10 +465,14 @@ def compare(swift, rust, part, path, is_same_unicode):
     expected, found = numbers(expected), numbers(found)
     assert len(expected) == len(found) == len(cases)
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
+    newer = [case for case in different if added.search(case)]
+    different = [case for case in different if not added.search(case)]
     older = [] if is_same_unicode else [case for case in different if has_letters_outside_ascii(case)]
     faults = [case for case in different if case not in older]
     name = part + path.stem
     print(f"{name}: {len(cases)} formulas, {len(faults)} different, Swift {swift_time:.1f} s, Rust {rust_time:.1f} s")
+    if newer:
+        print(f"{name}: {len(newer)} more have commands that Swift lacks")
     if older:
         print(f"{name}: {len(older)} more differ in letters whose Unicode data is older in this Swift")
     if faults:

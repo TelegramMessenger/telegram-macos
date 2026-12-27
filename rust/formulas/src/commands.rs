@@ -6,6 +6,7 @@ pub(crate) enum Command {
     Sign(Kind, char),
     Operator { name: &'static str, limits: bool },
     Space(i8),
+    Length { in_braces: bool },
     Style(LineStyle),
     Font { style: FontStyle, keeps_spaces: bool },
     Accent(Mark),
@@ -25,6 +26,13 @@ pub(crate) enum Command {
     Overline,
     Underline,
     Boxed,
+    Brace { is_above: bool },
+    Phantom { has_width: bool, has_height: bool },
+    Cross { rises: bool, falls: bool },
+    Middle,
+    Tag,
+    Label,
+    NoNumber,
     SubStack,
     Begin,
     End,
@@ -56,11 +64,11 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
     ]),
     (Kind::Open, &[
         ("lvert", '|'), ("lVert", '\u{2016}'), ("lceil", '\u{2308}'), ("lfloor", '\u{230A}'), ("langle", '\u{27E8}'),
-        ("lgroup", '\u{27EE}'), ("{", '{'),
+        ("lgroup", '\u{27EE}'), ("{", '{'), ("lparen", '('), ("lbrack", '['),
     ]),
     (Kind::Close, &[
         ("rvert", '|'), ("rVert", '\u{2016}'), ("rceil", '\u{2309}'), ("rfloor", '\u{230B}'), ("rangle", '\u{27E9}'),
-        ("rgroup", '\u{27EF}'), ("}", '}'),
+        ("rgroup", '\u{27EF}'), ("}", '}'), ("rparen", ')'), ("rbrack", ']'),
     ]),
     (Kind::Relation, &[
         ("leftarrow", '\u{2190}'), ("uparrow", '\u{2191}'), ("rightarrow", '\u{2192}'), ("downarrow", '\u{2193}'),
@@ -116,7 +124,12 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("preccurlyeq", '\u{227C}'), ("succcurlyeq", '\u{227D}'), ("gtrless", '\u{2277}'), ("lessgtr", '\u{2276}'),
         ("between", '\u{226C}'), ("eqcirc", '\u{2256}'), ("circeq", '\u{2257}'), ("risingdotseq", '\u{2253}'),
         ("fallingdotseq", '\u{2252}'), ("doteqdot", '\u{2251}'), ("bumpeq", '\u{224F}'), ("Bumpeq", '\u{224E}'),
-        ("nsubset", '\u{2284}'), ("nsupset", '\u{2285}'),
+        ("nsubset", '\u{2284}'), ("nsupset", '\u{2285}'), ("dblcolon", '\u{2237}'), ("coloneq", '\u{2254}'),
+        ("eqcolon", '\u{2255}'), ("mapsfrom", '\u{21A4}'), ("lessdot", '\u{22D6}'), ("gtrdot", '\u{22D7}'),
+        ("lesseqgtr", '\u{22DA}'), ("gtreqless", '\u{22DB}'), ("lesseqqgtr", '\u{2A8B}'),
+        ("gtreqqless", '\u{2A8C}'), ("eqslantless", '\u{2A95}'), ("eqslantgtr", '\u{2A96}'),
+        ("curlyeqprec", '\u{22DE}'), ("curlyeqsucc", '\u{22DF}'), ("blacktriangleleft", '\u{25C0}'),
+        ("blacktriangleright", '\u{25B6}'),
     ]),
     (Kind::BinaryOperator, &[
         ("times", '\u{D7}'), ("div", '\u{F7}'), ("pm", '\u{B1}'), ("dagger", '\u{2020}'), ("ddagger", '\u{2021}'),
@@ -133,9 +146,10 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("curlyvee", '\u{22CE}'), ("doublebarwedge", '\u{2A5E}'), ("centerdot", '\u{22C5}'), ("bigcirc", '\u{25EF}'),
         ("bigtriangleup", '\u{25B3}'), ("bigtriangledown", '\u{25BD}'), ("triangleleft", '\u{25C1}'),
         ("triangleright", '\u{25B7}'), ("leftthreetimes", '\u{22CB}'), ("rightthreetimes", '\u{22CC}'),
+        ("Cap", '\u{22D2}'), ("Cup", '\u{22D3}'),
     ]),
     (Kind::Punctuation, &[
-        ("colon", ':'), ("cdotp", '\u{B7}'),
+        ("colon", ':'), ("cdotp", '\u{B7}'), ("ldotp", '.'),
     ]),
     (Kind::Ordinary, &[
         ("epsilon", '\u{1D716}'), ("vartheta", '\u{1D717}'), ("phi", '\u{1D719}'), ("varrho", '\u{1D71A}'),
@@ -155,6 +169,9 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("triangledown", '\u{25BD}'), ("blacktriangle", '\u{25B2}'), ("blacktriangledown", '\u{25BC}'),
         ("S", '\u{A7}'), ("P", '\u{B6}'), ("copyright", '\u{A9}'), ("pounds", '\u{A3}'), ("yen", '\u{A5}'),
         ("backprime", '\u{2035}'), ("surd", '\u{221A}'), ("circledR", '\u{AE}'), ("Bbbk", '\u{1D55C}'),
+        ("iddots", '\u{22F0}'), ("varGamma", '\u{1D6E4}'), ("varDelta", '\u{1D6E5}'), ("varTheta", '\u{1D6E9}'),
+        ("varLambda", '\u{1D6EC}'), ("varXi", '\u{1D6EF}'), ("varPi", '\u{1D6F1}'), ("varSigma", '\u{1D6F4}'),
+        ("varUpsilon", '\u{1D6F6}'), ("varPhi", '\u{1D6F7}'), ("varPsi", '\u{1D6F9}'), ("varOmega", '\u{1D6FA}'),
     ]),
 ];
 
@@ -168,7 +185,7 @@ const OPERATORS: &[(bool, &[(&str, &str)])] = &[
         ("arccosh", "arccosh"), ("arctanh", "arctanh"), ("arccoth", "arccoth"), ("arcsech", "arcsech"),
         ("arccsch", "arccsch"), ("arg", "arg"), ("ker", "ker"), ("dim", "dim"), ("hom", "hom"), ("exp", "exp"),
         ("deg", "deg"), ("mod", "mod"), ("int", "\u{222B}"), ("iint", "\u{222C}"), ("iiint", "\u{222D}"),
-        ("iiiint", "\u{2A0C}"), ("oint", "\u{222E}"),
+        ("iiiint", "\u{2A0C}"), ("oint", "\u{222E}"), ("oiint", "\u{222F}"), ("oiiint", "\u{2230}"),
     ]),
     (true, &[
         ("lim", "lim"), ("limsup", "lim sup"), ("liminf", "lim inf"), ("max", "max"), ("min", "min"), ("sup", "sup"),
@@ -190,7 +207,8 @@ const ALIASES: &[(&str, &str)] = &[
     ("vartriangleleft", "lhd"), ("vartriangleright", "rhd"), ("trianglelefteq", "unlhd"),
     ("trianglerighteq", "unrhd"), ("vartriangle", "triangle"), ("Diamond", "lozenge"), ("hslash", "hbar"),
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
-    ("mathellipsis", "ldots"), ("dotsi", "cdots"),
+    ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
+    ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"),
 ];
 
 #[rustfmt::skip]
@@ -203,15 +221,15 @@ const DELIMITERS: &[(&str, char)] = &[
     ("langle", '\u{2329}'), ("rbrace", '}'), ("}", '}'), ("{", '{'), ("lbrace", '{'), ("lceil", '\u{2308}'),
     ("rceil", '\u{2309}'), ("lfloor", '\u{230A}'), ("rfloor", '\u{230B}'), ("ulcorner", '\u{231C}'),
     ("urcorner", '\u{231D}'), ("llcorner", '\u{231E}'), ("lrcorner", '\u{231F}'), ("llbracket", '\u{27E6}'),
-    ("rrbracket", '\u{27E7}'),
+    ("rrbracket", '\u{27E7}'), ("lbrack", '['), ("rbrack", ']'), ("lparen", '('), ("rparen", ')'),
 ];
 
 #[rustfmt::skip]
 const FONTS: &[(&str, FontStyle)] = &[
     ("mathnormal", FontStyle::Default), ("mathrm", FontStyle::Roman), ("textrm", FontStyle::Roman),
     ("rm", FontStyle::Roman), ("mathbf", FontStyle::Bold), ("bf", FontStyle::Bold), ("textbf", FontStyle::Bold),
-    ("mathcal", FontStyle::Calligraphic), ("cal", FontStyle::Calligraphic), ("mathtt", FontStyle::Typewriter),
-    ("texttt", FontStyle::Typewriter), ("mathit", FontStyle::Italic), ("textit", FontStyle::Italic),
+    ("mathcal", FontStyle::Calligraphic), ("cal", FontStyle::Calligraphic), ("mathscr", FontStyle::Calligraphic),
+    ("mathtt", FontStyle::Typewriter), ("texttt", FontStyle::Typewriter), ("mathit", FontStyle::Italic), ("textit", FontStyle::Italic),
     ("mit", FontStyle::Italic), ("mathsf", FontStyle::SansSerif), ("textsf", FontStyle::SansSerif),
     ("mathfrak", FontStyle::Fraktur), ("frak", FontStyle::Fraktur), ("mathbb", FontStyle::Blackboard),
     ("mathbfit", FontStyle::BoldItalic), ("bm", FontStyle::BoldItalic), ("boldsymbol", FontStyle::BoldItalic),
@@ -224,6 +242,9 @@ const OTHERS: &[(&str, Command)] = &[
     (";", Command::Space(5)), ("\u{37E}", Command::Space(5)), ("thickspace", Command::Space(5)), ("!", Command::Space(-3)),
     ("negthinspace", Command::Space(-3)), ("enspace", Command::Space(9)), ("quad", Command::Space(18)),
     ("qquad", Command::Space(36)),
+    ("hspace", Command::Length { in_braces: true }), ("mspace", Command::Length { in_braces: true }),
+    ("hskip", Command::Length { in_braces: false }), ("kern", Command::Length { in_braces: false }),
+    ("mskip", Command::Length { in_braces: false }), ("mkern", Command::Length { in_braces: false }),
     ("displaystyle", Command::Style(LineStyle::Display)), ("textstyle", Command::Style(LineStyle::Text)),
     ("scriptstyle", Command::Style(LineStyle::Script)), ("scriptscriptstyle", Command::Style(LineStyle::ScriptOfScript)),
     ("grave", Command::Accent(Mark::Grave)), ("acute", Command::Accent(Mark::Acute)), ("hat", Command::Accent(Mark::Hat)),
@@ -262,6 +283,13 @@ const OTHERS: &[(&str, Command)] = &[
     ("biggr", Command::Sized { size: DelimiterSize::Huge, closes: true }),
     ("Biggr", Command::Sized { size: DelimiterSize::Hugest, closes: true }),
     ("overline", Command::Overline), ("underline", Command::Underline), ("boxed", Command::Boxed),
+    ("overbrace", Command::Brace { is_above: true }), ("underbrace", Command::Brace { is_above: false }),
+    ("phantom", Command::Phantom { has_width: true, has_height: true }),
+    ("hphantom", Command::Phantom { has_width: true, has_height: false }),
+    ("vphantom", Command::Phantom { has_width: false, has_height: true }),
+    ("cancel", Command::Cross { rises: true, falls: false }), ("bcancel", Command::Cross { rises: false, falls: true }),
+    ("xcancel", Command::Cross { rises: true, falls: true }), ("middle", Command::Middle),
+    ("tag", Command::Tag), ("label", Command::Label), ("nonumber", Command::NoNumber), ("notag", Command::NoNumber),
     ("substack", Command::SubStack), ("begin", Command::Begin), ("end", Command::End),
     ("overset", Command::OverSet), ("stackrel", Command::OverSet), ("underset", Command::UnderSet),
     ("xrightarrow", Command::Arrow('\u{27F6}')), ("xleftarrow", Command::Arrow('\u{27F5}')),

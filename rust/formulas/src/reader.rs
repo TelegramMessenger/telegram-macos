@@ -9,6 +9,18 @@ use telegram_characters::{cluster_end, joins_the_next};
 pub const MAXIMUM_DEPTH: u32 = 64;
 pub const MAXIMUM_CELLS: u32 = 100_000;
 pub const MAXIMUM_BYTES: usize = 1 << 24;
+const LONGEST_SPACE: f64 = 1800.0;
+const UNITS: [(&str, f64); 9] = [
+    ("mu", 1.0),
+    ("em", 18.0),
+    ("ex", 7.75),
+    ("pt", 1.8),
+    ("bp", 1.807),
+    ("pc", 21.6),
+    ("mm", 5.121),
+    ("cm", 51.21),
+    ("in", 130.1),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorCode {
@@ -137,6 +149,8 @@ struct Reader<'a> {
     keeps_spaces: bool,
     breaks_line: bool,
     inner: Inner,
+    inner_depth: u32,
+    middles: usize,
     environment: Option<Environment<'a>>,
     formula: Formula,
 }
@@ -153,6 +167,8 @@ impl<'a> Reader<'a> {
             keeps_spaces: false,
             breaks_line: false,
             inner: Inner::Closed,
+            inner_depth: 0,
+            middles: 0,
             environment: None,
             formula: Formula {
                 text,
@@ -305,6 +321,70 @@ impl<'a> Reader<'a> {
         };
         if let Some(rest) = after(&self.source[self.at..]) {
             self.at = self.source.len() - rest.len();
+        }
+    }
+
+    fn read_length(&mut self) -> Option<i16> {
+        let rest = self.source[self.at..].trim_start_matches(' ');
+        let number = rest.trim_start_matches(['-', '+', ' ']);
+        let is_negative = rest[..rest.len() - number.len()].matches('-').count() % 2 == 1;
+        let unit = number.trim_start_matches(|character: char| character.is_ascii_digit() || character == '.');
+        let value: f64 = number[..number.len() - unit.len()].parse().ok()?;
+        let unit = unit.trim_start_matches(' ');
+        let (_, scale) = UNITS.iter().find(|(name, _)| unit.starts_with(name))?;
+        self.at = self.source.len() - unit.len() + 2;
+        let length = (value * scale).round().min(LONGEST_SPACE);
+        Some(if is_negative { -length } else { length } as i16)
+    }
+
+    fn read_space(&mut self, name: &str, in_braces: bool) -> Fallible<Atom> {
+        if in_braces {
+            self.takes(b'*');
+            self.expects(b'{', "Missing {")?;
+        }
+        let length = self
+            .read_length()
+            .ok_or_else(|| error(ErrorCode::InvalidCommand, format!("Invalid length for \\{name}")))?;
+        if in_braces {
+            self.expects(b'}', "Missing }")?;
+        }
+        Ok(Atom::new(Kind::Space, Content::Space(length)))
+    }
+
+    fn read_label(&mut self) -> Fallible<()> {
+        self.expects(b'{', "Missing {")?;
+        while !self.takes(b'}') {
+            self.take().ok_or_else(|| error(ErrorCode::MismatchedBraces, "Missing closing brace"))?;
+        }
+        Ok(())
+    }
+
+    fn read_tag(&mut self) -> Fallible<Draft> {
+        let has_brackets = !self.takes(b'*');
+        let mut list = self.single(Atom::new(Kind::Space, Content::Space(36)));
+        let bracket = |reader: &mut Self, list: &mut Draft, sign: char| {
+            if has_brackets {
+                let sign = reader.sign(Kind::Ordinary, sign);
+                reader.append(list, Atom { font: FontStyle::Roman, ..sign });
+            }
+        };
+        bracket(self, &mut list, '(');
+        let text = self.read_styled(Command::Font { style: FontStyle::Roman, keeps_spaces: true })?;
+        self.link(&mut list, text);
+        bracket(self, &mut list, ')');
+        Ok(list)
+    }
+
+    fn takes_rules(&mut self) -> bool {
+        let mut has_rule = false;
+        loop {
+            let start = self.at;
+            self.skip_whitespace();
+            if self.take() != Some(Sign::Ascii(b'\\')) || self.read_command() != "hline" {
+                self.at = start;
+                return has_rule;
+            }
+            has_rule = true;
         }
     }
 
@@ -469,11 +549,12 @@ impl<'a> Reader<'a> {
                             let text = self.added_sign(sign);
                             self.append_text(&mut list, kind, text);
                         }
-                        Command::Font { .. } | Command::Colored => {
+                        Command::Font { .. } | Command::Colored | Command::Tag => {
                             if command == Command::Colored {
                                 self.read_color()?;
                             }
-                            let group = self.read_styled(command)?;
+                            let group =
+                                if command == Command::Tag { self.read_tag()? } else { self.read_styled(command)? };
                             self.link(&mut list, group);
                             if until == Until::One {
                                 return Ok(list);
@@ -483,6 +564,21 @@ impl<'a> Reader<'a> {
                         }
                         Command::Limits(limits) => {
                             self.set_limits(previous, limits)?;
+                            continue;
+                        }
+                        Command::Label => {
+                            self.read_label()?;
+                            continue;
+                        }
+                        Command::NoNumber => continue,
+                        Command::Middle => {
+                            if until != Until::End || self.depth != self.inner_depth {
+                                return Err(error(ErrorCode::MissingLeft, "Missing matching \\left"));
+                            }
+                            let delimiter = self.read_delimiter("middle", false)?;
+                            self.append(&mut list, Atom::new(Kind::Open, Content::Middle(delimiter)));
+                            self.middles += 1;
+                            previous = List::EMPTY;
                             continue;
                         }
                         Command::Right => {
@@ -670,7 +766,7 @@ impl<'a> Reader<'a> {
             if let Some(atom) = self.atom(base.first) {
                 atom.kind = Kind::Ordinary;
             }
-            self.prepend(&mut base, Atom::new(Kind::Space, Content::Space(spacing)));
+            self.prepend(&mut base, Atom::new(Kind::Space, Content::Space(spacing.into())));
         }
         Atom::new(Kind::LargeOperator, Content::Stack { base: base.first, spacing, limits: true })
     }
@@ -709,14 +805,18 @@ impl<'a> Reader<'a> {
     }
 
     fn read_inner(&mut self) -> Fallible<Atom> {
-        let outer = self.inner;
-        self.inner = Inner::Open(None);
+        let outer = (self.inner, self.inner_depth, self.middles);
+        (self.inner, self.inner_depth, self.middles) = (Inner::Open(None), self.depth + 1, 0);
         let left = self.read_delimiter("left", false)?;
         let list = self.read_list(Until::End)?.first;
         let Inner::Open(Some(right)) = self.inner else {
             return Err(error(ErrorCode::MissingRight, "Missing \\right"));
         };
-        self.inner = outer;
+        let is_middle = |atom: &&Atom| matches!(atom.content, Content::Middle(_));
+        if self.middles > 0 && self.formula.atoms(list).filter(is_middle).count() != self.middles {
+            return Err(error(ErrorCode::MissingLeft, "Missing matching \\left"));
+        }
+        (self.inner, self.inner_depth, self.middles) = outer;
         Ok(Atom::new(Kind::Inner, Content::Inner { list, left, right, size: DelimiterSize::Fitting }))
     }
 
@@ -739,7 +839,8 @@ impl<'a> Reader<'a> {
                 let name = self.added_text(name);
                 Atom::new(Kind::LargeOperator, Content::Operator { name, limits })
             }
-            Command::Space(space) => Atom::new(Kind::Space, Content::Space(space)),
+            Command::Space(space) => Atom::new(Kind::Space, Content::Space(space.into())),
+            Command::Length { in_braces } => self.read_space(name, in_braces)?,
             Command::Style(style) => Atom::new(Kind::Style, Content::Style(style)),
             Command::Accent(mark) => {
                 let list = self.read()?;
@@ -777,6 +878,17 @@ impl<'a> Reader<'a> {
             Command::Overline => Atom::new(Kind::Overline, Content::Overline(self.read()?)),
             Command::Underline => Atom::new(Kind::Underline, Content::Underline(self.read()?)),
             Command::Boxed => Atom::new(Kind::Underline, Content::Boxed(self.read()?)),
+            Command::Brace { is_above } => {
+                let list = self.read()?;
+                let base = self.single(Atom::new(Kind::Underline, Content::Brace { list, is_above }));
+                Atom { kind: Kind::Underline, ..self.stack(base, 0) }
+            }
+            Command::Phantom { has_width, has_height } => {
+                Atom::new(Kind::Underline, Content::Phantom { list: self.read()?, has_width, has_height })
+            }
+            Command::Cross { rises, falls } => {
+                Atom::new(Kind::Underline, Content::Crossed { list: self.read()?, rises, falls })
+            }
             Command::SubStack => {
                 self.expects(b'{', "Missing {")?;
                 self.read_table(None, None, None, false)?
@@ -874,6 +986,7 @@ impl<'a> Reader<'a> {
             rows: 0,
             column_spacing: 0,
             row_spacing: 0,
+            ends_with_rule: false,
             alignments: Columns::Centered,
             first_cell: None,
         };
@@ -884,10 +997,19 @@ impl<'a> Reader<'a> {
             if first.is_none() && (self.at == self.source.len() || has_ended) {
                 break;
             }
+            let has_rule_above = first.is_none()
+                && column == 0
+                && self.environment.is_some_and(|environment| environment.name.is_some())
+                && self.takes_rules();
             let mut list = match first.take() {
                 Some(list) => list,
                 None => self.read_list(Until::End)?,
             };
+            let has_ended = self.environment.is_none_or(|environment| environment.has_ended);
+            if has_rule_above && has_ended && list.first.is_empty() {
+                table.ends_with_rule = true;
+                break;
+            }
             let row_breaks = self.environment.map_or(0, |environment| environment.row_breaks);
             if row_breaks > 1 {
                 return Err(error(ErrorCode::InvalidTableState, "Invalid table row transition"));
@@ -901,7 +1023,7 @@ impl<'a> Reader<'a> {
                 self.prepend(&mut list, Atom::new(Kind::Ordinary, Content::Text(Span::EMPTY)));
             }
             let index = self.formula.cells.len();
-            self.formula.cells.push(Cell { list: list.first, ends_row: row_breaks == 1, next: None });
+            self.formula.cells.push(Cell { list: list.first, ends_row: row_breaks == 1, has_rule_above, next: None });
             match last {
                 Some(last) => self.formula.cells[last].next = NonZeroU32::new(index as u32),
                 None => table.first_cell = Some(index as u32),
@@ -991,14 +1113,22 @@ impl<'a> Reader<'a> {
                 limited(table.columns == 3, "only have 3 columns")?;
                 Table { row_spacing: 1, column_spacing: 18, alignments: Columns::Equations, ..table }
             }
-            "cases" => {
+            "cases" | "dcases" | "rcases" | "drcases" => {
                 limited(table.columns == 1 || table.columns == 2, "have 1 or 2 columns")?;
                 let alignments = Columns::All(Alignment::Left);
-                let table = Table { column_spacing: 18, cell_style: Some(LineStyle::Text), alignments, ..table };
-                let mut list = self.single(Atom::new(Kind::Space, Content::Space(3)));
+                let style = if name.starts_with('d') { LineStyle::Display } else { LineStyle::Text };
+                let row_spacing = i8::from(style == LineStyle::Display);
+                let table = Table { column_spacing: 18, row_spacing, cell_style: Some(style), alignments, ..table };
+                let mut sides = [Delimiter::new('{'), Delimiter::INVISIBLE];
                 let table = self.table(table);
+                let mut list = Draft::EMPTY;
+                if name.ends_with("rcases") {
+                    sides = [Delimiter::INVISIBLE, Delimiter::new('}')];
+                } else {
+                    self.append(&mut list, Atom::new(Kind::Space, Content::Space(3)));
+                }
+                let [left, right] = sides;
                 self.append(&mut list, table);
-                let (left, right) = (Delimiter::new('{'), Delimiter::INVISIBLE);
                 let content = Content::Inner { list: list.first, left, right, size: DelimiterSize::Fitting };
                 return Ok(Atom::new(Kind::Inner, content));
             }

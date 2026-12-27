@@ -1,5 +1,5 @@
 use super::nodes::{Id, Part, Run};
-use super::{Piece, Typesetter};
+use super::{MAXIMUM_SIDE, Piece, Typesetter};
 use crate::font::{self, Constant, Font};
 use crate::numbers::least;
 
@@ -74,6 +74,24 @@ impl Assembly<'_> {
         }
         None
     }
+
+    fn place(&self, target: f64, mut put: impl FnMut(u16, f32)) -> Option<f64> {
+        let last = self.parts.last()?;
+        let (repeats, reach) = self.reaching(target)?;
+        let is_stretched = target > reach.smallest;
+        let gap = if is_stretched { (target - reach.smallest) as f32 / (reach.count - 1) as f32 } else { 0.0 };
+        let (mut previous, mut offset, mut at) = (None, 0.0, 0.0);
+        let parts = self.parts.iter().flat_map(|part| (0..if part.repeats { repeats } else { 1 }).map(move |_| part));
+        for (index, part) in parts.enumerate() {
+            if let Some(previous) = previous {
+                offset += self.step(previous, part);
+            }
+            at = offset as f32 + index as f32 * gap;
+            put(part.glyph, at);
+            previous = Some(part);
+        }
+        Some(if is_stretched { f64::from(at) + self.points(last.advance) } else { reach.smallest })
+    }
 }
 
 impl Typesetter<'_> {
@@ -116,24 +134,26 @@ impl Typesetter<'_> {
         let target = Some(height).filter(|height| height.is_finite())?;
         let target = least(target, size * TALLEST_ASSEMBLY);
         let assembly = Assembly { parts: self.font.parts(glyph), size, font: self.font };
-        let last = assembly.parts.last()?;
-        let (repeats, reach) = assembly.reaching(target)?;
-        let is_stretched = target > reach.smallest;
-        let gap = if is_stretched { (target - reach.smallest) as f32 / (reach.count - 1) as f32 } else { 0.0 };
         let start = self.pieces.len() as u32;
-        let (mut previous, mut offset, mut up) = (None, 0.0, 0.0);
-        let parts =
-            assembly.parts.iter().flat_map(|part| (0..if part.repeats { repeats } else { 1 }).map(move |_| part));
-        for (index, part) in parts.enumerate() {
-            if let Some(previous) = previous {
-                offset += assembly.step(previous, part);
-            }
-            up = offset as f32 + index as f32 * gap;
-            self.pieces.push(Piece { glyph: part.glyph, up });
-            previous = Some(part);
-        }
-        let ascent = if is_stretched { f64::from(up) + assembly.points(last.advance) } else { reach.smallest };
+        let ascent = assembly.place(target, |glyph, up| self.pieces.push(Piece { glyph, up }))?;
         let width = self.metrics(self.pieces[start as usize].glyph, size).0;
         Some(TallGlyph { pieces: Run { start, end: self.pieces.len() as u32 }, ascent, descent: 0.0, width })
+    }
+
+    pub(super) fn wide_pieces(&self, base: u16, width: f64, size: f64) -> (Vec<(u16, f64)>, f64) {
+        let variants = self.font.wider_or_same(&base);
+        let advance = |glyph: u16| self.metrics(glyph, size).0;
+        if let Some(variant) = variants.iter().find(|variant| advance(**variant) >= width) {
+            return (vec![(*variant, 0.0)], advance(*variant));
+        }
+        let assembly = Assembly { parts: self.font.wide_parts(base), size, font: self.font };
+        let mut pieces = Vec::new();
+        match assembly.place(least(width, MAXIMUM_SIDE), |glyph, along| pieces.push((glyph, along.into()))) {
+            Some(length) => (pieces, length),
+            None => {
+                let widest = variants.last().copied().unwrap_or(base);
+                (vec![(widest, 0.0)], advance(widest))
+            }
+        }
     }
 }
