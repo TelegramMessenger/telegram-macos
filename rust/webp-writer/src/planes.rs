@@ -14,9 +14,24 @@ pub struct Planes {
     pub alpha: Vec<u8>,
 }
 
-fn straight(pixel: &[u8]) -> [u32; 4] {
+#[inline(always)]
+fn straight<const OPAQUE: bool>(pixel: [u8; 4]) -> [u32; 4] {
     let a = u32::from(pixel[3]);
-    let channel = |c: u8| if a == 0 || a == 255 { u32::from(c) } else { ((u32::from(c) * 255 + a / 2) / a).min(255) };
+    if OPAQUE {
+        return pixel.map(u32::from);
+    }
+    const RECIPROCALS: [u32; 256] = {
+        let mut table = [0; 256];
+        let mut i = 1;
+        while i < 256 {
+            table[i] = (1u32 << 24).div_ceil(i as u32);
+            i += 1;
+        }
+        table[0] = table[255];
+        table
+    };
+    let reciprocal = u64::from(RECIPROCALS[a as usize]);
+    let channel = |c: u8| ((u64::from(u32::from(c) * 255 + a / 2) * reciprocal) >> 24).min(255) as u32;
     [channel(pixel[0]), channel(pixel[1]), channel(pixel[2]), a]
 }
 
@@ -34,24 +49,45 @@ impl Planes {
             chroma: array::from_fn(|_| vec![0; cw * height.div_ceil(2)]),
             alpha: Vec::new(),
         };
-        let opaque = rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
-        if !opaque {
-            planes.alpha = rgba.as_chunks::<4>().0.iter().map(|p| p[3]).collect()
+        let pixels = rgba.as_chunks::<4>().0;
+        if pixels.iter().all(|p| p[3] == 255) {
+            planes.convert::<true>(pixels);
+        } else {
+            planes.alpha = pixels.iter().map(|p| p[3]).collect();
+            planes.convert::<false>(pixels);
+            planes.flatten()
         }
+        planes
+    }
+
+    fn convert<const OPAQUE: bool>(&mut self, rgba: &[[u8; 4]]) {
+        let width = self.width;
+        let cw = width.div_ceil(2);
         let linear = &*LINEAR;
         let gamma = &*GAMMA;
-        for y in (0..height).step_by(2) {
-            let top = y * width;
-            let bottom = (y + 1).min(height - 1) * width;
-            for x in (0..width).step_by(2) {
+        let [u, v] = &mut self.chroma;
+        let rows = rgba.chunks(2 * width).zip(self.luma.chunks_mut(2 * width));
+        for ((src, luma_rows), (u, v)) in rows.zip(u.chunks_exact_mut(cw).zip(v.chunks_exact_mut(cw))) {
+            let (top, bottom) = src.split_at(width);
+            let bottom = if bottom.is_empty() { top } else { bottom };
+            let (y0, y1) = luma_rows.split_at_mut(width);
+            for (i, (u, v)) in u.iter_mut().zip(v).enumerate() {
+                let x = i * 2;
                 let right = (x + 1).min(width - 1);
-                let places = [top + x, top + right, bottom + x, bottom + right];
-                let pixels = places.map(|i| straight(&rgba[4 * i..4 * i + 4]));
-                for (i, pixel) in places.into_iter().zip(pixels) {
-                    planes.luma[i] = luma(pixel)
+                let pixels = [
+                    straight::<OPAQUE>(top[x]),
+                    straight::<OPAQUE>(top[right]),
+                    straight::<OPAQUE>(bottom[x]),
+                    straight::<OPAQUE>(bottom[right]),
+                ];
+                y0[x] = luma(pixels[0]);
+                y0[right] = luma(pixels[1]);
+                if !y1.is_empty() {
+                    y1[x] = luma(pixels[2]);
+                    y1[right] = luma(pixels[3]);
                 }
                 let alpha = pixels.iter().map(|p| p[3]).sum::<u32>();
-                let weighted = alpha != 0 && alpha != 1020;
+                let weighted = !OPAQUE && alpha != 0 && alpha != 1020;
                 let scale = if weighted { (1 << 19) / alpha } else { 0 };
                 let average = |channel: usize| {
                     let mut sum = 0;
@@ -66,15 +102,10 @@ impl Planes {
                 };
                 let [r, g, b] = array::from_fn(average);
                 let chroma = |v: i32| ((v + (1 << 17) + (128 << 18)) >> 18).clamp(0, 255) as u8;
-                let i = y / 2 * cw + x / 2;
-                planes.chroma[0][i] = chroma(-9719 * r - 19081 * g + 28800 * b);
-                planes.chroma[1][i] = chroma(28800 * r - 24116 * g - 4684 * b);
+                *u = chroma(-9719 * r - 19081 * g + 28800 * b);
+                *v = chroma(28800 * r - 24116 * g - 4684 * b);
             }
         }
-        if !opaque {
-            planes.flatten()
-        }
-        planes
     }
 
     fn flatten(&mut self) {
@@ -120,6 +151,20 @@ impl Planes {
                         self.chroma[1][row..row + 4].fill(v);
                     }
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reciprocal_matches_every_channel_and_alpha() {
+        for a in 0..=255u32 {
+            for c in 0..=255u32 {
+                let expected = (c * 255 + a / 2).checked_div(a).unwrap_or(c).min(255);
+                assert_eq!(straight::<false>([c as u8, 0, 0, a as u8])[0], expected);
             }
         }
     }

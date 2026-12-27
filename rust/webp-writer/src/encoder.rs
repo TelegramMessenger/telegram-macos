@@ -1,4 +1,5 @@
 use crate::bit_writer::Writer;
+use crate::block::batch::{Batch, Triples};
 use crate::block::{Block, Levels, Row};
 use crate::coefficients::{Coefficients, Kind};
 use crate::planes::Planes;
@@ -118,12 +119,15 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    fn rate(&self, luma: &Luma) -> i64 {
+    fn rate(&self, luma: &Luma, limit: i64, groups: &Triples<16>) -> i64 {
         let mut ctx = self.context;
-        let mut rate = self.coefficients.rate(&luma.averages, Kind::Averages, ctx.get(8, 8));
+        let mut rate = self.coefficients.rate(&luma.averages, Kind::Averages, ctx.get(8, 8), None);
         for (i, level) in luma.levels.iter().enumerate() {
             let (x, y) = (i % 4, i / 4);
-            rate += self.coefficients.rate(level, Kind::Details, ctx.get(x, y));
+            rate += self.coefficients.rate(level, Kind::Details, ctx.get(x, y), groups.lane(i));
+            if rate >= limit {
+                break;
+            }
             ctx.advance(x, y, level);
         }
         rate
@@ -137,34 +141,34 @@ impl Search<'_> {
         let mut trial = Luma::default();
         let mut best_cost = Cost::default();
         let mut flat = self.luma.iter().all(|&b| b == Block::solid(self.luma[0].0[0][0]));
+        let source = Batch::from_blocks(&self.luma);
         for (mode, header) in [663, 919, 872, 919].into_iter().enumerate() {
             let predictions: [Block; 16] = array::from_fn(|i| self.edges.predict(mode, average, i));
-            let mut residuals: [Block; 16] = array::from_fn(|i| self.luma[i].residual(predictions[i]));
-            let averages = Block(array::from_fn(|y| array::from_fn(|x| residuals[4 * y + x].0[0][0])));
+            let predictions = Batch::from_blocks(&predictions);
+            let mut residuals = source.residual(&predictions);
+            let averages = Block(array::from_fn(|y| array::from_fn(|x| i32::from(residuals.0[0][0][4 * y + x]))));
             let (levels, restored) = q.averages.quantize(averages.averages());
             trial.averages = levels;
-            let dc = restored.restore_averages();
-            let mut cost = Cost { header, ..Cost::default() };
-            for i in 0..16 {
-                residuals[i].0[0][0] = 0;
-                let (levels, mut restored) = q.luma.quantize(residuals[i]);
-                trial.levels[i] = levels;
-                flat &= levels.used == 0;
-                restored.0[0][0] = dc.0[i / 4][i % 4];
-                let block = restored.reconstruct(predictions[i]);
-                trial.blocks[i] = block;
-                cost.distortion += self.luma[i].distance(block);
+            residuals.0[0][0].fill(0);
+            let groups = residuals.quantize(&q.luma, &mut trial.levels);
+            flat &= trial.levels.iter().all(|l| l.used == 0);
+            let limit = if mode == 0 { i64::MAX } else { (best.score + q.whole_rate - 1) / q.whole_rate - header };
+            let rate = self.rate(&trial, limit, &groups);
+            if rate >= limit {
+                continue;
             }
+            let dc = restored.restore_averages();
+            residuals.0[0][0] = array::from_fn(|i| dc.0[i / 4][i % 4] as i16);
+            let distortion = residuals.reconstruct(&predictions, &source);
+            let mut cost =
+                Cost { header, rate, distortion: i64::from(distortion.iter().sum::<i32>()), ..Cost::default() };
             if flat {
                 cost.distortion *= 2
             }
             if mode != 0 && cost.score(q.whole_rate) >= best.score {
                 continue;
             }
-            cost.rate = self.rate(&trial);
-            if mode != 0 && cost.score(q.whole_rate) >= best.score {
-                continue;
-            }
+            trial.blocks = array::from_fn(|i| residuals.block(i));
             let texture: i64 = trial.blocks.iter().zip(&self.textures).map(|(b, t)| (b.texture() - t).abs() >> 5).sum();
             cost.texture = (q.texture_weight * texture + 128) >> 8;
             if flat {
@@ -200,6 +204,7 @@ impl Search<'_> {
         let q = self.quant;
         let mut ctx = self.context;
         let mut best = Luma { header: 211, score: 211 * q.mode_rate, ..Luma::default() };
+        let mut levels = [Levels::default(); 10];
         let mut edges = SmallEdges::new(&self.edges, beyond);
         for index in 0..16 {
             let (x, y) = (index % 4, index / 4);
@@ -212,28 +217,28 @@ impl Search<'_> {
             let mut chosen = Cost::default();
             let mut score = i64::MAX;
             let predictions = edges.predictions(index);
-            for (mode, &prediction) in predictions.iter().enumerate() {
-                let mut cost = Cost { header: i64::from(BLOCK_MODE_COSTS[offset + mode]), ..Cost::default() };
-                if cost.score(q.small_rate) >= score {
-                    continue;
-                }
-                let (levels, restored) = q.luma.quantize(source.residual(prediction));
-                let block = if levels.used == 0 { prediction } else { restored.reconstruct(prediction) };
-                cost.distortion = source.distance(block);
-                if cost.score(q.small_rate) >= score {
-                    continue;
-                }
-
+            let source = Batch::splat(source);
+            let predictions = Batch::from_blocks(&predictions);
+            let mut residuals = source.residual(&predictions);
+            let groups = residuals.quantize(&q.luma, &mut levels);
+            let distortion = residuals.reconstruct(&predictions, &source);
+            for (mode, &levels) in levels.iter().enumerate() {
+                let mut cost = Cost {
+                    header: i64::from(BLOCK_MODE_COSTS[offset + mode]),
+                    distortion: i64::from(distortion[mode]),
+                    ..Cost::default()
+                };
                 if mode > 0 && levels.details() <= 3 {
                     cost.rate = 140
                 }
                 if cost.score(q.small_rate) >= score {
                     continue;
                 }
-                cost.rate += self.coefficients.rate(&levels, Kind::Luma, context);
+                cost.rate += self.coefficients.rate(&levels, Kind::Luma, context, groups.lane(mode));
                 if cost.score(q.small_rate) >= score {
                     continue;
                 }
+                let block = residuals.block(mode);
                 cost.texture = (q.texture_weight * ((block.texture() - texture).abs() >> 5) + 128) >> 8;
                 if cost.score(q.small_rate) < score {
                     chosen = cost;
@@ -260,31 +265,30 @@ impl Search<'_> {
         let averages = edges.each_ref().map(Edges::average);
         let mut best = Chroma::default();
         let mut trial = Chroma::default();
+        let source = Batch::from_blocks(&source);
         for (mode, header) in CHROMA_HEADERS.into_iter().enumerate() {
             let mut cost = Cost { header, ..Cost::default() };
-            for plane in 0..2 {
-                let start = plane * 4;
-                let predicted: [Block; 4] = array::from_fn(|i| edges[plane].predict(mode, averages[plane], i));
-                let mut residuals: [Block; 4] = array::from_fn(|i| source[start + i].residual(predicted[i]));
-                if diffuse {
+            let predicted: [Block; 8] = array::from_fn(|i| edges[i / 4].predict(mode, averages[i / 4], i % 4));
+            let predicted = Batch::from_blocks(&predicted);
+            let mut residuals = source.residual(&predicted);
+            if diffuse {
+                for plane in 0..2 {
                     let mut spread = |i: usize, a: i32, b: i32| {
-                        let value = &mut residuals[i].0[0][0];
-                        *value += (7 * a + 8 * b) >> 3;
-                        q.chroma.diffuse(value)
+                        let slot = &mut residuals.0[0][0][plane * 4 + i];
+                        let mut value = i32::from(*slot) + ((7 * a + 8 * b) >> 3);
+                        let error = q.chroma.diffuse(&mut value);
+                        *slot = value as i16;
+                        error
                     };
                     let corner = spread(0, top.errors[plane * 2], left.errors[plane * 2]);
                     let right = spread(1, top.errors[plane * 2 + 1], corner);
                     let bottom = spread(2, corner, left.errors[plane * 2 + 1]);
                     trial.errors[plane] = [right, bottom, spread(3, right, bottom)];
                 }
-                for i in 0..4 {
-                    let (levels, restored) = q.chroma.quantize(residuals[i]);
-                    let block = restored.reconstruct(predicted[i]);
-                    trial.levels[start + i] = levels;
-                    trial.blocks[start + i] = block;
-                    cost.distortion += source[start + i].distance(block);
-                }
             }
+            let groups = residuals.quantize(&q.chroma, &mut trial.levels);
+            let distortion = residuals.reconstruct(&predicted, &source);
+            cost.distortion = i64::from(distortion.iter().sum::<i32>());
             if mode != 0 && cost.score(q.chroma_rate) >= best.score {
                 continue;
             }
@@ -292,7 +296,7 @@ impl Search<'_> {
             let mut details = 0;
             for (i, levels) in trial.levels.iter().enumerate() {
                 let (x, y) = chroma_place(i);
-                cost.rate += self.coefficients.rate(levels, Kind::Chroma, ctx.get(x, y));
+                cost.rate += self.coefficients.rate(levels, Kind::Chroma, ctx.get(x, y), groups.lane(i));
                 ctx.advance(x, y, levels);
                 details += levels.details();
             }
@@ -301,6 +305,7 @@ impl Search<'_> {
             }
             trial.score = cost.score(q.chroma_rate);
             if mode == 0 || trial.score < best.score {
+                trial.blocks = array::from_fn(|i| residuals.block(i));
                 trial.mode = mode;
                 std::mem::swap(&mut best, &mut trial);
             }
