@@ -153,6 +153,20 @@ test "one idle second asks for the pointer, hides the controls with their previe
     expectCall("ui.publish", args: [["hideCursor"]], count: 1)
 }
 
+test "a held button keeps the controls as they are and asks again after it is released" {
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("controlsAttached", args: [true])
+    advance(1010)
+    handle("controlsIdle", args: [["rootHidden": false, "leftDown": true]])
+    expect(element("pipDragBackground").exists)
+    advance(1010)
+    expectCall("ui.publish", args: [["controlsIdle"]], count: 2)
+    handle("controlsIdle", args: [["rootHidden": false]])
+    expect(!element("pipDragBackground").exists)
+    handle("controlsIdle", args: [["rootHidden": false, "leftDown": true]])
+    expect(!element("pipDragBackground").exists)
+}
+
 test "controls reopened during their fade wait a full idle second again" {
     handle("controlsAttached", args: [true])
     advance(1010)

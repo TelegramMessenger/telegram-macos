@@ -162,10 +162,10 @@ def native_stamps(manifests, asked=()):
 
 
 @cache
-def tracked(path, exclude=stamp.LEFT_OUT):
-    found = stamp.contents(path, exclude)
-    if not found:
-        raise OSError(f"git knows no file in {path}")
+def tracked(path, exclude=stamp.LEFT_OUT, required=frozenset()):
+    found = stamp.contents(path, exclude, required=required)
+    if not found or not required <= found.keys():
+        raise OSError(f"git could not read all inputs in {path}")
     return found
 
 
@@ -173,8 +173,12 @@ def fingerprint(sources, version, name):
     try:
         manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
-        paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
+        paths = [*manifests, *sorted(folders), *sorted(resources.difference(manifests, folders))]
+
+        def read(path):
+            return tracked(path, () if path in resources else stamp.LEFT_OUT, folders.get(path, frozenset()))
+
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""

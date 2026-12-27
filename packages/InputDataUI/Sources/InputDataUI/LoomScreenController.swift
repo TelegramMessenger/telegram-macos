@@ -534,7 +534,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var screenSource: LoomScreenSource { source }
     private var observers: [(slot: String, last: Value?, handler: (Value) -> Void)] = []
-    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, nil, handler)) }
+    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, loomView?.runtime.value(of: slot), handler)) }
     private func notifyObservers() {
         guard let view = loomView else { return }
         for i in observers.indices {
@@ -864,7 +864,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     open override var isOpaque: Bool { hasClearBackground ? false : super.isOpaque }
     public var isBarReal = false
-    open override var barIsReal: Bool { isBarReal }
+    open override var barIsReal: Bool { isBarReal && navigationController?.hidesBarChrome(of: self) != true }
     open override func loadBarSlots() -> NavigationBarSlots {
         loadBarButtons()
         if let sections = makeSectionsBar() {
@@ -1131,7 +1131,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var modalBottomInset: CGFloat = 0 { didSet { applyInsets() } }
     public weak var sizingSection: LoomScreenController? { didSet { sizingSection?.onContentHeight = { [weak self] height in self?.onContentHeight?(height) } } }
     public var listHeight: CGFloat {
-        if let sizingSection { return sizingSection.listHeight }
+        if let height = sizingSection?.listHeight { return height > 0 ? height + max(0, (contentSectionsBar?.contentHeight ?? 0) - LoomModals.metric("headerHeight", screen: screenId)) : 0 }
         let measure = meta["measureOutsideScrollState"]?.asString.flatMap { loomView?.runtime.value(of: $0) }
         guard let loomView, let scroll = measure?.asString.flatMap({ loomView.element(id: $0) }).flatMap({ $0.kind == .scroll ? $0 : nil }) ?? loomView.firstScroll() else { return 0 }
         let content = scroll.contentSize.height - scroll.contentInsetTop - scroll.contentInsetBottom

@@ -3,6 +3,9 @@ meta host = "FeatureScreensUI.FolderSettingsPage"
 title "ChatList.Filter.Title"
 meta done = "Navigation.Done"
 meta doneState = "doneBar"
+meta button = "Modal.Save"
+meta buttonState = "doneBar"
+meta cancelButton = "Modal.Cancel"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.folders.folder"
@@ -92,7 +95,7 @@ func linkSlug(url) {
 
 func hasDraft() = !saving && data.changed
 func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
-func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : "Navigation.Done", "enabled": true, "loading": saving]
+func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : leadingFolderIcon() ? "Modal.Save" : "Navigation.Done", "enabled": true, "loading": saving]
 
 on syncData() {
     doneBar = folderBar()
@@ -164,6 +167,10 @@ on done() {
             }
         }
     }
+}
+
+on primary() {
+    emit("done")
 }
 
 on openPeer(id) {

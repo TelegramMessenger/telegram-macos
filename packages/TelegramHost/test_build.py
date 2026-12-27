@@ -79,7 +79,9 @@ class BuildTests(unittest.TestCase):
         for dependency in answer["dependencies"]:
             dependency["path"] = str((folder / dependency["path"]).resolve())
         for target in answer["targets"]:
-            resources = sorted((folder / target["path"]).glob("*.txt"))
+            source = folder / target["path"]
+            resources = sorted(source.glob("*.txt"))
+            target["sources"] = [str(file.relative_to(source)) for file in source.rglob("*.swift")]
             if resources:
                 target["resources"] = [{"path": str(resource)} for resource in resources]
         return answer
@@ -132,6 +134,37 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
         (self.root / "packages/Loom/Sources/Native/new.swift").unlink()
         self.assertEqual(self.helpers(), ["PhotoService", "FilmService"])
+
+    def test_sources_named_by_swiftpm_count_even_when_git_ignores_them(self):
+        local = "packages/Loom/Sources/Interface/build/Local Value.swift"
+        self.helpers()
+        self.write(local, "one")
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not an input")
+        self.assertEqual(self.helpers(), [])
+        self.write(local, "two")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.git("add", "-f", "--", local)
+        self.assertEqual(self.helpers(), [])
+        (self.root / local).unlink()
+        self.assertEqual(self.helpers(), ["FilmService"])
+
+    def test_a_source_missing_after_swiftpm_listed_it_prevents_reuse(self):
+        self.helpers()
+
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Films":
+                answer["targets"][0]["sources"].append("build/missing.swift")
+            return answer
+
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.assertEqual(self.helpers(), ["FilmService"])
 
     def test_declared_resources_are_inputs_even_when_stamp_leaves_out_their_extension(self):
         def describe(folder):

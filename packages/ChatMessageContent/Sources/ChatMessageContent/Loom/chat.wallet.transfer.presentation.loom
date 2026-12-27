@@ -4,6 +4,7 @@ meta structuralAnimation = 0
 meta acceptsFocus = false
 
 import text
+import amounts from "telegram:amounts"
 
 state output = nil
 state card = nil
@@ -220,10 +221,43 @@ func walletSentBounce() {
     ]
 }
 
+func transferSummaryAmount(nanograms) {
+    let grouped = formatUnits(1000, 0)
+    let amount = amounts.gramAmount(nanograms, amounts.decimalSeparator(), substring(grouped, 1, count(grouped) - 3), 3)
+    let signed = startsWith(amount, "-") ? amount : "+" + amount
+    return signed + (amount == "1" ? l10n("Wallet.CardView.GramUnit") : l10n("Wallet.CardView.GramsUnit"))
+}
+
+func transferSummaryAddress(address) {
+    let groups = map(range(ceil(count(address) / 4)), i => substring(address, i * 4, min(count(address), i * 4 + 4)))
+    return join(map(range(ceil(count(groups) / 6)), i => join(slice(groups, i * 6, min(count(groups), i * 6 + 6)), " ")), "\n")
+}
+
+component TransferSummary(summary, width, height) {
+    let amount = transferSummaryAmount(summary.amount)
+    let measured = text.size(amount, ["size": 22, "weight": "semibold", "design": "rounded"])[0]
+    let amountSize = min(22, floor(22 * (width - 30) / max(1, measured)))
+    WalletCardFrame(width: width, height: height, radius: 20) {
+        WalletCardSheen().offset(x: (width - 380) / 2, y: (height - 295) / 2)
+        VStack(spacing: 6) {
+            CardText(text: amount, size: amountSize).lineLimit(1).id("wallet-summary-amount")
+            if summary.name != "" {
+                CardText(text: upper(summary.name), size: 12, style: "mono").lineLimit(1).id("wallet-summary-name")
+            }
+            if summary.address != "" {
+                CardText(text: transferSummaryAddress(summary.address), size: 10, style: "code")
+                    .lineLimit(3).textAlign(.center).id("wallet-summary-address")
+            }
+        }.frame(width: width - 24, height: height).offset(x: 12)
+    }
+}
+
 if card != nil {
     let f = walletCardLayout(card, caption, size, scale)
     let surface = walletBackdrop(card)
     let disabled = held || selecting
+    let interactive = !disabled && card.summary == nil
+    let statusBadge = card.summary == nil ? badge : mergeRecord(badge, ["status": "received"])
     let cardMotion = walletCardMotion(motion)
     ZStack(alignment: .topLeading) {
     ZStack(alignment: .topLeading) {
@@ -233,9 +267,14 @@ if card != nil {
         } else {
             ColorFill(color: surface.color) {}.frame(width: size[0], height: size[1]).accessibility(role: "none").id("wallet-fill")
         }
-        Media("wallet.card").frame(width: f.card[2], height: f.card[3]).margin(top: f.card[1], leading: f.card[0]).id("wallet-card")
-        if badge.status != "" {
-            TransferRibbonBadge(b: ribbonBadge(badge, card, [f.badge[0], f.badge[1]], scale)).margin(top: f.badge[1], leading: f.badge[0])
+        if card.summary == nil {
+            Media("wallet.card").frame(width: f.card[2], height: f.card[3]).margin(top: f.card[1], leading: f.card[0]).id("wallet-card")
+        } else {
+            TransferSummary(summary: card.summary, width: f.card[2], height: f.card[3])
+                .margin(top: f.card[1], leading: f.card[0]).id("wallet-summary")
+        }
+        if statusBadge.status != "" {
+            TransferRibbonBadge(b: ribbonBadge(statusBadge, card, [f.badge[0], f.badge[1]], scale)).margin(top: f.badge[1], leading: f.badge[0])
                 .aboveNatives().accessibility(role: "none").id("wallet-badge")
         }
         if caption != nil {
@@ -245,10 +284,10 @@ if card != nil {
                 .aboveNatives().accessibility(role: "staticTextValue", value: caption.spoken).id("wallet-caption")
         }
     }
-        .opacity(held ? 0 : 1).disabled(disabled).pressScale(disabled ? 1 : 1.03)
-        .onTap { if !disabled { emit("openTransfer", walletDecrypt(card.encrypted, caption, f.caption, x, y)) } }
-        .onAccessibilityPress { if !disabled { emit("openTransfer", false) } }
-        .accessibility(card.label, role: disabled ? "none" : "buttonWithChildren").id("wallet-transfer")
+        .opacity(held ? 0 : 1).disabled(disabled || card.summary != nil).pressScale(interactive ? 1.03 : 1)
+        .onTap { if interactive { emit("openTransfer", walletDecrypt(card.encrypted, caption, f.caption, x, y)) } }
+        .onAccessibilityPress { if interactive { emit("openTransfer", false) } }
+        .accessibility(card.label, role: card.summary != nil ? "group" : disabled ? "none" : "buttonWithChildren").id("wallet-transfer")
     }.frame(width: size[0], height: size[1])
         .keyframes(scale: motion.landing > 0 ? walletLandingBump(motion.power) : nil, duration: 1, curve: "linear", restart: motion.landing)
     }.frame(width: size[0], height: size[1])

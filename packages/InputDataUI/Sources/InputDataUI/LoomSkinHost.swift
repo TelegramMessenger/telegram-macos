@@ -263,7 +263,7 @@ public enum LoomSkinHost {
         }
         if animated == false { navigation.controller.readyOnce() }
         if isBox, let screen = navigation.controller as? LoomScreenController { chrome.chromeFooter = LoomSkinBoxChrome.footer(screen, box: navigation) }
-        LoomScreens.present(navigation, for: window, style: LoomModalStyle(animation, animated: animate))
+        LoomScreens.present(navigation, for: window, style: LoomModalStyle(animation, animated: animate), replacesSameClass: !isBox)
         return true
     }
     public static func installChrome(_ resolver: LoomScreenResolver, _ watcher: LoomOverrideWatcher) -> [LoomOverrideWatcher.Subscription] {
@@ -320,7 +320,8 @@ public final class LoomSkinBoxChrome {
     var radius: CGFloat?
     var placement: Value?
     var chromeScreen: String?
-    var chromeFooter: ModalInteractions?
+    var chromeFooter: ModalInteractions? { didSet { footerHeight = chromeFooter?.height ?? 0 } }
+    private var footerHeight: CGFloat = 0
     public var fillsWindow = false
     public var isClosable = true
     public var dynamicBackground: (() -> PlatformColor)?
@@ -342,6 +343,7 @@ public final class LoomSkinBoxChrome {
             guard let navigation else { return }
             self?.observe(navigation.controller)
             navigation.modal?.updateHeader(animated: true)
+            if let self, let height = chromeFooter?.height, height != (navigation.stack.count > 1 ? 0 : footerHeight) { navigation.modal?.setInteractionHeight(height: footerHeight - height) }
         }
         observe(navigation.controller)
     }
@@ -353,11 +355,10 @@ public final class LoomSkinBoxChrome {
         let title = screen.flatMap { Self.text($0, "titleState") }.flatMap { $0.isEmpty ? nil : $0 } ?? top.defaultBarTitle
         let subtitle = screen.flatMap { Self.text($0, "subtitleState") }
         let left = navigation.stack.count > 1 ? ModalHeaderData(image: theme.icons[.chatNavigationBack], isCloseButton: false) : nil
-        return (left, ModalHeaderData(title: title, subtitle: subtitle), screen?.doneModalHeader ?? screen.flatMap(Self.menu) ?? ModalHeaderData(isCloseButton: true))
+        return (left, ModalHeaderData(title: title, subtitle: subtitle), left == nil && chromeFooter != nil && screen?.doneModalHeader != nil ? nil : screen?.doneModalHeader ?? screen.flatMap(Self.menu) ?? ModalHeaderData(isCloseButton: true))
     }
     static func footer(_ screen: LoomScreenController, box: LoomNavigationHost) -> ModalInteractions? {
-        let accept = screen.meta["button"]?.asString.map { screen.localize($0) }
-        let cancel = screen.meta["cancelButton"]?.asString.map { screen.localize($0) }
+        let (accept, cancel) = (acceptTitle(screen), screen.meta["cancelButton"]?.asString.map { screen.localize($0) })
         guard let title = accept ?? cancel else { return nil }
         let height = screen.meta["buttonHeight"]?.asDouble.flatMap { $0.isFinite && $0 > 0 ? CGFloat($0) : nil } ?? LoomScreens.defaultButtonHeight(screen: screen.meta["sensitive"]?.isTruthy == true ? nil : screen.screenId)
         let interactions = ModalInteractions(acceptTitle: title, accept: { [weak screen, weak box] in
@@ -365,14 +366,17 @@ public final class LoomSkinBoxChrome {
             screen.handle("primary", directInput: Platform.current.input.currentEvent?.kind == .mouseUp)
         }, cancelTitle: accept == nil ? nil : cancel, cancel: accept == nil || cancel == nil ? nil : { [weak screen, weak box] in
             guard let screen, !screen.handle("cancel") else { return }
-            box?.modal?.close()
+            box?.leaveStack { [weak box] in box?.modal?.close() }
         }, height: height, singleButton: accept == nil || cancel == nil)
         interactions.contentFlowsBehind = false
         return interactions
     }
+    private static func acceptTitle(_ screen: LoomScreenController) -> String? {
+        let title: String? = if case let .record(button)? = screen.boundState("buttonState") { button["title"]?.asString } else { nil }
+        return screen.meta["button"]?.asString.map { screen.localize(title ?? $0) }
+    }
     private static func menu(_ screen: LoomScreenController) -> ModalHeaderData? {
-        guard let slot = screen.meta["boxMenu"]?.asString,
-              case let .record(spec)? = screen.slotValue(slot),
+        guard case let .record(spec)? = screen.boundState("boxMenu"),
               spec["hidden"]?.isTruthy != true, let name = spec["image"]?.asString,
               let image = screen.environment.context.theme.images?(name) else { return nil }
         return ModalHeaderData(image: image, handler: { [weak screen] in screen?.handle("boxMenu") }, isCloseButton: false, accessibilityLabel: spec["label"].map { screen.localize($0.text) })
@@ -387,17 +391,13 @@ public final class LoomSkinBoxChrome {
         guard let screen = top as? LoomScreenController, !observedScreens.contains(screen) else { return }
         observedScreens.add(screen)
         let refresh = { [weak navigation, weak screen] in
-            if let screen, navigation?.controller === screen { navigation?.modal?.updateHeader(animated: false) }
+            guard let screen, let navigation, navigation.controller === screen else { return }
+            if navigation.stack.count == 1, let title = Self.acceptTitle(screen) { navigation.modalOptions.chromeFooter?.acceptTitle = title }
+            navigation.modal?.updateHeader(animated: false)
         }
-        for slot in ["titleState", "subtitleState", "doneState", "buttonState", "boxMenu"].compactMap({ screen.meta[$0]?.asString }) {
-            screen.observe(slot) { _ in refresh() }
-        }
+        ["titleState", "subtitleState", "doneState", "buttonState", "boxMenu"].compactMap { screen.meta[$0]?.asString }.forEach { screen.observe($0) { _ in refresh() } }
         guard case let .record(spec)? = placement, spec["kind"]?.asString == "layer" || spec["top"] != nil, screen.onContentHeight == nil else { return }
         var last = screen.listHeight
-        screen.onContentHeight = { height in
-            guard height != last else { return }
-            last = height
-            refresh()
-        }
+        screen.onContentHeight = { height in if height != last { last = height; refresh() } }
     }
 }

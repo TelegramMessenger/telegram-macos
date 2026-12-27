@@ -5,11 +5,6 @@ import MediaPlayerCore
 import Postbox
 import TelegramCore
 
-public enum PictureInPictureControlMode {
-    case normal
-    case pip
-}
-
 private final class PictureInPictureSession {
     private let panel: PlatformAuxiliaryWindow
     private let events: HandlerWindow
@@ -29,17 +24,14 @@ private final class PictureInPictureSession {
     init(_ control: SVideoController, panel: PlatformAuxiliaryWindow, item: MGalleryItem, viewer: GalleryViewer, origin: CGPoint) {
         self.viewer = viewer
         self.control = control
-        let minSize = control.view.frame.size.aspectFilled(CGSize(width: 120, height: 120))
-        let size = item.notFittedSize.aspectFilled(CGSize(width: 250, height: 250)).aspectFilled(minSize)
-        videoSize = size
+        videoSize = item.notFittedSize
         restoreRect = CGRect(origin: origin, size: control.view.frame.size)
         self.item = item
-        let frame = CGRect(origin: origin, size: size)
         self.panel = panel
-        panel.setFrame(frame)
-        events = Hosts.current.popupWindow(frame)
+        panel.setFrame(restoreRect)
+        events = Hosts.current.popupWindow(restoreRect)
         let host = stage.view
-        host.frame = CGRect(origin: .zero, size: size)
+        host.frame = CGRect(origin: .zero, size: restoreRect.size)
         host.layer?.cornerRadius = 4
         if #available(macOS 10.15, *) { host.layer?.cornerCurve = .continuous }
         panel.content = host
@@ -96,7 +88,7 @@ private final class PictureInPictureSession {
             self?.updateQuarterTurn(orientation?.isQuarterTurn == true)
         }))
 
-        self.control.setMode(.pip)
+        self.control.setPipMode(true)
     }
 
     private func updateQuarterTurn(_ quarter: Bool) {
@@ -126,7 +118,7 @@ private final class PictureInPictureSession {
         if window === self { window = nil }
         if control.isPictureInPicture {
             control.pause()
-            control.didExit()
+            control.deactivateMediaControls()
         }
     }
 
@@ -142,7 +134,7 @@ private final class PictureInPictureSession {
         if control.isPictureInPicture {
             control.pause()
         }
-        self.control.setMode(.normal)
+        self.control.setPipMode(false)
     }
 
     private func findAndMoveToCorner() {

@@ -82,7 +82,7 @@ public final class SVideoController {
     private var scrubbingFrame = Promise<MediaPlayerFramePreviewResult?>(nil)
     private var scrubbingFrames = false
     private var scrubbingFrameDisposable: Disposable?
-    private var frameStepDisposable: Disposable?
+    private let frameStepDisposable = MetaDisposable()
     private let isProtected: Bool
     private let isControlsLimited: Bool
     private let message: Message?
@@ -105,9 +105,7 @@ public final class SVideoController {
         return _videoFramePreview
     }
 
-    public func setMode(_ mode: PictureInPictureControlMode) {
-        view.setMode(mode)
-    }
+    func setPipMode(_ isPipMode: Bool) { view.setPipMode(isPipMode) }
 
     public init(context: any AccountContextProtocol, reference: FileMediaReference, message: Message?, isProtected: Bool = false, isControlsLimited: Bool = false) {
         self.reference = reference
@@ -178,8 +176,7 @@ public final class SVideoController {
             scrubbingFrame.set(.single(nil))
             _videoFramePreview?.cancelPendingFrames()
             scrubbingFrames = false
-            frameStepDisposable?.dispose()
-            frameStepDisposable = nil
+            frameStepDisposable.set(nil)
             frameStepTimestamp = nil
         }
         _videoFramePreview = nil
@@ -236,16 +233,6 @@ public final class SVideoController {
         isPaused = true
         frameStepTimestamp = nil
         mediaPlayer.pause()
-    }
-
-    public func play() {
-        isPaused = false
-        frameStepTimestamp = nil
-        play(nil)
-    }
-
-    public func didExit() {
-        if pictureInPicture { deactivateMediaControls() }
     }
 
     public func isPlaying() -> Bool { !isPaused }
@@ -467,8 +454,7 @@ public final class SVideoController {
         }, rewind: { [weak self] timestamp in
             guard let self else { return }
             self.frameStepTimestamp = timestamp
-            self.frameStepDisposable?.dispose()
-            self.frameStepDisposable = nil
+            self.frameStepDisposable.set(nil)
             self.view.hideFrameStepOverlay()
             self.mediaPlayer.seek(timestamp)
         }, scrobbling: { [weak self] timecode in
@@ -547,10 +533,9 @@ public final class SVideoController {
         frameStepTimestamp = timestamp
         mediaPlayer.seek(timestamp)
         if isHLSVideo(file: reference.media), let videoFramePreview {
-            frameStepDisposable?.dispose()
-            frameStepDisposable = (firstFrameStepImage(from: videoFramePreview.generatedFrames) |> deliverOnMainQueue).start(next: { [weak self] in
+            frameStepDisposable.set((firstFrameStepImage(from: videoFramePreview.generatedFrames) |> deliverOnMainQueue).start(next: { [weak self] in
                 self?.view.showFrameStepImage($0)
-            })
+            }))
             videoFramePreview.generateFrame(at: timestamp)
         }
     }
@@ -600,8 +585,7 @@ public final class SVideoController {
     }
 
     deinit {
-        [statusDisposable, bufferingDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable].forEach { $0.dispose() }
-        frameStepDisposable?.dispose()
+        [statusDisposable, bufferingDisposable, mediaPlaybackStateDisposable, adStateDisposable, nextAdDisposable, partDisposable, frameStepDisposable].forEach { $0.dispose() }
         scrubbingFrameDisposable?.dispose()
         stopObservingCursorFocus()
         showCursorIfHidden()

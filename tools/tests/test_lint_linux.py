@@ -420,27 +420,104 @@ let package = Package(name: "Base", targets: [library])
         self.assertEqual(results[0], results[1])
         self.assertIn("Base.swiftmodule", results[0][1])
 
-    def test_a_cached_c_module_moves_to_the_checkout_that_still_has_it(self):
+    def test_native_module_cache_is_scoped_to_each_checkout(self):
         with unittest.mock.patch.object(FakeToolchain, "clang", "true"):
             for name in ("first", "second"):
                 self.write(f"{name}/tools/.keep", "")
-                self.package("Rules", [target("Rules")], folder=f"{name}/packages")
-                os.remove(os.path.join(self.root, name, "packages/Rules/Sources/Rules/File.swift"))
+                self.package("Rules", [target("Rules", {"byName": ["Native", None]}),
+                                       target("Native", kind="system"), target("Pure")], folder=f"{name}/packages")
+                for target_name in ("Rules", "Native"):
+                    os.remove(os.path.join(self.root, name, f"packages/Rules/Sources/{target_name}/File.swift"))
                 self.write(f"{name}/packages/Rules/Sources/Rules/Rules.c", "")
                 self.write(f"{name}/packages/Rules/Sources/Rules/include/Rules.h", "")
+                self.write(f"{name}/packages/Rules/Sources/Native/Native.h", "")
 
-            def flags(name):
-                with contextlib.redirect_stdout(io.StringIO()):
-                    self.assertEqual(lint.main(["--root", os.path.join(self.root, name), "--cache", self.cache]), 0)
-                stored = [entry for entry in Path(self.cache, "modules").glob("Rules-*/result.json")]
-                self.assertEqual(len(stored), 1)
-                return json.loads(stored[0].read_text())["flags"][-1], (stored[0].parent / "module.modulemap").read_text()
+            def run(name):
+                code, output = self.run_lint("--root", os.path.join(self.root, name), "--json")
+                self.assertEqual(code, 0, output)
+                self.assertEqual(json.loads(output)["packages"]["Rules"]["Rules"]["state"], "passed")
 
-            self.assertIn("first", flags("first")[0])
-            self.assertIn("first", flags("second")[0])
+            def stored(module):
+                return sorted(Path(self.cache, "modules").glob(f"{module}-*/result.json"))
+
+            run("first")
+            run("second")
+            for module in ("Rules", "Native"):
+                self.assertEqual(len(stored(module)), 2)
+                folders = set()
+                for result in stored(module):
+                    flags = json.loads(result.read_text())["flags"]
+                    folder = flags[-1][2:]
+                    self.assertTrue(os.path.isdir(folder))
+                    self.assertIn(folder, (result.parent / "module.modulemap").read_text())
+                    folders.add(folder)
+                suffix = "Rules/include" if module == "Rules" else "Native"
+                self.assertEqual(folders, {os.path.join(self.root, name, "packages/Rules/Sources", suffix)
+                                           for name in ("first", "second")})
+            self.assertEqual(len(stored("Pure")), 1)
+            before = sorted(os.listdir(os.path.join(self.cache, "modules")))
             shutil.rmtree(os.path.join(self.root, "first"))
-            for text in flags("second"):
-                self.assertIn("second", text)
+            run("second")
+            self.assertEqual(sorted(os.listdir(os.path.join(self.cache, "modules"))), before)
+
+    @unittest.skipUnless(os.name != "nt" and (shutil.which("clang") or shutil.which("cc")), "needs a native C compiler")
+    def test_a_new_dependent_cannot_read_another_checkouts_header(self):
+        compiler = shutil.which("clang")
+        if not compiler:
+            compiler = self.write("native-compiler", """#!/usr/bin/env python3
+import os, sys
+cc = %r
+os.execv(cc, [cc, *(flag for flag in sys.argv[1:] if flag != "-fblocks")])
+""" % shutil.which("cc"))
+            os.chmod(compiler, 0o755)
+        for checkout in ("first", "second"):
+            names = ("Rules", "Good", "Wrong")
+            self.package("Fixture", [target("Rules"), *(target(name, {"byName": ["Rules", None]}) for name in names[1:])], folder=f"{checkout}/packages")
+            for name in names:
+                os.remove(os.path.join(self.root, checkout, f"packages/Fixture/Sources/{name}/File.swift"))
+            self.write(f"{checkout}/packages/Fixture/Sources/Rules/Rules.c", '#include "Rules.h"\n')
+            self.write(f"{checkout}/packages/Fixture/Sources/Rules/include/Rules.h", "#define VALUE 1\n")
+            for name, value in (("Good", 1), ("Wrong", 2)):
+                self.write(f"{checkout}/packages/Fixture/Sources/{name}/Check.c", f'#include "Rules.h"\n#if VALUE != {value}\n#error wrong header\n#endif\n')
+        with unittest.mock.patch.object(FakeToolchain, "clang", compiler):
+            code, output = self.run_lint("--root", os.path.join(self.root, "first"), "Rules", "--json")
+            self.assertEqual(code, 0, output)
+            self.assertEqual(json.loads(output)["packages"]["Fixture"]["Rules"]["state"], "passed")
+            self.write("first/packages/Fixture/Sources/Rules/include/Rules.h", "#define VALUE 2\n")
+            self.write(f"second/{lint.BASELINE}", json.dumps({"total": 2, "modules": {"Fixture": ["Good", "Wrong"]}}))
+            code, output = self.run_lint("--root", os.path.join(self.root, "second"), "--ci", "--json")
+            results = json.loads(output)["packages"]["Fixture"]
+            self.assertEqual(code, 1, output)
+            self.assertEqual(results["Good"]["state"], "passed", output)
+            self.assertEqual(results["Wrong"]["state"], "failed", output)
+
+    def test_a_resolved_swift_include_path_is_part_of_the_cache_key(self):
+        settings = [{"tool": "swift", "kind": {"headerSearchPath": {"_0": "headers"}}}]
+        for checkout in ("first", "second"):
+            self.package("Feature", [target("Feature", settings=settings)], folder=f"{checkout}/packages")
+            self.write(f"{checkout}/packages/Feature/Sources/Feature/headers/Rules.h", "#define VALUE 1")
+            code, output = self.run_lint("--root", os.path.join(self.root, checkout), "Feature", "--json")
+            self.assertEqual(code, 0, output)
+        arguments = list(Path(self.cache, "modules").glob("Feature-*/arguments"))
+        self.assertEqual(len(arguments), 2)
+        for checkout in ("first", "second"):
+            path = "-I" + os.path.join(self.root, checkout, "packages/Feature/Sources/Feature/headers")
+            self.assertTrue(any(path in [json.loads(line) for line in file.read_text().splitlines()] for file in arguments))
+
+    def test_binary_header_locations_scope_their_cached_swift_users(self):
+        for checkout in ("first", "second"):
+            self.package("Wallet", [target("Library", kind="binary", path="Library.xcframework"),
+                                    target("Wallet", {"byName": ["Library", None]})], folder=f"{checkout}/packages")
+            self.write(f"{checkout}/{lint.ALLOW}", json.dumps({"linux_libraries": {"Wallet/Library": "native library"}}))
+            self.write(f"{checkout}/packages/Wallet/Sources/Library/module.modulemap", "module Library {}")
+            code, output = self.run_lint("--root", os.path.join(self.root, checkout), "Wallet", "--json")
+            self.assertEqual(code, 0, output)
+        arguments = sorted(Path(self.cache, "modules").glob("Wallet-*/arguments"))
+        self.assertEqual(len(arguments), 2)
+        for checkout in ("first", "second"):
+            path = os.path.join(self.root, checkout, "packages/Wallet/Sources/Library/module.modulemap")
+            self.assertTrue(any("-fmodule-map-file=" + path in [json.loads(line) for line in file.read_text().splitlines()]
+                                for file in arguments))
 
 
 if __name__ == "__main__":

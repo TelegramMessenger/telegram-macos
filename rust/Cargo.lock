@@ -72,6 +72,13 @@ name = "telegram-images"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-message-search"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-models"
 version = "0.1.0"
 
@@ -91,6 +98,13 @@ name = "telegram-picture-filters"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-png-pixels"
+version = "0.1.0"
+dependencies = [
+ "telegram-zip-archive",
+]
+
+[[package]]
 name = "telegram-png-writer"
 version = "0.1.0"
 dependencies = [
@@ -103,6 +117,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-qr-writer"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-rich-text-copy"
 version = "0.1.0"
 
 [[package]]
@@ -119,6 +137,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-svg"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-text-runs"
 version = "0.1.0"
 
 [[package]]

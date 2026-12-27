@@ -178,8 +178,8 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         if let media = actionMedia {
             guard let content = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: context, entry: entry, theme: presentation, text: text),
                   text.length > 0 else { return nil }
-            if #available(macOS 10.15, *), ChatHistoryUIHooks.wallet != nil {
-                walletTransferData = content.walletTransferData
+            if #available(macOS 10.15, *), let transfer = content.walletTransferData, transfer.isIncoming || ChatHistoryUIHooks.wallet != nil {
+                walletTransferData = transfer
             }
             ChatServiceContent.applyBoldMarkup(to: text)
         } else if storyMention != nil, let story = message.media.first as? TelegramMediaStory {
