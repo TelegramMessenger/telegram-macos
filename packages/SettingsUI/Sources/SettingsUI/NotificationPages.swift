@@ -380,7 +380,7 @@ extension NotificationPage {
     }
     static func exception(_ exception: NotificationExceptions.Exception) -> Value {
         let settings = exception.settings, story = settings.storySettings
-        return ["kind": .string(kind(exception.peer)), "mute": .string(mute(settings.muteState).name), "sound": .string(NotificationTones.id(settings.messageSound)),
+        return ["kind": .string(kind(exception.peer)), "mute": .string(mute(settings.muteState).name), "sound": .string(NotificationTones.id(settings.messageSound)), "previews": .string("\(settings.displayPreviews)"),
                 "storyHideSender": .string("\(story.hideSender)"), "storyMute": .string("\(story.mute)"), "storySound": .string(NotificationTones.id(story.sound))]
     }
     static func preferences(_ settings: InAppNotificationSettings, _ global: Global, _ state: (exceptions: [NotificationExceptions.Exception], loaded: Bool, session: RecentAccountSession?, inAppSounds: Bool),
