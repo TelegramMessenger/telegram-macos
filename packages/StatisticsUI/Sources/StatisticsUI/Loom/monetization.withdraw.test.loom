@@ -41,3 +41,14 @@ test "a limit too long for one line takes a second line" {
     set(amountText: "1", data: ["ready": true, "openingBalance": 50000, "availableBalance": 50000, "configuredMinimum": 100000000000000, "configuredMaximum": 10000000])
     expect(element("limit-text").frame.height > 24)
 }
+
+test "a withdrawal with a fraction asks for a whole number and pays nothing out" {
+    handle("input", args: ["1250,5"])
+    expect(state("amountText") == "1250,5" && element("limit-text").text == "Enter a whole number from 1 to 50000.")
+    expect(!element("withdraw").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["12 505"])
+    handle("primary")
+    expectCall("ui.done", args: [12505], count: 1)
+}
