@@ -114,3 +114,46 @@ fn a_non_sticker_hides_the_sticker_until_its_end() {
     assert_eq!(got.iter().map(|p| p.style.sticker).collect::<Vec<_>>(), [Some(7), Some(7), None, None, Some(7)]);
     assert!(got.iter().all(|p| !p.continues));
 }
+
+#[test]
+fn ordered_ranges_keep_the_base_in_gaps_and_cuts_inside_matching_styles() {
+    let layers = [
+        Layer { range: 0..8, format: Base { face_and_ink: 3, strike: true, underline: false, link: Some(5) } },
+        Layer { range: 1..2, format: Link(5) },
+        Layer { range: 2..4, format: Link(9) },
+        Layer { range: 4..5, format: Base { face_and_ink: 7, strike: false, underline: true, link: None } },
+        Layer { range: 6..7, format: Boundary },
+    ];
+    let got = pieces(8, &layers);
+    let base = Style { face_and_ink: 3, strike: true, link: Some(5), ..Style::default() };
+    let other = Style { face_and_ink: 7, underline: true, ..Style::default() };
+    let parts: Vec<_> = got.iter().map(|p| (p.range.clone(), p.style, p.continues)).collect();
+    assert_eq!(
+        parts,
+        [
+            (0..1, base, false),
+            (1..2, base, true),
+            (2..4, Style { link: Some(9), ..base }, false),
+            (4..5, other, false),
+            (5..6, base, false),
+            (6..7, base, true),
+            (7..8, base, true),
+        ]
+    );
+}
+
+#[test]
+fn adjacent_emoji_keep_separate_pieces_even_with_the_same_key() {
+    let layers = [Layer { range: 0..2, format: Emoji(0) }, Layer { range: 2..4, format: Emoji(0) }];
+    let got = pieces(4, &layers);
+    assert_eq!(got.len(), 2);
+    assert!(got.iter().all(|p| p.style.emoji == Some(0) && !p.continues));
+}
+
+#[test]
+fn empty_marks_still_cut_the_text_before_decoding() {
+    let layers = [Layer { range: 0..4, format: Strike }, Layer { range: 2..2, format: Link(1) }];
+    let got = pieces(4, &layers);
+    assert_eq!(got.iter().map(|p| (p.range.clone(), p.continues)).collect::<Vec<_>>(), [(0..2, false), (2..4, true)]);
+    assert!(got.iter().all(|p| p.style.strike && p.style.link.is_none()));
+}
