@@ -67,11 +67,9 @@ final class EditableInputToken {
         shapedTitle = nil
 
         var image: LoomPixelImage?
-        #if canImport(AppKit) && !LOOM_PORTABLE
         if #available(macOS 11.0, *) {
             image = LoomImage(symbol: "doc.on.clipboard", size: CGFloat(iconFont), weight: .medium)?.precomposed(theme.accentColor.cgColor, scale: scale)
         }
-        #endif
         iconSize = image?.backingSize ?? .zero
         var look = LoomTheme(colors: [
             "clear": PlatformColor.clear.cgColor,
