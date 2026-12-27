@@ -1296,9 +1296,9 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.sent.count, 0)
         XCTAssertEqual(chat.text, "abc")
         XCTAssertEqual(chat.forwards, [forwarded])
-        interaction.sendAppFile(sticker, false, nil, false, nil, nil, nil)
+        interaction.sendAppFile(sticker, true, nil, false, nil, nil, nil)
         XCTAssertTrue(chat.reach { chat.sent.count == 3 && chat.forwards.isEmpty })
-        XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, 1)
+        XCTAssertEqual(chat.sent.filter(\.muted).map(\.text).sorted(), ["", message(5, in: anna).text, "abc"])
         XCTAssertEqual(chat.text, "")
     }
 }
