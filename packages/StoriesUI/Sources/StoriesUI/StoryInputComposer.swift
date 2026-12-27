@@ -208,7 +208,7 @@ final class StoryInputComposer {
         let messages = state.mediaCall?.messages
         let sendAs = sendAsHolder?.view.frame.size
         let storySize = StoryLayoutView.size
-        let stageX = Double(bar.stageX), pageWidth = Double(bar.view.superview?.frame.width ?? size.width)
+        let stageX = Double(bar.stage.x), pageWidth = Double(bar.stage.width)
         let price: Value = arguments.chatSession.presentation.sendPaidMessageStars.map { .int(Int($0.value)) } ?? .null
         let starPrice: Value = state.messageStarPrice.map { .int(Int($0)) } ?? .null
         let hasUnread = state.lastHideMessageId.map { last in messages?.messages.contains { $0.id.id > last } == true } ?? false

@@ -38,7 +38,7 @@ final class StoryInputBar {
     private var recordings: [StoryRecorderOverlayWindowController] = []
     var activeRect: CGRect?
     var onAttached: () -> Void = {}
-    var stageX: CGFloat = 0
+    var stage: (x: CGFloat, width: CGFloat) = (0, 0)
 
     var view: LoomView { screen.view }
     var window: HandlerWindow? { screen.view.window as? HandlerWindow }
