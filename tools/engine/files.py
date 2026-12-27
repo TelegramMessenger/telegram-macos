@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -121,7 +122,14 @@ def mirror(source, target, kept=()):
         if new.is_dir():
             mirror(new, old, kept)
         elif not old.exists() or old.read_bytes() != new.read_bytes():
-            shutil.copyfile(new, old)
+            if old.exists() and old.stat().st_nlink > 1:
+                with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
+                    pending = Path(scratch) / old.name
+                    shutil.copyfile(new, pending)
+                    shutil.copymode(old, pending)
+                    pending.replace(old)
+            else:
+                shutil.copyfile(new, old)
 
 
 def listed(folder):
