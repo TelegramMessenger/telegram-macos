@@ -180,3 +180,25 @@ fn engine_limits_and_first_overrun() {
     assert_eq!(error.resource, "nodes");
     assert!(!error.fits_doubled);
 }
+
+#[test]
+fn link_and_command_prefixes_keep_the_last_character_whole() {
+    fn check(text: &str, expected: &str) {
+        for context in [Context::Link(text), Context::Command(text)] {
+            assert_eq!(context.fields(false, false, false).text, Some(expected));
+        }
+    }
+
+    check("", "");
+    let short = "é".repeat(512);
+    check(&short, &short);
+    let ascii = "x".repeat(1024);
+    check(&ascii, &ascii);
+    check(&format!("{ascii}z"), &ascii);
+    for last in ["e\u{301}", "1\u{fe0f}\u{20e3}", "\r\n", "🇳🇱"] {
+        let prefix = "x".repeat(1023) + last;
+        check(&format!("{prefix}z"), &prefix);
+    }
+    let prefix = String::from("\r\n") + &"x".repeat(1023);
+    check(&format!("{prefix}z"), &prefix);
+}
