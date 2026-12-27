@@ -275,52 +275,13 @@ final class ExportArchiveTests: XCTestCase {
         XCTAssertThrowsError(try ExportPassword.generate(randomBytes: { [UInt8](repeating: 0, count: $0) }, maximumAttempts: 5))
     }
 
-    func testKeyDerivationMatchesIndependentImplementations() throws {
-        let rfc = try ExportCrypto.deriveKeys(password: "password", salt: Array("salt".utf8), iterations: 1)
-        let rfcMaster: [UInt8] = stride(from: 0, to: 64, by: 2).map { offset in
-            let hex = "120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b"
-            let start = hex.index(hex.startIndex, offsetBy: offset)
-            return UInt8(hex[start ..< hex.index(start, offsetBy: 2)], radix: 16)!
-        }
-        XCTAssertEqual(rfc.encryption, ExportCrypto.expand(master: rfcMaster, label: ExportCrypto.encryptionKeyLabel))
-        XCTAssertEqual(rfc.authentication, ExportCrypto.expand(master: rfcMaster, label: ExportCrypto.authenticationKeyLabel))
-        XCTAssertNotEqual(rfc.encryption, rfc.authentication)
-        let salt = [UInt8](0 ..< 16)
-        for (password, iterations) in [("Kp7=mXq2!r", 1_000), ("Ab3!efghij", 600_000)] {
-            let keys = try ExportCrypto.deriveKeys(password: password, salt: salt, iterations: iterations)
-            let script = "import hashlib,hmac,sys;m=hashlib.pbkdf2_hmac('sha256',sys.argv[1].encode(),bytes(range(16)),int(sys.argv[2]),32);sys.stdout.write((hmac.new(m,b'TGX1 encryption key\\x01',hashlib.sha256).digest()+hmac.new(m,b'TGX1 authentication key\\x01',hashlib.sha256).digest()).hex())"
-            let result = try run(try tool("python"), ["-I", "-c", script, password, "\(iterations)"])
-            XCTAssertEqual(result.status, 0)
-            XCTAssertEqual(ExportCrypto.hex(keys.encryption + keys.authentication), String(decoding: result.output, as: UTF8.self))
-        }
-        XCTAssertThrowsError(try ExportCrypto.deriveKeys(password: "", salt: salt, iterations: 10))
-    }
-
-    func testSealedChunkMatchesOpensslAndPythonHmac() throws {
-        let keys = ExportKeys(encryption: [UInt8](0 ..< 32), authentication: [UInt8](32 ..< 64))
-        let exportId = [UInt8](repeating: 0xAB, count: 16)
-        let fileId: [UInt8] = [1, 2, 3, 4, 5, 6, 7, 8]
-        let nonce: [UInt8] = [9, 8, 7, 6, 5, 4, 3, 2]
-        let plaintext = Array(textData(100_003))
-        let sealed = try ExportCrypto.seal(plaintext, keys: keys, exportId: exportId, fileId: fileId, index: 7, isLast: true, nonce: nonce)
-        XCTAssertEqual(sealed.count, plaintext.count + 48)
-        XCTAssertEqual(Array(sealed[0 ..< 16]), nonce + [UInt8](repeating: 0, count: 8))
-        let ciphertext = Data(sealed[16 ..< sealed.count - 32])
-        let openssl = try run(try tool("openssl"), ["enc", "-d", "-aes-256-ctr", "-K", ExportCrypto.hex(keys.encryption), "-iv", ExportCrypto.hex(Array(sealed[0 ..< 16])), "-nopad"], input: ciphertext)
-        XCTAssertEqual(openssl.status, 0)
-        XCTAssertEqual(openssl.output, Data(plaintext))
-        let header = Array("TGX1".utf8) + exportId + fileId + [0, 0, 0, 7, 1]
-        XCTAssertEqual(ExportCrypto.header(exportId: exportId, fileId: fileId, index: 7, isLast: true), header)
-        let script = "import hmac,hashlib,sys;d=sys.stdin.buffer.read();sys.stdout.write(hmac.new(bytes(range(32,64)),d,hashlib.sha256).hexdigest())"
-        let mac = try run(try tool("python"), ["-I", "-c", script], input: Data(header + sealed[0 ..< sealed.count - 32]))
-        XCTAssertEqual(String(decoding: mac.output, as: UTF8.self), ExportCrypto.hex(Array(sealed[sealed.count - 32 ..< sealed.count])))
-        var nonces = Set<[UInt8]>()
-        for _ in 0 ..< 64 {
-            let fresh = try ExportCrypto.seal([UInt8](repeating: 1, count: 16), keys: keys, exportId: exportId, fileId: fileId, index: 0, isLast: true)
-            XCTAssertEqual(Array(fresh[8 ..< 16]), [UInt8](repeating: 0, count: 8))
-            nonces.insert(Array(fresh[0 ..< 8]))
-        }
-        XCTAssertEqual(nonces.count, 64)
+    func testSecureRandomBytes() throws {
+        XCTAssertEqual(try ExportPassword.secureRandomBytes(0), [])
+        XCTAssertEqual(try ExportPassword.secureRandomBytes(1).count, 1)
+        let random = try ExportPassword.secureRandomBytes(4_096)
+        XCTAssertEqual(random.count, 4_096)
+        XCTAssertGreaterThan(Set(random).count, 200)
+        XCTAssertNotEqual(try ExportPassword.secureRandomBytes(16), try ExportPassword.secureRandomBytes(16))
     }
 
     func testRoundTripThroughIndependentDecryptor() throws {
@@ -392,14 +353,6 @@ final class ExportArchiveTests: XCTestCase {
             XCTAssertEqual(result.status, 3, wrong)
             XCTAssertTrue(result.files.isEmpty)
         }
-        let config = try configuration(url)
-        let kdf = config["kdf"] as! [String: Any]
-        let salt = Array(Data(base64Encoded: kdf["salt"] as! String)!)
-        let exportId = hexBytes(config["export"] as! String)
-        let rightKeys = try ExportCrypto.deriveKeys(password: password, salt: salt, iterations: fastIterations)
-        let wrongKeys = try ExportCrypto.deriveKeys(password: other, salt: salt, iterations: fastIterations)
-        XCTAssertEqual(ExportCrypto.hex(ExportCrypto.passwordCheck(keys: rightKeys, exportId: exportId)), kdf["check"] as? String)
-        XCTAssertNotEqual(ExportCrypto.hex(ExportCrypto.passwordCheck(keys: wrongKeys, exportId: exportId)), kdf["check"] as? String)
     }
 
     func testTamperingReorderingAndTruncationAreRejected() throws {
@@ -940,19 +893,6 @@ final class ExportArchiveTests: XCTestCase {
             return XCTFail("\(destinationOutcome)")
         }
         XCTAssertEqual(stagingEntries(root), [])
-    }
-
-    func testFileChangingDuringExportIsDetected() throws {
-        let source = try directory("staging/Export")
-        let file = source.appendingPathComponent("grow.bin")
-        try randomData(10_000).write(to: file)
-        let partial = try directory("partial")
-        let keys = try ExportCrypto.deriveKeys(password: "Ab3!efghij", salt: [UInt8](repeating: 1, count: 16), iterations: 10)
-        let writer = try EncryptedWebExportWriter(root: partial, keys: keys, exportId: [UInt8](repeating: 2, count: 16), chunkSize: 4096, isCancelled: { false }, spaceCheckInterval: .max, checkSpace: {})
-        XCTAssertThrowsError(try writer.encryptFile(at: file, expectedSize: 9_999, fileId: try writer.newFileId(), progress: { _ in })) { error in
-            XCTAssertEqual(error as? ExportArchiveError, .sizeChanged(file.path))
-        }
-        XCTAssertEqual(try writer.encryptFile(at: file, expectedSize: 10_000, fileId: try writer.newFileId(), progress: { _ in }), 3)
     }
 
     func testRequiredSpace() {

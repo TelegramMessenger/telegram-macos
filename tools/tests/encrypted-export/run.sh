@@ -15,12 +15,11 @@ let package = Package(
     name: "EncryptedExportTests",
     platforms: [.macOS(.v10_13)],
     dependencies: [
-        .package(name: "BoundedInflate", path: "$ROOT/packages/BoundedInflate"),
         .package(name: "TelegramRust", path: "$ROOT/packages/TelegramRust"),
     ],
     targets: [
         .target(name: "ExportArchive", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/ExportArchive"),
-        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/ExportArchiveTests"),
+        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive"], path: "Tests/ExportArchiveTests"),
     ]
 )
 MANIFEST
