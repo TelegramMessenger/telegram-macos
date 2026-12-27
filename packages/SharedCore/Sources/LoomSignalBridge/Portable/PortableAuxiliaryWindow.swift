@@ -12,7 +12,7 @@ final class PortableAuxiliaryWindow: PortableWindow, PlatformAuxiliaryWindow {
     private let kind: PlatformAuxiliaryWindowKind
 
     init?(_ kind: PlatformAuxiliaryWindowKind, contentRect: CGRect, title: String) {
-        guard kind != .effect else { return nil }
+        guard kind != .effect, LoomPresentedWindow.presenter != nil else { return nil }
         self.kind = kind
         super.init(size: contentRect.size)
         (origin, isVisible, isKeyWindow) = (contentRect.origin, false, false)

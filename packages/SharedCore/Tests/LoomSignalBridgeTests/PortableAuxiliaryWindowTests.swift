@@ -7,13 +7,13 @@ import PlatformServices
 import XCTest
 
 final class PortableAuxiliaryWindowTests: XCTestCase {
-    private let frame = CGRect(x: 30, y: 40, width: 320, height: 180), previous = Platform.current
+    private let frame = CGRect(x: 30, y: 40, width: 320, height: 180), previous = Platform.current, presenter = WindowPresenter()
 
-    override func tearDown() { Platform.install(previous) }
+    override func setUp() { PortableHosts.installBridge(); LoomPresentedWindow.presenter = presenter }
+    override func tearDown() { LoomPresentedWindow.presenter = nil; Platform.install(previous) }
 
     private func make(_ kind: PlatformAuxiliaryWindowKind) throws -> PortableAuxiliaryWindow {
-        PortableHosts.installBridge()
-        return try XCTUnwrap(Platform.current.application.makeAuxiliaryWindow(kind, contentRect: frame, title: "Title") as? PortableAuxiliaryWindow)
+        try XCTUnwrap(Platform.current.application.makeAuxiliaryWindow(kind, contentRect: frame, title: "Title") as? PortableAuxiliaryWindow)
     }
 
     func testEveryKindStartsHiddenInItsFrameAndAnEffectStaysInTheWindowOfTheApp() throws {
@@ -26,6 +26,8 @@ final class PortableAuxiliaryWindowTests: XCTestCase {
             XCTAssertEqual([window.isBorderless, window.isFloating, window.root.backgroundColor == .black], Array(repeating: kind == .media, count: 3))
         }
         XCTAssertNil(Platform.current.application.makeAuxiliaryWindow(.effect, contentRect: frame, title: "Title"))
+        LoomPresentedWindow.presenter = nil
+        XCTAssertNil(Platform.current.application.makeAuxiliaryWindow(.media, contentRect: frame, title: "Title"), "a film would play in a window that nobody shows")
     }
 
     func testContentFillsTheWindowAndLeavesIt() throws {
@@ -84,9 +86,7 @@ final class PortableAuxiliaryWindowTests: XCTestCase {
     }
 
     func testTheSystemCarriesTheWindowAndHoldsItsLimits() throws {
-        let presenter = WindowPresenter(), window = try make(.media), sizes = [CGSize(width: 160, height: 90), CGSize(width: 640, height: 360), CGSize(width: 16, height: 9)]
-        LoomPresentedWindow.presenter = presenter
-        defer { LoomPresentedWindow.presenter = nil }
+        let window = try make(.media), sizes = [CGSize(width: 160, height: 90), CGSize(width: 640, height: 360), CGSize(width: 16, height: 9)]
         window.drag(with: event(.mouseDown, in: window))
         XCTAssertTrue(presenter.carried.first === window)
         (window.minimumContentSize, window.maximumContentSize, window.aspectRatio) = (sizes[0], sizes[1], sizes[2])
