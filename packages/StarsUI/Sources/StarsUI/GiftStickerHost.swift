@@ -45,7 +45,7 @@ public final class GiftCardsLoom: LoomPageBackend {
                 return .record(record)
             }
             let flags = LoomAppDataAccountBackend.filters.mapValues { Value.bool(state.filter.contains($0)) }
-            emit(LoomAppDataUpdate(["ready": true, "gifts": .list(rows), "sorting": .string(state.sorting == .value ? "value" : "date"), "filter": .record(flags)]))
+            emit(LoomAppDataUpdate(["ready": true, "loading": .bool(state.dataState == .loading), "gifts": .list(rows), "sorting": .string(state.sorting == .value ? "value" : "date"), "filter": .record(flags)]))
         })
         return { [weak self] in
             subscription.dispose()
