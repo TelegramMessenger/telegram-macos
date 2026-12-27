@@ -1,0 +1,42 @@
+use telegram_video_thumbnail::{Color, Format, Frame, Shown, Thumbnail, thumbnail};
+
+const UPRIGHT: [f64; 4] = [1.0, 0.0, 0.0, 1.0];
+const TURNED: [f64; 4] = [0.0, 1.0, -1.0, 0.0];
+
+fn shrunk(width: usize, height: usize, luma: u8, matrix: [f64; 4], maximum: f64) -> Option<Thumbnail> {
+    let mut bytes = vec![128; Format::FullRange.byte_count(width, height)?];
+    bytes[..width * height].fill(luma);
+    let frame = Frame::new(Format::FullRange, width, height, &bytes, Color::default())?;
+    let shown = Shown { width, height, sample_aspect_ratio: 1.0, matrix: Some(matrix) };
+    thumbnail(&frame, &shown, maximum, maximum)
+}
+
+#[test]
+fn averages_stay_right_where_the_column_sums_grow_wider() {
+    for side in [256, 257, 258, 259, 1024, 4096] {
+        for matrix in [UPRIGHT, TURNED] {
+            let picture = shrunk(side, side, 255, matrix, 1.0).expect("a thumbnail");
+            assert_eq!(picture.bgra, [255, 255, 255, 255], "side {side}");
+        }
+    }
+}
+
+#[test]
+fn refuses_what_has_no_thumbnail() {
+    assert!(Frame::new(Format::VideoRange, 0, 1, &[], Color::default()).is_none());
+    assert!(Frame::new(Format::VideoRange, 8193, 1, &vec![0; 8193 + 8194], Color::default()).is_none());
+    assert!(Frame::new(Format::VideoRange, 2, 2, &[0; 5], Color::default()).is_none());
+    let bytes = [0; 16];
+    let bgra = Frame::new(Format::Bgra, 2, 2, &bytes, Color::default()).expect("a frame");
+    let shown = Shown { width: 2, height: 2, sample_aspect_ratio: 1.0, matrix: Some(UPRIGHT) };
+    assert!(thumbnail(&bgra, &shown, 2.0, 2.0).is_none());
+    let video = Frame::new(Format::VideoRange, 2, 2, &bytes[..6], Color::default()).expect("a frame");
+    for matrix in [None, Some([0.0; 4]), Some([1.0, 1.0, 1.0, 1.0]), Some([f64::NAN, 0.0, 0.0, 1.0])] {
+        assert!(thumbnail(&video, &Shown { matrix, ..shown }, 2.0, 2.0).is_none());
+    }
+    for maximum in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(thumbnail(&video, &shown, maximum, 2.0).is_none());
+    }
+    let huge = Shown { matrix: Some([32768.0, 0.0, 0.0, 32768.0]), ..shown };
+    assert!(thumbnail(&video, &huge, 1e9, 1e9).is_none());
+}
