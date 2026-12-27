@@ -474,6 +474,7 @@
   "TelegramStart -> ImageCanvasUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> InstantPageUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> InviteLinksUI": "The start code links the screens it opens by id, as the app target does on the Mac",
+  "TelegramStart -> ModelPreviewUI": "The start code links the screens it opens by id, as the app target does on the Mac",
   "TelegramStart -> MediaDecodeXPC": "The films of a window on Linux and Windows are decoded with it; the lint reads the manifest as a Mac does",
   "TelegramTests -> LocalAnimations": "Only the tests of the helper services on Linux use it; the lint reads the manifest as a Mac does",
   "TelegramTests -> LoomNavigation": "Only the tests of the helper services on Linux use it; the lint reads the manifest as a Mac does",
@@ -551,5 +552,7 @@
   "StoriesUI -> ChatMessageContent": "The story viewer shows the row of reactions of the chat itself instead of through a hook (#3885)",
   "FeatureNavigation -> TelegramMediaImages": "One state and one preview of a video avatar for the profile, Settings and the avatar editor, which read the picture in the helper (#3885)",
   "GalleryUI -> CaptureExclusion": "The viewer hides protected media from captures itself instead of through two hooks (#3885)",
-  "WindowsServicesTests -> PlatformTestSupport": "The import stands under #if os(Windows), where the lint does not look"
+  "WindowsServicesTests -> PlatformTestSupport": "The import stands under #if os(Windows), where the lint does not look",
+  "LockdownDialogs -> LoomTelegramAPI": "Answers the requests of the confirmation slider and Lockdown settings documents itself (#3885)",
+  "ModelPreviewUI -> LoomTelegramAPI": "Answers the requests of the 3D model viewer document itself (#3885)"
 }

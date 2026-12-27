@@ -213,7 +213,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     public let hub = LoomAppDataHub()
     public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
     private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
-    private lazy var lockdownPrivacy = LoomAppDataLockdownPrivacy(engine: engine)
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let networkUsageRevision = ValuePromise<Int>(0, ignoreRepeated: true), archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     private let sensitiveUpdate = MetaDisposable()
@@ -1041,7 +1040,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             }
         case .myBoosts: return myBoosts(records)
         case .inactiveChannels: return inactiveChannels(records)
-        case .lockdownPrivacy(let inputLoad): return lockdownPrivacy.read(load: (inputLoad ?? false))
         case .termsOfService: return termsOfService()
         case .checkPublicName, .checkUsername:
             let name: String, target: PeerId?
@@ -2260,7 +2258,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .updateTheme(let title, let slug): saveTheme(title, slug: slug, call)
         case .createTheme(let title): saveTheme(title, slug: nil, call)
         case .customStyleSlugs, .styleExample, .createStyle, .editStyle: styleWrite(requestWrite, call)
-        case .setContactsOnly(let inputOn): lockdownPrivacy.setContactsOnly(inputOn, call: call) { complete(call, $0) }
         case .acceptTerms(let inputId):
             guard shownTerms.contains(inputId) else { return call.fail("invalid") }
             complete(call, engine.accountData.acceptTermsOfService(id: inputId))

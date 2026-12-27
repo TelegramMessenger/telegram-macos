@@ -234,6 +234,7 @@ final class LoomAppDataTests: XCTestCase {
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
             (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
+            (.lockdown, "lockdown"), (.lockdownPrivacy, "lockdown"),
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
@@ -252,9 +253,12 @@ final class LoomAppDataTests: XCTestCase {
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
             (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
+            (.enableLockdown, "lockdown"), (.disableLockdown, "lockdown"), (.setLockdownRule, "lockdown"),
+            (.confirmDissolve, "confirmSlider"), (.confirmSlide, "confirmSlider"), (.confirmInteracting, "confirmSlider"),
+            (.openModel, "modelViewer"), (.showModelInFinder, "modelViewer"), (.saveModelAs, "modelViewer"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
-        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage].map(\.hostKey), ["stickerGrid", "invites", "business", "language"])
+        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "language", "lockdown"])
         for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
     }
 

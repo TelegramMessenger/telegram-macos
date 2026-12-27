@@ -1,12 +1,13 @@
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import ModelPreviewCore
 import PlatformServices
 import TelegramTheme
 
-private final class ModelViewerTarget: LoomScreenLibrary {
+final class ModelViewerTarget: LoomAppDataHost, LoomScreenLibrary {
     let request: ModelViewerRequest, source: ModelPreviewSource
     init(_ request: ModelViewerRequest) {
         self.request = request
@@ -24,25 +25,26 @@ private final class ModelViewerTarget: LoomScreenLibrary {
         screen.state["title"] = request.fileName.map(Value.string)
         screen.media = { [source] element, changed in element.style.image.hasPrefix("modelViewer:") ? ModelViewerSceneControl(source: source, changed: changed) : nil }
     }
-}
 
-public enum ModelPreviewLoomScreens {
-    public static func perform(call: LoomCall, action: String) {
-        guard let target: ModelViewerTarget = call.host() else { return }
-        switch action {
-        case "modelViewer.open":
-            guard target.request.canOpenExternally else { return }
-            let source = target.source
+    func attach(_ screen: LoomScreenController) { _ = screen.hostObject("modelViewer") { self } }
+
+    func perform(_ action: LoomActionRequest, call _: LoomCall) {
+        switch action.fields {
+        case .openModel:
+            guard request.canOpenExternally else { return }
+            let source = self.source
             DispatchQueue.global(qos: .userInitiated).async {
                 guard let url = ModelPreviewStore.shared.preparedURL(for: source) else { return }
                 DispatchQueue.main.async { Platform.current.workspace.open(url) }
             }
-        case "modelViewer.showInFinder": target.request.showInFinder?()
-        case "modelViewer.saveAs": target.request.saveAs?()
+        case .showModelInFinder: request.showInFinder?()
+        case .saveModelAs: request.saveAs?()
         default: break
         }
     }
+}
 
+public enum ModelPreviewLoomScreens {
     public static func register() {
         Platform.modelPreview = Platform.modelPreview ?? LoomModelPreview()
         LoomNativeSlots.register("model.preview.bubble") { (_: Void) in
