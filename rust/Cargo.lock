@@ -46,6 +46,7 @@ dependencies = [
  "loom-aseprite-import",
  "loom-asset-values",
  "loom-audio-mixer",
+ "loom-audio-payload",
  "loom-charts",
  "loom-code-editor",
  "loom-compiler",
