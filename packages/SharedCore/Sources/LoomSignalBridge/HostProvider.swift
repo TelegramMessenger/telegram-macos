@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore
-import LoomUI
+@_spi(LoomDesktop) import LoomUI
 import PlatformServices
 
 public protocol HostProvider: AnyObject {
@@ -119,7 +119,7 @@ public extension HostProvider {
     }
 
     func observeFrame(of host: LoomHost, _ changed: @escaping () -> Void) -> () -> Void {
-        let token = NotificationCenter.default.addObserver(forName: LoomHostView.frameDidChangeNotification, object: host, queue: nil) { _ in changed() }
+        let token = NotificationCenter.default.observe(LoomHostView.frameDidChangeNotification, of: host, changed)
         return { NotificationCenter.default.removeObserver(token) }
     }
 

@@ -64,23 +64,23 @@ final class PortableLayerHostsTests: XCTestCase {
         func removeFromSuperlayer() {}
     }
 
-    private final class Owned {}
-
     func testAFlightThatCannotStartStillCompletes() {
         var finished = 0
         XCTAssertNil(makeWindow().fly(ForeignLayer(), from: .zero, to: CGPoint(x: 50, y: 50)) { _ in finished += 1 })
         XCTAssertEqual(finished, 1)
     }
 
-    func testAnAccessoryGoesWithItsHost() throws {
-        weak var released: Owned?
-        do {
-            let view = LoomView(document: try LoomCompiler.compile("Rect().frame(width: 9, height: 9)"), frame: CGRect(x: 0, y: 0, width: 9, height: 9), trust: .app), accessory = Owned()
+    func testAnAccessoryGoesWithItsHost() {
+        weak var released: NSObject?
+        let hold = autoreleasepool {
+            let view = LoomView(frame: CGRect(x: 0, y: 0, width: 9, height: 9)), accessory = NSObject()
             released = accessory
             Hosts.current.attach(accessory, to: view)
             XCTAssertTrue(Hosts.current.accessory(of: view) === accessory)
+            return Hosts.current.observeFrame(of: view) {}
         }
         XCTAssertNil(released)
+        hold()
     }
 
     private final class CountingPresenter: LoomWindowPresenter {
