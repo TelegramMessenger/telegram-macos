@@ -739,10 +739,9 @@ private func buildChatMenuGeneralFacts(
             let spec = messageMenuPresentation(["kind": .string("blockAuthor"), "user": .bool(author.isUser), "name": .string(author.displayTitle)])
             ChatSendPresentation.present(spec, in: context) { answer in
                 if answer.selected[0] == true {
-                    let block: Signal<Never, NoError> = context.blockedPeersContext.add(peerId: author.id) |> `catch` { _ in return .complete() }
-                    _ = data.chatInteraction.messageWait(combineLatest(context.engine.peers.reportPeerMessages(messageIds: [messageId], reason: .spam, message: ""), block), on: messageId)?.start()
+                    _ = data.chatInteraction.messageWait(combineLatest(context.engine.peers.reportPeerMessages(messageIds: [messageId], reason: .spam, message: ""), context.setBlocked(author.id)), on: messageId)?.start()
                 } else {
-                    _ = data.chatInteraction.messageWait(context.blockedPeersContext.add(peerId: author.id), on: messageId)?.start()
+                    _ = data.chatInteraction.messageWait(context.setBlocked(author.id), on: messageId)?.start()
                 }
             }
         }
