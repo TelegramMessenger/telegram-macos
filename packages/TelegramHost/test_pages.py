@@ -855,10 +855,37 @@ class ProgramLookupTests(unittest.TestCase):
         program = self.executable(".build/aarch64-unknown-windows-msvc/debug")
         self.survey(program, machine="ARM64")
 
+    def test_windows_default_finds_swiftbuild_x64_debug_without_an_alias(self):
+        program = self.executable(".build/out/Products/Debug-windows-x86_64")
+        self.executable(".build/out/Products/Release-windows-x86_64")
+        self.executable(".build/out/Products/Debug-linux-aarch64", "Telegram")
+        self.survey(program)
+
+    def test_windows_default_finds_swiftbuild_arm64_debug_without_an_alias(self):
+        program = self.executable(".build/out/Products/Debug-windows-aarch64")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_default_accepts_swiftbuild_arm64_spelling(self):
+        program = self.executable(".build/out/Products/Debug-windows-arm64")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_does_not_guess_between_native_and_swiftbuild(self):
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.executable(".build/out/Products/Debug-windows-x86_64")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey()
+
+    def test_windows_swiftbuild_rejects_wrong_architecture_and_release(self):
+        self.executable(".build/out/Products/Debug-windows-x86_64")
+        self.executable(".build/out/Products/Release-windows-aarch64")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey(machine="ARM64")
+
     def test_windows_existing_debug_alias_takes_precedence(self):
         program = self.executable(".build/debug")
         self.executable(".build/x86_64-unknown-windows-msvc/debug")
         self.executable(".build/aarch64-unknown-windows-msvc/debug")
+        self.executable(".build/out/Products/Debug-windows-x86_64")
         self.survey(program)
 
     def test_explicit_program_takes_precedence(self):
