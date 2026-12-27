@@ -216,6 +216,10 @@ impl<'a> PhotoshopPicture<'a> {
         3 * self.composite_bytes() + 2 * SPARE_BYTES
     }
 
+    pub fn needs_decoder(&self) -> bool {
+        matches!(self.packing, Packing::Zip { .. })
+    }
+
     pub fn buffer_bytes(&self) -> usize {
         let base = self.width * ROW_PIXEL_BYTES + self.profile.map_or(0, |bytes| bytes.len() + PROFILE_BYTES);
         base + match self.packing {

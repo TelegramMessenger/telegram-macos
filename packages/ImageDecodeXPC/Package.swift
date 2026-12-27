@@ -120,7 +120,7 @@ if portableOnly {
     let clientParts: [Target.Dependency] = ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")] + transport + native[1]
     let portableTargets: [Target] = [
         .target(name: "ImageDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-        .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PictureCompression", package: "BoundedInflate")]),
+        .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "ImageDecodeTIFFTests", dependencies: ["ImageDecodeTIFF"]),
         .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeTIFF", "ImageDecodeValidation", .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "ImageDecodeHEIFTests", dependencies: ["ImageDecodeHEIF"], exclude: ["Samples"]),
