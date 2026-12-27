@@ -191,6 +191,17 @@ TELEGRAM_RUST_ANSWER(telegram_jpeg_writer_open);
 TELEGRAM_RUST_FILL(telegram_jpeg_writer_put);
 TELEGRAM_RUST_ANSWER(telegram_jpeg_writer_take);
 
+TELEGRAM_RUST_RAW_ANSWER(telegram_music_sound_open);
+TELEGRAM_RUST_RAW_ANSWER(telegram_music_sound_whole);
+TELEGRAM_RUST_RAW_ANSWER(telegram_music_sound_samples);
+TELEGRAM_RUST_RAW_FILL(telegram_music_sound_reset);
+TELEGRAM_RUST_RAW_FILL(telegram_music_sound_place);
+TELEGRAM_RUST_RAW_ANSWER(telegram_music_beats_open);
+TELEGRAM_RUST_RAW_FILL(telegram_music_beats_append);
+TELEGRAM_RUST_RAW_FILL(telegram_music_beats_reset);
+TELEGRAM_RUST_RAW_FILL(telegram_music_beats_tempo);
+TELEGRAM_RUST_RAW_FILL(telegram_music_beats_sample);
+
 TELEGRAM_RUST_FILL(telegram_clipboard_bitmap_bytes);
 TELEGRAM_RUST_ANSWER(telegram_clipboard_write_bitmap);
 TELEGRAM_RUST_ANSWER(telegram_clipboard_read_unicode);

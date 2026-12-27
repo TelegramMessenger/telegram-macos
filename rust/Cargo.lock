@@ -978,6 +978,7 @@ dependencies = [
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
+ "telegram-music-beats",
  "telegram-neural-motion",
  "telegram-news-avatars",
  "telegram-news-changes",

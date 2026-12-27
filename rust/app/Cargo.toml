@@ -23,6 +23,7 @@ telegram-plain-pictures = { path = "../plain-pictures" }
 code-highlight = { path = "../code-highlight" }
 telegram-sound = { path = "../sound" }
 telegram-sound-speed = { path = "../sound-speed" }
+telegram-music-beats = { path = "../music-beats" }
 telegram-images = { path = "../images" }
 telegram-models = { path = "../models" }
 telegram-svg = { path = "../svg" }
