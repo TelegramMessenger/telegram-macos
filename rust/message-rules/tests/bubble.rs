@@ -60,3 +60,23 @@ fn imported_messages_without_authors_are_told_apart_by_the_forwarded_signature()
     assert!(merged(with(Some("\u{e9}")), with(Some("e\u{301}"))));
     assert!(!merged(with(Some("Anna")), with(Some("Boris"))));
 }
+
+#[test]
+fn a_channel_with_profiles_compares_the_authors_as_they_are() {
+    let channel = PeerId { namespace: CLOUD_CHANNEL, id: 5 };
+    let original = PeerId { namespace: 0, id: 3 };
+    let kind = ChannelKind::Broadcast { has_profiles: true };
+    let peers = [
+        Peer { id: channel, channel: Some(Channel { kind, is_monoforum: false }) },
+        Peer { id: original, channel: None },
+    ];
+    let source = [Attribute::SourceAuthor {
+        original_author: Some(original),
+        original_author_name: None,
+        original_outgoing: false,
+    }];
+    let from =
+        |author| Message { peer_id: channel, author: Some(author), attributes: &source, peers: &peers, ..message(0) };
+    assert!(merged(from(ACCOUNT), from(ACCOUNT)));
+    assert!(!merged(from(ACCOUNT), from(FRIEND)));
+}
