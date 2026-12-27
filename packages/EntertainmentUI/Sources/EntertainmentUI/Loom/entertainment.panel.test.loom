@@ -23,6 +23,16 @@ test "Tab waits for the requested page and wraps in both picker modes" {
     expectEvent("show", args: ["stickers"], count: 2)
 }
 
+test "Shift+Tab goes to the page before and wraps" {
+    handle("nextTab", args: [true])
+    expectEvent("show", args: ["gifs"])
+    handle("pick", args: [2])
+    handle("nextTab", args: [true])
+    expectEvent("show", args: ["stickers"])
+    handle("nextTab", args: [false])
+    expectEvent("show", args: ["emoji"])
+}
+
 test "the panel transfers visibility to its pager on first open and reuse" {
     handle("willAppear")
     handle("appeared")
