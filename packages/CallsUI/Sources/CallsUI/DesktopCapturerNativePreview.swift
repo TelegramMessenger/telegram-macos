@@ -8,28 +8,18 @@ import TelegramCallsCore
 import TelegramMediaResources
 
 final class DesktopCaptureCameraLayer: LoomLayerProvider {
-    private let preview: PlatformCameraPreview
-    private let gate: DesktopCaptureGate?
+    private let gate: DesktopCaptureGate
     let nativeContent: LoomHostLayer
-    var playsMedia: Bool { gate != nil }
-    var playsInBackgroundWindow: Bool { gate != nil }
+    let playsMedia = true, playsInBackgroundWindow = true
 
-    init?(settingsDeviceID: String) {
-        guard let preview = Platform.current.captureDevices.cameraPreview(uniqueID: settingsDeviceID, mirrored: true, fills: true),
+    init?(cameraID: String, mirrored: Bool? = nil, fills: Bool = true, visibility: Signal<Bool, NoError> = .single(true), startDelay: Double = 0) {
+        guard let preview = Platform.current.captureDevices.cameraPreview(uniqueID: cameraID, mirrored: mirrored, fills: fills),
               let layer = preview.layer as? LoomHostLayer else { return nil }
-        (self.preview, nativeContent, gate) = (preview, layer, nil)
-        preview.setRunning(true)
-    }
-
-    init?(cameraID: String, fills: Bool, visibility: Signal<Bool, NoError>, startDelay: Double) {
-        guard let preview = Platform.current.captureDevices.cameraPreview(uniqueID: cameraID, mirrored: nil, fills: fills),
-              let layer = preview.layer as? LoomHostLayer else { return nil }
-        (self.preview, nativeContent) = (preview, layer)
-        gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
+        (nativeContent, gate) = (layer, DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) }))
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-    func setPlayable(_ playable: Bool) { gate?.setPlayable(playable) }
+    func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
 }
 
 final class DesktopCapturerNativePreview: LoomHostProvider, LoomNativePlaybackControl {
