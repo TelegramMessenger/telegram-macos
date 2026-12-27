@@ -84,48 +84,58 @@ pub struct Rules<'a> {
 
 impl<'a> Rules<'a> {
     pub fn new(poll: &'a Poll<'a>, vote: &'a Vote<'a>) -> Self {
-        let mut voters = HashMap::with_capacity(poll.voters.len());
-        for (place, voter) in poll.voters.iter().enumerate() {
-            voters.entry(voter.id).or_insert(place);
-        }
-        let picked: HashSet<&[u8]> = vote.picked.iter().copied().collect();
-        let order = ordered(poll);
-        let found: Vec<Option<usize>> = order.iter().map(|&option| voters.get(poll.options[option]).copied()).collect();
-        let votes: Vec<i32> =
-            found.iter().map(|place| place.and_then(|place| poll.voters[place].count).unwrap_or(0)).collect();
-        let percents = nice_percent(&votes, poll.total_voters.unwrap_or(0));
-        let largest = percents.iter().copied().max().unwrap_or(0);
+        const LINEAR_LIMIT: usize = 10;
+
         let is_voted = poll.voters.iter().any(|voter| voter.selected);
         let hidden = poll.hides_results_until_close && !poll.is_closed;
-        let answers = order.into_iter().zip(found).zip(percents).map(|((option, place), percent)| {
-            let voter = place.map(|place| &poll.voters[place]);
-            let is_picked = picked.contains(poll.options[option]);
-            let shown = voter.filter(|_| !hidden && (is_voted || poll.is_closed) && poll.total_voters.is_some());
-            let Some(voter) = shown else {
-                let is_empty = !hidden && (poll.is_closed || is_voted && poll.total_voters.unwrap_or(0) != 0);
-                return Answer {
-                    option,
-                    voter: None,
-                    percent: is_empty.then_some(0),
-                    share: is_empty.then_some(0.0),
-                    vote_count: 0,
-                    is_selected: hidden && voter.is_some_and(|voter| voter.selected),
-                    is_correct: None,
-                    is_picked,
-                };
-            };
-            Answer {
-                option,
-                voter: place,
-                percent: Some(percent),
-                share: Some(if largest == 0 { 0.0 } else { percent as f32 / largest as f32 }),
-                vote_count: voter.count.unwrap_or(0),
-                is_selected: voter.selected,
-                is_correct: poll.is_quiz.then_some(voter.correct),
-                is_picked,
+        let show_results = !hidden && (is_voted || poll.is_closed) && poll.total_voters.is_some();
+        let show_empty = !hidden && (poll.is_closed || is_voted && poll.total_voters.unwrap_or(0) != 0);
+        let need_voters = show_results || hidden && is_voted;
+        let voter_index = (need_voters && poll.voters.len() > LINEAR_LIMIT).then(|| {
+            let mut index = HashMap::with_capacity(poll.voters.len());
+            for (place, voter) in poll.voters.iter().enumerate() {
+                index.entry(voter.id).or_insert(place);
             }
+            index
         });
-        Self { poll, vote, answers: answers.collect(), is_voted }
+        let picked = (vote.picked.len() > LINEAR_LIMIT).then(|| vote.picked.iter().copied().collect::<HashSet<_>>());
+        let mut answers: Vec<_> = ordered(poll)
+            .into_iter()
+            .map(|option| {
+                let id = poll.options[option];
+                let place = if !need_voters {
+                    None
+                } else if let Some(index) = &voter_index {
+                    index.get(id).copied()
+                } else {
+                    poll.voters.iter().position(|voter| voter.id == id)
+                };
+                let voter = place.map(|index| &poll.voters[index]);
+                let shown = voter.filter(|_| show_results);
+                Answer {
+                    option,
+                    voter: place.filter(|_| show_results),
+                    percent: show_empty.then_some(0),
+                    share: show_empty.then_some(0.0),
+                    vote_count: shown.and_then(|voter| voter.count).unwrap_or(0),
+                    is_selected: voter.is_some_and(|voter| voter.selected),
+                    is_correct: shown.filter(|_| poll.is_quiz).map(|voter| voter.correct),
+                    is_picked: picked.as_ref().map_or_else(|| vote.picked.contains(&id), |ids| ids.contains(id)),
+                }
+            })
+            .collect();
+        if show_results {
+            let votes: Vec<_> = answers.iter().map(|answer| answer.vote_count).collect();
+            let percents = nice_percent(&votes, poll.total_voters.unwrap_or(0));
+            let largest = percents.iter().copied().max().unwrap_or(0);
+            for (answer, percent) in answers.iter_mut().zip(percents) {
+                if answer.voter.is_some() {
+                    answer.percent = Some(percent);
+                    answer.share = Some(if largest == 0 { 0.0 } else { percent as f32 / largest as f32 });
+                }
+            }
+        }
+        Self { poll, vote, answers, is_voted }
     }
 
     pub fn total(&self) -> i32 {
