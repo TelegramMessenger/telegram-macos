@@ -4,7 +4,7 @@
   "state": {
     "call": {"ready": true, "canManage": true, "title": "Weekly sync", "isStream": false, "mode": "none", "noise": true, "mutedByDefault": false, "hasActiveVideo": false, "scheduledAt": null, "recordingStart": null, "timeOffset": 0, "messagesEnabled": {"canChange": true, "isEnabled": true}, "joinAs": "1", "account": {"id": "1", "title": "Ruslan", "avatar": ""}, "peers": [{"id": "2", "title": "Loom Builders", "avatar": "", "kind": "channel", "subscribers": 1240}], "peer": {"isCreator": true}, "callPeer": {"isChannel": false, "isGigagroup": false}},
     "captions": {"available": true, "enabled": false},
-    "devices": {"ready": true, "input": [{"id": "mic", "title": "MacBook Pro Microphone"}], "output": [{"id": "spk", "title": "MacBook Pro Speakers"}], "selected": {"input": "", "output": "spk"}},
+    "devices": {"ready": true, "input": [{"id": "mic", "title": "MacBook Pro Microphone"}], "output": [{"id": "spk", "title": "MacBook Pro Speakers"}], "selected": {"input": "", "output": "spk"}, "defaultInput": "mic"},
     "title": "Weekly sync",
     "titleLoaded": true,
     "inputLevel": 0.5
