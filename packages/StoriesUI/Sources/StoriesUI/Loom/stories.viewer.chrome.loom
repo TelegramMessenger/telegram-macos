@@ -87,8 +87,9 @@ let repostImage = "theme:Icon_StoryView_Repost:white"
 let musicImage = "theme:Icon_Peer_Music_Waveform:white"
 
 func storyHeader(raw, w, animated, images) {
-    let target = raw.authorId ?? (raw.broadcasting ? nil : raw.repostId)
-    let f = [...raw, "own": raw.isSelf && !raw.hasItemPeer, "position": raw.hasDay == false ? nil : raw.position,
+    let named = !raw.broadcasting && !raw.isLive && raw.repostName == nil
+    let target = named ? raw.authorId : raw.broadcasting ? nil : raw.repostId
+    let f = [...raw, "authorName": named ? raw.authorName : nil, "own": raw.isSelf && !raw.hasItemPeer, "position": raw.hasDay == false ? nil : raw.position,
         "avatar": raw.peerId == nil ? raw.avatar : "peer:" + raw.peerId,
         "repostAvatar": raw.repostId == nil ? nil : "peer:" + raw.repostId,
         "authorAvatar": raw.authorId == nil ? nil : "peer:" + raw.authorId]
@@ -97,7 +98,7 @@ func storyHeader(raw, w, animated, images) {
     let repost = !f.broadcasting && f.repostName != nil
     let repostSize = repost ? imageSize(repostImage) ?? [12, 12] : [0, 0]
     let repostW = !repost ? 0 : f.repostAvatar == nil ? 12 : 27
-    let name = storyText([dateRun(f.authorName ?? "")], 11, 100, nil, "end")
+    let name = storyText([dateRun(f.authorName ?? "")], 11, 100, 1, "end")
     let bylineW = f.authorName == nil ? 0 : 15 + name.w
     let limit = storyWidth(w, f.canMute, more, privacy != "", repostW, bylineW)
     let title = storyText(storyHeading(f), 14, storyWidth(w, f.canMute, more, privacy != "", 0, 0), 1, "middle")
@@ -337,7 +338,7 @@ component DateChildren() {
             Avatar(image: head.byline.avatar, size: 12).clip(false)
                 .margin(top: 2)
                 .accessibilityRole("none")
-            HeaderText(spans: head.byline.spans, x: 15, y: centered(16, head.byline.nameH), limit: 100).id("byline.name")
+            HeaderText(spans: head.byline.spans, x: 15, y: centered(16, head.byline.nameH), limit: 100, lines: 1).id("byline.name")
         }.frame(width: head.byline.w, height: 16)
             .margin(top: centered(head.date.h, 16))
             .id("byline")
