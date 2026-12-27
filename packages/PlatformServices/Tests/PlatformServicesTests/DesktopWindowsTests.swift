@@ -10,6 +10,7 @@ final class DesktopWindowsTests: XCTestCase {
         let windowNumber: Int
         var frame: CGRect
         var isVisible = false
+        var isFullScreen = false
         var isKeyWindow = false
         var canBecomeKey = true
         var ignoresMouseEvents = false
@@ -226,6 +227,26 @@ final class DesktopWindowsTests: XCTestCase {
                 reactions.hide()
             }
             XCTAssertEqual(names(app.windows), ["main"])
+        }
+    }
+
+    func testOnlyAFullScreenWindowInFrontTakesTheKeysOfAnother() {
+        let main = Window("main", app), viewer = Window("viewer", app), film = Window("film", app), hint = Window("hint", app)
+        [main, viewer, film, hint].forEach { $0.isFullScreen = true }
+        hint.canBecomeKey = false
+        running {
+            main.show()
+            viewer.show()
+            hint.show(focused: false)
+            XCTAssertNil(app.competingWindow(excluding: viewer))
+            film.show(focused: false)
+            XCTAssertTrue(app.competingWindow(excluding: viewer) === film)
+            film.isFullScreen = false
+            XCTAssertNil(app.competingWindow(excluding: viewer))
+            film.isFullScreen = true
+            film.hide()
+            XCTAssertNil(app.competingWindow(excluding: viewer))
+            XCTAssertNil(app.competingWindow(excluding: nil))
         }
     }
 
