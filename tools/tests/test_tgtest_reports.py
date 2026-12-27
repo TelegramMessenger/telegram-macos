@@ -16,9 +16,13 @@ fixture = pathlib.Path(sys.argv[1])
 script = sys.argv[2]
 class FixtureProcess(real):
     def __init__(self, args, *more, **options):
-        if args[0] != "swift":
+        if args == ["bash", str(pathlib.Path(script).resolve().parents[1] / "rust/app/build.sh")]:
+            arguments = ["build-rust-bridge"]
+        elif args[0] == "swift":
+            arguments = args[1:]
+        else:
             raise AssertionError(args)
-        super().__init__([sys.executable, "-B", str(fixture), *args[1:]], *more, **options)
+        super().__init__([sys.executable, "-B", str(fixture), *arguments], *more, **options)
 subprocess.Popen = FixtureProcess
 sys.argv = sys.argv[2:]
 runpy.run_path(script, run_name="__main__")
@@ -30,6 +34,8 @@ args = sys.argv[1:]
 data = json.loads(pathlib.Path(os.environ["TGTEST_FIXTURE"]).read_text(encoding="utf-8"))
 with open(os.environ["TGTEST_COMMANDS"], "a", encoding="utf-8") as handle:
     handle.write(json.dumps(args) + "\\n")
+if args == ["build-rust-bridge"]:
+    sys.exit(data.get("bridge_status", 0))
 if args[-1] == "list":
     print("\\n".join(data["listing"]))
     sys.exit(0)
@@ -56,7 +62,7 @@ class ParallelReportTests(unittest.TestCase):
     other = ("ExampleTests.OtherTests", "testOther", "ok")
     listing = ["ExampleTests.PanelTests/testOpen", "ExampleTests.OtherTests/testOther"]
 
-    def run_tool(self, reports, *, names=("PanelTests", "OtherTests"), listing=None, serial=False, status=0, retry=None):
+    def run_tool(self, reports, *, names=("PanelTests", "OtherTests"), listing=None, serial=False, status=0, retry=None, bridge_status=0):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             fixture = root / "swift.py"
@@ -65,7 +71,7 @@ class ParallelReportTests(unittest.TestCase):
             driver.write_text(DRIVER, encoding="utf-8")
             data = root / "fixture.json"
             data.write_text(json.dumps({"listing": self.listing if listing is None else listing, "reports": reports,
-                                        "status": status, "retry": retry}), encoding="utf-8")
+                                        "status": status, "retry": retry, "bridge_status": bridge_status}), encoding="utf-8")
             commands = root / "commands.jsonl"
             commands.touch()
             package = root / "Example"
@@ -79,7 +85,15 @@ class ParallelReportTests(unittest.TestCase):
             if serial:
                 args.append("--serial")
             result = subprocess.run(args, env=env, capture_output=True, text=True, timeout=20)
-            return result, [json.loads(line) for line in commands.read_text(encoding="utf-8").splitlines()]
+            calls = [json.loads(line) for line in commands.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(calls[:1], [["build-rust-bridge"]], "Swift must not build or list tests before the bridge")
+            self.assertNotIn(["build-rust-bridge"], calls[1:], "a test run or retry must not rebuild the bridge")
+            return result, calls[1:]
+
+    def test_failed_bridge_stops_before_swift(self):
+        result, calls = self.run_tool({}, bridge_status=1)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
 
     def assert_rejected(self, reports, message):
         result, commands = self.run_tool(reports)
