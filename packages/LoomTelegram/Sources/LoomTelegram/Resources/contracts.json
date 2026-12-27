@@ -1264,10 +1264,17 @@
     },
     "BubbleChrome": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The drawn chrome around a history row: hairlines, quote boxes, the sender avatar, host-laid text parts and marks, the comments footer (CommentsBar), the sending clock, the hover share button, the overlay button, fact check and reaction badges. The host lays everything out; skins change only the look.",
+      "summary": "The drawn chrome around a history row: hairlines, quote boxes, the sender avatar, host-laid text parts and marks, the comments footer (CommentsBar), the sending clock, the share button (MessageShareButton), the overlay button, fact check and reaction badges. The host lays everything out; skins change only the look.",
       "parameters": ["c", "hovered = false", "ins = 0", "upd = null"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "c: nil"
+    },
+    "MessageShareButton": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The round button beside a post that shares it or opens its source. The host gives its frame and icon; s.hide keeps the button without the icon. The messageShareAlways token decides if it stays in sight or waits for the pointer.",
+      "parameters": ["s", "id = \"\""],
+      "events": {}, "ids": ["share-7"], "roles": [], "sizes": {"share-7": {"width": "s.w", "height": "s.h"}},
+      "sample": "s: [\"x\": 0, \"y\": 0, \"w\": 31, \"h\": 31, \"r\": 15.5, \"i\": \"icon.menuCocoon\", \"iw\": 28, \"ih\": 28, \"ix\": 1.5, \"iy\": 1.5], id: \"share-7\""
     },
     "QuoteBox": {
       "family": "chat", "version": 1, "protected": false,

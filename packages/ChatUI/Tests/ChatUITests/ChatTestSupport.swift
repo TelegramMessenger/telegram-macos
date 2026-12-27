@@ -89,11 +89,11 @@ extension ChatHistoryMediaModeTests {
 }
 
 enum ChatDecorationProbe {
-    static func view(_ source: String, images: @escaping (String) -> LoomPixelImage? = { _ in nil }) throws -> LoomView {
+    static func view(_ source: String, tokens: [String: Int] = [:], images: @escaping (String) -> LoomPixelImage? = { _ in nil }) throws -> LoomView {
         var theme = LoomTheme.light
         theme.images = images
         theme.colors["background"] = .clear
-        let view = LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.telegram), theme: theme, frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
+        let view = LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.styled(tokens: tokens)), theme: theme, frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
         view.updateNow()
         return view
     }

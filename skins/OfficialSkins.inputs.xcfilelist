@@ -233,6 +233,7 @@ $(SRCROOT)/skins/tdesktop/components/MenuSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSpeedRow.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSelectionCheck.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
+$(SRCROOT)/skins/tdesktop/components/MessageShareButton.loom
 $(SRCROOT)/skins/tdesktop/components/MessageVisibilityBadge.loom
 $(SRCROOT)/skins/tdesktop/components/MiniAppPill.loom
 $(SRCROOT)/skins/tdesktop/components/ModalChromeBadge.loom

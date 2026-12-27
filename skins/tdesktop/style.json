@@ -29,6 +29,7 @@
     "newsThumbSize": 0,
     "chatDateCalendar": 1,
     "datePillFullWidth": 1,
+    "messageShareAlways": 1,
     "datePillFullDate": 1,
     "folderSettingsLayout": 1,
     "proxySettingsLayout": 1,

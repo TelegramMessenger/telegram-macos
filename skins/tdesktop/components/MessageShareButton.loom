@@ -1,0 +1,9 @@
+component MessageShareButton(s, id = "") {
+    ZStack(alignment: .center) {
+        if !s.hide {
+            ZStack {
+                Image(s.i).opacity(0)
+            }.background("serviceText").mask(image: s.i).frame(width: s.iw * 6 / 7, height: s.ih * 6 / 7)
+        }
+    }.frame(width: s.w, height: s.h).background("serviceBackground").cornerRadius(min(s.w, s.h) / 2).offset(x: s.x, y: s.y).id(id)
+}

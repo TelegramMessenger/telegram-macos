@@ -188,7 +188,7 @@ component BubbleChromeClock(c, ins = 0) {
     }.frame(width: c.w, height: c.h).offset(x: c.x, y: c.y)
         .transition(ins ? "|shrink@0.01/0.2" : "grow@0.1/0.2|shrink@0.01/0.2")
 }
-component BubbleChromeShareGlass(s, id = "") {
+component MessageShareButton(s, id = "") {
     ZStack(alignment: .topLeading) {
         if !s.hide {
             ZStack {
@@ -265,15 +265,15 @@ component BubbleChrome(c, hovered = false, ins = 0, upd = null) {
         for p, i in c.parts key i {
             MessageText(s: p.s, x: p.x, y: p.y, f: p.r ? ["id": "\(p.r)-\(c.k)"] : nil, m: upd)
         }
-        if c.marks || c.clock || (hovered && c.share) || c.overlay || c.ospin || c.fc || c.badges || c.media {
+        if c.marks || c.clock || c.share || c.overlay || c.ospin || c.fc || c.badges || c.media {
             for m, i in c.marks key i {
                 Image(m.n).frame(width: m.w, height: m.h).scale(x: 1, y: m.flipY ? -1 : 1).offset(x: m.x, y: m.y).animation(upd)
             }
             if c.clock {
                 BubbleChromeClock(c: c.clock, ins: ins)
             }
-            if hovered && c.share {
-                BubbleChromeShareGlass(s: c.share, id: "share-\(c.k)")
+            if c.share && (hovered || hovered == false && messageShareAlways == 1) {
+                MessageShareButton(s: c.share, id: "share-\(c.k)")
             }
             if c.overlay {
                 BubbleChromeButton(s: c.overlay, op: c.op, id: "commentsOverlay-\(c.k)")

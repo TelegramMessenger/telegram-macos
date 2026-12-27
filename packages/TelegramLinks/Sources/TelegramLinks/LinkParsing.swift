@@ -47,15 +47,8 @@ private func dropPrefix(_ string: String, _ prefix: String) -> String? {
     string.hasPrefix(prefix) ? String(string.dropFirst(prefix.count)) : nil
 }
 
-private func telegramSchemeCommand(_ action: String) -> String {
-    let end = action.firstIndex(where: { $0 == "?" || $0 == "/" || $0 == "#" }) ?? action.endIndex
-    return String(action[..<end])
-}
-
 private func linkedNumber(_ text: String?) -> Int64? {
-    guard let text, !text.isEmpty, text.count <= 16, text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int64(text), value > 0 else {
-        return nil
-    }
+    guard let text, text.count <= 16, text.allSatisfy({ $0.isASCII && $0.isNumber }), let value = Int64(text), value > 0 else { return nil }
     return value
 }
 
@@ -612,7 +605,7 @@ private struct SchemeLink {
     private static let prefixes = routes.keys.filter { !["socks", "proxy", "webproxy", "confirmphone"].contains($0) }.sorted { $0.count > $1.count }
 
     func parse() -> ParsedInAppLink? {
-        let command = telegramSchemeCommand(action)
+        let command = String(action.prefix { $0 != "?" && $0 != "/" && $0 != "#" })
         switch command {
         case "user", "openmessage":
             guard options.hasOpenInfo else { return .nothing }
@@ -727,4 +720,11 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     }
 
     return .external(link: urlString, options.confirm)
+}
+
+public func opensMiniApp(_ url: String) -> Bool {
+    switch parseInAppLink(url as NSString, options: .init(hasContext: true, hasOpenInfo: true)) {
+    case .followResolvedName(_, _, _, _, .makeWebview?), .followResolvedName(_, _, _, _, .attachBot?): return true
+    default: return false
+    }
 }
