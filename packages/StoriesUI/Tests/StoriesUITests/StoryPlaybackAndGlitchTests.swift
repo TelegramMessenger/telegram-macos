@@ -78,7 +78,7 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
         view.play()
         XCTAssertEqual(view.state, .waiting)
 
-        view.handleImageCacheResult(hasImage: true)
+        view.handleImageCacheResult()
         view.applyMediaStatus(.Local)
 
         if case .playing = view.state {
@@ -97,6 +97,16 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
 
         if case .playing = view.state {
             XCTFail("Paused photo story should not auto-play when local status arrives")
+        }
+        view.disappear()
+    }
+
+    func testAPhotoFillsItsCardAfterTheWindowChanges() throws {
+        let view = StoryImageView(frame: CGRect(x: 0, y: 0, width: 200, height: 360)), zoom = try XCTUnwrap(view.magnify)
+        for size in [CGSize(width: 400, height: 720), CGSize(width: 150, height: 270), CGSize(width: 200, height: 360)] {
+            zoom.contentSize = size
+            zoom.frame.size = size
+            XCTAssertEqual(zoom.contentView.frame, zoom.bounds)
         }
         view.disappear()
     }
