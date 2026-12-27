@@ -38,23 +38,6 @@ extension LoomAppDataRead: AppDataOperation {
             let group = args.count > 1 ? LoomAppData.integer(rawGroup) ?? 0 : 0
             guard (0...Int(Int32.max)).contains(group) else { return nil }
             return [.string(kind), .int(kind == "pinned" ? group : 0)]
-        case .premiumBoarding(let rawSource):
-            guard case let .record(f) = rawSource,
-                  let source = f["source"].flatMap({ LoomAppData.text($0, limit: 64) }), !source.isEmpty else { return nil }
-            var out: [String: Value] = ["source": .string(source)]
-            if let raw = f["rawSource"], raw != .null { guard let t = LoomAppData.text(raw, limit: 128), !t.isEmpty else { return nil }; out["rawSource"] = .string(t) }
-            if let peer = f["peerId"], peer != .null { guard let id = LoomAppData.peerId(peer) else { return nil }; out["peerId"] = .string(id) }
-            if let gift = f["gift"], gift != .null {
-                guard case let .record(g) = gift, let from = g["from"].flatMap(LoomAppData.peerId),
-                      let to = g["to"].flatMap(LoomAppData.peerId), let days = g["days"]?.asInt else { return nil }
-                var ng: [String: Value] = ["from": .string(from), "to": .string(to), "days": .int(days)]
-                if let slug = g["slug"], slug != .null { guard let t = LoomAppData.text(slug, limit: 512) else { return nil }; ng["slug"] = .string(t) }
-                if let unclaimed = g["unclaimed"], unclaimed != .null { guard case let .bool(b) = unclaimed else { return nil }; ng["unclaimed"] = .bool(b) }
-                out["gift"] = .record(ng)
-            }
-            if let giftId = f["giftId"], giftId != .null { guard let t = LoomAppData.text(giftId, limit: 32), Int64(t) != nil else { return nil }; out["giftId"] = .string(t) }
-            if let limit = f["giftLimit"], limit != .null { guard let n = limit.asInt else { return nil }; out["giftLimit"] = .int(n) }
-            return [.record(out)]
         case .history(_, let rawLimit, let rawCursor):
             guard args.count <= 3 else { return nil }
             let key: Value

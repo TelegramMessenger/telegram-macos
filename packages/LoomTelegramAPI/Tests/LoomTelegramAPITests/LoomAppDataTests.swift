@@ -841,10 +841,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataRead.avatarDefaults.normalized(["100", ""]), ["100", ""])
         XCTAssertNil(LoomAppDataRead.avatarDefaults.normalized(["bad", "🤖"]))
         XCTAssertNil(LoomAppDataRead.avatarDefaults.normalized(["100"]))
-        XCTAssertEqual(LoomAppDataRead.premiumBoarding.normalized([["source": "settings", "rawSource": "settings"]]), [["source": "settings", "rawSource": "settings"]])
-        XCTAssertEqual(LoomAppDataRead.premiumBoarding.normalized([["source": "other", "peerId": "42", "giftLimit": 5]]), [["source": "other", "peerId": "42", "giftLimit": 5]])
-        XCTAssertNil(LoomAppDataRead.premiumBoarding.normalized([["source": ""]]))
-        XCTAssertNil(LoomAppDataRead.premiumBoarding.normalized([["source": "other", "peerId": "bad"]]))
+        XCTAssertEqual(LoomAppDataRead.premiumBoarding.normalized([]), [])
+        XCTAssertNil(LoomAppDataRead.premiumBoarding.normalized([["source": "settings"]]))
         XCTAssertEqual(LoomAppDataAction.dismissPremiumPerk.normalized(["stories"]), ["stories"])
         XCTAssertNil(LoomAppDataAction.dismissPremiumPerk.normalized([""]))
         XCTAssertEqual(LoomAppDataAction.logPremiumAccept.normalized([]), [])
@@ -1370,8 +1368,7 @@ final class LoomAppDataTests: XCTestCase {
             (.checkPublicName, ["fresh", "100"], ["fresh", "100"]), (.checkPublicName, ["fresh", ""], ["fresh"]),
             (.avatarDefaults, ["100", "🤖"], ["100", "🤖"]), (.avatarDefaults, ["100", ""], ["100", ""]),
             (.topicEmoji, [], []), (.transferStatus, ["slot", .list([])], ["slot", .list([])]),
-            (.premiumBoarding, [["source": "settings", "rawSource": "settings"]], [["source": "settings", "rawSource": "settings"]]),
-            (.premiumBoarding, [["source": "other", "peerId": "42", "giftLimit": 5]], [["source": "other", "peerId": "42", "giftLimit": 5]]),
+            (.premiumBoarding, [], []),
             (.chatCalendar, ["", .null], ["", .null]), (.chatCalendar, ["42", 1770000000], ["42", 1770000000]),
             (.communityView, ["42"], ["42"]), (.communityEdit, ["42"], ["42"]),
             (.channelAdmins, ["10"], ["10"]), (.channelAdminInfo, ["10", "77"], ["10", "77"]),
@@ -1416,7 +1413,7 @@ final class LoomAppDataTests: XCTestCase {
             (.avatarDefaults, ["bad", "🤖"]), (.avatarDefaults, ["100"]), (.chatCalendar, ["bad", 1770000000]),
             (.topicEmoji, [1]), (.transferStatus, ["slot", .list(["a", "a"])]), (.transferStatus, ["slot", .list([1])]),
             (.transferStatus, ["slot", .list((0...256).map { .string(String($0)) })]),
-            (.premiumBoarding, [["source": ""]]), (.premiumBoarding, [["source": "other", "peerId": "bad"]]),
+            (.premiumBoarding, [["source": "settings"]]),
             (.recentActionsHistory, ["extra"]), (.loginWidgetEmoji, [1]), (.authStep, ["bogus"]), (.videoRecorderDuration, ["yes"]),
         ]
         for (read, args) in invalid { XCTAssertNil(read.normalized(args), "\(read.rawValue)(\(args))") }

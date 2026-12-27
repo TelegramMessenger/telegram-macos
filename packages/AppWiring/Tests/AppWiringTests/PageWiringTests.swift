@@ -198,6 +198,35 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    func testThePremiumPagesAnswerForTheOfferAndTheLimitTheyWereOpenedWith() throws {
+        AppHooks.install { nil }
+        let context = try account(), call = LoomCall(trust: .app) { _, _ in }, me = context.peerId, friend = PeerId(77)
+        let year = PremiumPromoConfiguration.PremiumProductOption(isCurrent: false, months: 12, currency: "USD", amount: 3588, botUrl: "", transactionId: nil, availableForUpgrade: false, storeProductId: nil)
+        var promo = PremiumPromoConfiguration.defaultValue
+        promo.premiumProductOptions = [year]
+        _ = context.account.postbox.transaction { [promo] transaction in
+            transaction.setPreferencesEntry(key: PreferencesKeys.premiumPromo, value: PreferencesEntry(promo))
+            transaction.setPinnedItemIds(groupId: .root, itemIds: [.peer(me), .peer(friend)])
+        }.start()
+        func answer(_ name: String, _ read: LoomAppDataRead, _ args: [Value] = [], source: PremiumLogEventsSource = .settings) throws -> LoomRecordFields {
+            let page = try XCTUnwrap(LoomScreens.configuration(name, account: context, state: [:], native: ["source": source])?.hosts.first as? any LoomPageBackend, name)
+            var value: Value?
+            let stop = try XCTUnwrap(page.observe(XCTUnwrap(LoomReadRequest(read, args)), call, context.loomAppData) { value = $0.value }, name)
+            defer { stop() }
+            waitUntil("\(name) answers") { value != nil }
+            return try LoomRecordFields(value)
+        }
+        for (source, kind, sent) in [(.settings, "settings", nil), (.deeplink("ad"), "other", nil), (.gift(from: me, to: friend, months: 30, slug: nil, unclaimed: false), "gift", true),
+                                     (.gift(from: friend, to: me, months: 30, slug: "code", unclaimed: true), "gift", false)] as [(PremiumLogEventsSource, Value, Value?)] {
+            let shown = try answer("premium.boarding", .premiumBoarding, source: source)
+            XCTAssertEqual([shown["source"], shown["periods"]], [kind, [["months": 12, "amount": 3588, "currency": "USD"]]])
+            XCTAssertEqual((try? LoomRecordFields(shown["gift"]))?["sent"], sent)
+        }
+        for (kind, count) in [("pinned", 2), ("favedStickers", 0), ("none", .null)] as [(Value, Value)] {
+            XCTAssertEqual(try answer("premium.limit", .limitUsage, [kind]).record, ["kind": kind, "count": count])
+        }
+    }
+
     func testTheTextsOfTheEngineFollowTheLanguageOfTheApp() {
         func speak(_ code: String, _ texts: [String: String]) {
             applyUILocalization(.init(primaryComponent: .init(languageCode: code, localizedName: code, localization: .init(version: 1, entries: texts.map { .string(key: $0, value: $1) }), customPluralizationCode: nil), secondaryComponent: nil))

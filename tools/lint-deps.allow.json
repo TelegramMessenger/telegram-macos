@@ -495,6 +495,7 @@
   "AppWiring -> LoomAppsCore": "The wiring that the Mac app and TelegramHost share (#1244): it alone may see every package, and only the two apps link it",
   "ChannelSettingsUI -> InputTextView": "Puts the picked reactions into the rich field of the channel's reactions page.",
   "PremiumUI -> TelegramMedia": "Loads the start of the Premium videos ahead with the shared video preload.",
+  "PremiumUI -> TelegramEngineBackend": "The Premium pages answer their own requests, with the types of the account backend (#3885)",
   "QrStudioUI -> TelegramMedia": "Prepares a theme's wallpaper with the shared wallpaper cache.",
   "QrStudioUI -> UniqueGiftBackground": "Draws the backdrop and the pattern of a gift with the shared gift pictures.",
   "QrStudioUI -> TelegramEngineBackend": "Reads whom a code belongs to and the files of its stickers.",
