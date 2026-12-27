@@ -117,7 +117,10 @@ pub fn shared_links_ranges(count: u64, input: &[u8], output: &mut [u8]) -> bool 
     if count <= 64 {
         let mut ranges = [(0i64, 0i64); 64];
         for (dst, chunk) in ranges[..count].iter_mut().zip(range_in.chunks_exact(8)) {
-            *dst = (i64::from(read_i32(&chunk[0..4])), i64::from(read_i32(&chunk[4..8])));
+            *dst = (
+                i64::from(read_i32(&chunk[0..4])),
+                i64::from(read_i32(&chunk[4..8])),
+            );
         }
         let mut spans = [Span::None; 64];
         if !byte_ranges(text, &ranges[..count], &mut spans[..count]) {
@@ -127,7 +130,10 @@ pub fn shared_links_ranges(count: u64, input: &[u8], output: &mut [u8]) -> bool 
     }
     let mut ranges = Vec::with_capacity(count);
     for chunk in range_in.chunks_exact(8) {
-        ranges.push((i64::from(read_i32(&chunk[0..4])), i64::from(read_i32(&chunk[4..8]))));
+        ranges.push((
+            i64::from(read_i32(&chunk[0..4])),
+            i64::from(read_i32(&chunk[4..8])),
+        ));
     }
     let mut spans = vec![Span::None; count];
     if !byte_ranges(text, &ranges, &mut spans) {
@@ -143,7 +149,10 @@ mod tests {
     #[test]
     fn runs_merges_and_refuses_short_buffers() {
         let mut inp = [0u8; 48];
-        for (i, &v) in [0i32, 10, 0, -1, 0, -1, 4, 10, 1 | (1 << 6), -1, -1, -1].iter().enumerate() {
+        for (i, &v) in [0i32, 10, 0, -1, 0, -1, 4, 10, 1 | (1 << 6), -1, -1, -1]
+            .iter()
+            .enumerate()
+        {
             write_i32(&mut inp[i * 4..i * 4 + 4], v);
         }
         let mut out = [0u8; 4 + 4 * 24];
@@ -172,7 +181,11 @@ mod tests {
         assert_eq!(read_i32(&buf[8..12]), -2);
         assert_eq!(read_i32(&buf[16..20]), -1);
         assert_eq!(read_i32(&buf[24..28]), -1);
-        assert!(!shared_links_ranges(1, &[0, 0, 0, 0, 0, 0, 0, 0, 0xff], &mut buf));
+        assert!(!shared_links_ranges(
+            1,
+            &[0, 0, 0, 0, 0, 0, 0, 0, 0xff],
+            &mut buf
+        ));
         assert!(!shared_links_ranges(4, &inp, &mut buf[..16]));
     }
 }

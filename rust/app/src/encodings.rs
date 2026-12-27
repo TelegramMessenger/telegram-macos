@@ -33,7 +33,11 @@ pub fn page(number: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         let page = CodePage::new(number as i64);
         if page.is_wide() {
-            return Some((0x80u8..=0xff).map(|byte| u8::from(page.opens_pair(byte))).collect());
+            return Some(
+                (0x80u8..=0xff)
+                    .map(|byte| u8::from(page.opens_pair(byte)))
+                    .collect(),
+            );
         }
         let upper: [u8; 128] = std::array::from_fn(|index| 0x80 + index as u8);
         let mut utf8 = Vec::new();
@@ -111,7 +115,10 @@ mod tests {
         assert!(!charset_page(204, &[], &mut [0; 4]));
 
         let input = [b"WINDOWS-1251".as_slice(), b"\xcf\xf0\xe8"].concat();
-        assert_eq!(answer_bytes(decode_charset(12, &input)).unwrap(), "При".as_bytes());
+        assert_eq!(
+            answer_bytes(decode_charset(12, &input)).unwrap(),
+            "При".as_bytes()
+        );
         assert!(answer_bytes(decode_charset(100, &input)).is_none());
         assert!(answer_bytes(decode_charset(u64::MAX, &input)).is_none());
         let unknown = [b"UNKNOWN".as_slice(), b"abc"].concat();

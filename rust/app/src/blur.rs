@@ -31,28 +31,36 @@ pub fn plan(_: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 pub fn open(exact_odd: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || {
-        if exact_odd > 1 {
-            return None;
-        }
-        let v = i64s(input)?;
-        if v.len() != 5 {
-            return None;
-        }
-        let width = usize::try_from(v[0]).ok()?;
-        let height = usize::try_from(v[1]).ok()?;
-        let row_bytes = usize::try_from(v[2]).ok()?;
-        let built = if exact_odd != 0 {
-            let box_size = u32::try_from(v[3]).ok()?;
-            if box_size == 0 || box_size % 2 == 0 {
+    keep(
+        |_| 0,
+        || {
+            if exact_odd > 1 {
                 return None;
             }
-            Plan::new(f64::from(box_size), v[4])?
-        } else {
-            Plan::new(f64::from_bits(v[3] as u64), v[4])?
-        };
-        Some(Job { plan: built, width, height, row_bytes })
-    })
+            let v = i64s(input)?;
+            if v.len() != 5 {
+                return None;
+            }
+            let width = usize::try_from(v[0]).ok()?;
+            let height = usize::try_from(v[1]).ok()?;
+            let row_bytes = usize::try_from(v[2]).ok()?;
+            let built = if exact_odd != 0 {
+                let box_size = u32::try_from(v[3]).ok()?;
+                if box_size == 0 || box_size % 2 == 0 {
+                    return None;
+                }
+                Plan::new(f64::from(box_size), v[4])?
+            } else {
+                Plan::new(f64::from_bits(v[3] as u64), v[4])?
+            };
+            Some(Job {
+                plan: built,
+                width,
+                height,
+                row_bytes,
+            })
+        },
+    )
 }
 
 pub fn apply(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -83,9 +91,17 @@ mod tests {
     #[test]
     fn invalid_plans_and_buffers_are_refused() {
         let mut out = [0u8; 8];
-        assert!(!plan(0, &i64_bytes(&[f64::NAN.to_bits() as i64, 1]), &mut out));
+        assert!(!plan(
+            0,
+            &i64_bytes(&[f64::NAN.to_bits() as i64, 1]),
+            &mut out
+        ));
         assert!(!plan(0, &i64_bytes(&[0, -1]), &mut out));
-        assert!(!plan(0, &i64_bytes(&[15.0f64.to_bits() as i64, 1]), &mut [0; 7]));
+        assert!(!plan(
+            0,
+            &i64_bytes(&[15.0f64.to_bits() as i64, 1]),
+            &mut [0; 7]
+        ));
         assert!(plan(0, &i64_bytes(&[7.9f64.to_bits() as i64, 1]), &mut out));
         assert_eq!(u64::from_ne_bytes(out), 7);
         assert!(id(open(2, &i64_bytes(&[1, 1, 4, 3, 1]))).is_none());
@@ -100,7 +116,11 @@ mod tests {
 
     #[test]
     fn padding_and_trailing_bytes_stay_intact() {
-        let job = id(open(0, &i64_bytes(&[2, 1, 10, 15.0f64.to_bits() as i64, 1]))).unwrap();
+        let job = id(open(
+            0,
+            &i64_bytes(&[2, 1, 10, 15.0f64.to_bits() as i64, 1]),
+        ))
+        .unwrap();
         let src = [0u8, 17, 120, 255, 255, 31, 43, 9, 213, 74];
         let mut out = [0u8; 10];
         assert!(apply(job, &src, &mut out));

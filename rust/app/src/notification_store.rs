@@ -30,7 +30,9 @@ impl Lines {
     }
 
     fn numbers(&mut self, kind: &str, numbers: Vec<u64>) {
-        numbers.into_iter().for_each(|number| self.number(kind, number));
+        numbers
+            .into_iter()
+            .for_each(|number| self.number(kind, number));
     }
 
     fn update(&mut self, update: Update) {
@@ -47,7 +49,9 @@ impl Lines {
                 Event::Delivered(ticket) => self.number("delivered", ticket),
                 Event::Response(ticket, Response::Opened) => self.number("opened", ticket),
                 Event::Response(ticket, Response::Dismissed) => self.number("dismissed", ticket),
-                Event::Response(ticket, Response::Replied(text)) => self.add("replied", &[&ticket.to_string(), &text]),
+                Event::Response(ticket, Response::Replied(text)) => {
+                    self.add("replied", &[&ticket.to_string(), &text])
+                }
             }
         }
         self.numbers("superseded", update.superseded);
@@ -56,7 +60,16 @@ impl Lines {
 
 fn call(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        let [title, subtitle, body, sound, dismiss, reply, placeholder, submit] = fields(input)?.try_into().ok()?;
+        let [
+            title,
+            subtitle,
+            body,
+            sound,
+            dismiss,
+            reply,
+            placeholder,
+            submit,
+        ] = fields(input)?.try_into().ok()?;
         let has = |bit: u32| flags >> bit & 1 != 0;
         let capabilities = Capabilities {
             actions: has(0),
@@ -128,7 +141,10 @@ impl Kept {
                     .collect::<Option<_>>()?;
                 lines.update(self.store.post(Key::new(account, text(1)?), &actions)?);
             }
-            "acknowledge" => lines.update(self.store.acknowledge(number(0)?, number(1)?.try_into().ok()?)),
+            "acknowledge" => lines.update(
+                self.store
+                    .acknowledge(number(0)?, number(1)?.try_into().ok()?),
+            ),
             "fail" => lines.update(self.store.fail(number(0)?)),
             "closed" => self.store.closed(banner()?),
             "invoked" => lines.update(self.store.invoked(banner()?, text(1)?)),
@@ -192,7 +208,10 @@ mod tests {
     use super::*;
 
     fn run(kept: &mut Kept, line: &str) -> Option<String> {
-        let words: Vec<_> = line.split('|').map(|word| (word != "-").then_some(word)).collect();
+        let words: Vec<_> = line
+            .split('|')
+            .map(|word| (word != "-").then_some(word))
+            .collect();
         let lines = kept.step(words[0]?, &words[1..])?.0;
         Some(
             lines
@@ -216,7 +235,10 @@ mod tests {
             ("replied|10|Hi", ""),
             ("post|-|m1|default|", "notify 2 0;"),
             ("pending", "ticket 1;ticket 2;"),
-            ("acknowledge|1|10", "close 10;delivered 1;replied 1 Hi;released 1;"),
+            (
+                "acknowledge|1|10",
+                "close 10;delivered 1;replied 1 Hi;released 1;",
+            ),
             ("acknowledge|2|11", "delivered 2;"),
             ("invoked|11|default", "close 11;opened 2;released 2;"),
             ("delivered", ""),

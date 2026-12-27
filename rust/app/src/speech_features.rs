@@ -89,13 +89,17 @@ fn sticker_outline(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     if pixels.len() != output.len() {
         return false;
     }
-    let Some(width) = usize::try_from(u64::from_le_bytes(head[0..8].try_into().unwrap())).ok() else {
+    let Some(width) = usize::try_from(u64::from_le_bytes(head[0..8].try_into().unwrap())).ok()
+    else {
         return false;
     };
-    let Some(height) = usize::try_from(u64::from_le_bytes(head[8..16].try_into().unwrap())).ok() else {
+    let Some(height) = usize::try_from(u64::from_le_bytes(head[8..16].try_into().unwrap())).ok()
+    else {
         return false;
     };
-    let Some(bytes_per_row) = usize::try_from(u64::from_le_bytes(head[16..24].try_into().unwrap())).ok() else {
+    let Some(bytes_per_row) =
+        usize::try_from(u64::from_le_bytes(head[16..24].try_into().unwrap())).ok()
+    else {
         return false;
     };
     if width == 0
@@ -118,7 +122,10 @@ fn vad_only(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     if output.len() < 8 || output.len() - 8 < input.len() {
         return false;
     }
-    let pcm: Vec<f32> = chunks.iter().map(|&bytes| f32::from_le_bytes(bytes)).collect();
+    let pcm: Vec<f32> = chunks
+        .iter()
+        .map(|&bytes| f32::from_le_bytes(bytes))
+        .collect();
     let kept = speech_only(&pcm);
     let body_len = output.len() - 8;
     let (body, tail) = output.split_at_mut(body_len);
@@ -139,7 +146,10 @@ fn vad_is_speaking(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(place) = <&mut [u8; 1]>::try_from(output) else {
         return false;
     };
-    let pcm: Vec<f32> = chunks.iter().map(|&bytes| f32::from_le_bytes(bytes)).collect();
+    let pcm: Vec<f32> = chunks
+        .iter()
+        .map(|&bytes| f32::from_le_bytes(bytes))
+        .collect();
     place[0] = u8::from(is_speaking(&pcm));
     true
 }
@@ -165,7 +175,11 @@ mod tests {
         assert!(!waveform_from_bitstream(5, &[1, 2, 3, 4, 5], &mut [0; 15]));
         assert!(waveform_from_bitstream(5, &[1, 2, 3, 4, 5], &mut samples));
         let mut bits = [0u8; 5];
-        assert!(!waveform_make_bitstream(u64::from(u32::MAX) + 1, &samples, &mut bits));
+        assert!(!waveform_make_bitstream(
+            u64::from(u32::MAX) + 1,
+            &samples,
+            &mut bits
+        ));
         assert!(!waveform_make_bitstream(31, &samples, &mut [0; 4]));
         assert!(waveform_make_bitstream(31, &samples, &mut bits));
         let mut peaks = [0u8; 16];
@@ -173,7 +187,12 @@ mod tests {
         assert!(!waveform_peaks(2, &samples, &mut [0; 15]));
         assert!(waveform_peaks(2, &samples, &mut peaks));
         let mut layout = [0u8; 24];
-        let args = [300i64.to_le_bytes(), 600i64.to_le_bytes(), 512i64.to_le_bytes()].concat();
+        let args = [
+            300i64.to_le_bytes(),
+            600i64.to_le_bytes(),
+            512i64.to_le_bytes(),
+        ]
+        .concat();
         assert!(!sticker_layout(2, &args, &mut layout));
         assert!(sticker_layout(1, &args, &mut layout));
         assert_eq!(i64::from_le_bytes(layout[16..24].try_into().unwrap()), 10);
@@ -181,8 +200,16 @@ mod tests {
         let px = [0u8, 0, 0, 255];
         let mut out_px = [0u8; 4];
         assert!(!sticker_outline(0, &[0; 23], &mut out_px));
-        assert!(!sticker_outline(0, &[&head[..], &px[..]].concat(), &mut [0; 3]));
-        assert!(sticker_outline(0, &[&head[..], &px[..]].concat(), &mut out_px));
+        assert!(!sticker_outline(
+            0,
+            &[&head[..], &px[..]].concat(),
+            &mut [0; 3]
+        ));
+        assert!(sticker_outline(
+            0,
+            &[&head[..], &px[..]].concat(),
+            &mut out_px
+        ));
         let pcm: Vec<u8> = [0.5f32; 480].iter().flat_map(|s| s.to_le_bytes()).collect();
         let mut vad_out = vec![0u8; pcm.len() + 8];
         assert!(!vad_only(0, &pcm[..3], &mut vad_out));

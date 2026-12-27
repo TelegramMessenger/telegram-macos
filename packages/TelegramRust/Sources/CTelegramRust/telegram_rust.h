@@ -409,6 +409,7 @@ TELEGRAM_RUST_RAW_FILL(telegram_album_grid);
 TELEGRAM_RUST_FILL(telegram_currency_digits);
 TELEGRAM_RUST_FILL(telegram_currency_price);
 TELEGRAM_RUST_FILL(telegram_currency_short_price);
+TELEGRAM_RUST_ANSWER(telegram_chart_columns);
 
 TELEGRAM_RUST_ANSWER(telegram_notification_call);
 TELEGRAM_RUST_ANSWER(telegram_notification_store_open);

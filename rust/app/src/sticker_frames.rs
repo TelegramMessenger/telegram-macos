@@ -13,7 +13,9 @@ fn decode_frame(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn encode_pixel_stream(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(Vec::len, || (id == 0).then(|| encode_stream(input)).flatten())
+    keep(Vec::len, || {
+        (id == 0).then(|| encode_stream(input)).flatten()
+    })
 }
 
 fn decode_pixel_stream(id: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -80,8 +82,20 @@ mod tests {
         assert!(decode_pixel_stream(0, &stream, &mut pixels));
         assert_eq!(pixels, frame);
 
-        let mut index = Index { fps: 60, start_frame: 0, end_frame: 10, frames: Default::default() };
-        index.frames.insert(2, Entry { offset: 0, length: 64, finished: true });
+        let mut index = Index {
+            fps: 60,
+            start_frame: 0,
+            end_frame: 10,
+            frames: Default::default(),
+        };
+        index.frames.insert(
+            2,
+            Entry {
+                offset: 0,
+                length: 64,
+                finished: true,
+            },
+        );
         let bytes = index.encode();
         assert!(id(decode_index(256, &bytes)).is_some());
         assert!(id(decode_index(32, &bytes)).is_none());

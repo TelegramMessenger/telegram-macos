@@ -68,7 +68,9 @@ pub fn unified(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
             };
             entries.push((path, before, after));
         }
-        input.is_empty().then(|| unified_ordered(entries).into_bytes())
+        input
+            .is_empty()
+            .then(|| unified_ordered(entries).into_bytes())
     })
 }
 
