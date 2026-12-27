@@ -117,7 +117,8 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
 def window_library(jobs):
     """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
     shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
-    run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, cwd=WINDOW, output=subprocess.DEVNULL)
+    target = ["--filter-platform", os.environ.get("CARGO_BUILD_TARGET") or "host-tuple"] if SYSTEM == "Linux" else []
+    run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, *target, cwd=WINDOW, output=subprocess.DEVNULL)
     run("cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
 
 

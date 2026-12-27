@@ -351,6 +351,9 @@ dependencies = [
 [[package]]
 name = "telegram-assistant-chats"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-assistant-motion"
@@ -422,6 +425,14 @@ name = "telegram-clipboard-format"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+]
+
+[[package]]
+name = "telegram-clipboard-links"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-host-names",
 ]
 
 [[package]]
@@ -727,6 +738,9 @@ dependencies = [
 [[package]]
 name = "telegram-message-preview"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-message-rules"
@@ -1116,6 +1130,7 @@ version = "0.1.0"
 name = "telegram-text-runs"
 version = "0.1.0"
 dependencies = [
+ "telegram-characters",
  "telegram-shared-links",
 ]
 
