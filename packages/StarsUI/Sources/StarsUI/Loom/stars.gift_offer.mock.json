@@ -99,7 +99,7 @@
           }
         },
         "gifts.sendOffer": {
-          "error": "failed"
+          "sequence": [{"error": "failed"}, {"error": "cancelled"}]
         }
       },
       "state": {
