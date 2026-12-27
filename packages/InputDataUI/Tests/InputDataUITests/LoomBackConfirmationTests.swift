@@ -181,30 +181,29 @@ final class LoomBackConfirmationTests: XCTestCase {
         XCTAssertFalse(pages.asksWhenReplaced || pages.asksBeforeReplacing {}); pages.push(edited, false); edited.hasUnsavedInput = true
         pages.push(above, false); XCTAssertTrue(pages.controller === above && replies.isEmpty && pages.asksWhenReplaced)
         XCTAssertTrue(pages.asksBeforeReplacing {}, "the page below would be lost"); replies.removeFirst()(.record(["button": .string("ok")]))
-        XCTAssertTrue(pages.asksBeforeReplacing {}, "nothing opened, so the text is still unsaved"); replies.removeAll()
+        XCTAssertTrue(pages.asksBeforeReplacing {}, "nothing opened, so the text is still unsaved"); replies.removeFirst()(.record(["button": .string("cancel")]))
         above.leavingQuestion = { isReplaced in isReplaced ? nil : { answer in replies.append { answer($0 == .null) } } }
         pages.push(edited, false); XCTAssertTrue(pages.controller === above && replies.count == 1)
         replies.removeFirst()(.null); XCTAssertTrue(pages.controller === edited)
+        pages.replacing(keeping: 1, dropping: true) {}; replies.removeLast()(.record(["button": .string("cancel")])); XCTAssertTrue(pages.controller === edited, "Cancel keeps the page")
+        pages.replacing(keeping: 1, dropping: true) {}; replies.removeLast()(.record(["button": .string("ok")])); XCTAssertEqual(pages.stack.count, 1, "Discard drops what was asked about")
     }
-    func testACaptionChangedOnTheStoryShareWindowCountsAsUnsaved() throws {
+    private func fieldPage(_ path: String) throws -> (LoomScreenController, (Bool) -> Void) {
         let libraries = LoomTelegramLibraries.registry()
         LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
-        let file = try LoomTestFixtures.packages.appendingPathComponent("StoriesUI/Sources/StoriesUI/Loom/stories.privacy.loom")
-        let document = try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
+        let document = try LoomCompiler.compile(String(contentsOf: LoomTestFixtures.packages.appendingPathComponent(path), encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
         let page = try LoomScreenController(.binary(document.encoded()), environment: environment); page.libraries = libraries
+        return (page, { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, $0) })
+    }
+    func testACaptionChangedOnTheStoryShareWindowCountsAsUnsaved() throws {
+        let (page, shows) = try fieldPage("StoriesUI/Sources/StoriesUI/Loom/stories.privacy.loom")
         page.set("caption", "Sunset")
-        func shows(_ unsaved: Bool) { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, unsaved) }
         _ = page.view; shows(false)
         page.set("caption", "Sunset at the pier"); shows(true)
         page.set("caption", "Sunset"); shows(false)
     }
     func testATypedPriceOfPaidMediaCountsAsUnsaved() throws {
-        let libraries = LoomTelegramLibraries.registry()
-        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { _ in nil }, account: { _ in nil }, menu: { _ in (LoomUIContext(theme: .light, localize: { $0 }), nil) }))
-        let file = try LoomTestFixtures.packages.appendingPathComponent("PreviewSenderUI/Sources/PreviewSenderUI/Loom/media.paidprice.loom")
-        let document = try LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram, libraries: libraries)
-        let page = try LoomScreenController(.binary(document.encoded()), environment: environment); page.libraries = libraries
-        func shows(_ unsaved: Bool) { page.loomView?.updateNow(); XCTAssertEqual(page.hasUnsavedInput, unsaved) }
+        let (page, shows) = try fieldPage("PreviewSenderUI/Sources/PreviewSenderUI/Loom/media.paidprice.loom")
         _ = page.view; shows(false)
         page.set("amount", "25"); shows(true)
         page.set("amount", ""); shows(false)
