@@ -33,12 +33,12 @@ fn fixed(value: f64) -> i32 {
     (value * 65536.0).round() as i32
 }
 
-fn rows(size: Size, processors: usize) -> usize {
+pub(crate) fn rows(size: Size, processors: usize) -> usize {
     let count = (size.width * size.height / (1 << 18)).min(processors).clamp(1, 8);
     size.height.div_ceil(2).div_ceil(count) * 2
 }
 
-fn render<T: Send>(parts: impl ExactSizeIterator<Item = T> + Send, run: impl Fn(T) + Sync) {
+pub(crate) fn render<T: Send>(parts: impl ExactSizeIterator<Item = T> + Send, run: impl Fn(T) + Sync) {
     if parts.len() <= 1 {
         return parts.for_each(run);
     }

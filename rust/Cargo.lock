@@ -569,6 +569,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-media-mix"
 version = "0.1.0"
+dependencies = [
+ "telegram-frame-pixels",
+]
 
 [[package]]
 name = "telegram-media-wire"
