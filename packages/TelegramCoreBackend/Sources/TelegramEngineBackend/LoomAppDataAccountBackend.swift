@@ -227,7 +227,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var transfers: [String: TransferSource] = [:]
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
     var storyEditors: [String: StoryEditor] = [:]
-    private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
     var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
@@ -844,18 +843,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             engine.loomReadPeerView(id) |> map { LoomAppDataUpdate(LoomAppDataRecords.starRating($0.cachedData as? CachedUserData)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
-        case .expandedPhoto(let inputId): return visiblePeer(inputId, expandedPhoto) ?? .single(.emptyUpdate)
-        case .avatarVideo(let inputId): return visiblePeer(inputId, avatarVideo) ?? .single(.emptyUpdate)
-        case .onlineCounts(let inputId, let mode):
-            guard !inputId.isEmpty, let id = peerId(inputId), !mode.isEmpty else { return .single(.emptyUpdate) }
-            return visible(id, onlineCounts(id, mode: mode))
-        case .historyVisibility(let inputId): return visiblePeer(inputId) { id in
-            engine.loomProfileView(peerId: id) |> map { view in
-                let data = view.cachedData as? CachedChannelData, channel = peerViewMainPeer(view) as? TelegramChannel
-                return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""),
-                    "linked": .bool(Self.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        }
         case .communities: return communities()
         case .communityRequests(let inputId): return visiblePeer(Value.string(inputId), communityRequests)
         case .channelAdminInfo(let inputPeerId, let inputAdminId):
@@ -928,7 +915,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["channels": channels.map { .list($0.map { record($0.peer, $0.subscribers) }) } ?? .null], native: channels?.map { $0.peer._asPeer() })
             }
         }
-        case .groupsInCommon(let inputPeerId): return visiblePeer(Value.string(inputPeerId), groupsInCommon)
         case .pollTimeline(let inputPeerId, let number), .message(let inputPeerId, let number):
             guard let peer = peerId(inputPeerId) else { return nil }
             let id = cloudMessage(peer, number)
@@ -1736,7 +1722,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             host.perform(requestAction, call: call)
         case _ where action.hostKey != nil:
             hooks.host(action.hostKey!, call)?.perform(requestAction, call: call)
-        case .loadCommonGroups(let inputPeerId): if let id = peerId(inputPeerId) { commonGroups[id]?.loadMore() }
         case .createDiscussionGroup(let event, let inputTitle):
             hooks.createSupergroup(inputTitle, call) { call.send(event, [.peerKey($0)]) }
         case .setMembersHidden(let inputId, let inputHidden):
@@ -2330,17 +2315,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             body(LoomAppDataRecords.chatRules(peer, cachedData: cachedData, limits: limits, accountPeerId: accountPeerId))
         })
     }
-    private func groupsInCommon(_ id: PeerId) -> AppDataSignal {
-        scoped(\.commonGroups[id], { GroupsInCommonContext(account: $0.engine.account, peerId: id) }) { backend, context in
-            return (combineLatest(context.state, backend.hooks.visibility) |> deliverOnMainQueue) |> map { groups, visibility in
-                let peers = groups.peers.filter { visibility.isVisible($0.peerId) }.compactMap(\.chatMainPeer)
-                var more: Value = .null
-                if case let .ready(canLoadMore) = groups.dataState { more = .bool(canLoadMore) }
-                let rows: [Value] = peers.map { ["id": .peerKey($0.id), "title": .string(LoomTelegramReadHooks.peerDisplayTitle($0))] }
-                return LoomAppDataUpdate(["peers": .list(rows), "hasMore": more], native: peers)
-            }
-        }
-    }
     private func pollTimeline(_ id: MessageId) -> AppDataSignal {
         scoped(\.pollStats[id], { PollStatsContext(account: $0.engine.account, messageId: id) }) { _, context in
             let charts = LoomAppDataChartStore()
@@ -2389,7 +2363,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if fields["stars"] == true { return .stars }
         return nil
     }
-    static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
+    public static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
         guard case let .known(id)? = (data as? CachedChannelData)?.linkedDiscussionPeerId else { return nil }
         return id
     }
