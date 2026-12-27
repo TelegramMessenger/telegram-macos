@@ -55,7 +55,7 @@ SettingsPage(sections: [
     ["header": l10n("AIAgent.EditController.Name"), "rows": [
         ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("AIAgent.EditController.NamePlaceholder"), "limit": 60]]],
     ["header": l10n("AIAgent.EditController.InstructionsHeader"), "rows": [
-        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.EditController.InstructionsPlaceholder"), "limit": 8000]]],
+        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.EditController.InstructionsPlaceholder"), "limit": 8000, "multiline": true]]],
     ["rows": [["kind": "action", "id": "save", "title": saving ? l10n("AIAgent.EditController.Saving") : l10n("AIAgent.EditController.Save"), "enabled": !saving, "loading": saving]]]
 ]) {
     slot section(s) { Card {

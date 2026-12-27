@@ -43,7 +43,7 @@ InfoSheet(blocks: [
             ReportDetailsBlock(kind: "caption", text: l10n("Report.AdditionText"))
         } else {
             ReportDetailsBlock(kind: "comment", counter: utf16(comment) >= 84 && utf16(comment) != 128 ? str(128 - utf16(comment)) : "", over: utf16(comment) > 128) {
-                PlainTextInput(text: $comment, placeholder: l10n("Report.AdditionText.Placeholder")).id("comment").fillWidth()
+                PlainTextInput(text: $comment, placeholder: l10n("Report.AdditionText.Placeholder")).lineLimit(128).id("comment").fillWidth()
                     .onTap { emit("submit", "comment") }
             }
         }

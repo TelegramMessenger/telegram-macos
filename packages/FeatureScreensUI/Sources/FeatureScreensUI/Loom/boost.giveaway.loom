@@ -410,7 +410,7 @@ Screen {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
                             Spacer().frame(width: 32)
-                            PlainTextInput(text: $prize, placeholder: l10n("BoostGift.AdditionalPrizesPlaceholder")).limit(128).id("prize").fillWidth()
+                            PlainTextInput(text: $prize, placeholder: l10n("BoostGift.AdditionalPrizesPlaceholder")).limit(128).lineLimit(128).id("prize").fillWidth()
                                 .onChange { emit("input", "prize", prize) }.onTap { emit("submit", "prize") }
                         }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
                         Label(text: str(prizeCount()), role: .primary).lineLimit(1).padding(leading: 14, top: 12).accessibility(role: "none")

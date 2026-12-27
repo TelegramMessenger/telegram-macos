@@ -34,7 +34,7 @@ on primary() {
 }
 
 FormPage(sections: [
-    ["header": l10n("RichTextEditor.LatexSection"), "trailing": 0, "rows": [["kind": "input", "id": "latex", "value": $latex, "placeholder": "E=mc^2", "limit": 1024, "counter": true]]],
+    ["header": l10n("RichTextEditor.LatexSection"), "trailing": 0, "rows": [["kind": "input", "id": "latex", "value": $latex, "placeholder": "E=mc^2", "limit": 1024, "counter": true, "multiline": true]]],
     ["header": l10n("RichTextEditor.ResultSection"), "trailing": 0, "rows": [["kind": "preview", "id": "preview"]]]
 ]) {
     slot row(r) {
