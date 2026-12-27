@@ -1,7 +1,11 @@
 #![forbid(unsafe_code)]
 
+mod parts;
+
 const TILE: usize = 32;
 const MICRO: usize = 8;
+const THREAD_PIXELS: usize = 1 << 20;
+const MOST_THREADS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
@@ -184,19 +188,39 @@ impl PhotoCut {
     }
 
     pub fn pixels(&self, source: &[u8]) -> Option<Vec<u8>> {
+        self.pixels_on(source, 0)
+    }
+
+    pub fn pixels_on(&self, source: &[u8], threads: usize) -> Option<Vec<u8>> {
         let w = usize::try_from(self.width).ok()?;
         let h = usize::try_from(self.height).ok()?;
         let expected = w.checked_mul(h)?.checked_mul(4)?;
         if source.len() != expected {
             return None;
         }
-        let x = self.x as usize;
-        let y = self.y as usize;
         let cols = self.columns as usize;
         let rows = self.rows as usize;
         let mut out = vec![0_u8; cols * rows * 4];
         let src_px = source.as_chunks::<4>().0;
-        let dst_px = out.as_chunks_mut::<4>().0;
+        let threads = match threads {
+            0 if cols * rows >= 2 * THREAD_PIXELS => std::thread::available_parallelism()
+                .map_or(1, usize::from)
+                .min(cols * rows / THREAD_PIXELS)
+                .min(MOST_THREADS),
+            0 => 1,
+            count => count,
+        };
+        let band = rows.div_ceil(threads).next_multiple_of(if threads > 1 { MICRO } else { 1 });
+        let bands = out.as_chunks_mut::<4>().0.chunks_mut(band * cols).enumerate();
+        parts::share(bands, |(index, dst_px)| self.fill(src_px, dst_px, w, h, index * band));
+        Some(out)
+    }
+
+    fn fill(&self, src_px: &[[u8; 4]], dst_px: &mut [[u8; 4]], w: usize, h: usize, first: usize) {
+        let x = self.x as usize;
+        let y = self.y as usize + first;
+        let cols = self.columns as usize;
+        let rows = dst_px.len() / cols;
         match (self.turn, self.is_mirrored) {
             (None, false) => {
                 for r in 0..rows {
@@ -245,7 +269,6 @@ impl PhotoCut {
                 transpose_tiled::<false, false>(src_px, dst_px, w, h, x, y, cols, rows);
             }
         }
-        Some(out)
     }
 
     pub fn size(size: Size, turn: Option<Turn>) -> Size {

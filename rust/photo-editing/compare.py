@@ -13,6 +13,7 @@ CRATE = Path(__file__).resolve().parent
 ROOT = CRATE.parents[1]
 PHOTO_CUT_SRC = ROOT / "packages/ImageCanvasUI/Sources/PhotoEditing/PhotoCut.swift"
 EXE = ".exe" if os.name == "nt" else ""
+THREADS = (0, 1, 3, 7)
 
 INT64_MIN = -(1 << 63)
 INT64_MAX = (1 << 63) - 1
@@ -350,10 +351,10 @@ def run_compare(folder, seed, count, record_dir):
         rust_out = folder / "rust.bin"
         cases_path.write_bytes(data)
         run([swift_bin, "cases", cases_path, swift_out], cwd=folder)
-        run([rust_bin, "cases", cases_path, rust_out], cwd=folder)
         s_bytes = swift_out.read_bytes()
-        r_bytes = rust_out.read_bytes()
-        compare_outputs(s_bytes, r_bytes, batch_idx)
+        for threads in THREADS:
+            run([rust_bin, "cases", cases_path, rust_out, str(threads)], cwd=folder)
+            compare_outputs(s_bytes, rust_out.read_bytes(), batch_idx)
         if record_dir is not None and batch_idx == 0:
             record_dir.mkdir(parents=True, exist_ok=True)
             (record_dir / "swift_cases.bin").write_bytes(data)
@@ -361,7 +362,7 @@ def run_compare(folder, seed, count, record_dir):
         total_cases += cases
         total_bytes += len(s_bytes)
         batch_idx += 1
-    print(f"{total_cases} cases, {total_bytes} bytes of answers, no difference")
+    print(f"{total_cases} cases, {total_bytes} bytes of answers by size and on {', '.join(map(str, THREADS[1:]))} threads, no difference")
 
 
 def measure_one(binary, kind, rounds, cwd):
