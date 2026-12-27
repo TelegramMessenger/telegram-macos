@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@adirov](https://github.com/adirov) | 3768 | Legend | 62 | 33 | 413 |
 | 14 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 3498 | Legend | 90 | 27 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 3513 | Legend | 91 | 27 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3282 | Legend | 98 | 15 | 154 |
 | 18 | [@null00x](https://github.com/null00x) | 3278 | Legend | 60 | 26 | 651 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
