@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "android-image-helper")]
+pub use loom_media;
+
 mod album_grid;
 mod assistant_motion;
 mod blur;
