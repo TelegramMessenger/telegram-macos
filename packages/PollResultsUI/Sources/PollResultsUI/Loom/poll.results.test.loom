@@ -171,3 +171,134 @@ test "a zero-vote ballot shows the question without result rows" {
     expect(!element("loading-AQ==").exists && !element("loading-Ag==").exists)
     expectCall("messages.loadPollVoters", count: 0)
 }
+
+test "voters reserve at most ten places while the first page loads" {
+    scenario("twelveVoters")
+    set(data: [...data, "pages": [:]])
+    handle("change", args: ["data"])
+    expect(element("placeholder-AQ==-9").exists)
+    expect(!element("placeholder-AQ==-10").exists)
+    expect(element("more-AQ==").exists)
+    expect(element("more-AQ==").disabled)
+    expect(remaining(ballot[0], nil, 0, true) == 2)
+    expect(placeholderCount(["votes": 1]) == 1)
+    expect(placeholderCount(["votes": 10]) == 10)
+    expect(placeholderCount(["votes": 11]) == 10)
+    expect(placeholderCount(["votes": 14]) == 10)
+    expect(placeholderCount(["votes": 15]) == 10)
+    expect(placeholderCount(["votes": 1000000]) == 10)
+    expectCall("messages.loadPollVoters", count: 0)
+}
+
+test "voters collapse back to ten after a short final page" {
+    scenario("twelveVoters")
+    set(expanded: ["AQ==": true])
+    expect(element("voter-AQ==-12").exists)
+    expect(element("collapse-AQ==").exists)
+    set(expanded: ["AQ==": false])
+    expect(element("voter-AQ==-10").exists && !element("voter-AQ==-11").exists)
+    expect(element("more-AQ==").exists && !element("collapse-AQ==").exists)
+    expect(!element("more-AQ==").disabled)
+    expect(remaining(ballot[0], data.pages["AQ=="], 10, false) == 2)
+    tap("more-AQ==")
+    expect(element("voter-AQ==-12").exists && !element("more-AQ==").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+}
+
+test "voters can be collapsed by keyboard after showing more" {
+    scenario("twelveVoters")
+    tap("more-AQ==")
+    expect(element("collapse-AQ==").text == "Collapse")
+    focus("collapse-AQ==")
+    key("return")
+    expect(!element("voter-AQ==-11").exists && element("more-AQ==").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+}
+
+test "voters reveal the loaded rows before requesting another page" {
+    scenario("twelveVoters")
+    set(data: [...data, "pages": ["AQ==": [...data.pages["AQ=="], "count": 20, "canLoadMore": true]]])
+    expect(!element("voter-AQ==-11").exists)
+    tap("more-AQ==")
+    expect(element("voter-AQ==-12").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+    tap("more-AQ==")
+    expectCall("messages.loadPollVoters", args: ["42", 9, "AQ=="], count: 1)
+}
+
+test "voters keep one Show More through a cached first page refresh" {
+    scenario("twelveVoters")
+    set(data: [...data, "pages": ["AQ==": [
+        ...data.pages["AQ=="], "voters": slice(data.pages["AQ=="].voters, 0, 10), "canLoadMore": true, "loading": true
+    ]]])
+    expect(element("voter-AQ==-10").exists && !element("voter-AQ==-11").exists)
+    tap("more-AQ==")
+    expect(element("loading-AQ==").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+    set(data: [...data, "pages": ["AQ==": [...data.pages["AQ=="], "loading": false]]])
+    handle("change", args: ["data"])
+    expectCall("messages.loadPollVoters", args: ["42", 9, "AQ=="], count: 1)
+    expect(element("loading-AQ==").exists)
+    handle("moreVoters", args: ["AQ=="])
+    expectCall("messages.loadPollVoters", count: 1)
+}
+
+test "voters forget a queued tap when that answer is collapsed" {
+    scenario("partialVoters")
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": true]]])
+    tap("more-AQ==")
+    tap("collapse-AQ==")
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": false]]])
+    handle("change", args: ["data"])
+    expect(!element("collapse-AQ==").exists && element("more-AQ==").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+    tap("more-AQ==")
+    expectCall("messages.loadPollVoters", count: 1)
+}
+
+test "voters ignore repeated taps until the requested page arrives" {
+    scenario("partialVoters")
+    tap("more-AQ==")
+    handle("moreVoters", args: ["AQ=="])
+    expectCall("messages.loadPollVoters", count: 1)
+    expect(element("loading-AQ==").exists && !element("more-AQ==").exists)
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": true]]])
+    handle("change", args: ["data"])
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": false]]])
+    handle("change", args: ["data"])
+    expect(element("more-AQ==").exists && !element("loading-AQ==").exists)
+    tap("more-AQ==")
+    expectCall("messages.loadPollVoters", count: 2)
+}
+
+test "voters stop offering Collapse when the refresh returns one short page" {
+    scenario("partialVoters")
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": true]]])
+    tap("more-AQ==")
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": false, "count": 2, "canLoadMore": false]]])
+    handle("change", args: ["data"])
+    expect(!element("collapse-AQ==").exists && !element("more-AQ==").exists)
+    expect(element("voter-AQ==-43").exists && !element("loading-AQ==").exists)
+    expectCall("messages.loadPollVoters", count: 0)
+}
+
+test "voters load two answers independently and accept the next page without a loading event" {
+    scenario("partialVoters")
+    set(data: [...data, "pages": [
+        "AQ==": [...data.pages["AQ=="], "loading": true],
+        "Ag==": [...data.pages["Ag=="], "count": 5, "canLoadMore": true]
+    ]])
+    tap("more-AQ==")
+    tap("more-Ag==")
+    expectCall("messages.loadPollVoters", args: ["42", 9, "Ag=="], count: 1)
+    set(data: [...data, "pages": [...data.pages, "Ag==": [
+        ...data.pages["Ag=="], "voters": data.pages["Ag=="].voters + [["id": "7", "name": "Alex", "date": 1797501600]]
+    ]]])
+    handle("change", args: ["data"])
+    expect(element("loading-AQ==").exists && element("more-Ag==").exists)
+    expectCall("messages.loadPollVoters", args: ["42", 9, "AQ=="], count: 0)
+    set(data: [...data, "pages": [...data.pages, "AQ==": [...data.pages["AQ=="], "loading": false]]])
+    handle("change", args: ["data"])
+    expectCall("messages.loadPollVoters", args: ["42", 9, "AQ=="], count: 1)
+    expectCall("messages.loadPollVoters", count: 2)
+}
