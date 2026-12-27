@@ -45,6 +45,15 @@ class PagesTests(unittest.TestCase):
         code.mac = {}
         self.assertEqual(code.unset()[3], {"old.open", "new.get"})
 
+    def test_account_hook_summary_keeps_only_unassigned_defaults(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            "Account.swift": 'var open = { Self.unset("open", $0) }\nvar share = { Self.unset("share", $0) }',
+            "Wiring.swift": "account.open = show",
+        }
+        code.mac = {}
+        self.assertEqual(code.unset()[2], ["share"])
+
     def test_hook_summary_keeps_mac_only_members_of_partially_wired_types(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = {
