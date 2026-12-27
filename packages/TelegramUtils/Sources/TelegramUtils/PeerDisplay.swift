@@ -132,7 +132,7 @@ extension Peer {
 
 extension PeerId {
     public static func _optionalInternalFromInt64Value(_ id: Int64) -> PeerId.Id? {
-        if id < 0 && Int32(exactly: id) == nil { return nil }
+        if id < 0 ? Int32(exactly: id) == nil : id > 0x00ffffffffffffff { return nil }
         return PeerId.Id._internalFromInt64Value(id)
     }
 }
