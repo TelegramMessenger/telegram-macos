@@ -64,6 +64,10 @@ name = "telegram-chat-position"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-chunk-playback"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-clipboard-pictures"
 version = "0.1.0"
 
