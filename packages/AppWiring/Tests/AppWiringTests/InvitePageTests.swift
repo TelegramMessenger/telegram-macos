@@ -66,4 +66,13 @@ final class InvitePageTests: WiringTestCase {
         stop()
         XCTAssertEqual(calendar["previews"], [:])
     }
+
+    func testTheJoinPagesAnswerTheJoinThemselves() throws {
+        let context = try account()
+        AppHooks.install { nil }
+        XCTAssertEqual(LoomAppDataWrite.joinInvite.hostKey, "invites")
+        for id in ["invite.joinPreview", "invite.requestJoin"] {
+            XCTAssertNotNil(try XCTUnwrap(LoomScreens.modal(id, context: context)).screen.hostObject("invites") as InvitePage?)
+        }
+    }
 }

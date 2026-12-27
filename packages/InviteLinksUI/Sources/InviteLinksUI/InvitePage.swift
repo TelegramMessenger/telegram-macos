@@ -1,3 +1,4 @@
+import AppAnalytics
 import HiddenChats
 import InputDataUI
 import LoomCore
@@ -16,16 +17,17 @@ final class InvitePage: LoomAppDataHost, LoomBoundLibrary {
     #else
     static let subscriptionPeriod: Int32 = 2_592_000
     #endif
-    private let context: any AccountContextProtocol, requests: PeerInvitationImportersContext?
+    private let context: any AccountContextProtocol, requests: PeerInvitationImportersContext?, hasKnownPeers: Bool
     private var lists: [String: PeerInvitationImportersContext] = [:], avatars: (any LoomPeerAvatarSource)?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context else { return nil }
-        (self.context, requests) = (context, arguments.native("manager"))
+        (self.context, requests, hasKnownPeers) = (context, arguments.native("manager"), arguments.native["avatarPeers"] != nil)
     }
 
     func attach(_ screen: LoomScreenController) {
         _ = screen.hostObject("invites") { self }
+        guard !hasKnownPeers else { return }
         avatars = LoomPeerAvatars.make(account: context.account, fallback: screen.images)
         screen.images = avatars
     }
@@ -177,7 +179,25 @@ final class InvitePage: LoomAppDataHost, LoomBoundLibrary {
             guard let store = InviteLinkStore.holding(link, context, id(peer))?.store else { return call.fail("failed") }
             let edited = peers.editPeerExportedInvitation(peerId: id(peer), link: link, title: spec["title"]?.asString, expireDate: number(spec, "expireDate"), usageLimit: number(spec, "usageLimit"), requestNeeded: spec["requestNeeded"].flatMap { $0 == .null ? nil : $0.isTruthy })
             call.complete(edited |> take(1) |> deliverOnMainQueue |> beforeNext { if let invitation = $0 { store.update(invitation) } }, value: { _ in true })
+        case let .joinInvite(hash): join(hash, call)
         default: call.fail("unsupported")
         }
+    }
+
+    private func join(_ hash: String, _ call: LoomCall) {
+        let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext())
+        let held = origin.beginPresentation()
+        let status: (String) -> Signal<Value, NoError> = { .single(.record(["status": .string($0)])) }
+        let joined = context.engine.peers.joinChatInteractively(with: hash) |> map { result -> Value in
+            switch result {
+            case let .joined(peer): return .record(["status": "joined", "peer": peer.map { .string("\($0.id.toInt64())") } ?? .null])
+            case let .webView(webView): return .record(["status": "webView", "webView": .record(["bot": .string("\(webView.botPeer.id.toInt64())"), "url": webView.url.map(Value.string) ?? .null,
+                    "queryId": .string("\(webView.queryId)"), "peer": webView.peerId.map { .string("\($0.toInt64())") } ?? .null])])
+            }
+        } |> `catch` { status("\($0)") } |> then(status("empty")) |> take(1) |> deliverOnMainQueue
+        call.waiveTimeout()
+        call.onCancel(joined.start(next: { value in
+            withExtendedLifetime((held, origin.beginPresentation())) { call.reply(value) }
+        }).dispose)
     }
 }

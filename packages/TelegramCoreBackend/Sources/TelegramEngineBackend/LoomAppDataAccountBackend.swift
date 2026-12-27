@@ -1718,7 +1718,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.contacts.importContact(firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                          noteText: note, noteEntities: hooks.textEntities(note, Value.list(inputNoteEntities))) |> take(1),
                      value: { peerId in peerId.map { .peerKey($0) } ?? .null })
-        case .joinInvite(let inputHash): joinInvite(inputHash, call)
         case .resolve(let inputUsername):
             let visibility = hooks.visibility
             complete(call, engine.peers.resolvePeerByName(name: inputUsername, referrer: nil) |> mapToSignal { result -> Signal<EnginePeer?, NoError> in
