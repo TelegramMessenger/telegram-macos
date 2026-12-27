@@ -1,4 +1,5 @@
 use crate::number::Number;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use telegram_characters::canonical;
 
@@ -11,13 +12,15 @@ pub enum Json {
     Number(Number),
     String(String),
     Array(Vec<Json>),
+    Column(String, Vec<f64>),
     Object(Vec<(String, Json)>),
 }
 
 impl Json {
-    pub fn get(&self, key: &str) -> Option<&Json> {
+    pub fn take(&mut self, key: &str) -> Option<Json> {
         let Self::Object(pairs) = self else { return None };
-        pairs.iter().find(|pair| canonical(&pair.0) == key).map(|pair| &pair.1)
+        let index = pairs.iter().position(|pair| canonical(&pair.0) == key)?;
+        Some(pairs.swap_remove(index).1)
     }
 
     fn is_finite(&self) -> bool {
@@ -38,7 +41,7 @@ pub fn parse(bytes: &[u8], apple: bool) -> Option<Json> {
     (parser.at == text.len() && value.is_finite()).then_some(value)
 }
 
-fn decoded(bytes: &[u8]) -> Option<String> {
+fn decoded(bytes: &[u8]) -> Option<Cow<'_, str>> {
     let (width, big, skip) = match bytes {
         [0, 0, 0xfe, 0xff, ..] => (4, true, 4),
         [0xff, 0xfe, 0, 0, ..] => (4, false, 4),
@@ -53,16 +56,16 @@ fn decoded(bytes: &[u8]) -> Option<String> {
     };
     let body = bytes.get(skip..)?;
     if width == 1 {
-        return std::str::from_utf8(body).ok().map(str::to_owned);
+        return std::str::from_utf8(body).ok().map(Cow::Borrowed);
     }
     let units = body.chunks_exact(width).map(|chunk| {
         let join = |value: u32, byte: &u8| (value << 8) | u32::from(*byte);
         if big { chunk.iter().fold(0, join) } else { chunk.iter().rev().fold(0, join) }
     });
     if width == 4 {
-        return units.map(char::from_u32).collect();
+        return units.map(char::from_u32).collect::<Option<_>>().map(Cow::Owned);
     }
-    char::decode_utf16(units.map(|unit| unit as u16)).collect::<Result<_, _>>().ok()
+    char::decode_utf16(units.map(|unit| unit as u16)).collect::<Result<_, _>>().ok().map(Cow::Owned)
 }
 
 struct Parser<'a> {
@@ -124,6 +127,9 @@ impl Parser<'_> {
         if count == 0 || (zero && count > 1) {
             return None;
         }
+        if self.at - start <= 17 && !matches!(self.peek(), Some(b'.' | b'e' | b'E')) {
+            return Some(Json::Number(Number::Signed(self.text[start..self.at].parse().ok()?)));
+        }
         if self.take(b'.') && self.digits() == 0 {
             return None;
         }
@@ -148,8 +154,34 @@ impl Parser<'_> {
         Some(Json::Number(number))
     }
 
+    fn column(&mut self, depth: usize) -> Option<Json> {
+        let id = self.marked_string()?;
+        let mut values = Vec::new();
+        self.space();
+        while self.take(b',') {
+            self.space();
+            if self.peek() == Some(b']') {
+                break;
+            }
+            if matches!(self.peek(), Some(b'[' | b'{')) {
+                return None;
+            }
+            values.push(super::number(&self.value(depth)?)?);
+            self.space();
+        }
+        self.take(b']').then_some(Json::Column(id, values))
+    }
+
     fn array(&mut self, depth: usize) -> Option<Json> {
         self.at += 1;
+        self.space();
+        if self.peek() == Some(b'"') {
+            let start = self.at;
+            if let Some(column) = self.column(depth) {
+                return Some(column);
+            }
+            self.at = start;
+        }
         let mut items = Vec::new();
         loop {
             self.space();
