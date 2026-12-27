@@ -47,14 +47,14 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20023 | Legend | 896 | 140 | 3574 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20058 | Legend | 898 | 140 | 3574 |
 | 2 🥈 | [@lexeler](https://github.com/lexeler) | 19728 | Legend | 273 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5555 | Legend | 397 | 34 | 319 |
-| 8 | [@amrual](https://github.com/amrual) | 5284 | Legend | 87 | 19 | 2178 |
+| 8 | [@amrual](https://github.com/amrual) | 5309 | Legend | 88 | 19 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@shttrkk](https://github.com/shttrkk) | 3987 | Legend | 92 | 33 | 433 |
@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3588 | Legend | 92 | 28 | 57 |
 | 17 | [@null00x](https://github.com/null00x) | 3293 | Legend | 61 | 26 | 651 |
-| 18 | [@vezmenov](https://github.com/vezmenov) | 3282 | Legend | 98 | 15 | 154 |
+| 18 | [@vezmenov](https://github.com/vezmenov) | 3292 | Legend | 99 | 15 | 154 |
 | 19 | [@Zebatuq](https://github.com/Zebatuq) | 2932 | Legend | 76 | 16 | 30 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
