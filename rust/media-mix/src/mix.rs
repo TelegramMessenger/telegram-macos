@@ -3,6 +3,8 @@ use crate::audio::{ratio, taps};
 const PHASES: usize = 512;
 
 pub struct Track {
+    input: u32,
+    output: u32,
     source: usize,
     channels: usize,
     step: f64,
@@ -23,7 +25,7 @@ impl Track {
         } else {
             taps(1 - half as isize, 2 * half, PHASES, 0.96 * (1.0 / step).min(1.0), reach, false)
         };
-        Some(Self { source, channels, step, half, weights })
+        Some(Self { input, output, source, channels, step, half, weights })
     }
 
     pub fn add(&self, samples: &[f32], first: i64, start: usize, offset: f64, volume: f32, mixed: &mut [f32]) -> bool {
@@ -105,3 +107,6 @@ impl Track {
         }
     }
 }
+
+mod movie;
+pub use movie::{Clip, MovieBlock};
