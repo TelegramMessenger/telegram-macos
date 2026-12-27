@@ -75,6 +75,29 @@ struct Track {
     order: u64,
 }
 
+fn utf16_len(text: &str) -> i64 {
+    text.bytes()
+        .map(|b| match b {
+            0x80..=0xbf => 0,
+            0xf0.. => 2,
+            _ => 1,
+        })
+        .sum()
+}
+
+fn reusable_prefix(old: &str, new: &str) -> usize {
+    const BLOCK: usize = 64;
+    let blocks = old.as_bytes().chunks_exact(BLOCK).zip(new.as_bytes().chunks_exact(BLOCK));
+    let mut start = blocks.take_while(|(a, b)| a == b).count() * BLOCK;
+    if new.as_bytes()[start..].starts_with(&old.as_bytes()[start..]) {
+        return old.len();
+    }
+    while !new.is_char_boundary(start) {
+        start -= 1;
+    }
+    start
+}
+
 #[derive(Default)]
 pub struct Tracks {
     tracks: HashMap<u64, Track>,
@@ -115,12 +138,20 @@ impl Tracks {
         if swift_equal(&track.text, text) {
             return track.window;
         }
-        let prefix = track.text.encode_utf16().zip(text.encode_utf16()).take_while(|(a, b)| a == b).count() as i64;
-        let to = text.encode_utf16().count() as i64;
+        let start = reusable_prefix(&track.text, text);
+        let old = &track.text[start..];
+        let tail = &text[start..];
+        let base = match track.window {
+            Some(w) if start > old.len() => w.to - utf16_len(old),
+            _ => utf16_len(&text[..start]),
+        };
+        let prefix = base + old.encode_utf16().zip(tail.encode_utf16()).take_while(|(a, b)| a == b).count() as i64;
+        let to = base + utf16_len(tail);
         let from = prefix.min(track.window.map_or(0, |w| w.shown(now)));
+        track.text.truncate(start);
+        track.text.push_str(tail);
         let gap = to - from;
         track.window = (gap > 0).then(|| Window { from, to, start: now, duration: (gap as f64 / 80.0).min(0.25) });
-        text.clone_into(&mut track.text);
         self.order += 1;
         track.order = self.order;
         track.window

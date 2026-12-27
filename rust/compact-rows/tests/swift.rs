@@ -96,3 +96,35 @@ fn invalid_restart_and_range_are_refused_only_for_live_windows() {
     assert_eq!(w.blocks(&bad, 0.0), Err(Refusal::RangeOverflow));
     assert_eq!(w.blocks(&bad, 1.0), Ok(vec![None]));
 }
+
+#[test]
+fn edits_keep_the_shared_high_surrogate_across_byte_boundaries() {
+    for padding in 0..=128 {
+        let prefix = format!("é中🦀{}", "x".repeat(padding));
+        let mut tracks = Tracks::default();
+        tracks.begin(0, 0.0);
+        tracks.update(0, &format!("{prefix}😀"), 0.0, str::eq);
+        let text = format!("{prefix}😄!");
+        let edit = tracks.update(0, &text, 1.0, str::eq).unwrap().reveal(1.0).unwrap().unwrap();
+        let length = prefix.encode_utf16().count() as i64;
+        assert_eq!((edit.from, edit.to), (length + 1, length + 3));
+        let append = tracks.update(0, &format!("{text}🌍"), 2.0, str::eq).unwrap().reveal(2.0).unwrap().unwrap();
+        assert_eq!((append.from, append.to), (length + 3, length + 5));
+    }
+}
+
+#[test]
+fn a_truncated_stream_can_grow_without_a_previous_window() {
+    let mut tracks = Tracks::default();
+    tracks.begin(0, 0.0);
+    let prefix = "ab😄".repeat(36);
+    tracks.update(0, &format!("{prefix}!"), 0.0, str::eq);
+    assert_eq!(tracks.update(0, &prefix, 1.0, str::eq), None);
+    let text = format!("{prefix}é");
+    let w = tracks.update(0, &text, 2.0, str::eq).unwrap();
+    let r = w.reveal(2.0).unwrap().unwrap();
+    assert_eq!((r.from, r.to), (0, 145));
+    assert_eq!(tracks.update(0, &format!("{prefix}e\u{301}"), 2.1, |_, _| true), Some(w));
+    let next = tracks.update(0, &format!("{text}!"), 3.0, str::eq).unwrap().reveal(3.0).unwrap().unwrap();
+    assert_eq!((next.from, next.to), (145, 146));
+}
