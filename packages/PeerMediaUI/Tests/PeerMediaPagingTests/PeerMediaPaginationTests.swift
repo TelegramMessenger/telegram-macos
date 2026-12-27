@@ -242,7 +242,12 @@ final class PeerMediaPaginationTests: XCTestCase {
         requestNext(more)
         XCTAssertTrue(cancelled)
         XCTAssertEqual(requests.count, 2)
-        XCTAssertEqual(updates, ["first", "history"])
+        query.putNext("rain")
+        drainMainQueue()
+        requests[1].putNext("late")
+        requests[2].putNext("found")
+        drainMainQueue()
+        XCTAssertEqual(updates, ["first", "history", "found"])
     }
 
     func testGenericPaginationThreadsCursorAndStopsWhenCompleted() {
