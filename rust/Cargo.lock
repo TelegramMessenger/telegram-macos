@@ -463,6 +463,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-isolated-frame"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-jpeg-writer"
 version = "0.1.0"
 
