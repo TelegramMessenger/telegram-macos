@@ -42,6 +42,10 @@ theme = "day" if "--day" in args else "night"
 def say(text):
     print(text, file=sys.stderr, flush=True)
 
+def interrupt(fragment):
+    print(fragment, end="", file=sys.stderr, flush=True)
+    os._exit(17)
+
 say('page-ready {"actions":[],"unavailable":[]}')
 if case in ("zero", "zero-hang"):
     say("page-end")
@@ -52,7 +56,11 @@ if case == "page-crash":
     say("page-opens " + requests[0]["id"])
     os._exit(17)
 for page in requests[:1] if case in ("partial", "between") else requests:
+    if case == "cut-open" and page["id"] == "second" and requests[0]["id"] == "first":
+        interrupt("page-opens sec")
     say("page-opens " + page["id"])
+    if case == "cut-shown" and page["id"] == "second":
+        interrupt('page-shown {"controls":["Save')
     if case == "noisy" and page["id"] == "a":
         say("x" * 32000)
         say("libEGL warning\\n" * 4000)
@@ -62,6 +70,8 @@ for page in requests[:1] if case in ("partial", "between") else requests:
             say("libEGL warning\\n" * 100)
             time.sleep(.001)
     say('page-shown {"answer":"no controls","controls":[]}')
+    if case == "cut-close" and page["id"] == "second":
+        interrupt("page-closed sec")
     say("page-closed " + page["id"])
 if case == "between" and len(requests) > 1:
     os._exit(17)
@@ -145,6 +155,17 @@ class TerminalExitTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("sample\t-\tcrashes", result.stdout)
         self.assertEqual(statuses, [17, 17])
+
+    def test_interrupted_markers_resume_from_the_last_complete_line(self):
+        for case, answer in (("cut-open", "no controls"), ("cut-shown", "crashes"), ("cut-close", "crashes")):
+            with self.subTest(case=case):
+                result, statuses, _ = self.run_survey(case, ("first", "second", "third"))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip().splitlines(), [
+                    "Page\tControl\tAnswer", "first\t-\tno controls",
+                    f"second\t-\t{answer}", "third\t-\tno controls",
+                ])
+                self.assertEqual(statuses, [17, 0, 17, 0])
 
     def test_partial_terminal_batch_with_good_exit_remains_resumable(self):
         result, statuses, _ = self.run_survey("partial", ("a", "b"))

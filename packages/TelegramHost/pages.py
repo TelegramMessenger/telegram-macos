@@ -286,6 +286,8 @@ class Program:
                     sys.exit("The program closed its output without exiting:\n" + "\n".join(early))
                 sys.exit(f"The program ended with {status} between two pages:\n" + "\n".join(early))
             mark = MARK.match(line.strip())
+            if mark and not line.endswith("\n"):
+                continue
             if not mark:
                 message = clean(line.replace(self.folder or "\0", "…"))
                 if page:
