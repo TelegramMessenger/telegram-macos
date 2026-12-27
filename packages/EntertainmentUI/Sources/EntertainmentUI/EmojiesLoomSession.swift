@@ -157,7 +157,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
     private let dataLifecycle: EmojiesDataLifecycle
     private let collectionsCache = Atomic(value: [ItemCollectionId: PickerEmojiData.CachedPack]())
     private var statusTask: MetaDisposable?
-    private var searchResults: EmojiSearchContext?
+    private weak var searchResults: EmojiSearchContext?
     private let onStage = ValuePromise<Bool>(true, ignoreRepeated: true)
     private let didShow = ValuePromise<Bool>(false, ignoreRepeated: true)
     private let reactionPackPreviewPublished = ValuePromise(false, ignoreRepeated: true)
