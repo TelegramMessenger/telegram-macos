@@ -2,11 +2,12 @@ use std::sync::LazyLock;
 
 pub const CHUNK: usize = 32;
 const STEPS: usize = 16384;
-const WHOLE: f32 = 8_388_608.0;
+const PLACES: usize = 1 << 15;
+const BELOW: f32 = PLACES as f32 - 1.0 / 512.0;
 
-static ENCODED: LazyLock<Box<[u8; STEPS + 1]>> = LazyLock::new(|| {
-    let mut table = Box::new([0; STEPS + 1]);
-    for (index, value) in table.iter_mut().enumerate() {
+static ENCODED: LazyLock<Box<[u8; PLACES]>> = LazyLock::new(|| {
+    let mut table = Box::new([0; PLACES]);
+    for (index, value) in table[..=STEPS].iter_mut().enumerate() {
         let light = index as f64 / STEPS as f64;
         let curved = if light <= 0.0031308 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 };
         *value = (255.0 * curved).round() as u8;
@@ -15,7 +16,7 @@ static ENCODED: LazyLock<Box<[u8; STEPS + 1]>> = LazyLock::new(|| {
 });
 
 #[derive(Clone, Copy)]
-pub struct Encoder(&'static [u8; STEPS + 1]);
+pub struct Encoder(&'static [u8; PLACES]);
 
 impl Encoder {
     pub fn new() -> Self {
@@ -47,7 +48,7 @@ impl Encoder {
 
     #[inline(always)]
     pub fn at(self, place: u32) -> u8 {
-        self.0[(place as usize).min(STEPS)]
+        self.0[place as usize % PLACES]
     }
 
     #[inline(always)]
@@ -61,9 +62,7 @@ pub fn place(light: f32) -> u32 {
     let light = light * STEPS as f32;
     let light = if light > 0.0 { light } else { 0.0 };
     let light = if light < STEPS as f32 { light } else { STEPS as f32 };
-    let raised = light + 0.5;
-    let near = raised + WHOLE;
-    near.to_bits() - WHOLE.to_bits() - u32::from(near - WHOLE > raised)
+    (light + 0.5 + BELOW).to_bits() >> 8 & 0x7FFF
 }
 
 #[inline(always)]
