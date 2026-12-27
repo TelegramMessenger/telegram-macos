@@ -1,3 +1,5 @@
+use telegram_encodings::{Charset, CodePage, Order, utf16};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
     IsoLatin1,
@@ -6,8 +8,11 @@ pub enum Encoding {
     WindowsCp1250,
     WindowsCp1251,
     WindowsCp1252,
+    WindowsCp1256,
     Utf8,
+    Utf16,
     Ascii,
+    Named(Charset),
 }
 
 const ISO_LATIN2: [u16; 128] = [
@@ -936,6 +941,17 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
         Encoding::WindowsCp1250 => decode_single_byte(bytes, &CP1250),
         Encoding::WindowsCp1251 => decode_single_byte(bytes, &CP1251),
         Encoding::WindowsCp1252 => decode_single_byte(bytes, &CP1252),
+        Encoding::WindowsCp1256 => {
+            let mut text = Vec::with_capacity(bytes.len() * 2);
+            CodePage::new(1256).decode(bytes, &mut text);
+            String::from_utf8(text).ok()
+        }
+        Encoding::Utf16 if !bytes.len().is_multiple_of(2) => None,
+        Encoding::Utf16 => {
+            let trimmed = bytes.strip_prefix(&[0xFE, 0xFF]).unwrap_or(bytes);
+            String::from_utf8(utf16(trimmed, Order::Big)?).ok()
+        }
+        Encoding::Named(charset) => charset.decode(bytes),
         Encoding::Utf8 => {
             let trimmed = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
             std::str::from_utf8(trimmed).ok().map(String::from)

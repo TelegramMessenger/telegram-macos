@@ -911,6 +911,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
+dependencies = [
+ "telegram-encodings",
+]
 
 [[package]]
 name = "telegram-qr-writer"
