@@ -710,18 +710,14 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     private func handleChatReturn() -> KeyHandlerResult {
-        if chatInteraction.presentation.recordingState != nil, let event = Platform.current.input.currentEvent, ChatSilentSendShortcut.matches(event) {
-            return .invoked
-        }
-        if let transcription = chatInteraction.voiceTranscription, transcription.isActive, chatInteraction.presentation.recordingState != nil {
+        guard let recorder = chatInteraction.presentation.recordingState else { return .rejected }
+        if let event = Platform.current.input.currentEvent, ChatSilentSendShortcut.matches(event) { return .invoked }
+        if let transcription = chatInteraction.voiceTranscription, transcription.isActive {
             transcription.perform(.edit)
-            return .invoked
+        } else {
+            chatInteraction.sendRecording(recorder, via: .keyboard)
         }
-        if let recordingState = chatInteraction.presentation.recordingState {
-            recordingState.send(from: chatInteraction, via: .keyboard, closingOtherModals: true)
-            return .invoked
-        }
-        return .rejected
+        return .invoked
     }
 
     var didCleanup: Bool = false

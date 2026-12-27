@@ -855,7 +855,7 @@ extension ChatController {
             self?.chatInteraction.sendMediaWithJourney?(media, nil, nil)
         }
 
-        let sendMediaWithAnalytics: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?) -> Void = { [weak self] media, journey, analyticsContext, recordingRequest in
+        let sendMediaWithAnalytics: ([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?, AnalyticsRecordingRequest?, ChatInteraction.Schedule?) -> Void = { [weak self] media, journey, analyticsContext, recordingRequest, schedule in
             let analyticsContext = (self?.chatInteraction.captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext()) ?? Analytics.shared.unresolvedContext()).restricting(peerId: peerId)
             journey?.restrict(to: analyticsContext)
             recordingRequest?.restrict(to: analyticsContext)
@@ -894,10 +894,9 @@ extension ChatController {
                     _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                 }
                 switch strongSelf.mode {
-                case .scheduled:
+                case .scheduled where schedule == nil:
                     journey?.step(.openSchedule)
                     recordingRequest?.step(.openSchedule)
-                    strongSelf.chatInteraction.voiceSendFlight?.cancel()
                     FeatureNavigationAppActions.selectDateObserved(strongSelf.context, strongSelf.context.window, nil, nil, .schedule(peer.id), analyticsContext: analyticsContext, selectedAt: { [weak strongSelf] date, repeatPeriod in
                         if let strongSelf = strongSelf {
                             let analyticsContext = strongSelf.chatInteraction.captureAnalyticsContext(inherited: analyticsContext).restricting(peerId: peerId)
@@ -922,8 +921,8 @@ extension ChatController {
                         journey?.discard()
                         recordingRequest?.end()
                     })
-                case .history, .thread, .customChatContents:
-                    enqueue(strongSelf, analyticsContext: analyticsContext, atDate: nil, repeatPeriod: nil)
+                case .history, .thread, .scheduled, .customChatContents:
+                    enqueue(strongSelf, analyticsContext: analyticsContext, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod)
                 case .pinned, .customLink, .preview:
                     journey?.discard()
                     recordingRequest?.end()
@@ -934,13 +933,9 @@ extension ChatController {
             }
         }
 
-        chatInteraction.sendMediaWithJourney = { media, journey, analyticsContext in
-            sendMediaWithAnalytics(media, journey, analyticsContext, nil)
-        }
+        chatInteraction.sendMediaWithJourney = { sendMediaWithAnalytics($0, $1, $2, nil, nil) }
 
-        chatInteraction.sendRecordingMediaWithAnalytics = { media, analyticsContext, request in
-            sendMediaWithAnalytics(media, nil, analyticsContext, request)
-        }
+        chatInteraction.sendRecordingMediaWithAnalytics = { sendMediaWithAnalytics($0, nil, $1, $2, $3) }
 
         let sendAppFileWithAnalytics: (TelegramMediaFile, Bool, String?, Bool, ItemCollectionId?, ChatTextInputState?, ChatInteraction.Schedule?, AnalyticsContext?, AnalyticsStickerSendRequest?) -> Void = { [weak self] file, silent, query, schedule, collectionId, caption, preSchedule, inheritedContext, stickerRequest in
             let inherited = inheritedContext ?? self?.chatInteraction.captureAnalyticsContext() ?? Analytics.shared.unresolvedContext()

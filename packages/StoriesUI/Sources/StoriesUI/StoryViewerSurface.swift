@@ -1510,7 +1510,7 @@ public enum StoryViewerLoomLibrary {
             }
             chatSession.sendMedia = { [weak chatSession] in chatSession?.sendMediaObserved($0, journey: nil) }
             chatSession.sendMediaWithJourney = { forwardStoryMedia($0, $1, $2, nil) }
-            chatSession.sendRecordingMediaWithAnalytics = { forwardStoryMedia($0, nil, $1, $2) }
+            chatSession.sendRecordingMediaWithAnalytics = { media, origin, request, _ in forwardStoryMedia(media, nil, origin, request) }
             chatSession.attachFiles = { [weak self] in self?.handleSelectStoryAttachments($0) }
         }
 
