@@ -427,3 +427,7 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "xkb-rules"
+version = "0.1.0"
