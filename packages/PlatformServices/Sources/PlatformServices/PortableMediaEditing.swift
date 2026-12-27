@@ -28,13 +28,6 @@ public final class PortableMediaEditing: PlatformMediaEditing {
         (self.decoder, self.pictures, self.samples, self.openMovie) = (decoder, pictures, samples, openMovie)
     }
 
-    private func resolve(_ source: PlatformMediaSource) -> PortableMediaComposition? {
-        switch source {
-        case let .url(url): return PortableMediaComposition(url: url, decoder: decoder)
-        case let .composition(composition): return composition as? PortableMediaComposition
-        }
-    }
-
     public func inspect(url: URL) -> PlatformMediaInfo? {
         guard let contents = decoder.contents(of: url), contents.picture != nil || !contents.sounds.isEmpty else { return nil }
         let sound = contents.sounds.first, picture = contents.picture
@@ -68,7 +61,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     public func makeCompositionBuilder() -> PlatformVideoCompositionBuilder { PortableMediaCompositionBuilder(decoder: decoder) }
 
     public func makePictureComposition(of source: PlatformMediaSource, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> PlatformVideoComposition {
-        (resolve(source) ?? PortableMediaComposition()).with(.filter(size: renderSize, step: frameDuration, renderer: renderer, render: render))
+        (PortableMediaComposition.resolve(source, decoder: decoder) ?? PortableMediaComposition()).with(.filter(size: renderSize, step: frameDuration, renderer: renderer, render: render))
     }
 
     public func makeSampleReader(for composition: PlatformVideoComposition, audioChannels: Int) -> PlatformMediaSampleReader? {
@@ -79,7 +72,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func frame(of source: PlatformMediaSource, at seconds: Double, maximumSize: CGSize, tolerance: Double) -> PlatformImage? {
-        guard seconds.isFinite, let composition = resolve(source), let pictures = MediaPictures(composition, decoder, pictures) else { return nil }
+        guard seconds.isFinite, let composition = PortableMediaComposition.resolve(source, decoder: decoder), let pictures = MediaPictures(composition, decoder, pictures) else { return nil }
         let last = composition.length - MediaTicks(value: 1)
         let time = max(.zero, tolerance == .infinity ? min(last, MediaTicks(edit: seconds)) : MediaTicks(edit: seconds))
         return Self.still(pictures, at: time, maximumSize)
@@ -95,7 +88,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
 
     public func generateThumbnails(of source: PlatformMediaSource, size: CGSize, times: [Double], reply: @escaping (_ index: Int, _ time: Double, _ image: PlatformImage?) -> Void) -> PlatformCancellable {
         let cancellation = MediaCancellation()
-        guard !times.isEmpty, let composition = resolve(source) else { return PlatformBlockObservation {} }
+        guard !times.isEmpty, let composition = PortableMediaComposition.resolve(source, decoder: decoder) else { return PlatformBlockObservation {} }
         let (decoder, output) = (decoder, pictures)
         DispatchQueue(label: "PlatformServices.media.thumbnails", qos: .userInitiated).async {
             let pictures = MediaPictures(composition, decoder, output)
@@ -157,7 +150,7 @@ public final class PortableMediaEditing: PlatformMediaEditing {
     }
 
     public func export(_ source: PlatformMediaSource, to url: URL, fileType: PlatformMediaExportFileType, timeRange: PlatformMediaRange?, optimizeForNetwork: Bool, completion: @escaping (Bool) -> Void) -> PlatformCancellable {
-        guard let composition = resolve(source) else {
+        guard let composition = PortableMediaComposition.resolve(source, decoder: decoder) else {
             completion(false)
             return PlatformBlockObservation {}
         }
