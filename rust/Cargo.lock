@@ -1007,6 +1007,7 @@ dependencies = [
  "telegram-text-paste",
  "telegram-text-runs",
  "telegram-theme-filter",
+ "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-webp-writer",
  "telegram-windows-clipboard",

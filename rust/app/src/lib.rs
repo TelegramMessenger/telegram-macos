@@ -66,6 +66,7 @@ mod agent_markup;
 mod quote_slices;
 mod selection_copy;
 mod video_trim;
+mod video_thumbnail;
 mod duck_wire;
 mod png_pixels;
 mod png_writer;
