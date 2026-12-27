@@ -565,14 +565,14 @@ public final class ChatInteraction {
     }
     public var reportMessages:(ReportReasonValue, [MessageId]) -> Void = { _, _ in }
     public var sendMessage: (Bool, Schedule?, AvailableMessageEffects.MessageEffect?) -> Void = { _, _, _ in }
-    public var sendAIEditorResult: (() -> Void)?
     public private(set) var appliedAIEditorDraft: ChatTextInputState?
 
-    public func applyAIEditorDraft(_ draft: ChatTextInputState) {
-        if alwaysUseAIEditorPeerId != nil, presentation.interfaceState.editState == nil {
-            appliedAIEditorDraft = draft
-        }
+    public func applyAIEditorDraft(_ draft: ChatTextInputState, send: Bool) {
         update { $0.withUpdatedEffectiveInputState(draft) }
+        if alwaysUseAIEditorPeerId != nil, presentation.interfaceState.editState == nil {
+            appliedAIEditorDraft = presentation.effectiveInput
+        }
+        if send { sendMessage(false, nil, presentation.messageEffect) }
     }
 
     public var alwaysUseAIEditorPeerId: PeerId? {
