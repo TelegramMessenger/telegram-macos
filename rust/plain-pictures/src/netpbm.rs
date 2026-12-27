@@ -59,13 +59,40 @@ impl<'a> NetpbmPicture<'a> {
     }
 
     pub fn premultiplied_bgra(&self, target: Size, is_cancelled: IsCancelled, shrink: Shrink) -> Option<Vec<u8>> {
+        let sizes = [self.size(), target];
+        if !self.is_text && self.most == MOST_LEVEL {
+            return drawn(
+                sizes,
+                true,
+                is_cancelled,
+                shrink,
+                || (),
+                |_, part, y| {
+                    let source = self.row(y);
+                    part.paint(0..self.width, y, |output| {
+                        let output = output.as_chunks_mut::<4>().0.iter_mut();
+                        if self.tones == Tones::Rgb {
+                            for (pixel, &[r, g, b]) in output.zip(source.as_chunks::<2>().0.as_chunks::<3>().0) {
+                                *pixel = [level(b), level(g), level(r), 255];
+                            }
+                        } else {
+                            for (pixel, &gray) in output.zip(source.as_chunks().0) {
+                                let value = level(gray);
+                                *pixel = [value, value, value, 255];
+                            }
+                        }
+                    });
+                    Some(())
+                },
+            );
+        }
         let start = || Reader {
             text: Text { bytes: self.bytes, place: self.offset },
             samples: Samples::default(),
             row: vec![0; self.width * self.channels()],
         };
         let draw = |reader: &mut Reader, part: &mut Part, y| self.draw(reader, part, y);
-        drawn([self.size(), target], !self.is_text, is_cancelled, shrink, start, draw)
+        drawn(sizes, !self.is_text, is_cancelled, shrink, start, draw)
     }
 
     fn size(&self) -> Size {
@@ -83,6 +110,11 @@ impl<'a> NetpbmPicture<'a> {
         }
     }
 
+    fn row(&self, y: usize) -> &[u8] {
+        let count = self.row_bytes();
+        &self.bytes[self.offset + y * count..][..count]
+    }
+
     fn draw(&self, reader: &mut Reader, part: &mut Part, y: usize) -> Option<()> {
         let Reader { text, samples, row } = reader;
         let values = if self.is_text {
@@ -93,7 +125,7 @@ impl<'a> NetpbmPicture<'a> {
             }
             &*row
         } else {
-            let source = &self.bytes[self.offset + y * self.row_bytes()..][..self.row_bytes()];
+            let source = self.row(y);
             if self.tones == Tones::Bits {
                 spread(source, row);
                 &*row
@@ -127,6 +159,10 @@ struct Reader<'a> {
     text: Text<'a>,
     samples: Samples,
     row: Vec<u8>,
+}
+
+fn level(bytes: [u8; 2]) -> u8 {
+    (u16::from_be_bytes(bytes).saturating_add(128) / 257) as u8
 }
 
 fn scale(values: impl Iterator<Item = u16>, most: usize, output: &mut [u8]) -> Option<()> {

@@ -231,3 +231,26 @@ fn packed_radiance_bands_keep_row_order_and_reject_bad_packets() {
     bytes.extend([0, 0, 0, 130].repeat(size.width));
     assert_eq!(draw(&bytes).unwrap(), output);
 }
+
+#[test]
+fn full_range_netpbm_rounds_every_level_and_keeps_channel_order() {
+    let size = Size { width: 256, height: 256 };
+    let mut gray = b"P5 256 256 65535\n".to_vec();
+    let mut rgb = b"P6 256 256 65535\n".to_vec();
+    let mut expected = Vec::new();
+    for sample in 0..=u16::MAX {
+        gray.extend(sample.to_be_bytes());
+        rgb.extend(sample.to_be_bytes());
+        rgb.extend([0, 0, 255, 255]);
+        expected.push(((u32::from(sample) * 255 + 32767) / 65535) as u8);
+    }
+    for (bytes, is_gray) in [(gray, true), (rgb, false)] {
+        let picture = NetpbmPicture::new(&bytes).unwrap();
+        let pixels = picture.premultiplied_bgra(size, &|| false, &|_, _, _, _| false).unwrap();
+        assert_eq!(pixels.len(), expected.len() * 4);
+        for (pixel, &v) in pixels.as_chunks::<4>().0.iter().zip(&expected) {
+            assert_eq!(*pixel, if is_gray { [v, v, v, 255] } else { [255, 0, v, 255] });
+        }
+        assert!(NetpbmPicture::new(&bytes[..bytes.len() - 1]).is_none());
+    }
+}
