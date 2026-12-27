@@ -48,18 +48,18 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20848 | Legend | 926 | 142 | 3574 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19834 | Legend | 278 | 142 | 4877 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19859 | Legend | 279 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10845 | Legend | 172 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
-| 7 | [@idkemty](https://github.com/idkemty) | 5653 | Legend | 400 | 35 | 319 |
+| 7 | [@idkemty](https://github.com/idkemty) | 5678 | Legend | 401 | 35 | 319 |
 | 8 | [@amrual](https://github.com/amrual) | 5457 | Legend | 92 | 20 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@shttrkk](https://github.com/shttrkk) | 4097 | Legend | 95 | 34 | 433 |
-| 12 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
-| 13 | [@adirov](https://github.com/adirov) | 3793 | Legend | 63 | 33 | 413 |
+| 12 | [@adirov](https://github.com/adirov) | 3828 | Legend | 65 | 33 | 413 |
+| 13 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 14 | [@scarexx](https://github.com/scarexx) | 3747 | Legend | 113 | 37 | 154 |
 | 15 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3591 | Legend | 93 | 28 | 57 |
