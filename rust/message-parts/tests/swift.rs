@@ -194,3 +194,18 @@ fn missing_language_cannot_refer_to_a_typed_fence() {
         .collect();
     assert_eq!(names, ["swift", ""]);
 }
+
+#[test]
+fn plain_parts_between_formatted_parts() {
+    let draft = "**bold**\nplain * _ | ~\n`code`";
+    let messages = split(draft, &[], &[], 14);
+    let ends: Vec<_> = messages.parts.iter().map(|p| p.source_end).collect();
+    assert_eq!(ends, [9, 23, 29]);
+    assert_eq!(messages.parts[1].marks, 1..1);
+    assert_eq!(messages.marks[0].kind, Kind::Bold);
+    assert_eq!(messages.marks[1].kind, Kind::Code);
+    assert_eq!(
+        String::from_utf16(&messages.text).unwrap(),
+        "boldplain * _ | ~code"
+    );
+}
