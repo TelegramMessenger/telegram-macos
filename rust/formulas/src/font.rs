@@ -111,10 +111,11 @@ pub struct Font {
     pub(crate) script_of_script_scale: f64,
     pub(crate) degree_raise: f64,
     pub(crate) connector_overlap: u16,
+    pub(crate) has_control_boxes: bool,
     constants: [i16; CONSTANTS],
     pages: Vec<u16>,
     characters: Vec<u16>,
-    glyphs: Vec<Glyph>,
+    pub(crate) glyphs: Vec<Glyph>,
     taller: Vec<Entry>,
     wider: Vec<Entry>,
     variants: Vec<u16>,
@@ -125,6 +126,14 @@ pub struct Font {
 
 impl Font {
     pub fn read(bytes: &[u8]) -> Result<Self, FontError> {
+        Self::read_with(bytes, false)
+    }
+
+    pub fn read_with_control_boxes(bytes: &[u8]) -> Result<Self, FontError> {
+        Self::read_with(bytes, true)
+    }
+
+    fn read_with(bytes: &[u8], has_control_boxes: bool) -> Result<Self, FontError> {
         if bytes.len() > MAXIMUM_FONT_BYTES {
             return Err(FontError { table: "directory" });
         }
@@ -139,7 +148,7 @@ impl Font {
         let advances = file.advances(table("hhea")?, table("hmtx")?, count).ok_or(FontError { table: "hmtx" })?;
         let (pages, characters) = file.characters(table("cmap")?, count).ok_or(FontError { table: "cmap" })?;
         let boxes = Outlines::new(bytes, table("CFF ")?)
-            .and_then(|outlines| outlines.boxes(count))
+            .and_then(|outlines| outlines.boxes(count, has_control_boxes))
             .ok_or(FontError { table: "CFF " })?;
         let glyphs = advances
             .into_iter()
@@ -152,6 +161,7 @@ impl Font {
             script_of_script_scale: 0.0,
             degree_raise: 0.0,
             connector_overlap: 0,
+            has_control_boxes,
             constants: [0; CONSTANTS],
             pages,
             characters,
@@ -412,10 +422,11 @@ impl<'a> Outlines<'a> {
         Some(Self { bytes, letters, subroutines })
     }
 
-    fn boxes(&self, count: usize) -> Option<Vec<Bounds>> {
+    fn boxes(&self, count: usize, has_control_boxes: bool) -> Option<Vec<Bounds>> {
         let mut steps = 0;
         let boxes = self.letters.iter().map(|letter| {
-            let mut pen = Pen { stack: [0; MAXIMUM_STACK], count: 0, path: Path::default() };
+            let mut pen =
+                Pen { stack: [0; MAXIMUM_STACK], count: 0, path: Path { has_control_boxes, ..Path::default() } };
             self.run(letter.clone(), &mut pen, 0, &mut steps)?;
             Some(pen.path.bounds)
         });
@@ -485,6 +496,7 @@ impl Pen {
 
 #[derive(Default)]
 struct Path {
+    has_control_boxes: bool,
     bounds: Bounds,
     x: i64,
     y: i64,
@@ -509,12 +521,20 @@ impl Path {
 
     fn curve(&mut self, steps: [i32; 6]) {
         let [dx1, dy1, dx2, dy2, dx3, dy3] = steps.map(i64::from);
+        let span = if self.has_control_boxes { control_span } else { span };
         let (left, right) = span(self.x, dx1, dx2, dx3);
         let (bottom, top) = span(self.y, dy1, dy2, dy3);
         self.bounds = self.bounds.joined(Bounds { x: left, y: bottom, width: right - left, height: top - bottom });
         self.x += dx1 + dx2 + dx3;
         self.y += dy1 + dy2 + dy3;
     }
+}
+
+fn control_span(start: i64, first: i64, second: i64, third: i64) -> (f64, f64) {
+    let points = [start, start + first, start + first + second, start + first + second + third];
+    points.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), point| {
+        (least(low, *point as f64), most(high, *point as f64))
+    })
 }
 
 fn span(start: i64, first: i64, second: i64, third: i64) -> (f64, f64) {

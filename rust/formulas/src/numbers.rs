@@ -70,6 +70,14 @@ impl Bounds {
         Self { x, y, width: most(self.right(), other.right()) - x, height: most(self.top(), other.top()) - y }
     }
 
+    pub(crate) fn scaled_by_edges(self, unit: f64) -> Self {
+        if self.is_missing() {
+            return self;
+        }
+        let (x, y) = (self.x * unit, self.y * unit);
+        Self { x, y, width: self.right() * unit - x, height: self.top() * unit - y }
+    }
+
     pub(crate) fn scaled(self, unit: f64) -> Self {
         if self.is_missing() {
             return Self::ZERO;

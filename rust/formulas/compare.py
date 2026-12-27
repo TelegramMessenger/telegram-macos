@@ -11,6 +11,7 @@ crate = Path(__file__).resolve().parent
 repository = crate.parents[1]
 module = "packages/SwiftMath/Sources/SwiftMath/"
 platform = "packages/PlatformServices/Sources/"
+module_revision = "629cc37101c6dd342be682e5b8ad9daac8d1b34f"
 platform_revision = "bda6b90a81e911f1d18eba131422d1d6920c4763"
 sources = [
     module + "MathRender/MTFont.swift",
@@ -391,10 +392,8 @@ added = re.compile(rb"\\((?:" + rb"|".join(rb"""underbrace overbrace middle hlin
 
 
 def original(path, revision):
-    if revision is None and path.startswith(platform):
-        revision = platform_revision
     if revision is None:
-        return (repository / path).read_bytes()
+        revision = platform_revision if path.startswith(platform) else module_revision
     return subprocess.run(["git", "show", f"{revision}:{path}"], cwd=repository, check=True, stdout=subprocess.PIPE).stdout
 
 
@@ -515,7 +514,7 @@ def print_times(swift, rust, out):
 def main():
     parser = argparse.ArgumentParser(description="Compare the Swift reader and layout of formulas with the Rust ones")
     parser.add_argument("out", type=Path, help="folder for the programs and the cases")
-    parser.add_argument("--revision", help="commit that still has the Swift module")
+    parser.add_argument("--revision", help="another commit that still has the Swift module")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--count", type=int, default=100_000, help="number of random formulas")
     parser.add_argument("--time", action="store_true", help="measure both")

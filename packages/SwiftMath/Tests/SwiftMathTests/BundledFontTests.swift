@@ -1,6 +1,6 @@
 import XCTest
 import PlatformServices
-@testable import SwiftMath
+import SwiftMath
 
 final class BundledFontTests: XCTestCase {
     private func formula(_ latex: String) throws -> MTMathRenderedFormula {

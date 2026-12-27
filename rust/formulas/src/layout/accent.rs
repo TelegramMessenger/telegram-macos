@@ -74,7 +74,7 @@ impl Typesetter<'_> {
         }
     }
 
-    fn top_accent(&self, glyph: u16, size: f64) -> f64 {
+    pub(super) fn top_accent(&self, glyph: u16, size: f64) -> f64 {
         match self.font.glyph(glyph).top_accent {
             Some(value) => self.points(value.into(), size),
             None => self.metrics(glyph, size).0 / 2.0,

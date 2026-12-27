@@ -121,3 +121,49 @@ fn deep_formulas_need_little_stack() {
     let stack = if cfg!(debug_assertions) { 1 << 20 } else { 256 << 10 };
     std::thread::Builder::new().stack_size(stack).spawn(work).unwrap().join().unwrap();
 }
+
+#[test]
+fn control_boxes_reach_over_the_curves_of_a_sign() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/SwiftMath/Sources/SwiftMath/Resources");
+    let font =
+        Font::read_with_control_boxes(&std::fs::read(format!("{folder}/latinmodern-math.otf")).unwrap()).unwrap();
+    let measured = |latex, font: &Font, size| {
+        let drawing = render(latex, font, size, Mode::Display, &[]).unwrap().drawing.unwrap();
+        [drawing.width, drawing.ascent, drawing.descent]
+    };
+    assert_eq!(measured("a>b", &font, 1000.0)[1..], [694.0, 56.0]);
+    assert_eq!(measured("a>b", &drawing::font(), 1000.0)[1], 694.0);
+    assert!((measured("a>b", &drawing::font(), 1000.0)[2] - 47.065).abs() < 0.001);
+    let width = |font| measured(r"a\bigl[1]{2}", font, 13.44)[0];
+    assert!((width(&font) - 28.85568).abs() < 1e-9 && (width(&drawing::font()) - 28.0224).abs() < 1e-9);
+}
+
+#[test]
+fn texts_keep_the_ranges_of_their_letters() {
+    let ranges = |latex| {
+        let layout = laid_out(latex, 20.0);
+        let text = |shape: &Shape| match shape {
+            Shape::Text { text, letters, .. } => {
+                Some((layout.text[text.start as usize..text.end as usize].to_owned(), letters.clone()))
+            }
+            _ => None,
+        };
+        layout.drawing.as_ref().unwrap().shapes.iter().filter_map(text).collect::<Vec<_>>()
+    };
+    let expected = |texts: &[(&str, std::ops::Range<u32>)]| {
+        texts.iter().map(|(text, letters)| (text.to_string(), letters.clone())).collect::<Vec<_>>()
+    };
+    let [x, y] = ["\u{1D465}", "\u{1D466}"];
+    assert_eq!(ranges("1+xy"), expected(&[("1", 0..1), ("+", 1..2), (&format!("{x}{y}"), 2..4)]));
+    let degree = ranges("\\sqrt[12+3]{x}");
+    let start = degree.iter().find(|(text, _)| text == "12").unwrap().1.start;
+    let degree: Vec<_> = degree
+        .into_iter()
+        .filter(|(text, _)| text != x)
+        .map(|(text, letters)| (text, letters.start - start..letters.end - start))
+        .collect();
+    assert_eq!(degree, expected(&[("12", 0..2), ("+", 2..3), ("3", 3..4)]));
+    let letters = ["(", "a", "b", ")", ",", x];
+    let single: Vec<_> = letters.into_iter().zip(0..).map(|(text, at)| (text, at..at + 1)).collect();
+    assert_eq!(ranges("(\\text{ab}),x"), expected(&single));
+}
