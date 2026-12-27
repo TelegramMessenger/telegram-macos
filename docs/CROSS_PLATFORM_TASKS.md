@@ -1374,7 +1374,7 @@ The composer shortens attached and current chat names with `shortPlaceholderTitl
 
 The local `memberText` helper resolves an optional expiry string before invoking the event log document.
 
-**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogItem.swift), [`packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom`](../packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom)
+**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogHost.swift`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/ChannelAdminUI/ChannelEventLogHost.swift), [`packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom`](../packages/ChatUI/Sources/ChatUI/Loom/channel.eventlog.message.loom)
 
 **Acceptance criteria**
 
