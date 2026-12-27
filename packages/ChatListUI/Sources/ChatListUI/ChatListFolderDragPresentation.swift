@@ -51,13 +51,7 @@ struct ChatListFolderDragMotion {
 
     let frame: NSRect
     let alpha: CGFloat
-    let transform: GlassTransform
-
-    init(frame: NSRect, alpha: CGFloat, transform: GlassTransform = .identity) {
-        self.frame = frame
-        self.alpha = alpha
-        self.transform = transform
-    }
+    var transform = GlassTransform.identity
 
     static func pickupFrame(anchor: NSRect, reduced: Bool) -> NSRect {
         ChatListSlots(result("pickup", rectValue(anchor), .bool(reduced))).rect("frame")

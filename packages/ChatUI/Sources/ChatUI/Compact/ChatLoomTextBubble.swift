@@ -1107,15 +1107,6 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         var measures = false
         var showsHostedBackdrops = false
         var families = ChatLoomBubbleFamilies.configured
-
-        init(entryLimit: Int = ChatLoomDrawnRows.entryLimit, costLimit: Int = ChatLoomDrawnRows.costLimit, imageLimit: Int = 256, measures: Bool = false, showsHostedBackdrops: Bool = false, families: ChatLoomBubbleFamilies = ChatLoomBubbleFamilies.configured) {
-            self.entryLimit = entryLimit
-            self.costLimit = costLimit
-            self.imageLimit = imageLimit
-            self.measures = measures
-            self.showsHostedBackdrops = showsHostedBackdrops
-            self.families = families
-        }
     }
 
     enum Candidate {
