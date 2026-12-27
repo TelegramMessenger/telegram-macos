@@ -137,3 +137,9 @@ test "a field that reports plain text keeps the withdrawal amount" {
     expect(state("amount") == "123")
     expect(element("withdraw-confirm").exists)
 }
+
+test "a Stars withdrawal that fails for an unknown reason says so" {
+    set(withdrawal: 1000, checking: true)
+    handle("withdrawalChecked", args: ["unknown"])
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}

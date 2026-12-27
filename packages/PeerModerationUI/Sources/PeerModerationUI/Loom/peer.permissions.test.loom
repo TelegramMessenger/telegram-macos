@@ -1,3 +1,12 @@
+test "no boosts to unrestrict leaves the switch off" {
+    set(seeded: false, chat: ["kind": "channel", "slowMode": 10, "defaultFlags": 0, "maxStars": 10000, "boosters": 0])
+    handle("change", args: ["chat"])
+    expect(boosters == nil)
+    set(seeded: false, chat: ["kind": "channel", "slowMode": 10, "defaultFlags": 0, "maxStars": 10000, "boosters": 3])
+    handle("change", args: ["chat"])
+    expect(boosters == 3)
+}
+
 test "channel toggles text, media, gifs and completes gif-related flags" {
     set(deferChanges: false)
     expect(element("perm.4").text == "Send Media 10/10")

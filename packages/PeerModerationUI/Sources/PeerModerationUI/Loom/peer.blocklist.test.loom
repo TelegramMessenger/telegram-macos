@@ -96,3 +96,9 @@ test "directory close, bar toggle, deleted titles and presence mapping work thro
     handle("change", args: ["banned"])
     expect(data.peers[0].title == "Deleted Account" && data.peers[0].status.presence.status == "none" && data.peers[1].status.presence.status == "recently" && data.peers[1].status.presence.lastActivity == 42)
 }
+
+test "a person who can't be added back gets the invite link window" {
+    handle("returnToGroup", args: ["7"])
+    expectCall("peers.addMembers", args: ["1", ["7"]], count: 1)
+    expectCall("peers.addMember", count: 0)
+}
