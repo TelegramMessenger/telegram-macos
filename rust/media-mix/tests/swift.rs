@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_media_mix::{Resampler, Size, Track, Transform, Turn, place};
+use telegram_media_mix::{Color, Matrix, Order, Resampler, Size, Track, Transform, Turn, place};
 
 struct Random(u32);
 
@@ -151,5 +151,50 @@ fn invalid_buffers_and_transforms() {
     assert!(place(&[0, 1], size, size, transform).is_none());
     for matrix in [[0.0; 4], [1.0, 0.5, 0.0, 1.0], [f64::NAN, 0.0, 0.0, 1.0]] {
         assert!(place(&[0, 1, 2], size, size, Transform { matrix, ..transform }).is_none());
+    }
+}
+
+#[test]
+fn three_pixels_use_the_swift_weights_and_repeat_the_odd_edges() {
+    let size = Size { width: 3, height: 1 };
+    let bytes = std::array::from_fn::<_, 12, _>(|i| (17 + i * 31) as u8);
+    for (matrix, full_range, planes, pixels) in [
+        (Matrix::Bt601, false, [52, 159, 45, 146, 146, 112, 112], [71, 0, 0, 255, 107, 9, 1, 255, 193, 7, 100, 255]),
+        (Matrix::Bt601, true, [42, 166, 34, 149, 149, 110, 110], [79, 0, 0, 255, 110, 23, 16, 255, 184, 21, 102, 255]),
+        (Matrix::Bt709, false, [53, 160, 47, 145, 145, 113, 113], [80, 0, 0, 255, 116, 18, 0, 255, 208, 31, 101, 255]),
+        (Matrix::Bt709, true, [44, 168, 36, 147, 147, 111, 111], [86, 0, 0, 255, 117, 31, 15, 255, 197, 41, 103, 255]),
+    ] {
+        let color = Color { matrix, full_range };
+        let mut yuv = [0; 7];
+        let mut rgba = [0; 12];
+        color.planes(&bytes, size, Order::Rgba, 1, &mut yuv).unwrap();
+        color.pixels(&bytes[..7], size, Order::Rgba, 1, &mut rgba).unwrap();
+        assert_eq!(yuv, planes);
+        assert_eq!(rgba, pixels);
+        let mut bgra = bytes;
+        for pixel in bgra.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        color.planes(&bgra, size, Order::Bgra, 0, &mut yuv).unwrap();
+        color.pixels(&bytes[..7], size, Order::Bgra, 0, &mut rgba).unwrap();
+        for pixel in rgba.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+        }
+        assert_eq!(yuv, planes);
+        assert_eq!(rgba, pixels);
+    }
+}
+
+#[test]
+fn invalid_frame_lengths_leave_the_destination_alone() {
+    let color = Color { matrix: Matrix::Bt709, full_range: false };
+    let size = Size { width: 1, height: 1 };
+    for (packed, planar) in [(3, 3), (5, 3), (4, 2), (4, 4)] {
+        let mut pixels = [7; 5];
+        let mut planes = [8; 4];
+        assert!(color.planes(&pixels[..packed], size, Order::Bgra, 1, &mut planes[..planar]).is_none());
+        assert!(color.pixels(&planes[..planar], size, Order::Bgra, 1, &mut pixels[..packed]).is_none());
+        assert_eq!(pixels, [7; 5]);
+        assert_eq!(planes, [8; 4]);
     }
 }
