@@ -190,6 +190,14 @@ on toggleSearch() {
     }
 }
 
+on key(name) {
+    if name == "escape" && (category != nil || query != "") {
+        emit("closeSearch")
+    } else {
+        ui.pass()
+    }
+}
+
 on scrollup() {
     emit("closeSearch")
     emit("scrollToTop")
@@ -296,10 +304,10 @@ on captioned() {
 
 func gifColumn() = floor((max(width, 300) - 2) / 3)
 
-component GifCell(cell, x, gapped) {
+component GifCell(cell, x) {
     Media("gif:" + cell.id)
-        .frame(width: gapped ? gifColumn() - 2 : gifColumn(), height: gapped ? 98 : 100)
-        .margin(leading: gapped ? x + 3 : x, top: gapped ? 1 : 0)
+        .frame(width: gifColumn() - 2, height: 98)
+        .margin(leading: x + 3, top: 1)
         .id(cell.id)
         .accessibility(l10n("Chat.List.GIF"), role: "button")
         .pressOpacity(1)
@@ -310,10 +318,9 @@ component GifCell(cell, x, gapped) {
 }
 
 component GifRow(cells) {
-    let gapped = true
     ZStack(alignment: .topLeading) {
         for cell, i in slice(cells, 0, 3) key cell.id {
-            GifCell(cell: cell, x: i * gifColumn(), gapped: gapped)
+            GifCell(cell: cell, x: i * gifColumn())
         }
     }.frame(height: 100).fillWidth().id("row." + cells[0].id)
 }

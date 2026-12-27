@@ -7,7 +7,6 @@ state panelGeometry = nil
 func openingTab(tabs, stored) = rules.initialTab(tabs, stored)
 
 func emojiMode(hostMode) = hostMode == "stories" ? "stories" : "emoji"
-func escapeTabs() = ["emoji", "stickers"]
 func queryTabs(tab) = [tab, "emoji"]
 
 on planTabs(stored, hostMode) {
@@ -16,7 +15,6 @@ on planTabs(stored, hostMode) {
         "tabs": tabs,
         "initial": openingTab(tabs, stored),
         "emojiMode": emojiMode(hostMode),
-        "escapeTabs": escapeTabs(),
         "emojiSection": "emoji",
         "stickerQueryTabs": queryTabs("stickers"),
         "gifQueryTabs": queryTabs("gifs")
