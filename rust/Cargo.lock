@@ -548,6 +548,10 @@ name = "telegram-isolated-frame"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-isolated-payload"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-jpeg-writer"
 version = "0.1.0"
 
@@ -1006,6 +1010,14 @@ version = "0.1.0"
 [[package]]
 name = "telegram-webp-writer"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-widget-engine-messages"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-isolated-payload",
+]
 
 [[package]]
 name = "telegram-widget-wire"
