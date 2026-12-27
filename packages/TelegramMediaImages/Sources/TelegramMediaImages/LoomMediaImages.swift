@@ -42,7 +42,7 @@ public final class LoomMediaImages: LoomLayeredImageSource {
             })
         }
 
-        public static func messageThumbnail(account: Account, message: Message, fileName: String? = nil, autoFetchFullSize: Bool = true) -> Item? {
+        public static func messageThumbnail(account: Account, message: Message, isCovered: Bool, fileName: String? = nil, autoFetchFullSize: Bool = true) -> Item? {
             let media = message.anyMedia
             let representation: TelegramMediaImageRepresentation?
             if let image = media as? TelegramMediaImage {
@@ -58,8 +58,8 @@ public final class LoomMediaImages: LoomLayeredImageSource {
             }
             let image = TelegramMediaImage(imageId: mediaId, representations: [representation], immediateThumbnailData: representation.immediateThumbnailData, reference: nil, partialReference: nil, flags: [])
             let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
-            return Item(media: image, dimensions: representation.dimensions.size, placeholder: placeholder, signal: { scale in
-                chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: scale, small: true, autoFetchFullSize: autoFetchFullSize)
+            return Item(media: image, dimensions: representation.dimensions.size, placeholder: placeholder, usesSharedCache: !isCovered, signal: { scale in
+                isCovered ? chatSecretPhoto(account: account, imageReference: reference, scale: scale) : chatWebpageSnippetPhoto(account: account, imageReference: reference, scale: scale, small: true, autoFetchFullSize: autoFetchFullSize)
             })
         }
     }

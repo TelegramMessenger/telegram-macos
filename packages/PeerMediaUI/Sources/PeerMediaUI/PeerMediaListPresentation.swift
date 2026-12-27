@@ -201,7 +201,7 @@ final class PeerMediaListPresentation {
         guard let file else { return fields }
         switch kind {
         case .file:
-            if let thumb = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message) {
+            if let thumb = LoomMediaImages.Item.messageThumbnail(account: context.account, message: message, isCovered: context.coversMedia(of: message)) {
                 fields["thumb"] = .string(store(id, thumb))
                 fields["hasDimensions"] = .bool(thumb.dimensions != nil)
             }
