@@ -1204,6 +1204,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         enumerateAccountContexts(save)
         supportAccountContextValue?.chats.contexts.forEach(save)
+        ChatUnfinishedEdits.store()
         #if !APP_STORE
         if updateAppIfNeeded(completion: { sender.reply(toApplicationShouldTerminate: true) }) {
             return .terminateLater

@@ -65,11 +65,6 @@ public final class ReplyMarkupInteractions {
 public struct ChatPresentationUpdate: Equatable {
     public let value: ChatPresentationInterfaceState
     public let animated: Bool
-
-    public init(value: ChatPresentationInterfaceState, animated: Bool) {
-        self.value = value
-        self.animated = animated
-    }
 }
 
 public final class ChatInteraction {
@@ -92,18 +87,9 @@ public final class ChatInteraction {
     public var isMonoforum: Bool { presentation.isMonoforum }
     
     public func threadInfo(_ peerId: PeerId, holder: Atomic<ChatLocationContextHolder?>) -> ThreadInfo? {
-        if (self.presentation.isTopicMode && peerId == self.peerId) || mode.isSavedMessagesThread || self.presentation.monoforumState != nil {
-            switch chatLocation {
-            case let .thread(data):
-                if data.threadId == Message.newTopicThreadId {
-                    return nil
-                }
-                return .init(message: data, isChannelPost: false, isMonoforumPost: chatLocation.threadMessage?.isMonoforumPost == true, contextHolder: holder)
-            default:
-                break
-            }
-        }
-        return nil
+        guard (self.presentation.isTopicMode && peerId == self.peerId) || mode.isSavedMessagesThread || self.presentation.monoforumState != nil,
+              case let .thread(data) = chatLocation, data.threadId != Message.newTopicThreadId else { return nil }
+        return .init(message: data, isChannelPost: false, isMonoforumPost: data.isMonoforumPost, contextHolder: holder)
     }
     
     public var mode: ChatMode { presentation.chatMode }
@@ -498,7 +484,7 @@ public final class ChatInteraction {
             invalidateDeferredSendActions(includingDocumentPastes: !chatHasSameDeferredSendState(oldValue, unchangedInput))
         }
         let changesChat = oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode
-        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, context, peerId: peerId, threadId: chatLocation.threadId) }
+        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, in: editPlace, of: context.account.postbox) }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
             || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
             forwardSelection.reset()
@@ -657,12 +643,7 @@ public final class ChatInteraction {
         }
     }
     public func openInfoFromMessage(_ peerId: PeerId, _ toChat: Bool, _ postId: MessageId?, _ action: ChatInitialAction?, message: Message?) {
-        let origin: AnalyticsContext
-        if let message, !message.containsSecretMedia {
-            origin = captureAnalyticsContext(sourcePeerId: message.id.peerId)
-        } else {
-            origin = Analytics.shared.unresolvedContext()
-        }
+        let origin = message.flatMap { $0.containsSecretMedia ? nil : captureAnalyticsContext(sourcePeerId: $0.id.peerId) } ?? Analytics.shared.unresolvedContext()
         openInfoObserved(peerId, toChat, postId, action, analyticsContext: origin)
     }
     public var beginEditingMessage:(Message?) -> Void = {_ in}
@@ -1030,13 +1011,7 @@ public final class ChatInteraction {
         }
         
         if let peer = presentation.peer {
-            let peerId:PeerId
-            if let peer = peer as? TelegramSecretChat {
-                peerId = peer.regularPeerId
-            } else {
-                peerId = peer.id
-            }
-            let context = self.context
+            let peerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peer.id
             requestSessionId.set(ChatNavigationHooks.startPhoneCall(context, peerId, isVideo))
         }
     }
@@ -1485,6 +1460,8 @@ public final class ChatInteraction {
         })
     }
     
+    public var editPlace: SubmittedEdit.Place { .init(account: context.peerId, location: chatLocation, mode: mode) }
+
     private var savedInterfaceState: ChatInterfaceState {
         let state = presentation.interfaceState
         return state.editState == nil ? state.withUpdatedInputState(drafts.draft(field: SavedDraft(state)).input) : state

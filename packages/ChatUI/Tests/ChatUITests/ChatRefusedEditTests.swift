@@ -255,12 +255,18 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testEditingTheMessageAgainShowsTheRefusedText() throws {
-        let (chat, requests) = try submitAnEdit()
+        let other = try openEditing().0, (chat, requests) = try openEditing()
+        other.type("a draft", in: anna)
+        other.close()
+        chat.submit(60, "typed for ten minutes", to: requests)
         chat.write("a new message")
         chat.refuse(requests)
         chat.begin(60)
         XCTAssertEqual(chat.edited, "typed for ten minutes")
         XCTAssertEqual(chat.text, "a new message")
+        chat.chat.chatInteraction.saveState()
+        other.open(anna)
+        XCTAssertNil(other.edited)
     }
 
     func testRefusedEditOfAClosedChatComesBackWhenItOpens() throws {
@@ -343,7 +349,7 @@ extension ChatHistoryMediaModeTests {
         chat.chat.chatInteraction.sendMessage(false, nil, nil)
         XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == 1 })
         edits.restore(account, from: chat.context.account.postbox)
-        XCTAssertTrue(chat.reach { edits.next(in: chat.chat.refusedEditPlace, over: .init()) != nil })
+        XCTAssertTrue(chat.reach { edits.next(in: chat.chat.chatInteraction.editPlace, over: .init()) != nil })
         XCTAssertEqual(edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init()).effectiveLinkBelowMessage, false)
     }
 
