@@ -182,26 +182,30 @@ struct Search<'a> {
 }
 
 impl Search<'_> {
-    fn rows(&mut self, limits: &[usize], row: usize, start: usize, decreases: bool) {
-        if row == limits.len() {
-            let heights = &self.heights[..row];
-            let total = heights.iter().fold(self.spacing * (row as f64 - 1.0), |sum, height| sum + height);
+    fn set_row(&mut self, row: usize, count: usize, ratio_sum: f64) -> bool {
+        self.counts[row] = count;
+        self.heights[row] = (self.max_width - (count - 1) as f64 * self.spacing) / ratio_sum;
+        row > 0 && self.counts[row - 1] > count
+    }
+
+    fn rows<const N: usize>(&mut self, limits: &[usize; N], row: usize, start: usize, decreases: bool) {
+        let remaining = self.ratios.len() - start;
+        if row == N - 1 {
+            let shrank = self.set_row(row, remaining, self.ratios[start..].iter().sum());
+            let heights = &self.heights[..N];
+            let total = heights.iter().fold(self.spacing * (N - 1) as f64, |sum, height| sum + height);
             let difference = (total - self.target).abs()
-                * if decreases { 1.5 } else { 1.0 }
+                * if decreases || shrank { 1.5 } else { 1.0 }
                 * if heights.iter().any(|&height| height < self.min_height) { 1.5 } else { 1.0 };
             if difference < self.difference {
-                self.best = (self.counts, self.heights, row);
+                self.best = (self.counts, self.heights, N);
                 self.difference = difference;
             }
             return;
         }
-        let remaining = self.ratios.len() - start;
-        let rows_after = limits.len() - row - 1;
-        let minimum = if rows_after == 0 { remaining } else { 1 };
-        let Some(spare) = remaining.checked_sub(rows_after) else {
-            return;
-        };
-        let maximum = limits[row].min(spare);
+        let after = &limits[row + 1..];
+        let minimum = remaining.saturating_sub(after.iter().sum()).max(1);
+        let maximum = limits[row].min(remaining.saturating_sub(after.len()));
         if minimum > maximum {
             return;
         }
@@ -211,27 +215,30 @@ impl Search<'_> {
             if count < minimum {
                 continue;
             }
-            let decreases = decreases || row > 0 && self.counts[row - 1] > count;
-            self.counts[row] = count;
-            self.heights[row] = (self.max_width - (count - 1) as f64 * self.spacing) / sum;
-            self.rows(limits, row + 1, start + count, decreases);
+            let shrank = self.set_row(row, count, sum);
+            self.rows(limits, row + 1, start + count, decreases || shrank);
         }
     }
 }
 
 fn rows(cells: &mut [Cell], average: f64, max_size: Size, spacing: f64, min_height: f64) {
-    let ratios: Vec<f64> = cells
-        .iter()
-        .map(|cell| {
-            let ratio = if average > 1.1 { max(1.0, cell.aspect_ratio) } else { min(1.0, cell.aspect_ratio) };
-            max(0.66667, min(1.7, ratio))
-        })
-        .collect();
+    let mut buffer = [0.0; 12];
+    let mut overflow;
+    let ratios = if let Some(slice) = buffer.get_mut(..cells.len()) {
+        slice
+    } else {
+        overflow = vec![0.0; cells.len()];
+        &mut overflow[..]
+    };
+    for (entry, cell) in ratios.iter_mut().zip(cells.iter()) {
+        let ratio = if average > 1.1 { max(1.0, cell.aspect_ratio) } else { min(1.0, cell.aspect_ratio) };
+        *entry = max(0.66667, min(1.7, ratio));
+    }
     let target = max_size.height / 3.0 * 4.0;
     let first_height =
         (max_size.width - (ratios.len() - 1) as f64 * spacing) / ratios.iter().fold(0.0, |sum, ratio| sum + ratio);
     let mut search = Search {
-        ratios: &ratios,
+        ratios,
         max_width: max_size.width,
         spacing,
         min_height,
