@@ -484,9 +484,10 @@ component CanvasGlassBar() {
 }
 component CanvasHint(text) {
     Label(text: text, role: .title, tone: .onColor)
-        .lineLimit(1)
-        .padding(h: 16)
-        .frame(height: 40, maxWidth: 300)
+        .lineLimit(2)
+        .textAlign(.center)
+        .padding(h: 16, v: 8)
+        .frame(minHeight: 40, maxWidth: 300)
         .glass(radius: 20, appearance: "dark")
 }
 component CanvasModeHighlight() {
