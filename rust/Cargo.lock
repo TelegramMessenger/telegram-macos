@@ -91,6 +91,13 @@ name = "telegram-picture-filters"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-png-writer"
+version = "0.1.0"
+dependencies = [
+ "telegram-zip-archive",
+]
+
+[[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
 
