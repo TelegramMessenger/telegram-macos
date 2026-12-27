@@ -13,6 +13,7 @@ import time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from fnmatch import fnmatch
 from functools import cache, cached_property
 from itertools import chain
 from pathlib import Path
@@ -121,7 +122,11 @@ class Code:
 
 
 def swift(folder):
-    files = folder.rglob("*.swift") if folder.name == "Telegram-Mac" else (file for file in folder.rglob("*.swift") if not {"Tests", ".build"} & set(file.relative_to(folder).parts))
+    files = []
+    for directory, subdirectories, names in os.walk(folder):
+        if folder.name != "Telegram-Mac":
+            subdirectories[:] = [name for name in subdirectories if name not in {"Tests", ".build"}]
+        files.extend(Path(directory, name) for name in names if fnmatch(name, "*.swift"))
     return {file: file.read_text(encoding="utf-8") for file in sorted(files) if file.is_file()}
 
 
