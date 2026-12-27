@@ -2,7 +2,6 @@
 
 mod filter;
 
-use std::borrow::Cow;
 use telegram_zip_archive::crc32;
 
 pub struct Pixels {
@@ -20,7 +19,7 @@ struct Png<'a> {
     interlaced: bool,
     palette: &'a [u8],
     transparency: &'a [u8],
-    compressed: Cow<'a, [u8]>,
+    compressed: &'a [u8],
 }
 
 fn word(bytes: &[u8]) -> u32 {
@@ -69,9 +68,12 @@ impl<'a> Png<'a> {
         };
         let mut palette = &[][..];
         let mut transparency = &[][..];
-        let mut compressed: Option<Cow<'a, [u8]>> = None;
+        let mut compressed = None;
+        let mut length = 0;
+        let mut has_data = false;
         let mut ended = false;
         loop {
+            let before = input;
             let (kind, data) = chunk(&mut input)?;
             match kind {
                 b"PLTE" => {
@@ -108,14 +110,13 @@ impl<'a> Png<'a> {
                     if ended || (color == 3 && palette.is_empty()) {
                         return None;
                     }
-                    match &mut compressed {
-                        Some(buffer) => buffer.to_mut().extend_from_slice(data),
-                        None => compressed = Some(Cow::Borrowed(data)),
-                    }
+                    let start = compressed.get_or_insert(before);
+                    length = start.len() - input.len();
+                    has_data |= !data.is_empty();
                 }
                 b"IEND" => {
-                    let compressed = compressed?;
-                    if !data.is_empty() || compressed.is_empty() {
+                    let compressed = &compressed?[..length];
+                    if !data.is_empty() || !has_data {
                         return None;
                     }
                     return Some(Self {
@@ -236,15 +237,65 @@ pub fn decode(
     allows: impl FnOnce(usize) -> bool,
     inflate_zlib: impl FnOnce(&[u8], usize) -> Option<Vec<u8>>,
 ) -> Option<Pixels> {
+    decode_chunks(bytes, pixel_limit, frame, allows, |chunks, expected| {
+        let first = chunks.next()?;
+        let Some(second) = chunks.next() else {
+            return inflate_zlib(first, expected);
+        };
+        let mut compressed = Vec::with_capacity(first.len() + second.len());
+        compressed.extend_from_slice(first);
+        compressed.extend_from_slice(second);
+        for chunk in chunks {
+            compressed.extend_from_slice(chunk);
+        }
+        inflate_zlib(&compressed, expected)
+    })
+}
+
+pub fn decode_chunks<'a>(
+    bytes: &'a [u8],
+    pixel_limit: usize,
+    frame: Option<(usize, usize)>,
+    allows: impl FnOnce(usize) -> bool,
+    inflate_zlib: impl FnOnce(&mut dyn Iterator<Item = &'a [u8]>, usize) -> Option<Vec<u8>>,
+) -> Option<Pixels> {
     let png = Png::read(bytes, pixel_limit, frame)?;
     let (width, height) = (png.width, png.height);
     if !allows(width * height) {
         return None;
     }
     let expected = png.passes().map(|p| p.rows * p.stride).sum();
-    let mut raw = inflate_zlib(&png.compressed, expected)?;
+    let mut input = png.compressed;
+    let mut chunks = std::iter::from_fn(|| {
+        if input.is_empty() {
+            return None;
+        }
+        let length = word(input) as usize;
+        let data = &input[8..8 + length];
+        input = &input[12 + length..];
+        Some(data)
+    });
+    let mut raw = inflate_zlib(&mut chunks, expected)?;
     if raw.len() != expected {
         return None;
+    }
+    if !png.interlaced && (png.color, png.depth) == (6, 8) {
+        let stride = width * 4 + 1;
+        let mut previous = &[][..];
+        for row in raw.chunks_exact_mut(stride) {
+            let (kind, bytes) = row.split_first_mut()?;
+            filter::undo(*kind, bytes, previous, 4)?;
+            previous = bytes;
+        }
+        for y in 0..height {
+            raw.copy_within(y * stride + 1..(y + 1) * stride, y * width * 4);
+        }
+        raw.truncate(width * height * 4);
+        for pixel in raw.as_chunks_mut::<4>().0 {
+            let [r, g, b, a] = *pixel;
+            *pixel = rgba(r, g, b, a);
+        }
+        return Some(Pixels { width, height, rgba: raw });
     }
     let mut rgba = vec![0; width * height * 4];
     let pixels = rgba.as_chunks_mut::<4>().0;
