@@ -145,8 +145,8 @@ test "A muted topic in the column has the badge of a muted chat" {
     expect(monoforumBadgeColors(["muted": false, "monochrome": false], true) == ["fill": "badgeAccent", "ink": "accentText"])
 }
 
-test "The badge on the tabs above the chat keeps its colors" {
-    expect(monoforumBadgeColors(["muted": true, "monochrome": false], false) == ["fill": "badgeSecondary", "ink": "white"])
+test "A muted topic on the tabs above the chat has a number in the color of the card" {
+    expect(monoforumBadgeColors(["muted": true, "monochrome": false], false) == ["fill": "badgeSecondary", "ink": "card"])
     expect(monoforumBadgeColors(["muted": true, "monochrome": true], false) == ["fill": "badgeSecondary", "ink": "accentText"])
     expect(monoforumBadgeColors(["muted": false, "monochrome": true], false) == ["fill": "badgeAccent", "ink": "accentText"])
 }
