@@ -85,3 +85,4 @@ telegram-news-avatars = { path = "../news-avatars" }
 telegram-news-changes = { path = "../news-changes" }
 telegram-skin-folder = { path = "../skin-folder" }
 telegram-currency-format = { path = "../currency-format" }
+telegram-album-grid = { path = "../album-grid" }

@@ -950,6 +950,7 @@ dependencies = [
  "movie-file",
  "open-type",
  "telegram-agent-markup",
+ "telegram-album-grid",
  "telegram-assistant-motion",
  "telegram-call-pixels",
  "telegram-canvas-strokes",
