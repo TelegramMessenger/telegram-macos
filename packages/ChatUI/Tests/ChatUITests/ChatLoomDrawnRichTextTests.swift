@@ -171,7 +171,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         XCTAssertTrue(anchors(tableContent).contains("richtext:tableScroller") && !children.isEmpty)
 
         let backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 220, height: tableLayout.contentSize.height + 20))
-        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, width: 220, textOffset: 0, backdrop: backdrop, content: backdrop.frame, stamp: .zero, time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: .richDocument)
+        var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: nil, backdrop: backdrop, content: backdrop.frame, stamp: .zero, time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: .richDocument)
         var body: ChatLoomTextBubble.Text?
         for piece in tableContent.pieces { XCTAssertTrue(ChatLoomDrawnRichText.place(piece, body: &body, chrome: &chrome)) }
         let placed = try XCTUnwrap(chrome.extras.texts.first)

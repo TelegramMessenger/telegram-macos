@@ -147,7 +147,7 @@ extension ChatLoomDrawnAudio {
 }
 
 extension ChatLoomDrawnChrome {
-    static func compact(row: ChatHistoryMessageRow, textOffset: CGFloat, mask: (LoomPixelImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
+    static func compact(row: ChatHistoryMessageRow, mask: (LoomPixelImage, PlatformEdgeInsets)?, geometry: ChatCompactCardGeometry,
                         date: ChatHostSelectableText?, state stateIcon: LoomPixelImage?, read readIcon: LoomPixelImage?, family: ChatLoomBubbleFamilies,
                         share: ChatLoomDrawnRowChrome.Button?, comments: ChatLoomDrawnRowChrome.Comments?,
                         header: ChatCompactChrome.List.Header?, avatar: ChatCompactChrome.FilledAvatar?, delivery: ChatCompactChrome.Delivery?) -> Self? {
@@ -198,7 +198,7 @@ extension ChatLoomDrawnChrome {
         let state = check(stateIcon, at: right?.state)
         let read = check(readIcon, at: right?.read)
         guard [state, read].compactMap({ $0 }).allSatisfy({ valid($0.frame) }) else { return nil }
-        var chrome = Self(rowItem: row, rowContext: row.context, width: width, textOffset: textOffset, backdrop: backdrop, content: geometry.contentFrame, stamp: stamp,
+        var chrome = Self(rowItem: row, rowContext: row.context, backdrop: backdrop, content: geometry.contentFrame, stamp: stamp,
                           time: time, state: state, read: read, fillMode: outgoingFill.mode, families: families)
         chrome.rowChrome = rowChrome.isEmpty ? nil : rowChrome
         chrome.extras.regions += rowChrome.regions

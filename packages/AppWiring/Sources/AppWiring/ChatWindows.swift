@@ -5,6 +5,7 @@ import EntertainmentUI
 import FeatureNavigation
 import Foundation
 import GroupCallScreenUI
+import HiddenChats
 import InputDataUI
 import LockdownDialogs
 import LoomUI
@@ -185,6 +186,19 @@ public final class ChatWindows<Shared: AppShared & SharedAccountContextProtocol,
         window.orderOut(nil)
         chat.split.view.removeFromSuperview()
     }
+}
+
+public func mainWindowTitle(_ context: any AppAccountContext) -> Signal<String, NoError> {
+    let shared = context.sharedContext, engine = context.engine
+    let chat = context.globalPeerHandler.get() |> map { $0?.peerId } |> distinctUntilChanged |> mapToSignal { id in
+        id.map { engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.MainPeer(id: $0)) } ?? .single(nil)
+    }
+    let account = combineLatest(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId)), shared.activeAccounts) |> map { $1.accounts.count > 1 ? $0 : nil }
+    let hidden = HiddenChatsContext.context(for: context.account).visibility
+    return combineLatest(queue: .mainQueue(), chat, account, shared.isPasscodeLocked, hidden) |> map { [own = context.peerId] chat, account, isLocked, hidden in
+        guard let chat, !isLocked, !hidden.isPrivate, !hidden.hiddenPeerIds.contains(chat.id) else { return appName }
+        return chatWindowTitle(chat: chat, account: account, isSavedMessages: chat.id == own, isLocked: false)
+    } |> distinctUntilChanged
 }
 
 func chatWindowTitle(chat: EnginePeer?, account: EnginePeer?, isSavedMessages: Bool, isLocked: Bool) -> String {

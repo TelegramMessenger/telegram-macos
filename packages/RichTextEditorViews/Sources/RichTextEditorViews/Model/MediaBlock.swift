@@ -17,19 +17,8 @@ struct MediaBlock: Equatable {
     var mediaID: String
     var displayWidth: CGFloat?
     var height: CGFloat?
-    var caption: [TextRun]
-    var spoiler: Bool
-
-    init(id: BlockID, kind: MediaKind, mediaID: String, displayWidth: CGFloat? = nil, height: CGFloat? = nil,
-         caption: [TextRun] = [], spoiler: Bool = false) {
-        self.id = id
-        self.kind = kind
-        self.mediaID = mediaID
-        self.displayWidth = displayWidth
-        self.height = height
-        self.caption = caption
-        self.spoiler = spoiler
-    }
+    var caption: [TextRun] = []
+    var spoiler = false
 }
 
 @available(macOS 12, *)
