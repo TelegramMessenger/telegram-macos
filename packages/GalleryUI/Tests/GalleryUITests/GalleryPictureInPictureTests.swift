@@ -37,7 +37,7 @@ final class GalleryPictureInPictureTests: XCTestCase {
             let video = SVideoController(context: context, reference: .standalone(media: film), message: nil), item = MGalleryItem(context, .media(film, 0, chats.open), place.size)
             video.view.frame.size = place.size
             var frames: [CGRect] = []
-            panel.onFrameChange = { frames.append(panel.frame) }
+            panel.onFrameChange = { [unowned panel] in frames.append(panel.frame) }
             showPipVideo(control: video, panel: panel, viewer: gallery, item: item, origin: place.origin)
             XCTAssertEqual(frames.first, place)
             XCTAssertEqual(panel.frame.maxX, Platform.current.screens.main.map { $0.frame.maxX - 30 })
