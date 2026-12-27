@@ -50,3 +50,11 @@ test "a username changed elsewhere replaces an untouched name" {
     expect(name == "grace")
     expectCall("account.setUsername", count: 0)
 }
+
+test "one username too many says to hide one first" {
+    scenario("toggleLimit")
+    tap("lovelace")
+    handle("toggleConfirmed", args: [])
+    expect(pending.lovelace == nil)
+    expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
+}
