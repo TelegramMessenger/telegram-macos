@@ -293,7 +293,7 @@ final class CallVideoLayerTests: XCTestCase {
         settle { finished == 1 }
         XCTAssertEqual([attached, finished], [1, 1])
         XCTAssertTrue(window.isVisible)
-        XCTAssertTrue(content.window != nil)
+        XCTAssertEqual(content.window?.root.background, PlatformColor.black.cgColor)
         XCTAssertEqual(content.frame.size, CGSize(width: 720, height: 560))
         XCTAssertEqual(content.alphaValue, 1)
         let observation = window.observeResize { resized += 1 }
