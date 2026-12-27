@@ -199,6 +199,16 @@ final class DataWiringTests: WiringTestCase {
         stop()
     }
 
+    func testTheGiftsOfAProfileSetTheHeightOfTheirWindow() throws {
+        let context = try account(), state: [String: Value] = ["peerId": .int(Int(context.peerId.toInt64())), "directoryId": -5]
+        let page = try XCTUnwrap(LoomScreens.controller("peerinfo.media", context: context, state: state) as? LoomScreenController)
+        let gifts = try XCTUnwrap(page.sectionControllerProvider?("-5")), box = LoomNavigationHost(page, context.window)
+        XCTAssertTrue(page.sizingSection === gifts && page.barIsReal)
+        box.hidesBarChrome = true
+        page.navigationController = box
+        withExtendedLifetime(box) { XCTAssertFalse(page.barIsReal) }
+    }
+
     func testCopiedTextReachesThePasteboard() throws {
         let context = try account()
         copyPollText("An option", entities: [])
