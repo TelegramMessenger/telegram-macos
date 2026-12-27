@@ -364,6 +364,14 @@ on requestExit(dismiss) {
     }
 }
 
+on filesDropped(files) {
+    if s.hasSource && canEditStory() && !s.sharing && !s.hasCanvas && !s.isEditingCollageFromEditor && creationDraftConfirmation(s.draftContext) {
+        let answer = await ui.ask(["title": nil, "text": l10n("StoryCreationController.DiscardStoryConfirmation"), "ok": l10n("Alert.Discard"), "cancel": l10n("Alert.Cancel")])
+        if !answer.ok { return }
+    }
+    ui.publish(["stageDrop", files])
+}
+
 on draftChoice(choice) {
     if choice == "save" {
         ui.publish(["saveDraft", "draftSaved", pendingDismiss])
@@ -1045,7 +1053,7 @@ ZStack(alignment: .topLeading) {
 
     HitArea(width: w, height: h)
         .id("stageDrop")
-        .onDrop { ui.publish(["stageDrop", files]) }
+        .onDrop { emit("filesDropped", files) }
         .dropKinds("files")
 
     if !showAdj && !s.editingSoundtrack {
