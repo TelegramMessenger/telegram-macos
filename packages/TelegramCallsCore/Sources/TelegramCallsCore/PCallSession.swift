@@ -268,7 +268,9 @@ public class PCallSession {
     public func acceptCallSession() {
         let window = self.alertWindow
         requestMicroAccessDisposable.set((requestMicrophonePermission() |> deliverOnMainQueue).start(next: { [weak self] access in
-            if access {
+            if access, self?.incomingConferenceSource == nil, !hasMicrophone() {
+                if let window { CallsCoreHooks.shared.notice(window, "noMicrophone", [], { _ in }) }
+            } else if access {
                 self?.acceptAfterAccess()
             } else if let window {
                 CallsCoreHooks.shared.notice(window, "microphoneDenied", [], { [weak self] answer in

@@ -399,6 +399,11 @@ public final class GroupCallLoomSession: GroupCallRoom, LoomScreenLibrary {
                 completion(true)
                 return
             }
+            if !hasMicrophone() {
+                completion(false)
+                self?.handle("microphoneMissing")
+                return
+            }
             if Platform.current.capturePermissions.status(of: .audio) == .granted { completion(true); return }
             self?.requestPermissionDisposable.set(requestMicrophonePermission().start(next: { [weak self] isGranted in
                 completion(use.starts(whenAnswered: isGranted))

@@ -42,6 +42,12 @@ test "a denied microphone can open the system settings" {
     expectCall("ui.done", args: ["settings"], count: 1)
 }
 
+test "a call without a microphone says none was found" {
+    handle("noMicrophone")
+    expectCall("ui.ask", args: [["title": nil, "text": "No microphone found. Connect a microphone and try again.", "ok": "OK", "single": true]], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "a failed new call shows a toast" {
     handle("createFailed")
     expectCall("ui.toast", count: 1)

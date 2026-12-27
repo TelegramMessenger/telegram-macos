@@ -715,6 +715,9 @@ on microphoneDenied() {
     let answer = await ui.ask(["title": nil, "text": l10n("VoiceChat.RequestAccess"), "ok": l10n("Modal.OK"), "third": l10n("RequestAcces.Error.Conirm.Settings"), "palette": "call"])
     if answer.button == "third" { ui.publish(["openMicrophoneSettings"]) }
 }
+on microphoneMissing() {
+    await ui.ask(["title": nil, "text": l10n("Chat.Input.Dictation.Error.NoInput"), "ok": l10n("Modal.OK"), "single": true, "palette": "call"])
+}
 on shareInviteLinks() { ui.publish(["shareInviteLinks"]) }
 on invitePeer(peerId) { calls.invitePeer(peerId) }
 
