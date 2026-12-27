@@ -554,84 +554,51 @@ public enum HLSFragmentTiming {
             if sampleCount == 0 {
                 return true
             }
-            if !hasDuration && !hasOffset {
-                guard let duration = defaultDuration else { return false }
-                if fragment.firstPresentationTime == nil {
-                    fragment.firstPresentationTime = fragment.decodeEnd
-                }
-                let (decodeEnd, overflow) = fragment.decodeEnd.addingReportingOverflow(Int64(sampleCount) &* Int64(duration))
+            let offsetDelta = hasOffset ? bytesPerSample - 4 : 0
+            let firstOffset = hasOffset ? loadU32(position &+ offsetDelta) : 0
+            guard firstOffset <= Int32.max else { return false }
+            if fragment.firstPresentationTime == nil {
+                let (presentationTime, overflow) = fragment.decodeEnd.addingReportingOverflow(Int64(firstOffset))
                 guard !overflow else { return false }
-                fragment.decodeEnd = decodeEnd
-                return true
+                fragment.firstPresentationTime = presentationTime
             }
-            let offsetDelta = (hasDuration ? 4 : 0) &+ (hasSize ? 4 : 0) &+ (hasFlags ? 4 : 0)
+
+            var totalDuration: Int64 = 0
             if !hasDuration {
                 guard let duration = defaultDuration else { return false }
-                let firstRaw = loadU32(position &+ offsetDelta)
-                guard Int32(bitPattern: firstRaw) >= 0 else { return false }
-                if fragment.firstPresentationTime == nil {
-                    let (presentationTime, overflow) = fragment.decodeEnd.addingReportingOverflow(Int64(firstRaw))
-                    guard !overflow else { return false }
-                    fragment.firstPresentationTime = presentationTime
+                totalDuration = Int64(sampleCount) &* Int64(duration)
+            }
+            if hasDuration || (hasOffset && sampleCount > 1) {
+                let raw = [UInt8](bytes[(base &+ position) ..< (base &+ position &+ sampleBytes)])
+                @inline(__always)
+                func duration(at offset: Int) -> Int64 {
+                    let value = (UInt32(raw[offset]) &<< 24)
+                        | (UInt32(raw[offset &+ 1]) &<< 16)
+                        | (UInt32(raw[offset &+ 2]) &<< 8)
+                        | UInt32(raw[offset &+ 3])
+                    return Int64(value)
                 }
-                if sampleCount > 1 {
-                    let raw = [UInt8](bytes[(base &+ position) ..< (base &+ position &+ sampleBytes)])
-                    var signOr: UInt8 = 0
-                    var cursor = offsetDelta &+ bytesPerSample
-                    let limit = sampleBytes
-                    while cursor < limit {
+                var cursor = 0
+                var signOr: UInt8 = 0
+                if !hasDuration {
+                    cursor = offsetDelta &+ bytesPerSample
+                    while cursor < sampleBytes {
                         signOr |= raw[cursor]
                         cursor &+= bytesPerSample
                     }
-                    guard (signOr & 0x80) == 0 else { return false }
-                }
-                let (decodeEnd, overflow) = fragment.decodeEnd.addingReportingOverflow(Int64(sampleCount) &* Int64(duration))
-                guard !overflow else { return false }
-                fragment.decodeEnd = decodeEnd
-                return true
-            }
-            let raw = [UInt8](bytes[(base &+ position) ..< (base &+ position &+ sampleBytes)])
-            if hasOffset {
-                let firstRaw = (UInt32(raw[offsetDelta]) &<< 24)
-                    | (UInt32(raw[offsetDelta &+ 1]) &<< 16)
-                    | (UInt32(raw[offsetDelta &+ 2]) &<< 8)
-                    | UInt32(raw[offsetDelta &+ 3])
-                guard Int32(bitPattern: firstRaw) >= 0 else { return false }
-                if fragment.firstPresentationTime == nil {
-                    let (presentationTime, overflow) = fragment.decodeEnd.addingReportingOverflow(Int64(firstRaw))
-                    guard !overflow else { return false }
-                    fragment.firstPresentationTime = presentationTime
-                }
-                var totalDuration: Int64 = 0
-                var signOr: UInt8 = 0
-                var cursor = 0
-                while cursor < sampleBytes {
-                    let d = (UInt32(raw[cursor]) &<< 24)
-                        | (UInt32(raw[cursor &+ 1]) &<< 16)
-                        | (UInt32(raw[cursor &+ 2]) &<< 8)
-                        | UInt32(raw[cursor &+ 3])
-                    totalDuration &+= Int64(d)
-                    signOr |= raw[cursor &+ offsetDelta]
-                    cursor &+= bytesPerSample
+                } else if hasOffset {
+                    while cursor < sampleBytes {
+                        totalDuration &+= duration(at: cursor)
+                        signOr |= raw[cursor &+ offsetDelta]
+                        cursor &+= bytesPerSample
+                    }
+                } else {
+                    while cursor < sampleBytes {
+                        totalDuration &+= duration(at: cursor)
+                        cursor &+= bytesPerSample
+                    }
                 }
                 guard (signOr & 0x80) == 0 else { return false }
-                let (decodeEnd, overflow) = fragment.decodeEnd.addingReportingOverflow(totalDuration)
-                guard !overflow else { return false }
-                fragment.decodeEnd = decodeEnd
-                return true
-            }
-            if fragment.firstPresentationTime == nil {
-                fragment.firstPresentationTime = fragment.decodeEnd
-            }
-            var totalDuration: Int64 = 0
-            var cursor = 0
-            while cursor < sampleBytes {
-                let d = (UInt32(raw[cursor]) &<< 24)
-                    | (UInt32(raw[cursor &+ 1]) &<< 16)
-                    | (UInt32(raw[cursor &+ 2]) &<< 8)
-                    | UInt32(raw[cursor &+ 3])
-                totalDuration &+= Int64(d)
-                cursor &+= bytesPerSample
             }
             let (decodeEnd, overflow) = fragment.decodeEnd.addingReportingOverflow(totalDuration)
             guard !overflow else { return false }
