@@ -173,7 +173,7 @@ final class DesktopFeedbackTests: XCTestCase {
         XCTAssertEqual(haptics.events[1].1, .default)
     }
 
-    func testSoundsValidateInputsAndClampVolume() {
+    func testSoundsValidateInputsAndClampVolume() throws {
         let harness = Harness()
         let feedback = harness.makeFeedback(maxSoundDataBytes: 4)
         XCTAssertEqual(feedback.outputLatency, 0)
@@ -197,9 +197,7 @@ final class DesktopFeedbackTests: XCTestCase {
 
         let playback = Playback(volume: 2.0)
         harness.nextPlayback = playback
-        guard let sound = feedback.sound(data: Data([1, 2, 3, 4])) else {
-            return XCTFail("Expected sound for bounded buffer")
-        }
+        let sound = try XCTUnwrap(feedback.sound(data: Data([1, 2, 3, 4])), "Expected sound for bounded buffer")
         XCTAssertEqual(sound.volume, 1)
         sound.volume = .infinity
         XCTAssertEqual(sound.volume, 0)

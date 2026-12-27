@@ -288,18 +288,15 @@ final class HLSAbrTests: XCTestCase {
         XCTAssertNil(HLSAbr.abandonDecision(HLSAbrTests.abandonInput(elapsedMs: 2500.0)))
     }
     
-    func testAbandonSwitchesDownWhenFetchWouldStarve() {
-        guard let decision = HLSAbr.abandonDecision(HLSAbrTests.abandonInput()) else {
-            XCTFail("expected an abandon")
-            return
-        }
+    func testAbandonSwitchesDownWhenFetchWouldStarve() throws {
+        let decision = try XCTUnwrap(HLSAbr.abandonDecision(HLSAbrTests.abandonInput()), "expected an abandon")
         XCTAssertLessThan(decision.level, 3)
         XCTAssertEqual(decision.resetEstimateTo, 290_000.0)
         XCTAssertEqual(decision.estimator.estimate, 290_000.0)
         XCTAssertFalse(decision.estimator.canEstimate)
     }
     
-    func testAbandonFarBehindDropsToTheLowestLevel() {
+    func testAbandonFarBehindDropsToTheLowestLevel() throws {
         var estimator = HLSBandwidthEstimator(defaultEstimate: 500_000.0)
         estimator.sample(durationMs: 1000.0, bytes: 250_000)
         let input = HLSAbandonInput(
@@ -313,10 +310,7 @@ final class HLSAbrTests: XCTestCase {
             isPaused: false,
             context: HLSAbrTests.context(lastLoadedLevel: 3, bufferStarvationDelay: 6.0)
         )
-        guard let decision = HLSAbr.abandonDecision(input) else {
-            XCTFail("expected an abandon")
-            return
-        }
+        let decision = try XCTUnwrap(HLSAbr.abandonDecision(input), "expected an abandon")
         XCTAssertEqual(decision.level, 0)
         XCTAssertEqual(decision.resetEstimateTo, 290_000.0)
         XCTAssertEqual(decision.estimator.estimate, 290_000.0)

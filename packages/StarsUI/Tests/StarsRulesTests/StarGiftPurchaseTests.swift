@@ -7,7 +7,7 @@ final class StarGiftPurchaseTests: XCTestCase {
         case failed
     }
 
-    func testSecondSendWhilePurchaseIsInFlightIsRefused() {
+    func testSecondSendWhilePurchaseIsInFlightIsRefused() throws {
         let session = StarPurchaseSession()
         let pending = ValuePipe<Int>()
         var made = 0
@@ -15,9 +15,7 @@ final class StarGiftPurchaseTests: XCTestCase {
             made += 1
             return pending.signal() |> take(1)
         }
-        guard let first = starGiftPurchaseSignal(count: 1, session: session, make: make) else {
-            return XCTFail()
-        }
+        let first = try XCTUnwrap(starGiftPurchaseSignal(count: 1, session: session, make: make))
         let disposable = first.start()
         XCTAssertNil(starGiftPurchaseSignal(count: 1, session: session, make: make))
         XCTAssertEqual(made, 1)
@@ -33,12 +31,10 @@ final class StarGiftPurchaseTests: XCTestCase {
         XCTAssertNotNil(starGiftPurchaseSignal(count: 1, session: session, make: { Signal<Int, PurchaseError>.single(1) }))
     }
 
-    func testSecondBidWhileABidIsInFlightIsRefused() {
+    func testSecondBidWhileABidIsInFlightIsRefused() throws {
         let session = StarPurchaseSession()
         let pending = ValuePipe<Int>()
-        guard let first = starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { pending.signal() |> take(1) }) else {
-            return XCTFail()
-        }
+        let first = try XCTUnwrap(starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { pending.signal() |> take(1) }))
         let disposable = first.start()
         XCTAssertNil(starGiftPurchaseSignal(count: 1, session: session, closesSessionOnCompletion: false, make: { Signal<Int, NoError>.single(1) }))
         disposable.dispose()
