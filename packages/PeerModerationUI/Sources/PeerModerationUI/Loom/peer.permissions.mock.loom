@@ -22,6 +22,14 @@ scenario "default" {
     ])
 }
 
+scenario "changed elsewhere" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", ["value": ["kind": "channel", "isForum": false, "isPublic": true, "defaultFlags": 0, "maxStars": 10000, "commissionPermille": 850, "gigagroup": false, "isCreator": true, "memberCount": 199500, "maxSupergroupMembers": 200000, "paidMessagesAvailable": true, "price": nil, "slowMode": 60, "boosters": nil, "kickedCount": 4], "publish": [["delayMs": 100, "value": ["kind": "channel", "isForum": false, "isPublic": true, "defaultFlags": 33554560, "maxStars": 10000, "commissionPermille": 850, "gigagroup": false, "isCreator": true, "memberCount": 199500, "maxSupergroupMembers": 200000, "paidMessagesAvailable": true, "price": nil, "slowMode": 60, "boosters": nil, "kickedCount": 4]], ["delayMs": 200, "value": ["kind": "channel", "isForum": false, "isPublic": true, "defaultFlags": 33554562, "maxStars": 10000, "commissionPermille": 850, "gigagroup": false, "isCreator": true, "memberCount": 199500, "maxSupergroupMembers": 200000, "paidMessagesAvailable": true, "price": 50, "slowMode": 60, "boosters": 2, "kickedCount": 4]]]])
+}
+
 scenario "forum" {
     width(480)
     height(1600)
