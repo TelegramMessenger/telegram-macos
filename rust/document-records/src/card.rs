@@ -33,6 +33,7 @@ fn joined(bytes: &[u8]) -> Vec<u8> {
 
 fn text(bytes: &[u8]) -> Option<Cow<'_, str>> {
     match *bytes {
+        _ if bytes.len() > CONTACT_BYTES => return None,
         [0xEF, 0xBB, 0xBF, ..] => return None,
         [0xFF, 0xFE, ref rest @ ..] => return utf16(rest, u16::from_le_bytes).map(Cow::Owned),
         [0xFE, 0xFF, ref rest @ ..] => return utf16(rest, u16::from_be_bytes).map(Cow::Owned),
@@ -275,7 +276,7 @@ pub fn cards(bytes: &[u8]) -> Option<Vec<Contact<'_>>> {
 }
 
 pub fn contact(bytes: &[u8], format_phone: impl FnMut(&str) -> Option<String>) -> Option<Contact<'_>> {
-    match text(bytes).filter(|_| (1..=CONTACT_BYTES).contains(&bytes.len()))? {
+    match text(bytes)? {
         Cow::Borrowed(text) => only(text, format_phone),
         Cow::Owned(text) => only(&text, format_phone).map(Contact::into_owned),
     }

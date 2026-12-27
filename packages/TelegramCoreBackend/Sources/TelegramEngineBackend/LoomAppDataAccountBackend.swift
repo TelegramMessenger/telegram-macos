@@ -192,7 +192,7 @@ public struct LoomAppDataAccountHooks {
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
     package var pendingUpgrade: (Signal<PeerId?, ConvertGroupToSupergroupError>) -> Signal<PeerId?, ConvertGroupToSupergroupError> = { $0 }
     public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
-    package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in Self.unset("openPrivacyLimited", nil) }
+    package var openPrivacyLimited: (PeerId, [(PeerId, AddChannelMemberError)]) -> PeerId? = { _, _ in Self.unset("openPrivacyLimited", nil); return nil }
     public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
@@ -222,7 +222,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         currentAgentSettings = settings
         return settings
     }
-    var linkAuthorizations: [String: LinkAuthorization] = [:], gameSources: [String: GameSource] = [:]
     var openStories: [String: LiveSession] = [:]
     var webPages: [String: LiveSession] = [:], browsers: [String: Browser] = [:], pendingWebApps: [String: () -> Void] = [:]
     var transfers: [String: TransferSource] = [:]
@@ -1035,7 +1034,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                     ("messages", stats.generic.wifi), ("photos", stats.image.wifi), ("videos", stats.video.wifi), ("audio", stats.audio.wifi), ("files", stats.file.wifi)]))
             }
         case .linkPreview(let inputSession, let inputUrl): return linkPreviews[inputSession].map { updates($0(inputUrl)) }
-        case .game(let inputSource): return gameSources[inputSource]?.updates
         case .storyViewer(let inputSession), .webAppPage(let inputSession): return (read == .storyViewer ? openStories : webPages)[inputSession].map { observe($0.state) }
         case .webAppTabs(let inputSession), .webAppFind(let inputSession):
             guard let browser = browsers[inputSession] else { return nil }
@@ -1746,8 +1744,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 whenVisible(id) { [engine] in _ = engine.peers.updateChannelMembersHidden(peerId: id, value: inputHidden).startStandalone() }
             }
         case .loadPollTimeline(let inputPeerId, let id): if let peerId = peerId(inputPeerId) { pollStats[cloudMessage(peerId, id)]?.loadVotesGraph() }
-        case .authorizeLink(let inputSource, let inputRequest): linkAuthorizations[inputSource]?.start(inputRequest)
-        case .shareGameScore(let inputSource): gameSources[inputSource]?.shareScore()
         case .viewerMessage(let inputSession, let key), .viewerPeer(let inputSession, let key), .viewerLink(let inputSession, let key), .viewerDelete(let inputSession, let key), .viewerPin(let inputSession, let key), .viewerReact(let inputSession, let key), .viewerStealth(let inputSession, let key), .viewerArchive(let inputSession, let key), .viewerOpenPost(let inputSession, let key):
             openStories[inputSession]?.requests.start(action, key)
         case .webBiometry(let inputSession, let key), .webSetBiometry(let inputSession, let key), .webActiveAttachment(let inputSession, let key), .webRequestedButton(let inputSession, let key), .webReadStorage(let inputSession, let key), .webWriteStorage(let inputSession, let key), .webClearStorage(let inputSession, let key), .webCanSend(let inputSession, let key), .webAllowSend(let inputSession, let key), .webBlocked(let inputSession, let key), .webShareContact(let inputSession, let key), .webCustomMethod(let inputSession, let key), .webSendData(let inputSession, let key), .webEnableSensitive(let inputSession, let key):
@@ -2305,24 +2301,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .addMembers(_, let inputIds):
             let memberIds = (inputIds).compactMap(peerId)
             guard !memberIds.isEmpty else { return call.fail("invalid") }
-            let openLimited = hooks.openPrivacyLimited
-            let request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: memberIds) ?? .single([])) |> deliverOnMainQueue |> map { failures -> String? in
-                var forbidden: [TelegramForbiddenInvitePeer] = [], privacyLimited: [PeerId] = [], botId: PeerId?
-                for (memberId, error) in failures {
-                    switch error {
-                    case let .restricted(peer): if let peer { forbidden.append(peer) }; privacyLimited.append(memberId)
-                    case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked: privacyLimited.append(memberId)
-                    case let .bot(b): if botId == nil { botId = b }
-                    default: break
-                    }
-                }
-                if !privacyLimited.isEmpty {
-                    openLimited(id, privacyLimited, forbidden)
-                    return nil
-                }
-                return botId.map { String($0.toInt64()) }
-            }
-            complete(call, request, value: { $0.map(Value.string) ?? .null })
+            let request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: memberIds) ?? .single([])) |> deliverOnMainQueue |> map { [hooks] in hooks.openPrivacyLimited(id, $0) }
+            complete(call, request, value: { $0.map { Value.string(String($0.toInt64())) } ?? .null })
         default: call.fail("invalid")
         }
     }

@@ -1,18 +1,21 @@
 func pad2(n) = n >= 0 && n < 10 ? "0" + str(n) : str(n)
 
 func style(locale) {
-    let pattern = datePattern("MdY", locale)
-    let separator = contains(pattern, ".") ? "." : contains(pattern, "/") ? "/" : contains(pattern, "-") ? "-" : "."
-    return ["h12": uses12HourClock(locale), "monthFirst": contains(pattern, "M" + separator + "d"), "separator": separator]
+    let pattern = datePattern("yMd", locale)
+    let day = indexOf(pattern, "d")
+    let month = indexOf(pattern, "M")
+    return ["h12": uses12HourClock(locale), "yearFirst": contains(pattern, "y") && indexOf(pattern, "y") < min(day, month), "monthFirst": month < day,
+        "separator": contains(pattern, ".") ? "." : contains(pattern, "-") ? "-" : "/", "suffix": contains(pattern, ". ") ? "." : ""]
 }
 
 func clock(p, s) = s.h12
     ? (p.hour < 12 ? str(p.hour == 0 ? 12 : p.hour) + ":" + pad2(p.minute) + " AM" : str(p.hour == 12 ? 12 : p.hour - 12) + ":" + pad2(p.minute) + " PM")
     : pad2(p.hour) + ":" + pad2(p.minute)
 
-func numeric(p, s) = s.monthFirst
-    ? str(p.month) + s.separator + str(p.day) + s.separator + pad2(p.year - 2000)
-    : str(p.day) + s.separator + pad2(p.month) + s.separator + pad2(p.year - 2000)
+func numeric(p, s) = s.yearFirst ? str(p.year) + s.separator + pad2(p.month) + s.separator + pad2(p.day) + s.suffix
+    : s.monthFirst
+    ? str(p.month) + s.separator + str(p.day) + s.separator + pad2(p.year % 100)
+    : str(p.day) + s.separator + pad2(p.month) + s.separator + pad2(p.year % 100)
 
 func daysInYear(year) = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) ? 366 : 365
 
@@ -66,11 +69,11 @@ func fullDateIn(timestamp, locale, zone) {
 
 func fullDate(timestamp) = fullDateIn(timestamp, nil, nil)
 
-func presenceSeen(p, q, elapsed) = elapsed < 59 ? l10n("Peer.Status.justNow")
+func presenceSeen(p, q, elapsed, locale) = elapsed < 59 ? l10n("Peer.Status.justNow")
     : elapsed < 3600 ? l10n("Peer.Status.minAgo_other", max(floor(elapsed / 60), 1))
     : dayDiff(p, q) == 0 ? l10n("LastSeen.HoursAgo_other", floor(elapsed / 3600))
-    : dayDiff(p, q) == -1 ? l10n("Peer.Status.LastSeenAt", l10n("Peer.Status.Yesterday"), str(p.hour) + ":" + pad2(p.minute))
-    : l10n("Time.last_seen") + " " + str(p.day) + "." + pad2(p.month) + "." + pad2(p.year - 2000)
+    : dayDiff(p, q) == -1 ? l10n("Peer.Status.LastSeenAt", l10n("Peer.Status.Yesterday"), clock(p, style(locale)))
+    : l10n("Time.last_seen") + " " + numeric(p, style(locale))
 
 func presenceDifference(timeDifference) = timeDifference < 0 ? -floor(-timeDifference) : floor(timeDifference)
 
@@ -79,7 +82,7 @@ func userOnline(presence, now, timeDifference) = presence != nil && (presence.st
 
 func userPresence(presence, now, timeDifference) = presence == nil ? nil
     : userOnline(presence, now, timeDifference) ? l10n("Peer.Status.online")
-    : presence.status == "present" ? presenceSeen(dateParts(presence.timestamp - presenceDifference(timeDifference)), dateParts(now), now - presence.timestamp + presenceDifference(timeDifference))
+    : presence.status == "present" ? presenceSeen(dateParts(presence.timestamp - presenceDifference(timeDifference)), dateParts(now), now - presence.timestamp + presenceDifference(timeDifference), nil)
     : presence.status == "recently" ? l10n("Peer.Status.recently")
     : presence.status == "lastWeek" ? l10n("Peer.Status.lastWeek")
     : presence.status == "lastMonth" ? l10n("Peer.Status.lastMonth")

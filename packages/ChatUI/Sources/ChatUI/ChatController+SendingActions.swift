@@ -349,18 +349,8 @@ extension ChatController {
                     defer { analyticsPresentation.end() }
                     let sendObservation = strongSelf.makeMessageSendObservation(.text, analyticsContext: analyticsContext, scheduled: date != nil, silent: silent)
                     ci.setRichTextDraft(nil)
-                    var attributes = attributes
-                    if silent {
-                        attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-                    }
-                    if let price = ci.presentation.sendPaidMessageStars {
-                        attributes.append(PaidStarsMessageAttribute(stars: price, postponeSending: false))
-                    }
-                    if let date {
-                        attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(min(date.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp))), repeatPeriod: repeatPeriod))
-                    }
                     let group = submission?.group(part: part, count: 1)
-                    ci.submitDraft(text, attributes, analyticsContext, custom: { submission?.discard() }, sent: { ids in
+                    ci.submitDraft(text, attributes, silent: silent, schedule: date.map { .init(date: $0, repeatPeriod: repeatPeriod) }, analyticsContext, custom: { submission?.discard() }, sent: { ids in
                         sendObservation?.complete(expectedCount: 1, ids: ids)
                         group?.complete(index: 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                     }, completed: { group?.end() })
@@ -430,8 +420,8 @@ extension ChatController {
                             let hasText = !presentation.inputForSending.inputText.trimmed.isEmpty
                             let hasForwards = !presentation.interfaceState.forwardMessageIds.isEmpty
                             let resultGroup = submission?.group(part: part, count: (hasText ? 1 : 0) + (hasForwards ? 1 : 0))
+                            let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars
                             if hasText {
-                                let paidMessageStars = chatInteraction.presentation.sendPaidMessageStars
                                 let urlPreview = urlPreviewMatchesInput(presentation, context: context) ? presentation.urlPreview : nil
                                 let disabledUrl = presentation.interfaceState.effectiveComposeDisableUrlPreview
                                 let disablePreview = disabledUrl != nil && (urlPreview == nil || urlPreview?.0 == disabledUrl)
@@ -500,7 +490,7 @@ extension ChatController {
                                                 return .complete()
                                             }
 
-                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, sendAsPeerId: currentSendAsPeerId) |> afterNext { ids in
+                                            return Sender.forwardMessages(messageIds: messages.map { $0.id }, context: context, peerId: peerId, threadId: destinationThreadId, hideNames: hideNames, hideCaptions: hideCaptions, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: currentSendAsPeerId, sendPaidMessageStars: paidMessageStars) |> afterNext { ids in
                                                 resultGroup?.complete(index: hasText ? 1 : 0, buildResult: { chatAnalyticsEnqueueResult(ids) })
                                             } |> ignoreValues
                                         }))
@@ -880,7 +870,7 @@ extension ChatController {
                         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: schedulingAnalyticsContext.restricting(peerId: results.botId))
                         let presentation = origin.beginPresentation()
                         defer { presentation.end() }
-                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: false, scheduleTime: atDate, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
+                        guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: FastSettings.isChannelMessagesMuted(peerId), scheduleTime: atDate, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
                         let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(result), analyticsContext: origin, scheduled: atDate != nil, silent: false)
                         _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: peerId, messages: [message])).start(next: { ids in
                             sendObservation?.complete(expectedCount: 1, ids: ids)
@@ -1364,10 +1354,11 @@ extension ChatInteraction {
         }
     }
 
-    func submitDraft(_ text: String, _ attributes: [MessageAttribute], _ origin: AnalyticsContext,
+    func submitDraft(_ text: String, _ attributes: [MessageAttribute], silent: Bool, schedule: Schedule?, _ origin: AnalyticsContext,
                      custom: () -> Void = {}, sent: @escaping ([MessageId?]) -> Void = { _ in }, completed: @escaping () -> Void = {}) {
         let reply = presentation.interfaceState.replyMessageId ?? makeThreadReplySubject(peerId: peerId, threadId: chatLocation.threadId, isMonoforum: isMonoforum)
-        let draft = EnqueueMessage.message(text: text, attributes: attributes, inlineStickers: [:], mediaReference: nil,
+        let delivery = Sender.deliveryAttributes(peerId, silent: silent, atDate: schedule?.date, repeatPeriod: schedule?.repeatPeriod, paidStars: presentation.sendPaidMessageStars)
+        let draft = EnqueueMessage.message(text: text, attributes: attributes + delivery, inlineStickers: [:], mediaReference: nil,
                                            threadId: chatLocation.threadId, replyToMessageId: reply, replyToStoryId: nil,
                                            localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
         if let contents = mode.customChatContents {
@@ -1378,7 +1369,7 @@ extension ChatInteraction {
             _ = origin.preservingPresentation(enqueued ?? .complete()).start(next: sent, completed: completed)
         }
         update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(nil) } }
-        if mode != .scheduled && attributes.contains(where: { $0 is OutgoingScheduleInfoMessageAttribute }) {
+        if mode != .scheduled && schedule != nil {
             delay(0.1) { [weak self] in
                 guard let self else { return }
                 self.captureAnalyticsContext(inherited: origin).withChatPresentation { self.openScheduledMessages() }

@@ -4,7 +4,6 @@ import ChatCore
 import HiddenChats
 import InputDataUI
 import LoomCore
-import LoomNavigation
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import Postbox
@@ -66,13 +65,6 @@ extension AccountMediaTests {
     private static let otherFriend = PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(7_770_003))
 
     private func openStage() -> CallStage { CallStage(Self.shared, Self.account) }
-
-    private func settles(_ isReady: () -> Bool) -> Bool {
-        Self.wait {
-            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
-            return isReady()
-        }
-    }
 
     private func finishEarlierSteps() { _ = Self.outcome(getPrivateCallSessionData(Self.account, sharedContext: Self.shared, peerId: Self.friend)) }
 

@@ -33,6 +33,7 @@ state liteAnimations = false
 state activeBids = ["items": []] from gifts.activeBids()
 state openingAuction = false
 state selected = ""
+state marked = nil
 state highlighted = ""
 state spaceHeight = 0
 state viewportHeight = 0
@@ -54,7 +55,7 @@ state hideAnimated = false
 state litFill = "highlight"
 state hideFlip = false
 
-on select(id) { selected = id }
+on select(id) { marked = nil; selected = id }
 on highlight(id) { highlighted = id }
 on open(id) { app.activateRow(id, "open") }
 on menu(id) { app.activateRow(id, "menu") }
@@ -65,11 +66,33 @@ on preview(id) { app.activateRow(id, "preview") }
 on community(id) { app.activateRow(id, "community") }
 on topic(id) { app.activateRow(id, "topic") }
 on rowMenuItems(items) { ui.menu("rowMenuPick", items, "rowMenuHover") }
-on rowMenu(m) {
-    let items = rowMenus.rowMenu(m)
+func listRowMenu(m, key) = rowMenus.rowMenu([...m, "selectionKey": tokens.messageMenuLayout == 1 ? key : nil])
+on rowMenu(m, key) {
+    let items = listRowMenu(m, key)
     ui.menu("rowMenuPick", items, "rowMenuHover", rowMenus.rowMenuPlacement(items))
 }
-on rowMenuPick(id) { app.rowMenuChoice(id, false) }
+on rowMenuPick(id) {
+    if id[0] == "selectChats" {
+        marked = [:]
+        marked[id[1]] = id[2]
+    } else { app.rowMenuChoice(id, false) }
+}
+
+func markedKeys() = filter(keys(marked), key => marked[key] != nil)
+
+on markChat(chat) {
+    if chat.peerKind == "topic" || chat.swipe.topic || chat.peerId == nil || chat.dateContext.sponsored || chat.dateContext.psaType != nil { return }
+    if marked[chat.id] != nil {
+        marked[chat.id] = nil
+        if count(markedKeys()) == 0 { marked = nil }
+    } else { marked[chat.id] = chat.swipe != nil && !chat.archived }
+}
+
+on chatInputSelectionTap(name) {
+    if name != "cancel" { emit("applyToChats", name, markedKeys()) }
+    marked = nil
+}
+
 on rowMenuHover(id) { app.rowMenuChoice(id, true) }
 on scrollEnd() { chats.pageDialogs("bottom") }
 on emptyLink(id, url) { if url == "filter" { emit("editFilter", id) } }
@@ -505,7 +528,9 @@ func openedRow(row, active) = active && row.withoutDraft != nil ? row.withoutDra
 func rowDate(chat) = chat.dateContext == nil ? chat.date : rowFields.dateOverride(chat.dateContext, chat.date)
 
 component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = true, fill = -1) {
-    let swipes = tokens.forumRailWidth != nil && (chat.hidden || chat.swipe.topic) ? [[], []] : rowSwipes(chat.swipe)
+    let selecting = marked != nil
+    let checked = selecting && marked[chat.id] != nil
+    let swipes = selecting || tokens.forumRailWidth != nil && (chat.hidden || chat.swipe.topic) ? [[], []] : rowSwipes(chat.swipe)
     let active = tokens.forumRailWidth != nil && chat.hidden ? chat.forumOpen : selectedRow && !chat.forum
     let lit = highlighted || dropping == chat.id
     let peek = chat.hidden && hideProgress >= 0
@@ -693,16 +718,28 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 }
             }
         }
+        if selecting {
+            HitArea(width: nil, height: rowHeight).fillWidth().zIndex(3).tapOnPress(press)
+                .onTap { emit("markChat", chat) }.accessibility(role: "none")
+        }
+        if checked {
+            ZStack(alignment: .center) {
+                DataDot(color: "card", size: 22)
+                CheckDisc(fill: "green", mark: "white").scale(18 / 22)
+            }.frame(width: 22, height: 22).offset(x: 38, y: rowHeight - 26).zIndex(2).id("marked-" + chat.id)
+        }
         if shown && focusPulse.id == chat.id {
             ChatFocusPulse(height: rowHeight).fillWidth()
         }
         if wipeAlive(fill) && full { InkOverlay(i: fill) }
     }.frame(height: rowHeight).fillWidth()
         .reveal(leading: swipes[0], trailing: swipes[1], trailingInset: 1, surface: litFill, surfaceRadius: 14, surfaceInset: 3) { emit("revealAction", chat.id, swipeCommand(action)) }
-        .pressOpacity(1).tapOnPress(press).onTap { emit("open", chat.id) }.onMenu { emit("menu", chat.id) }.id(chat.id).transition("|fade/0.1/easeOut")
+        .pressOpacity(1).tapOnPress(press)
+        .onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }
+        .onMenu { if !selecting { emit("menu", chat.id) } }.id(chat.id).transition("|fade/0.1/easeOut")
         .dropKinds("files,image").onDropHover { emit("dropHover", chat.id, hovering && chat.canDrop) }.onDrop { emit("drop", chat.id, files, pasteboard) }
-        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat))
-        .accessibilityAction(namedActions) {
+        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat), selected: selecting ? checked : nil)
+        .accessibilityAction(selecting ? [] : namedActions) {
             if action == 0 && topicAction != "" { emit("topic", chat.id) }
             else { emit("community", chat.id) }
         }
@@ -1316,7 +1353,26 @@ component ArchiveRow(row, highlighted = false, edge = false, fill = -1) {
     }.frame(height: height).fillWidth()
         .reveal(leading: swipes[0], trailing: swipes[1], trailingInset: 1, surface: litFill, surfaceRadius: 14, surfaceInset: 3) { emit("revealAction", row.id, swipeCommand(action)) }
         .pressOpacity(1).tapOnPress().onTap { emit("open", row.id) }.onMenu { emit("menu", row.id) }.id(row.id).transition("|fade/0.1/easeOut")
-        .accessibility(row.label ?? rowFields.label(title, badge, false), role: "button")
+        .disabled(marked != nil).accessibility(row.label ?? rowFields.label(title, badge, false), role: "button")
+}
+
+func selectionButton(name, title, label, n, enabled) {
+    let font = ["size": 13, "weight": "semibold"]
+    return ["name": name, "title": title, "label": label, "n": n, "enabled": enabled,
+        "titleWidth": ceil(text.measure(upper(title), font)[0]), "countWidth": n > 0 ? ceil(text.measure(str(n), font)[0]) : 0]
+}
+
+component ChatListSelection() {
+    let ids = markedKeys()
+    let read = l10n("Notification.MarkAsRead")
+    let archive = l10n("ChatList.Swiping.Archive")
+    let cancel = l10n("Navigation.Cancel")
+    let countText = l10n("News.Settings.FoldersCount", str(count(ids)))
+    let actions = [selectionButton("read", bannerViewport() < 310 ? l10n("ChatList.Swiping.Read") : read, read + ", " + countText, count(ids), true),
+        selectionButton("archive", archive, archive, 0, all(ids, key => marked[key]))]
+    Surface(role: .card) {
+        ChatSelectionActions(key: "chats", actions: actions, cancel: selectionButton("cancel", cancel, cancel, 0, true), width: bannerViewport(), height: 44, label: countText)
+    }.fillWidth()
 }
 
 ZStack(alignment: .topLeading) {
@@ -1331,12 +1387,13 @@ ZStack(alignment: .topLeading) {
                 else {
                     let chosen = row.id == selected
                     let displayed = openedRow(row, chosen)
-                    ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(row.next, selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(!row.canMove)
+                    ChatRow(chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(row.next, selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(marked != nil || !row.canMove)
                 }
             }.onMove { emit("reorder", from, to) }
             for row in rows.rest key row.id {
                 AnyRow(row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
             }
         }
-    }.fillHeight()
+    }.fillHeight().margin(top: marked == nil ? 0 : 44)
+    if marked != nil { ChatListSelection().margin(top: spaceHeight) }
 }.fillWidth().fillHeight()

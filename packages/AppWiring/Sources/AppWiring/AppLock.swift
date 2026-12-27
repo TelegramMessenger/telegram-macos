@@ -122,6 +122,7 @@ public final class AppLock {
         if value.isPasscodeLocked, !state.isPasscodeLocked { DeliveredNotifications.lock() }
         host?.willChange(value)
         state = value
+        MediaPlaybackControlCenter.isLocked = value.isPasscodeLocked
         host?.didChange()
         if #available(macOS 10.15, *) { PasscodeSession.setApplicationAvailable(!value.isPasscodeLocked) }
         changes.set(value)

@@ -88,7 +88,25 @@ extension XCTestCase {
         XCTAssertEqual(process.terminationStatus, 0, "the app failed in its own process")
     }
 
-    func wait(until isReady: () -> Bool) -> Bool { Self.wait(until: isReady) }
+    func telegram(_ arguments: [String], home: URL, _ environment: [String: String] = [:]) -> Process {
+        let process = Process()
+        #if os(Windows)
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram.exe")
+        #else
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Telegram")
+        #endif
+        process.arguments = arguments
+        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": home.path, "XDG_CONFIG_HOME": home.path, "XDG_DATA_HOME": home.path]) { $1 }.merging(environment) { $1 }
+        return process
+    }
+
+    func finish(_ process: Process) throws -> String {
+        let output = Pipe()
+        process.standardError = output
+        try process.run()
+        defer { process.waitUntilExit() }
+        return String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    }
 
     static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
         let limit = Date(timeIntervalSinceNow: seconds)
@@ -98,4 +116,6 @@ extension XCTestCase {
         }
         return true
     }
+
+    func wait(until isReady: () -> Bool) -> Bool { Self.wait(until: isReady) }
 }

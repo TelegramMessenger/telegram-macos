@@ -5,6 +5,7 @@ use std::thread;
 
 const WINDOW: usize = 32768;
 const SEGMENT: usize = 65535;
+const POSITION_BITS: u32 = 27;
 const MISSING: u32 = u32::MAX - WINDOW as u32;
 const SIZE_SAMPLE: usize = 16 * SEGMENT;
 
@@ -339,16 +340,18 @@ impl Block {
         let start = self.start;
         let dropped = self.dropped;
         let end = input.len();
+        debug_assert!(dropped + (end as u32) < (1 << POSITION_BITS) - WINDOW as u32);
         self.tokens.clear();
         let mut i = start;
         let mut first = start;
         let mut misses = 0;
         while i + 4 <= end {
             let next = word(input, i);
-            let head = &mut heads[slot(next)];
-            let pos = dropped + i as u32;
-            let distance = pos.wrapping_sub(*head) as usize;
-            *head = pos;
+            let hash = match_hash(next);
+            let head = &mut heads[(hash >> 17) as usize];
+            let entry = (hash << POSITION_BITS) | (dropped + i as u32);
+            let distance = entry.wrapping_sub(*head) as usize;
+            *head = entry;
             if distance <= WINDOW && word(input, i - distance) == next {
                 let candidate = i - distance;
                 let length = match_length(input, candidate, i);
@@ -361,7 +364,8 @@ impl Block {
                 });
                 i += length;
                 if length > 4 && i + 2 < end {
-                    heads[slot(word(input, i - 1))] = dropped + (i - 1) as u32;
+                    let hash = match_hash(word(input, i - 1));
+                    heads[(hash >> 17) as usize] = (hash << POSITION_BITS) | (dropped + (i - 1) as u32);
                 }
                 first = i;
                 misses = 0;
@@ -380,8 +384,8 @@ fn word(input: &[u8], i: usize) -> u32 {
 }
 
 #[inline]
-fn slot(word: u32) -> usize {
-    (word.wrapping_mul(0x9e37_79b1) >> 17) as usize
+fn match_hash(word: u32) -> u32 {
+    word.wrapping_mul(0x9e37_79b1)
 }
 
 #[inline]

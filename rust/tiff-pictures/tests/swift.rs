@@ -295,3 +295,27 @@ fn a_stop_ends_the_work_of_every_thread() {
         assert!(calls < stop + 4, "{calls} checks after a stop at {stop}");
     }
 }
+
+#[test]
+fn turned_pictures_include_the_partial_tiles_on_both_edges() {
+    let size = Size { width: 1031, height: 1019 };
+    let file = picture(size.width, size.height, 7, 128);
+    let mut image = TiffPicture::new(&file, 0).unwrap();
+    let host = Fake::new(0..0);
+    let original = image.premultiplied_bgra(size, false, &host).unwrap();
+    for orientation in 5..=8 {
+        image.orientation = orientation;
+        let turned = image.premultiplied_bgra(size, true, &host).unwrap();
+        assert_eq!(turned.len(), original.len());
+        for (i, pixel) in original.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % size.width, i / size.width);
+            let (column, row) = match orientation {
+                5 => (y, x),
+                6 => (size.height - 1 - y, x),
+                7 => (size.height - 1 - y, size.width - 1 - x),
+                _ => (y, size.width - 1 - x),
+            };
+            assert_eq!(turned.as_chunks::<4>().0[row * size.height + column], *pixel);
+        }
+    }
+}

@@ -39,7 +39,6 @@ final class WebappBrowserTests: WebPageTestCase {
             (sources, start) = (["webApps.tabs": tabs, "webApps.findResult": found], begin)
             return ("browser", {})
         }
-        BrowserHooks.linkAuthorization = { _, _ in (key: "login", cancel: {}, close: {}) }
         BrowserHooks.prepareWebApp = { [unowned self] _, _, _, _ in
             ("ticket", { [unowned self] in cancelled += 1 }, Signal { [unowned self] in answer = $0; return EmptyDisposable })
         }

@@ -38,6 +38,16 @@ final class InstantPageRunsTests: XCTestCase {
         XCTAssertEqual(instant.runs, [["text": "a b", "link": "https://example.com", "instant": true]])
     }
 
+    func testALinkThatNamesAnotherSiteIsMarked() {
+        for (words, url, marked) in [
+            ("example.org", "https://other.example", true), ("See https://known.example/a now", "https://known.example.other.example/a", true),
+            ("example.org/a", "https://Example.org/b", false), ("https://known.example", "https://known.example/", false), ("example.org", "https://www.example.org/a", false), ("Read more", "https://other.example", false),
+        ] {
+            let link = RichText.url(text: .concat([.bold(.plain(String(words.prefix(3)))), .plain(String(words.dropFirst(3)))]), url: url, webpageId: nil)
+            XCTAssertEqual(InstantPageRuns(link, media: [:]).misnamedLinks, marked ? [url] : [], words)
+        }
+    }
+
     func testWhatCannotBeDrawnLeavesItsTextAndAPartialMark() {
         let button = InstantPageButton(text: .plain("Open"), action: .url("https://example.com"), color: nil)
         for (text, expected) in [(RichText.textButton(button), "Open"), (.formula(latex: "x^2"), "x^2"), (.image(id: MediaId(namespace: 0, id: 1), dimensions: PixelDimensions(width: 1, height: 1)), "")] {

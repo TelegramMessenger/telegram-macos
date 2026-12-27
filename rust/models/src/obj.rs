@@ -88,8 +88,57 @@ fn index_of(words: &ByteCursor, part: Range<usize>, count: usize) -> Option<u32>
     if value != 0 && resolved >= 0 { u32::try_from(resolved).ok() } else { None }
 }
 
+fn run(bytes: &[u8], at: &mut usize) -> Option<(u32, usize)> {
+    let start = *at;
+    let mut value = 0u32;
+    while let Some(digit) = bytes.get(*at).map(|byte| byte.wrapping_sub(b'0')).filter(|digit| *digit < 10) {
+        if *at - start == 9 {
+            return None;
+        }
+        value = value * 10 + u32::from(digit);
+        *at += 1;
+    }
+    Some((value, *at - start))
+}
+
+fn quick_corner(bytes: &[u8]) -> Option<Option<Corner>> {
+    let mut at = 0;
+    let (position, length) = run(bytes, &mut at)?;
+    if length == 0 {
+        return None;
+    }
+    let (mut texcoord, mut normal) = (ABSENT, ABSENT);
+    if at < bytes.len() {
+        if bytes[at] != b'/' {
+            return None;
+        }
+        at += 1;
+        let (value, length) = run(bytes, &mut at)?;
+        if length > 0 && value != 0 {
+            texcoord = value - 1;
+        }
+        if at < bytes.len() {
+            if bytes[at] != b'/' {
+                return None;
+            }
+            at += 1;
+            let (value, length) = run(bytes, &mut at)?;
+            if length > 0 && value != 0 {
+                normal = value - 1;
+            }
+            if at < bytes.len() {
+                return None;
+            }
+        }
+    }
+    Some((position != 0).then(|| Corner { position: position - 1, normal, texcoord }))
+}
+
 fn corner(word: Range<usize>, words: &ByteCursor, source: &MeshSource) -> Option<Corner> {
     let bytes = &words.bytes[word.clone()];
+    if let Some(done) = quick_corner(bytes) {
+        return done;
+    }
     let first = word.start + bytes.iter().position(|byte| *byte == b'/').unwrap_or(bytes.len());
     let middle = (first + 1).min(word.end)..word.end;
     let second =
@@ -273,7 +322,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
     }
     if groups.iter().any(|group| group.corners.iter().any(|corner| corner.normal == ABSENT)) {
         let mut corners: Vec<Corner> = groups.iter().flat_map(|group| group.corners.iter().copied()).collect();
-        let generated = crease::generate(&source.positions, &mut corners);
+        let generated = crease::generate(&source.positions, &mut corners, assembly.threads());
         source.normals_unique = source.normals.is_empty();
         let offset = u32::try_from(source.normals.len() / 3).unwrap_or(u32::MAX);
         let mut start = 0;

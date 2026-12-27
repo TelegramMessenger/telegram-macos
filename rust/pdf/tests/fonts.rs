@@ -1,0 +1,117 @@
+#![forbid(unsafe_code)]
+use std::cell::Cell;
+use telegram_pdf::{
+    File, Lexer, Object,
+    budget::{Budget, MOST_HELD, PAGE_WORK},
+    font::{Family, Font, FontSource, Fonts, Style},
+    matrix::Matrix,
+};
+
+struct Source(Cell<usize>);
+impl FontSource for Source {
+    fn replacements(&self, style: Style) -> Vec<&[u8]> {
+        assert_eq!(style, Style { family: Family::Mono, bold: true, italic: true });
+        self.0.set(self.0.get() + 1);
+        vec![&[], include_bytes!("../../../skins/OfficialSkins/Fonts/OpenSans-Regular.ttf")]
+    }
+}
+
+fn font<'a>(data: &'a [u8], file: &mut File<'a>, fonts: &mut Fonts<'a>) -> Option<Font<'a>> {
+    let Object::Dictionary(dict) = Lexer::new(data, true).next()? else { return None };
+    Font::read(&dict, file, fonts)
+}
+
+const PDF: &[u8] = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>";
+
+#[test]
+fn replacements_are_shared_and_width_scales_only_x() {
+    let source = Source(Cell::new(0));
+    let mut fonts = Fonts::new(&source);
+    let mut file = File::open(PDF).unwrap();
+    let mut full = font(b"<</BaseFont/Subset+Courier-BoldOblique>>", &mut file, &mut fonts).unwrap();
+    let mut narrow =
+        font(b"<</BaseFont/Mono/FontDescriptor<</Flags 262208>>/Widths[200]/FirstChar 65>>", &mut file, &mut fonts)
+            .unwrap();
+    let b = &mut file.budget;
+    let advance = full.letter(b"A", &mut 0, b).unwrap().advance;
+    let a = full.outline(65, b);
+    let scaled = narrow.outline(65, b);
+    assert!(!a.is_empty() && advance > 0.2);
+    assert_eq!(a.len(), scaled.len());
+    for (&[x, y], p) in a.points().iter().zip(scaled.points()) {
+        assert_eq!(*p, [x * (0.2 / advance), y]);
+    }
+    assert_eq!(source.0.get(), 1);
+}
+
+#[test]
+fn vertical_ranges_origins_and_cache_work() {
+    let mut file = File::open(PDF).unwrap();
+    let data=b"<</Subtype/Type0/Encoding/Identity-V/DescendantFonts[<</W[5 7 750 8[300]]/W2[6[-999 50 100]]/DW2[900 -777]>>]>>";
+    let mut font = font(data, &mut file, &mut Fonts::new(&())).unwrap();
+    let bytes = [0, 5, 0, 6, 0, 8, 0, 5, 32];
+    let mut at = 0;
+    let b = &mut file.budget;
+    let a = font.letter(&bytes, &mut at, b).unwrap();
+    assert_eq!((a.advance, a.origin), (-0.777, [0.375, 0.9]));
+    let c = font.letter(&bytes, &mut at, b).unwrap();
+    assert_eq!((c.advance, c.origin), (-0.999, [0.05, 0.1]));
+    assert_eq!(font.letter(&bytes, &mut at, b).unwrap().origin, [0.15, 0.9]);
+    let before = b.left();
+    assert_eq!(font.letter(&bytes, &mut at, b).unwrap().code, 5);
+    assert_eq!(b.left(), before - 32);
+    assert!(font.letter(&bytes, &mut at, b).unwrap().is_space);
+    assert!(font.letter(&bytes, &mut at, b).is_none());
+}
+
+#[test]
+fn type_three_procedures_and_matrix() {
+    let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
+    let mut file = File::open(data).unwrap();
+    let info=b"<</Subtype/Type3/Encoding<</Differences[65/A]>>/CharProcs<</A 2 0 R>>/FirstChar 65/Widths[555]/FontMatrix[.001 0 0 .002 2 3]>>";
+    let mut face = font(info, &mut file, &mut Fonts::new(&())).unwrap();
+    assert!(face.is_painted);
+    let letter = face.letter(b"A", &mut 0, &mut file.budget).unwrap();
+    assert_eq!(letter.text.as_deref(), Some("A"));
+    assert_eq!(letter.advance, 555.);
+    assert_eq!(face.matrix.apply([1000., 1000.]), [3., 5.]);
+    assert_eq!(&*face.procedure(65, &mut file).unwrap().bytes, b"q Q");
+    assert!(face.procedure(66, &mut file).is_none());
+    let matrix = Matrix([0., 1., -1., 0., 6., 8.]);
+    assert_eq!(matrix * matrix.inverse().unwrap(), Matrix::default());
+    assert!(Matrix([0.; 6]).inverse().is_none());
+}
+
+#[test]
+fn a_long_text_of_one_code_is_paid_for_every_time() {
+    let map = [b"<01> <01> <".to_vec(), b"0041".repeat(5000), b"> endbfrange".to_vec()].concat();
+    let mut data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<<>>stream\n".to_vec();
+    data.extend(map);
+    data.extend(b"\nendstream endobj");
+    let mut file = File::open(&data).unwrap();
+    let mut face = font(b"<</ToUnicode 2 0 R/Widths[500]/FirstChar 1>>", &mut file, &mut Fonts::new(&())).unwrap();
+    let mut budget = Budget::new(20_000, &|| false);
+    let mut texts = Vec::new();
+    for _ in 0..5 {
+        let letter = face.letter(&[1], &mut 0, &mut budget).unwrap();
+        assert_eq!(letter.advance, 0.5);
+        texts.push(letter.text.map_or(0, |text| text.len()));
+    }
+    assert_eq!(texts, [5000, 5000, 5000, 0, 0]);
+    assert_eq!(budget.left(), 0);
+}
+
+#[test]
+fn failed_fonts_release_memory_and_preserve_cancellation() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let lock = file.budget.hold(MOST_HELD - 4095).unwrap();
+    assert!(font(b"<<>>", &mut file, &mut fonts).is_none());
+    drop(lock);
+    assert!(file.budget.hold(MOST_HELD).is_some());
+    file.budget = Budget::new(65536, &|| false);
+    assert!(font(b"<<>>", &mut file, &mut fonts).is_none());
+    file.budget = Budget::new(PAGE_WORK, &|| true);
+    assert!(font(b"<<>>", &mut file, &mut fonts).is_none());
+    assert!(file.budget.stopped());
+}

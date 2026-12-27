@@ -82,6 +82,13 @@ pub struct MarkdownRun<'a> {
     pub alternate: Option<&'a str>,
 }
 
+impl<'a> MarkdownRun<'a> {
+    fn strings(&self) -> impl Iterator<Item = &'a str> {
+        let hints = self.components.iter().map(|component| component.hint);
+        hints.chain([self.link, self.image, self.alternate]).flatten()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Markdown<'a> {
     text: &'a str,
@@ -133,11 +140,11 @@ impl<'a> Markdown<'a> {
                 && run.length > 0
                 && place.reach(end)
                 && run.inline <= INLINE_STYLES
-                && tree.accepts(run.components)
-                && [run.link, run.image, run.alternate].into_iter().flatten().all(|string| {
+                && run.strings().all(|string| {
                     bytes += string.len();
                     string.len() <= SHARED_TEXT_BYTES && bytes <= TOTAL_BYTES
                 })
+                && tree.accepts(run.components)
         });
         (is_valid && end == place.total()).then_some(Self { text, runs })
     }

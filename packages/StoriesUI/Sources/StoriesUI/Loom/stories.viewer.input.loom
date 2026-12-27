@@ -539,6 +539,7 @@ component StoryInputReply(r) {
             .pressOpacity(1)
             .onTap { emit("focus") }
             .animation(duration: 0.2, curve: "easeOut").id("reply.bg")
+            .accessibility(role: "none")
         ZStack {
             Picture(name: r.attach.icon.name).frame(width: r.attach.icon.w, height: r.attach.icon.h).pressImage(r.attach.press.name)
         }
@@ -610,6 +611,7 @@ component StoryInputLive(l) {
             .pressOpacity(1)
             .onTap { emit("focus") }
             .animation(duration: 0.2, curve: "easeOut").id("live.container")
+            .accessibility(role: "none")
         if l.sendAs.on {
             Media("storyInput:sendAs").frame(width: l.sendAs.w, height: l.sendAs.h)
                 .offset(x: l.sendAs.x, y: l.sendAs.y)

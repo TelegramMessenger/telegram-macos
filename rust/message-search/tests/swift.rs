@@ -162,3 +162,21 @@ fn latest_days_and_first_senders_on_ties() {
     assert_eq!(stats.senders.len(), 50);
     assert_eq!(stats.senders[49].id, "p049");
 }
+
+#[test]
+fn ranking_keeps_substring_hits_and_counts_repeated_words() {
+    let text = "INVOICE 🙂 invoice|no match|invoices|invoice";
+    let messages: Vec<_> = text
+        .split('|')
+        .scan(0, |start, body| {
+            let range = *start..*start + body.len();
+            *start = range.end + 1;
+            Some(Message { text: range, ..Default::default() })
+        })
+        .collect();
+    let page = Batch::new(text, &messages).unwrap().search(&Search { query: "invoice", ..Default::default() });
+    assert_eq!(page.scanned, 4);
+    assert_eq!(page.hits.iter().map(|hit| hit.index).collect::<Vec<_>>(), [0, 2, 3]);
+    assert_eq!(page.hits[1].score, page.hits[2].score);
+    assert_eq!(lower("ΟΣ 🙂 INVOICE"), "οσ 🙂 invoice");
+}

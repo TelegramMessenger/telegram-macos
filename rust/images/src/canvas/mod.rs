@@ -1,4 +1,5 @@
 mod convert;
+mod parts;
 mod scale;
 mod turn;
 
@@ -10,6 +11,9 @@ use turn::Turner;
 
 const MAXIMUM_SIDE: usize = 65536;
 const MAXIMUM_PIXELS: usize = 100_000_000;
+const MOST_THREADS: usize = 8;
+const THREAD_PIXELS: usize = 1 << 19;
+const BLOCK_LINES: usize = 128;
 
 #[derive(Clone, Copy)]
 pub struct Area {
@@ -77,9 +81,8 @@ pub struct Canvas {
     layout: Layout,
     painter: Option<Painter>,
     line: usize,
-    row: Vec<u8>,
-    opacity: Vec<u8>,
-    chroma: Chroma,
+    block: Vec<u8>,
+    scratch: Vec<Scratch>,
     scaler: Scaler,
     turner: Turner,
 }
@@ -112,12 +115,15 @@ impl Canvas {
             layout,
             painter,
             line: 0,
-            row: vec![0; area.width * 4],
-            opacity: vec![255; area.width],
-            chroma: Chroma::default(),
+            block: Vec::new(),
+            scratch: scratch(threads_for(area)),
             scaler: Scaler::new((area.width, area.height), (width, height)),
             turner: Turner::new((width, height), if is_turned { layout.orientation } else { 1 }),
         })
+    }
+
+    pub fn limit_threads(&mut self, most: usize) {
+        self.scratch = scratch(most.clamp(1, MOST_THREADS));
     }
 
     pub fn next(&self) -> Option<(usize, usize)> {
@@ -149,37 +155,104 @@ impl Canvas {
         };
         let conversion = conversions(colour, layout.colour);
         let mask = layout.alpha.map(|grid| (grid, conversions(alpha, grid)));
+        let source = Source {
+            layout,
+            colour,
+            alpha,
+            conversion: &conversion,
+            mask: mask.as_ref(),
+            painter: self.painter.as_ref(),
+        };
+        let row_bytes = layout.area.width * 4;
         while self.next() == Some(band) {
-            let line = layout.area.y + self.line;
-            if line & 63 == 0 && is_cancelled() {
-                return false;
-            }
-            for (column, from, to, at) in segments(layout.area, layout.colour.cell_width) {
-                let tile = &colour[column];
-                let output = &mut self.row[at * 4..(at + to - from) * 4];
-                conversion[column].line(tile, line % tile.height, from, output, &mut self.chroma);
-            }
-            if let Some(painter) = &self.painter {
-                painter.paint(self.row.as_chunks_mut::<4>().0);
-            }
-            if let Some((grid, conversions)) = &mask {
-                for (column, from, to, at) in segments(layout.area, grid.cell_width) {
-                    let tile = &alpha[column];
-                    let start = line % tile.height * tile.width + from;
-                    let output = &mut self.opacity[at..at + to - from];
-                    conversions[column].grays(&tile.luma[start..start + to - from], output);
+            let mut lines = 0;
+            while lines < BLOCK_LINES {
+                let line = layout.area.y + self.line + lines;
+                if self.line + lines == layout.area.height || source.band_of(line) != band {
+                    break;
                 }
-                premultiply(&mut self.row, &self.opacity);
+                if line & 63 == 0 && is_cancelled() {
+                    return false;
+                }
+                lines += 1;
             }
-            let turner = &mut self.turner;
-            self.scaler.append(&self.row, |row| turner.push(row));
-            self.line += 1;
+            let first = layout.area.y + self.line;
+            self.block.resize(lines * row_bytes, 0);
+            let each = lines.div_ceil(self.scratch.len()).max(1);
+            let rows = self.block.chunks_mut(each * row_bytes).zip(&mut self.scratch);
+            parts::share(rows.enumerate(), |(part, (rows, scratch))| {
+                for (line, row) in rows.chunks_exact_mut(row_bytes).enumerate() {
+                    source.line(first + part * each + line, row, scratch);
+                }
+            });
+            if self.scaler.is_whole() {
+                self.turner.place_lines(&self.block, self.scratch.len());
+            } else {
+                for row in self.block.chunks_exact(row_bytes) {
+                    let turner = &mut self.turner;
+                    self.scaler.append(row, |row| turner.push(row));
+                }
+            }
+            self.line += lines;
         }
         true
     }
 
     pub fn finish(self) -> Option<Vec<u8>> {
         (self.line == self.layout.area.height).then(|| self.turner.finish())
+    }
+}
+
+#[derive(Default)]
+struct Scratch {
+    chroma: Chroma,
+    opacity: Vec<u8>,
+}
+
+fn scratch(threads: usize) -> Vec<Scratch> {
+    (0..threads).map(|_| Scratch::default()).collect()
+}
+
+fn threads_for(area: Area) -> usize {
+    if area.width.saturating_mul(area.height) < THREAD_PIXELS {
+        return 1;
+    }
+    std::thread::available_parallelism().map_or(1, usize::from).min(MOST_THREADS)
+}
+
+struct Source<'a> {
+    layout: Layout,
+    colour: &'a [Planes<'a>],
+    alpha: &'a [Planes<'a>],
+    conversion: &'a [Conversion],
+    mask: Option<&'a (Grid, Vec<Conversion>)>,
+    painter: Option<&'a Painter>,
+}
+
+impl Source<'_> {
+    fn band_of(&self, line: usize) -> (usize, usize) {
+        (line / self.layout.colour.cell_height, self.layout.alpha.map_or(0, |a| line / a.cell_height))
+    }
+
+    fn line(&self, line: usize, row: &mut [u8], scratch: &mut Scratch) {
+        for (column, from, to, at) in segments(self.layout.area, self.layout.colour.cell_width) {
+            let tile = &self.colour[column];
+            let output = &mut row[at * 4..(at + to - from) * 4];
+            self.conversion[column].line(tile, line % tile.height, from, output, &mut scratch.chroma);
+        }
+        if let Some(painter) = self.painter {
+            painter.paint(row.as_chunks_mut::<4>().0);
+        }
+        if let Some((grid, conversions)) = self.mask {
+            scratch.opacity.resize(self.layout.area.width, 255);
+            for (column, from, to, at) in segments(self.layout.area, grid.cell_width) {
+                let tile = &self.alpha[column];
+                let start = line % tile.height * tile.width + from;
+                let output = &mut scratch.opacity[at..at + to - from];
+                conversions[column].grays(&tile.luma[start..start + to - from], output);
+            }
+            premultiply(row, &scratch.opacity);
+        }
     }
 }
 

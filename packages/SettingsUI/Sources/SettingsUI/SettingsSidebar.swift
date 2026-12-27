@@ -133,7 +133,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         switch request.fields {
         case .statusFlight(let fileId, let rect): presentStatusFlight(fileId: fileId, origin: rect)
         case .openSection(let id, let focus): open(id, focus: focus ?? "")
-        case .openSectionScreen(let id): if let id, let controller = LoomScreens.controller(id, context: context) as? LoomScreenHost { presentController(controller, main: true) }
+        case .openSectionScreen(let id): if let id, let controller = LoomScreens.controller(id, context: context, state: id == "settings.general" ? ["tabsHidden": .bool(LoomSkinHost.split?["navigationTabHeight"]?.asInt == 0)] : [:]) as? LoomScreenHost { presentController(controller, main: true) }
         case .searchSettings(let focused, _, _): search(focused: focused)
         case .settingsResponder: updateSearchKeyboard()
         default: break

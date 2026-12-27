@@ -88,6 +88,12 @@ impl<'a> Batch<'a> {
 
             let lowercase = lower(text);
             let body = normalized(&lowercase);
+            let mut hits = terms
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &(term, _))| text::position(&body, term).map(|offset| (i, offset)))
+                .peekable();
+            let Some(&(_, position)) = hits.peek() else { continue };
             let mut length = 0;
             frequencies.fill(0);
             for word in words(&body) {
@@ -97,15 +103,10 @@ impl<'a> Batch<'a> {
                 }
             }
             let start = matches.len();
-            let mut first = None;
-            for (i, &(term, _)) in terms.iter().enumerate() {
-                if let Some(offset) = text::position(&body, term) {
-                    first.get_or_insert(offset);
-                    matches.push((i, frequencies[i].max(1)));
-                    counts[i] += 1;
-                }
+            for (i, _) in hits {
+                matches.push((i, frequencies[i].max(1)));
+                counts[i] += 1;
             }
-            let Some(position) = first else { continue };
             let phrase = terms.len() == 1 && terms[0].0 == query || text::position(&body, &query).is_some();
             total_length += length;
             candidates.push(Candidate { index, length, matches: start..matches.len(), position, phrase, score: 0.0 });

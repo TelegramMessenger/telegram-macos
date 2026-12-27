@@ -413,7 +413,7 @@ public final class ChatInteraction {
     private let modifyDisposable:MetaDisposable = MetaDisposable()
     private let draftReading = MetaDisposable()
     private var drafts = DraftSaves(stored: SavedDraft())
-    private let recordingSubmissionDisposable = MetaDisposable()
+    private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
     private let requestSessionId:MetaDisposable = MetaDisposable()
@@ -442,8 +442,10 @@ public final class ChatInteraction {
                 self.update(animated: false) { $0.withUpdatedEffectiveInputState(input) }
             }))
         }
-        let submissionSignal = recordingSubmissionPromise.get() |> deliverOnMainQueue
-        recordingSubmissionDisposable.set(submissionSignal.start(next: { [weak self] media, analyticsContext, request in
+    }
+
+    public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
+        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self] media in
             guard let self else {
                 request?.end()
                 return
@@ -908,7 +910,6 @@ public final class ChatInteraction {
     public var closeAfterPeek:(Int32)->Void = { _ in }
     
     public let loadingMessage: Promise<Bool> = Promise()
-    public let recordingSubmissionPromise = Promise<([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?)>()
 
     // A structural rich-text draft (composed in the rich editor) that the plain `ChatTextInputState` can't
     // represent (lists/tables/media). Stored as its compiled `InstantPage` so it renders read-only in the
@@ -1675,12 +1676,11 @@ public final class ChatInteraction {
         forwardSelection.reset()
         quickForwardAction.reset()
 
-        recordingSubmissionDisposable.dispose()
+        recordingSubmissions.dispose()
         startBotDisposable.dispose()
         requestSessionId.dispose()
         editDisposable.dispose()
         draftReading.dispose()
-        recordingSubmissionPromise.set(.complete())
         update({ _ in
             return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)
         })

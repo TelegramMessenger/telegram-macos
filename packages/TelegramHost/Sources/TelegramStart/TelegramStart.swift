@@ -27,7 +27,6 @@ public final class TelegramStart {
     private let screenScale = StartScale(frame: .zero)
     private let updates = StartUpdates { Platform.current.application.terminate() }
     private let warn: (String) -> Void
-    private let share: StartShare
     private(set) var app: StartApp?
     private var lock: StartLock?
     private(set) var recovery: CrashRecoveryWindowController?
@@ -68,7 +67,6 @@ public final class TelegramStart {
         AppHooks.installTexts()
         let folder = try StartAccounts.opening(folder, warn: warn) { try StartFolder(folder, links: links, warn: warn) }, language = AppLanguage(in: folder.url)
         self.folder = folder
-        share = folder.share
         System.updateScaleFactor(Platform.current.screens.main?.backingScaleFactor ?? System.backingScale)
         if let mapTiles {
             if let server = Self.tileServer(mapTiles) { Platform.mapTiles = server.tiles } else { warn("The map stays empty, because \(mapTiles) isn't the address of a tile server") }
@@ -89,7 +87,8 @@ public final class TelegramStart {
             lock = nil
         }
         updates.start()
-        share.connect { [unowned self] urls in whenOpen { $0.share(files: urls) } }
+        _ = folder.arrivals.signal().start(next: { [weak self] in self?.received($0) })
+        links.forEach { received(.link($0)) }
         let resume = { [weak self] in
             guard let self else { return }
             recovery = nil
@@ -142,6 +141,11 @@ public final class TelegramStart {
     }
     #endif
 
+    private func received(_ arrival: StartArrival) {
+        let isLocked = app == nil && folder.encryption == nil
+        whenOpen { $0.open(arrival, receivedWhileLocked: isLocked) }
+    }
+
     private func whenOpen(_ action: @escaping (StartApp) -> Void) {
         if let app { action(app) } else { waiting.append(action) }
     }
@@ -155,7 +159,5 @@ public final class TelegramStart {
         do { try updates.installAfterExit(arguments) } catch { warn("The update isn't installed: \(error.localizedDescription)") }
     }
 
-    public func share(_ paths: [String]) { if !paths.isEmpty { share.receive(paths) } }
-
-    public func whenSharing(_ action: () -> Void) { share.whenConnected(action) }
+    public func share(_ paths: [String]) { if !paths.isEmpty { folder.share.receive(paths) } }
 }

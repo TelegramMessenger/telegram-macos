@@ -5,6 +5,11 @@ test "a blank name does not leave the editor" {
 }
 test "contact editor respects the window height" {
     handle("windowSize", args: [1040, 950])
+    expect(!element("contactPhoto").exists || element("contactPhoto").frame.x == element("firstName").frame.x)
+    expect(element("firstName").frame.x == (element("contactPhoto").exists ? 19 : 0))
+    expect(element("lastName").frame.x == element("firstName").frame.x && element("note").frame.x == element("firstName").frame.x)
+    expect(!element("contactPhoto").exists || element("firstName").frame.width - element("note").frame.width == 30)
+    expect(contains([64, 178], element("firstName").frame.y))
     expect(modalSize == [400, 780])
     handle("windowSize", args: [1040, 600])
     expect(modalSize == [400, 520])

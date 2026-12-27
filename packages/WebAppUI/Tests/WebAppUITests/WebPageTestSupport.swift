@@ -1,3 +1,4 @@
+import AccountTestSupport
 import AppAnalytics
 import BuildConfig
 import ColorPalette
@@ -13,6 +14,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+@testable import TelegramEngineBackend; import LoomTelegramAPI
 import TelegramTheme
 import UITestSupport
 import XCTest
@@ -20,6 +22,9 @@ import XCTest
 
 final class WebTestContext: TestAccountContext, LoomUIContextProviding {
     let testWindow: TestWindow, loomUI: LoomUIEnvironment
+    var offline: OfflineAccount?
+    override var account: Account { offline!.account }
+    override var engine: TelegramEngine { TelegramEngine(account: account) }
     init(window: TestWindow, loomUI: LoomUIEnvironment) {
         (testWindow, self.loomUI) = (window, loomUI)
         super.init(window: window)
@@ -27,6 +32,13 @@ final class WebTestContext: TestAccountContext, LoomUIContextProviding {
 }
 
 class WebPageTestCase: XCTestCase {
+    func openAccount(_ fill: @escaping (Transaction) -> Void = { _ in }) throws {
+        context.offline = try OfflineAccount.open(at: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path, fill)
+        var hooks = LoomAppDataAccountHooks(visibility: .complete())
+        hooks.hostObject = { $1.ownerScreen?.hostObject($0) }
+        LoomAppData.install(libraries, backend: { [backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)] _, _ in backend })
+    }
+
     private static let themeInstalled: Void = {
         Platform.current.application.setActivationPolicy(.accessory)
         TestTheme.install(glass: Platform.current.glass.enabled)

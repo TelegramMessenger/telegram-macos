@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+pub mod caption;
+pub mod links;
+
 use std::collections::BinaryHeap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

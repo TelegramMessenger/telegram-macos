@@ -1,13 +1,14 @@
 use crate::geometry::Layout;
 use crate::{Format, Frame};
+use std::borrow::Cow;
 use std::ops::AddAssign;
 
 const NARROW_LINES: usize = (u16::MAX / u8::MAX as u16) as usize;
 
-pub struct Planes {
-    pub luma: Vec<u8>,
-    pub chroma: Vec<u8>,
-    pub alpha: Vec<u8>,
+pub struct Planes<'a> {
+    pub luma: Cow<'a, [u8]>,
+    pub chroma: Cow<'a, [u8]>,
+    pub alpha: Cow<'a, [u8]>,
 }
 
 struct Source<'a> {
@@ -16,7 +17,7 @@ struct Source<'a> {
     height: usize,
 }
 
-pub fn planes(frame: &Frame, layout: &Layout) -> Planes {
+pub fn planes<'a>(frame: &Frame<'a>, layout: &Layout) -> Planes<'a> {
     let (luma, rest) = frame.bytes.split_at(frame.width * frame.height);
     let half = (frame.width.div_ceil(2), frame.height.div_ceil(2));
     let (chroma, alpha) = rest.split_at(half.0 * half.1 * 2);
@@ -25,7 +26,7 @@ pub fn planes(frame: &Frame, layout: &Layout) -> Planes {
     let halved = (layout.width.div_ceil(2), layout.height.div_ceil(2));
     let alpha = match frame.format {
         Format::VideoRangeAlpha => plane::<1>(&full(alpha), size, layout, 0),
-        _ => Vec::new(),
+        _ => Cow::default(),
     };
     Planes {
         luma: plane::<1>(&full(luma), size, layout, 0),
@@ -34,13 +35,18 @@ pub fn planes(frame: &Frame, layout: &Layout) -> Planes {
     }
 }
 
-fn plane<const E: usize>(source: &Source, (columns, rows): (usize, usize), layout: &Layout, outside: u8) -> Vec<u8> {
+fn plane<'a, const E: usize>(
+    source: &Source<'a>,
+    (columns, rows): (usize, usize),
+    layout: &Layout,
+    outside: u8,
+) -> Cow<'a, [u8]> {
     let ratio = (source.width * source.height) as f64 / (columns * rows) as f64;
     let grid = (ratio.sqrt().round() as usize).max(1);
     if layout.is_separable() {
         separable::<E>(source, (columns, rows), layout, grid)
     } else {
-        slanted::<E>(source, (columns, rows), layout, grid, outside)
+        slanted::<E>(source, (columns, rows), layout, grid, outside).into()
     }
 }
 
@@ -52,12 +58,12 @@ fn index(fraction: f64, length: usize) -> usize {
     ((fraction * length as f64) as usize).min(length - 1)
 }
 
-fn separable<const E: usize>(
-    source: &Source,
+fn separable<'a, const E: usize>(
+    source: &Source<'a>,
     (columns, rows): (usize, usize),
     layout: &Layout,
     grid: usize,
-) -> Vec<u8> {
+) -> Cow<'a, [u8]> {
     let turned = layout.is_turned();
     let across: Vec<usize> = (0..columns * grid)
         .map(|sample| {
@@ -72,16 +78,33 @@ fn separable<const E: usize>(
         })
         .collect();
     let (lines, places) = if turned { (across, down) } else { (down, across) };
+    let straight = !turned && places.iter().copied().eq(0..source.width);
+    if straight && grid == 1 && lines.iter().copied().eq(0..source.height) {
+        return Cow::Borrowed(source.bytes);
+    }
     let shape = Shape { grid, turned, columns };
     let mut result = vec![0; columns * rows * E];
-    if places.len() < source.width / 2 {
+    if straight && grid == 2 {
+        let pixels = source.bytes.as_chunks::<E>().0.as_chunks::<2>().0;
+        let row = |y: usize| &pixels[y * columns..][..columns];
+        let output = result.as_chunks_mut::<E>().0;
+        for (&[a, b], target) in lines.as_chunks::<2>().0.iter().zip(output.chunks_exact_mut(columns)) {
+            for ((top, bottom), pixel) in row(a).iter().zip(row(b)).zip(target) {
+                for i in 0..E {
+                    let sum =
+                        u16::from(top[0][i]) + u16::from(top[1][i]) + u16::from(bottom[0][i]) + u16::from(bottom[1][i]);
+                    pixel[i] = ((sum + 2) / 4) as u8;
+                }
+            }
+        }
+    } else if places.len() < source.width / 2 {
         gathered::<E>(source, &lines, &places, &shape, &mut result);
     } else if grid <= NARROW_LINES {
         summed::<u16, E>(source, &lines, &places, &shape, &mut result);
     } else {
         summed::<u32, E>(source, &lines, &places, &shape, &mut result);
     }
-    result
+    result.into()
 }
 
 struct Shape {

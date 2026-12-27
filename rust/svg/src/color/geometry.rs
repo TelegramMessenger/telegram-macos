@@ -13,10 +13,12 @@ pub fn trace<'a>(
     attributes: impl Iterator<Item = (Name, &'a [u8])>,
     view: [f32; 2],
     font_size: f32,
+    records_joints: bool,
     lines: &mut Lines,
 ) -> Result<(), Error> {
     const PLAIN: &Matrix = &Matrix::IDENTITY;
     lines.restart(Memory::of(BYTES));
+    lines.records_joints = records_joints && kind == Kind::Path;
     lines.memory.take(BYTES_OF_THE_READER)?;
     let diagonal = (view[0] * view[0] + view[1] * view[1]).sqrt() / 2f32.sqrt();
     let (mut from, mut to, mut radii) = ([0.0; 2], [0.0; 2], [-1.0; 2]);

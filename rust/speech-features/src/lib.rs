@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod parts;
 mod speech_vad;
 mod sticker;
 mod waveform;

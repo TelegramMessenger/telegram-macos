@@ -57,6 +57,9 @@ impl Picture {
     pub fn has_alpha(&self) -> bool {
         self.alpha
     }
+    pub fn is_smooth(&self) -> bool {
+        self.smooth
+    }
 
     fn pixel(&self, x: usize, y: usize, premultiply: bool) -> Color {
         let start = (y * self.width + x) * 4;

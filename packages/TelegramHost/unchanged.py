@@ -7,9 +7,10 @@ LEFT_OUT = (".git", ".build")
 OF_THE_TERMINAL = ("_", "PWD", "OLDPWD", "SHLVL", "SSH_AUTH_SOCK", "SSH_CLIENT", "SSH_CONNECTION", "SSH_TTY", "TERM_SESSION_ID", "WINDOWID", "XDG_SESSION_ID", "CODEX_TOOL_CALL_ID")
 
 
-def footprint(folders, left_out=()):
+def footprint(folders, left_out=(), generated_in=()):
     digest = hashlib.sha256()
     seen = {os.path.realpath(path) for path in left_out}
+    destinations = {os.path.realpath(path) for path in generated_in}
     waiting = [(os.path.realpath(folder), None) for folder in folders]
     while waiting:
         folder, directory = waiting.pop()
@@ -19,7 +20,7 @@ def footprint(folders, left_out=()):
         with os.scandir(folder) as found:
             entries = sorted(found, key=lambda entry: entry.name)
         kept = [entry for entry in entries if entry.name not in LEFT_OUT and entry.path not in seen]
-        if len(kept) == len(entries):
+        if len(kept) == len(entries) and folder not in destinations:
             info = directory.stat() if directory is not None else os.stat(folder)
             digest.update(f"{info.st_mtime_ns}\0".encode())
         for entry in kept:
@@ -34,10 +35,10 @@ def footprint(folders, left_out=()):
     return digest.hexdigest()
 
 
-def inputs(folders, left_out, *options):
+def inputs(folders, left_out, *options, generated_in=()):
     environment = {name: value for name, value in os.environ.items() if name not in OF_THE_TERMINAL}
     with suppress(OSError):
-        return hashlib.sha256(json.dumps([footprint(folders, left_out), environment, options], sort_keys=True).encode()).hexdigest()
+        return hashlib.sha256(json.dumps([footprint(folders, left_out, generated_in), environment, options], sort_keys=True).encode()).hexdigest()
 
 
 def program(record, before):

@@ -16,7 +16,6 @@ import ui
 import timer from "telegram:timer"
 import people from "telegram:people"
 
-state reportErrors = false
 state requiresUsername = false
 state requiresForum = false
 state peerIds = []
@@ -78,10 +77,9 @@ on done() {
                 let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
                 ui.publish([id, photo])
             } catch err {
-                if err != "cancelled" { ui.publish(nil) }
                 creating = false
                 bar = ["loading": false]
-                if reportErrors && err != "cancelled" {
+                if err != "cancelled" {
                     ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err == "limit" ? l10n("Channel.ErrorAddTooMuch") : err.message ?? l10n("UnknownError"))
                 }
             }

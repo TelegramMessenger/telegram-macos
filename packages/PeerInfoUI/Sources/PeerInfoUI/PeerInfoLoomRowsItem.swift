@@ -278,7 +278,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         guard let target = linkTarget(value) else { return }
         if let date = target.value as? TextViewFormattedDateData {
             guard let control, let event = Platform.current.input.currentEvent else { return }
-            let items = date.contextMenuItems()
+            let items = date.contextMenuItems(remind: false)
             guard !items.isEmpty else { return }
             LoomMenuHost.present(items, event: event, for: control)
         } else if let row = rows[target.row] as? TextAndLabelItem {

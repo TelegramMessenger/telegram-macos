@@ -40,3 +40,15 @@ fn refuses_what_has_no_thumbnail() {
     let huge = Shown { matrix: Some([32768.0, 0.0, 0.0, 32768.0]), ..shown };
     assert!(thumbnail(&video, &huge, 1e9, 1e9).is_none());
 }
+
+#[test]
+fn half_size_keeps_the_last_pixel_and_uses_the_displayed_row_order() {
+    let mut bytes = vec![0, 1, 100, 101, 254, 255, 0, 1, 100, 101, 254, 255];
+    bytes.extend([42; 12]);
+    bytes.extend([128; 12]);
+    let frame = Frame::new(Format::FullRange, 6, 4, &bytes, Color::default()).unwrap();
+    let shown = Shown { width: 6, height: 4, sample_aspect_ratio: 1.0, matrix: Some([1.0, 0.0, 0.0, -1.0]) };
+    let picture = thumbnail(&frame, &shown, 3.0, 2.0).unwrap();
+    assert_eq!((picture.width, picture.height), (3, 2));
+    assert_eq!(picture.bgra, [42, 42, 42, 1, 101, 255].map(|y| [y, y, y, 255]).as_flattened());
+}

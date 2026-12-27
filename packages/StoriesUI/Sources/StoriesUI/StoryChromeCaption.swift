@@ -188,7 +188,7 @@ extension StoryChromeView {
         let link: LoomCaptionContent.Link
         switch state.target(target) {
         case let .date(date):
-            let items = date.contextMenuItems()
+            let items = date.contextMenuItems(remind: false)
             if !items.isEmpty, let event { LoomMenuHost.present(items, event: event, for: surfaceAnchor()) }
             return
         case let .link(value): link = value

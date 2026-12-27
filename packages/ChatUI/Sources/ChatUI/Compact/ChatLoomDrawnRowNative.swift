@@ -862,7 +862,7 @@ final class ChatLoomDrawnRowNative {
             guard event.clickCount == 1, !press.hadSelection || !current.selectable, !layout.hasSelectText || !current.selectable else { return }
             if let date = press.date, let now = layout.formattedDate(at: point), now === date {
                 if let pick = date.menuPick {
-                    LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData, event: event, for: root, pick: pick)
+                    LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData(remind: item.message.map { canForwardMessage($0, chatInteraction: item.chatInteraction) } == true), event: event, for: root, pick: pick)
                 }
                 return
             }

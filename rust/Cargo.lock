@@ -37,8 +37,19 @@ name = "telegram-call-pixels"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-canvas-strokes"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-characters"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-chart-columns"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-chat-changes"
@@ -172,6 +183,10 @@ name = "telegram-media-mix"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-menu-icons"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-message-parts"
 version = "0.1.0"
 dependencies = [
@@ -204,6 +219,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-news-changes"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-page-tables"
 version = "0.1.0"
 
 [[package]]
@@ -272,6 +291,10 @@ name = "telegram-rich-text-copy"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-screen-examples"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-screen-updates"
 version = "0.1.0"
 dependencies = [
@@ -286,6 +309,10 @@ dependencies = [
  "telegram-characters",
  "telegram-draft-marks",
 ]
+
+[[package]]
+name = "telegram-shared-links"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-skin-folder"
@@ -322,6 +349,10 @@ name = "telegram-sticker-frames"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-subject-cutout"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-svg"
 version = "0.1.0"
 dependencies = [
@@ -334,6 +365,10 @@ version = "0.1.0"
 dependencies = [
  "telegram-characters",
 ]
+
+[[package]]
+name = "telegram-text-reveal"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-text-runs"

@@ -1,4 +1,5 @@
 use crate::Bzip2Decoder;
+use crate::ahead::{self, Ahead};
 use PatchError::Damaged;
 use std::io::{self, Write};
 
@@ -23,13 +24,16 @@ struct Section<'a> {
     bytes: &'a [u8],
     compressed: bool,
     decoder: Option<Bzip2Decoder<'a>>,
+    ahead: Option<&'a Ahead<'a>>,
 }
 
 impl Section<'_> {
     fn read(&mut self, out: &mut [u8]) -> Result<()> {
         if self.compressed {
             if self.decoder.is_none() {
-                self.decoder = Some(Bzip2Decoder::new(self.bytes).map_err(|_| Damaged)?);
+                let mut decoder = Bzip2Decoder::new(self.bytes).map_err(|_| Damaged)?;
+                decoder.ahead = self.ahead;
+                self.decoder = Some(decoder);
             }
             self.decoder
                 .as_mut()
@@ -75,6 +79,7 @@ impl<'a> BinaryPatch<'a> {
             bytes,
             compressed,
             decoder: None,
+            ahead: None,
         };
         Ok(Self {
             new_size,
@@ -88,7 +93,21 @@ impl<'a> BinaryPatch<'a> {
         self.new_size
     }
 
-    pub fn apply(mut self, old: &[u8], mut writer: impl Write) -> Result<()> {
+    pub fn apply(self, old: &[u8], writer: impl Write) -> Result<()> {
+        let threads = ahead::threads(self.new_size);
+        let packed = |section: &Section<'a>| section.compressed.then_some(section.bytes);
+        let (difference, extra) = (packed(&self.difference), packed(&self.extra));
+        ahead::with(difference, threads, threads, |difference| {
+            ahead::with(extra, threads, threads, |extra| {
+                let mut patch: BinaryPatch = self;
+                patch.difference.ahead = difference;
+                patch.extra.ahead = extra;
+                patch.write(old, writer)
+            })
+        })
+    }
+
+    fn write(mut self, old: &[u8], mut writer: impl Write) -> Result<()> {
         let mut chunk = vec![0; self.new_size.min(1 << 20)];
         let mut filled = 0;
         let mut remaining = self.new_size;

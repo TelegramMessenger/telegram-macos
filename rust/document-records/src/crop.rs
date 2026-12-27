@@ -90,6 +90,12 @@ pub fn crop(bgra: &[u8], width: u32, height: u32, bytes_per_row: usize) -> Optio
         }
     }
     let (crop_width, crop_height) = (right - left, bottom - top);
+    let share = |part: usize, whole: u32| part as f64 / f64::from(whole);
+    let rect = [share(left, width), 1.0 - share(bottom, height), share(crop_width, width), share(crop_height, height)];
+    let subject = Subject { width: crop_width as u32, height: crop_height as u32, rect };
+    if !subject.is_valid() {
+        return None;
+    }
     let mut rgba = vec![0; crop_width * crop_height * 4];
     for (index, target) in rgba.chunks_exact_mut(crop_width * 4).enumerate() {
         let source = &row(top + index)[left * 4..right * 4];
@@ -99,7 +105,5 @@ pub fn crop(bgra: &[u8], width: u32, height: u32, bytes_per_row: usize) -> Optio
             *target = [red, green, blue, alpha];
         }
     }
-    let share = |part: usize, whole: u32| part as f64 / f64::from(whole);
-    let rect = [share(left, width), 1.0 - share(bottom, height), share(crop_width, width), share(crop_height, height)];
-    Some(Crop { subject: Subject { width: crop_width as u32, height: crop_height as u32, rect }, rgba })
+    Some(Crop { subject, rgba })
 }

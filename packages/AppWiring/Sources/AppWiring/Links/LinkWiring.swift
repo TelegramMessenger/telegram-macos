@@ -146,10 +146,10 @@ private func installLinkActions() {
         AppActions.perform(.browserOpenLink, context, (url, window, false, navigatedAway))
     }
     AppHooks.register(.instantPageOpenUrl, or: ()) { context, input in
-        let (url, webpageId, progress, setDisposable) = input
+        let (url, webpageId, confirm, window, progress, setDisposable) = input
         setDisposable(nil)
         progress(0.07)
-        let result = inApp(for: url.nsstring, context: context, openInfo: { $1 ? context.openChat(.peer($0), focus: .init(messageId: $2), action: $3) : context.openProfile($0) }, applyProxy: { applyExternalProxy($0, accountManager: context.sharedContext.accountManager) })
+        let result = inApp(for: url.nsstring, context: context, openInfo: { $1 ? context.openChat(.peer($0), focus: .init(messageId: $2), action: $3) : context.openProfile($0) }, applyProxy: { applyExternalProxy($0, accountManager: context.sharedContext.accountManager) }, confirm: confirm)
         if case let .external(externalUrl, _) = result, let webpageId, LockdownMode.effectiveRule(for: .links) == .allow {
             let anchor = externalUrl.range(of: "#").map { String(externalUrl[$0.upperBound...]) }
             setDisposable((webpagePreviewWithProgress(account: context.account, urls: [externalUrl], webpageId: webpageId) |> deliverOnMainQueue).start(next: { result in
@@ -165,7 +165,7 @@ private func installLinkActions() {
             }))
         } else {
             progress(1.0)
-            execute(inapp: result)
+            execute(inapp: result, window: window)
         }
     }
 }

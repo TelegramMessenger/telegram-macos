@@ -102,27 +102,15 @@ public enum Sender {
             inset += message.length
             
 
-            var attributes:[MessageAttribute] = [textEntities(for: subState, peerId: peerId)]
-            if let date = atDate {
-                attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod))
-            }
+            var attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
             if let attr = suggestPost?.attribute {
                 attributes.append(attr)
             }
             if disablePreview {
                 attributes.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
             }
-            if FastSettings.isChannelMessagesMuted(peerId) || silent {
-                attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-            }
-            if let sendAsPeerId = sendAsPeerId {
-                attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
-            }
             if let messageEffect {
                 attributes.append(EffectMessageAttribute(id: messageEffect.id))
-            }
-            if let sendPaidMessageStars {
-                attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
             }
             attributes.append(WebpagePreviewMessageAttribute(leadingPreview: !linkBelowMessage, forceLargeMedia: largeMedia, isManuallyAdded: false, isSafe: true))
 
@@ -267,7 +255,7 @@ public enum Sender {
 
             func recordingResource(_ id: Int64?) -> TelegramMediaResource {
                 if let id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                    let resource = LocalFileMediaResource(fileId: id, size: fileSize(path), isSecretRelated: isSecretRelated)
+                    let resource = LocalFileMediaResource(fileId: container.isOneTime ? randomId : id, size: fileSize(path), isSecretRelated: isSecretRelated)
                     account.postbox.mediaBox.storeResourceData(resource.id, data: data)
                     return resource
                 }
@@ -408,23 +396,9 @@ public enum Sender {
         
         let sorted = messageIds.sorted(by: >)
         
-        var attributes: [MessageAttribute] = []        
-        if FastSettings.isChannelMessagesMuted(peerId) || silent {
-            attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-        }
+        var attributes = deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
         if hideNames || hideCaptions {
             attributes.append(ForwardOptionsMessageAttribute(hideNames: hideNames || hideCaptions, hideCaptions: hideCaptions))
-        }
-        
-        if let sendPaidMessageStars {
-            attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
-        }
-        
-        if let date = atDate {
-            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(date.timeIntervalSince1970), repeatPeriod: repeatPeriod))
-        }
-        if let sendAsPeerId = sendAsPeerId {
-            attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
         }
         
         let threadId: Int64? = threadId
@@ -436,18 +410,7 @@ public enum Sender {
     }
     
     public static func shareContact(context: any AccountContextProtocol, peerId:PeerId, media:Media, replyId: EngineMessageReplySubject?, threadId: Int64?, sendAsPeerId: PeerId? = nil, sendPaidMessageStars: StarsAmount? = nil) -> Signal<[MessageId?], NoError>  {
-        
-        var attributes:[MessageAttribute] = []
-        if FastSettings.isChannelMessagesMuted(peerId) {
-            attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
-        }
-        if let sendAsPeerId = sendAsPeerId {
-            attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
-        }
-        
-        if let sendPaidMessageStars {
-            attributes.append(PaidStarsMessageAttribute(stars: sendPaidMessageStars, postponeSending: false))
-        }
+        let attributes = deliveryAttributes(peerId, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
         return enqueueMessages(account: context.account, peerId: peerId, messages: [EnqueueMessage.message(text: "", attributes: attributes, inlineStickers: [:], mediaReference: AnyMediaReference.standalone(media: media), threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])])
     }
     
@@ -459,8 +422,7 @@ public enum Sender {
         
         for path in media {
             
-            var attributes: [MessageAttribute] = []
-            appendMediaRoutingAttributes(to: &attributes, peerId: peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, paidStars: sendPaidMessageStars)
+            var attributes = deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, paidStars: sendPaidMessageStars)
             
             if isSpoiler {
                 attributes.append(MediaSpoilerMessageAttribute())
@@ -511,9 +473,8 @@ public enum Sender {
         let dynamicEmojiOrder: Bool = context.stickerSettings.dynamicPackOrder
         
         
-        var attributes:[MessageAttribute] = [textEntities(for: caption, peerId: peerId)]
+        var attributes: [MessageAttribute] = [textEntities(for: caption, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, paidStars: sendPaidMessageStars)
         let caption = Atomic(value: caption)
-        appendMediaRoutingAttributes(to: &attributes, peerId: peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, query: query, paidStars: sendPaidMessageStars)
         if isSpoiler {
             attributes.append(MediaSpoilerMessageAttribute())
         }
@@ -557,10 +518,7 @@ public enum Sender {
                 let subState = input.subInputState(from: NSMakeRange(inset, message.length))
                 inset += message.length
 
-                var attributes:[MessageAttribute] = [textEntities(for: subState, peerId: peerId)]
-
-                appendMediaRoutingAttributes(to: &attributes, peerId: peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
-                
+                let attributes: [MessageAttribute] = [textEntities(for: subState, peerId: peerId)] + deliveryAttributes(peerId, silent: silent, atDate: atDate, repeatPeriod: repeatPeriod, sendAsPeerId: sendAsPeerId, paidStars: sendPaidMessageStars)
                 return EnqueueMessage.message(text: subState.inputText, attributes: attributes, inlineStickers: subState.inlineMedia, mediaReference: nil, threadId: threadId, replyToMessageId: replyId, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: dynamicEmojiOrder ? subState.upstairCollections : [])
             }
             messages.insert(contentsOf: mapped, at: 0)
@@ -583,12 +541,13 @@ public enum Sender {
         return TextEntitiesMessageAttribute(entities: state.messageTextEntities(parsing, extractDates: peerId.namespace == Namespaces.Peer.CloudUser))
     }
 
-    private static func appendMediaRoutingAttributes(to attributes: inout [MessageAttribute], peerId: PeerId, silent: Bool, atDate: Date?, repeatPeriod: Int32?, sendAsPeerId: PeerId?, query: String? = nil, paidStars: StarsAmount?) {
+    public static func deliveryAttributes(_ peerId: PeerId, silent: Bool = false, atDate: Date? = nil, repeatPeriod: Int32? = nil, sendAsPeerId: PeerId? = nil, query: String? = nil, paidStars: StarsAmount?) -> [MessageAttribute] {
+        var attributes: [MessageAttribute] = []
         if FastSettings.isChannelMessagesMuted(peerId) || silent {
             attributes.append(NotificationInfoMessageAttribute(flags: [.muted]))
         }
         if let atDate {
-            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(atDate.timeIntervalSince1970), repeatPeriod: repeatPeriod))
+            attributes.append(OutgoingScheduleInfoMessageAttribute(scheduleTime: Int32(min(atDate.timeIntervalSince1970, Double(scheduleWhenOnlineTimestamp))), repeatPeriod: repeatPeriod))
         }
         if let sendAsPeerId {
             attributes.append(SendAsMessageAttribute(peerId: sendAsPeerId))
@@ -599,5 +558,6 @@ public enum Sender {
         if let paidStars {
             attributes.append(PaidStarsMessageAttribute(stars: paidStars, postponeSending: false))
         }
+        return attributes
     }
 }

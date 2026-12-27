@@ -307,11 +307,12 @@ public enum LoomMenuDocument {
         let fill = presentation.backdropColor(nativeGlass: glass, blur: blur)
         let skin = LoomSkinHost.menu
         let background = (dark ? skin?.night : skin?.day)?["background"].flatMap(LoomSkinMenuStyle.color)
-        return LoomMenuPresenter.Style(backdrop: background != nil ? .veil : glass ? .glass : blur ? .blur : .veil, dark: dark,
-                                       fill: background ?? fill.cgColor, cornerRadius: skin?.radius.map { CGFloat($0) } ?? LoomMenuPanel.cornerRadius,
-                                       rim: skin == nil || LoomSkinHost.token("menuRim", screen: "ui.menu") != 0,
-                                       consumeOutsideClick: LoomSkinHost.token("menuConsumeOutsideClick", screen: "ui.menu") == 1,
-                                       keyboardSubmenus: LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1)
+#if os(macOS)
+        let submenus = LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1
+#else
+        let submenus = true
+#endif
+        return LoomMenuPresenter.Style(backdrop: background != nil ? .veil : glass ? .glass : blur ? .blur : .veil, dark: dark, fill: background ?? fill.cgColor, cornerRadius: skin?.radius.map { CGFloat($0) } ?? LoomMenuPanel.cornerRadius, rim: skin == nil || LoomSkinHost.token("menuRim", screen: "ui.menu") != 0, consumeOutsideClick: LoomSkinHost.token("menuConsumeOutsideClick", screen: "ui.menu") == 1, keyboardSubmenus: submenus)
     }
 
     public static func skinState(dark: Bool) -> Value { LoomSkinHost.menu?.record(dark: dark) ?? .record(LoomRecord()) }

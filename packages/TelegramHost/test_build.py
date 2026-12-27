@@ -430,6 +430,70 @@ class BuildTests(unittest.TestCase):
         stamp.begin(self.ready / "FilmService")
         self.assertEqual(self.helpers(), ["FilmService"])
 
+    def build_program(self, *options):
+        arguments = ["build.py", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent), *options]
+        self.write("lib/loom_gpui.dll.lib", "gpui")
+        self.built.clear()
+        build.tracked.cache_clear()
+        helper = build.run
+
+        def run(*command, **kwargs):
+            if command[0] == "swift":
+                if "--show-bin-path" in command and "cwd" not in kwargs:
+                    return str(self.output)
+                return helper(*command, **kwargs)
+            if command[0] == "cargo" and not self.built:
+                self.built.append("cargo")
+
+        with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
+                patch.multiple(build, run=run, call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
+                               app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
+                               build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
+                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
+                               inputs=lambda *_: "same", native_builds=lambda _: []):
+            build.main()
+        return self.built
+
+    def check_ready_programs(self):
+        record = self.ready.parent / "last-build.json"
+        photo = build.PROGRAM("PhotoService")
+        self.build_program()
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program("--only-app"), [])
+        (self.ready / "PhotoService" / photo).unlink()
+        self.assertTrue((self.output / photo).is_file())
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertFalse(record.exists())
+        self.assertEqual(self.build_program(), ["cargo", "PhotoService"])
+        record.unlink()
+        self.assertEqual(self.build_program("--only-app"), ["cargo"])
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program("--only-app"), [])
+        self.write(self.ready / "PhotoService" / stamp.NAME, "older")
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        rebuilt = ["PhotoService", "FilmService"] if build.SYSTEM == "Windows" else ["PhotoService"]
+        self.assertEqual(self.build_program(), ["cargo", *rebuilt])
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program(), [])
+
+    def test_an_unchanged_app_still_needs_the_ready_helpers(self):
+        self.check_ready_programs()
+
+    def test_an_unchanged_windows_app_still_needs_the_ready_helpers(self):
+        self.shared_windows_build()
+        self.check_ready_programs()
+
+    def test_a_helper_without_a_fingerprint_keeps_the_app_from_skipping_the_next_build(self):
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        self.build_program()
+        self.assertEqual(self.build_program(), ["cargo", "PhotoService"])
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
+            self.build_program("--only-app")
+
     def test_only_the_app_needs_helpers_of_the_same_sources(self):
         with self.assertRaisesRegex(SystemExit, "PhotoService, FilmService"):
             self.check()
@@ -805,7 +869,7 @@ class ResourceStagingTests(unittest.TestCase):
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
                 LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
         return printed.getvalue().splitlines()[-1]
 
@@ -1127,6 +1191,21 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
 
+    def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
+        self.library()
+        self.ffmpeg_header()
+        marker = self.engine / "cache/unfinished"
+        self.write(marker)
+        for arguments in ((), ("--only-app",)):
+            with self.subTest(arguments=arguments):
+                message = self.start(*arguments)
+                self.assertIn(f'Run python -B tools/engine/stage.py "{self.engine}"', message)
+                self.assertIn("submodules/telegram-ios", message)
+                self.assertEqual(self.commands, [])
+        marker.unlink()
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
+
     def test_interrupted_ffmpeg_cache_needs_tools_even_with_the_header(self):
         self.library()
         self.ffmpeg_header()
@@ -1374,6 +1453,18 @@ class UnchangedTests(unittest.TestCase):
         date = self.source.stat().st_mtime_ns
         self.source.write_text(self.source.read_text()[::-1])
         os.utime(self.source, ns=(date, date))
+
+    def test_packing_the_first_skin_does_not_make_the_next_build_stale(self):
+        skins = self.tree / "skins/OfficialSkins"
+        archive = skins / "default.tgskin"
+        archive.unlink()
+        font = self.write(skins / "Fonts/Example.ttf")
+        self.check_builds_once()
+        self.assertTrue(archive.is_file())
+        self.write(font, "changed")
+        self.check_builds_once()
+        archive.unlink()
+        self.check_builds_once()
 
     def test_whatever_a_build_reads_or_makes_is_built_again_once_it_changed(self):
         recipe = self.write(self.tree / "core-xprojects/ffmpeg/build.sh")

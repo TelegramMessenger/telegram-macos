@@ -1,3 +1,4 @@
+use crate::ahead::Ahead;
 use Bzip2Error::{Damaged, Truncated};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -40,6 +41,12 @@ impl Bits<'_> {
         self.skip(count)?;
         Ok(value)
     }
+}
+
+pub(crate) struct Block {
+    plain: Vec<u8>,
+    checksum: u32,
+    pub(crate) end: usize,
 }
 
 const FAST_BITS: usize = 11;
@@ -152,6 +159,10 @@ pub struct Bzip2Decoder<'a> {
     crc: u32,
     ended: bool,
     failed: bool,
+    all: &'a [u8],
+    plain: Vec<u8>,
+    is_plain: bool,
+    pub(crate) ahead: Option<&'a Ahead<'a>>,
 }
 
 impl<'a> Bzip2Decoder<'a> {
@@ -184,6 +195,10 @@ impl<'a> Bzip2Decoder<'a> {
             crc: u32::MAX,
             ended: false,
             failed: false,
+            all: bytes,
+            plain: Vec::new(),
+            is_plain: false,
+            ahead: None,
         })
     }
 
@@ -204,10 +219,12 @@ impl<'a> Bzip2Decoder<'a> {
                 return Err(Truncated);
             }
             let n = self.expand(output);
-            self.crc = update_crc(self.crc, &output[..n]);
+            if !self.is_plain {
+                self.crc = update_crc(self.crc, &output[..n]);
+            }
             output = &mut output[n..];
             if self.remaining == 0 && self.pending == 0 {
-                if !self.crc != self.expected {
+                if !self.is_plain && !self.crc != self.expected {
                     return Err(Damaged);
                 }
                 self.stream_crc = self.stream_crc.rotate_left(1) ^ self.expected;
@@ -229,14 +246,31 @@ impl<'a> Bzip2Decoder<'a> {
     }
 
     fn expand(&mut self, output: &mut [u8]) -> usize {
+        if self.is_plain {
+            let plain = std::mem::take(&mut self.plain);
+            let written = self.expand_from(output, |place| (plain[place], place + 1));
+            self.plain = plain;
+            written
+        } else {
+            let links = std::mem::take(&mut self.links);
+            let written = self.expand_from(output, |place| {
+                let link = links[place];
+                (link as u8, (link >> 8) as usize)
+            });
+            self.links = links;
+            written
+        }
+    }
+
+    #[inline(always)]
+    fn expand_from(&mut self, output: &mut [u8], at: impl Fn(usize) -> (u8, usize)) -> usize {
         let mut offset = self.pending.min(output.len());
         output[..offset].fill(self.last);
         self.pending -= offset;
         while offset < output.len() && self.remaining != 0 {
-            let link = self.links[self.position];
-            self.position = (link >> 8) as usize;
+            let (byte, next) = at(self.position);
+            self.position = next;
             self.remaining -= 1;
-            let byte = link as u8;
             if self.same == 4 {
                 self.same = 0;
                 let count = usize::from(byte).min(output.len() - offset);
@@ -250,15 +284,78 @@ impl<'a> Bzip2Decoder<'a> {
                 offset += 1;
             }
         }
-        if self.remaining != 0 && self.same == 4 && self.links[self.position] as u8 == 0 {
-            self.position = (self.links[self.position] >> 8) as usize;
-            self.remaining -= 1;
-            self.same = 0;
+        if self.remaining != 0 && self.same == 4 {
+            let (byte, next) = at(self.position);
+            if byte == 0 {
+                self.position = next;
+                self.remaining -= 1;
+                self.same = 0;
+            }
         }
         offset
     }
 
+    fn place(&self) -> usize {
+        (self.all.len() - self.bits.bytes.len()) * 8 - self.bits.available as usize
+    }
+
+    fn seek(&mut self, place: usize) -> Result<()> {
+        self.bits = Bits {
+            bytes: self.all.get(place / 8..).ok_or(Truncated)?,
+            buffer: 0,
+            available: 0,
+        };
+        self.bits.fill();
+        self.bits.skip(place as u32 % 8)
+    }
+
+    pub(crate) fn block_at(&mut self, start: usize) -> Option<Block> {
+        self.seek(start).ok()?;
+        self.ended = false;
+        self.open_block().ok()?;
+        if self.ended {
+            return None;
+        }
+        let end = self.place();
+        let mut plain = Vec::with_capacity(self.links.len());
+        let mut place = self.position;
+        for _ in 0..self.links.len() {
+            let link = self.links[place];
+            plain.push(link as u8);
+            place = (link >> 8) as usize;
+        }
+        let mut block = Block {
+            plain,
+            checksum: self.expected,
+            end,
+        };
+        self.load(&mut block).ok()?;
+        let mut checksum = u32::MAX;
+        let mut output = [0; 1 << 14];
+        while self.remaining != 0 || self.pending != 0 {
+            let written = self.expand(&mut output);
+            checksum = update_crc(checksum, &output[..written]);
+        }
+        std::mem::swap(&mut block.plain, &mut self.plain);
+        self.is_plain = false;
+        (!checksum == block.checksum).then_some(block)
+    }
+
+    fn load(&mut self, block: &mut Block) -> Result<()> {
+        std::mem::swap(&mut self.plain, &mut block.plain);
+        self.is_plain = true;
+        self.expected = block.checksum;
+        self.position = 0;
+        self.remaining = self.plain.len();
+        self.same = 0;
+        self.seek(block.end)
+    }
+
     fn open_block(&mut self) -> Result<()> {
+        if let Some(mut block) = self.ahead.and_then(|ahead| ahead.take(self.place())) {
+            return self.load(&mut block);
+        }
+        self.is_plain = false;
         let magic = (u64::from(self.bits.read(24)?) << 24) | u64::from(self.bits.read(24)?);
         self.expected = self.bits.read(32)?;
         if magic == 0x177245385090 {

@@ -143,7 +143,7 @@ let package = Package(
         .testTarget(
             name: "CodeHighlightCoreTests",
             dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
-            path: "Tests/CodeHighlightCoreTests"),
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows], configuration: .debug))]),
         .testTarget(
             name: "CodeHighlightXPCTests",
             dependencies: [
@@ -344,7 +344,7 @@ let portableOnly = true
 #endif
 
 var hasWidgetClient = false
-#if os(Linux)
+#if os(Linux) || os(Windows)
 let widgetSandbox = root.appendingPathComponent("third-party/widget-sandbox").path
 hasWidgetClient = !FileManager.default.fileExists(atPath: widgetSandbox)
     || (try? String(contentsOfFile: widgetSandbox + "/Package.swift", encoding: .utf8))?.contains("#if os(macOS)") == true

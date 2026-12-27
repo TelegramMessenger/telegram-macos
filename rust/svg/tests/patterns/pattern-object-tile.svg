@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="76" viewBox="0 0 112 76">
+
+<defs>
+  <pattern id="dots" x=".07" y=".04" width="25%" height=".24" patternContentUnits="objectBoundingBox">
+    <rect width=".25" height=".24" fill="#314965"/>
+    <ellipse cx=".12" cy=".12" rx=".09" ry=".06" fill="#d8c98a" fill-opacity=".85"/>
+  </pattern>
+</defs>
+<rect x="11" y="11" width="68" height="48" rx="7" fill="url(#dots)"/>
+<rect x="69" y="44" width="34" height="23" fill="url(#dots)"/>
+
+</svg>

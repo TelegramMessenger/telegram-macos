@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="125" height="84" viewBox="0 0 125 84">
+
+<defs>
+  <pattern id="tile" width="15" height="13" patternUnits="userSpaceOnUse">
+    <rect width="15" height="13" fill="#1c5878"/>
+    <path d="M1 1L7 8L13 2L14 5L7 12L1 5Z" fill="#e6c57e"/>
+  </pattern>
+  <pattern id="offset" href="#tile" x="3" y="6" patternTransform="matrix(1 .2 -.1 1 5 0)"/>
+</defs>
+<path d="M16 52Q48 9 75 39T111 32" fill="none" stroke="url(#offset)" stroke-width="15" stroke-linecap="square"/>
+
+</svg>

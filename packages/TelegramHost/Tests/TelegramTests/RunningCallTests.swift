@@ -3,8 +3,6 @@ import ChatCore
 import HiddenChats
 import LoomUI
 import PlatformServices
-import Postbox
-import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
 import TelegramCore
@@ -13,30 +11,10 @@ import TelegramMedia
 import ThemeTestSupport
 import XCTest
 
-final class RunningCallTests: AccountPageTestCase, LoomWindowPresenter {
+final class RunningCallTests: AccountPageTestCase {
     private static var start: TelegramStart?
-    private var shown: [LoomPresentedWindow] = []
-
-    func present(_ window: LoomPresentedWindow) { if window !== Self.start?.window, !shown.contains(where: { $0 === window }) { shown.append(window) } }
-    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-    func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-
-    private func signIn(_ shared: StartShared) throws -> AccountRecordId {
-        shared.beginNewAuth(testingEnvironment: true)
-        let account = try XCTUnwrap(value(shared.openAccounts.signIns |> filter { $0 != nil }) ?? nil).account, id = account.id
-        _ = value(account.postbox.transaction {
-            $0.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_009)), state: nil, invalidatedChannels: []))
-        })
-        _ = value(shared.accountManager.transaction {
-            $0.updateRecord(id) { _ in AccountRecord(id: id, attributes: [.environment(AccountEnvironmentAttribute(environment: .test)), .sortOrder(AccountSortOrderAttribute(order: 2))], temporarySessionId: nil) }
-            $0.setCurrentId(id)
-            $0.removeAuth()
-        })
-        return id
-    }
-
+    private let windows = ShownWindows()
+    private var shown: [LoomPresentedWindow] { windows.shown.filter { $0 !== Self.start?.window } }
     private var bars: [AnyObject?] { StartContext.current.map { [$0.bindings.rootNavigation().headerOwners[.call], $0.bindings.rootNavigation().headerOwners[.audio]] } ?? [] }
     private var hasBar: Bool { bars.first.map { $0 != nil } ?? false }
     private var hasPlayer: Bool { bars.last.map { $0 != nil } ?? false }
@@ -57,7 +35,7 @@ final class RunningCallTests: AccountPageTestCase, LoomWindowPresenter {
         start.start(sample: folder.path)
         XCTAssertTrue(Self.wait { StartContext.current != nil })
         let context = try XCTUnwrap(StartContext.current), shared = context.sharedContext, first = context.account.id
-        LoomPresentedWindow.presenter = self
+        LoomPresentedWindow.presenter = windows
 
         let starting = ChatNavigationHooks.startPhoneCall(context, AccountMediaTests.friend, false)
         defer { starting.dispose() }
@@ -67,8 +45,10 @@ final class RunningCallTests: AccountPageTestCase, LoomWindowPresenter {
         APSingleResourceController(context: context, wrapper: sound, streamable: false).show()
         XCTAssertTrue(hasPlayer)
 
-        let second = try signIn(shared)
-        XCTAssertTrue(Self.wait { StartContext.current?.account.id == second })
+        shared.beginNewAuth(testingEnvironment: true)
+        let second = try XCTUnwrap(value(shared.openAccounts.signIns) { $0 != nil } ?? nil).account
+        signIn(7_770_009, to: second, of: shared.accountManager)
+        XCTAssertTrue(Self.wait { StartContext.current?.account.id == second.id })
         XCTAssertTrue(shared.getCrossAccountCallSession() === call)
         XCTAssertTrue(hasBar)
         XCTAssertTrue(hasPlayer)

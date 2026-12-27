@@ -238,3 +238,8 @@ test "the author date is the relative medium date and short time of the server t
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 0]) != "")
     expect(authorDate(["timestamp": 1773312060, "timeDifference": 60]) == authorDate(["timestamp": 1773312000, "timeDifference": 0]))
 }
+
+test "a thumbnail of the strip is named by its place" {
+    expect(thumbName(0, 3) == "1 of 3")
+    expect(thumbName(2, 3) == "3 of 3")
+}

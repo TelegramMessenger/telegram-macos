@@ -30,6 +30,17 @@ extension LoomPeerAvatars {
     }
 }
 
+extension AccountContextProtocol {
+    @discardableResult
+    public func openPrivacyLimited(_ peerId: PeerId, _ failures: [(PeerId, AddChannelMemberError)]) -> PeerId? {
+        let limited = failures.filter { switch $0.1 { case .bot, .botDoesntSupportGroups, .tooMuchBots: false default: true } }
+        guard !limited.isEmpty else { return failures.compactMap { if case let .bot(id) = $0.1 { id } else { nil } }.first }
+        let ids = limited.map { Value.int(Int($0.0.toInt64())) }, forbidden = limited.compactMap { if case let .restricted(peer) = $0.1 { peer } else { nil } }
+        LoomScreens.open("invite.privacyLimited", context: self, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids)], native: ["forbidden": forbidden], presentation: .modal)
+        return nil
+    }
+}
+
 extension LoomAppDataAccountHooks {
     public mutating func setPages(present: @escaping ([Peer], LoomCall) -> Void, openPeer: @escaping (PeerId, LoomCall) -> Void, openMessage: @escaping (MessageId, LoomCall) -> Void,
                                   openURL: @escaping (String, LoomCall) -> Void, share: @escaping (String, LoomCall) -> Void, block: @escaping (PeerId, Bool, LoomCall) -> Void) {
@@ -49,7 +60,7 @@ extension LoomAppDataAccountHooks {
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
         pendingUpgrade = { [weak context] signal in context.map { pendingToast(signal, for: $0.hostWindow) } ?? signal }
         pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }
-        openPrivacyLimited = { [weak context] id, ids, forbidden in if let context { LoomScreens.open("invite.privacyLimited", context: context, state: ["peerId": .int(Int(id.toInt64())), "ids": .list(ids.map { .int(Int($0.toInt64())) })], native: ["forbidden": forbidden], presentation: .modal) } }
+        openPrivacyLimited = { [weak context] in context?.openPrivacyLimited($0, $1) }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)

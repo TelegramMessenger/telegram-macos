@@ -2,6 +2,7 @@ import ChatHistoryModel
 import ChatModeTypes
 import ColorPalette
 import HostedRows
+import InAppSettings
 import InputDataUI
 import InputView
 import LoomCompiler
@@ -798,6 +799,40 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testAForwardAndAnArticleKeepThePriceTheRepeatAndTheSilence() throws {
+        let price = StarsAmount(value: 10, nanos: 0), daily = ChatInteraction.Schedule(date: Date(timeIntervalSinceNow: 3600), repeatPeriod: 86_400)
+        let article = InstantPage(blocks: [.heading(text: .plain("News"), level: 1), .paragraph(.plain("an article"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        FastSettings.toggleChannelMessagesMuted(anna.id)
+        addTeardownBlock { FastSettings.toggleChannelMessagesMuted(anna.id) }
+        for (kind, count, stars, schedule) in [("paid forward", 2, price, nil), ("paid article", 1, price, nil), ("daily forward", 2, nil, daily), ("daily article", 1, nil, daily)] as [(String, Int, StarsAmount?, ChatInteraction.Schedule?)] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ in CachedUserData().withUpdatedSendPaidMessageStars(stars) }) }
+            XCTAssertTrue(chat.reach { chat.state.sendPaidMessageStars == stars }, kind)
+            interaction.update { state in
+                state.withUpdatedAlwaysPaidMessage(true).updatingHeader {
+                    $0.starsState = .init(flags: [], balance: .init(value: 100, nanos: 0), subscriptions: [], canLoadMoreSubscriptions: false, transactions: [], canLoadMoreTransactions: false, isLoading: false)
+                }
+            }
+            if count == 1 { interaction.setRichTextDraft(article, persist: false) } else { chat.type("abc", forwarding: [MessageId(peerId: anna.id, namespace: cloud, id: 5)], in: anna) }
+            interaction.sendMessage(false, schedule, nil)
+            var sent: [Message] = []
+            XCTAssertTrue(chat.reach {
+                sent = chat.write { transaction in
+                    var messages: [Message] = []
+                    transaction.withAllMessages(peerId: anna.id, namespace: schedule == nil ? Namespaces.Message.Local : Namespaces.Message.ScheduledLocal) { messages.append($0); return true }
+                    return messages
+                }
+                return sent.count == count
+            }, kind)
+            XCTAssertEqual(sent.map(\.paidStarsAttribute?.stars), Array(repeating: stars, count: count), kind)
+            XCTAssertEqual(sent.map(\.scheduleRepeatPeriod), Array(repeating: schedule?.repeatPeriod, count: count), kind)
+            XCTAssertEqual(sent.map(\.muted), Array(repeating: true, count: count), kind)
+            guard schedule != nil else { continue }
+            XCTAssertTrue(chat.reach { !chat.navigation.isLocked && ChatController<LoomMediaTestContext>.binding(chat.navigation.controller)?.mode == .scheduled }, kind)
+            chat.navigation.back(animated: false, checkHandler: false)
+        }
+    }
+
     func testABotCommandLeavesTheTypedTextAndTheForward() throws {
         let forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
         for (typed, kept) in [("abc", "abc"), ("/st", ""), ("", "")] {
@@ -823,9 +858,12 @@ extension ChatHistoryMediaModeTests {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         let result = ChatContextResult.externalReference(.init(queryId: 1, id: "cat", type: "article", title: "Cat", description: nil, url: nil, content: nil, thumbnail: nil,
                                                                message: .text(text: "a cat", entities: nil, richText: nil, disableUrlPreview: true, previewParameters: nil, replyMarkup: nil)))
+        FastSettings.toggleChannelMessagesMuted(anna.id)
+        addTeardownBlock { FastSettings.toggleChannelMessagesMuted(anna.id) }
         chat.type("@gif cat", forwarding: [forwarded], in: anna)
         interaction.sendInlineResult(ChatContextResultCollection(botId: boris.id, peerId: anna.id, query: "cat", geoPoint: nil, queryId: 1, nextOffset: nil, presentation: .list, switchPeer: nil, webView: nil, results: [result], cacheTimeout: 0), result)
         XCTAssertTrue(chat.reach { chat.sent.map(\.text) == ["a cat"] })
+        XCTAssertEqual(chat.sent.map(\.muted), [true])
         chat.settle()
         XCTAssertEqual(chat.text, "")
         XCTAssertEqual(chat.savedText(in: anna), "")

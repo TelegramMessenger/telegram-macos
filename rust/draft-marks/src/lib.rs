@@ -2,7 +2,7 @@
 
 mod markdown;
 
-pub use markdown::{LIMIT, Match, scan, space};
+pub use markdown::{LIMIT, Match, ends_in_code, scan, space};
 use std::collections::BinaryHeap;
 use std::ops::Range;
 

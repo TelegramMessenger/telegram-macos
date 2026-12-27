@@ -61,7 +61,7 @@ public final class VideoRecorderPipeline {
     private var machine: VideoMessageMachine
     private var capture: PlatformVideoMessageCapture?
     public private(set) var thumbnail: LoomPixelImage?
-    private var liveUploading: PreUploadManager?
+    private(set) var liveUploading: PreUploadManager?
     private var trimmed: ((Bool) -> Void)?
     var notStored: (_ seconds: Double?, _ isSent: Bool) -> Void = { _, _ in }
     private let joining = MetaDisposable()

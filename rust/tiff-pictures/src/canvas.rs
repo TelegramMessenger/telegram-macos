@@ -70,6 +70,11 @@ pub struct Plan {
     pub threads: usize,
 }
 
+fn worker_count(pixels: usize, limit: usize) -> usize {
+    let most = limit.min(pixels / THREAD_PIXELS);
+    if most > 1 { thread::available_parallelism().map_or(1, usize::from).min(most) } else { 1 }
+}
+
 impl Plan {
     pub fn rows(source: Size, target: Size) -> Self {
         Self { source, target, cell_width: source.width, cell_height: 1, threads: MOST_THREADS }
@@ -85,8 +90,7 @@ impl Plan {
     fn jobs(&self) -> (usize, Vec<Range<usize>>) {
         let height = self.source.height;
         let bands = height.div_ceil(self.cell_height);
-        let most = self.threads.min(self.source.width * height / THREAD_PIXELS).min(bands).max(1);
-        let threads = if most > 1 { thread::available_parallelism().map_or(1, usize::from).min(most) } else { 1 };
+        let threads = worker_count(self.source.width * height, self.threads.min(bands));
         let jobs = if threads > 1 { bands.min(threads * JOBS_PER_THREAD) } else { 1 };
         let start = |job: usize| height.min(job * bands / jobs * self.cell_height);
         (threads, (0..jobs).map(|job| start(job)..start(job + 1)).collect())
@@ -459,8 +463,24 @@ fn transpose(pixels: &[[u8; 4]], size: Size, orientation: usize, output: &mut [[
     let Size { width, height } = size;
     let is_mirrored_x = matches!(orientation, 7 | 8);
     let is_mirrored_y = matches!(orientation, 6 | 7);
-    for (block, rows) in output.chunks_mut(height * SIDE).enumerate() {
+    let blocks = output.chunks_mut(height * SIDE);
+    let threads = worker_count(pixels.len(), MOST_THREADS.min(blocks.len()));
+    let blocks = Mutex::new(blocks.enumerate());
+    let work = || loop {
+        let Some((block, rows)) = blocks.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
         for first in (0..height).step_by(SIDE) {
+            if rows.len() == height * SIDE && first + SIDE <= height {
+                let x = if is_mirrored_x { width - (block + 1) * SIDE } else { block * SIDE };
+                let tile: [_; SIDE] = std::array::from_fn(|i| {
+                    let y = if is_mirrored_y { height - 1 - first - i } else { first + i };
+                    &pixels[y * width + x..].as_chunks::<SIDE>().0[0]
+                });
+                for (i, row) in rows.chunks_exact_mut(height).enumerate() {
+                    let x = if is_mirrored_x { SIDE - 1 - i } else { i };
+                    row[first..first + SIDE].copy_from_slice(&tile.map(|line| line[x]));
+                }
+                continue;
+            }
             for (index, row) in rows.chunks_exact_mut(height).enumerate() {
                 let column = block * SIDE + index;
                 let column = if is_mirrored_x { width - 1 - column } else { column };
@@ -471,5 +491,14 @@ fn transpose(pixels: &[[u8; 4]], size: Size, orientation: usize, output: &mut [[
                 }
             }
         }
+    };
+    if threads == 1 {
+        return work();
     }
+    thread::scope(|scope| {
+        for _ in 1..threads {
+            let _ = thread::Builder::new().spawn_scoped(scope, work);
+        }
+        work();
+    });
 }

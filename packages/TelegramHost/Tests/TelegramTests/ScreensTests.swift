@@ -15,12 +15,6 @@ import TelegramUtils
 import XCTest
 
 final class ScreensTests: XCTestCase {
-    #if os(Windows)
-    private static let program = "Telegram.exe"
-    #else
-    private static let program = "Telegram"
-    #endif
-
     private let signIn = "Log in to Telegram by QR Code"
     private var folder = URL(fileURLWithPath: "/")
 
@@ -34,20 +28,13 @@ final class ScreensTests: XCTestCase {
     private var tree: URL { folder.appendingPathComponent("tree.json") }
 
     private func program(_ arguments: [String], root: Bool = true, environment: [String: String] = [:]) -> Process {
-        let process = Process()
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-        process.arguments = (root ? ["--root", folder.appendingPathComponent("root").path] : []) + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
-        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }.merging(environment) { $1 }
-        return process
+        telegram((root ? ["--root", folder.appendingPathComponent("root").path] : []) + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path], home: folder, environment)
     }
 
     private func run(_ arguments: [String], root: Bool = true, environment: [String: String] = [:]) throws -> (status: Int32, elements: [[String: Any]], log: String) {
-        let output = Pipe(), process = program(arguments, root: root, environment: environment)
-        process.standardError = output
+        let process = program(arguments, root: root, environment: environment)
         try? FileManager.default.removeItem(at: tree)
-        try process.run()
-        let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        let log = try finish(process)
         let saved = try? JSONSerialization.jsonObject(with: Data(contentsOf: tree)) as? [[String: Any]]
         return (process.terminationStatus, saved ?? [], log)
     }

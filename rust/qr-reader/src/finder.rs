@@ -1,3 +1,4 @@
+use crate::parts::share as run_parts;
 use std::cmp::Ordering;
 
 use crate::picture::QrPicture;
@@ -196,26 +197,10 @@ fn finder_patterns_in_picture(picture: &QrPicture, owners: &mut Vec<i32>) -> Vec
     }
     let chunk = total_rows.div_ceil(threads);
     let mut buckets: Vec<(Vec<(QrPoint, FinderPattern)>, bool)> = (0..threads).map(|_| (Vec::new(), false)).collect();
-    std::thread::scope(|scope| {
-        let (first, rest) = buckets.split_at_mut(1);
-        for (idx, (bucket, overflowed)) in rest.iter_mut().enumerate() {
-            let t = idx + 1;
-            let r_start = t * chunk;
-            let r_end = ((t + 1) * chunk).min(total_rows);
-            scope.spawn(move || {
-                for r in r_start..r_end {
-                    scan_row_candidates(picture, ROW_STEP / 2 + r * ROW_STEP, bucket, overflowed);
-                    if *overflowed {
-                        break;
-                    }
-                }
-            });
-        }
-        let (bucket0, overflowed0) = &mut first[0];
-        let r_end0 = chunk.min(total_rows);
-        for r in 0..r_end0 {
-            scan_row_candidates(picture, ROW_STEP / 2 + r * ROW_STEP, bucket0, overflowed0);
-            if *overflowed0 {
+    run_parts(buckets.iter_mut().enumerate(), |(part, (bucket, overflowed))| {
+        for r in part * chunk..((part + 1) * chunk).min(total_rows) {
+            scan_row_candidates(picture, ROW_STEP / 2 + r * ROW_STEP, bucket, overflowed);
+            if *overflowed {
                 break;
             }
         }
@@ -445,4 +430,36 @@ pub(crate) fn corner_groups(patterns: &[FinderPattern]) -> Vec<Corners> {
     groups.sort_by(|a, b| cmp_f64(a.error, b.error));
     groups.truncate(MAXIMUM_GROUPS);
     groups
+}
+
+#[cfg(test)]
+mod threads_tests {
+    use super::*;
+    use crate::parts::tests::with_threads;
+
+    #[test]
+    fn the_patterns_are_the_same_without_any_thread() {
+        let (width, height) = (800, 600);
+        let mut pixels = vec![255u8; width * height * 4];
+        for (left, top) in [(100, 80), (500, 90), (120, 400)] {
+            for y in 0..56 {
+                for x in 0..56 {
+                    let ring = (x / 8).min(y / 8).min((55 - x) / 8).min((55 - y) / 8);
+                    if ring != 1 {
+                        pixels[((top + y) * width + left + x) * 4..][..3].fill(0);
+                    }
+                }
+            }
+        }
+        let levels = QrPicture::levels_from_rgba(&pixels, width, height);
+        let find = || {
+            let found = finder_patterns_in(&levels);
+            found.iter().map(|p| (p.center.x.to_bits(), p.center.y.to_bits(), p.is_light)).collect::<Vec<_>>()
+        };
+        let expected = find();
+        assert!(expected.len() >= 3);
+        for given in [0, 1] {
+            assert_eq!(with_threads(given, find), expected, "{given} threads");
+        }
+    }
 }

@@ -138,9 +138,11 @@ func chatMenu(m) {
     let ungroup = m.peer && m.community ? [entry(l10n("ChatList.Ungroup"), "menu_expand", ["ungroup"])] : []
     let archive = archiveItem(m)
     let action = archive == nil ? [] : [archive]
+    let select = m.selectionKey != nil && m.peer && !m.saved && !m.ad && !m.minimised
+        ? [entry(l10n("ChatList.Context.SelectChats"), "menu_select_multiple", ["selectChats", m.selectionKey, m.canArchive && !m.archived])] : []
     return messageMenuLayout == 1
-        ? groups([window, ungroup + action + chatFirstGroup(m) + chatSecondGroup(m) + chatThirdGroup(m)])
-        : groups([window, ungroup, chatFirstGroup(m), action + chatSecondGroup(m), chatThirdGroup(m)])
+        ? groups([window, ungroup + action + chatFirstGroup(m) + chatSecondGroup(m) + select + chatThirdGroup(m)])
+        : groups([window, ungroup, chatFirstGroup(m), action + chatSecondGroup(m) + select, chatThirdGroup(m)])
 }
 
 func withHidden(m, items) = !m.hidden ? items

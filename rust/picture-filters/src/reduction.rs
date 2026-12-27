@@ -1,3 +1,4 @@
+use crate::parts::share;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -587,12 +588,9 @@ impl Reduction {
             run(0, out_rows);
         } else {
             let chunk_rows = dst_height.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * dst_row_bytes).enumerate() {
-                    let rows_in_chunk = chunk.len() / dst_row_bytes;
-                    let bottom_row = dst_height - (idx * chunk_rows + rows_in_chunk);
-                    scope.spawn(move || run(bottom_row, chunk));
-                }
+            share(out_rows.chunks_mut(chunk_rows * dst_row_bytes).enumerate(), |(idx, chunk)| {
+                let rows_in_chunk = chunk.len() / dst_row_bytes;
+                run(dst_height - (idx * chunk_rows + rows_in_chunk), chunk)
             });
         }
         true

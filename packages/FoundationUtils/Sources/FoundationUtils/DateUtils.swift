@@ -5,17 +5,30 @@ import WinSDK
 #endif
 
 public enum DateUtils {
+    public struct ShortDate {
+        public let separator, suffix: String
+        public let yearFirst, monthFirst: Bool
+
+        public init(_ pattern: String) {
+            separator = [".", "-"].first(where: pattern.contains) ?? "/"
+            suffix = pattern.contains(". ") ? "." : ""
+            yearFirst = pattern.prefix { $0 != "M" && $0 != "d" }.contains("y")
+            monthFirst = pattern.prefix { $0 != "d" }.contains("M")
+        }
+
+        public func string(day: String, month: String, year: String) -> String {
+            let (first, second, third) = yearFirst ? (year, month, day) : monthFirst ? (month, day, year) : (day, month, year)
+            return "\(first)\(separator)\(second)\(separator)\(third)"
+        }
+    }
+
     struct Format {
         let uses12hFormat: Bool
-        let separator: String
-        let monthFirst: Bool
+        let shortDate: ShortDate
 
         init(locale: Locale) {
             uses12hFormat = DateUtils.uses12hFormat(in: locale)
-            let date = DateFormatter.dateFormat(fromTemplate: "MdY", options: 0, locale: locale) ?? ""
-            let separator = [".", "/", "-"].first(where: date.contains) ?? "."
-            monthFirst = date.contains("M\(separator)d")
-            self.separator = separator
+            shortDate = ShortDate(DateFormatter.dateFormat(fromTemplate: "yMd", options: 0, locale: locale) ?? "")
         }
     }
 
@@ -27,8 +40,7 @@ public enum DateUtils {
 
     public static func uses12hFormat() -> Bool { format.uses12hFormat }
     public static func uses12hFormat(in locale: Locale) -> Bool { DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale)?.contains { "aB".contains($0) } ?? false }
-    public static func monthFirst() -> Bool { format.monthFirst }
-    public static func dateSeparator() -> String { format.separator }
+    public static var shortDate: ShortDate { format.shortDate }
 
     public static func string(forMessageListDate timestamp: Int32, now: time_t = time(nil)) -> String {
         let date = localTime(timestamp), days = daysBetween(localTime(now), date)
@@ -90,15 +102,22 @@ public enum DateUtils {
         return date.tm_yday - (isLeap(date.tm_year + 1900) ? 366 : 365) - now.tm_yday
     }
 
-    private static func padded(_ value: Int32) -> String { (0 ... 9).contains(value) ? "0\(value)" : "\(value)" }
+    private static let twoDigits = (0 ..< 100).map { $0 < 10 ? "0\($0)" : "\($0)" }
 
-    private static func clock(_ date: tm) -> String {
-        guard format.uses12hFormat else { return "\(padded(date.tm_hour)):\(padded(date.tm_min))" }
-        return "\((date.tm_hour + 11) % 12 + 1):\(padded(date.tm_min)) \(date.tm_hour < 12 ? "AM" : "PM")"
+    public static func padded(_ value: Int32) -> String { twoDigits.indices.contains(Int(value)) ? twoDigits[Int(value)] : "\(value)" }
+
+    private static func clock(_ date: tm) -> String { clock(hours: date.tm_hour, minutes: date.tm_min) }
+
+    public static func clock(hours: Int32, minutes: Int32) -> String {
+        guard format.uses12hFormat else { return "\(padded(hours)):\(padded(minutes))" }
+        return "\((hours + 11) % 12 + 1):\(padded(minutes)) \(hours < 12 ? "AM" : "PM")"
     }
 
-    private static func day(_ date: tm) -> String {
-        let format = Self.format, month = date.tm_mon + 1, year = padded(date.tm_year - 100)
-        return (format.monthFirst ? ["\(month)", "\(date.tm_mday)", year] : ["\(date.tm_mday)", padded(month), year]).joined(separator: format.separator)
+    public static func day(_ date: tm) -> String { day(date, shortDate) }
+
+    static func day(_ date: tm, _ format: ShortDate) -> String {
+        let day = date.tm_mday, month = date.tm_mon + 1
+        guard format.yearFirst else { return format.string(day: "\(day)", month: format.monthFirst ? "\(month)" : padded(month), year: padded(date.tm_year % 100)) }
+        return format.string(day: padded(day), month: padded(month), year: "\(date.tm_year + 1900)") + format.suffix
     }
 }

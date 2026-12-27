@@ -33,7 +33,7 @@ on open(id) {
 
 func onOff(on) = on ? l10n("NotificationSettings.On") : l10n("NotificationSettings.Off")
 func storiesValue(mute) = mute == "default" ? l10n("NotificationSettings.TopChats") : onOff(mute == "unmuted")
-func exceptionCount(category) = count(prefs.exceptions, e => exceptions.belongsToCategory(e.kind, category) && exceptions.messageConfigured(e.mute, e.sound))
+func exceptionCount(category) = count(prefs.exceptions, e => exceptions.belongsToCategory(e.kind, category) && exceptions.messageConfigured(e.mute, e.sound, e.previews))
 func inFocus() = !prefs.showNotificationsOutOfFocus
 func storyExceptions() = count(prefs.exceptions, e => exceptions.storiesConfigured(e.kind, e.storyMute, e.storyHideSender, e.storySound))
 

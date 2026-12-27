@@ -4,16 +4,16 @@ component ContactEditor(title, avatar, name, phone, labels, focused, filled, inv
     let band = "surface"
     let iconNames = ["birthday": "td_profile_row_gift_premium", "suggest": "td_menu_photo_suggest", "set": "td_menu_photo_set"]
     VStack(spacing: 0) {
-        Text(title).font(size: 18, weight: "semibold").color(.text).lineLimit(1).padding(h: 26).frame(height: 53).fillWidth()
+        Text(title).font(size: 16, weight: "semibold").color(.text).lineLimit(1).padding(h: 24).frame(height: 48).fillWidth()
         ScrollView {
             VStack(spacing: 0) {
-                HStack(spacing: 20, alignment: .center) {
-                    Avatar(image: avatar, size: 79, shape: .circle)
+                HStack(spacing: 18, alignment: .center) {
+                    Avatar(image: avatar, size: 72, shape: .circle).id("contactPhoto")
                     VStack(spacing: 4, alignment: .leading) {
-                        Text(name).font(size: 18, weight: "semibold").color(.text).lineLimit(1).fillWidth()
+                        Text(name).font(size: 16, weight: "semibold").color(.text).lineLimit(1).fillWidth()
                         Text(phone).font(size: 14).color(muted).lineLimit(1).fillWidth()
                     }.grow()
-                }.padding(h: 26, top: 20, bottom: 10).fillWidth()
+                }.padding(h: 19, v: 18).fillWidth()
                 for id in ["firstName", "lastName", "note"] key id {
                     if id == "note" { Rect().frame(height: 9).fillWidth().background(band).margin(top: 17) }
                     let active = focused == id
@@ -22,9 +22,9 @@ component ContactEditor(title, avatar, name, phone, labels, focused, filled, inv
                         slot input(fill, hint) {
                             slot field(id, 15) {}
                         }
-                    }.padding(leading: 26, trailing: id == "note" ? 54 : 26, top: 15).fillWidth()
+                    }.padding(leading: 19, trailing: id == "note" ? 49 : 19, bottom: 10).fillWidth()
                 }
-                Text(l10n("ContactEditor.PrivateNote")).font(size: 14).color(muted).padding(h: 26, top: 9, bottom: 16).fillWidth().background(band).margin(top: 11)
+                Text(l10n("ContactEditor.PrivateNote")).font(size: 14).color(muted).padding(h: 22, top: 8, bottom: 16).fillWidth().background(band)
                 if count(actions) > 0 {
                     VStack(spacing: 0) {
                         for item in actions key item.id {
@@ -37,9 +37,9 @@ component ContactEditor(title, avatar, name, phone, labels, focused, filled, inv
                                 .onTap { emit("perform", item.id) }.id(item.id).accessibility(item.title, role: "button")
                         }
                     }.padding(v: 7).fillWidth()
-                    Text(info).font(size: 14).color(muted).padding(h: 26, top: 9, bottom: 14).fillWidth().background(band)
+                    Text(info).font(size: 14).color(muted).padding(h: 22, top: 8, bottom: 16).fillWidth().background(band)
                 }
-                Text(l10n("PeerInfo.ContactActions.Delete")).font(size: 15).color(.red).padding(h: 26).frame(height: 44).fillWidth()
+                Text(l10n("PeerInfo.ContactActions.Delete")).font(size: 15).color(.red).padding(h: 22, top: 10, bottom: 8).frame(height: 44).fillWidth()
                     .hoverColor("chatListHover").ripple("track").onTap { emit("perform", "delete") }.id("delete").margin(v: 7)
             }.fillWidth()
         }.grow().fillWidth()

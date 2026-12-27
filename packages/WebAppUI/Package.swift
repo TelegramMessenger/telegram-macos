@@ -37,7 +37,7 @@ package = Package(
         .package(name: "FeatureNavigation", path: "../FeatureNavigation"), .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "HiddenChats", path: "../HiddenChats"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "TelegramMediaImages", path: "../TelegramMediaImages"),
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "LocalAnimations", path: "../LocalAnimations"), .package(name: "LottiePlayer", path: "../LottiePlayer"), .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "LockdownMode", path: "../LockdownMode"),
@@ -57,12 +57,12 @@ package = Package(
         .target(
             name: "WebAppUI",
             dependencies: [
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 "BrowserFind",
                 "MiniAppSecurity",
                 "WebAppState",
                 .product(name: "InlineStickerLayer", package: "InlineStickerLayer"),
-                .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "ChatModeTypes", package: "ChatModeTypes"),
+                .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "TelegramMediaImages", package: "TelegramMediaImages"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
@@ -84,6 +84,7 @@ package = Package(
             dependencies: [
                 .product(name: "FeatureNavigation", package: "FeatureNavigation"),
                 .product(name: "HiddenChats", package: "HiddenChats"),
+                .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 "WebAppUI",
                 "MiniAppSecurity",
                 .product(name: "LockdownMode", package: "LockdownMode"),
