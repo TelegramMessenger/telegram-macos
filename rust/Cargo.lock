@@ -72,6 +72,13 @@ name = "telegram-images"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-message-search"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-models"
 version = "0.1.0"
 
