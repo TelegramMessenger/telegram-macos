@@ -411,7 +411,9 @@ public final class ChatInteraction {
         }
     }
     private let modifyDisposable:MetaDisposable = MetaDisposable()
-    private let draftReading = MetaDisposable()
+    private let draftReading = MetaDisposable(), formerDraft = MetaDisposable()
+    private var givenDraft: ChatTextInputState?
+    private weak var heir: ChatInteraction?
     private var drafts = DraftSaves(stored: SavedDraft())
     private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
@@ -885,14 +887,8 @@ public final class ChatInteraction {
     }
     
     public func suggestPost() {
-        self.update({
-            $0.updatedInterfaceState {
-                $0.withUpdatedSuggestPost(.init(amount: nil, date: nil, mode: .new))
-            }
-        })
-        if let data = self.presentation.interfaceState.suggestPost {
-            editPostSuggestion(data)
-        }
+        update { $0.updatedInterfaceState { $0.withUpdatedSuggestPost(.init(amount: nil, date: nil, mode: .new)) } }
+        if let data = presentation.interfaceState.suggestPost { editPostSuggestion(data) }
     }
 
     public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
@@ -1089,11 +1085,8 @@ public final class ChatInteraction {
         self.update({$0.withUpdatedEffectiveInputState(ChatTextInputState())})
     }
     public func clearContextQuery() {
-        if case let .contextRequest(addressName, _) = self.presentation.inputContext {
-            let str = "@" + addressName + " "
-            let state = ChatTextInputState(inputText: str, selectionRange: str.length ..< str.length, attributes: [])
-            self.update({$0.withUpdatedEffectiveInputState(state)})
-        }
+        guard case let .contextRequest(addressName, _) = presentation.inputContext else { return }
+        update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "@" + addressName + " ")) }
     }
     
     public func canSendScheduledMessage(_ message: Message) -> Bool {
@@ -1149,10 +1142,7 @@ public final class ChatInteraction {
     }
     
     public func updateInput(with text:String) {
-        if self.presentation.state == .normal {
-            let state = ChatTextInputState(inputText: text, selectionRange: text.length ..< text.length, attributes: [])
-            self.update({$0.withUpdatedEffectiveInputState(state)})
-        }
+        if presentation.state == .normal { update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: text)) } }
     }
 
     @discardableResult public func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>? = nil, analyticsContext: AnalyticsContext) -> Range<Int> {
@@ -1558,6 +1548,34 @@ public final class ChatInteraction {
         }))
     }
 
+    public func giveDraft(to next: ChatInteraction) {
+        (heir, next.givenDraft) = (next, storesDraft ? presentation.interfaceState.inputState : nil)
+        setSendWindowText { nil }
+        update(animated: false) { $0.updatedInterfaceState { $0.withUpdatedDraft(.init()).withUpdatedReplyMessageId(nil) } }
+        saveState()
+    }
+
+    private func takeDraft(_ draft: ChatTextInputState) {
+        let own = presentation.interfaceState.inputState, above = draft.textInputState().appending(.init(string: "\n"))
+        guard !draft.inputText.isEmpty, !own.inputText.hasPrefix(draft.inputText) else { return }
+        let joined = own.inputText.isEmpty ? draft : above.appending(own.textInputState()).textInputState()
+        update(animated: false) { $0.updatedInterfaceState { $0.withUpdatedDraft(joined.withUpdatedRange(joined.inputText.length ..< joined.inputText.length)) } }
+        saveState()
+    }
+
+    public func takeDraft() {
+        guard storesDraft else { return }
+        takeDraft(givenDraft ?? .init())
+        givenDraft = nil
+        guard let group = presentation.formerGroup, chatLocation.threadId == nil else { return }
+        let peers = context.engine.peers
+        formerDraft.set((peers.getOpaqueChatInterfaceState(peerId: group, threadId: nil) |> deliverOnMainQueue).start(next: { [weak self] stored in
+            guard let self, let left = stored?.synchronizeableInputState else { return }
+            self.takeDraft(ChatInterfaceState().withUpdatedSynchronizeableInputState(left).inputState)
+            _ = peers.setOpaqueChatInterfaceState(peerId: group, threadId: nil, state: .init(opaqueData: nil, historyScrollMessageIndex: nil, mediaDraftState: nil, synchronizeableInputState: nil)).startStandalone()
+        }))
+    }
+
     private func share(_ state: ChatInterfaceState, previous: SavedDraft) { Self.storedDrafts.putNext((ObjectIdentifier(self), richTextDraftKey, state, drafts.isTaken, previous)) }
 
     private func follow(_ draft: StoredDraft) {
@@ -1580,6 +1598,7 @@ public final class ChatInteraction {
         let field = SavedDraft(presentation.interfaceState), missed = field == drafts.stored || field != SavedDraft(savedInterfaceState) ? missedDraft : nil
         setSendWindowText { nil }
         if let missed { adopt(missed) }
+        heir?.takeDraft(presentation.interfaceState.inputState)
     }
 
     public func setSendWindowText(_ text: @escaping () -> ChatTextInputState?) {
@@ -1653,9 +1672,8 @@ public final class ChatInteraction {
         requestSessionId.dispose()
         editDisposable.dispose()
         draftReading.dispose()
-        update({ _ in
-            return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)
-        })
+        formerDraft.dispose()
+        update { _ in ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode) }
         voiceTranscriptionStorage?.dismiss(animated: false, keepsRecording: false)
         voiceTranscriptionStorage = nil
     }
