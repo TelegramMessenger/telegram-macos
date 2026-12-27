@@ -54,16 +54,12 @@ let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "PlatformMac", package: "PlatformMac"),
 ]
 
-let macOnlyTestFiles: [String] = portableOnly ? [
-    "FailureTests.swift",
-    "LoomDeveloperEditorTests.swift",
-] : []
 
 let assistantStudioTests: Target = .testTarget(name: "AssistantStudioTests", dependencies: [
     "AssistantStudio",
     "StudioCore",
     .product(name: "LoomAssetCore", package: "Loom")
-] + studioStack + macOnlyTestDeps, exclude: macOnlyTestFiles, linkerSettings: [windowsStack])
+] + studioStack + macOnlyTestDeps, linkerSettings: [windowsStack])
 
 let macDeps: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 

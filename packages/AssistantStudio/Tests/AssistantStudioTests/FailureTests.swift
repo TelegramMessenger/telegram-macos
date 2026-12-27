@@ -1,10 +1,12 @@
+#if canImport(PlatformMac)
 import AppKit
+import PlatformMac
+#endif
 import LoomCompiler
 import LoomCompilerXPC
 import LoomCore
 @testable import LoomPlugins
 @_spi(LoomTools) import LoomUI
-import PlatformMac
 import XCTest
 @testable import AssistantStudio
 
@@ -213,6 +215,7 @@ final class StudioBoundaryTests: StudioTestCase {
     }
 }
 
+#if canImport(PlatformMac)
 final class SettingsListTests: StudioTestCase {
     override var requiresTrustedInstall: Bool { true }
 
@@ -257,3 +260,4 @@ final class SettingsListTests: StudioTestCase {
         XCTAssertTrue(studio.ledger.items.allSatisfy(\.removed))
     }
 }
+#endif
