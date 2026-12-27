@@ -145,7 +145,8 @@ def listed(folder):
     found = set()
     for parent, folders, names in os.walk(folder):
         folders[:] = [name for name in folders if name not in BUILT]
-        found.update((Path(parent) / name).relative_to(folder).as_posix() for name in names if name not in BUILT)
+        relative = Path(parent).relative_to(folder)
+        found.update((relative / name).as_posix() for name in names if name not in BUILT)
     return found
 
 
