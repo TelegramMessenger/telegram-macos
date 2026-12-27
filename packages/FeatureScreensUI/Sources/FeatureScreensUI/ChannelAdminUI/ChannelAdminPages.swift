@@ -183,9 +183,19 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
         func changed(_ rights: TelegramChatAdminRights?) { origin.withPresentation { updated(rights) } }
         switch request.fields {
         case .channelAdminUpdate(let id, _, let event, let names, let rank, let guardBot):
-            let value = names.map(rights)
-            edit.set((manager.updateMemberAdminRights(peerId: chat(id), memberId: adminId, adminRights: value, rank: rank, guardBotId: guardBot ? adminId : nil) |> deliverOnMainQueue)
-                .start(error: { finish(event, $0.code) }, completed: { changed(value); finish(event) }))
+            func save(_ value: TelegramChatAdminRights?, _ rank: String?) -> Signal<TelegramChatAdminRights?, String> {
+                manager.updateMemberAdminRights(peerId: chat(id), memberId: adminId, adminRights: value, rank: rank, guardBotId: guardBot ? adminId : nil) |> mapError(\.code) |> map { _ in value }
+            }
+            var request = save(names.map(rights), rank)
+            if let names, let participant, let seen = participant.adminInfo?.rights.rights {
+                request = peers.fetchChannelParticipant(peerId: chat(id), participantId: adminId) |> castError(String.self) |> mapToSignal { current in
+                    guard let current else { return .fail("notMember") }
+                    let chosen = rights(names).rights, edited = chosen.symmetricDifference(seen).intersection(AdminRight.allFlags)
+                    let merged = (current.adminInfo?.rights.rights ?? []).subtracting(edited).union(chosen.intersection(edited))
+                    return save(merged.isEmpty && current.adminInfo == nil ? nil : TelegramChatAdminRights(rights: merged), rank == participant.rank ? current.rank : rank)
+                }
+            }
+            edit.set((request |> deliverOnMainQueue).start(next: changed, error: { finish(event, $0) }, completed: { finish(event) }))
         case .channelAdminAddMember(let id, _, let event):
             edit.set((manager.addMembers(peerId: chat(id), memberIds: [adminId]) |> deliverOnMainQueue).start(next: { _ in finish(event) }, error: { [weak self] error in
                 self?.context.openPrivacyLimited(chat(id), [(adminId, error)])
