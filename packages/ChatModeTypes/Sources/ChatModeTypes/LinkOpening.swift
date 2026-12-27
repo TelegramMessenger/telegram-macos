@@ -1,4 +1,4 @@
-import AppAnalytics; import Foundation
+import AppAnalytics; import Foundation; import PlatformServices
 import Postbox
 import TelegramContext
 import TelegramCore
@@ -7,13 +7,13 @@ import TelegramLinks
 public typealias LinkPeerOpener = (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void
 
 public extension AppAction {
-    static var linkOpen: AppAction<(String, Bool, AnalyticsContext?, (Bool) -> Void, LinkPeerOpener?), Void> { .init("link.open") }
+    static var linkOpen: AppAction<(Any, PlatformWindow?, Bool, AnalyticsContext?, (Bool) -> Void, LinkPeerOpener?), Void> { .init("link.open") }
     static var linkInText: AppAction<([MessageTextEntity], String, Int, LinkPeerOpener), Any?> { .init("link.inText") }
 }
 
 public extension AccountContextProtocol {
-    func openLink(_ url: String, confirm: Bool = false, analyticsContext: AnalyticsContext? = nil, completed: @escaping (Bool) -> Void = { _ in }, openPeer: LinkPeerOpener? = nil) {
-        AppActions.perform(.linkOpen, self, (url, confirm, analyticsContext, completed, openPeer))
+    func openLink(_ url: String, from window: PlatformWindow? = nil, confirm: Bool = false, analyticsContext: AnalyticsContext? = nil, completed: @escaping (Bool) -> Void = { _ in }, openPeer: LinkPeerOpener? = nil) {
+        AppActions.perform(.linkOpen, self, (url, window, confirm, analyticsContext, completed, openPeer))
     }
 
     func username(inLink link: String, peerId: PeerId? = nil) -> (username: String, postId: Int32?)? {
