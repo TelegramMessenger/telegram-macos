@@ -17,7 +17,7 @@ pub enum Node<'a> {
 }
 
 #[derive(Default)]
-struct Writer {
+pub(super) struct Writer {
     ends: Vec<usize>,
     keys: Vec<usize>,
 }
@@ -54,7 +54,7 @@ fn new_line(depth: usize, out: &mut Vec<u8>) {
 }
 
 impl Writer {
-    fn write(&mut self, nodes: &[Node], out: &mut Vec<u8>) {
+    pub(super) fn write(&mut self, nodes: &[Node], out: &mut Vec<u8>) {
         let start = out.len();
         self.keys.clear();
         if !(self.measure(nodes) && self.write_node(nodes, 0, 1, out)) {
