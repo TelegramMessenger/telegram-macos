@@ -326,6 +326,7 @@
   "ChatModeTypes -> TelegramRust": "Message bubble text run merging runs on the crate text-runs in the one Rust library of the app",
   "ChatCore -> TelegramRust": "Assistant draft markup tags are encoded and decoded by the crate agent-markup in the one Rust library of the app",
   "SharedMediaRows -> TelegramRust": "Shared link ranges are mapped from UTF-16 to UTF-8 by shared-links via text-runs in the one Rust library of the app",
+  "LiveCaptions -> TelegramRust": "The sound of call captions is brought to 16 kHz by the crate sound in the one Rust library of the app",
   "MiniAppSecurity -> TelegramRust": "Mini-app JSON parsing, URL validation, security checks and event replies run on the crate mini-app-rules in the one Rust library of the app",
   "HTMLBubblePolicy -> TelegramRust": "HTML preview summaries run in the html-preview crate in the one Rust library of the app",
   "ChatInputText -> TelegramRust": "Rich text clipboard HTML and RTF are written by the crate rich-text-copy in the one Rust library of the app",
