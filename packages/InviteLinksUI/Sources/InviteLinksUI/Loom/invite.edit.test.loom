@@ -55,6 +55,20 @@ test "the fee switch shows the fee row and turns approval off" {
     expectCall("ui.done", count: 1)
 }
 
+test "the monthly fee survives switching it off and back on" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    expect(fee == "500")
+    handle("input", args: ["fee", "25"])
+    tap("subscription")
+    expect(!hasDraft() && creation(false, never()).stars == nil)
+    tap("subscription")
+    expect(fee == "25" && feeAmount() == 25 && hasDraft())
+    handle("primary")
+    expectCall("peers.createInviteLink", args: ["100", ["title": "Friends", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": feeAmount()]], count: 1)
+}
+
 test "approval hides the limits and saves unlimited uses" {
     set(chat: ["id": "100", "username": ""])
     expect(element("expiry").exists)
