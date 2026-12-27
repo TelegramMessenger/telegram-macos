@@ -5,6 +5,7 @@ mod motion;
 pub use motion::{Glide, OMEGA_COLLAPSE, OMEGA_REVEAL, SPAN, Spring};
 use motion::{larger, smaller};
 use std::cmp::Ordering;
+use std::collections::VecDeque;
 
 const TOP_TOLERANCE: f64 = 0.5;
 const FLICK_VELOCITY: f64 = 350.0;
@@ -77,7 +78,8 @@ pub struct StoryReveal {
     started_at_top: bool,
     collapsed: bool,
     momentum_passes: bool,
-    samples: Vec<(f64, f64)>,
+    earliest_late_time: f64,
+    samples: VecDeque<(f64, f64)>,
     opens_after_scroll: bool,
 }
 
@@ -99,7 +101,8 @@ impl StoryReveal {
             started_at_top: false,
             collapsed: false,
             momentum_passes: true,
-            samples: Vec::new(),
+            earliest_late_time: f64::INFINITY,
+            samples: VecDeque::new(),
             opens_after_scroll,
         }
     }
@@ -309,6 +312,7 @@ impl StoryReveal {
         self.drives_header = false;
         self.axis = Axis::Undecided;
         self.samples.clear();
+        self.earliest_late_time = f64::INFINITY;
         self.momentum_passes = true;
         self.started_revealed = self.fraction >= 1.0;
     }
@@ -319,6 +323,7 @@ impl StoryReveal {
         self.collapsed = false;
         self.axis = Axis::Undecided;
         self.samples.clear();
+        self.earliest_late_time = f64::INFINITY;
     }
 
     fn catch_motion(&mut self, at_top: bool) {
@@ -476,21 +481,40 @@ impl StoryReveal {
     }
 
     fn record(&mut self, delta: f64, time: f64) {
-        self.samples.push((time, delta));
         let horizon = time - VELOCITY_WINDOW * 2.0;
-        self.samples.retain(|sample| sample.0.partial_cmp(&horizon) != Some(Ordering::Less));
+        while self.samples.front().is_some_and(|sample| sample.0 < horizon) {
+            self.samples.pop_front();
+        }
+        if self.earliest_late_time < horizon {
+            self.earliest_late_time = f64::INFINITY;
+            let mut last = f64::NEG_INFINITY;
+            self.samples.retain(|&(t, _)| {
+                if t < horizon {
+                    return false;
+                }
+                if last.is_nan() || t < last {
+                    self.earliest_late_time = self.earliest_late_time.min(t);
+                }
+                last = t;
+                true
+            });
+        }
+        if self.samples.back().is_some_and(|last| last.0.is_nan() || time < last.0) {
+            self.earliest_late_time = self.earliest_late_time.min(time);
+        }
+        self.samples.push_back((time, delta));
     }
 
     fn velocity(&self, time: f64) -> f64 {
         let since = time - VELOCITY_WINDOW;
-        let recent = || self.samples.iter().filter(move |sample| sample.0 >= since);
-        let Some(first) = recent().next() else {
+        let mut recent = self.samples.iter().filter(|sample| sample.0 >= since);
+        let Some(first) = recent.next() else {
             return 0.0;
         };
-        if recent().count() < 2 {
+        let Some(second) = recent.next() else {
             return 0.0;
-        }
+        };
         let span = larger(time - first.0, 1.0 / 120.0);
-        recent().fold(0.0, |total, sample| total + sample.1) / span
+        recent.fold(0.0 + first.1 + second.1, |total, sample| total + sample.1) / span
     }
 }
