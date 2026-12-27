@@ -62,7 +62,7 @@ public protocol PlatformServicing: AnyObject {
     func pasteboard(named name: String) -> PlatformPasteboard
     func isolatedService(_ helper: IsolatedHelper) -> IsolatedService
     func webEmbed(_ embed: PlatformWebEmbed) -> PlatformWebEmbedPage?
-    func distanceString(meters: Double) -> String
+    func distanceString(meters: Double, locale: Locale) -> String
     func multiplyColors(of nativeBitmap: AnyObject, by matrix: PlatformColorMatrix) -> Bool
     func makeVideoTransfer() -> PlatformVideoTransfer?
     func makeVideoFramePool() -> PlatformVideoFramePool?
@@ -141,13 +141,15 @@ public extension PlatformServicing {
     func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { webViews.flatMap { WebViewPaymentPage(setup, $0) } }
     var captureDevices: PlatformCaptureDevices { HeadlessCaptureDevices() }
     func makeCameraSession(uniqueID: String) -> PlatformCameraSession? { nil }
-    func distanceString(meters: Double) -> String {
+    func distanceString(meters: Double) -> String { distanceString(meters: meters, locale: SystemLanguage.formats) }
+    func distanceString(meters: Double, locale: Locale) -> String {
         #if canImport(ObjectiveC)
         let formatter = MeasurementFormatter()
+        formatter.locale = locale
         (formatter.unitStyle, formatter.unitOptions, formatter.numberFormatter.maximumSignificantDigits) = (.long, .naturalScale, 2)
         return formatter.string(from: Measurement(value: meters, unit: UnitLength.meters))
         #elseif os(Linux) || os(Android) || os(Windows)
-        return PlatformDistance(meters: meters, locale: SystemLanguage.formats)?.formatted ?? ""
+        return PlatformDistance(meters: meters, locale: locale)?.formatted ?? ""
         #else
         return meters < 995 ? String(format: "%.0f m", meters) : String(format: meters < 9950 ? "%.1f km" : "%.0f km", meters / 1000)
         #endif

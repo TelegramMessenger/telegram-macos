@@ -285,6 +285,7 @@ name = "loom-tools"
 version = "0.1.0"
 dependencies = [
  "loom-compiler",
+ "loom-numbers",
  "loom-runtime",
  "loom-strings",
  "loom-svg",
@@ -997,6 +998,7 @@ dependencies = [
  "telegram-export-text",
  "telegram-folder-badges",
  "telegram-frame-pixels",
+ "telegram-headless-pictures",
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-image-blur",

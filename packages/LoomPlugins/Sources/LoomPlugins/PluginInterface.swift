@@ -721,6 +721,7 @@ public final class LoomPluginInterface {
             case "reviewUpdate":
                 if !working, let updater, let update = record?.availableUpdate, !update.needsNewerApp { reviewUpdate(id, updater: updater) }
             case "autoUpdate": if let record { try registry.setAutoUpdate(record.autoUpdate == false, plugin: id) }
+            case "storeAutosave": if let record { try registry.setStoreAutosave(record.storeAutosave != true, plugin: id) }
             case "autoUpdates":
                 try registry.setAutomaticUpdates(!registry.automaticUpdates); updater?.automaticUpdatesChanged()
             case "updateApp": openAppUpdate?()
@@ -828,6 +829,7 @@ public final class LoomPluginInterface {
                 "updates": .string(updater?.sourceName(plugin) ?? ""),
                 "updatesCatalog": .bool(updater?.updatesFromCatalog(plugin) == true),
                 "autoUpdate": .bool(plugin.autoUpdate != false),
+                "storeAutosave": .bool(plugin.storeAutosave == true),
                 "availableUpdate": .string(plugin.availableUpdate?.version.description ?? ""),
                 "updateNeedsApp": .bool(plugin.availableUpdate?.needsNewerApp == true),
                 "updateEngine": .string(plugin.availableUpdate?.minimumEngineVersion?.description ?? ""),

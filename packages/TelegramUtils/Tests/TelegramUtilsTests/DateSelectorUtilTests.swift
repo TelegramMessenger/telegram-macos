@@ -61,11 +61,29 @@ final class DateSelectorUtilTests: XCTestCase {
         }
     }
 
+    private func install(_ code: String) {
+        let component = LocalizationComponent(languageCode: code, localizedName: code == "en" ? "English" : code, localization: .init(version: 1, entries: []), customPluralizationCode: nil)
+        applyUILocalization(.init(primaryComponent: component, secondaryComponent: nil))
+    }
+
+    #if os(Linux) || os(Windows)
+    func testDistancesAndBirthdaysFollowTheAppLanguage() {
+        defer { install("en"); SystemLanguage.refresh() }
+        let birthday = TelegramBirthday(day: 5, month: 1, year: nil)
+        install("en")
+        SystemLanguage.refresh(SystemLanguage(preferred: ["ru-RU"]))
+        XCTAssertTrue(["5 kilometres", "5 kilometers"].contains(stringForDistance(distance: 5000)), "English kilometres")
+        XCTAssertTrue(birthday.formatted.contains("Jan"))
+        install("zz")
+        XCTAssertTrue(["0 metres", "0 meters"].contains(stringForDistance(distance: 0.5)), "English metres")
+        SystemLanguage.refresh(SystemLanguage(preferred: ["en-US"]))
+        install("ru")
+        XCTAssertEqual([1609, 3215, 8047].map(stringForDistance), ["1 миля", "2 мили", "5 миль"])
+        XCTAssertTrue(birthday.formatted.contains("янв"))
+    }
+    #endif
+
     func testDayAndRelativeDayFollowTheCurrentLanguage() {
-        func install(_ code: String) {
-            let component = LocalizationComponent(languageCode: code, localizedName: code == "en" ? "English" : code, localization: .init(version: 1, entries: []), customPluralizationCode: nil)
-            applyUILocalization(.init(primaryComponent: component, secondaryComponent: nil))
-        }
         defer { install("en") }
         let past = Date(timeIntervalSince1970: 1_600_000_000)
         let today = Date()

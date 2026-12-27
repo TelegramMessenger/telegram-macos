@@ -868,11 +868,11 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(inserted(), before)
     }
 
-    private func contactAndFileSends() throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
+    private func contactAndFileSends(_ schedule: ChatInteraction.Schedule? = nil) throws -> [(keepsReply: Bool, send: (ChatInteraction) -> Void)] {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try Data([0]).write(to: file)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-        return [(true, { $0.shareSelfContact(nil) }), (false, { $0.sendMedia([MediaSenderContainer(path: file.path, isFile: true)]) })]
+        return [(true, { $0.shareSelfContact(nil) }), (false, { $0.sendRecordingMediaObserved([MediaSenderContainer(path: file.path, isFile: true)], analyticsContext: $0.captureAnalyticsContext(), request: nil, schedule: schedule) })]
     }
 
     private func sendsWithoutTheText() throws -> [(ChatInteraction) -> Void] {
@@ -938,7 +938,7 @@ extension ChatHistoryMediaModeTests {
         addTeardownBlock { FastSettings.toggleChannelMessagesMuted(anna.id) }
         for (kind, count, stars, schedule) in [("paid forward", 2, price, nil), ("paid article", 1, price, nil), ("daily forward", 2, nil, daily), ("daily article", 1, nil, daily)] as [(String, Int, StarsAmount?, ChatInteraction.Schedule?)] {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-            chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ in CachedUserData().withUpdatedSendPaidMessageStars(stars) }) }
+            chat.write { $0.updatePeerCachedData(peerIds: [anna.id], update: { _, _ -> CachedPeerData? in stars == nil ? CachedChannelData().withUpdatedSendAsPeerId(boris.id) : CachedUserData().withUpdatedSendPaidMessageStars(stars) }) }
             XCTAssertTrue(chat.reach { chat.state.sendPaidMessageStars == stars }, kind)
             interaction.update { state in
                 state.withUpdatedAlwaysPaidMessage(true).updatingHeader {
@@ -953,6 +953,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(sent.map(\.paidStarsAttribute?.stars), Array(repeating: stars, count: count), kind)
             XCTAssertEqual(sent.map(\.scheduleRepeatPeriod), Array(repeating: schedule?.repeatPeriod, count: count), kind)
             XCTAssertEqual(sent.map(\.muted), Array(repeating: true, count: count), kind)
+            XCTAssertEqual(sent.map { $0.attributes.contains { ($0 as? SendAsMessageAttribute)?.peerId == boris.id } }, Array(repeating: stars == nil, count: count), kind)
             guard schedule != nil else { continue }
             XCTAssertTrue(chat.reach { !chat.navigation.isLocked && ChatController<LoomMediaTestContext>.binding(chat.navigation.controller)?.mode == .scheduled }, kind)
             chat.navigation.back(animated: false, checkHandler: false)
@@ -1079,29 +1080,12 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testAContactOrAFileRightAfterATextStillClearsTheText() throws {
-        for (_, send) in try contactAndFileSends() {
-            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
-            chat.context.myPeer = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
-            chat.type("abc", in: anna)
-            interaction.sendMessage(false, nil, nil)
-            send(interaction)
-            XCTAssertTrue(chat.reach { chat.sent.count == 2 })
-            chat.settle()
-            XCTAssertEqual(chat.text, "")
-            XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, 1)
-        }
-    }
-
-    func testACommandALocationOrAnInlineResultRightAfterATextStillClearsTheText() throws {
+    func testAnythingSentRightAfterATextStillClearsTheText() throws {
         let place = try XCTUnwrap(PlatformCoordinate(latitude: 1, longitude: 2)), forwarded = MessageId(peerId: anna.id, namespace: cloud, id: 5)
-        let sends: [(ChatInteraction) -> Void] = [
-            { $0.sendCommand(ChatInputCommand(peer: EnginePeer(anna), command: .init(text: "settings", description: ""))) },
-            { $0.sendLocation(place, nil) },
-            { $0.sendInlineResult(cats.0, cats.1) }
-        ]
+        let sends = try sendsWithoutTheText() + [{ $0.sendLocation(place, nil) }, { $0.sendInlineResult(cats.0, cats.1) }]
         for (index, send) in sends.enumerated() {
             let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.context.myPeer = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
             chat.type("abc", forwarding: [forwarded], in: anna)
             interaction.sendMessage(false, nil, nil)
             XCTAssertTrue(chat.reach { chat.sent.contains { $0.text == "abc" } || chat.chat.nextTransaction.with { $0 != nil } }, "\(index)")
@@ -1119,6 +1103,24 @@ extension ChatHistoryMediaModeTests {
         chat.push(anna, mode: .customChatContents(contents: welcome))
         chat.chat.chatInteraction.sendInlineResult(cats.0, cats.1)
         XCTAssertEqual([welcome.enqueued.count, chat.everyMessage(in: anna, Namespaces.Message.Local).count], [1, 0])
+    }
+
+    func testAReplyWrittenAfterSomethingScheduledKeepsItsMessage() throws {
+        let ids = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }, file = localTestFile(9, mime: "audio/ogg", attributes: []), schedule = ChatInteraction.Schedule(date: Date(timeIntervalSinceNow: 3600))
+        for send in try [{ $0.sendMedias([file], ChatTextInputState(), false, nil, false, schedule, false, nil, false) }, contactAndFileSends(schedule)[1].send] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.type("", replyingTo: ids[0], in: anna)
+            send(interaction)
+            send(interaction)
+            XCTAssertTrue(chat.reach { chat.state.interfaceState.replyMessageId == nil && chat.write { transaction in
+                (1 ... 2).map { transaction.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.ScheduledLocal, id: $0))?.replyAttribute?.messageId }
+            } == [ids[0], ids[0]] })
+            if chat.navigation.controller !== chat.chat { chat.navigation.back(animated: false, checkHandler: false) }
+            chat.type("abc", replyingTo: ids[1], in: anna)
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.count == 1 })
+            XCTAssertEqual(chat.sent.first?.replyAttribute?.messageId, ids[1])
+        }
     }
 
     func testWhatIsTypedRightAfterASendStaysInTheField() throws {

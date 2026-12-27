@@ -238,6 +238,7 @@ final class PeerMediaListPresentation {
             return address
         })
         fields["instant"] = .bool(hasInstantPage(message))
+        fields["copyProtected"] = .bool(message.isCopyProtected(cachedData: interface.presentation.cachedData))
         fields["thumb"] = ""
         fields["entities"] = LoomInputRichText.displayRecords([])
         guard let webpage = message.anyMedia as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content else { return fields }

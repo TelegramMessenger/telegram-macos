@@ -30,6 +30,7 @@ mod open_type;
 mod pdf;
 mod photo_editing;
 mod picture;
+mod picture_color;
 mod plain_pictures;
 mod qr;
 mod sound;

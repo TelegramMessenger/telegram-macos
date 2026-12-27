@@ -666,12 +666,7 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
                 appendNotice(for: message, text: L.chat.videoProccessingService, notice: .processing)
             }
             if let attr = message.paidStarsAttribute, let author = message.author, message.peers[message.id.peerId]?.isUser == true {
-                let count: Int
-                switch entry {
-                case let .groupedPhotos(values, _): count = values.count
-                case .MessageEntry: count = 1
-                default: count = 0
-                }
+                let count = entry.messages.count
                 let stars = L.star.listItemCount(Int(attr.stars.value) * count)
                 let isPeer = author.id == message.id.peerId
                 let text = count == 1
@@ -746,11 +741,11 @@ public func messageEntries(_ messagesEntries: [MessageHistoryEntry], location: C
     let hasAnyPerMessageOverride = !pollAnswersLoading.isEmpty || searchState != nil || threadLoading != nil || !updatingMedia.isEmpty || !transribeState.isEmpty || hasVoiceTranscriptionOption || !localVoiceTranscriptions.isEmpty || translate != nil || !mediaRevealed.isEmpty || storyReadId != nil || !peerStoryStats.isEmpty || !codeSyntaxByMessage.isEmpty || messageEffects != nil || !factCheckRevealed.isEmpty || !solutionRevealed.isEmpty || !spoilersRevealed.isEmpty || !quoteRevealedByMessage.isEmpty || !detailsExpandedByMessage.isEmpty || walletFiatRate != nil
 
     func flushGroupedPhotos() {
-        guard !groupedPhotos.isEmpty else { return }
-        if let currentGroupInfo = groupInfo {
-            let groupEntry: ChatHistoryEntry = groupedPhotos.count > 1 ? .groupedPhotos(groupedPhotos, groupInfo: currentGroupInfo) : groupedPhotos[0]
-            entries.append(groupEntry)
-            appendNotices(for: groupEntry)
+        guard let currentGroupInfo = groupInfo else { return }
+        let isAlbum = groupedPhotos.count > 1 && groupedPhotos.compactMap { $0.message?.media.first }.albums.count == 1
+        for entry in isAlbum ? [.groupedPhotos(groupedPhotos, groupInfo: currentGroupInfo)] : groupedPhotos {
+            entries.append(entry)
+            appendNotices(for: entry)
         }
         groupedPhotos.removeAll(keepingCapacity: true)
         groupInfo = nil

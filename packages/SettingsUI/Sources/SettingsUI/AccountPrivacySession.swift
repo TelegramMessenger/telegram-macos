@@ -1,3 +1,6 @@
+import ChatInputText
+import ChatModeTypes
+import FeatureNavigation
 import HiddenChats
 import SwiftSignalKit
 import TelegramCore
@@ -56,9 +59,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
             guard let kind = SelectivePrivacySettingsKind(rawValue: name) else { return }
             whenLoaded(Self.canPresent(screen, context)) { info in
                 guard let navigation = navigation() else { return }
-                let input = PrivacyRuleInput(kind: kind, current: info[keyPath: kind.path], calls: kind.callSettings ? info.voiceCallsP2P : nil,
-                                             discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings)
-                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": input], navigation: navigation)
+                LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(shortcut: kind, settings: info)], navigation: navigation)
             }
         }
     }
@@ -206,4 +207,63 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
 
 public func removeUntilPrivacyAndSecurity(_ navigation: LoomNavigationHost) {
     navigation.removeUntil { ($0 as? LoomScreenController)?.screenId == "settings.privacy" }
+}
+
+final class PrivacyFollowUpPage: LoomBoundLibrary, LoomPageBackend {
+    private let context: any AccountContextProtocol
+    init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard context.account === backend.engine.account else { return false }
+        let engine = backend.engine
+        switch write.fields {
+        case let .applyTimer(seconds):
+            guard let timeout = Int32(exactly: seconds) else { call.reply(false); return true }
+            call.waiveTimeout()
+            let share = AutoremoveChats(context, timeout: timeout) { ids in
+                _ = engine.peers.setChatMessageAutoremoveTimeouts(peerIds: ids, timeout: timeout).startStandalone()
+                DispatchQueue.main.async { call.reply(true) }
+            }
+            LoomScreens.present("share.modal", context: context, native: ["share": share], window: context.window)
+        case .verifyAge:
+            let bot = engine.data.get(TelegramEngine.EngineData.Item.Configuration.App()) |> castError(String.self) |> mapToSignal { config -> Signal<EnginePeer, String> in
+                guard let name = config.data?["verify_age_bot_username"] as? String, !name.isEmpty else { return .fail("failed") }
+                return engine.peers.resolvePeerByName(name: name, referrer: nil) |> castError(String.self) |> mapToSignal { result -> Signal<EnginePeer, String> in
+                    switch result {
+                    case .progress: return .complete()
+                    case let .result(peer): return peer.map { .single($0) } ?? .fail("failed")
+                    }
+                }
+            } |> take(1) |> deliverOnMainQueue
+            call.onCancel(bot.start(next: { [context] peer in
+                if AppActions.perform(.featureOpenMainMiniApp, context, peer) != nil { call.reply() } else { call.fail("failed") }
+            }, error: { call.fail(.string($0)) }).dispose)
+        default: return false
+        }
+        return true
+    }
+}
+
+private final class AutoremoveChats: ShareObject, ShareAutoDeletionPicker {
+    private let picked: ([PeerId]) -> Void
+    let autoDeletionTimeout: Int32
+
+    init(_ context: any AccountContextProtocol, timeout: Int32, picked: @escaping ([PeerId]) -> Void) {
+        autoDeletionTimeout = timeout
+        self.picked = picked
+        super.init(context)
+    }
+
+    override var hasCaptionView: Bool { false }
+    override var blockCaptionView: Bool { true }
+    override var hasFolders: Bool { false }
+    override var alwaysEnableDone: Bool { true }
+    override func perform(to peerIds: [PeerId], threadId _: Int64?, comment _: ChatTextInputState? = nil, sendPaidMessageStars _: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+        picked(peerIds)
+        return .complete()
+    }
+    override func possibilityPerformTo(_ peer: Peer) -> Bool { !peer.isSecretChat && !peer.isBot && (peer.isUser || peer.groupAccess.canEditGroupInfo) }
 }

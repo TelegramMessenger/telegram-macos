@@ -369,7 +369,7 @@ final class StoryListView {
         if let placement = stagePlacement(input: inputView?.kind, wide: presentation?.wideInput == true, recording: presentation?.inputRecording != nil) {
             containerBox = placement.container
             stageSurface?.view.frame = surfaceFrame
-            inputView?.stageX = containerBox.minX
+            inputView?.stage = (containerBox.minX, size.width)
             if let inputView, inputView.window != nil, placement.input.height > 0 {
                 inputView.frame = placement.input.offsetBy(dx: containerBox.minX, dy: 0)
             }
@@ -645,7 +645,7 @@ final class StoryListView {
             guard let context else { return }
             switch id {
             case "saved":
-                _ = Sender.enqueue(message: .message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []), context: context, peerId: context.peerId).start()
+                _ = Sender.enqueue(messages: [.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])], context: context, peerId: context.peerId).start()
                 arguments?.actions?.notice("musicSaved")
             case "profile":
                 _ = context.engine.peers.addSavedMusic(file: .standalone(media: file)).start()

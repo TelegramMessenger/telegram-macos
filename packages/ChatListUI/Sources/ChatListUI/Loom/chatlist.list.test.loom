@@ -734,3 +734,61 @@ test "condensed ringed and community avatars select the chat while chats are bei
     expect(element("marked-comm-plain").visible)
     expectCall("app.activateRow", count: 0)
 }
+
+test "avatar marks and community badge match avatar size at heights 62 and 70 without covering online or topics" {
+    set(tokens: ["chatRowHeight": 62, "chatRowAvatar": 46])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "comm", "kind": "chat", "avatar": "avatar", "title": "Team", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "community": true, "stack": true, "canPreview": true, "swipe": ["topic": false], "archived": false, "peerId": "10"],
+            ["id": "call", "kind": "chat", "avatar": "avatar", "title": "Voice", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "call": true, "peerId": "11"],
+            ["id": "timer", "kind": "chat", "avatar": "avatar", "title": "Secret", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": ["seconds": 86400], "peerId": "12"],
+            ["id": "star", "kind": "chat", "avatar": "avatar", "title": "Club", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "star": true, "peerId": "13"]
+        ]
+    ])
+    expect(element("avatar-comm").frame.width == 46 && element("community-comm").visible && !element("peek-avatar-comm").exists)
+    expect(element("folder-drag-mark-community-comm").frame.width == 48 && element("folder-drag-mark-community-comm").frame.height == 48)
+    expect(element("folder-drag-mark-call-call").visible && element("folder-drag-mark-call-call").frame.x == element("avatar-call").frame.x + 29)
+    expect(element("folder-drag-mark-timer-timer").visible && element("folder-drag-mark-timer-timer").frame.x == element("avatar-timer").frame.x + 28)
+    expect(element("folder-drag-mark-star-star").visible && element("folder-drag-mark-star-star").frame.width == 50 && element("folder-drag-mark-star-star").frame.height == 46)
+    tap("avatar-comm")
+    tap("community-comm")
+    expectCall("app.activateRow", args: ["comm", "community"], count: 2)
+    tap("row-plate-comm")
+    expectCall("app.activateRow", args: ["comm", "open"])
+    handle("rowMenuPick", args: [["selectChats", "call", true]])
+    tap("community-comm")
+    expect(element("marked-comm").visible)
+    handle("select", args: ["call"])
+    set(tokens: [:])
+    expect(element("folder-drag-mark-community-comm").frame.width == 52 && element("folder-drag-mark-community-comm").frame.height == 52)
+    expect(element("folder-drag-mark-call-call").visible && element("folder-drag-mark-call-call").frame.x == element("avatar-call").frame.x + 33)
+    expect(element("folder-drag-mark-timer-timer").visible && element("folder-drag-mark-timer-timer").frame.x == element("avatar-timer").frame.x + 32)
+    expect(element("folder-drag-mark-star-star").visible && element("folder-drag-mark-star-star").frame.width == 54 && element("folder-drag-mark-star-star").frame.height == 50)
+    tap("community-comm")
+    expectCall("app.activateRow", args: ["comm", "community"], count: 3)
+    set(tokens: ["chatRowHeight": 62, "chatRowAvatar": 46])
+    set(rows: [
+        "width": 328,
+        "head": [],
+        "pinned": [],
+        "rest": [
+            ["id": "live", "kind": "chat", "avatar": "avatar", "title": "Stream", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "timer": "", "story": ["live": true, "total": 1, "unseen": 1, "badgeHeight": 16], "peerId": "14"],
+            ["id": "online", "kind": "chat", "avatar": "avatar", "title": "Anna", "topicIcon": "", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "online": true, "timer": ["seconds": 86400], "star": true, "call": true, "peerId": "15"],
+            ["id": "topic", "kind": "chat", "avatar": "avatar", "title": "General", "topicIcon": ":general", "typing": "", "badge": "", "date": "", "text": [], "tags": [], "online": true, "timer": "1d", "star": true, "call": true, "community": true, "live": true, "peerId": "16"]
+        ]
+    ])
+    expect(element("folder-drag-mark-live-live").visible && element("folder-drag-mark-live-live").frame.width == 46)
+    expect(element("online").visible && element("folder-drag-mark-online-online").visible)
+    expect(!element("folder-drag-mark-timer-online").exists && !element("folder-drag-mark-star-online").exists && !element("folder-drag-mark-call-online").exists)
+    expect(element("topic").visible)
+    expect(!element("folder-drag-mark-online-topic").exists && !element("folder-drag-mark-timer-topic").exists && !element("folder-drag-mark-star-topic").exists && !element("folder-drag-mark-call-topic").exists && !element("folder-drag-mark-community-topic").exists && !element("community-topic").exists && !element("folder-drag-mark-live-topic").exists)
+    set(tokens: [:])
+    expect(element("folder-drag-mark-live-live").visible && element("folder-drag-mark-live-live").frame.width == 50)
+    expect(element("online").visible && element("folder-drag-mark-online-online").visible)
+    expect(!element("folder-drag-mark-timer-online").exists && !element("folder-drag-mark-star-online").exists && !element("folder-drag-mark-call-online").exists)
+    expect(element("topic").visible)
+    expect(!element("folder-drag-mark-online-topic").exists && !element("folder-drag-mark-timer-topic").exists && !element("folder-drag-mark-star-topic").exists && !element("folder-drag-mark-call-topic").exists && !element("folder-drag-mark-community-topic").exists && !element("community-topic").exists && !element("folder-drag-mark-live-topic").exists)
+}

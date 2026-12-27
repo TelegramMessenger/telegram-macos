@@ -61,7 +61,7 @@ test "rows preserve each source's order and captions" {
     expect(element("r42_0_19").frame.y < element("r42_0_8").frame.y)
     expect(element("r42_0_8").frame.y < element("r42_0_70").frame.y)
     expect(element("r42_0_19").text == "Very long document name that exceeds the width of the available single line report.pdf Show In Finder")
-    expect(element("r42_0_8").text == "Private.pdf Show In Finder")
+    expect(element("r42_0_8").text == "Private.pdf " + fileMetadata(data.recent[1]))
     expect(element("r42_0_70").text == "Report.pdf Show In Finder")
 }
 

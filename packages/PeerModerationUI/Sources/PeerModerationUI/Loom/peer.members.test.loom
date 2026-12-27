@@ -138,3 +138,17 @@ test "directory close navigates back and edit toggles the shared bar state" {
     handle("barButton", args: ["edit"])
     expect(!editing && (element("directorySearch").exists ? count(bar) == 0 : bar[1].title == "Navigation.Edit"))
 }
+
+test "Desktop member search passes the name even when no loaded member matches" {
+    set(query: "Rosa")
+    expect(count(directoryRows(query)) == 0)
+    handle("barButton", args: ["search"])
+    expectCall("ui.request", args: [["search", "Rosa"]])
+}
+
+test "Desktop and grouped rows show roles and custom ranks" {
+    expect(contains(element("1").text, " owner"))
+    expect(contains(element("30").text, " admin"))
+    expect(contains(element("31").text, "Mod") && !contains(element("31").text, " admin"))
+    expect(contains(element("32").text, "Guide"))
+}

@@ -1914,6 +1914,12 @@ private final class PluginStoreSpace: LoomStoreSpace {
         }
         let fields = ops.compactMap(Self.preview)
         guard fields.count == ops.count else { failed(.quota, nil); return }
+        if !session.context.point.background,
+           owner.registry.record(session.id)?.storeAutosave == true,
+           ops.allSatisfy({ if case .set = $0 { return true } else { return false } }) {
+            space.apply(ops, failed: failed)
+            return
+        }
         owner.confirmMutation(session, fields: fields) { [weak self] allowed in
             guard allowed, let self, self.allowed else { failed(.unavailable, nil); return }
             self.space.apply(ops, failed: failed)

@@ -18,6 +18,7 @@ state category = "privateChats"
 state focus = ""
 state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []] from notifications.category(category)
 state appSounds = ["cloud": nil] from notifications.sounds(["kind": "app"])
+state previousTone = "default"
 state barTitle = ""
 state menuId = ""
 state menuHidesContent = false
@@ -114,7 +115,8 @@ on deleteAll() { notifications.removeExceptions(category, exceptionIds()) }
 on toggle(id) {
     if id == "enabled" { notifications.toggleCategory(category) }
     if id == "audible" && separateSound() && settings.enabled {
-        notifications.setTone(["kind": "category", "category": category], settings.tone == "none" ? "default" : "none")
+        if settings.tone != "none" { previousTone = settings.tone }
+        notifications.setTone(["kind": "category", "category": category], settings.tone == "none" ? previousTone : "none")
     }
     if id == "important" { notifications.toggleImportant(category) }
     if id == "previews" { notifications.toggleCategoryPreviews(category) }

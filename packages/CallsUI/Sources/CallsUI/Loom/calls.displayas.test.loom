@@ -1,3 +1,96 @@
+test "Schedule accepts the minute suggested at 12:30:55 without another edit" {
+    scenario("fiveSeconds")
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    handle("primary")
+    expectCall("ui.shakeWhole", count: 0)
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1706704320]], count: 1)
+}
+
+test "the default near the end of a 25 hour day still leaves over ten seconds" {
+    scenario("longDay")
+    tap("schedule")
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1825650060]], count: 1)
+}
+
+test "Schedule skips a minute exactly ten seconds away and still checks manual edits" {
+    scenario("tenSeconds")
+    tap("schedule")
+    tap("schedule-day")
+    expectCall("ui.pickDay", args: ["scheduleDayPicked", "schedule-day", 1706745600, 7])
+    handle("scheduleDayPicked", args: [1706659200])
+    expect(scheduleDate == 1706704320)
+    handle("scheduleTimePicked", args: [["hours": 12, "minutes": 31, "seconds": 0]])
+    expect(element("suggested-time").text == "today at 12:32")
+    set(now: 1706704249)
+    handle("primary")
+    expectCall("ui.shakeWhole", args: ["schedule-pickers"], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("scheduleTimePicked", args: [["hours": 12, "minutes": 31, "seconds": 1]])
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1706704261]], count: 1)
+}
+
+test "Start With can retry the suggested minute when the stream window fails to open" {
+    scenario("fiveSeconds")
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    handle("cancel")
+    expectCall("ui.publish", args: [1706704320], count: 1)
+    handle("rtmpOpened", args: [false])
+    handle("cancel")
+    expectCall("ui.publish", args: [1706704320], count: 2)
+    handle("rtmpOpened", args: [true])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.shakeWhole", count: 0)
+}
+
+test "changing the day adjusts a future time ten seconds away but keeps eleven seconds" {
+    scenario("tenSeconds")
+    set(scheduleDate: 1706790660)
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    expect(scheduleDate == 1706704320)
+    set(scheduleDate: 1706790661)
+    handle("scheduleDayPicked", args: [1706659200])
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1706704261]], count: 1)
+}
+
+test "at 23:59:49 the first available minute is midnight on February 1" {
+    scenario("beforeMidnight")
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    expect(scheduleDate == 1706695200)
+    expect(element("suggested-time").text == "tomorrow at 00:00")
+    tap("suggested-time")
+    expect(element("schedule-day").text == "Feb 1")
+    expect(!element("suggested-time").exists)
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1706745600]], count: 1)
+}
+
+test "at 23:59:50 the next day starts with a usable 00:01 for Start With" {
+    scenario("monthEnd")
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    expect(element("suggested-time").text == "tomorrow at 00:01")
+    tap("suggested-time")
+    expect(scheduleDate == 1706745660)
+    handle("cancel")
+    expectCall("ui.publish", args: [1706745660], count: 1)
+}
+
+test "selecting tomorrow with only ten seconds until midnight advances to 00:01" {
+    scenario("monthEnd")
+    set(scheduleDate: 1706659200)
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706745600])
+    handle("primary")
+    expectCall("ui.done", args: [["peerId": "10", "scheduleDate": 1706745660]], count: 1)
+}
+
 test "a channel stays visible when the available identities change order" {
     tap("peer.20")
     advance(100)

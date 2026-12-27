@@ -90,3 +90,13 @@ test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["Ada L"])
     expectCall("ui.request", args: [["search", "Ada L"]], count: 1)
 }
+
+test "escape clears the member search before the window closes" {
+    set(initData: ["ready": true, "selected": [], "limit": 100], query: "bo", list: ["ready": true, "query": "bo", "items": []])
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.request", count: 1)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}

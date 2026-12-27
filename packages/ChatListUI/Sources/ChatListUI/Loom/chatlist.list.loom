@@ -469,7 +469,7 @@ component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", 
                 }
                 else if lottie != "" { ArchiveRowPortrait(source: lottie, animate: chat.animate, hidden: false, reveal: "", size: side) }
                 else { Avatar(image: chat.avatar, size: side).id("avatar-" + chat.id) }
-                ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: side - 50, y: side - 50)
+                ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 0, y: 0, size: side, selecting: marking)
                 if badge != "" {
                     ZStack(alignment: .bottomTrailing) {
                         UnreadCount(variant: .avatar, text: badge, state: rowFields.badgeState(chat, active))
@@ -485,28 +485,31 @@ component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", 
     }.fillWidth().fillHeight()
 }
 
-component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10) {
-    if rowFields.live(chat) { ZStack(alignment: .top) { Icon(name: active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: 50).margin(leading: x, top: y - 10 + rowFields.liveTop(chat)).accessibility(role: "none").id("folder-drag-mark-live-" + chat.id) }
-    if chat.timer != "" && !chat.community && !rowFields.online(chat) && !rowFields.call(chat) {
-        let timer = rowFields.timer(chat)
-        if timer != "" && !(chat.compact && chat.badge != "") {
-            marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer), smooth: smoothText).margin(leading: x + 32, top: y + 29).id("folder-drag-mark-timer-" + chat.id)
+component ChatAvatarMarks(chat, active, selectedRow = false, x = 10, y = 10, size = 50, selecting = false) {
+    if (chat.topicIcon ?? "") == "" {
+        if rowFields.live(chat) { ZStack(alignment: .top) { Icon(name: active ? "icon.chatListLiveActive" : "icon.chatListLive") }.frame(width: size).margin(leading: x, top: y + size - 60 + rowFields.liveTop(chat)).accessibility(role: "none").id("folder-drag-mark-live-" + chat.id) }
+        if (chat.timer ?? "") != "" && !chat.community && !rowFields.online(chat) && !rowFields.call(chat) {
+            let timer = rowFields.timer(chat)
+            if (timer ?? "") != "" && !(chat.compact && chat.badge != "") {
+                marks.TimerBadge(peer: chat.peerId, label: timer, size: rowFields.timerFontSize(timer), smooth: smoothText).margin(leading: x + size - 18, top: y + size - 21).id("folder-drag-mark-timer-" + chat.id)
+            }
         }
-    }
-    if chat.community && !chat.compact {
-        ZStack(alignment: .bottomTrailing) {
-            ChatListCommunityGlass { Icon(name: "icon.chatListCommunityDropdown", size: 20) }
-                .frame(width: 20, height: 20)
-                .id("community-" + chat.id).pressScale(1.03).onTap { emit("community", chat.id) }.accessibility(l10n("CommunityView.Title"), role: "button")
-        }.frame(width: 52, height: 52).margin(leading: x, top: y).id("folder-drag-mark-community-" + chat.id)
-    }
-    if rowFields.star(chat) {
-        ZStack(alignment: .bottomTrailing) {
-            if active { Icon(name: "icon.chatListStarActive") } else { marks.StarBadge() }
-        }.frame(width: 54, height: 50).margin(leading: x, top: y).accessibility(role: "none").id("folder-drag-mark-star-" + chat.id)
-    }
-    if rowFields.call(chat) && !(chat.compact && chat.badge != "") {
-        CallBadge(selected: selectedRow, compact: chat.compact, still: liteAnimations).margin(leading: x + 33, top: y + 32).id("folder-drag-mark-call-" + chat.id)
+        if chat.community && !chat.compact {
+            ZStack(alignment: .bottomTrailing) {
+                ChatListCommunityGlass { Icon(name: "icon.chatListCommunityDropdown", size: 20) }
+                    .frame(width: 20, height: 20)
+                    .id("community-" + chat.id).pressScale(selecting ? 1 : 1.03).onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }
+                    .focusable(!selecting).accessibility(selecting ? "" : l10n("CommunityView.Title"), role: selecting ? "none" : "button")
+            }.frame(width: size + 2, height: size + 2).margin(leading: x, top: y).id("folder-drag-mark-community-" + chat.id)
+        }
+        if rowFields.star(chat) && !rowFields.online(chat) {
+            ZStack(alignment: .bottomTrailing) {
+                if active { Icon(name: "icon.chatListStarActive") } else { marks.StarBadge() }
+            }.frame(width: size + 4, height: size).margin(leading: x, top: y).accessibility(role: "none").id("folder-drag-mark-star-" + chat.id)
+        }
+        if rowFields.call(chat) && !rowFields.online(chat) && !(chat.compact && chat.badge != "") {
+            CallBadge(selected: selectedRow, compact: chat.compact, still: liteAnimations).margin(leading: x + size - 17, top: y + size - 18).id("folder-drag-mark-call-" + chat.id)
+        }
     }
 }
 
@@ -574,6 +577,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
                 HStack(spacing: textLeading - side - 10, alignment: .top) {
                     ZStack(alignment: .topLeading) {
+                        if chat.stack && chat.topicIcon == "" { CommunityAvatarStack(size: side) }
                         if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: side) }
                         else if hasRing {
                             ChatAvatarRing(chat: chat, ring: ring, storyTap: storyTap, active: active, size: side, inset: 0, selecting: selecting)
@@ -597,6 +601,9 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                         } else { Avatar(image: chat.avatar, size: side).id("avatar-" + chat.id) }
                         if rowFields.online(chat) && chat.topicIcon == "" {
                             ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
+                        }
+                        if chat.topicIcon == "" && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
+                            ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, x: 0, y: 0, size: side, selecting: selecting)
                         }
                         ChatAvatarHold(chat: chat, size: side, tap: storyTap ? "story" : "open", selecting: selecting)
                     }.frame(width: side, height: side).margin(top: topicRow ? titleTop : ((tokens.chatRowHeight ?? rowHeight) - side) / 2)
@@ -680,8 +687,8 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 if rowFields.online(chat) && shown {
                     marks.OnlineDot(active: active, visible: !peek && (full || chat.badge == "")).margin(leading: 45, top: 48).opacity(prefill(fill) ? 0 : 1).id("folder-drag-mark-online-" + chat.id)
                 }
-                if shown && !prefill(fill) && (chat.timer != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
-                    ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow)
+                if shown && !prefill(fill) && ((chat.timer ?? "") != "" || chat.community || chat.star || chat.call || rowFields.live(chat)) {
+                    ChatAvatarMarks(chat: chat, active: active, selectedRow: selectedRow, selecting: selecting)
                 }
                 if shown && !prefill(fill) {
                     let storyTap = full && rowFields.storyRing(chat) != "" && (chat.storyTap ?? !chat.forumSelected)

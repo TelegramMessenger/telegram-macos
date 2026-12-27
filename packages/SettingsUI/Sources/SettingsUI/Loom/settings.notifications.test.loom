@@ -11,6 +11,11 @@ test "the reactions shortcut enables contacts like the detail switch" {
     set(prefs: ["reactionMessages": "everyone"])
     handle("categoryToggle", args: ["reactions"])
     expectCall("notifications.setReactions", args: ["nobody"], count: 1)
+    set(prefs: ["reactionMessages": "nobody", "storiesMute": "unmuted", "exceptions": []])
+    handle("categoryToggle", args: ["stories"])
+    expectCall("notifications.toggleCategory", args: ["stories"], count: 1)
+    handle("categoryToggle", args: ["reactions"])
+    expectCall("notifications.setReactions", args: ["everyone"], count: 1)
 }
 
 test "top rows reach the same calls" {

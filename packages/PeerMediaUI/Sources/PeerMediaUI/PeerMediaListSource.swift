@@ -186,7 +186,7 @@ final class PeerMediaListSource: LoomPageBackend {
                 }))
             }
         }
-        disposables.add((interaction.selectionUpdates |> map { $0.value?.selectedIds } |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] _ in self?.schedulePublish() }))
+        disposables.add((interaction.presentationUpdates |> deliverOnMainQueue).start(next: { [weak self] _ in self?.schedulePublish() }))
         disposables.add((combineLatest(appearanceSignal, profileTheme) |> deliverOnMainQueue).start(next: { [weak self] appearance, profile in
             guard let self else { return }
             presentedTheme = appearance.presentation

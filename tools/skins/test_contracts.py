@@ -34,7 +34,7 @@ class ContractCoverageTests(unittest.TestCase):
         tokens = style.get("tokens", {})
         self.assertEqual(tokens.get("buttonHoverFallback"), 0)
         self.assertEqual(tokens.get("buttonFeedback"), 0)
-        allowed_rectangular = {"ChatSelectionActions.loom", "GlassSegments.loom", "RowSurface.loom"}
+        allowed_rectangular = {"ChatSelectionActions.loom", "GalleryCloseButton.loom", "GlassSegments.loom", "RowSurface.loom"}
         violations = []
         for folder in (root / "skins/tdesktop/components", root / "skins/desktop-base/components"):
             for path in sorted(folder.glob("*.loom")):

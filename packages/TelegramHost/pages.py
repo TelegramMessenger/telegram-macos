@@ -544,7 +544,6 @@ def main():
         parser.error(f"--limit must be positive and at most {threading.TIMEOUT_MAX} seconds")
     program = (options.program or default_program()).resolve()
     pages = registry(program.parent)
-    sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
     if options.only:
         unknown = sorted(set(options.only) - pages.keys())
         if unknown:
@@ -552,6 +551,7 @@ def main():
         pages = {name: page for name, page in pages.items() if name in options.only}
     if not pages:
         sys.exit("There are no pages beside the program")
+    sources = {name: file.read_text(encoding="utf-8") for name, file in documents().items() if name in pages}
     wanted = [request(page, sources.get(name, "")) for name, page in pages.items()]
     if options.click:
         text = clicks(program, wanted, options.jobs, options.limit)

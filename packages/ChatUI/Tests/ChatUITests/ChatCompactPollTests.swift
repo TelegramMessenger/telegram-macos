@@ -133,28 +133,30 @@ extension ChatHistoryMediaModeTests {
         let entry: ChatHistoryEntry
     }
 
+    private var pollPeerId: PeerId { PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)) }
+
     private func makeQuiz(solution: TelegramMediaPollResults.Solution? = nil, voted: Bool = true, isQuiz: Bool = true,
                           deadlineTimeout: Int32? = nil, openAnswers: Bool = false, attached: Media? = nil,
-                          options: [TelegramMediaPollOption]? = nil) -> TelegramMediaPoll {
+                          options: [TelegramMediaPollOption]? = nil, recentVoters: [PeerId] = []) -> TelegramMediaPoll {
         let opts = options ?? ["Red", "Green", "Blue"].enumerated().map {
             TelegramMediaPollOption(text: $0.element, entities: [], opaqueIdentifier: Data([UInt8($0.offset)]), date: nil, addedBy: nil)
         }
-        let voters: [TelegramMediaPollOptionVoters]? = isQuiz ? [
+        let voters: [TelegramMediaPollOptionVoters]? = isQuiz || !recentVoters.isEmpty ? [
             .init(selected: voted, opaqueIdentifier: Data([0]), count: 12, isCorrect: false),
-            .init(selected: false, opaqueIdentifier: Data([1]), count: 30, isCorrect: true),
+            .init(selected: false, opaqueIdentifier: Data([1]), count: 30, isCorrect: true, recentVoters: recentVoters),
             .init(selected: false, opaqueIdentifier: Data([2]), count: 7, isCorrect: false)
         ] : nil
-        return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 9_200_001), publicity: .anonymous,
+        return TelegramMediaPoll(pollId: MediaId(namespace: Namespaces.Media.CloudPoll, id: 9_200_001), publicity: recentVoters.isEmpty ? .anonymous : .public,
                                  kind: isQuiz ? .quiz(multipleAnswers: false) : .poll(multipleAnswers: false),
                                  text: "Pick a colour", textEntities: [], options: opts, correctAnswers: isQuiz ? [Data([1])] : nil,
-                                 results: TelegramMediaPollResults(voters: voters, totalVoters: isQuiz ? 49 : 0, recentVoters: [], solution: solution, hasUnseenVotes: nil, canViewStats: false),
+                                 results: TelegramMediaPollResults(voters: voters, totalVoters: voters == nil ? 0 : 49, recentVoters: [], solution: solution, hasUnseenVotes: nil, canViewStats: false),
                                  isClosed: false, deadlineTimeout: deadlineTimeout, deadlineDate: nil, pollHash: 0, openAnswers: openAnswers, attachedMedia: attached)
     }
 
     private func pollRow(poll: TelegramMediaPoll, text: String = "", attributes: [MessageAttribute] = [], revealed: Bool = false,
                          bubble: Bool = true, bot: Bool = false, timestamp: Int32 = 1_800_000_000, id: Int32 = 1, flags: MessageFlags = [],
                          translate: ChatLiveTranslateContext.State.Result? = nil, quoteRevealed: Set<Int> = [], in context: MediaModeTestContext) throws -> PollRow {
-        let plain = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2)), name: "Alice")
+        let plain = user(pollPeerId, name: "Alice")
         let peer = bot ? makeChatTestUser(id: plain.id, firstName: "Quizzer", botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil)) : plain
         let message = makeChatTestMessage(stableId: UInt32(id), id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: id), timestamp: timestamp,
                                           flags: flags.union(.Incoming), author: peer, text: text, attributes: attributes, media: [poll], peers: SimpleDictionary([peer.id: peer]))
@@ -278,6 +280,10 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(mapAnchor.height, 120, accuracy: 0.5)
             XCTAssertLessThan(mapAnchor.maxY, try XCTUnwrap(withMapDrawn.body).origin.y + 1)
 
+            let voted = try pollRow(poll: makeQuiz(isQuiz: false, recentVoters: [pollPeerId]), in: context)
+            let extras = try XCTUnwrap(voted.item.drawnBubble(width: 460, textOffset: 0, backingScale: 2)).extras
+            let avatar = try XCTUnwrap(extras.rich.first { $0.id == "poll.oAQ==.voters.a0" }?.frame)
+            XCTAssertEqual(extras.anchors.last { $0.frame.contains(CGPoint(x: avatar.midX, y: avatar.midY)) }?.id, "poll:option:AQ==")
             let optMediaPoll = makeQuiz(voted: false, isQuiz: false, options: [
                 .init(text: "One", entities: [], opaqueIdentifier: Data([0]), media: localTestPhoto(9_600_001), date: nil, addedBy: nil),
                 .init(text: "Place", entities: [], opaqueIdentifier: Data([1]), media: map, date: nil, addedBy: nil),

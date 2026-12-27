@@ -28,13 +28,26 @@ fn find(character: char) -> (Property, u8) {
     }
 }
 
+static FREQUENT: [Property; 0x3400] = {
+    let mut properties = [Property::Any; 0x3400];
+    let mut index = 0;
+    while index < RANGES.len() {
+        let (mut value, last, property, _) = RANGES[index];
+        while value <= last && value < 0x3400 {
+            properties[value as usize] = property;
+            value += 1;
+        }
+        index += 1;
+    }
+    properties[0x200D] = Property::Joiner;
+    properties
+};
+
 #[inline]
 fn property(character: char) -> Property {
     match u32::from(character) {
-        0x20..=0x7E | 0x400..=0x482 | 0x61D..=0x64A | 0x3041..=0x3096 | 0x30A1..=0x30FC | 0x3400..=0xA4CF => {
-            Property::Any
-        }
-        0x200D => Property::Joiner,
+        value @ (..0x1100 | 0x1200..0x3400) => FREQUENT[value as usize],
+        0x3400..=0xA4CF => Property::Any,
         0x1100..=0x115F | 0xA960..=0xA97C => Property::Leading,
         0x1160..=0x11A7 | 0xD7B0..=0xD7C6 => Property::Vowel,
         0x11A8..=0x11FF | 0xD7CB..=0xD7FB => Property::Trailing,
@@ -87,6 +100,49 @@ impl Context {
     }
 }
 
+static STANDS_ALONE: [u64; 0x800] = {
+    let mut bits = [u64::MAX; 0x800];
+    let mut index = 0;
+    while index < RANGES.len() {
+        let (first, last, property, _) = RANGES[index];
+        if matches!(property, Property::Extend | Property::Spacing | Property::Joiner | Property::Prepend) {
+            bits = without(bits, first, last);
+        }
+        index += 1;
+    }
+    bits = without(bits, 0xD, 0xD);
+    bits = without(bits, 0x200D, 0x200D);
+    bits = without(bits, 0x1100, 0x11FF);
+    bits = without(bits, 0xA960, 0xA97C);
+    bits = without(bits, 0xD7B0, 0xD7FF);
+    without(bits, 0x1F1E6, 0x1F1FF)
+};
+
+const fn without(mut bits: [u64; 0x800], mut value: u32, last: u32) -> [u64; 0x800] {
+    while value <= last && value < 0x2_0000 {
+        bits[value as usize / 64] &= !(1 << (value % 64));
+        value += 1;
+    }
+    bits
+}
+
+#[inline]
+fn lone_length(text: &[u8]) -> usize {
+    let holds = |place: usize, last: u8| STANDS_ALONE.get(place).is_some_and(|bits| bits >> (last & 63) & 1 != 0);
+    let part = |byte: u8| usize::from(byte & 63);
+    match *text {
+        [lead, ..] if lead.is_ascii() => usize::from(lead != b'\r'),
+        [lead @ 0xC2..=0xDF, last, ..] if holds(part(lead & 31), last) => 2,
+        [lead @ 0xE0..=0xEF, middle, last, ..] if holds(part(lead & 15) << 6 | part(middle), last) => 3,
+        [lead @ 0xF0..=0xFF, second, third, last, ..]
+            if holds(part(lead & 7) << 12 | part(second) << 6 | part(third), last) =>
+        {
+            4
+        }
+        _ => 0,
+    }
+}
+
 #[inline]
 pub fn cluster_end(text: &str, start: usize) -> usize {
     if let [first, second, ..] = text.as_bytes()[start..]
@@ -94,6 +150,15 @@ pub fn cluster_end(text: &str, start: usize) -> usize {
         && second.is_ascii()
     {
         return start + 1 + usize::from([first, second] == *b"\r\n");
+    }
+    other_cluster_end(text, start)
+}
+
+fn other_cluster_end(text: &str, start: usize) -> usize {
+    let rest = &text.as_bytes()[start..];
+    let length = lone_length(rest);
+    if length != 0 && (length == rest.len() || lone_length(&rest[length..]) != 0) {
+        return start + length;
     }
     let mut characters = text[start..].char_indices();
     let Some((_, first)) = characters.next() else { return start };

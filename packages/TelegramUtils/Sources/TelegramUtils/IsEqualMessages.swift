@@ -16,7 +16,7 @@ public func isEqualMessages(_ lhsMessage: Message, _ rhsMessage: Message) -> Boo
     if lhsMessage.id != rhsMessage.id {
         return false
     }
-    if lhsMessage.stableVersion != rhsMessage.stableVersion {
+    if lhsMessage.stableVersion != rhsMessage.stableVersion || lhsMessage.flags != rhsMessage.flags {
         return false
     }
 
@@ -27,44 +27,12 @@ public func isEqualMessages(_ lhsMessage: Message, _ rhsMessage: Message) -> Boo
         return false
     }
 
-    // `media` is a plain `[Media]`, indexed access is O(1).
-    if lhsMessage.media.count != rhsMessage.media.count {
-        return false
-    }
-    for i in 0 ..< lhsMessage.media.count {
-        if !lhsMessage.media[i].isEqual(to: rhsMessage.media[i]) {
-            return false
-        }
-    }
-
-    guard equalEntries(lhsMessage.associatedMessages, rhsMessage.associatedMessages, by: isEqualMessages) else {
-        return false
-    }
-
-    // `associatedStories` is already a real `[StoryId: CodableEntry]`, so
-    // subscript is O(1). Keep the existing structure but skip the iteration
-    // entirely when both are empty.
-    let lhsStoriesCount = lhsMessage.associatedStories.count
-    if lhsStoriesCount != rhsMessage.associatedStories.count {
-        return false
-    }
-    if lhsStoriesCount > 0 {
-        for (storyId, lhsAssociatedStory) in lhsMessage.associatedStories {
-            guard let rhsAssociatedStory = rhsMessage.associatedStories[storyId] else {
-                return false
-            }
-            // Fast path: the underlying CodableEntry data hasn't changed.
-            if lhsAssociatedStory == rhsAssociatedStory {
-                continue
-            }
-            let lhsStory = lhsAssociatedStory.get(Stories.StoredItem.self)
-            let rhsStory = rhsAssociatedStory.get(Stories.StoredItem.self)
-            if lhsStory != rhsStory {
-                return false
-            }
-        }
-    }
-
+    guard lhsMessage.media.elementsEqual(rhsMessage.media, by: { $0.isEqual(to: $1) }),
+          equalEntries(lhsMessage.associatedMessages, rhsMessage.associatedMessages, by: isEqualMessages),
+          lhsMessage.associatedStories.count == rhsMessage.associatedStories.count,
+          lhsMessage.associatedStories.allSatisfy({ id, story in
+              rhsMessage.associatedStories[id].map { $0 == story || $0.get(Stories.StoredItem.self) == story.get(Stories.StoredItem.self) } == true
+          }) else { return false }
     return equalEntries(lhsMessage.peers, rhsMessage.peers) { $0.displayTitle == $1.displayTitle }
 }
 

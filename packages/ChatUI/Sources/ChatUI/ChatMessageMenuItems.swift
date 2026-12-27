@@ -670,32 +670,21 @@ private func buildChatMenuGeneralFacts(
     }
 
     if case let .todo(taskId) = source, let todo = message.media.first as? TelegramMediaTodo {
-        let taskText = todo.items.first(where: { $0.id == taskId })?.text
+        let task = todo.items.first(where: { $0.id == taskId })
         let isCompleted = todo.completions.contains(where: { $0.id == taskId })
         facts["todo"] = .record([
-            "text": taskText.map(Value.string) ?? .null,
+            "text": task.map { .string($0.text) } ?? .null,
             "completedAt": todo.completions.first(where: { $0.id == taskId }).map { Value.int(Int($0.date)) } ?? .null,
             "othersCanComplete": .bool(todo.flags.contains(.othersCanComplete)),
             "mine": .bool(message.author?.id == context.peerId),
             "completed": .bool(isCompleted),
         ])
-        actions["noop"] = {}
-        actions["todoToggle"] = {
-            _ = context.engine.messages.requestUpdateTodoMessageItems(
-                messageId: message.id,
-                completedIds: !isCompleted ? [taskId] : [],
-                incompletedIds: isCompleted ? [taskId] : []
-            ).start()
-        }
+        actions["todoToggle"] = { if let task { ChatTodoActions.markCompleted(task, todo: todo, message: message, canFinish: ChatCompactTodoCard.canFinish(todo, message: message, context: context), interaction: data.chatInteraction) } }
         actions["todoCopy"] = {
-            Platform.current.pasteboard.copy(taskText ?? "")
+            Platform.current.pasteboard.copy(task?.text ?? "")
             LoomAppUI.toast(L.share.linkCopied, for: context.window)
         }
-        actions["todoEdit"] = { [weak chatInteraction] in
-            if let chatInteraction {
-                chatInteraction.showChecklist(.edit(message, taskId: taskId))
-            }
-        }
+        actions["todoEdit"] = { [weak chatInteraction] in chatInteraction?.showChecklist(.edit(message, taskId: taskId)) }
         actions["todoDelete"] = {
             var items = todo.items
             items.removeAll(where: { $0.id == taskId })
@@ -785,7 +774,7 @@ private func buildChatMenuGeneralFacts(
         }
     }
 
-    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.getBoolValue("wallet_available", orElse: false), let recipient = chatWalletTransferRecipient(chatPeer: message.peers[message.id.peerId], accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
+    if #available(macOS 10.15, *), let action = data.message.media.first as? TelegramMediaAction, case let .gramTransfer(_, peerAddress, _, _, _, _) = action.action, context.appConfiguration.isWalletAvailable, AppActions.perform(.featureHasWallet, context) == true, let recipient = chatWalletTransferRecipient(chatPeer: message.peers[message.id.peerId], accountPeerId: context.peerId, peerAddress: peerAddress, normalizeAddress: ChatHistoryUIHooks.walletHooks.normalizeTransferAddress) {
         facts["sendMoney"] = .bool(true)
         actions["sendMoney"] = {
             AppActions.perform(.chatInputPresentWalletSend, context, (data.chatInteraction, recipient, false, nil))

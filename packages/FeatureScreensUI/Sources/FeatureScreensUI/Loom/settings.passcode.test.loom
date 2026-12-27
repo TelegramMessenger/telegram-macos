@@ -1,3 +1,13 @@
+test "the form shows the assigned key and keeps the warning when it is cleared" {
+    set(shortcuts: ["overrides": [["id": "lock_passcode", "key": "opt+cmd+One"]]])
+    expect(contains(element("lockHint").text, keyLabel("⌥⌘1")) == !usesLockIcon)
+    expect(!contains(element("lockHint").text, keyLabel("⌘ + L")))
+    set(shortcuts: ["overrides": [["id": "lock_passcode", "key": ""]]])
+    expect(contains(element("lockHint").text, "if you forget your local passcode"))
+    expect(!contains(element("lockHint").text, "or use"))
+    expect(contains(element("lockHint").text, "a lock icon appears") == usesLockIcon)
+}
+
 test "Done waits for the save and becomes available after a mismatch or an error" {
     handle("appear")
     expect(bar.hidden && bar.enabled && !bar.loading)

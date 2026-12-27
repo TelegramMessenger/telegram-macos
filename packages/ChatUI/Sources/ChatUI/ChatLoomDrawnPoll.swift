@@ -82,14 +82,9 @@ extension ChatLoomDrawnPoll {
         return ActionStyle(text: label, size: size)
     }
 
-    static func avatarStackWidth(_ count: Int) -> CGFloat {
-        avatarSpacing * CGFloat(count) + 2
-    }
-
     static func addAvatars(_ peers: [Peer], at origin: CGPoint, id: String, message: Message, to chrome: inout ChatLoomDrawnChrome) -> Bool {
-        let shown = Array(peers.prefix(avatarLimit))
-        for index in shown.indices.reversed() {
-            let peer = shown[index]
+        for index in peers.indices.prefix(avatarLimit).reversed() {
+            let peer = peers[index]
             let rect = CGRect(x: origin.x + avatarSpacing * CGFloat(index), y: origin.y, width: avatarSize, height: avatarSize)
             let name = ChatLoomDrawnRichImages.avatar(peer, token: ChatLoomDrawnRichImages.token("poll", message, peer), font: .avatar(8.0))
             var element = ChatLoomDrawnElement.source("\(id).a\(index)", name, rect, mode: "stretch")
@@ -290,7 +285,6 @@ extension ChatLoomDrawnPoll {
         guard let plans = optionChromePlans(options, width: viewWidth, scale: scale), plans.count == options.count else { return nil }
         for (option, plan) in zip(options, plans) {
             let rect = CGRect(x: origin.x, y: origin.y + optionsTop + optionsHeight, width: viewWidth, height: option.contentHeight)
-            chrome.anchor(optionAnchor(option.identifier), rect)
             guard case let .record(plan) = plan,
                   addOption(option, plan: plan, rect: rect, message: message, account: card.account, token: token, now: now, scale: scale,
                             to: &chrome) else { return nil }
@@ -375,7 +369,8 @@ extension ChatLoomDrawnPoll {
             if !voters.isEmpty {
                 let point = CGPoint(x: typeFrame.maxX + 6, y: typeFrame.minY)
                 guard addAvatars(voters, at: point, id: "poll.voters", message: message, to: &chrome) else { return nil }
-                chrome.anchor("poll:voters", CGRect(x: point.x, y: point.y, width: avatarStackWidth(voters.count), height: avatarSize))
+                let width = avatarSpacing * CGFloat(voters.count) + 2
+                chrome.anchor("poll:voters", CGRect(x: point.x, y: point.y, width: width, height: avatarSize))
             }
         }
 
@@ -558,10 +553,6 @@ extension ChatLoomDrawnPoll {
         return custom(framesKind, id: id, frame: frame, extra: ["fr": .list(frames), "d": .double(duration)])
     }
 
-    static func optionAnchor(_ identifier: Data) -> String {
-        "poll:option:\(identifier.base64EncodedString())"
-    }
-
     private static let optionChromeDocument = try? LoomScreenSource.bundled(id: "chat.history.poll.option-presentation", bundle: .module).bundledDocument()
 
     private static let optionEvaluator = LoomDocumentEvaluator(id: "chat.history.poll.option-presentation",
@@ -585,6 +576,8 @@ extension ChatLoomDrawnPoll {
     private static func addOption(_ option: ChatLoomPollOption, plan: LoomRecord, rect: CGRect, message: Message, account: Account?,
                                   token: String, now: TimeInterval, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
         let optionKey = option.identifier.base64EncodedString()
+        let anchor = "poll:option:\(optionKey)"
+        chrome.anchor(anchor, rect)
         let id = "poll.o\(optionKey)"
         let chat = option.presentation.chat
         let incoming = option.isIncoming
@@ -659,13 +652,12 @@ extension ChatLoomDrawnPoll {
         if let media = option.media, let account {
             guard let mediaFrame = ChatScreenLoomLayout.rect(frames["media"]) else { return false }
             if addOptionMedia(media, id: "\(id).media", frame: mediaFrame, message: message, account: account, token: token, to: &chrome) {
-                chrome.anchor(optionAnchor(option.identifier) + ":media", mediaFrame)
+                chrome.anchor(anchor + ":media", mediaFrame)
             }
         }
         if !voters.isEmpty {
             guard let frame = ChatScreenLoomLayout.rect(frames["voters"]),
                   addAvatars(voters, at: frame.origin, id: "\(id).voters", message: message, to: &chrome) else { return false }
-            chrome.anchor(optionAnchor(option.identifier) + ":voters", frame)
         }
         if let count = option.voteCountText {
             guard let point = ChatScreenLoomLayout.point(frames["count"]),

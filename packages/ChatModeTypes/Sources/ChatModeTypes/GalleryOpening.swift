@@ -44,7 +44,7 @@ public enum GalleryOpening {
     case media([Media], index: Int = 0, parent: Message, closed: ((Int32) -> Void)? = nil)
     case photos(PeerId, stableId: AnyHashable)
     case instant([GalleryInstantMedia], index: Int, stableId: AnyHashable? = nil, parent: Message? = nil)
-    case file(Media, Message)
+    case file(TelegramMediaFile, Message)
 }
 
 public extension AppAction {

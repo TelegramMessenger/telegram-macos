@@ -82,16 +82,12 @@ public enum GalleryEntry: Comparable {
     }
 
     public var interfaceState: (PeerId, TimeInterval)? {
-        switch self {
-        case let .message(entry): return Self.authorAndTimestamp(entry.message!)
-        case let .media(_, _, message): return (message.id.peerId, TimeInterval(message.timestamp))
-        case let .instantMedia(_, message): return message.flatMap(Self.authorAndTimestamp)
-        case let .photo(_, _, _, _, peer, _, date, _, _): return (peer.id, date)
-        }
-    }
-
-    private static func authorAndTimestamp(_ message: Message) -> (PeerId, TimeInterval)? {
-        message.effectiveAuthor.map { ($0.id, TimeInterval(message.timestamp)) }
+        if case let .photo(_, _, _, _, peer, _, date, _, _) = self { return (peer.id, date) }
+        guard let message else { return nil }
+        let timestamp = TimeInterval(message.timestamp)
+        if let author = message.effectiveAuthor { return (author.id, timestamp) }
+        guard case .media = self else { return nil }
+        return (message.id.peerId, timestamp)
     }
 
     public var file: TelegramMediaFile? {

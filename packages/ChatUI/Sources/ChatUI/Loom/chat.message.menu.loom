@@ -14,6 +14,8 @@ func service(m) = m.action || m.saved || m.preview || m.log || m.storyMention
 
 func delivered(m) = !m.failed && !m.unsent && !m.sending
 
+func published(m) = delivered(m) && !m.scheduled
+
 func translatable(m, candidate) = candidate != nil && !service(m) && m.translateEnabled
     && (candidate.lang == nil || !contains(m.untranslated, candidate.lang))
 
@@ -22,7 +24,7 @@ func translateItem(source) = entry(l10n("Chat.Context.Translate"), "menu_transla
 func replyItem(m, id) = m.canReply && !m.log && !m.ephemeralNoReply
     ? keyed(m.pollOption ? l10n("ChatMenu.ReplyToOption") : l10n("Message.Context.Reply1"), "menu_reply", id, "⌘R") : nil
 
-func copyLinkItem(m) = m.linkKind != nil && delivered(m) && !m.scheduled
+func copyLinkItem(m) = m.linkKind != nil && published(m)
     ? entry(l10n("MessageContext.CopyMessageLink1"), "menu_copy_link", "copyLink") : nil
 
 func copyTextItem(id) = entry(l10n("Chat.Context.CopyText"), "menu_copy", id)
@@ -93,22 +95,25 @@ func timeBlock(m) = !m.assistantLayout || service(m) ? [] : [note(sentAtTitle(m)
 
 func todoMenu(m, t) {
     let completed = t.othersCanComplete && t.completedAt != nil
-    let toggles = !m.log && (t.othersCanComplete || t.mine)
-    return present([
-        completed ? entry(dates.fullDate(t.completedAt), "menu_check_selected", "noop") : nil,
-        completed ? separator() : nil,
-        toggles ? toggle(t.completed, l10n("Chat.Context.Todo.Uncheck"), "menu_uncheck", l10n("Chat.Context.Todo.Check"), "menu_check", "todoToggle") : nil,
-        entry(l10n("Context.Copy"), "menu_copy", "todoCopy"),
-        m.canEdit ? entry(l10n("Chat.Context.Todo.Edit"), "menu_edit", "todoEdit") : nil,
-        m.canEdit ? separator() : nil,
-        m.canEdit ? danger(l10n("Chat.Context.Todo.Delete"), "menu_delete", "todoDelete") : nil
+    let toggles = !m.log && !m.scheduled && (t.othersCanComplete || t.mine)
+    return groups([
+        completed ? [note(dates.fullDate(t.completedAt), "menu_check_selected")] : [],
+        present([
+            toggles ? toggle(t.completed, l10n("Chat.Context.Todo.Uncheck"), "menu_uncheck", l10n("Chat.Context.Todo.Check"), "menu_check", "todoToggle") : nil,
+            m.protected ? nil : entry(l10n("Context.Copy"), "menu_copy", "todoCopy"),
+            m.canEdit ? entry(l10n("Chat.Context.Todo.Edit"), "menu_edit", "todoEdit") : nil
+        ]),
+        m.canEdit ? [danger(l10n("Chat.Context.Todo.Delete"), "menu_delete", "todoDelete")] : []
     ])
 }
 
-func zeroBlock(m) = present([
-    m.todo == nil ? nil : [...entry(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more", "noop"), "items": todoMenu(m, m.todo)],
-    m.canViewAuthor ? ["custom": "author"] : nil
-])
+func zeroBlock(m) {
+    let task = m.todo == nil ? [] : todoMenu(m, m.todo)
+    return present([
+        count(task) == 0 ? nil : [...note(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more"), "items": task],
+        m.canViewAuthor ? ["custom": "author"] : nil
+    ])
+}
 
 func quotes(m) = m.canReply && !m.ephemeralNoReply && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
     && !m.translating && !m.summarizing && !m.log
@@ -129,10 +134,10 @@ func firstBlock(m) = present([
 ])
 
 func pollItems(m, p) = present([
-    !p.closed && delivered(m) && p.voted && !p.quiz && !p.revotingDisabled ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
-    !p.closed && delivered(m) && p.canStop ? entry(p.quiz ? l10n("Chat.Quiz.Stop") : l10n("Chat.Poll.Stop"), "menu_stop_poll", "stopPoll") : nil,
+    !p.closed && published(m) && p.voted && !p.quiz && !p.revotingDisabled ? entry(l10n("Chat.Poll.Unvote"), "menu_retract_vote", "unvote") : nil,
+    !p.closed && published(m) && p.canStop ? entry(p.quiz ? l10n("Chat.Quiz.Stop") : l10n("Chat.Poll.Stop"), "menu_stop_poll", "stopPoll") : nil,
     p.canViewStats ? entry(l10n("ChatMessageMenuItems.ViewStats"), "menu_statistics", "pollStats") : nil,
-    p.canDeleteOption ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
+    p.canDeleteOption && !m.scheduled ? entry(l10n("ChatMenu.DeleteOption"), "menu_delete", "deleteOption") : nil
 ])
 
 func pollBlock(m) = m.poll == nil ? [] : pollItems(m, m.poll)
@@ -199,7 +204,7 @@ func editItem(m) {
     return count(m.editFiles) > 0 ? [...edit, "items": map(range(count(m.editFiles)), index => ["title": m.editFiles[index], "id": ["editGroup", index]])] : edit
 }
 
-func pinAllowed(m) = !m.scheduled && m.peerAlive && delivered(m) && m.sameChat && !service(m) && m.customContents == nil && !m.ephemeralNoReply
+func pinAllowed(m) = m.peerAlive && published(m) && m.sameChat && !service(m) && m.customContents == nil && !m.ephemeralNoReply
 
 func pinShown(m) = m.pinRule == "self" ? true
     : m.pinRule == "channel" ? !m.threadMode && (m.pinned || m.chatMode != "pinned")
@@ -230,7 +235,7 @@ func secondBlock(m) = present([
     m.thread != nil && m.mode != "scheduled"
         ? entry(m.thread.comments ? l10n("Message.Context.ViewComments_other", m.thread.count) : l10n("Message.Context.ViewReplies_other", m.thread.count), "menu_view_replies", "viewReplies") : nil,
     m.canEdit && !service(m) ? editItem(m) : nil,
-    m.addTask ? [...entry(l10n("Chat.ContextMenu.AddTask"), "menu_add", "addTask"), "lock": !m.premium] : nil,
+    m.addTask && !m.scheduled ? [...entry(l10n("Chat.ContextMenu.AddTask"), "menu_add", "addTask"), "lock": !m.premium] : nil,
     pinItem(m),
     m.forward != nil && !service(m) ? forwardItem(m) : nil,
     !m.threadRoot && !service(m) && !m.processing && !m.ephemeral ? entry(l10n("Message.Context.Select"), "menu_select_messages", "select") : nil

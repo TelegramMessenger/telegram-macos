@@ -13,9 +13,9 @@ final class CodeHighlightSpanTests: XCTestCase {
         XCTAssertEqual(CodeHighlightTokenKind.allCases.count, names.count)
         for (i, name) in names.enumerated() { XCTAssertEqual(try XCTUnwrap(CodeHighlightTokenKind(rawValue: UInt32(i + 1))).themeKey, name) }
 
-        XCTAssertEqual(CodeHighlightLimits.decode(packet([0, 3, 25, 4, 2, 16]), code: "let 🐻 = 1")?.count, 2)
+        XCTAssertEqual(CodeHighlightLimits.decode(packet([0, 3, 25, 4, 2, 16]), code: "let 🐻 = 1")?.map(\.kind), [.keyword, .string])
         XCTAssertEqual(CodeHighlightLimits.decode(Data(), code: "plain")?.count, 0)
-        XCTAssertEqual(CodeHighlightLimits.decode(packet([0, 2, 1, 2, 2, 16]), code: "abcd")?.count, 2)
+        XCTAssertEqual(CodeHighlightLimits.decode(packet([99, 0, 2, 1, 2, 2, 16]).dropFirst(4), code: "abcd")?.map(\.range), [NSRange(0 ..< 2), NSRange(2 ..< 4)])
         XCTAssertEqual(CodeHighlightLimits.decode(packet([0, 2, 1]), code: "🐻")?.count, 1)
         let ascii = String(repeating: "x", count: CodeHighlightLimits.maximumCodeBytes), last = UInt32(ascii.utf16.count - 1)
         XCTAssertEqual(CodeHighlightLimits.decode(packet([last, 1, 1]), code: ascii)?.first?.range, NSRange(location: Int(last), length: 1))

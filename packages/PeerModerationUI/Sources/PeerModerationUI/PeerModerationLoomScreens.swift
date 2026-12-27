@@ -235,11 +235,10 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
     }
 
     private func handle(_ command: String, _ args: [Value], _ call: LoomCall, screen: LoomScreenController, context: any AccountContextProtocol) {
-        let peerId = self.peerId
         let openInfo: (PeerId) -> Void = { [weak screen] id in
             if let nav = screen?.navigationController { context.openProfile(id, in: nav) }
         }
-        let openEditTag: (RenderedChannelParticipant) -> Void = { participant in
+        let openEditTag: (RenderedChannelParticipant) -> Void = { [peerId] participant in
             LoomScreens.present("channel.participant", context: context, native: ["peerId": peerId, "participant": participant])
         }
         switch command {
@@ -263,10 +262,11 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
                     return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { closeSearch(); openInfo(peer.id) }, itemImage: "menu_open_profile")])
                 }
                 return .single(memberMenuItems(participant, data: data, accountId: context.peerId, beforeAction: closeSearch, openEditTag: openEditTag, removeMember: { memberId in
-                    _ = manager.updateMemberBannedRights(peerId: peerId, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).startStandalone()
+                    _ = manager.updateMemberBannedRights(peerId: self.peerId, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).startStandalone()
                 }, openInfo: openInfo))
             })
-            _ = (LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1) |> deliverOnMainQueue).start(next: { if let id = $0.first { openInfo(id) } })
+            let picker = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1, query: args.first?.text ?? "")
+            _ = (picker |> deliverOnMainQueue).start(next: { if let id = $0.first { openInfo(id) } })
         default: break
         }
         call.reply(.null)

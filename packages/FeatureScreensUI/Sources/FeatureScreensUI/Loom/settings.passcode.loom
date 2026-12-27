@@ -8,10 +8,14 @@ meta doneState = "bar"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 
+import app
+import "./feature.shared.loom"
 import passcodeSettings
 import motion
 import ui
 
+let usesLockIcon = accountInfoLayout == 1
+state shortcuts = ["overrides": []] from app.shortcuts()
 state mode = "install"
 state enabled = false
 state installsForWallet = false
@@ -196,7 +200,7 @@ component PasscodeForm() {
         if mode == "disable" && settings.walletProtection.enabled == true {
             Footer(text: l10n("PasscodeController.WalletDisableWarning"), bold: false)
         }
-        Footer(text: accountInfoLayout == 1 ? l10n("PrivacySettings.Desktop.PasscodeInfo") : keyLabel(l10n("PasscodeController.Text")), bold: false)
+        Footer(text: passcodeInfo(shortcuts.overrides, usesLockIcon), bold: false).id("lockHint")
     }
     SectionGap()
 }

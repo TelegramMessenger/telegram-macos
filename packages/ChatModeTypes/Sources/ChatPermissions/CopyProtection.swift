@@ -23,6 +23,15 @@ public extension Message {
     }
 }
 
+public extension Postbox {
+    func isCopyProtected(_ media: AnyMediaReference) -> Signal<Bool, NoError> {
+        guard case let .message(message, _) = media, let id = message.id else { return .single(false) }
+        return transaction { transaction in
+            transaction.getMessage(id)?.isCopyProtected() == true || transaction.getPeer(id.peerId)?.isCopyProtected(cachedData: transaction.getPeerCachedData(peerId: id.peerId)) == true
+        }
+    }
+}
+
 public extension TelegramEngine {
     func copyProtectedChats(_ ids: Set<PeerId>) -> Signal<Set<PeerId>, NoError> {
         let users = ids.filter { $0.namespace == Namespaces.Peer.CloudUser }

@@ -1072,7 +1072,7 @@ component ThemeCard(id, title, image, selected = false, loading = false, platfor
 }
 component ThemeStrip(themes, selected) {
     VStack(spacing: 0) {
-        ScrollView(.horizontal, reveal: "theme." + selected) {
+        ScrollView(.horizontal, reveal: "theme." + selected, wheel: "pass") {
             Spacer().frame(width: 5)
             for t in themes key t.id {
                 slot card(t) { ThemeCard(id: t.id, title: t.title, image: t.image, selected: t.id == selected, loading: t.loading == true, platform: t.platform == true, isNew: t.isNew == true) }
@@ -2067,7 +2067,7 @@ component Footer(text, selectable = false, bold = true, tight = false) {
 }
 component RowSeparator(inset = 0) { Divider().padding(leading: rowInset + inset, trailing: rowInset) }
 component RowIcon(name, tile = "") {
-    if tile == "" {
+    if tile == "" || tile == "remove" {
         Image(name).mask("thumb").padding(top: 2, trailing: 10)
     } else {
         ZStack { Image(name).tint(.white) }.frame(width: 24, height: 24).background(tile).cornerRadius(6).clip().mask("thumb").margin(top: 2, trailing: 10)
@@ -2257,7 +2257,7 @@ component ColumnPage(title, edge = true) {
     VStack(spacing: 0) {
         ZStack(alignment: .bottom) {
             Label(text: title, role: .title).lineLimit(1)
-                .textAlign(.center).fillWidth().frame(height: 50).pixelCenter().offset(x: -0.5, y: -0.5)
+                .textAlign(.center).fillWidth().frame(height: 50).pixelCenter().offset(x: -0.5, y: -2.5)
             Separator().frame(height: 1).fillWidth()
         }.frame(height: 50).fillWidth().accessibility(role: "heading")
         ZStack(alignment: .trailing) {

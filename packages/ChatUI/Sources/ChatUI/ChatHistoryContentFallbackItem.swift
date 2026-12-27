@@ -50,7 +50,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
                 !story.isMention && message.associatedStories[story.storyId] == nil
                     && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
             } ?? false
-            var text = summary(for: message, restrictedText: restricted, messagesCount: messages.count, loadingStory: loadingStory)
+            var text = summary(for: message, restrictedText: restricted, album: messages, loadingStory: loadingStory)
             let hasMessageText = restricted == nil && !loadingStory && !message.containsSecretMedia && !message.text.isEmpty && !text.isEmpty
             if restricted == nil, text.isEmpty, message.media.first is TelegramMediaAction || message.media.first is TelegramMediaExpiredContent {
                 text = serviceMessageText(message, context: context).0
@@ -66,7 +66,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
                                               interaction: interaction, presentation: presentation, channelCommentButton: channelCommentButton)
     }
 
-    static func summary(for message: Message, restrictedText: String?, messagesCount: Int = 1, loadingStory: Bool = false) -> String {
+    static func summary(for message: Message, restrictedText: String?, album: [Message] = [], loadingStory: Bool = false) -> String {
         let richText = message.attributes.lazy.compactMap { $0 as? RichTextMessageAttribute }.first
         let secret = message.containsSecretMedia
         let facts = (restrictedText != nil ? 1 : 0) | (loadingStory ? 2 : 0) | (secret ? 4 : 0) | (!message.text.isEmpty ? 8 : 0)
@@ -83,7 +83,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
             return text.isEmpty ? localized("generic") : text
         case "caption", "media":
             guard restrictedText == nil, !secret else { return restrictedText ?? localized("generic") }
-            let preview = pullText(from: message, mediaViewType: .text, messagesCount: messagesCount)
+            let preview = pullText(from: message, mediaViewType: .text, album: album)
             return source == "media" && message.text.isEmpty ? preview.string as String : preview.justSpoiled
         default:
             return localized(source)

@@ -1,3 +1,4 @@
+import ChatPermissions
 import TelegramMediaImages; import TelegramMediaResources
 import SwiftSignalKit
 import TelegramCore
@@ -22,14 +23,16 @@ public final class DownloadedMediaStoreManagerImpl: DownloadedMediaStoreManager 
         guard let file = media.media as? TelegramMediaFile,
               !file.isMusic && !file.isAnimated && !file.isVideo && !file.isVoice && !file.isInstantVideo && !file.isSticker else { return }
         queue.async { [weak self] in
-            guard let self, self.waiting[file.fileId] == nil else { return }
-            let data = self.postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> deliverOn(self.queue)
+            guard let self else { return }
+            let postbox = self.postbox
+            let data = postbox.mediaBox.resourceData(file.resource) |> filter { $0.complete } |> take(1) |> mapToSignal { _ in postbox.isCopyProtected(media) } |> deliverOn(self.queue)
             let download = MetaDisposable()
-            self.waiting[file.fileId] = download
-            download.set(data.start(next: { [weak self] _ in
+            self.waiting.updateValue(download, forKey: file.fileId)?.dispose()
+            download.set(data.start(next: { [weak self] isCopyProtected in
                 guard let self else { return }
                 self.waiting[file.fileId] = nil
-                _ = (copyToDownloads(file, postbox: self.postbox, automatic: true) |> deliverOnMainQueue).start(next: { path in
+                guard !isCopyProtected else { return }
+                _ = (copyToDownloads(file, postbox: postbox, automatic: true) |> deliverOnMainQueue).start(next: { path in
                     guard path == nil, !Self.hasReportedFailure, lockdownFileRule(file, scope: .extended) != .never else { return }
                     Self.hasReportedFailure = true
                     explainUnsavedFile(file, for: InputDataUIHooks.mainWindow())

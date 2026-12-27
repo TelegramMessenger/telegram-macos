@@ -933,7 +933,7 @@ class App:
     def build_with_script(self, configuration):
         engine = Path(os.environ.get("TELEGRAM_ENGINE") or self.tree / ".build/engine").resolve()
         jobs = ["--jobs", self.jobs] if self.jobs is not None else []
-        run(sys.executable, "-B", self.engine, engine)
+        run(sys.executable, "-B", self.engine, engine, *jobs)
         run(sys.executable, "-B", self.script, "--configuration", configuration, "--engine", engine, *jobs)
         if SYSTEM == "Windows":
             script = load(self.script)

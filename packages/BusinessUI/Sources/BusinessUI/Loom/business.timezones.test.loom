@@ -68,3 +68,12 @@ test "return after a search takes the found zone when none was chosen before" {
     handle("key", args: ["return"])
     expectCall("ui.done", count: 1)
 }
+
+test "escape clears a time zone search before the window closes" {
+    set(data: ["ready": true, "timezones": [["id": "Europe/London", "title": "London", "utcOffset": 0]], "selected": nil], query: "lon")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}

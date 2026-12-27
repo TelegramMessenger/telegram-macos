@@ -90,7 +90,7 @@ extension ChatCompactChrome {
         guard let layout = ChatHistoryStatus.plan("commentsOverlayFrames", [
             "stamp": ChatLoomDrawnRecord.rect(stamp), "round": .bool(round), "icon": ChatHistoryStatus.size(iconSize),
             "title": ChatHistoryStatus.size(title?.layoutSize)
-        ]), let frame = ChatHistoryStatus.rect(layout["frame"]), ChatLoomDrawnRowChrome.valid(frame),
+        ]), let frame = ChatHistoryStatus.rect(layout["frame"]), ChatLoomDrawnChrome.valid(frame),
             let iconFrame = ChatHistoryStatus.rect(layout["icon"]) else { return false }
         if let title, let label = ChatHistoryStatus.rect(layout["label"]) {
             chrome.parts.append(.init(suffix: "co0", text: .init(title, drawingSize: title.layoutSize, origin: label.origin)))

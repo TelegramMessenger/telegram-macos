@@ -72,7 +72,7 @@ func paidMessageUsd(stars) = amounts.dollars((stars ?? 0) * 0.013 * (data.commis
 func restrictionText(banFlags) = join(map(bannedKinds(banFlags, data.defaultFlags), kind => restrictionTitle(kind)), ", ")
 func exception(id) = find(data.exceptions ?? [], e => e.id == id)
 func exceptionRow(m) = ["id": m.peer.id, "title": peerInfo.title(m.peer), "banFlags": m.ban == nil ? 0 : m.ban.flags, "ban": m.ban]
-func assembled() = chat == nil ? ["ready": false] : mergeRecord(chat, ["ready": true, "exceptions": map(restricted == nil ? [] : restricted.members, m => exceptionRow(m))])
+func assembled() = chat == nil ? ["ready": false] : mergeRecord(chat, ["ready": true, "boosters": chat.boosters == 0 ? nil : chat.boosters, "exceptions": map(restricted == nil ? [] : restricted.members, m => exceptionRow(m))])
 
 on change(name) {
     if (name == "chat" || name == "restricted") && !upgrading {

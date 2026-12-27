@@ -284,3 +284,11 @@ test "a suggested name leaves out the people who don't fit, so the group can be 
 test "two people whose names don't fit together get no suggested name" {
     expect(suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Alexandria Konstantinopolskaya of the Northern Mountains and Sea"]) == "" && suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Lin"]) == "Alexandria Konstantinopolskaya of the Northern Mountains and Sea & Lin")
 }
+
+test "the name cannot be typed into while the group is created" {
+    set(name: "Friends")
+    handle("done")
+    expect(creating)
+    type("name", " NEW")
+    expect(name == "Friends")
+}

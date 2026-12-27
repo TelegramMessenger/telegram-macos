@@ -105,12 +105,10 @@ enum ChatListSearchRaw {
             || (status != nil && !status!.isEmpty) || (statusColor != nil && !statusColor!.isEmpty)
             || adId != nil || divider != nil
         if !hasExtra {
-            let unreadValue: Value
-            let mutedValue: Value
-            switch unread {
-            case let .muted(c) where c > 0: (unreadValue, mutedValue) = (.int(Int(c)), .bool(true))
-            case let .unmuted(c) where c > 0: (unreadValue, mutedValue) = (.int(Int(c)), .null)
-            default: (unreadValue, mutedValue) = (.null, .null)
+            let (unreadValue, mutedValue): (Value, Value) = switch unread {
+            case let .muted(c) where c > 0: (.int(Int(c)), .bool(true))
+            case let .unmuted(c) where c > 0: (.int(Int(c)), .null)
+            default: (.null, .null)
             }
             return .record(LoomRecord(shape: commonPeerShape, values: [
                 .string(idString), displayPeer.isVerified ? .bool(true) : .null, mutedValue, .bool(true), .string(title), unreadValue,
@@ -260,11 +258,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
             guard name == "evalResult", args.count >= 2 else { return }
             lastShowingPrevious = args[0].isTruthy
-            if case let .list(list) = args[1] {
-                lastBuilt = list
-            } else {
-                lastBuilt = []
-            }
+            lastBuilt = args[1].asList ?? []
         }
     }
 
@@ -391,35 +385,28 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let miniAppMenu = ChatListMiniAppMenu()
         screen.onEvent = { [weak self] action, args in
             guard let self else { return }
-            if action == "connect" {
+            switch action {
+            case "connect":
                 if let view = self.screen?.loomView { self.connect(view) }
                 stage(action)
-                return
-            }
-            if action == "enter" || action == "leave" || action == "top" {
+            case "enter", "leave", "top":
                 stage(action)
-                return
+            case "searchMenuSelection":
+                if let id = args.first { self.menus.pick(id) }
+            case "searchMenuHover":
+                if let id = args.first { self.menus.hover(id) }
+            default:
+                guard let key = args.first?.asString, let token = args.dropFirst().first?.asInt else { return }
+                if action == "miniAppMenu" {
+                    guard self.current(key, token: token) != nil,
+                          let text = args.dropFirst(2).first?.asString, let view = self.screen?.loomView else { return }
+                    miniAppMenu.show(key: key, text: text, in: view)
+                } else if action == "revealSection", self.current(key, token: token) != nil, let section = args.dropFirst(2).first?.asString, !section.isEmpty {
+                    self.runWorkerAction("toggleReveal", [.string(section)])
+                } else {
+                    self.onAction?(action, key, token, args.dropFirst(2).first?.asString ?? "")
+                }
             }
-            if action == "searchMenuSelection", let id = args.first {
-                self.menus.pick(id)
-                return
-            }
-            if action == "searchMenuHover", let id = args.first {
-                self.menus.hover(id)
-                return
-            }
-            guard let key = args.first?.asString, let token = args.dropFirst().first?.asInt else { return }
-            if action == "miniAppMenu" {
-                guard self.current(key, token: token) != nil,
-                      let text = args.dropFirst(2).first?.asString, let view = self.screen?.loomView else { return }
-                miniAppMenu.show(key: key, text: text, in: view)
-                return
-            }
-            if action == "revealSection", self.current(key, token: token) != nil, let section = args.dropFirst(2).first?.asString, !section.isEmpty {
-                self.toggleReveal(section: section)
-                return
-            }
-            self.onAction?(action, key, token, args.dropFirst(2).first?.asString ?? "")
         }
     }
 
@@ -494,10 +481,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
-    func toggleReveal(section: String) {
-        runWorkerAction("toggleReveal", [.string(section)])
-    }
-
     func excludeAd(_ opaqueId: Data, all: Bool) {
         runWorkerAction("excludeAd", [.string(opaqueId.base64EncodedString()), .bool(all)])
     }
@@ -517,14 +500,8 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private static func equalIgnoringToken(_ a: LoomRecord, _ b: LoomRecord, tokenIndex: Int?) -> Bool {
-        guard a.shape === b.shape else { return false }
-        let av = a.values
-        let bv = b.values
-        let count = av.count
-        if count != bv.count { return false }
-        for i in 0..<count where i != tokenIndex {
-            if av[i] != bv[i] { return false }
-        }
+        guard a.shape === b.shape, a.values.count == b.values.count else { return false }
+        for i in 0..<a.values.count where i != tokenIndex && a.values[i] != b.values[i] { return false }
         return true
     }
 
@@ -617,13 +594,9 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         if new == nil { adReport?.dispose() }
         stageEpoch += 1
         onWindowChanged?(old, new)
-        removeWindowVisibilityObservers()
+        visibilityWatch = nil
         updateVisibilityObserver()
         scheduleVisibilityCheck()
-    }
-
-    private func removeWindowVisibilityObservers() {
-        visibilityWatch = nil
     }
 
     func invalidate(keepVisible: Bool = false) {
@@ -672,6 +645,14 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         }
     }
 
+    static func updateStoryLoading(_ loading: Bool, key: String, valid: () -> Bool, in view: LoomView) {
+        if loading, valid() {
+            view.publish("storyLoading", .string(key))
+        } else if view.runtime.value(of: "storyLoading")?.asString == key {
+            view.publish("storyLoading", .string(""))
+        }
+    }
+
     func storyIndex(peerId: PeerId, key: String, token: Int, unavailable: @escaping () -> Void) -> StoryInitialIndex {
         let valid = activation(key, token: token)
         let view = screen?.loomView
@@ -680,12 +661,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             return view?.interactionView(id: "avatar-" + key).map(ObjectIdentifier.init)
         }, setProgress: { [weak view] signal in
             trackStoryOpening(signal) { [weak view] loading in
-                guard let view else { return }
-                if loading, valid() {
-                    view.publish("storyLoading", .int(token))
-                } else if view.runtime.value(of: "storyLoading")?.asInt == token {
-                    view.publish("storyLoading", .int(0))
-                }
+                if let view { Self.updateStoryLoading(loading, key: key, valid: valid, in: view) }
             }
         }, unavailable: { if valid() { unavailable() } })
     }
@@ -767,7 +743,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         guard let screen, screen.loomView != nil else { return }
         guard needsVisibilityCheck else {
             screen.onStateUpdate = nil
-            removeWindowVisibilityObservers()
+            visibilityWatch = nil
             return
         }
         if screen.onStateUpdate == nil {

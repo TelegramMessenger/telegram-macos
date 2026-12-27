@@ -119,7 +119,7 @@ final class ChatLoomTextAdmissionTests: ChatUITestCase {
         ]
         for (rect, bubbleValid, hostValid) in rectCases {
             XCTAssertEqual(ChatLoomTextBubble.valid(rect), bubbleValid)
-            XCTAssertEqual(ChatLoomDrawnHostText.valid(rect), hostValid)
+            XCTAssertEqual(ChatLoomDrawnRecord.validNonNegativeRect(rect), hostValid)
         }
         XCTAssertEqual(ChatLoomDrawnRecord.measured(layout), layout.layoutSize)
         XCTAssertNil(ChatLoomDrawnRecord.measured(text("")))

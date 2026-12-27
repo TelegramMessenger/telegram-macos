@@ -68,3 +68,12 @@ test "a pasted link becomes the pack short name in the document" {
     expect(packShortName("«a/b»", "t.me/addstickers/") == "a/b")
     expect(packShortName("!!!", "") == "")
 }
+
+test "the link cannot be typed into while the sticker set is saved" {
+    scenario("slow")
+    handle("open", args: ["2"])
+    handle("done")
+    expect(saving)
+    type("packLink", "NEW")
+    expect(input == picked.shortName && picked.id == "2")
+}

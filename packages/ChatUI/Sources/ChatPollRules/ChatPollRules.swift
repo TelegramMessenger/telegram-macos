@@ -63,7 +63,7 @@ public struct ChatPollRules {
 
     private var takesVote: Bool { !isPending && !poll.isClosed && !vote.isSending && !hasSelected }
 
-    public var isButtonEnabled: Bool { !isPending && (!isMultiple || hasSelected || options.contains(where: \.isPicked)) }
+    public var isButtonEnabled: Bool { !isPending && (poll.isClosed || !isMultiple || hasSelected || options.contains(where: \.isPicked)) }
     public var button: Tap { takesVote ? .send(vote.picked) : showsVoters(of: nil) }
 
     public func tap(_ id: Data) -> Tap {

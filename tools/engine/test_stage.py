@@ -13,7 +13,7 @@ import time
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import files
@@ -407,7 +407,7 @@ class EngineTests(FolderTests):
     NAMES = (".cargo/config.toml", "Sources/TelegramCore/a.swift", "Tests/EngineTests/a.swift", "engine/crates/a.rs", "native/src/lib.rs")
 
     def stage(self, *names, arguments=(), recorded=b""):
-        def build(base, cache):
+        def build(base, cache, *, jobs=None):
             for name in names:
                 (base / name).parent.mkdir(parents=True, exist_ok=True)
                 (base / name).write_bytes(NUMBERS)
@@ -415,6 +415,18 @@ class EngineTests(FolderTests):
         with patch.object(stage, "PATCH", self.put("engine.patch", recorded)), patch.object(stage, "REPO", self.root), patch.object(stage, "build_engine", build), patch("shutil.which", return_value="tool"), patch.object(sys, "argv", ["stage.py", *arguments, str(self.root / "out")]), contextlib.redirect_stdout(io.StringIO()) as printed:
             stage.main()
         return printed.getvalue().strip()
+
+    def test_stage_accepts_and_validates_an_explicit_generation_job_limit(self):
+        for value in ("0", "-1", "many"):
+            result = subprocess.run([sys.executable, "-B", stage.__file__, "--jobs", value, str(self.root / "out")],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn("invalid int value" if value == "many" else "positive integer", result.stderr)
+            self.assertFalse((self.root / "out").exists())
+        with patch.object(stage, "check_tools"), patch.object(stage, "stage") as generate, \
+                patch.object(sys, "argv", ["stage.py", "--jobs", "2", str(self.root / "out")]), contextlib.redirect_stdout(io.StringIO()):
+            stage.main()
+        generate.assert_called_once_with((self.root / "out").resolve(), (self.root / "out/cache").resolve(), jobs=2)
 
     def staged(self):
         return {name for name in files.listed(self.root / "out") if not name.startswith("cache/base/")}
@@ -436,7 +448,7 @@ class EngineTests(FolderTests):
         name = Path("Sources/TelegramCore/Version.swift")
         value = [b"let version = 1\n"]
 
-        def build(base, cache):
+        def build(base, cache, *, jobs=None):
             for part in stage.PARTS:
                 (base / part).mkdir()
             (base / name).parent.mkdir(parents=True)
@@ -582,14 +594,20 @@ class SchemeTests(FolderTests):
     def setUp(self):
         super().setUp()
         self.seen = []
+        self.commands = []
         (self.root / "cache/generator").mkdir(parents=True)
         files.write(self.root / "cache/generator/revision.stamp", stage.GENERATOR_REVISION)
+        self.put("cache/generator/submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift", b"fixture")
         self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
 
-    def generate(self, emit=True):
+    def generate(self, emit=True, jobs=None):
         def run(*command, **options):
+            if command[:2] == ("swift", "build"):
+                self.commands.append(command)
             if "--show-bin-path" in command:
                 return subprocess.CompletedProcess(command, 0, stdout=f"{self.root}\n")
+            if command[:2] == ("swift", "build"):
+                self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
             if command[0] != "swift":
                 self.seen.append(command[1].read_bytes())
                 if emit:
@@ -597,13 +615,25 @@ class SchemeTests(FolderTests):
                     (command[2] / "Api1.swift").write_bytes(b"types")
 
         with patch.object(stage, "SUB", self.root / "sources"), patch.object(stage, "run", run):
-            return stage.generated_api(self.root / "cache")[0]
+            return stage.generated_api(self.root / "cache", **({"jobs": jobs} if jobs is not None else {}))[0]
 
     def test_generator_gets_unix_newlines_and_runs_once_per_scheme(self):
         for data in (b"a = A;\r\nb = B;\r\n", b"a = A;\nb = B;\n", b"c = C;\n"):
             self.put("sources/TelegramApi/swift_scheme.tl", data)
             self.generate()
         self.assertEqual(self.seen, [b"a = A;\nb = B;\n", b"c = C;\n"])
+
+    def test_swifttl_build_passes_an_explicit_job_limit(self):
+        self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
+        self.generate()
+        self.assertNotIn("--jobs", self.commands[-1])
+        (self.root / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")).unlink()
+        self.commands.clear()
+        self.generate(jobs=2)
+        self.assertEqual(len(self.commands), 2)
+        for command in self.commands:
+            self.assertIn("--jobs", command)
+            self.assertEqual(command[command.index("--jobs") + 1], 2)
 
     def test_api_cache_rejects_same_size_modified_output(self):
         self.put("sources/TelegramApi/swift_scheme.tl", b"a = A;\n")
@@ -664,11 +694,38 @@ class ToolTests(FolderTests):
 
 
 class PublicSourcesTests(unittest.TestCase):
+    def test_each_rename_checks_the_result_of_the_previous_one(self):
+        absent = Mock()
+        rules = [
+            (("first",), re.compile("first"), "later"),
+            (("first",), absent, "unused"),
+            (("later",), re.compile("later"), "done"),
+        ]
+        self.assertEqual(stage.renamed("first", rules), "done")
+        absent.sub.assert_not_called()
+
+    def test_literal_checks_preserve_swift_matches_and_unicode_boundaries(self):
+        rules = stage.COMMON_RENAMES + stage.RENAMES
+        samples = [
+            "import CryptoKit", "import LocalAuthentication\n", "import Security", "import Darwin", "import CoreGraphics",
+            "let thread = pthread_self()", "clock_gettime_nsec_np(CLOCK_REALTIME)", "NSMutableString()", "options: .mappedRead",
+            "#elseif os(macOS)\n    sound = desktopSound", "Darwin.open(path)", "éopen(path) 🐝open(path) .open(path)",
+            "stat()", "statfs()", "tm()", "stat(path)", "statfs(path)", "a: stat,", "b: statfs)", "c: tm = now",
+            "__darwin_ino64_t", "truncate(self.partialPath, size)", *stage.POSIX_TYPES, *stage.POSIX_ALIASES, *stage.POSIX_VALUES,
+            *(name + "(fd)" for name in stage.POSIX_CALLS),
+        ]
+        for source in samples:
+            with self.subTest(source=source):
+                expected = source
+                for _, pattern, replacement in rules:
+                    expected = pattern.sub(replacement, expected)
+                self.assertNotEqual(expected, source)
+                self.assertEqual(stage.renamed(source, rules), expected)
+
     def test_open_files_are_listed_neither_by_the_pinned_nor_by_the_public_sources(self):
         for body in ("    for fd in 0 ..< maxFd {\n        errno = 0;\n    }\n", "    var fd: Int32 = 0\n    while fd < maxFd {\n        fd += 1\n    }\n"):
             text = f"public func printOpenFiles() {{\n{body}}}\n\nstruct FileIdentity {{\n}}\n"
-            for pattern, replacement in stage.COMMON_RENAMES:
-                text = pattern.sub(replacement, text)
+            text = stage.renamed(text, stage.COMMON_RENAMES)
             self.assertEqual(text, "public func printOpenFiles() {\n}\n\nstruct FileIdentity {\n}\n")
 
     def test_account_list_is_saved_by_the_pinned_and_by_the_public_sources(self):
@@ -676,8 +733,7 @@ class PublicSourcesTests(unittest.TestCase):
         saved = "(PlatformFiles.save([UInt8](data), to: URL(fileURLWithPath: self.atomicStatePath)) ? () : { throw CocoaError(.fileWriteUnknown) }())"
         for source in ("            try {}\n            self.currentAtomicStateUpdated = false\n", "            if let _ = try? {} {{\n            }} else {{\n"):
             text = source.format(write)
-            for pattern, replacement in stage.COMMON_RENAMES:
-                text = pattern.sub(replacement, text)
+            text = stage.renamed(text, stage.COMMON_RENAMES)
             self.assertEqual(text, source.format(saved))
 
 
@@ -692,7 +748,7 @@ class GeneratedTests(FolderTests):
                 (output / name).parent.mkdir(parents=True, exist_ok=True)
                 (output / name).write_bytes(b"core")
 
-        def flat(models, cache, output):
+        def flat(models, cache, output, *, jobs=None):
             (output / "Model_generated.swift").write_bytes(b"flat")
 
         with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
@@ -712,11 +768,45 @@ class GeneratedTests(FolderTests):
                     generated.generated_sources(self.root, cache)
                     self.assertTrue((output / name).read_bytes())
 
+    def test_generation_job_limit_reaches_flatc_and_lean(self):
+        cache = self.root / "cache"
+        cache.mkdir()
+        def flat(models, cache, output, *, jobs=None):
+            self.assertEqual(jobs, 2)
+            (output / "Model_generated.swift").write_bytes(b"flat")
+        def lean(output):
+            (output / "Core.swift").write_bytes(b"core")
+        with patch.object(generated, "flat_serialization", flat), patch.object(generated, "SyncCore") as core:
+            core.return_value.generate.side_effect = lean
+            generated.generated_sources(self.root, cache, jobs=2)
+            self.assertEqual(core.call_args.kwargs, {"jobs": 2})
+
+    def test_lean_standard_library_uses_the_explicit_job_pool(self):
+        core = object.__new__(generated.SyncCore)
+        core.jobs = 2
+        core.package, core.work = self.root / "package", self.root / "work"
+        core.exports, core.sysroot, core.lean = self.root / "exports", self.root / "sysroot", self.root / "lean"
+        self.put("package/BUILD", b'name = "SyncCoreLean", srcs = []\nname = "BindingsLean", srcs = []\n')
+        self.put("package/Host/lean_sync_core_host.c")
+        self.put("package/Host/lean_sync_core_host.h")
+        for folder in ("c", "gen", "stdlib"):
+            (core.work / folder).mkdir(parents=True)
+        def bind(name, *spec):
+            self.put(f"work/gen/{name}Bindings.swift", b"binding")
+        def standard(name):
+            self.put(f"work/stdlib/{name}.c", b"stdlib")
+        with patch.object(core, "drive", return_value="One Two Three Four"), patch.object(core, "compile"), \
+                patch.object(core, "bind", side_effect=bind), patch.object(core, "standard", side_effect=standard) as worker, \
+                patch.object(core, "run"), patch.object(generated, "ThreadPoolExecutor", wraps=generated.ThreadPoolExecutor) as pool:
+            core.generate(self.root / "output")
+            pool.assert_called_once_with(2)
+            self.assertEqual(worker.call_count, 4)
+
     def test_generated_cache_rejects_same_size_modified_output(self):
         cache = self.root / "cache"
         cache.mkdir()
 
-        def flat(models, cache, output):
+        def flat(models, cache, output, *, jobs=None):
             (output / "Model_generated.swift").write_bytes(b"flat")
 
         def generate(output):
@@ -766,7 +856,9 @@ printf '#!/bin/sh\necho flatc version %s\n' "$FLATC" > "$last"
         host = {"Linux-aarch64": (archive.as_uri(), hashlib.sha256(archive.read_bytes()).hexdigest())}
         with patch.dict(generated.DOWNLOADS["flatc"], host), patch("platform.system", return_value="Linux"), patch("platform.machine", return_value="aarch64"):
             with patch.dict(os.environ, {"FLATC": generated.FLATC}), patch("shutil.which", side_effect=lambda name: str(compiler) if name == "clang++" else None), contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(generated.tool("flatc", self.root / "cache").name, "flatc")
+                with patch.object(generated, "ThreadPoolExecutor", wraps=generated.ThreadPoolExecutor) as pool:
+                    self.assertEqual(generated.tool("flatc", self.root / "cache", jobs=2).name, "flatc")
+                    pool.assert_called_once_with(2)
         commands = (self.root / "bin/clang++.log").read_text().splitlines()
         self.assertEqual(len(commands), len(names))
         self.assertFalse([command for command in commands if "flathash" in command])

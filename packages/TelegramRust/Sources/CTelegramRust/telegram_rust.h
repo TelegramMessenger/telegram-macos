@@ -142,6 +142,8 @@ TELEGRAM_RUST_RAW_ANSWER(telegram_picture_reduction_open);
 TELEGRAM_RUST_RAW_ANSWER(telegram_picture_reduction_plan);
 
 TELEGRAM_RUST_FILL(telegram_picture_averaged);
+TELEGRAM_RUST_FILL(telegram_picture_convert);
+TELEGRAM_RUST_RAW_FILL(telegram_picture_color_sums);
 TELEGRAM_RUST_RAW_FILL(telegram_picture_placed_row);
 TELEGRAM_RUST_FILL(telegram_picture_placed_rgba);
 TELEGRAM_RUST_RAW_FILL(telegram_picture_filter_row);

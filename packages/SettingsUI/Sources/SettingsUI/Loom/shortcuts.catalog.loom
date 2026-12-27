@@ -1,3 +1,5 @@
+import keyNames from "telegram:names"
+
 export let sections = [
     ["id": "chat", "title": "ShortcutsController.Chat"],
     ["id": "video_chat", "title": "ShortcutsController.VideoChat"],
@@ -55,20 +57,6 @@ export let taken = [
     "ctrl+One", "ctrl+Two", "ctrl+Three", "ctrl+Four", "ctrl+Five", "ctrl+Six", "ctrl+Seven", "ctrl+Eight", "ctrl+Nine"
 ]
 
-let modifierSymbols = ["ctrl": "⌃", "opt": "⌥", "shift": "⇧", "cmd": "⌘"]
-
-let keySymbols = [
-    "UpArrow": "↑", "DownArrow": "↓", "LeftArrow": "←", "RightArrow": "→",
-    "Return": "↩", "KeypadEnter": "⌅", "Tab": "⇥", "Space": "Space", "Delete": "⌫", "ForwardDelete": "⌦", "Escape": "⎋",
-    "Home": "↖", "End": "↘", "PageUp": "⇞", "PageDown": "⇟",
-    "Zero": "0", "One": "1", "Two": "2", "Three": "3", "Four": "4", "Five": "5", "Six": "6", "Seven": "7", "Eight": "8", "Nine": "9",
-    "Minus": "-", "Equal": "=", "LeftBracket": "[", "RightBracket": "]", "Semicolon": ";", "Quote": "'", "Comma": ",", "Period": ".",
-    "Slash": "/", "Backslash": "\\", "Grave": "`", "SectionSign": "§",
-    "Keypad0": "Num0", "Keypad1": "Num1", "Keypad2": "Num2", "Keypad3": "Num3", "Keypad4": "Num4", "Keypad5": "Num5", "Keypad6": "Num6",
-    "Keypad7": "Num7", "Keypad8": "Num8", "Keypad9": "Num9", "KeypadDecimal": "Num.", "KeypadMultiply": "Num*", "KeypadPlus": "Num+",
-    "KeypadDivide": "Num/", "KeypadMinus": "Num-", "KeypadEquals": "Num=", "KeypadClear": "⌧"
-]
-
 export func keyOf(text) = last(split(text, "+")) ?? ""
 
 export func modifiersOf(text) {
@@ -76,10 +64,7 @@ export func modifiersOf(text) {
     return slice(parts, 0, count(parts) - 1)
 }
 
-export func label(text) {
-    let symbols = map(modifiersOf(text), m => modifierSymbols[m] ?? "")
-    return keyLabel(join(symbols, "") + (keySymbols[keyOf(text)] ?? keyOf(text)))
-}
+export func label(text) = keyNames.shortcutLabel(text)
 
 export func labels(keys) = join(map(keys, k => label(k)), " / ")
 

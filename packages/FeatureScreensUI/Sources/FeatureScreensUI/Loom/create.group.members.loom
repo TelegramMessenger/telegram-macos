@@ -118,6 +118,7 @@ on done() {
 on key(name, modifiers, repeated) {
     let next = pickerKey(name, modifiers, repeated, list, query, highlighted, listBox.height ?? 330)
     if next.pass == true { ui.pass() }
+    if next.clear == true { emit("searchChanged", "") }
     if next.confirm == true { emit("done") }
     if next.toggle != nil { emit("togglePeer", next.toggle) }
     if next.mark != nil {

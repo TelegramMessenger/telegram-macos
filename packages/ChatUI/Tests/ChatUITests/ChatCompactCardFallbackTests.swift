@@ -114,6 +114,23 @@ extension ChatHistoryMediaModeTests {
             XCTAssertLessThanOrEqual(narrowAction.origin.x + narrowAction.drawingSize.width, 11 + narrow.contentSize.width - 10 + 0.5)
         }
     }
+
+    func testATextWithoutAWidthKeepsTheRestOfItsRow() throws {
+        try skipUnlessInvisibleTextHasNoWidth()
+        try cardContext { _, peer, interaction in
+            let blank = "\u{3164}", unseen = user(PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(23)), name: blank)
+            let todo = { (title: String) in TelegramMediaTodo(flags: [.othersCanComplete], text: title, textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [.init(id: 1, date: 1_800_000_000, completedBy: unseen.id)]) }
+            let contact = TelegramMediaContact(firstName: blank, lastName: "", phoneNumber: "+15550100", peerId: nil, vCardData: nil)
+            for (media, kept) in [(todo("Trip"), ["tt", "to0", "ta0", "tv"]), (todo(blank), ["tt", "to0", "ta0", "tv"]), (contact, ["ph"])] as [(Media, [String])] {
+                let item = try XCTUnwrap(ChatCompactCardItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(cardMessage(chat: peer, media: [media], peers: [unseen])), interaction: interaction, presentation: theme))
+                _ = item.makeSize(460, oldWidth: 0)
+                XCTAssertEqual(item.drawnBubble(width: 460, textOffset: 0, backingScale: 1)?.extras.parts.map(\.suffix).filter(kept.contains), kept)
+            }
+            let file = cardMessage(chat: peer, media: [localTestFile(24, mime: "application/zip", attributes: [.FileName(fileName: blank)])])
+            let row = try XCTUnwrap(ChatCompactAttachmentItem.make(CGSize(width: 460, height: 0), entry: bubbleTestEntry(file), interaction: interaction, presentation: theme))
+            XCTAssertEqual(row.audioRow(width: 460, live: nil)?.entries.map(\.suffix).filter(["fn", "fd", "ff"].contains), ["fn", "fd", "ff"])
+        }
+    }
 }
 
 final class ChatCompactContactCardTests: XCTestCase {

@@ -22,10 +22,8 @@ import TelegramTheme
 
 final class ChatHeaderDocumentLayoutTests: XCTestCase {
     func testRoutingMotionPanelsImagesAndBotAdContent() throws {
-        XCTAssertEqual(ChatHeaderDocumentLayout.route("p12|select.3")?.key, "p12")
-        XCTAssertEqual(ChatHeaderDocumentLayout.route("p12|select.3")?.id, "select.3")
-        XCTAssertEqual(ChatHeaderDocumentLayout.route("bar|avatar")?.key, "bar")
-        XCTAssertEqual(ChatHeaderDocumentLayout.route("cluster|menu")?.id, "menu")
+        let names = ["p12|select.3", "bar|avatar", "cluster|menu"]
+        XCTAssertEqual(names.compactMap { ChatHeaderDocumentLayout.route($0).map { [$0.key, $0.id] } }, names.map { $0.split(separator: "|").map(String.init) })
         XCTAssertNil(ChatHeaderDocumentLayout.route("dismiss"))
 
         XCTAssertTrue(ChatHeaderLoomPanels.loomClass(.restartTopic) == ChatRestartTopicLoomView.self)
@@ -148,6 +146,8 @@ extension ChatHistoryMediaModeTests {
 
     func testHeaderTitleAvatarAnchorAndBadgeLayers() throws {
         let (header, title) = try makeHeaderTitle()
+        let probe: PanelImageProbe? = PanelImageProbe(), name = ChatHeaderTitlePartsImages.prefix + "x", sources = [probe, nil].map { ChatHeaderSceneSources(scene: ChatHeaderClusterImages(), fallback: $0) }
+        sources.forEach { $0.document = header }; XCTAssertTrue(sources[0].route(name)?.source === probe && sources[1].route(name)?.source === title.images)
         let surface = header.view
         let container = LoomHostView(frame: NSRect(x: 0, y: 0, width: 480, height: 60))
         container.addSubview(surface)
