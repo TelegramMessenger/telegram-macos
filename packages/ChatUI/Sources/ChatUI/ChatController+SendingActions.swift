@@ -805,11 +805,7 @@ extension ChatController {
             self?.chatInteraction.sendMedias([media], ChatTextInputState(), false, nil, false, nil, false, nil, false)
         }
 
-        chatInteraction.sendMessageShortcut = { item in
-            if let shortcutId = item.id {
-                context.engine.accountData.sendMessageShortcut(peerId: peerId, id: shortcutId)
-            }
-        }
+        chatInteraction.sendMessageShortcut = { item in if let id = item.id { context.engine.accountData.sendMessageShortcut(peerId: peerId, id: id) } }
 
         chatInteraction.sendInlineResult = { [weak self] (results,result) in
             let deferredSendAction = self?.chatInteraction.captureDeferredSendAction()
@@ -824,9 +820,8 @@ extension ChatController {
                         defer { presentation.end() }
                         guard let message = context.engine.messages.outgoingMessageWithChatContextResult(to: peerId, threadId: controller.chatInteraction.sendingThread(), botId: results.botId, result: result, replyToMessageId: controller.chatInteraction.replySubject, replyToStoryId: nil, hideVia: false, silentPosting: FastSettings.isChannelMessagesMuted(peerId), scheduleTime: atDate.map { Int32($0.timeIntervalSince1970) }, sendPaidMessageStars: controller.chatInteraction.presentation.sendPaidMessageStars, postpone: false, correlationId: nil) else { return }
                         let sendObservation = controller.makeMessageSendObservation(chatAnalyticsMessageKind(result), analyticsContext: origin, scheduled: atDate != nil, silent: false)
-                        _ = origin.preservingPresentation(enqueueMessages(account: context.account, peerId: peerId, messages: [message.withUpdatedAttributes { $0.map { ($0 as? OutgoingScheduleInfoMessageAttribute)?.withUpdatedRepeatPeriod(repeatPeriod) ?? $0 } }])).start(next: { ids in
-                            sendObservation?.complete(expectedCount: 1, ids: ids)
-                        })
+                        let messages = [message.withUpdatedAttributes { $0.map { ($0 as? OutgoingScheduleInfoMessageAttribute)?.withUpdatedRepeatPeriod(repeatPeriod) ?? $0 } }]
+                        _ = origin.preservingPresentation(customChatContents?.enqueueMessages(messages: messages) ?? enqueueMessages(account: context.account, peerId: peerId, messages: messages)).start(next: { sendObservation?.complete(expectedCount: 1, ids: $0) })
                         controller.chatInteraction.clearInput()
                         _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
                     }
@@ -836,11 +831,9 @@ extension ChatController {
                     case .scheduled:
                         guard let peer = strongSelf.chatInteraction.peer else { return }
                         strongSelf.selectSendDate(for: peer.id, analyticsContext: schedulingAnalyticsContext, action: deferredSendAction, selected: apply)
-                    case .pinned, .customLink, .preview:
-                        break
+                    case .pinned, .customLink, .preview: break
                     }
                 }
-                
                 confirmChatPaidMessages(strongSelf.chatInteraction, count: 1, analyticsContext: schedulingAnalyticsContext, invoke: invoke)
             }
         }

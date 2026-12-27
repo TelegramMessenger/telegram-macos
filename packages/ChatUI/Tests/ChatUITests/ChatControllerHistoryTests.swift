@@ -1114,6 +1114,13 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testAnInlineResultForAWelcomeMessageStaysOutOfTheGroup() throws {
+        let chat = try openAnna(1), welcome = AssistantContents(.welcomeMessages)
+        chat.push(anna, mode: .customChatContents(contents: welcome))
+        chat.chat.chatInteraction.sendInlineResult(cats.0, cats.1)
+        XCTAssertEqual([welcome.enqueued.count, chat.everyMessage(in: anna, Namespaces.Message.Local).count], [1, 0])
+    }
+
     func testWhatIsTypedRightAfterASendStaysInTheField() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         chat.type("abc", in: anna)
