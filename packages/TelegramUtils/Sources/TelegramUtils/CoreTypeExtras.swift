@@ -164,6 +164,10 @@ public extension TelegramMediaFile {
         }
         return nil
     }
+
+    var packFileReference: FileMediaReference {
+        (stickerReference ?? emojiReference).map { .stickerPack(stickerPack: $0, media: self) } ?? .standalone(media: self)
+    }
 }
 
 public extension Media {
