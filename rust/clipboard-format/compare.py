@@ -72,7 +72,8 @@ rng = random.Random(args.seed)
 NAMES = ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "text/html", "text/rtf", "application/rtf", "image/png", "image/tiff", "application/pdf", "x-kde-passwordManagerHint",
          "image/jpeg", "image/jpg", "image/heic", "image/heif", "image/svg+xml", "image/svg+xml;charset=utf-8", "image/webp", "image/gif", "image/bmp", "image/x-bmp", "image/x-icon",
          "image/vnd.microsoft.icon", "image/vnd.adobe.photoshop", "text/uri-list", "x-special/gnome-copied-files", "text/x-moz-url", "application/x-telegram-pasteboard.a%20b", "application/x-telegram-pasteboard.public.url"]
-NAMES += [kind + ";charset=" + name for kind in ("text/plain", "text/html") for name in ("utf-8", "utf-16", "utf-16le", "utf-16be", "iso-8859-1", "us-ascii")]
+NAMES += [kind + ";charset=" + name for kind in ("text/plain", "text/html", "text/uri-list") for name in ("utf-8", "utf8", "utf-16", "utf-16le", "utf-16be", "iso-8859-1", "us-ascii")]
+NAMES += ["text/plain;charset=utf-8;format=flowed", "text/plain;format=flowed;charset=utf8", "text/uri-list;format=plain"]
 TYPES = ["public.utf8-plain-text", "public.html", "public.rtf", "public.png", "public.tiff", "com.adobe.pdf", "org.nspasteboard.ConcealedType", "public.jpeg", "public.svg-image", "com.microsoft.ico", "public.url", "a b", "é/%", "e\u0301", ""]
 ODD = [" ", "\t", "\"", "\u0301", "\u200d", "\u00a0", "\u2028", "\r\n", "\n", "\u0600", "\u037e", "\u212a", "%", "%20", "%zz", "%ff", "%c3%a9", ";", "=", "é", "I", "\u0130", "\u03a3", "😀", "\U0001f1e6"]
 
