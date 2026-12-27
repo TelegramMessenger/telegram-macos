@@ -5,6 +5,8 @@ pub mod viewed;
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
 
+pub mod rows;
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Identity {
     Post { peer: i64, namespace: i32, id: i32 },
