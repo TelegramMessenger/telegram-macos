@@ -8,6 +8,7 @@ mod name;
 mod number;
 mod pages;
 mod parts;
+mod steps;
 mod template;
 
 pub use assets::{Colors, script, style, userpic};
@@ -21,4 +22,5 @@ pub use pages::{
     Account, ChatEntry, IndexPage, InfoRow, ListEntry, MenuItem, Profile, Story, chats_page, index_page, list_page,
     profile_page, stories_page,
 };
+pub use steps::{EarlierPage, ExportEffect, ExportSelection, ExportState, ExportStep, ExportUpdate, MessageOrder};
 pub use template::Template;
