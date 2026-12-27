@@ -12,14 +12,51 @@ import XCTest
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {
-    func testLinkButtonsAskBeforeTheyOpenTheirAddress() throws {
+    func testLinksWithOtherWordsAskBeforeTheyOpenTheirAddress() throws {
         var opened: [String] = []
-        inAppLink.execute = { link, _ in if case let .external(url, confirm) = link { opened.append("\(url) \(confirm)") } }
-        defer { inAppLink.execute = { _, _ in } }
-        try cardContext { _, peer, interaction in
-            interaction.processRichTextButton(.init(title: "Open", titleWhenForwarded: nil, action: .url("https://example.com/page"), style: nil), in: cardMessage(chat: peer, media: []))
+        func open(_ link: Any) {
+            switch link as? inAppLink {
+            case let .external(url, confirm): opened.append("\(url) \(confirm)")
+            case let .botCommand(command, send): send(command)
+            default: XCTFail("\(link)")
+            }
         }
-        XCTAssertEqual(opened, ["https://example.com/page true"])
+        inAppLink.execute = { link, _ in open(link) }
+        inAppLink.executeTracked = { link, _ in open(link) }
+        defer { inAppLink.execute = { _, _ in }; inAppLink.executeTracked = nil }
+        try cardContext { _, peer, interaction in
+            installChatHistoryTestHooks()
+            interaction.sendPlainText = { opened.append("sent \($0)") }
+            interaction.reportFeedEvent = { _, _ in }
+            for url in ["https://example.com/page", "/start"] {
+                interaction.processRichTextButton(.init(title: "Open", titleWhenForwarded: nil, action: .url(url), style: nil), in: cardMessage(chat: peer, media: []))
+            }
+            XCTAssertEqual(opened, ["https://example.com/page true", "/start true"])
+
+            let types: [MessageTextEntityType] = [.TextUrl(url: "/start"), .TextUrl(url: "/start"), .TextUrl(url: "/Start"), .TextUrl(url: "/start@lab_bot"), .BotCommand]
+            let words = ["Photos", "/start", "/start", "/start", "/start"]
+            let entities = types.enumerated().map { MessageTextEntity(range: $0.offset * 7 ..< $0.offset * 7 + 6, type: $0.element) }
+            let text = plainTextMessage(chat: peer, text: words.joined(separator: " ")).withUpdatedAttributes([TextEntitiesMessageAttribute(entities: entities)])
+            let plain: [RichText] = zip(types, words).map { type, words in
+                if case let .TextUrl(url) = type { return .url(text: .plain(words), url: url, webpageId: nil) }
+                return .textBotCommand(text: .plain(words))
+            }
+            let page = InstantPage(blocks: plain.map { .paragraph($0) }, media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let rich = plainTextMessage(chat: peer, id: 2, text: "").withUpdatedAttributes([RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
+            for message in [text, rich] {
+                opened = []
+                let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction).first as? ChatCompactTextItem)
+                let layout = try XCTUnwrap(item.textRowLayout(width: 460, textOffset: 0))
+                item.textSpans.links.sorted { $0.range.location < $1.range.location }.forEach { open($0.value) }
+                for text in layout.extras.texts {
+                    guard let entry = text.richText else { continue }
+                    for link in entry.links {
+                        text.layout.interactions.processURL(ChatLoomDrawnRichTextHost.Link(item: link.value, displayed: (entry.label.string as NSString).substring(with: link.range)))
+                    }
+                }
+                XCTAssertEqual(opened, ["/start true", "sent /start", "/Start true", "/start@lab_bot true", "sent /start"])
+            }
+        }
     }
 
     func testInvoiceGiveawayAndTodoCardFallbacksAndReplies() throws {

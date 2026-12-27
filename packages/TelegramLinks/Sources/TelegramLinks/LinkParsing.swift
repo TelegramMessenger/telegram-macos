@@ -714,7 +714,7 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
     if value.hasPrefix("@"), options.hasOpenInfo, options.hasContext {
         return .followResolvedName(link: urlString, username: value.substring(from: 1), postId: nil, forceProfile: false, action: nil)
     }
-    if value.hasPrefix("/"), options.hasCommand { return .botCommand(urlString) }
+    if value.hasPrefix("/"), options.hasCommand, !options.confirm { return .botCommand(urlString) }
     if (value.hasPrefix("#") || value.hasPrefix("$")), options.hasHashtag { return .hashtag(urlString) }
     if value.hasPrefix(telegram_scheme) {
         let address = value.substring(from: telegram_scheme.length)

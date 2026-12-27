@@ -250,6 +250,9 @@ final class LinkParsingTests: XCTestCase {
             return XCTFail("Expected command")
         }
         XCTAssertEqual(command, "/help")
+        guard case .external("/help", true) = parse("/help", options: InAppLinkParsingOptions(hasCommand: true, confirm: true)) else {
+            return XCTFail("A link with other words is no command")
+        }
         for value in ["#topic", "$topic"] {
             guard case let .hashtag(tag) = parse(value, options: InAppLinkParsingOptions(hasHashtag: true)) else {
                 return XCTFail("Expected hashtag")
