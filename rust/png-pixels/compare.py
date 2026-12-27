@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 CRATE = Path(__file__).resolve().parent
-ICONS = CRATE.parents[1] / "packages/DocumentXPC/Sources/DocumentIcons"
+ICONS = "packages/DocumentXPC/Sources/DocumentIcons"
 EXE = ".exe" if os.name == "nt" else ""
 CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
 DEPTHS = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8), 4: (8, 16), 6: (8, 16)}
@@ -112,10 +112,13 @@ def case(rng):
     return struct.pack("<II", len(file), limit) + bytes(file)
 
 
-def build(folder):
-    source = (ICONS / "PortableIconPNG.swift").read_text(encoding="utf-8")
+def build(folder, revision):
+    def original(name):
+        return subprocess.check_output(["git", "show", f"{revision}:{ICONS}/{name}"], cwd=CRATE, encoding="utf-8")
+
+    source = original("PortableIconPNG.swift")
     source = "\n".join(line for line in source.splitlines() if not line.startswith("import ")).replace("public ", "")
-    other = (ICONS / "PortableIcon.swift").read_text(encoding="utf-8")
+    other = original("PortableIcon.swift")
     start = other.index("struct IconPixels")
     pixels = other[start : other.index("\n}\n", start) + 3]
     (folder / "main.swift").write_text(STUBS + source + "\n" + pixels + MAIN, encoding="utf-8")
@@ -135,11 +138,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--count", type=int, default=100_000)
     parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--revision", default="7c165ed895", help="commit with the Swift PNG reader")
     args = parser.parse_args()
     rng = random.Random(args.seed)
     with TemporaryDirectory() as scratch:
         folder = Path(scratch)
-        swift, rust = build(folder)
+        swift, rust = build(folder, args.revision)
         done = pictures = 0
         while done < args.count:
             cases = [case(rng) for _ in range(min(5000, args.count - done))]
