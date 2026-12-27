@@ -148,7 +148,7 @@ def reduced_lean_io(source):
     source.unlink()
 
 
-def generated_api(cache):
+def generated_api(cache, *, jobs=None):
     tree = cache / "generator"
     revision = extended(tree / "revision.stamp")
     companion = tree / "submodules/TelegramApi/Sources/DeserializeFunctionResponse.swift"
@@ -167,7 +167,7 @@ def generated_api(cache):
         except subprocess.CalledProcessError:
             sys.exit("the pure-Swift generator is missing from the telegram-ios history")
     package = tree / "build-system/SwiftTL"
-    build = ["swift", "build", "-c", "release", "--package-path", package]
+    build = ["swift", "build", "-c", "release", "--package-path", package, *(["--jobs", jobs] if jobs is not None else [])]
     program = Path(run(*build, "--show-bin-path", stdout=subprocess.PIPE, encoding="utf-8").stdout.strip()) / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")
     if changed or not program.is_file():
         revision.unlink(missing_ok=True)
@@ -189,7 +189,7 @@ def generated_api(cache):
     return output, companion
 
 
-def copy_generated(base, cache):
+def copy_generated(base, cache, *, jobs=None):
     prepared = {
         "Sources/FlatSerialization": (SUB / "TelegramCore/FlatSerialization/Sources", "FlatSerialization"),
         "Sources/LeanSyncCoreC": (SUB / "TelegramCore/SyncCore/SwiftPMGenerated", "SyncCore"),
@@ -199,7 +199,7 @@ def copy_generated(base, cache):
     if all(source.is_dir() and any(source.iterdir()) for source, _ in prepared.values()):
         chosen = {target: source for target, (source, _) in prepared.items()}
     else:
-        generated = generated_sources(IOS, cache)
+        generated = generated_sources(IOS, cache, jobs=jobs)
         chosen = {target: generated / name for target, (_, name) in prepared.items()}
     for target, source in chosen.items():
         shutil.rmtree(base / target, ignore_errors=True)
@@ -213,7 +213,7 @@ def check_sources():
         sys.exit("the MTProto engine is not checked out: git -C submodules/telegram-ios submodule update --init -- third-party/mtproto-engine")
 
 
-def build_engine(base, cache):
+def build_engine(base, cache, *, jobs=None):
     check_sources()
     for name in (".cargo", "Tests", "native"):
         copy(HERE / name, base / name)
@@ -223,10 +223,10 @@ def build_engine(base, cache):
         copy(source, base / name)
     for name, source in FILES.items():
         copy(source, base / name)
-    copy_generated(base, cache)
+    copy_generated(base, cache, jobs=jobs)
     api = base / "Sources/TelegramApi"
     api.mkdir(parents=True, exist_ok=True)
-    generated, functions = generated_api(cache)
+    generated, functions = generated_api(cache, jobs=jobs)
     for source in generated.glob("*.swift"):
         write(api / source.name, re.sub(r"\bguard(?=!\.)|(?<=\()guard(?=\))", "`guard`", read(source)))
     copy(functions, api / functions.name)
@@ -325,11 +325,11 @@ def check_tools():
             sys.exit(f"{tool} is not on PATH: {hint} and open a new terminal")
 
 
-def stage(output, cache):
+def stage(output, cache, *, jobs=None):
     with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
-        build_engine(base, cache)
+        build_engine(base, cache, jobs=jobs)
         patch(base, cache / "base")
         write(output / "Package.swift", manifest())
         for name in PARTS:
@@ -341,7 +341,10 @@ def main():
     parser = argparse.ArgumentParser(description="Stage Postbox, TelegramCore and the modules they need as a Swift package for Linux and Windows, for TELEGRAM_ENGINE")
     parser.add_argument("output", type=Path)
     parser.add_argument("--save", action="store_true", help="record edits made in the staged folder as Patches/engine.patch")
+    parser.add_argument("--jobs", type=int, metavar="N", help="parallel source-generation jobs (a positive integer, defaults to each tool’s own limit)")
     options = parser.parse_args()
+    if options.jobs is not None and options.jobs < 1:
+        parser.error("--jobs must be a positive integer")
     output = options.output.resolve()
     cache = output / "cache"
     if options.save:
@@ -360,7 +363,7 @@ def main():
     except ValueError as error:
         sys.exit(f"{error}: choose another folder")
     cache.mkdir(parents=True, exist_ok=True)
-    stage(output, cache)
+    stage(output, cache, jobs=options.jobs)
     print(output)
 
 

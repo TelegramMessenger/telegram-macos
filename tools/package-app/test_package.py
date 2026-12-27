@@ -832,7 +832,8 @@ def build_helpers(output, jobs):
                     app = package.App(root / "app", jobs=jobs)
                     app.collect(output, *app.build("release"))
                     stage, build = (call.args for call in run.call_args_list[:2])
-                self.assertEqual(stage, (sys.executable, "-B", app.engine, root / "engine"))
+                self.assertEqual(stage, (sys.executable, "-B", app.engine, root / "engine",
+                                         *(("--jobs", jobs) if jobs is not None else ())))
                 self.assertEqual(build, (sys.executable, "-B", app.script, "--configuration", "release", "--engine", root / "engine",
                                          *(("--jobs", jobs) if jobs is not None else ())))
                 self.assertEqual((output / "helper-jobs.txt").read_text(), str(helper_jobs))
