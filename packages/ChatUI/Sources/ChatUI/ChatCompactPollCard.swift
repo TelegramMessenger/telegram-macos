@@ -264,7 +264,7 @@ struct ChatCompactPollCard {
         guard !solution.text.trimmed.isEmpty else { return (spans, false) }
         let blocks = ChatTextSpans.Blocks(quote: .init(main: presentation.colors.accent), code: presentation.chat.bubble(false, false).activity, pre: bubble.text,
                                           isDark: presentation.colors.isDark)
-        let body = ChatMessageEntities.entitySpans(solution.text, entities: solution.entities, message: nil, context: context, fontSize: presentation.fontSize,
+        let body = ChatMessageEntities.entitySpans(solution.text, entities: solution.entities, message: message, context: context, fontSize: presentation.fontSize,
                                                    textColor: bubble.text, linkColor: bubble.link, codeColor: bubble.text, emoji: .embedded(message.associatedMedia),
                                                    blocks: blocks) { type, text in
             ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: interaction.openInfo, botCommand: interaction.sendPlainText,

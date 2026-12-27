@@ -180,7 +180,7 @@ open class WPLayout: Equatable {
             let openInfo = chatInteraction.openInfo
             let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, false).activity, pre: presentation.text,
                                               isDark: theme.colors.isDark)
-            spans = spans.appending(ChatMessageEntities.entitySpans(body, entities: entities, message: nil, context: context, fontSize: fontSize, textColor: presentation.text,
+            spans = spans.appending(ChatMessageEntities.entitySpans(body, entities: entities, message: parent, context: context, fontSize: fontSize, textColor: presentation.text,
                                                                     linkColor: presentation.link, codeColor: presentation.text, emoji: .embedded(parent.associatedMedia),
                                                                     blocks: blocks) { type, text in
                 ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: openInfo, botCommand: { _ in }, hashtag: { _ in },

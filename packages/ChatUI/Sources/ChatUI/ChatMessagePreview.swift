@@ -948,7 +948,7 @@ final class ChatPreviewParagraph {
     private var dates: [TextViewFormattedDateData] = []
     var presentDateMenu: (TextViewFormattedDateData, PlatformInputEvent, LoomView) -> Void = { date, event, view in
         guard let pick = date.menuPick else { return }
-        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData, event: event, for: view, pick: pick)
+        LoomMenuHost.show(TextViewFormattedDateData.menuDocument, bundle: LoomMenuHost.bundle, data: date.menuData(), event: event, for: view, pick: pick)
     }
     private static let owners = NSMapTable<LoomView, ChatPreviewParagraph>.weakToWeakObjects()
 

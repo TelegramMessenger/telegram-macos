@@ -1,6 +1,7 @@
 import Foundation
 import LoomCompiler
 import LoomCore
+import LoomUI
 import PlatformServices
 import SwiftSignalKit
 import XCTest
@@ -114,6 +115,12 @@ final class LoomMenuHostTests: XCTestCase {
         XCTAssertTrue(submenu.supermenu === root)
         XCTAssertTrue(child.owningMenu === submenu)
         XCTAssertEqual(host.entries(submenu).first?.title, child.title)
+    }
+
+    func testADateWithoutAMessageOffersNoReminder() {
+        UITestBootstrap.install()
+        let date = TextViewFormattedDateData(text: "", date: 0, fullDate: "Friday, 5 June", menuPick: { _ in })
+        XCTAssertEqual([true, false].map { date.contextMenuItems(remind: $0).count }, [4, 3])
     }
 
     func testDatesInAMenuDocumentAreWrittenAsInTheRestOfTheApp() throws {
