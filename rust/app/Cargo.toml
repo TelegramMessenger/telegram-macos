@@ -51,6 +51,8 @@ telegram-particles = { path = "../particles" }
 telegram-sticker-frames = { path = "../sticker-frames" }
 open-type = { path = "../open-type" }
 
+telegram-reveal-plan = { path = "../reveal-plan" }
+telegram-text-reveal = { path = "../text-reveal" }
 telegram-rich-text-copy = { path = "../rich-text-copy" }
 telegram-theme-filter = { path = "../theme-filter" }
 telegram-qr-writer = { path = "../qr-writer" }

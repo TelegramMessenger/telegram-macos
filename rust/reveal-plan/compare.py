@@ -5,8 +5,15 @@ import tempfile
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
-src = (root / "packages/InstantPageRendering/Sources/InstantPageRendering/InstantPageV2RevealCost.swift").read_text()
-host = (root / "packages/ChatUI/Sources/ChatUI/ChatLoomRichDocumentHost.swift").read_text()
+reference = "39d3075436e160921a56ac3a19d1b96c4910052e"
+
+
+def original(path):
+    return subprocess.check_output(["git", "show", f"{reference}:packages/{path}"], cwd=root, text=True)
+
+
+src = original("InstantPageRendering/Sources/InstantPageRendering/InstantPageV2RevealCost.swift")
+host = original("ChatUI/Sources/ChatUI/ChatLoomRichDocumentHost.swift")
 compact = (root / "packages/ChatUI/Sources/ChatUI/Compact/ChatLoomDrawnRichText.swift").read_text()
 frames = (root / "packages/ChatCompactRows/Sources/RichMessageLayout/RichMessageReveal.swift").read_text()
 
@@ -148,10 +155,35 @@ func sample(_ trial:Int) {
             out.append(String(frames.count))
             for f in frames {out += [String(f.time.bitPattern,radix:16),String(f.count)]}
         }
+    } else if runs.values.contains(where: { !$0.samples.isEmpty }) {
+        out = ["refresh", delay.map { String($0.bitPattern, radix:16) } ?? "-"]
     } else {out=["nil"]}
     print(spec.map(String.init).joined(separator:" "),"=>",out.joined(separator:" "))
 }
+func large(_ n: Int, _ steps: Int, repeated: Bool = false) {
+    var l = InstantPageV2Layout(contentSize: CGSize(width:50,height:n*30+6),items:[])
+    var spec = [n]
+    for i in 0..<n {
+        l.items.append(.divider(CGRect(x:0,y:i*30,width:1,height:26)))
+        spec += [3,0,1]
+    }
+    spec += [0,steps]
+    var frames = [R.Keyframe]()
+    for i in 0..<steps {
+        let tick = repeated ? 1 : i
+        spec += [tick,i]
+        frames.append(.init(time:tick == 0 ? -0.0:Double(tick)/20,count:i))
+    }
+    spec.append(0)
+    var delay: Double?
+    let answer = R.make(l,l.computeRevealCostMap(),[.main:Track(samples:frames)],[],&delay)
+    precondition(answer != nil)
+    print(spec.map(String.init).joined(separator:" "),"=>",delay.map { String($0.bitPattern,radix:16) } ?? "-")
+}
 for i in 0..<Int(CommandLine.arguments[1])! { sample(i) }
+large(65537,2)
+large(1,1048577,repeated:true)
+large(4097,4096)
 """
 
 source = "\n".join([
@@ -200,7 +232,7 @@ with tempfile.TemporaryDirectory() as folder:
                 if differences <= 3:
                     print(record.strip(), "Rust:", answer.strip())
     print(f"{count} cases, {differences} differences")
-    if differences or count != args.cases:
+    if differences or count != args.cases + 3:
         raise SystemExit(1)
     if args.record:
         (here / "tests/swift.txt").write_text("".join(fixtures))

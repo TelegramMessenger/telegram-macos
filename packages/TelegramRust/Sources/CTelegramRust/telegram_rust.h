@@ -275,6 +275,11 @@ TELEGRAM_RUST_FILL(telegram_open_type_outlines_advance);
 TELEGRAM_RUST_FILL(telegram_open_type_outlines_kerning);
 TELEGRAM_RUST_ANSWER(telegram_open_type_outlines_outline);
 
+TELEGRAM_RUST_ANSWER(telegram_reveal_plan);
+static inline TelegramRustAnswer telegram_reveal_plan_words(const uint64_t *_Nonnull words, size_t count) {
+    return telegram_reveal_plan(0, (const uint8_t *)words, count <= SIZE_MAX / sizeof(*words) ? count * sizeof(*words) : 0);
+}
+
 TELEGRAM_RUST_ANSWER(telegram_rich_text_copy);
 TelegramRustAnswer telegram_theme_filter_open(uint64_t id, const void *_Nonnull input, size_t count);
 TELEGRAM_RUST_FILL(telegram_theme_filter_bgra);
