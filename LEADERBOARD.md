@@ -55,7 +55,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7517 | Legend | 189 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5208 | Legend | 387 | 32 | 319 |
 | 8 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
-| 9 | [@amrual](https://github.com/amrual) | 4541 | Legend | 67 | 16 | 2178 |
+| 9 | [@amrual](https://github.com/amrual) | 4579 | Legend | 68 | 16 | 2178 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
