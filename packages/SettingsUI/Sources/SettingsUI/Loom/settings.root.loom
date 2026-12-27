@@ -60,6 +60,8 @@ state searchInput = nil from account.settingsCatalog(!searching ? "off" : query 
 state results = nil
 state resultRounds = 0
 state recentOrder = []
+state marked = ""
+state searchBox = nil
 state pendingLogoutAccount = nil
 state opening = ""
 state manualScale = "100"
@@ -198,6 +200,8 @@ func matchedSearchItems(items, faq) {
         : (count(priority) == 0 ? items + faq : reverse(priority) + filter(faq, item => item.id != deleteAccountFAQId) + items)
 }
 
+func searchRows() = searchItems(results) + (accountInfoLayout == 1 && results.recentIds != nil ? results.faq ?? [] : [])
+
 func searchItems(result) = result.recentIds == nil ? matchedSearchItems(result.items ?? [], result.faq) : recentSearchItems(result.items, recentOrder)
 
 func searchMatches(items, terms, offset) = filter(map(items ?? [], (item, i) => [...item, "at": offset + i]),
@@ -206,8 +210,8 @@ func searchMatches(items, terms, offset) = filter(map(items ?? [], (item, i) => 
 func matchedSearchInput(input) {
     let terms = app.wordTokens(lower(query))
     let size = count(input.items ?? [])
-    return count(terms) == 0 ? [...input, "items": [], "faq": []]
-        : [...input, "items": searchMatches(input.items, terms, 0), "faq": searchMatches(input.faq, terms, size)]
+    return count(terms) == 0 ? [...input, "query": query, "items": [], "faq": []]
+        : [...input, "query": query, "items": searchMatches(input.items, terms, 0), "faq": searchMatches(input.faq, terms, size)]
 }
 
 func searchTarget(id) {
@@ -318,6 +322,22 @@ on searchEscape(focused, hasQuery, editor, back) {
         : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
     searchEscapeHandled = action != nil
     if action != nil { settingsRoot.open(action) }
+}
+on key(name, modifiers, repeated) {
+    let page = max(1, floor((searchBox.height ?? 400) / 50))
+    let step = ["down": 1, "up": -1, "pageDown": page, "pageUp": -page][name]
+    if !hasResponder || count(modifiers ?? []) > 0 || (name != "return" && step == nil) {
+        ui.pass()
+        return
+    }
+    let ids = (results.query ?? "") == query ? map(searchRows(), item => item.id) : []
+    let i = indexOf(ids, marked)
+    if step != nil && count(ids) > 0 {
+        marked = ids[clamp((i < 0 && step < 0 ? count(ids) : i) + step, 0, count(ids) - 1)]
+        ui.revealMinimal(marked, step > 0 ? "top" : "bottom")
+    } else if name == "return" && !repeated && count(ids) > 0 && (i >= 0 || query != "") {
+        emit("searchOpen", ids[max(0, i)])
+    }
 }
 on searchOpen(id) {
     if opening == "" {
@@ -788,6 +808,7 @@ component SettingsHeader() {
             .frame(height: 30).fillWidth().id("search")
             .onChange { settingsRoot.search(searching, newValue, hasResponder) }
             .onChange(of: query) {
+                marked = ""
                 if searching && query != "" && searchInput.items != nil && searchInput.recentIds == nil {
                     results = matchedSearchInput(searchInput)
                     resultRounds = resultRounds + 1
@@ -801,6 +822,7 @@ component SettingsHeader() {
                 if searching != focused {
                     searchFade = animated
                     searching = focused
+                    marked = ""
                     ui.structuralAnimation(focused ? 0 : 0.2)
                     settingsRoot.search(focused, query, responder)
                 }
@@ -833,13 +855,13 @@ component ResultRow(id, title, desc, thumb, same) {
         }.fillWidth()
         if thumb != "" && !same { Icon(name: thumb).padding(leading: 5, top: desc != "" ? 11 : 8).id("\(id)-icon") }
         if opening == id { HStack(spacing: 0) { Spacer(); RowSpinner() }.padding(top: 11, trailing: 10).fillWidth() }
-    }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { emit("searchOpen", id) }.accessibility(title, help: desc).busy(opening == id).id(id)
+    }.padding(leading: same ? 14 : 2.5, trailing: same ? 14 : 2.5).fillWidth().pressOpacity(1).onTap { emit("searchOpen", id) }.background(marked == id ? "accent@0.12" : "#00000000").accessibility(title, help: desc).busy(opening == id).id(id)
 }
 
 component SearchDirectory() {
     let settings = searchItems(results)
     let recent = results.recentIds != nil ? count(settings) : 0
-    let items = results.recentIds != nil ? settings + (results.faq ?? []) : settings
+    let items = searchRows()
     let icons = ["profile": "account-name", "proxy": "settingsProxy", "stickers": "settingsStickers", "notifications": "settingsNotifications", "privacy": "settingsSecurity", "data": "settingsStorage", "appearance": "settingsAppearance", "language": "settingsLanguage", "general": "settingsGeneral", "filters": "settingsFilters", "support": "settingsAskQuestion"]
     Surface {
         ScrollView {
@@ -854,7 +876,7 @@ component SearchDirectory() {
                     let icon = icons[item.icon]
                     VStack(spacing: 0, alignment: .leading) {
                         if recent > 0 && i == recent { Header(text: l10n("AccountSettings.FAQ")) }
-                        SettingsSectionRowFrame {
+                        SettingsSectionRowFrame(selected: marked == item.id) {
                             if icon != nil { ZStack { SettingsSectionIcon(image: icon, name: thumbs[item.icon] ?? "") }.frame(width: 38).id("\(item.id)-icon") }
                             VStack(spacing: 0, alignment: .leading) {
                                 Label(text: title, role: .row).lineLimit(1)
@@ -893,9 +915,8 @@ component SearchResults() {
                         ResultRow(id: item.id, title: searchText(item.title), desc: desc, thumb: thumb, same: same)
                     }.fillWidth().hardEdges()
                 }
-                Spacer().frame(height: bottomInset)
             }.fillWidth()
-        }.fillWidth().fillHeight().opacity(hasItems ? 1 : 0).id("search-scroll")
+        }.contentInsets(bottom: bottomInset).fillWidth().fillHeight().opacity(hasItems ? 1 : 0).id("search-scroll")
             .animation(duration: animated ? 0.2 : 0, curve: "easeOut")
             .onChange(of: query) { scroll.to("search-scroll", "top", false) }
     }.fillWidth().fillHeight()
@@ -934,7 +955,7 @@ if searching {
     ZStack {
         Surface(role: .plain) {}.fillWidth().fillHeight().onTap { }.onMenu { }.accessibility(role: "none").id("search-backdrop")
         if accountInfoLayout == 1 { SearchDirectory() } else { SearchResults() }
-    }.fillWidth().fillHeight().transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
+    }.fillWidth().fillHeight().geometry($searchBox).transition(searchAnimated && searchFade ? "fade/0.25/easeOut|fade/0.25/spring" : "none")
         .animation(duration: searchAnimated && searchFade ? 0.25 : 0, curve: "easeOut").id("search-results")
 }
 }.fillWidth().fillHeight()
