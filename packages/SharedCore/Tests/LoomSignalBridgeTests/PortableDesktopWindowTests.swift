@@ -263,25 +263,13 @@ final class PortableDesktopWindowTests: XCTestCase {
         XCTAssertTrue(history.canUndo)
     }
 
-    func testAPlaybackWindowPassesTheKeysItDoesNotTakeToItsParent() {
-        let parent = PortableWindow(size: CGSize(width: 400, height: 300))
-        let window = Hosts.current.playbackWindow(CGRect(x: 0, y: 0, width: 1280, height: 720), on: second, routingKeysTo: parent)
-        XCTAssertEqual(window.frame, second.frame)
-        var log: [String] = []
-        for (key, name) in [(escape, "escape"), (space, "space"), (letter, "letter")] {
-            parent.router.setKey(key, with: self, priority: .low) { _ in log.append("parent \(name)"); return .invoked }
+    func testAFilmGrowsInTheWindowOfItsViewer() throws {
+        let viewer = PortableWindow(size: CGSize(width: 400, height: 300))
+        defer { viewer.close() }
+        for _ in 0 ..< 2 {
+            XCTAssertTrue(Hosts.current.playbackWindow(second.frame, on: second, routingKeysTo: viewer) === viewer)
+            XCTAssertTrue(viewer.isShownFullScreen)
         }
-        window.set(.Escape, nil, with: self, priority: .modal) { _ in log.append("player"); return .invoked }
-        window.set(.Space, nil, with: self) { _ in log.append("refused"); return .rejected }
-        press(space, in: window)
-        XCTAssertEqual(log, [])
-        parent.orderOut(nil)
-        window.makeKeyAndOrderFront(nil)
-        press(escape, in: window)
-        press(space, in: window)
-        press(letter, in: window)
-        press(right, in: window)
-        XCTAssertEqual(log, ["player", "refused", "parent space", "parent letter"])
     }
 
     func testAPlaybackWindowOpensInFullScreenAndStretchesItsFilm() throws {
@@ -295,19 +283,6 @@ final class PortableDesktopWindowTests: XCTestCase {
             window.setFrame(second.frame, display: true, animate: true)
             XCTAssertEqual(film.frame.size, second.frame.size)
         }
-    }
-
-    func testAPlaybackWindowDoesNotKeepItsParent() {
-        weak var left: PortableWindow?
-        var window: StageWindow?
-        do {
-            let parent = PortableWindow(size: CGSize(width: 400, height: 300))
-            left = parent
-            window = Hosts.current.playbackWindow(second.frame, on: second, routingKeysTo: parent)
-        }
-        XCTAssertNil(left)
-        window?.makeKeyAndOrderFront(nil)
-        window.map { press(space, in: $0) }
     }
 }
 #endif
