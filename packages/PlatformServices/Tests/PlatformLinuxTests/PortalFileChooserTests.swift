@@ -64,8 +64,8 @@ final class PortalFileChooserTests: XCTestCase {
         XCTAssertEqual(try recorded.response("open_files").files(for: many).value?.map(\.lastPathComponent), ["a b.txt", "c#1%.txt", "Отчёт №1.txt"])
         XCTAssertEqual(try recorded.response("open_folder").files(for: directory).value, [folder])
         XCTAssertEqual(try recorded.response("save_file").file(for: save(PlatformSavePanelRequest(), "t")).value?.lastPathComponent, "Отчёт 2.txt")
-        XCTAssertEqual(outcome(try recorded.response("cancel_button").files(for: one)), "cancelled")
-        XCTAssertEqual(outcome(try recorded.response("escape").files(for: one)), "cancelled")
+        XCTAssertEqual(describe(try recorded.response("cancel_button").files(for: one)), "cancelled")
+        XCTAssertEqual(describe(try recorded.response("escape").files(for: one)), "cancelled")
         XCTAssertNil(try XCTUnwrap(recorded.exchanges.first { $0.name == "closed_by_caller" }).response)
     }
 
@@ -74,12 +74,12 @@ final class PortalFileChooserTests: XCTestCase {
         let many = open(PlatformOpenPanelRequest(allowsMultipleSelection: true), "t")
         let rejected = ["https://example.com/a", "smb://host/a", "file://host/a", "file:relative", "file:localhost/a", "file:/bad%ZZ", "file:///a?b", "file:///a#b", "file:///a%00b", "file:///a%2Fb", "file:/a%2fb", "file:///%FF", "/a", ""]
         for uri in rejected {
-            XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: [uri]).files(for: one)), "failed", uri)
-            XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: ["file:///ok", uri]).files(for: many)), "failed", uri)
+            XCTAssertEqual(describe(PortalFileChooserResponse(code: 0, uris: [uri]).files(for: one)), "failed", uri)
+            XCTAssertEqual(describe(PortalFileChooserResponse(code: 0, uris: ["file:///ok", uri]).files(for: many)), "failed", uri)
         }
-        XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: []).files(for: many)), "failed")
-        XCTAssertEqual(outcome(PortalFileChooserResponse(code: 0, uris: ["file:///a", "file:///b"]).files(for: one)), "failed")
-        XCTAssertEqual(outcome(PortalFileChooserResponse(code: 3, uris: ["file:///a"]).files(for: one)), "failed")
+        XCTAssertEqual(describe(PortalFileChooserResponse(code: 0, uris: []).files(for: many)), "failed")
+        XCTAssertEqual(describe(PortalFileChooserResponse(code: 0, uris: ["file:///a", "file:///b"]).files(for: one)), "failed")
+        XCTAssertEqual(describe(PortalFileChooserResponse(code: 3, uris: ["file:///a"]).files(for: one)), "failed")
         XCTAssertEqual(PortalFileChooserResponse(code: 0, uris: ["FILE://localhost/a", "FILE:/b%20c", "file:///d%252Fe"]).files(for: many).value?.map(\.path), ["/a", "/b c", "/d%2Fe"])
     }
 
@@ -183,14 +183,6 @@ final class PortalFileChooserTests: XCTestCase {
     private func filter(_ request: PortalFileChooserRequest) -> PortalFileFilter? {
         guard case let .filters(filters)? = request.options["filters"] else { return nil }
         return filters.first
-    }
-
-    private func outcome<Value>(_ result: PlatformPanelResult<Value>) -> String {
-        switch result {
-        case .chosen: return "chosen"
-        case .cancelled: return "cancelled"
-        case .failed: return "failed"
-        }
     }
 }
 
