@@ -83,12 +83,17 @@ component GalleryControlButton(icon, id, label, enabled = true) {
         .accessibility(l10n(label), role: "button").id(id)
 }
 component GalleryControlsBar(author, tools, hover = "") {
+    let stacked = (tools.stripWidth ?? 0) > 0 && tools.width < tools.stripWidth + 2 * (80 + 7 * 60)
+    let top = stacked ? 80 : 0
+    let row = 150 - top
+    let textLeft = stacked ? 100 : 150
+    let textWidth = stacked ? max(0, tools.width - textLeft - 6 * 60 - 20) : nil
     ZStack(alignment: .topLeading) {
         Spacer().fillWidth().fillHeight().onTap { emit("galleryDismiss") }.accessibility("", role: "none").id("background")
-        Spacer().frame(width: 24, height: 24).margin(top: 63)
+        Spacer().frame(width: 24, height: 24).margin(top: top + row / 2 - 12)
             .onTap { emit("galleryClose") }
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close")
-        Avatar(image: author.avatar, size: 60).opacity(hover == "photo" ? 1 : 0.7).margin(leading: 80, top: 45)
+        Avatar(image: author.avatar, size: 60).opacity(hover == "photo" ? 1 : 0.7).margin(leading: textLeft - 70, top: top + row / 2 - 30)
             .onHover { emit("galleryHover", "photo", hovering) }
             .onTap { emit("galleryAuthor") }
             .accessibility(author.title, role: "button").id("photo")
@@ -99,23 +104,23 @@ component GalleryControlsBar(author, tools, hover = "") {
                         .onHover { emit("galleryHover", "name", hovering) }
                         .onTap { emit("galleryAuthor") }
                         .accessibility("", role: "none").id("name")
-                }.frame(height: 73)
+                }.frame(height: row / 2 - 2)
                 ZStack(alignment: .topLeading) {
                     Label(text: author.date, role: "list", tone: hover == "date" ? "onColor" : "onColorDim").lineLimit(1)
                         .onHover { emit("galleryHover", "date", hovering) }
                         .onTap { emit("galleryDate") }
                         .accessibility(author.date, role: "button").id("date")
-                }.frame(height: 73)
-            }.margin(leading: 150)
+                }.frame(height: row / 2 - 2)
+            }.frame(maxWidth: textWidth).margin(leading: textLeft, top: top)
         } else {
             ZStack(alignment: .leading) {
                 Label(text: author.name, role: "titleMedium", tone: hover == "name" ? "onColor" : "onColorDim").lineLimit(1)
                     .onHover { emit("galleryHover", "name", hovering) }
                     .onTap { emit("galleryAuthor") }
                     .accessibility("", role: "none").id("name")
-            }.frame(height: 150).pixelCenter().margin(leading: 150)
+            }.frame(maxWidth: textWidth, height: row).pixelCenter().margin(leading: textLeft, top: top)
         }
-        ZStack { content }.alignSelf(.top).margin(top: 35)
+        ZStack { content }.alignSelf(.top).margin(top: stacked ? 0 : 35)
         HStack(spacing: 0) {
             Spacer()
             if tools.zoom {
@@ -124,7 +129,7 @@ component GalleryControlsBar(author, tools, hover = "") {
             }
             if tools.rotate {
                 GalleryControlButton(icon: "Rotate", id: "rotate", label: "VoiceOver.Common.Rotate").onTap { emit("galleryTool", "rotate") }
-                Spacer().frame(width: 60, height: 60)
+                if !stacked { Spacer().frame(width: 60, height: 60) }
             } else if !tools.save {
                 Spacer().frame(width: 60, height: 60)
             }
@@ -139,7 +144,7 @@ component GalleryControlsBar(author, tools, hover = "") {
             } else {
                 Spacer().frame(width: 60, height: 60)
             }
-        }.padding(trailing: 80).fillWidth().frame(height: 150)
+        }.padding(trailing: stacked ? 10 : 80).fillWidth().frame(height: row).margin(top: top)
     }
 }
 component MediaPlate(kind = "badge", radius = 0, fill = "", continuous = false) {
