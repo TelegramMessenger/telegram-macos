@@ -147,3 +147,34 @@ fn hidden_peer_detaches_and_a_late_observation_is_ignored() {
     assert!(c.peer_changed(1, None, &access(), 2.).is_empty());
     assert_eq!(c.close(), [Command::ClearDrafts, Command::StopObserving, Command::Close]);
 }
+
+#[test]
+fn luminance_keeps_exact_channels_and_fractional_neighbors() {
+    fn check(v: f64) {
+        let c = if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) };
+        let expected = 0.2126 * c + 0.7152 * c + 0.0722 * c;
+        assert_eq!(Rgb([v; 3]).luminance().to_bits(), expected.to_bits(), "{v}");
+    }
+    for byte in 0..=255 {
+        for alpha in 1..=255 {
+            check(f64::from(byte) / f64::from(alpha));
+        }
+        let v = f64::from(byte) / 255.;
+        check(v.next_down());
+        check(v.next_up());
+    }
+    for value in [-0., 0.03928, 0.03928_f64.next_up(), f64::INFINITY, f64::NEG_INFINITY] {
+        check(value);
+    }
+    assert!(Rgb([f64::NAN; 3]).luminance().is_nan());
+}
+
+#[test]
+fn only_a_leading_nan_ratio_invalidates_the_minimum() {
+    let bright = Rgb([f64::INFINITY; 3]);
+    let black = Rgb([0.; 3]);
+    let white = Some(Rgb([1.; 3]));
+    let slot = Slot { text: Some(bright), placeholder: white, accent: white, ..Slot::default() };
+    assert_eq!(resolve(&slot, &[black, bright]).text, bright);
+    assert_ne!(resolve(&slot, &[bright, black]).text, bright);
+}
