@@ -1,6 +1,26 @@
 {
   "libraries": {"selectColor.apply": {"value": null}, "selectColor.prepareBuy": {"value": {"gift": "Plush Pepe", "onlyTon": false, "prices": {"stars": {"currency": "stars", "value": 500}, "ton": {"currency": "ton", "value": 2500000000}}, "recipient": null, "header": null, "attributes": [], "value": null}}, "ui.ask": {"value": {"button": "ok", "ok": true, "checked": false, "dismissed": false}}, "selectColor.confirmBuy": {"value": true}},
   "scenarios": {
+    "lateApply": {"libraries": {
+      "selectColor.apply": {"sequence": [{"delayMs": 300, "error": "failed"}, {"value": null}]}
+    }},
+    "latePayment": {"libraries": {
+      "selectColor.apply": {"value": "gift"},
+      "selectColor.pay": {"delayMs": 300, "error": {"reason": "paymentFailed"}}
+    }},
+    "offerRetry": {"libraries": {
+      "selectColor.apply": {"value": "gift"},
+      "selectColor.prepareBuy": {"sequence": [{"delayMs": 300, "error": "failed"}, {"value": {"gift": "Plush Pepe", "onlyTon": false, "prices": {"stars": {"currency": "stars", "value": 500}, "ton": {"currency": "ton", "value": 2500000000}}, "attributes": []}}]},
+      "ui.ask": {"value": {"ok": false}}
+    }},
+    "noOffer": {"libraries": {
+      "selectColor.apply": {"value": "gift"},
+      "selectColor.prepareBuy": {"sequence": [{"value": null}, {"error": "cancelled"}, {"error": "failed"}]}
+    }},
+    "asking": {"libraries": {
+      "selectColor.apply": {"value": "gift"},
+      "ui.ask": {"delayMs": 300, "value": {"ok": false}}
+    }},
     "pending": {"state": {"saving": true, "bar": {"title": "Modal.Apply", "enabled": true, "loading": true}}},
     "gift": {"libraries": {"selectColor.apply": {"value": "gift"}, "ui.ask": {"value": {"button": "cancel", "ok": false, "checked": false, "dismissed": false}}}},
     "applyFails": {"libraries": {"selectColor.apply": {"error": "failed"}}},
