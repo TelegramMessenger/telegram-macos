@@ -211,6 +211,22 @@ class ParallelReportTests(unittest.TestCase):
         self.assertEqual(len(commands), 2)
         self.assertNotIn("--xunit-output", commands[-1])
 
+    def test_swift_testing_retry_anchors_filter(self):
+        import runpy
+        from unittest.mock import patch
+        module = runpy.run_path(str(SCRIPT))
+        seen = []
+
+        def fake_run(package, arguments, log_path):
+            seen.append(arguments)
+            return 0, 0.0
+
+        with tempfile.TemporaryDirectory() as work, \
+                patch.dict(module["passes_alone"].__globals__, {"run_swift_test": fake_run, "cases": lambda *a, **k: [("ExampleTests.Suite", "check", False)]}):
+            ok = module["passes_alone"](work, "ExampleTests.Suite", "check", True, os.path.join(work, "retry"))
+        self.assertTrue(ok)
+        self.assertEqual(seen[0][seen[0].index("--filter") + 1], r"^ExampleTests\.Suite/check(/|$)")
+
 
 if __name__ == "__main__":
     unittest.main()

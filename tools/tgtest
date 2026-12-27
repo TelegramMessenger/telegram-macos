@@ -132,7 +132,7 @@ def report_coverage(filters, listing, results):
 def passes_alone(package, case_class, case_name, swift, retry_path):
     separator = "." if swift and "." not in case_class else "/"
     pattern = "^" + re.escape(case_class + separator + case_name)
-    arguments = ["--skip-build", "--filter", pattern if swift else pattern + "$"]
+    arguments = ["--skip-build", "--filter", pattern + "(/|$)" if swift else pattern + "$"]
     if not swift:
         arguments.extend(["--parallel", "--num-workers", "1"])
     arguments.extend(["--xunit-output", retry_path + ".xml"])
