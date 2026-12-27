@@ -1,4 +1,3 @@
-import PlatformServices
 import FeatureNavigation
 import Foundation
 import InputDataUI
@@ -36,12 +35,6 @@ final class BoostsOverview: LoomBoundLibrary {
             target: source.facts, location: location, infoOnly: arguments.native("infoOnly") ?? false, onlyFeatures: arguments.native("onlyFeatures") ?? false,
             linkPrefix: context.meUrlPrefix, colorLevels: context.peerNameColors.displayOrder.map { context.peerNameColors.nameColorsChannelMinRequiredBoostLevel[$0] })
         screen.state.merge(["status": status.loomValue, "facts": facts.loomValue]) { $1 }
-    }
-}
-
-extension LoomCall {
-    func window(in context: any AccountContextProtocol) -> PlatformWindow {
-        (origin as? PlatformHost)?.hostWindow as? HandlerWindow ?? context.window
     }
 }
 
