@@ -74,6 +74,36 @@ fn call_limits_count_whole_characters() {
 }
 
 #[test]
+fn transcript_preserves_ties_and_the_first_speaker_spelling() {
+    let parts = [
+        Part { start: -0.0, speaker: Some("é".into()), text: "a".into() },
+        Part { start: 0.0, speaker: Some("e\u{301}".into()), text: "b".into() },
+        Part { start: 0.0, speaker: None, text: "c".into() },
+        Part { start: 5999.9, speaker: Some("A".into()), text: "d".into() },
+        Part { start: 6000.0, speaker: None, text: "e".into() },
+    ];
+    let expected = "[00:00] é: a b\n[00:00] c\n[99:59] A: d\n[100:00] e";
+    assert_eq!(transcript(&parts).unwrap(), expected);
+    let mut shuffled = parts;
+    shuffled.rotate_right(2);
+    assert_eq!(transcript(&shuffled).unwrap(), expected);
+}
+
+#[test]
+fn transcript_checks_every_time_even_when_speakers_match() {
+    let mut parts = [
+        Part { start: -61.9, speaker: None, text: "a".into() },
+        Part { start: 128_849_018_880.0, speaker: Some("A".into()), text: "b".into() },
+        Part { start: 128_849_018_881.0, speaker: Some("A".into()), text: "c".into() },
+    ];
+    assert_eq!(transcript(&parts).unwrap(), "[-1:-1] a\n[-2147483648:00] A: b c");
+    for time in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -(i64::MIN as f64), f64::MIN] {
+        parts[2].start = time;
+        assert_eq!(transcript(&parts), Err(Refusal::InvalidTime));
+    }
+}
+
+#[test]
 fn three_votes_and_an_interrupted_call() {
     let mut notes = CallNotes::new(Journal {
         heading: "Call".into(),

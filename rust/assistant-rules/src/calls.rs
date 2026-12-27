@@ -15,15 +15,34 @@ fn integer(time: f64) -> Result<i64, Refusal> {
 }
 
 pub fn transcript(parts: &[Part]) -> Result<String, Refusal> {
-    let mut sorted = Vec::with_capacity(parts.len());
+    let mut last = f64::NEG_INFINITY;
+    let mut ordered = true;
+    let mut bytes = 0;
     for part in parts {
         integer(part.start)?;
-        sorted.push(part);
+        ordered &= part.start >= last;
+        last = part.start;
+        bytes += part.text.len() + 1;
     }
-    sorted.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+    let mut text = String::with_capacity(bytes);
+    if ordered {
+        append_parts(&mut text, parts);
+    } else {
+        let mut sorted: Vec<_> = parts.iter().collect();
+        sorted.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
+        append_parts(&mut text, sorted);
+    }
+    Ok(text)
+}
+
+fn two_digits(text: &mut String, number: u8) {
+    text.push(char::from(b'0' + number / 10));
+    text.push(char::from(b'0' + number % 10));
+}
+
+fn append_parts<'a>(text: &mut String, parts: impl IntoIterator<Item = &'a Part>) {
     let mut previous: Option<Option<&str>> = None;
-    let mut text = String::new();
-    for p in sorted {
+    for p in parts {
         let speaker = p.speaker.as_deref();
         let same = match (previous, speaker) {
             (Some(Some(a)), Some(b)) => is_same(a, b),
@@ -35,7 +54,15 @@ pub fn transcript(parts: &[Part]) -> Result<String, Refusal> {
                 text.push('\n')
             }
             let seconds = p.start as i64;
-            let _ = write!(text, "[{:02}:{:02}]", (seconds / 60) as i32, seconds % 60);
+            if (0..6000).contains(&seconds) {
+                text.push('[');
+                two_digits(text, (seconds / 60) as u8);
+                text.push(':');
+                two_digits(text, (seconds % 60) as u8);
+                text.push(']');
+            } else {
+                let _ = write!(text, "[{:02}:{:02}]", (seconds / 60) as i32, seconds % 60);
+            }
             if let Some(name) = speaker {
                 text.push(' ');
                 text.push_str(name);
@@ -46,7 +73,6 @@ pub fn transcript(parts: &[Part]) -> Result<String, Refusal> {
         text.push(' ');
         text.push_str(&p.text);
     }
-    Ok(text)
 }
 
 pub fn file_name(id: u128) -> String {
