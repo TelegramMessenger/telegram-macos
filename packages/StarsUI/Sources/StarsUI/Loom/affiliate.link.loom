@@ -5,6 +5,7 @@ meta background = "card"
 meta modalBackground = "card"
 meta ready = "targets"
 meta analytics = "affiliate.link"
+meta host = "StarsUI.AffiliatePage"
 
 import format
 import navigate
