@@ -1381,6 +1381,26 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
 
+    def test_engine_from_another_checkout_stops_before_building(self):
+        self.library()
+        self.ffmpeg_header()
+        services = self.root / "packages/PlatformServices"
+        other = self.root / "other checkout/packages/PlatformServices"
+        services.mkdir(parents=True)
+        other.mkdir(parents=True)
+        manifest = self.engine / "Package.swift"
+        manifest.write_text(f'let servicesPackage = "{other.as_posix()}"\n', encoding="utf-8")
+        for arguments in ((), ("--only-app",)):
+            with self.subTest(arguments=arguments):
+                message = self.start(*arguments)
+                self.assertIn(str(other), message)
+                self.assertIn(str(services), message)
+                self.assertIn("tools/engine/stage.py", message)
+                self.assertEqual(self.began, [])
+                self.assertEqual(self.commands, [])
+        manifest.write_text(f'let servicesPackage = "{services.as_posix()}"\n', encoding="utf-8")
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
+
     def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
         self.library()
         self.ffmpeg_header()

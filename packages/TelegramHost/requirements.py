@@ -219,6 +219,18 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems, hints = [], []
     unfinished = bool(engine) and (engine / "cache/unfinished").exists()
     engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
+    if engine_staged:
+        try:
+            manifest = (engine / "Package.swift").read_text(encoding="utf-8")
+        except (OSError, UnicodeError) as error:
+            problems.append(f"cannot read {engine / 'Package.swift'}: {error}")
+        else:
+            match = re.search(r'^let servicesPackage = "([^"]+)"$', manifest, re.MULTILINE)
+            services = Path(match[1]) if match else None
+            expected = (root / "packages/PlatformServices").resolve()
+            if services and services.is_absolute() and services.resolve() != expected:
+                problems.append(f"the engine uses {services} but this checkout uses {expected}. "
+                                "Run tools/engine/stage.py from this checkout and pass its output folder to --engine")
     if not engine_staged and sys.version_info < PYTHON:
         hints.append(f"Python is {platform.python_version()}, tools/engine/stage.py is made for {'.'.join(map(str, PYTHON))} or newer")
     if shutil.which("git") is None:
