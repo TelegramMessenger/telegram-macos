@@ -101,6 +101,16 @@ final class SettingsRootDataTests: XCTestCase {
         XCTAssertEqual(asked, ["theme:Icon_ThemePreview_Dino", "theme:Icon_ThemeBubble"])
     }
 
+    func testTheExampleChatsHaveTheirColorsBeforeThePictureOfTheThemeIsLoaded() throws {
+        let card = try XCTUnwrap(AppearanceAssets(LoomScreenArguments(account: openContext())))
+        card.thumbnails.thumbSource = .widget
+        var shown: [Value] = []
+        let stop = card.subscribe(.single((.defaultTheme, .defaultSettings, .init(decoder: PostboxDecoder(buffer: MemoryBuffer())), .defaultSettings))) { if case let .record(fields) = $0 { shown.append(fields["previewPalette"] ?? .null) } }
+        wait { !shown.isEmpty }
+        stop()
+        XCTAssertEqual(shown.first, themeThumbnailPalette(theme.colors))
+    }
+
     private func wait(line: UInt = #line, _ condition: () -> Bool) {
         let deadline = Date(timeIntervalSinceNow: 10)
         while !condition() {

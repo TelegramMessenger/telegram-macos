@@ -8,8 +8,8 @@ import XCTest
 
 final class CallDecodersTests: CallTestCase {
     private static let films: [(codec: CallFilm.Codec, dark: [String], light: [String])] = [
-        (.h264, ["AAAAAWdCwArZBHsBEAAAAwAQAAADAUDxImSAAAAAAWjLg8sgAAABZYiED/JigACj7JycnXXXXXXXXg==", "AAAAAUGaOB3jYA==", "AAAAAUGaVAb42A=="],
-         ["AAAAAWdCwArZBHsBEAAAAwAQAAADAUDxImSAAAAAAWjLg8sgAAABZYiED/JigACZZJycnXXXXXXXXg==", "AAAAAUGaOB3jYA==", "AAAAAUGaVAb42A=="]),
+        (.h264, ["AAAAAWdCwArZBHsBbIAAAAMAgAAACgeJEyQAAAABaMuDyyAAAAFliIQP8mKAAKi8nJydddddddde", "AAAAAUGaOB3jYA==", "AAAAAUGaVAb42A=="],
+         ["AAAAAWdCwArZBHsBaIAAAAMAgAAACgeJEyQAAAABaMuDyyAAAAFliIQP8mKAAJlknJydddddddde", "AAAAAUGaOB3jYA==", "AAAAAUGaVAb42A=="]),
         (.vp8, ["sAIAnQEqQAAwAABHCIWFiJmEiAICAAaOT8zHm/FYAP7+f3QA", "EQIAARAUABgAGk/0DAAB1f/4AP7+EeAA", "EQIAARAQABgAGk/0DAAB1f/4AP7+f3QA"],
          ["sAIAnQEqQAAwAABHCIWFiJmEiAICAAaOT8zHm/FYAP78/IAA", "EQIAARAUABgAGk/0DAAB1f/4AP78LwA=", "EQIAARAQABgAGk/0DAAB1f/4AP78/IAA"]),
         (.vp9, ["gkmDQgAD8AL2ADgkHBhCAAAwYAAAE7//+1jOAAAA", "hgBAkpwASUAAA2AAAFRw", "hgBAkpwASsAAA2AAAFRw"],
@@ -59,7 +59,7 @@ final class CallDecodersTests: CallTestCase {
         XCTAssertEqual(pictures.count, frames.count, "\(codec)", line: line)
         for picture in pictures {
             XCTAssertEqual([picture.width, picture.height], [64, 48], "\(codec)", line: line)
-            XCTAssertEqual(Double(picture.y.reduce(0) { $0 + Int($1) }) / Double(max(picture.y.count, 1)), Double(luma) * 219 / 255 + 16, accuracy: 3, "\(codec)", line: line)
+            XCTAssertEqual(Double(picture.y.reduce(0) { $0 + Int($1) }) / Double(max(picture.y.count, 1)), Double(luma), accuracy: 3, "\(codec)", line: line)
         }
     }
 
@@ -199,7 +199,7 @@ final class CallDecodersTests: CallTestCase {
         let helpers = HeadlessIsolatedHelpers(), name = CallMedia.video.helper.name
         helpers.handleChannels(name) {
             CallMedia.video.host { _, _ in
-                IsolatedChannel.Handlers(onMessage: { [self] in if $0.body.first == 1 { $0.reply?(pack([-1, -1, 0, 0, 0, 0])) } }, onEnd: {})
+                IsolatedChannel.Handlers(onMessage: { [self] in if $0.body.first == 1 { $0.reply?(pack([-1, -1, 0, 0, 0, 0, 0])) } }, onEnd: {})
             }
         }
         XCTAssertTrue(wait(20, []) { CallMedia.video.channels.openCount == 0 })
@@ -252,11 +252,11 @@ final class CallDecodersTests: CallTestCase {
     }
 
     func testWrongAnswersAboutPicturesAreRefused() throws {
-        func head(status: Int32 = 0, _ width: Int32 = 64, _ height: Int32 = 48, timestamp: Data, shown: Int32 = 1) -> Data { pack([status, -1, width, height]) + timestamp + pack([shown]) }
+        func head(status: Int32 = 0, _ width: Int32 = 64, _ height: Int32 = 48, timestamp: Data, shown: Int32 = 1) -> Data { pack([status, -1, width, height]) + timestamp + pack([shown, 0]) }
         let planes = Data(count: 64 * 48 * 3 / 2)
         let answers: [(Data) -> Data] = [
             { _ in Data() },
-            { _ in Data(repeating: 255, count: 24) },
+            { _ in Data(repeating: 255, count: 28) },
             { head(timestamp: $0) },
             { head(timestamp: $0) + planes.dropLast() },
             { head(timestamp: $0) + planes + [0] },

@@ -9,7 +9,6 @@ meta analytics = "chat.suggested_post.editor"
 
 import account
 import chats
-import format
 import navigate
 import text
 import ui
@@ -53,14 +52,6 @@ func insufficient() = checksBalance() && (amount() > balance() || (!isTon() && a
 func starsLabel(whole, nanos, withUnit) = whole == nil || nanos == nil || nanos < -2147483648 || nanos > 2147483647
     ? nil
     : (withUnit ? amounts.starsLabel(whole) : amounts.plain(amounts.stars(whole, nanos)))
-func usdEstimate(value) {
-    let decimal = value == 0 ? fixed(value, 0) : format.double(value)
-    let point = indexOf(decimal, ".")
-    let fraction = substring(decimal, point + 1, point + 3)
-    let digits = endsWith(fraction, "0") ? substring(fraction, 0, 1) : fraction
-    let suffix = digits == "0" || digits == "" ? "" : "." + digits
-    return value == nil ? nil : "~" + (point < 0 ? decimal : substring(decimal, 0, point) + suffix)
-}
 func amountLabel(withUnit) = isTon()
     ? (withUnit ? amounts.ton(nanotons, 2) + " " + currency : amounts.plain(amounts.ton(nanotons, 2)))
     : starsLabel(stars, starsNanos, withUnit)
@@ -70,7 +61,7 @@ func minTon() = max(1, floor((configuredMinNanotons ?? 1000000000) / 1000000000)
 func maxTon() = max(minTon(), floor((configuredMaxNanotons ?? 10000000000000) / 1000000000))
 func minimum() = isTon() ? minTon() * 1000000000 : minStars()
 func maximum() = isTon() ? maxTon() * 1000000000 : maxStars()
-func estimate() = usdEstimate(isTon()
+func estimate() = "~$" + amounts.dollars(isTon()
     ? nanotons / 1000000000.0 * (configuredTon ?? 3)
     : (stars + starsNanos / 1000000000.0) * (configuredStars ?? 0.013))
 func offerTitle() = mode == "new"

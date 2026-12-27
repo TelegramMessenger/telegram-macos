@@ -157,17 +157,21 @@ final class MCPTests: XCTestCase {
             XCTAssertEqual((h.call(self, name, args)?["result"] as? [String: Any])?["isError"] as? Bool, true, args)
         }
         XCTAssertEqual(h.received.count, 8)
-        for (name, args) in [("loom_skin_history", #"{"skin":"desk"}"#), ("loom_skin_undo", #"{"skin":"desk","steps":2}"#), ("loom_skin_redo", #"{"skin":"desk"}"#), ("loom_skin_goto", #"{"skin":"desk","version":0}"#), ("loom_task", #"{"screen":"s","goal":"fix spacing","budget":2,"tokens":1000,"dry_run":true}"#), ("loom_contract_test", #"{"component":"PromptFieldFrame","skin":"builtin"}"#), ("loom_previews", #"{"screen":"s","variants":[{"theme":"both","width":340}]}"#), ("loom_ast", #"{"id":"s","edits":[{"op":"wrap","element":"name","container":"VStack"}],"dry_run":true}"#), ("loom_record_start", #"{"screen":"s","mode":"mock","seconds":2}"#), ("loom_record_stop", #"{"screen":"s","discard":true}"#), ("loom_replay", #"{"screen":"s","step":0,"anonymize":true}"#), ("loom_step", #"{"screen":"s","direction":"back"}"#), ("loom_graph", #"{"query":"input.text","offset":0}"#), ("loom_budget", #"{"screen":"s"}"#), ("loom_query", #"{"screen":"s","selector":"truncated"}"#), ("loom_diff", #"{"id":"s","version":0,"to":1,"points":2}"#), ("loom_goto", #"{"id":"s","version":0,"element":"title","property":"frame"}"#), ("loom_why", #"{"screen":"s","element":"title","question":"why here","tokens":600}"#), ("loom_tree", #"{"screen":"s","width":360}"#), ("loom_inspect_app", #"{"app":"demo","element":"title"}"#)] {
+        for (name, args) in [("loom_skin_history", #"{"skin":"desk"}"#), ("loom_skin_undo", #"{"skin":"desk","steps":2}"#), ("loom_skin_redo", #"{"skin":"desk"}"#), ("loom_skin_goto", #"{"skin":"desk","version":0}"#), ("loom_task", #"{"screen":"s","goal":"fix spacing","budget":2,"tokens":1000,"dry_run":true}"#), ("loom_contract_test", #"{"component":"PromptFieldFrame","skin":"builtin"}"#), ("loom_previews", #"{"screen":"s","variants":[{"theme":"both","width":340}]}"#), ("loom_ast", #"{"id":"s","edits":[{"op":"wrap","element":"name","container":"VStack"}],"dry_run":true}"#), ("loom_record_start", #"{"screen":"s","mode":"mock","seconds":2}"#), ("loom_record_stop", #"{"screen":"s","discard":true}"#), ("loom_replay", #"{"screen":"s","step":0,"anonymize":true}"#), ("loom_step", #"{"screen":"s","direction":"back"}"#), ("loom_graph", #"{"query":"input.text","offset":0}"#), ("loom_budget", #"{"screen":"s"}"#), ("loom_query", #"{"screen":"s","selector":"truncated"}"#), ("loom_diff", #"{"id":"s","version":0,"to":1,"points":2}"#), ("loom_goto", #"{"id":"s","version":0,"element":"title","property":"frame"}"#), ("loom_why", #"{"screen":"s","element":"title","question":"why here","tokens":600}"#), ("loom_tree", #"{"screen":"s","width":360}"#), ("loom_inspect_app", #"{"app":"demo","element":"title"}"#), ("loom_check", #"{"screen":"s","fix":true,"dry_run":true}"#)] {
             _ = h.call(self, name, args)
             XCTAssertEqual(h.received.last?.0, String(name.dropFirst(5)))
         }
     }
 
     func testCommandFieldsAndWireParameterValidation() throws {
-        let (method, params) = try DeveloperCLI.arguments(["screen", "undo", "s", "2"], dryRun: false)
+        let (method, params) = try DeveloperCLI.arguments(["screen", "undo", "s", "2"], flags: [])
         XCTAssertEqual(method, .undo); XCTAssertEqual(params, ["id": "s", "steps": "2"])
-        XCTAssertEqual(try DeveloperCLI.arguments(["screen", "review", "s", "dir"], dryRun: false).1, ["id": "s"])
-        for command in ["edit", "undo"] { XCTAssertThrowsError(try DeveloperCLI.arguments(["screen", command, "s"], dryRun: true)) }
+        XCTAssertEqual(try DeveloperCLI.arguments(["screen", "review", "s", "dir"], flags: []).1, ["id": "s"])
+        for command in ["edit", "undo"] { XCTAssertThrowsError(try DeveloperCLI.arguments(["screen", command, "s"], flags: ["--dry-run"])) }
+        for (words, target) in [("check p", "project"), ("check screen s", "screen"), ("check app a", "app"), ("check skin d", "skin")] {
+            let words = words.split(separator: " ").map(String.init), (method, params) = try DeveloperCLI.arguments(words, flags: ["--fix", "--dry-run"])
+            XCTAssertEqual(method, .check); XCTAssertEqual(params, [target: words.last, "fix": "true", "dry_run": "true"].compactMapValues { $0 })
+        }
         let valid: [(DeveloperMethod, [String: String])] = [
             (.edit_screen, ["id": "main.tabbar", "edits": "[]", "request": "r", "dry_run": "true"]), (.history, ["id": "components"]), (.list_screens, [:]),
             (.write_screen, ["id": "settings.main", "source": String(repeating: "a", count: 300_000)]), (.component, ["name": ".Card()"]),
@@ -178,7 +182,7 @@ final class MCPTests: XCTestCase {
             (.skin_create, ["template": "empty", "brief": "violet"]), (.skin_screenshot, ["skin": "desk", "screens": "settings.root,drawer"]),
             (.skin_override, ["skin": "desk", "component": "Row", "source": ""]), (.skin_set_tokens, ["skin": "desk", "theme": #"{"icons":{}}"#]),
             (.skin_contracts, [:]), (.skin_contracts, ["query": "bubble", "skin": "desk"]), (.skin_delete, ["skin": "desk"]),
-            (.skin_import, ["files": "{\"manifest.json\":\"{}\"}"]), (.skin_import, ["source": "{}"]),
+            (.check, ["project": "/p", "fix": "true", "dry_run": "true"]), (.check, ["screen": "main.tabbar"]), (.skin_import, ["files": "{\"manifest.json\":\"{}\"}"]), (.skin_import, ["source": "{}"]),
         ]
         for (method, params) in valid { XCTAssertNoThrow(try method.validate(params), "\(method) \(params)") }
         let invalid: [(DeveloperMethod, [String: String])] = [
@@ -195,7 +199,7 @@ final class MCPTests: XCTestCase {
             (.skin_override, ["skin": "desk", "component": "Row", "source": String(repeating: "a", count: (128 << 10) + 1)]),
             (.skin_export, ["skin": "desk", "path": "/tmp/example"]), (.skin_create, [:]), (.skin_create, ["template": "Desktop-Base"]),
             (.skin_create, ["template": "builtin"]), (.skin_set_tokens, ["skin": "desk"]), (.skin_contracts, ["skin": "../desk"]),
-            (.skin_delete, [:]), (.skin_delete, ["skin": "builtin"]), (.skin_import, [:]), (.skin_import, ["files": "{}", "source": "{}"]),
+            (.check, [:]), (.check, ["project": "/p", "screen": "s"]), (.check, ["app": "abc", "fix": "yes"]), (.skin_delete, [:]), (.skin_delete, ["skin": "builtin"]), (.skin_import, [:]), (.skin_import, ["files": "{}", "source": "{}"]),
         ]
         for (method, params) in invalid { XCTAssertThrowsError(try method.validate(params), "\(method) \(params)") }
         XCTAssertTrue(DeveloperMethod.screenMethods.contains(.design_review) && DeveloperMethod.lookupMethods.isDisjoint(with: DeveloperMethod.screenMethods))
@@ -253,22 +257,13 @@ final class MCPTests: XCTestCase {
         let h = try BridgeHarness(clientName: nil), output = Pipe(), done = expectation(description: "stdio")
         let replies = output.fileHandleForReading
         #if os(Windows)
-        let input = Pipe(), reading = input.fileHandleForReading, writing = input.fileHandleForWriting
-        DispatchQueue.global().async { h.mcp.serve(input: reading, output: output.fileHandleForWriting); output.fileHandleForWriting.closeFile(); done.fulfill() }
-        for id in 1...3 {
-            writing.write(Data("{\"jsonrpc\":\"2.0\",\"id\":\(id),\"meth".utf8))
-            Thread.sleep(forTimeInterval: 0.05)
-            writing.write(Data("od\":\"ping\"}\n".utf8))
-            let reply = try JSONSerialization.jsonObject(with: replies.availableData) as? [String: Any]
-            XCTAssertEqual(reply?["id"] as? Int, id)
-        }
-        writing.closeFile()
-        wait(for: [done], timeout: 5)
+        let client = Pipe(), reading = client.fileHandleForReading, writing = client.fileHandleForWriting
         #else
         let path = h.root.appendingPathComponent("stdio").path, server = try XCTUnwrap(DeveloperSocket(path: path, listening: true))
         XCTAssertTrue(server.listen())
         let client = try XCTUnwrap(DeveloperSocket(path: path, listening: false)), reading = FileHandle(fileDescriptor: client.descriptor)
         let writing = FileHandle(fileDescriptor: loom_developer_socket_accept(server.descriptor), closeOnDealloc: true)
+        #endif
         DispatchQueue.global().async { h.mcp.serve(input: reading, output: output.fileHandleForWriting); output.fileHandleForWriting.closeFile(); done.fulfill() }
         for id in 1...3 {
             writing.write(Data("{\"jsonrpc\":\"2.0\",\"id\":\(id),\"meth".utf8))
@@ -279,6 +274,5 @@ final class MCPTests: XCTestCase {
         }
         writing.closeFile()
         withExtendedLifetime(client) { wait(for: [done], timeout: 5) }
-        #endif
     }
 }

@@ -1,4 +1,3 @@
-import ChatCompactRows
 import InlineStickerLayer
 import LocalAnimations
 import Foundation; import PlatformServices

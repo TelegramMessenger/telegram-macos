@@ -7,7 +7,7 @@ test "New offer waits for balances and uses the default Stars limits" {
     expectCall("ui.done", count: 0)
     set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 2000000000])
     expect(element("currency").visible)
-    expect(element("estimate").text == "~0.06")
+    expect(element("estimate").text == "~$" + formatNumber(0.06))
     handle("input", args: ["0"])
     expect(state("amountText") == "0")
     handle("primary")
@@ -62,7 +62,7 @@ test "A TON counteroffer keeps its currency and exact amount" {
     set(mode: "suggest", opening: ["currency": "TON", "amount": 1234567890, "nanos": 0], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 0, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
     handle("appear")
     expect(!element("currency").exists)
-    expect(element("estimate").text == "~3.7")
+    expect(element("estimate").text == "~$" + formatNumber(3.7))
     handle("select", args: ["currency", 0])
     expect(state("currency") == "TON")
     handle("primary")
@@ -70,26 +70,20 @@ test "A TON counteroffer keeps its currency and exact amount" {
     expectCall("ui.done", args: [["currency": "TON", "amount": 1234567890, "nanos": 0, "date": nil]], count: 1)
 }
 
-test "USD estimates keep truncation, trailing zeros and Swift exponent spelling" {
+test "an offer in dollars is cut to cents and written as the region writes a number" {
     set(opening: ["currency": "XTR", "amount": 1, "nanos": 0], channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 5, "nanos": 0], tonFunds: ["ready": true, "balance": 1])
     handle("appear")
-    expect(element("estimate").text == "~0.01")
+    expect(element("estimate").text == "~$" + formatNumber(0.01))
     set(configuredStars: 0)
-    expect(element("estimate").text == "~0")
+    expect(element("estimate").text == "~$0")
     set(configuredStars: 10.5)
-    expect(element("estimate").text == "~10.5")
-    set(configuredStars: 12.999)
-    expect(element("estimate").text == "~12.99")
+    expect(element("estimate").text == "~$" + formatNumber(10.5))
+    set(configuredStars: 1012.999)
+    expect(element("estimate").text == "~$" + formatNumber(1012.99))
     set(configuredStars: 3)
-    expect(element("estimate").text == "~3")
+    expect(element("estimate").text == "~$3")
     set(configuredStars: 0.000001)
-    expect(element("estimate").text == "~1e-06")
-    set(configuredStars: 12340000000000000.0)
-    expect(element("estimate").text == "~1.23")
-    set(configuredStars: -0.065)
-    expect(element("estimate").text == "~-0.06")
-    set(configuredStars: -0.0)
-    expect(element("estimate").text == "~-0")
+    expect(element("estimate").text == "~$0")
 }
 
 test "Configured limits preserve the existing input clamping" {

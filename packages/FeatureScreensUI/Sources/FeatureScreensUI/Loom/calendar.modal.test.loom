@@ -73,6 +73,7 @@ test "history selection respects known bounds and escape leaves range mode" {
     set(showHeader: false, now: 1712404800, earliest: 1708344000, latest: 1711022400, canSelectInitially: true)
     handle("edge", args: [false])
     expect(displayMonth == 2)
+    expect(element("select").exists)
     handle("calendarAction")
     expect(selecting)
     handle("pickDay", args: [1707912000, false])
@@ -99,8 +100,22 @@ test "opening from search clamps only the history calendar to the last known mes
     expect(dialogWidth == (!showHeader ? 364 : 380))
 }
 
-test "history selection responds to loaded permissions" {
+test "a group with clear permission has no day selection in the history footer" {
     set(showHeader: false, canSelectInitially: false, calendar: ["canSelect": true, "previews": [:]])
+    handle("change", args: ["calendar"])
+    expect(selectButton.hidden)
+    expect(element("cancel").exists)
+    expect(!element("select").exists)
+    handle("calendarAction")
+    expect(!selecting)
+    handle("rightButton")
+    expect(!selecting)
+}
+
+test "the calendar header still responds to loaded permissions" {
+    set(showHeader: true, canSelectInitially: false, calendar: ["canSelect": true, "previews": [:]])
+    handle("change", args: ["calendar"])
+    expect(!selectButton.hidden)
     handle("calendarAction")
     expect(selecting)
     handle("calendarCancel")
@@ -189,7 +204,7 @@ test "history calendar title uses the Telegram language" {
 }
 
 test "only the days belong to the month that slides, title and arrows stay" {
-    set(month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600)
+    set(showHeader: true, month: 1769904000, displayYear: 2026, displayMonth: 2, now: 1770897600)
     expect(element("month.1769904000").frame.y >= element("previous").frame.y + element("previous").frame.height)
     tap("previous")
     expect(displayMonth == 1 && transitionDirection == "pushFromLeft")

@@ -83,47 +83,20 @@ public struct ChatListAIChatItem: Equatable {
     }
 }
 
-public extension AppAction where Input == (ChatListFilter, Int?, Bool?), Output == [ContextMenuItem] {
-    static var chatListFilterContextMenuItems: Self { .init("chatList.filterContextMenuItems") }
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var chatListOpenPeerInNewWindow: Self { .init("chatList.openPeerInNewWindow") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<ChatListAIAssistantItem?, NoError> {
-    static var chatListAIAssistant: Self { .init("chatList.aiAssistant") }
-}
-
-public extension AppAction where Input == Bool, Output == Void {
-    static var chatListOpenAIAssistant: Self { .init("chatList.openAIAssistant") }
-}
-
-public extension AppAction where Input == Void, Output == [ContextMenuItem] {
-    static var chatListAIAssistantMenuItems: Self { .init("chatList.aiAssistantMenuItems") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<[ChatListAIChatItem], NoError> {
-    static var chatListAIChats: Self { .init("chatList.aiChats") }
-}
-
-public extension AppAction where Input == (Int32, Bool), Output == Void {
-    static var chatListOpenAIChat: Self { .init("chatList.openAIChat") }
-    static var chatListPinAIChat: Self { .init("chatList.pinAIChat") }
-}
-
-public extension AppAction where Input == Int32, Output == Void {
-    static var chatListHideAIChat: Self { .init("chatList.hideAIChat") }
-    static var chatListMarkAIChatRead: Self { .init("chatList.markAIChatRead") }
-    static var chatListOpenAIChatProfile: Self { .init("chatList.openAIChatProfile") }
-}
-
-public extension AppAction where Input == PeerId, Output == Int32? {
-    static var chatListOpenedAIChat: Self { .init("chatList.openedAIChat") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<ChatListCrashReportCard?, NoError> {
-    static var chatListCrashReportCard: Self { .init("chatList.crashReportCard") }
+public extension AppAction {
+    static var chatListFilterContextMenuItems: AppAction<(ChatListFilter, Int?, Bool?), [ContextMenuItem]> { .init("chatList.filterContextMenuItems") }
+    static var chatListOpenPeerInNewWindow: AppAction<PeerId, Void> { .init("chatList.openPeerInNewWindow") }
+    static var chatListAIAssistant: AppAction<Void, Signal<ChatListAIAssistantItem?, NoError>> { .init("chatList.aiAssistant") }
+    static var chatListOpenAIAssistant: AppAction<Bool, Void> { .init("chatList.openAIAssistant") }
+    static var chatListAIAssistantMenuItems: AppAction<Void, [ContextMenuItem]> { .init("chatList.aiAssistantMenuItems") }
+    static var chatListAIChats: AppAction<Void, Signal<[ChatListAIChatItem], NoError>> { .init("chatList.aiChats") }
+    static var chatListOpenAIChat: AppAction<(Int32, Bool), Void> { .init("chatList.openAIChat") }
+    static var chatListPinAIChat: AppAction<(Int32, Bool), Void> { .init("chatList.pinAIChat") }
+    static var chatListHideAIChat: AppAction<Int32, Void> { .init("chatList.hideAIChat") }
+    static var chatListMarkAIChatRead: AppAction<Int32, Void> { .init("chatList.markAIChatRead") }
+    static var chatListOpenAIChatProfile: AppAction<Int32, Void> { .init("chatList.openAIChatProfile") }
+    static var chatListOpenedAIChat: AppAction<PeerId, Int32?> { .init("chatList.openedAIChat") }
+    static var chatListCrashReportCard: AppAction<Void, Signal<ChatListCrashReportCard?, NoError>> { .init("chatList.crashReportCard") }
 }
 
 enum ChatListAppActions {

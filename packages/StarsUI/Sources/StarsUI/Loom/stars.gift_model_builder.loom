@@ -322,7 +322,7 @@ PageLayer {
                         let otherLabel = l10n(modelFilter == "primary" ? "StarGift.ModelBuilder.Craftable" : "StarGift.ModelBuilder.Primary")
                         GiftBuilderFilterInfo(countVal: countVal, currentLabel: currentLabel, otherLabel: otherLabel)
                     } else {
-                        Label(text: l10n("StarGift.ModelBuilder.CollectionFeatures_other", count(modelRows)), role: .primary, tone: .muted).lineLimit(3).textAlign(.center).frame(maxWidth: 348).id("filterInfo")
+                        Label(text: l10nPlural("StarGift.ModelBuilder.CollectionFeatures", count(modelRows)), role: .primary, tone: .muted).lineLimit(3).textAlign(.center).frame(maxWidth: 348).id("filterInfo")
                     }
                 }.justify(.center).pixelCenter().frame(width: 380)
             }.padding(top: 12, bottom: 12).frame(width: 380).id("tabsBand")

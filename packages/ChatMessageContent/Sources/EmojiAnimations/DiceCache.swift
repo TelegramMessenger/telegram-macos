@@ -642,7 +642,7 @@ open class DiceCache {
             return .single(cached)
         }
         let cache = state.emojiFiles
-        let generation = cache.currentGeneration
+        let generation = cache.generation
         let postbox = self.postbox
         let engine = self.engine
         if effects {

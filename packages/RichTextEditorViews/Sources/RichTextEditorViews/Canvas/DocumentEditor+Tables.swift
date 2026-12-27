@@ -21,8 +21,8 @@ extension DocumentEditor {
         if let pos = newBox.cellTextStart(row: r, column: c) { anchor = pos; head = pos }
     }
 
-    func toggleTableBordered() { toggleTableFlag(\.bordered) }
-    func toggleTableCompact() { toggleTableFlag(\.compact) }
+    public func toggleTableBordered() { toggleTableFlag(\.bordered) }
+    public func toggleTableCompact() { toggleTableFlag(\.compact) }
 
     private func toggleTableFlag(_ flag: WritableKeyPath<TableBlock, Bool>) {
         guard let active = activeTable() else { return }
@@ -33,8 +33,8 @@ extension DocumentEditor {
         }
     }
 
-    func insertTableRowAbove() { insertTableRow(above: true) }
-    func insertTableRowBelow() { insertTableRow(above: false) }
+    public func insertTableRowAbove() { insertTableRow(above: true) }
+    public func insertTableRowBelow() { insertTableRow(above: false) }
 
     private func insertTableRow(above: Bool) {
         guard let active = activeTable() else { return }
@@ -46,7 +46,7 @@ extension DocumentEditor {
         }
     }
 
-    func deleteTableRow() {
+    public func deleteTableRow() {
         guard let a = activeTable() else { return }
         guard case .table(let table) = a.box.currentBlock() else { return }
         let range = structuralRowRange() ?? (a.row...a.row)
@@ -77,8 +77,8 @@ extension DocumentEditor {
         return table.columns.reduce(0) { $0 + $1.width } / Double(table.columns.count)
     }
 
-    func insertTableColumnLeft() { insertTableColumn(left: true) }
-    func insertTableColumnRight() { insertTableColumn(left: false) }
+    public func insertTableColumnLeft() { insertTableColumn(left: true) }
+    public func insertTableColumnRight() { insertTableColumn(left: false) }
 
     private func insertTableColumn(left: Bool) {
         guard let active = activeTable() else { return }
@@ -91,7 +91,7 @@ extension DocumentEditor {
         }
     }
 
-    func deleteTableColumn() {
+    public func deleteTableColumn() {
         guard let a = activeTable() else { return }
         guard case .table(let table) = a.box.currentBlock() else { return }
         let structural = structuralColumnRange()
@@ -116,7 +116,7 @@ extension DocumentEditor {
         return (min(lo.row, hi.row)...max(lo.row, hi.row), min(lo.column, hi.column)...max(lo.column, hi.column))
     }
 
-    func setTableColumnAlignment(_ alignment: TextAlignment) {
+    public func setTableColumnAlignment(_ alignment: TextAlignment) {
         guard let a = activeTable() else { return }
         editing {
             guard case .table(var t) = a.box.currentBlock() else { return }
@@ -147,7 +147,7 @@ extension DocumentEditor {
         }
     }
 
-    func insertTable(rows: Int, columns: Int) {
+    public func insertTable(rows: Int, columns: Int) {
         guard !boxes.isEmpty, !isInsideTable(head),
               let resolved = resolveBox(at: head), resolved.box is BlockBox else { return }
         editing {

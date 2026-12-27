@@ -22,7 +22,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         let peer = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(54))
         let arguments = testUserArgs(peerId: peer)
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        let suggestions = ValuePipe<PeerInfoVideoAvatarState>()
+        let suggestions = ValuePipe<VideoAvatarState>()
         arguments.uploadContactAvatar(.video(suggestions.signal()), type: .suggest)
         suggestions.putNext(.start(thumb: path))
         XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
@@ -47,7 +47,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
             }
         })
         defer { watch.dispose() }
-        let uploads = ValuePipe<PeerInfoVideoAvatarState>()
+        let uploads = ValuePipe<VideoAvatarState>()
         arguments.uploadContactAvatar(.video(uploads.signal()), type: .set)
         uploads.putNext(.start(thumb: path)); wait(for: [prepared], timeout: 5)
         uploads.putNext(.progress(0.6)); wait(for: [progressed], timeout: 5)
@@ -55,9 +55,9 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
     }
 
-    private func checkVideoProgress(arguments: PeerInfoArguments<EntryTestContext>, upload: (Signal<PeerInfoVideoAvatarState, NoError>) -> Void, state: @escaping (PeerInfoState) -> PeerInfoUpdatingPhotoState?) {
+    private func checkVideoProgress(arguments: PeerInfoArguments<EntryTestContext>, upload: (Signal<VideoAvatarState, NoError>) -> Void, state: @escaping (PeerInfoState) -> PeerInfoUpdatingPhotoState?) {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-        let source = ValuePipe<PeerInfoVideoAvatarState>()
+        let source = ValuePipe<VideoAvatarState>()
         let started = expectation(description: "started"); started.assertForOverFulfill = false
         let progressed = expectation(description: "progressed")
         var analyticsEvents = 0

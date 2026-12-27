@@ -78,7 +78,6 @@ public enum StoriesHooks {
     public static var restoreStoryCanvas: ((Data) throws -> any StoryCanvasEdits)?
     public static var makeStoryCanvas: (any AccountContextProtocol, LoomPixelImage, StoryCanvasSetup, @escaping (Value) -> Void) -> LoomScreenController? = { _, _, _, _ in nil }
     public static var makeStoryCameraInset: ((LoomPixelImage, CGRect, CGSize) -> (any StoryCanvasEdits)?)?
-    public static var reverseGeocodeCityStreet: ((Double, Double) -> Signal<(city: String?, street: String?), NoError>)?
     public static var makeStoryEntertainment: (any AccountContextProtocol, CGSize, TelegramPresentationTheme, AnalyticsContext) -> (any StoryEntertainmentHost)? = { _, _, _, _ in nil }
     public static var makeStoryEmojiPopover: (any AccountContextProtocol, TelegramPresentationTheme) -> (any StoryEmojiPopoverHost)? = { _, _ in nil }
     public static var makeSeenPeerMenuItem: (String, Peer, any AccountContextProtocol, @escaping () -> Void) -> ContextMenuItem = { title, _, _, handler in ContextMenuItem(title, handler: handler) }

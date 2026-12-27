@@ -19,12 +19,9 @@ extension AccountContextProtocol {
     func openNewsComments(_ post: MessageId) { AppActions.perform(.chatOpenComments, self, (post, mainShell?.newsChannelNavigationGuard())) }
 }
 
-public extension AppAction where Input == Void, Output == LoomImageSource {
-    static var newsDrawnImageSource: Self { .init("news.drawnImageSource") }
-}
-
-public extension AppAction where Input == (Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), Output == NewsNativePostContent? {
-    static var newsMakePostContent: Self { .init("news.makePostContent") }
+public extension AppAction {
+    static var newsDrawnImageSource: AppAction<Void, LoomImageSource> { .init("news.drawnImageSource") }
+    static var newsMakePostContent: AppAction<(Message, CGFloat, CGFloat, (MessageId, EngineFeedAction) -> Void, (PeerId, MessageId?) -> Void), NewsNativePostContent?> { .init("news.makePostContent") }
 }
 
 struct NewsReactionLanding {

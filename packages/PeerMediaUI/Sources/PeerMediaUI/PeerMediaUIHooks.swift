@@ -1,4 +1,4 @@
-import ChatCore
+import FeatureNavigation
 import AppAnalytics
 import ChatCore
 import Foundation
@@ -38,23 +38,26 @@ private final class PlaceholderPeerMediaChatRowsHost: PeerMediaChatRowsHost {
 
 public enum PeerMediaUIHooks {
     public static var makeChatRowsHost: (any AccountContextProtocol, ChatLocation, ChatMode, Bool, AnalyticsContext) -> any PeerMediaChatRowsHost = { _, _, _, _, _ in PlaceholderPeerMediaChatRowsHost() }
-    public static var profileColors: (LoomScreenArguments) -> Signal<PeerMediaProfileColors?, NoError> = { _ in .single(nil) }
 }
 
 final class PeerMediaTab: LoomBoundLibrary {
     private var configuration: LoomScreenConfiguration?
 
+    static func profileColors(_ arguments: LoomScreenArguments) -> Signal<ProfileColors?, NoError> {
+        arguments.native("colors") ?? .single(nil)
+    }
+
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer(), let origin: AnalyticsContext = arguments.native("analytics") else { return nil }
-        let theme = PeerMediaUIHooks.profileColors(arguments), embedded = arguments.native("embedded") ?? false
+        let theme = Self.profileColors(arguments), embedded = arguments.native("embedded") ?? false
         if arguments.id == "peermedia.polls" {
             configuration = pollsTab(context, peerId, embedded, theme, origin)
         } else if arguments.id == "peermedia.savedmessages" {
             let history = SavedMessagesHistory(context: context, peerId: peerId, isEmbeddedInProfile: embedded, profileTheme: theme, analyticsContext: origin)
             configuration = history.driver.configuration(search: history.search)
         } else if let interaction: ChatInteraction = arguments.native("interaction"), let tags: MessageTags = arguments.native("tags") {
-            if let page: PeerMediaPhotosPage = arguments.native("page") {
-                configuration = photosTab(context, interaction, arguments.native("thread"), peerId, tags, embedded, page, theme)
+            if arguments.id == "peermedia.photos" {
+                configuration = photosTab(context, interaction, arguments.native("thread"), peerId, tags, embedded, theme)
             } else {
                 configuration = listTab(context, peerId, arguments.native("thread"), tags, interaction, theme, origin)
             }

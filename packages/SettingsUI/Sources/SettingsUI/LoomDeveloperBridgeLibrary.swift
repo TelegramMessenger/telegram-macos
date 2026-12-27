@@ -21,6 +21,7 @@ protocol LoomDeveloperBridgeWorkspace: AnyObject {
     func publish()
     func closeWindow()
     func chooseToolFolder(_ url: URL, completion: @escaping (URL?) -> Void) throws -> () -> Void
+    func recordAssistantChange(_ written: [String], before: [String: Data], after: [String: Data], key: String)
 }
 
 extension LoomDeveloperWorkspace: LoomDeveloperBridgeWorkspace {
@@ -62,6 +63,7 @@ final class LoomDeveloperBridgeLibrary {
     private var workspace: LoomDeveloperBridgeWorkspace? { resolveWorkspace(true) }
     private let parse: Parser
     private let inspectionQueue: DispatchQueue
+    private let compile: LoomPluginPackage.Compile
     private let pairings: DeveloperPairings
     private var listener: DeveloperListener?
     private var pending: [UUID: ([String: Any]) -> Void] = [:]
@@ -79,13 +81,14 @@ final class LoomDeveloperBridgeLibrary {
 
     init(workspace: @escaping (_ create: Bool) -> LoomDeveloperBridgeWorkspace?, pairings: DeveloperPairings? = nil, endpoint: URL? = nil,
          parse: @escaping Parser = LoomCompilerClient.shared.parseDeveloperRequest,
-         inspectionQueue: DispatchQueue = .global(qos: .userInitiated),
+         inspectionQueue: DispatchQueue = .global(qos: .userInitiated), compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated,
          uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
          schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void = { delay, action in
              DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
          }) throws {
         self.parse = parse
         self.inspectionQueue = inspectionQueue
+        self.compile = compile
         self.uptime = uptime
         self.schedule = schedule
         resolveWorkspace = workspace
@@ -266,9 +269,10 @@ final class LoomDeveloperBridgeLibrary {
             return finish(ticket, response: DeveloperWire.response(id: request.id, result: ["version": 1, "name": "Loom Developer", "requestLimit": DeveloperWire.frameLimit, "fileLimit": DeveloperWire.fileLimit]))
         }
         if operation == .pair { return try pair(request, ticket: ticket) }
-        if DeveloperMethod.skinMethods.contains(operation) {
+        if operation == .check, request.params["project"] == nil, request.params["skin"] == nil { return try checkDocument(request, ticket: ticket) }
+        if DeveloperMethod.skinMethods.contains(operation) || operation == .check && request.params["skin"] != nil {
             let drafts = try pairings.skinDrafts(for: request.token)
-            try TelegramSkins.shared.perform(operation, params: request.params, drafts: drafts) { [weak self] result in
+            try TelegramSkins.shared.perform(operation == .check ? .skin_validate : operation, params: request.params.filter { operation != .check || $0.key == "skin" }, drafts: drafts) { [weak self] result in
                 guard let self else { return }
                 self.complete(ticket, request) {
                     guard !self.isLocked() else { throw Self.locked }
@@ -289,7 +293,7 @@ final class LoomDeveloperBridgeLibrary {
         if [.create_project, .open_folder, .run].contains(operation), workspace.dirty {
             throw DeveloperBridgeError("unsaved_changes", "Save the open editor before switching projects from a tool.")
         }
-        if operation.required.contains("project") {
+        if operation.required.contains("project") || operation == .check {
             try checkAccess(key, token: request.token)
             _ = try project(key)
         }
@@ -336,7 +340,10 @@ final class LoomDeveloperBridgeLibrary {
                 workspace.load()
             }
             workspace.publish()
-            result = ["project": key, "path": path]
+            guard bytes != nil else { return finish(ticket, response: DeveloperWire.response(id: request.id, result: ["project": key, "path": path])) }
+            return try checkProject(request, ticket: ticket, path: path)
+        case .check:
+            return try checkProject(request, ticket: ticket)
         case .run:
             if let running = workspace.runner.runningKey, running != key {
                 guard try workspace.projects.checkedRunSettings(running).toolManaged && hasAccess(running, token: request.token) else {
@@ -449,19 +456,75 @@ final class LoomDeveloperBridgeLibrary {
             throw DeveloperBridgeError("unavailable", "The \(kind) tool is unavailable.")
         }
         let arguments: [String: Any] = try app ? request.params : Self.screenArguments(operation, request.params)
-        if operation.changesScreen, let id = arguments["id"] as? String, let workspace = resolveWorkspace(false), workspace.editingScreen == id, workspace.dirty {
-            throw DeveloperBridgeError("unsaved_changes", "Save or discard the open editor's changes to \(id) before changing it from a tool.")
-        }
+        if operation.changesScreen, let id = arguments["id"] as? String { try requireSaved(screen: id) }
         tool("loom_" + operation.rawValue, arguments) { [weak self] output in
-            self?.complete(ticket, request) {
-                if output["ok"] as? Bool == false {
-                    throw DeveloperBridgeError("\(kind)_refused", String((output["error"] as? String ?? "The \(kind) tool failed.").prefix(1500)))
-                }
-                var result = output
-                result["ok"] = nil
-                guard JSONSerialization.isValidJSONObject(result) else { throw DeveloperBridgeError("invalid_response", "The \(kind) tool returned a non-JSON value.") }
-                return result
+            self?.complete(ticket, request) { try Self.answer(output, kind) }
+        }
+    }
+
+    private static func answer(_ output: [String: Any], _ kind: String) throws -> [String: Any] {
+        if output["ok"] as? Bool == false {
+            throw DeveloperBridgeError("\(kind)_refused", String((output["error"] as? String ?? "The \(kind) tool failed.").prefix(1500)))
+        }
+        var result = output
+        result["ok"] = nil
+        guard JSONSerialization.isValidJSONObject(result) else { throw DeveloperBridgeError("invalid_response", "The \(kind) tool returned a non-JSON value.") }
+        return result
+    }
+
+    private func checkDocument(_ request: DeveloperRequest, ticket: UUID) throws {
+        let kind = request.params["app"] == nil ? "screen" : "app", target = kind == "app" ? "app" : "id"
+        let id = request.params[kind] ?? "", writes = request.params["fix"] == "true" && request.params["dry_run"] != "true"
+        guard let tool = kind == "app" ? LoomDeveloperHooks.appTool : LoomDeveloperHooks.screenTool else { throw DeveloperBridgeError("unavailable", "The \(kind) tool is unavailable.") }
+        tool("loom_check", [target: id, "fix": request.params["fix"] == "true"]) { [weak self] output in
+            guard let self else { return }
+            var found = output
+            let source = found.removeValue(forKey: "source") as? String
+            guard writes, output["ok"] as? Bool != false, let source, (output["repaired"] as? [Any])?.isEmpty == false else {
+                return self.complete(ticket, request) { try Self.answer(found, kind) }
             }
+            do {
+                _ = try self.pairings.authorize(request)
+                guard !self.isLocked() else { throw Self.locked }
+                if kind == "screen" { try self.requireSaved(screen: id) }
+            } catch { return self.complete(ticket, request) { throw error } }
+            tool("loom_write_" + kind, [target: id, "source": source, "request": "Repair what loom_check found", "apply": true]) { [weak self] written in
+                self?.complete(ticket, request) { try Self.answer(found, kind).merging(Self.answer(written, kind)) { _, written in written } }
+            }
+        }
+    }
+
+    private func checkProject(_ request: DeveloperRequest, ticket: UUID, path: String? = nil) throws {
+        guard let workspace else { throw Self.closed }
+        let key = request.params["project"] ?? "", fix = request.params["fix"] == "true", files = try workspace.projects.files(key)
+        inspectionQueue.async { [weak self, compile] in
+            let check = LoomProjectCheck(files, fix: fix, compile: compile)
+            DispatchQueue.main.async {
+                self?.complete(ticket, request) {
+                    guard let self else { throw Self.closed }
+                    try self.checkAccess(key, token: request.token)
+                    if let path { return ["project": key, "path": path, "findings": check.issues.filter { $0.file == path }.map(\.dictionary)] }
+                    if request.params["dry_run"] != "true" { try self.write(check.changed, to: key, checked: files, token: request.token) }
+                    return check.answer.merging(["project": key]) { own, _ in own }
+                }
+            }
+        }
+    }
+
+    private func write(_ changed: [String: Data], to key: String, checked: [String: Data], token: String?) throws {
+        guard let workspace, !changed.isEmpty else { return }
+        guard !isLocked() else { throw Self.locked }
+        let now = try workspace.projects.files(key)
+        guard changed.keys.allSatisfy({ now[$0] == checked[$0] }) else { throw DeveloperBridgeError("changed", "The project changed during the check. Check it again.") }
+        for (path, bytes) in changed.sorted(by: { $0.key < $1.key }) {
+            try workspace.projects.changeToolFile(key, path: path, bytes: bytes) { try prepareMutation(key, token: token) }
+        }
+        workspace.recordAssistantChange(changed.keys.sorted(), before: checked, after: checked.merging(changed) { _, new in new }, key: key)
+    }
+
+    private func requireSaved(screen id: String) throws {
+        if let workspace = resolveWorkspace(false), workspace.editingScreen == id, workspace.dirty {
+            throw DeveloperBridgeError("unsaved_changes", "Save or discard the open editor's changes to \(id) before changing it from a tool.")
         }
     }
 
@@ -496,10 +559,10 @@ final class LoomDeveloperBridgeLibrary {
         let key = request.params["project"] ?? ""
         let files = try workspace.projects.files(key)
         inspecting = true
-        inspectionQueue.async { [weak self] in
+        inspectionQueue.async { [weak self, compile] in
             let result: Result<Any, Error> = Result {
-                if operation == .diagnostics { return LoomDeveloperInspection.diagnostics(files) }
-                return try LoomPluginPackage(files: LoomDeveloperProjects.packageFiles(files), development: true, compile: LoomPluginPackage.compileIsolated)
+                if operation == .diagnostics { return LoomProjectCheck(files, compile: compile).issues.map(\.dictionary) }
+                return try LoomPluginPackage(files: LoomDeveloperProjects.packageFiles(files), development: true, compile: compile)
             }
             DispatchQueue.main.async {
                 guard let self else { return }

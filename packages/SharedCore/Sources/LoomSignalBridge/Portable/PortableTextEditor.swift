@@ -146,8 +146,8 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     private func showMenu(_ event: LoomInputEvent, at point: CGPoint) -> Bool {
         guard event.eventKind == .secondaryDown, let host else { return false }
         view.window?.makeFirstResponder(view)
-        let index = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound
-        if !hasMarkedText, !NSLocationInRange(index, editor.selection) { editor.select(NSRange(location: index, length: 0)) }
+        let caret = editor.index(at: point), hasMarkedText = editor.markedRange.location != NSNotFound, isOnLastEmptyLine = layout.endsWithEmptyLine && caret == textStorage.length
+        if !hasMarkedText, isOnLastEmptyLine || !NSLocationInRange(characterIndex(at: point), editor.selection) { editor.select(NSRange(location: caret, length: 0)) }
         let isEditable = editor.isEditable, selects = editor.selection.length > 0
         let commands = [PlatformTextCommand.Kind.cut, .copy, .paste, .selectAll].compactMap { kind -> PlatformTextCommand? in
             let name: String
@@ -200,7 +200,6 @@ final class PortableTextEditor: HostedTextEditor, PlatformTextEditor {
     var isApplyingHistory: Bool { editor.isApplyingHistory }
     func clearHistory() { editor.clearHistory() }
 
-    var isSelectable = true
     var showsFocusRing = false
     var appearance: PlatformAppearance?
     var isDark: Bool { appearance.map { $0 == .dark } ?? view.theme.isDark }

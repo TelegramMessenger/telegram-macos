@@ -1,7 +1,6 @@
 import Colors
 import Foundation
 import ChatCore
-import ChatCompactRows
 import ChatHistoryModel
 import ChatModeTypes
 import InAppSettings
@@ -11,7 +10,7 @@ import TelegramContext
 import TelegramTheme
 import TelegramUtils
 
-class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
+class ChatLoomHistorySeparatorItem: ChatHistoryStickItem, ChatHistorySeparatorEntryRow {
     static let preparationQueue = DispatchQueue(label: "chat.history.separator.text", qos: .userInitiated)
 
     enum Kind {
@@ -53,7 +52,7 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
     let entry: ChatHistoryEntry
     let presentation: TelegramPresentationTheme
     weak var interaction: ChatInteraction?
-    private let title: String
+    private let title: ChatTextSpans
     private(set) var text: Layout
     private var measuredHeight: CGFloat
     override var height: CGFloat { measuredHeight }
@@ -75,19 +74,24 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
         self.entry = entry
         self.interaction = interaction
         self.presentation = presentation
+        let metrics = ChatHistoryMetrics.current
+        let fullDate = kind == .date && metrics.datePillFullDate
+        let label: String
         switch entry {
         case let .DateEntry(index, _, _, _):
-            title = chatDatePillDocument.value("title", [.record([
+            label = chatDatePillDocument.value("title", [.record([
+                "fullDate": .bool(fullDate),
                 "timestamp": .int(Int(index.timestamp)), "now": .double(Date().timeIntervalSince1970),
                 "scheduled": .bool(interaction.mode == .scheduled), "language": .string(appAppearance.language.languageCode)
             ])], slot: "output")?.asString ?? ""
-        case let .topicSeparator(_, type, _, _): title = type.title
+        case let .topicSeparator(_, type, _, _): label = type.title
         default: preconditionFailure("Invalid history separator")
         }
-        let plan = kind.size(size.width, metrics: .current)
+        title = ChatTextSpans(label, color: presentation.chatServiceItemTextColor, font: fullDate ? .semibold(presentation.fontSize) : .medium(presentation.fontSize))
+        let plan = kind.size(size.width, metrics: metrics)
         preparedWidth = plan.dimension("text")
         measuredHeight = plan.dimension("height")
-        text = Self.prepare(title, presentation: presentation, width: preparedWidth)
+        text = Self.prepare(title, width: preparedWidth)
         super.init(size)
     }
 
@@ -95,23 +99,17 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
         preconditionFailure("History separators require a history entry")
     }
 
-    private static func prepareSingleLine(_ source: ChatTextSpans, maxWidth: CGFloat) -> (layout: LoomHostTextLayout?, untruncatedWidth: CGFloat, isTruncated: Bool) {
-        guard let result = source.layout(width: maxWidth, lines: 1, alignment: .center, mode: .singleLine, systemBaseline: false) else { return (nil, 0, false) }
-        let natural = result.truncated ? source.layout(width: .greatestFiniteMagnitude, lines: 1, alignment: .center, mode: .singleLine, systemBaseline: false) : result
-        return (result.host, natural?.lineGeometry.first?.width ?? 0, result.truncated)
-    }
-
-    private static func prepare(_ title: String, presentation: TelegramPresentationTheme, width: CGFloat) -> Layout {
-        let service = ChatTextSpans(title, color: presentation.chatServiceItemTextColor, font: .medium(presentation.fontSize))
-        let prepared = prepareSingleLine(service, maxWidth: width)
-        return Layout(service: prepared.layout, width: width, untruncatedWidth: prepared.untruncatedWidth, isTruncated: prepared.isTruncated)
+    private static func prepare(_ source: ChatTextSpans, width: CGFloat) -> Layout {
+        let result = source.layout(width: width, lines: 1, alignment: .center, mode: .singleLine, systemBaseline: false)
+        let natural = result?.truncated == true ? source.layout(width: .greatestFiniteMagnitude, lines: 1, alignment: .center, mode: .singleLine, systemBaseline: false) : result
+        return Layout(service: result?.host, width: width, untruncatedWidth: natural?.lineGeometry.first?.width ?? 0, isTruncated: result?.truncated ?? false)
     }
 
     override var stableId: AnyHashable { entry.stableId }
     override var instantlyResize: Bool { true }
     override var backdorColor: PlatformColor { .clear }
     override var accessibilityLabel: String? {
-        let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = title.string.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
     }
 
@@ -130,14 +128,14 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
             return true
         }
         if !Thread.isMainThread {
-            text = Self.prepare(title, presentation: presentation, width: textWidth)
+            text = Self.prepare(title, width: textWidth)
             preparedWidth = textWidth
             return true
         }
         guard pendingWidth != textWidth else { return true }
         pendingWidth = textWidth
-        Self.preparationQueue.async { [weak self, title, presentation] in
-            let text = Self.prepare(title, presentation: presentation, width: textWidth)
+        Self.preparationQueue.async { [weak self, title] in
+            let text = Self.prepare(title, width: textWidth)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.pendingWidth == textWidth else { return }
                 self.pendingWidth = nil
@@ -150,7 +148,7 @@ class ChatLoomHistorySeparatorItem: ChatHistoryStickItem {
     }
 }
 
-final class ChatLoomHistoryDateItem: ChatLoomHistorySeparatorItem, ChatHistoryDateSeparator {
+final class ChatLoomHistoryDateItem: ChatLoomHistorySeparatorItem {
     var timestamp: Int32 { entry.index.timestamp }
     var chatInteraction: ChatInteraction? { interaction }
     var monoforumState: MonoforumUIState? { entry.additionalData.monoforumState }

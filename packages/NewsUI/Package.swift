@@ -37,7 +37,7 @@ let deps: [(String, String)] = [
     ("LocalAnimations", "../LocalAnimations"),
     ("InlineStickerLayer", "../InlineStickerLayer"),
     ("ChatModeTypes", "../ChatModeTypes"),
-    ("ChatCompactRows", "../ChatCompactRows"),
+    ("ChatMessageContent", "../ChatMessageContent"),
     ("SceneEffects", "../SceneEffects"),
     ("TelegramMedia", "../TelegramMedia"),
     ("OnDeviceSpeech", "../OnDeviceSpeech"),

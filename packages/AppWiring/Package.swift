@@ -12,7 +12,7 @@ let portableOnly = true
 let deps: [(String, String)] = [
     ("PeerInfoUI", "../PeerInfoUI"),
     ("AvatarEditorUI", "../AvatarEditorUI"),
-    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("AuthUI", "../AuthUI"), ("BusinessUI", "../BusinessUI"), ("ChannelSettingsUI", "../ChannelSettingsUI"), ("ChatCompactRows", "../ChatCompactRows"), ("ChatCore", "../ChatCore"),
+    ("ApiCredentials", "../ApiCredentials"), ("AppAnalytics", "../AppAnalytics"), ("AuthUI", "../AuthUI"), ("BusinessUI", "../BusinessUI"), ("ChannelSettingsUI", "../ChannelSettingsUI"), ("ChatCore", "../ChatCore"),
     ("ChatExportUI", "../ChatExportUI"), ("ChatHistoryModel", "../ChatHistoryModel"), ("ChatInputPanel", "../ChatInputPanel"), ("ChatListUI", "../ChatListUI"), ("ChatMessageContent", "../ChatMessageContent"), ("ChatModeTypes", "../ChatModeTypes"), ("ChatUI", "../ChatUI"),
     ("DataUsageUI", "../DataUsageUI"), ("FeatureScreensUI", "../FeatureScreensUI"), ("GalleryUI", "../GalleryUI"), ("HostedRows", "../HostedRows"), ("HTMLBubbles", "../HTMLBubbles"), ("ImageCanvasUI", "../ImageCanvasUI"), ("InputTextView", "../InputTextView"), ("InstantPageRendering", "../InstantPageRendering"),
     ("InstantPageUI", "../InstantPageUI"), ("InviteLinksUI", "../InviteLinksUI"), ("PreviewSenderUI", "../PreviewSenderUI"), ("StoriesUI", "../StoriesUI"), ("TelegramLinks", "../TelegramLinks"), ("WebAppUI", "../WebAppUI"),

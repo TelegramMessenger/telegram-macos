@@ -47,10 +47,10 @@ component Choice(id, title, image, selected, x) {
     }.pressScale(0.95).busy(pending == id).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 53)
 }
 
-component Preview(id, title, image, selected, x) {
+component Preview(id, title, selected, x) {
     ZStack(alignment: .topLeading) {
         WidgetPreviewFrame(selected: selected) {
-            AppearanceThumbnail(image: id == "colorful" || data.previewPalette == nil ? image : "", palette: data.previewPalette, bubbled: id == "colorful", layout: .widget)
+            AppearanceThumbnail(image: id == "colorful" ? "theme:current" : "", palette: data.previewPalette, bubbled: id == "colorful", layout: .widget)
         }
         Label(text: title, role: .textMedium, tone: selected ? "accent" : "primary").textAlign(.center).lineLimit(1).frame(width: 140).margin(top: 97)
     }.frame(width: 140, height: 114).pressScale(0.95).accessibility(title, role: "radio", value: selected).id(id).margin(leading: x, top: 133)
@@ -65,8 +65,8 @@ ZStack(alignment: .topLeading) {
         Choice(id: "dark", title: l10n("EmptyChat.Appearance.Dark"), image: choiceImage("dark", mode == "dark"), selected: mode == "dark", x: 115).onTap { emit("mode", "dark") }
         Choice(id: "light", title: l10n("EmptyChat.Appearance.Light"), image: choiceImage("light", mode == "light"), selected: mode == "light", x: 215).onTap { emit("mode", "light") }
         Label(text: l10n("EmptyChat.Appearance.ChatMode"), role: .headline).textAlign(.center).lineLimit(1).frame(width: 290).margin(leading: 15, top: 103)
-        Preview(id: "minimalist", title: l10n("EmptyChat.Appearance.Min"), image: "theme:current", selected: !data.bubbled, x: 15).onTap { themes.bubbles(false) }
-        Preview(id: "colorful", title: l10n("EmptyChat.Appearance.Colorful"), image: "theme:current", selected: data.bubbled, x: 165).onTap { themes.bubbles(true) }
+        Preview(id: "minimalist", title: l10n("EmptyChat.Appearance.Min"), selected: !data.bubbled, x: 15).onTap { themes.bubbles(false) }
+        Preview(id: "colorful", title: l10n("EmptyChat.Appearance.Colorful"), selected: data.bubbled, x: 165).onTap { themes.bubbles(true) }
     }
     ZStack(alignment: .bottom) {
         Label(text: l10n("EmptyChat.Appearance.Desc"), role: .text, tone: .secondary).markdown().textAlign(.center).frame(width: 290).id("desc")

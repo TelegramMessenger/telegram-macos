@@ -29,10 +29,7 @@ let studioCoreTests: Target = .testTarget(name: "StudioCoreTests", dependencies:
     .product(name: "LoomUI", package: "Loom")
 ], linkerSettings: [windowsStack])
 
-let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
-    "StudioCore",
-    .product(name: "PlatformServices", package: "PlatformServices"),
-    .product(name: "LoomDeveloperBridge", package: "LoomStore"),
+let studioStack: [Target.Dependency] = [
     .product(name: "LoomCore", package: "Loom"),
     .product(name: "LoomCompiler", package: "Loom"),
     .product(name: "LoomUI", package: "Loom"),
@@ -42,9 +39,15 @@ let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
     .product(name: "LoomWidgets", package: "LoomWidgets"),
     .product(name: "LoomStore", package: "LoomStore"),
     .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-    .product(name: "LoomTelegram", package: "LoomTelegram"),
+    .product(name: "LoomTelegram", package: "LoomTelegram")
+] + toolsGallery
+
+let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
+    "StudioCore",
+    .product(name: "PlatformServices", package: "PlatformServices"),
+    .product(name: "LoomDeveloperBridge", package: "LoomStore"),
     .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC")
-] + toolsGallery)
+] + studioStack)
 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
     .product(name: "LoomAssetServer", package: "Loom"),
@@ -59,18 +62,8 @@ let macOnlyTestFiles: [String] = portableOnly ? [
 let assistantStudioTests: Target = .testTarget(name: "AssistantStudioTests", dependencies: [
     "AssistantStudio",
     "StudioCore",
-    .product(name: "LoomAssetCore", package: "Loom"),
-    .product(name: "LoomCore", package: "Loom"),
-    .product(name: "LoomCompiler", package: "Loom"),
-    .product(name: "LoomUI", package: "Loom"),
-    .product(name: "LoomTools", package: "Loom"),
-    .product(name: "LoomPlugins", package: "LoomPlugins"),
-    .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),
-    .product(name: "LoomWidgets", package: "LoomWidgets"),
-    .product(name: "LoomStore", package: "LoomStore"),
-    .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
-    .product(name: "LoomTelegram", package: "LoomTelegram")
-] + toolsGallery + macOnlyTestDeps, exclude: macOnlyTestFiles, linkerSettings: [windowsStack])
+    .product(name: "LoomAssetCore", package: "Loom")
+] + studioStack + macOnlyTestDeps, exclude: macOnlyTestFiles, linkerSettings: [windowsStack])
 
 let macDeps: [Package.Dependency] = portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]
 

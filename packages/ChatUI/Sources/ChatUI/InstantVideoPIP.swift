@@ -1,4 +1,3 @@
-import ChatCompactRows
 import HostedRows
 import Foundation; import PlatformServices; import FoundationUtils; import Colors
 import TelegramCore

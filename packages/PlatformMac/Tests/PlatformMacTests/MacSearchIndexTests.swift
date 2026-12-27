@@ -43,6 +43,21 @@ final class MacSearchIndexTests: XCTestCase {
         XCTAssertEqual(images.map(\.pixelsHigh), [1, 2])
     }
 
+    func testEraseFinishesBeforeNewSearchResultsAppear() throws {
+        let suite = UUID().uuidString, defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        MacSearchIndex().prepare(erasing: true, defaults: defaults) { $0(CocoaError(.userCancelled)) }
+        var finish: ((Error?) -> Void)?
+        index.prepare(erasing: false, defaults: defaults) { finish = $0 }
+        index.update([entry("new"), entry("hidden")])
+        index.remove(ids: ["hidden"])
+        XCTAssertEqual(deleted, [["hidden"]])
+        XCTAssertTrue(added.isEmpty)
+        try XCTUnwrap(finish)(nil)
+        XCTAssertEqual(added.flatMap { $0.map(\.uniqueIdentifier) }, ["new"])
+        index.prepare(erasing: false, defaults: defaults) { _ in XCTFail("Already erased") }
+    }
+
     func testRemovalPassesTheIdentifiers() {
         index.remove(ids: ["1", "2"])
         XCTAssertEqual(deleted, [["1", "2"]])

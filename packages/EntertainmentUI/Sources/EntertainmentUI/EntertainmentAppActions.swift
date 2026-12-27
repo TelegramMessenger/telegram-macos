@@ -19,12 +19,9 @@ public struct EntertainmentStickerImage {
     }
 }
 
-public extension AppAction where Input == PeerId, Output == any ChatInteractionProtocol {
-    static var entertainmentMakeChatInteraction: Self { .init("entertainment.makeChatInteraction") }
-}
-
-public extension AppAction where Input == (PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Output == Void {
-    static var entertainmentMakeStickerImage: Self { .init("entertainment.makeStickerImage") }
+public extension AppAction {
+    static var entertainmentMakeChatInteraction: AppAction<PeerId, any ChatInteractionProtocol> { .init("entertainment.makeChatInteraction") }
+    static var entertainmentMakeStickerImage: AppAction<(PlatformWindow, AnalyticsContext, AnalyticsStickerJourney?, ((EntertainmentStickerImage, @escaping () -> Void) -> [ContextMenuItem])?, (EntertainmentStickerImage) -> Void), Void> { .init("entertainment.makeStickerImage") }
 }
 
 enum EntertainmentAppActions {

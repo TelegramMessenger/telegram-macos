@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import json
 import os
 import platform
 import plistlib
@@ -8,6 +9,7 @@ import shutil
 import string
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
@@ -127,7 +129,8 @@ def ffmpeg_ready():
         folder = FFMPEG / architecture()
         return (folder / "include/libavutil/avutil.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
     if SYSTEM == "Linux":
-        return any(FFMPEG.glob("*/include/libavformat/avformat.h"))
+        folder = FFMPEG / architecture()
+        return (folder / "include/libavformat/avformat.h").is_file() and not (folder / stamp.UNFINISHED).is_file()
     return True
 
 
@@ -166,9 +169,9 @@ def tracked(path, exclude=stamp.LEFT_OUT):
     return found
 
 
-def fingerprint(sources, version, package, name):
+def fingerprint(sources, version, name):
     try:
-        manifests, folders, resources = sources.of(ROOT / "packages" / package, name)
+        manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
         paths = [*manifests, *folders, *sorted(resources.difference(manifests, folders))]
         return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=lambda path: tracked(path, () if path in resources else stamp.LEFT_OUT))
@@ -181,8 +184,9 @@ def fingerprints(sources=None):
     UNRECORDED.clear()
     os.environ["CLIENT_CALLS_LIBRARY"] = (CALL_ENGINE / architecture() / "lib").as_posix()
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
-    sources.ask_together(ROOT / "packages" / package for package in HELPERS)
-    return {(package, name): fingerprint(sources, version, package, name) for package, names in HELPERS.items() for name in names}
+    with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
+        pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
+        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -210,7 +214,7 @@ def bundle_stamp(folder):
     members = sorted(str(file.relative_to(folder)) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
     programs = sorted((package, name) for package, names in HELPERS.items() for name in names)
     if SYSTEM == "Windows":
-        programs = [(package, name, stamp.saved(folder.parent / name)) for package, name in programs]
+        programs = ("declared", [(package, name, stamp.saved(folder.parent / name)) for package, name in programs])
     return stamp.digest([], programs, members)
 
 
@@ -233,7 +237,7 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
     for script, name, sources, inside in HELPER_LIBRARIES:
         rust_library(script, name, sources, inside=inside)
     build_ffmpeg(jobs)
-    declared = set() if SYSTEM == "Linux" else None
+    declared = set() if SYSTEM in ("Linux", "Windows") else None
     anyway = []
     known, usable, folders = fingerprints(LinkedSources(bundles=declared)), bundles_ready(ready), set()
     bundles = ready / "bundles"
@@ -263,15 +267,55 @@ def build_helpers(output, jobs, ready=PACKAGE / ".build/helpers"):
         print(f"{', '.join(anyway)} were built again, and will be on every run, because nothing says what {', '.join(map(str, sorted(UNRECORDED)))} was built from. Remove it and run build.py once more", flush=True)
 
 
+def place_windows_bundles(output, ready):
+    record = ready / ("placed-" + stamp.digest([], str(output.resolve())) + ".json")
+    try:
+        previous = json.loads(record.read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        previous = {}
+
+    def signature(file):
+        info = file.stat()
+        return [info.st_ino, info.st_size, info.st_mtime_ns]
+
+    current = {}
+
+    def copy(source, destination):
+        file = Path(shutil.copy2(source, destination))
+        current[file.relative_to(output)] = signature(file)
+
+    for bundle in resource_bundles(ready / "bundles"):
+        shutil.copytree(bundle, output / bundle.name, dirs_exist_ok=True, copy_function=copy)
+    for name, saved in previous.items() if isinstance(previous, dict) else ():
+        path = Path(name)
+        if path in current or path.anchor or ".." in path.parts or len(path.parts) < 2:
+            continue
+        file = output / path
+        if Path(path.parts[0]).suffix not in (".bundle", ".resources") or not file.is_file():
+            continue
+        if file.resolve() != file.absolute() or signature(file) != saved:
+            continue
+        file.unlink()
+        folder = file.parent
+        while folder != output and not any(folder.iterdir()):
+            folder.rmdir()
+            folder = folder.parent
+    pending = record.with_suffix(".tmp")
+    pending.write_text(json.dumps({str(path): info for path, info in current.items()}), encoding="utf-8")
+    pending.replace(record)
+
+
 def place_helpers(output, ready):
     bundles = ready / "bundles"
     if SYSTEM == "Linux":
         for link in output.iterdir():
             if link.suffix in (".bundle", ".resources") and link.is_symlink() and not link.exists() and link.resolve() == (bundles / link.name).resolve():
                 link.unlink()
-    for bundle in resource_bundles(bundles):
-        if SYSTEM == "Windows" or not (output / bundle.name).exists():
-            place(bundle, output)
+        for bundle in resource_bundles(bundles):
+            if not (output / bundle.name).exists():
+                place(bundle, output)
+    elif SYSTEM == "Windows":
+        place_windows_bundles(output, ready)
     for names in HELPERS.values():
         for name in names:
             shutil.copy2(ready / name / PROGRAM(name), output / PROGRAM(name))
@@ -372,7 +416,7 @@ def native_builds(engine):
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
-    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], options.configuration, options.sample_account, compilers)
+    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")], str(scratch), options.configuration, options.sample_account, compilers)
 
 
 def main():
@@ -407,6 +451,8 @@ def main():
     last.unlink(missing_ok=True)
     if options.only_app and SYSTEM != "Darwin":
         check_helpers(helpers)
+        calls = CALL_ENGINE / architecture()
+        checked = stamp.saved(calls)
     if SYSTEM == "Darwin":
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
@@ -415,6 +461,11 @@ def main():
         call_engine(options.jobs)
         rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")
     folders, information = variables(engine), app_information(PACKAGE, options.configuration.capitalize())
+    if options.only_app and SYSTEM != "Darwin":
+        current, unfinished = stamp.saved(calls), (calls / stamp.UNFINISHED).is_file()
+        if current != checked or unfinished:
+            first = f"Set {calls} aside and run" if not current and not unfinished and (calls / "SHA256SUMS").is_file() else "Run"
+            sys.exit(f"--only-app cannot reuse the helpers because the call engine for {calls.name} changed during the build. {first} build.py once without --only-app")
     flags = ["--manifest-cache", "none", "--configuration", options.configuration, "--jobs", options.jobs, "-Xswiftc", "-D" + information["SOURCE"], *VISUAL_STUDIO]
     if SYSTEM == "Windows":
         shutil.copyfile(LIBRARY / "loom_gpui.dll.lib", LIBRARY / "loom_gpui.lib")

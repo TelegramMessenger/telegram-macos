@@ -49,6 +49,19 @@ git clone --recurse-submodules https://github.com/macosswift/telegram.git
 cd telegram
 ```
 
+Without access to GitLab this stops at `submodules/telegram-ios`: its pinned commit is not public. Take the public
+sources from the branch `loom-macos-pin` instead, no login is needed:
+
+```
+git clone -b loom https://github.com/TelegramMessenger/telegram-macos.git telegram
+cd telegram
+git config url."https://github.com/".insteadOf "git@github.com:"
+git config submodule.submodules/telegram-ios.update none
+git clone --filter=blob:none --single-branch --branch loom-macos-pin https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+git -C submodules/telegram-ios -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init --recursive
+git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init --recursive
+```
+
 For an existing checkout:
 
 ```

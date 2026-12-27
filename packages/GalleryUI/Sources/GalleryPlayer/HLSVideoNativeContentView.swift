@@ -316,10 +316,7 @@ final class HLSVideoNativeContentView: UniversalVideoContentView {
     }
 
     var duration: Double {
-        if let reportedDuration, reportedDuration > 0.0 {
-            return reportedDuration
-        }
-        return self.approximateDuration
+        reportedDuration.flatMap { $0 > 0 ? $0 : nil } ?? approximateDuration
     }
 
     func play() {

@@ -540,15 +540,8 @@ public final class TelegramSkins {
     }
 
     private static func read(_ url: URL, limit: Int = LoomSkinPackage.maxInput) throws -> Data {
-        let info = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
-        guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize, size <= limit else {
-            throw LoomOverrideError("Invalid skin file")
-        }
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { handle.closeFile() }
-        let bytes = handle.readData(ofLength: limit + 1)
-        guard bytes.count == size else { throw LoomOverrideError("Skin file changed") }
-        return bytes
+        guard let file = Platform.current.regularFiles.readFile(url, maximumBytes: limit) else { throw LoomOverrideError("Invalid skin file") }
+        return Data(file.bytes)
     }
 
     static var officialBundle = Bundle.main

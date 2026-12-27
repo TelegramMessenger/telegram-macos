@@ -653,11 +653,6 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
         set { inputView.isEditable = newValue }
     }
 
-    public var isSelectable: Bool {
-        get { inputView.isSelectable }
-        set { inputView.isSelectable = newValue }
-    }
-
     public var hasMarkedText: Bool { inputView.hasMarkedText() }
 
     public func setMarkedText(_ text: String, selectedRange: NSRange, replacementRange: NSRange) {

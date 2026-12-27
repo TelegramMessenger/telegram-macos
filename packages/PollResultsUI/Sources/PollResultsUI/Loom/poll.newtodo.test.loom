@@ -234,3 +234,29 @@ test "a pending rewrite cannot send a checklist with changed switches" {
     handle("rewriteFinished", args: [nil])
     expectCall("ui.done", count: 1)
 }
+
+test "Return walks the fields of a new checklist and sends nothing" {
+    type("title", "Trip")
+    handle("submit", args: ["title"])
+    expectCall("ui.focus", args: ["task.1"], count: 1)
+    type("task.1", "Pack")
+    handle("submit", args: ["task.1"])
+    expect(count(tasks) == 2)
+    handle("submit", args: ["task.2"])
+    expect(count(tasks) == 2)
+    type("task.2", "Call")
+    handle("submit", args: ["task.1"])
+    expectCall("ui.focus", args: ["task.2"], count: 2)
+    expect(count(tasks) == 2)
+    expect(state("pendingRewrite") == nil)
+    expectCall("ui.done", count: 0)
+}
+
+test "Return that reaches the window while a task has the focus walks on too" {
+    type("title", "Trip")
+    type("task.1", "Pack")
+    focus("task.1")
+    handle("returnPressed")
+    expect(count(tasks) == 2)
+    expect(state("pendingRewrite") == nil)
+}

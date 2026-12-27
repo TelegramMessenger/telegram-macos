@@ -53,7 +53,7 @@ extension TelegramEngine {
                                 count: Int) -> Signal<(ChatListView, ViewUpdateType), NoError> {
         account.viewTracker.aroundChatListView(groupId: groupId, filterPredicate: filterPredicate, index: index, count: count)
     }
-    func loomReadPeerView(_ peerId: PeerId) -> Signal<PeerView, NoError> { account.viewTracker.peerView(peerId) }
+    public func loomReadPeerView(_ peerId: PeerId) -> Signal<PeerView, NoError> { account.viewTracker.peerView(peerId) }
     func loomReadStoredMessageIndex(_ messageId: MessageId) -> Signal<MessageIndex?, NoError> { account.postbox.transaction { $0.getMessage(messageId)?.index } }
     func loomReadIsOrderedMediaSaved(_ id: MediaId, listId: Int32) -> Signal<Bool, NoError> {
         orderedItems(listId) |> map { items in items.contains { RecentMediaItemId($0.id).mediaId == id } }
@@ -117,8 +117,8 @@ extension TelegramEngine {
             }
         }
     }
-    func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
-    func loomReadGroupStatsContext(_ peerId: PeerId) -> GroupStatsContext {
+    public func loomReadChannelStatsContext(_ peerId: PeerId) -> ChannelStatsContext { ChannelStatsContext(postbox: account.postbox, network: account.network, peerId: peerId) }
+    public func loomReadGroupStatsContext(_ peerId: PeerId) -> GroupStatsContext {
         GroupStatsContext(postbox: account.postbox, network: account.network, accountPeerId: account.peerId, peerId: peerId)
     }
     func loomReadActiveStories(_ peerId: PeerId, includeReadState: Bool = true) -> Signal<([EngineStoryItem], Int32), NoError> {
@@ -248,5 +248,5 @@ private func scanUnreadIncoming(_ transaction: Transaction, chat: LoomUnreadChat
 extension TelegramEngine {
     func storedStoryId(_ id: StoryId) -> Signal<StoryId?, NoError> { account.postbox.transaction { $0.getStory(id: id)?.get(Stories.StoredItem.self) == nil ? nil : id } }
     func loomProfileViews(keys: [PostboxViewKey]) -> Signal<CombinedView, NoError> { account.postbox.combinedView(keys: keys) }
-    func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
+    public func loomProfileView(peerId: PeerId) -> Signal<PeerView, NoError> { account.postbox.peerView(id: peerId) }
 }

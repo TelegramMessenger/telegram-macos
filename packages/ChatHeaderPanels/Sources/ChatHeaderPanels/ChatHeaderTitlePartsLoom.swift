@@ -237,7 +237,7 @@ final class ChatHeaderTitlePartsImages: LoomImageSource {
     static func topicImage(_ file: TelegramMediaFile, side: CGFloat, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         if let resource = file.resource as? LocalBundleResource {
             guard let image = TelegramVectorIcons.named(resource.name) else { return nil }
-            update(image.precomposed(resource.color?.cgColor, flipVertical: true, scale: scale), false)
+            update(image.precomposed(resource.color?.cgColor, scale: scale), false)
             return nil
         }
         let size = NSMakeSize(side, side)

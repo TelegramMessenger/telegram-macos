@@ -14,44 +14,19 @@ final class ChatDrawnRulesTests: XCTestCase {
         }
     }
 
-    private final class Host: PlatformHost {
-        var frame = CGRect.zero
-        let bounds = CGRect.zero
-        let exposedBounds = CGRect.zero
-        var isConcealed = false
-        let isFlipped = false
-        var hostWindow: PlatformWindow?
-        weak var parentHost: PlatformHost?
-        let subhosts: [PlatformHost] = []
-        var alphaValue: CGFloat = 1
-        var isHidden = false
+    private final class Host: HeadlessHost {
         var offset = CGPoint.zero
+        private var concealed = false
+        override var isConcealed: Bool { get { concealed } set { concealed = newValue } }
 
-        func isWithin(_ ancestor: PlatformHost) -> Bool {
-            var current: PlatformHost? = self
-            while let node = current {
-                if node === ancestor { return true }
-                current = node.parentHost
-            }
-            return false
-        }
-
-        func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint {
+        override func point(_ point: CGPoint, toHost target: PlatformHost?) -> CGPoint {
             XCTAssertNil(target)
             return CGPoint(x: point.x + offset.x, y: point.y + offset.y)
         }
-
-        func point(_ point: CGPoint, fromHost source: PlatformHost?) -> CGPoint { point }
-        func rect(_ rect: CGRect, toHost target: PlatformHost?) -> CGRect { rect }
-        func rect(_ rect: CGRect, fromHost source: PlatformHost?) -> CGRect { rect }
-        func attachSlot(_ slot: PlatformHost, below sibling: PlatformHost?) {}
-        func removeFromSuperview() {}
-        func deliver(_ event: PlatformInputEvent) {}
-        func observeLayout(_ changed: @escaping () -> Void) -> PlatformObservation { PlatformBlockObservation {} }
     }
 
     func testCacheReusesValuesSkipsNilAndEvictsAtLimit() {
-        let cache = ChatLoomDrawnCache<String, Int>(limit: 2)
+        let cache = MemoryCache<String, Int>(maximumCount: 2)
         var calls = 0
         XCTAssertEqual(cache.value("a") { calls += 1; return 10 }, 10)
         XCTAssertEqual(cache.value("a") { calls += 1; return 99 }, 10)
@@ -64,6 +39,17 @@ final class ChatDrawnRulesTests: XCTestCase {
         XCTAssertEqual(cache.value("b") { calls += 1; return 30 }, 30)
         XCTAssertEqual(cache.value("a") { calls += 1; return 11 }, 11)
         XCTAssertEqual(calls, 5)
+    }
+
+    func testAFullCacheKeepsThePartsInUse() {
+        let cache = MemoryCache<Int, Int>(maximumCount: 32)
+        var drawn: [Int: Int] = [:]
+        for message in 0 ..< 200 {
+            for part in Array(-8 ..< 0) + [message] { XCTAssertEqual(cache.value(part) { drawn[part, default: 0] += 1; return part }, part) }
+        }
+        XCTAssertEqual(drawn.count, 208)
+        XCTAssertEqual(drawn.filter { $0.value > 1 }.map(\.key).sorted(), [])
+        XCTAssertEqual(cache.count, 32)
     }
 
     func testPointerExposureChecksConcealmentWindowAndDescendantHit() {

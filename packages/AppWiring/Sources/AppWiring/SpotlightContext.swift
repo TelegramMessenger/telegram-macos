@@ -3,6 +3,7 @@ import HiddenChats
 import PlatformServices
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramLinks
 import TelegramUtils
@@ -59,14 +60,21 @@ final class SpotlightContext {
 }
 
 public final class SpotlightAccounts {
-    private let index: PlatformSearchIndex
+    private let index: PlatformSearchIndex, isLocked: () -> Bool
     private var contexts: [AccountRecordId: SpotlightContext] = [:]
+    private var accounts: [Account] = [], thumbnail: () -> PlatformImage? = { nil }
 
-    public init(index: PlatformSearchIndex = Platform.current.searchIndex) {
-        self.index = index
+    public init(index: PlatformSearchIndex = Platform.current.searchIndex, isLocked: @escaping () -> Bool = { false }) {
+        (self.index, self.isLocked) = (index, isLocked)
     }
 
-    public func show(_ accounts: [Account], thumbnail: @autoclosure () -> PlatformImage?) {
+    public func show(_ accounts: [Account], thumbnail: @autoclosure @escaping () -> PlatformImage?) {
+        (self.accounts, self.thumbnail) = (accounts, thumbnail)
+        update()
+    }
+
+    public func update() {
+        let accounts = isLocked() ? [] : accounts
         contexts = contexts.filter { _, context in accounts.contains { $0 === context.engine.account } }
         for account in accounts where contexts[account.id] == nil {
             contexts[account.id] = SpotlightContext(engine: TelegramEngine(account: account), thumbnail: thumbnail(), index: index)
@@ -74,7 +82,28 @@ public final class SpotlightAccounts {
     }
 }
 
-public func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
+public final class SpotlightRequests {
+    private let context: () -> (any AccountContextProtocol)?
+    private var waiting: SpotlightIdentifier?
+
+    public init(context: @escaping () -> (any AccountContextProtocol)?) { self.context = context }
+
+    public func open(_ request: PlatformSearchRequest) {
+        guard case let .open(id, _) = request, let found = parseSpotlightIdentifier(id) else { return }
+        waiting = found
+        openWaiting()
+    }
+
+    public func openWaiting() {
+        guard let found = waiting, let context = context(), let shared = context.sharedContext as? AppShared,
+              !shared.lock.deferUntilUnlock({ [weak self] in self?.openWaiting() }) else { return }
+        waiting = nil
+        if context.account.id == found.recordId { return context.openChat(.peer(found.peerId)) }
+        shared.switchToAccount(id: found.recordId, action: .chat(found.peerId, necessary: true))
+    }
+}
+
+func parseSpotlightIdentifier(_ unique: String) -> SpotlightIdentifier? {
     let (vars, _) = urlVars(with: unique)
     guard let account = vars["accountid"].flatMap(Int64.init), let source = vars["source"] else { return nil }
     let parts = source.components(separatedBy: ":")

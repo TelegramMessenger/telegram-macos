@@ -11,3 +11,10 @@ test "profile gift ribbons group serial numbers in thousands" {
     expect(call("groupedGiftNumber", [178579]) == "178 579")
     expect(call("groupedGiftNumber", [1012003]) == "1 012 003")
 }
+
+test "gift cards in a profile leave room to grow when pressed" {
+    fixture("collections")
+    set(data: [...data, "inProfile": true, "gifts": [["id": "a", "key": "a", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]], ["id": "b", "key": "b", "asset": "gift", "profile": true, "saved": true, "media": false, "height": 130, "palette": ["dark": false, "background": "#ffffffff"]]]])
+    expect(element("a").frame.x >= element("a").frame.width * 0.015)
+    expect(element("b").frame.x + element("b").frame.width * 1.015 <= width)
+}

@@ -19,7 +19,7 @@ meta rightButton = "selectButton"
 state peerId = ""
 state appLocale = ["language": "en"] from app.locale()
 state dialogWidth = 380
-state showHeader = true
+state showHeader = chatDateCalendar != 1
 state earliest = nil
 state latest = nil
 state offsetWeeks = 0
@@ -52,7 +52,8 @@ let modalOptions = ["lowYear": 2013, "canBeNoYear": false, "onlyFuture": false]
 func daysSelected() = dates.dayCount(start, end)
 func clearTitle(days) = l10n(days == 1 ? "MessageCalendar.ClearHistoryForThisDay" : "MessageCalendar.ClearHistoryForTheseDays")
 func inRange(day) = selecting && start != nil && day != nil && day.date >= start && day.date <= end
-func canClear() = selecting && start != nil && busy == "" && (showHeader || canSelectInitially || calendar.canSelect == true)
+func canSelectDays() = canSelectInitially || (showHeader && calendar.canSelect == true)
+func canClear() = selecting && start != nil && busy == "" && (showHeader || canSelectInitially)
 
 component CalendarCell(day) {
     let selected = !selecting && day.date == selectedDay
@@ -88,7 +89,7 @@ func lastWeekStart() {
 }
 func weekStart() = min(lastWeekStart(), shifted(weekOf(month), offsetWeeks * 7).date)
 func adjacentMonth(index) {
-    let edge = chatDateCalendar != 1 || month == nil || now == nil ? nil : shifted(weekStart(), index).monthStart
+    let edge = showHeader || month == nil || now == nil ? nil : shifted(weekStart(), index).monthStart
     return edge != nil && edge != month && edge <= lastAllowed() && edge >= dates.dayParts(firstAllowed()).monthStart ? edge : nil
 }
 func historyPreview(day) {
@@ -134,13 +135,13 @@ component HistoryCalendar() {
         }.frame(width: 7 * historyCellWidth, height: 6 * historyCellHeight).id("month." + str(month))
             .onDrag { if selecting { emit("rangeDrag", x, y, dx, dy, began, contains(modifiers, "shift")) } }
             .onScroll { emit("wheel", dy, precise) }
-        CalendarDialogFooter(select: canSelectInitially || calendar.canSelect == true, selecting: selecting, clear: canClear(), action: l10n(selecting ? "ChatList.Context.ClearHistory" : "MessageCalendar.SelectDays"), cancel: l10n(selecting ? "Modal.Cancel" : "Navigation.Close"))
+        CalendarDialogFooter(select: canSelectDays(), selecting: selecting, clear: canClear(), action: l10n(selecting ? "ChatList.Context.ClearHistory" : "MessageCalendar.SelectDays"), cancel: l10n(selecting ? "Modal.Cancel" : "Navigation.Close"))
     }.fillWidth()
 }
 
 on calendarAction() {
     if selecting { emit("prepareRange") }
-    else if canSelectInitially || calendar.canSelect == true { emit("rightButton") }
+    else { emit("rightButton") }
 }
 on calendarCancel() {
     if selecting { emit("rightButton") }
@@ -177,7 +178,7 @@ on wheel(dy, precise) {
     }
 }
 
-if chatDateCalendar == 1 && month != nil {
+if !showHeader && month != nil {
     Surface(role: "card") { ScrollView { HistoryCalendar() }.fillHeight() }
 } else {
 Surface(role: "page") {
@@ -213,7 +214,6 @@ Surface(role: "page") {
 }
 
 on appear() {
-    showHeader = chatDateCalendar != 1
     dialogWidth = showHeader ? 380 : 364
     if initialDate != nil {
         let selected = dates.dayParts(showHeader ? initialDate : min(lastAllowed(), max(firstAllowed(), initialDate)))
@@ -224,18 +224,18 @@ on appear() {
         selectedDayNumber = selected.day
         initialDate = nil
     }
-    selectButton["hidden"] = !(canSelectInitially || calendar.canSelect == true)
+    selectButton["hidden"] = !canSelectDays()
     selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
     selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
     heading = selecting && start != nil ? l10n("MessageCalendar.DaysSelectedTitle_other", daysSelected()) : "MessageCalendar.Title"
 }
 
 on change(name) {
-    if name == "calendar" { selectButton["hidden"] = !(canSelectInitially || calendar.canSelect == true) }
+    if name == "calendar" { selectButton["hidden"] = !canSelectDays() }
 }
 
 on rightButton() {
-    if (canSelectInitially || calendar.canSelect == true || (!showHeader && selecting)) && busy == "" {
+    if (canSelectDays() || (!showHeader && selecting)) && busy == "" {
         selecting.toggle()
         rangeAnchor = nil
         awaitingEndpoint = false

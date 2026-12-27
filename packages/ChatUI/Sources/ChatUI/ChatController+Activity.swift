@@ -97,16 +97,16 @@ extension ChatController {
         let channel = combineLatest(peerView.get(), chatLocationValue) |> map { view, location -> PeerId? in
             guard let threadId = location.threadId else { return (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId }
             return isSavedChat ? PeerId(threadId) : nil
-        } |> distinctUntilChanged
-        let requirement = context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60, queue: .concurrentDefaultQueue()))
-        var polls = [channel |> mapToSignal { $0.map { tracker.polledChannel(peerId: $0) } ?? .complete() }, requirement |> restart |> map { _ in }]
-        if peerId.namespace == Namespaces.Peer.CloudUser {
-            polls.append(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId)) |> mapToSignal { personal in
-                guard case let .known(channel?) = personal else { return .complete() }
-                return tracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound,
-                                                                   count: 10, fixedCombinedReadStates: nil) |> map { _ in }
-            })
+        } |> distinctUntilChanged |> mapToSignal { $0.map { tracker.polledChannel(peerId: $0) } ?? .complete() }
+        guard peerId.namespace == Namespaces.Peer.CloudUser else { return [channel] }
+        let personal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId))
+        let history = personal |> mapToSignal { value -> Signal<Void, NoError> in
+            guard case let .known(channel?) = value else { return .complete() }
+            return tracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound,
+                                                               count: 10, fixedCombinedReadStates: nil) |> map { _ in }
         }
-        return polls
+        guard peerId != context.peerId else { return [channel, history] }
+        let requirement = context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60, queue: .concurrentDefaultQueue()))
+        return [channel, requirement |> restart |> map { _ in }, history]
     }
 }

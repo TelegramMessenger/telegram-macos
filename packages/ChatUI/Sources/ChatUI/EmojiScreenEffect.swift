@@ -27,7 +27,7 @@ public final class EmojiScreenEffect {
     fileprivate let takeTableItem: (MessageId) -> (any ChatHistoryMessageRow)?
     public fileprivate(set) var scrollUpdater: TableScrollListener!
     var screenEffectRect: ((any ChatHistoryMessageRow, ChatScreenEffectMode) -> NSRect?)?
-    var drawnStickerPlayer: ((HostedRowItem) -> (any ChatDrawnStickerPlayer)?)?
+    var drawnStickerPlayer: ((HostedRowItem) -> ChatLoomDrawnStickerPlayer?)?
 
     private func drawnEffectRect(_ item: (any ChatHistoryMessageRow)?, mode: ChatScreenEffectMode) -> NSRect? {
         guard let item, item.view == nil else { return nil }

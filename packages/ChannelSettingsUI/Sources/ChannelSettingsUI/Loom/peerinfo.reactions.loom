@@ -182,7 +182,7 @@ component GroupReactionPicker(selected) {
 }
 
 component ReactionTitle(reaction) {
-    Picture(name: "reaction:" + reaction.id).padding(top: 2, trailing: 10).frame(width: 30, height: 22)
+    Picture(name: "media:reaction:" + reaction.id).padding(top: 2, trailing: 10).frame(width: 30, height: 22)
     RowTitle(text: reaction.title)
 }
 

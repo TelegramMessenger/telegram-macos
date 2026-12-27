@@ -1,17 +1,19 @@
 import XCTest
 @testable import PlatformServices
 
+final class StatusItemFixture: PlatformStatusItem {
+    var onMenuAction: ((String) -> Void)?
+    var onMenuOpen: (() -> [PlatformStatusMenuItem])?
+    var menus: [[PlatformStatusMenuItem]] = []
+    private let onRemove: () -> Void
+
+    init(onRemove: @escaping () -> Void = {}) { self.onRemove = onRemove }
+    func setMenu(_ menu: [PlatformStatusMenuItem]) { menus.append(menu) }
+    func remove() { onRemove() }
+}
+
 final class PlatformStatusMenuTests: XCTestCase {
-    private let status = Item()
-    private final class Item: PlatformStatusItem {
-        var onMenuAction: ((String) -> Void)?
-        var onMenuOpen: (() -> [PlatformStatusMenuItem])?
-        var menus: [[PlatformStatusMenuItem]] = []
-
-        func setMenu(_ menu: [PlatformStatusMenuItem]) { menus.append(menu) }
-        func remove() {}
-    }
-
+    private let status = StatusItemFixture()
     private var log: [String] = []
 
     private func row(_ title: String, primary: String? = nil) -> PlatformStatusMenuRow {
@@ -25,43 +27,38 @@ final class PlatformStatusMenuTests: XCTestCase {
     private func item(_ id: String, _ title: String, checked: Bool = false) -> PlatformStatusMenuItem {
         PlatformStatusMenuItem(id: id, title: title, isChecked: checked)
     }
+    private var windowRows: [PlatformStatusMenuItem] { [item("window", "Hide"), item("quit", "Quit")] }
 
     func testThePrimaryAccountTradesPlacesWithTheFirst() {
-        XCTAssertEqual(content(["A", "B", "C"], primary: "A").items, [
-            item("account 65", "A", checked: true), .separator, item("account 66", "B"), item("account 67", "C"), .separator, item("window", "Hide"), item("quit", "Quit"),
-        ])
-        XCTAssertEqual(content(["A", "B", "C"], primary: "B").items, [
-            item("account 66", "B", checked: true), .separator, item("account 65", "A"), item("account 67", "C"), .separator, item("window", "Hide"), item("quit", "Quit"),
-        ])
-        XCTAssertEqual(content(["A", "B", "C"], primary: "C").items, [
-            item("account 67", "C", checked: true), .separator, item("account 66", "B"), item("account 65", "A"), .separator, item("window", "Hide"), item("quit", "Quit"),
-        ])
+        let a = item("account 65", "A"), b = item("account 66", "B"), c = item("account 67", "C")
+        XCTAssertEqual(content(["A", "B", "C"], primary: "A").items, [item(a.id, a.title, checked: true), .separator, b, c, .separator] + windowRows)
+        XCTAssertEqual(content(["A", "B", "C"], primary: "B").items, [item(b.id, b.title, checked: true), .separator, a, c, .separator] + windowRows)
+        XCTAssertEqual(content(["A", "B", "C"], primary: "C").items, [item(c.id, c.title, checked: true), .separator, b, a, .separator] + windowRows)
     }
 
     func testAccountsWithoutAPrimaryKeepTheirOrder() {
         for primary in [nil, "D"] {
-            XCTAssertEqual(content(["A", "B"], primary: primary).items, [item("account 65", "A"), item("account 66", "B"), .separator, item("window", "Hide"), item("quit", "Quit")])
+            XCTAssertEqual(content(["A", "B"], primary: primary).items, [item("account 65", "A"), item("account 66", "B"), .separator] + windowRows)
         }
     }
 
     func testOneAccountOrALockedAppShowsNoAccounts() {
-        let short = [item("window", "Hide"), item("quit", "Quit")]
-        XCTAssertEqual(content([], primary: nil).items, short)
-        XCTAssertEqual(content(["A"], primary: "A").items, short)
-        XCTAssertEqual(content(["A", "B"], primary: "B", isLocked: true).items, short)
+        XCTAssertEqual(content([], primary: nil).items, windowRows)
+        XCTAssertEqual(content(["A"], primary: "A").items, windowRows)
+        XCTAssertEqual(content(["A", "B"], primary: "B", isLocked: true).items, windowRows)
     }
 
     func testMoreRowsComeBeforeTheWindowAndTheRowsOfTheirSubmenuRun() {
         let more = PlatformStatusMenuRow("Apps", children: [PlatformStatusMenuRow("None"), row("Clock", primary: "Clock"), .separator, row("Stop")])
         let shown = [PlatformStatusMenuItem(id: "more 0", title: "Apps", children: [
             PlatformStatusMenuItem(id: "more 0 0", title: "None", isEnabled: false), item("more 0 1", "Clock", checked: true), .separator, item("more 0 3", "Stop"),
-        ]), item("window", "Hide"), item("quit", "Quit")]
+        ]), item("window", "Hide"), item("notifications", "Disable notifications"), item("quit", "Quit")]
         let accounts: [(id: Int64, row: PlatformStatusMenuRow)] = [(65, row("A", primary: "A")), (66, row("B"))]
-        let menu = PlatformStatusMenu(accounts: accounts, isLocked: false, more: [more], window: row("Hide"), quit: row("Quit"))
+        let menu = PlatformStatusMenu(accounts: accounts, isLocked: false, more: [more], window: row("Hide"), notifications: row("Disable notifications"), quit: row("Quit"))
         XCTAssertEqual(menu.items, [item("account 65", "A", checked: true), .separator, item("account 66", "B"), .separator] + shown)
-        XCTAssertEqual(PlatformStatusMenu(accounts: accounts, isLocked: true, more: [more], window: row("Hide"), quit: row("Quit")).items, shown)
-        for id in ["more 0", "more 0 0", "more 0 1", "more 0 2", "more 0 3", "more 1"] { menu.choose(id) }
-        XCTAssertEqual(log, ["Clock", "Stop"])
+        XCTAssertEqual(PlatformStatusMenu(accounts: accounts, isLocked: true, more: [more], window: row("Hide"), quit: row("Quit")).items, shown.filter { $0.id != "notifications" })
+        for id in ["more 0", "more 0 0", "more 0 1", "more 0 2", "more 0 3", "more 1", "notifications"] { menu.choose(id) }
+        XCTAssertEqual(log, ["Clock", "Stop", "Disable notifications"])
     }
 
     func testCallRowsAreTheWholeMenu() {
@@ -70,7 +67,7 @@ final class PlatformStatusMenuTests: XCTestCase {
     }
 
     func testARowKeepsItsImage() {
-        let image = Item()
+        let image = StatusItemFixture()
         let items = PlatformStatusMenu(call: [PlatformStatusMenuRow("Mute", image: image) {}, row("Leave")]).items
         XCTAssertTrue(items[0].image?.native === image)
         XCTAssertNil(items[1].image)
@@ -162,9 +159,9 @@ final class PlatformStatusMenuTests: XCTestCase {
     }
 
     func testAHiddenMenuKeepsNoImages() {
-        weak var kept: Item?
-        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { Item() }) {
-            let image = Item()
+        weak var kept: StatusItemFixture?
+        let menu = PlatformStatusItemMenu(slot: PlatformStatusItemSlot { StatusItemFixture() }) {
+            let image = StatusItemFixture()
             kept = image
             return PlatformStatusMenu(call: [PlatformStatusMenuRow("Mute", image: image) {}])
         }

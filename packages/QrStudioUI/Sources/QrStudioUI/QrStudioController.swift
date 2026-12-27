@@ -65,8 +65,8 @@ public struct QrStudioEmojiPicker {
     }
 }
 
-public extension AppAction where Input == (TelegramPresentationTheme, (String) -> Bool, (TelegramMediaFile?, String?) -> Void), Output == QrStudioEmojiPicker? {
-    static var qrStudioMakeEmojiPicker: Self { .init("qrStudio.makeEmojiPicker") }
+public extension AppAction {
+    static var qrStudioMakeEmojiPicker: AppAction<(TelegramPresentationTheme, (String) -> Bool, (TelegramMediaFile?, String?) -> Void), QrStudioEmojiPicker?> { .init("qrStudio.makeEmojiPicker") }
 }
 
 private final class QrStudioEmojiPickerSlot {

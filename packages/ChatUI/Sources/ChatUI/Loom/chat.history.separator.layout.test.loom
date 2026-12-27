@@ -22,6 +22,15 @@ test "A pill top token pins the date pill below the top of its row" {
     expect(state("layout").pill[1] == 7)
 }
 
+test "Calendar date padding can leave more space below the text than above it" {
+    handle("date", args: [
+        ["w": 600, "h": 37, "text": ["w": 82, "h": 16], "floating": false, "expanded": false],
+        ["dateInset": 40, "pillX": 12, "pillY": 3, "pillBottom": 4, "pillTop": 10, "counterGap": 6]
+    ])
+    expect(state("layout").pill == [247, 10, 106, 23])
+    expect(state("layout").text == [12, 3, 82, 16])
+}
+
 test "An inline vertical date rejects truncation even when only its counter exceeds the width" {
     handle("date", args: [
         ["w": 400, "h": 30, "text": ["w": 260, "h": 18], "count": ["w": 15, "h": 16], "vertical": true, "floating": false],

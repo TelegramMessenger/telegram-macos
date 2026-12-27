@@ -11,7 +11,8 @@ import TelegramLinks
 
 typealias PeerMediaTabAvailability = PeerMediaTabEntry<PeerMediaCollectionMode>
 
-func peerMediaAvailableTabs(sources: LoomAppDataAccountBackend.ProfileMediaSources, context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
+func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
+    let engine = context.engine, peerView = engine.loomProfileView(peerId: peerId)
     let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
     let plan = owner.queryPlan(hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsPage, opensWithoutHistory: opensWithoutHistory)
     func absent(_ mode: PeerMediaCollectionMode) -> Signal<PeerMediaTabAvailability, NoError> {
@@ -25,16 +26,16 @@ func peerMediaAvailableTabs(sources: LoomAppDataAccountBackend.ProfileMediaSourc
     }
 
     func historyTab(_ mode: PeerMediaCollectionMode, location: ChatLocationInput, tag: HistoryViewInputTag?) -> Signal<PeerMediaTabAvailability, NoError> {
-        sources.history(location, tag) |> map { exists, loading in (mode, exists, exists || !loading) }
+        engine.hasMediaHistory(location: location, tag: tag) |> map { exists, loading in (mode, exists, exists || !loading) }
     }
 
-    let gifts: Signal<(tab: PeerMediaTabAvailability, channel: Bool), NoError> = plan.needsGifts ? sources.peer |> map { view in
+    let gifts: Signal<(tab: PeerMediaTabAvailability, channel: Bool), NoError> = plan.needsGifts ? peerView |> map { view in
         let user = view.cachedData as? CachedUserData
         let channel = view.cachedData as? CachedChannelData
         let exists = (user?.starGiftsCount ?? channel?.starGiftsCount ?? 0) > 0 && channel?.isNotAccessible != true
         return ((.gifts, exists, true), peerViewMainPeer(view)?.isChannel == true)
     } : .single(((.gifts, false, true), false))
-    let members = plan.needsMembers ? watch(.members, sources.peer) { view in
+    let members = plan.needsMembers ? watch(.members, peerView) { view in
         if view.cachedData is CachedGroupData { return true }
         guard let data = view.cachedData as? CachedChannelData, let peer = peerViewMainPeer(view),
               peer.isSupergroup || peer.isGigagroup, !peer.isMonoForum else { return false }
@@ -42,7 +43,7 @@ func peerMediaAvailableTabs(sources: LoomAppDataAccountBackend.ProfileMediaSourc
     } : absent(.members)
     let commonGroups: Signal<PeerMediaTabAvailability, NoError>
     if plan.needsCommonGroups {
-        commonGroups = combineLatest(sources.peer, visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { view, visibleCount in
+        commonGroups = combineLatest(peerView, visibleCommonGroupsCount(context: context, peerId: peerId)) |> map { view, visibleCount in
             let data = view.cachedData as? CachedUserData
             return (.commonGroups, data.map { (visibleCount ?? $0.commonGroupCount) > 0 } ?? false, true)
         }
@@ -52,9 +53,9 @@ func peerMediaAvailableTabs(sources: LoomAppDataAccountBackend.ProfileMediaSourc
 
     let stories = plan.needsStories ? watchStories(.stories, storyListContext) : absent(.stories)
     let archive = archiveStoryListContext.map { watchStories(.archiveStories, $0) } ?? absent(.archiveStories)
-    let similarChannels = plan.needsSimilarChannels ? watch(.similarChannels, sources.channels) { $0.0 } : absent(.similarChannels)
-    let similarBots = plan.needsSimilarBots ? watch(.similarBots, sources.bots) { $0 > 0 } : absent(.similarBots)
-    let savedMessages = plan.needsSavedMessages ? watch(.savedMessages, sources.hasSaved) { $0 } : absent(.savedMessages)
+    let similarChannels = plan.needsSimilarChannels ? watch(.similarChannels, engine.peers.recommendedChannels(peerId: peerId)) { $0?.channels.isEmpty == false } : absent(.similarChannels)
+    let similarBots = plan.needsSimilarBots ? watch(.similarBots, engine.peers.recommendedBots(peerId: peerId)) { ($0?.bots.count ?? 0) > 0 } : absent(.similarBots)
+    let savedMessages = plan.needsSavedMessages ? watch(.savedMessages, engine.hasSavedMessages()) { $0 } : absent(.savedMessages)
 
     let saved = plan.needsSaved
         ? historyTab(.saved, location: .peer(peerId: context.peerId, threadId: peerId.toInt64()), tag: nil)
@@ -67,7 +68,7 @@ func peerMediaAvailableTabs(sources: LoomAppDataAccountBackend.ProfileMediaSourc
     let general = tagsList.filter { !$0.tagsValue.isEmpty }.map { mode in
         plan.needsTaggedHistory ? historyTab(mode, location: location, tag: .tag(mode.tagsValue)) : absent(mode)
     }
-    let mainTab = sources.mainTab
+    let mainTab = engine.data.subscribe(EngineItem.Peer.ProfileMainTab(id: peerId))
     return combineLatest(members, combineLatest(general), commonGroups, stories, archive, similarChannels, similarBots,
                          savedMessages, saved, gifts, polls, mainTab) |> map { members, general, commonGroups, stories, archive,
                                                                              similarChannels, similarBots, savedMessages, saved, gifts, polls, mainTab in

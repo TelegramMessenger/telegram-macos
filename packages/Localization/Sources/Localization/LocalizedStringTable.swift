@@ -16,21 +16,9 @@ final class LocalizedStringTable {
         }
 
         @inline(__always)
-        private mutating func appendASCII(_ key: String) -> Bool {
-            if #available(macOS 26.0, *), key.isContiguousUTF8 {
-                var utf8 = key.utf8Span
-                guard utf8.checkForASCII() else { return false }
-                keyBytes.append(contentsOf: key.utf8)
-            } else {
-                guard isASCII(key) else { return false }
-                keyBytes.append(contentsOf: key.utf8)
-            }
-            return true
-        }
-
-        @inline(__always)
         mutating func set(_ value: String, forKey key: String, suffix: String = "") {
-            if (suffix.isEmpty || isASCII(suffix)) && appendASCII(key) {
+            if (suffix.isEmpty || isASCII(suffix)) && isASCII(key) {
+                keyBytes.append(contentsOf: key.utf8)
                 if !suffix.isEmpty {
                     keyBytes.append(contentsOf: suffix.utf8)
                 }

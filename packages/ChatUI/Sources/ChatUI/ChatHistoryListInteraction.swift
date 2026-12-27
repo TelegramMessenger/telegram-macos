@@ -144,7 +144,7 @@ extension ChatLoomHistoryList {
     }
 }
 
-extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
+extension ChatLoomHistoryList {
     fileprivate func bindNative(_ interaction: ChatLoomDrawnRowInteraction) {
         let native = ChatLoomDrawnRowNative()
         native.host = self
@@ -166,7 +166,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
             if name == "richSlide" {
                 guard arguments.count == 3, let key = arguments[0].asInt, let first = arguments[1].asInt,
                       let page = arguments[2].asInt,
-                      let row = self?.drawnRowItem(for: key) as? any ChatDrawnRichDocumentRow,
+                      let row = self?.drawnRowItem(for: key) as? ChatCompactTextItem,
                       row.chatInteraction.presentation.selectionState == nil else { return }
                 ChatLoomDrawnRichTextSlides.navigate(row, first: first, page: page)
                 return
@@ -241,8 +241,6 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
     }
 
     var drawnRoot: LoomView? { root }
-
-    var drawnSelectManager: any ChatDrawnSelectManager { selectManager }
 
     var drawnKeys: [Int] {
         order.filter { item(for: $0) is ChatHistoryMessageRow }
@@ -350,7 +348,7 @@ extension ChatLoomHistoryList: ChatLoomDrawnRowHost {
                                       rightToLeft: space.rightToLeft)
     }
 
-    func revealView(for item: HostedRowItem) -> ChatSwipeReveal? {
+    func revealView(for item: HostedRowItem) -> ChatLoomDrawnReveal? {
         interaction.native?.reveal(for: item)
     }
 

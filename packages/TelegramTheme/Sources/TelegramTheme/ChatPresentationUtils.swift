@@ -132,7 +132,6 @@ public final class BubbleColors {
     public let monospacedCode: PlatformColor
     public let bubbleBackground: PlatformColor
     public let pollOptionBorder: PlatformColor
-    public let strokeLinks: Bool
     private let opaqueBackground: PlatformColor
     private let isBubbled: Bool
 
@@ -153,9 +152,10 @@ public final class BubbleColors {
         bubbleBackground = variant.pick(p.bubbleBackground_incoming, p.blendedOutgoingColors, .clear)
         pollOptionBorder = grayText.withAlphaComponent(0.2)
         isBubbled = variant != .plain
-        strokeLinks = isBubbled || link == text
         opaqueBackground = isBubbled ? bubbleBackground : p.chatBackground
     }
+
+    public var strokeLinks: Bool { link == text || isBubbled && MessageBubbleStyle.current.underlinesLinks }
 
     public var background: PlatformColor {
         return isBubbled && System.supportsTransparentFontDrawing ? .clear : opaqueBackground
@@ -188,7 +188,6 @@ public final class TelegramChatColors {
     @usableFromInline let outgoingColors: BubbleColors
     private let imagesLock = NSLock()
     private var images: [ImageKey: LoomPixelImage] = [:]
-    private(set) var generatedPercentageImageCount: Int = 0
 
     public init(_ palette: ColorPalette, _: Bool) {
         self.palette = palette
@@ -203,11 +202,9 @@ public final class TelegramChatColors {
 
     private func cachedImage(_ key: ImageKey, make: () -> LoomPixelImage) -> LoomPixelImage {
         imagesLock.lock()
-        if let image = images[key] {
-            imagesLock.unlock()
-            return image
-        }
+        let cached = images[key]
         imagesLock.unlock()
+        if let cached { return cached }
         let image = make()
         imagesLock.lock()
         defer {
@@ -217,9 +214,6 @@ public final class TelegramChatColors {
             return existing
         }
         images[key] = image
-        if case .percentage = key {
-            generatedPercentageImageCount += 1
-        }
         return image
     }
 

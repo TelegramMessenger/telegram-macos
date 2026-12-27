@@ -59,7 +59,7 @@ final class UniqueGiftBackdropPixelTests: XCTestCase {
 
     func testBackdropOnScreenOutlivesTheUnusedTimeout() throws {
         var now: TimeInterval = 0
-        let cache = UniqueGiftBackgroundCache(costLimit: 1 << 20, idleTimeout: 300, unusedIdleTimeout: 60, clock: { now })
+        let cache = UniqueGiftBackgroundCache(costLimit: 1 << 20, idleTimeout: 300, unusedIdleTimeout: 60, isHeld: isHeldElsewhere, clock: { now })
         let keys = [request(side: 40), request(side: 41)]
         var renders = 0
         func image(_ key: UniqueGiftBackgroundKey) -> LoomPixelImage? {
@@ -69,7 +69,7 @@ final class UniqueGiftBackdropPixelTests: XCTestCase {
         try autoreleasepool { _ = try XCTUnwrap(image(keys[1])) }
         XCTAssertEqual(renders, 2)
         now = 61
-        cache.sweepIdleEntries()
+        cache.removeExpired()
         withExtendedLifetime(shown) { XCTAssertTrue(image(keys[0]) === shown) }
         XCTAssertEqual(renders, 2)
         XCTAssertNotNil(image(keys[1]))

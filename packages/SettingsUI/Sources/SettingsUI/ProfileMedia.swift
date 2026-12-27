@@ -193,26 +193,22 @@ public final class ProfileMedia: LoomBoundLibrary {
                     if let image {
                         self.updatePhoto(.single(image), window: window, canPresent: canPresent)
                     } else {
-                        AppActions.perform(.settingsSelectVideoAvatar, self.context, (path, videoTitle, { [weak self] signal in
+                        AppActions.perform(.featureSelectVideoAvatar, self.context, (path, videoTitle, { [weak self] signal in
                             guard canPresent() else { return }
                             self?.updateVideo(signal)
-                        }))
+                        }, nil))
                     }
                 }) else { return }
                 isolatedImage(contentsOf: URL(fileURLWithPath: path), completion: decoded)
             }) else { return }
             FeatureFilePanelsHooks.filePanel(with: FeatureFilePanelsHooks.photoExts + FeatureFilePanelsHooks.videoExts, allowMultiple: false, for: window, completion: selected)
         } else if kind == "customize" {
-            guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (selection: SettingsAvatarConstructorSelection) in
-                selection.apply({ [weak self] image in
-                    guard canPresent() else { return }
-                    self?.updatePhoto(image, window: window, canPresent: canPresent)
-                }, { [weak self] video in
-                    guard canPresent() else { return }
-                    self?.updateVideo(video)
-                })
+            guard let selected = acquisition.start(canPresent: canPresent, selected: { [weak self] (chosen: (photo: Signal<LoomPixelImage, NoError>?, video: Signal<VideoAvatarState, NoError>?)) in
+                guard canPresent() else { return }
+                if let photo = chosen.photo { self?.updatePhoto(photo, window: window, canPresent: canPresent) }
+                if let video = chosen.video { self?.updateVideo(video) }
             }) else { return }
-            AppActions.perform(.settingsShowAvatarConstructor, context, (window, selected))
+            AppActions.perform(.featureShowAvatarConstructor, context, (window, { selected(($0, nil)) }, { selected((nil, $0)) }))
         }
     }
 
@@ -264,9 +260,9 @@ public final class ProfileMedia: LoomBoundLibrary {
         }
     }
 
-    private func updateVideo(_ signal: Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) {
+    private func updateVideo(_ signal: Signal<VideoAvatarState, NoError>) {
         startUpload { [context, weak self] isCurrent in
-            signal
+            prepareAvatarVideoImages(signal, includeCompleted: true)
             |> deliverOnMainQueue
             |> take(until: { value in
                 switch value.0 {

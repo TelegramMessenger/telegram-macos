@@ -31,7 +31,7 @@ private struct AvatarPlaceholderKey: Hashable {
     let scaleBits: UInt64
 }
 
-private let capHolder: Atomic<[AvatarPlaceholderKey: LoomPixelImage]> = Atomic(value: [:])
+private let placeholders = MemoryCache<AvatarPlaceholderKey, LoomPixelImage>(maximumCount: 64)
 
 internal func cachedAvatarPlaceholder(displayDimensions: NSSize, foregroundColor: PlatformColor, cornerRadius: CGFloat, bubble: Bool, scale: CGFloat) -> LoomPixelImage {
     let size = NSMakeSize(max(15, displayDimensions.width), max(15, displayDimensions.height))
@@ -44,17 +44,7 @@ internal func cachedAvatarPlaceholder(displayDimensions: NSSize, foregroundColor
         bubble: bubble,
         scaleBits: Double(factor).bitPattern
     )
-    if let image = capHolder.with({ $0[key] }) {
-        return image
-    }
-    let image = generateAvatarPlaceholderImage(foregroundColor: foregroundColor, size: size, cornerRadius: cornerRadius, bubble: bubble, scale: factor)
-    _ = capHolder.modify { current in
-        var current = current
-        if current.count >= 64 { current.removeAll(keepingCapacity: true) }
-        current[key] = image
-        return current
-    }
-    return image
+    return placeholders.value(key) { generateAvatarPlaceholderImage(foregroundColor: foregroundColor, size: size, cornerRadius: cornerRadius, bubble: bubble, scale: factor) }
 }
 
 public func isDefaultStatusesPackId(_ reference: StickerPackReference?) -> Bool {

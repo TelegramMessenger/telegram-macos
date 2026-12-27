@@ -1,5 +1,6 @@
 import Foundation
 import SpeechNative
+@preconcurrency import SwiftSignalKit
 
 public struct SpeechWord: Codable, Equatable, Sendable {
     public let text: String
@@ -67,23 +68,17 @@ private struct NativeSpeechEvent: Decodable {
 private final class ForegroundSpeech {
     private static let lock = NSLock()
     private static var count = 0
+    static let changes = ValuePromise(false, ignoreRepeated: true)
 
-    static var active: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return count > 0
-    }
+    static var active: Bool { lock.withLock { count > 0 } }
 
-    init() {
-        Self.lock.lock()
-        Self.count += 1
-        Self.lock.unlock()
-    }
+    init() { Self.add(1) }
 
-    deinit {
-        Self.lock.lock()
-        Self.count -= 1
-        Self.lock.unlock()
+    deinit { Self.add(-1) }
+
+    private static func add(_ change: Int) {
+        lock.withLock { count += change }
+        changes.set(active)
     }
 }
 
@@ -163,6 +158,7 @@ public final class SpeechRecognizer: @unchecked Sendable {
     }
 
     public static var foregroundSpeechActive: Bool { ForegroundSpeech.active }
+    public static var foregroundSpeech: Signal<Bool, NoError> { ForegroundSpeech.changes.get() }
 
     public func transcribeVideo(_ pcm: [Float], route: SpeechRoute, onWords: ([SpeechWord], Float) -> Bool) -> Bool {
         guard !ForegroundSpeech.active else { return false }

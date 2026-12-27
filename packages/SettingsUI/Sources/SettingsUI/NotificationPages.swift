@@ -51,17 +51,13 @@ enum NotificationTones {
 
 final class NotificationExceptions {
     struct Exception { let peer: EnginePeer, settings: TelegramPeerNotificationSettings }
-    struct Session: Equatable {
-        var session: RecentAccountSession?
-        var secretChats = false, calls = false
-    }
     private static var saved: [PeerId: (list: NotificationExceptionsList, peerIds: [PeerId])] = [:]
     private static var open: [PeerId: () -> NotificationExceptions?] = [:]
 
     private let context: any AccountContextProtocol, list = Promise<NotificationExceptionsList?>(nil), peerIds = ValuePromise<[PeerId]>([], ignoreRepeated: true)
-    private let session = ValuePromise(Session(), ignoreRepeated: true), disposables = DisposableSet()
+    private let disposable = MetaDisposable()
     let inAppSounds = ValuePromise(FastSettings.inAppSounds, ignoreRepeated: true)
-    private var currentList: NotificationExceptionsList?, currentIds: [PeerId] = [], currentSession = Session()
+    private var currentList: NotificationExceptionsList?, currentIds: [PeerId] = []
 
     static func shared(_ context: any AccountContextProtocol) -> NotificationExceptions {
         if let current = open[context.peerId]?() { return current }
@@ -73,17 +69,13 @@ final class NotificationExceptions {
     private init(_ context: any AccountContextProtocol) {
         self.context = context
         if let saved = Self.saved[context.peerId] { apply(saved.list, saved.peerIds) }
-        disposables.add((context.engine.peers.notificationExceptionsList() |> deliverOnMainQueue).start(next: { [weak self] list in
+        disposable.set((context.engine.peers.notificationExceptionsList() |> deliverOnMainQueue).start(next: { [weak self] list in
             guard let self else { return }
             self.apply(list, Self.merged(self.currentIds, adding: list.settings.keys))
         }))
-        disposables.add((context.activeSessionsContext.state |> deliverOnMainQueue).start(next: { [weak self] state in
-            let session = state.sessions.first(where: \.isCurrent)
-            self?.show(Session(session: session, secretChats: session?.flags.contains(.acceptsSecretChats) ?? false, calls: session?.flags.contains(.acceptsIncomingCalls) ?? false))
-        }))
     }
 
-    deinit { disposables.dispose() }
+    deinit { disposable.dispose() }
 
     static func merged(_ current: [PeerId], adding incoming: Dictionary<PeerId, TelegramPeerNotificationSettings>.Keys) -> [PeerId] {
         let known = Set(current)
@@ -99,15 +91,10 @@ final class NotificationExceptions {
         peerIds.set(ids)
     }
 
-    private func show(_ session: Session) {
-        currentSession = session
-        self.session.set(session)
-    }
-
     func add(_ peerId: PeerId) { apply(currentList, [peerId] + currentIds.filter { $0 != peerId }) }
     func removeAll() { apply(currentList, []) }
 
-    var state: Signal<(exceptions: [Exception], loaded: Bool, session: Session, inAppSounds: Bool), NoError> {
+    var state: Signal<(exceptions: [Exception], loaded: Bool, session: RecentAccountSession?, inAppSounds: Bool), NoError> {
         let context = self.context, visibility = HiddenChatsContext.context(for: context.account).visibility
         let exceptions = peerIds.get() |> mapToSignal { [list] peerIds -> Signal<[Exception], NoError> in
             if peerIds.isEmpty { return .single([]) }
@@ -121,19 +108,17 @@ final class NotificationExceptions {
                 }
             }
         }
-        return combineLatest(queue: .mainQueue(), exceptions, list.get(), session.get(), inAppSounds.get()) |> map { ($0, $1 != nil, $2, $3) }
+        return combineLatest(queue: .mainQueue(), exceptions, list.get(), session, inAppSounds.get()) |> map { ($0, $1 != nil, $2, $3) }
     }
 
-    func toggleSecretChats() {
-        currentSession.secretChats.toggle()
-        show(currentSession)
-        if let session = currentSession.session { _ = context.activeSessionsContext.updateSessionAcceptsSecretChats(session, accepts: currentSession.secretChats).start() }
-    }
+    private var session: Signal<RecentAccountSession?, NoError> { context.activeSessionsContext.state |> map { $0.sessions.first(where: \.isCurrent) } |> distinctUntilChanged }
 
-    func toggleCalls() {
-        currentSession.calls.toggle()
-        show(currentSession)
-        if let session = currentSession.session { _ = context.activeSessionsContext.updateSessionAcceptsIncomingCalls(session, accepts: currentSession.calls).start() }
+    func toggle(_ flag: AccountSessionFlags) {
+        _ = (session |> take(1)).start(next: { [sessions = context.activeSessionsContext] session in
+            guard let session else { return }
+            let accepts = !session.flags.contains(flag)
+            _ = (flag == .acceptsSecretChats ? sessions.updateSessionAcceptsSecretChats(session, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(session, accepts: accepts)).start()
+        })
     }
 }
 
@@ -329,8 +314,8 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
             FastSettings.toggleInAppSouds(!FastSettings.inAppSounds)
             exceptions.inAppSounds.set(FastSettings.inAppSounds)
         case "contactsJoined": change { $0.contactsJoined.toggle() }
-        case "secretChats": exceptions.toggleSecretChats()
-        case "calls": exceptions.toggleCalls()
+        case "secretChats": exceptions.toggle(.acceptsSecretChats)
+        case "calls": exceptions.toggle(.acceptsIncomingCalls)
         default: break
         }
     }
@@ -398,15 +383,15 @@ extension NotificationPage {
         return ["kind": .string(kind(exception.peer)), "mute": .string(mute(settings.muteState).name), "sound": .string(NotificationTones.id(settings.messageSound)),
                 "storyHideSender": .string("\(story.hideSender)"), "storyMute": .string("\(story.mute)"), "storySound": .string(NotificationTones.id(story.sound))]
     }
-    static func preferences(_ settings: InAppNotificationSettings, _ global: Global, _ state: (exceptions: [NotificationExceptions.Exception], loaded: Bool, session: NotificationExceptions.Session, inAppSounds: Bool),
+    static func preferences(_ settings: InAppNotificationSettings, _ global: Global, _ state: (exceptions: [NotificationExceptions.Exception], loaded: Bool, session: RecentAccountSession?, inAppSounds: Bool),
                             _ accountCount: Int, _ authorization: NotificationAuthorizationStatus, _ list: NotificationSoundList?) -> Value {
-        let tags = settings.totalUnreadCountIncludeTags, session = state.session
+        let tags = settings.totalUnreadCountIncludeTags
         return ["loaded": true, "authorization": .string("\(authorization)"), "accountCount": .int(accountCount), "allAccounts": .bool(settings.notifyAllAccounts), "enabled": .bool(settings.enabled),
                 "previews": .bool(settings.displayPreviews), "tone": .string(NotificationTones.id(settings.tone)), "toneLegacy": NotificationTones.legacy(settings.tone, saved: list?.sounds),
                 "file": file(settings.tone, list), "attention": .bool(settings.requestUserAttention), "showNotificationsOutOfFocus": .bool(settings.showNotificationsOutOfFocus),
                 "inAppSounds": .bool(state.inAppSounds), "badge": .bool(settings.badgeEnabled), "unreadTags": .list((tags.contains(.group) ? ["group"] : []) + (tags.contains(.channel) ? ["channel"] : [])),
                 "unreadCountCategory": .string("\(settings.totalUnreadCountDisplayCategory)"), "contactsJoined": .bool(global.contactsJoined),
-                "session": session.session == nil ? .null : ["acceptsSecretChats": .bool(session.secretChats), "acceptsIncomingCalls": .bool(session.calls)],
+                "session": state.session.map { ["acceptsSecretChats": .bool($0.flags.contains(.acceptsSecretChats)), "acceptsIncomingCalls": .bool($0.flags.contains(.acceptsIncomingCalls))] } ?? .null,
                 "privateChatsEnabled": .bool(global.privateChats.enabled), "groupChatsEnabled": .bool(global.groupChats.enabled), "channelsEnabled": .bool(global.channels.enabled),
                 "storiesMute": .string("\(global.privateChats.storySettings.mute)"), "reactionMessages": .string("\(global.reactionSettings.messages)"), "exceptions": .list(state.exceptions.map(exception))]
     }

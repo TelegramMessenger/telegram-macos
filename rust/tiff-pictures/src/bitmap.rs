@@ -1,0 +1,401 @@
+use crate::canvas::{Part, Plan, Size};
+use crate::host::Host;
+use crate::limits::is_valid_source;
+use crate::paint::PackedTones;
+use crate::poll::Poll;
+use std::ops::Range;
+
+const SIGNATURE: &[u8] = b"BM";
+const SRGB: usize = 0x7352_4742;
+const WINDOWS_COLORS: usize = 0x5769_6e20;
+const POLL_ROWS: usize = 32;
+const POLL_STEPS: usize = 1 << 12;
+const MOST_LEVELS: u32 = 1 << 10;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Alpha {
+    None,
+    Always,
+    IfUsed,
+}
+
+struct Channel {
+    shift: u32,
+    most: u32,
+    levels: Vec<u8>,
+}
+
+impl Channel {
+    fn new(mask: usize) -> Option<Self> {
+        let mask = mask as u32;
+        let shift = mask.trailing_zeros();
+        let most = mask.checked_shr(shift)?;
+        if most & most.wrapping_add(1) != 0 {
+            return None;
+        }
+        let levels = if most < MOST_LEVELS { (0..=most).map(|value| level(value, most)).collect() } else { Vec::new() };
+        Some(Self { shift, most, levels })
+    }
+
+    fn byte(&self, pixel: u32) -> u8 {
+        let value = pixel >> self.shift & self.most;
+        self.levels.get(value as usize).copied().unwrap_or_else(|| level(value, self.most))
+    }
+}
+
+fn level(value: u32, most: u32) -> u8 {
+    ((u64::from(value) * 255 + u64::from(most) / 2) / u64::from(most)) as u8
+}
+
+struct Fields {
+    red: Channel,
+    green: Channel,
+    blue: Channel,
+    alpha: Option<Channel>,
+}
+
+enum Format {
+    Tones { tones: Vec<[u8; 4]>, packed: Option<PackedTones> },
+    Fields(Fields),
+    Rgb565,
+    Rgb555,
+    Rgb,
+    Rgba,
+}
+
+pub struct WindowsBitmap<'a> {
+    pub width: usize,
+    pub height: usize,
+    pub has_alpha: bool,
+    bits: usize,
+    row_bytes: usize,
+    is_top_down: bool,
+    format: Format,
+    alpha: Alpha,
+    is_packed: bool,
+    pixels: &'a [u8],
+}
+
+fn integer(bytes: &[u8], range: Range<usize>) -> Option<usize> {
+    bytes.get(range).map(|bytes| bytes.iter().rev().fold(0, |value, byte| value << 8 | usize::from(*byte)))
+}
+
+impl<'a> WindowsBitmap<'a> {
+    pub fn matches(bytes: &[u8]) -> bool {
+        bytes.starts_with(SIGNATURE)
+    }
+
+    pub fn new(bytes: &'a [u8]) -> Option<Self> {
+        let word = |place: usize| integer(bytes, place..place + 4);
+        let short = |place: usize| integer(bytes, place..place + 2);
+        let info = word(14)?;
+        let header_end = 14 + info;
+        if !Self::matches(bytes) || ![12, 16, 40, 64, 108, 124].contains(&info) || bytes.len() < header_end.max(26) {
+            return None;
+        }
+        let signed = |place| word(place).map(|value| value as u32 as i32);
+        let (width, height, sizes) =
+            if info == 12 { (short(18)? as i32, short(20)? as i32, 22) } else { (signed(18)?, signed(22)?, 26) };
+        let (planes, bits) = (short(sizes)?, short(sizes + 2)?);
+        let (compression, image_size, color_count, entry) =
+            if info <= 16 { (0, 0, 0, 3) } else { (word(30)?, word(34)?, word(46)?, 4) };
+        let (is_top_down, height) = (height < 0, height.checked_abs()? as usize);
+        let width = usize::try_from(width).ok()?;
+        let is_valid = planes == 1
+            && is_valid_source(width, height)
+            && [1, 2, 4, 8, 16, 24, 32].contains(&bits)
+            && (info < 108 || [0, SRGB, WINDOWS_COLORS].contains(&word(70)?));
+        if !is_valid {
+            return None;
+        }
+        let is_packed = compression == 1 && bits == 8 || compression == 2 && bits == 4;
+        let mut palette = header_end;
+        let mut alpha = Alpha::None;
+        let mut format = match bits {
+            16 => Format::Rgb555,
+            24 => Format::Rgb,
+            _ => Format::Rgba,
+        };
+        if compression == 3 {
+            if info < 40 || info == 64 || bits != 16 && bits != 32 {
+                return None;
+            }
+            let alpha_mask = if info >= 108 { word(66)? } else { 0 };
+            let masks = [word(54)?, word(58)?, word(62)?, alpha_mask];
+            if let Some(fields) = fields(masks, bits)? {
+                format = fields;
+            }
+            if info == 40 {
+                palette += 12;
+            }
+            if alpha_mask != 0 {
+                alpha = Alpha::Always;
+            }
+        } else if compression != 0 && !is_packed {
+            return None;
+        } else if compression == 0 && bits == 32 && (info <= 16 || info >= 108) {
+            alpha = Alpha::IfUsed;
+        }
+        let end = Some(word(2)?).filter(|size| *size != 0).map_or(bytes.len(), |size| size.min(bytes.len()));
+        let offset = word(10)?;
+        if offset < palette || offset > end {
+            return None;
+        }
+        let palette = &bytes[palette..offset];
+        let most_colors = if bits <= 8 { 1 << bits } else { 65536 };
+        let colors = if color_count == 0 && bits <= 8 { most_colors.min(palette.len() / entry) } else { color_count };
+        if colors > most_colors || colors * entry > palette.len() || colors == 0 && bits <= 8 {
+            return None;
+        }
+        let row_bytes = (width * bits).div_ceil(32) * 4;
+        let room = end - offset;
+        let size = if is_packed { if image_size > 0 { image_size } else { room } } else { row_bytes * height };
+        let has_room = size <= room && (!is_packed || size > 0 && !is_top_down);
+        if !has_room || !is_packed && image_size != 0 && image_size < size {
+            return None;
+        }
+        if bits <= 8 {
+            let mut tones: Vec<[u8; 4]> =
+                palette.chunks_exact(entry).take(colors).map(|color| [color[0], color[1], color[2], 255]).collect();
+            tones.resize(1 << bits, [0; 4]);
+            format = Format::Tones { packed: (bits < 8 && !is_packed).then(|| PackedTones::new(&tones, bits)), tones };
+        }
+        Some(Self {
+            width,
+            height,
+            has_alpha: alpha != Alpha::None,
+            bits,
+            row_bytes,
+            is_top_down,
+            format,
+            alpha,
+            is_packed,
+            pixels: &bytes[offset..offset + size],
+        })
+    }
+
+    pub fn buffer_bytes(&self) -> usize {
+        self.width * 8 + if self.is_packed { self.width * self.height } else { 0 } + 256
+    }
+
+    pub fn premultiplied_bgra(&self, target: Size, host: &dyn Host) -> Option<(Vec<u8>, bool)> {
+        if !(1..=self.width).contains(&target.width) || !(1..=self.height).contains(&target.height) {
+            return None;
+        }
+        let poll = Poll::new(host);
+        let mut plan = Plan::rows(Size { width: self.width, height: self.height }, target);
+        let uses_alpha = match self.alpha {
+            Alpha::None => false,
+            Alpha::Always => true,
+            Alpha::IfUsed => self.has_used_alpha(&poll)?,
+        };
+        if self.is_packed {
+            plan.threads = 1;
+        }
+        let start = || vec![0; if self.is_packed { self.width } else { 0 }];
+        let pixels = plan.render(start, |line, part| {
+            part.start_band(part.rows());
+            if self.is_packed {
+                self.draw_packed(part, line, &poll)?;
+            } else {
+                self.draw(part, &poll, uses_alpha)?;
+            }
+            part.finish_band();
+            Some(())
+        })?;
+        Some((pixels, !uses_alpha))
+    }
+
+    fn has_used_alpha(&self, poll: &Poll) -> Option<bool> {
+        for (y, row) in self.pixels.chunks_exact(self.row_bytes).enumerate() {
+            if y.is_multiple_of(POLL_ROWS) {
+                poll.go_on()?;
+            }
+            if row.as_chunks::<4>().0.iter().fold(0, |alpha, pixel| alpha | pixel[3]) != 0 {
+                return Some(true);
+            }
+        }
+        Some(false)
+    }
+
+    fn draw(&self, part: &mut Part, poll: &Poll, uses_alpha: bool) -> Option<()> {
+        for y in part.rows() {
+            if y.is_multiple_of(POLL_ROWS) {
+                poll.go_on()?;
+            }
+            let row = if self.is_top_down { y } else { self.height - 1 - y };
+            let row = &self.pixels[row * self.row_bytes..][..self.row_bytes];
+            let mut is_valid = true;
+            part.paint(0..self.width, y, |output| is_valid = self.paint(row, output, uses_alpha));
+            is_valid.then_some(())?;
+        }
+        Some(())
+    }
+
+    fn paint(&self, row: &[u8], output: &mut [u8], uses_alpha: bool) -> bool {
+        match &self.format {
+            Format::Tones { tones, packed } => {
+                match packed {
+                    Some(packed) => packed.paint(row, output),
+                    None => each(row, output, |[index]| tones[usize::from(index)]),
+                }
+                return is_opaque(output);
+            }
+            Format::Fields(fields) if self.bits == 16 => {
+                each(row, output, |pixel| fields.color(u32::from(u16::from_le_bytes(pixel))));
+            }
+            Format::Fields(fields) => each(row, output, |pixel| fields.color(u32::from_le_bytes(pixel))),
+            Format::Rgb565 => each(row, output, |pixel| {
+                let word = u16::from_le_bytes(pixel);
+                let level = |value: u16, most: u16| ((value * 255 + most / 2) / most) as u8;
+                [level(word & 31, 31), level(word >> 5 & 63, 63), level(word >> 11, 31), 255]
+            }),
+            Format::Rgb555 => each(row, output, |pixel| {
+                let word = u16::from_le_bytes(pixel);
+                let level = |value: u16| ((value & 31) << 3) as u8;
+                [level(word), level(word >> 5), level(word >> 10), 255]
+            }),
+            Format::Rgb => each(row, output, |[blue, green, red]| [blue, green, red, 255]),
+            Format::Rgba if uses_alpha => each(row, output, premultiplied),
+            Format::Rgba => each(row, output, |[blue, green, red, _]| [blue, green, red, 255]),
+        }
+        true
+    }
+
+    fn draw_packed(&self, part: &mut Part, line: &mut [u8], poll: &Poll) -> Option<()> {
+        let Format::Tones { tones, .. } = &self.format else {
+            return None;
+        };
+        let mut stream = self.pixels;
+        let (mut x, mut y) = (0, 0);
+        let mut steps = 0usize;
+        let mut finish = |line: &mut [u8], y: usize| {
+            if y.is_multiple_of(POLL_ROWS) {
+                poll.go_on()?;
+            }
+            let mut is_valid = true;
+            part.paint(0..self.width, self.height - 1 - y, |output| {
+                each(line, output, |[index]| tones[usize::from(index)]);
+                is_valid = is_opaque(output);
+            });
+            line.fill(0);
+            is_valid.then_some(())
+        };
+        loop {
+            steps += 1;
+            if steps.is_multiple_of(POLL_STEPS) {
+                poll.go_on()?;
+            }
+            let ([count, code], rest) = stream.split_first_chunk()?;
+            stream = rest;
+            if (*count, *code) == (0, 1) {
+                break;
+            }
+            if y >= self.height {
+                return None;
+            }
+            match (*count, *code) {
+                (0, 0) => {
+                    finish(line, y)?;
+                    (x, y) = (0, y + 1);
+                }
+                (0, 2) => {
+                    let ([right, up], rest) = stream.split_first_chunk()?;
+                    stream = rest;
+                    x += usize::from(*right);
+                    let next = y + usize::from(*up);
+                    if x >= self.width || next >= self.height {
+                        return None;
+                    }
+                    for y in y..next {
+                        finish(line, y)?;
+                    }
+                    y = next;
+                }
+                (0, length) => {
+                    let length = usize::from(length);
+                    let output = line[x..].get_mut(..length)?;
+                    let (values, rest) = stream.split_at_checked((length * self.bits).div_ceil(16) * 2)?;
+                    stream = rest;
+                    if self.bits == 8 {
+                        output.copy_from_slice(&values[..length]);
+                    } else {
+                        for (pair, value) in output.chunks_mut(2).zip(values) {
+                            spread(pair, *value);
+                        }
+                    }
+                    x += length;
+                }
+                (length, value) => {
+                    let length = usize::from(length);
+                    let output = line[x..].get_mut(..length)?;
+                    if self.bits == 8 {
+                        output.fill(value);
+                    } else {
+                        for pair in output.chunks_mut(2) {
+                            spread(pair, value);
+                        }
+                    }
+                    x += length;
+                }
+            }
+        }
+        for y in y..self.height {
+            finish(line, y)?;
+        }
+        Some(())
+    }
+}
+
+fn spread(pair: &mut [u8], value: u8) {
+    for (output, value) in pair.iter_mut().zip([value >> 4, value & 15]) {
+        *output = value;
+    }
+}
+
+fn fields(masks: [usize; 4], bits: usize) -> Option<Option<Format>> {
+    let [red, green, blue, alpha] = masks;
+    let is_separate = red & green == 0 && (red | green) & blue == 0 && (red | green | blue) & alpha == 0;
+    if (red | green | blue | alpha) >> bits != 0 || !is_separate {
+        return None;
+    }
+    let fields = Fields {
+        red: Channel::new(red)?,
+        green: Channel::new(green)?,
+        blue: Channel::new(blue)?,
+        alpha: if alpha == 0 { None } else { Some(Channel::new(alpha)?) },
+    };
+    Some(match (bits, red, green, blue, alpha) {
+        (16, 0xf800, 0x07e0, 0x001f, _) => Some(Format::Rgb565),
+        (32, 0xff_0000, 0xff00, 0xff, 0 | 0xff00_0000) => None,
+        _ => Some(Format::Fields(fields)),
+    })
+}
+
+impl Fields {
+    fn color(&self, pixel: u32) -> [u8; 4] {
+        premultiplied([
+            self.blue.byte(pixel),
+            self.green.byte(pixel),
+            self.red.byte(pixel),
+            self.alpha.as_ref().map_or(255, |alpha| alpha.byte(pixel)),
+        ])
+    }
+}
+
+#[inline(always)]
+fn each<const SIZE: usize>(row: &[u8], output: &mut [u8], color: impl Fn([u8; SIZE]) -> [u8; 4]) {
+    for (pixel, output) in row.as_chunks().0.iter().zip(output.as_chunks_mut().0) {
+        *output = color(*pixel);
+    }
+}
+
+fn is_opaque(output: &[u8]) -> bool {
+    output.as_chunks::<4>().0.iter().fold(255, |alpha, pixel| alpha & pixel[3]) == 255
+}
+
+#[inline(always)]
+fn premultiplied([blue, green, red, alpha]: [u8; 4]) -> [u8; 4] {
+    let part = |value: u8| ((u16::from(value) * u16::from(alpha) + 127) / 255) as u8;
+    [part(blue), part(green), part(red), alpha]
+}

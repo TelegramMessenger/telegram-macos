@@ -18,12 +18,9 @@ public struct AppAction<Input, Output> {
     }
 }
 
-public extension AppAction where Input == Void, Output == Signal<NotificationAuthorizationStatus, NoError> {
-    static var notificationAuthorizationStatus: Self { .init("notifications.authorizationStatus") }
-}
-
-public extension AppAction where Input == (TelegramTheme, ColorPalette?, Bool), Output == Signal<Never, Void> {
-    static var settingsDownloadAndApplyCloudTheme: Self { .init("settings.downloadAndApplyCloudTheme") }
+public extension AppAction {
+    static var notificationAuthorizationStatus: AppAction<Void, Signal<NotificationAuthorizationStatus, NoError>> { .init("notifications.authorizationStatus") }
+    static var settingsDownloadAndApplyCloudTheme: AppAction<(TelegramTheme, ColorPalette?, Bool), Signal<Never, Void>> { .init("settings.downloadAndApplyCloudTheme") }
 }
 
 public enum AppActions {

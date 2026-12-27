@@ -557,25 +557,27 @@ component PromptInput(text, id, label, limit, issue) {
     }
 }
 component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "") {
-    FieldFrame(counter: counter && utf16(text) >= floor(limit / 3) * 2 && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
+    let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
+    FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
                     TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
-        }.padding(trailing: counter ? 20 : 0).fillWidth()
+        }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
     }
 }
 component SecretInputRow(secret, id, length = 0, placeholder = "", limit = 0, counter = false, secure = true) {
-    FieldFrame(counter: counter && length >= floor(limit / 3) * 2 && length != limit ? str(limit - length) : "", over: length > limit) {
+    let nearsLimit = counter && length >= floor(limit / 3) * 2
+    FieldFrame(counter: nearsLimit && length != limit ? str(limit - length) : "", over: length > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && length > limit, placeholder: placeholder, filled: length > 0) {
                 slot input(fill, hint) {
                     TextField(hint).background(fill).secure(secure).secretField(secret).limit(counter ? 0 : limit).id(id).fillWidth().onChange { emit("input", id, newValue.length) }.onTap { emit("submit", id) }
                 }
             }
-        }.padding(trailing: counter ? 20 : 0).fillWidth()
+        }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
     }
 }
 component ProfileIdentityField(text, id, placeholder) {
@@ -1736,8 +1738,10 @@ component GiftRibbon(text, colors, glass, size = 58, textColor = "#ffffff", dire
             } else if count(colors) == 1 {
                 Rect().fill(colors[0]).frame(width: size, height: size)
             }
-            Path(cutout).fillRule("evenOdd").fill("#ffffff75").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: 0.9 * ratio, y: 0.9 * ratio)
-            Path(cutout).fillRule("evenOdd").fill("#00000073").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: -0.9 * ratio, y: -0.9 * ratio)
+            if glass {
+                Path(cutout).fillRule("evenOdd").fill("#ffffff40").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: 0.9 * ratio, y: 0.9 * ratio)
+                Path(cutout).fillRule("evenOdd").fill("#00000073").frame(width: size * 60 / 58, height: size * 60 / 58).offset(x: -0.9 * ratio, y: -0.9 * ratio)
+            }
         }.frame(width: size, height: size).mask(image: "theme:GiftRibbon")
         if text != "" {
             let width = max(56, count(text) * 7)
@@ -1755,13 +1759,15 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
         if g.glass {
             Rect().frame(width: width, height: height).glass(radius: 16, tint: g.tint, appearance: g.dark ? "dark" : "light", look: "baked")
         } else {
-            Rect().background(g.surface).cornerRadius(16, curve: "continuous").frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1)
+            let inset = g.backdrop == "" ? 1 : 2
+            Rect().background(g.surface).cornerRadius(17 - inset, curve: "continuous").frame(width: width - inset * 2, height: height - inset * 2).offsetX(inset).offsetY(inset)
         }
         if g.backdrop != "" {
             if g.patternOnly {
                 Image(g.backdrop).frame(width: width, height: height).accessibility(role: "none")
             } else {
                 Image(g.backdrop).frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1).accessibility(role: "none")
+                if g.grid && !g.glass { Rect().border("#ffffff1f", 1).cornerRadius(16, curve: "continuous").frame(width: width - 2, height: height - 2).offsetX(1).offsetY(1) }
             }
         }
         VStack(spacing: 0) {
@@ -1809,7 +1815,7 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
         if showsToggle && g.toggle != nil { Checkbox(selected: g.toggle).padding(leading: 5, top: 5) }
     }.frame(width: width, height: height).clip(g.clip).pressScale(1.03).pressOpacity(1)
         .onTap { emit("gift", g.key) }.onMenu { emit("giftMenu", g.key) }
-        .accessibility(g.label, role: "button", value: g.value).id(g.id)
+        .accessibility(g.label, role: "button", value: g.value).id(g.id).morphRadius(16)
 }
 component GiftPillText(p, height, ink, relief = false) {
     let top = round((height - p.textHeight) / 2)
@@ -2915,6 +2921,8 @@ component ModalChromeHeader(header, height, titleOpacity) {
         }.pixelCenter("round").frame(height: height).fillWidth()
     }.frame(height: height).fillWidth().id("modal.header")
 }
+func folderDisplayPath(path) = regexMatches(path ?? "", "^[A-Za-z]:[/\\\\]") ? replace(path, "/", "\\") : path
+
 func acceptInk(destructive) = destructive == true ? "redText" : "accentText"
 func plainInk(destructive) = destructive == true ? "redText" : "accent"
 

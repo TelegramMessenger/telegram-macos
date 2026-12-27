@@ -15,7 +15,9 @@ final class DocumentTokenizer {
         guard let (region, local) = canvas.leafRegion(containingGlobal: pos) else {
             return regionBoundary(from: pos, forward: fwd)
         }
-        return region.globalStart + region.layout.visualLineBoundary(atOffset: local, forward: fwd)
+        let offset = region.layout.visualLineBoundary(atOffset: local, forward: fwd)
+        let boundary = region.globalStart + offset
+        return offset < region.length ? region.characterRange(at: boundary).location : boundary
     }
 
     func wordRange(atGlobal pos: Int) -> (Int, Int)? {

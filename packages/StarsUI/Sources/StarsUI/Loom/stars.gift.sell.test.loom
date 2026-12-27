@@ -51,6 +51,20 @@ test "switching currency converts the price at the TON rate as the native screen
     expect(convertPrice(".5", "ton") == "115")
 }
 
+test "a look at the price in the other currency brings the typed price back" {
+    handle("input", args: ["amount", "125"])
+    handle("toggle", args: ["onlyTon"])
+    expect(currency == "ton" && amountText == "0.54")
+    handle("toggle", args: ["onlyTon"])
+    expect(currency == "stars" && amountText == "125")
+    handle("toggle", args: ["onlyTon"])
+    handle("input", args: ["amount", "1.5"])
+    handle("toggle", args: ["onlyTon"])
+    expect(amountText == "346")
+    handle("toggle", args: ["onlyTon"])
+    expect(amountText == "1.5")
+}
+
 test "an initial TON price shows without trailing zeros" {
     expect(tonInputText(1500000000) == "1.5")
     expect(tonInputText(2000000000) == "2")
@@ -58,13 +72,15 @@ test "an initial TON price shows without trailing zeros" {
 
 test "the quote validates the resale limits and writes the estimate and payout" {
     expect(quoteFor("500", "stars").amount == 500)
-    expect(quoteFor("500", "stars").usd == "~$6.5")
+    expect(quoteFor("500", "stars").usd == "~$" + formatNumber(6.5))
+    expect(quoteFor("100000", "stars").usd == "~$" + formatNumber(1300))
     expect(contains(quoteFor("1500", "stars").proceeds, "1,200"))
     expect(quoteFor("100", "stars").amount == nil)
     expect(quoteFor("", "stars").proceeds == "80%")
     expect(quoteFor(".5", "ton").amount == 500000000)
     expect(quoteFor("2.5", "ton").proceeds == "2 TON")
-    expect(quoteFor("2.5", "ton").usd == "~$7.5")
+    expect(quoteFor("2.5", "ton").usd == "~$" + formatNumber(7.5))
+    expect(quoteFor("2.3", "ton").usd == "~$" + formatNumber(6.9))
     expect(quoteFor("1.15", "ton").proceeds == "0.92 TON")
     expect(quoteFor("2.3", "ton").proceeds == "1.84 TON")
     expect(quoteFor("1.149999999", "ton").proceeds == "0.91 TON")

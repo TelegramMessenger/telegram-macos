@@ -113,7 +113,6 @@ final class LoomAppDataTests: XCTestCase {
             switch request.fields {
             case .prepareFeeException: call.reply(["token": "once", "revenue": 4])
             case .bidStatus(let gift): call.reply(["giftId": gift, "active": true, "hasVariants": true, "bidPeerId": "27"])
-            case .reportSponsored(_, let option): call.reply(option == nil ? ["title": "Report", "options": [["text": "Spam", "id": "AQ=="]]] : "reported")
             case .revokeConferenceLink: call.reply("replacement")
             case .createBot: call.reply("901")
             case .importContact: call.reply("100")
@@ -230,10 +229,11 @@ final class LoomAppDataTests: XCTestCase {
             (.emojiKeywords, "entertainment"), (.emojiFound, "entertainment"),
             (.attachmentDraft, "attachmentDraft"), (.channelMembers, "channelMembers"),
             (.reactionNotifications, "notifications"), (.notificationPreferences, "notifications"), (.notificationCategory, "notifications"),
-            (.notificationException, "notifications"), (.notificationSounds, "notifications"),
+            (.notificationException, "notifications"), (.notificationSounds, "notifications"), (.sessions, "sessions"), (.session, "sessions"), (.webSessions, "sessions"),
             (.inviteLink, "invites"), (.inviteLinks, "invites"), (.inviteLinkDetails, "invites"), (.joinRequests, "invites"),
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
+            (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
@@ -248,12 +248,14 @@ final class LoomAppDataTests: XCTestCase {
             (.prepareAttachments, "attachmentDraft"), (.sendAttachments, "attachmentDraft"),
             (.moreChannelMembers, "channelMembers"),
             (.checkNewPasscode, "passcodeForm"), (.verifyCurrentPasscode, "passcodeForm"), (.applyPasscode, "passcodeForm"), (.measurePasscode, "passcodeForm"),
-            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"),
+            (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"), (.renameDevice, "sessions"), (.reloadSessions, "sessions"),
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
+            (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
         XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage].map(\.hostKey), ["stickerGrid", "invites", "business", "language"])
+        for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
     }
 
     func testStatusEmojiUpdatesInPackOrderAndStopsWithTheScreen() throws {
@@ -928,7 +930,7 @@ final class LoomAppDataTests: XCTestCase {
         let document = try LoomCompiler.compile(loomFixture("MediaHistorySubscriptionsAreSeparateForEachScreen"), libraries: LoomTelegramLibraries.registry(), trust: .app)
         func make(_ backend: FakeBackend) -> LoomRuntime {
             let libraries = LoomTelegramLibraries.registry()
-            LoomAppData.install(libraries, backend: { _, scope in scope == .mediaHistory ? backend : nil })
+            LoomAppData.install(libraries, backend: { _, scope in scope == .account ? backend : nil })
             let runtime = LoomRuntime(document: document, libraries: libraries, trust: .app)
             runtime.activateSources()
             _ = runtime.flush()
@@ -1731,7 +1733,7 @@ final class LoomAppDataTests: XCTestCase {
             (.joinFolderInvite, [["bad"]]), (.removeLink, [""]), (.editLink, ["Lab", []]), (.deleteLink, ["unrelated"]),
             (.createChannel, ["", "", ""]), (.createGroup, ["Team", ["9"], -1, "", false, false]), (.createGroup, ["Team", ["9"], .null, "", true, false]),
             (.submitBid, [0]), (.acquiredGifts, [-1]), (.sendGiftOffer, ["42", "", ["currency": "XTR", "amount": 250, "duration": 86400]]),
-            (.roomRemoveParticipant, ["call", "invalid"]), (.reportSponsored, ["", .null]), (.reportSponsored, ["YQ==", 1]),
+            (.roomRemoveParticipant, ["call", "invalid"]),
             (.saveSharedMedia, ["photos", "", 720]), (.saveAudience, ["blocked", ["42", "bad"]]), (.saveAudience, ["unknown", ["42"]]),
             (.configureAgent, ["p", "effort", "invalid"]),
             (.connectAgent, ["", "fixture"]), (.connectAgent, ["provider", ""]), (.connectAgent, ["provider", .string(String(repeating: "x", count: 4097))]),

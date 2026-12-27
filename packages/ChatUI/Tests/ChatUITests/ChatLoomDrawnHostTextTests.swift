@@ -12,7 +12,6 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import FoundationUtils; import Colors
-@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {

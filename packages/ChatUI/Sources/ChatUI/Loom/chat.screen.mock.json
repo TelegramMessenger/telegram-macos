@@ -99,6 +99,13 @@
         }
       }
     },
+    "nav-translated": {
+      "strings": {
+        "VoiceOver.Chat.PollVotes_one": "%d голос",
+        "VoiceOver.Chat.PollVotes_other": "%d голосов",
+        "VoiceOver.Common.PollVotes": "Голоса в опросах"
+      }
+    },
     "nav-buttons": {
       "state": {
         "area": {

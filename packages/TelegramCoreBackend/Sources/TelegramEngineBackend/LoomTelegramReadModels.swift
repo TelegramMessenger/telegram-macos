@@ -679,27 +679,19 @@ func project(_ value: StarGift) -> Value {
     }
 }
 func projectStarsTransaction(_ tx: StarsContext.State.Transaction) -> Value {
-    let peerValue: Value, peerKind: String
-    switch tx.peer {
-    case let .peer(peer): (peerValue, peerKind) = (project(peer), "peer")
-    case .appStore: (peerValue, peerKind) = (.null, "appStore")
-    case .playMarket: (peerValue, peerKind) = (.null, "playMarket")
-    case .fragment: (peerValue, peerKind) = (.null, "fragment")
-    case .premiumBot: (peerValue, peerKind) = (.null, "premiumBot")
-    case .ads: (peerValue, peerKind) = (.null, "ads")
-    case .apiLimitExtension: (peerValue, peerKind) = (.null, "apiLimitExtension")
-    case .unsupported: (peerValue, peerKind) = (.null, "unsupported")
-    }
-    return TelegramReadRecords.starsTransaction(id: tx.id, amount: Int(tx.count.amount.value), nanos: Int(tx.count.amount.nanos), timestamp: Int(tx.date), peer: peerValue,
+    let (peerKind, peer) = LoomAppDataAccountBackend.monetizationSource(tx.peer, unsupported: "unsupported")
+    return TelegramReadRecords.starsTransaction(id: tx.id, amount: Int(tx.count.amount.value), nanos: Int(tx.count.amount.nanos), timestamp: Int(tx.date), peer: projectOptional(peer, project),
         peerKind: peerKind, title: tx.title, isPending: tx.flags.contains(.isPending), isGift: tx.flags.contains(.isGift) || tx.starGift != nil)
 }
-func project(_ value: StarGift.UniqueGift) -> Value {
-    let file = value.attributes.lazy.compactMap { attribute -> TelegramMediaFile? in
-        if case let .model(_, file, _, _) = attribute { return file }
+extension StarGift.UniqueGift {
+    var modelFile: TelegramMediaFile? {
+        for case let .model(_, file, _, _) in attributes { return file }
         return nil
-    }.first
+    }
+}
+func project(_ value: StarGift.UniqueGift) -> Value {
     return TelegramReadRecords.gift(kind: "collectible", id: String(value.id), title: project(value.title),
-                                    media: projectOptional(file, project), slug: value.slug, number: Int(value.number))
+                                    media: projectOptional(value.modelFile, project), slug: value.slug, number: Int(value.number))
 }
 func project(_ value: TelegramWallpaper) -> Value {
     switch value {

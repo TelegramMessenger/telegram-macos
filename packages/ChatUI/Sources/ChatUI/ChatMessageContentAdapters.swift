@@ -13,8 +13,6 @@ func installChatMessageContentHooksIfNeeded() {
     _ = installChatMessageContentHooksOnce
 }
 
-extension ChatLoomMediaView: ChatMediaHostView {}
-
 extension ChatUnsupportedPapercutLayout {
     func frostedPanels(in rect: CGRect, offsetBy offset: CGPoint) -> [ChatFrostedPanel] {
         var result: [ChatFrostedPanel] = []
@@ -43,7 +41,6 @@ extension ChatUnsupportedPapercutLayout {
         return result
     }
 }
-
 
 extension ChatLoomHistoryServiceItem {
     @available(macOS 10.15, *)

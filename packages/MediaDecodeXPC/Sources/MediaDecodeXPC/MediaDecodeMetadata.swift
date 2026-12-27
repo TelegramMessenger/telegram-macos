@@ -33,27 +33,20 @@ public struct MediaDecodeMetadata: Equatable {
 }
 
 final class MediaDecodeMetadataCache {
-    private let lock = NSLock()
-    private let maximumCount: Int
-    private var values: [String: MediaDecodeMetadata] = [:]
-    private var order: [String] = []
+    private let values: MemoryCache<String, MediaDecodeMetadata>
 
-    init(maximumCount: Int = 32) { self.maximumCount = min(32, max(1, maximumCount)) }
+    init(maximumCount: Int = 32) { values = MemoryCache(maximumCount: maximumCount) }
 
     func key(_ path: String) -> String? {
         Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: MediaDecodeLimits.maximumInputBytes)?.identity
     }
 
     func lookup(_ path: String) -> (key: String?, value: MediaDecodeMetadata?) {
-        guard let key = key(path) else { return (nil, nil) }
-        return lock.withLock { (key, values[key]) }
+        let key = key(path)
+        return (key, key.flatMap { values.value(forKey: $0) })
     }
 
     func store(_ value: MediaDecodeMetadata, key: String) {
-        lock.withLock {
-            if values[key] == nil { order.append(key) }
-            values[key] = value
-            while order.count > maximumCount { values.removeValue(forKey: order.removeFirst()) }
-        }
+        values.insert(value, forKey: key)
     }
 }

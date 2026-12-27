@@ -3,6 +3,6 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 
-public extension AppAction where Input == (String, MediaId?, (CGFloat) -> Void, (Disposable?) -> Void), Output == Void {
-    static var instantPageOpenUrl: Self { .init("instantPage.openUrl") }
+public extension AppAction {
+    static var instantPageOpenUrl: AppAction<(String, MediaId?, (CGFloat) -> Void, (Disposable?) -> Void), Void> { .init("instantPage.openUrl") }
 }

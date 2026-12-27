@@ -37,9 +37,11 @@ test "a transaction row formats its date in the document and appends refund and 
 
 test "Dollars follow the rate" {
     expect(usdText(15000000000, 3) == "45")
-    expect(usdText(120500000000, 3) == "361.5")
-    expect(usdText(1234567890123, 3.1) == "3827.16")
-    expect(overviewText(["ton": 120500000000, "rate": 3]) == ["ton": "120.5", "usd": "361.5"])
+    expect(usdText(120500000000, 3) == formatNumber(361.5))
+    expect(usdText(1234567890123, 3.1) == formatNumber(3827.16))
+    expect(overviewText(["ton": 120500000000, "rate": 3]) == ["ton": formatNumber(120.5), "usd": formatNumber(361.5)])
+    expect(overviewSpans("5", formatNumber(3827.16))[1].text == " ≈$" + formatNumber(3827))
+    expect(overviewSpans("5", formatNumber(3827.16))[2].text == substring(formatNumber(0.16), 1))
 }
 
 test "Stars amounts show cents only when fractional" {
@@ -53,7 +55,7 @@ test "Stars amounts show cents only when fractional" {
 test "the TON account shows its balance, dollars, overview and pending withdrawal" {
     scenario("ton")
     expect(element("balance-amount").text == "1,234.56")
-    expect(element("balance-info").text == "~3827.16$")
+    expect(element("balance-info").text == "~3,827.16$")
     expect(element("withdrawing-footer").exists)
 }
 

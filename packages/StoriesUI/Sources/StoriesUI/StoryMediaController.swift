@@ -43,7 +43,7 @@ private struct State: Equatable {
     var peer: EnginePeer?
     var collectionStates: [Int64: PeerStoryListContext.State] = [:]
     var onStage: Bool = false
-    var profileTheme: StoryMediaColors?
+    var profileTheme: ProfileColors?
     var previews: Preview?
     var folders: [PeerStoryListContext.State.Folder] = []
     var selectedCollection: Int64 = State.allStories
@@ -133,7 +133,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
                  "access": .bool(state.access(own)), "selected": .int(Int(state.selectedCollection)), "itemCount": state.state.map { .int($0.items.count) } ?? .null,
                  "pinnedIds": .list((state.mainState?.pinnedIds ?? []).map { .int(Int($0)) }), "pinLimit": pinLimit, "isChannel": .bool(isChannel), "albumsLimit": albumsLimit,
                  "folders": .list(state.folders.map { ["id": .int(Int($0.id)), "title": .string($0.title)] }), "hasAddress": .bool(state.peer?.addressName != nil),
-                 "ink": state.profileTheme.map { .string($0.text) } ?? .null, "tint": state.profileTheme.map { .string($0.background) } ?? .null]
+                 "ink": state.profileTheme.map { .string(LoomColorHex.clampedSRGB($0.textColor)) } ?? .null, "tint": state.profileTheme.map { .string(LoomColorHex.clampedSRGB($0.backgroundColor)) } ?? .null]
             } |> distinctUntilChanged |> deliverOnMainQueue).start(next: update).dispose
         default:
             let standalone = self.standalone, isMy = self.isMy, embedded = isEmbeddedInProfile, grid = self.grid, pinLimit = Int(maxPinLimit)
@@ -384,7 +384,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         return items
     }
 
-    public func setProfileTheme(_ profileTheme: StoryMediaColors?) { updateState { $0.profileTheme = profileTheme } }
+    public func setProfileTheme(_ profileTheme: ProfileColors?) { updateState { $0.profileTheme = profileTheme } }
     public func toggleSelection() { updateState { $0.selected = $0.selected == nil ? [] : nil } }
     public func selectAlbum(_ album: Int32) { updateState { $0.selectedCollection = Int64(album) } }
 

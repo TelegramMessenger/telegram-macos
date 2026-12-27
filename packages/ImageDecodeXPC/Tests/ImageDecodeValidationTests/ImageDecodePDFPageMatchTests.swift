@@ -78,6 +78,14 @@ final class ImageDecodePDFPageMatchTests: XCTestCase {
         XCTAssertEqual(match(Node([("X", .stream(image(filter: "Filter", length: 9)))]), Node([("X", .stream(image(filter: hidden, length: 9)))])), [])
     }
 
+    func testPageTextLimitIncludesNamesAndStrings() {
+        let text = Data(count: 2 * 1024 * 1024)
+        let page = Node([("A", .string(text)), ("B", .string(text))])
+        XCTAssertNotNil(match(page, Node(page.entries)))
+        page.entries.append(("C", .name(Data([65]))))
+        XCTAssertNil(match(page, Node(page.entries)))
+    }
+
     func testCopiedBytesStayWithinTheInput() {
         let hidden = ImageDecodePDFStreamScan.hiddenFilter
         let page = Node([("X", .stream(image(filter: "Filter"))), ("Y", .stream(image(filter: "Filter")))])

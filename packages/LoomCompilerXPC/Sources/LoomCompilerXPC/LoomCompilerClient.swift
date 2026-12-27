@@ -1,7 +1,7 @@
 import Foundation
 @_exported import LoomCompilerContract
 import LoomCore
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import PlatformServices
 
 public final class LoomCompilerClient {
@@ -51,17 +51,6 @@ public final class LoomCompilerClient {
             reply(call?.id, call?.method, call?.token, call?.params)
         }
     }
-
-    public func diagnoseDeveloperPlugin(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> [LoomCompileDiagnostic] {
-        guard LoomPlatform.allows(.user), source.utf8.count <= LoomCompilerXPCInterface.maximumSourceBytes else {
-            throw LoomCompilation.Failure(message: "The Loom compiler is unavailable for this source.")
-        }
-        var request = LoomCompileRequest(Data(source.utf8), profile: .plugin)
-        request.sourceID = sourceID
-        request.diagnoses = true
-        guard case let .diagnosed(rows) = try reply(to: request, modules: modules) else { throw Self.invalidReply }
-        return rows
-    }
     #endif
 
     public func compile(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false) throws -> (document: Document, sourceMap: [Int32: Range<Int>]) {
@@ -71,7 +60,7 @@ public final class LoomCompilerClient {
     }
 
     public func compileEncoded(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false) throws -> Data {
-        try compileReply(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: .screen).document
+        try compiled(compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: .screen), modules: modules).document
     }
 
     public func editSkin(_ data: Data, fields: [String: String]) throws -> Data { try edit(data, fields: fields, screen: false) }
@@ -128,19 +117,7 @@ public final class LoomCompilerClient {
         try compileRequest(source, prelude: nil, trust: .user, modules: modules, sourceID: sourceID, profile: .plugin).document
     }
 
-    public func compilePluginReportingWarnings(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> (document: Document, warnings: [LoomCompilation.Failure]) {
-        let result = try compileRequest(source, prelude: nil, trust: .user, modules: modules, sourceID: sourceID, profile: .plugin)
-        return (result.document, result.warnings)
-    }
-
-    public func compileWidget(_ source: String) throws -> (document: Document, warnings: [LoomCompilation.Failure]) {
-        guard source.utf8.count <= LoomWidgetProfile.maximumSourceBytes else { throw LoomCompilation.Failure(message: "widget source exceeds 64 KiB") }
-        let result = try compileRequest(source, prelude: nil, trust: .untrusted, modules: nil, sourceID: "widget", profile: .widget)
-        try LoomWidgetProfile.validate(result.document)
-        return (result.document, result.warnings)
-    }
-
-    public func compileWidget(_ source: String, sourceID: String, modules: @escaping LoomModuleResolver) throws -> (document: Document, warnings: [LoomCompilation.Failure]) {
+    public func compileWidget(_ source: String, sourceID: String = "widget", modules: LoomModuleResolver? = nil) throws -> (document: Document, warnings: [LoomCompilation.Failure]) {
         guard source.utf8.count <= LoomWidgetProfile.maximumSourceBytes else { throw LoomCompilation.Failure(message: "widget source exceeds 64 KiB") }
         let result = try compileRequest(source, prelude: nil, trust: .untrusted, modules: modules, sourceID: sourceID, profile: .widget)
         try LoomWidgetProfile.validate(result.document)
@@ -149,19 +126,24 @@ public final class LoomCompilerClient {
 
     private func compileRequest(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver?, sourceID: String?,
                                 includeTelegramReads: Bool = false, profile: LoomCompileProfile) throws -> (document: Document, sourceMap: [Int32: Range<Int>], warnings: [LoomCompilation.Failure]) {
-        let output = try compileReply(source, prelude: prelude, trust: trust, modules: modules, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: profile)
+        let request = try compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: profile)
+        let output = try compiled(request, modules: modules)
         var document = try Document(data: output.document, limits: trust == .app ? .bundled : DecodeLimits())
         guard let locations = LoomDebugSymbols.split(output.sourceMap, nodes: document.nodes.count),
-              let sourceMap = LoomCompilerXPCInterface.decodeSourceMap(locations.map, nodeCount: document.nodes.count, sourceUTF16Count: source.utf16.count),
-              let diagnostics = LoomCompilerXPCInterface.decodeWarnings(output.warnings, source: source) else { throw Self.invalidReply }
-        let messages = diagnostics.map { LoomCompilation.Failure(message: $0.message, line: $0.line, column: $0.column) }
-        if profile == .screen { LoomCompilation.lastWarnings = messages }
+              let sourceMap = LoomCompilerXPCInterface.decodeSourceMap(locations.map, nodeCount: document.nodes.count, sourceUTF16Count: source.utf16.count) else { throw Self.invalidReply }
+        let file = request.sourceID ?? ""
+        let warnings = LoomCompileDiagnostic.located(output.warnings, in: source, file: file).map { Self.failure($0, in: file) }
+        if profile == .screen || request.checks { LoomCompilation.lastWarnings = warnings }
         document.symbols = locations.symbols
-        return (document, sourceMap, messages)
+        return (document, sourceMap, warnings)
     }
 
-    private func compileReply(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver?, sourceID: String?,
-                              includeTelegramReads: Bool, profile: LoomCompileProfile) throws -> (document: Data, sourceMap: Data, warnings: Data?) {
+    private static func failure(_ row: LoomCompileDiagnostic, in file: String) -> LoomCompilation.Failure {
+        LoomCompilation.Failure(message: row.message, line: row.line, column: row.column, file: row.file == file ? nil : row.file, fix: row.fix)
+    }
+
+    private func compileRequest(_ source: String, prelude: String?, trust: LoomTrust, sourceID: String?,
+                                includeTelegramReads: Bool, profile: LoomCompileProfile) throws -> LoomCompileRequest {
         guard LoomPlatform.allows(trust) else { throw LoomCompilation.Failure(message: LoomPlatform.untrustedContentUnavailable) }
         guard source.utf8.count <= LoomCompilerXPCInterface.maximumSourceBytes else { throw LoomCompilation.Failure(message: "the screen is larger than \(LoomCompilerXPCInterface.maximumSourceBytes / 1024) KB") }
         guard (prelude?.utf8.count ?? 0) <= LoomCompilerXPCInterface.maximumPreludeBytes else { throw LoomCompilation.Failure(message: "the component library is too large") }
@@ -169,10 +151,17 @@ public final class LoomCompilerClient {
         request.prelude = prelude.map { Data($0.utf8) }
         request.sourceID = sourceID
         request.includesTelegramReads = includeTelegramReads
+        #if !APP_STORE
+        request.checks = LoomCompilation.requestsPerformanceChecks
+        #endif
+        return request
+    }
+
+    private func compiled(_ request: LoomCompileRequest, modules: LoomModuleResolver?) throws -> (document: Data, sourceMap: Data, warnings: [LoomCompileDiagnostic]) {
         switch try reply(to: request, modules: modules) {
         case let .compiled(document, sourceMap, warnings): return (document, sourceMap, warnings)
-        case let .failed(failure): throw LoomCompilation.Failure(message: failure.message, line: failure.line, column: failure.column)
-        case .imports, .diagnosed: throw Self.invalidReply
+        case let .failed(row): throw Self.failure(row, in: request.sourceID ?? "")
+        case .imports: throw Self.invalidReply
         }
     }
 

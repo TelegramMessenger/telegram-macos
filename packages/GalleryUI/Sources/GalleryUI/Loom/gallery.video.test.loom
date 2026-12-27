@@ -230,10 +230,17 @@ test "a pick from the menu of an ad that was replaced does nothing" {
     expectCall("ui.publish", args: [["showAdAbout"]], count: 0)
 }
 
+test "Report hands the ad to the app" {
+    scenario("sponsor")
+    handle("adMenu")
+    handle("adMenuPick", args: ["report"])
+    expectCall("ui.publish", args: [["reportAd"]], count: 1)
+}
+
 test "Report waits for a single response" {
     scenario("pending")
     handle("adMenuPick", args: ["report"])
-    expectCall("messages.reportSponsored", count: 0)
+    expectCall("ui.publish", args: [["reportAd"]], count: 0)
 }
 
 test "gallery clock text keeps its whole hour prefix and handles invalid times" {

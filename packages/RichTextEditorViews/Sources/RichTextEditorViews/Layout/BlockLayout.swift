@@ -170,8 +170,12 @@ final class BlockLayout {
         return result
     }
 
+    private func lineFrame(atOffset offset: Int) -> CGRect {
+        flow.segments(in: NSRange(location: offset, length: 0)).first ?? CGRect(x: 0, y: 0, width: 2, height: 20)
+    }
+
     func caretRect(atOffset offset: Int) -> CGRect {
-        guard let frame = flow.segments(in: NSRange(location: offset, length: 0)).first else { return CGRect(x: 0, y: 0, width: 2, height: 20) }
+        let frame = lineFrame(atOffset: offset)
         return CGRect(x: frame.minX, y: frame.minY, width: 2, height: max(frame.height, 20))
     }
 
@@ -179,9 +183,9 @@ final class BlockLayout {
         let total = length
         guard total > 0 else { return 0 }
         let clamped = max(0, min(offset, total))
-        var search = EditorLineBoundary(offset: clamped, textLength: total, forward: forward, caret: caretRect(atOffset: clamped))
+        var search = EditorLineBoundary(offset: clamped, textLength: total, forward: forward, caret: lineFrame(atOffset: clamped))
         flow.visitLines { search.visit(EditorTextLine($0, textLength: total)) }
-        return search.resolve(caretAt: caretRect(atOffset:))
+        return search.resolve(caretAt: lineFrame(atOffset:))
     }
 
     func selectionRects(start: Int, end: Int) -> [CGRect] {

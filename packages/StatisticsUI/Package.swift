@@ -3,6 +3,7 @@
 import PackageDescription
 
 let deps: [(String, String)] = [
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
@@ -18,6 +19,7 @@ let package = Package(
         .library(name: "StatisticsUI", targets: ["StatisticsUI"]),
     ],
     dependencies: [
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
@@ -25,6 +27,8 @@ let package = Package(
         .target(
             name: "StatisticsUI",
             dependencies: [
+                .product(name: "PeerDisplayName", package: "TelegramUtils"),
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomCore", package: "Loom"),
                 .product(name: "LoomUI", package: "Loom"),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

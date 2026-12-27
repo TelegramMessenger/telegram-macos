@@ -92,7 +92,7 @@ The pipeline, renderer, native controls and safety model are in [engine/architec
 
 ### Finding the path a message takes
 
-- Every row is a Loom element subtree in the history document. The only `Media` node that is a view of its own is `chatsurface:` ([ChatSurfaceRow.swift](../packages/ChatCompactRows/Sources/ChatCompactRows/ChatSurfaceRow.swift)): a widget or an assistant card, which is a separate Loom document drawn inside the history scene.
+- Every row is a Loom element subtree in the history document. The only `Media` node that is a view of its own is `chatsurface:` ([ChatSurfaceRow.swift](../packages/ChatUI/Sources/ChatUI/Compact/ChatSurfaceRow.swift)): a widget or an assistant card, which is a separate Loom document drawn inside the history scene.
 - Start scroll, anchor and sticky-header fixes in `ChatLoomHistoryListHost` or `ChatLoomHistoryModel`. For a drawn bubble, trace its prepared geometry from the compact item into the `chat.history.drawn.*` component. Row actions go through `ChatHistoryRowActions` and `ChatInteraction`.
 
 ### Proving a history fix

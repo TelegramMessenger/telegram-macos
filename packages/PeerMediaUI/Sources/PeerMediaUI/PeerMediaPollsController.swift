@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import ChatHistoryModel
 import InputDataUI
@@ -5,7 +6,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 
-func pollsTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<PeerMediaProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
+func pollsTab(_ context: any AccountContextProtocol, _ peerId: PeerId, _ isEmbeddedInProfile: Bool, _ profileTheme: Signal<ProfileColors?, NoError>, _ analyticsContext: AnalyticsContext) -> LoomScreenConfiguration? {
     let driver = PeerMediaChatRowsDriver(
         context: context,
         peerId: peerId,

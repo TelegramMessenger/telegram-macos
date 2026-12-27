@@ -31,6 +31,16 @@ test "The title adds only another year and follows the language's day and month 
     expect(!datePatternIsMonthFirst("d 'M' MMMM"))
 }
 
+test "Calendar dates use the local day even today and omit the year within three months of New Year" {
+    handle("title", args: [["timestamp": 1798286400 - dateParts(1798286400).tzOffset, "now": 1798286400 - dateParts(1798286400).tzOffset, "language": "en", "scheduled": false, "fullDate": true]])
+    expect(state("output") == "December 26")
+    expect(dateTitle(["timestamp": 1798761600 - dateParts(1798761600).tzOffset, "now": 1790812800 - dateParts(1790812800).tzOffset, "language": "en", "scheduled": false, "fullDate": true]) == "January 1")
+    expect(dateTitle(["timestamp": 1798761600 - dateParts(1798761600).tzOffset, "now": 1790726400 - dateParts(1790726400).tzOffset, "language": "en", "scheduled": false, "fullDate": true]) == "January 1, 2027")
+    expect(dateTitle(["timestamp": 1798286400 - dateParts(1798286400).tzOffset, "now": 1798286400 - dateParts(1798286400).tzOffset, "language": "ru", "scheduled": false, "fullDate": true]) == "26 декабря")
+    expect(dateTitle(["timestamp": 1798286400 - dateParts(1798286400).tzOffset, "now": 1798286400 - dateParts(1798286400).tzOffset, "language": "en", "scheduled": true, "fullDate": true]) == "Scheduled for December 26")
+    expect(dateTitle(["timestamp": 2147483646, "now": 1798286400 - dateParts(1798286400).tzOffset, "language": "en", "scheduled": true, "fullDate": true]) == "Scheduled until online")
+}
+
 test "Scheduled titles name today, a date or the peer coming online" {
     expect(dateTitle(["timestamp": 1784030400 - dateParts(1784030400).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled for today")
     expect(dateTitle(["timestamp": 1784116800 - dateParts(1784116800).tzOffset, "now": 1784030400 - dateParts(1784030400).tzOffset, "scheduled": true, "language": "en"]) == "Scheduled for 15 July")

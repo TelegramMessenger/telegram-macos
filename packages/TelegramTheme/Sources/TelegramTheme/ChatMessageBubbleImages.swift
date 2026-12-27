@@ -54,22 +54,18 @@ public struct MessageBubbleShape: Hashable {
 }
 
 public struct MessageBubbleStyle: Hashable {
-    public static let standard = MessageBubbleStyle(shape: .standard, fontSize: nil, metaFontSize: nil)
+    public static let standard = MessageBubbleStyle(tokens: [:], tail: nil)
 
     public let shape: MessageBubbleShape
     public let fontSize: CGFloat?
     public let metaFontSize: CGFloat?
-
-    public init(shape: MessageBubbleShape, fontSize: CGFloat?, metaFontSize: CGFloat?) {
-        self.shape = shape
-        self.fontSize = fontSize
-        self.metaFontSize = metaFontSize
-    }
+    let underlinesLinks: Bool
 
     public init(tokens: [String: Int], tail: String?) {
-        self.init(shape: MessageBubbleShape(tokens: tokens, tail: tail),
-                  fontSize: tokens["fontSize"].map { CGFloat($0) },
-                  metaFontSize: tokens["metaFontSize"].map { CGFloat($0) })
+        shape = MessageBubbleShape(tokens: tokens, tail: tail)
+        fontSize = tokens["fontSize"].map { CGFloat($0) }
+        metaFontSize = tokens["metaFontSize"].map { CGFloat($0) }
+        underlinesLinks = tokens["bubbleLinkUnderline"] != 0
     }
 
     private static let lock = NSLock()
@@ -120,15 +116,12 @@ private struct TintedBubbleKey: Hashable {
     let color: UInt32
 }
 
-private let messageBubbleImageLock = NSLock()
-private var messageBubbleImageCache: [MessageBubbleImageKey: MessageBubbleArtwork] = [:]
-private var tintedBubbles: [TintedBubbleKey: LoomPixelImage] = [:]
+private let messageBubbleImageCache = MemoryCache<MessageBubbleImageKey, MessageBubbleArtwork>(maximumCount: 128)
+private let tintedBubbles = MemoryCache<TintedBubbleKey, LoomPixelImage>(maximumCount: 128)
 
 func clearMessageBubbleImageCache() {
-    messageBubbleImageLock.lock()
-    messageBubbleImageCache.removeAll(keepingCapacity: true)
-    tintedBubbles.removeAll(keepingCapacity: true)
-    messageBubbleImageLock.unlock()
+    messageBubbleImageCache.removeAll()
+    tintedBubbles.removeAll()
 }
 
 private func bubbleKey(_ incoming: Bool, _ neighbors: MessageBubbleImageNeighbors, shape: MessageBubbleShape = .current) -> MessageBubbleImageKey {
@@ -136,10 +129,7 @@ private func bubbleKey(_ incoming: Bool, _ neighbors: MessageBubbleImageNeighbor
 }
 
 private func bubbleArtwork(_ key: MessageBubbleImageKey) -> MessageBubbleArtwork {
-    messageBubbleImageLock.lock()
-    let cached = messageBubbleImageCache[key]
-    messageBubbleImageLock.unlock()
-    if let cached { return cached }
+    if let cached = messageBubbleImageCache.value(forKey: key) { return cached }
 
     let shape = key.shape
     let result: MessageBubbleArtwork = ThemeInk.bubble.render(state: [
@@ -152,11 +142,7 @@ private func bubbleArtwork(_ key: MessageBubbleImageKey) -> MessageBubbleArtwork
         let caps = PlatformEdgeInsets(top: stretch.minY, left: stretch.minX, bottom: ink.size.height - stretch.maxY, right: ink.size.width - stretch.maxX)
         return MessageBubbleArtwork(mask: image, caps: caps, body: body, drawTail: ink.geometry(of: "tail") != nil)
     }
-    messageBubbleImageLock.lock()
-    defer { messageBubbleImageLock.unlock() }
-    if let hit = messageBubbleImageCache[key] { return hit }
-    if messageBubbleImageCache.count >= 128 { messageBubbleImageCache.removeAll(keepingCapacity: true) }
-    messageBubbleImageCache[key] = result
+    messageBubbleImageCache.insert(result, forKey: key)
     return result
 }
 
@@ -184,14 +170,6 @@ public func messageBubbleImageModern(incoming: Bool, fillColor: PlatformColor, n
     let key = bubbleKey(incoming, neighbors)
     let art = bubbleArtwork(key)
     let tint = TintedBubbleKey(bubble: key, color: fillColor.argb)
-    messageBubbleImageLock.lock()
-    let cached = tintedBubbles[tint]
-    messageBubbleImageLock.unlock()
-    if let cached { return (cached, art.caps) }
-    let image = LoomImageTransform.tinted(art.mask, color: fillColor.cgColor, space: deviceColorSpace)
-    messageBubbleImageLock.lock()
-    if tintedBubbles.count >= 128 { tintedBubbles.removeAll(keepingCapacity: true) }
-    tintedBubbles[tint] = image
-    messageBubbleImageLock.unlock()
+    let image = tintedBubbles.value(tint) { LoomImageTransform.tinted(art.mask, color: fillColor.cgColor, space: deviceColorSpace) }
     return (image, art.caps)
 }

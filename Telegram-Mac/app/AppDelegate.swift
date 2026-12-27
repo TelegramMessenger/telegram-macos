@@ -106,7 +106,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private let signInDissolve = SignInDissolve()
     private var animateSignIn = false
     private var pendingURL: String?
-    private var pendingSpotlight: SpotlightIdentifier?
+    private lazy var searchRequests = SpotlightRequests(context: { [weak self] in self?.currentApplicationContext?.context })
     private lazy var services = ApplicationServices(self, setInterfaceScale: LoomWindowScale.shared.setPercent)
     private let accountSubscriptions = DisposableSet()
     private var analyticsLaunchReported = false
@@ -130,9 +130,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         #endif
         Platform.accessibilityTreeEnabled = FastSettings.accessibilityTreeEffective
-        Platform.current.searchIndex.onRequest = { [weak self] request in
-            if case let .open(id, _) = request, let identifier = parseSpotlightIdentifier(id) { self?.processSpotlightAction(identifier) }
-        }
+        Platform.current.searchIndex.onRequest = { [searchRequests] in searchRequests.open($0) }
         Analytics.shared.isEnabled = false
         analyticsLaunchStart = Analytics.shared.now
         AnalyticsLifecycle.install()
@@ -148,7 +146,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         #if DEBUG
         LaunchTimeline.mark("app.didFinishLaunching")
-        LaunchTimeline.observe(window: window)
+        LaunchTimelineRecorder.shared.observe(window: window)
         #endif
         memoryPressureMonitor = MemoryPressureMonitor()
         ImageDecodeClient.synchronousQueue.async {
@@ -176,9 +174,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)
-        #if DEBUG
         LaunchTimeline.mark("app.crashRecoveryChecked")
-        #endif
         initializeSelectManager()
         startLottieCacheCleaner()
         updateDisplayColorSpace()
@@ -195,9 +191,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         try! PasscodeEnvironment.shared.configure(PasscodeConfiguration(appGroupIdentifier: ApiEnvironment.group, processRole: .mainApp, biometricKeychainService: walletBiometricKeychainService, keychainScope: ApiEnvironment.keychainScope), privateAccessGroup: { ApiEnvironment.group })
         loomScreenUpdates.launch()
-        #if DEBUG
         LaunchTimeline.mark("app.skinRestored")
-        #endif
         TempBox.initializeShared(basePath: self.containerUrl, processType: "app", launchSpecificId: arc4random64())
         let v = FlippableView()
         v.flip = false
@@ -215,14 +209,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         FFMpegGlobals.initializeGlobals()
         telegramUIDeclareEncodables()
         Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
-        #if DEBUG
         LaunchTimeline.mark("app.launchInterface")
-        #endif
         scheduleLaunchWindowReveal()
         launchInterface()
-        #if DEBUG
         LaunchTimeline.mark("app.didFinishLaunching.end")
-        #endif
     }
 
     private func requestContainer() -> URL? {
@@ -304,9 +294,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         window.displayIfNeeded()
         CATransaction.flush()
         window.alphaValue = 1
-        #if DEBUG
         LaunchTimeline.mark("window.revealed")
-        #endif
     }
 
     private func launchInterface() {
@@ -320,6 +308,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 Platform.current.application.terminate()
                 return
             }
+            if ApiEnvironment.isolatedTestProfile == nil {
+                Platform.current.searchIndex.prepareSpotlight(erasing: isLocalWipePending(rootPath: rootPath))
+            }
             localWipe = performPendingLocalWipe(rootPath: rootPath, deleteDeviceKey: deleteDatabaseDeviceKeyIfSupported)
             releaseLocalWipeLock(lock)
             if localWipe == .failed {
@@ -331,6 +322,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         if case .wiped = localWipe {
+            if ApiEnvironment.isolatedTestProfile == nil { Platform.current.webViews?.eraseWebsiteData() }
             setupLogger(containerPath: rootPath)
         }
         if localWipe != .notPending {
@@ -354,9 +346,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         #endif
         let prepareColdStart = Signal<(ColdStartLaunchFlow, AppEncryptionStatus, AppPasscodeState, AccountManager<TelegramAccountManagerTypes>?), NoError> { subscriber in
-            #if DEBUG
             LaunchTimeline.mark("coldStart.begin")
-            #endif
             let appEncryption = AppEncryptionParameters(path: rootPath)
             let accountsMetadataPath = rootPath + "/accounts-metadata"
             var openedAccountManager: AccountManager<TelegramAccountManagerTypes>?
@@ -392,9 +382,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 let accountManager = AccountManager<TelegramAccountManagerTypes>(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false, useCaches: true, removeDatabaseOnError: true, accessChallenge: makeAccountManagerAccessChallenge(basePath: accountsMetadataPath, isTemporary: false, isReadOnly: false), encryptionParameters: encryptionParameters)
                 openedAccountManager = accountManager
                 self.applyLeanSyncCoreDefault(accountManager: accountManager)
-                #if DEBUG
                 LaunchTimeline.mark("coldStart.accountManagerOpened")
-                #endif
                 ApplicationServices.protectCaches(accountManager.mediaBox, rootPath: rootPath)
                 return .ok
             }
@@ -534,9 +522,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             Logger.shared.log("DatabaseKey", "launch blocked: no account database opens with the unlocked key, \(status.rawValue)")
             return status
         case let .launch(launchParameters):
-            #if DEBUG
             LaunchTimeline.mark("coldStart.databaseKeyReady")
-            #endif
             DispatchQueue.main.async {
                 self.launchApp(accountManager: accountManager, encryptionParameters: launchParameters, appEncryption: appEncryption)
             }
@@ -604,9 +590,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func launchApp(accountManager: AccountManager<TelegramAccountManagerTypes>, encryptionParameters: ValueBoxEncryptionParameters, appEncryption: AppEncryptionParameters) {
         currentApplicationContext = nil
-        #if DEBUG
         LaunchTimeline.mark("launchApp.begin")
-        #endif
         armCrashMarker(folder: containerUrl)
         if let rootPath = containerUrl {
             Queue.concurrentBackgroundQueue().async {
@@ -632,9 +616,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let window = self.window!
         window.applyChrome(.standard)
         LoomWindowScale.shared.setMinimum(NSMakeSize(400, 550), for: window)
-        #if DEBUG
         LaunchTimeline.mark("launchApp.upgradeChecked")
-        #endif
         armCrashMarker(folder: rootPath)
         let rawLaunchData = accountManager.transaction { transaction in
             let passcode = transaction.getAccessChallengeData()
@@ -677,9 +659,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         preparedLocalization: PreparedUILocalization?,
         migratedPasscode: Bool
     ) {
-        #if DEBUG
         LaunchTimeline.mark("launchApp.settingsLoaded")
-        #endif
         if migratedPasscode {
             _ = accountManager.transaction {
                 if $0.getAccessChallengeData() == passcode {
@@ -690,9 +670,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         self.language.apply(preparedLocalization)
         let themeSettings = TelegramSkins.shared.resolve(launchTheme.settings)
         telegramUpdateTheme(updateTheme(with: themeSettings.settings, resolvedSystemPalette: themeSettings.skinned ? themeSettings.settings.palette : nil), window: window, animated: false)
-        #if DEBUG
         LaunchTimeline.mark("launchApp.themeApplied")
-        #endif
         services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
         let notificationsBindings = notificationBindings(sharedContext, window: window)
@@ -731,9 +709,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             self.window.makeKeyAndOrderFront(self)
             self.revealLaunchWindow()
         }
-        #if DEBUG
         LaunchTimeline.mark("sharedContext.created")
-        #endif
         services.observeSharedAccounts(sharedContext, rootPath: rootPath)
         return sharedContext
     }
@@ -788,9 +764,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     private func selectPrimary(_ context: AuthorizedApplicationContext?) {
         assert(Queue.mainQueue().isCurrent())
         let window = self.window!
-        #if DEBUG
         LaunchTimeline.mark("context.ready")
-        #endif
         restrictedPage = nil
         let changed = currentApplicationContext !== context
         if let previous = currentApplicationContext {
@@ -830,24 +804,20 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         context.rootView.frame = window.contentView?.bounds ?? context.rootView.frame
         window.contentView?.addSubview(context.rootView, positioned: .below, relativeTo: window.contentView?.subviews.first)
         signInDissolve.accountShown()
-        #if DEBUG
         LaunchTimeline.mark("context.rootViewAdded")
-        #endif
         context.runLaunchAction()
         #if !APP_STORE
         services.observeUpdater(context.context.account.postbox, primary: context.context)
         #endif
         let unlocked = coldStartUnlockedWithPasscode.swap(false)
         if let url = pendingURL { processURL(url, receivedWhileLocked: unlocked) }
-        if let action = pendingSpotlight { processSpotlightAction(action) }
+        searchRequests.openWaiting()
         if !window.isKeyWindow { window.makeKeyAndOrderFront(self) }
         window.deminiaturize(self)
         Platform.current.application.activate(ignoringOtherApps: true)
         TelegramLoomPlugins.whenSurfacesReady(within: 0.15) { [weak self] in self?.revealLaunchWindow() }
         ChatOpenWarmup.start(context: context.context)
-        #if DEBUG
         LaunchTimeline.mark("context.applied")
-        #endif
     }
 
     private func presentSignIn(_ context: UnauthorizedApplicationContext?) {
@@ -892,18 +862,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
                 return RestrictedAccountPage.isNeeded(for: account) |> deliverOnMainQueue |> map { restricted -> PrimarySession? in
                     let (settings, initialData) = result.initialData
                     let folders = result.folders
-                    #if DEBUG
                     LaunchTimeline.mark("context.creating")
-                    #endif
                     let context = AccountContext(sharedContext: sharedApplicationContext.sharedContext, window: window, account: account, initialData: initialData)
-                    #if DEBUG
                     LaunchTimeline.mark("context.accountContextCreated")
-                    #endif
                     if restricted { return .restricted(context) }
                     let applicationContext = AuthorizedApplicationContext(window: window, context: context, launchSettings: settings ?? LaunchSettings.defaultSettings, folders: folders)
                     #if DEBUG
                     LaunchTimeline.mark("context.created")
-                    LaunchTimeline.observeNetwork(account.network.connectionStatus)
+                    LaunchTimelineRecorder.shared.observeNetwork(account.network.connectionStatus)
                     #endif
                     return .active(applicationContext)
                 }
@@ -1011,9 +977,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         let result = runCrashRecovery(update: crashRecoveryUpdate())
         Logger.shared.log("CrashRecovery", "result: \(result)")
         if result == .resetLocalData {
+            if ApiEnvironment.isolatedTestProfile == nil { Platform.current.searchIndex.prepareSpotlight(erasing: true) }
             try? FileManager.default.removeItem(atPath: containerPath)
             try? FileManager.default.createDirectory(atPath: containerPath, withIntermediateDirectories: true, attributes: nil)
             setupLogger(containerPath: containerPath)
+            if ApiEnvironment.isolatedTestProfile == nil { Platform.current.webViews?.eraseWebsiteData() }
             Logger.shared.log("CrashRecovery", "local data was reset")
         }
         armCrashMarker(folder: containerPath)
@@ -1283,23 +1251,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     func application(_ application: NSApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([NSUserActivityRestoring]) -> Void) -> Bool {
         Platform.current.searchIndex.open(userActivity)
         return true
-    }
-
-    private func processSpotlightAction(_ identifier: SpotlightIdentifier) {
-        if self.deferUntilPasscodeUnlock({ [weak self] in self?.processSpotlightAction(identifier) }) {
-            pendingSpotlight = nil
-            return
-        }
-        if let context = currentApplicationContext?.context {
-            pendingSpotlight = nil
-            if context.account.id == identifier.recordId {
-                context.openChat(.peer(identifier.peerId))
-            } else {
-                context.sharedContext.switchToAccount(id: identifier.recordId, action: .chat(identifier.peerId, necessary: true))
-            }
-        } else {
-            pendingSpotlight = identifier
-        }
     }
 
     @IBAction func showQuickSwitcher(_ sender: Any) {

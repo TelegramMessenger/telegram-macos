@@ -1,0 +1,78 @@
+# path-raster
+
+Outlines of letters, strokes, coverage of pixels and blend modes, with the same bits as the Swift module `PathRaster`. SVG, PDF, formulas and the letters of skins draw with it. No dependencies, no unsafe code, no files, no threads.
+
+## From a path to pixels
+
+```rust
+use path_raster::{Bend, Contours, Coverage, Ink, Lines, Rule, Stroke, Cap, Join};
+
+let (width, height) = (64, 64);
+let mut pixels = vec![0u8; width * height * 4];
+
+let mut lines = Lines::new();
+lines.start([8.0, 8.0]);
+lines.line([56.0, 8.0], false);
+let start = [56.0, 8.0];
+lines.curve(&Bend::new(start, [56.0, 40.0], [40.0, 56.0], [8.0, 56.0], 0.04));
+lines.close();
+
+let mut coverage = Coverage::<16>::new(width, height);
+let ink = Ink::new([0.2, 0.4, 0.6, 1.0]);
+coverage.take(lines.contours(), Rule::NonZero);
+let mut rows = coverage.rows();
+while let Some(row) = rows.next_row() {
+    ink.paint(&row, &mut pixels[row.row * width * 4..][..width * 4]);
+}
+
+let stroke = Stroke::new(2.0, 10.0, Cap::Round, Join::Round, 0.04);
+let mut pieces = Contours::new();
+let mut room = 1 << 20;
+for line in lines.iter() {
+    room -= stroke.outline(line, room, &mut pieces).min(room);
+}
+coverage.take(&pieces, Rule::NonZero);
+```
+
+Keep `Coverage`, `Lines` and `Contours` between shapes: they keep their memory.
+
+| Type | What it does |
+| --- | --- |
+| `Contours` | Many polygons in one list of points, `from_parts` and `into_parts` for whole buffers |
+| `Lines`, `Bend` | A path as lines. `Bend` divides a cubic curve into at most 400 parts by its tolerance |
+| `Stroke` | Turns a line into polygons that cover its stroke, with caps, joins and a miter limit |
+| `Coverage<LINES>` | How much of every pixel is covered, from `LINES` lines per row of pixels (a power of two up to 64) |
+| `Row`, `Part` | One row: `Even` is a run with one cover, `Cells` has a cover per pixel |
+| `Ink` | Paints a row with a premultiplied colour over premultiplied pixels of four bytes, like SVG does |
+| `Blend`, `light` | The sixteen blend modes of PDF and CSS for one pixel, with red first or blue first (`bgr`) |
+| `Outlines` | Outlines of TrueType letters: the first point, then three points for every curve, in units of the font size |
+| `CharacterMap` | The letter for a character, formats 0, 4, 6 and 12 of `cmap` |
+| `cff` | Index, dictionary, charset, numbers and line commands of compact fonts (CFF) |
+| `STANDARD_NAMES` | The 391 names that every compact font knows |
+
+## What a caller can rely on
+
+- The number that `Coverage::take` returns is the work: the rows that every edge crosses, added up. Callers count it against their own limit before they ask for rows.
+- A polygon with a point that is not finite is left out, like in Swift.
+- Rows come from top to bottom and only where something is covered. A cover can be a little above 1, `Ink` treats it as 1.
+- `Stroke::outline` stops when it has made more points than `room`, and returns how many it made.
+- `Outlines::outline` spends `room` (start with `Outlines::MOST_STEPS`) for every contour, point and part, goes eight parts deep, and returns `false` when something is missing or the room is used up. What could be read stays in the list. `room` can end below zero.
+- `cff::index` asks `spend` before it reserves memory for its items.
+- No function panics on what a file contains.
+- `Coverage` keeps 12 bytes per column, two lists of edges (48 bytes each), 4 bytes per line of the shape and a list of crossings (16 bytes each) that holds 2048 of them or those of one line, whichever is more. It counts at most 33554432 rows.
+
+## The same bits
+
+A cover is a sum of `f32`, so the order of the additions decides its last bit. The crate adds the parts of a pixel in the order of Swift: line by line from the top, from left to right in a line. The crossings of up to 2048 lines are computed edge by edge, and only the additions go line by line.
+
+`tests/swift.rs` compares the crate with recorded answers of Swift: 3000 random shapes and strokes with their coverage and pixels, all letters and characters of the four fonts in `skins/OfficialSkins/Fonts`, 2000 damaged fonts, 1000 cases with compact fonts and 320 with blend modes. One hash per case is in `tests/answers`, and 16 answers are there in full. The generator in `tests/cases` makes the same input from the same seed.
+
+Arcs use the sine and cosine of the system. Where these differ in the last bit from the system that recorded the answers, the cases with arcs are compared by the 16 full answers, with a tolerance.
+
+```sh
+cargo test --release -p path-raster
+cargo run --release -p path-raster --example compare -- shapes 0 100
+cargo run --release -p path-raster --example compare -- page 5
+```
+
+The second command prints the hashes of cases 0 to 99, the third one measures a page of 4000 letters (`shape`, `tangle`, `strokes`, `glyphs` and `page`).

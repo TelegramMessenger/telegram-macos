@@ -388,10 +388,10 @@ test "loading preserves previous results until replacement arrives" {
         "target": "common",
         "query": "a",
         "accountPeerId": "1",
-        "localPeers": [["id": "11", "title": "Alice"]],
+        "remoteGlobalPeers": [["id": "11", "title": "Alice"]],
         "loading": false
     ]])
-    expect(count(state("results")) == 2 && state("results")[1].id == "local.11")
+    expect(count(state("results")) == 2 && state("results")[1].id == "global.11")
 
     handle("invalidate", args: [true])
     expect(state("showingPrevious") == true)
@@ -403,7 +403,7 @@ test "loading preserves previous results until replacement arrives" {
         "localPeers": [],
         "loading": true
     ]])
-    expect(count(state("results")) == 2 && state("results")[1].id == "local.11" && state("showingPrevious") == true)
+    expect(count(state("results")) == 2 && state("results")[1].id == "global.11" && state("showingPrevious") == true)
 
     handle("applyRaw", args: [[
         "mode": "active",
@@ -849,5 +849,21 @@ test "evalRaw shows the loading row unless it is told to keep the rows" {
     handle("evalRaw", args: [["mode": "active", "target": "common", "query": "lab", "accountPeerId": "1", "loading": true], false])
     expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]])
     handle("evalRaw", args: [["mode": "active", "target": "common", "query": "lab", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", args: [true, []])
+}
+
+test "while the answer is on its way, chats found on this device for the old text go and the server's stay" {
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "lab", "accountPeerId": "1", "localPeers": [["id": "11", "title": "Lab"]], "loading": true], true])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "labzzqx", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "labzzqxx", "accountPeerId": "1", "loading": true], true])
+    expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]], count: 2)
+
+    handle("evalRaw", args: [["mode": "active", "target": "forum", "query": "lab", "topics": [["id": "1", "peerId": "10", "title": "Lab"]], "loading": true], true])
+    handle("evalRaw", args: [["mode": "active", "target": "forum", "query": "labzzqx", "topics": [["id": "1", "peerId": "10", "title": "Lab"]], "loading": true], true])
+    expectEvent("evalResult", args: [false, [["id": "loading", "token": 0, "height": 350, "kind": "loading"]]], count: 3)
+
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "far", "accountPeerId": "1", "remoteGlobalPeers": [["id": "20", "title": "Far"]], "loading": false], true])
+    handle("evalRaw", args: [["mode": "active", "target": "common", "query": "farz", "accountPeerId": "1", "loading": true], true])
     expectEvent("evalResult", args: [true, []])
 }

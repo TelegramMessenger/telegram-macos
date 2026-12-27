@@ -48,39 +48,8 @@ private func searchSponsoredRowMenu(_ adPeer: AdPeer, context: any AccountContex
         case "adAbout":
             LoomScreens.present("monetization.fragment_ads_info", context: context, state: ["searchAd": true])
         case "adReport":
-            let request = context.engine.messages.reportAdMessage(opaqueId: adPeer.opaqueId, option: nil)
-            report { finished in (request |> deliverOnMainQueue |> afterDisposed(finished)).start(next: { result in
-                switch result {
-                case .reported:
-                    LoomAppUI.toast(L.chatMessage.sponsoredReportAready, for: context.window)
-                case .adsHidden:
-                    break
-                case let .options(title, options):
-                    AppActions.perform(.featureShowSponsoredReport, context, (context.window, title, L.chatMessage.sponsoredReportLearnMore, L.chatMessage.sponsoredReport, SponsoredReportPage(title: L.chatMessage.sponsoredReportOptionTitle, options: options.map { .init(text: $0.text, id: $0.option) }), { report in
-                        return context.engine.messages.reportAdMessage(opaqueId: adPeer.opaqueId, option: report.id) |> `catch` { _ in
-                            return .single(.reported)
-                        } |> deliverOnMainQueue |> map { result -> SponsoredReportPage? in
-                            switch result {
-                            case let .options(_, options):
-                                return SponsoredReportPage(title: report.text, options: options.map { .init(text: $0.text, id: $0.option) })
-                            case .reported:
-                                LoomAppUI.toast(L.chatMessage.sponsoredReportSuccess, for: context.window)
-                                removeAd(adPeer, false)
-                                return nil
-                            case .adsHidden:
-                                return nil
-                            }
-                        }
-                    }))
-                }
-            }, error: { error in
-                switch error {
-                case .premiumRequired:
-                    context.showPremium(.no_ads, features: true)
-                case .generic:
-                    LoomAppUI.info(L.unscoped.unknownError, for: context.window)
-                }
-            }) }
+            let request = AppActions.perform(.featureReportAd, context, ({ context.window }, adPeer.opaqueId, { removeAd(adPeer, false) })) ?? .complete()
+            report { finished in (request |> afterDisposed(finished)).start() }
         case "adRemove":
             if context.isPremium {
                 _ = context.engine.accountData.updateAdMessagesEnabled(enabled: false).startStandalone()
@@ -434,7 +403,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         guard hasResultsForScope, let row = loomSearch.current(key, token: token), let payload = loomSearch.payload else { return }
         let valid = loomSearch.activation(key, token: token)
         let event = loomSearch.menuView?.menuInput ?? Platform.current.input.currentEvent
-        let isRecent = key.hasPrefix("recent.") || (key.hasPrefix("secret.") && payload.page == .recent)
+        let isRecent = payload.page == .recent && (key.hasPrefix("recent.") || key.hasPrefix("secret."))
 
         switch action {
         case "open":
@@ -467,10 +436,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             messagesSource = source
             if changed { reviseLoomInput() }
         case "control":
-            if isRecent {
-                if let rawId = row.peerId {
-                    _ = context.engine.peers.removeRecentlySearchedPeer(peerId: PeerId(rawId)).start()
-                }
+            if isRecent, let rawId = row.peerId {
+                _ = context.engine.peers.removeRecentlySearchedPeer(peerId: PeerId(rawId)).start()
             } else if let rawId = row.peerId, let peer = payload.renderedPeersById[rawId]?.peer ?? payload.peersById[rawId] {
                 setPeerAsTag?(peer)
             }

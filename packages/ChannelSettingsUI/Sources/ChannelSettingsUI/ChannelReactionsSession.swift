@@ -1,21 +1,23 @@
 import ChatModeTypes
-import FeatureNavigation; import Foundation
+import FeatureNavigation
+import Foundation
+import LocalAnimations
 import InputDataUI
 import InputTextView
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
+import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramMediaResources
+import TelegramEngineBackend
+import TelegramMediaImages
 import TelegramUtils
 
-final class ChannelReactionsSession: LoomBoundLibrary {
-    private static let paidReactionFile: TelegramMediaFile = {
-        let resource = LocalBundleResource(name: "premium_reaction_6", ext: "tgs")
-        return TelegramMediaFile(fileId: MediaId(namespace: 0, id: MediaId.Id(resource.name.hashValue)), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: nil, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil), .Animated, .FileName(fileName: "telegram-animoji.tgs")], alternativeRepresentations: [])
-    }()
+final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
+    private static let paidReactionFile = LocalAnimatedSticker.premium_reaction_6.file
 
     private let context: any AccountContextProtocol
     private let peerId: PeerId
@@ -23,6 +25,7 @@ final class ChannelReactionsSession: LoomBoundLibrary {
     private let paidId = ChannelReactionsSession.paidReactionFile.fileId.id
     private let paidPickerId: Int64?
     private let opening: LoomScreenArguments
+    private let boostRequest = MetaDisposable()
     private var picker: (any EmojiPicker)?
     private var picked: ((Int64, String) -> Void)?
     private var pickedFiles: [Int64: TelegramMediaFile] = [:]
@@ -43,9 +46,9 @@ final class ChannelReactionsSession: LoomBoundLibrary {
         }
         let allowed: PeerAllowedReactions? = opening.native("allowed")
         if opening.id == "peerinfo.reactions" {
-            screen.images = ReactionsLoomImages(context: context)
+            screen.images = reactionImages(fallback: screen.images)
             screen.state["hasPicker"] = .bool(context.reactions.available != nil)
-            if case let .limited(reactions)? = allowed { screen.state["limited"] = .list(reactions.map { .string(reactionId($0)) }) }
+            if case let .limited(reactions)? = allowed { screen.state["limited"] = .list(reactions.map { .string($0.loomReaction.id) }) }
             if case .empty? = allowed { screen.state["disabled"] = true }
         } else {
             screen.stickers.append(Self.paidReactionFile)
@@ -53,22 +56,32 @@ final class ChannelReactionsSession: LoomBoundLibrary {
             switch allowed {
             case .all?: screen.state["allowed"] = "all"
             case .empty?: screen.state["allowed"] = "empty"
-            case let .limited(reactions)?:
-                screen.state["allowed"] = .list(reactions.map { reaction in
-                    switch reaction {
-                    case let .builtin(emoji): return ["builtin": .string(emoji)]
-                    case let .custom(id): return ["custom": .string(String(id))]
-                    case .stars: return ["stars": true]
-                    }
-                })
+            case let .limited(reactions)?: screen.state["allowed"] = .list(reactions.map { $0.loomReaction.value })
             case nil: break
             }
         }
     }
 
-    deinit {
+    deinit { close() }
+
+    func close() {
+        boostRequest.dispose()
         picker?.controller.closePopover()
     }
+
+    func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .channelBoosts(key) = read.fields, opening.id == "channel.reactions",
+              context.account === backend.engine.account, key == String(peerId.toInt64()) else { return nil }
+        let status = context.engine.peers.getChannelBoostStatus(peerId: peerId) |> map { status in
+            LoomAppDataUpdate(["status": status?.loomBoostStatus ?? .null])
+        }
+        let request = (backend.visible(peerId, status) |> deliverOnMainQueue).start(next: emit)
+        boostRequest.set(request)
+        return request.dispose
+    }
+
+    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
 
     private func selectedIds(_ selected: Value) -> [Int64] {
         (selected.asList ?? []).compactMap { value in
@@ -81,22 +94,18 @@ final class ChannelReactionsSession: LoomBoundLibrary {
         case "pick":
             guard args.count == 3, let event = args[0].asString, let anchor = args[1].asString,
                   let view = call.origin as? LoomView, view.element(id: anchor) != nil else { return }
-            let picker: any EmojiPicker
-            if let current = self.picker {
-                picker = current
-            } else {
-                guard let created = AppActions.perform(.featureEmojiPicker, context, ("channelReactions", peerId, selectedIds(args[2]), { [weak self] sticker, _ in
+            if picker == nil {
+                picker = AppActions.perform(.featureEmojiPicker, context, ("channelReactions", peerId, selectedIds(args[2]), { [weak self] sticker, _ in
                     guard let self else { return }
                     let file = sticker.file._parse()
                     let id = file.fileId.id
-                    let builtinEmoji = self.builtins[id].map { if case let .builtin(value) = $0 { return value }; return "" }
+                    let builtinEmoji = self.builtins[id]?.string
                     let customEmojiText = file.attributes.compactMap { if case let .CustomEmoji(_, _, alt, _) = $0 { return alt }; return nil }.first
                     self.pickedFiles[id] = file
                     self.picked?(id, builtinEmoji ?? customEmojiText ?? file.stickerText ?? clown)
-                })) ?? nil else { return }
-                picker = created
-                self.picker = picker
+                })) ?? nil
             }
+            guard let picker else { return }
             picked = { id, emoji in call.send(event, [.string(String(id)), .string(emoji)]) }
             picker.select(selectedIds(args[2]))
             LoomPopovers.show(picker.controller, in: view, element: anchor, edge: .maxY, inset: NSMakePoint(-325, -200), isStatic: true, closeOnMouseExit: false)
@@ -119,6 +128,20 @@ final class ChannelReactionsSession: LoomBoundLibrary {
             }
         default:
             break
+        }
+    }
+
+    private func reactionImages(fallback: LoomImageSource?) -> LoomMediaImages {
+        let postbox = context.account.postbox
+        let available = Dictionary((context.reactions.available?.enabled ?? []).map { ("reaction:" + $0.value.loomReaction.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return LoomMediaImages(fallback: fallback) { key in
+            guard let reaction = available[key] else { return nil }
+            let file = reaction.centerAnimation?._parse() ?? reaction.selectAnimation._parse()
+            return LoomMediaImages.Item(media: file, dimensions: nil, arguments: { size, _, _ in
+                TransformImageArguments(corners: .init(), imageSize: CGSize(width: size.width * 2, height: size.height * 2), boundingSize: size)
+            }) { scale in
+                chatMessageSticker(postbox: postbox, file: .standalone(media: file), small: false, scale: scale)
+            }
         }
     }
 }

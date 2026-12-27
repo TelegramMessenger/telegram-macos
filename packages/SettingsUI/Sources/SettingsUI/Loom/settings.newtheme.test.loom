@@ -115,3 +115,12 @@ test "a name over 100 characters shakes the field and creates no theme" {
     expectCall("ui.shake", args: ["name"], count: 1)
     expect(!creating)
 }
+
+test "the name fills its card and leaves room for the counter only near the limit" {
+    set(name: "Night")
+    expect(element("name").frame.x + element("name").frame.width > 360)
+    set(name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(element("name").frame.x + element("name").frame.width < 360)
+    set(name: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(element("name").frame.x + element("name").frame.width < 360)
+}

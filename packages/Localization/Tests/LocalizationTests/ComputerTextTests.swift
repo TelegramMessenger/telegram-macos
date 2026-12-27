@@ -38,6 +38,17 @@ final class ComputerTextTests: XCTestCase {
         XCTAssertEqual(text("Test.Place", [:], second: ["Test.Place": "En este Mac", "Test.Place_computer": "En este ordenador"]), "En este ordenador")
     }
 
+    func testATranslatedButtonNamesTheFolderAndNotFinder() throws {
+        try load(try english())
+        let german = ["Messages.File.State.Local": "Im Finder anzeigen", "SavedAs.ModalOk": "Gesichert! [Im Finder anzeigen]()", "Gallery.Context.Alert.Downloaded": "Geladen. [Im Finder anzeigen](finder)", "AppDelegate.ShowFolder": "Ordner anzeigen"]
+        XCTAssertEqual(text("Messages.File.State.Local", german), "Ordner anzeigen")
+        XCTAssertEqual(text("SavedAs.ModalOk", german), "Gesichert! [Ordner anzeigen]()")
+        XCTAssertEqual(text("Gallery.Context.Alert.Downloaded", german), "Geladen. [Ordner anzeigen](finder)")
+        XCTAssertEqual(text("Messages.File.State.Local", german, computer: false), "Im Finder anzeigen")
+        XCTAssertEqual(text("Messages.File.State.Local", ["Messages.File.State.Local": "Im Finder anzeigen"]), "Im Finder anzeigen")
+        XCTAssertEqual(text("Messages.File.State.Local", [:], second: german), "Ordner anzeigen")
+    }
+
     func testTheMacKeepsItsTexts() {
         XCTAssertEqual(text("Test.Place", [:], computer: false), "On this Mac")
         XCTAssertEqual(text("Test.Place", ["Test.Place": "Sur ce Mac", "Test.Place_computer": "Sur cet ordinateur"], computer: false), "Sur ce Mac")

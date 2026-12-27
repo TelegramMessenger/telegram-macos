@@ -12,7 +12,6 @@ import PlatformServices
 import LoomAppKit
 #endif
 import InputView
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnRowInteractionTests: ChatUITestCase {

@@ -20,6 +20,12 @@ public extension PlatformEventKind {
 
 private extension KeyboardKey {
     var routed: UInt16 { self == .All ? LoomWindowRouter.anyKey : rawValue }
+    func leavesMenu(with modifiers: PlatformModifierFlags) -> Bool { modifiers.contains(.option) || !modifiers.isEmpty && ![.C, .Tab, .UpArrow, .DownArrow].contains(self) }
+}
+
+private func closingMenu(_ result: KeyHandlerResult) -> KeyHandlerResult {
+    if result == .invoked { LoomMenuPresenter.closeAll() }
+    return result
 }
 
 public extension HandlerWindow {
@@ -35,6 +41,7 @@ public extension HandlerWindow {
     func remove(_ kind: PlatformEventKind, of owner: AnyObject) { router.removePointer(kind.loomKind, of: owner) }
 
     func set(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags?, with owner: AnyObject, priority: HandlerPriority = .low, _ handler: @escaping (PlatformInputEvent) -> KeyHandlerResult) {
+        let handler = modifiers.map(key.leavesMenu) == true ? { closingMenu(handler($0)) } : handler
         router.setKey(key.routed, with: owner, priority: priority, modifiers: modifiers.map { LoomModifierFlags(rawValue: $0.rawValue) }) { $0.platformEvent.map(handler) ?? .rejected }
     }
 
@@ -50,7 +57,7 @@ public extension HandlerWindow {
     func set(copyHandler: @escaping () -> Void, with owner: AnyObject) { router.setCopy(with: owner, copyHandler) }
 
     func set(shortcut command: String, with object: AnyObject, priority: HandlerPriority = .low, handler: @escaping (PlatformInputEvent?) -> KeyHandlerResult) {
-        router.setShortcut(command, with: object, priority: priority) { handler($0?.platformEvent) }
+        router.setShortcut(command, with: object, priority: priority) { closingMenu(handler($0?.platformEvent)) }
     }
 
     func remove(shortcut command: String, object: AnyObject) { router.removeShortcut(command, of: object) }

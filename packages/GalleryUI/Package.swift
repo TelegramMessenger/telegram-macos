@@ -85,7 +85,7 @@ let screens: [Target] = [
             "GalleryPlayer",
             "GalleryRules",
             "GalleryRecognition",
-            .product(name: "ChatPermissions", package: "ChatModeTypes"),
+            .product(name: "CaptureExclusion", package: "ChatHeaderPanels"), .product(name: "ChatPermissions", package: "ChatModeTypes"),
             .product(name: "LockdownDialogs", package: "LockdownMode"),
             .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "LoomCore", package: "Loom"),
@@ -100,7 +100,7 @@ let screens: [Target] = [
         name: "GalleryUITests",
         dependencies: [
             "GalleryPlayer",
-            "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"),
+            "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "UITestSupport", package: "TelegramUtils"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),
@@ -112,7 +112,7 @@ let screens: [Target] = [
         ] + macTests,
         path: "Tests/GalleryUITests"),
     .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
-    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules"]),
+    .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules", .product(name: "PlatformTestSupport", package: "PlatformServices")]),
 ]
 
 package = Package(
@@ -124,7 +124,7 @@ package = Package(
         .library(name: "GalleryRules", targets: ["GalleryRules"]),
     ],
     dependencies: [
-        .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "ChatHeaderPanels", path: "../ChatHeaderPanels"), .package(name: "LockdownMode", path: "../LockdownMode"), .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),

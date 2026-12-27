@@ -423,9 +423,8 @@ open class LoomScreenModal: ModalPresentable {
         guard force || input != appliedButton else { return }
         appliedButton = input
         let r: LoomRecord = if case let .record(dict)? = input.record { dict } else { [:] }
-        let collapsed = input.morphedHidden ? true : r["collapsed"]?.isTruthy
-        if let collapsed, collapsed != (interactions.height == 0) {
-            modal?.setInteractionHeight(height: collapsed ? 0 : expandedBarHeight)
+        if let collapsed = input.morphedHidden ? true : r["collapsed"]?.isTruthy, collapsed != (interactions.height == 0) {
+            setBarHeight(collapsed ? 0 : expandedBarHeight)
             updateSize(true)
         }
         let imageName = r["image"]?.asString ?? ""
@@ -648,15 +647,16 @@ open class LoomScreenModal: ModalPresentable {
         return Self.themeColor(value, in: theme)
     }
     private func applyBarHeight(_ height: CGFloat?) -> Bool {
-        guard let interactions, let modal else { return false }
+        guard let interactions, modal != nil else { return false }
         let height = height ?? CGFloat(meta["buttonHeight"]?.asDouble ?? Double(LoomScreens.defaultButtonHeight(screen: chromeScreenId)))
         expandedBarHeight = height
         guard interactions.height != 0, interactions.height != height else { return false }
-        modal.setInteractionHeight(height: height)
-        screen.modalBottomInset = interactions.contentFlowsBehind ? height : 0
-        pages.forEach { $0.modalBottomInset = screen.modalBottomInset }
-        pendingPage?.modalBottomInset = screen.modalBottomInset
+        setBarHeight(height)
         return true
+    }
+    private func setBarHeight(_ height: CGFloat) {
+        modal?.setInteractionHeight(height: height)
+        ([screen, pendingPage].compactMap { $0 } + pages).forEach { $0.modalBottomInset = interactions?.contentFlowsBehind == true ? height : 0 }
     }
     private var hasHeader: Bool {
         if let header = stateChrome.header { return header }
@@ -719,7 +719,7 @@ open class LoomScreenModal: ModalPresentable {
     }
     func metaContentHeight(available: CGFloat) -> CGFloat? {
         let maximum = Self.inset(meta["maxHeight"])
-        let inset = Self.inset(meta["windowHeightInset"])
+        let inset = Self.inset(meta["windowHeightInset"]?.asString.flatMap(screen.slotValue) ?? meta["windowHeightInset"])
         let minimum = Self.inset(meta["minHeight"])
         guard maximum != nil || inset != nil || minimum != nil else { return nil }
         return min(max(currentPage.listHeight, minimum ?? 0), min(maximum ?? .greatestFiniteMagnitude, max(1, available - (inset ?? reservedHeight))))

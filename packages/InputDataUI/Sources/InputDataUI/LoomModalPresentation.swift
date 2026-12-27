@@ -18,13 +18,8 @@ public struct LoomModalStyle: Equatable {
     public static let background = LoomModalStyle(.animateBackground)
     public static let overlay = LoomModalStyle(overlay: true)
     public init?(name: String) {
-        switch name {
-        case "sheet": self = .sheet
-        case "alert": self = .alert
-        case "fade": self = .fade
-        case "overlay": self = .overlay
-        default: return nil
-        }
+        guard let style = ["sheet": Self.sheet, "alert": .alert, "fade": .fade, "overlay": .overlay][name] else { return nil }
+        self = style
     }
     public static func scale(from rect: NSRect) -> LoomModalStyle { LoomModalStyle(.scaleFrom(rect)) }
     public var overlaid: LoomModalStyle { LoomModalStyle(motion, overlay: true, animated: animated) }
@@ -327,12 +322,11 @@ public class ModalInteractions {
 final class ModalChromeRecord {
     var themeBinding: LoomChromeTheme?
     let interactions: ModalInteractions?
+    var press: CGPoint?
     var appliedBadge: ModalHeaderBadge?
     var appliedFooterColors: [PlatformColor?]
     init(interactions: ModalInteractions?, badge: ModalHeaderBadge?) {
-        self.interactions = interactions
-        self.appliedBadge = badge
-        self.appliedFooterColors = ModalChromeState.footerColors(interactions)
+        (self.interactions, appliedBadge, appliedFooterColors) = (interactions, badge, ModalChromeState.footerColors(interactions))
     }
 }
 
@@ -588,6 +582,8 @@ extension LoomDocumentModal {
         (controller as? LoomScreenModal)?.presentationWindow = window
         let interactions = controller.modalInteractions
         let record = ModalChromeRecord(interactions: interactions, badge: controller.modalHeader?.center?.badge)
+        record.press = Platform.current.input.pressEvent(in: window, at: window.pointerLocation)?.locationInWindow
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak record] in record?.press = nil }
         interactions?.changed = { [weak controller] in controller?.modal?.updateChrome() }
         self.init(content: controller, window: window.native(), animated: animated, isOverlay: isOverlay, appear: animationType, parentView: LoomModalView.parentViewRedirect?(window.native()),
                   morphSource: morphSource, morphSnapshot: snapshot.map { ($0.image, $0.screenRect) }, morphRegion: region, hostState: record)
@@ -595,6 +591,9 @@ extension LoomDocumentModal {
     }
     var record: ModalChromeRecord? { hostState as? ModalChromeRecord }
     private var presentable: ModalPresentable? { content as? ModalPresentable }
+    func waits(at event: PlatformInputEvent) -> Bool {
+        !isClosing && rootView.view.superview == nil && record?.press.map { hypot($0.x - event.locationInWindow.x, $0.y - event.locationInWindow.y) < 8 } == true
+    }
     public var window: HandlerWindow { presentingWindow as! HandlerWindow }
     public var interactions: ModalInteractions? { record?.interactions }
     var overlayPresentation: ModalOverlay? { attachment as? ModalOverlay }
@@ -604,8 +603,7 @@ extension LoomDocumentModal {
         let footerColors = ModalChromeState.footerColors(record.interactions)
         rootView.images = ModalChromeState.images(controller: controller, interactions: record.interactions)
         if refreshTheme || badge != record.appliedBadge || footerColors != record.appliedFooterColors {
-            record.appliedBadge = badge
-            record.appliedFooterColors = footerColors
+            (record.appliedBadge, record.appliedFooterColors) = (badge, footerColors)
             var context = ModalChromeState.context(controller: controller, interactions: record.interactions)
             let lookup = context.theme.images
             context.theme.images = { [weak rootView] name in rootView?.images[name] ?? lookup?(name) }
@@ -615,11 +613,9 @@ extension LoomDocumentModal {
         if let size { resize(to: size, animated: animated, values: values) } else { apply(values) }
     }
     public func updateHeader(animated: Bool) {
-        guard presentable != nil else { return }
         updateChrome()
-        guard animated else { return }
-        let depth = (presentable as? LoomNavigationHost)?.stack.count ?? 1
-        rootView.play("retitle", [.int(depth), .bool(Platform.current.accessibility.reduceMotion)], onto: ["title": ["modal.title", "modal.subtitle"]])
+        guard animated, presentable != nil else { return }
+        rootView.play("retitle", [.int((presentable as? LoomNavigationHost)?.stack.count ?? 1), .bool(Platform.current.accessibility.reduceMotion)], onto: ["title": ["modal.title", "modal.subtitle"]])
     }
     public func setInteractionHeight(height: CGFloat) {
         interactions?.height = height
@@ -641,6 +637,7 @@ extension LoomModals {
         host.bind = { window, owner, bindings, content in
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal
+            window.set(.mouseDown, with: owner, priority: priority) { [weak modal = owner as? LoomDocumentModal] in modal?.waits(at: $0) == true ? .invoked : .rejected }
             if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: [.Home, .End, .PageUp, .PageDown]) }
             if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(any()) } }
             if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(escape()) } }
@@ -648,8 +645,8 @@ extension LoomModals {
             if let pointer = bindings.pointer { window.set(.mouseDown, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(pointer()) } }
             if let press = bindings.closingPress {
                 (owner as? LoomDocumentModal)?.rootView.redirectsMouse = true
-                for type in [PlatformEventKind.mouseDown, .rightMouseDown] {
-                    window.set(type, with: owner, priority: .supreme) { _ in press(); return .rejected }
+                for type in [PlatformEventKind.mouseDown, .rightMouseDown, .scroll] {
+                    window.set(type, with: owner, priority: .supreme) { if $0.kind != .scroll || $0.momentumScrollPhase == .none && ($0.scrollingDeltaX != 0 || $0.scrollingDeltaY != 0) { press() }; return .rejected }
                 }
             }
         }

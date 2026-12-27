@@ -1,6 +1,8 @@
+import format
 import ui
 
 func affiliateLifetime() = 2147483647
+func affiliateCommission(permille) = format.percent(permille / 1000.0, permille % 10 == 0 ? 0 : 1)
 func affiliateBotTitle(bot) = bot.title == "" ? l10n("Peer.DeletedUser") : bot.title
 func affiliateDuration(months) = months == affiliateLifetime() ? l10n("AffiliateProgram.DurationLifetime") : months < 12 ? l10nPlural("Timer.Months", months) : l10nPlural("Timer.Years", floor(months / 12))
 

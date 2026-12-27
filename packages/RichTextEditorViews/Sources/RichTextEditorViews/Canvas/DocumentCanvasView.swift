@@ -3,7 +3,7 @@ import struct RichTextEditorCore.Document
 import RichTextEditorCore
 
 @available(macOS 12, *)
-final class DocumentCanvasSession: DocumentEditor {
+public final class DocumentCanvasSession: DocumentEditor {
     let view: LoomView
     private var projectedViewport = CGRect.null
 
@@ -33,7 +33,7 @@ final class DocumentCanvasSession: DocumentEditor {
     private let markedInk = DocumentInk<DocumentMarkedText>()
 
     var emojiLayers: [String: HostedEmojiLayer] = [:]
-    var emojiLayerProvider: ((_ id: String, _ size: CGSize) -> EditorEmojiLayer?)? {
+    public var emojiLayerProvider: ((_ id: String, _ size: CGSize) -> EditorEmojiLayer?)? {
         didSet {
             updateEmojiWindowObservers()
             needsLayout = true
@@ -58,7 +58,7 @@ final class DocumentCanvasSession: DocumentEditor {
     var hasHiddenSpoilers = false
     var spoilerSelection: SpoilerSelection?
     var spoilerDustViews: [SpoilerKey: HostedSpoilerDust] = [:]
-    var spoilerEffectProvider: ((CGSize) -> SpoilerEffect)?
+    public var spoilerEffectProvider: ((CGSize) -> SpoilerEffect)?
     private var _spoilerOverlay: LoomPresentationHost?
     var spoilerOverlay: LoomPresentationHost {
         if let _spoilerOverlay { return _spoilerOverlay }
@@ -81,8 +81,8 @@ final class DocumentCanvasSession: DocumentEditor {
     var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> HostedMediaBlock? = { _, _, _ in nil }
     var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: HostedMediaBlock?) -> HostedMediaBlock?)?
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
-    var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?
-    var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
+    public var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?
+    public var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
     var selectionActions = EditorSelectionActions()
     var mediaGroupTileViews: [String: HostedMediaBlock] = [:]
     var mediaControlsViews: [String: HostedMediaControls] = [:]
@@ -123,7 +123,7 @@ final class DocumentCanvasSession: DocumentEditor {
     var isDraggingText = false
     var draggingTableKnob: TableRangeEnd?
     var textDragOrigin: CGPoint?
-    var showsTableControls: Bool = true {
+    public var showsTableControls: Bool = true {
         didSet { guard oldValue != showsTableControls else { return }; needsDisplay = true }
     }
 
@@ -131,7 +131,7 @@ final class DocumentCanvasSession: DocumentEditor {
         return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
     }
 
-    func handleKey(_ event: LoomPlatformEvent) -> Bool {
+    public func handleKey(_ event: LoomPlatformEvent) -> Bool {
         guard LoomView.keyName(event) == "return" else { return false }
         insertReturn(leavingBlock: event.eventModifiers.contains(.shift))
         return true
@@ -165,8 +165,8 @@ final class DocumentCanvasSession: DocumentEditor {
                        marks: DocumentInk<DocumentDecorations>(), hints: DocumentInk<DocumentDecorations>())
     var decoratedBoxes: [CanvasBlock] = []
 
-    var onCodeCopied: (() -> Void)?
-    var onCodeHeaderClicked: (() -> Void)?
+    public var onCodeCopied: (() -> Void)?
+    public var onCodeHeaderClicked: (() -> Void)?
 
     private(set) var scrolledRect: CGRect? {
         didSet {

@@ -20,7 +20,7 @@ public final class RichTextEditorView {
     private static let viewportDocument = RichEditorLoom.requiredDocument("rich.editor.viewport")
 
     public let view: LoomView
-    let canvas = DocumentCanvasSession()
+    public let canvas = DocumentCanvasSession()
     private var hostedTopClip: CGFloat = 0
     private var previousMaskBounds: Bool?
     private var viewport: Value = .null
@@ -49,24 +49,8 @@ public final class RichTextEditorView {
         layoutViewport()
     }
 
-    public var frame: NSRect {
-        get { view.frame }
-        set { view.frame = newValue }
-    }
-    public var bounds: NSRect { view.bounds }
-    public var window: LoomHostWindow? { view.window }
-
-    public func setFrameSize(_ size: NSSize) { view.setFrameSize(size) }
-    public func layoutSubtreeIfNeeded() { view.layoutSubtreeIfNeeded() }
-    public func convert(_ rect: NSRect, to target: LoomHost?) -> NSRect { view.convert(rect, to: target?.appKitView) }
-
     public var onWindowChange: ((LoomHostWindow?) -> Void)?
     public var onScrollToVisible: ((NSRect) -> Bool)?
-
-    public var editorAppearance: EditorAppearance {
-        get { canvas.editorAppearance }
-        set { canvas.editorAppearance = newValue }
-    }
 
     public var contentMargin: CGFloat {
         get { canvas.contentMargin }
@@ -93,25 +77,18 @@ public final class RichTextEditorView {
 
     public var inputResponder: LoomFocusTarget { canvas.view }
 
-    public var onReturnKey: (() -> Bool)? {
-        get { canvas.onReturnKey }
-        set { canvas.onReturnKey = newValue }
-    }
-
-    public func outgoingBlocks() -> [RichTextOutgoingBlock] { canvas.outgoingBlocks() }
-
     public var document: Document {
         get { Document(blocks: canvas.currentBlocks()) }
         set {
             var blocks = newValue.blocks
             if blocks.isEmpty { blocks = [.paragraph(ParagraphBlock(id: BlockID.generate()))] }
-            canvas.setBlocks(blocks, width: bounds.width)
+            canvas.setBlocks(blocks, width: view.bounds.width)
             view.needsLayout = true
         }
     }
 
     public func setOutgoingBlocks(_ blocks: [RichTextOutgoingBlock]) {
-        canvas.setOutgoingBlocks(blocks, width: bounds.width)
+        canvas.setOutgoingBlocks(blocks, width: view.bounds.width)
         view.needsLayout = true
     }
 
@@ -122,7 +99,7 @@ public final class RichTextEditorView {
     }
 
     private func layoutViewport() {
-        let width = bounds.width
+        let width = view.bounds.width
         canvas.setParagraphsWidthIfNeeded(width)
         if canvas.bounds.width != width {
             canvas.setFrameSize(CGSize(width: width, height: canvas.frame.height))
@@ -130,7 +107,7 @@ public final class RichTextEditorView {
         canvas.layoutSubtreeIfNeeded()
         let runtime = view.runtime
         guard runtime.handle("layoutViewport", [
-            .double(width), .double(bounds.height), .double(canvas.documentHeight),
+            .double(width), .double(view.bounds.height), .double(canvas.documentHeight),
             .bool(isScrollEnabled), .bool(showsScroller), .double(hostedTopClip)
         ]), let next = runtime.value(of: "viewport"), case let .record(metrics) = next else { return }
 
@@ -152,29 +129,6 @@ public final class RichTextEditorView {
         }
     }
 
-    public func toggleBold() { canvas.toggleBold() }
-    public func toggleItalic() { canvas.toggleItalic() }
-    public func toggleStrikethrough() { canvas.toggleStrikethrough() }
-    public func toggleUnderline() { canvas.toggleUnderline() }
-    public func toggleInlineCode() { canvas.toggleInlineCode() }
-    public func toggleSpoiler() { canvas.toggleSpoiler() }
-    public var spoilerEffectProvider: ((CGSize) -> SpoilerEffect)? {
-        get { canvas.spoilerEffectProvider }
-        set { canvas.spoilerEffectProvider = newValue }
-    }
-    public func setParagraphStyle(_ name: ParagraphStyleName) { canvas.setParagraphStyle(name) }
-    public func makeCodeBlock() { canvas.makeCodeBlock() }
-    public var isCaretInCodeBlock: Bool { canvas.isCaretInCodeBlock() }
-    public var caretCodeBlockLanguage: String? { canvas.caretCodeBlockLanguage() }
-    public func setCodeBlockLanguage(_ language: String?) { canvas.setCodeBlockLanguage(language) }
-    public var onCodeCopied: (() -> Void)? {
-        get { canvas.onCodeCopied }
-        set { canvas.onCodeCopied = newValue }
-    }
-    public var onCodeHeaderClicked: (() -> Void)? {
-        get { canvas.onCodeHeaderClicked }
-        set { canvas.onCodeHeaderClicked = newValue }
-    }
     public func registerSyntaxHighlighter(
         _ provider: ((_ language: String, _ text: String,
                       _ completion: @escaping ([RichTextSyntaxToken]?) -> Void) -> Void)?
@@ -182,71 +136,11 @@ public final class RichTextEditorView {
         canvas.syntaxHighlighter = provider
         canvas.scheduleSyntaxHighlightPass()
     }
-    public func wrapInBlockQuote() { canvas.wrapInBlockQuote() }
-    public func makePullQuote() { canvas.makePullQuote() }
-    public func setList(_ marker: ListMarker?) { canvas.setList(marker) }
-    public func undo() { canvas.effectiveUndoManager?.undo() }
-    public func redo() { canvas.effectiveUndoManager?.redo() }
-    public func removeAllUndoActions() { canvas.effectiveUndoManager?.removeAllActions() }
-
-    public var hasSelection: Bool { canvas.selFrom != canvas.selTo }
-    public func selectedBlocks() -> [Block] { canvas.selectedFragment() }
-    public func replaceSelection(with blocks: [Block]) { canvas.insertFragment(blocks) }
-
-    public func insertTableRowAbove() { canvas.insertTableRowAbove() }
-    public func insertTableRowBelow() { canvas.insertTableRowBelow() }
-    public func deleteTableRow() { canvas.deleteTableRow() }
-    public func insertTableColumnLeft() { canvas.insertTableColumnLeft() }
-    public func insertTableColumnRight() { canvas.insertTableColumnRight() }
-    public func deleteTableColumn() { canvas.deleteTableColumn() }
-    public func setTableColumnAlignment(_ alignment: TextAlignment) { canvas.setTableColumnAlignment(alignment) }
     public func setTableCellHighlight(_ color: PlatformColor) { canvas.setTableCellBackground(color.rgba) }
     public func removeTableCellHighlight() { canvas.setTableCellBackground(nil) }
-    public func toggleTableBordered() { canvas.toggleTableBordered() }
-    public func toggleTableCompact() { canvas.toggleTableCompact() }
     public var isCaretTableBordered: Bool { canvas.activeTable()?.box.bordered ?? true }
     public var isCaretTableCompact: Bool { canvas.activeTable()?.box.compact ?? false }
     public var isCaretInTable: Bool { canvas.activeTable() != nil }
-
-    public var showsTableControls: Bool {
-        get { canvas.showsTableControls }
-        set { canvas.showsTableControls = newValue }
-    }
-
-    public var pasteFragmentProvider: (() -> [Block]?)? {
-        get { canvas.hostPasteFragmentProvider }
-        set { canvas.hostPasteFragmentProvider = newValue }
-    }
-
-    public var withPasteContext: ((() -> Void) -> Void)? {
-        get { canvas.withPasteContext }
-        set { canvas.withPasteContext = newValue }
-    }
-
-    public func insertTable(rows: Int, cols: Int) { canvas.insertTable(rows: rows, columns: cols) }
-
-    public func insertButtonRow(with button: ButtonRef) { canvas.insertButtonRow(with: button) }
-    public var canInsertButtonRow: Bool { canvas.canInsertButtonRow }
-    public func insertInlineButton(with button: ButtonRef) { canvas.insertInlineButton(with: button) }
-    public var canInsertInlineButton: Bool { canvas.canInsertInlineButton }
-    public var onEditButtonRequested: ((_ button: ButtonRef, _ isBlockPill: Bool, _ completion: @escaping (ButtonRef?) -> Void) -> Void)? {
-        get { canvas.buttonEditRequested }
-        set { canvas.buttonEditRequested = newValue }
-    }
-
-    public func currentLink() -> String? { canvas.currentLink() }
-    public func selectedText() -> String { canvas.selectedText() }
-    public func applyLink(text: String, url: String?) { canvas.applyLink(text: text, url: url) }
-    public var hasStructuralTableSelection: Bool { canvas.tableSelection != nil }
-
-    public func indent() { canvas.indent() }
-    public func outdent() { canvas.outdent() }
-
-    public func insertText(_ text: String) { canvas.commitText(text) }
-    public func insertEmoji(id: String, altText: String? = nil) { canvas.insertEmoji(id: id, altText: altText) }
-    public func insertFormula(latex: String) { canvas.insertFormula(latex: latex) }
-    public func currentFormula() -> String? { canvas.currentFormula() }
-    public func registerEmojiLayerProvider(_ provider: @escaping (_ id: String, _ size: CGSize) -> EditorEmojiLayer?) { canvas.emojiLayerProvider = provider }
 
     public func insertMediaBlock(kind: String, mediaID: String) {
         guard let k = MediaKind(rawValue: kind) else { return }
@@ -266,7 +160,6 @@ public final class RichTextEditorView {
         guard let k = MediaGroupKind(rawValue: kind) else { return }
         canvas.insertMediaGroup(kind: k, mediaIDs: mediaIDs)
     }
-    public func registerMediaGroupMosaic(_ mosaic: @escaping (_ mediaIDs: [String], _ width: CGFloat) -> [CGRect]) { canvas.mediaGroupMosaic = mosaic }
     public func registerMediaGroupTileProvider(_ provider: @escaping (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> LoomHost?) {
         canvas.mediaGroupTileProvider = { mediaID, spoiler, size in
             provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) }
@@ -281,8 +174,6 @@ public final class RichTextEditorView {
         canvas.mediaControlsProvider = { context in provider(context).map { HostedMediaControls(view: $0, context: context) } }
     }
     public func addMediaToGroup(groupID: String, mediaIDs: [String]) { canvas.addMediaToGroup(groupID: BlockID(groupID), mediaIDs: mediaIDs) }
-    public func replaceGroupMedia(groupID: String, index: Int, newMediaID: String) { canvas.replaceGroupMedia(groupID: groupID, index: index, newMediaID: newMediaID) }
-    public func replaceMedia(blockID: String, newMediaID: String) { canvas.replaceMedia(blockID: blockID, newMediaID: newMediaID) }
     public func setMediaGroupKind(groupID: String, kind: String) {
         guard let k = MediaGroupKind(rawValue: kind) else { return }
         canvas.setMediaGroupKind(groupID: BlockID(groupID), kind: k)
@@ -302,18 +193,6 @@ public final class RichTextEditorView {
     public func setMediaSpoiler(blockID: String, tileIndex: Int?, spoiler: Bool) { canvas.setMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex, spoiler: spoiler) }
 
     public func selectAll() { canvas.selectedGlobalRange = (0, canvas.documentSizeValue) }
-    public func cut() { canvas.cut(nil) }
-    public func copySelection() { canvas.copy(nil) }
-    public func paste() { canvas.paste(nil) }
-
-    public func registerContextMenuHandler(_ handler: @escaping (_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool) {
-        canvas.contextMenuRequested = handler
-    }
-
-    public var menuPresenter: ((RichTextEditorMenuRequest) -> Void)? {
-        get { canvas.menuPresenter }
-        set { canvas.menuPresenter = newValue }
-    }
 
     public func makeEditorFirstResponder() { _ = view.window?.makeFirstResponder(canvas.view) }
 
@@ -327,8 +206,8 @@ public final class RichTextEditorView {
 
     public func scrollCaretToVisible() {
         DispatchQueue.main.async { [weak self] in
-            guard let self = self, self.window != nil else { return }
-            self.layoutSubtreeIfNeeded()
+            guard let self = self, self.view.window != nil else { return }
+            self.view.layoutSubtreeIfNeeded()
             let rect = self.canvas.view.convert(self.canvas.currentCaretRect(), to: self.view)
             guard rect.height > 0 else { return }
             let target = rect.insetBy(dx: 0, dy: -10)
@@ -337,21 +216,6 @@ public final class RichTextEditorView {
             self.view.runtime.handle("reveal", [.double(caret.minY), .double(caret.maxY)])
             self.view.updateNow()
         }
-    }
-
-    public func moveCaretToEnd() { canvas.moveCaretToEnd() }
-
-    public var selectedRange: (Int, Int) {
-        get { canvas.selectedGlobalRange }
-        set { canvas.selectedGlobalRange = newValue }
-    }
-
-    public func currentFormatState() -> CharacterFormatState { canvas.currentCharacterFormatState() }
-    public func currentParagraphFormatState() -> ParagraphFormatState { canvas.currentParagraphFormatState() }
-
-    public var onFormatStateChange: (() -> Void)? {
-        get { canvas.onSelectionOrFormatChange }
-        set { canvas.onSelectionOrFormatChange = newValue }
     }
 }
 

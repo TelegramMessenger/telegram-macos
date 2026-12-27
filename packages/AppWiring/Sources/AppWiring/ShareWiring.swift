@@ -6,14 +6,15 @@ import ChatListUI
 import EntertainmentUI
 import FeatureScreensUI
 import InputDataUI
+import InputTextView
 import LoomUI
 import Postbox
 import TelegramContext
 import TelegramTheme
 
 func connectSharing() {
-    ShareUIHooks.makeCommentAssistant = { context, presentation, origin, onEmoji, onMention in
-        AppShareCommentAssistant(context: context, presentation: presentation, origin: origin, onEmoji: onEmoji, onMention: onMention)
+    ShareUIHooks.makeCommentAssistant = { context, presentation, origin, onMention in
+        AppShareCommentAssistant(context: context, presentation: presentation, origin: origin, onMention: onMention)
     }
     ShareUIHooks.openForumTopic = { threadId, peerId, context, initialAction, isMonoforum, analyticsContext in
         ForumUI.openTopic(threadId, peerId: peerId, context: context, animated: true, addition: true, initialAction: initialAction, isMonoforum: isMonoforum, analyticsContext: analyticsContext)
@@ -21,7 +22,8 @@ func connectSharing() {
 }
 
 private final class AppShareCommentAssistant: ShareCommentAssistant {
-    let emojiController: LoomScreenHost?
+    private let emojiController: LoomScreenHost?
+    private weak var commentField: LoomRichInputControl?
     private let context: any AccountContextProtocol
     private let emojiPanel = EmojiesPanel()
     private let contextChatInteraction: ChatInteraction
@@ -33,7 +35,6 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         context: any AccountContextProtocol,
         presentation: TelegramPresentationTheme?,
         origin: AnalyticsContext,
-        onEmoji: @escaping (String, String?) -> Void,
         onMention: @escaping (String, [ChatTextInputAttribute]) -> Void
     ) {
         self.context = context
@@ -44,13 +45,10 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
         self.inputContextHelper = InputContextHelper(chatInteraction: contextChatInteraction)
 
         let interactions = EntertainmentInteractions(.emoji, peerId: PeerId(0))
-        interactions.sendEmoji = { emojiText, _ in
-            onEmoji(emojiText, nil)
-        }
-        interactions.sendAnimatedEmoji = { sticker, _, _, _, _ in
+        interactions.sendEmoji = { [weak self] text, _ in self?.commentField?.insert(.init(string: text)) }
+        interactions.sendAnimatedEmoji = { [weak self] sticker, _, _, _, _ in
             let file = sticker.file._parse()
-            let text = (file.customEmojiText ?? file.stickerText ?? "😀").fixed
-            onEmoji(text, String(file.fileId.id))
+            self?.commentField?.insert(.animated(file, text: (file.customEmojiText ?? file.stickerText ?? "😀").fixed))
         }
         emojiPanel.update(with: interactions, chatInteraction: contextChatInteraction)
 
@@ -60,6 +58,12 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
             self.contextChatInteraction.update { $0.withUpdatedEffectiveInputState(updated) }
             onMention(updated.inputText, updated.attributes)
         }
+    }
+
+    func showEmoji(in view: LoomView, field: String, anchor: String) {
+        guard let emojiController else { return }
+        commentField = LoomRichInputControl.find(in: view, id: field)
+        LoomPopovers.show(emojiController, in: view, element: anchor)
     }
 
     func updateMentions(state: ChatTextInputState, groupPeers: [Peer], in view: LoomView, anchor: LoomPresentationHost) {

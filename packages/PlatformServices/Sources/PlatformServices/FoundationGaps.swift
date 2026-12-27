@@ -125,85 +125,32 @@ public final class PortableHashTable<Object: AnyObject> {
 }
 
 public final class PortableCache<Key: AnyObject, Value: AnyObject> {
-    private struct Entry {
-        let key: Key
-        let value: Value
-        let cost: UInt
-        var lastUse: UInt64
-    }
-
-    private let lock = NSLock()
-    private var entries: [AnyHashable: Entry] = [:]
-    private var limits = (count: 0, cost: 0)
-    private var cost: UInt = 0
-    private var uses: UInt64 = 0
-    var storedCount: Int { lock.withLock { entries.count } }
+    private let entries = MemoryCache<AnyHashable, (key: Key, value: Value)>()
+    var storedCount: Int { entries.count }
 
     public init() {}
 
     public var countLimit: Int {
-        get { lock.withLock { limits.count } }
-        set { change { limits.count = newValue; return nil } }
+        get { entries.maximumCount == .max ? 0 : entries.maximumCount }
+        set { entries.maximumCount = newValue > 0 ? newValue : .max }
     }
 
     public var totalCostLimit: Int {
-        get { lock.withLock { limits.cost } }
-        set { change { limits.cost = newValue; return nil } }
+        get { entries.maximumCost == .max ? 0 : entries.maximumCost }
+        set { entries.maximumCost = newValue > 0 ? newValue : .max }
     }
 
-    public func object(forKey key: Key) -> Value? {
-        let id = Self.id(key)
-        return lock.withLock {
-            uses += 1
-            entries[id]?.lastUse = uses
-            return entries[id]?.value
-        }
-    }
+    public func object(forKey key: Key) -> Value? { entries.value(forKey: Self.id(key))?.value }
 
     public func setObject(_ value: Value, forKey key: Key, cost: Int = 0) {
-        let id = Self.id(key), cost = UInt(max(0, cost))
-        change {
-            let replaced = remove(id)
-            uses += 1
-            entries[id] = Entry(key: key, value: value, cost: cost, lastUse: uses)
-            self.cost &+= cost
-            return replaced
-        }
+        if !entries.insert((key, value), forKey: Self.id(key), cost: max(0, cost)) { entries.removeAll() }
     }
 
-    public func removeObject(forKey key: Key) {
-        let id = Self.id(key)
-        change { remove(id) }
-    }
+    public func removeObject(forKey key: Key) { entries.removeValue(forKey: Self.id(key)) }
 
-    public func removeAllObjects() {
-        let released = lock.withLock {
-            defer { (entries, cost) = ([:], 0) }
-            return entries
-        }
-        withExtendedLifetime(released) {}
-    }
+    public func removeAllObjects() { entries.removeAll() }
 
     private static func id(_ key: Key) -> AnyHashable { key as? AnyHashable ?? AnyHashable(ObjectIdentifier(key)) }
-
-    private var isOverLimit: Bool {
-        limits.count > 0 && entries.count > limits.count || limits.cost > 0 && cost > UInt(limits.cost)
-    }
-
-    private func change(_ body: () -> Entry?) {
-        var released: [Entry?] = []
-        lock.withLock {
-            released.append(body())
-            while isOverLimit, let oldest = entries.min(by: { $0.value.lastUse < $1.value.lastUse }) { released.append(remove(oldest.key)) }
-        }
-        withExtendedLifetime(released) {}
-    }
-
-    private func remove(_ id: AnyHashable) -> Entry? {
-        guard let entry = entries.removeValue(forKey: id) else { return nil }
-        cost &-= entry.cost
-        return entry
-    }
 }
 
 #if canImport(Darwin)

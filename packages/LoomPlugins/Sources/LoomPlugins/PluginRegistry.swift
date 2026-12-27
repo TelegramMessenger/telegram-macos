@@ -478,13 +478,17 @@ public final class LoomPluginRegistry {
         index.records[id]?.scheduledNotifications ?? []
     }
 
+    var firstNotifications: [(LoomPluginRecord, LoomPluginScheduledNotification)] {
+        records.compactMap { record in
+            guard record.enabled, record.grants.contains("notifications"), let item = record.scheduledNotifications?.first else { return nil }
+            return (record, item)
+        }
+    }
+
     func popDueNotification(now: Int, canDeliver: (String) -> Bool)
         -> (pluginID: String, pluginName: String, notification: LoomPluginScheduledNotification)? {
-        let due = records.compactMap { record -> (LoomPluginRecord, LoomPluginScheduledNotification)? in
-            guard record.enabled, record.grants.contains("notifications"), canDeliver(record.manifest.id),
-                  let item = record.scheduledNotifications?.first, item.fireAt <= now else { return nil }
-            return (record, item)
-        }.min { ($0.1.fireAt, $0.0.manifest.id) < ($1.1.fireAt, $1.0.manifest.id) }
+        let due = firstNotifications.filter { $1.fireAt <= now && canDeliver($0.manifest.id) }
+            .min { ($0.1.fireAt, $0.0.manifest.id) < ($1.1.fireAt, $1.0.manifest.id) }
         guard let (record, item) = due,
               (try? cancelNotification(item.id, plugin: record.manifest.id, digest: record.digest)) != nil else { return nil }
         return (record.manifest.id, record.manifest.name, item)

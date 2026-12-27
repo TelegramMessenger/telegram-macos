@@ -121,6 +121,7 @@ The integer keys in `style.tokens` follow these ranges.
 | chatStackBack | 0–1 | Show a back action on nested chat pages. |
 | chatDateCalendar | 0–1 | Use the chat history calendar for date jumps. |
 | datePillFullWidth | 0–1 | Center chat dates across the visible history width. |
+| datePillFullDate | 0–1 | Show the month and day in semibold for chat dates, including today. |
 | folderSettingsLayout | 0–1 | Use two-line folder rows and radio controls for tab placement and appearance. |
 | proxySettingsLayout | 0–1 | Show proxy choices and servers in a compact dialog with footer actions. |
 | languagePackLayout | 0–1 | Use 56-point language rows with the native name first and no separators. |
@@ -160,6 +161,7 @@ The integer keys in `style.tokens` follow these ranges.
 | alertWidth, alertOptionsWidth | 280–480, 280–560 | Width of an alert, 280 and 350 by default; density doesn't scale them. `alerts.modal` measures its buttons and options and takes at least alertWidth, wider for long buttons, and up to alertOptionsWidth for long options |
 | bubbleRadius | 0–24 | Message bubble corner radius, 16 by default |
 | bubbleRadiusSmall | 0–24 | Corner radius on the side where a bubble touches a grouped neighbour, at most bubbleRadius, 8 by default |
+| bubbleLinkUnderline | 0–1 | 0 shows links in message bubbles without a line under them. A link in the same colour as the text keeps its line. 1 by default |
 | metaFontSize | 9–16 | Size of the time, edited mark, views and admin rank in bubbles, 11 by default |
 | nameFontWeight | 400–700 | Weight of the author name and the "via @bot" line at the top of a bubble: 400 regular, 500 medium (the default, from `chat.history.fonts`), 600 semibold, 700 bold |
 | bubblePadding | 4–24 | Horizontal text padding inside a message bubble, 11 by default |
@@ -202,6 +204,7 @@ The integer keys in `style.tokens` follow these ranges.
 | avatarColumn | 28–56 | Space the author's userpic reserves before a bubble, 36 by default |
 | servicePillHorizontalInset | 4–20 | Space before and after the text of date pills and the comments separator in the message history, 8 by default |
 | dateRowHeight | 24–48 | Height of a date separator row in the message history and of the floating date, 30 by default |
+| datePillBottomInset | 0–20 | Padding below the date text. Defaults to the vertical service text inset. |
 | datePillTop | 0–20 | Distance from the top of that row to its date pill; 0 by default centres the pill |
 | unreadRowHeight | 24–64 | Height of the unread messages row in the message history, 32 by default; `UnreadSeparator` gets it as `height`, and with bubbleGroupGap it sets the space between the bar and the bubbles around it |
 | historyBottomInset | 0–40 | Space between the last row of the message history and the top of the composer (a bubble ends bubbleGroupGap − 2 above its row's bottom). Without it the history ends 8 above a composer 52 or taller, and at least 60 above the window bottom |

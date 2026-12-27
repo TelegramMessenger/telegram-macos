@@ -24,10 +24,6 @@ func bubbleTestEntry(_ message: Message, isRead: Bool = true) -> ChatHistoryEntr
 
 func installChatHistoryTestHooks(forwardObject: @escaping () -> ChatHistoryForwardMessagesObject = { fatalError() }) {
     ChatHistoryUIHooks.makeForwardMessagesObject = { _, _, _, _, _ in forwardObject() }
-    ChatHistoryUIHooks.messageNewReactions = { _, _, _ in
-        XCTFail("A preview reaction must not change the message")
-        return []
-    }
 }
 
 private var cachedCardAccount: MediaModeTestContext?

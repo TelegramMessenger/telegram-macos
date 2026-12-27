@@ -370,7 +370,7 @@ ScrollPage {
 
             if tx.showProfileFooter {
                 Spacer().frame(height: 10)
-                Label(text: l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: infoInset, top: 4, bottom: 3).fillWidth().id("profileFooter")
+                Label(text: replace(l10n(tx.savedToProfile ? "Star.Transaction.StarGift.ShownInProfile" : "Star.Transaction.StarGift.HidInProfile"), " >", fromCodepoints([160]) + ">"), role: .primary, tone: .muted).accessibility(role: "").markdown().textAlign(.center).onLink { emit("toggleProfile") }.padding(h: infoInset, top: 4, bottom: 3).fillWidth().id("profileFooter")
             }
 
             if tx.showTosFooter {

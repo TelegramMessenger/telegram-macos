@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomCore
@@ -6,7 +7,7 @@ import LoomUI
 import SwiftSignalKit
 import TelegramContext
 
-public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, signal: @escaping (Signal<VideoAvatarGeneratorState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
+public func selectVideoAvatar(context: any AccountContextProtocol, path: String, localize caption: String, signal: @escaping (Signal<VideoAvatarState, NoError>) -> Void, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)? = nil) {
     guard let video = EditedAvatarVideo(path: path), let contentSize = context.window.contentHost?.bounds.size else {
         signal(.single(.error))
         return
@@ -33,7 +34,7 @@ extension Value: VideoAvatarArgument {
 }
 
 private final class VideoAvatarSession: LoomScreenLibrary {
-    let result = Promise<VideoAvatarGeneratorState>()
+    let result = Promise<VideoAvatarState>()
     let images = VideoAvatarLoomImages()
     weak var screen: LoomScreenController?
     private let video: EditedAvatarVideo
@@ -41,7 +42,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
     private let thumbnailDisposable = MetaDisposable()
     private let previewDisposable = MetaDisposable()
     private var requests = VideoAvatarRequests()
-    private var pendingExport: (request: Int, signal: Promise<VideoAvatarGeneratorState>)?
+    private var pendingExport: (request: Int, signal: Promise<VideoAvatarState>)?
 
     init(video: EditedAvatarVideo, confirm: ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) {
         self.video = video
@@ -140,7 +141,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
 
     private func export(request: Int, crop: VideoAvatarCrop, trim: VideoAvatarTrim, frame: Double?, approve: @escaping () -> Void) {
         guard let states = video.export(crop: crop, trim: trim, frame: frame) else { return }
-        let export = Promise<VideoAvatarGeneratorState>()
+        let export = Promise<VideoAvatarState>()
         export.set(states)
         pendingExport = (request, export)
         guard let confirm else {
