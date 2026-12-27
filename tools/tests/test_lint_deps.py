@@ -973,6 +973,34 @@ let important = "import Fake"
         self.assertEqual(code2, 0)
         self.assertNotIn("--- a/packages/Feature/Package.swift", out2)
 
+    def test_fix_unused_preserves_each_portable_manifest_architecture(self):
+        for platform in ("Linux", "Windows"):
+            for architecture, alternative in (("x86_64", "arm64"), ("arm64", "x86_64")):
+                with self.subTest(platform=platform, architecture=architecture):
+                    repo = Repo(self)
+                    repo.package("Native", simple("Native"))
+                    repo.package("Dead", simple("Dead"))
+                    manifest = simple("Feature", ["Native", "Dead"], sources_path="Sources/Normal")
+                    branch = f"""#if os({platform}) && arch({alternative})
+let featurePath = "Sources/Normal"
+#elseif os({platform}) && arch({architecture})
+let featurePath = "Sources/Specific"
+#else
+let featurePath = "Sources/Normal"
+#endif
+"""
+                    manifest = manifest.replace("let package = Package(", branch + "let package = Package(")
+                    manifest = manifest.replace('path: "Sources/Normal"', "path: featurePath")
+                    folder = repo.package("Feature", manifest, {
+                        "Sources/Normal/Feature.swift": "public let ordinary = 1\n",
+                        "Sources/Specific/Feature.swift": "import Native\npublic let specific = 1\n",
+                    })
+                    code, output = repo.run("--fix-unused")
+                    self.assertEqual(code, 0, output)
+                    after = (folder / "Package.swift").read_text()
+                    self.assertIn('("Native", "../Native")', after, output)
+                    self.assertNotIn('("Dead", "../Dead")', after, output)
+
     def test_fix_unused_keeps_shared_package_used_by_platform_target(self):
         repo = Repo(self)
         repo.package("SharedDep", simple("SharedDep"), {"Sources/SharedDep/SharedDep.swift": "public struct SharedValue {}\n"})

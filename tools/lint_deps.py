@@ -129,14 +129,14 @@ def report_path(path, root):
 
 
 class Package:
-    def __init__(self, root, directory, platform="macOS", portable=False):
+    def __init__(self, root, directory, platform="macOS", portable=False, architecture="arm64"):
         self.root = root
         self.directory = directory
         self.rel = report_path(directory, root)
         self.manifest = os.path.join(directory, "Package.swift")
         with open(self.manifest, encoding="utf-8") as fh:
             self.text = fh.read()
-        self.env = evaluate(self.text, platform=platform, portable=portable)
+        self.env = evaluate(self.text, platform=platform, portable=portable, architecture=architecture)
         call = self.env.get("package")
         if not isinstance(call, Call) or call.name != "Package":
             raise ManifestError(f"{self.rel}/Package.swift: no `let package = Package(...)`")
@@ -208,9 +208,10 @@ def _elems_values(value):
 
 
 class Graph:
-    def __init__(self, root, platform="macOS", portable=False):
+    def __init__(self, root, platform="macOS", portable=False, architecture="arm64"):
         self.root = os.path.abspath(root)
         self.platform = platform
+        self.architecture = architecture
         self.portable = portable
         self.packages = {}
         self.by_dir = {}
@@ -229,7 +230,7 @@ class Graph:
                     self.errors.append(f"{rel} is not checked out: git submodule update --init -- {rel}")
                 continue
             try:
-                package = Package(self.root, directory, platform=platform, portable=portable)
+                package = Package(self.root, directory, platform=platform, portable=portable, architecture=architecture)
             except (ManifestError, OSError, UnicodeDecodeError) as error:
                 self.errors.append(f"{rel}/Package.swift: {error}")
                 continue
@@ -1379,8 +1380,8 @@ def removable_pairs(result):
     return pairs
 
 
-def declared_dependencies(text, platform="macOS", portable=False):
-    env = evaluate(text, platform=platform, portable=portable)
+def declared_dependencies(text, platform="macOS", portable=False, architecture="arm64"):
+    env = evaluate(text, platform=platform, portable=portable, architecture=architecture)
     call = env.get("package")
     out = {}
     if not isinstance(call, Call):
@@ -1404,8 +1405,10 @@ def fix_unused(root, result, include_tests, only_packages):
     diffs = []
     skipped = []
     platform_views = [
-        ("Linux", "Linux", True, Graph(root, platform="Linux", portable=True)),
-        ("Windows", "Windows", True, Graph(root, platform="Windows", portable=True)),
+        (f"{platform} ({architecture})", platform, True,
+         Graph(root, platform=platform, portable=True, architecture=architecture))
+        for platform in ("Linux", "Windows") for architecture in ("x86_64", "arm64")
+    ] + [
         ("macOS (portable)", "macOS", True, Graph(root, platform="macOS", portable=True)),
     ]
 
@@ -1555,8 +1558,8 @@ def fix_unused(root, result, include_tests, only_packages):
         try:
             before = declared_dependencies(text)
             after = declared_dependencies(new_text)
-            for _, platform, portable, _ in platform_views:
-                declared_dependencies(new_text, platform=platform, portable=portable)
+            for _, platform, portable, pgraph in platform_views:
+                declared_dependencies(new_text, platform=platform, portable=portable, architecture=pgraph.architecture)
         except ManifestError as error:
             skipped.append(f"{package.rel}: the edit would not parse ({error})")
             continue
