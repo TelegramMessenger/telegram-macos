@@ -1,5 +1,9 @@
 #![forbid(unsafe_code)]
 
+mod answer;
+
+pub use answer::{Answer, CardState, HistoryEdit, Record, Speaker};
+
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::hash::Hash;

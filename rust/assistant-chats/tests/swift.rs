@@ -76,3 +76,15 @@ fn recorded_answers_of_swift() {
         assert_eq!(compare::answer(case), expected, "{case}");
     }
 }
+
+#[allow(dead_code)]
+#[path = "../examples/answers.rs"]
+mod answers;
+
+#[test]
+fn recorded_answer_runs_of_swift() {
+    for line in include_str!("swift_answers.txt").split('\n').filter(|line| !line.is_empty()) {
+        let (case, expected) = line.split_once('>').unwrap();
+        assert_eq!(answers::answer(case), expected, "{case}");
+    }
+}
