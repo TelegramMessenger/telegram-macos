@@ -185,7 +185,8 @@ private extension ChatLoomDrawnStickerPlayer {
             let parameters = item.parameters
             self.mirror = parameters?.mirror ?? false
             let colors = parameters?.colors ?? []
-            let policy: LottiePlayPolicy = LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended) ? .onceEnd : .loop
+            let loops = item.context.autoplayMedia.loopAnimatedStickers && !LockdownContentPolicy.restrictsAutomaticMedia(scope: .extended)
+            let policy: LottiePlayPolicy = loops ? .loop : .onceEnd
             let fitted = file.dimensions?.size.aspectFitted(size) ?? size
             layer = InlineStickerItemLayer(account: item.context.account, file: file, size: fitted, playPolicy: policy,
                                            getColors: colors.isEmpty ? nil : { _ in colors })

@@ -398,7 +398,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var globalLocationId: ChatLocation? { nil }
     lazy var diceCache = DiceCache(postbox: account.postbox, engine: engine)
     let captureExclusionManager = CaptureExclusionManager()
-    var autoplayMedia: AutoplayMediaPreferences { .defaultSettings }
+    var autoplayMedia = AutoplayMediaPreferences.defaultSettings
     var chatThemes: Signal<[(ChatTheme, TelegramPresentationTheme)], NoError> { .single([]) }
     var layoutValue: Signal<SplitViewState, NoError> { layoutHandler.get() }
     var isInGlobalSearch = false
