@@ -348,7 +348,7 @@ impl<'a> Painter<'a> {
         self.canvas.finish_film(child.canvas, area.low)
     }
 
-    pub(super) fn place_filter(&mut self, film: &Film, matrix: Affine, spot: &Spot) -> Option<()> {
+    pub(super) fn place_filter(&mut self, film: &Film, matrix: Affine, spot: &Spot, started: &mut bool) -> Option<()> {
         if film.area.is_empty() {
             return Some(());
         }
@@ -359,6 +359,7 @@ impl<'a> Painter<'a> {
         let corners = Rect { low: [0.0; 2], high: box_size }.corners();
         self.pieces.clear();
         self.pieces.push(corners.map(|point| top.point(point)));
+        *started = true;
         self.canvas.paint(&self.pieces, Rule::NonZero, &shade, spot.veil.as_deref());
         Some(())
     }

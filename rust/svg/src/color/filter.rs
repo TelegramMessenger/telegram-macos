@@ -78,26 +78,30 @@ impl<'a> Painter<'a> {
             return;
         };
         let text = self.tree.text(span);
-        let Some(specs) = Spec::read(text, self.tree) else {
-            self.canvas.budget.leave_out();
-            return;
-        };
         for small in [false, true] {
+            let mut started = false;
             let done = self.attempt(|painter| {
                 if !painter.canvas.budget.allows(text.len() / 4) {
                     return None;
                 }
+                let specs = Spec::read(text, painter.tree)?;
                 let Filter::Layer(layer) = painter.filter_layer(&specs, &part.spot, small)? else {
                     return Some(());
                 };
                 let mut film = painter.filter_source(part, layer.area, layer.source, layer.window)?;
                 for steps in layer.recipes {
+                    if steps.is_empty() {
+                        return Some(());
+                    }
                     film = Effect::develop(&steps, film, &mut painter.canvas.budget)?;
                 }
-                painter.place_filter(&film, layer.device, &part.spot)
+                painter.place_filter(&film, layer.device, &part.spot, &mut started)
             });
             if done.is_some() {
                 return;
+            }
+            if started {
+                break;
             }
         }
         self.canvas.budget.leave_out();
