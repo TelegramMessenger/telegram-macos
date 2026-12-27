@@ -1,8 +1,10 @@
 import argparse
+from html.parser import HTMLParser
 from pathlib import Path
 import re
 import sys
 import unicodedata
+from typing import Optional
 from urllib.parse import unquote
 
 SCHEME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
@@ -10,9 +12,26 @@ FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
 HEADING_RE = re.compile(r"^[ \t]{0,3}(#{1,6})[ \t]+(.+?)(?:[ \t]+#+[ \t]*)?$")
 SETEXT_RE = re.compile(r"^[ \t]{0,3}(=+|-+)[ \t]*$")
 REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]+)>?")
-HTML_ID_RE = re.compile(r"""\b(?:id|name)\s*=\s*(?:"([^"]+)"|'([^']+)')""", re.IGNORECASE)
 INLINE_LINK_IN_HEADING_RE = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+class MarkdownHTMLAnchorParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=False)
+        self.anchors: set[str] = set()
+
+    def _record(self, attrs: list[tuple[str, Optional[str]]]) -> None:
+        for name, value in attrs:
+            if name in ("id", "name") and value:
+                self.anchors.add(value)
+                self.anchors.add(value.lower())
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        self._record(attrs)
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, Optional[str]]]) -> None:
+        self._record(attrs)
 
 
 def default_files(root: Path) -> list[Path]:
@@ -70,6 +89,7 @@ def github_slug(heading: str) -> str:
 def extract_anchors(path: Path) -> set[str]:
     anchors: set[str] = set()
     counts: dict[str, int] = {}
+    html_anchors = MarkdownHTMLAnchorParser()
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     fence_char = ""
     fence_len = 0
@@ -91,11 +111,7 @@ def extract_anchors(path: Path) -> set[str]:
         if fence_char:
             continue
 
-        for id_match in HTML_ID_RE.finditer(line):
-            anchor = id_match.group(1) or id_match.group(2)
-            if anchor:
-                anchors.add(anchor)
-                anchors.add(anchor.lower())
+        html_anchors.feed(line + "\n")
 
         heading_text = None
         hm = HEADING_RE.match(line)
@@ -112,6 +128,8 @@ def extract_anchors(path: Path) -> set[str]:
                 anchors.add(base if seen == 0 else f"{base}-{seen}")
 
         prev_line = line
+    html_anchors.close()
+    anchors.update(html_anchors.anchors)
     return anchors
 
 
