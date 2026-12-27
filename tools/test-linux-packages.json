@@ -107,6 +107,14 @@
         "MediaDecodeSessionTests"
       ],
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
+    },
+    "WidgetRenderXPC": {
+      "targets": [
+        "WidgetRenderXPC",
+        "WidgetServiceProbe",
+        "WidgetRenderProcessTests"
+      ],
+      "skips": "the widget client and its process tests need the packages/Loom and third-party/widget-sandbox submodules"
     }
   },
   "only": {
