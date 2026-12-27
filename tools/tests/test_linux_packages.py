@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
 loader = importlib.machinery.SourceFileLoader("test_linux_packages_tool", str(TOOLS / "test-linux-packages"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 tool = importlib.util.module_from_spec(spec)
@@ -20,6 +21,14 @@ loader.exec_module(tool)
 SWIFT = """#!/bin/sh
 [ "$1" = swift ] && shift
 [ "$1" = --version ] && echo "Swift version 1" && exit 0
+if [ "$1" = package ] && [ "$2" = --manifest-cache ] && [ "$3" = none ] && [ "$4" = --package-path ] && [ "$6" = --scratch-path ]; then
+    case "$8 $9 ${10}" in
+    "describe --type json")
+        if [ -f "$5/describe.json" ]; then cat "$5/describe.json"; else echo '{"products":[]}'; fi
+        exit;;
+    "show-dependencies --format json") cat "$5/graph.json"; exit $?;;
+    esac
+fi
 if [ "$1" = package ] && [ "$2" = --manifest-cache ] && [ "$3" = none ] && [ "$4" = --package-path ] && [ "$6" = --scratch-path ] && [ "$8" = dump-package ]; then
     echo "dump $5" >> "$(dirname "$0")/dumps"
     if [ -f "$5/manifest.json" ]; then
@@ -44,6 +53,17 @@ if args and args[0] == "--version":
     print("Swift version 1")
     sys.exit(0)
 here = Path(__file__).resolve().parent
+if args[:4] == ["package", "--manifest-cache", "none", "--package-path"] and args[5:6] == ["--scratch-path"]:
+    if args[7:] == ["describe", "--type", "json"]:
+        desc = Path(args[4]) / "describe.json"
+        sys.stdout.buffer.write(desc.read_bytes() if desc.is_file() else b'{"products":[]}')
+        sys.exit(0)
+    if args[7:] == ["show-dependencies", "--format", "json"]:
+        graph = Path(args[4]) / "graph.json"
+        if graph.is_file():
+            sys.stdout.buffer.write(graph.read_bytes())
+            sys.exit(0)
+        sys.exit(1)
 if len(args) >= 8 and args[0] == "package" and args[1] == "--manifest-cache" and args[2] == "none" and args[3] == "--package-path" and args[5] == "--scratch-path" and args[7] == "dump-package":
     with open(here / "dumps", "a", encoding="utf-8") as handle:
         handle.write(f"dump {args[4]}\\n")
@@ -233,6 +253,119 @@ class ScriptTests(unittest.TestCase):
                 self.assertNotIn(f"Building {skipped}", output)
                 self.assertRegex(output, rf"Not made for {platform.capitalize()}, not built:\n\n- {skipped}\n")
                 self.assertEqual(self.run_tool("First")[0], 0)
+
+    def swift_product(self, name, kind, dependency):
+        packages = self.root / "packages"
+        package = packages / name
+        package.mkdir(exist_ok=True)
+        (package / "Package.swift").touch()
+        (package / "describe.json").write_text(json.dumps({"products": [{"name": "Product", "type": kind}]}))
+        node = {"path": str(packages / dependency), "dependencies": []}
+        nested = {"path": str(packages / "Transitive"), "dependencies": [node]}
+        (package / "graph.json").write_text(json.dumps({"path": str(package), "dependencies": [nested]}))
+        if dependency == "TelegramRust":
+            (packages / dependency).mkdir(exist_ok=True)
+            self.bridge_link(present=True)
+
+    def bridge_link(self, *, present):
+        settings = [{"tool": "linker", "kind": {"linkedLibrary": {"_0": "loom_bridge"}}}] if present else []
+        self.write_manifest("TelegramRust", {"targets": [{"name": "TelegramRust", "settings": settings}]})
+
+    def bridge(self, exit_code=0):
+        manifest = self.root / "packages/Loom/rust/bridge/Cargo.toml"
+        manifest.parent.mkdir(parents=True)
+        manifest.touch()
+        script = self.root / "rust/app/build.sh"
+        script.parent.mkdir(parents=True)
+        script.write_text(
+            "from pathlib import Path\n"
+            "with Path('calls').open('a', encoding='utf-8') as calls: calls.write('bridge\\n')\n"
+            f"raise SystemExit({exit_code})\n"
+        )
+        bash = mock.patch.object(tool, "bridge_bash", return_value=sys.executable)
+        self.addCleanup(bash.stop)
+        return bash.start()
+
+    def calls(self):
+        return (self.root / "calls").read_text(encoding="utf-8").splitlines()
+
+    def test_linked_products_build_one_host_bridge_before_swift(self):
+        self.swift_product("First", {"executable": None}, "TelegramRust")
+        self.swift_product("Second", {"library": ["dynamic"]}, "Loom")
+        bash = self.bridge()
+        for names in [("First", "Second"), ("Second", "First")]:
+            code, output = self.run_tool(*names)
+            self.assertEqual(code, 0)
+            self.assertIn("2 of 2 packages build whole.", output)
+            self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build", "build"])
+            (self.root / "calls").unlink()
+        self.assertEqual(bash.call_count, 2)
+
+    def test_libraries_and_foreign_paths_need_no_host_bridge(self):
+        self.swift_product("First", {"library": ["automatic"]}, "TelegramRust")
+        self.swift_product("Second", {"executable": None}, self.root / "external/TelegramRust")
+        with mock.patch.object(tool, "bridge_bash", side_effect=AssertionError):
+            self.assertEqual(self.run_tool()[0], 0)
+            self.assertEqual([line.split()[0] for line in self.calls()], ["build", "build"])
+
+    def test_missing_loom_fails_only_the_linked_package(self):
+        self.swift_product("First", {"executable": None}, "TelegramRust")
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            code, output = self.run_tool()
+        self.assertEqual(code, 1)
+        self.assertIn("git submodule update --init -- packages/Loom", errors.getvalue())
+        self.assertIn("Failed: First.", output)
+        self.assertEqual(len(self.calls()), 1)
+        self.assertIn(str(self.root / "packages/Second"), self.calls()[0])
+
+    def test_failed_or_missing_native_bash_never_counts_a_stale_archive(self):
+        self.swift_product("First", {"executable": None}, "TelegramRust")
+        self.swift_product("Second", {"executable": None}, "Loom")
+        self.swift_product("Independent", {"library": ["static"]}, "TelegramRust")
+        bash = self.bridge(exit_code=1)
+        archive = self.root / "rust/app/build" / ("loom_bridge.lib" if sys.platform == "win32" else "libloom_bridge.a")
+        archive.parent.mkdir()
+        archive.touch()
+        for shell in [sys.executable, None]:
+            bash.return_value = shell
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                code, output = self.run_tool("First", "Second", "Independent")
+            self.assertEqual(code, 1)
+            self.assertIn("Failed: First, Second.", output)
+            self.assertIn("1 of 3 packages build whole.", output)
+            self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build"] if shell else ["build"])
+            if not shell:
+                self.assertIn(tool.missing_bash(), errors.getvalue())
+            (self.root / "calls").unlink()
+        self.assertEqual(bash.call_count, 2)
+
+    def test_staged_engine_uses_its_bridge_unless_standalone_is_selected(self):
+        self.swift_product("First", {"executable": None}, "TelegramRust")
+        self.record(engine=["First"])
+        self.bridge()
+        tool.os.environ["TELEGRAM_ENGINE"] = "/engine"
+        self.bridge_link(present=False)
+        self.assertEqual(self.run_tool()[0], 0)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["build"])
+        (self.root / "calls").unlink()
+        # A prefixed Swift may see a different environment from this process.
+        self.bridge_link(present=True)
+        self.assertEqual(self.run_tool()[0], 0)
+        self.assertEqual([line.split()[0] for line in self.calls()], ["bridge", "build"])
+
+    def test_unavailable_graph_preserves_the_actual_build_result(self):
+        self.swift_product("Broken", {"executable": None}, "TelegramRust")
+        graph = self.root / "packages/Broken/graph.json"
+        for data in [b"not JSON", b'{"path": 0}']:
+            graph.write_bytes(data)
+            code, output = self.run_tool("Broken", "First")
+            self.assertEqual(code, 1)
+            self.assertIn("Could not inspect", output)
+            self.assertIn("Failed: Broken.", output)
+            self.assertEqual([line.split()[0] for line in self.calls()], ["build", "build"])
+            (self.root / "calls").unlink()
 
     def test_a_failure_doesnt_hide_the_packages_after_it(self):
         self.record("Broken", "First")

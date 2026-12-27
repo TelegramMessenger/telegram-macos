@@ -8,6 +8,8 @@ import sys
 import time
 from pathlib import Path
 
+from native_bash import bridge_bash, missing_bash
+
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM = "windows" if sys.platform == "win32" else "linux"
 ALLOW_NEWER_VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "--disable-index-store"] if PLATFORM == "windows" else []
@@ -40,9 +42,9 @@ def removed(before, now):
     return [name for name in before if name not in now and (ROOT / "packages" / name / "Package.swift").is_file()]
 
 
-def manifest_targets(name, prefix):
+def package_json(name, prefix, *operation):
     scratch = ROOT / ".build" / f"{PLATFORM}-packages" / name
-    command = [*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), "dump-package"]
+    command = [*prefix, "swift", "package", "--manifest-cache", "none", "--package-path", str(ROOT / "packages" / name), "--scratch-path", str(scratch), *operation]
     try:
         shown = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
     except (OSError, subprocess.TimeoutExpired):
@@ -53,7 +55,11 @@ def manifest_targets(name, prefix):
         data = json.loads(shown.stdout)
     except (UnicodeDecodeError, json.JSONDecodeError):
         return None
-    targets = data.get("targets") if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else None
+
+
+def manifest_targets(name, prefix):
+    targets = (package_json(name, prefix, "dump-package") or {}).get("targets")
     if not isinstance(targets, list):
         return None
     return {item["name"] for item in targets if isinstance(item, dict) and isinstance(item.get("name"), str)}
@@ -79,6 +85,51 @@ def skipped(name, listed, prefix=()):
         needs = part["needs"]
         return part["skips"] if not isinstance(needs, str) or not needs.strip() or not any(ROOT.glob(needs)) else None
     return part["skips"]
+
+
+def requires_bridge(name, prefix):
+    try:
+        # describe includes executable products inferred by SwiftPM, but not test bundles.
+        description = package_json(name, prefix, "describe", "--type", "json")
+        if not any("executable" in p["type"] or p["type"].get("library") == ["dynamic"]
+                   for p in description["products"]):
+            return False
+        packages = ROOT / "packages"
+        telegram_rust = False
+        remaining = [package_json(name, prefix, "show-dependencies", "--format", "json")]
+        while remaining:
+            node = remaining.pop()
+            path = Path(node["path"])
+            if path == packages / "Loom":
+                return True
+            if path == packages / "TelegramRust":
+                telegram_rust = True
+            remaining.extend(node["dependencies"])
+        if telegram_rust:
+            # A staged engine can supply the symbols itself. Read the active Swift toolchain's manifest.
+            manifest = package_json("TelegramRust", prefix, "dump-package")
+            return any(setting["kind"].get("linkedLibrary", {}).get("_0") == "loom_bridge"
+                       for target in manifest["targets"] if target["name"] == "TelegramRust"
+                       for setting in target.get("settings", []))
+    except (KeyError, TypeError, AttributeError):
+        print(f"Could not inspect the SwiftPM products or dependencies for {name}; trying the regular build", flush=True)
+    return False
+
+
+def prepare_bridge():
+    if not (ROOT / "packages/Loom/rust/bridge/Cargo.toml").is_file():
+        print("error: the Rust bridge needs Loom; run git submodule update --init -- packages/Loom", file=sys.stderr)
+        return False
+    bash = bridge_bash()
+    if not bash:
+        print("error: " + missing_bash(), file=sys.stderr)
+        return False
+    print("Building the Rust bridge for whole packages", flush=True)
+    try:
+        return subprocess.run([bash, str(ROOT / "rust/app/build.sh")], cwd=ROOT).returncode == 0
+    except OSError as error:
+        print(f"error: cannot build the Rust bridge: {error}", file=sys.stderr)
+        return False
 
 
 def build(name, prefix, *, refresh_manifest):
@@ -118,12 +169,16 @@ def main(argv=None):
     print(version, flush=True)
     lines, failed = [f"## Whole packages on {PLATFORM.capitalize()}", "", f"- {version}", "", "| Package | Seconds | Result |", "| --- | --- | --- |"], []
     skips = {name: reason for name in names if (reason := skipped(name, listed, options.prefix))}
+    bridge_ready = None
     for name in names:
         print(f"Building {name}", flush=True)
         if name in skips:
             print(f"SKIPPED in {name}: {skips[name]}", flush=True)
         started = time.time()
-        if build(name, options.prefix, refresh_manifest=name in listed.get("partial", {})):
+        needs_bridge = bridge_ready is not True and requires_bridge(name, options.prefix)
+        if needs_bridge and bridge_ready is None:
+            bridge_ready = prepare_bridge()
+        if (needs_bridge and not bridge_ready) or build(name, options.prefix, refresh_manifest=name in listed.get("partial", {})):
             failed.append(name)
         lines.append(f"| {name} | {time.time() - started:.0f} | {'failed' if name in failed else 'built in part, the rest SKIPPED' if name in skips else 'built'} |")
     if skips:
