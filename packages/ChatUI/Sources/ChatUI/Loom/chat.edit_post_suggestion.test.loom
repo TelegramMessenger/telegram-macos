@@ -178,3 +178,23 @@ test "from right to left the balance leaves room for the currency logo on the ri
     set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
     expect(element("balance-amount").frame.x + element("balance-amount").frame.width < element("balance").frame.x + element("balance").frame.width - 20)
 }
+
+test "An offer in Stars with a fraction stays on the page until it is corrected" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    type("price", "125")
+    type("price", ".")
+    type("price", "5")
+    expect(state("amountText") == "125.5" && state("fractional") && amount() == 0)
+    handle("primary")
+    handle("primary")
+    expect(state("amountText") == "125.5")
+    expectCall("ui.shake", args: ["price"], count: 2)
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["1,234,567"])
+    expect(state("amountText") == "10000" && !state("fractional"))
+    handle("input", args: [formatUnits(1255, 0)])
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 1255, "nanos": 0, "date": nil]], count: 1)
+}

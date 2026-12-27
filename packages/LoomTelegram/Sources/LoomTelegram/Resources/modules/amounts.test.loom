@@ -131,3 +131,22 @@ test "Digits of every script become 0-9 and everything else stays" {
     expect(latinDigits("") == "")
     expect(typedGrams("۱۲,۵۶۷ TON", 2) == "12.56")
 }
+
+test "Stars may be grouped by spaces, by several marks or the way the app writes a number" {
+    expect(wholeStars(typedStars("1255")) == 1255 && wholeStars(typedStars("1 255")) == 1255 && wholeStars(typedStars(fromCodepoints([49, 160, 50, 53, 53]))) == 1255)
+    expect(wholeStars(typedStars(fromCodepoints([49, 8239, 50, 53, 53]))) == 1255 && wholeStars(typedStars("1'255")) == 1255 && wholeStars(typedStars("1٬255")) == 1255)
+    expect(wholeStars(typedStars("١٢٥٥")) == 1255 && wholeStars(typedStars("۱٬۲۵۵")) == 1255 && wholeStars(typedStars("１２５５")) == 1255)
+    expect(wholeStars(typedStars("1 255 Stars")) == 1255 && wholeStars(typedStars(formatUnits(1255, 0))) == 1255)
+    expect(wholeStars(typedStars("1,234,567")) == 1234567 && wholeStars(typedStars("1.234.567")) == 1234567 && wholeStars(typedStars("12,34,567")) == 1234567)
+    expect(wholeStars(typedStars("１，２３４，５６７")) == 1234567)
+    expect(wholeStars("1,255") == (groupingSeparator() == "," ? 1255 : nil) && wholeStars("1.255") == (groupingSeparator() == "." ? 1255 : nil))
+}
+
+test "A fraction or a broken group is no number of Stars" {
+    expect(isFraction(typedStars("125,5")) && isFraction(typedStars("125.5")) && isFraction(typedStars("125,50")) && isFraction(typedStars("0,125")))
+    expect(isFraction(typedStars("1,2555")) && isFraction(typedStars("1255,000")) && isFraction(typedStars("1,234.567")) && isFraction(typedStars("12,345,67")))
+    expect(isFraction(typedStars("1.23.456")) && isFraction(typedStars("125,")) && isFraction(typedStars(",5")) && isFraction(typedStars(".")))
+    expect(isFraction(typedStars("١٢٥٫٥")) && isFraction(typedStars("١٫٢٥٥")) && isFraction(typedStars("125，5")) && isFraction(typedStars("125،5")))
+    expect(isFraction(typedStars("125。5")))
+    expect(typedStars("abc") == "" && !isFraction("") && wholeStars("") == nil && wholeStars("12345678901234567890") == 123456789012345678)
+}

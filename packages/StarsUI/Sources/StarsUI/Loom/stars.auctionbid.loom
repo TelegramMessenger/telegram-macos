@@ -117,6 +117,8 @@ on change(name) {
 
 func bidButton() = ["title": custom ? "Star.Auction.PlaceBid" : l10n("Star.Auction.Place", amounts.starsLabel(amount)), "loading": submitting]
 
+func wholeBidNote() = l10n("MessagesPrivacy.Controller.EnterWholeNumber", available())
+
 func sweeping(id) = opening == id && sweepTick > 0
 
 on updateButton() {
@@ -165,8 +167,8 @@ on sliderWheel(progress) { emit("sliderChanged", ["progress": progress, "snap": 
 
 on input(id, raw) {
     if id == "customAmount" {
-        customText = text.digits(raw)
-        error = ""
+        customText = amounts.typedStars(raw)
+        error = amounts.isFraction(customText) ? wholeBidNote() : ""
     }
 }
 
@@ -174,9 +176,9 @@ on submit(id) { if id == "customAmount" { emit("primary") } }
 
 on primary() {
     if data.round != nil && !submitting {
-        let bid = custom ? text.number(customText) : amount
+        let bid = custom ? amounts.wholeStars(customText) : amount
         if bid == nil || bid <= 0 {
-            error = l10n("UnknownError")
+            error = amounts.isFraction(customText) ? wholeBidNote() : l10n("UnknownError")
             ui.shake("customAmount")
         } else if bid < data.myMinimum {
             let message = l10n("Star.Auction.Bid.AddStars", amounts.starsLabel(data.myMinimum - bid))
