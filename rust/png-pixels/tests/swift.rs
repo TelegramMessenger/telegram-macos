@@ -110,3 +110,33 @@ fn exact_inflated_length() {
         assert!(decode(&gray(1, 1), 1, None, |_| true, |_, _| Some(vec![0; size])).is_none());
     }
 }
+
+#[test]
+fn split_data_and_previous_row_before_premultiplication() {
+    let mut png = gray(1, 2);
+    png.truncate(33);
+    png[24..26].copy_from_slice(&[8, 6]);
+    let crc = telegram_zip_archive::crc32(0, &png[12..29]);
+    png[29..33].copy_from_slice(&crc.to_be_bytes());
+    for bytes in [b"IDATa".as_slice(), b"IDAT", b"IDATbc", b"IEND"] {
+        png.extend_from_slice(&((bytes.len() - 4) as u32).to_be_bytes());
+        png.extend_from_slice(bytes);
+        png.extend_from_slice(&telegram_zip_archive::crc32(0, bytes).to_be_bytes());
+    }
+    let raw = vec![0, 100, 50, 20, 0, 2, 1, 2, 3, 255];
+    let start = raw.as_ptr();
+    let pixels = telegram_png_pixels::decode_chunks(
+        &png,
+        2,
+        None,
+        |_| true,
+        |chunks, expected| {
+            assert_eq!(expected, raw.len());
+            assert_eq!(chunks.collect::<Vec<_>>(), [b"a".as_slice(), b"", b"bc"]);
+            Some(raw)
+        },
+    )
+    .unwrap();
+    assert_eq!(pixels.rgba.as_ptr(), start);
+    assert_eq!(pixels.rgba, [0, 0, 0, 0, 101, 52, 23, 255]);
+}
