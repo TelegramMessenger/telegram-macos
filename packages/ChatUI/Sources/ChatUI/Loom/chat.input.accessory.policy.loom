@@ -6,7 +6,7 @@ func accessoryVisible(mode) = contains(["normal", "editing", "recording"], mode)
 func accessoryCandidates(facts) {
     let link = facts.hasPeer && !facts.webURLRestricted && facts.url != facts.disabledURL ? facts.link : nil
     let forward = facts.hasForwardMessages && facts.hasForwardIds ? facts.forward : nil
-    let ordinary = filter([link, facts.edit, forward, facts.reply], key => key != nil)
+    let ordinary = filter(facts.edit == nil ? [link, forward, facts.reply] : [link, facts.edit], key => key != nil)
     return !accessoryVisible(facts.mode) ? nil : facts.suggest != nil ? [facts.suggest] : ordinary
 }
 
