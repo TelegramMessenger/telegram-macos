@@ -1130,6 +1130,7 @@ version = "0.1.0"
 name = "telegram-text-runs"
 version = "0.1.0"
 dependencies = [
+ "telegram-characters",
  "telegram-shared-links",
 ]
 
