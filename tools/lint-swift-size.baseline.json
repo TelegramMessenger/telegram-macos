@@ -161,7 +161,7 @@
   "packages/PlatformMac:sources": 15046,
   "packages/PlatformMac:tests": 6793,
   "packages/PlatformServices:sources": 50031,
-  "packages/PlatformServices:tests": 54382,
+  "packages/PlatformServices:tests": 54356,
   "packages/PollResultsUI:sources": 1061,
   "packages/PollResultsUI:tests": 478,
   "packages/PremiumUI:sources": 948,
