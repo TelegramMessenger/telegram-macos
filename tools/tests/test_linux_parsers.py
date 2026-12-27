@@ -202,6 +202,56 @@ class SuiteTests(unittest.TestCase):
 
 
 class SubmoduleTests(unittest.TestCase):
+    def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
+        cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
+                 (["BoundedMemoryTests"], False), (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
+                 (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "2"], True)]
+        with mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
+            for args, needs in cases:
+                with self.subTest(args=args), mock.patch("sys.argv", ["test-linux-parsers", "--submodules", *args]), mock.patch("builtins.print") as output:
+                    self.assertEqual(tool.main(), 0)
+                    self.assertEqual(output.call_args_list, [mock.call("packages/Loom")] if needs else [])
+
+    def test_bridge_runs_once_on_host_before_link_and_propagates_failure(self):
+        args = ["test-linux-parsers", "--prefix", "container", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]
+        with tempfile.TemporaryDirectory(prefix="source tree ") as folder, mock.patch("sys.argv", args), mock.patch("builtins.print"):
+            root = Path(folder)
+            crate = root / "packages/Loom/rust/bridge/Cargo.toml"
+            crate.parent.mkdir(parents=True)
+            with mock.patch.multiple(tool, ROOT=root), mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
+                with self.assertRaisesRegex(SystemExit, "git submodule update --init -- packages/Loom"):
+                    tool.main()
+            crate.touch()
+            script = root / "rust/app/build.sh"
+            for fail in (False, True):
+                events = []
+
+                def command(argv, **kwargs):
+                    if argv[0] == "host-bash":
+                        self.assertEqual(argv, ["host-bash", str(script)])
+                        self.assertTrue(kwargs["check"])
+                        events.append("bridge")
+                        if fail:
+                            raise subprocess.CalledProcessError(1, argv)
+                    else:
+                        self.assertEqual((argv[0], argv[-1]), ("container", "--version"))
+                    return subprocess.CompletedProcess(argv, 0, stdout="version\n")
+
+                def suite(entry, scratch, prefix):
+                    self.assertEqual(prefix, ["container"])
+                    events.append(entry["suite"])
+                    return [], 1, "passed"
+
+                with self.subTest(fail=fail), mock.patch.multiple(tool, ROOT=root, run=suite, sandbox=lambda: {}), \
+                        mock.patch.object(tool.shutil, "which", return_value="host-bash"), mock.patch.object(tool.subprocess, "run", side_effect=command), \
+                        mock.patch.dict(tool.os.environ, {"GITHUB_STEP_SUMMARY": ""}):
+                    if fail:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            tool.main()
+                    else:
+                        self.assertEqual(tool.main(), 0)
+                    self.assertEqual(events, ["ContentDigestTests", "bridge"] + ([] if fail else ["BoundedInflateTests", "PictureCompressionTests"]))
+
     def test_suites_using_strings_request_loom_when_run_alone(self):
         for suite in ("ColorPaletteTests", "SettingsUIAccountResetTests", "BrowserShortcutTests"):
             with self.subTest(suite=suite):
