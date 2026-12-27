@@ -77,6 +77,7 @@ final class SkinDrawer {
                         "hasPhoto": .bool(self.peer?.photo.isEmpty == false),
                         "premium": .bool(self.peer?.isPremium == true), "status": .bool(self.peer?.emojiStatus != nil),
                         "night": .bool(appearance.presentation.colors.isDark), "news": .bool(TelegramSkins.hasNews?(context) == true),
+                        "wallet": .bool(AppActions.perform(.featureHasWallet, context) == true),
                         "version": .string(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")])
             })
             return { disposable.dispose() }

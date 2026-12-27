@@ -150,19 +150,19 @@ impl Picture {
         }
         add(last, half.saturating_sub(last));
         let mut sums = [[Sum::ZERO; 4]; BLOCK];
-        for (block, out) in out.chunks_mut(BLOCK).enumerate() {
-            let (start, count) = (block * BLOCK, out.len());
-            if start < half || start + count + half > last {
-                for (x, out) in (start..).zip(out) {
-                    *out = sum.map(mean);
-                    let (entering, leaving) = (&columns[(x + half + 1).min(last)], &columns[x.saturating_sub(half)]);
-                    for channel in 0..4 {
-                        sum[channel] =
-                            sum[channel].plus(Sum::from(entering[channel])).minus(Sum::from(leaving[channel]));
-                    }
-                }
-                continue;
+        let left = self.width.min(half);
+        let right = last.saturating_sub(half).max(left);
+        let (prefix, rest) = out.split_at_mut(left);
+        let (middle, suffix) = rest.split_at_mut(right - left);
+        for (x, out) in prefix.iter_mut().enumerate() {
+            *out = sum.map(mean);
+            let entering = &columns[(x + half + 1).min(last)];
+            for channel in 0..4 {
+                sum[channel] = sum[channel].plus(Sum::from(entering[channel])).minus(Sum::from(columns[0][channel]));
             }
+        }
+        for (block, out) in middle.chunks_mut(BLOCK).enumerate() {
+            let (start, count) = (left + block * BLOCK, out.len());
             let (entering, leaving) = (&columns[start + half + 1..][..count], &columns[start - half..][..count]);
             let sums = &mut sums[..count];
             for ((step, entering), leaving) in sums.iter_mut().zip(entering).zip(leaving) {
@@ -176,6 +176,13 @@ impl Picture {
             }
             for (out, &sum) in out.as_flattened_mut().iter_mut().zip(sums.as_flattened()) {
                 *out = mean(sum);
+            }
+        }
+        for (x, out) in (right..).zip(suffix) {
+            *out = sum.map(mean);
+            let leaving = &columns[x - half];
+            for channel in 0..4 {
+                sum[channel] = sum[channel].plus(Sum::from(columns[last][channel])).minus(Sum::from(leaving[channel]));
             }
         }
     }

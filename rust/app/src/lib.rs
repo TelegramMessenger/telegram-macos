@@ -13,8 +13,10 @@ mod document_records;
 mod document_text;
 mod encodings;
 mod export_archive;
+mod export_text;
 mod folder_badges;
 mod frame_pixels;
+mod gift_pattern;
 mod html_preview;
 mod images;
 mod jpeg_writer;
@@ -84,6 +86,7 @@ mod tiff;
 mod video_thumbnail;
 mod video_trim;
 mod heif_canvas;
+mod language_model;
 
 pub use loom_bridge;
 
@@ -220,6 +223,8 @@ loom_bridge::border! {
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
+    answer telegram_language_codes = language_model::codes;
+    answer telegram_language_sentences = language_model::sentences;
 }
 
 loom_bridge::border! {
@@ -306,6 +311,7 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+    fill telegram_language_hypotheses = language_model::hypotheses;
 }
 
 loom_bridge::border! {

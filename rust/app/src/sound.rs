@@ -1,10 +1,11 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::Mutex;
-use telegram_sound::{Levels, Pages, Rate, packets, stored_samples, waveform};
+use telegram_sound::{Captions, Levels, Pages, Rate, packets, stored_samples, waveform};
 
 type KeptPages = Mutex<Pages>;
 type KeptRate = Mutex<(Rate, Vec<i16>)>;
 type KeptLevels = Mutex<(Levels, Vec<i16>)>;
+type KeptCaptions = Mutex<Captions>;
 
 fn pages_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     let make = || match id {
@@ -297,6 +298,31 @@ fn make_waveform(buckets: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+fn captions_open(rate: u64, input: &[u8]) -> LoomBridgeAnswer {
+    let make = || Captions::new(i64::try_from(rate).ok().filter(|_| input.is_empty())?);
+    keep(|_| 0, || make().map(Mutex::new))
+}
+
+fn captions_convert(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    let ([samples @ .., total], []) = output.as_chunks_mut::<4>() else {
+        return false;
+    };
+    let Some(kept) = find::<KeptCaptions>(id) else {
+        return false;
+    };
+    let Ok(mut captions) = kept.lock() else {
+        return false;
+    };
+    let Some(made) = captions
+        .convert(input, samples)
+        .and_then(|made| u32::try_from(made).ok())
+    else {
+        return false;
+    };
+    *total = made.to_le_bytes();
+    true
+}
+
 loom_bridge::border! {
     answer telegram_sound_pages_open = pages_open;
     answer telegram_sound_pages_next = pages_next;
@@ -306,6 +332,7 @@ loom_bridge::border! {
     answer telegram_sound_levels_peaks = levels_peaks;
     answer telegram_sound_levels_waveform = levels_waveform;
     answer telegram_sound_waveform = make_waveform;
+    answer telegram_sound_captions_open = captions_open;
 }
 
 loom_bridge::border! {
@@ -316,6 +343,7 @@ loom_bridge::border! {
     fill telegram_sound_rate_finish = rate_finish;
     fill telegram_sound_levels_add = levels_add;
     fill telegram_sound_levels_trim = levels_trim;
+    fill telegram_sound_captions_convert = captions_convert;
 }
 
 #[cfg(test)]
@@ -406,5 +434,58 @@ mod tests {
             &[0.0f64.to_le_bytes(), 0.5f64.to_le_bytes()].concat(),
             &mut peak_count
         ));
+    }
+
+    #[test]
+    fn captions_check_rates_objects_and_sizes() {
+        for rate in [0, 7_999, 192_001, u64::MAX] {
+            assert!(id(captions_open(rate, &[])).is_none(), "{rate}");
+        }
+        assert!(id(captions_open(48_000, &[0])).is_none());
+        let input: Vec<u8> = (0..2_880i16)
+            .flat_map(|at| (at * 11).to_le_bytes())
+            .collect();
+        let captions = id(captions_open(48_000, &[])).unwrap();
+        let fresh = id(captions_open(48_000, &[])).unwrap();
+        let levels = id(levels_open(0, &[])).unwrap();
+        let mut output = vec![7u8; 962 * 4];
+        for (wrong, sound) in [(u64::MAX, &input), (levels, &input)] {
+            assert!(!captions_convert(wrong, sound, &mut output));
+        }
+        for size in [0, 3, 4, 944 * 4, 945 * 4 - 1, 945 * 4 + 1] {
+            assert!(
+                !captions_convert(captions, &input, &mut output[..size]),
+                "{size}"
+            );
+        }
+        assert!(output.iter().all(|&byte| byte == 7));
+        let mut least = vec![0u8; 945 * 4];
+        assert!(captions_convert(captions, &input, &mut output));
+        assert!(captions_convert(fresh, &input, &mut least));
+        assert_eq!(output[..944 * 4], least[..944 * 4]);
+        assert_eq!(output[961 * 4..], 944u32.to_le_bytes());
+        assert_eq!(least[944 * 4..], 944u32.to_le_bytes());
+        for sound in [&[][..], &[1]] {
+            assert!(captions_convert(captions, sound, &mut output[..4]));
+            assert_eq!(output[..4], [0; 4]);
+        }
+    }
+
+    #[test]
+    fn captions_fit_into_the_room_that_swift_gives() {
+        for rate in (8_000..=192_000)
+            .step_by(61)
+            .chain([16_000, 44_100, 48_000, 192_000])
+        {
+            let captions = id(captions_open(rate, &[])).unwrap();
+            for count in [1, 2, 3, 40, 441, 7, 1_025, 1, 90] {
+                let last = count * 16_000 / rate as usize + 1;
+                let mut output = vec![0u8; (last + 1) * 4];
+                assert!(
+                    captions_convert(captions, &vec![1; count * 2], &mut output),
+                    "{rate} {count}"
+                );
+            }
+        }
     }
 }

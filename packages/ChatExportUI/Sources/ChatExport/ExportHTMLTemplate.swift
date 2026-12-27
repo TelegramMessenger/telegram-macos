@@ -1,44 +1,23 @@
 import Foundation
 
 enum ExportHTMLTemplate: String, CaseIterable {
-    case chatHeader, chatFooter, message, messagePhoto, messageInitials, service, media, overview, chatsPane
+    case chatHeader, chatFooter, message, messagePhoto, messageInitials, service, media
     case imageAttachment, videoAttachment, poll, webpage, pagination
-    case indexBody, menuItem, profile, profileRow, entry, dialog, storyCell
-    case themeStyle, modernStyle
 
     private enum Part {
         case literal(Substring)
         case field(String)
     }
 
-    private var fileExtension: String {
-        switch self {
-        case .themeStyle, .modernStyle:
-            return "css"
-        default:
-            return "html"
-        }
-    }
-
-    private var keepsFinalNewline: Bool {
-        switch self {
-        case .chatFooter, .overview, .chatsPane, .indexBody, .profile, .themeStyle, .modernStyle:
-            return false
-        default:
-            return true
-        }
-    }
-
     private static let templates = Result {
         try Dictionary(uniqueKeysWithValues: allCases.map { template in
-            let source = try load(template.rawValue, template.fileExtension, keepsFinalNewline: template.keepsFinalNewline)
-            return (template, try parse(source))
+            return (template, try parse(load(template.rawValue, keepsFinalNewline: template != .chatFooter)))
         })
     }
 
-    static func load(_ name: String, _ fileExtension: String, keepsFinalNewline: Bool = false) throws -> String {
-        guard let url = Bundle.module.url(forResource: name, withExtension: fileExtension, subdirectory: "Templates") else {
-            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: "Templates/\(name).\(fileExtension)"])
+    private static func load(_ name: String, keepsFinalNewline: Bool) throws -> String {
+        guard let url = Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Templates") else {
+            throw CocoaError(.fileNoSuchFile, userInfo: [NSFilePathErrorKey: "Templates/\(name).html"])
         }
         let raw = try String(contentsOf: url, encoding: .utf8)
         let text = raw.utf8.contains(0x0D) ? raw.replacingOccurrences(of: "\r\n", with: "\n", options: .literal) : raw

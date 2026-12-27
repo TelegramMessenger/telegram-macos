@@ -11,4 +11,8 @@ enum L {
     enum chatList {
         static var filterAddDone: String { Localization.translate(key: "ChatList.Filter.Add.Done", hash: 0x9c422b0e9ca9e767) }
     }
+
+    enum unscoped {
+        static var unknownError: String { Localization.translate(key: "UnknownError", hash: 0xd3270e8817544a96) }
+    }
 }

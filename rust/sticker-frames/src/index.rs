@@ -153,7 +153,12 @@ impl<'a> List<'a> {
 }
 
 fn unsigned(bytes: &[u8]) -> Option<usize> {
-    bytes.iter().try_fold(0usize, |value, &byte| Some(value.checked_mul(256)? | usize::from(byte)))
+    match bytes {
+        [one] => Some(usize::from(*one)),
+        [a, b] => Some(usize::from(u16::from_be_bytes([*a, *b]))),
+        [a, b, c, d] => u32::from_be_bytes([*a, *b, *c, *d]).try_into().ok(),
+        _ => bytes.iter().try_fold(0usize, |value, &byte| Some(value.checked_mul(256)? | usize::from(byte))),
+    }
 }
 
 fn integer(marker: u8, rest: &[u8]) -> Option<(i64, &[u8])> {

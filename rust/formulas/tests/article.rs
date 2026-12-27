@@ -36,3 +36,12 @@ fn missing_closers_do_not_hide_later_formulas() {
     text.push_str("$x$");
     assert_eq!(article_formulas(&[&text]), [ArticleFormula { run: 0, range: 200000..200003, latex: 200001..200002 }]);
 }
+
+#[test]
+fn markers_inside_graphemes_do_not_start_a_formula() {
+    let inputs = ["\u{600}$x$", "\u{600}\\(x\\)", "$\u{301}x$", "文$x$", "🙂\\(a\\)"];
+    assert_eq!(
+        article_formulas(&inputs),
+        [ArticleFormula { run: 3, range: 3..6, latex: 4..5 }, ArticleFormula { run: 4, range: 4..9, latex: 6..7 },]
+    );
+}

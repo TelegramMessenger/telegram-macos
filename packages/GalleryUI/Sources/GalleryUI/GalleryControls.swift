@@ -30,9 +30,7 @@ final class GalleryControls {
         self.pending = ["chrome": .record(chrome.fields)]
     }
 
-    deinit {
-        zoomDisposable.dispose()
-    }
+    deinit { zoomDisposable.dispose() }
 
     func attach(_ screen: LoomScreenController) {
         self.screen = screen

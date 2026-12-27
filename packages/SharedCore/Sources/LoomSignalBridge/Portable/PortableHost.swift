@@ -534,15 +534,8 @@ final class PortableHosts: HostProvider {
     func galleryWindow(_ frame: CGRect, title: String, on screen: PlatformScreen?) -> StageWindow { stageWindow(frame, title: title, on: screen) }
 
     func playbackWindow(_ frame: CGRect, on screen: PlatformScreen, routingKeysTo parent: HandlerWindow?) -> StageWindow {
-        let window = stageWindow(frame, on: screen)
+        let window = parent as? PortableWindow ?? stageWindow(frame, on: screen)
         if !window.isShownFullScreen { window.toggleFullScreen(nil) }
-        var isRouting = false
-        window.router.setKey(LoomWindowRouter.anyKey, with: window, priority: .supreme) { [weak window, weak parent] event in
-            guard let window, window.isKeyWindow, !isRouting else { return .rejected }
-            isRouting = true
-            defer { isRouting = false }
-            return [window.router, parent?.router].contains { $0?.key(event, isKeyWindow: { true }) == .invoked } ? .invoked : .invokeNext
-        }
         return window
     }
 

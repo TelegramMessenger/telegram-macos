@@ -9,63 +9,44 @@ public final class WindowsKeyboardLanguages {
         public init(handle: UInt64, languageTag: String? = nil) {
             self.handle = handle
             let id = UInt32(handle & 0xffff)
-            if handle == 0 {
-                language = nil
-            } else if let tag = languageTag, let code = PlatformLanguageTag.languageCode(tag) {
-                language = code
-            } else if id & 0x3ff != 0, let locale = NSLocale.localeIdentifier(fromWindowsLocaleCode: id) {
-                language = PlatformLanguageTag.languageCode(locale)
-            } else {
-                language = nil
-            }
-        }
-    }
-
-    private struct State {
-        let installed: [Layout]
-        let active: Layout?
-
-        init(installed: [Layout], active: Layout?) {
-            self.active = active
-            if let active {
-                self.installed = installed.map { $0.handle == active.handle ? active : $0 }
-            } else {
-                self.installed = installed
-            }
-        }
-
-        var languages: [String] {
-            var seen = Set<String>()
-            var result = installed.compactMap(\.language).filter { seen.insert($0).inserted }
-            if let current = active?.language, seen.insert(current).inserted { result.append(current) }
-            return result
+            let tag = handle == 0 ? nil : languageTag.flatMap(PlatformLanguageTag.languageCode)
+            let locale = id & 0x3ff == 0 ? nil : NSLocale.localeIdentifier(fromWindowsLocaleCode: id)
+            language = tag ?? locale.flatMap(PlatformLanguageTag.languageCode)
         }
     }
 
     public let keyboardSelectionDidChange = Notification.Name("PlatformWindows.keyboardSelectionDidChange")
     private let center: NotificationCenter
     private let lock = NSLock()
-    private var state = State(installed: [], active: nil)
+    private var selection: (active: Layout?, languages: [String]) = (nil, [])
 
     public init(center: NotificationCenter = .default) { self.center = center }
 
-    private var snapshot: State {
-        lock.lock()
-        defer { lock.unlock() }
-        return state
-    }
-
-    public var keyboardLanguages: [String] { snapshot.languages }
-    public var keyboardLanguage: String? { snapshot.active?.language }
+    public var keyboardLanguages: [String] { lock.withLock { selection.languages } }
+    public var keyboardLanguage: String? { lock.withLock { selection.active?.language } }
 
     public func refresh(installed: [Layout], active: Layout?) {
-        let next = State(installed: installed, active: active)
-        lock.lock()
-        let previous = state
-        state = next
-        lock.unlock()
-        if previous.active != next.active || previous.languages != next.languages {
-            center.post(name: keyboardSelectionDidChange, object: self)
+        var seen = Set<String>()
+        let languages = (installed + [active].compactMap { $0 }).compactMap {
+            $0.handle == active?.handle ? active?.language : $0.language
+        }.filter { seen.insert($0).inserted }
+        let changed = lock.withLock {
+            defer { selection = (active, languages) }
+            return selection != (active, languages)
         }
+        if changed { center.post(name: keyboardSelectionDidChange, object: self) }
     }
 }
+
+#if os(Windows)
+import WinSDK
+public extension DesktopKeyLayoutHost {
+    var keyLayouts: [DesktopKeyLayout] {
+        let layout = GetKeyboardLayout(0)
+        return [DesktopKeyLayout { scan in
+            let key = MapVirtualKeyExW(UINT(scan), UINT(MAPVK_VSC_TO_VK_EX), layout)
+            return UnicodeScalar(MapVirtualKeyExW(key, UINT(MAPVK_VK_TO_CHAR), layout) & 0xffff).map { String($0).lowercased() }
+        }]
+    }
+}
+#endif

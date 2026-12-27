@@ -263,27 +263,6 @@ final class PortableLanguageRecognitionTests: XCTestCase {
         }
     }
 
-    func testLongTextWithoutSpacesIsReadInOnePass() {
-        let start = DispatchTime.now().uptimeNanoseconds
-        for part in ["a", "-", "a.", "A1."] {
-            XCTAssertLessThanOrEqual(WrittenWord.words(in: String(repeating: part, count: 16_000 / part.count) + " end").count, 8_001, part)
-        }
-        XCTAssertLessThan(Double(DispatchTime.now().uptimeNanoseconds - start) / 1e9, 4)
-    }
-
-    func testOnlyWholeAddressesAreLeftOut() {
-        for (text, words) in [
-            ("one http://two three", "one three"), ("one 1http://two three", "one three"), ("one HTTPS://Two?q=three four", "one four"), ("one ://two three", "one two three"),
-            ("one www.two three", "one three"), ("one two@three four", "one four"), ("one two@ three @four", "one two three"), ("one #two three", "one three"), ("one #twoé three", "one twoé three"),
-            ("one#two three", "one two three"), ("one /two three", "one three"), ("one/two three", "one two three"), ("one $two three", "one three"),
-            ("one two.three four", "one four"), ("one two.three/four five", "one five"), ("one two.t three", "one two t three"), ("one two.three-four five", "one four five"),
-            ("one two..three four", "one two three four"), ("one two.three.f four", "one f four"), ("one -two.three, four", "one four"), ("один.two three", "один two three"),
-            ("one.два три", "one два три"), ("one two.threeé four", "one two threeé four"), ("one two+three.four five", "one two five"), ("one two.three_four five", "one two three four five"), ("one two.three?four five", "one five")
-        ] {
-            XCTAssertEqual(WrittenWord.words(in: text).map(\.text).joined(separator: " "), words, text)
-        }
-    }
-
     func testProbabilitiesKeepTheirValues() {
         for (text, expected) in [
             ("Internet problem", ["nb": 0.27798822749330426, "de": 0.2586799582515694]), ("Merci", ["fr": 0.768898229374038, "it": 0.010721053716517324]),
@@ -333,20 +312,24 @@ final class PortableLanguageRecognitionTests: XCTestCase {
         XCTAssertEqual(Recognition().probabilityOfAnotherLanguage(in: "Hej") { $0.rawValue == "da" }, 0)
     }
 
-    func testLetterTablesAgreeWithUnicode() {
+    func testLetterTablesAgreeWithUnicode() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../rust/language-model/tests/classification.txt").standardizedFileURL
+        let rows = try String(contentsOf: file, encoding: .utf8).split(whereSeparator: \.isNewline)
+        var simple = "simple", lower = "lower ", previous = false
         var different: [UInt32] = []
-        for scalar in (0 ... UInt32(0x1FFFF)).compactMap(Unicode.Scalar.init) {
-            let kind: WrittenWord.Kind
-            switch scalar.properties.generalCategory {
-            case .decimalNumber: kind = .digit
-            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter, .nonspacingMark, .spacingMark: kind = .letter
-            default: kind = .other
-            }
-            if WrittenWord.kind(of: scalar) != kind { different.append(scalar.value) }
-            guard WrittenWord.isSimple(scalar) else { continue }
-            let text = String(scalar), lowercased = String(WrittenWord.lowercased(scalar))
-            if !text.precomposedStringWithCompatibilityMapping.unicodeScalars.elementsEqual(text.unicodeScalars) || !text.lowercased().unicodeScalars.elementsEqual(lowercased.unicodeScalars) { different.append(scalar.value) }
+        for value in 0 ... UInt32(0x10FFFF) {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            let supported = PortableLanguageRecognition.isSimple(scalar)
+            if supported != previous { simple += " " + String(value, radix: 16) }
+            previous = supported
+            guard supported else { continue }
+            let text = String(scalar)
+            if text.lowercased() != text { lower += text + text.lowercased() }
+            if !text.precomposedStringWithCompatibilityMapping.unicodeScalars.elementsEqual(text.unicodeScalars) { different.append(scalar.value) }
         }
+        XCTAssertTrue(rows.contains(Substring(simple)))
+        XCTAssertTrue(rows.contains { $0.unicodeScalars.elementsEqual(lower.unicodeScalars) })
         XCTAssertEqual(different, [])
     }
 
@@ -359,20 +342,5 @@ final class PortableLanguageRecognitionTests: XCTestCase {
             if recognition.hypotheses(for: Self.greetings[index].text, maximum: 4) != expected[index] { lock.withLock { different += 1 } }
         }
         XCTAssertEqual(different, 0)
-    }
-
-    func testWordListsAreCleanAndHaveNoRepeats() {
-        for (lists, system) in [(LanguageWords.latin, WritingSystem.latin), (LanguageWords.cyrillic, .cyrillic), (LanguageWords.arabic, .arabic), (LanguageWords.devanagari, .devanagari)] {
-            for (language, list) in lists {
-                let words = list.split(separator: " ").map(String.init)
-                XCTAssertGreaterThan(words.count, 200, language)
-                XCTAssertEqual(Set(words).count, words.count, language)
-                for word in words {
-                    let read = WrittenWord.words(in: word)
-                    XCTAssertEqual(read.map(\.text), [word], language)
-                    XCTAssertEqual(read.first?.system, system, "\(language) \(word)")
-                }
-            }
-        }
     }
 }

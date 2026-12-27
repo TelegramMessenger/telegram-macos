@@ -1,6 +1,6 @@
 use crate::clusters::sorts_within;
 use std::ops::Range;
-use telegram_characters::cluster_end;
+use telegram_characters::{cluster_end, joins_the_next};
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct ArticleFormula {
@@ -17,8 +17,13 @@ pub fn article_formulas(runs: &[&str]) -> Vec<ArticleFormula> {
         }
         let mut exhausted = [false; 3];
         let mut i = 0;
-        while i < text.len() {
+        while let Some(skip) = text.as_bytes()[i..].iter().position(|b| matches!(b, b'$' | b'\\')) {
+            i += skip;
             let next = after(text, i);
+            if skip > 0 && !text.as_bytes()[i - 1].is_ascii() && text[..i].ends_with(joins_the_next) {
+                i = next;
+                continue;
+            }
             let rest = &text[next..];
             let (close, start, slot) = match &text[i..next] {
                 "\\" if starts(rest, "$") => {

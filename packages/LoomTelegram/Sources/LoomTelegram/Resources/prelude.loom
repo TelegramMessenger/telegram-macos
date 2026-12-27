@@ -148,7 +148,7 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth().id(id)
 }
 component StepSliderRow(value, steps, id, markers = []) {
-    StepControl(value: value, steps: steps, markers: markers, variant: .row).onChange { emit("select", id, newValue) }
+    StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id)
 }
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
     let header = showValue != "" || count(markers) > 0
@@ -3750,11 +3750,11 @@ component PillLabel(text, variant = "floating") {
             .padding(h: 14, v: 8).glass(radius: 999, interactive: true)
     }
 }
-component StepControl(value, steps, markers = [], variant = "row") {
+component StepControl(value, steps, markers = [], variant = "row", id = "") {
     if variant == "accessible" {
-        StepSlider(value: value, steps: steps, markers: markers).accessibility(role: "slider")
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }.accessibility(role: "slider")
     } else {
-        StepSlider(value: value, steps: steps, markers: markers)
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }
             .padding(h: variant == "inline" ? 0 : rowInset, v: variant == "inline" ? 0 : 12).fillWidth()
     }
 }

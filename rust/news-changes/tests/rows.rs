@@ -90,3 +90,46 @@ fn non_finite_heights() {
     assert!(!layout.touches);
     assert!(!layout.changes_heights);
 }
+
+#[test]
+fn repeated_deletions_cross_the_last_insertion() {
+    let edit = Edit {
+        deleted: &[5, 1, 1, usize::MAX],
+        inserted: &[(1, 2.0), (1, 3.0), (3, 4.0), (23, 5.0)],
+        updated: &[(4, 6.0)],
+    };
+    let layout = edit.apply(&[1.0; 20], &[], 20.0, None, 0.0..20.0);
+    let mut expected = vec![
+        Source::Previous(0),
+        Source::Inserted(1),
+        Source::Inserted(0),
+        Source::Inserted(2),
+        Source::Updated(0),
+        Source::Previous(4),
+    ];
+    expected.extend((6..20).map(Source::Previous));
+    expected.push(Source::Inserted(3));
+    assert_eq!(layout.sources, expected);
+    assert_eq!(layout.total_height, 36.0);
+}
+
+#[test]
+fn equal_indices_at_the_old_end_can_still_displace_an_insert() {
+    let edit = Edit {
+        deleted: &[],
+        inserted: &[(2, 1.0), (2, 2.0), (4, 3.0), (usize::MAX, 4.0)],
+        updated: &[],
+    };
+    let layout = edit.apply(&[8.0, 9.0], &[], 0.0, None, 0.0..30.0);
+    assert_eq!(
+        layout.sources,
+        [
+            Source::Previous(0),
+            Source::Previous(1),
+            Source::Inserted(1),
+            Source::Inserted(0),
+            Source::Inserted(2),
+            Source::Inserted(3),
+        ]
+    );
+}

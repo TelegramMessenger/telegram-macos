@@ -1,11 +1,28 @@
+use std::sync::LazyLock;
+
 use crate::{Frame, Refusal, Slot};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rgb(pub [f64; 3]);
 
+fn linear(v: f64) -> f64 {
+    if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+
+static BYTE_LEVELS: LazyLock<[(f64, f64); 256]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let v = i as f64 / 255.0;
+        (v, linear(v))
+    })
+});
+
 impl Rgb {
     pub fn luminance(self) -> f64 {
-        let [r, g, b] = self.0.map(|v| if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) });
+        let levels = &*BYTE_LEVELS;
+        let [r, g, b] = self.0.map(|v| {
+            let (channel, level) = levels[usize::from((v * 255.0) as u8)];
+            if channel.to_bits() == v.to_bits() { level } else { linear(v) }
+        });
         0.2126 * r + 0.7152 * g + 0.0722 * b
     }
 }
@@ -18,17 +35,14 @@ pub struct Colors {
     pub backdrop: bool,
 }
 
-fn contrast(ink: Rgb, samples: &[f64]) -> f64 {
+fn meets_contrast(ink: Rgb, samples: &[f64], minimum: f64) -> bool {
     let a = ink.luminance();
-    samples
-        .iter()
-        .map(|&b| {
-            let high = if b >= a { b } else { a };
-            let low = if b < a { b } else { a };
-            (high + 0.05) / (low + 0.05)
-        })
-        .reduce(|a, b| if b < a { b } else { a })
-        .unwrap_or(0.)
+    let mut ratios = samples.iter().map(|&b| {
+        let high = if b >= a { b } else { a };
+        let low = if b < a { b } else { a };
+        (high + 0.05) / (low + 0.05)
+    });
+    ratios.next().is_some_and(|first| first >= minimum) && !ratios.any(|ratio| ratio < minimum)
 }
 
 pub fn resolve(slot: &Slot, samples: &[Rgb]) -> Colors {
@@ -51,9 +65,9 @@ pub fn resolve(slot: &Slot, samples: &[Rgb]) -> Colors {
         .into_iter()
         .chain([primary, other])
         .find(|c| {
-            contrast(c.text, &levels) >= 4.5
-                && contrast(c.placeholder, &levels) >= 3.
-                && contrast(c.accent, &levels) >= 3.
+            meets_contrast(c.text, &levels, 4.5)
+                && meets_contrast(c.placeholder, &levels, 3.)
+                && meets_contrast(c.accent, &levels, 3.)
         })
         .unwrap_or(backed)
 }

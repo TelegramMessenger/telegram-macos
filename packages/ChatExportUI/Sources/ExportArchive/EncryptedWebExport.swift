@@ -82,19 +82,6 @@ public enum EncryptedWebExport {
     }
 
     @discardableResult
-    static func removePartialIfStale(_ url: URL, now: Date = Date()) -> Bool {
-        var input: [UInt8] = []
-        ExportWire.appendU64(now.timeIntervalSince1970.bitPattern, to: &input)
-        let pool = (try? ExportPassword.secureRandomBytes(64)) ?? []
-        ExportWire.appendBytes(pool, to: &input)
-        input.append(contentsOf: url.path.utf8)
-        guard let bytes = telegram_export_sweep(2, input, input.count).bytes, let first = bytes.first else {
-            return false
-        }
-        return first != 0
-    }
-
-    @discardableResult
     public static func removeLeftoverPartials(in directory: URL, now: Date = Date()) -> [String] {
         var input: [UInt8] = []
         ExportWire.appendU64(now.timeIntervalSince1970.bitPattern, to: &input)

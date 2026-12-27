@@ -145,13 +145,6 @@ final class AccountPagesTests: AccountPageTestCase {
 
     private func link(_ name: String) -> ExportedChatFolderLink { ExportedChatFolderLink(title: name, link: "https://t.me/addlist/" + name, peerIds: [Self.group], isRevoked: false) }
 
-    private func hooks() throws -> LoomAppDataAccountHooks {
-        let context = try context
-        var hooks = LoomAppDataAccountHooks(context: context, visibility: LoomAppDataAccountHooks.visibility(context.account))
-        hooks.connect(context)
-        return hooks
-    }
-
     func testTheDownloadsPageListsTheFilesFindsOneRemovesItAndClearsTheList() throws {
         let postbox = try context.account.postbox, names = ["Travel plan.txt", "Lab notes.txt"], query = ValuePromise("", ignoreRepeated: true)
         let files = names.enumerated().map { file(9_301 + Int64($0), $1) }

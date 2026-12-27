@@ -96,13 +96,14 @@ final class PreviewSenderSendTests: XCTestCase {
         XCTAssertEqual(price(check(3), 2_000_000_000), [3, 6_000_000_000])
         XCTAssertNil(price(check(0, text: true)))
         XCTAssertNil(price(check(3), nil))
-        XCTAssertNil(price(check(3), 5, nil))
+        XCTAssertEqual(price(check(3), 5, nil), [3, 15])
     }
 
     func testTheBalanceMayBeSpentToTheLastStar() {
-        for (balance, isCovered) in [(-1, false), (0, false), (19, false), (20, true), (21, true)] as [(Int64, Bool)] {
-            XCTAssertEqual(check(3, text: true).payment(price: 5, balance: balance)?.isCovered, isCovered, "\(balance)")
+        for (balance, isCovered) in [(-1, false), (0, false), (19, false), (20, true), (21, true), (nil, true)] as [(Int64?, Bool)] {
+            XCTAssertEqual(check(3, text: true).payment(price: 5, balance: balance)?.isCovered, isCovered, "\(balance as Any)")
         }
+        XCTAssertEqual(check(3, text: true).payment(price: 5, balance: nil, commentParts: 2)?.stars, 25)
         XCTAssertEqual(check(2).payment(price: 0, balance: 0)?.isCovered, true)
     }
 

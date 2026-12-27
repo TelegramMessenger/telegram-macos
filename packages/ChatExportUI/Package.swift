@@ -32,6 +32,7 @@ let chatExport: Target = .target(
         .product(name: "ChatPermissions", package: "ChatModeTypes"),
         .product(name: "SharedCore", package: "SharedCore"),
         .product(name: "PlatformServices", package: "PlatformServices"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
     ],
     path: "Sources/ChatExport",
     resources: [.copy("Templates")])
@@ -95,9 +96,9 @@ if Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false {
     package.products.append(.library(name: "ChatExport", targets: ["ChatExport"]))
 } else {
     package.products = []
-    package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
+    package.dependencies = [.package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "TelegramRust", path: "../TelegramRust")]
     package.targets = [exportArchive, exportArchiveTests, chatExport, chatExportTests]
-    chatExport.dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
+    chatExport.dependencies = ["ExportArchive", .product(name: "TelegramRust", package: "TelegramRust")]
     chatExport.exclude = [
         "ChatExportHtmlWriter.swift", "ChatExportManager.swift", "ChatExportSelection.swift",
         "EncryptedExportSupport.swift", "ExportFileSaver.swift", "ExportJsonWriter.swift",

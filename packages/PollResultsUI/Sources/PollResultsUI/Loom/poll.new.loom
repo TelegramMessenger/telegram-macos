@@ -380,7 +380,6 @@ on primary() {
             messages.cancelPollRewrite()
             pendingRewrite = nil
             messages.sendPoll(pollDraft())
-            ui.done()
         } else {
             pendingRewrite = pollDraft()
             messages.rewritePoll(pendingRewrite)
@@ -395,7 +394,6 @@ on rewriteFinished(replacement) {
     pendingRewrite = nil
     if requested != nil && requested == pollDraft() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
         messages.sendPoll(applyRewrite(requested, replacement))
-        ui.done()
     }
 }
 

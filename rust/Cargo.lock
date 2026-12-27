@@ -316,6 +316,10 @@ name = "path-raster"
 version = "0.1.0"
 
 [[package]]
+name = "portable-sound-queue"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-agent-markup"
 version = "0.1.0"
 
@@ -510,6 +514,10 @@ name = "telegram-draft-marks"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-drawn-effects"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-drop-target"
 version = "0.1.0"
 
@@ -661,6 +669,13 @@ name = "telegram-isolated-payload"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-isolated-session"
+version = "0.1.0"
+dependencies = [
+ "telegram-isolated-frame",
+]
+
+[[package]]
 name = "telegram-jpeg-writer"
 version = "0.1.0"
 
@@ -797,6 +812,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-news-rail"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-news-reader-plan"
 version = "0.1.0"
 
 [[package]]
@@ -970,6 +989,7 @@ dependencies = [
  "telegram-emoji-glyphs",
  "telegram-encodings",
  "telegram-export-archive",
+ "telegram-export-text",
  "telegram-folder-badges",
  "telegram-frame-pixels",
  "telegram-host-names",
@@ -977,6 +997,7 @@ dependencies = [
  "telegram-image-blur",
  "telegram-images",
  "telegram-jpeg-writer",
+ "telegram-language-model",
  "telegram-linux-mime",
  "telegram-markdown-article",
  "telegram-media-checks",
@@ -1176,6 +1197,13 @@ name = "telegram-tiff-pictures"
 version = "0.1.0"
 dependencies = [
  "telegram-picture-compression",
+]
+
+[[package]]
+name = "telegram-update-feed"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
 ]
 
 [[package]]

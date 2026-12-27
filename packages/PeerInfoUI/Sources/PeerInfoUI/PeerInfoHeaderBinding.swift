@@ -102,7 +102,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
     private var measuredLayout: (viewport: LoomRecord, layout: LoomRecord)?
     private(set) var headerActions = PeerInfoHeaderActionSet.empty
     var headerProfile: PeerInfoHeaderProfileKey { .init(account: context.peerId, peer: peerView.peerId, thread: threadId) }
-    private let badges: (left: Value, right: Value)
+    private let badges: (left: Value, right: Value), hasWallet: Bool
     var profileNameInteractions = TextViewInteractions()
     var result: PeerStatusStringResult { didSet { if oldValue.title != result.title { profileNameInteractions = LinkHooks.globalLinkExecutor() } } }
 
@@ -141,11 +141,12 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         if hideEmojiStatus, let user = peer as? TelegramUser { peer = user.withUpdatedEmojiStatus(nil) }
         (self.peer, self.threadPeer, self.threadData, self.peerView, self.context, self.editing, self.threadId) = (peer, threadPeer, threadData, peerView, context, editing, threadId)
         (self.giftsContext, self.arguments, self.savedMusic, self.profileSavedMusic, self.mutedByDefault, self.updatingPhotoState, self.updatePhoto) = (giftsContext, arguments, savedMusic, profileSavedMusic, mutedByDefault, updatingPhotoState, updatePhoto)
-        let walletCardBalance: Int64?, wallet: Value
+        let walletCardBalance: Int64?, wallet: Value, hasWallet: Bool
         if #available(macOS 10.15, *) {
             walletCardBalance = cachedUser?.walletCard?.totalBalance()
-            wallet = .record(["platform": true, "cloud": .bool(peerView.peerId.namespace == Namespaces.Peer.CloudUser), "hasWallet": .bool(AppActions.perform(.featureHasWallet, context) == true), "balance": walletCardBalance.map { .int(Int($0)) } ?? .null])
-        } else { (walletCardBalance, wallet) = (nil, .null) }
+            hasWallet = AppActions.perform(.featureHasWallet, context) == true
+            wallet = .record(["platform": true, "cloud": .bool(peerView.peerId.namespace == Namespaces.Peer.CloudUser), "hasWallet": .bool(hasWallet), "balance": walletCardBalance.map { .int(Int($0)) } ?? .null])
+        } else { (walletCardBalance, wallet, hasWallet) = (nil, .null, false) }
         let user = peer as? TelegramUser, forum = peer.map(peerIsChannelForum) == true
         let story: Value = stories.map { state in
             let colors = peer?.profileColor.map { context.peerNameColors.getProfile($0).filtered(theme.contentFilter) }
@@ -153,7 +154,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
                             "live": .bool(state.hasLiveItems), "monochrome": .bool(theme.colors.parent.isMonochrome), "main": colors.map { PeerInfoHeaderInk.rgba($0.main.lighter()) } ?? .null, "secondary": colors?.secondary.map(PeerInfoHeaderInk.rgba) ?? .null])
         } ?? .null
         let badges = (left: Self.badgeValue(peer, left: true), right: Self.badgeValue(peer, left: false))
-        self.badges = badges
+        (self.badges, self.hasWallet) = (badges, hasWallet)
         var result = stringStatus(for: peerView, context: context, expanded: true)
         let presence: Value = (peerView.peerPresences[arguments.peerId] as? TelegramUserPresence).map {
             .record(["kind": .string(UserPresenceFacts.word($0)), "hidden": .bool(UserPresenceFacts.isHidden($0))])
@@ -207,7 +208,7 @@ final class PeerInfoProfileHeader<Context: AccountContextProtocol>: PeerInfoRowI
         headerActions = model["actions"]?.isTruthy == true ? peerInfoHeaderActions(
             arguments: arguments, peerView: peerView, peer: peer, threadId: threadId, usesProfileLayout: usesProfileLayout,
             profileBandWidth: profileBandWidth, colored: colorfulProfile, accent: PeerInfoLoomRowsItem.hex(PeerInfoHeaderInk.color(palette["accent"])),
-            mutedByDefault: mutedByDefault, translate: { [weak self] in self?.arguments.enableTranslate() }, width: blockWidth, theme: theme
+            mutedByDefault: mutedByDefault, hasWallet: hasWallet, translate: { [weak self] in self?.arguments.enableTranslate() }, width: blockWidth, theme: theme
         ) : .empty
         layoutFacts["n"] = .int(headerActions.buttons.count)
         layoutFacts["tiles"] = .list(headerActions.tileHeight.map { [$0] } ?? [])

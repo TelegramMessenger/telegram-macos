@@ -11,6 +11,11 @@ private func int16(_ samples: [Float]) -> Data {
     return Data(bytes: &values, count: values.count * 2)
 }
 
+extension CaptionResampler {
+    static func floats(fromInt16 data: Data) -> [Float] { CaptionResampler(inputRate: outputRate)!.process(int16: data) }
+    func process(_ samples: [Float]) -> [Float] { process(int16: int16(samples)) }
+}
+
 func loudness(_ samples: ArraySlice<Float>) -> Double {
     (samples.reduce(0.0) { $0 + Double($1) * Double($1) } / Double(samples.count)).squareRoot()
 }
@@ -19,9 +24,9 @@ final class CaptionResamplerTests: XCTestCase {
     func testUnevenChunksPreserveFilterHistoryAndPhase() throws {
         for rate in [8_000, 16_000, 44_100, 48_000, 192_000] {
             let input = tone(frequency: 700, rate: rate, seconds: 0.1, amplitude: 0.3)
-            var whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
             let expected = whole.process(input)
-            var chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
             var output: [Float] = []
             var offset = 0
             for size in [1, 7, 45, 193, 479, input.count] {
@@ -39,8 +44,8 @@ final class CaptionResamplerTests: XCTestCase {
     func testFractionalRatesWaitForTheNextInterpolationWindow() throws {
         for (rate, lookahead, expected) in [(44_100, 49, 480), (22_050, 33, 960), (11_025, 1, 1_920)] {
             let input = [Float](repeating: 0.25, count: 3 * 441 + lookahead)
-            var whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
-            var chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let whole = try XCTUnwrap(CaptionResampler(inputRate: rate))
+            let chunked = try XCTUnwrap(CaptionResampler(inputRate: rate))
             let reference = whole.process(input)
             var output: [Float] = []
             for start in stride(from: 0, to: input.count, by: 441) {
@@ -70,9 +75,9 @@ final class CaptionResamplerTests: XCTestCase {
 
     func testChunkedInputMatchesOneShot() {
         let input = tone(frequency: 700, rate: 48_000, seconds: 0.5, amplitude: 0.3)
-        var whole = CaptionResampler(inputRate: 48_000)!
+        let whole = CaptionResampler(inputRate: 48_000)!
         let reference = whole.process(input)
-        var chunked = CaptionResampler(inputRate: 48_000)!
+        let chunked = CaptionResampler(inputRate: 48_000)!
         var output: [Float] = []
         var offset = 0
         while offset < input.count {
@@ -89,15 +94,7 @@ final class CaptionResamplerTests: XCTestCase {
     }
 
     private func resample(_ input: [Float], rate: Int) -> [Float] {
-        var resampler = CaptionResampler(inputRate: rate)!
-        var output: [Float] = []
-        var offset = 0
-        let step = rate / 100
-        while offset < input.count {
-            let end = min(input.count, offset + step)
-            output.append(contentsOf: resampler.process(Array(input[offset ..< end])))
-            offset = end
-        }
-        return output
+        let resampler = CaptionResampler(inputRate: rate)!, step = rate / 100
+        return stride(from: 0, to: input.count, by: step).flatMap { resampler.process(Array(input[$0 ..< min($0 + step, input.count)])) }
     }
 }

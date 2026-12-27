@@ -41,7 +41,7 @@ final class PeerInfoPageHeaderActions {
 func peerInfoHeaderActions<Context: AccountContextProtocol>(
     arguments: PeerInfoArguments<Context>, peerView: PeerView, peer: Peer?, threadId: Int64?,
     usesProfileLayout: Bool, profileBandWidth: CGFloat, colored: Bool, accent: String, mutedByDefault: Bool,
-    translate: @escaping () -> Void, width: CGFloat, theme: TelegramPresentationTheme
+    hasWallet: Bool = false, translate: @escaping () -> Void, width: CGFloat, theme: TelegramPresentationTheme
 ) -> PeerInfoHeaderActionSet {
     let context = arguments.context, user = peer as? TelegramUser, group = peer as? TelegramGroup, channel = peer as? TelegramChannel
     let userArguments = arguments as? UserInfoArguments<Context>, groupArguments = arguments as? GroupInfoArguments<Context>
@@ -94,6 +94,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "phone": .bool(user?.phone != nil), "deleted": .bool(user?.isDeleted == true),
         "giftsDisallowed": .bool(cachedUser?.disallowedGifts == .All), "myCopyProtected": .bool(cachedUser?.flags.contains(.myCopyProtectionEnabled) == true),
         "walletPlatform": .bool(walletPlatform),
+        "hasWallet": .bool(hasWallet),
         "walletEnabled": .bool(user != nil && context.appConfiguration.getBoolValue("wallet_available", orElse: false)),
         "cloud": .bool(peerView.peerId.namespace == Namespaces.Peer.CloudUser),
         "support": .bool(user?.flags.contains(.isSupport) == true), "public": .bool(address.map { !$0.isEmpty } ?? false),
@@ -157,10 +158,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
             return { userArguments.giftPremium(cachedUser.birthday?.isEligble == true) }
         case "sendMoney":
             guard let user, #available(macOS 10.15, *) else { return nil }
-            return {
-                guard AppActions.perform(.featureHasWallet, context) == true else { return }
-                PeerInfoAppActions.sendMoneyObserved(context, user, analyticsContext: arguments.captureAnalyticsContext())
-            }
+            return { PeerInfoAppActions.sendMoneyObserved(context, user, analyticsContext: arguments.captureAnalyticsContext()) }
         case "enableSharing", "disableSharing":
             guard let user, let cachedUser, let userArguments else { return nil }
             return {

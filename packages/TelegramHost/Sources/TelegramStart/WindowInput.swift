@@ -3,6 +3,10 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+#if os(Windows)
+import PlatformWindows
+extension WindowInput: DesktopKeyLayoutHost {}
+#endif
 
 public final class WindowInput: DesktopInputHost {
     private static var monitor: LoomEventMonitor?

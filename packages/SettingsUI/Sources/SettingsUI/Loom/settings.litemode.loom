@@ -30,6 +30,8 @@ on toggle(id) {
     }
 }
 
+on select(id, index) { settings.set("power.low_battery", (index + 1) * 10) }
+
 on disabled(id) { ui.toast(l10n("LiteMode.DisableAlert")) }
 
 SettingsPage(sections: [
@@ -42,7 +44,6 @@ SettingsPage(sections: [
 ]) {
     slot row(r) {
         StepSliderRow(value: round(lowBattery / 10) - 1, steps: [["label": "10"], ["label": "20"], ["label": "30"], ["label": "40"], ["label": "50"], ["label": "60"], ["label": "70"], ["label": "80"], ["label": "90"], ["label": "100"]], id: "lowBattery")
-            .onChange { settings.set("power.low_battery", (newValue + 1) * 10) }
     }
     slot section(s) {
         Card {

@@ -165,9 +165,11 @@ on refreshed(cleared) {
         if data.peer != "" { navigate.back() } else { storageUsageScreen.scrollTop() }
     }
 }
-on select(index) {
+on select(index, step) {
     let tabs = data.tabs ?? []
-    if index >= 0 && index < count(tabs) {
+    if index == "limit" {
+        storageUsageScreen.limit([5, 16, 32, 2147483647][step])
+    } else if index >= 0 && index < count(tabs) {
         let current = shownTab(tabs)
         if tabs[index] != current {
             tabStep = index > findIndex(tabs, t => t == current) ? 1 : -1
@@ -351,8 +353,7 @@ ZStack(alignment: .bottom) {
                     if data.peer == "" {
                         Header(text: l10n("StorageUsage.Limit.Header"))
                         Card(trailing: 0) {
-                            StepControl(variant: .quota, value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")])
-                                .onChange { storageUsageScreen.limit([5, 16, 32, 2147483647][newValue]) }.id("limit")
+                            StepControl(variant: .quota, value: limitIndex(data.limit), steps: ["5GB", "16GB", "32GB", l10n("StorageUsage.Limit.NoLimit")], id: "limit").id("limit")
                         }
                         Footer(text: l10n("StorageUsage.Limit.InfoUpdated"))
                         SectionGap()

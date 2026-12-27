@@ -266,3 +266,14 @@ test "the price and the boosts are still there after their switches went off and
     tap("restrictBoosters")
     expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
 }
+
+test "rights, price and boosts changed elsewhere are shown and kept by the next switch" {
+    scenario("changed elsewhere")
+    set(deferChanges: false)
+    tap("perm.33554432")
+    advance(300)
+    expect(state("price") == 50 && state("boosters") == 2)
+    expect(state("modifiedFlags") == nil)
+    tap("perm.33554432")
+    expect(state("modifiedFlags") == 130)
+}
