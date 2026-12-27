@@ -285,7 +285,6 @@ name = "loom-tools"
 version = "0.1.0"
 dependencies = [
  "loom-compiler",
- "loom-numbers",
  "loom-runtime",
  "loom-strings",
  "loom-svg",
