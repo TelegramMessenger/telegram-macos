@@ -547,6 +547,8 @@ def main():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
     helpers, last = scratch / "helpers", scratch / "last-build.json"
+    if SYSTEM == "Darwin":
+        os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     if not options.test:
         before = inputs(options, engine, scratch)
         if (program := unchanged.program(last, before)) and helpers_can_run(helpers, Path(program).parent):
@@ -557,8 +559,6 @@ def main():
         check_helpers(helpers)
         calls = CALL_ENGINE / architecture()
         checked = stamp.saved(calls)
-    if SYSTEM == "Darwin":
-        os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
     window_library(options.jobs)
     if SYSTEM != "Darwin":
