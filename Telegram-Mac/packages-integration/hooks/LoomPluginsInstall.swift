@@ -825,7 +825,9 @@ final class PluginMount: LoomScreenLibrary {
         screen.state = [
             "kind": .string(item?.point.rawValue ?? "page"),
             "keepsInNavigation": page.map { .bool($0.keepsInNavigation) } ?? .null,
-            "controlsInset": LoomSkinHost.token("windowControlsInset", screen: "plugin.mount").map(Value.int) ?? .null
+            "controlsInset": LoomSkinHost.token("windowControlsInset", screen: "plugin.mount").map(Value.int) ?? .null,
+            "fullHeightTab": .bool(item?.point == .tab && item?.ownsHeader == true),
+            "pluginTabHeader": .bool(item?.point == .tab && item?.ownsHeader == true)
         ]
         screen.media = { [weak self] element, _ in self?.content(element) }
     }
