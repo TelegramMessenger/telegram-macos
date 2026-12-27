@@ -41,6 +41,13 @@ name = "telegram-characters"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-chart-columns"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-chat-changes"
 version = "0.1.0"
 
