@@ -262,7 +262,7 @@ final class PageWiringTests: WiringTestCase {
         let poll = try XCTUnwrap(sent.popLast() as? TelegramMediaPoll)
         XCTAssertEqual([poll.text] + poll.options.map(\.text), ["Best color?", "Red", "Blue"])
         let checklist = try XCTUnwrap(LoomScreens.modal("poll.newtodo", context: context, native: ["interaction": chat, "source": ChatTodoSource.create]))
-        checklist.screen.onResult?(["title": "Trip", "tasks": [["text": "Pack"]], "othersCanAdd": true])
+        checklist.screen.onPublish?(["send": true, "title": "Trip", "tasks": [["text": "Pack"]], "othersCanAdd": true])
         let todo = try XCTUnwrap(sent.first as? TelegramMediaTodo)
         XCTAssertEqual([todo.text] + todo.items.map(\.text), ["Trip", "Pack"])
         XCTAssertEqual(todo.flags, .othersCanAppend)
@@ -270,6 +270,50 @@ final class PageWiringTests: WiringTestCase {
         let invoice = TelegramMediaInvoice(title: "Shoes", description: "", photo: nil, receiptMessageId: nil, currency: "USD", totalAmount: 1, startParam: "", extendedMedia: nil, subscriptionPeriod: nil, flags: [], version: 0)
         let receipt = try XCTUnwrap(LoomScreens.modal("payments.receipt", context: context, native: ["peerId": context.peerId, "invoice": invoice]))
         XCTAssertEqual(receipt.screen.slotValue("invoiceTitle"), "Shoes")
+    }
+
+    private struct SavedSongs: Codable { let files: [TelegramMediaFile], count: Int32 }
+
+    func testAPollAChecklistSongsAndAStakeAskForTheirPriceWhileTheirWindowStays() throws {
+        AppHooks.install { nil }
+        let context = try account(), group = PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), chat = ChatInteraction(chatLocation: .peer(group), context: context), key = ValueBoxKey(length: 8)
+        let songs = (1 ... 2).map { TelegramMediaFile(fileId: MediaId(namespace: 1, id: $0), partialReference: nil, resource: LocalFileMediaResource(fileId: $0), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/mpeg", size: 1, attributes: [], alternativeRepresentations: []) }
+        key.setInt64(0, value: context.peerId.toInt64())
+        let saved = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedProfileSavedMusic, key: key), entry = try XCTUnwrap(CodableEntry(SavedSongs(files: songs, count: 2)))
+        _ = context.account.postbox.transaction { $0.putItemCacheEntry(id: saved, entry: entry) }.start()
+        var sent: [Int] = [], answer: ((Value) -> Void)?, found: Value?
+        chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent.append(media.count) }
+        chat.update { $0.withUpdatedSendPaidMessageStars(StarsAmount(value: 10, nanos: 0)) }
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in answer = reply }
+        func check(_ name: String, _ native: [String: Any] = [:], count: Int = 1, _ send: (LoomScreenController, LoomCall) throws -> Void) throws {
+            let screen = try XCTUnwrap(LoomScreens.modal(name, context: context, native: native.merging(["interaction": chat, "chatInteraction": chat]) { $1 })).screen
+            screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
+            var closed = false
+            screen.onResult = { _ in closed = true }
+            for (button, expected, membership) in [("refused", [count], .Removed), ("cancel", [], .Member), ("ok", [count], .Member)] as [(String, [Int], TelegramGroupMembership)] {
+                chat.update { $0.updatingHeader { $0.peer = TelegramGroup(id: group, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
+                (sent, answer) = ([], nil)
+                try send(screen, LoomCall(origin: XCTUnwrap(screen.loomView), trust: .app) { _, _ in })
+                XCTAssertEqual(answer == nil, membership == .Removed, name)
+                XCTAssertEqual(sent, membership == .Removed ? expected : [], name)
+                answer?(LoomAsk.answer(button: button, checked: false))
+                XCTAssertEqual(sent, expected, name)
+                XCTAssertEqual(closed, button == "ok" && name != "chat.dice.stake", name)
+            }
+        }
+        try check("poll.new", ["source": ChatPollSource.new]) { context.loomAppData.perform(try XCTUnwrap(LoomActionRequest(.sendPoll, [["question": "Where?", "options": [["id": "opt_1", "text": "Here"], ["id": "opt_2", "text": "There"]]]])), $1) }
+        try check("poll.newtodo", ["source": ChatTodoSource.create]) { screen, _ in screen.onPublish?(["send": true, "title": "Trip", "tasks": [["text": "Pack"]]]) }
+        try check("chat.dice.stake") { screen, _ in screen.onEvent?("send", [.int(1)]) }
+        try check("peermedia.sendaudio", count: 2) { screen, call in
+            let stop = context.loomAppData.startScoped(try XCTUnwrap(LoomReadRequest(.audioTracks, ["audio"])), for: call) { found = $0.value }
+            defer { stop() }
+            func ids() -> [Value] {
+                guard case let .record(tracks)? = found else { return [] }
+                return tracks["saved"]?.asList?.compactMap { if case let .record(track) = $0 { track["id"] } else { nil } } ?? []
+            }
+            waitUntil("The saved songs are listed") { ids().count == 2 }
+            screen.onPublish?(["tracks": .list(ids())])
+        }
     }
 
     func testASavedGifCanBeSentAfterItsPanelWasClosedForLong() throws {

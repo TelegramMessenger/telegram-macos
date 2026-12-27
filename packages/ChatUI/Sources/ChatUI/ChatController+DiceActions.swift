@@ -26,9 +26,7 @@ extension ChatController {
             _ = (context.tonContext.state |> deliverOnMainQueue |> take(1)).startStandalone(next: { tonState in
                 if let balance = tonState?.balance.value, balance >= stake {
                     guard let interaction = self?.chatInteraction else { return }
-                    confirmChatPaidMessages(interaction, count: 1, analyticsContext: interaction.captureAnalyticsContext(), invoke: {
-                        interaction.sendMedias([TelegramMediaDice(emoji: "🎲", tonAmount: stake)], ChatTextInputState(), false, nil, false, nil, false, nil, false)
-                    })
+                    interaction.sendPaidMedias([TelegramMediaDice(emoji: "🎲", tonAmount: stake)])
                 } else {
                     let needed = stake - (tonState?.balance.value ?? 0)
                     LoomScreens.open("ton.add_funds", context: context, state: ["tonAmount": .int(Int(needed))], presentation: .modal)
