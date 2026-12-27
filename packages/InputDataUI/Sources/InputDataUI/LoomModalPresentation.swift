@@ -514,7 +514,7 @@ public extension ModalPresentable {
         }
         return nil
     }
-    private func leaveStack(_ close: @escaping () -> Void) {
+    internal func leaveStack(_ close: @escaping () -> Void) {
         let edited = (self as? LoomNavigationHost)?.stack.last { ($0 as? LoomScreenController)?.hasUnsavedInput == true } as? LoomScreenController
         if edited?.asksBeforeLeaving(then: close) != true { close() }
     }

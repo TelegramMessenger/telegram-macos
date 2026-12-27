@@ -251,6 +251,7 @@
     "peerinfo.root": {"kind": "layer", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
     "audio.profileplayer": {"kind": "modal", "width": 344, "height": 290, "animation": "fade", "dim": "#00000000"},
     "settings.privacy.messages": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
+    "settings.folders.folder": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "settings.privacy.selective": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "peermedia.sendaudio": {"kind": "modal", "width": 364, "height": 594, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "channel.eventfilter": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
