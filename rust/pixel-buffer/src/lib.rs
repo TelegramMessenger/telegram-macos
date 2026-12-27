@@ -87,6 +87,30 @@ impl Layout {
         Some(needed)
     }
 
+    pub fn wallpaper_rgb_sums(self, data: &[u8]) -> Option<[u64; 3]> {
+        if self.format != Format::Bgra8 || self.width.checked_mul(self.height)? > isize::MAX as usize / 255 {
+            return None;
+        }
+        const MAX_PIXELS_PER_SUM: usize = (u32::MAX / 255) as usize;
+        let rows = self.rows(data)?;
+        let mut sums = [0u64; 3];
+        for row in rows.chunks_exact(self.bytes_per_row) {
+            let pixels = row[..self.width * 4].as_chunks::<4>().0;
+            for part in pixels.chunks(MAX_PIXELS_PER_SUM) {
+                let (mut red, mut green, mut blue) = (0u32, 0u32, 0u32);
+                for &[b, g, r, _] in part {
+                    red += u32::from(r);
+                    green += u32::from(g);
+                    blue += u32::from(b);
+                }
+                sums[0] += u64::from(red);
+                sums[1] += u64::from(green);
+                sums[2] += u64::from(blue);
+            }
+        }
+        Some(sums)
+    }
+
     pub fn black_overlay(self, data: &[u8], opacity: f64, as_mask: bool) -> Option<Overlay> {
         let needed = self.black_overlay_output_len(opacity, as_mask)?;
         let rows = self.rows(data)?;
