@@ -151,6 +151,7 @@ func chatMenuCommands(d) = visibleCommands([
     d.broadcast && d.discussion ? "discussion" : nil,
     d.broadcast && d.monoforum && (d.direct || d.creator) ? "monoforum" : nil,
     d.canExport ? "exportHistory" : nil,
+    allowHeaderTranslate(d) ? "translate" : nil,
     (d.report || d.admin || d.trustedAdmin) && !d.creator ? "report" : nil,
     d.channel && d.member ? "leave" : nil
 ])

@@ -235,6 +235,27 @@ test "Supergroup posting rights respect membership and app availability" {
     expect([result.actions[0].id, result.actions[1].id, result.actions[2].id] == ["joinChannel", "mute", "report"])
 }
 
+test "Desktop More restores a hidden translation bar for channels and supergroups" {
+    handle("commands", args: [["directory": true, "channel": true, "broadcast": true, "channelArguments": true,
+        "member": true, "canExport": true, "report": true, "translationHidden": true, "translateChats": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["exportHistory", "translate", "report", "leave"]]])
+    expect(count(result.buttons[1].subItems) == 4 && result.buttons[1].subItems[0].action == "exportHistory")
+    expect(result.buttons[1].subItems[1].action == "translate" && result.buttons[1].subItems[1].text == "Translate")
+    expect(result.buttons[1].subItems[2].action == "report" && result.buttons[1].subItems[3].action == "leave")
+    handle("commands", args: [["directory": true, "channel": true, "supergroup": true, "groupArguments": true,
+        "translationHidden": true, "translateChats": true]])
+    expect(result.order.menu == [0] && result.actions[0].id == "translate")
+}
+
+test "Desktop More omits Translate when the bar is visible or chat translation is off" {
+    handle("commands", args: [["directory": true, "channel": true, "broadcast": true, "channelArguments": true,
+        "translationHidden": false, "translateChats": true]])
+    expect(result.order.menu == [])
+    handle("commands", args: [["directory": true, "channel": true, "supergroup": true, "groupArguments": true,
+        "translationHidden": true, "translateChats": false]])
+    expect(result.order.menu == [])
+}
+
 test "Channel owner More retains the shortcuts and follows desktop profile order" {
     handle("commands", args: [["directory": true, "profile": true, "channel": true, "broadcast": true, "channelArguments": true,
         "channelCache": true, "member": true, "creator": true, "manageable": true, "muted": true, "voiceChat": true,
