@@ -27,8 +27,9 @@ state resolution = nil from stickers.resolve(lookup)
 
 func urlPrefix() = meUrlPrefix ?? "https://t.me/"
 func resolving() = lookup != "" && (resolution == nil || resolution.shortName != lookup || resolution.status == "fetching")
-func loaded() = picked != nil ? picked : (lookup != "" && !resolving() ? resolution.pack : nil)
-func failed() = lookup != "" && !resolving() && resolution.pack == nil
+func found() = lookup != "" && !resolving() && resolution.pack != nil && resolution.pack.kind == "stickers" ? resolution.pack : nil
+func loaded() = picked ?? found()
+func failed() = lookup != "" && !resolving() && found() == nil
 func shownPack() = loaded() != nil ? loaded() : (!edited ? initial.pack : nil)
 func selectedId() = loaded() != nil ? loaded().id : (!edited && initial.pack != nil ? initial.pack.id : "")
 func savable() = !saving && (loaded() != nil || (edited && input == ""))

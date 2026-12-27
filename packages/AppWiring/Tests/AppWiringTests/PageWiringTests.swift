@@ -360,6 +360,32 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
+        let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
+        defer { context.cleanup() }
+        _ = context.account.postbox.transaction { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
+            for (namespace, name) in kinds {
+                let pack = ItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
+                transaction.replaceItemCollectionInfos(namespace: namespace, itemCollectionInfos: [(pack, StickerPackCollectionInfo(id: pack, flags: [], accessHash: 1, title: name, shortName: name, thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 1))])
+                transaction.replaceItemCollectionItems(collectionId: pack, items: [StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 7), file: file, indexKeys: [])])
+            }
+        }.start()
+        var hooks = context.hooks, previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
+        hooks.previewEmojiPack = { pack, _, _ in previews.append(pack) }
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
+        for (namespace, name) in kinds {
+            let pack = Value.string(String(namespace + 10)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
+            let stop = backend.start(try XCTUnwrap(LoomReadRequest(.resolveStickerPack, [.string(name)]))) { found[name] = try? LoomRecordFields(LoomRecordFields($0.value)["pack"])["kind"] }
+            defer { stop() }
+            waitUntil("The pack is found by its name") { found[name] == .string(name) }
+            backend.perform(try XCTUnwrap(LoomActionRequest(.previewEmojiPack, [pack, false])), LoomCall(trust: .app) { _, _ in })
+            backend.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in })
+        }
+        waitUntil("Only the sticker pack is sent") { errors == ["masks": "invalid", "emoji": "invalid"] && server.requestCount == 1 }
+        XCTAssertEqual(previews, [.id(id: Int64(Namespaces.ItemCollection.CloudEmojiPacks) + 10, accessHash: 1)])
+    }
+
     private func webPage(_ url: String, _ blocks: [InstantPageBlock]) -> TelegramMediaWebpage {
         let article = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: url, views: nil)
         let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: url, hash: 1, type: "article", websiteName: "Lake Station", title: "Lake", text: nil, embedUrl: nil, embedType: nil, embedSize: nil,

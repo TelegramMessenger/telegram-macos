@@ -10,6 +10,8 @@ import TelegramTheme
 import TelegramContext
 import TelegramUtils
 import TelegramMedia
+import TelegramMediaResources
+import EmojiCatalog
 import FeatureNavigation
 import InlineStickerLayer
 import InputDataUI
@@ -188,9 +190,7 @@ func presentCreateSticker(context: any AccountContextProtocol, chatInteraction: 
         let available = myPacks.with { $0 }
         let sets: [Value] = available.enumerated().map { index, info in
             .record([
-                "index": .int(index), "title": .string(info.title),
-                "cloudStickers": .bool(info.id.namespace == Namespaces.ItemCollection.CloudStickerPacks),
-                "emoji": .bool(info.flags.contains(.isEmoji)),
+                "index": .int(index), "title": .string(info.title), "kind": .string(info.kind),
             ])
         }
         let hasChat = Value.bool(chatInteraction != nil)
@@ -348,8 +348,6 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
         let packs = staged.compactMap { result -> Value? in
             guard case let .result(accessor, items, installed) = result else { return nil }
             let info = accessor._parse(), key = String(info.id.id)
-            let kind = info.id.namespace == Namespaces.ItemCollection.CloudMaskPacks ? "masks"
-                : info.id.namespace == Namespaces.ItemCollection.CloudEmojiPacks ? "emoji" : "stickers"
             var pack = SetData(info: info, items: items, files: [:])
             let files = items.map { item -> Value in
                 let file = item.file._parse(), id = String(file.fileId.id)
@@ -366,19 +364,14 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
                 let mask = file.attributes.contains { if case .Sticker(_, _, .some) = $0 { return true }; return false }
                 return ["id": .string(id), "emojiText": item.file.customEmojiAlt.map(Value.string) ?? .null,
                         "stickerText": item.file.stickerDisplayText.map(Value.string) ?? .null, "premium": .bool(premium), "mask": .bool(mask),
-                        "dimensions": Self.dimensions(file.dimensions), "effectDimensions": premium ? Self.dimensions(file.premiumEffect?.dimensions) : .null]
+                        "dimensions": StickerPremiumPreview.dimensionsRecord(file.dimensions?.size), "effectDimensions": premium ? StickerPremiumPreview.dimensionsRecord(file.premiumEffect?.dimensions.size) : .null]
             }
             if sets[key] == nil { sets[key] = pack }
-            return ["id": .string(key), "kind": .string(kind), "title": .string(info.title), "name": .string(info.shortName),
+            return ["id": .string(key), "kind": .string(info.kind), "title": .string(info.title), "name": .string(info.shortName),
                     "installed": .bool(installed), "own": .bool(pack.owned), "files": .list(files)]
         }
         media = loadedMedia
         return ["id": .int(revision), "packs": .list(packs)]
-    }
-
-    private static func dimensions(_ size: PixelDimensions?) -> Value {
-        guard let size else { return .null }
-        return ["width": .double(Double(size.width)), "height": .double(Double(size.height))]
     }
 
     public func perform(_ request: LoomActionRequest, call: LoomCall) {
@@ -393,7 +386,7 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
         case .moveSticker(let id, _, _), .deleteSet(let id), .deleteSticker(_, let id, _), .renameSet(_, let id, _), .editSticker(_, let id, _, _): key = id
         default: return
         }
-        guard let pack = sets[key], !emoji, pack.owned else {
+        guard let pack = sets[key], pack.owned else {
             if case .deleteSticker(let event, _, _) = request.fields { call.send(event, [false]) }
             return
         }
@@ -455,11 +448,11 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
     }
 
     func commit(_ id: String, _ kind: String, _ silent: Bool, _ scheduled: Bool, _ call: LoomCall) -> Bool {
-        guard kind == (emoji ? "emoji" : "sticker"), id.hasPrefix("packFile:"), let file = media[id], let chat else { return false }
+        guard id.hasPrefix("packFile:"), let file = media[id], kind == (file.isCustomEmoji ? "emoji" : "sticker"), let chat else { return false }
         let captured = Analytics.shared.captureContext(engine: chat.interactionContext.engine, peerId: chat.peerId, inherited: analytics())
         let origin = chat.peer.map { captured.restricting(peerId: $0.id) } ?? captured, presentation = origin.beginPresentation()
         defer { presentation.end() }
-        if emoji {
+        if file.isCustomEmoji {
             chat.appendTextObserved(.animated(file, text: file.customEmojiText ?? ""), selectedRange: nil, analyticsContext: origin)
             chat.showEmojiUseTooltip()
         } else if let slowMode = chat.presentationSlowMode, slowMode.hasLocked {

@@ -1,9 +1,9 @@
 test "the editor keeps Send and Favorites ahead of the pack submenu" {
     handle("menu", args: [["chat": true, "packs": [
-        ["index": 0, "title": "Emoji", "cloudStickers": true, "emoji": true],
-        ["index": 1, "title": "First pack", "cloudStickers": true, "emoji": false],
-        ["index": 2, "title": "Masks", "cloudStickers": false, "emoji": false],
-        ["index": 3, "title": "עוד מדבקות", "cloudStickers": true, "emoji": false]
+        ["index": 0, "title": "Emoji", "kind": "emoji"],
+        ["index": 1, "title": "First pack", "kind": "stickers"],
+        ["index": 2, "title": "Masks", "kind": "masks"],
+        ["index": 3, "title": "עוד מדבקות", "kind": "stickers"]
     ]]])
     expect(count(state("items")) == 3)
     expect(state("items")[0].id.action == "send" && state("items")[0].icon == "menu_send_now")

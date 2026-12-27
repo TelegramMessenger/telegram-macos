@@ -73,7 +73,11 @@ public final class EmojiesPackRecords {
     }
 }
 
+public let stickerPackNamespaces = ["stickers": Namespaces.ItemCollection.CloudStickerPacks, "masks": Namespaces.ItemCollection.CloudMaskPacks, "emoji": Namespaces.ItemCollection.CloudEmojiPacks]
+
 public extension StickerPackCollectionInfo {
+    var kind: String { stickerPackNamespaces.first { $0.value == id.namespace }?.key ?? "stickers" }
+
     func thumbnailFile(topItem: StickerPackItem? = nil, preview: Bool = false) -> TelegramMediaFile? {
         guard let thumbnail else { return topItem?.file._parse() }
         return TelegramMediaFile(
