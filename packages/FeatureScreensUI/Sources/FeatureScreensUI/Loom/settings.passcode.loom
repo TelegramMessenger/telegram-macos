@@ -179,14 +179,14 @@ component PasscodeForm() {
             NewPasscodeInput()
             RowSeparator()
         }.fillWidth()
-        }.clip().fillWidth().margin(leading: 20, trailing: 20)
+        }.clip().fillWidth().margin(leading: pageInset, trailing: pageInset)
         if newError != "" { InputError(text: newError) }
         Surface(role: .card, shape: .cardBottom) {
         VStack(spacing: 0) {
             RepeatPasscodeInput()
             Spacer().frame(height: 1)
         }.fillWidth()
-        }.clip().fillWidth().margin(leading: 20, trailing: 20)
+        }.clip().fillWidth().margin(leading: pageInset, trailing: pageInset)
         if repeatError != "" { InputError(text: repeatError) }
         PasswordStrengthMeter(level: level, previous: previous, reduce: reduce, titles: [strengthTitle(0), strengthTitle(1), strengthTitle(2), strengthTitle(3)])
     }
