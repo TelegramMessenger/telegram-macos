@@ -129,6 +129,8 @@ package-deps:
               - 'tools/tests/test_lint_deps.py'
               - 'tools/tests/test_app_data_hooks.py'
               - 'tools/tests/test_update_delta_rules.py'
+              - 'tools/tests/test_line_endings.py'
+              - '.gitattributes'
               - 'buildbox/swift-optimization.xcconfig'
               - 'buildbox/archive-release.sh'
               - 'Telegram-Mac/**/*.swift'
@@ -164,6 +166,7 @@ package-deps:
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-deps --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_app_data_hooks*.py'
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_update_delta_rules*.py'
+        - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_line_endings*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-modal-progress --ci
         - bash ./buildbox/ci-log.sh python3 -B -m unittest discover -s tools/tests -p 'test_lint_native_ui*.py'
         - bash ./buildbox/ci-log.sh python3 -B ./tools/lint-native-ui --ci
