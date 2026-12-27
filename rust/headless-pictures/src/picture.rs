@@ -133,6 +133,13 @@ impl<'a> Picture<'a> {
         Self::new(area, 1, Step::RoundedRect { radius, color })
     }
 
+    pub(crate) fn original_pixels(&self, output: ColorSpace) -> Option<&[u8]> {
+        match &self.0.step {
+            Step::Image(image) if image.space == output => Some(&image.pixels),
+            _ => None,
+        }
+    }
+
     pub fn extent(&self) -> Rect {
         self.0.extent
     }

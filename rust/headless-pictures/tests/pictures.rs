@@ -55,6 +55,18 @@ fn colors_keep_transparent_p3_channels() {
 }
 
 #[test]
+fn a_full_size_bitmap_draw_preserves_valid_pixels_and_checks_the_input_length() {
+    let stored = [[0, 0, 0, 0], [1, 38, 17, 41], [99, 80, 31, 255]];
+    let source = picture(3, 1, &stored);
+    assert_pixels(PLAIN, &source, source.extent(), &stored);
+    assert_pixels(PLAIN, &source, Rect::new(1.0, 0.0, 1.0, 1.0), &stored[1..2]);
+    let short = picture(3, 1, &stored[..2]);
+    assert!(PLAIN.image(&short, short.extent()).is_none());
+    let long = picture(2, 1, &stored);
+    assert!(PLAIN.image(&long, long.extent()).is_none());
+}
+
+#[test]
 fn pictures_keep_their_geometry() {
     let picture = flat(4, 2, RED);
     assert_eq!(picture.extent(), Rect::new(0.0, 0.0, 4.0, 2.0));
