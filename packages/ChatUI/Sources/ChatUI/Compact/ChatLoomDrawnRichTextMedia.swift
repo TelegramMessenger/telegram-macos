@@ -191,7 +191,7 @@ extension ChatLoomDrawnRichText {
         if let map = media as? TelegramMediaMap {
             let resource = mapSnapshot(map, size: size)
             let parameters = ChatMediaMapLayoutParameters(map: map, resource: resource, presentation: presentation, automaticDownload: true, execute: {
-                openLocationPreview(context: context, map: map, peer: parent.effectiveAuthor, messageId: parent.id)
+                openLocationPreview(context: context, map: map, message: parent)
             }, imageSize: size.width > 0 && size.height > 0 ? size : nil, cornerRadius: item.richDocumentBubbled ? 0 : 8)
             return (parent, parameters)
         }

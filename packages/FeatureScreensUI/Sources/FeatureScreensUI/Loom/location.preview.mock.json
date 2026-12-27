@@ -4,8 +4,10 @@
   "state": {
     "venue": {"latitude": 51.5072, "longitude": -0.1276, "title": "Trafalgar Square", "address": "London WC2N 5DN"}
   },
-  "libraries": {"app.formatDistance": {"value": "958 meters"}},
+  "libraries": {"app.formatDistance": {"value": "958 meters"}, "app.now": {"value": 1000}, "messages.get": {"value": null}},
   "scenarios": {
+    "narrow": {"width": 320, "state": {"venue": {"latitude": 31.8, "longitude": 35.2, "title": "المكتبة العامة المركزية ومركز الفنون والثقافة والآداب والعلوم في المدينة القديمة", "address": "شارع المكتبة، المدينة القديمة"}}},
+    "live": {"state": {"message": {"peerId": "2", "id": 3, "timestamp": 993, "offset": 3, "timeout": 12}, "venue": {"latitude": 10, "longitude": 20, "title": null, "address": null}}},
     "located": {"state": {"userLocation": {"latitude": 51.5, "longitude": -0.12}, "locateButton": {"image": "icon.locationMapLocated", "label": "VoiceOver.Common.Location"}}},
     "untitled": {"state": {"venue": {"latitude": 51.5072, "longitude": -0.1276, "title": null, "address": null}}}
   }

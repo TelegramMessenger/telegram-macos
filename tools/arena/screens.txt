@@ -157,7 +157,6 @@ invite.privacyLimited@many
 invite.qr
 invite.requestJoin@channel
 invitelinks.joinrequests
-location.livepreview
 location.picker@nearby-expanded
 location.preview
 main.connecting@updating

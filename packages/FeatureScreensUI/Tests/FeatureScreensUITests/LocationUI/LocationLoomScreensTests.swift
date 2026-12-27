@@ -41,10 +41,10 @@ final class LocationLoomScreensTests: XCTestCase {
     func testPickerHelpersAndPlacemark() throws {
         let coord = try XCTUnwrap(PlatformCoordinate(latitude: 37.7955, longitude: -122.3937)), rec = coord.loomValue
         XCTAssertEqual(rec, .record(["latitude": .double(37.7955), "longitude": .double(-122.3937)]))
-        XCTAssertEqual(PlatformCoordinate(loomValue: rec), coord)
-        XCTAssertEqual(PlatformCoordinate(loomValue: ["latitude": 37.7955, "longitude": -122.3937, "title": "Pier", "address": .null]), coord)
+        XCTAssertEqual(locationPoint(rec), coord)
+        XCTAssertEqual(locationPoint(["latitude": 37.7955, "longitude": -122.3937, "title": "Pier", "address": .null]), coord)
         for invalid: Value in [.record(["latitude": .double(0), "longitude": .double(181)]), .record(["latitude": .double(91), "longitude": .double(0)]), .null] {
-            XCTAssertNil(PlatformCoordinate(loomValue: invalid))
+            XCTAssertNil(locationPoint(invalid))
         }
         XCTAssertEqual([SelectLocationDestination.chat, .business(nil), .select, .story(nil)].map(\.loomName), ["chat", "business", "select", "story"])
         let full = PlatformPlace(street: "1 Main St", city: "Town", country: "Land", countryCode: "LD", state: "ST")

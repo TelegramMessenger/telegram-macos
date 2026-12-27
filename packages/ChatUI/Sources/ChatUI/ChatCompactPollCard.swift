@@ -500,8 +500,7 @@ struct ChatCompactPollCard {
     func openOptionMedia(_ identifier: Data, interaction: ChatInteraction) -> Bool {
         guard let option = options.first(where: { $0.source.option.opaqueIdentifier == identifier }), let media = option.source.media else { return false }
         if let map = media as? TelegramMediaMap {
-            let message = source.message
-            openLocationPreview(context: interaction.interactionContext, map: map, peer: message.effectiveAuthor, messageId: message.id)
+            openLocationPreview(context: interaction.interactionContext, map: map, message: source.message)
             return true
         }
         return openMedia(media, index: galleryMedias().optionIndexes[identifier], interaction: interaction)
@@ -521,8 +520,7 @@ struct ChatCompactPollCard {
             return true
         case "media":
             guard parts.count == 2, let map = attached?.map ?? (source.poll.attachedMedia as? TelegramMediaMap) else { return false }
-            let message = source.message
-            openLocationPreview(context: interaction.interactionContext, map: map, peer: message.effectiveAuthor, messageId: message.id)
+            openLocationPreview(context: interaction.interactionContext, map: map, message: source.message)
             return true
         case "addOption":
             guard parts.count == 2, source.canAddOption else { return false }

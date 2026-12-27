@@ -1,5 +1,5 @@
 import TelegramUtils
-import InputDataUI; import LoomUI
+import InputDataUI
 import LoomCore
 import PlatformServices
 import SwiftSignalKit
@@ -19,10 +19,7 @@ public enum LocationNavigation {
         geocodeLocation(address: address) |> deliverOnMainQueue |> map { coordinates in
             guard let coordinates else { return nil }
             let venue: Value = ["latitude": .double(coordinates.latitude), "longitude": .double(coordinates.longitude), "title": .string(address), "address": .null]
-            let media: LoomNativeControlFactory = { element, changed in
-                element.style.image.hasPrefix("venue-preview:") ? LocationMapView(venue: venue, changed: changed) : nil
-            }
-            return LoomScreens.modal("location.preview", context: context, state: ["venue": venue], native: ["media": media])
+            return LoomScreens.modal("location.preview", context: context, state: ["venue": venue])
         }
     }
 }
