@@ -9,3 +9,8 @@ test "a refused name goes back to the saved one and says so" {
     expect(links.items[0].name == "Orders" && links.items[1].name == "Help")
     expectCall("ui.info", count: 1)
 }
+
+test "the question before a link is deleted has a delete button" {
+    handle("linkAction", args: [["action": "delete", "link": "a"]])
+    expectCall("ui.confirm", args: ["removeConfirmed", nil, "Are you sure you want to delete this link?", "Delete", true])
+}
