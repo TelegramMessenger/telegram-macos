@@ -100,9 +100,12 @@ class Code:
                 host = re.split(r"\n(?=[^\s#])", text[start.end():], maxsplit=1)[0]
                 body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
                 if body:
-                    guards = " ".join(re.findall(r"guard (.*?) else", body[2], re.S))
-                    inputs = re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
+                    guards = ", ".join(re.findall(r"guard (.*?) else", body[2], re.S))
+                    binding = r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.'
+                    inputs = re.findall(binding + r'(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
                     needed.update(key for lookup, key in inputs if key not in supplied[lookup])
+                    slots = re.findall(binding + r'state\["(\w+)"\]([^,]*)', guards)
+                    needed.update(key for key, suffix in slots if key not in sample["state"] and "??" not in suffix)
         return sorted(needed)
 
     def unset(self):
