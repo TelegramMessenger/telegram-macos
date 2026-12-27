@@ -16,8 +16,10 @@ public enum NotificationSource {
         }
     }
     public func sender(of message: Message) -> Peer? {
-        guard case let .reaction(_, peer, _, _, _, _) = self else { return message.author }
-        return peer
+        switch self {
+        case let .reaction(_, peer, _, _, _, _): return peer
+        case .messages: return message.author
+        }
     }
     public var isUnseenReaction: Bool {
         guard case let .reaction(message, _, _, _, _, _) = self else { return false }
@@ -38,7 +40,10 @@ public enum NotificationSource {
         return message.flags.contains(.WasScheduled) || message.attributes.contains { $0 is OutgoingScheduleInfoMessageAttribute }
     }
     public func key(for message: Message) -> String {
-        guard case let .reaction(_, peer, value, timestamp, _, _) = self else { return NotificationKey.message(message.id) }
-        return NotificationKey.reaction(message.id, author: peer.id, value: value, timestamp: timestamp)
+        switch self {
+        case let .reaction(_, peer, value, timestamp, _, _):
+            return NotificationKey.reaction(message.id, author: peer.id, value: value, timestamp: timestamp)
+        case .messages: return NotificationKey.message(message.id)
+        }
     }
 }

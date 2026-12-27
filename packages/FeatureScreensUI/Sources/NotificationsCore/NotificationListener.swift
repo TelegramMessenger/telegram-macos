@@ -46,7 +46,10 @@ public final class NotificationListener {
         var alreadyNotified = NotificationHistory()
         let engine = TelegramEngine(account: account)
         let reactions: Signal<[NotificationSource], NoError> = account.stateManager.reactionNotifications |> filter { !$0.isEmpty } |> mapToSignal { reactions in
-            let fileIds = reactions.reduce(into: Set<Int64>()) { if case let .custom(fileId) = $1.reaction { $0.insert(fileId) } }
+            var fileIds: Set<Int64> = []
+            for reaction in reactions {
+                if case let .custom(fileId) = reaction.reaction { fileIds.insert(fileId) }
+            }
             return engine.stickers.resolveInlineStickers(fileIds: Array(fileIds)) |> mapToSignal { files in
                 return engine.account.postbox.transaction { transaction in
                     let global = transaction.getPreferencesEntry(key: PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
