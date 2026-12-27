@@ -1043,7 +1043,7 @@ final class ChatLoomDrawnRowNative {
                 self.menuVersion += 1
                 self.menuDisposable.set(nil)
                 self.setMenuKey(nil)
-                if root?.handlerWindow?.hasEditableTextResponder != true { item?.chatInteraction.focusInputField() }
+                if item?.chatInteraction.presentation.isSelecting != true, root?.handlerWindow?.hasEditableTextResponder != true { item?.chatInteraction.focusInputField() }
             }
             self.activeMenu = menu
             self.setMenuKey(key)
