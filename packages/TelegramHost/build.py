@@ -499,9 +499,11 @@ def native_builds(engine):
 
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
-    compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
-    return unchanged.inputs(sources, [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
-                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
+    excluded = [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        versions = pool.map(lambda tool: run(tool, "--version", output=subprocess.PIPE), ("swift", "rustc"))
+        return unchanged.inputs(sources, excluded, str(scratch), options.configuration, options.sample_account,
+                                compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
 
 
 def main():

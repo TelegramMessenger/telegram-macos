@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from threading import Barrier
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -62,6 +63,42 @@ class NativeOutputTests(unittest.TestCase):
         outputs = build.native_builds(self.engine)
         self.settled(lambda: unchanged.footprint(outputs))
         unchanged.finish(self.record, before, outputs, self.program)
+
+    def test_compiler_versions_and_the_source_scan_can_run_together(self):
+        ready = Barrier(3, timeout=5)
+
+        def version(tool, flag, output):
+            ready.wait()
+            return tool
+
+        def sources(*args):
+            ready.wait()
+            return "sources"
+
+        with patch.object(unchanged, "footprint", return_value="sources"):
+            expected = unchanged.inputs([], [], str(self.scratch), "debug", False, ["swift", "rustc"])
+        with patch.object(build, "run", version), patch.object(unchanged, "footprint", sources):
+            self.assertEqual(build.inputs(self.options, self.engine, self.scratch), expected)
+
+    def test_unreadable_sources_do_not_hide_a_missing_compiler(self):
+        def version(tool, flag, output):
+            if tool == "rustc":
+                raise FileNotFoundError(tool)
+            return tool
+
+        with patch.object(unchanged, "footprint", side_effect=PermissionError), patch.object(build, "run", version):
+            with self.assertRaises(FileNotFoundError):
+                build.inputs(self.options, self.engine, self.scratch)
+
+    def test_changing_either_compiler_invalidates_the_record(self):
+        versions = {"swift": "Swift 6", "rustc": "Rust 1"}
+        with patch.object(build, "run", lambda tool, flag, output: versions[tool]):
+            self.record_build(self.inputs())
+            self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
+            for tool in versions:
+                with self.subTest(tool=tool):
+                    with patch.dict(versions, {tool: "new"}):
+                        self.assertIsNone(unchanged.program(self.record, self.inputs()))
 
     def test_first_native_build_does_not_change_source_fingerprint(self):
         before = self.inputs()
