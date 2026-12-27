@@ -6,6 +6,7 @@ import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 BUILDLOCK = os.path.join(REPO, "..", "loom-ui-refactoring", "tools", "buildlock.sh")
@@ -79,12 +80,12 @@ def apply_edit(scenario, module, site):
 
 
 def command_for(folder, extra, package=None):
+    folder = str(Path(folder).absolute())
     if not MAC:
         return [sys.executable, "-B", "packages/TelegramHost/build.py", "--engine", folder, "--only-app"] + extra
     command = ["scripts/xcodebuild-debug.sh"]
     if package:
         command = ["xcodebuild", "-scheme", package, "-configuration", "Debug"]
-        folder = os.path.abspath(folder)
     return command + [
         "-destination", "platform=macOS,arch=arm64",
         "-derivedDataPath", folder,
