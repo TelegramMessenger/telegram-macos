@@ -161,12 +161,12 @@ test "deleting the only sticker of an own pack asks before the whole pack is del
 }
 
 test "stickers send only into a chat, never masks or locked premium, and schedule only without paid messages" {
-    set(chat: ["hasChat": true, "paidMessageStars": nil], isPremium: false)
+    set(chat: ["hasChat": true, "canSchedule": true], isPremium: false)
     expect(canSendSticker(["mask": false, "premium": false], false))
     expect(!canSendSticker(["mask": true, "premium": false], false))
     expect(!canSendSticker(["mask": false, "premium": true], false))
     expect(canSendSticker(["mask": false, "premium": false], true))
-    set(chat: ["hasChat": true, "paidMessageStars": 5], isPremium: true)
+    set(chat: ["hasChat": true, "canSchedule": false], isPremium: true)
     expect(canSendSticker(["mask": false, "premium": true], false))
     expect(!canSendSticker(["mask": false, "premium": false], true))
     set(chat: ["hasChat": false])

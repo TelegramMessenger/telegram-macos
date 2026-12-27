@@ -743,11 +743,12 @@ public final class ChatPresentationInterfaceState: Equatable {
         .action(L.navigation.close, { $0.context.bindings.rootNavigation().back() }, right: nil, left: nil)
     }
 
+    public var canSchedule: Bool {
+        chatSendMenuMode(chatMode) != "other" && peer?.isSecretChat == false && sendPaidMessageStars == nil
+    }
+
     public var canScheduleWhenOnline: Bool {
-        if case .present? = presence?.status {
-            return true
-        }
-        return false
+        if case .present? = presence?.status { true } else { false }
     }
 
     private var sendingBatch: ChatSendingBatch {
