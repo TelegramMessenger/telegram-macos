@@ -1,4 +1,5 @@
 import argparse
+import filecmp
 import glob
 import importlib.util
 import json
@@ -435,7 +436,7 @@ def rust_licences(output, folders):
 def collect_libraries(output, programs, own):
     libraries = output / "lib"
     (libraries / "sound").mkdir(parents=True)
-    found = {}
+    found, used_by = {}, {}
     for program in (*programs, *own):
         for line in run("ldd", output / program, capture_output=True, text=True).stdout.splitlines():
             name, _, path = line.strip().partition(" => ")
@@ -443,6 +444,12 @@ def collect_libraries(output, programs, own):
                 sys.exit(f"{program} needs {name}")
             if path.startswith("/"):
                 found[name] = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", path)
+                path = found[name]
+                if name in used_by and (name.startswith("libasound.") or not system_library(name)):
+                    previous, consumer = used_by[name]
+                    if previous != path and not os.path.samefile(previous, path) and not filecmp.cmp(previous, path, shallow=False):
+                        sys.exit(f"{consumer} needs {name} from {previous}, but {program} needs it from {path}; the package can hold only one copy")
+                used_by[name] = path, program
     shipped = {}
     for name, path in found.items():
         if name.startswith("libasound."):

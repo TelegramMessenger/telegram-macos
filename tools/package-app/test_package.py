@@ -164,6 +164,68 @@ class LinuxLibraryTests(unittest.TestCase):
             copy.assert_any_call(sound, output / "lib/sound/libasound.so.2")
             self.assertEqual(copy.call_count, 2)
 
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_programs_needing_different_files_of_the_same_library_are_refused(self):
+        with tempfile.TemporaryDirectory(prefix="Telegram libraries ") as scratch:
+            root = Path(scratch)
+            output = root / "app"
+            output.mkdir()
+            for name, value in (("App", 101), ("Helper", 202)):
+                folder = root / name
+                folder.mkdir()
+                source = folder / "fixture.c"
+                source.write_text(f"int fixture(void) {{ return {value}; }}\n")
+                library = folder / "libfixture.so.1"
+                subprocess.run(["cc", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1", str(source), "-o", str(library)], check=True)
+                source.write_text(f"int fixture(void);\nint main(void) {{ return fixture() != {value}; }}\n")
+                subprocess.run(["cc", str(source), str(library), f"-Wl,-rpath,{folder}", "-o", str(output / name)], check=True)
+                subprocess.run([str(output / name)], check=True)
+            with self.assertRaises(SystemExit) as stopped:
+                package.collect_libraries(output, ["App", "Helper"], [])
+            for name in ("App", "Helper"):
+                self.assertIn(name, str(stopped.exception))
+                self.assertIn(str(root / name / "libfixture.so.1"), str(stopped.exception))
+            self.assertFalse(any((output / "lib").glob("*.so*")))
+
+    @unittest.skipIf(os.name == "nt", "ldd reports absolute Unix paths")
+    def test_identical_library_files_can_come_from_different_folders(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+            root = Path(scratch)
+            first, second = root / "first/libfixture.so.1", root / "second/libfixture.so.1"
+            for file in (first, second):
+                file.parent.mkdir()
+                file.write_bytes(b"the same library")
+            for kind in ("copy", "hard link", "symlink"):
+                output = root / kind
+                output.mkdir()
+                if kind != "copy":
+                    second.unlink()
+                    (os.link if kind == "hard link" else os.symlink)(first, second)
+                run.side_effect = [subprocess.CompletedProcess([], 0, f"libfixture.so.1 => {file} (0x123)\n") for file in (first, second)]
+                shipped = package.collect_libraries(output, ["App", "Helper"], [])
+                self.assertEqual(shipped, {"libfixture.so.1": str(second)})
+                self.assertEqual((output / "lib/libfixture.so.1").read_bytes(), b"the same library")
+
+    @unittest.skipIf(os.name == "nt", "ldd reports absolute Unix paths")
+    def test_system_libraries_are_not_compared_but_the_sound_fallback_is(self):
+        with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
+            root = Path(scratch)
+            for name in ("first", "second"):
+                folder = root / name
+                folder.mkdir()
+                for library in ("libc.so.6", "libasound.so.2"):
+                    (folder / library).write_text(name)
+            for library, refused in (("libc.so.6", False), ("libasound.so.2", True)):
+                output = root / library
+                output.mkdir()
+                run.side_effect = [subprocess.CompletedProcess([], 0, f"{library} => {root / name / library} (0x123)\n") for name in ("first", "second")]
+                if refused:
+                    with self.assertRaisesRegex(SystemExit, re.escape(library)):
+                        package.collect_libraries(output, ["App", "Helper"], [])
+                    self.assertFalse((output / "lib/sound" / library).exists())
+                else:
+                    self.assertEqual(package.collect_libraries(output, ["App", "Helper"], []), {})
+
     def test_missing_library_is_named(self):
         with tempfile.TemporaryDirectory() as scratch, patch.object(package, "run") as run:
             run.return_value.stdout = "\tlibmissing.so.1 => not found\n"
