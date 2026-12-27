@@ -1,3 +1,4 @@
+use crate::parts::share;
 use crate::{
     BYTE_TO_F32, Ink, Rect, ink_to_rgba, limited_channel, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32,
     swift_min_f64, thread_count, valid_rgba_layout,
@@ -423,12 +424,7 @@ impl AdjustmentFilter {
         } else {
             let chunk_rows = height.div_ceil(threads);
             let chunk_bytes = chunk_rows * row_bytes;
-            std::thread::scope(|scope| {
-                for (index, chunk) in rows.chunks_mut(chunk_bytes).enumerate() {
-                    let start_row = index * chunk_rows;
-                    scope.spawn(move || process_chunk(start_row, chunk));
-                }
-            });
+            share(rows.chunks_mut(chunk_bytes).enumerate(), |(index, chunk)| process_chunk(index * chunk_rows, chunk));
         }
         true
     }

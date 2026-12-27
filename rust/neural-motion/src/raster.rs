@@ -1,3 +1,4 @@
+use crate::threads::start;
 use std::ops::Range;
 
 use crate::cloud::ChatNeuralFrame;
@@ -2410,7 +2411,7 @@ impl NeuralRaster {
             let worker_scratches = &mut self.worker_scratches[..threads - 1];
             std::thread::scope(|scope| {
                 for local in worker_scratches.iter_mut() {
-                    scope.spawn(move || {
+                    let helper = move || {
                         loop {
                             let next = work_ref.lock().ok().and_then(|mut g| g.next());
                             let Some((strip_idx, strip_out)) = next else { break };
@@ -2418,7 +2419,10 @@ impl NeuralRaster {
                             let y1 = (y0 + RASTER_STRIP).min(area_max_y);
                             render_raster_band(ctx_ref, local, y0, y1, strip_out);
                         }
-                    });
+                    };
+                    if start(scope, helper).is_err() {
+                        break;
+                    }
                 }
                 loop {
                     let next = work_ref.lock().ok().and_then(|mut g| g.next());
