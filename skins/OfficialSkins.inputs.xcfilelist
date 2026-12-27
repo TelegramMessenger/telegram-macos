@@ -20,6 +20,7 @@ $(SRCROOT)/skins/desktop-base/components/GiftNftGiftTableRow.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftHeaderAuthor.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftLayout.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftTableFrame.loom
+$(SRCROOT)/skins/desktop-base/components/ListSectionBand.loom
 $(SRCROOT)/skins/desktop-base/components/LiveTextCodeOutline.loom
 $(SRCROOT)/skins/desktop-base/components/LiveTextSelectedPath.loom
 $(SRCROOT)/skins/desktop-base/components/MediaPreviewBitmap.loom
@@ -214,6 +215,7 @@ $(SRCROOT)/skins/tdesktop/components/ListHighlight.loom
 $(SRCROOT)/skins/tdesktop/components/ListRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ListRowTitle.loom
 $(SRCROOT)/skins/tdesktop/components/ListRowTitleDesc.loom
+$(SRCROOT)/skins/tdesktop/components/ListSectionBand.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionBreak.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionCaption.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionGap.loom

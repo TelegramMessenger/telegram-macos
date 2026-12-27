@@ -238,7 +238,10 @@ component PrivacyPage(sections) {
         FillScreen(surface: "card") {
             for sec, index in sections {
                 if sec.hidden != true {
-                    if index > 0 { FlatSettingsBand(text: "", footer: true) }
+                    let previous = previousSection(sections, index)
+                    if previous != nil {
+                        ListSectionBand(part: previous.footer != nil ? "afterFooter" : "divider") { FlatSettingsBand(text: "", footer: true) }
+                    }
                     if sec.header != nil { FlatSettingsBand(text: sec.header) }
                     if sec.rows != nil {
                         for item in sec.rows key item.id {
@@ -263,7 +266,7 @@ component PrivacyPage(sections) {
                     } else {
                         slot section(sec) { }
                     }
-                    if sec.footer != nil { FlatSettingsBand(text: sec.footer, footer: true) }
+                    if sec.footer != nil { ListSectionBand(part: "flatFooter") { FlatSettingsBand(text: sec.footer, footer: true) } }
                 }
             }
         }

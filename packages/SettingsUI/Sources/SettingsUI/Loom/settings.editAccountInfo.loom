@@ -366,7 +366,7 @@ if layout == 1 {
                 AccountDetail(id: "chat_automation", title: l10n("EditAccountInfo.ChatAutomation"))
                 AccountDetail(id: "name_color", title: l10n("Appearance.YourNameColor"))
             }
-            ListSectionBreak()
+            ListSectionBand(part: "divider") { ListSectionBreak() }
             Card {
                 Spacer().frame(height: 7)
                 AccountDetail(id: "birthday", title: l10n("EditAccount.BirthdayLabel"), value: data.birthday == "" ? l10n("EditAccount.Birthday.Add") : data.birthday)

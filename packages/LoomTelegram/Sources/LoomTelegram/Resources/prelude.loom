@@ -200,25 +200,36 @@ component ActionRow(title, id, color = "accent", enabled = true, pending = false
 }
 type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, event: string?, loading: bool?, pending: bool? }
 type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow]?, hidden: bool?, gap: number?, trailing: number?, tight: bool?, table: bool?, inset: number?, error: string?, bold: bool?, footerId: string?, footerColor: string?, plain: bool? }
+func previousSection(sections, index) = last(filter(slice(sections, 0, index), x => x.hidden != true))
 component SettingsPage(sections: [PageSection], ready = true, gap = sectionGap, table = false) {
-    SettingsScreen { if ready { inline for s, i in sections { SettingsSection(section: s, gap: gap, table: table, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
+    SettingsScreen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: gap, table: table, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
 component FormPage(sections: [PageSection], ready = true) {
-    Screen { if ready { inline for s, i in sections { SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
+    Screen { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
 component FillFormPage(sections: [PageSection], ready = true, bottom = 20) {
-    FillScreen(bottom: bottom) { VStack(spacing: 0, alignment: .leading) { if ready { inline for s, i in sections { SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } } }
+    FillScreen(bottom: bottom) { VStack(spacing: 0, alignment: .leading) { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } } }
 }
 component FillPage(sections: [PageSection], ready = true, bottom = 20) {
-    FillScreen(bottom: bottom) { if ready { inline for s, i in sections { SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: !any(slice(sections, 0, i), x => x.hidden != true)) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
+    FillScreen(bottom: bottom) { if ready { inline for s, i in sections { let previous = previousSection(sections, i); SettingsSection(section: s, gap: i == 0 ? 10 : sectionGap, first: previous == nil, afterFooter: previous.footer != nil) { slot row(r) { slot row(r) { } } slot section(x) { slot section(x) { } } } } content } }
 }
-component SettingsSection(section: PageSection, gap = sectionGap, table = false, first = false) {
+component SettingsSection(section: PageSection, gap = sectionGap, table = false, first = false, afterFooter = false) {
     if section.hidden != true {
-        if (section.gap ?? gap) > 0 { ListSectionBreak(gap: section.gap ?? gap, first: first) }
+        if (section.gap ?? gap) > 0 {
+            ListSectionBand(part: first ? "first" : afterFooter ? "afterFooter" : "divider") {
+                ListSectionBreak(gap: section.gap ?? gap, first: first)
+            }
+        }
         if section.header != nil { Header(text: section.header, tight: section.tight ?? false, table: section.table ?? table) }
         if section.rows != nil { PageRows(rows: section.rows, trailing: section.trailing ?? 1, inset: section.inset ?? 0) { slot row(r) { slot row(r) { } } } } else { slot section(section) { } }
         if section.error != nil { InputError(text: section.error) }
-        if section.footer != nil { if section.footerId != nil || section.footerColor != nil || section.plain != nil { KitFooter(section: section, tight: (section.tight ?? false) || (section.table ?? table)) } else { Footer(text: section.footer, bold: section.bold ?? true, tight: (section.tight ?? false) || (section.table ?? table)) } }
+        if section.footer != nil {
+            ListSectionBand(part: "footer") {
+                let tight = (section.tight ?? false) || (section.table ?? table)
+                if section.footerId != nil || section.footerColor != nil || section.plain != nil { KitFooter(section: section, tight: tight) }
+                else { Footer(text: section.footer, bold: section.bold ?? true, tight: tight) }
+            }
+        }
     }
 }
 component KitFooter(section: PageSection, tight) {

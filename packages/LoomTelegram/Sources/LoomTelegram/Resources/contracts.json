@@ -466,6 +466,14 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "color: \"#F1F1F1\""
     },
+    "ListSectionBand": {
+      "family": "settings", "version": 1, "protected": true,
+      "summary": "The surface around a section break or its note. A break after a visible footer may join that footer. Keep the first gap clear.",
+      "parameters": ["part"],
+      "allowedValues": {"part": ["first", "divider", "afterFooter", "footer", "flatFooter"]},
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "part: \"divider\""
+    },
     "ListSectionBreak": {
       "family": "list", "version": 1, "protected": false,
       "summary": "The break above a page-kit section that has a positive gap: the gap in points, and whether no visible section precedes it. The previous section's footer stays a Footer above the break.",
