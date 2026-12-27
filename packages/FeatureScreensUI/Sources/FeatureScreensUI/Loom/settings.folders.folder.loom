@@ -43,6 +43,7 @@ state data = [
 ] from folderEditor.state()
 state doneBar = ["title": "Navigation.Done", "enabled": true, "loading": false]
 state saving = false
+state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state title = ""
 state titleEntities = []
@@ -135,6 +136,11 @@ on change(name) {
 }
 
 on input(id, raw, list) {
+    if saving {
+        title = submitted.title
+        titleEntities = submitted.entities
+        return
+    }
     if id == "name" {
         renamed = true
         titleEntities = list
@@ -156,6 +162,7 @@ on done() {
             ui.toast(l10n("ChatList.Filter.Error.Empty"))
             ui.shake("addInclude")
         } else {
+            submitted = ["title": title, "entities": titleEntities]
             saving = true
             doneBar = folderBar()
             try {
@@ -500,4 +507,4 @@ SettingsPage(ready: data.ready, sections: [
             }
         }
     }
-}
+}.busy(saving)
