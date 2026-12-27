@@ -22,42 +22,35 @@ public struct AccountContextInitialData {
     }
 }
 
-#if !SHARE
 private final class AccountMainQueueContexts {
-    private let account: Account
+    let hostWindow: PlatformWindow
+    var bindings = AccountContextBindings()
     private let engine: TelegramEngine
-    lazy var blockedPeersContext = BlockedPeersContext(account: account, subject: .blocked)
-    lazy var storiesBlockedPeersContext = BlockedPeersContext(account: account, subject: .stories)
+    lazy var blockedPeersContext = BlockedPeersContext(account: engine.account, subject: .blocked)
+    lazy var storiesBlockedPeersContext = BlockedPeersContext(account: engine.account, subject: .stories)
     lazy var activeSessionsContext: ActiveSessionsContext = engine.privacy.activeSessions()
     lazy var webSessions: WebSessionsContext = engine.privacy.webSessions()
 
-    init(account: Account, engine: TelegramEngine) {
-        self.account = account
+    init(engine: TelegramEngine, window: PlatformWindow) {
         self.engine = engine
+        hostWindow = window
     }
 }
-
-private final class AccountMainQueueContextsOwner {
-    private var contexts: AccountMainQueueContexts?
-    var value: AccountMainQueueContexts { contexts! }
-
-    init(_ contexts: AccountMainQueueContexts) { self.contexts = contexts }
-
-    func releaseOnMainQueue() {
-        Queue.mainQueue().async { self.contexts = nil }
-    }
-}
-#endif
 
 open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public let sharedContext: Shared
     public let account: Account
-    public let hostWindow: PlatformWindow
+    public var hostWindow: PlatformWindow { mainQueueContexts.hostWindow }
     public let engine: TelegramEngine
     public let isSupport: Bool
     public let isExternal: Bool
     public let subscriptions = DisposableSet()
-    public var bindings = AccountContextBindings()
+    private let mainQueueContextsValue: Atomic<AccountMainQueueContexts?>
+    private var mainQueueContexts: AccountMainQueueContexts { mainQueueContextsValue.with { $0! } }
+    public var bindings: AccountContextBindings {
+        get { mainQueueContexts.bindings }
+        set { mainQueueContexts.bindings = newValue }
+    }
 
     public private(set) var timeDifference: TimeInterval = 0
     public private(set) var isPremium = false
@@ -113,7 +106,6 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     public private(set) lazy var giftAuctionsManager = GiftAuctionsManager(account: account)
     public private(set) var reactionSettings: ReactionSettings = .default
     public private(set) var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) = ([], (0, 0))
-    private let mainQueueContexts: AccountMainQueueContextsOwner
 
     public let mediaContentSettings = ValuePromise<ContentSettingsConfiguration>(.default)
     public var contentConfig: ContentSettingsConfiguration = .default {
@@ -123,10 +115,10 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
     private let emojiGameInfoValue: Atomic<EmojiGameInfo> = Atomic(value: .unavailable)
     public var emojiGameInfo: EmojiGameInfo { emojiGameInfoValue.with { $0 } }
 
-    public var blockedPeersContext: BlockedPeersContext { mainQueueContexts.value.blockedPeersContext }
-    public var storiesBlockedPeersContext: BlockedPeersContext { mainQueueContexts.value.storiesBlockedPeersContext }
-    public var activeSessionsContext: ActiveSessionsContext { mainQueueContexts.value.activeSessionsContext }
-    public var webSessions: WebSessionsContext { mainQueueContexts.value.webSessions }
+    public var blockedPeersContext: BlockedPeersContext { mainQueueContexts.blockedPeersContext }
+    public var storiesBlockedPeersContext: BlockedPeersContext { mainQueueContexts.storiesBlockedPeersContext }
+    public var activeSessionsContext: ActiveSessionsContext { mainQueueContexts.activeSessionsContext }
+    public var webSessions: WebSessionsContext { mainQueueContexts.webSessions }
 
     private let cloudThemes = AccountCloudThemes()
     public var cloudThemeList: Signal<[TelegramTheme], NoError> { cloudThemes.get() }
@@ -168,10 +160,9 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         self.engine = engine
         self.isSupport = isSupport
         self.isExternal = isExternal
-        hostWindow = window
+        mainQueueContextsValue = Atomic(value: AccountMainQueueContexts(engine: engine, window: window))
         engine.feed.resumeEventReporting()
         #if !SHARE
-        mainQueueContexts = AccountMainQueueContextsOwner(AccountMainQueueContexts(account: account, engine: engine))
         peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
         starsContext = engine.payments.peerStarsContext()
         tonContext = engine.payments.peerTonContext()
@@ -194,9 +185,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
 
     deinit {
         cleanupCore()
-        #if !SHARE
-        mainQueueContexts.releaseOnMainQueue()
-        #endif
+        Queue.mainQueue().async { [mainQueueContextsValue] in _ = mainQueueContextsValue.swap(nil) }
     }
 
     open func cleanup() { cleanupCore() }
