@@ -135,13 +135,24 @@ struct Scene {
 
 func hash<Bytes: Sequence>(_ bytes: Bytes) -> UInt64 where Bytes.Element == UInt8 { bytes.reduce(0xcbf2_9ce4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01b3 } }
 
+func labels(_ mask: PortableSubjectReader.Mask) -> UInt64 {
+    hash((0 ..< mask.height).flatMap { y in (0 ..< mask.width).map { UInt8(mask.label($0, y)) } })
+}
+
 func answer(_ seed: UInt64, _ larger: Int) throws -> String {
-    let scene = Scene(seed: seed, larger: larger), start = "\(seed) \(String(hash(scene.pixels), radix: 16))"
-    guard let reader = PortableSubjectReader(Data(scene.pixels), width: scene.width, height: scene.height, bytesPerRow: scene.rowBytes, isBGRA: scene.isBGRA, point: scene.point) else { return start + " refused" }
+    let scene = Scene(seed: seed, larger: larger), data = Data(scene.pixels)
+    func reader(_ point: CGPoint?) -> PortableSubjectReader? {
+        PortableSubjectReader(data, width: scene.width, height: scene.height, bytesPerRow: scene.rowBytes, isBGRA: scene.isBGRA, point: point)
+    }
+    let clicks = try (1 ... 3).map { (click: UInt64) in
+        let place = CGPoint(x: Double((seed * 389 + click * 331) % 1001) / 1000, y: Double((seed * 617 + click * 577) % 1001) / 1000)
+        return try reader(place)?.read().map { String(labels($0), radix: 16) } ?? "-"
+    }
+    let start = "\(seed) \(String(hash(scene.pixels), radix: 16)) \(clicks.joined(separator: " "))"
+    guard let reader = reader(scene.point) else { return start + " refused" }
     guard let mask = try reader.read(), let last = mask.instances.last else { return start + " nil" }
-    let labels = (0 ..< mask.height).flatMap { y in (0 ..< mask.width).map { UInt8(mask.label($0, y)) } }
     let whole = try reader.pixels(of: mask.instances)!.copy()!, part = try reader.pixels(of: IndexSet(integer: last))!.copy()!
-    return ([start, "\(mask.width)x\(mask.height)", "\(last)"] + [hash(labels), hash(whole), hash(part)].map { String($0, radix: 16) }).joined(separator: " ")
+    return ([start, "\(mask.width)x\(mask.height)", "\(last)"] + [labels(mask), hash(whole), hash(part)].map { String($0, radix: 16) }).joined(separator: " ")
 }
 '''
 

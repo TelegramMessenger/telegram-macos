@@ -12,8 +12,10 @@ mod regions;
 mod saliency;
 mod work;
 
+use grid::Grid;
 use matte::Matte;
 use picture::{Picture, Source};
+use std::sync::Arc;
 
 const LARGEST_SIDE: usize = 8192;
 const LARGEST_BYTES: usize = 256 * 1024 * 1024;
@@ -36,9 +38,15 @@ pub struct Photo<'a> {
     is_bgra: bool,
 }
 
+pub struct Search {
+    size: (usize, usize),
+    picture: Arc<Picture>,
+    places: regions::Search,
+}
+
 pub struct Subjects {
     size: (usize, usize),
-    picture: Picture,
+    picture: Arc<Picture>,
     labels: Vec<u32>,
 }
 
@@ -63,19 +71,21 @@ impl<'a> Photo<'a> {
         point: Option<(f64, f64)>,
         is_cancelled: impl Fn() -> bool + Sync,
     ) -> Result<Option<Subjects>, Refusal> {
+        let search = self.started(point.is_some(), &is_cancelled)?;
+        search.map_or(Ok(None), |search| search.subjects(point, is_cancelled))
+    }
+
+    pub fn search(&self, is_cancelled: impl Fn() -> bool + Sync) -> Result<Option<Search>, Refusal> {
+        self.started(true, &is_cancelled)
+    }
+
+    fn started(&self, has_points: bool, stop: Stop) -> Result<Option<Search>, Refusal> {
         let picture = Picture::new(&self.source());
-        let (width, height) = (picture.grid.width, picture.grid.height);
-        if width < SMALLEST_GRID || height < SMALLEST_GRID {
+        if picture.grid.width < SMALLEST_GRID || picture.grid.height < SMALLEST_GRID {
             return Ok(None);
         }
-        let is_inside = |(x, y): &(f64, f64)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y);
-        let place = point.filter(is_inside).map(|(x, y)| {
-            let row = (((1.0 - y) * height as f64) as usize).min(height - 1);
-            row * width + ((x * width as f64) as usize).min(width - 1)
-        });
-        let labels = regions::objects(&picture, place, &is_cancelled).ok_or(Refusal::Cancelled)?;
-        let subjects = Subjects { size: (self.width, self.height), picture, labels };
-        Ok(subjects.labels.iter().any(|&label| label > 0).then_some(subjects))
+        let places = regions::Search::new(&picture, has_points, stop).ok_or(Refusal::Cancelled)?;
+        Ok(Some(Search { size: (self.width, self.height), picture: Arc::new(picture), places }))
     }
 
     fn source(&self) -> Source<'a> {
@@ -86,6 +96,24 @@ impl<'a> Photo<'a> {
             row_bytes: self.row_bytes,
             is_bgra: self.is_bgra,
         }
+    }
+}
+
+impl Search {
+    pub fn subjects(
+        &self,
+        point: Option<(f64, f64)>,
+        is_cancelled: impl Fn() -> bool + Sync,
+    ) -> Result<Option<Subjects>, Refusal> {
+        let Grid { width, height } = self.picture.grid;
+        let is_inside = |(x, y): &(f64, f64)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y);
+        let place = point.filter(is_inside).map(|(x, y)| {
+            let row = (((1.0 - y) * height as f64) as usize).min(height - 1);
+            row * width + ((x * width as f64) as usize).min(width - 1)
+        });
+        let labels = self.places.labels(&self.picture, place, &is_cancelled).ok_or(Refusal::Cancelled)?;
+        let subjects = Subjects { size: self.size, picture: Arc::clone(&self.picture), labels };
+        Ok(subjects.labels.iter().any(|&label| label > 0).then_some(subjects))
     }
 }
 

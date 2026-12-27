@@ -78,6 +78,28 @@ fn a_point_outside_the_photo_is_no_point() {
 }
 
 #[test]
+fn every_click_in_a_photo_answers_like_a_new_search() {
+    let pixels = disc();
+    let photo = photo(&pixels);
+    let search = photo.search(|| false).expect("an answer").expect("a search");
+    let labels = |found: Option<telegram_subject_cutout::Subjects>| found.map(|found| found.labels().to_vec());
+    for point in
+        [None, Some((0.5, 0.5)), Some((0.05, 0.05)), Some((0.7, 0.6)), Some((2.0, 0.5)), Some((0.5, 0.5)), None]
+    {
+        let clicked = search.subjects(point, || false).expect("an answer");
+        assert_eq!(labels(clicked), labels(photo.subjects(point, || false).expect("an answer")), "{point:?}");
+    }
+    assert!(matches!(search.subjects(Some((0.05, 0.05)), || true), Err(Refusal::Cancelled)));
+    let found = search.subjects(Some((0.5, 0.5)), || true).expect("an answer").expect("a disc");
+    drop(search);
+    assert!(found.cut(&photo, |_| true, || false).is_ok());
+    assert!(matches!(photo.search(|| true), Err(Refusal::Cancelled)));
+    assert!(
+        Photo::new(&pixels, 15, SIDE, SIDE * 4, false).expect("a photo").search(|| false).expect("an answer").is_none()
+    );
+}
+
+#[test]
 fn work_that_is_no_longer_wanted_stops() {
     let pixels = disc();
     let photo = photo(&pixels);

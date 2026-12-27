@@ -3,20 +3,32 @@ mod scene;
 use scene::{Scene, hash};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use telegram_subject_cutout::Photo;
+use telegram_subject_cutout::{Photo, Subjects};
+
+fn labels(found: &Subjects) -> u64 {
+    hash(found.labels().iter().map(|&label| label as u8))
+}
 
 fn answer(seed: u64, larger: i64) -> String {
     let scene = Scene::of(seed, larger);
     let input = hash(scene.pixels.iter().copied());
     let photo = Photo::new(&scene.pixels, scene.width, scene.height, scene.row_bytes, scene.is_bgra).expect("a photo");
-    let Some(found) = photo.subjects(scene.point, || false).expect("an answer") else {
-        return format!("{seed} {input:x} nil");
+    let search = photo.search(|| false).expect("an answer");
+    let clicked = |point| search.as_ref().and_then(|search| search.subjects(point, || false).expect("an answer"));
+    let clicks = [1, 2, 3].map(|click| {
+        let [x, y] = [seed * 389 + click * 331, seed * 617 + click * 577].map(|place| (place % 1001) as f64 / 1000.0);
+        clicked(Some((x, y))).map_or("-".into(), |found| format!("{:x}", labels(&found)))
+    });
+    let start = format!("{seed} {input:x} {}", clicks.join(" "));
+    let found = photo.subjects(scene.point, || false).expect("an answer");
+    assert_eq!(found.as_ref().map(labels), clicked(scene.point).as_ref().map(labels), "{start}");
+    let Some(found) = found else {
+        return format!("{start} nil");
     };
-    let labels = hash(found.labels().iter().map(|&label| label as u8));
     let last = found.labels().iter().copied().max().expect("a label");
     let whole = hash(found.cut(&photo, |_| true, || false).expect("a picture"));
     let part = hash(found.cut(&photo, |label| label == last, || false).expect("a picture"));
-    format!("{seed} {input:x} {}x{} {last} {labels:x} {whole:x} {part:x}", found.width(), found.height())
+    format!("{start} {}x{} {last} {:x} {whole:x} {part:x}", found.width(), found.height(), labels(&found))
 }
 
 #[test]
