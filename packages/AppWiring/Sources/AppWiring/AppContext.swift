@@ -122,6 +122,10 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
             freeSpaceNoticeTime = now
             showOutOfMemoryWarning(freeSpace: space, context: context)
         }))
+        let unlocked = sharedContext.isPasscodeLocked |> filter { !$0 } |> take(1)
+        subscriptions.add((DatabaseRoom.full |> mapToSignal { unlocked } |> deliverOnMainQueue).start(next: { [weak self] _ in
+            if let context = self as? any AppAccountContext { showOutOfMemoryWarning(freeSpace: 0, context: context) }
+        }))
     }
 
     private func observeChatThemes() {

@@ -104,6 +104,7 @@ enum StartAccounts {
     static func open(_ folder: StartFolder, encryption: ValueBoxEncryptionParameters, usesTestServers: Bool) -> StartShared {
         let root = folder.url.path, key = folder.key
         initializeAccountManagement()
+        DatabaseRoom.keep(in: folder.url)
         prepareAccountMedia()
         startLottieCacheCleaner()
         let listCopy = AccountListCopy(in: folder.url.appendingPathComponent("accounts-metadata"))

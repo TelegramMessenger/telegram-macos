@@ -336,6 +336,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         configureDatabasePasscodeTransactions()
         configureDatabaseDeviceKey()
+        DatabaseRoom.keep(in: URL(fileURLWithPath: rootPath))
         prepareAccountMedia()
         #if DEBUG
         if ApiEnvironment.isolatedTestProfile != nil, ProcessInfo.processInfo.environment["TG_MEDIA_ENCRYPTION_OFF"] == "1" {
