@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use telegram_headless_pictures::{
-    Color, ColorSpace, Effect, Image, Picture, Rect, Renderer, Transform, convert, missing, unbounded,
+    Color, ColorSpace, Effect, Image, Picture, Rect, Renderer, Transform, average_color, convert, missing, unbounded,
 };
 
 const RED: [u8; 4] = [255, 0, 0, 255];
@@ -231,4 +231,20 @@ fn converted_pixels_keep_their_alpha() {
     assert!(!convert(&mut pixels, ColorSpace::Srgb, ColorSpace::Other(3)));
     assert!(!convert(&mut pixels[1..], ColorSpace::Srgb, ColorSpace::DisplayP3));
     assert_eq!(pixels, before);
+}
+
+#[test]
+fn repeated_colors_use_the_whole_rgba_pixel_in_both_directions() {
+    let source =
+        [[0, 0, 0, 0], [255, 0, 8, 0], [1, 0, 1, 1], [92, 40, 17, 127], [92, 40, 17, 255], [255, 255, 255, 255]];
+    let runs =
+        |pixels: &[[u8; 4]]| pixels.iter().flat_map(|pixel| std::iter::repeat_n(*pixel, 23_001)).collect::<Vec<_>>();
+    for (from, to) in [(ColorSpace::Srgb, ColorSpace::DisplayP3), (ColorSpace::DisplayP3, ColorSpace::Srgb)] {
+        let mut single = source;
+        assert!(convert(single.as_flattened_mut(), from, to));
+        let mut repeated = runs(&source);
+        assert_eq!(average_color(repeated.as_flattened(), from, to), average_color(single.as_flattened(), to, to));
+        assert!(convert(repeated.as_flattened_mut(), from, to));
+        assert_eq!(repeated, runs(&single));
+    }
 }
