@@ -1084,7 +1084,23 @@
          }
      }
      
-@@ -2258,7 +2283,7 @@
+@@ -1648,6 +1673,7 @@
+                                 return fetch(resource, representation)
+                                 |> map(Optional.init)
+                             }
++                            |> then(.never())
+                             |> deliverOn(self.dataQueue)
+                             context.disposable.set(signal.startStrict(next: { [weak self, weak context] next in
+                                 guard let strongSelf = self else {
+@@ -1842,6 +1868,7 @@
+                             context.initialized = true
+                             let cacheStorageBox = self.cacheStorageBox
+                             let signal = fetch()
++                            |> then(.never())
+                             |> deliverOn(self.dataQueue)
+                             context.disposable.set(signal.startStrict(next: { [weak self, weak context] next in
+                                 guard let strongSelf = self else {
+@@ -2258,7 +2285,7 @@
                  if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: self.basePath + "/cache"), includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
                      loop: for url in enumerator {
                          if let url = url as? URL {
@@ -1093,7 +1109,7 @@
                                  continue loop
                              }
                              
-@@ -2274,7 +2299,7 @@
+@@ -2274,7 +2301,7 @@
                      if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: directoryPath), includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
                          loop: for url in enumerator {
                              if let url = url as? URL {
@@ -1102,7 +1118,7 @@
                                      continue loop
                                  }
                                  
-@@ -2294,7 +2319,7 @@
+@@ -2294,7 +2321,7 @@
                  if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: self.basePath + "/short-cache"), includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
                      loop: for url in enumerator {
                          if let url = url as? URL {
@@ -1111,7 +1127,7 @@
                                  continue loop
                              }
                              
-@@ -2587,7 +2611,7 @@
+@@ -2587,7 +2614,7 @@
      init(path: String) {
          self.path = path
          self.dirHandle = posix_opendir(path)
@@ -1120,7 +1136,7 @@
      }
      
      deinit {
-@@ -2652,7 +2676,7 @@
+@@ -2652,7 +2679,7 @@
      var result = ScanFilesResult()
      
      if let dp = posix_opendir(path) {
