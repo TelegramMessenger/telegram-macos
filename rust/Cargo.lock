@@ -544,6 +544,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-installed-fonts"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-isolated-frame"
 version = "0.1.0"
 
