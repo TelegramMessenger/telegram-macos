@@ -60,7 +60,7 @@ final class LoomFocusStateTests: XCTestCase {
         meta returnKey = "submit"
         state sent = 0
         on submit() { sent += 1 }
-        Spacer()
+        TimePicker(time: ["hours": 9, "minutes": 5]).id("time")
         """, trust: .app)
         let screen = try LoomScreenController(.binary(document.encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200))
@@ -76,9 +76,9 @@ final class LoomFocusStateTests: XCTestCase {
         XCTAssertEqual(screen.returnKeyAction(), .invoked)
         XCTAssertEqual(page.runtime.value(of: "sent"), .int(1))
         editor.isEditable = true
-        window.makeFirstResponder(nil)
-        XCTAssertEqual(screen.returnKeyAction(), .invoked)
-        XCTAssertEqual(page.runtime.value(of: "sent"), .int(2))
+        XCTAssertTrue(window.makeFirstResponder(nil) && screen.returnKeyAction() == .invoked)
+        XCTAssertTrue(page.focusField(id: "time") && screen.returnKeyAction() == .invoked)
+        XCTAssertEqual(page.runtime.value(of: "sent"), .int(3))
     }
 
     #if !os(macOS)

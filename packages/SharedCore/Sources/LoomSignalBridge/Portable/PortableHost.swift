@@ -246,7 +246,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     private var input: LoomViewInput? { focusTarget as? LoomViewInput }
     private var editor: LoomDocumentTextInput? { focusedTextInput?.documentTextInput }
     public var isComposingText: Bool { editor.map { $0.markedRange.location != NSNotFound } == true }
-    public var hasTextResponder: Bool { hasEditableTextResponder }
+    public var hasTextResponder: Bool { hasEditableTextResponder && input?.element?.kind != .timePicker }
     public var hasEditableTextResponder: Bool { input != nil || (editor as? LoomTypesetEditor)?.isEditable == true }
     public var isEditingText: Bool { hasEditableTextResponder }
     public var hasTypedText: Bool { (input?.element?.style.text ?? editor?.string)?.isEmpty == false }
