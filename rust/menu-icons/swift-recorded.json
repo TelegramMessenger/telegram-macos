@@ -1,0 +1,21 @@
+{
+  "loom": "72ce832a78ddba28615602cba51a75eb59f9aa93",
+  "swift_source_blob": "e4816be8b6ec88cc1a321be6963fdb7c529a1bee",
+  "swift_version": "6.4.4",
+  "inputs": {
+    "controls": "b7a6e61740bf2f606ee8e7131f69a7734ba69b254058697d938d8d5a534f901e",
+    "one": "33b5ed1e4f4f1ac50e9c7f412c618ef0a3272165b6b41f87bc146189e7d0ac25",
+    "all_1x": "28cf3bc6d02d6d9b56e716400d64857a41afca9f54645ca575ae7bec7f578f72",
+    "all_2x": "0fd51568db4c888a551e7afe32117c9ee18de4b41dc6d8dacb0ef65c589ab1eb",
+    "all_3x": "24f970396499362fca817bcdecdaf1e382b8fb46e13d13c8e657cf58af515aa1",
+    "mixed": "2bba8d49ccd92313b2381329a6830a036a97c06ed0ec8ccffbb8d97c41b33a9c"
+  },
+  "outputs": {
+    "controls": "63b38935f8ff98968b3cd2574e1aa34aea0412ddb7724d3660d45e742e42a288",
+    "one": "a370fea9f6743dd3a0a8b2d9d6cdc0472155beeec26cb4a062b86f4beac751e7",
+    "all_1x": "1428bdfae10a2c5d0ea391cf838d67d87433086868902bd423afbfbf16e2f1e0",
+    "all_2x": "597fb7f9644f1200e80bbdc8223081643f267e65fad9b2eca723d674ac2416f0",
+    "all_3x": "7324b3d0bd0f31ecfbcd818912732bcd803af3a4d3efe0ee6b1a211a8e2958b5",
+    "mixed": "c4290c4f85d12205022a919b9e888720a131ea0069b81cf1832e54c0ca8aa7d4"
+  }
+}
