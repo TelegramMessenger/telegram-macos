@@ -60,6 +60,7 @@ telegram-theme-filter = { path = "../theme-filter" }
 telegram-qr-writer = { path = "../qr-writer" }
 telegram-zip-archive = { path = "../zip-archive" }
 telegram-export-archive = { path = "../export-archive" }
+telegram-export-text = { path = "../export-text" }
 
 telegram-text-paste = { path = "../text-paste" }
 
