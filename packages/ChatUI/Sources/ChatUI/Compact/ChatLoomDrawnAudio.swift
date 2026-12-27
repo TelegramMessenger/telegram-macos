@@ -78,20 +78,6 @@ struct ChatLoomDrawnAudio {
         let placed: Bool
         var shimmer = false
         var isFileAction = false
-
-        init(
-            suffix: String,
-            text: ChatLoomTextBubble.Text,
-            placed: Bool,
-            shimmer: Bool = false,
-            isFileAction: Bool = false
-        ) {
-            self.suffix = suffix
-            self.text = text
-            self.placed = placed
-            self.shimmer = shimmer
-            self.isFileAction = isFileAction
-        }
     }
 
     enum MediaRegion: String {
@@ -506,21 +492,5 @@ struct ChatLoomDrawnAudio {
             registered.texts = interactiveTexts()
             return .registered(registered)
         }
-    }
-
-    init(
-        kind: Kind,
-        item: ChatHistoryMessageRow? = nil,
-        live: ChatLoomDrawnAudioLive? = nil,
-        backdrop: ChatLoomBubbleBackdrop?,
-        fillMode: String,
-        content: CGRect
-    ) {
-        self.kind = kind
-        self.item = item
-        self.live = live
-        self.backdrop = backdrop
-        self.fillMode = fillMode
-        self.content = content
     }
 }
