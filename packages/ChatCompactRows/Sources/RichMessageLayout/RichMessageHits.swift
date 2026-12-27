@@ -29,11 +29,8 @@ public enum ChatLoomDrawnRichText {
             for link in links {
                 let range = NSIntersectionRange(link.range, lineRange)
                 guard range.length > 0 else { continue }
-                let start = line.offset(at: range.location)
-                let end = line.offset(at: NSMaxRange(range))
-                let rect = CGRect(x: origin.x + min(start, end), y: lineFrame.minY, width: abs(end - start), height: lineFrame.height)
-                guard rect.contains(point) else { continue }
-                return (link.value, link.range, rect)
+                let rects = line.spans(of: range).map { CGRect(x: origin.x + $0.minX, y: lineFrame.minY, width: $0.maxX - $0.minX, height: lineFrame.height) }
+                if let rect = rects.first(where: { $0.contains(point) }) { return (link.value, link.range, rect) }
             }
         }
         return nil

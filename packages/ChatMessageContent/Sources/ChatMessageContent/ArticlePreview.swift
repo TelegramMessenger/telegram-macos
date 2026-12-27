@@ -578,9 +578,7 @@ private extension ArticlePreview {
         registry.unregister(textID)
         var strike: [Value] = []
         attachment.labelString.strikes { range in
-            let a = line.offset(at: range.location)
-            let b = line.offset(at: NSMaxRange(range))
-            if a != b { strike.append(.list([.double(min(a, b)), .double(abs(b - a))])) }
+            strike += line.spans(of: range).map { .list([.double($0.minX), .double($0.maxX - $0.minX)]) }
         }
         let url: String? = switch attachment.button.action {
         case let .url(url), let .urlAuth(url, _), let .openWebView(url, _): url
