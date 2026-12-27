@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod captions;
 mod checksum;
 mod gather;
 mod levels;
@@ -8,6 +9,7 @@ mod pages;
 mod rate;
 mod recode;
 
+pub use captions::Captions;
 pub use checksum::checksum;
 pub use gather::Gather;
 pub use levels::{Levels, Waveform, waveform};
