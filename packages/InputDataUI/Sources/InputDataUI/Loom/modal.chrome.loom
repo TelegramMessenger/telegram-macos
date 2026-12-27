@@ -36,6 +36,7 @@ state cancelTitle = ""
 state placement = nil
 state bw = 0
 state bh = 0
+state doneInFooter = modalCloseTrailing == 1
 
 state motionStyle = nil
 state dimAlpha = 0
@@ -161,21 +162,29 @@ func letterSpot(b) {
 
 func placedButton(b) = b != nil && b.kind == "letter" ? mergeRecord(b, ["spot": letterSpot(b)]) : b
 func hasClose() = header.left.close == true || header.right.close == true
+func liftsDone() = doneInFooter && placement.kind == "modal" && footer == nil && header.right.kind == "text"
+func actionBar() = liftsDone() ? ["height": modalFooterHeight, "accept": header.right.title, "label": header.right.label, "cancel": cancelTitle, "subtitle": "", "extra": "", "enabled": true] : footer
+
+on accept() {
+    if liftsDone() { emit("headerButton", "right") } else { emit("footerAccept") }
+}
 
 on cancel() {
-    if footer.single && footer.cancel == "" && hasClose() {
+    if liftsDone() {
+        emit("close")
+    } else if footer.single && footer.cancel == "" && hasClose() {
         emit("headerButton", header.left.close == true ? "left" : "right")
     } else {
         emit("footerCancel")
     }
 }
 
-func placedHeader(h, corner) = mergeRecord(h, ["hasActions": footer != nil && !footer.footerView && footer.subtitle == "", "slide": titleSlide, "restart": titleRun, "corner": corner, "left": placedButton(h.left), "right": placedButton(h.right)])
+func placedHeader(h, corner) = mergeRecord(h, ["hasActions": actionBar() != nil && !footer.footerView && actionBar().subtitle == "", "slide": titleSlide, "restart": titleRun, "corner": corner, "left": placedButton(h.left), "right": liftsDone() ? nil : placedButton(h.right)])
 
 func sheetWidth() = full ? bw : requested == nil ? w : requested[0]
 
 func sheetHeight() = full ? bh : requested == nil ? h
-    : requested[1] + (header == nil || headerOverlay ? 0 : headerH) + (footer.height ?? 0)
+    : requested[1] + (header == nil || headerOverlay ? 0 : headerH) + (actionBar().height ?? 0)
 
 func layerTop(p) {
     let top = p.top ?? [24, 20, 40]
@@ -188,7 +197,7 @@ func layerContentHeight() {
     let top = header == nil && fitLayer == "inline" ? 0 : headerH
     let measured = fitLayer.maxListHeight != nil ? min(layerListHeight, fitLayer.maxListHeight + (fitLayer.fixedBottom ?? 0)) : layerListHeight
     let bottom = fitLayer.maxListHeight != nil ? 0 : header.directory != nil ? 2 : full || header == nil ? 0 : radius
-    return layerListHeight > 0 && (header != nil || fitLayer) ? measured + top + (footer.height ?? 0) + bottom : sheetHeight()
+    return layerListHeight > 0 && (header != nil || fitLayer) ? measured + top + (actionBar().height ?? 0) + bottom : sheetHeight()
 }
 
 func fittedHeight(p, desired) = max(0, min(desired, bh - 2 * layerTop(p)))
@@ -205,6 +214,7 @@ func boxHeight(p) {
 func headerIsEmpty() = header != nil && header.title == "" && header.subtitle == "" && header.badge == nil && header.left == nil && header.right == nil
 
 component ModalBox(w, h) {
+    let footer = actionBar()
     let edgeHidden = headerIsEmpty() || (hideTitle || edgeOnlyActive) && !active
     let masked = !below && (header != nil || footer != nil) && (footer == nil || (footer.contentMask && footer.flowsBehind))
     let fadeTop = header != nil && !edgeHidden && h > 0 ? min(1, headerH / h) : 0

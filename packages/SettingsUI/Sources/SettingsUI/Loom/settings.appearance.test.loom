@@ -449,3 +449,7 @@ test "a skin with its own text size leaves the slider out and keeps the font" {
     set(data: ["ready": true, "fontSize": 13, "fixedFontSize": true])
     expect(!element("theme_text_size").exists && element("theme_font_family").exists)
 }
+
+test "the box of the Desktop skin takes the name of its Settings row" {
+    expect(contains(["", "AccountSettings.ChatSettings"], state("boxTitle")))
+}

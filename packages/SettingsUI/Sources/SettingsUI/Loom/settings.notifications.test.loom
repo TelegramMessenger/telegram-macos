@@ -75,3 +75,7 @@ test "badge options are inert while the badge is off" {
     expectCall("notifications.toggle", count: 0)
     expectEvent("disabled", count: 0)
 }
+
+test "the box of the Desktop skin takes the name of its Settings row" {
+    expect(contains(["", "AccountSettings.Notifications"], state("boxTitle")))
+}

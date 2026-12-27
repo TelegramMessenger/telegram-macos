@@ -1,5 +1,6 @@
 title "Telegram.AppearanceViewController"
 meta analytics = "settings.appearance"
+meta titleState = "boxTitle"
 meta rightButton = "more"
 meta priority = "medium"
 meta confirmLayout = "fullHeader"
@@ -16,6 +17,7 @@ import "./settings.namecolors.loom"
 import shades from "telegram:colors"
 import chatPreview from "./appearance.chatpreview.shared.loom"
 
+state boxTitle = modalCloseTrailing == 1 ? "AccountSettings.ChatSettings" : ""
 state data = ["ready": false, "bubbled": false, "dark": false, "nameColors": nil] from themes.catalog()
 state monochromeFirst = nil
 state focus = ""

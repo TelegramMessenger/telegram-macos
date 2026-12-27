@@ -4,7 +4,7 @@
     "summary": "Navigation and appearance for isolated skin screens.",
     "functions": [
       {"name":"account","kind":"source","access":"user","summary":"Signed-in accounts, current account, emoji status, night mode, News availability and app version."},
-      {"name":"open","parameters":["destination"],"kind":"action","access":"user","summary":"Open profile, news, group, channel, contacts, calls, saved, wallet or settings."},
+      {"name":"open","parameters":["destination"],"kind":"action","access":"user","summary":"Open profile, news, group, channel, contacts, calls, saved, wallet, settings, or the site or changelog of Telegram Desktop."},
       {"name":"night","kind":"action","access":"user","summary":"Toggle night mode."},
       {"name":"status","kind":"action","access":"user","summary":"Open the emoji status picker."},
       {"name":"switchAccount","parameters":["id"],"kind":"action","access":"user","summary":"Switch to a signed-in account."},
