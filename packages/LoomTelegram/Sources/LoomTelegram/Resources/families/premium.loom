@@ -468,6 +468,7 @@ component PremiumPhoneDemo(width, height, phone, outline, video, decoration, pos
             Media(decoration).frame(width: width, height: height).playback(["effect": effect]).accessibility(role: "none")
         }
         if vw > 0 && vh > 0 {
+            Rect().background("#000000").frame(width: w - 16, height: h - 16).cornerRadius(24).offset(x: x + 8, y: y + 8)
             Media(video).frame(width: vw, height: vh).playback(["clock": clock])
                 .cornerRadius(topLeading: top, topTrailing: top, bottomLeading: 20 - top, bottomTrailing: 20 - top)
                 .offset(x: x + 11, y: position == "bottom" ? y + h - vh - 11 : y + 11)
