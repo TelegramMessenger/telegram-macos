@@ -49,13 +49,13 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18624 | Legend | 245 | 135 | 4877 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18341 | Legend | 845 | 137 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10084 | Legend | 151 | 82 | 2382 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10109 | Legend | 152 | 82 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7517 | Legend | 189 | 46 | 1923 |
 | 7 | [@idkemty](https://github.com/idkemty) | 5294 | Legend | 390 | 32 | 319 |
 | 8 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
-| 9 | [@amrual](https://github.com/amrual) | 4755 | Legend | 72 | 17 | 2178 |
+| 9 | [@amrual](https://github.com/amrual) | 4793 | Legend | 73 | 17 | 2178 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
 | 11 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 12 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
@@ -66,7 +66,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3146 | Legend | 92 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
-| 20 | [@null00x](https://github.com/null00x) | 2574 | Legend | 46 | 21 | 651 |
+| 20 | [@null00x](https://github.com/null00x) | 2649 | Legend | 47 | 22 | 651 |
 | 21 | [@Zebatuq](https://github.com/Zebatuq) | 2531 | Legend | 67 | 12 | 30 |
 | 22 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
