@@ -30,6 +30,17 @@ impl<const LINES: usize> Wave<LINES> {
         self.leaves = parts(&floors, x);
         self.enters = parts(x, &floors.map(|floor| floor + 1.0));
     }
+
+    #[inline(always)]
+    pub fn fill_short(&mut self, x: &[f64; LINES]) {
+        for (line, &coordinate) in (self.from..self.to).zip(&x[self.from..self.to]) {
+            let floor = coordinate as u32;
+            self.x[line] = coordinate;
+            self.cells[line] = floor;
+            self.leaves[line] = (coordinate - f64::from(floor)) as f32;
+            self.enters[line] = (f64::from(floor) + 1.0 - coordinate) as f32;
+        }
+    }
 }
 
 #[inline(always)]

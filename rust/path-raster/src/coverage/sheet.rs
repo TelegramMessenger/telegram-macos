@@ -124,7 +124,11 @@ impl<const LINES: usize> Sheet<LINES> {
                         && first.to == second.to
                         && first.chain.winding != second.chain.winding =>
                 {
-                    self.pair(first, second, tracks, (low == high as usize).then_some(low));
+                    if low == high as usize {
+                        self.single_column_pair(first, second, tracks, low);
+                        continue;
+                    }
+                    self.pair(first, second, tracks);
                 }
                 _ if cluster.len() <= GROUP => self.group(cluster, tracks),
                 _ => self.crowd(cluster, tracks),
@@ -179,17 +183,26 @@ impl<const LINES: usize> Sheet<LINES> {
         (self.level, self.right, self.at) = (level, right, end);
     }
 
-    fn pair(&mut self, first: &Track, second: &Track, tracks: &Tracks<LINES>, one_column: Option<usize>) {
+    fn single_column_pair(&mut self, first: &Track, second: &Track, tracks: &Tracks<LINES>, column: usize) {
         let lines = usize::from(first.from)..usize::from(first.to);
         let left = &tracks.column(first)[lines.clone()];
         let right = &tracks.column(second)[lines];
-        if let Some(column) = one_column {
-            let cell = &mut self.cells[column];
-            for (&a, &b) in left.iter().zip(right) {
-                cell.hold((a - b).abs());
-            }
-            return;
+        let mut cell = Cell::default();
+        for (&a, &b) in left.iter().zip(right) {
+            cell.hold((a - b).abs());
         }
+        self.covers[column] = cell.part * Self::SHARE;
+        self.at = column + 1;
+        if cell.steps != 0 {
+            self.left = self.left.min(column);
+            self.right = self.at;
+        }
+    }
+
+    fn pair(&mut self, first: &Track, second: &Track, tracks: &Tracks<LINES>) {
+        let lines = usize::from(first.from)..usize::from(first.to);
+        let left = &tracks.column(first)[lines.clone()];
+        let right = &tracks.column(second)[lines];
         for (&a, &b) in left.iter().zip(right) {
             let (from, to) = if a <= b { (a, b) } else { (b, a) };
             let (start, end) = (from as usize, to as usize);
@@ -245,25 +258,40 @@ impl<const LINES: usize> Sheet<LINES> {
     }
 
     fn group(&mut self, cluster: &[Track], tracks: &Tracks<LINES>) {
-        for (track, wave) in cluster.iter().zip(&mut self.waves) {
-            if let Some(x) = tracks.column(track).first_chunk() {
-                wave.fill(x);
-            }
+        let mut starts = [0u16; LINES];
+        let mut events = [false; LINES];
+        let (mut start, mut end) = (LINES, 0);
+        for (index, (track, wave)) in cluster.iter().zip(&mut self.waves).enumerate() {
             (wave.from, wave.to, wave.winding) = (track.from.into(), track.to.into(), track.chain.winding);
+            starts[wave.from] |= 1 << index;
+            events[wave.from] = true;
+            if let Some(event) = events.get_mut(wave.to) {
+                *event = true;
+            }
+            (start, end) = (start.min(wave.from), end.max(wave.to));
+            if let Some(x) = tracks.column(track).first_chunk() {
+                if wave.to - wave.from <= LINES / 2 {
+                    wave.fill_short(x);
+                } else {
+                    wave.fill(x);
+                }
+            }
         }
-        let (waves, events) = (&self.waves[..cluster.len()], events::<LINES>(cluster));
+        let waves = &self.waves[..cluster.len()];
         let (mut alive, mut count) = ([&waves[0]; GROUP], 0);
         let mut states = self.states.unwrap_or([self.state; LINES]);
-        for (line, state) in states.iter_mut().enumerate() {
+        for (line, state) in states.iter_mut().enumerate().take(end).skip(start) {
             if events[line] {
                 let mut kept = 0;
                 for index in 0..count {
                     alive[kept] = alive[index];
                     kept += usize::from(alive[index].to > line);
                 }
-                for wave in waves.iter().filter(|wave| wave.from == line) {
-                    alive[kept] = wave;
+                let mut starting = starts[line];
+                while starting != 0 {
+                    alive[kept] = &waves[starting.trailing_zeros() as usize];
                     kept += 1;
+                    starting &= starting - 1;
                 }
                 count = kept;
             }

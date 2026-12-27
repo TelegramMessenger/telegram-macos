@@ -69,7 +69,7 @@ A cover is a sum of `f32`, so the order of the additions decides its last bit. T
 - The crossings of a piece with all lines of a row are computed at once, four lines at a time.
 - Pieces that share no pixel in a row are handled one after another. A piece that stands alone needs no order at all.
 - Two opposite pieces active on the same sample lines can fill the span between them directly when no other piece contributes to the winding there.
-- Up to 16 pieces that share pixels go line by line through small tables, more of them through one list that stays in order from line to line.
+- Up to 16 pieces that share pixels go line by line through small tables. Each short piece fills only the sample lines it crosses. The group records which pieces start on each line, in their original order. Larger groups use one list that stays in order from line to line.
 - Such a list is repaired by moving neighbours. When that takes more than eight moves per piece, the crossings are distributed into as many slots as there are pieces, so crossings in a wild order cost no more than a sort.
 
 `tests/swift.rs` compares the crate with recorded answers of Swift: 3000 random shapes and strokes with their coverage and pixels, 1000 crowded, narrow or clipped shapes with 1 to 64 lines per row, all letters and characters of the four fonts in `skins/OfficialSkins/Fonts`, 2000 damaged fonts, 1000 cases with compact fonts and 320 with blend modes. One hash per case is in `tests/answers`, and 16 answers are there in full. The generator in `tests/cases` makes the same input from the same seed.
