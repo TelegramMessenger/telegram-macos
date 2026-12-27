@@ -294,9 +294,10 @@ def check_package(output, programs):
     environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
     for program in programs:
         for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
-            name, _, found = line.strip().partition(" => ")
-            found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", found)
-            if found == "not found" or found.startswith("/") and not found.startswith(f"{output}/") and not system_library(name):
+            name, arrow, found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", line.strip()).partition(" => ")
+            if not arrow:
+                found = name
+            if found == "not found" or found.startswith("/") and not Path(found).resolve().is_relative_to(output) and not system_library(name):
                 sys.exit(f"{program} would load {name} from {found}, which is outside the package")
 
 
@@ -441,7 +442,7 @@ def collect_libraries(output, programs, own):
             name, _, path = line.strip().partition(" => ")
             if path == "not found":
                 sys.exit(f"{program} needs {name}")
-            if path.startswith("/"):
+            if path.startswith("/") and not name.startswith("/"):
                 found[name] = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", path)
     shipped = {}
     for name, path in found.items():
