@@ -487,7 +487,7 @@ SettingsPage(sections: [
                         if count(availableAccents) > 0 { RowSeparator() }
                     }.fillWidth().id("theme_list")
                     if count(availableAccents) > 0 {
-                        ScrollView(.horizontal) {
+                        ScrollView(.horizontal, wheel: "pass") {
                             Spacer().frame(width: 20)
                             CustomColorSwatch().margin(trailing: 20).pressOpacity(1).onTap { emit("pickAccent", "custom") }.accessibility(l10n("VoiceOver.Common.CustomColor"), role: "button").id("accent.custom")
                             if !any(availableAccents, a => accentSelected(a)) {
