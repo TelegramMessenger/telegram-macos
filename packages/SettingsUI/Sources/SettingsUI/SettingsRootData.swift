@@ -141,6 +141,7 @@ private func settingsRootSource<Context: AccountContextProtocol>(peerView:PeerVi
 
 public final class SettingsRootData<Context: AccountContextProtocol>: AccountPrivacyStore {
     var catalog: [SettingsSearchableItem<Context>] = []
+    let pollNotificationStatus = ValuePromise(true, ignoreRepeated: true)
     private let context: Context
     private let settings: Promise<(AccountPrivacySettings?, (ProxySettings, ConnectionStatus), Bool)> = Promise()
     private let privacy = ValuePromise<AccountPrivacySettings?>(nil, ignoreRepeated: true)
@@ -153,9 +154,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     private let disposables = DisposableSet()
     private var lockdownObserver: NSObjectProtocol?
 
-    init(context: Context) {
-        self.context = context
-    }
+    init(context: Context) { self.context = context }
 
     deinit {
         privacyRequest.dispose()
@@ -198,9 +197,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
 
     var source: Signal<SettingsRootSource, NoError> {
         let context = self.context
-        let sessionsCount = context.activeSessionsContext.state |> map {
-            $0.sessions.count
-        }
+        let sessionsCount = context.activeSessionsContext.state |> map(\.sessions.count)
         let storyStats: Signal<EngineStorySubscriptions, NoError> = .single(EngineStorySubscriptions.init(accountItem: nil, items: [], hasMoreToken: nil)) |> then(context.engine.messages.storySubscriptions(isHidden: false))
         let starsState = Signal<StarsContext.State?, NoError>.single(nil) |> then(context.starsContext.state)
         let tonState = Signal<StarsContext.State?, NoError>.single(nil) |> then(context.tonContext.state)
@@ -210,11 +207,12 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
         } else {
             walletBalance = .single(nil)
         }
-        let apply = combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(context.account.peerId), context.sharedContext.activeAccountsWithInfo, appearanceSignal, settings.get(), sessionsCount, AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized), twoStepConfiguration.get(), storyStats, attachBots.get(), starsState, tonState, combineLatest(walletBalance, AppActions.perform(.settingsDictatorStatus, context) ?? .single(nil), lockdownState.get(), HiddenChatsContext.context(for: context.account).visibility |> map(\.isPrivate) |> distinctUntilChanged)) |> map { peerView, accounts, appearance, settings, sessionsCount, unAuthStatus, twoStepConfiguration, storyStats, attachMenuBots, stars, ton, walletAndAssistant -> SettingsRootSource in
+        let authorization = AppActions.perform(.notificationAuthorizationStatus, context) ?? .single(.authorized)
+        let notifications = pollNotificationStatus.get() |> mapToSignal { $0 ? authorization : .complete() } |> distinctUntilChanged
+        return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(context.account.peerId), context.sharedContext.activeAccountsWithInfo, appearanceSignal, settings.get(), sessionsCount, notifications, twoStepConfiguration.get(), storyStats, attachBots.get(), starsState, tonState, combineLatest(walletBalance, AppActions.perform(.settingsDictatorStatus, context) ?? .single(nil), lockdownState.get(), HiddenChatsContext.context(for: context.account).visibility |> map(\.isPrivate) |> distinctUntilChanged)) |> map { peerView, accounts, appearance, settings, sessionsCount, unAuthStatus, twoStepConfiguration, storyStats, attachMenuBots, stars, ton, walletAndAssistant -> SettingsRootSource in
             let (walletBalance, dictator, _, hiddenChatsPrivate) = walletAndAssistant
             return settingsRootSource(peerView: peerView, context: context, accounts: accounts.accounts, language: appearance.language, privacySettings: settings.0, proxySettings: settings.1, passportVisible: settings.2, sessionsCount: sessionsCount, unAuthStatus: unAuthStatus, twoStepConfiguration: twoStepConfiguration, storyStats: storyStats, attachMenuBots: attachMenuBots, stars: stars, ton: ton, walletBalance: walletBalance, dictator: dictator, hiddenChatsPrivate: hiddenChatsPrivate)
         } |> deliverOnMainQueue
-        return apply
     }
 
     private func requestTwoStep() {
