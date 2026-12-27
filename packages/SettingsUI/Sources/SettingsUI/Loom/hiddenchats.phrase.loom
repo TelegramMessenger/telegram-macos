@@ -22,6 +22,7 @@ func savePhrase() {
     let check = await account.checkHiddenPhrase()
     if check == "phrase" || check == "repeat" {
         ui.shake(check)
+        ui.focus(check)
     } else if check == "unavailable" {
         ui.info(l10n("HiddenChats.Phrase.Unavailable"))
     } else if !saving {

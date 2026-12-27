@@ -12,3 +12,11 @@ test "the phrase field takes the keyboard once the screen is there" {
     handle("appeared")
     expectCall("ui.focus", args: ["phrase"], count: 1)
 }
+
+test "Return on the first field takes the keyboard to the field still to be filled" {
+    scenario("repeat")
+    handle("submit", args: ["phrase"])
+    advance(25)
+    expectCall("ui.shake", args: ["repeat"], count: 1)
+    expectCall("ui.focus", args: ["repeat"], count: 1)
+}
