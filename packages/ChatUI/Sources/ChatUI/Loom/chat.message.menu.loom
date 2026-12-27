@@ -97,7 +97,7 @@ func todoMenu(m, t) {
     let completed = t.othersCanComplete && t.completedAt != nil
     let toggles = !m.log && !m.scheduled && (t.othersCanComplete || t.mine)
     return present([
-        completed ? entry(dates.fullDate(t.completedAt), "menu_check_selected", "noop") : nil,
+        completed ? note(dates.fullDate(t.completedAt), "menu_check_selected") : nil,
         completed ? separator() : nil,
         toggles ? toggle(t.completed, l10n("Chat.Context.Todo.Uncheck"), "menu_uncheck", l10n("Chat.Context.Todo.Check"), "menu_check", "todoToggle") : nil,
         entry(l10n("Context.Copy"), "menu_copy", "todoCopy"),
@@ -108,7 +108,7 @@ func todoMenu(m, t) {
 }
 
 func zeroBlock(m) = present([
-    m.todo == nil ? nil : [...entry(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more", "noop"), "items": todoMenu(m, m.todo)],
+    m.todo == nil ? nil : [...note(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more"), "items": todoMenu(m, m.todo)],
     m.canViewAuthor ? ["custom": "author"] : nil
 ])
 

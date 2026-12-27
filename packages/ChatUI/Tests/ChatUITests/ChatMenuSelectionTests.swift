@@ -505,6 +505,17 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testTaskMenuOpensOnAClickAndAsksForPremiumLikeTheCircle() throws {
+        let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])
+        try withRows(5216, [Line(text: "", media: [todo])]) { rows in
+            let present = LoomToast.presentProvider, opened = expectation(description: "opened"); var toasts = 0, task: ContextMenuItem?
+            defer { LoomToast.presentProvider = present }; LoomToast.presentProvider = { _, _ in toasts += 1; return nil }
+            let menu = chatMenuItems(for: makeChatTestMessage(stableId: 1, id: rows.id(1), timestamp: 1_800_000_000, text: "", media: [todo]), entry: nil, textLayout: nil, chatInteraction: rows.interaction, source: .todo(taskId: 1)).start(next: { task = $0.first { $0.title == "Book" }; opened.fulfill() })
+            wait(for: [opened], timeout: 5); menu.dispose(); task?.childMenu?.items.first { $0.title == "Check" }?.handler?()
+            XCTAssertTrue(task != nil && task?.handler == nil && toasts == 1)
+        }
+    }
+
     func testTickedSongKeepsItsCaption() throws {
         let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 6, type: .Spoiler)])
         try withRows(5211, [Line(text: "words under", media: [song(701)]), Line(text: "hidden words", attributes: [spoiler], media: [song(702)]), Line(text: "", media: [song(703)]), Line(text: "last")]) { rows in
