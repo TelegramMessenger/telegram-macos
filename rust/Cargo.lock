@@ -53,7 +53,12 @@ name = "telegram-draft-edits"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-draft-marks",
 ]
+
+[[package]]
+name = "telegram-draft-marks"
+version = "0.1.0"
 
 [[package]]
 name = "telegram-emoji-glyphs"
@@ -91,6 +96,7 @@ name = "telegram-message-parts"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-draft-marks",
 ]
 
 [[package]]
