@@ -22,6 +22,23 @@ test "group sticker set formats thumbnail media and handles selection and save" 
     expectCall("stickers.setGroupPack", args: ["42", ""], count: 1)
 }
 
+test "a refused sticker set keeps the page open with the choice and says so, and leaving stays silent" {
+    scenario("saveFails")
+    handle("open", args: ["2"])
+    handle("done")
+    expectCall("stickers.setGroupPack", args: ["42", "2"], count: 1)
+    advance(25)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(state("bar").loading == false && state("bar").enabled == true)
+    expect(selectedId() == "2")
+    handle("done")
+    expectCall("stickers.setGroupPack", args: ["42", "2"], count: 2)
+    advance(25)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
 test "a pasted link becomes the pack short name in the document" {
     expect(packShortName("t.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
     expect(packShortName("see t.me/addstickers/cats!", "t.me/addstickers/") == "cats")
