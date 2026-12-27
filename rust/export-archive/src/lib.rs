@@ -31,8 +31,5 @@ pub use index::page_html;
 pub use job::{Outcome, create_staging, is_staging_name, run, sweep_staging};
 pub use password::new_password;
 pub use scan::{Item as ScannedItem, scan};
-pub use seal::{
-    EXPORT_ID, FILE_ID, NONCE, chunk_script, ctr_apply, derive_key_bytes, header, hexadecimal, hmac_sha256,
-    password_check_bytes, seal_chunk,
-};
+pub use seal::{EXPORT_ID, FILE_ID, NONCE, header, hexadecimal};
 pub use temporary::{Random, Temporary};

@@ -189,9 +189,6 @@ loom_bridge::border! {
     answer telegram_zip_writer_create = zip_archive::writer_create;
     answer telegram_export_new_password = export_archive::make_password;
     answer telegram_export_viewer_html = export_archive::viewer_html;
-    answer telegram_export_crypto_ctr = export_archive::crypto_ctr;
-    answer telegram_export_crypto_seal = export_archive::crypto_seal;
-    answer telegram_export_crypto_chunk_script = export_archive::crypto_chunk_script;
     answer telegram_export_lock_open = export_archive::lock_open;
     answer telegram_export_lock_status = export_archive::lock_status;
     answer telegram_export_staging_create = export_archive::staging_create;
@@ -295,9 +292,6 @@ loom_bridge::border! {
     fill telegram_zip_writer_write = zip_archive::writer_write;
     fill telegram_zip_writer_finish = zip_archive::writer_finish;
     fill telegram_export_required_space = export_archive::calc_required_space;
-    fill telegram_export_crypto_derive = export_archive::crypto_derive;
-    fill telegram_export_crypto_hmac = export_archive::crypto_hmac;
-    fill telegram_export_crypto_password_check = export_archive::crypto_password_check;
     fill telegram_export_name_check = export_archive::name_check;
     fill telegram_export_lock_is_free = export_archive::lock_is_free;
     fill telegram_export_lock_discard = export_archive::lock_discard;
