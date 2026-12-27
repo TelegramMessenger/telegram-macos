@@ -28,7 +28,7 @@ let deps: [(String, String)] = [
     ("FeatureNavigation", "../FeatureNavigation"),
 ]
 
-var package = Package(
+let package = Package(
     name: "GroupCallScreenUI",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -82,19 +82,19 @@ if portableOnly {
     let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
     let loom = FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path)
     if engine.isEmpty || !loom {
-        package = Package(
-            name: "GroupCallScreenUI",
-            dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")],
-            targets: [
-                .target(
-                    name: "GroupCallScreenUI",
-                    dependencies: ["PlatformServices"],
-                    path: "Sources/GroupCallScreenUI/Portable"),
-                .testTarget(
-                    name: "GroupCallScreenUITests",
-                    dependencies: ["GroupCallScreenUI", "PlatformServices"],
-                    path: "Tests/GroupCallScreenUITests/Portable"),
-            ])
+        package.platforms = nil
+        package.products = []
+        package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
+        package.targets = [
+            .target(
+                name: "GroupCallScreenUI",
+                dependencies: ["PlatformServices"],
+                path: "Sources/GroupCallScreenUI/Portable"),
+            .testTarget(
+                name: "GroupCallScreenUITests",
+                dependencies: ["GroupCallScreenUI", "PlatformServices"],
+                path: "Tests/GroupCallScreenUITests/Portable"),
+        ]
     } else {
         let native = ["TgVoipWebrtc", "LoomAppKit"]
         package.dependencies.removeAll { native.contains($0.name ?? "") }
