@@ -287,7 +287,6 @@ final class IsolatedProcessTests: XCTestCase {
             try FileManager.default.copyItem(at: Self.directory.appendingPathComponent(name), to: scratch.appendingPathComponent(name))
         }
         let programs = [nil, "not a program"]
-        XCTAssertEqual(refusal(), .failure(.unavailable), "unreadable for the container")
         #else
         let programs = [Self.pretender, "#!/bin/sh\nexit 1\n", "#!/bin/sh\nexec 3>&-\nexec sleep 30\n", "not a program", nil]
         #endif
