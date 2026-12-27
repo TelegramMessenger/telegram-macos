@@ -49,6 +49,7 @@ mod text_paste;
 mod draft_edits;
 mod source_diff;
 mod host_names;
+mod passcode;
 mod picture_compression;
 
 mod draft_blocks;
@@ -256,6 +257,8 @@ loom_bridge::border! {
     fill telegram_document_records_plain_link = document_records::plain_link;
     fill telegram_html_preview_is_widget = html_preview::widget;
     fill telegram_html_preview_has_markup = html_preview::markup;
+    fill telegram_passcode_level = passcode::level;
+    fill telegram_passcode_bits = passcode::bits;
 
     fill telegram_pixel_rows = pixel::rows;
     fill telegram_open_type_font_glyph = open_type::font_glyph;

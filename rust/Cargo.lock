@@ -982,6 +982,7 @@ dependencies = [
  "telegram-news-avatars",
  "telegram-news-changes",
  "telegram-particles",
+ "telegram-passcode-strength",
  "telegram-pdf",
  "telegram-photo-editing",
  "telegram-picture-compression",

@@ -61,6 +61,7 @@ telegram-text-paste = { path = "../text-paste" }
 telegram-draft-edits = { path = "../draft-edits" }
 telegram-source-diff = { path = "../source-diff" }
 telegram-host-names = { path = "../host-names" }
+telegram-passcode-strength = { path = "../passcode-strength" }
 telegram-picture-compression = { path = "../picture-compression" }
 
 telegram-draft-blocks = { path = "../draft-blocks" }
