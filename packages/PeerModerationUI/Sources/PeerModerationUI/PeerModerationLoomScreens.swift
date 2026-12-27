@@ -170,7 +170,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
         control = handle
         let lists = combineLatest(contactsPromise.get(), recentPromise.get())
         let visibility = HiddenChatsContext.context(for: context.account).visibility
-        let stream = combineLatest(channelData, lists, visibility) |> deliverOnMainQueue
+        let stream = combineLatest(queue: .mainQueue(), channelData, lists, visibility)
         let disposable = stream.start(next: { [weak self, weak context] view, lists, visibility in
             guard let context else { return }
             func empty(ready: Bool) -> Value { ["ready": .bool(ready), "isChannel": true, "canAdd": false, "contacts": [], "recent": []] }
