@@ -11,29 +11,14 @@ public extension TelegramMediaFile {
         return nil
     }
     
-    var musicText:(String,String) {
-        
-        var audioTitle:String?
-        var audioPerformer:String?
-        
-        let file = self
-        for attribute in file.attributes {
-            if case let .Audio(_, _, title, performer, _) = attribute {
-                audioTitle = title
-                audioPerformer = performer
-                break
-            }
+    var musicText: (String, String) {
+        for case let .Audio(_, _, title, performer, _) in attributes where title?.isEmpty == false || performer?.isEmpty == false {
+            return (title ?? fileName ?? "", performer ?? "")
         }
-        
-        if let audioTitle = audioTitle, let audioPerformer = audioPerformer {
-            if audioTitle.isEmpty && audioPerformer.isEmpty {
-                return (file.fileName ?? "", "")
-            } else {
-                return (audioTitle, audioPerformer)
-            }
-        } else {
-            return (file.fileName ?? "", "")
-        }
+        return (fileName ?? "", "")
+    }
 
+    var shownFileName: String {
+        fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "Unknown.file"
     }
 }

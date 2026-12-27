@@ -190,6 +190,12 @@ extension ChatHistoryMediaModeTests {
                 }
             }
 
+            for (title, performer) in [("Track", nil), (nil, "Band"), (nil, nil)] as [(String?, String?)] {
+                let song = localTestFile(1, mime: "audio/mpeg", attributes: [.Audio(isVoice: false, duration: 150, title: title, performer: performer, waveform: nil)])
+                let row = try XCTUnwrap(ChatCompactMediaAudioItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [song])), interaction: interaction, presentation: theme))
+                XCTAssertGreaterThan(try XCTUnwrap(row.parameters as? ChatMediaMusicLayoutParameters).nameLayout.layoutSize.width, 0)
+            }
+
             let info = MessageGroupInfo(stableId: 9)
             func album(_ reacted: Bool) -> ChatHistoryEntry {
                 let msgs = [20, 21].map { id in
@@ -216,7 +222,7 @@ extension ChatHistoryMediaModeTests {
 
             let voice = localTestFile(3, mime: "audio/ogg", attributes: [.Audio(isVoice: true, duration: 5, title: nil, performer: nil, waveform: Data(repeating: 3, count: 63))])
             let doc = localTestFile(4, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
-            for media in [voice as Media, doc as Media] {
+            for media in [voice as Media, doc, localTestFile(5, mime: "application/pdf", attributes: [.FileName(fileName: "")])] {
                 let base = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media]), .list), interaction: interaction, presentation: theme))
                 let row = try XCTUnwrap(ChatCompactAttachmentItem.make(size, entry: entry(bubbleMessage(flags: [.Incoming], peer: peer, author: peer, media: [media], attributes: reactionAttrs), .list), interaction: interaction, presentation: theme))
                 XCTAssertGreaterThan(row.height, base.height)

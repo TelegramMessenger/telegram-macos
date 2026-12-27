@@ -130,7 +130,7 @@ func pullTextComponents(from message: Message, mediaViewType: MessageTextMediaVi
                 }
                 messageText = "🎵 " + (tags.isEmpty ? fileMedia.fileName ?? "" : tags.joined(separator: " - "))
             } else if message.text.isEmpty {
-                messageText = fileMedia.fileName ?? "File"
+                messageText = fileMedia.fileName.flatMap { $0.isEmpty ? nil : $0 } ?? "File"
             } else if mediaViewType == .emoji {
                 messageText = "📎 " + messageText
             }

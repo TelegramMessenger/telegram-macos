@@ -69,7 +69,6 @@ final class ChatCompactMediaAudioItem: ChatCompactBubbleItem, ChatCompactMediaHo
         let kind: ChatLoomDrawnAudio.Kind
         switch ChatLayoutUtils.contentKind(for: file) {
         case .music:
-            guard file.fileName?.isEmpty == false || !file.musicText.0.isEmpty || !file.musicText.1.isEmpty else { return nil }
             kind = .music
         case .instantVideo:
             guard !entry.additionalData.showsTranscript, !entry.additionalData.transcribeTranslateLoading else { return nil }

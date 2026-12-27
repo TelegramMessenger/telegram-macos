@@ -2,6 +2,10 @@ import Foundation
 import Localization
 
 enum L {
+    enum audio {
+        static var untitledSong: String { Localization.translate(key: "Audio.UntitledSong", hash: 0x03d2258778e496db) }
+    }
+
     enum audioController {
         static var videoMessage: String { Localization.translate(key: "AudioController.videoMessage", hash: 0x511a47f20202baf7) }
         static var voiceMessage: String { Localization.translate(key: "AudioController.voiceMessage", hash: 0xa84636425ab9b311) }

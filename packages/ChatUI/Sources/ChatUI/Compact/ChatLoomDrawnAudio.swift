@@ -323,7 +323,7 @@ struct ChatLoomDrawnAudio {
         let textTop = top + floor((Self.progressSize - Self.fileTextBlock) / 2)
         let nameFrame = CGRect(x: left, y: hasThumb ? center - name.size.height - 2 : textTop, width: name.size.width, height: name.size.height)
         let action = CGPoint(x: left, y: hasThumb ? center + 2 : textTop + Self.fileActionGap)
-        let label = LoomCoreTextBackend.Label(file.fileName ?? "Unknown.file", font: .medium(.text), color: presentation.text.cgColor)
+        let label = LoomCoreTextBackend.Label(file.shownFileName, font: .medium(.text), color: presentation.text.cgColor)
         let title = ChatHostSelectableText(host: name, label: label, interactions: TextViewInteractions(), mayItems: false)
         let placedName = nameFrame.offsetBy(dx: content.minX, dy: content.minY)
         guard add("fn", title, at: placedName.origin, isFileAction: true) != nil else { return false }
