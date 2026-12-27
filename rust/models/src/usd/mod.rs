@@ -1,4 +1,5 @@
 mod archive;
+mod bulk;
 mod compression;
 #[cfg(test)]
 mod counted_tests;
@@ -23,5 +24,14 @@ pub mod dump;
 use crate::{Error, Limits, Payload, Resources};
 
 pub fn payload(bytes: &[u8], limits: Limits, resources: &dyn Resources) -> Result<Payload, Error> {
-    scene::payload(bytes, limits, resources)
+    payload_with_threads(bytes, limits, resources, 0)
+}
+
+pub fn payload_with_threads(
+    bytes: &[u8],
+    limits: Limits,
+    resources: &dyn Resources,
+    threads: usize,
+) -> Result<Payload, Error> {
+    scene::payload(bytes, limits, resources, threads)
 }
