@@ -99,8 +99,12 @@ def build(folder, output, extra, package):
     directory = os.path.join(REPO, "packages", package) if package else REPO
     if MAC and os.path.exists(BUILDLOCK):
         command = [BUILDLOCK] + command
+    env = None
+    if MAC and package:
+        env = os.environ.copy()
+        env.pop("CODEX_TOOL_CALL_ID", None)
     start = time.time()
-    status = subprocess.call(command, cwd=directory, stdout=output, stderr=subprocess.STDOUT)
+    status = subprocess.call(command, cwd=directory, env=env, stdout=output, stderr=subprocess.STDOUT)
     return status, time.time() - start
 
 
