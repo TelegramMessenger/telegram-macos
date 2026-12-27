@@ -169,7 +169,7 @@ public final class LoomAppMenu {
             presenter.staysAtTrigger = true
         }
         guard presenter.bindAndShow(
-            event: trigger,
+            event: trigger, entries: entries,
             window: window,
             onShow: {
                 menu.isShown = true
@@ -430,7 +430,7 @@ extension LoomMenuPresenter {
         return fields["pick"]?.asInt
     }
 
-    func bindAndShow(event: PlatformInputEvent, window: PlatformWindow?, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
+    func bindAndShow(event: PlatformInputEvent, entries: [LoomMenuEntry] = [], window: PlatformWindow?, onShow: (() -> Void)? = nil, onClose: (() -> Void)? = nil, onCleanup: (() -> Void)? = nil, shouldPick: @escaping (Int) -> Bool, onPick: @escaping (Int) -> Void, onHover: ((Int) -> Void)? = nil) -> Bool {
         guard let anchor = morphOwner else { return false }
         self.onShow = { [weak anchor] in
             (anchor as? LoomPresentationHost)?.setAccessibilitySelected(true)
@@ -453,7 +453,7 @@ extension LoomMenuPresenter {
             self.onHover = { _, entry in if let id = Self.pickId(of: entry) { onHover(id) } }
         }
         Platform.current.cursor.set(.arrow)
-        routeKeyboardThroughParent(window)
+        routeKeyboardThroughParent(window, entries)
         if let event = event.loomEvent { show(event: event, from: anchor) }
         guard menuFrame != nil else {
             LoomModalMorphContext.clearOwner(anchor)
@@ -462,7 +462,7 @@ extension LoomMenuPresenter {
         return true
     }
 
-    func routeKeyboardThroughParent(_ parent: PlatformWindow?) {
+    func routeKeyboardThroughParent(_ parent: PlatformWindow?, _ entries: [LoomMenuEntry]) {
         guard !blocksParentInput, let window = parent as? HandlerWindow else { return }
         usesWindowKeyboardRouting = true
         let onShow = self.onShow
@@ -474,7 +474,7 @@ extension LoomMenuPresenter {
                     return .invoked
                 }
                 window.set(.All, nil, with: self, priority: .modal, handle)
-                window.set(.Escape, nil, with: self, priority: .supreme, handle)
+                window.set(.All, nil, with: self, priority: .supreme) { event in event.keyPress == 53 || event.loomEvent.flatMap(LoomMenuNavigation.keyEquivalent(for:)).map { key in entries.contains { $0.key == key } } == true ? handle(event) : .rejected }
                 window.set(.Tab, nil, with: self, priority: .supreme) { $0.modifiers.contains(.control) ? .rejected : handle($0) }
                 window.set(copyHandler: { [weak self] in self?.invokeKeyEquivalent("⌘C") }, with: self)
             }
