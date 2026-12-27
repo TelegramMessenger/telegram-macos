@@ -12,21 +12,6 @@ import XCTest
 @testable import TelegramEngineBackend
 
 final class LoomAppDataAppBackendTests: XCTestCase {
-    func testApplyingTheTimerToExistingChatsSetsTheTimerOnThePickedChats() {
-        var presented: [Int32] = []
-        var pick: (([PeerId]) -> Signal<Never, NoError>)?
-        var set: [([PeerId], Int32)] = []
-        let done = expectation(description: "applied")
-        LoomAppDataAccountBackend.applyToExisting(timeout: 172800, present: { presented.append($0); pick = $1 }, setTimeouts: { set.append(($0, $1)) }, applied: { done.fulfill() })
-        XCTAssertEqual(presented, [172800]); XCTAssertTrue(set.isEmpty)
-        let chats = [PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(9))]
-        var completed = false
-        _ = pick?(chats).start(completed: { completed = true })
-        XCTAssertTrue(completed)
-        XCTAssertEqual(set.map(\.0), [chats]); XCTAssertEqual(set.map(\.1), [172800])
-        wait(for: [done], timeout: 1)
-    }
-
     private let records = LoomAppDataRecords(accountPeerId: PeerId(1))
     private func user(_ id: Int64, status: PeerEmojiStatus? = nil, icon: Int64? = nil) -> EnginePeer {
         .user(TelegramUser(id: PeerId(id), accessHash: nil, firstName: "Bot", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: status, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: icon))

@@ -151,9 +151,9 @@ class WiringTestCase: XCTestCase {
         return folder
     }
 
-    func account() throws -> WiredAccount {
+    func account(server: OfflineServer = OfflineServer()) throws -> WiredAccount {
         if let context { return context }
-        let opened = WiredAccount(try OfflineAccount.open(at: folder().path), window: window, environment: environment, navigation: navigation)
+        let opened = WiredAccount(try OfflineAccount.open(at: folder().path, server: server), window: window, environment: environment, navigation: navigation)
         context = opened
         let person = { [account = opened.account] (_: AccountEntry) -> Signal<AccountResult, NoError> in .single(.authorized(account)) }
         opened.sharedContext.openAccounts(with: OpenAccounts.Host(open: person, openSignIn: person, setup: { _ in }, cleanup: { .complete() }, signsInToTest: true))

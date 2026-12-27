@@ -21,6 +21,7 @@ import Postbox
 @testable import SettingsUI
 @testable import StarsUI
 import SwiftSignalKit
+import TelegramApi
 import TelegramContext
 @testable import TelegramCore
 import TelegramTheme
@@ -31,7 +32,7 @@ final class DataWiringTests: WiringTestCase {
     private let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(42))
 
     private func person(_ flags: UserInfoFlags = [], bot: Bool = false) -> TelegramUser {
-        TelegramUser(id: friend, accessHash: nil, firstName: "Anna", lastName: "Lee", username: "anna", phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: bot ? 1200 : nil, verificationIconFileId: nil)
+        TelegramUser(id: friend, accessHash: .personal(1), firstName: "Anna", lastName: "Lee", username: "anna", phone: nil, photo: [], botInfo: bot ? BotUserInfo(flags: [], inlinePlaceholder: nil) : nil, restrictionInfo: nil, flags: flags, emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: bot ? 1200 : nil, verificationIconFileId: nil)
     }
 
     private func store(_ flags: UserInfoFlags, in context: WiredAccount) throws -> LoomRecord {
@@ -332,19 +333,19 @@ final class DataWiringTests: WiringTestCase {
 
     func testTheTimerForExistingChatsAsksWhichOnes() throws {
         watch("share.modal")
-        let context = try account()
-        var hooks = context.hooks, picked: [[PeerId]] = []
-        hooks.connectSettingsPages(context)
-        hooks.pickAutoremoveChats(86400) { picked.append($0); return .complete() }
+        let server = PendingPageServer("messages.setHistoryTTL"), context = try account(server: server), _ = try store([], in: context)
+        let page = try XCTUnwrap(LoomScreens.configuration("settings.autoremove", account: context, state: [:])?.hosts.first as? any LoomPageBackend)
+        var replies: [Value?] = []
+        XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.applyTimer, [86400])), try call(from: context, token: LoomCallToken { replies.append(try? $0.get()) }), context.loomAppData))
         waitUntil("The window for choosing chats opens") { !OpenedScreen.opened.isEmpty }
         let share: ShareObject = try XCTUnwrap(OpenedScreen.opened.first?.native("share"))
         XCTAssertEqual((share as? ShareAutoDeletionPicker)?.autoDeletionTimeout, 86400)
         XCTAssertTrue(OpenedScreen.opened.first?.account === context)
         XCTAssertTrue(share.possibilityPerformTo(person()))
         XCTAssertFalse(share.possibilityPerformTo(person(bot: true)))
-        XCTAssertEqual(picked, [])
+        XCTAssertEqual(replies, [])
         _ = share.perform(to: [friend], threadId: nil).start()
-        XCTAssertEqual(picked, [[friend]])
+        waitUntil("The page hears that the timer is applied to the chosen chat") { replies == [true] && server.pending.with { $0.map(\.payload) } == [Api.functions.messages.setHistoryTTL(peer: .inputPeerUser(.init(userId: 42, accessHash: 1)), period: 86400).1.makeData()] }
     }
 
     func testASimilarBotHasItsNameAndItsUsers() throws {
