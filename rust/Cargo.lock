@@ -53,6 +53,13 @@ name = "telegram-export-archive"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-export-text"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-formulas"
 version = "0.1.0"
 dependencies = [
