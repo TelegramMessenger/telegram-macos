@@ -72,6 +72,23 @@ name = "loom-charts"
 version = "0.1.0"
 
 [[package]]
+name = "loom-compiler"
+version = "0.1.0"
+dependencies = [
+ "loom-aseprite-import",
+ "loom-game",
+ "loom-numbers",
+ "loom-regex",
+ "loom-shader-program",
+ "loom-sorting",
+ "loom-strings",
+ "loom-svg",
+ "loom-tiled-import",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
 name = "loom-game"
 version = "0.1.0"
 dependencies = [
@@ -264,6 +281,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "loom-tools"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-runtime",
+ "loom-strings",
+ "loom-svg",
+ "loom-vectors",
+ "loom-wire-bytes",
+]
+
+[[package]]
 name = "loom-vectors"
 version = "0.1.0"
 
@@ -384,6 +413,17 @@ version = "0.1.0"
 [[package]]
 name = "telegram-compact-rows"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-compile-messages"
+version = "0.1.0"
+dependencies = [
+ "loom-compiler",
+ "loom-tools",
+ "loom-wire-bytes",
+ "telegram-characters",
+ "telegram-image-wire",
+]
 
 [[package]]
 name = "telegram-currency-format"
