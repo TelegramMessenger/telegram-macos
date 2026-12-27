@@ -699,6 +699,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-password-key"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-pdf"
 version = "0.1.0"
 dependencies = [
