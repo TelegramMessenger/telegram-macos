@@ -328,6 +328,29 @@ class LicenceTests(unittest.TestCase):
         self.assertEqual({path.relative_to(self.output / "licenses").as_posix(): path.read_text() for path in (self.output / "licenses").rglob("*") if path.is_file()},
                          {"libthing1.txt": (self.root / "doc/libthing1/copyright").read_text(), "Swift.txt": "Apache", "common-licenses/LGPL-2.1": "the LGPL"})
 
+    def test_one_search_matches_owners_by_path_and_prefers_the_resolved_name(self):
+        first, second = self.root / "libfirst.so", self.root / "libsecond.so"
+        files = {"first": "first notice", "second": "second notice"}
+        for owner, text in files.items():
+            source = self.root / "doc" / owner / "copyright"
+            source.parent.mkdir()
+            source.write_text(text)
+        alias = self.root / "subdir" / ".." / first.name
+        other = self.root / "subdir" / ".." / second.name
+        owners = {str(second): "second:amd64", str(alias): "other", str(first): "first:amd64"}
+
+        def dpkg(command, **options):
+            names = command[2:]
+            lines = [f"{owner}: {path}" for path, owner in owners.items() if path in names]
+            return subprocess.CompletedProcess(command, int(len(lines) != len(names)), "\n".join(lines))
+
+        with patch.object(package, "DOCUMENTS", self.root / "doc"), patch("shutil.which", return_value="dpkg"), \
+                patch("subprocess.run", side_effect=dpkg) as search:
+            package.library_licences(self.output, {"first": str(alias), "second": str(other)}, {})
+        search.assert_called_once()
+        for owner, text in files.items():
+            self.assertEqual((self.output / "licenses" / f"{owner}.txt").read_text(), text)
+
     def test_a_library_without_a_licence_stops_the_packaging(self):
         with self.assertRaisesRegex(SystemExit, "no licence for libstranger.so from /opt/libstranger.so"):
             self.add({"libstranger.so": "/opt/libstranger.so"}, {})
