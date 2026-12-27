@@ -151,6 +151,51 @@ class BuildTests(unittest.TestCase):
         (self.root / local).unlink()
         self.assertEqual(self.helpers(), ["FilmService"])
 
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_compiled_symlink_tracks_its_source_contents(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        self.write("packages/Loom/Shared.swift", "one")
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not a source")
+        link = target / "build/value.swift"
+        link.symlink_to(self.root / "packages/Loom/Shared.swift")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write("packages/Loom/Shared.swift", "two")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+        self.git("add", "-f", "--", str(link))
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write("packages/Loom/Shared.swift", "two again")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_compiled_symlink_that_loses_its_file_prevents_reuse(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        self.write("packages/Loom/Shared.swift", "one")
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not a source")
+        source = self.root / "packages/Loom/Shared.swift"
+        link = target / "build/value.swift"
+        link.symlink_to(source)
+        self.helpers()
+        source.unlink()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        source.mkdir()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        source.rmdir()
+        os.mkfifo(source)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+
     def test_a_source_missing_after_swiftpm_listed_it_prevents_reuse(self):
         self.helpers()
 
