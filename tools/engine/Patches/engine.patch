@@ -1669,6 +1669,22 @@
                  }
              }
          }
+--- a/Sources/Postbox/SqliteValueBoxReencryption.swift
++++ b/Sources/Postbox/SqliteValueBoxReencryption.swift
+@@ -486,6 +486,13 @@
+             return fail(.sourceSidecarsRemoved, "injected")
+         }
+ 
++        #if os(Windows)
++        // Windows doesn't replace a file that SQLite holds open. The owner lock keeps other writers out until the rename.
++        guard self.closeConnection(source) else {
++            return fail(.renamed, "the source could not be closed")
++        }
++        sourceIsOpen = false
++        #endif
+         if posix_rename(exportPath, databasePath) != 0 {
+             return fail(.renamed, "rename failed with errno \(errno)")
+         }
 --- a/Sources/Postbox/StorageBox/StorageBox.swift
 +++ b/Sources/Postbox/StorageBox/StorageBox.swift
 @@ -12,9 +12,7 @@
