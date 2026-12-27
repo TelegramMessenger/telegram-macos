@@ -95,7 +95,7 @@ func addTitle(pack, remaining) = upper(count(packs) == 1
 func primaryTitle(pack, remaining) = mode != "install" ? l10n(groupTitle())
     : ownPack(pack) && installed(pack) ? editing ? upper(l10n("Modal.Done")) : l10n("StickerPack.PreviewModalController.EditStickers")
     : remaining > 0 ? addTitle(pack, remaining) : ""
-func buttonWith(title) = title == "" ? ["hidden": true] : ["title": title, "hidden": false]
+func buttonWith(title) = title == "" ? ["hidden": true] : ["title": title, "hidden": false, "loading": deleting]
 func buttonFor() = premium != nil || count(packs) == 0 ? ["hidden": true] : buttonWith(primaryTitle(packs[0], count(filter(packs, pack => !installed(pack)))))
 func deleteEveryone(id) = ["id": id, "title": l10n("StickerPack.PreviewModalController.DeleteForEveryone"), "destructive": true]
 func reorderItem() = ["id": "reorder", "title": l10n("StickerPack.PreviewModalController.Reorder"), "icon": "menu_list"]
@@ -230,8 +230,17 @@ on askDeletePack() {
 }
 
 on deletePackConfirmed() {
-    stickers.deletePack(packs[0].id)
-    ui.done()
+    if !deleting {
+        deleting = true
+        button = buttonFor()
+        stickers.deletePack("deletedPack", packs[0].id)
+    }
+}
+
+on deletedPack(ok) {
+    deleting = false
+    button = buttonFor()
+    if ok { ui.done() } else { ui.alert(l10n("UnknownError")) }
 }
 
 on renamedPack(title) {
@@ -311,6 +320,13 @@ on deletedFile(ok) {
     }
 }
 
+on movedFile(ok) {
+    if !ok {
+        revision += 1
+        ui.alert(l10n("UnknownError"))
+    }
+}
+
 on addSticker(action) {
     if !deleting && busy == "" && count(packs) > 0 && addable(packs[0]) { stickers.editFile("editedFile", packs[0].id, action, "") }
 }
@@ -341,7 +357,7 @@ on dragSticker(pack, file, dx, dy, ended) {
                 let to = min(count(files) - 1, row * stickerColumns() + column)
                 if from != to {
                     packs[0].files = moved(files, from, to)
-                    stickers.moveFile(pack.id, file.id, to)
+                    stickers.moveFile("movedFile", pack.id, file.id, to)
                 }
             }
             dragging = ""

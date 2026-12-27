@@ -1551,7 +1551,7 @@ final class LoomAppDataTests: XCTestCase {
             (.reviewSession, ["0", true]), (.reviewSession, ["bad", false]), (.reviewSession, ["42", "no"]),
             (.dismissNotice, ["other"]), (.renameDevice, [.string(String(repeating: "🙂", count: 17))]),
             (.setArchiveField, ["unknown", true]), (.setArchiveField, ["keepArchivedFolders", "true"]), (.setDefaultTimer, [-1]),
-            (.installSets, [["1", "bad"]]), (.moveSticker, ["1", "7", -1]),
+            (.installSets, [["1", "bad"]]), (.moveSticker, ["moved", "1", "7", -1]),
             (.editSticker, ["done", "1", "replace", ""]), (.editSticker, ["done", "1", "create", "7"]), (.deleteSticker, ["done", "1", "0"]),
             (.chooseMedia, ["result", "file", 0, "tile"]), (.chooseMedia, ["result", "file", .int(Int.max), "tile"]),
             (.copyEmoji, ["id", "a", 1]), (.setFocusEmoji, [""]),
