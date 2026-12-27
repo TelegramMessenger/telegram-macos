@@ -103,21 +103,9 @@ public struct LoomAppDataAccountHooks {
     public var walletProtection: Signal<(enabled: Bool, biometricsEnabled: Bool)?, NoError> = .single(nil)
     public var linkEntities: (String, [MessageTextEntity]) -> Value = { _, _ in .list([]) }
     public var presentImages: (LoomAppDataImages, LoomCall) -> Void = { _, _ in }
-    public typealias ThemePreview = (LoomCall, @escaping (Value) -> Void) -> () -> Void
     func page(_ call: LoomCall) -> (any LoomPageBackend)? { hostObject("page", call) as? any LoomPageBackend }
     func host(_ key: String, _ call: LoomCall) -> (any LoomAppDataHost)? { hostObject(key, call) as? any LoomAppDataHost }
-    public typealias Profile = (LoomCall, Signal<(TelegramUser?, CachedUserData?, EnginePeer?), NoError>, @escaping (Value) -> Void) -> () -> Void
-    public struct ProfileAccess {
-        let observe: Profile, perform: (LoomCall, LoomProfileCommand) -> Void, birthday: (LoomCall, Int?) -> (Bool, TelegramBirthday?)
-        public init(_ observe: @escaping Profile, _ perform: @escaping (LoomCall, LoomProfileCommand) -> Void, _ birthday: @escaping (LoomCall, Int?) -> (Bool, TelegramBirthday?)) { (self.observe, self.perform, self.birthday) = (observe, perform, birthday) }
-    }
-    public var profile: ProfileAccess?
-    public typealias NightThemes = (Signal<(AutoNightThemePreferences, [TelegramTheme]), NoError>) -> Signal<(Value, (LoomCall) -> Void), NoError>
-    public var nightThemes: NightThemes = { _ in .complete() }, nightTheme: (LoomCall, String) -> DefaultTheme? = { _, _ in nil }
     public var nightModeChanged: (Bool) -> Void = { _ in }
-    public typealias SettingsCatalog = (Bool) -> Signal<(Value, (LoomCall) -> Void), NoError>
-    public var settingsCatalog: SettingsCatalog = { _ in .complete() }
-    public var openSetting: (Int64, Int?, LoomCall) -> Void = { Self.unset("openSetting", $2) }
     public typealias HiddenPhrase = (LoomCall, String, String, Bool?, @escaping (String) -> Void) -> Void
     public var hiddenPhrase: HiddenPhrase = { _, _, _, _, reply in reply("unavailable") }, deleteHiddenSpace: (LoomCall) -> Void = { Self.unset("deleteHiddenSpace", $0) }
     package var accountManager: AccountManager<TelegramAccountManagerTypes>?
@@ -258,15 +246,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if read == .workspace { return workspace(call)?.observeWorkspace(emit) ?? {} }
         if let cancel = hooks.features?.observe(requestRead, call, self, emit) ?? hooks.page(call)?.observe(requestRead, call, self, { emit($0.value) }) { return cancel }
         if let key = read.hostKey { return hooks.host(key, call)?.observe(requestRead, call: call, update: emit) ?? {} }
-        if read == .profile, let profile = hooks.profile {
-            let id = engine.account.peerId, channel = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: id))
-            |> mapToSignal { [engine] value -> Signal<EnginePeer?, NoError> in
-                guard case let .known(channel?) = value else { return .single(nil) }
-                return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: channel.peerId))
-            }
-            let user = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id), TelegramEngine.EngineData.Item.Peer.CachedData(id: id))
-            return profile.observe(call, combineLatest(user, channel) |> map { pair, channel in (pair.0?._asPeer() as? TelegramUser, pair.1 as? CachedUserData, channel) }, emit)
-        }
         return {}
     }
     public func start(_ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
@@ -676,13 +655,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 |> `catch` { error -> AppDataSignal in .single(result(error == .slugInvalid ? "invalid" : "")) }
             return .single(LoomAppDataUpdate(.null)) |> then(check |> delay(0.2, queue: .mainQueue()))
         case .nightSchedule: return night?.schedule
-        case .nightThemes:
-            guard let manager = hooks.accountManager else { return nil }
-            return hooks.nightThemes(combineLatest(autoNightSettings(accountManager: manager), engine.themes.themes(accountManager: manager)))
-                |> map { LoomAppDataUpdate($0.0, native: CatalogBinding(install: $0.1)) }
-        case .settingsCatalog(let inputMode):
-            guard inputMode != "off" else { return .single(LoomAppDataUpdate(.null)) }
-            return hooks.settingsCatalog(inputMode == "recent") |> map { LoomAppDataUpdate($0.0, native: CatalogBinding(install: $0.1)) }
         case .config(let key):
             return engine.data.subscribe(EngineItem.Configuration.App())
             |> map { configuration in LoomAppDataUpdate(LoomAppDataRecords.json(configuration.data?[key], depth: 0)) }
@@ -1319,14 +1291,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .setSecretPreview(let inputOn): FastSettings.setSecretChatWebPreviewAvailable(for: engine.account.id.int64, value: inputOn)
         case .setSuggestions(let enabled):
             _ = (engine.peers.updateRecentPeersEnabled(enabled: enabled) |> then(enabled ? (engine.peers.managedUpdatedRecentPeers() |> take(1)) : Signal<Void, NoError>.complete())).start()
-        case .openProfileColors: hooks.profile?.perform(call, .colors)
-        case .openBirthdayPrivacy: hooks.profile?.perform(call, .birthdayPrivacy)
-        case .pickBirthday: hooks.profile?.perform(call, .pickBirthday)
-        case .profileLimit(let inputKind, let inputLength): hooks.profile?.perform(call, .limit(about: inputKind == "about", length: inputLength))
-        case .pickAvatar(let inputKind, let inputVideoTitle): hooks.profile?.perform(call, .pickAvatar(inputKind, (inputVideoTitle ?? "")))
-        case .cancelAvatar: hooks.profile?.perform(call, .cancelAvatar)
-        case .setAvatarActive(let inputActive): hooks.profile?.perform(call, .active(inputActive))
-        case .disposeAvatar: hooks.profile?.perform(call, .dispose)
         case .themeBubbles, .themeFontSize, .themeFontFamily, .themeMonochrome:
             guard let manager = hooks.accountManager else { return }
             _ = updateThemeInteractivetly(accountManager: manager) { current in
@@ -1338,9 +1302,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 default: return current
                 }
             }.startStandalone()
-        case .setNightTheme(let inputId):
-            guard let manager = hooks.accountManager, let theme = hooks.nightTheme(call, inputId) else { return }
-            _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedTheme(theme) }.startStandalone()
         case .setNightMode(let inputMode): night?.setMode(inputMode)
         case .setNightHours(let inputFrom, let inputTo): night?.setHours(inputFrom, inputTo)
         case .clearRecentSettings:
@@ -1512,9 +1473,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .locateNight:
             guard let night else { return call.fail("unavailable") }
             night.locate(call)
-        case .openSetting(let inputId, let inputIndex):
-            guard let id = Int64(inputId) else { return call.reply() }
-            hooks.openSetting(id, inputIndex, call)
         case .hiddenSpaceOpen: complete(call, hooks.visibility |> take(1), value: { .bool($0.isPrivate) })
         case .checkHiddenPhrase, .saveHiddenPhrase:
             let change: Bool? = if case .saveHiddenPhrase(let change) = requestWrite.fields { change } else { nil }
@@ -1531,9 +1489,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             complete(call, engine.payments.clearBotPaymentInfo(info: payment ? shipping.union(.paymentInfo) : shipping))
         case .clearDrafts: complete(call, engine.messages.clearCloudDraftsInteractively())
         case .updateProfile(let inputFirstName, let inputLastName, let inputAbout): complete(call, engine.accountData.updateProfile(firstName: inputFirstName, lastName: inputLastName, about: inputAbout))
-        case .setBirthday(let inputDate):
-            guard let (allowed, birthday) = hooks.profile?.birthday(call, inputDate), allowed else { return call.fail("cancelled") }
-            complete(call, engine.accountData.updateBirthday(birthday: birthday), error: { $0 == .flood ? "flood" : "failed" })
         case .deletePasskey(let inputId): complete(call, engine.auth.deletePasskey(id: inputId) |> take(1), value: Value.bool)
         case .acceptTerms(let inputId):
             guard shownTerms.contains(inputId) else { return call.fail("invalid") }
