@@ -704,11 +704,11 @@ public final class ChatInteraction {
         let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedSize == nil ? .fileUnavailable : .sizeLimit
         if paths.isEmpty {
             journey?.fail(blocker)
-            if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
-            return
+        } else {
+            if paths.count < result.count { journey?.blocked(blocker) }
+            showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
         }
-        if paths.count < result.count { journey?.blocked(blocker) }
-        showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
+        if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
     }
     public var setChatMessageAutoremoveTimeout:(Int32?)->Void = {_ in}
     public var toggleNotifications:(Bool?)->Void = { _ in }
@@ -923,12 +923,6 @@ public final class ChatInteraction {
     
     public let loadingMessage: Promise<Bool> = Promise()
 
-    // A structural rich-text draft (composed in the rich editor) that the plain `ChatTextInputState` can't
-    // represent (lists/tables/media). Stored as its compiled `InstantPage` so it renders read-only in the
-    // composer (InstantPageV2) and sends as a `RichTextMessageAttribute`. nil when there is no rich draft.
-    //
-    // Backed by a process-global per-chat store so the draft survives the chat controller being torn down
-    // and reopened, with its contents stored in the item cache across launches.
     private static let globalRichTextDrafts = ChatRichTextDraftStore<InstantPage, AnalyticsContext>()
     private var richTextDraftKey: ChatRichTextDraftKey {
         return richTextDraftKey(threadId: chatLocation.threadId)
