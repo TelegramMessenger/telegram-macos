@@ -728,9 +728,9 @@ test "row dates follow the clock and day order of the locale and keep an invalid
     handle("rowDate", args: [1767225599 - dateParts(1767225599).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "-"]]])
     expect(state("decision") == "31-12-25")
     handle("rowDate", args: [0 - dateParts(0).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": false, "monthFirst": false, "separator": "."]]])
-    expect(state("decision") == "1.01.-30")
+    expect(state("decision") == "1.01.70")
     handle("rowDate", args: [-1 - dateParts(-1).tzOffset, ["day": 1784073600 - dateParts(1784073600).tzOffset, "dates": ["h12": true, "monthFirst": true, "separator": "/"]]])
-    expect(state("decision") == "12/31/-31")
+    expect(state("decision") == "12/31/69")
 }
 
 test "topic search stays scoped while forum metadata is loading" {
