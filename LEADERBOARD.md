@@ -47,9 +47,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19594 | Legend | 267 | 142 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19478 | Legend | 878 | 140 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10832 | Legend | 170 | 86 | 2382 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19597 | Legend | 268 | 142 | 4877 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19513 | Legend | 880 | 140 | 3574 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
@@ -76,7 +76,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 27 | [@bozzhik](https://github.com/bozzhik) | 2097 | Legend | 37 | 19 | 166 |
 | 28 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
 | 29 | [@Breakdownx](https://github.com/Breakdownx) | 1994 | Legend | 56 | 20 | 56 |
-| 30 | [@le-sanzhar](https://github.com/le-sanzhar) | 1894 | Legend | 32 | 15 | 319 |
+| 30 | [@le-sanzhar](https://github.com/le-sanzhar) | 1932 | Legend | 33 | 15 | 319 |
 | 31 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 32 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 33 | [@null-nick](https://github.com/null-nick) | 1688 | Legend | 97 | 13 | 6 |
