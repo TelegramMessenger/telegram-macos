@@ -37,6 +37,10 @@ name = "telegram-assistant-motion"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-broadcast-timeline"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-call-pixels"
 version = "0.1.0"
 
