@@ -18,8 +18,18 @@
       "test_arrow": "d82ec0fceab1ad184ca15e1e63db9da75ba107353c2baf17153d033165ec6025",
       "marker": "260cbe873b62f3c60047d6653f9682637fb9df309ca348f341a83b8e5c34be98",
       "long_arrow": "4958cc3badc07d84e30636d6f04fb9160c2a4c018f501a891415808b0f946d26",
-      "long_marker": "e09973fe4825170e222f796c806dad32e3a053608c3f606dba40eebaeed99117",
       "preview_arrow": "e848f634e3e67bf606a223a336f455eed3b894a3fe9f356098242813a6de2827",
+      "long_marker": "e09973fe4825170e222f796c806dad32e3a053608c3f606dba40eebaeed99117",
+      "preview_marker": "40482b60cb38582496126f31cca7794fec133630bf2bd3c2cf6a85aeb27dc9e7",
+      "save": "97ef31de67d8bc2841b58636db808b018ef46a03e01a5dc671432e15fb4436ac"
+    },
+    "linux-x86_64": {
+      "controls": "b942e5ea6809f619f2ae096aaff0c9dfa1de874b32c99f1d007f38cb172aaf9e",
+      "test_arrow": "d82ec0fceab1ad184ca15e1e63db9da75ba107353c2baf17153d033165ec6025",
+      "marker": "260cbe873b62f3c60047d6653f9682637fb9df309ca348f341a83b8e5c34be98",
+      "long_arrow": "4958cc3badc07d84e30636d6f04fb9160c2a4c018f501a891415808b0f946d26",
+      "preview_arrow": "100a9bad5501ac35f0c5a7e3f5ca5cc9c4a42bc86e058d9817e3c426216eeac8",
+      "long_marker": "e09973fe4825170e222f796c806dad32e3a053608c3f606dba40eebaeed99117",
       "preview_marker": "40482b60cb38582496126f31cca7794fec133630bf2bd3c2cf6a85aeb27dc9e7",
       "save": "97ef31de67d8bc2841b58636db808b018ef46a03e01a5dc671432e15fb4436ac"
     }
