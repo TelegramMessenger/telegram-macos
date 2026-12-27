@@ -69,6 +69,15 @@ fn a_character_can_hold_many_letters_of_unicode() {
 }
 
 #[test]
+fn every_letter_ends_beside_another_unless_it_joins() {
+    for letter in '\0'..=char::MAX {
+        let text = format!("é{letter}é");
+        assert_eq!(cluster_end(&text, 0) == 2, !joins_the_last(letter), "{letter:?}");
+        assert_eq!(cluster_end(&text, 2) == text.len() - 2, !joins_the_next(letter), "{letter:?}");
+    }
+}
+
+#[test]
 fn ascii_pairs_next_to_accented_letters() {
     let text = "ab\r\ne\u{301}x";
     assert_eq!(cluster_end(text, 0), 1);
