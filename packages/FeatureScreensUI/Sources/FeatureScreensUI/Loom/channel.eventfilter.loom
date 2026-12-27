@@ -4,6 +4,7 @@ meta presentation = "modal"
 meta width = 350
 meta height = 300
 meta button = "Modal.Done"
+meta buttonEnabled = "events"
 meta closeButton = true
 meta ready = "model"
 meta analytics = "peer_info.recent_actions.event_types"
@@ -16,7 +17,7 @@ import people from "telegram:people"
 state model = ["ready": false, "channel": false, "admins": []]
 state botId = nil from account.config("telegram_antispam_user_id")
 state antiSpamBot = nil from peers.peer(botId ?? "")
-state events = ["restrictions", "newMembers", "newAdmins", "groupInfo", "deletedMessages", "editedMessages", "voiceChats", "sendMessages", "pinnedMessages", "leavingMembers", "invites"]
+state events = nil
 state selection = nil
 state excludedAdmins = []
 state expanded = []
@@ -30,6 +31,12 @@ func administrators() {
     return bot == nil ? model.admins : [bot] + filter(model.admins, admin => admin.id != bot.id)
 }
 
+func listedExclusions() {
+    let byId = groupBy(administrators(), "id")
+    return filter(excludedAdmins, id => byId[id] != nil)
+}
+func allAdminsSelected() = count(excludedAdmins) == 0 || count(listedExclusions()) == 0
+
 func groups() = [
     ["id": "members", "title": filterName("MembersAndAdmins"), "events": (model.channel ? [] : [["id": "restrictions", "title": filterName("NewRestrictions")]]) + [
         ["id": "newAdmins", "title": filterName("NewAdmins")],
@@ -38,7 +45,7 @@ func groups() = [
     ]],
     ["id": "settings", "title": filterName(model.channel ? "ChannelSettings" : "GroupSettings"), "events": [
         ["id": "groupInfo", "title": filterName(model.channel ? "ChannelInfo" : "GroupInfo")],
-    ] + (model.channel ? [] : [["id": "invites", "title": filterName("Invites")]]) + [
+        ["id": "invites", "title": filterName("Invites")],
         ["id": "voiceChats", "title": filterName("VoiceChats")],
     ]],
     ["id": "messages", "title": filterName("Messages"), "events": [
@@ -48,12 +55,18 @@ func groups() = [
     ]],
 ]
 
+func eventIds() = reduce(groups(), [], (ids, group) => ids + map(group.events, "id"))
+func chosenEvents() = events ?? eventIds()
+
 on appear() {
     if selection != nil {
-        events = selection.events
+        let available = eventIds()
+        events = filter(selection.events, id => contains(available, id))
         expanded = selection.expanded
         excludedAdmins = selection.excludedAdmins
         selection = nil
+    } else if events == nil {
+        events = eventIds()
     }
 }
 
@@ -61,18 +74,20 @@ on expand(id) { expanded = toggle(expanded, id) }
 on toggleGroup(id) {
     let group = find(groups(), group => group.id == id)
     let children = map(group.events, "id")
-    events = all(children, child => contains(events, child)) ? filter(events, event => !contains(children, event)) : events + filter(children, child => !contains(events, child))
+    let chosen = chosenEvents()
+    events = all(children, child => contains(chosen, child)) ? filter(chosen, event => !contains(children, event)) : chosen + filter(children, child => !contains(chosen, child))
 }
-on toggleEvent(id) { events = toggle(events, id) }
-on toggleAdmins() { excludedAdmins = count(excludedAdmins) == 0 ? map(administrators(), "id") : [] }
+on toggleEvent(id) { events = toggle(chosenEvents(), id) }
+on toggleAdmins() { excludedAdmins = allAdminsSelected() ? map(administrators(), "id") : [] }
 on toggleAdmin(id) { excludedAdmins = toggle(excludedAdmins, id) }
 on primary() {
-    if model.ready {
+    let selected = chosenEvents()
+    if model.ready && count(selected) > 0 {
         let ids = map(administrators(), "id")
-        let selected = filter(events, event => any(groups(), group => contains(map(group.events, "id"), event)))
-        ui.done(["events": events, "excludedAdmins": excludedAdmins, "allAdmins": ids, "expanded": expanded,
-            "full": count(events) == 11, "selectedEvents": count(events) == 0 ? nil : selected,
-            "selectedAdmins": count(excludedAdmins) == 0 ? nil : filter(ids, id => !contains(excludedAdmins, id))])
+        let excluded = listedExclusions()
+        ui.done(["events": selected, "excludedAdmins": excluded, "allAdmins": ids, "expanded": expanded,
+            "full": count(selected) == count(eventIds()), "selectedEvents": selected,
+            "selectedAdmins": count(excluded) == 0 ? nil : filter(ids, id => !contains(excluded, id))])
     }
 }
 
@@ -93,24 +108,25 @@ FillPage(ready: model.ready, bottom: 10, sections: [
         if s.id == "events" {
             Card {
                 let sections = groups()
+                let picked = chosenEvents()
                 for group, index in slice(sections, 0, 3) key group.id {
                     if index > 0 {
                         RowSeparator(inset: contains(expanded, sections[index - 1].id) ? 74 : 38)
                     }
-                    let chosen = count(filter(group.events, event => contains(events, event.id)))
+                    let chosen = count(filter(group.events, event => contains(picked, event.id)))
                     let total = count(group.events)
                     ActionFilterRow(id: group.id, title: group.title, on: chosen == total, expanded: contains(expanded, group.id), counter: "\(chosen)/\(total)")
                     if contains(expanded, group.id) {
                         for event, child in slice(group.events, 0, 4) key event.id {
                             RowSeparator(inset: child == 0 ? 38 : 74)
-                            ActionFilterRow(id: event.id, title: event.title, on: contains(events, event.id), expanded: false, child: true)
+                            ActionFilterRow(id: event.id, title: event.title, on: contains(picked, event.id), expanded: false, child: true)
                         }
                     }
                 }
             }
         } else {
             Card {
-                ActionFilterRow(id: "admins", title: l10n("Chanel.EventFilter.AllAdmins.New"), on: count(excludedAdmins) == 0, expanded: contains(expanded, "admins"))
+                ActionFilterRow(id: "admins", title: l10n("Chanel.EventFilter.AllAdmins.New"), on: allAdminsSelected(), expanded: contains(expanded, "admins"))
                 if contains(expanded, "admins") {
                     let admins = administrators()
                     let head = antiSpamBot == nil || any(slice(model.admins, 0, firstAdmins), a => a.id == antiSpamBot.id) ? firstAdmins : firstAdmins + 1
