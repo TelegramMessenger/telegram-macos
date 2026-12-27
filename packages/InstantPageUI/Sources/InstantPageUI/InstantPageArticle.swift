@@ -319,7 +319,7 @@ final class InstantPageSession {
 
     func openUrl(url: String, webpageId: MediaId?, progress: @escaping (CGFloat) -> Void) {
         loadWebpageDisposable.set(nil)
-        AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, { value in
+        AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, source?.misnamedLinks.contains(url) == true, screen?.window, { value in
             progress(value)
         }, { [weak self] disposable in
             self?.loadWebpageDisposable.set(disposable)

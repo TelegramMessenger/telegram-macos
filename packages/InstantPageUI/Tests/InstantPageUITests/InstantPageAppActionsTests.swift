@@ -16,7 +16,7 @@ final class InstantPageAppActionsTests: XCTestCase {
     }
 
     func testInstantPageAppActionsRegisterByTypedKey() {
-        XCTAssertEqual(AppAction<(String, MediaId?, (CGFloat) -> Void, (Disposable?) -> Void), Void>.instantPageOpenUrl.name, "instantPage.openUrl")
+        XCTAssertEqual(AppAction<(String, MediaId?, Bool, PlatformWindow?, (CGFloat) -> Void, (Disposable?) -> Void), Void>.instantPageOpenUrl.name, "instantPage.openUrl")
         AppActions.register(.instantPageOpenUrl) { _, _ in }
         XCTAssertTrue(AppActions.isRegistered(.instantPageOpenUrl))
     }
