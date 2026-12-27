@@ -62,7 +62,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 13 | [@shttrkk](https://github.com/shttrkk) | 3724 | Legend | 88 | 30 | 433 |
 | 14 | [@adirov](https://github.com/adirov) | 3718 | Legend | 59 | 33 | 413 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3483 | Legend | 107 | 34 | 154 |
-| 16 | [@Jevga22](https://github.com/Jevga22) | 3355 | Legend | 86 | 26 | 57 |
+| 16 | [@Jevga22](https://github.com/Jevga22) | 3370 | Legend | 87 | 26 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3184 | Legend | 93 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
@@ -173,10 +173,10 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 124 | [@Danechka17](https://github.com/Danechka17) | 164 | Regular | 15 | 0 | 3 |
 | 125 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
 | 126 | [@Plausha2267](https://github.com/Plausha2267) | 160 | Regular | 5 | 2 | – |
-| 127 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 157 | Regular | 19 | 0 | 6 |
-| 128 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
-| 129 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 130 | [@quatr3ll](https://github.com/quatr3ll) | 149 | Contributor | 14 | 0 | – |
+| 127 | [@quatr3ll](https://github.com/quatr3ll) | 159 | Regular | 15 | 0 | – |
+| 128 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 157 | Regular | 19 | 0 | 6 |
+| 129 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
+| 130 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
 | 131 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
 | 132 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
 | 133 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
