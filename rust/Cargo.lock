@@ -668,6 +668,7 @@ dependencies = [
  "telegram-video-trim",
  "telegram-webp-writer",
  "telegram-zip-archive",
+ "video-captions",
 ]
 
 [[package]]

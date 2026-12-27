@@ -385,4 +385,9 @@ TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_scroll);
 TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_suspend);
 TELEGRAM_RUST_RAW_FILL(telegram_news_changes);
 
+TELEGRAM_RUST_ANSWER(telegram_video_captions_mixer_open);
+TELEGRAM_RUST_ANSWER(telegram_video_captions_phrases);
+uint32_t telegram_video_captions_mix(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+uint32_t telegram_video_captions_cut(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+
 #endif

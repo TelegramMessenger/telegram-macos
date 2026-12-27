@@ -29,6 +29,7 @@ let galleryRules: Target = .target(
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "PlatformServices", package: "PlatformServices"),
         .product(name: "SharedCore", package: "SharedCore"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
     ])
 let galleryRulesTests: Target = .testTarget(
     name: "GalleryRulesTests",
@@ -128,17 +129,18 @@ package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
         .package(name: "InputView", path: "../InputView"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + macPackages + named,
     targets: recognition + recognitionScreen + screens
 )
 } else {
-package = Package(name: "GalleryUI", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices")], targets: recognition + [
+package = Package(name: "GalleryUI", dependencies: [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")], targets: recognition + [
     galleryRules,
     galleryRulesTests,
     .target(name: "FilePreviewRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
     .testTarget(name: "FilePreviewRulesTests", dependencies: ["FilePreviewRules", .product(name: "NamedPipeFixtures", package: "PlatformServices")]),
 ])
-galleryRules.dependencies = []
+galleryRules.dependencies = [.product(name: "TelegramRust", package: "TelegramRust")]
 galleryRules.exclude = [
     "FramePreviewSource.swift", "FramePreviews.swift", "GalleryPhotoCaption.swift", "GallerySaveNotice.swift",
     "VideoCaptions/VideoCaptionsReader.swift", "VideoCaptions/VideoCaptionsSession.swift",

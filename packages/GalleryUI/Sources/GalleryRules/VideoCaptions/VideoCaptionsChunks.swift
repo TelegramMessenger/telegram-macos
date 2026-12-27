@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 package struct VideoCaptionsChunks: Equatable {
     package static let length: Double = 30.0
@@ -37,32 +38,15 @@ package struct VideoCaptionsChunks: Equatable {
     }
 
     package static func cut(boundary: Double, samples: [Float], start: Double, sampleRate: Double = 16000.0) -> Double {
-        let window = Int(0.1 * sampleRate)
-        let step = Int(0.01 * sampleRate)
-        let first = max(0, Int(((boundary - VideoCaptionsChunks.cutSearch - start) * sampleRate).rounded()))
-        let last = min(samples.count, Int(((boundary + VideoCaptionsChunks.cutSearch - start) * sampleRate).rounded()))
-        if last - first < window {
-            return boundary
-        }
-        var bestEnergy = Float.greatestFiniteMagnitude
-        var bestMiddle = boundary
-        do {
-            var position = first
-            while position + window <= last {
-                var energy: Float = 0.0
-                for index in position ..< (position + window) {
-                    energy += samples[index] * samples[index]
-                }
-                let middle = start + (Double(position) + Double(window) / 2.0) / sampleRate
-
-                if energy < bestEnergy || (energy == bestEnergy && abs(middle - boundary) < abs(bestMiddle - boundary)) {
-                    bestEnergy = energy
-                    bestMiddle = middle
-                }
-                position += step
-            }
-        }
-        return bestMiddle
+        func index(_ time: Double) -> Int { Int(max(0, min(Double(samples.count), (time - start) * sampleRate))) }
+        let first = index(boundary - VideoCaptionsChunks.cutSearch - 1)
+        let last = max(first, index(boundary + VideoCaptionsChunks.cutSearch + 1))
+        let header = [boundary.bitPattern, start.bitPattern, sampleRate.bitPattern, UInt64(samples.count), UInt64(first)]
+        var input = header.flatMap { [Float(bitPattern: UInt32(truncatingIfNeeded: $0)), Float(bitPattern: UInt32(truncatingIfNeeded: $0 >> 32))] }
+        input += samples[first ..< last]
+        var place = [boundary]
+        _ = telegram_video_captions_cut(0, input, input.count * 4, &place, 8)
+        return place[0]
     }
 
     package static func recognized(samples: [Float], start: Double, lowerCut: Double?, upperCut: Double?, sampleRate: Double = 16000.0) -> (samples: [Float], start: Double) {

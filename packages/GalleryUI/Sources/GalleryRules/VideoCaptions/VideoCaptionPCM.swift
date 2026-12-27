@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 package struct VideoCaptionAudioWindow {
     package static let timescale: Int32 = 16000
@@ -27,79 +28,42 @@ package struct VideoCaptionAudioWindow {
     }
 }
 
+private final class CaptionMixerHandle {
+    let id: UInt64
+
+    init?(_ id: UInt64?) {
+        guard let id else { return nil }
+        self.id = id
+    }
+
+    deinit { _ = loom_bridge_free(id) }
+}
+
 package struct VideoCaptionPCM {
-    private let firstSample: Int
-    private var inputRate = 0
-    private var channelCount = 0
-    private var origin = 0.0
-    private var received = 0
-    private var outputIndex = 0
-    private var partialSum = 0
-    private var partialCount = 0
+    private var handle: CaptionMixerHandle?
 
     package init(window: VideoCaptionAudioWindow? = nil) {
-        firstSample = window?.sampleRange.lowerBound ?? 0
+        let input = window.map { captionBytes([$0.range.lowerBound.bitPattern, $0.range.upperBound.bitPattern, $0.origin.bitPattern]) } ?? []
+        handle = CaptionMixerHandle(telegram_video_captions_mixer_open(0, input, input.count).object)
     }
 
     package mutating func mix(_ data: Data, channels: Int, sampleCount: Int, sampleRate: Int, pts: Double, start: Double, into samples: inout [Float]) -> Bool {
-        guard pts.isFinite, start.isFinite, abs(pts - start) < 1e9, (1...8).contains(channels),
-              (8000...192000).contains(sampleRate), (1...262144).contains(sampleCount),
-              data.count == sampleCount * channels * 2 else { return false }
-        let rate = Double(VideoCaptionAudioWindow.timescale)
-        let inputsPerOutput = Double(sampleRate) / rate
-        let offset = (pts - start) * rate
-        if inputRate != sampleRate || channelCount != channels || abs((offset - origin) * inputsPerOutput - Double(received)) > 0.5 {
-            inputRate = sampleRate
-            channelCount = channels
-            origin = offset
-            received = 0
-            outputIndex = max(firstSample, Int(offset.rounded()))
-            partialSum = 0
-            partialCount = 0
+        if !isKnownUniquelyReferenced(&handle), let id = handle?.id {
+            handle = CaptionMixerHandle(telegram_video_captions_mixer_open(id, [], 0).object)
         }
-
-        func channelSum(_ lower: Int, _ upper: Int) -> Int {
-            var value = 0
-            for sample in lower * channels ..< upper * channels {
-                let byte = data.startIndex + sample * 2
-                value += Int(Int16(bitPattern: UInt16(data[byte]) | UInt16(data[byte + 1]) << 8))
-            }
-            return value
-        }
-
-        let base = received
-        received += sampleCount
-        let outputLimit = firstSample + samples.count
-        let end = min(outputLimit, Int((origin + Double(received) / inputsPerOutput).rounded()))
-        let first = outputIndex
-        if inputsPerOutput < 1 {
-            for index in 0 ..< sampleCount {
-                if outputIndex >= end { break }
-                let next = min(end, Int((origin + Double(base + index + 1) / inputsPerOutput).rounded()))
-                guard outputIndex < next else { continue }
-                let value = Float(channelSum(index, index + 1)) / Float(channels * 32768)
-                while outputIndex < next {
-                    samples[outputIndex - firstSample] = value
-                    outputIndex += 1
-                }
-            }
-        } else {
-            while outputIndex < outputLimit {
-                let lower = max(0, Int(((Double(outputIndex) - origin) * inputsPerOutput).rounded()) - base)
-                guard lower < sampleCount else { break }
-                let upper = Int(((Double(outputIndex + 1) - origin) * inputsPerOutput).rounded()) - base
-                let limit = min(upper, sampleCount)
-                partialSum += channelSum(lower, limit)
-                partialCount += (limit - lower) * channels
-                if outputIndex < end {
-                    samples[outputIndex - firstSample] = Float(partialSum) / Float(partialCount * 32768)
-                }
-                guard upper <= sampleCount else { break }
-                outputIndex += 1
-                partialSum = 0
-                partialCount = 0
-            }
-        }
-        return first < end
+        guard let id = handle?.id else { return false }
+        var input = captionBytes([UInt64(truncatingIfNeeded: channels), UInt64(truncatingIfNeeded: sampleCount), UInt64(truncatingIfNeeded: sampleRate), pts.bitPattern, start.bitPattern, UInt64(samples.count)])
+        input.append(contentsOf: data)
+        var heard = [Float](repeating: 0, count: 16 + min(max(0, sampleCount), 262144) * 2)
+        let length = heard.count * 4
+        guard telegram_video_captions_mix(id, input, input.count, &heard, length) == TELEGRAM_RUST_DONE else { return false }
+        let first = Int(heard[0].bitPattern)
+        let count = Int(heard[1].bitPattern)
+        samples.replaceSubrange(first ..< first + count, with: heard[2 ..< 2 + count])
+        return true
     }
+}
+
+func captionBytes(_ words: [UInt64]) -> [UInt8] {
+    words.flatMap { word in (0 ..< 8).map { UInt8(truncatingIfNeeded: word >> ($0 * 8)) } }
 }

@@ -69,6 +69,7 @@ mod png_writer;
 mod subject_cutout;
 mod news_avatars;
 mod news_changes;
+mod video_captions;
 
 pub use loom_bridge;
 
