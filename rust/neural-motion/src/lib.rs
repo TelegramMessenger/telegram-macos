@@ -3,6 +3,7 @@
 mod cloud;
 mod math;
 mod mosaic;
+mod near;
 mod raster;
 
 pub use cloud::{ChatNeuralCloud, ChatNeuralFrame};
