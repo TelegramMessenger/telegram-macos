@@ -3,7 +3,7 @@
 mod currencies;
 mod plural;
 
-pub use currencies::{Currency, NonAsciiCode, currency};
+pub use currencies::{Currency, currency};
 pub use plural::{Form, language_hash, plural_form};
 
 pub fn append_grouped_unsigned_integer(value: u64, separator: &str, result: &mut String) {

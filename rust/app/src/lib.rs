@@ -72,6 +72,7 @@ mod subject_cutout;
 mod news_avatars;
 mod news_changes;
 mod skin_folder;
+mod currency_format;
 
 pub use loom_bridge;
 

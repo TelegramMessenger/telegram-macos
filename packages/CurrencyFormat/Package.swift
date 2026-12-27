@@ -14,12 +14,12 @@ let package = Package(
     dependencies: [
         .package(name: "Localization", path: "../Localization"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(
             name: "CurrencyFormat",
-            dependencies: [.product(name: "Localization", package: "Localization", condition: nil), .product(name: "PlatformServices", package: "PlatformServices")],
-            resources: [.copy("Resources/currencies.json")]),
+            dependencies: [.product(name: "Localization", package: "Localization", condition: nil), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(
             name: "CurrencyFormatTests",
             dependencies: ["CurrencyFormat", .product(name: "PlatformServices", package: "PlatformServices")]),
@@ -34,8 +34,8 @@ let portableOnly = true
 if portableOnly {
 package.platforms = nil
 if (ProcessInfo.processInfo.environment["TELEGRAM_ENGINE"] ?? "").isEmpty {
-    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices")]
-    package.targets[0].dependencies = [.product(name: "PlatformServices", package: "PlatformServices")]
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
+    package.targets[0].dependencies = [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]
     package.targets[0].exclude += ["GramsText.swift", "Strings+CurrencyFormat.swift"]
 }
 }

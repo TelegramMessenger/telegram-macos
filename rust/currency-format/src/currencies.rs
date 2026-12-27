@@ -1,9 +1,6 @@
 use crate::append_grouped_unsigned_integer;
 use std::fmt::Write;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct NonAsciiCode;
-
 #[derive(Clone, Copy, Debug)]
 enum Position {
     Left,
@@ -69,13 +66,20 @@ impl Currency<'_> {
     }
 }
 
-pub fn currency(code: &str) -> Result<Currency<'_>, NonAsciiCode> {
-    use Position::*;
-    if !code.is_ascii() {
-        return Err(NonAsciiCode);
-    }
-    let mut key = <[u8; 3]>::try_from(code.as_bytes()).unwrap_or_default();
+fn table_key(code: &str) -> [u8; 3] {
+    let mut key = if code.is_ascii() {
+        <[u8; 3]>::try_from(code.as_bytes()).unwrap_or_default()
+    } else {
+        let upper = code.to_uppercase().replace('\u{212a}', "K");
+        <[u8; 3]>::try_from(upper.as_bytes()).unwrap_or_default()
+    };
     key.make_ascii_uppercase();
+    key
+}
+
+pub fn currency(code: &str) -> Currency<'_> {
+    use Position::*;
+    let key = table_key(code);
     let (symbol, grouping, decimal, position, digits) = match &key {
         b"TON" => ("", ",", ".", Left, 9),
         b"XTR" => ("", ",", ".", Left, 0),
@@ -214,5 +218,5 @@ pub fn currency(code: &str) -> Result<Currency<'_>, NonAsciiCode> {
         b"ZMW" => ("ZK", ",", ".", Left, 2),
         _ => (code, ",", ".", if code.is_empty() { Right } else { RightSpaced }, 2),
     };
-    Ok(Currency { symbol, grouping, decimal, position, digits })
+    Currency { symbol, grouping, decimal, position, digits }
 }
