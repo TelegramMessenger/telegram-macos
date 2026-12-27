@@ -32,6 +32,10 @@ fn wrap(value: i64, side: usize) -> usize {
     if value >= 0 && value < side as i64 { value as usize } else { value.rem_euclid(side as i64) as usize }
 }
 
+fn next(index: usize, side: usize) -> usize {
+    if index + 1 == side { 0 } else { index + 1 }
+}
+
 pub(super) struct Pattern {
     pixels: Rc<TilePixels>,
     origin: Point,
@@ -55,10 +59,9 @@ impl Pattern {
         if self.smooth { 12 } else { 4 }
     }
 
-    fn pixel(&self, x: i64, y: i64) -> Color {
-        let [width, height] = self.pixels.size;
-        let offset = (wrap(y, height) * width + wrap(x, width)) * 4;
-        [0, 1, 2, 3].map(|lane| share(self.pixels.bytes[offset + lane]))
+    fn line(&self, row: usize) -> &[[u8; 4]] {
+        let width = self.pixels.size[0];
+        self.pixels.bytes[row * width * 4..][..width * 4].as_chunks().0
     }
 
     pub fn colors(&self, columns: Range<usize>, row: usize, colors: &mut Vec<Color>) {
@@ -73,8 +76,8 @@ impl Pattern {
         }
         let top = y.floor();
         let fy = (y - top) as f32;
-        let line = |y: i64| self.pixels.bytes[wrap(y, height) * width * 4..][..width * 4].as_chunks::<4>().0;
-        let (upper, lower) = (line(top as i64), line(top as i64 + 1));
+        let first = wrap(top as i64, height);
+        let (upper, lower) = (self.line(first), self.line(next(first, height)));
         let mut cell = None;
         let mut corners = [[0.0; 4]; 4];
         colors.extend(columns.map(|column| {
@@ -86,7 +89,7 @@ impl Pattern {
             if cell != Some(left as i64) {
                 cell = Some(left as i64);
                 let first = wrap(left as i64, width);
-                let second = if first + 1 == width { 0 } else { first + 1 };
+                let second = next(first, width);
                 corners = [upper[first], upper[second], lower[first], lower[second]].map(|pixel| pixel.map(share));
             }
             let [upper_left, upper_right, lower_left, lower_right] = corners;
@@ -109,14 +112,17 @@ impl Pattern {
             return [0.0; 4];
         }
         let [left, top] = point.map(f64::floor);
-        let (x, y) = (left as i64, top as i64);
-        let upper_left = self.pixel(x, y);
+        let [width, height] = self.pixels.size;
+        let (x, y) = (wrap(left as i64, width), wrap(top as i64, height));
+        let upper = self.line(y);
+        let upper_left = upper[x].map(share);
         if !self.smooth {
             return upper_left.map(|value| value * self.opacity);
         }
         let (fx, fy) = ((point[0] - left) as f32, (point[1] - top) as f32);
+        let (right, lower) = (next(x, width), self.line(next(y, height)));
         let (upper_right, lower_left, lower_right) =
-            (self.pixel(x + 1, y), self.pixel(x, y + 1), self.pixel(x + 1, y + 1));
+            (upper[right].map(share), lower[x].map(share), lower[right].map(share));
         [0, 1, 2, 3].map(|lane| {
             let upper = upper_left[lane] * (1.0 - fx) + upper_right[lane] * fx;
             let lower = lower_left[lane] * (1.0 - fx) + lower_right[lane] * fx;
