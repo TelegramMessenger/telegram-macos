@@ -9,7 +9,7 @@ Where to look for the code behind anything. `tools/tgdocs/tgdocs where "<thing>"
 | A screen id | `tgdocs where passkeys.frozenaccount` | The `.loom` file, its fixtures, the registration and callers, the libraries it imports with their declarations and implementations, its flow tests |
 | A Loom library or function | `tgdocs where aiTools` / `tgdocs where aiTools.setEnabled` | The declaration in `TelegramLibraries.json`, the Swift implementation, the documents that call it |
 | A type, function or property | `tgdocs where ChatLoomHistoryListHost` | Its declarations (app, Loom engine, Dictator, telegram-ios when checked out), the owning module and the tests that mention it |
-| A hook set or app action | `tgdocs where BoostHooks` / `tgdocs where chatList.crashReportCard` | The declaration and where `Telegram-Mac` installs or registers it |
+| A hook set or app action | `tgdocs where PasscodeCredentialHooks` / `tgdocs where chatList.crashReportCard` | The declaration and where `Telegram-Mac` installs or registers it |
 | A `Media("prefix:…")` element | `tgdocs where chatsurface:` | The Swift factory that draws it and the documents that use it |
 | A file and line from a stack | `tgdocs where packages/ChatUI/Sources/ChatUI/ChatController.swift:120` | The lines around it and the owning module |
 | A package or target name | `tgdocs module ChatUI` / `tgdocs module LoomCore` | Purpose, dependencies, dependents, screens, libraries, hooks, entry points, tests and how to run them, labs |
