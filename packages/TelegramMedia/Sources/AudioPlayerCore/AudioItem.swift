@@ -194,7 +194,7 @@ public final class APSongItem: APItem {
     }
 
     public var userLocation: MediaResourceUserLocation {
-        if case let .song(message) = entry { return .peer(message.id.peerId) }
+        if case let .song(message) = entry, mediaFile?.fileId.namespace != Namespaces.Media.LocalFile { return .peer(message.id.peerId) }
         return .other
     }
 

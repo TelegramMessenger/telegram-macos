@@ -706,6 +706,16 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait(5) { (100 ..< 150).allSatisfy { !Self.files.fileExists(atPath: temporaryMediaFolder + "\($0).mp4") } })
     }
 
+    func testAFileThatWaitsToBeSentIsNotFiledUnderItsChat() throws {
+        let resource = LocalFileMediaResource(fileId: 16), attribute = TelegramMediaFileAttribute.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)
+        box.storeResourceData(resource.id, data: Data("voice".utf8), synchronous: true)
+        _ = Self.outcome(Self.send("waits.ogg", resource, "audio/ogg"))
+        let message = try XCTUnwrap(message("waits.ogg")).withUpdatedMedia([Self.file("waits.ogg", resource, "audio/ogg").withUpdatedAttributes([attribute])])
+        XCTAssertFalse(AutomaticMediaDownloadSettings.defaultSettings.isDownloable(message))
+        XCTAssertEqual(APSongItem(.song(message), Self.account).userLocation, .other)
+        _ = Self.outcome(Self.account.postbox.transaction { $0.deleteMessages([message.id], forEachMedia: nil) })
+    }
+
     func testSaveAsAndShowInFinderCopyAFile() throws {
         let window = PortableWindow(size: CGSize(width: 800, height: 600)), downloads = Self.folder.appendingPathComponent("Downloads")
         let program = Self.file("setup.sh", LocalFileMediaResource(fileId: 21), "text/x-sh"), text = Data("echo hello".utf8), usual = Platform.current
