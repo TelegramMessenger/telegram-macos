@@ -3681,6 +3681,7 @@ Since [#760](https://github.com/TelegramMessenger/telegram-macos/issues/760), `M
 | Stream (client) | A read was delivered | Decode one answer ahead, for video and for sound files up to 64 KiB. A seek or a lost helper discards it. |
 | Stream (client) | Its request crashed the helper or exceeded the time limit | Fail as poisoned, record the file and stop every other stream of the same file from reopening. |
 | Stream (client) | The helper was lost while it was idle, or because of another request | Reopen under a new random ID, check that size, rate and format are the same, and seek to the end of the last delivered frame. Three attempts in 15 s without progress. An open that is answered `busy` is asked again after 100 ms and is no attempt. |
+| Stream (client) | An open or a reopen is answered `busy` | The film that nobody has read for the longest time gives its decoder and its memory back: at least half a second, and longer than its longest picture. Its last picture stays where it is shown. Its next read or seek opens it again at the end of that picture and waits for a place like any other. |
 | Client | The active helper is lost and the standby is warm | Swap them, move the streams over and warm the other one. |
 | Client | A reply has a wrong shape, an unknown status, an invalid surface or values out of range | Fail that stream as an invalid reply and close its decoder. |
 
@@ -4076,7 +4077,7 @@ Measurements with the review harnesses (Apple Silicon, H.264 fixtures, six strea
 | GIF/video-sticker frame manager | Source is open but has no frame yet | Re-poll with jittered backoff 1/60 → 1/15 s (was a fixed 1/120 s), reset on the next frame. |
 | `GifPlayerBufferView` | In a window but not ticking (Lite hover-only, non-key window, locked content) | Open no decode stream. Ticking starts the manager; 5 s after ticking stops the manager is released and the thumbnail restored. `onRender`/`onFailure` from a replaced manager are ignored. |
 | `GIFPlayerView` (round videos, instant-page and storage GIFs) | Playback of some data failed | `set(data:)` with the same data reopens only after jittered backoff 1 s → 30 s, also across nil → data toggles; other data opens at once. Attaching to a window allows one immediate retry. |
-| WebM sticker thumbnail | Open or read returns `busy` | Retry with jittered backoff 10 → 160 ms while subscribed (was: deliver nil). The stream path with prefetch is kept. |
+| WebM sticker thumbnail | Open or read returns `busy` | Retry through `IsolatedVideoSource` with jittered backoff 10 → 200 ms while subscribed (was: deliver nil). |
 | Scrub/frame-step preview | Frame decoded | Convert at most 1280 px on the longest side (was 8192): the hover tile is 150 pt, while the live drag overlay and HLS frame step show it at player size. |
 | Scrub/frame-step preview | Read returns `busy` | Retry with jittered backoff 2 → 32 ms (was every 2 ms), reset on the next non-busy reply. |
 | Scrub/frame-step preview | Open fails, or a read fails with anything but `busy` | Close the stream. The next request reopens after jittered backoff 0.5 s → 30 s and waits for that open; `poisoned`, `rejected` and `missingTrack` are terminal. Requests in the backoff window finish with no image. |

@@ -148,6 +148,37 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         }
     }
 
+    func testAFilmThatRestsGivesItsPlaceAndGoesOnWhereItStood() throws {
+        let data = try Self.film("ten-bits-4k.mp4"), client = client()
+        func open() throws -> MediaDecodeStream {
+            try value { client.open(input: ClipInput(data), size: Int64(data.count), identity: UUID().uuidString, audio: false, hardware: false, completion: $0) }.get()
+        }
+        let resting = try open(), start = Date()
+        defer { resting.close() }
+        var shown: [Double?] = []
+        while Date().timeIntervalSince(start) < 1 {
+            XCTAssertTrue(try value { resting.seek(to: .zero, completion: $0) })
+            shown = [try picture(resting)?.pts.seconds]
+            XCTAssertThrowsError(try open(), "a film that plays lost its place") { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
+        }
+        var other: MediaDecodeStream?, times: [Double?] = []
+        for _ in 0 ..< 30 where other == nil {
+            Thread.sleep(forTimeInterval: 0.1)
+            other = try? open()
+        }
+        let playing = try XCTUnwrap(other, "a film that rests kept its place"), goesOn = expectation(description: "the film goes on")
+        resting.read {
+            if case let .success(.video(frame)?) = $0 { shown.append(frame.pts.seconds) }
+            goesOn.fulfill()
+        }
+        while let frame = try picture(playing) { times.append(frame.pts.seconds) }
+        XCTAssertEqual(shown, [0], "two films took the place from each other")
+        playing.close()
+        wait(for: [goesOn], timeout: 20)
+        while let frame = try picture(resting) { shown.append(frame.pts.seconds) }
+        XCTAssertEqual(shown, times)
+    }
+
     func testA4KFilmWithTenBitsPlaysNextToASmallerFilm() throws {
         let client = client(), small = try open(Self.tone, in: client), large = try open(Self.film("ten-bits-4k.mp4"), in: client)
         defer { [small, large].forEach { $0.close() } }
