@@ -126,6 +126,9 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(withMedia.editedData?.unwrap(as: Int.self), 7)
         XCTAssertTrue(withMedia.invertMedia)
         XCTAssertNotEqual(editState, withMedia)
+        let input = ChatTextInputState(inputText: "Wednesday", selectionRange: 3 ..< 6, attributes: [.bold(0 ..< 9)])
+        let typed = editState.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
+        XCTAssertEqual(typed.withUpdatedMedia(image).withoutAddedMedia(), typed)
         XCTAssertEqual(ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5),
                        ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5))
         XCTAssertNotEqual(ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5),

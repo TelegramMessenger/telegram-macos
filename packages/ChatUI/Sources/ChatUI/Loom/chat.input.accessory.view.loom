@@ -37,9 +37,21 @@ func accessoryLinkItems(m) {
 func accessoryEditItems(m) = (m.media ? [["title": m.inverted ? l10n("PreviewSender.MoveTextDown") : l10n("PreviewSender.MoveTextUp"), "id": "edit.invert", "icon": m.inverted ? "menu_sort_down" : "menu_sort_up"]] : [])
     + (m.media && m.added ? [["title": l10n("PreviewSender.RemoveMedia"), "id": "edit.removeMedia", "icon": "menu_clear_history"]] : [])
 
+func accessoryEditChange(m, id) = !m.media ? [:]
+    : id == "edit.invert" ? ["inverted": !m.inverted]
+    : id == "edit.removeMedia" && m.added ? ["media": false] : [:]
+
+func accessoryNamesHidden(m) = m.hidden || m.captionsHidden
+
+func accessoryForwardChange(m, id, preferred) = id == "forward.showNames" ? ["hidden": false, "captionsHidden": false, "remember": true]
+    : id == "forward.hideNames" ? ["hidden": true, "captionsHidden": m.captionsHidden, "remember": true]
+    : m.captions > 0 && id == "forward.hideCaptions" ? ["hidden": true, "captionsHidden": true, "remember": !m.captionsHidden && m.hidden]
+    : m.captions > 0 && id == "forward.showCaptions" ? ["hidden": m.captionsHidden ? preferred == true : m.hidden, "captionsHidden": false, "remember": false]
+    : [:]
+
 func accessoryForwardItems(m) = [
-    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.Show1", m.authors), "forward.showNames", !m.hidden),
-    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.Hide1", m.authors), "forward.hideNames", m.hidden),
+    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.Show1", m.authors), "forward.showNames", !accessoryNamesHidden(m)),
+    accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.Hide1", m.authors), "forward.hideNames", accessoryNamesHidden(m)),
     ["separator": true]
 ] + (m.captions > 0 ? [
     accessoryChoice(l10nPlural("Chat.Alert.Forward.Action.ShowCaption", m.captions), "forward.showCaptions", !m.captionsHidden),

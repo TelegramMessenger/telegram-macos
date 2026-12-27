@@ -39,6 +39,18 @@ test "A forward's menu offers names, captions and another chat" {
     ]], count: 1)
 }
 
+test "Showing the sender restores the caption and showing captions restores the sender preference" {
+    scenario("forward")
+    expect(accessoryForwardChange(acc.menu, "forward.hideCaptions", nil).remember)
+    expect(accessoryForwardChange([...acc.menu, "hidden": false], "forward.hideCaptions", false) == ["hidden": true, "captionsHidden": true, "remember": false])
+    set(acc: [...acc, "menu": [...acc.menu, "captionsHidden": true]])
+    expect(accessoryForwardChange(acc.menu, "forward.showNames", true) == ["hidden": false, "captionsHidden": false, "remember": true])
+    expect(accessoryForwardChange(acc.menu, "forward.showCaptions", true).hidden)
+    expect(!accessoryForwardChange(acc.menu, "forward.showCaptions", false).hidden)
+    set(acc: [...acc, "menu": [...acc.menu, "hidden": false]])
+    expect(accessoryForwardItems(acc.menu)[0].icon == nil && accessoryForwardItems(acc.menu)[1].icon == "menu_check_selected")
+}
+
 test "A protected forward without captions offers only the names" {
     scenario("forwardProtected")
     menu("panel")
@@ -56,6 +68,13 @@ test "An edited message with added media can move its caption or drop the media"
         ["title": "Move Caption Down", "id": "edit.invert", "icon": "menu_sort_down"],
         ["title": "Remove Media", "id": "edit.removeMedia", "icon": "menu_clear_history"]
     ]], count: 1)
+}
+
+test "Remove Media changes only the attachment of an active edit" {
+    scenario("edit")
+    expect(accessoryEditChange(acc.menu, "edit.removeMedia") == ["media": false])
+    expect(accessoryEditChange([...acc.menu, "added": false], "edit.removeMedia") == [:])
+    expect(accessoryEditChange(acc.menu, "edit.invert") == ["inverted": false])
 }
 
 test "A reply's click scrolls and its menu replies in another chat" {
