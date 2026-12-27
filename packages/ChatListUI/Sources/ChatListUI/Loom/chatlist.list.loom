@@ -738,7 +738,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
         .onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }
         .onMenu { if !selecting { emit("menu", chat.id) } }.id(chat.id).transition("|fade/0.1/easeOut")
         .dropKinds("files,image").onDropHover { emit("dropHover", chat.id, hovering && chat.canDrop) }.onDrop { emit("drop", chat.id, files, pasteboard) }
-        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat), selected: selecting ? checked : nil)
+        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat), selected: selecting ? checked : active)
         .accessibilityAction(selecting ? [] : namedActions) {
             if action == 0 && topicAction != "" { emit("topic", chat.id) }
             else { emit("community", chat.id) }
