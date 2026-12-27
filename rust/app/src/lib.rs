@@ -16,6 +16,7 @@ mod images;
 mod models;
 mod svg;
 mod webp_writer;
+mod folder_badges;
 mod chat_position;
 mod chat_changes;
 mod photo_editing;
@@ -23,6 +24,7 @@ mod document_text;
 mod speech_features;
 mod jpeg_writer;
 mod clipboard_pictures;
+mod windows_clipboard;
 mod assistant_motion;
 mod sticker;
 mod document_records;
@@ -64,11 +66,15 @@ mod agent_markup;
 mod quote_slices;
 mod selection_copy;
 mod video_trim;
+mod video_thumbnail;
 mod duck_wire;
+mod png_pixels;
 mod png_writer;
 mod subject_cutout;
 mod news_avatars;
 mod news_changes;
+mod skin_folder;
+mod currency_format;
 
 pub use loom_bridge;
 
@@ -137,6 +143,11 @@ loom_bridge::border! {
     answer telegram_jpeg_writer_open = jpeg_writer::writer_open;
     answer telegram_jpeg_writer_take = jpeg_writer::writer_take;
     answer telegram_clipboard_write_bitmap = clipboard_pictures::write_bitmap;
+    answer telegram_clipboard_read_unicode = windows_clipboard::read_unicode;
+    answer telegram_clipboard_read_ansi = windows_clipboard::read_ansi;
+    answer telegram_clipboard_write_html = windows_clipboard::write_html;
+    answer telegram_clipboard_write_files = windows_clipboard::write_files;
+    answer telegram_clipboard_read_files = windows_clipboard::read_files;
     answer telegram_sticker_open = sticker::open;
     answer telegram_sticker_prepare = sticker::prepare;
     answer telegram_document_records_cards = document_records::contact_cards;
@@ -237,6 +248,7 @@ loom_bridge::border! {
     fill telegram_jpeg_photo_fits = jpeg_writer::photo_fits;
     fill telegram_jpeg_photo_add = jpeg_writer::photo_add;
     fill telegram_jpeg_writer_put = jpeg_writer::writer_put;
+    fill telegram_clipboard_html_range = windows_clipboard::html_range;
     fill telegram_clipboard_bitmap_bytes = clipboard_pictures::bitmap_bytes;
     fill telegram_clipboard_probe_bitmap = clipboard_pictures::probe_bitmap;
     fill telegram_clipboard_decode_bitmap = clipboard_pictures::decode_bitmap;
@@ -282,4 +294,9 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+}
+
+loom_bridge::border! {
+    answer telegram_skin_folder_pack = skin_folder::packed;
+    answer telegram_skin_folder_split = skin_folder::parts;
 }

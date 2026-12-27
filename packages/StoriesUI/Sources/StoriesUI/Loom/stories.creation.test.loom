@@ -419,6 +419,18 @@ test "an alert that continues the flow reports how it closed" {
     expectCall("ui.publish", count: 1)
 }
 
+test "a file dropped on a story with changes asks before it takes the place" {
+    set(s: ["hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["caption": "Sunset"]]])
+    handle("filesDropped", args: [["/photo.png"]])
+    advance(10)
+    expectCall("ui.ask", args: [["title": nil, "text": "Discard this story?", "ok": "Discard", "cancel": "Cancel"]], count: 1)
+    expectCall("ui.publish", count: 0)
+    set(s: ["hasSource": true, "draftContext": ["imported": true, "period": 24, "active": ["caption": ""]]])
+    handle("filesDropped", args: [["/photo.png"]])
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.publish", args: [["stageDrop", ["/photo.png"]]], count: 1)
+}
+
 test "a notice says how many of the chosen photos were taken" {
     handle("photosChosen", args: [10, 10])
     expectCall("ui.toast", count: 0)

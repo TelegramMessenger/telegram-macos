@@ -18,6 +18,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     private let chat: StickersPanelChat
     private let lifecycle: EmojiesDataLifecycle
     private var requests = DisposableDict<String>()
+    private let categories = MetaDisposable()
     private var gifFiles = GifPickerFiles<TelegramMediaFile>()
 
     public init?(_ arguments: LoomScreenArguments) {
@@ -27,6 +28,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 
     deinit {
         requests.dispose()
+        categories.dispose()
         lifecycle.invalidate()
     }
 
@@ -89,6 +91,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
+        screen.layers = { [context] in StickerGridMedia.categoryLayer($0, context: context) }
         screen.media = { [weak self] element, _ in
             guard let self else { return nil }
             return gifFiles.media(element.style.image).map { AnimationPlayback(context: self.context, file: $0) }
@@ -97,6 +100,9 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 
     public func attach(_ screen: LoomScreenController) {
         screen._frameRect = NSMakeRect(0, 0, 350, 350)
+        categories.set((context.engine.stickers.emojiSearchCategories(kind: .emoji) |> deliverOnMainQueue).start(next: { [weak screen] categories in
+            screen?.set("groups", categories.pickerRows)
+        }))
         lifecycle.attach(release: { [weak self, weak screen] in
             self?.request("", nil)
             self?.gifFiles.release()

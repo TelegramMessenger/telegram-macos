@@ -85,6 +85,13 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(formats(["LANG": "en_US.UTF-8", "LC_TIME": "C.UTF-8"]), "en-US")
     }
 
+    func testTheEnvironmentNamesTheRegionOfPhoneNumbers() {
+        func phone(_ environment: [String: String]) -> String? { SystemLanguage(environment: environment).phoneRegion }
+        XCTAssertEqual(phone(["LANG": "en_US.UTF-8", "LC_TIME": "en_GB.UTF-8", "LC_TELEPHONE": "uz_UZ.UTF-8"]), "UZ")
+        XCTAssertEqual(phone(["LC_TELEPHONE": "uz_UZ.UTF-8", "LC_ALL": "de_DE.UTF-8"]), "DE")
+        XCTAssertNil(phone(["LANG": "en_US.UTF-8", "LC_TELEPHONE": "C.UTF-8"]))
+    }
+
     func testTheClockReachesTheLocaleOnly() {
         let formatter = DateFormatter()
         for (hours, expected) in [("h23", false), ("h12", true)] {

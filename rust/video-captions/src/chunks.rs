@@ -101,6 +101,31 @@ pub fn cut(boundary: f64, samples: &[f32], start: f64, sample_rate: f64) -> f64 
             best_middle = middle;
         }
     };
+    const OVERLAPPING: usize = 10;
+    let covered = OVERLAPPING * step;
+    if count >= OVERLAPPING && window >= covered {
+        let tail = window - covered;
+        let mut totals = [0.0f32; OVERLAPPING];
+        for (index, group) in samples[first..last - tail].chunks_exact(step).enumerate() {
+            for &value in group {
+                let square = value * value;
+                for total in &mut totals {
+                    *total += square;
+                }
+            }
+            if index + 1 >= OVERLAPPING {
+                let position = first + (index + 1 - OVERLAPPING) * step;
+                let mut energy = totals[0];
+                for &value in &samples[position + covered..position + window] {
+                    energy += value * value;
+                }
+                check(position, energy);
+            }
+            totals.rotate_left(1);
+            totals[OVERLAPPING - 1] = 0.0;
+        }
+        return best_middle;
+    }
     let parallel = count / 4 * 4;
     for index in (0..parallel).step_by(4) {
         let position = first + index * step;
@@ -163,4 +188,31 @@ pub fn kept<'a, 'text>(
         let middle = half_samples((word.start + word.end) / 2.0);
         lower <= middle && middle < upper
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cut;
+
+    #[test]
+    fn cut_checks_complete_windows_in_order_even_after_nan() {
+        for start in [500, 510, 1900, 4400] {
+            let mut samples = [f32::NAN; 4507];
+            samples[start..start + 100].fill(0.0);
+            let expected = (start + 50) as f64 / 1000.0;
+            assert_eq!(cut(2.5, &samples, 0.0, 1000.0), expected);
+        }
+
+        let mut tied = [1.0; 4000];
+        tied[1450..1550].fill(0.0);
+        tied[2450..2550].fill(0.0);
+        assert_eq!(cut(2.0, &tied, 0.0, 1000.0), 1.5);
+    }
+
+    #[test]
+    fn cut_includes_the_samples_beyond_ten_rounded_steps() {
+        let mut samples = [1.0; 1000];
+        samples[142..167].fill(0.0);
+        assert_eq!(cut(2.0, &samples, 0.0, 250.0), 154.5 / 250.0);
+    }
 }

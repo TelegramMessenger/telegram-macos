@@ -1,4 +1,5 @@
 title "NetworkUsage.NetworkUsage"
+meta host = "DataUsageUI.DataStoragePage"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.network_usage"

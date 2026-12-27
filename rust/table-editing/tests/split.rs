@@ -1,0 +1,67 @@
+use telegram_table_editing::{Cell, Editor, Row, Table};
+
+struct Numbers(i64);
+
+impl Editor for Numbers {
+    type Id = i64;
+    type Block = i64;
+    type Style = ();
+
+    fn new_id(&mut self) -> i64 {
+        self.0 += 1;
+        self.0
+    }
+
+    fn paragraph(&mut self) -> i64 {
+        self.new_id()
+    }
+
+    fn is_filler(&self, _: &i64) -> bool {
+        true
+    }
+}
+
+fn split(width: usize, layout: &[&[(i64, i64, i64)]], at: (usize, usize)) -> Vec<Vec<i64>> {
+    let rows = layout
+        .iter()
+        .enumerate()
+        .map(|(i, cells)| Row {
+            id: i as i64,
+            height: None,
+            cells: cells
+                .iter()
+                .map(|&(id, colspan, rowspan)| Cell {
+                    id,
+                    colspan,
+                    rowspan,
+                    blocks: [id].into(),
+                    style: (),
+                    is_header: false,
+                })
+                .collect(),
+        })
+        .collect();
+    let mut table = Table { columns: vec![50.0; width], rows };
+    table.split(&mut Numbers(100), at.0, at.1);
+    table.rows.iter().map(|row| row.cells.iter().map(|cell| cell.id).collect()).collect()
+}
+
+#[test]
+fn split_from_inside_with_a_row_span_on_the_left() {
+    let first = [(1, 1, 2), (2, 2, 2), (3, 2, 1)];
+    let second = [(4, 1, 1), (5, 1, 1)];
+    assert_eq!(split(5, &[&first, &second], (1, 2)), [vec![1, 2, 101, 3], vec![103, 105, 4, 5]]);
+}
+
+#[test]
+fn repeated_id_shrinks_the_first_match() {
+    let row = [(1, 3, 1), (1, 2, 1), (3, 1, 1)];
+    assert_eq!(split(6, &[&row], (0, 3)), [vec![1, 1, 3, 101]]);
+}
+
+#[test]
+fn overlapping_spans_keep_swift_insertion_order() {
+    let first = [(1, 1, 1), (2, 1, 2), (3, 2, 1)];
+    let second = [(4, 3, 1), (5, 1, 1)];
+    assert_eq!(split(4, &[&first, &second], (1, 0)), [vec![1, 2, 3], vec![4, 103, 101, 5]]);
+}

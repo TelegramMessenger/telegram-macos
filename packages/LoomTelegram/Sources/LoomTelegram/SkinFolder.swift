@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum LoomSkinFolder {
     public struct Failure: Error, CustomStringConvertible {
@@ -10,22 +11,13 @@ public enum LoomSkinFolder {
     public static let single = "skin.json"
     public static let maximumFiles = 4096
     public static let maximumFolderBytes = 16 << 20
-    static let paletteGroups: [(name: String, key: String?)] = [("loom", nil), ("native", "palette")]
-    static let sides = ["day", "night"]
     private static let sourceGroups: [(kind: String, directory: String, suffix: String)] = [
         ("screens", "", ".loom"), ("replacements", "replacements", ".loom"), ("components", "components", ".loom"), ("icons", "icons", ".svg")
     ]
-    static let manifestOrder = ["formatVersion", "id", "name", "author", "platform", "version", "extends", "abstract"]
-    static let lineWidth = 120
-
     public static var contractVersions: [String: Int] { LoomSkinContracts.all.mapValues(\.version) }
 
     private static func matches(_ name: String, suffix: String) -> Bool {
         suffix == ".loom" ? LoomScreenExamples.isScreenSource(name) : name.hasSuffix(suffix)
-    }
-
-    static func isEntryName(_ name: String) -> Bool {
-        !name.isEmpty && !name.hasPrefix(".") && name.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || "._-".unicodeScalars.contains($0)) }
     }
 
     public static func isFolder(_ url: URL) -> Bool {
@@ -57,78 +49,29 @@ public enum LoomSkinFolder {
         return files
     }
 
-    static func object(_ text: String, _ name: String) throws -> [String: Any] {
-        guard let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else {
-            throw Failure("Make \(name) a JSON object.")
+    public static func packed(_ files: [String: String], versions: [String: Int] = contractVersions) throws -> Data {
+        var input = request(versions)
+        for (path, text) in files {
+            append(path, to: &input)
+            append(text, to: &input)
         }
-        return object
+        return Data(try result(telegram_skin_folder_pack(0, input, input.count)))
     }
 
     public static func package(_ files: [String: String], versions: [String: Int] = contractVersions) throws -> [String: Any] {
-        var package: [String: Any]
-        let split = files[single] == nil
-        if let text = files[single] {
-            guard !parts.contains(where: { files[$0] != nil }) else { throw Failure("Keep either \(single) or \(parts.joined(separator: ", ")).") }
-            package = try object(text, single)
-        } else if let text = files["manifest.json"] {
-            var manifest = try object(text, "manifest.json")
-            package = [:]
-            if let format = manifest.removeValue(forKey: "formatVersion") { package["formatVersion"] = format }
-            package["manifest"] = manifest
-            if let text = files["theme.json"] {
-                var theme = try object(text, "theme.json")
-                if let slots = theme.removeValue(forKey: "slots") { package["slots"] = slots }
-                if !theme.isEmpty { package["theme"] = theme }
-            }
-            if let text = files["style.json"] { package["style"] = try object(text, "style.json") }
-            if let text = files["palette.json"] {
-                var style = package["style"] as? [String: Any] ?? [:]
-                for (group, value) in try object(text, "palette.json") {
-                    guard let entry = paletteGroups.first(where: { $0.name == group }), let colors = value as? [String: Any] else {
-                        throw Failure("Use the palette.json groups \(paletteGroups.map(\.name).joined(separator: ", ")).")
-                    }
-                    let key = entry.key
-                    var target = key.map { style[$0] as? [String: Any] ?? [:] } ?? style
-                    for (color, pair) in colors {
-                        guard let pair = pair as? [String: Any], Set(pair.keys).isSubset(of: sides) else {
-                            throw Failure("Give palette.json \(group).\(color) day and night values.")
-                        }
-                        for side in sides {
-                            guard let value = pair[side] else { continue }
-                            var colors = target[side] as? [String: Any] ?? [:]
-                            colors[color] = value
-                            target[side] = colors
-                        }
-                    }
-                    if let key { style[key] = target } else { style = target }
-                }
-                package["style"] = style
-            }
-        } else {
-            throw Failure("Add manifest.json.")
+        var outline = files
+        for path in files.keys where path.hasSuffix(".loom") || path.hasSuffix(".svg") { outline[path] = "" }
+        guard var object = try JSONSerialization.jsonObject(with: packed(outline, versions: versions)) as? [String: Any] else {
+            throw Failure("The skin folder could not be converted.")
         }
-        var components = [String]()
-        for (path, text) in files {
-            let pieces = path.components(separatedBy: "/")
-            guard pieces.count <= 2, let name = pieces.last,
-                  let group = sourceGroups.first(where: { $0.directory == (pieces.count == 1 ? "" : pieces[0]) }),
-                  matches(name, suffix: group.suffix) else { continue }
-            let stem = String(name.dropLast(group.suffix.count))
-            var entries = package[group.kind] as? [String: Any] ?? [:]
-            entries[stem] = text
-            package[group.kind] = entries
-            if group.kind == "components" { components.append(stem) }
+        for group in sourceGroups {
+            guard let entries = object[group.kind] as? [String: Any] else { continue }
+            let directory = group.directory.isEmpty ? "" : group.directory + "/"
+            object[group.kind] = Dictionary(uniqueKeysWithValues: entries.map { name, value in
+                (name, (value as? String == "" ? files[directory + name + group.suffix] : nil) ?? value)
+            })
         }
-        if split, !components.isEmpty, var manifest = package["manifest"] as? [String: Any] {
-            var contracts = [String: Any]()
-            for name in components { if let version = versions[name] { contracts[name] = version } }
-            for (name, version) in manifest["contracts"] as? [String: Any] ?? [:] { contracts[name] = version }
-            if !contracts.isEmpty || manifest["contracts"] != nil {
-                manifest["contracts"] = contracts
-                package["manifest"] = manifest
-            }
-        }
-        return package
+        return object
     }
 
     public static func data(_ package: [String: Any]) throws -> Data {
@@ -136,93 +79,51 @@ public enum LoomSkinFolder {
     }
 
     public static func files(_ package: [String: Any], versions: [String: Int] = contractVersions) throws -> [String: String] {
-        var remaining = package
+        try files(data(package), versions: versions)
+    }
+
+    public static func files(_ package: Data, versions: [String: Int] = contractVersions) throws -> [String: String] {
+        var input = request(versions)
+        input.append(contentsOf: package)
+        var rest = try result(telegram_skin_folder_split(0, input, input.count))
         var files = [String: String]()
-        for group in sourceGroups {
-            for (name, source) in remaining.removeValue(forKey: group.kind) as? [String: Any] ?? [:] {
-                guard let source = source as? String, isEntryName(name) else {
-                    throw Failure("Rename \(group.kind) entry \(name) to letters, digits, dots, dashes or underscores.")
-                }
-                files[(group.directory.isEmpty ? "" : group.directory + "/") + name + group.suffix] = source
-            }
+        func field() throws -> String {
+            guard rest.count >= 4 else { throw Failure("The skin folder could not be converted.") }
+            let length = rest.prefix(4).reversed().reduce(0) { $0 << 8 | Int($1) }
+            rest = rest.dropFirst(4)
+            guard rest.count >= length else { throw Failure("The skin folder could not be converted.") }
+            defer { rest = rest.dropFirst(length) }
+            return String(decoding: rest.prefix(length), as: UTF8.self)
         }
-        var expected = package
-        for kind in sourceGroups.map(\.kind) where (expected[kind] as? [String: Any])?.isEmpty == true { expected[kind] = nil }
-        if let split = try? splitParts(remaining, components: files, versions: versions) {
-            let candidate = files.merging(split) { _, part in part }
-            if let packed = try? LoomSkinFolder.package(candidate, versions: versions), NSDictionary(dictionary: packed).isEqual(to: expected) {
-                return candidate
-            }
+        while !rest.isEmpty {
+            let path = try field()
+            files[path] = try field()
         }
-        files[single] = dump(remaining) + "\n"
         return files
     }
 
-    static func splitParts(_ package: [String: Any], components: [String: String], versions: [String: Int]) throws -> [String: String] {
-        let known: Set<String> = ["formatVersion", "manifest", "theme", "slots", "style"]
-        guard Set(package.keys).isSubset(of: known), var manifest = package["manifest"] as? [String: Any] else {
-            throw Failure("Keep the package in \(single).")
-        }
-        let names = components.keys.filter { $0.hasPrefix("components/") }.map { String($0.dropFirst("components/".count).dropLast(5)) }
-        let contracts = manifest.removeValue(forKey: "contracts") as? [String: Any] ?? [:]
-        let pinned = contracts.filter { !names.contains($0.key) || versions[$0.key] != ($0.value as? Int) }
-        if !pinned.isEmpty { manifest["contracts"] = pinned }
-        if let format = package["formatVersion"] { manifest["formatVersion"] = format }
-        var style = package["style"] as? [String: Any] ?? [:]
-        var palette = [String: Any]()
-        for group in paletteGroups {
-            var source = group.key.map { style[$0] as? [String: Any] ?? [:] } ?? style
-            var colors = [String: [String: Any]]()
-            for side in sides {
-                for (color, value) in source.removeValue(forKey: side) as? [String: Any] ?? [:] { colors[color, default: [:]][side] = value }
-            }
-            if let key = group.key {
-                if style[key] != nil { style[key] = source.isEmpty ? nil : source }
-            } else {
-                style = source
-            }
-            if !colors.isEmpty { palette[group.name] = colors }
-        }
-        var theme = package["theme"] as? [String: Any] ?? [:]
-        if let slots = package["slots"] { theme["slots"] = slots }
-        var result = ["manifest.json": dump(manifest, order: manifestOrder) + "\n"]
-        for (name, value) in [("theme.json", theme), ("style.json", style), ("palette.json", palette)] where !value.isEmpty {
-            result[name] = dump(value) + "\n"
-        }
-        return result
+    private static func append(_ text: String, to input: inout [UInt8]) {
+        append(text.utf8.count, to: &input)
+        input.append(contentsOf: text.utf8)
     }
 
-    static func scalar(_ value: Any) -> String {
-        var options: JSONSerialization.WritingOptions = []
-        if #available(macOS 10.15, *) { options.insert(.withoutEscapingSlashes) }
-        guard let data = try? JSONSerialization.data(withJSONObject: [value], options: options),
-              let text = String(data: data, encoding: .utf8), text.count >= 2 else { return "null" }
-        return String(text.dropFirst().dropLast())
+    private static func append(_ count: Int, to input: inout [UInt8]) {
+        for shift in stride(from: 0, to: 32, by: 8) { input.append(UInt8(truncatingIfNeeded: count >> shift)) }
     }
 
-    static func dump(_ value: Any, level: Int = 0, prefix: Int = 0, order: [String] = []) -> String {
-        func keys(_ object: [String: Any]) -> [String] {
-            order.filter { object[$0] != nil } + object.keys.filter { !order.contains($0) }.sorted()
+    private static func request(_ versions: [String: Int]) -> [UInt8] {
+        var input = [UInt8]()
+        append(versions.count, to: &input)
+        for (name, version) in versions {
+            append(name, to: &input)
+            append(String(version), to: &input)
         }
-        let entries: [(label: String, value: Any)]
-        let open: String
-        let close: String
-        if let object = value as? [String: Any] {
-            entries = keys(object).map { (scalar($0) + ": ", object[$0] ?? NSNull()) }
-            (open, close) = ("{", "}")
-        } else if let list = value as? [Any] {
-            entries = list.map { ("", $0) }
-            (open, close) = ("[", "]")
-        } else {
-            return scalar(value)
-        }
-        guard !entries.isEmpty else { return open + close }
-        if !entries.contains(where: { $0.value is [String: Any] || $0.value is [Any] }) {
-            let inline = open + entries.map { $0.label + scalar($0.value) }.joined(separator: ", ") + close
-            if 2 * level + prefix + inline.count <= lineWidth { return inline }
-        }
-        let pad = String(repeating: "  ", count: level)
-        let items = entries.map { pad + "  " + $0.label + dump($0.value, level: level + 1, prefix: $0.label.count) }
-        return open + "\n" + items.joined(separator: ",\n") + "\n" + pad + close
+        return input
+    }
+
+    private static func result(_ answer: TelegramRustAnswer) throws -> ArraySlice<UInt8> {
+        guard let bytes = answer.bytes, let state = bytes.first else { throw Failure("The skin folder could not be converted.") }
+        guard state == 0 else { throw Failure(String(decoding: bytes.dropFirst(), as: UTF8.self)) }
+        return bytes.dropFirst()
     }
 }

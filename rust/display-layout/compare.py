@@ -61,7 +61,11 @@ def swift_program(work):
     info = read("PlatformServices/PlatformWindowInfo.swift")
     monitor = read("PlatformWindows/WindowsMonitor.swift")
     layout = read("PlatformWindows/WindowsDisplayLayout.swift")
-    source = "import Foundation\n"
+    source = """import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+"""
     source += "public struct PlatformEdgeInsets: Equatable { public static let zero = PlatformEdgeInsets() }\n"
     source += "public struct PlatformColorSpace: Equatable {}\n"
     source += ("public struct DesktopDisplayColor: Equatable { public var headroom: CGFloat = 1; "

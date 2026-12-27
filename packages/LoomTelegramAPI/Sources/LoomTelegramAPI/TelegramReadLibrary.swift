@@ -462,22 +462,19 @@ private final class TelegramReadAIRateLimiter {
     }
 }
 
-private final class TelegramReadOnceRequest {
-    private let progressive: Bool
-    private let lock = NSRecursiveLock()
-    private var completion: ((Value) -> Void)?
+private class TelegramReadRequest {
+    let lock = NSRecursiveLock()
+    var emit: ((Value) -> Void)?
     private var release: (() -> Void)?
     private var dispose: (() -> Void)?
-    private var latest: Value?
 
-    init(progressive: Bool, release: @escaping () -> Void, completion: @escaping (Value) -> Void) {
-        self.progressive = progressive
+    init(emit: @escaping (Value) -> Void, release: @escaping () -> Void) {
+        self.emit = emit
         self.release = release
-        self.completion = completion
     }
 
     func attach(_ dispose: @escaping () -> Void) {
-        let attached: Bool = lock.withLock {
+        let attached = lock.withLock {
             guard release != nil else { return false }
             self.dispose = dispose
             return true
@@ -485,9 +482,32 @@ private final class TelegramReadOnceRequest {
         if !attached { dispose() }
     }
 
+    func detach(keepingEmitter: Bool, _ reset: () -> Void)
+        -> (emit: ((Value) -> Void)?, release: (() -> Void)?, dispose: (() -> Void)?) {
+        lock.withLock {
+            reset()
+            defer {
+                emit = nil
+                release = nil
+                dispose = nil
+            }
+            return (keepingEmitter ? emit : nil, release, dispose)
+        }
+    }
+}
+
+private final class TelegramReadOnceRequest: TelegramReadRequest {
+    private let progressive: Bool
+    private var latest: Value?
+
+    init(progressive: Bool, release: @escaping () -> Void, completion: @escaping (Value) -> Void) {
+        self.progressive = progressive
+        super.init(emit: completion, release: release)
+    }
+
     func publish(_ value: Value) {
         let shouldResolve: Bool = lock.withLock {
-            guard completion != nil else { return false }
+            guard emit != nil else { return false }
             if TelegramReadVisibility.isSentinel(value) {
                 latest = nil
                 return false
@@ -507,31 +527,19 @@ private final class TelegramReadOnceRequest {
     }
 
     private func resolve(with value: Value) {
-        let state: (completion: ((Value) -> Void)?, dispose: (() -> Void)?, release: (() -> Void)?) = lock.withLock {
-            defer {
-                completion = nil
-                dispose = nil
-                release = nil
-                latest = nil
-            }
-            return (completion, dispose, release)
-        }
+        let state = detach(keepingEmitter: true) { latest = nil }
         state.release?()
         state.dispose?()
-        state.completion?(value)
+        state.emit?(value)
     }
 }
 
-private final class TelegramReadSubscription {
+private final class TelegramReadSubscription: TelegramReadRequest {
     private let delivery: TelegramReadDelivery
     private let once: Bool
     private let limits: TelegramReadLimits
     private let now: () -> TimeInterval
-    private let lock = NSRecursiveLock()
-    private var emit: ((Value) -> Void)?
     private var applyListOps: ((String?, [LoomListOp]) -> Bool)?
-    private var release: (() -> Void)?
-    private var dispose: (() -> Void)?
     private var updateBucket: TelegramTokenBucket
     private var pendingValue: Value?
     private var pendingWork: DispatchWorkItem?
@@ -542,23 +550,13 @@ private final class TelegramReadSubscription {
     init(emit: @escaping (Value) -> Void, applyListOps: @escaping (String?, [LoomListOp]) -> Bool,
          release: @escaping () -> Void, delivery: TelegramReadDelivery, limits: TelegramReadLimits,
          now: @escaping () -> TimeInterval) {
-        self.emit = emit
         self.applyListOps = applyListOps
-        self.release = release
         self.delivery = delivery
         self.once = delivery == .once || delivery == .sync
         self.limits = limits
         self.now = now
         self.updateBucket = TelegramTokenBucket(burst: limits.updateBurst, now: now())
-    }
-
-    func attach(_ dispose: @escaping () -> Void) {
-        let attached: Bool = lock.withLock {
-            guard release != nil else { return false }
-            self.dispose = dispose
-            return true
-        }
-        if !attached { dispose() }
+        super.init(emit: emit, release: release)
     }
 
     func publishDelta(_ delta: TelegramListDelta) {
@@ -666,18 +664,11 @@ private final class TelegramReadSubscription {
     }
 
     private func close(emitEmpty: Bool) {
-        let state: (dispose: (() -> Void)?, release: (() -> Void)?, empty: ((Value) -> Void)?) = lock.withLock {
+        let state = detach(keepingEmitter: emitEmpty && once) {
             discardPending()
-            let empty = emitEmpty && once ? emit : nil
-            defer {
-                dispose = nil
-                release = nil
-                emit = nil
-                applyListOps = nil
-            }
-            return (dispose, release, empty)
+            applyListOps = nil
         }
-        state.empty?(.null)
+        state.emit?(.null)
         state.release?()
         state.dispose?()
     }

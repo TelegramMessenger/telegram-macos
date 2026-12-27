@@ -9,60 +9,57 @@ import InputDataUI
 import LoomCore
 import LoomUI
 import LoomTelegram
+import LoomTelegramAPI
 import SettingsRules
+import TelegramEngineBackend
 
-public final class AccountPrivacySession: LoomBoundLibrary {
-    public static func observe(_ call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        guard let session: AccountPrivacySession = call.ownerScreen?.hostObject("account.privacy") else { return {} }
-        update(session.initialRecord())
-        let disposable = session.state.start(next: update)
-        return { disposable.dispose() }
+public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
+    public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .privacyState else { return nil }
+        emit(LoomAppDataUpdate(initialRecord()))
+        return state.start(next: { emit(LoomAppDataUpdate($0)) }).dispose
     }
 
-    public static func timeout(_ call: LoomCall, request: Signal<Void, NoError>) {
-        let session: AccountPrivacySession? = call.ownerScreen?.hostObject("account.privacy")
-        session?.timeoutDisposable.set(request.start())
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case let .openPrivacy(name): open(call, name: name)
+        case .refreshTwoStep: refreshTwoStep()
+        case let .setAccountTimeout(seconds): timeoutDisposable.set(backend.engine.privacy.updateAccountRemovalTimeout(timeout: Int32(seconds)).start())
+        default: return false
+        }
+        return true
     }
 
-    public static func refresh(_ call: LoomCall) {
-        let session: AccountPrivacySession? = call.ownerScreen?.hostObject("account.privacy")
-        session?.refreshTwoStep()
-    }
-
-    public static func open(_ call: LoomCall, name: String) {
-        guard let store: AccountPrivacySession = call.ownerScreen?.hostObject("account.privacy") else { return }
-        let context = store.context
-        let screen = call.ownerScreen
+    private func open(_ call: LoomCall, name: String) {
+        let context = self.context, screen = call.ownerScreen
         let navigation: () -> LoomNavigationHost? = { [weak screen] in screen?.navigationController }
         switch name {
-        case "twoStep": openSettingsTwoStep(store.twoStepCurrent, context: context, navigation: navigation)
+        case "twoStep": openSettingsTwoStep(twoStepCurrent, context: context, navigation: navigation)
         case "passkeys":
             if #available(macOS 12.0, *) {
                 let source = screen?.loomView.map { LoomModalSource.element("passkeys", in: $0) } ?? .automatic
-                LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": store.passkeysCurrent], source: source, onClose: { [weak store] in store?.reloadPasskeys() })
+                LoomScreens.present("settings.privacy.passkeys", context: context, native: ["passkeys": passkeysCurrent], source: source, onClose: { [weak self] in self?.reloadPasskeys() })
             }
         case "hiddenChats": _ = LoomScreens.open("hiddenchats.phrase", context: context, state: ["spaceActions": .bool(HiddenChatsContext.context(for: context.account).isPrivate)])
         case "globalTimer":
-            store.whenLoaded(canPresent(screen, context)) { _ in
+            whenLoaded(Self.canPresent(screen, context)) { _ in
                 LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation())
             }
         case "messages":
-            store.whenLoaded(canPresent(screen, context)) { [weak store] info in
+            whenLoaded(Self.canPresent(screen, context)) { [weak self] info in
                 guard let navigation = navigation() else { return }
                 let updated: (SelectivePrivacySettings, GlobalPrivacySettings) -> Void = { peers, settings in
-                    store?.apply { value in
-                        (value.noPaidMessages, value.globalSettings) = (peers, settings)
-                    }
+                    self?.apply { value in (value.noPaidMessages, value.globalSettings) = (peers, settings) }
                 }
                 LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings, "updated": updated], navigation: navigation)
             }
         default:
             guard let kind = SelectivePrivacySettingsKind(rawValue: name) else { return }
-            store.whenLoaded(canPresent(screen, context)) { [weak store] info in
+            whenLoaded(Self.canPresent(screen, context)) { [weak self] info in
                 guard let navigation = navigation() else { return }
                 let input = PrivacyRuleInput(kind: kind, current: info[keyPath: kind.path], calls: kind.callSettings ? info.voiceCallsP2P : nil,
                                              discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings) { changes in
-                    store?.apply { $0.apply(changes, to: kind) }
+                    self?.apply { $0.apply(changes, to: kind) }
                 }
                 LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": input], navigation: navigation)
             }

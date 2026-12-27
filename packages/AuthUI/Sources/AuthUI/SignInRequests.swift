@@ -690,7 +690,7 @@ final class SignInRequests: LoomAppDataBackend, LoomScreenLibrary {
                     "passkeyAvailable": .bool(passkeyAvailable(in: state)),
                     "appName": .string(appName),
                     "countries": steps.countryValues(state.countries),
-                    "region": .string(SystemLanguage.formats.regionCode ?? "US"),
+                    "region": .string(SystemLanguage.phoneRegion ?? "US"),
                     "entry": entry,
                     "external": .string(phoneNumber),
                 ]

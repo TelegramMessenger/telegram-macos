@@ -2185,7 +2185,7 @@ component ContactListRow(id, avatar, title, status = "", statusColor = "secondar
                 }
             }.frame(height: 1).fillWidth()
         }
-    }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(pressOpens)
+    }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(pressOpens).accessibilitySelected(selected)
         .onTap { emit("open", id) }.id(id)
 }
 component CallListStart(title, heading, startTitle, detail, emptyText, width, empty = false) {

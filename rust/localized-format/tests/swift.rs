@@ -60,3 +60,27 @@ fn long_broken_formats_return() {
         }
     }
 }
+
+#[test]
+fn equal_positions_share_only_when_there_are_fewer_arguments_than_places() {
+    let source = "%2$@|%1$@|%2$@";
+    let check = |args: &[&str], text: &str, expected: [Option<usize>; 3]| {
+        let result = format(source, args);
+        assert_eq!(result.text, text);
+        assert_eq!(result.inserted.iter().map(|part| part.argument).collect::<Vec<_>>(), expected);
+    };
+    check(&["A", "B", "C", "D"], "C|B|D", [Some(2), Some(1), Some(3)]);
+    check(&["A", "B", "C"], "B|A|C", [Some(1), Some(0), Some(2)]);
+    check(&["A", "B"], "B|A|B", [Some(1), Some(0), Some(1)]);
+    check(&["A"], "||", [None; 3]);
+    check(&[], "||", [None; 3]);
+}
+
+#[test]
+fn spare_arguments_are_skipped_before_ordered_and_shared_positions() {
+    let result = format("%1$@+%1$@+%1$@", &["A", "👋"]);
+    assert_eq!(result.text, "👋+👋+👋");
+    assert_eq!(result.inserted, [0..2, 3..5, 6..8].map(|utf16| Inserted { argument: Some(1), utf16 }));
+    let result = format("%1$@+%1$@+%1$@", &["A", "B", "C", "D"]);
+    assert_eq!(result.text, "B+C+D");
+}

@@ -90,11 +90,6 @@ public indirect enum LoomProfileCommand {
     case pickAvatar(String, String), cancelAvatar, active(Bool), dispose
 }
 
-public enum LoomThemeCommand {
-    case pick(String, confirmed: Bool), accent(String), edit(String), remove(String)
-    case dark(confirmed: Bool), dockIcon(String), reset
-}
-
 public struct LoomAppSetting {
     public enum Kind: Equatable {
         case bool

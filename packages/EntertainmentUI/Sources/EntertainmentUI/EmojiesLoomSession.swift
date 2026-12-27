@@ -930,9 +930,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
         }
         let expirationDate: Int32? = peer?.emojiStatus?.expirationDate
         frame.fields["previewBudget"] = .int(budget)
-        frame.fields["categories"] = .list((categories?.groups ?? []).map { group in
-            ["id": .string(String(group.id)), "title": .string(group.title), "identifiers": .list(group.identifiers.map(Value.string))]
-        })
+        frame.fields["categories"] = categories.pickerRows
         frame.fields["messageEffects"] = .list((effects?.messageEffects ?? []).map { effect in
             ["hasAnimation": .bool(effect.effectAnimation != nil), "item": frame.add(EmojiesItem(file: effect.effectSticker._parse()))]
         })

@@ -15,9 +15,7 @@ final class GMagnifyView: HostedPage {
     let view: LoomMagnifyView
     private let interactionPolicy = GalleryInteractionPolicy()
     private let magnifyUpdater = Promise<CGFloat>(1)
-    var magnifyUpdaterValue: Signal<CGFloat, NoError> {
-        magnifyUpdater.get() |> distinctUntilChanged
-    }
+    var magnifyUpdaterValue: Signal<CGFloat, NoError> { magnifyUpdater.get() |> distinctUntilChanged }
     var magnify: CGFloat { view.magnify }
     var contentView: PlatformHost { view.contentView }
     var mouseInContent: Bool { view.mouseInContent }
@@ -86,6 +84,11 @@ final class GMagnifyView: HostedPage {
     func hitsProgress(at windowPoint: CGPoint) -> Bool {
         let point = view.convert(windowPoint, from: nil)
         return (finishedProgress + [progressOverlay].compactMap { $0 }).contains { $0.view.frame.contains(point) }
+    }
+
+    func opensMenu(at point: CGPoint) -> Bool {
+        guard let hit = view.hostWindow?.host(at: point), (contentView as? SVideoView)?.containsControls(at: point) != true else { return false }
+        return hit.isWithin(contentView) || hit === recognition?.view && recognition?.hitsControl(at: point) != true
     }
 
     private func showProgress(_ progress: Float?, animated: Bool) {
@@ -328,10 +331,7 @@ public final class GalleryPageController: PageStripSource {
         }
 
         window.set(.rightMouseDown, with: self, priority: .low) { [weak self] event in
-            guard let page = self?.selectedMagnifyView, let window = page.view.hostWindow else { return .invoked }
-            let point = event.locationInWindow
-            let hit = window.host(at: point)
-            guard hit === page.contentView || (hit === page.recognition?.view && page.recognition?.hitsControl(at: point) != true) else { return .invokeNext }
+            guard let page = self?.selectedMagnifyView, page.opensMenu(at: event.locationInWindow) else { return .invokeNext }
             interactions.showContextMenu(event, page.view)
             return .invoked
         }

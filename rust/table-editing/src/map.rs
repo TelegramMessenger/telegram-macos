@@ -75,6 +75,12 @@ impl<Id: Clone> TableMap<Id> {
         self.well_formed
     }
 
+    pub(crate) fn covers_each_slot_once(&self) -> bool {
+        self.well_formed
+            && self.anchors.iter().try_fold(self.owners.len(), |left, a| left.checked_sub(a.rowspan * a.colspan))
+                == Some(0)
+    }
+
     pub fn anchor(&self, row: usize, column: usize) -> Option<&Anchor<Id>> {
         if row >= self.rows || column >= self.columns {
             return None;

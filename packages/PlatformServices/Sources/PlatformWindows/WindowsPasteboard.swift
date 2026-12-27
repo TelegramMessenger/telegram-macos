@@ -36,14 +36,8 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     public var types: [PlatformPasteboardType] {
-        var result: [PlatformPasteboardType] = []
         var seen = Set<PlatformPasteboardType>()
-        for format in transport.availableFormats() {
-            for type in format.pasteboardTypes where seen.insert(type).inserted {
-                result.append(type)
-            }
-        }
-        return result
+        return transport.availableFormats().flatMap(\.pasteboardTypes).filter { seen.insert($0).inserted }
     }
 
     public var hasString: Bool {
@@ -71,11 +65,6 @@ public final class WindowsPasteboard: PlatformPasteboard {
             guard transport.sequenceNumber == sequence else { return [] }
         }
         return PlatformPasteboardItem.items(types: currentTypes, files: paths?.compactMap(WindowsClipboardCodec.fileURL(from:)) ?? [])
-    }
-
-    @discardableResult
-    public func clearContents() -> Int {
-        declareTypes([])
     }
 
     @discardableResult
@@ -149,7 +138,9 @@ public final class WindowsPasteboard: PlatformPasteboard {
         case .string:
             return commit(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText(string), marksConcealed: false)
         case .html:
-            return commit(format: .html, data: WindowsClipboardCodec.encodeHTML(string), marksConcealed: false)
+            let encoded = WindowsClipboardCodec.encodeHTML(string)
+            guard !encoded.isEmpty else { return false }
+            return commit(format: .html, data: encoded, marksConcealed: false)
         case .url:
             guard let url = WindowsClipboardCodec.validClipboardURL(string),
                   let encoded = WindowsClipboardCodec.encodeURL(url) else { return false }
@@ -178,29 +169,28 @@ public final class WindowsPasteboard: PlatformPasteboard {
                 format == .unicodeText ? WindowsClipboardCodec.decodeUnicodeText(raw) : WindowsClipboardCodec.decodeANSIText(raw)
             }
         case .html:
-            guard let raw = transport.read(.html) else { return nil }
-            return WindowsClipboardCodec.decodeHTML(raw)
+            return transport.read(.html).flatMap(WindowsClipboardCodec.decodeHTML)
         case .url:
-            guard let raw = transport.read(.url), let url = WindowsClipboardCodec.decodeURL(raw) else { return nil }
-            return url.absoluteString
+            return transport.read(.url).flatMap(WindowsClipboardCodec.decodeURL)?.absoluteString
         case .fileURL:
-            guard let first = filePaths?.first, let url = WindowsClipboardCodec.fileURL(from: first) else { return nil }
-            return url.absoluteString
+            return filePaths?.first.flatMap(WindowsClipboardCodec.fileURL(from:))?.absoluteString
         default:
             return data(forType: type).flatMap { String(data: $0, encoding: .utf8) }
         }
     }
 
+    public func deferredPNG() -> (() -> Data?)? {
+        let sequence = transport.sequenceNumber
+        let formats = transport.availableFormats()
+        guard formats == [.dib] || formats == [.dibV5] else { return nil }
+        guard transport.sequenceNumber == sequence, let raw = transport.read(formats[0]) else { return { nil } }
+        return { WindowsClipboardCodec.decodeDIBToPNG(raw) }
+    }
+
     public func data(forType type: PlatformPasteboardType) -> Data? {
         switch type {
-        case .string:
-            return string(forType: .string).map { Data($0.utf8) }
-        case .html:
-            return string(forType: .html).map { Data($0.utf8) }
-        case .url:
-            return string(forType: .url).map { Data($0.utf8) }
-        case .fileURL:
-            return string(forType: .fileURL).map { Data($0.utf8) }
+        case .string, .html, .url, .fileURL:
+            return string(forType: type).map { Data($0.utf8) }
         case .png:
             return firstValue([.png, .dibV5, .dib]) { format, raw in
                 if format != .png { return WindowsClipboardCodec.decodeDIBToPNG(raw) }
@@ -231,7 +221,8 @@ public final class WindowsPasteboard: PlatformPasteboard {
     @discardableResult
     public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
         var entries: [WindowsClipboardEntry] = []
-        if let drop = WindowsClipboardCodec.encodeDropFiles(fileURLs) {
+        guard let drop = WindowsClipboardCodec.dropFileData(fileURLs) else { return false }
+        if !drop.isEmpty {
             entries.append(WindowsClipboardEntry(format: .dropFiles, data: drop))
         }
         if let first = images.first {

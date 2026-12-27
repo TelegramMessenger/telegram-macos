@@ -2,6 +2,7 @@ title "AffiliateSetup.TitleNew"
 meta done = "Affiliate.Start"
 meta doneState = "bar"
 meta analytics = "peer_info.affiliate_program"
+meta host = "StarsUI.AffiliatePage"
 meta ready = "source"
 requires account
 

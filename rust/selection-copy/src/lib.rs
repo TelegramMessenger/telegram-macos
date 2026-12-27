@@ -159,20 +159,12 @@ pub fn copy(
     use Kind::*;
     let end = start.checked_add(fragment.len())?;
     source.get(start..end)?;
-    let mut cuts = vec![start, end];
     let mut styles = Vec::new();
     let mut emojis = Vec::new();
     let mut has_links = false;
     for m in marks {
         has_links |= m.kind == Link;
         let block = matches!(m.kind, Pre | Quote);
-        if !block {
-            for at in [m.range.start, m.range.end] {
-                if start < at && at < end {
-                    cuts.push(at);
-                }
-            }
-        }
         let range = m.range.start.max(start)..m.range.end.min(end);
         if range.is_empty() || (block && m.range.end > source.len()) {
             continue;
@@ -199,13 +191,24 @@ pub fn copy(
             }),
         }
     }
-    if has_links || !emojis.is_empty() {
+    let mut cuts = Vec::new();
+    if has_links || emojis.iter().any(|m| m.range.len() > 1) {
+        cuts.extend([start, end]);
+        for m in marks.iter().filter(|m| !matches!(m.kind, Pre | Quote)) {
+            for at in [m.range.start, m.range.end] {
+                if start < at && at < end {
+                    cuts.push(at);
+                }
+            }
+        }
         cuts.sort_unstable();
         cuts.dedup();
     }
     let mut edits = Vec::new();
     for m in &emojis {
-        if cuts.get(cuts.partition_point(|&p| p <= m.range.start)) != Some(&m.range.end) {
+        if m.range.len() > 1
+            && cuts.get(cuts.partition_point(|&p| p <= m.range.start)) != Some(&m.range.end)
+        {
             return None;
         }
         if m.kind == Replacement {
@@ -266,12 +269,19 @@ fn restore(
         removed = removed.checked_add(range.len())?;
         *after = range.end.checked_add(size)?.checked_sub(removed)?;
     }
-    let moved = |p: usize| {
-        let n = edits.partition_point(|e| e.0.end <= p);
-        if n == 0 {
+    let mut applied = 0;
+    let mut moved = |p: usize| {
+        let finished = |i: usize| edits.get(i).is_some_and(|e| e.0.end <= p);
+        if finished(applied) {
+            applied += 1;
+        }
+        if (applied > 0 && !finished(applied - 1)) || finished(applied) {
+            applied = edits.partition_point(|e| e.0.end <= p);
+        }
+        if applied == 0 {
             Some(p - start)
         } else {
-            let (r, _, after) = &edits[n - 1];
+            let (r, _, after) = &edits[applied - 1];
             after.checked_add(p - r.end)
         }
     };

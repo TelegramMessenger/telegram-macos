@@ -12,12 +12,14 @@ import LockdownMode
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+@testable import OnDeviceSpeech
 @testable import PeerInfoUI
 import PeerMediaUI
 import PlatformServices
 import PollResultsUI
 import Postbox
 @testable import SettingsUI
+@testable import StarsUI
 import SwiftSignalKit
 import TelegramContext
 @testable import TelegramCore
@@ -84,6 +86,44 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
         _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
         waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
+    }
+
+    func testTheAffiliatePagesKeepAHiddenChatClosed() throws {
+        let context = try account(), page = try XCTUnwrap(AffiliatePage(LoomScreenArguments(account: context))), friend = friend
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), call = LoomCall(trust: .app) { _, _ in }
+        let source = try XCTUnwrap(LoomReadRequest(.starRefProgram, [.string(String(friend.toInt64()))])), programs = try XCTUnwrap(LoomReadRequest(.affiliatePrograms, [.string(String(friend.toInt64())), false]))
+        let lists = { AffiliatePage.stores.values.compactMap(\.store).count }
+        var answers: [Value] = [], late: [Value] = []
+        let stops = [page.observe(source, call, backend) { answers.append($0.value) }, page.observe(programs, call, backend) { _ in }]
+        defer { stops.forEach { $0?() } }
+        waitUntil("The visible chat is answered and keeps its lists") { answers.last != nil && answers.last != .null && lists() == 1 }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { $0.adding([friend]) }.start()
+        waitUntil("The chat hidden under an open page empties it") { answers.last == .null && lists() == 0 }
+        _ = page.observe(programs, call, backend) { late.append($0.value) }
+        waitUntil("A page opened for a hidden chat is empty") { late == [.null] }
+        XCTAssertEqual(lists(), 0, "A hidden chat asks the server for nothing")
+    }
+
+    func testTheTranscriptionPageShowsEveryModelStateAndSendsEveryCommand() throws {
+        let page = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: try account()))), call = LoomCall(trust: .app) { _, _ in }
+        let states: [(SpeechModelState, String, Double)] = [(.notDownloaded, "notDownloaded", 0), (.downloading(0.25), "downloading", 0.25), (.paused(0.5), "paused", 0.5), (.downloaded, "downloaded", 1), (.updateAvailable, "updateAvailable", 0)]
+        let languages = states.map { SpeechLanguageStatus(language: $0.1, modelLanguages: [], bytes: 1024, state: $0.0, modelDownloading: true, downloadGivenUp: false, variants: ["uz-Latn", "uz-Cyrl"]) }
+        let speech = SpeechRecorder(SpeechSettingsSnapshot(available: true, autoDetect: false, enabledLanguages: ["en", "uz"], variants: ["uz": "uz-Latn"], liveText: true, localTranscriptionPremium: nil, localTranscriptionFree: false, languages: languages, hasDownloads: true))
+        page.speech = speech
+        var shown: Value?
+        let stop = page.observe(try XCTUnwrap(LoomReadRequest(.speech, [])), call: call) { shown = $0 }
+        defer { stop() }
+        waitUntil("The models are described") { shown != nil }
+        XCTAssertEqual(shown, ["ready": true, "available": true, "autoDetect": false, "enabledLanguages": ["en", "uz"], "picked": ["uz": "uz-Latn"], "liveText": true, "localTranscriptionPremium": .null, "localTranscriptionFree": false, "hasDownloads": true,
+            "languages": .list(states.map { ["language": .string($0.1), "bytes": 1024, "state": .string($0.1), "progress": .double($0.2), "modelDownloading": true, "downloadGivenUp": false, "variants": ["uz-Latn", "uz-Cyrl"]] })])
+        let commands: [(LoomAppDataAction, [Value])] = [(.refreshSpeech, []), (.setSpeechSelection, [false, ["en"]]), (.setSpeechVariant, ["uz", "uz-Cyrl"]), (.setSpeechLiveText, [false]),
+                                                       (.setSpeechLocalTranscription, [true, false]), (.downloadSpeechModel, ["uz"]), (.pauseSpeechModel, ["en"]), (.deleteSpeechModels, [])]
+        for (action, values) in commands { page.perform(try XCTUnwrap(LoomActionRequest(action, values)), call: call) }
+        XCTAssertEqual(speech.sent, ["refresh", "select false en", "variant uz uz-Cyrl", "liveText false", "local true false", "download uz", "pause en", "delete"])
+        for action in [LoomAppDataAction.downloadSpeechModel, .pauseSpeechModel] { XCTAssertNil(LoomActionRequest(action, ["../model"])) }
+        XCTAssertEqual(DataStoragePage.networkUsage(since: 1_700_000_000, wifi: [("messages", .init(incoming: 10, outgoing: 20)), ("photos", .init(incoming: 3_000_000_000, outgoing: 0))]), [
+            "ready": true, "since": 1_700_000_000, "items": [["id": "messages", "incoming": 10, "outgoing": 20], ["id": "photos", "incoming": 3_000_000_000, "outgoing": 0]],
+        ])
     }
 
     func testAToneIsOneSoundFile() throws {
@@ -357,4 +397,19 @@ final class DataWiringTests: WiringTestCase {
         XCTAssertEqual(LoomGlassSetup.baseTint?(made, "dark"), darkPalette.background.cgColor)
         XCTAssertEqual(LoomGlassSetup.baseTint?(made, "light"), whitePalette.background.cgColor)
     }
+}
+
+private final class SpeechRecorder: SpeechControls {
+    private let snapshot: SpeechSettingsSnapshot
+    private(set) var sent: [String] = []
+    init(_ snapshot: SpeechSettingsSnapshot) { self.snapshot = snapshot }
+    func settings() -> Signal<SpeechSettingsSnapshot, NoError> { .single(snapshot) }
+    func refresh() { sent.append("refresh") }
+    func setSelection(autoDetect: Bool, languages: [String]) { sent.append("select \(autoDetect) \(languages.joined(separator: ","))") }
+    func setVariant(language: String, code: String) { sent.append("variant \(language) \(code)") }
+    func setTranscribesWhileRecording(_ value: Bool) { sent.append("liveText \(value)") }
+    func setLocalTranscription(onDevice: Bool, isPremium: Bool) { sent.append("local \(onDevice) \(isPremium)") }
+    func download(language: String) { sent.append("download \(language)") }
+    func pause(language: String) { sent.append("pause \(language)") }
+    func deleteModels() { sent.append("delete") }
 }
