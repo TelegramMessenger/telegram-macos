@@ -100,3 +100,9 @@ test "A forum shown as tabs offers a new topic only to those who may create topi
     handle("menu", args: [["mode": "history", "forumTab": ["createTopics": true]]])
     expect(count(where(items, "id", "newTopic")) == 1)
 }
+
+test "A chat with a deleted account offers no call, group or wallpaper" {
+    handle("menu", args: [["mode": "history", "locationPeer": true, "repliesChat": false, "muted": false, "peer": ["user": true, "me": false, "bot": false, "servicePeer": false, "deleted": true, "clearHistory": true, "kind": "chat"]]])
+    expect(count(where(items, "id", "videoCall")) + count(where(items, "id", "createGroup")) + count(where(items, "id", "background")) == 0)
+    expect(count(where(items, "id", "clearHistory")) == 1)
+}

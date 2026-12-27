@@ -36,7 +36,7 @@ func headerCompanions(ids) = count(ids) > 4 ? slice(ids, 0, 3) + [last(ids)] : i
 
 func headerPeer(f) {
     let history = f.history && !f.report
-    let call = f.group ? f.participants == 0 && !f.scheduled : f.canCall && !f.own && !f.monoforum
+    let call = f.group ? f.participants == 0 && !f.scheduled : f.canCall && !f.deleted && !f.own && !f.monoforum
     return ["call": f.custom || (history && f.peer && call), "status": f.peer && !f.report && (f.saved || (f.history && !f.own))]
 }
 
