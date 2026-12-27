@@ -71,6 +71,7 @@ impl<'a> Batch<'a> {
         let mut matches = Vec::new();
         let mut candidates = Vec::new();
         let mut total_length = 0;
+        let mut ascii = String::new();
         for (index, message) in self.messages.iter().enumerate() {
             let text = self.body(message);
             if !search.dates.contains(&message.timestamp)
@@ -86,11 +87,20 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let lowercase = lower(text);
-            let body = normalized(&lowercase);
+            let lowercase;
+            let body = if text.is_ascii() {
+                ascii.clear();
+                ascii.push_str(text);
+                ascii.make_ascii_lowercase();
+                Cow::Borrowed(ascii.as_str())
+            } else {
+                lowercase = lower(text);
+                normalized(&lowercase)
+            };
             let mut hits = terms
                 .iter()
                 .enumerate()
+                .filter(|&(_, &(term, _))| body.contains(term))
                 .filter_map(|(i, &(term, _))| text::position(&body, term).map(|offset| (i, offset)))
                 .peekable();
             let Some(&(_, position)) = hits.peek() else { continue };
@@ -107,7 +117,8 @@ impl<'a> Batch<'a> {
                 matches.push((i, frequencies[i].max(1)));
                 counts[i] += 1;
             }
-            let phrase = terms.len() == 1 && terms[0].0 == query || text::position(&body, &query).is_some();
+            let phrase = terms.len() == 1 && terms[0].0 == query
+                || body.contains(query.as_ref()) && text::position(&body, &query).is_some();
             total_length += length;
             candidates.push(Candidate { index, length, matches: start..matches.len(), position, phrase, score: 0.0 });
         }

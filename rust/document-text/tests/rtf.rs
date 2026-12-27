@@ -160,3 +160,13 @@ fn limits_match_swift() {
     }
     compare("rtf-limits", &cases, |mode, input| answer(rtf::read(input, mode == "rtf:1", |_| false)))
 }
+
+#[test]
+fn plain_text_stops_at_controls_and_groups() {
+    let data = document(r"start {\b bold \{braces\}}\u233? more\\end");
+    let result = rtf::read(&data, true, |_| false).unwrap();
+    assert_eq!(result.text, "start bold {braces}é more\\end");
+    let bold = &result.runs[1];
+    assert!(bold.bold);
+    assert_eq!((bold.location, bold.length), (6, 13));
+}

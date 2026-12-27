@@ -205,6 +205,18 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     self.rest = &rest[n..];
                 }
                 0 | 10 | 13 => {}
+                32..=126 if self.state.dest == Destination::Text && self.skip == 0 && !self.pair => {
+                    self.append(b.into())?;
+                    let n = rest
+                        .iter()
+                        .take_while(|&&c| (32..=126).contains(&c) && !matches!(c, b'{' | b'}' | b'\\'))
+                        .count();
+                    if self.text.len() + n > self.text_limit() {
+                        return Err(Refused);
+                    }
+                    self.text.extend(rest[..n].iter().map(|&c| u16::from(c)));
+                    self.rest = &rest[n..];
+                }
                 _ => self.character(b)?,
             }
         }
@@ -283,6 +295,10 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         self.unit(u)
     }
 
+    fn text_limit(&self) -> usize {
+        if self.sanitized { 400_000 } else { 1 << 20 }
+    }
+
     fn unit(&mut self, u: u16) -> Result<(), Refused> {
         match self.state.dest {
             Destination::Skip => {}
@@ -318,7 +334,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 if u == 0 || self.sanitized && u == 0xfffc {
                     return Ok(());
                 }
-                if self.text.len() >= if self.sanitized { 400_000 } else { 1 << 20 } {
+                if self.text.len() >= self.text_limit() {
                     return Err(Refused);
                 }
                 if self.starts_run {
