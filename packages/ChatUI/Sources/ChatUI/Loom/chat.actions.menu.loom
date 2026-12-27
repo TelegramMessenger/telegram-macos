@@ -46,9 +46,9 @@ func leaveItem(kind) = kind == "group" ? danger(l10n("ChatList.Context.DeleteAnd
     : danger(l10n("ChatList.Context.DeleteChat"), "menu_delete", "leave")
 
 func personalItems(p) = !p.user || p.me ? [] : present([
-    !p.bot && !p.servicePeer ? entry(l10n("PeerInfo.Action.VideoCall"), "menu_video_call", "videoCall") : nil,
-    !p.servicePeer ? entry(l10n("Chat.Context.CreateGroup"), "menu_create_group", "createGroup") : nil,
-    !p.servicePeer && !p.paidMessages ? entry(l10n("PeerInfo.ChatBackground"), "menu_change_colors", "background") : nil
+    !p.bot && !p.servicePeer && !p.deleted ? entry(l10n("PeerInfo.Action.VideoCall"), "menu_video_call", "videoCall") : nil,
+    !p.servicePeer && !p.deleted ? entry(l10n("Chat.Context.CreateGroup"), "menu_create_group", "createGroup") : nil,
+    !p.servicePeer && !p.deleted && !p.paidMessages ? entry(l10n("PeerInfo.ChatBackground"), "menu_change_colors", "background") : nil
 ])
 
 func peerHead(m, p) = present([

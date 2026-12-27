@@ -435,7 +435,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "group": .bool(mainPeer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
             "participants": (presentation.groupCall?.data?.participantCount).map(Value.int) ?? .null,
             "scheduled": .bool(presentation.groupCall?.activeCall.scheduleTimestamp != nil),
-            "canCall": .bool(mainPeer?.canCall == true), "monoforum": .bool(chatInteraction.isMonoforum),
+            "canCall": .bool(mainPeer?.canCall == true), "deleted": .bool(mainPeer?.isDeleted == true), "monoforum": .bool(chatInteraction.isMonoforum),
         ])
         callHidden = peerPlan?["call"]?.isTruthy != true
         titleLoom.updateStatus(peerPlan?["status"]?.isTruthy == true ? peerViewMonoforumMainPeer(peerView) ?? mainPeer : nil, animated: animated)
