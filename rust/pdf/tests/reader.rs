@@ -241,3 +241,17 @@ fn a_repair_while_a_pack_is_read_gives_the_pages_of_swift() {
     assert_eq!(File::open(order).map(|file| file.pages.len()), Some(3));
     assert_eq!(File::open(nested).map(|file| file.pages.len()), Some(1));
 }
+
+#[test]
+fn repair_finds_object_and_trailer_across_block_edges() {
+    for padding in 0..64 {
+        let mut bytes = ROOT.to_vec();
+        bytes.resize(bytes.len() + 96 + padding, b'x');
+        bytes.extend(b">2 0 obj<</Kids[3 0 R]>>endobj\n3 0 obj<</MediaBox[0 0 42 21]>>endobj");
+        bytes.extend([b'x'; 96]);
+        bytes.extend(b"\ntrailer<</Root 1 0 R/Size 4>>");
+        let file = File::open(&bytes).unwrap();
+        assert_eq!(file.size(0), Some((42., 21.)));
+        assert_eq!(file.trailer["Size"].integer(), Some(4));
+    }
+}
