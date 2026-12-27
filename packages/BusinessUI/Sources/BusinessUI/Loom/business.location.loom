@@ -21,7 +21,7 @@ state changed = false
 state unsaved = false from ui.unsaved(changed)
 state themeKey = 0 from theme.key()
 
-func mapped(text, point) = text == nil || text == "" ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
+func mapped(text, point) = (text ?? "") == "" && point.lat == nil ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
 func savedAddress() = loc != nil && loc.enabled ? loc.address : nil
 func currentPoint() = editedPoint ?? loc ?? ["lat": nil, "lon": nil]
 func onMap() {
