@@ -163,7 +163,7 @@ struct ChatLoomDrawnAudio {
             families.formUnion(used)
         }
         let rect = CGRect(origin: origin, size: layout.layoutSize)
-        guard ChatLoomDrawnRecord.validRect(rect) else { return nil }
+        guard ChatLoomDrawnRecord.validNonNegativeRect(rect) else { return nil }
         entries.append(Entry(suffix: slotPrefix + suffix, text: ChatLoomTextBubble.Text(layout, drawingSize: layout.layoutSize, origin: origin), placed: placed, isFileAction: isFileAction))
         return rect
     }
@@ -326,7 +326,7 @@ struct ChatLoomDrawnAudio {
         let label = LoomCoreTextBackend.Label(file.fileName ?? "Unknown.file", font: .medium(.text), color: presentation.text.cgColor)
         let title = ChatHostSelectableText(host: name, label: label, interactions: TextViewInteractions(), mayItems: false)
         let placedName = nameFrame.offsetBy(dx: content.minX, dy: content.minY)
-        guard ChatLoomDrawnRecord.validRect(nameFrame), add("fn", title, at: placedName.origin, isFileAction: true) != nil else { return false }
+        guard add("fn", title, at: placedName.origin, isFileAction: true) != nil else { return false }
         if !System.supportsTransparentFontDrawing, item.presentation.scaleFactor == 1 {
             let background = item.presentation.chat.bubble(item.isIncoming, item.renderType == .bubble).background
             boxes.append(.init(frame: placedName, color: background, radius: 0, bar: nil))

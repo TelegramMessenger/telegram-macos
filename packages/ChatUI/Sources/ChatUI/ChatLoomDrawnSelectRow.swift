@@ -19,7 +19,7 @@ extension ChatLoomDrawnRowChrome {
     static func addFactCheck(_ layout: FactCheckMessageLayout, frame: CGRect, into chrome: inout Self) -> Bool {
         let main = layout.presentation.activity.main
         let size = ChatHistoryStatus.size
-        guard valid(frame), let panel = ChatHistoryStatus.plan("factCheck", [
+        guard ChatLoomDrawnChrome.valid(frame), let panel = ChatHistoryStatus.plan("factCheck", [
             "frame": ChatLoomDrawnRecord.rect(frame), "title": size(layout.title.layoutSize), "body": size(layout.text.layoutSize),
             "what": size(layout.whatThisLayout.layoutSize), "lines": .int(layout.text.lineCount), "revealed": .bool(layout.revealed),
             "clarification": .bool(layout.clarification != nil), "bar": ChatLoomReplyBar(colors: layout.presentation.activity).value,
@@ -30,7 +30,7 @@ extension ChatLoomDrawnRowChrome {
             guard case let .record(point) = panel[slot], let x = point["x"]?.asFiniteDouble, let y = point["y"]?.asFiniteDouble,
                   let used = ChatLoomTextBubble.textFamilies(layout) else { return false }
             let rect = CGRect(origin: CGPoint(x: x, y: y), size: layout.layoutSize)
-            guard valid(rect) else { return false }
+            guard ChatLoomDrawnChrome.valid(rect) else { return false }
             chrome.families.formUnion(used)
             chrome.parts.append(.init(suffix: suffix, text: .init(layout, drawingSize: layout.layoutSize, origin: rect.origin)))
             return true

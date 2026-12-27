@@ -1432,8 +1432,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard state.map({ ChatLoomTextBubble.valid($0.frame) }) ?? true, read.map({ ChatLoomTextBubble.valid($0.frame) }) ?? true else { return nil }
         var chrome = ChatLoomDrawnRowChrome(families: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat ? [.secret] : [], account: context.account, stamp: stamp)
         let delivery = ChatCompactChrome.Delivery.make(right, stamp: stamp, look: statusLook)
-        guard right.sending == nil || delivery?.clock.map({ ChatLoomDrawnRowChrome.valid($0.frame) }) == true,
-              right.failed == nil || delivery?.failed.map({ ChatLoomDrawnRowChrome.valid($0.frame) }) == true else { return nil }
+        guard right.sending == nil || delivery?.clock.map({ ChatLoomDrawnChrome.valid($0.frame) }) == true,
+              right.failed == nil || delivery?.failed.map({ ChatLoomDrawnChrome.valid($0.frame) }) == true else { return nil }
         delivery?.append(to: &chrome)
         if let visibilityBadge, let frame = geometry.visibilityBadgeFrame {
             visibilityBadge.add(frame: frame, to: &chrome)

@@ -229,11 +229,6 @@ struct ChatLoomDrawnRowChrome {
         }
     }
 
-    @inline(__always)
-    static func valid(_ rect: CGRect) -> Bool {
-        ChatLoomDrawnRecord.validRect(rect)
-    }
-
     static func badgePressID(_ region: ChatLoomTextBubble.Region, key: Int) -> String {
         "badge-\(region.rawValue)-\(key)"
     }
@@ -273,7 +268,7 @@ struct ChatLoomDrawnRowChrome {
 
     private mutating func addComments(_ data: Comments, _ place: LoomRecord) -> Bool {
         let bar = CGSize(width: data.width, height: ChatHistoryMetrics.channelCommentsBubbleHeight)
-        guard let plan = ChatHistoryStatus.plan("commentsBar", .record(place.merging(["bar": ChatHistoryStatus.size(bar)]))), let frame = ChatHistoryStatus.rect(plan["frame"]), Self.valid(frame),
+        guard let plan = ChatHistoryStatus.plan("commentsBar", .record(place.merging(["bar": ChatHistoryStatus.size(bar)]))), let frame = ChatHistoryStatus.rect(plan["frame"]), ChatLoomDrawnChrome.valid(frame),
               let leading = plan["leading"]?.asFiniteDouble, let trailing = plan["trailing"]?.asFiniteDouble else { return false }
         comments = CommentsFooter(frame: frame, bodyInset: (leading, trailing), data: data, icon: theme.icons[.channel_comments_bubble],
                                   arrow: theme.icons[.channel_comments_bubble_next])
