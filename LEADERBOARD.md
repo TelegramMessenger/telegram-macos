@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3460 | Legend | 89 | 27 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3219 | Legend | 96 | 15 | 154 |
-| 18 | [@null00x](https://github.com/null00x) | 2938 | Legend | 53 | 24 | 651 |
+| 18 | [@null00x](https://github.com/null00x) | 3013 | Legend | 54 | 25 | 651 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 20 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 21 | [@Zebatuq](https://github.com/Zebatuq) | 2769 | Legend | 71 | 15 | 30 |
@@ -81,9 +81,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 32 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 33 | [@null-nick](https://github.com/null-nick) | 1688 | Legend | 97 | 13 | 6 |
 | 34 | [@TinyFrontier](https://github.com/TinyFrontier) | 1572 | Legend | 25 | 15 | – |
-| 35 | [@farmneft](https://github.com/farmneft) | 1474 | Legend | 56 | 21 | 346 |
-| 36 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
-| 37 | [@waitmyhomie](https://github.com/waitmyhomie) | 1449 | Legend | 37 | 6 | 299 |
+| 35 | [@waitmyhomie](https://github.com/waitmyhomie) | 1524 | Legend | 38 | 7 | 299 |
+| 36 | [@farmneft](https://github.com/farmneft) | 1474 | Legend | 56 | 21 | 346 |
+| 37 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
 | 38 | [@ZHURIk29](https://github.com/ZHURIk29) | 1432 | Legend | 34 | 12 | 31 |
 | 39 | [@roxyash](https://github.com/roxyash) | 1427 | Legend | 25 | 12 | 56 |
 | 40 | [@TheStalin1](https://github.com/TheStalin1) | 1343 | Legend | 100 | 3 | 58 |
