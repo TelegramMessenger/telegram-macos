@@ -1,4 +1,4 @@
-use crate::letters::{contains, is_blank, is_number};
+use crate::letters::{contains, is_blank, is_decimal};
 
 pub(super) fn horizontal(c: char) -> bool {
     is_blank(c) && !matches!(c, '\n' | '\r' | '\x0b' | '\x0c' | '\u{85}' | '\u{2028}' | '\u{2029}')
@@ -13,7 +13,7 @@ fn list_item(line: &str) -> bool {
     if let Some(rest) = s.strip_prefix(['-', '*', '+']) {
         return has_content(rest);
     }
-    let rest = s.trim_start_matches(is_number);
+    let rest = s.trim_start_matches(is_decimal);
     rest.len() < s.len() && rest.strip_prefix(['.', ')']).is_some_and(has_content)
 }
 

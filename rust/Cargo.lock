@@ -250,6 +250,7 @@ name = "telegram-pdf"
 version = "0.1.0"
 dependencies = [
  "path-raster",
+ "telegram-characters",
  "telegram-picture-compression",
 ]
 
