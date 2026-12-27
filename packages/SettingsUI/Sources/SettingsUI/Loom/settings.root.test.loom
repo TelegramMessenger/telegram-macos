@@ -521,6 +521,13 @@ test "Escape dismisses layer search even when a result owns focus" {
     expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
 }
 
+test "Back closes Settings search and never opens it" {
+    handle("searchEscape", args: [true, false, false, true])
+    expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+    handle("searchEscape", args: [false, false, false, true])
+    expect(!state("searchEscapeHandled"))
+}
+
 test "Escape activates an unfocused Settings search" {
     handle("searchEscape", args: [false, false, false])
     expect(state("searchEscapeHandled"))

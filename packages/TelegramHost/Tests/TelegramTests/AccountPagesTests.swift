@@ -363,6 +363,15 @@ final class AccountPagesTests: AccountPageTestCase {
             type(125)
             XCTAssertEqual(shell.chatList.loomRows?.highlightedKey != nil, isShown)
         }
+        let hadBackButton = Platform.hasBackButton
+        Platform.hasBackButton = true
+        defer { Platform.hasBackButton = hadBackButton }
+        for isLeft in [true, false] {
+            if isLeft { shell.showContacts() }
+            type(53)
+            XCTAssertTrue(shell.tabController.current === shell.navigation)
+            XCTAssertEqual([list, shell.chatList].map(\.pane.searchView.state), [.None, .None])
+        }
         XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
     }
 
