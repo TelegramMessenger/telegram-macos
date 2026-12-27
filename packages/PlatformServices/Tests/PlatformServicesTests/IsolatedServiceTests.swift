@@ -27,7 +27,7 @@ final class IsolatedServiceTests: XCTestCase {
             try files.createDirectory(at: folder.appendingPathComponent(name), withIntermediateDirectories: true)
         }
         let helper = IsolatedHelper(name: "files", operations: [], files: ["Old.resources", "New.resources", "Both.resources", "Absent.resources", "Fixed.dat"])
-        XCTAssertEqual(helper.files(in: folder).map(\.lastPathComponent), ["Old.resources", "New.bundle", "Both.resources", "Absent.resources", "Fixed.dat"])
+        XCTAssertEqual(helper.files(in: folder).map(\.lastPathComponent), ["Old.resources", "New.bundle", "Both.resources", "Both.bundle", "Absent.resources", "Fixed.dat"])
     }
 
     func testAPlatformWithoutHelpersFailsClosed() {
