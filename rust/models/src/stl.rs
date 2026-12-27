@@ -2,7 +2,7 @@ use crate::assembly::Assembly;
 use crate::cursor::{ByteCursor, key};
 use crate::error::Error;
 use crate::math::{self, IDENTITY, Mat3, Vec3};
-use crate::parallel::share;
+use crate::parallel::{parts, share};
 use crate::payload::Mesh;
 
 const HEADER: usize = 84;
@@ -53,7 +53,8 @@ fn is_binary(bytes: &[u8]) -> bool {
 }
 
 pub fn read(bytes: &[u8], assembly: &mut Assembly, threads: usize) -> Result<(), Error> {
-    let mesh = if is_binary(bytes) { read_binary(bytes, assembly)? } else { read_ascii(bytes, assembly, threads)? };
+    let mesh =
+        if is_binary(bytes) { read_binary(bytes, assembly, threads)? } else { read_ascii(bytes, assembly, threads)? };
     let material = assembly.default_material()?;
     assembly.add_unindexed(Mesh { material, ..mesh })
 }
@@ -78,7 +79,7 @@ fn floats<const N: usize>(bytes: &[u8]) -> [f32; N] {
     out
 }
 
-fn read_binary(bytes: &[u8], assembly: &Assembly) -> Result<Mesh, Error> {
+fn read_binary(bytes: &[u8], assembly: &Assembly, threads: usize) -> Result<Mesh, Error> {
     let limits = assembly.limits();
     let count = facet_count(bytes).ok_or(Error::Malformed)?;
     if count > limits.max_triangles || count > limits.max_vertices / 3 {
@@ -87,15 +88,37 @@ fn read_binary(bytes: &[u8], assembly: &Assembly) -> Result<Mesh, Error> {
     if count > (bytes.len() - HEADER) / FACET {
         return Err(Error::Malformed);
     }
-    let placement = Placement::new();
     let mut mesh = empty();
     mesh.positions = vec![0.0; count * 9];
     mesh.normals = vec![0.0; count * 9];
+    let facets = bytes[HEADER..HEADER + count * FACET].as_chunks::<FACET>().0;
+    let positions = mesh.positions.as_chunks_mut::<9>().0;
+    let normals = mesh.normals.as_chunks_mut::<9>().0;
+    let mut results = [Ok(()); 8];
+    let workers = parts(threads, count, 1 << 15).min(results.len());
+    if workers == 1 {
+        read_facets(facets, positions, normals)?;
+        mesh.indices = (0..count as u32 * 3).collect();
+    } else {
+        let block = count.div_ceil(workers).max(1);
+        std::thread::scope(|scope| {
+            let blocks = facets.chunks(block).zip(positions.chunks_mut(block)).zip(normals.chunks_mut(block));
+            for (((input, points), directions), result) in blocks.zip(&mut results) {
+                share(scope, move || *result = read_facets(input, points, directions));
+            }
+            mesh.indices = (0..count as u32 * 3).collect();
+        });
+        for result in results {
+            result?;
+        }
+    }
+    Ok(mesh)
+}
+
+fn read_facets(facets: &[[u8; FACET]], positions: &mut [[f32; 9]], normals: &mut [[f32; 9]]) -> Result<(), Error> {
+    let placement = Placement::new();
     let mut finite = true;
-    let facets = bytes[HEADER..HEADER + count * FACET].as_chunks::<FACET>().0.iter();
-    for ((facet, positions), normals) in
-        facets.zip(mesh.positions.as_chunks_mut::<9>().0.iter_mut()).zip(mesh.normals.as_chunks_mut::<9>().0.iter_mut())
-    {
+    for ((facet, positions), normals) in facets.iter().zip(positions).zip(normals) {
         let values: [f32; 12] = floats(&facet[..48]);
         let (normal, a, b, c) = (
             [values[0], values[1], values[2]],
@@ -116,8 +139,7 @@ fn read_binary(bytes: &[u8], assembly: &Assembly) -> Result<Mesh, Error> {
     if !finite {
         return Err(Error::Malformed);
     }
-    mesh.indices = (0..count as u32 * 3).collect();
-    Ok(mesh)
+    Ok(())
 }
 
 fn vector(words: &mut ByteCursor, limit: usize) -> Option<Vec3> {
