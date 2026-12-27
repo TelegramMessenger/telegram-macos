@@ -11,9 +11,15 @@
     "russian": {"strings": {"Premium.Period.Price": "%@/мес."}},
     "fee": {"state": {"feeOn": true, "fee": "500"}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
     "approval": {"state": {"approval": true}},
+    "slow": {"libraries": {"peers.createInviteLink": {"value": "test-url", "delayMs": 500}}},
+    "rename": {"state": {"invite": {"url": "test-url", "title": "Friends", "approval": false, "joined": 0}}, "libraries": {"peers.editInviteLink": {"value": true, "delayMs": 500}}},
+    "retry": {"libraries": {
+      "peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""},
+      "peers.createInviteLink": {"sequence": [{"error": "failed", "delayMs": 500}, {"value": "test-url"}]}
+    }},
     "public": {"libraries": {"peers.peer": {"id": "100", "kind": "group", "title": "Friends", "username": "friends"}}},
     "editing": {"state": {"isEditing": true, "feeOn": true, "fee": "100", "expires": 86400, "uses": 10}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
     "tooMuch": {"state": {"feeOn": true, "fee": "3000"}, "libraries": {"peers.peer": {"id": "100", "kind": "channel", "title": "Friends", "username": ""}}},
-    "saving": {"state": {"saving": true, "button": {"title": "EditInvitation.OK.Create", "loading": true}}}
+    "saving": {"state": {"saving": true, "submitted": {"name": "Friends", "fee": ""}, "button": {"title": "EditInvitation.OK.Create", "loading": true}}}
   }
 }

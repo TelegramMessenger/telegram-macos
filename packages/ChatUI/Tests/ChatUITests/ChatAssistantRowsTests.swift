@@ -113,7 +113,7 @@ extension ChatHistoryMediaModeTests {
         board.setString("a caption", forType: .string)
         editor.pasteSelection { XCTFail("A rejected file must not paste its caption") }
         XCTAssertEqual(previews.count, 1)
-        board.copy("a caption")
+        board.copy("a://caption")
         board.setData(pdf, forType: .pdf)
         XCTAssertEqual(editor.readEditorSelection(from: board), true)
         XCTAssertTrue(texts.isEmpty)
@@ -124,7 +124,7 @@ extension ChatHistoryMediaModeTests {
         let gif = try XCTUnwrap(Data(base64Encoded: "R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="))
         let imported = expectation(description: "GIF preview")
         interaction.presentPreviewSender = { urls, _, _, _ in previews.append(urls); imported.fulfill() }
-        board.copy("GIF caption")
+        board.copy("gif://caption")
         board.setData(gif, forType: PlatformPasteboardType("com.compuserve.gif"))
         editor.pasteSelection { XCTFail("Expected an attachment") }
         wait(for: [imported], timeout: 5)

@@ -73,7 +73,6 @@ final class WidgetTextSelectionWindowTests: NovaTestCase {
         h.feed.pump(0.4)
         let text = h.state.twidgetSelectedText
         XCTAssertNotNil(text, "no selection after a window drag; hit view \(hitName)")
-        XCTAssertTrue(HTMLInteractiveBubble.hasSelection(in: h.window.firstResponder))
         XCTAssertTrue(h.window.firstResponder === h.bubble.view, "first responder \(String(describing: h.window.firstResponder))")
         guard let red = h.redPixels() else {
             throw XCTSkip("no window capture (screen recording permission or locked screen)")

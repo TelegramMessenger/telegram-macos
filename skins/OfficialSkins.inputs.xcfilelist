@@ -161,6 +161,7 @@ $(SRCROOT)/skins/tdesktop/components/FolderTabBadge.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabButton.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabIndicator.loom
 $(SRCROOT)/skins/tdesktop/components/Footer.loom
+$(SRCROOT)/skins/tdesktop/components/GalleryCloseButton.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryControlButton.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryControlsBar.loom
 $(SRCROOT)/skins/tdesktop/components/GifPanelTab.loom
@@ -753,6 +754,8 @@ $(SRCROOT)/skins/tdesktop/icons/td_top_bar_news_collapse.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_news_expand.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_profile.svg
 $(SRCROOT)/skins/tdesktop/icons/td_top_bar_search.svg
+$(SRCROOT)/skins/tdesktop/icons/viewer_close.svg
+$(SRCROOT)/skins/tdesktop/icons/viewer_close_shadow.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_fast_save.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_more.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_rotate.svg

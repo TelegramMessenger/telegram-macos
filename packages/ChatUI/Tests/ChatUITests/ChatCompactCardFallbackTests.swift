@@ -94,7 +94,7 @@ extension ChatHistoryMediaModeTests {
             func drawAction(_ fitted: ChatCompactContactCard) throws -> ChatLoomTextBubble.Text {
                 let size = fitted.contentSize
                 let backdrop = try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 400, height: size.height + 40))
-                var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: context, width: 400, textOffset: 0, backdrop: backdrop,
+                var chrome = ChatLoomDrawnChrome(rowItem: nil, rowContext: context, backdrop: backdrop,
                                                  content: CGRect(x: 11, y: 8, width: size.width, height: size.height), stamp: .zero,
                                                  time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
                 let bubble = try XCTUnwrap(ChatLoomDrawnContact.draw(fitted.drawn(context: context, scale: 1), size: size, chrome: &chrome))

@@ -157,8 +157,8 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         case "closeRoot": context.bindings.rootNavigation().close()
         case "focusTab":
             leavingSettings(for: navigation) { [self] in
-                if tabController.current === settings { showChatList() }
-                (tabController.current === navigation ? navigation.controller : tabController.current)?.focusSearch(animated: args.first?.isTruthy == true, text: args.last?.asString)
+                if tabController.current === settings || tabController.current === phoneCalls { showChatList() }
+                ((tabController.current as? LoomNavigationHost)?.controller ?? tabController.current)?.focusSearch(animated: args.first?.isTruthy == true, text: args.last?.asString)
             }
         case "openChat":
             if let index = args.first?.asInt { activeList?.openChat(index, force: args.last?.isTruthy == true) }

@@ -1,4 +1,5 @@
 import ChatPermissions
+import EmojiCatalog
 import Foundation
 import LoomCore
 import LoomTelegramAPI
@@ -1153,8 +1154,8 @@ private func folderPredicate(_ data: ChatListFilterData, includePeers: Set<PeerI
         return !categories.isDisjoint(with: chatCategory(peer, isContact: isContact))
     }
 }
-func archivedNamespace(_ name: String) -> ArchivedStickerPacksNamespace { LoomAppDataAccountBackend.archivedNamespace(name) ?? .stickers }
-func packNamespace(_ name: String) -> ItemCollectionId.Namespace { LoomAppDataAccountBackend.collectionNamespace(archivedNamespace(name)) }
+func archivedNamespace(_ name: String) -> ArchivedStickerPacksNamespace { LoomAppDataAccountBackend.archivedNamespaces[name] ?? .stickers }
+func packNamespace(_ name: String) -> ItemCollectionId.Namespace { stickerPackNamespaces[name] ?? Namespaces.ItemCollection.CloudStickerPacks }
 func stickerScope(_ name: String) -> SearchStickersScope {
     switch name {
     case "installed": return [.installed]

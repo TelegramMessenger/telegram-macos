@@ -63,6 +63,7 @@ class HostHelpersTests(unittest.TestCase):
             library.touch()
             for age, stays in ((100, True), (-100, False)):
                 program.write_text("program")
+                program.chmod(0o755)
                 os.utime(library, (program.stat().st_mtime - age,) * 2)
                 build.forget_older(program)
                 self.assertEqual(program.is_file(), stays)

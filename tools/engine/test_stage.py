@@ -121,6 +121,14 @@ class CopyTests(FolderTests):
         self.git("update-index", "--add", "--cacheinfo", f"120000,{blob},folder/link")
         self.assertEqual(files.links(self.root, self.root / "folder"), {self.root / "folder/link"})
 
+    @unittest.skipIf(sys.platform == "win32", "POSIX raw bytes paths")
+    def test_links_accept_non_utf8_paths(self):
+        raw = b"folder/link-\xff"
+        listed = b"120000 abcdef 0\t" + raw + b"\0"
+        with patch.object(files, "git", return_value=listed):
+            found = files.links(self.root, self.root / "folder")
+        self.assertEqual({os.fsencode(path) for path in found}, {os.fsencode(self.root / os.fsdecode(raw))})
+
     def test_mirror_replaces_changed_files_and_keeps_build_folders(self):
         for name, data in {"new/a": b"1", "new/b/c": b"2", "new/d": b"3", "old/a": b"0", "old/b": b"file", "old/d/e": b"folder", "old/gone": b"", "old/native/target/lib": b"built", "new/native/src": b"4"}.items():
             self.put(name, data)
@@ -132,6 +140,13 @@ class CopyTests(FolderTests):
         self.assertEqual((self.root / "old/native/target/lib").read_bytes(), b"built")
         self.assertEqual(same.stat().st_mtime, 1)
 
+    def test_mirror_skips_reading_files_of_different_sizes(self):
+        self.put("new/a", b"new")
+        destination = self.put("old/a", b"old content")
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("unexpected comparison read")):
+            files.mirror(self.root / "new", self.root / "old")
+        self.assertEqual(destination.read_bytes(), b"new")
+
     @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
     def test_mirror_leaves_the_target_of_a_link_alone(self):
         self.put("mine/notes")
@@ -140,6 +155,56 @@ class CopyTests(FolderTests):
         (self.root / "old/a").symlink_to(self.root / "mine")
         files.mirror(self.root / "new", self.root / "old")
         self.assertEqual((files.listed(self.root / "mine"), files.listed(self.root / "old")), ({"notes"}, {"a/b"}))
+
+    def test_mirror_detaches_only_a_changed_hard_link(self):
+        changed = self.put("original/changed.swift", b"before")
+        unchanged = self.put("original/unchanged.swift", b"same")
+        self.put("new/changed.swift", b"after")
+        self.put("new/unchanged.swift", b"same")
+        changed.chmod(0o750)
+        old = self.root / "old"
+        old.mkdir()
+        os.link(changed, old / changed.name)
+        os.link(unchanged, old / unchanged.name)
+        before = changed.stat()
+        files.mirror(self.root / "new", old)
+        self.assertEqual(changed.read_bytes(), b"before")
+        self.assertEqual((old / changed.name).read_bytes(), b"after")
+        self.assertFalse(os.path.samefile(changed, old / changed.name))
+        self.assertEqual(changed.stat().st_mtime_ns, before.st_mtime_ns)
+        self.assertEqual((old / changed.name).stat().st_mode, changed.stat().st_mode)
+        self.assertTrue(os.path.samefile(unchanged, old / unchanged.name))
+
+    def test_failed_mirror_copy_does_not_change_a_hard_link(self):
+        original = self.put("original/a.swift", b"before")
+        self.put("new/a.swift", b"after")
+        old = self.root / "old"
+        old.mkdir()
+        os.link(original, old / original.name)
+
+        def incomplete(source, destination):
+            Path(destination).write_bytes(b"partial")
+            raise OSError("no space left")
+
+        with patch.object(files.shutil, "copyfile", incomplete), self.assertRaisesRegex(OSError, "no space left"):
+            files.mirror(self.root / "new", old)
+        self.assertEqual(original.read_bytes(), b"before")
+        self.assertEqual((old / original.name).read_bytes(), b"before")
+        self.assertTrue(os.path.samefile(original, old / original.name))
+        self.assertEqual(list(old.iterdir()), [old / original.name])
+
+    def test_failed_mirror_replacement_leaves_the_hard_link_and_no_temporary_files(self):
+        original = self.put("original/a.swift", b"before")
+        self.put("new/a.swift", b"after")
+        old = self.root / "old"
+        old.mkdir()
+        os.link(original, old / original.name)
+        with patch.object(Path, "replace", side_effect=PermissionError("busy")), self.assertRaisesRegex(PermissionError, "busy"):
+            files.mirror(self.root / "new", old)
+        self.assertEqual(original.read_bytes(), b"before")
+        self.assertEqual((old / original.name).read_bytes(), b"before")
+        self.assertTrue(os.path.samefile(original, old / original.name))
+        self.assertEqual(list(old.iterdir()), [old / original.name])
 
     @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
     def test_mirror_refuses_a_link_at_the_destination_root(self):
@@ -364,6 +429,34 @@ class EngineTests(FolderTests):
         self.assertEqual(self.staged(), {*self.NAMES, "Package.swift", "cache/generated.stamp", "tree/Package.swift", "notes.txt"})
         self.assertEqual({(self.root / "out" / name).read_bytes() for name in (".build/debug/a.o", "native/target/release/a.a")}, {b"built"})
         self.assertEqual(files.read(self.root / "out/Package.swift"), stage.manifest())
+
+    def test_restaging_a_hardlinked_copy_preserves_the_original_stage(self):
+        recorded = self.put("engine.patch")
+        first, second = self.root / "first", self.root / "second"
+        name = Path("Sources/TelegramCore/Version.swift")
+        value = [b"let version = 1\n"]
+
+        def build(base, cache):
+            for part in stage.PARTS:
+                (base / part).mkdir()
+            (base / name).parent.mkdir(parents=True)
+            (base / name).write_bytes(value[0])
+
+        def run(output):
+            with patch.object(stage, "PATCH", recorded), patch.object(stage, "build_engine", build), patch.object(stage, "check_tools"), \
+                    patch.object(sys, "argv", ["stage.py", str(output)]), contextlib.redirect_stdout(io.StringIO()):
+                stage.main()
+
+        run(first)
+        shutil.copytree(first, second, copy_function=os.link)
+        value[0] = b"let version = 2\n"
+        run(second)
+        for folder in (Path("."), Path("cache/base")):
+            old, new = first / folder / name, second / folder / name
+            self.assertEqual(old.read_bytes(), b"let version = 1\n")
+            self.assertEqual(new.read_bytes(), value[0])
+            self.assertFalse(os.path.samefile(old, new))
+        self.assertFalse((second / "cache/unfinished").exists())
 
     @unittest.skipIf(sys.platform == "win32", "links need a privilege on Windows")
     def test_stage_refuses_linked_mirror_roots_before_changing_the_previous_stage(self):

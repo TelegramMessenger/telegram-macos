@@ -11,11 +11,9 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 use telegram_export_archive::{
-    Error, Host, LARGEST_CHUNK_SIZE, Lock, Outcome, Settings, SyncFile, Temporary, chunk_script,
-    create_file, create_staging, ctr_apply, derive_key_bytes, error_code, hmac_sha256,
-    is_partial_name, is_staging_name, make_folder, new_password, open_file, page_html,
-    password_check_bytes, regular_size, remove_leftover_partials, remove_partial_if_stale,
-    required_space, run, scan, seal_chunk, sweep_staging, write_noting,
+    Error, Host, LARGEST_CHUNK_SIZE, Lock, Outcome, Settings, SyncFile, Temporary, create_file, create_staging, error_code, is_partial_name, is_staging_name, make_folder, new_password, open_file, page_html,
+    regular_size, remove_leftover_partials, remove_partial_if_stale,
+    required_space, run, scan, sweep_staging, write_noting,
 };
 
 struct Cursor<'a> {
@@ -197,95 +195,6 @@ pub fn calc_required_space(chunk_size: u64, input: &[u8], out: &mut [u8]) -> boo
     let required = required_space(sizes, chunk_size);
     out[..8].copy_from_slice(&required.to_le_bytes());
     true
-}
-
-pub fn crypto_derive(iterations: u64, input: &[u8], out: &mut [u8]) -> bool {
-    if out.len() < 64 {
-        return false;
-    }
-    let Ok(iterations) = u32::try_from(iterations) else {
-        return false;
-    };
-    let mut cursor = Cursor::new(input);
-    let Some(password) = cursor.str_u32() else {
-        return false;
-    };
-    let salt = cursor.rest();
-    let Some((enc, auth)) = derive_key_bytes(password, salt, iterations) else {
-        return false;
-    };
-    out[..32].copy_from_slice(&enc);
-    out[32..64].copy_from_slice(&auth);
-    true
-}
-
-pub fn crypto_hmac(_: u64, input: &[u8], out: &mut [u8]) -> bool {
-    if out.len() < 32 {
-        return false;
-    }
-    let mut cursor = Cursor::new(input);
-    let Some(key) = cursor.bytes_u32() else {
-        return false;
-    };
-    let data = cursor.rest();
-    let tag = hmac_sha256(key, data);
-    out[..32].copy_from_slice(&tag);
-    true
-}
-
-pub fn crypto_ctr(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let mut cursor = Cursor::new(input);
-        let key: [u8; 32] = cursor.slice(32)?.try_into().ok()?;
-        let iv: [u8; 16] = cursor.slice(16)?.try_into().ok()?;
-        let mut data = cursor.rest().to_vec();
-        if !ctr_apply(&key, &iv, &mut data) {
-            return None;
-        }
-        Some(data)
-    })
-}
-
-pub fn crypto_seal(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let mut cursor = Cursor::new(input);
-        let enc_key: [u8; 32] = cursor.slice(32)?.try_into().ok()?;
-        let auth_key: [u8; 32] = cursor.slice(32)?.try_into().ok()?;
-        let export_id: [u8; 16] = cursor.slice(16)?.try_into().ok()?;
-        let file_id: [u8; 8] = cursor.slice(8)?.try_into().ok()?;
-        let index = cursor.u32()?;
-        let is_last = cursor.byte()? != 0;
-        let nonce: [u8; 8] = cursor.slice(8)?.try_into().ok()?;
-        let plaintext = cursor.rest();
-        Some(seal_chunk(
-            plaintext, &enc_key, &auth_key, &export_id, file_id, index, is_last, nonce,
-        ))
-    })
-}
-
-pub fn crypto_password_check(_: u64, input: &[u8], out: &mut [u8]) -> bool {
-    if out.len() < 32 || input.len() != 48 {
-        return false;
-    }
-    let Ok(auth_key): Result<[u8; 32], _> = input[..32].try_into() else {
-        return false;
-    };
-    let Ok(export_id): Result<[u8; 16], _> = input[32..48].try_into() else {
-        return false;
-    };
-    let check = password_check_bytes(&auth_key, &export_id);
-    out[..32].copy_from_slice(&check);
-    true
-}
-
-pub fn crypto_chunk_script(index: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let index = u32::try_from(index).ok()?;
-        let mut cursor = Cursor::new(input);
-        let file_id = cursor.str_u32()?;
-        let sealed = cursor.rest();
-        Some(chunk_script(file_id, index, sealed))
-    })
 }
 
 pub fn name_check(kind: u64, input: &[u8], out: &mut [u8]) -> bool {
@@ -987,22 +896,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn required_space_and_crypto_round_trip() {
+    fn required_space_of_a_small_export() {
         let mut out = [0u8; 8];
         assert!(calc_required_space(4 << 20, &[], &mut out));
         assert_eq!(i64::from_le_bytes(out), 4096 + (1 << 20) + (256 << 20));
-        let mut keys = [0u8; 64];
-        let mut derive_in = Vec::new();
-        derive_in.extend_from_slice(&10u32.to_le_bytes());
-        derive_in.extend_from_slice(b"Kp7=mXq2!r");
-        derive_in.extend_from_slice(&(0u8..16u8).collect::<Vec<_>>());
-        assert!(crypto_derive(1000, &derive_in, &mut keys));
-        let hex: String = keys.iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(
-            hex,
-            "99d842f997eae17b1b77dba145f66e4f7db070f904ba3ed9bccff4aae79c6259\
-             bb97d8b47d17d228fd35488d64b388579ec7ab5c30ff2ac8c66f39ec84ad0817"
-        );
     }
 
     fn id(answer: LoomBridgeAnswer) -> u64 {

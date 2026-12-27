@@ -184,7 +184,7 @@ public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, Message
         self.messages = messages
         var thumbs: [String: LoomMediaImages.Item] = [:]
         for message in messages.values {
-            if let item = LoomMediaImages.Item.messageThumbnail(account: permissionContext.account, message: message, fileName: message.file?.fileName) {
+            if let item = LoomMediaImages.Item.messageThumbnail(account: permissionContext.account, message: message, isCovered: permissionContext.coversMedia(of: message), fileName: message.file?.fileName) {
                 thumbs[LoomMediaImages.key(message.id)] = item
             }
         }

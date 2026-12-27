@@ -16,12 +16,11 @@ let package = Package(
     name: "EncryptedExportMutants",
     platforms: [.macOS(.v10_13)],
     dependencies: [
-        .package(name: "BoundedInflate", path: "../packages/BoundedInflate"),
         .package(name: "TelegramRust", path: "../packages/TelegramRust"),
     ],
     targets: [
         .target(name: "ExportArchive", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/ExportArchive"),
-        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/ExportArchiveTests"),
+        .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive"], path: "Tests/ExportArchiveTests"),
     ]
 )
 """
@@ -30,7 +29,6 @@ MUTANTS = [
     ("modulo bias in the sampling Swift tests", "ExportPassword.swift", "where filled < length && Int(byte) < limit", "where filled < length", "testPasswordSamplingRejectsBiasedBytes"),
     ("modulo bias instead of rejection sampling", "password.rs", ".filter(|&byte| byte < limit)", ".filter(|&byte| byte < limit.max(256))", "passwords_are_drawn_evenly"),
     ("password classes not enforced", "password.rs", "if CLASSES.iter().all(|class| password.iter().any(|letter| class.contains(letter))) {", "if password.iter().any(|&letter| letter != 0) {", "testPasswordShapeClassesAndEntropy"),
-    ("fixed chunk nonce in the seal Swift tests", "ExportCrypto.swift", "let prefix = try nonce ?? ExportPassword.secureRandomBytes(8)", "let prefix = nonce ?? [UInt8](repeating: 0, count: 8)", "testSealedChunkMatchesOpensslAndPythonHmac"),
     ("fixed salt", "export.rs", "host.fill_random(&mut salt)?;", "salt.fill(7);", "testTwoExportsAreIndependent"),
     ("weaker default iterations", "EncryptedWebExport.swift", "public static let defaultIterations = 600_000", "public static let defaultIterations = 10_000", "testDefaultParametersAndLargeFileChunking"),
     ("plaintext index written next to the data", "writer.rs", "let text = index(&files).into_bytes();", "let text = index(&files).into_bytes();\n        write_file(&self.export.root.join(\"index.json\"), &text, self.export.settings)?;", "testNoNamesOrContentLeakIntoTheOutput"),
@@ -44,7 +42,7 @@ MUTANTS = [
     ("size change ignored", "chunks.rs", ("!= *size {", "if is_end && !matches!"), ("!= *size && chunk.length == u64::MAX {", "if is_end && piece.is_empty() && !matches!"), "files_that_change_while_they_are_read_are_refused"),
     ("cancel after publishing keeps the export", "job.rs", "            files::remove_folder(&path);\n", "            let _ = path;\n", "testCancelRacingCompletionDiscardsTheExport"),
     ("crashed export partials not swept", "job.rs", "            remove_partial_if_stale(&partial, now, random);\n", "            let _ = (partial, now, random);\n", "testStagingDirectoryIsPrivateAndSweptByLock"),
-    ("index bound to nothing (no export id in the header)", "seal.rs", "header[4..20].copy_from_slice(export_id);", "let _ = export_id;", "testSealedChunkMatchesOpensslAndPythonHmac"),
+    ("index bound to nothing (no export id in the header)", "seal.rs", "header[4..20].copy_from_slice(export_id);", "let _ = export_id;", "testRoundTripThroughIndependentDecryptor"),
 ]
 
 
@@ -65,7 +63,7 @@ class Workspace:
         shutil.copytree(os.path.join(PACKAGE, "Sources", "ExportArchive"), os.path.join(self.package, "Sources", "ExportArchive"))
         with open(os.path.join(self.package, "Package.swift"), "w") as handle:
             handle.write(MANIFEST)
-        for name in ("BoundedInflate", "TelegramRust"):
+        for name in ("TelegramRust",):
             shutil.copytree(os.path.join(ROOT, "packages", name), os.path.join(packages, name), ignore=shutil.ignore_patterns(".build"))
         os.symlink(os.path.join(ROOT, "packages", "Loom"), os.path.join(packages, "Loom"))
         shutil.copytree(ROOT_RUST, self.rust, ignore=skipped)

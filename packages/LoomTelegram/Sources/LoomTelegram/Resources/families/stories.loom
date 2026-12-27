@@ -232,6 +232,9 @@ component StoryStreamReaction(b) {
         Text(b.text).font(size: 10, weight: "bold", design: "rounded").color("#ffffff").lineLimit(1).margin(leading: 28.5, top: 3)
     }.frame(width: b.w, height: b.h).background("#ffac04").cornerRadius(8)
 }
+component StoryHeaderRuns(spans, size) {
+    MeasuredText(spans: spans).font(size: size)
+}
 component StoryTemperature(spans) {
     Text(spans: spans).monospaced("digits").lineLimit(1).accessibility(role: "none")
 }

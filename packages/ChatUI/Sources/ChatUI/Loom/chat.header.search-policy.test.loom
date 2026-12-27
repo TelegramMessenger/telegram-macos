@@ -23,6 +23,13 @@ test "result stepping clamps to the same earlier and later bounds" {
     expect(chatSearchStep(false, 0, 7) == 0)
 }
 
+test "stepping back to the last loaded result asks for older ones" {
+    expect(chatSearchWantsOlder(true, 99, 100))
+    expect(!chatSearchWantsOlder(true, 98, 100))
+    expect(!chatSearchWantsOlder(false, 99, 100))
+    expect(!chatSearchWantsOlder(true, -1, 0))
+}
+
 test "navigation and display count distinguish selected and loaded results" {
     set(output: ["loaded": 4, "total": 10, "index": 0, "token": false])
     expect(chatSearchControls(output).previous && !chatSearchControls(output).next)

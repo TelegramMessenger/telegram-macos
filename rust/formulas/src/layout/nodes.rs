@@ -3,7 +3,7 @@ use std::ops::{Index, IndexMut, Range};
 
 use crate::numbers::{Point, most};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Id(NonZeroU32);
 
 #[derive(Clone, Copy, Debug)]
@@ -32,6 +32,8 @@ pub(super) enum Part {
     Ruled { inner: Id, shift_thickness: Values<2> },
     Boxed { inner: Id, padding_thickness: Values<2> },
     Accented { inner: Id, mark: Id },
+    Rule { thickness: Values<1> },
+    Crossed { inner: Id, rises: bool, falls: bool, thickness: Values<1> },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -82,6 +84,7 @@ impl Nodes {
         let count = |node: &Node| match node.part {
             Part::List { .. } | Part::Accented { .. } => 0,
             Part::Boxed { .. } => 4,
+            Part::Crossed { .. } => 2,
             _ => 1,
         };
         self.nodes.iter().map(count).sum()
@@ -136,7 +139,7 @@ impl Nodes {
         self.list(Chain::default())
     }
 
-    fn measured(&self, first: Option<Id>) -> [f64; 3] {
+    pub fn measured(&self, first: Option<Id>) -> [f64; 3] {
         let mut sizes = [0.0; 3];
         for node in self.chained(first) {
             let above = most(0.0, node.at.y + node.ascent);

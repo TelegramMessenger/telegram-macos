@@ -1,4 +1,4 @@
-import Foundation; import InputDataUI
+import Foundation; import InputDataUI; import TelegramContext
 import ChatCore
 import FeatureNavigation
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
@@ -62,6 +62,12 @@ extension ChatHistoryMediaModeTests {
             interaction.invalidateDeferredSendActions()
             try XCTUnwrap(complete)([file.path])
             XCTAssertEqual(previews, routes.map { $0.1 })
+            let large = file.appendingPathExtension("large"); var limits: [Int64?] = []
+            try Data([0, 0]).write(to: large)
+            AppActions.register(.featureFileSizeLimitExceed) { _, size in size < 2 }; AppActions.register(.featureShowFileLimit) { limits.append($1) }
+            defer { AppActions.unregister(.featureFileSizeLimitExceed); AppActions.unregister(.featureShowFileLimit); try? FileManager.default.removeItem(at: large) }
+            interaction.showSelectedFiles([file.path, large.path], asMedia: false, analyticsContext: interaction.captureAnalyticsContext(), journey: nil)
+            XCTAssertEqual(limits, [2]); XCTAssertEqual(previews.count, routes.count + 1)
 
             let platform = Platform.current
             defer { Platform.install(platform) }

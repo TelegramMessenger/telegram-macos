@@ -269,7 +269,10 @@ class SuiteTests(unittest.TestCase):
 class SubmoduleTests(unittest.TestCase):
     def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
         cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
-                 (["BoundedMemoryTests"], False), (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
+                 (["BoundedMemoryTests"], False), (["UpdateDeltaTests"], True), (["WalletBackupEnvelopesTests"], False),
+                 (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "1"], True),
+                 (["UpdateDeltaTests", "WalletBackupEnvelopesTests", "--shards", "2", "--shard", "2"], False),
+                 (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
                  (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "2"], True)]
         with mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
             for args, needs in cases:

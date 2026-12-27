@@ -13,7 +13,7 @@ public enum inAppLink {
     case peerInfo(link: String, peerId: PeerId, action: ChatInitialAction?, openChat: Bool, postId: Int32?, callback: LinkPeerOpener)
     case followResolvedName(link: String, username: String, postId: Int32?, forceProfile: Bool, context: any AccountContextProtocol, action: ChatInitialAction?, callback: LinkPeerOpener)
     case botCommand(String, (String) -> Void)
-    case callback(String, (String) -> Void)
+    case callback(String, (String) -> Void, LinkType = .plain)
     case code(String, (String) -> Void)
     case hashtag(String, (String) -> Void)
     case socks(link: String, ProxyServerSettings, context: any AccountContextProtocol, applyProxy: (ProxyServerSettings) -> Void)
@@ -30,7 +30,7 @@ public enum inAppLink {
         switch self {
         case let .external(url, _): return url.hasPrefix("mailto:") ? url.replacingOccurrences(of: "mailto:", with: "") : url
         case let .peerInfo(url, _, _, _, _, _), let .followResolvedName(url, _, _, _, _, _, _), let .socks(url, _, _, _), let .passportUnavailable(url, _, _),
-             let .botCommand(url, _), let .callback(url, _), let .code(url, _), let .hashtag(url, _), let .loginCode(url, _): return url
+             let .botCommand(url, _), let .callback(url, _, _), let .code(url, _), let .hashtag(url, _), let .loginCode(url, _): return url
         case let .route(route, _, _): return route.link
         case .nothing: return ""
         }

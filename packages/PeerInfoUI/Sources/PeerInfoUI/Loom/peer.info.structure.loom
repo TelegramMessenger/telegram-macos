@@ -637,18 +637,18 @@ on topicProfile(data) {
     result = ["roles": ["gap": ["height": 20], "shareLink": ["kind": "topicAddress", "title": l10n("PeerInfo.sharelink"), "copy": l10n("Text.CopyLabel_ShareLink")]], "blocks": managedBlocks(rows, ["header": 0, "shareLink": 1, "media": 2], false)]
 }
 
-func retyped(text, original) = text == nil || text == original || trim(text) == original ? nil : trim(text)
+func retyped(text, original, opened) = text == nil || contains([original, opened], text) || trim(text) == (original ?? "") ? nil : trim(text)
 
 func profileManagedChanges(d) {
-    let typed = retyped(d.title, d.originalTitle)
+    let typed = retyped(d.title, d.originalTitle, d.opened.title)
     let title = typed == nil ? nil : typedName.title(typed)
-    let description = d.cached && d.description != (d.originalDescription ?? "") ? d.description : nil
+    let description = d.cached ? retyped(d.description, d.originalDescription, d.opened.about) : nil
     return ["title": title, "description": description, "invalid": title == "", "changed": title != nil || description != nil]
 }
 
 func profileUserChanges(d) {
-    let first = retyped(d.first, d.originalFirst)
-    let last = retyped(d.last, d.originalLast)
+    let first = retyped(d.first, d.originalFirst, d.opened.firstName)
+    let last = retyped(d.last, d.originalLast, d.opened.lastName)
     let note = !d.bot && d.noteChanged
     let rename = first != nil || last != nil
     let name = d.bot || !rename ? ["first": first, "last": last] : typedName.person(first ?? d.contactFirst, last ?? d.originalLast)

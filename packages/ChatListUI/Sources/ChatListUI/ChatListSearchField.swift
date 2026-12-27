@@ -102,37 +102,30 @@ public final class ChatListSearchField {
         loom.change(state: state == .Focus ? .focus : .none, animated: animated)
     }
 
-    public func setString(_ string: String) {
-        loom.setString(string)
-    }
+    public func setString(_ string: String) { loom.setString(string) }
 
     public func cancel(_ animated: Bool) {
         loom.cancel(animated)
     }
 
-    public func cancelSearch() {
-        loom.cancelSearch()
-    }
+    public func cancelSearch() { loom.cancelSearch() }
 
-    public func changeResponder(_ animated: Bool = true) -> Bool {
-        if state == .Focus { cancelSearch() } else { change(state: .Focus, animated) }
-        return true
+    func toggle() {
+        if state == .Focus { cancelSearch() } else { change(state: .Focus, true) }
     }
 
     private func installHandlers() {
         guard let window = loom.window as? HandlerWindow else { return }
         removeHandlers()
         handlersWindow = window
-        window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ -> KeyHandlerResult in
-            guard let self else { return .rejected }
-            self.setString("")
-            return self.changeResponder() ? .invoked : .rejected
+        window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in
+            self?.setString("")
+            self?.toggle()
+            return self == nil ? .rejected : .invoked
         }
-        let arrowHandler: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in
-            self?.state == .Focus ? .invokeNext : .rejected
+        [.RightArrow, .LeftArrow].forEach {
+            window.set($0, nil, with: self, priority: .modal) { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected }
         }
-        window.set(.RightArrow, nil, with: self, priority: .modal, arrowHandler)
-        window.set(.LeftArrow, nil, with: self, priority: .modal, arrowHandler)
         window.set(responder: { [weak loom] in loom?.textInput }, with: self, priority: .modal, ignoreKeys: [])
     }
 

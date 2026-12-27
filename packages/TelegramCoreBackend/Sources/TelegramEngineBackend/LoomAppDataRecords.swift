@@ -58,6 +58,7 @@ public struct LoomAppDataRecords {
         }
         var fields: [String: Value] = [
             "id": .string(String(info.id.id)),
+            "kind": .string(info.kind),
             "title": .string(info.title),
             "shortName": .string(info.shortName),
             "count": .int(Int(info.count == 0 ? stored : info.count)),

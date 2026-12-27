@@ -372,13 +372,16 @@ final class AccountPagesTests: AccountPageTestCase {
         }
         pages.close(animated: false)
         XCTAssertTrue(Self.wait { shell.chatList.loomRows?.order.isEmpty == false })
-        shell.showContacts()
-        type(125)
-        type(11, "b")
-        XCTAssertNil(shell.chatList.loomRows?.highlightedKey)
-        XCTAssertEqual([list, shell.chatList].map(\.pane.searchView.state), [.Focus, .None])
+        for (tab, typing) in [(shell.contacts, true), (shell.phoneCalls, false), (shell.contacts, false)] as [(LoomScreenHost, Bool)] {
+            shell.tabController.select(index: try XCTUnwrap(shell.tabController.index(of: tab)))
+            if typing { type(125); type(11, "b") } else { window.perform(shortcut: "global_search") }
+            XCTAssertTrue(shell.chatList.loomRows?.highlightedKey == nil && [list, shell.chatList].map(\.pane.searchView.state) == (tab === shell.contacts ? [.Focus, .None] : [.None, .Focus]), "typing \(typing)")
+            let field = tab === shell.contacts ? list.pane.searchView : shell.chatList.pane.searchView
+            field.setString("an"); window.makeFirstResponder(nil); window.perform(shortcut: "global_search")
+            XCTAssertTrue(field.query == "an" && field.input.map { window.focusTarget === $0 } == true, "the caret comes back, typing \(typing)")
+            [list, shell.chatList].forEach { $0.pane.searchView.change(state: .None, false) }
+        }
         XCTAssertEqual((shell.chatPage as? LoomScreenController)?.appearanceAnimated, true)
-        list.pane.searchView.change(state: .None, false)
 
         window.setFrame(CGRect(x: 0, y: 0, width: 380, height: 600), display: true)
         XCTAssertTrue(Self.wait { window.root.layoutSubtreeIfNeeded(); return context.layout == .single })

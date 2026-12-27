@@ -113,6 +113,22 @@ fn atom(bytes: &mut Vec<u8>, formula: &Formula, atom: &Atom) {
             write!(bytes, "{family}{}", mark.glyph_name().unwrap_or("")).unwrap();
             list(bytes, formula, Some(inner));
         }
+        Content::Brace { list: inner, is_above } => {
+            bytes.extend([b'E', b'0' + u8::from(is_above)]);
+            list(bytes, formula, Some(inner));
+        }
+        Content::Phantom { list: inner, has_width, has_height } => {
+            bytes.extend([b'P', b'0' + u8::from(has_width), b'0' + u8::from(has_height)]);
+            list(bytes, formula, Some(inner));
+        }
+        Content::Crossed { list: inner, rises, falls } => {
+            bytes.extend([b'X', b'0' + u8::from(rises), b'0' + u8::from(falls)]);
+            list(bytes, formula, Some(inner));
+        }
+        Content::Middle(delimiter) => {
+            bytes.push(b'M');
+            boundary(bytes, delimiter);
+        }
         Content::Space(space) => write!(bytes, "S{}", i32::from(space) * 10).unwrap(),
         Content::Style(style) => write!(bytes, "Y{}", style as u8).unwrap(),
         Content::Table(id) => table(bytes, formula, formula.table(id)),
@@ -144,11 +160,17 @@ fn table(bytes: &mut Vec<u8>, formula: &Formula, table: &Table) {
             bytes.push(b'{');
             rows += 1;
         }
+        if cell.has_rule_above {
+            bytes.push(b'=');
+        }
         list(bytes, formula, Some(cell.list));
         starts_row = cell.ends_row;
         if starts_row {
             bytes.push(b'}');
         }
+    }
+    if table.ends_with_rule {
+        bytes.push(b'=');
     }
     assert!(starts_row && rows == table.rows);
 }

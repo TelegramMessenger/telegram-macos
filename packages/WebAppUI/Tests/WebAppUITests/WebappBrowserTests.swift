@@ -182,12 +182,15 @@ final class WebappBrowserTests: WebPageTestCase {
         XCTAssertEqual(shown, "one.ton*")
     }
 
-    func testClosingTheLastTabClosesTheBrowser() throws {
-        try show("one")
-        XCTAssertTrue(state.browser === browser)
-        browser.closeTab()
-        XCTAssertTrue(browser.markAsDeinit)
-        wait { state.browser == nil && browser.window == nil }
+    func testClosingTheLastTabClosesTheBrowserAndAPageWaitsForItsQuestion() throws {
+        for isAnswered in [true, false] {
+            try show("one")
+            XCTAssertNotNil(LoomScreens.present("webapp.popup", context: context, window: browser.window))
+            browser.session.makeLinkManager(for: tabs[0].unique).close(confirm: false)
+            XCTAssertFalse(browser.markAsDeinit)
+            if isAnswered { LoomModals.closeAll() } else { browser.closeTab() }
+            wait { state.browser == nil && browser.window == nil && !LoomModals.has() }
+        }
         browser.addConfirmed(site("two"), analyticsContext: nil)
         XCTAssertEqual(loads("two").count, 0)
     }

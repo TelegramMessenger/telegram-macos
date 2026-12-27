@@ -93,6 +93,25 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("The second ads request replaced the first") { server.requestCount == 2 && server.cancellations.with { $0 } == 1 }
     }
 
+    func testPrivacyChangesAreOnTheirWayUntilTheServerHasThem() throws {
+        let server = PendingPageServer("lobalPrivacySettings"), context = try channelAccount(PeerId(2), server: server), backend = context.loomAppData
+        defer { context.cleanup() }
+        var sending: Value?
+        let stops = [backend.start(try XCTUnwrap(LoomReadRequest(.privacySending, []))) { sending = $0.value }, backend.start(try XCTUnwrap(LoomReadRequest(.archiveSettings, []))) { _ in }]
+        defer { stops.forEach { $0() } }
+        func answer(_ index: Int) { server.pending.with { $0 }[index].completed(.success(NetworkEngineResponse(result: BoxedMessage(Api.GlobalPrivacySettings.globalPrivacySettings(.init(flags: 6, noncontactPeersPaidStars: nil, disallowedGifts: nil))), info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0)))) }
+        waitUntil("The page asked the server") { server.requestCount == 1 }
+        backend.perform(try XCTUnwrap(LoomActionRequest(.setArchiveField, ["keepArchivedUnmuted", false])), LoomCall(trust: .app) { _, _ in })
+        waitUntil("The switch went out") { server.requestCount == 2 }
+        backend.privacyChanges.edit("presence") { $0.hideReadTime = true }
+        waitUntil("The rule went out in its place") { server.requestCount == 3 && server.cancellations.with { $0 } == 1 }
+        [1, 0].forEach(answer)
+        waitUntil("The answer from before brought neither back") { server.requestCount == 4 && server.pending.with { $0[2].payload == $0[3].payload } }
+        XCTAssertEqual(sending, ["keepArchivedUnmuted", "presence"])
+        answer(3)
+        waitUntil("The server has both") { sending == [] }
+    }
+
     private func channelAccount(_ id: PeerId, server: OfflineServer, defaults: TelegramChatBannedRights? = nil) throws -> WiredAccount {
         let offline = try OfflineAccount.open(at: folder().path, server: server) { transaction in
             transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: defaults, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
@@ -339,6 +358,32 @@ final class PageWiringTests: WiringTestCase {
             page.handle("willDisappear")
             waitUntil("The page lets its GIFs go") { page.slotValue("live") == false }
         }
+    }
+
+    func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
+        let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
+        let id = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
+        defer { context.cleanup() }
+        _ = context.account.postbox.transaction { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
+            for (namespace, name) in kinds {
+                let pack = ItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
+                transaction.replaceItemCollectionInfos(namespace: namespace, itemCollectionInfos: [(pack, StickerPackCollectionInfo(id: pack, flags: [], accessHash: 1, title: name, shortName: name, thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 1))])
+                transaction.replaceItemCollectionItems(collectionId: pack, items: [StickerPackItem(index: ItemCollectionItemIndex(index: 0, id: 7), file: file, indexKeys: [])])
+            }
+        }.start()
+        var hooks = context.hooks, previews: [StickerPackReference] = [], found: [String: Value] = [:], errors: [String: Value] = [:]
+        hooks.previewEmojiPack = { pack, _, _ in previews.append(pack) }
+        let backend = LoomAppDataAccountBackend(engine: context.engine, hooks: hooks)
+        for (namespace, name) in kinds {
+            let pack = Value.string(String(namespace + 10)), token = LoomCallToken { if case let .failure(error) = $0 { errors[name] = error.value } }
+            let stop = backend.start(try XCTUnwrap(LoomReadRequest(.resolveStickerPack, [.string(name)]))) { found[name] = try? LoomRecordFields(LoomRecordFields($0.value)["pack"])["kind"] }
+            defer { stop() }
+            waitUntil("The pack is found by its name") { found[name] == .string(name) }
+            backend.perform(try XCTUnwrap(LoomActionRequest(.previewEmojiPack, [pack, false])), LoomCall(trust: .app) { _, _ in })
+            backend.write(try XCTUnwrap(LoomWriteRequest(.setGroupStickerPack, [Value.peerKey(id), pack])), LoomCall(trust: .app, token: token) { _, _ in })
+        }
+        waitUntil("Only the sticker pack is sent") { errors == ["masks": "invalid", "emoji": "invalid"] && server.requestCount == 1 }
+        XCTAssertEqual(previews, [.id(id: Int64(Namespaces.ItemCollection.CloudEmojiPacks) + 10, accessHash: 1)])
     }
 
     private func webPage(_ url: String, _ blocks: [InstantPageBlock]) -> TelegramMediaWebpage {

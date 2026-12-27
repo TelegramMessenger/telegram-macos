@@ -144,8 +144,8 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(updated.timestamp, 999)
         XCTAssertEqual(updated.synchronizeableInputState?.suggestedPost, sync.suggestedPost)
         XCTAssertNil(updated.withUpdatedSynchronizeableInputState(nil).suggestPost)
+        XCTAssertNil(ChatInterfaceState().withUpdatedInputState(ChatTextInputState(inputText: " \t\n")).synchronizeableInputState)
     }
-
     func testChatHistoryEntryAccessors() {
         let m1 = makeMessage(1, timestamp: 1_704_067_200, text: "a")
         let m2 = makeMessage(2, timestamp: 1_704_067_210, text: "b")

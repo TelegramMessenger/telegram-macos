@@ -27,9 +27,7 @@ private final class HoverLinkAvatar: LoomImageSource {
         self.title = title
     }
 
-    func handles(_ name: String) -> Bool {
-        name == HoverLinkAvatar.name
-    }
+    func handles(_ name: String) -> Bool { name == HoverLinkAvatar.name }
 
     func loadImage(_ _: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let signal: Signal<LoomPixelImage?, NoError>
@@ -73,14 +71,15 @@ public var globalLinkExecutor: TextViewInteractions {
         guard let value = value as? inAppLink else { return false }
         if case .code = value { return false }
         if case .external = value { return true }
-        if let origin, origin != value.link, !origin.isEmpty && origin != "‌" { return true }
-        return false
+        return origin.map { $0 != value.link && !$0.isEmpty && $0 != "‌" } ?? false
     }, makeLinkType: { link, url in
         guard let link = link as? inAppLink else { return .plain }
         switch link {
         case .botCommand: return .command
         case .hashtag: return .hashtag
         case .code: return .code
+        case let .callback(_, _, type): return type
+        case .peerInfo("", _, _, _, _, _): return .name
         case .followResolvedName: return url.hasPrefix("@") ? .username : .plain
         case let .external(link, _):
             if LoomText.isValidEmail(link) { return .email }

@@ -419,6 +419,9 @@ public final class ChatInteraction {
     private let requestSessionId:MetaDisposable = MetaDisposable()
     public let editDisposable = MetaDisposable()
     
+    private typealias StoredDraft = (owner: ObjectIdentifier, key: ChatRichTextDraftKey, state: ChatInterfaceState, isTaken: Bool, previous: SavedDraft)
+    private static let storedDrafts = ValuePipe<StoredDraft>()
+    private var missedDraft: StoredDraft?
     private let composerUpdates = MetaDisposable()
     private var savesComposer = true
 
@@ -441,6 +444,8 @@ public final class ChatInteraction {
                 guard let self, self.presentation.interfaceState.inputState != input else { return }
                 self.update(animated: false) { $0.withUpdatedEffectiveInputState(input) }
             }))
+        } else {
+            composerUpdates.set(Self.storedDrafts.signal().start(next: { [weak self] in self?.follow($0) }))
         }
     }
 
@@ -704,11 +709,11 @@ public final class ChatInteraction {
         let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedSize == nil ? .fileUnavailable : .sizeLimit
         if paths.isEmpty {
             journey?.fail(blocker)
-            if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
-            return
+        } else {
+            if paths.count < result.count { journey?.blocked(blocker) }
+            showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
         }
-        if paths.count < result.count { journey?.blocked(blocker) }
-        showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
+        if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
     }
     public var setChatMessageAutoremoveTimeout:(Int32?)->Void = {_ in}
     public var toggleNotifications:(Bool?)->Void = { _ in }
@@ -923,33 +928,16 @@ public final class ChatInteraction {
     
     public let loadingMessage: Promise<Bool> = Promise()
 
-    // A structural rich-text draft (composed in the rich editor) that the plain `ChatTextInputState` can't
-    // represent (lists/tables/media). Stored as its compiled `InstantPage` so it renders read-only in the
-    // composer (InstantPageV2) and sends as a `RichTextMessageAttribute`. nil when there is no rich draft.
-    //
-    // Backed by a process-global per-chat store so the draft survives the chat controller being torn down
-    // and reopened, with its contents stored in the item cache across launches.
     private static let globalRichTextDrafts = ChatRichTextDraftStore<InstantPage, AnalyticsContext>()
-    private var richTextDraftKey: ChatRichTextDraftKey {
-        return richTextDraftKey(threadId: chatLocation.threadId)
-    }
+    private var richTextDraftKey: ChatRichTextDraftKey { richTextDraftKey(threadId: chatLocation.threadId) }
     private func richTextDraftKey(threadId: Int64?) -> ChatRichTextDraftKey {
-        let isWelcome: Bool
-        if case .welcomeMessages = mode.customChatContents?.kind {
-            isWelcome = true
-        } else {
-            isWelcome = false
-        }
+        let isWelcome = if case .welcomeMessages = mode.customChatContents?.kind { true } else { false }
         return ChatRichTextDraftKey(accountId: context.account.id.int64, peerId: peerId.toInt64(), threadId: threadId, isWelcome: isWelcome, isCustomEditor: mode.customChatContents != nil || mode.customChatLink != nil, isWithoutHistory: self.hiddenChatsFloor != nil, assistantConversation: (mode.customChatContents as? ChatCustomComposer)?.conversationId)
     }
     private let richTextDraftPromise = ValuePromise<InstantPage?>(nil, ignoreRepeated: false)
-    private var persistentRichTextDraftId: EngineDataBuffer? {
-        return persistentRichTextDraftId(threadId: chatLocation.threadId)
-    }
+    private var persistentRichTextDraftId: EngineDataBuffer? { persistentRichTextDraftId(threadId: chatLocation.threadId) }
     private func persistentRichTextDraftId(threadId: Int64?) -> EngineDataBuffer? {
-        guard mode.customChatContents == nil, mode.customChatLink == nil else {
-            return nil
-        }
+        guard mode.customChatContents == nil, mode.customChatLink == nil else { return nil }
         let id = EngineDataBuffer(length: 16)
         id.setInt64(0, value: peerId.toInt64())
         id.setInt64(8, value: threadId ?? 0)
@@ -963,19 +951,14 @@ public final class ChatInteraction {
     private var unshownPersistentRichTextDraftKey: ChatRichTextDraftKey?
     private func restrictRichTextDraftAnalyticsContext(_ context: AnalyticsContext) -> AnalyticsContext {
         guard let draft = ChatInteraction.globalRichTextDrafts.entry(for: richTextDraftKey) else { return context }
-        guard let origin = draft.origin, !origin.isExcluded, origin.scope?.isValid == true else {
-            return Analytics.shared.unresolvedContext()
-        }
-        guard !context.isExcluded else { return context }
-        guard let scope = context.scope else { return context }
+        guard let origin = draft.origin, !origin.isExcluded, origin.scope?.isValid == true else { return Analytics.shared.unresolvedContext() }
+        guard !context.isExcluded, let scope = context.scope else { return context }
         guard scope.isValid else { return Analytics.shared.unresolvedContext() }
         return Analytics.shared.captureContext(engine: interactionContext.engine, peerId: peerId, inherited: origin)
     }
     public func setRichTextDraft(_ page: InstantPage?, analyticsContext: AnalyticsContext? = nil, persist: Bool = true) {
         let origin = page == nil ? nil : captureAnalyticsContext(inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
-        if ChatInteraction.globalRichTextDrafts.set(page, for: richTextDraftKey, origin: origin) {
-            invalidateDeferredSendActions()
-        }
+        if ChatInteraction.globalRichTextDrafts.set(page, for: richTextDraftKey, origin: origin) { invalidateDeferredSendActions() }
         revokePrivateComposerAnalytics()
         richTextDraftPromise.set(page)
         if persist, page != nil || unshownPersistentRichTextDraftKey != richTextDraftKey {
@@ -985,21 +968,15 @@ public final class ChatInteraction {
     }
     public func storeRichTextDraftSnapshot(_ page: InstantPage, threadId: Int64?) {
         let key = richTextDraftKey(threadId: threadId)
-        guard let existing = ChatInteraction.globalRichTextDrafts.entry(for: key), ChatInteraction.globalRichTextDrafts.set(page, for: key, origin: existing.origin) else {
-            return
-        }
+        guard let existing = ChatInteraction.globalRichTextDrafts.entry(for: key), ChatInteraction.globalRichTextDrafts.set(page, for: key, origin: existing.origin) else { return }
         invalidateDeferredSendActions()
         storePersistentRichTextDraft(page, threadId: threadId)
     }
     public func persistRichTextDraft(_ page: InstantPage?) {
-        guard unshownPersistentRichTextDraftKey != richTextDraftKey else {
-            return
-        }
+        guard unshownPersistentRichTextDraftKey != richTextDraftKey else { return }
         storePersistentRichTextDraft(page, threadId: chatLocation.threadId)
     }
-    public func reloadRichTextDraft() {
-        richTextDraftPromise.set(richTextDraft)
-    }
+    public func reloadRichTextDraft() { richTextDraftPromise.set(richTextDraft) }
     public func loadPersistentRichTextDraft() {
         if let composer = mode.customChatContents as? ChatCustomComposer {
             guard richTextDraft == nil, context.appConfiguration.isRichTextEditorEnabled, let data = composer.composerDocument,
@@ -1007,26 +984,18 @@ public final class ChatInteraction {
             setRichTextDraft(page, persist: false)
             return
         }
-        guard self.hiddenChatsFloor == nil, richTextDraft == nil, let id = persistentRichTextDraftId else {
-            return
-        }
+        guard hiddenChatsFloor == nil, richTextDraft == nil, let id = persistentRichTextDraftId else { return }
         let key = richTextDraftKey
         _ = (context.engine.data.get(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.richTextComposerDraft, id: id))
         |> deliverOnMainQueue).start(next: { [weak self] entry in
-            guard let self, self.richTextDraftKey == key, let page = entry?.get(ChatRichTextDraftEntry.self)?.page else {
-                return
-            }
+            guard let self, self.richTextDraftKey == key, let page = entry?.get(ChatRichTextDraftEntry.self)?.page else { return }
             guard self.context.appConfiguration.isRichTextEditorEnabled, self.presentation.effectiveInput.inputText.isEmpty else {
                 self.unshownPersistentRichTextDraftKey = key
                 return
             }
-            guard ChatInteraction.globalRichTextDrafts.value(for: key) == nil else {
-                return
-            }
+            guard ChatInteraction.globalRichTextDrafts.value(for: key) == nil else { return }
             self.unshownPersistentRichTextDraftKey = nil
-            if ChatInteraction.globalRichTextDrafts.set(page, for: key) {
-                self.invalidateDeferredSendActions()
-            }
+            if ChatInteraction.globalRichTextDrafts.set(page, for: key) { self.invalidateDeferredSendActions() }
             self.richTextDraftPromise.set(page)
         })
     }
@@ -1042,12 +1011,7 @@ public final class ChatInteraction {
             _ = storeAssistantDocument(page, in: composer)
             return
         }
-        guard self.hiddenChatsFloor == nil else {
-            return
-        }
-        guard let id = persistentRichTextDraftId(threadId: threadId) else {
-            return
-        }
+        guard hiddenChatsFloor == nil, let id = persistentRichTextDraftId(threadId: threadId) else { return }
         if let page {
             _ = context.engine.itemCache.put(collectionId: ApplicationSpecificItemCacheCollectionId.richTextComposerDraft, id: id, item: ChatRichTextDraftEntry(page: page)).start()
         } else {
@@ -1058,9 +1022,7 @@ public final class ChatInteraction {
     public func excludeRichTextDraftAnalytics() {
         guard let draft = ChatInteraction.globalRichTextDrafts.entry(for: richTextDraftKey) else { return }
         draft.origin?.scope?.exclude()
-        if ChatInteraction.globalRichTextDrafts.set(draft.value, for: richTextDraftKey, origin: Analytics.shared.unresolvedContext()) {
-            invalidateDeferredSendActions()
-        }
+        if ChatInteraction.globalRichTextDrafts.set(draft.value, for: richTextDraftKey, origin: Analytics.shared.unresolvedContext()) { invalidateDeferredSendActions() }
         revokePrivateComposerAnalytics()
     }
     
@@ -1078,9 +1040,7 @@ public final class ChatInteraction {
     }
     public var maxInputCharacters: Int32 {
         let presentation = self.presentation
-        guard presentation.state != .normal, let editState = presentation.interfaceState.editState else {
-            return ChatInteraction.maxInput
-        }
+        guard presentation.state != .normal, let editState = presentation.interfaceState.editState else { return ChatInteraction.maxInput }
         guard editState.hasCaptionedMedia else { return messageLengthLimit }
         return Int32(context.limit(.captionLength))
     }
@@ -1109,9 +1069,7 @@ public final class ChatInteraction {
     }
     
     public func startBot(_ payload:String? = nil) {
-        guard !isStartingBot, presentation.peer?.restrictionText(presentation.contentSettings) == nil else {
-            return
-        }
+        guard !isStartingBot, presentation.peer?.restrictionText(presentation.contentSettings) == nil else { return }
         isStartingBot = true
 
         let engine = context.engine
@@ -1615,15 +1573,38 @@ public final class ChatInteraction {
         }))
     }
 
+    private func share(_ state: ChatInterfaceState, previous: SavedDraft) { Self.storedDrafts.putNext((ObjectIdentifier(self), richTextDraftKey, state, drafts.isTaken, previous)) }
+
+    private func follow(_ draft: StoredDraft) {
+        guard draft.owner != ObjectIdentifier(self), draft.key == richTextDraftKey, storesDraft, richTextDraft == nil, !isPreparingForwardSend else { return }
+        missedDraft = drafts.sendWindow() == nil ? nil : draft
+        if missedDraft == nil, drafts.stored == draft.previous, drafts.stored == SavedDraft(presentation.interfaceState) { adopt(draft) }
+    }
+
+    private func adopt(_ draft: StoredDraft) {
+        draftReading.set(nil)
+        modifyDisposable.set(nil)
+        update(animated: false) { $0.updatedInterfaceState { own in
+            let taken = draft.state.withoutEditMessage().updatedEditState { _ in own.editState }
+            return own.suggestPost == own.draftOffer ? taken : taken.withUpdatedSuggestPost(own.suggestPost)
+        } }
+        drafts.didStore(SavedDraft(draft.state), isTaken: draft.isTaken)
+    }
+
+    public func cancelSendWindow() {
+        let field = SavedDraft(presentation.interfaceState), missed = field == drafts.stored || field != SavedDraft(savedInterfaceState) ? missedDraft : nil
+        setSendWindowText { nil }
+        if let missed { adopt(missed) }
+    }
+
     public func setSendWindowText(_ text: @escaping () -> ChatTextInputState?) {
+        missedDraft = nil
         drafts.sendWindow = { text().map { SavedDraft(input: $0) } }
         if savedInterfaceState.inputState.inputText.isEmpty { saveState(false) }
     }
 
     public func saveState(_ force:Bool = true, scrollState: ChatInterfaceHistoryScrollState? = nil, until deadline: DispatchTime? = nil, detached: Bool = false) {
-        if self.hiddenChatsFloor != nil {
-            return
-        }
+        guard hiddenChatsFloor == nil else { return }
         if deadline != nil {
             storePendingRichTextDraft?()
             storePendingRichTextEditorDraft?()
@@ -1634,19 +1615,20 @@ public final class ChatInteraction {
             return
         }
         
-        let peerId = self.peerId
-        let context = self.context
-        let timestamp = Int32(Date().timeIntervalSince1970)
-        let interfaceState = savedInterfaceState.withUpdatedTimestamp(timestamp).withUpdatedHistoryScrollState(scrollState)
+        let peerId = self.peerId, threadId = chatLocation.threadId, context = self.context
+        let interfaceState = savedInterfaceState.withUpdatedTimestamp(Int32(Date().timeIntervalSince1970)).withUpdatedHistoryScrollState(scrollState)
         let draft = SavedDraft(interfaceState)
         
-        let threadId = chatLocation.threadId
         let store: (SynchronizeableChatInputState?) -> Signal<Never, NoError> = { input in
             let updatedOpaqueData = try? EngineEncoder.encode(interfaceState)
             return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: updatedOpaqueData, historyScrollMessageIndex: interfaceState.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: input))
         }
         var s:Signal<Never, NoError> = deferred { [weak self] in
-            if let self, self.chatLocation.threadId == threadId { self.drafts.didStore(draft, isTaken: self.drafts.isTaken) }
+            if let self, self.chatLocation.threadId == threadId {
+                let previous = self.drafts.stored
+                self.drafts.didStore(draft, isTaken: self.drafts.isTaken)
+                self.share(interfaceState, previous: previous)
+            }
             return store(interfaceState.synchronizeableInputState)
         }
 
@@ -1656,6 +1638,7 @@ public final class ChatInteraction {
         case .keep:
             let kept = draft.input.inputText.isEmpty || drafts.isTaken ? nil : interfaceState.synchronizeableInputState
             s = context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId) |> mapToSignal { store($0?.synchronizeableInputState ?? kept) }
+            if mode != .preview, presentation.interfaceState.timestamp != 0 { share(interfaceState, previous: drafts.stored) }
         case let .save(wait): if wait > 0 { s = s |> delay(wait, queue: Queue.mainQueue()) }
         }
         
@@ -1669,9 +1652,7 @@ public final class ChatInteraction {
         })
         modifyDisposable.set(detached ? nil : disposable)
 
-        if let deadline {
-            _ = semaphore.wait(timeout: deadline)
-        }
+        if let deadline { _ = semaphore.wait(timeout: deadline) }
     }
 
     deinit {

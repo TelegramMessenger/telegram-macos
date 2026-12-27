@@ -39,10 +39,9 @@ public struct PrivacyRuleInput {
     public let calls: SelectivePrivacySettings?
     public let discovery: Bool?
     public let global: GlobalPrivacySettings?
-    public let updated: ((PrivacyRuleChanges) -> Void)?
 
-    public init(kind: SelectivePrivacySettingsKind, current: SelectivePrivacySettings, calls: SelectivePrivacySettings? = nil, discovery: Bool? = nil, global: GlobalPrivacySettings? = nil, updated: ((PrivacyRuleChanges) -> Void)? = nil) {
-        (self.kind, self.current, self.calls, self.discovery, self.global, self.updated) = (kind, current, calls, discovery, global, updated)
+    public init(kind: SelectivePrivacySettingsKind, current: SelectivePrivacySettings, calls: SelectivePrivacySettings? = nil, discovery: Bool? = nil, global: GlobalPrivacySettings? = nil) {
+        (self.kind, self.current, self.calls, self.discovery, self.global) = (kind, current, calls, discovery, global)
     }
 
     public init(shortcut kind: SelectivePrivacySettingsKind, settings: AccountPrivacySettings) {
@@ -107,13 +106,6 @@ public struct PrivacyRuleChanges: Equatable {
     public var global: GlobalPrivacySettings?
 
     public var isEmpty: Bool { self == PrivacyRuleChanges() }
-
-    public func send(_ kind: SelectivePrivacySettingsKind, to privacy: TelegramEngine.Privacy) {
-        if let discovery { _ = privacy.updatePhoneNumberDiscovery(value: discovery).startStandalone() }
-        if let settings { _ = privacy.updateSelectiveAccountPrivacySettings(type: kind.update, settings: settings).startStandalone() }
-        if let calls { _ = privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: calls).startStandalone() }
-        if let global { _ = privacy.updateGlobalPrivacySettings(settings: global).startStandalone() }
-    }
 }
 
 public struct PrivacyRuleEdit {

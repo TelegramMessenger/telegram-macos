@@ -719,9 +719,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
                 : labelOrigin.y + attachment.ascent - attachment.verticalPadding
             var fills: [(rect: CGRect, color: LoomColor)] = []
             attachment.labelString.strikes { range in
-                let edges = (line.offset(at: range.location), line.offset(at: range.location + range.length))
-                guard let strike = Self.buttonStrikeFrame(edges, labelX: labelOrigin.x, in: frame) else { return }
-                fills.append((strike, colors.label.cgColor))
+                fills += line.spans(of: range).compactMap { Self.buttonStrikeFrame($0, labelX: labelOrigin.x, in: frame) }.map { ($0, colors.label.cgColor) }
             }
             target.appendText(origins: [CGPoint(x: labelOrigin.x - frame.minX, y: y - frame.minY)], size: frame.size,
                               lineHeight: frame.height, label: label, fills: fills, emojis: emojis, smooth: !isInline && smoothing, isSelectable: false, at: local.origin)

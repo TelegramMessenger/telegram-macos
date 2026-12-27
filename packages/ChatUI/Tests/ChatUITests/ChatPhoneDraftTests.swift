@@ -143,6 +143,13 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
+    private func openSecond(_ first: OpenChat) -> OpenChat {
+        let second = OpenChat(first.context)
+        addTeardownBlock { second.close(); second.window.close() }
+        second.open(anna)
+        return second
+    }
+
     private func makeDirect() throws -> (chat: OpenChat, direct: TelegramChannel, topics: [Int64]) {
         let news = channel(40, .broadcast(.init(flags: [])), .isCreator, linked: 41), direct = channel(41, .group(.init(flags: [])), .isMonoforum, linked: 40)
         let topics = [anna.id.toInt64(), boris.id.toInt64()], chat = try makeChat()
@@ -345,18 +352,13 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    func testStoredTextSurvivesTheClearingAClickAndQuittingInItsOwnWindow() throws {
-        let chat = try openTypedAndCleared()
-        if chat.chat.chatInteraction.hasUnsavedDraft { chat.chat.chatInteraction.saveState(until: .now() + 2) }
-        chat.pause()
-        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
-    }
-
-    func testStoredTextSurvivesTheClearingAClickAndAnAccountSwitch() throws {
-        let chat = try openTypedAndCleared()
-        if chat.chat.chatInteraction.hasUnsavedDraft { chat.chat.windowKeyChanged(false) }
-        chat.pause()
-        XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+    func testStoredTextSurvivesTheClearingAClickAndQuittingOrAnAccountSwitch() throws {
+        for isQuitting in [true, false] {
+            let chat = try openTypedAndCleared(), interaction = chat.chat.chatInteraction
+            if interaction.hasUnsavedDraft { isQuitting ? interaction.saveState(until: .now() + 2) : chat.chat.windowKeyChanged(false) }
+            chat.pause()
+            XCTAssertEqual(chat.stored()?.text, "typed on the Mac")
+        }
     }
 
     func testCaptionSurvivesTheClearingAfterAPhoneDraft() throws {
@@ -437,12 +439,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testStoredTextIsWrittenOnceAfterTheClearing() throws {
-        let first = try openTypedAndCleared(), second = OpenChat(first.context)
-        addTeardownBlock {
-            second.close()
-            second.window.close()
-        }
-        second.open(anna)
+        let first = try openTypedAndCleared(), second = openSecond(first)
         let kept = first.stored(), syncs = first.syncs()
         XCTAssertEqual(kept?.text, "typed on the Mac")
         for _ in 1 ... 2 {
@@ -454,21 +451,6 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertEqual(first.stored(), kept)
         XCTAssertEqual(first.syncs(), syncs)
-    }
-
-    func testStoredTextSurvivesTheClearingWhileTheFieldIsBusy() throws {
-        let ways: [(String, (OpenChat) -> Void)] = [
-            ("edit", { chat in chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)) }) }),
-            ("forward", { chat in chat.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)]) } } }),
-        ]
-        for (name, begin) in ways {
-            let chat = try openAnna()
-            chat.type("typed on the Mac")
-            chat.leaveWindow()
-            begin(chat)
-            chat.clear()
-            XCTAssertEqual(chat.stored()?.text, "typed on the Mac", name)
-        }
     }
 
     func testTextWrittenAfterTheClearingKeepsThePlaceInTheHistory() throws {
@@ -486,30 +468,17 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testPhoneDraftChangedHereSurvivesTheClearing() throws {
-        for changes in [["from the phone and the Mac"], ["changed", "from the phone"]] {
+        for (changes, leaves) in [(["from the phone and the Mac"], true), (["changed", "from the phone"], true), (["", "from the phone"], false), (["from the phone and the Mac", "from the phone"], false)] {
             let chat = try openAnna()
             chat.take(draft("from the phone", at: longAgo))
             for text in changes {
                 chat.type(text)
-                chat.leaveWindow()
+                if leaves { chat.leaveWindow() }
             }
             chat.clear()
             XCTAssertEqual(chat.field, changes.last)
             chat.leaveWindow()
             XCTAssertEqual(chat.stored()?.text, changes.last)
-        }
-    }
-
-    func testPhoneDraftTypedAgainHereSurvivesTheClearing() throws {
-        for first in ["", "from the phone and the Mac"] {
-            let chat = try openAnna()
-            chat.take(draft("from the phone", at: longAgo))
-            chat.type(first)
-            chat.type("from the phone")
-            chat.clear()
-            XCTAssertEqual(chat.field, "from the phone")
-            chat.leaveWindow()
-            XCTAssertEqual(chat.stored()?.text, "from the phone")
         }
     }
 
@@ -525,8 +494,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.stored()?.text, "the same text")
     }
 
-    func testStoredTextTypedHereSurvivesTheClearingAndLeavingTheChat() throws {
-        let ways: [(String, (OpenChat) -> Void)] = [
+    func testStoredTextTypedHereSurvivesTheClearingABusyFieldAndLeavingTheChat() throws {
+        let sixty = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60), ways: [(String, (OpenChat) -> Void)] = [
+            ("edit", { chat in chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(sixty) }) }),
+            ("forward", { $0.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds([sixty]) } } }),
             ("another chat", { chat in
                 chat.seed([boris], (1 ... 5).map { message($0, in: boris.id) })
                 chat.open(boris)
@@ -534,12 +505,13 @@ extension ChatHistoryMediaModeTests {
             ("chat closes", { $0.close() }),
             ("app quits", { $0.chat.chatInteraction.saveState(until: .now() + 2) }),
         ]
-        for (name, leave) in ways {
+        for (index, (name, way)) in ways.enumerated() {
             let chat = try openAnna()
             chat.type("typed on the Mac")
             chat.leaveWindow()
+            if index < 2 { way(chat) }
             chat.phone(nil)
-            leave(chat)
+            index < 2 ? chat.click() : way(chat)
             chat.pause()
             XCTAssertEqual(chat.stored()?.text, "typed on the Mac", name)
         }
@@ -636,14 +608,18 @@ extension ChatHistoryMediaModeTests {
     func testAnEditLeavesTheOfferOfTheDraft() throws {
         let id = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 60)
         for (mode, price) in [(nil, 50), (.edit(id), 50), (.suggest(id), 50), (.edit(id), nil), (.suggest(id), nil)] as [(ChatInterfaceState.ChannelSuggestPost.Mode?, Int64?)] {
-            let old = draft("old", at: longAgo, price: price), chat = try openAnna(old), syncs = chat.syncs()
+            let old = draft("old", at: longAgo, price: price), chat = try openAnna(old), second = openSecond(chat), syncs = chat.syncs()
             chat.chat.chatInteraction.beginEditingMessage(chat.write { $0.getMessage(id) })
             if let mode { chat.suggest(.init(amount: nil, date: 100, mode: mode)) }
             chat.leaveWindow()
             XCTAssertEqual(chat.stored(), old)
             XCTAssertEqual(chat.syncs(), syncs)
+            XCTAssertEqual(second.offer, price.map { offer($0) })
+            second.type("newer")
+            second.leaveWindow()
+            XCTAssertEqual(chat.offer?.mode, mode ?? price.map { _ in .new })
             chat.chat.chatInteraction.cancelEditing()
-            XCTAssertEqual(chat.field, "old")
+            XCTAssertEqual(chat.field, "newer")
             XCTAssertEqual(chat.offer, price.map { offer($0) })
         }
     }
@@ -688,19 +664,55 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    func testSecondWindowDoesNotLoseItsText() throws {
-        let first = try openAnna(draft("old", at: longAgo)), second = OpenChat(first.context)
-        addTeardownBlock {
-            second.close()
-            second.window.close()
+    func testSecondWindowSharesWhatItWroteAndWhatItSent() throws {
+        let forwarded = MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 59)
+        for (text, isPending, caption, newer) in [("typed", false, nil, nil), ("typed", true, nil, nil), ("typed", false, "typedtyped", nil), ("typed", false, "a caption", nil), ("typed", false, nil, "typed later"), ("", false, nil, nil)] {
+            let first = try openAnna(), answered = text.isEmpty ? nil : reply(to: 60)
+            first.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(answered).withUpdatedForwardMessageIds([forwarded]) } }
+            first.type(text)
+            first.leaveWindow()
+            if isPending {
+                first.add([message(61, in: anna.id, namespace: Namespaces.Message.Local, flags: .Unsent)])
+                first.waitForSending(1)
+            }
+            let second = openSecond(first)
+            second.type(text + text)
+            second.leaveWindow()
+            first.focus(true)
+            first.pause(1)
+            XCTAssertEqual([first.field, first.stored()?.text ?? ""], [text + text, text + text])
+            if let newer { first.type(newer) }
+            if let caption {
+                first.chat.chatInteraction.setSendWindowText { ChatTextInputState(inputText: caption) }
+                first.type("")
+                first.leaveWindow()
+                XCTAssertEqual(second.field, caption)
+            }
+            second.chat.chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(.init()).withUpdatedReplyMessageId(nil).withUpdatedForwardMessageIds([]) } }
+            second.leaveWindow()
+            if caption != nil {
+                first.type(text + text)
+                first.chat.chatInteraction.cancelSendWindow()
+            }
+            for chat in [first, second] { chat.click() }
+            if isPending { first.pause(11) }
+            XCTAssertEqual([first.field, second.field], [newer ?? "", newer ?? ""])
+            XCTAssertEqual(first.state.interfaceState.replyMessageId, newer == nil ? nil : answered)
+            XCTAssertEqual(first.state.interfaceState.forwardMessageIds, newer == nil ? [] : [forwarded])
+            first.leaveWindow()
+            XCTAssertEqual(first.stored()?.text, newer)
         }
-        second.open(anna)
-        XCTAssertEqual(second.field, "old")
-        second.type("written in the second window")
+    }
+
+    func testPhotoWithACaptionLeavesWhatTheSecondWindowWroteMeanwhile() throws {
+        let first = try openAnna(draft("old", at: longAgo)), second = openSecond(first)
+        first.chat.chatInteraction.setSendWindowText { ChatTextInputState(inputText: "old") }
+        first.type("")
+        second.type("newer")
         second.leaveWindow()
-        first.click()
-        XCTAssertEqual(first.stored()?.text, "written in the second window")
-        first.expectField("written in the second window")
+        first.chat.chatInteraction.setSendWindowText { nil }
+        first.pause()
+        XCTAssertEqual([first.field, second.field], ["", "newer"])
     }
 
     func testPhoneDraftOfATopicSurvivesAClick() throws {

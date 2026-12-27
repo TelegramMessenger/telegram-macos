@@ -116,6 +116,87 @@ test "a created bot keeps the spinner and closes the form" {
     expectCall("ui.done", count: 1)
 }
 
+test "a late refusal names the submitted username and leaves both fields ready for retry" {
+    scenario("retry")
+    handle("appear")
+    focus("bot_username")
+    key("end")
+    handle("submit", args: ["bot_username"])
+    handle("primary")
+    key("delete")
+    type("bot_name", " News")
+    handle("input", args: ["bot_username", "https://t.me/otherbot"])
+    expect(button.loading && botUsername == "weather_helper" && botName == "Weather Helper")
+    expectCall("peers.createBot", args: ["1001", "Weather Helper", "weather_helperbot", false], count: 1)
+    expectCall("peers.botUsername", args: ["weather_helpebot", false], count: 0)
+    advance(500)
+    expectCall("ui.info", args: ["@weather_helperbot\n\nThis username is already taken."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!button.loading && canCreate())
+    focus("bot_username")
+    key("end")
+    key("delete")
+    type("bot_name", " News")
+    expect(username.available && hasDraft())
+    handle("primary")
+    expectCall("peers.createBot", args: ["1001", "Weather Helper News", "weather_helpebot", false], count: 1)
+    expectCall("peers.createBot", count: 2)
+    expectCall("ui.done", args: ["6001"], count: 1)
+}
+
+test "a deep link creates once with the displayed name and suffix" {
+    scenario("slow")
+    handle("appear")
+    focus("bot_name")
+    key("end")
+    handle("primary")
+    key("delete")
+    type("bot_username", "app")
+    handle("submit", args: ["bot_name"])
+    expect(botName == "Weather Helper" && botUsername == "weather_helper")
+    expectCall("peers.createBot", args: ["1001", "Weather Helper", "weather_helperbot", true], count: 1)
+    advance(500)
+    expectCall("navigate.chat", args: ["6001"], count: 1)
+    expectCall("ui.done", args: ["6001"], count: 1)
+}
+
+test "a suffix refusal uses the ending accepted at submission" {
+    scenario("suffixRefusal")
+    set(botName: "Weather", botUsername: "weatherapp", premium: true, configuredEndings: ["app"])
+    set(usernameCheck: ["username": "weatherapp", "status": "valid"])
+    handle("change", args: ["usernameCheck"])
+    handle("primary")
+    expectCall("peers.createBot", args: ["1001", "Weather", "weatherapp", false], count: 1)
+    set(configuredEndings: [])
+    handle("change", args: ["configuredEndings"])
+    advance(500)
+    expectCall("ui.info", args: ["@weatherapp\n\nUsernames ending in 'app' require Telegram Premium."], count: 1)
+    expect(!submitting && botUsername == "weatherapp")
+}
+
+test "closing Create Bot while waiting suppresses the toast and chat" {
+    scenario("slow")
+    handle("appear")
+    handle("primary")
+    tap("dismiss")
+    expectCall("peers.createBot", count: 1)
+    advance(500)
+    expectCall("ui.toast", count: 0)
+    expectCall("navigate.chat", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a refusal cannot appear over the page behind Create Bot" {
+    scenario("retry")
+    handle("appear")
+    handle("primary")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createBot", count: 1)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
 test "Configured endings are normalized and the longest typed ending wins" {
     expect(botEndings(["AI", "ai", "", "Bot", "app", 2]) == ["ai", "app"])
     expect(botEndings(nil) == [])

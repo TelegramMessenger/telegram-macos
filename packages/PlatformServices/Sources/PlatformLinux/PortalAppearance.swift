@@ -54,7 +54,7 @@ public final class PortalAppearance: DesktopAppearance<PortalRGB> {
          deliver: @escaping (@escaping () -> Void) -> Void) {
         self.bus = bus
         self.themeFiles = themeFiles
-        super.init(deliver: deliver)
+        super.init(initialState: DesktopAppearanceState(effectiveAppearance: .unknown), deliver: deliver)
         observation = bus.observe { [weak self] _ in self?.refresh() }
         if let themeFiles {
             let files = themeFiles.watchedFiles

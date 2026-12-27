@@ -1316,3 +1316,16 @@ test "a focused reply ignores skips and closing under it takes the reactions awa
     expectCall("ui.publish", args: [["read", "7.1"]], count: 1)
     expect(paused)
 }
+
+test "recording keeps the current story until escape" {
+    set(data: ["ready": true, "hasStory": true, "itemAfter": true, "hasNextSlice": true, "isRecording": true])
+    handle("advanceStory", args: [false])
+    handle("stageScroll", args: [-30, 0, "began"])
+    set(data: [...data, "isInputFocused": true])
+    handle("key", args: ["right"])
+    expect(turn == nil)
+    expectCall("ui.pass", count: 0)
+    expectCall("ui.publish", count: 0)
+    handle("escape")
+    expectCall("ui.publish", args: [["stopRecording"]], count: 1)
+}

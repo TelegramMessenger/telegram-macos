@@ -45,6 +45,7 @@ let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
 let mediaSendDialog = 0
+let storyStripTitleSize = 10
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()
 }
@@ -2094,7 +2095,6 @@ component PaidStarsBadge(text) {
     }.padding(1).background("card").cornerRadius(9).accessibility(role: "none")
 }
 let peerRowHover = ""
-func removeRowName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 component PeerRow(id, avatar, title, status = "", statusColor = "secondary", value = "", badge = "", mark = "", markWidth = 16, leftMark = "", trust = "", selected = false, selectable = false, checked = false, height = 50, photo = 36, enabled = true, select = "", picked = false, passLeft = false, deleting = false, deletable = true, tag = "", tagColor = "accent", tagTap = false, switchable = false, on = false, actions = [], button = "", inset = 14, photoBadge = "", paidStars = 0, monoforum = false, statusImage = "", pending = false) {
     HStack(spacing: 0) {
         if select == "left" { ZStack(alignment: .leading) { Checkbox(selected: picked).opacity(enabled ? 1 : 0.8).transition("bounce") }.frame(width: 34) }
@@ -2194,6 +2194,7 @@ component ContactListRow(id, avatar, title, status = "", statusColor = "secondar
     }.frame(height: 50).fillWidth().pressOpacity(1).tapOnPress(pressOpens).accessibilitySelected(selected)
         .onTap { emit("open", id) }.id(id)
 }
+func removeRowName(title) = l10n("VoiceOver.Common.Remove") + ", " + title
 component CallListStart(title, heading, startTitle, detail, emptyText, width, empty = false) {
     if empty {
         ZStack(alignment: .center) {

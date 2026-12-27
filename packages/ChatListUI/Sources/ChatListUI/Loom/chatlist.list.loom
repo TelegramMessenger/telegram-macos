@@ -378,33 +378,38 @@ component ChatBadges(chat, active, unread, dense = false) {
     }
 }
 
-component ChatAvatarHold(chat, size, inset = 0, tap = "open") {
+component ChatAvatarHold(chat, size, inset = 0, tap = "open", selecting = false) {
     if chat.canPreview && !chat.peerless && !chat.community && !chat.hidden && (chat.topicIcon ?? "") == "" {
         HitArea(width: size, height: size)
-            .onTap { app.activateRow(chat.id, tap) }.onMenu { emit("menu", chat.id) }
-            .onLongPress { emit("preview", chat.id) }
+            .onTap { if selecting { emit("markChat", chat) } else { app.activateRow(chat.id, tap) } }
+            .onMenu { if !selecting { emit("menu", chat.id) } }
+            .onLongPress { if !selecting { emit("preview", chat.id) } }
             .margin(leading: inset, top: inset).zIndex(1).id("peek-avatar-" + chat.id)
             .focusable(false).accessibility(role: "none")
     }
 }
 
-component ChatRingAvatar(chat, lottie = "", ring = rowFields.storyRing(chat), active = false) {
+component ChatRingAvatar(chat, lottie = "", ring = rowFields.storyRing(chat), active = false, size = 50, dense = false) {
     ZStack(alignment: .topLeading) {
-        marks.StoryRing(ring: ring, loading: storyLoading == chat.id, active: active).id("ring-" + chat.id)
-        if lottie != "" { Media(lottie).value(chat.animate ? 1 : 0).frame(width: 44, height: 44).margin(leading: 3, top: 3).disabled(true).accessibility(role: "none") }
-        else { Avatar(image: chat.avatar, size: 44).margin(leading: 3, top: 3) }
-    }.frame(width: 50, height: 50).id("avatar-" + chat.id)
+        marks.StoryRing(ring: ring, loading: storyLoading == chat.id, active: active, size: size).id("ring-" + chat.id)
+        if lottie != "" && dense { ArchiveRowPortrait(source: lottie, animate: chat.animate, hidden: false, reveal: "", size: size - 6).margin(leading: 3, top: 3).disabled(true).accessibility(role: "none") }
+        else if lottie != "" { Media(lottie).value(chat.animate ? 1 : 0).frame(width: size - 6, height: size - 6).margin(leading: 3, top: 3).disabled(true).accessibility(role: "none") }
+        else { Avatar(image: chat.avatar, size: size - 6).margin(leading: 3, top: 3) }
+    }.frame(width: size, height: size).id("avatar-" + chat.id)
 }
 
-component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), storyTap = chat.storyTap ?? (!chat.forumSelected && !chat.community), active = false) {
-    if chat.community {
-        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active).pressScale(1.03).pressOpacity(1).onTap { emit("community", chat.id) }
-            .accessibility(l10n("VoiceOver.ChatList.OpenCommunity"), role: "button").margin(leading: 10, top: 10)
+component ChatAvatarRing(chat, lottie = "", ring = rowFields.storyRing(chat), storyTap = chat.storyTap ?? (!chat.forumSelected && !chat.community), active = false, size = 50, inset = 10, dense = false, selecting = false) {
+    if selecting {
+        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).onTap { emit("markChat", chat) }
+            .focusable(false).accessibility(role: "none").margin(leading: inset, top: inset)
+    } else if chat.community {
+        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).pressScale(1.03).pressOpacity(1).onTap { emit("community", chat.id) }
+            .accessibility(l10n("VoiceOver.ChatList.OpenCommunity"), role: "button").margin(leading: inset, top: inset)
     } else if storyTap {
-        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active).pressScale(1.03).pressOpacity(1).onTap { emit("story", chat.id) }
-            .accessibility(l10n("VoiceOver.Common.Stories"), role: "button").margin(leading: 10, top: 10)
+        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).pressScale(1.03).pressOpacity(1).onTap { emit("story", chat.id) }
+            .accessibility(l10n("VoiceOver.Common.Stories"), role: "button").margin(leading: inset, top: inset)
     } else {
-        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active).margin(leading: 10, top: 10)
+        ChatRingAvatar(chat: chat, lottie: lottie, ring: ring, active: active, size: size, dense: dense).margin(leading: inset, top: inset)
     }
 }
 
@@ -563,26 +568,37 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 let textTop = topicRow ? titleTop + 23 : tagged ? rowHeight - 42 : denseTextTop(rowHeight)
                 let textLeading = topicRow ? tokens.chatTopicTextLeading ?? side + 19 : denseTextLeading(side)
                 let denseTopics = chat.topics && chat.typing == ""
+                let ring = rowFields.storyRing(chat)
+                let hasRing = ring != "" && chat.avatar != ""
+                let storyTap = hasRing && (chat.storyTap ?? (!chat.forumSelected && !chat.community))
                 ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
                 HStack(spacing: textLeading - side - 10, alignment: .top) {
                     ZStack(alignment: .topLeading) {
                         if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: side) }
-                        else if rowFields.storyRing(chat) != "" && chat.avatar != "" {
-                            ZStack(alignment: .topLeading) {
-                                marks.StoryRing(ring: rowFields.storyRing(chat), loading: storyLoading == chat.id, active: active, size: side).id("ring-" + chat.id)
-                                Avatar(image: chat.avatar, size: side - 6).margin(leading: 3, top: 3)
-                            }.frame(width: side, height: side)
+                        else if hasRing {
+                            ChatAvatarRing(chat: chat, ring: ring, storyTap: storyTap, active: active, size: side, inset: 0, selecting: selecting)
+                        }
+                        else if chat.community {
+                            ZStack {
+                                if chat.avatar == "" {
+                                    Surface(role: .accent, shape: .capsule).frame(width: side, height: side)
+                                    Label(text: substring(chat.title, 0, 1), role: .titleMedium, tone: .onAccent)
+                                } else { Avatar(image: chat.avatar, size: side) }
+                            }.frame(width: side, height: side).pressScale(selecting ? 1 : 1.03).pressOpacity(1)
+                                .onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }
+                                .focusable(!selecting).accessibility(selecting ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting ? "none" : "button")
+                                .id("avatar-" + chat.id)
                         }
                         else if chat.avatar == "" {
                             ZStack {
                                 Surface(role: .accent, shape: .capsule).frame(width: side, height: side)
                                 Label(text: substring(chat.title, 0, 1), role: .titleMedium, tone: .onAccent)
-                            }.frame(width: side, height: side)
-                        } else { Avatar(image: chat.avatar, size: side) }
+                            }.frame(width: side, height: side).id("avatar-" + chat.id)
+                        } else { Avatar(image: chat.avatar, size: side).id("avatar-" + chat.id) }
                         if rowFields.online(chat) && chat.topicIcon == "" {
                             ChatListDenseOnlineDot(active: active, fill: plate, size: side).id("folder-drag-mark-online-" + chat.id)
                         }
-                        ChatAvatarHold(chat: chat, size: side)
+                        ChatAvatarHold(chat: chat, size: side, tap: storyTap ? "story" : "open", selecting: selecting)
                     }.frame(width: side, height: side).margin(top: topicRow ? titleTop : ((tokens.chatRowHeight ?? rowHeight) - side) / 2)
                     VStack(spacing: (denseTopics ? denseTopicsTop(rowHeight) : textTop) - titleTop - 17, alignment: .leading) {
                         ChatTitleLine(chat: chat, active: active, dense: true, date: rowDate(chat))
@@ -655,10 +671,10 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 } else if shown {
                     if chat.stack && !prefill(fill) { CommunityAvatarStack(size: 50).margin(leading: 10, top: 10) }
                     if rowFields.storyRing(chat) != "" {
-                        if full { if !prefill(fill) { ChatAvatarRing(chat: chat, active: active) } }
+                        if full { if !prefill(fill) { ChatAvatarRing(chat: chat, active: active, selecting: selecting) } }
                         else { ChatRingAvatar(chat: chat, active: active).margin(leading: 10, top: 10) }
                     }
-                    else if chat.community && full { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").pressScale(1.03).pressOpacity(1).onTap { emit("community", chat.id) }.accessibility(l10n("VoiceOver.ChatList.OpenCommunity"), role: "button").margin(leading: 10, top: 10).id("avatar-" + chat.id) }
+                    else if chat.community && full { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").pressScale(selecting ? 1 : 1.03).pressOpacity(1).onTap { if selecting { emit("markChat", chat) } else { emit("community", chat.id) } }.focusable(!selecting).accessibility(selecting ? "" : l10n("VoiceOver.ChatList.OpenCommunity"), role: selecting ? "none" : "button").margin(leading: 10, top: 10).id("avatar-" + chat.id) }
                     else { ChatRowPortrait(image: chat.avatar, hidden: prefill(fill), reveal: avatarMask(fill)).margin(leading: 10, top: 10).keyframes(strokeEnd: avatarBrush(fill), duration: penDuration(fill) * 0.85, curve: "easeIn").id("avatar-" + chat.id) }
                 }
                 if rowFields.online(chat) && shown {
@@ -669,7 +685,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 }
                 if shown && !prefill(fill) {
                     let storyTap = full && rowFields.storyRing(chat) != "" && (chat.storyTap ?? !chat.forumSelected)
-                    ChatAvatarHold(chat: chat, size: 50, inset: 10, tap: storyTap ? "story" : "open")
+                    ChatAvatarHold(chat: chat, size: 50, inset: 10, tap: storyTap ? "story" : "open", selecting: selecting)
                 }
                 if shown && (chat.hidden || unhiding) && chat.badge != "" {
                     marks.AvatarUnreadBadge(text: chat.badge, state: rowFields.badgeState(chat, active)).margin(leading: 3, top: 3).opacity(peek || unhiding ? 1 - fade : 1).animation(duration: hideAnimated ? 0.2 : 0, curve: "easeOut")
@@ -1262,12 +1278,11 @@ component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fad
     HStack(spacing: denseTextLeading(side) - side - 10, alignment: .top) {
         ZStack(alignment: .topLeading) {
             if ring != "" {
-                marks.StoryRing(ring: ring, loading: false, active: false, size: side).id("ring-" + row.id)
-                ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: false, reveal: "", size: side - 6).margin(leading: 3, top: 3)
+                ChatAvatarRing(chat: row, lottie: lottie, ring: ring, storyTap: row.storyTap ?? !row.compact, size: side, inset: 0, dense: true)
             } else {
-                ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: false, reveal: "", size: side)
+                ArchiveRowPortrait(source: lottie, animate: row.animate, hidden: false, reveal: "", size: side).disabled(true).accessibility(role: "none")
             }
-        }.frame(width: side, height: side).margin(top: (height - side) / 2).disabled(true).accessibility(role: "none")
+        }.frame(width: side, height: side).margin(top: (height - side) / 2)
         VStack(spacing: denseTextTop(height) - titleTop - 17, alignment: .leading) {
             HStack(spacing: 0, alignment: .center) {
                 ChatListDenseTitle(text: title, nameSize: tokens.chatNameFontSize ?? 0).lineLimit(1)

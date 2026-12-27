@@ -540,3 +540,11 @@ test "a quiz offers no Allow Adding Options and switches it off" {
     handle("toggleQuiz")
     expect(element("allowAddingOptions").exists)
 }
+
+test "a quiz without a right answer scrolls back to its answers" {
+    scenario("quizPreset")
+    set(question: "Which one?")
+    handle("primary")
+    expectCall("ui.reveal", args: ["opt_1", false, false], count: 1)
+    expectCall("messages.rewritePoll", count: 0)
+}

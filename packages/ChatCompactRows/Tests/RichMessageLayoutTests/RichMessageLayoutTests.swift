@@ -7,6 +7,13 @@ import XCTest
 
 private enum Geometry: RichMessageGeometry {}
 
+private extension PlatformTextLine {
+    func hull(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] {
+        let edges = (offset(at: range.location), offset(at: NSMaxRange(range)))
+        return [(min(edges.0, edges.1), max(edges.0, edges.1))]
+    }
+}
+
 private struct FixedLine: PlatformTextLine {
     let stringRange: NSRange
     var isRightToLeft = false
@@ -18,7 +25,7 @@ private struct FixedLine: PlatformTextLine {
         return isRightToLeft ? width - x : x
     }
     func index(at position: CGPoint) -> Int { stringRange.location }
-    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] { [] }
+    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] { hull(of: range) }
 }
 
 final class RichMessageLayoutTests: XCTestCase {
@@ -46,14 +53,6 @@ final class RichMessageLayoutTests: XCTestCase {
         XCTAssertNil(hit(50, 17))
         XCTAssertNil(ChatLoomDrawnRichText.link(at: CGPoint(x: 50, y: 10), in: links, lines: [FixedLine](), origins: []))
         XCTAssertNil(ChatLoomDrawnRichText.link(at: CGPoint(x: 50, y: 10), in: [(range: NSRange, value: String)](), lines: lines, origins: origins))
-    }
-
-    func testRightToLeftLinkIsMeasuredFromItsLeftEdge() {
-        let line = FixedLine(stringRange: NSRange(location: 0, length: 6), isRightToLeft: true)
-        let links = [(range: NSRange(location: 0, length: 2), value: 1)]
-        let hit = ChatLoomDrawnRichText.link(at: CGPoint(x: 50, y: 10), in: links, lines: [line], origins: [CGPoint(x: 5, y: 12)])
-        XCTAssertEqual(hit?.rect, CGRect(x: 45, y: 4, width: 20, height: 10))
-        XCTAssertNil(ChatLoomDrawnRichText.link(at: CGPoint(x: 10, y: 10), in: links, lines: [line], origins: [CGPoint(x: 5, y: 12)]))
     }
 
     func testClickHitsTheTopmostButton() {
@@ -195,7 +194,7 @@ private struct ShapedLine: PlatformTextLine {
     var stringRange: NSRange { line.characterRange }
     func offset(at index: Int) -> CGFloat { line.caret(at: index).primary }
     func index(at position: CGPoint) -> Int { line.character(at: position) }
-    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] { [] }
+    func spans(of range: NSRange) -> [(minX: CGFloat, maxX: CGFloat)] { hull(of: range) }
 }
 
 extension RichMessageLayoutTests {

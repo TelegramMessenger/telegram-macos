@@ -38,6 +38,8 @@ public protocol LoomPresentable: AnyObject {
 }
 extension LoomScreenHost: LoomPresentable {}
 public extension AccountContextProtocol { var window: HandlerWindow { hostWindow as! HandlerWindow } }
+public extension LoomCall { func window(in context: any AccountContextProtocol) -> PlatformWindow { (hostWindow as? HandlerWindow).flatMap { Platform.current.application.windowState($0).isClosed ? nil : $0 } ?? context.window } }
+private extension PlatformWindowState { var isClosed: Bool { !isOrderedIn && !isMinimized } }
 public func bestWindow(_ context: any AccountContextProtocol, _ controller: LoomScreenHost?) -> HandlerWindow { controller?.window ?? context.window }
 public func withLoomSpinner<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, window: PlatformWindow?, delay: Double = LoomSpinnerBinding.link, cancellable: Bool = true) -> Signal<T, E> {
     if let progress { return progress.track(signal, delay: delay) }
@@ -161,7 +163,7 @@ public enum LoomModals {
     }
     public static func recordsKey(_ event: PlatformInputEvent, for view: LoomView?) -> Bool {
         guard let view, let window = view.window as? HandlerWindow, event.hostWindow === window else { return false }
-        guard let top = LoomDocumentModal.presented.last(where: { $0.isPresented(in: window.native()) }) else { return true }
+        guard let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return true }
         return top.content.map { view.isDescendant(of: $0.view) } ?? false
     }
     public static func controllers(in window: PlatformWindow) -> [ModalPresentable] {
@@ -519,11 +521,11 @@ public extension ModalPresentable {
 
 public extension LoomNavigationHost {
     var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
-    func asksBeforeReplacing(keeping count: Int = 0, then replace: @escaping () -> Void) -> Bool {
-        stack.dropFirst(count).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
+    func asksBeforeReplacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], then replace: @escaping () -> Void) -> Bool {
+        (stack.dropFirst(count) + boxes.flatMap { ($0 as? LoomNavigationHost)?.stack ?? ($0 as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? [] }).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
     }
-    func replacing(keeping count: Int = 0, _ replace: @escaping () -> Void) {
-        if !asksBeforeReplacing(keeping: count, then: replace) { replace() }
+    func replacing(keeping count: Int = 0, under boxes: [ModalPresentable] = [], _ replace: @escaping () -> Void) {
+        if !asksBeforeReplacing(keeping: count, under: boxes, then: replace) { replace() }
     }
 }
 

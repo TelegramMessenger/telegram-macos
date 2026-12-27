@@ -81,9 +81,9 @@ final class InstantVideoPIP: APDelegate {
         }
     }
 
-    private func loadPage() {
+    func loadPage() -> LoomScreenController? {
         guard page == nil, let page = LoomScreens.controller("chat.instant_video_pip", context: context,
-            state: ["ring": Self.playbackRecord(playback)]) as? LoomScreenController else { return }
+            state: ["ring": Self.playbackRecord(playback)]) as? LoomScreenController else { return self.page }
         page.onEvent = { [weak self, weak page] name, _ in
             guard page?.trust == .app else { return }
             switch name {
@@ -94,7 +94,7 @@ final class InstantVideoPIP: APDelegate {
             }
         }
         page.isEmbeddedPage = true
-        page.view.autoresizingMask = [.width, .height]
+        if let view = page.view as? LoomHostView { (view.autoresizingMask, view.isEventLess) = ([.width, .height], true) }
         page.loomView?.passesThroughUnpainted = true
         page.loomView?.hostedLayerFilter = { $0.style.image.hasPrefix("videoPip:") }
         page.loomView?.hostedLayers = { [weak self] element in
@@ -102,6 +102,7 @@ final class InstantVideoPIP: APDelegate {
             return self?.video
         }
         self.page = page
+        return page
     }
 
     private func navigationDidChangeController() {
@@ -123,11 +124,8 @@ final class InstantVideoPIP: APDelegate {
             case nil, .collapsed?: break
             case .loading?, .revealed?: return true
             }
-            let fullyVisible = row.drawsRoundVideo && item.height > 0 && history.visibleRect(of: item).height == item.height
-            if fullyVisible {
-                shouldShow = false
-            }
-            return !fullyVisible
+            shouldShow = !row.drawsRoundVideo || item.height <= 0 || history.visibleRect(of: item).height != item.height
+            return shouldShow
         })
         return shouldShow
     }
@@ -180,8 +178,7 @@ final class InstantVideoPIP: APDelegate {
 
     func showIfNeeded(animated: Bool = true) {
         guard let message = currentMessage, let media = message.anyMedia as? TelegramMediaFile, let window, let content = window.contentHost else { return }
-        loadPage()
-        guard let page else { return }
+        guard let page = loadPage() else { return }
         let wasShown = isShown
         isShown = true
         let protected = Self.isProtected(message, cachedData: cachedDataByPeer[message.id.peerId])

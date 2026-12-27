@@ -53,6 +53,65 @@ test "create sends the name and description once" {
     expectCall("peers.createChannel", args: ["Design News", "Daily links about interface design.", ""], count: 1)
 }
 
+test "the new channel keeps its name, description and photo until Next finishes" {
+    scenario("slow")
+    handle("pickedPhoto", args: ["original.png"])
+    focus("name")
+    key("end")
+    handle("done")
+    key("delete")
+    type("about", " More")
+    handle("photoMenu", args: ["remove"])
+    handle("done")
+    expect(bar.loading && name == "Design News" && about == "Daily links about interface design.")
+    expectCall("peers.createChannel", count: 1)
+    advance(500)
+    expectCall("ui.publish", args: [["55", "original.png"]], count: 1)
+    expectCall("ui.done", args: ["55"], count: 1)
+}
+
+test "a public channel keeps its address until refusal and allows another attempt" {
+    scenario("retry")
+    set(labeledFields: true)
+    focus("username")
+    key("end")
+    handle("done")
+    key("delete")
+    type("username", "bot")
+    type("name", " Late")
+    expect(bar.loading && username == "designnews" && name == "Design News")
+    expectCall("peers.createChannel", args: ["Design News", "Daily links about interface design.", "designnews"], count: 1)
+    advance(500)
+    expect(!bar.loading && hasDraft())
+    expectCall("ui.alert", count: 1)
+    type("name", " Club")
+    type("about", " More")
+    handle("done")
+    expectCall("peers.createChannel", args: ["Design News Club", "Daily links about interface design. More", "designnews"], count: 1)
+    expectCall("ui.done", args: ["55"], count: 1)
+}
+
+test "going back while creating a channel skips the photo and next step" {
+    scenario("slow")
+    handle("pickedPhoto", args: ["original.png"])
+    handle("done")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createChannel", count: 1)
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "going back before channel creation fails skips the alert" {
+    scenario("retry")
+    handle("done")
+    handle("willDisappear")
+    advance(500)
+    expectCall("peers.createChannel", count: 1)
+    expectCall("ui.alert", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
 test "a required username must be available" {
     scenario("usernameTaken")
     handle("done")

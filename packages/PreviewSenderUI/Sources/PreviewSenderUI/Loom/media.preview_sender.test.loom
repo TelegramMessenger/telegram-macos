@@ -536,6 +536,13 @@ test "A slow-mode multiple-media block shows its tooltip at the send button" {
     expectCall("ui.tooltip", count: 1)
 }
 
+test "Send after the topic was deleted says so" {
+    handle("sendResult", args: ["sourceInvalid", false])
+    expectCall("ui.toast", count: 0)
+    handle("sendResult", args: ["sourceInvalid", true])
+    expectCall("ui.toast", args: ["This topic was deleted."], count: 1)
+}
+
 test "An archive that can't be made says why, one that is still packed says nothing" {
     handle("sendResult", args: ["blocked", ""])
     expectCall("ui.toast", count: 0)

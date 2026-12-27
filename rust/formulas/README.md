@@ -13,6 +13,20 @@ Reads formulas written as in TeX and lays them out. A string goes in, one flat l
 
 The limits are the ones of Swift: 64 levels of nesting, 100,000 cells in a table, a picture of 8,192 points in width and height and 4 million square points. New are limits of 16 MB for one formula and 1 MB for the font.
 
+## Commands that Swift lacks
+
+These were refused before, so a formula with one of them was shown as its source. Every formula that Swift reads keeps its atoms and its layout.
+
+- `\underbrace` and `\overbrace`, with a note as `_{..}` or `^{..}`.
+- `\middle` between `\left` and `\right`, as tall as both.
+- `\hline` at the start of a row of an environment and after its last row.
+- `dcases`, `rcases` and `drcases`.
+- `\cancel`, `\bcancel` and `\xcancel`.
+- `\phantom`, `\hphantom` and `\vphantom`.
+- `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
+- `\tag` stands two quads behind the formula. `\label`, `\nonumber` and `\notag` are read and draw nothing.
+- `\mathscr` with the letters of `\mathcal`, and signs of the font such as `\varGamma`, `\coloneq`, `\oiint` and `\mapsfrom`.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.

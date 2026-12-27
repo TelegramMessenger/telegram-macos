@@ -460,6 +460,8 @@ class Checker:
                 handle.write(RESOURCES)
             files = [*files, accessor]
         generated = self.app_data(output) if "AppDataPlugin" in plugins else []
+        if isinstance(generated, str):
+            return {"state": "failed", "errors": [generated]}
         product = os.path.join(output, module.identifier + ".swiftmodule")
         mode = [] if "-swift-version" in module.settings("swift") else ["-swift-version", "6" if module.view.startswith("6") else "5"]
         entry = [] if module.kind == "executable" and any(os.path.basename(path) == "main.swift" for path in files) else ["-parse-as-library"]

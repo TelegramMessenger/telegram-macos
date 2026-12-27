@@ -42,7 +42,7 @@ final class PortalAppearanceTests: XCTestCase {
         let bus = Bus()
         let appearance = make(bus)
         XCTAssertEqual(bus.pending.count, 1)
-        XCTAssertEqual(appearance.effectiveAppearance, .light)
+        XCTAssertEqual(appearance.effectiveAppearance, .unknown)
         XCTAssertNil(appearance.accentColorValue)
         XCTAssertNil(appearance.platformAccentColor)
         XCTAssertFalse(appearance.reduceMotion)
@@ -52,13 +52,13 @@ final class PortalAppearanceTests: XCTestCase {
         let displayToken = appearance.observeDisplayOptions { notifications += 1 }
         defer { appearanceToken.cancel(); displayToken.cancel() }
         bus.reply(nil)
-        XCTAssertEqual(notifications, 0)
+        XCTAssertEqual(notifications, 1)
         XCTAssertEqual(appearance.effectiveAppearance, .light)
         XCTAssertNil(appearance.accentColorValue)
         XCTAssertFalse(appearance.reduceMotion)
 
         change(bus, PortalAppearanceSnapshot())
-        XCTAssertEqual(notifications, 0)
+        XCTAssertEqual(notifications, 1)
         XCTAssertEqual(appearance.effectiveAppearance, .light)
         XCTAssertNil(appearance.accentColorValue)
         XCTAssertFalse(appearance.reduceMotion)

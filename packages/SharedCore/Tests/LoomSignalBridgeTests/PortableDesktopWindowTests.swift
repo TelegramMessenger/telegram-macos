@@ -20,7 +20,6 @@ final class TestWindowPresenter: LoomWindowPresenter {
     func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
     func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-    func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
     func drag(_ window: LoomPresentedWindow) { carried.append(window) }
 }
 

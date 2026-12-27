@@ -338,8 +338,7 @@ final class GalleryWiringTests: XCTestCase {
     func testOutsideTheMacTheSystemCarriesTheFilmByItsBackground() throws {
         try withFilm { film, video in
             guard case let .record(data)? = page(video)?.runtime.value(of: "data") else { return XCTFail("the film has no page") }
-            XCTAssertEqual(data["isPipMode"], .bool(true))
-            XCTAssertEqual(data["isCarriedBySystem"], .bool(true))
+            XCTAssertEqual([data["isPipMode"], data["isCarriedBySystem"]], [.bool(true), .bool(true)])
             XCTAssertTrue(film.isBorderless)
         }
     }

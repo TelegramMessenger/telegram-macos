@@ -7,13 +7,13 @@ import XCTest
 final class LinuxApplicationTests: XCTestCase {
     func testLauncherTracksHostBadgeAndClearsOnExit() throws {
         let host = Host()
-        host.badge = "42"
         var updates: [LinuxLauncherUpdate] = []
         let launcher = try XCTUnwrap(LinuxLauncherBadge(desktopFile: "org.telegram.desktop") {
             updates.append($0)
             return true
         })
         let app = LinuxApplication(host: host, launcher: launcher)
+        host.badge = "42"
         host.loop = { _, app in
             app.dockBadgeLabel = "42"
             app.dockBadgeLabel = nil

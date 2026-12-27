@@ -229,7 +229,7 @@ extension LoomChatRows: ChatSelectTextSource {
         guard let drawnList, drawnItems.indices.contains(row) else { return nil }
         let item = drawnItems[row]
         guard drawnList.interaction.native != nil, let root = drawnList.loomView, let target = drawnList.drawnTarget(for: item) else { return nil }
-        return ChatLoomDrawnSelectRow(target: target, root: root, host: drawnList)
+        return ChatLoomDrawnSelectRow(target: target, root: root)
     }
 
     func selectionDrawnText(at row: Int) -> (sources: ChatTextSelectionSources, header: ChatSelectionCopyHeader?)? {

@@ -160,6 +160,7 @@ extension ChatHistoryMediaModeTests {
         let place: (Int, Int?, CGFloat) throws -> CGPoint
         let beside: (Int) throws -> CGPoint
         let drag: (CGPoint, CGPoint) throws -> Void
+        let click: (CGPoint, Int) -> Void
         let menu: (CGPoint) throws -> [ContextMenuItem]
         let openWindow: (ChatInteraction) -> Void
 
@@ -242,6 +243,8 @@ extension ChatHistoryMediaModeTests {
             send(.mouseDragged, CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2))
             send(.mouseDragged, end)
             send(.mouseUp, end)
+        }, click: { point, count in
+            for clicks in 1 ... count { [.mouseDown, .mouseUp].forEach { window.mouse($0, at: point, clicks: clicks) } }
         }, menu: { point in
             var opened: [ContextMenuItem]?
             LoomAppMenuHooks.customPresenter = { menu, _ in opened = menu.items; return true }
@@ -301,6 +304,25 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
+    func testOnlyTextThatMayLeaveTheChatIsOffered() throws {
+        let smile = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 8, type: .CustomEmoji(stickerPack: nil, fileId: 7))])
+        let spoiler = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 5 ..< 11, type: .Spoiler)])
+        try withRows(5181, [Line(text: "first 👍 words", attributes: [smile]), Line(text: "seen hidden seen", attributes: [spoiler]), Line(text: "kept here", flags: [.CopyProtected])]) { rows in
+            func offered(_ row: Int, to end: Int? = nil) throws -> String? {
+                try rows.drag(rows.point(row, 1), rows.point(end ?? row, -1))
+                return selectManager.offeredText
+            }
+            XCTAssertNil(try offered(1))
+            XCTAssertNil(try offered(0, to: 1))
+            rows.click(try rows.point(2, -4), 3)
+            XCTAssertNil(selectManager.offeredText)
+            XCTAssertEqual(try offered(0), "first 👍 words")
+            let group = try XCTUnwrap(rows.interaction.peer as? TelegramGroup)
+            rows.interaction.update { $0.updatingHeader { $0.peer = group.updateFlags(flags: [.copyProtectionEnabled], version: 1) } }
+            XCTAssertNil(selectManager.offeredText)
+        }
+    }
+
     func testMenuCopiesASelectionInsideOneMessageAsBefore() throws {
         let text = "plain docs words"
         let link = TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 6 ..< 10, type: .TextUrl(url: "https://example.org/docs"))])
@@ -329,6 +351,16 @@ extension ChatHistoryMediaModeTests {
             let text = try XCTUnwrap(copied { item.handler?() }.string(forType: .string))
             XCTAssertTrue(text.contains("open first") && text.contains("open last") && !text.contains("secret"), text)
             XCTAssertNil(copySelected(try rows.menu(rows.point(1, 6))))
+        }
+    }
+
+    func testKeyboardCopiesNoTextOfAProtectedMessage() throws {
+        try withRows(5134, [Line(text: "open words"), Line(text: "secret words", flags: .CopyProtected)]) { rows in
+            for (row, clicks, text) in [(0, 2, "words"), (0, 3, "open words"), (1, 2, nil), (1, 3, nil)] as [(Int, Int, String?)] {
+                rows.click(try rows.point(row, -4), clicks)
+                XCTAssertFalse(selectManager.isEmpty)
+                XCTAssertEqual(copied { selectManager.copy() }.string(forType: .string), text)
+            }
         }
     }
 

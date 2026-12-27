@@ -271,3 +271,13 @@ test "Archived stories take the right to edit stories, not the right to change t
     handle("commands", args: [["channel": true, "channelArguments": true, "broadcast": true, "member": true, "admin": true, "editStories": true]])
     expect(count(where(result.actions, "id", "archiveStories")) == 1)
 }
+
+test "Telegram's own and support accounts are offered no gift, secret chat or sharing switch" {
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": false, "cached": true,
+        "walletPlatform": true, "hasWallet": true, "walletEnabled": true, "cloud": true]])
+    expect(count(result.actions) == 2 && result.actions[0].id == "messageUser" && result.actions[1].id == "mute")
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "support": true, "cached": true]])
+    expect(count(result.actions) == 2 && result.actions[1].id == "mute")
+    handle("commands", args: [["user": true, "userArguments": true, "other": true, "identity": true, "cached": true]])
+    expect(count(result.actions) == 5 && result.actions[2].id == "secretChat" && result.actions[3].id == "giftUser" && result.actions[4].id == "disableSharing")
+}

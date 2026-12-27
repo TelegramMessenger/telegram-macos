@@ -63,11 +63,11 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     }
 
     func testInstalledPackRowsCarryThePackFields() {
-        let id = ItemCollectionId(namespace: 2, id: 19)
+        let id = ItemCollectionId(namespace: Namespaces.ItemCollection.CloudEmojiPacks, id: 19)
         let info = StickerPackCollectionInfo(id: id, flags: [], accessHash: 42, title: "Ava", shortName: "ava", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 5)
         var files: [TelegramMediaFile] = []
         let pack = LoomAppDataRecords.stickerPack(info, topItem: nil, stored: 5, installed: nil, files: &files)
-        let installed: [String: Value] = ["stored": .int(5), "official": .bool(false), "count": .int(5), "id": .string("19"), "shortName": .string("ava"), "thumbnail": .string(""), "title": .string("Ava")]
+        let installed: [String: Value] = ["stored": .int(5), "official": .bool(false), "count": .int(5), "id": .string("19"), "kind": "emoji", "shortName": .string("ava"), "thumbnail": .string(""), "title": .string("Ava")]
         XCTAssertEqual(pack, .record(installed))
     }
 

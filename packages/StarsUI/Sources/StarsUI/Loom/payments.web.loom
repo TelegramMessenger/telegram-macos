@@ -43,5 +43,5 @@ Surface(role: "page") {
         } else {
             Media("paymentWeb:page").fillWidth().fillHeight().id("page").onChange { emit("pageAnswered", newValue) }
         }
-    }.fillWidth().fillHeight()
+    }.padding(top: modalHeaderHeight).fillWidth().fillHeight()
 }.fillWidth().fillHeight()

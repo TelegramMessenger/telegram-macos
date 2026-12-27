@@ -195,27 +195,15 @@ on primary() {
 }
 
 on key(name, modifiers, repeated) {
-    let step = pickerStep(name, query != "", viewportHeight, pickerRowHeight)
-    if count(modifiers ?? []) > 0 || (name != "return" && step == 0) {
-        ui.pass()
-        return
-    }
-    if !initialized || confirming || (name == "return" && repeated) { return }
-    if name == "return" && highlighted == "" && query == "" {
-        if button.enabled { emit("primary") }
-        return
-    }
-    if !list.ready || !searchAnswered() { return }
-    let ids = unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId"))
-    let i = indexOf(ids, highlighted)
-    if count(ids) == 0 { return }
-    if name == "return" {
-        if i >= 0 { emit("togglePeer", highlighted) }
-        else if highlighted == "" { emit("togglePeer", ids[0]) }
-    } else {
-        let start = name == "home" || name == "end" ? -1 : i
-        highlighted = ids[pickerIndex(start, step, count(ids))]
-        ui.revealMinimal(highlighted, step > 0 ? "top" : "bottom")
+    let next = pickerKey(name, modifiers, repeated, list, query, highlighted, viewportHeight)
+    if next.pass == true { ui.pass() }
+    else if initialized && !confirming {
+        if next.confirm == true && button.enabled { emit("primary") }
+        if next.toggle != nil { emit("togglePeer", next.toggle) }
+        if next.mark != nil {
+            highlighted = next.mark
+            ui.revealMinimal(highlighted, next.edge)
+        }
     }
 }
 

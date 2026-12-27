@@ -108,7 +108,7 @@ extension ChatHistoryMediaModeTests {
                     let spans = (row as? ChatLoomHistoryServiceItem)?.serviceText.spans
                     XCTAssertEqual(spans?.string, text)
                     XCTAssertEqual(spans.map { spans in spans.links.sorted { $0.range.location < $1.range.location }.map { (spans.string as NSString).substring(with: $0.range) } }, links, text)
-                    spans?.links.forEach { if case let .callback(_, open)? = $0.value as? inAppLink { open("") } }
+                    spans?.links.forEach { if case let .callback(_, open, _)? = $0.value as? inAppLink { open("") } }
                 }
             }
             XCTAssertEqual(joined, [5, 5, 7, 7, 8, 8])

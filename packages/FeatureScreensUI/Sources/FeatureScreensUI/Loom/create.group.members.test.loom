@@ -57,6 +57,32 @@ test "new group reads limits from account.limits and initial peers from peers.li
     expect(count(selected) == 0 && !isSelected("10") && contains(state("headerTitle"), "0/"))
 }
 
+test "Return picks the found person and goes on only from an empty field" {
+    set(initData: ["ready": true, "selected": [], "limit": 100], query: "bo", list: ["ready": true, "query": "bo", "items": [
+        ["id": "peer:11", "kind": "peer", "peerId": "11", "shortTitle": "Bob", "enabled": true],
+        ["id": "peer:12", "kind": "peer", "peerId": "12", "shortTitle": "Boris", "enabled": true]
+    ]])
+    handle("key", args: ["return", [], true])
+    expect(count(selected) == 0)
+    handle("key", args: ["return"])
+    expect(selectedIds() == ["11"] && query == "")
+    set(query: "bo")
+    handle("key", args: ["end"])
+    expectCall("ui.pass", count: 1)
+    handle("key", args: ["down"])
+    handle("key", args: ["down"])
+    expect(highlighted == "12")
+    handle("key", args: ["return"])
+    expect(selectedIds() == ["11", "12"] && highlighted == "")
+    set(query: "nobody", list: ["ready": true, "query": "nobody", "items": [["id": "searchEmpty", "kind": "searchEmpty"]]])
+    handle("key", args: ["return"])
+    expect(query == "nobody")
+    expectCall("ui.request", args: [["proceed", ["11", "12"]]], count: 0)
+    set(query: "")
+    handle("key", args: ["return"])
+    expectCall("ui.request", args: [["proceed", ["11", "12"]]], count: 1)
+}
+
 test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")

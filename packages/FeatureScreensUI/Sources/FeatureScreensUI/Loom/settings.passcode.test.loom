@@ -34,3 +34,8 @@ test "the fields fill their card and leave room for the counter only near the li
     set(codeLength: 255)
     expect(element("again").frame.width == element("new").frame.width + 20)
 }
+
+test "the new passcode fields line up with the current one" {
+    set(mode: "change")
+    expect(element("new").frame.x == element("current").frame.x && element("again").frame.x == element("current").frame.x)
+}

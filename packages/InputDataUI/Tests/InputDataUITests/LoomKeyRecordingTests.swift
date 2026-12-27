@@ -6,24 +6,27 @@ import LoomUI
 final class LoomKeyRecordingTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
+    private final class Notice: LoomScreenModal { override var redirectMouseAfterClosing: Bool { true }; override var handleAllEvents: Bool { get { false } set {} } }
     override class func setUp() { UITestBootstrap.install() }
 
-    func testRecordingLeavesOtherWindowsAndCoveringModalsTheirKeys() throws {
+    func testKeysStayWithTheirWindowTheFieldWithTheCaretAndACoveringModal() throws {
         let window = UITestBootstrap.window(800, 600), other = UITestBootstrap.window(800, 600)
         for host in [window, other] { host.orderFront(nil) }
         defer { LoomModals.closeAll(in: window); window.close(); other.close() }
         func key(_ host: Window) -> PlatformInputEvent { UITestBootstrap.event(.keyDown, in: host, key: .A, "a") }
-        let view = LoomView(document: Document(nodes: [Node(kind: .text)]), context: LoomUIContext(theme: .light, localize: { $0 }), trust: .app)
-        window.contentView?.addSubview(view)
-
-        XCTAssertTrue(LoomModals.recordsKey(key(window), for: view))
+        let screens = try (0..<7).map { _ in try LoomScreenController(source, environment: environment) }
+        let page = screens[0], screen = screens[1], band = try XCTUnwrap(LoomSearchBand(environment: environment))
+        let sections = ScreenSections(Array(screens[3...]), selected: 0, frame: page.view.bounds), view = sections.pager.view
+        func tab() -> Int { UITestBootstrap.press(.Tab, "\t", in: window); return sections.pager.selectedIndex }
+        page.view.addSubview(view)
+        for host in [page.view, band.view] { window.contentView?.addSubview(host) }
+        sections.appear(false, on: page); XCTAssertEqual(tab(), 1)
         XCTAssertFalse(LoomModals.recordsKey(key(other), for: view))
-
-        let screen = try LoomScreenController(source, environment: environment)
+        band.focus(); XCTAssertEqual(tab(), 1)
+        page.view.addSubview(band.view); band.focus(); XCTAssertEqual(tab(), 2)
+        XCTAssertTrue(LoomScreens.present(Notice(screens[2]), for: window, style: .overlay.animated(false))); XCTAssertEqual(tab(), 3)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(screen), for: window, style: .overlay.animated(false)))
-
-        XCTAssertFalse(LoomModals.recordsKey(key(window), for: view))
-        XCTAssertTrue(screen.view.window === window)
+        XCTAssertEqual(tab(), 3)
         XCTAssertTrue(LoomModals.recordsKey(key(window), for: try XCTUnwrap(screen.loomView)))
     }
 }

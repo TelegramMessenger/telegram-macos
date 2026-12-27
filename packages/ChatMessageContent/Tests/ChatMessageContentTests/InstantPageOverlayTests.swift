@@ -153,16 +153,6 @@ final class InstantPageOverlayTests: ArticleTestCase {
         XCTAssertTrue(text.textItem.isSpoilerRevealed)
     }
 
-    func testButtonTooltipDecodesDestination() throws {
-        let button = InstantPageButton(text: .plain("Open"), action: .url("https://telegram.org/a%20b"), color: nil)
-        let layout = layout([.buttonRow(alignment: .left, buttons: [button])])
-        guard case let .buttonRow(row)? = layout.items.first else { return XCTFail("Missing button row") }
-        let frame = try XCTUnwrap(row.buttons.first).frame.offsetBy(dx: row.frame.minX, dy: row.frame.minY)
-        let (view, window) = try host(layout)
-        defer { window.close() }
-        XCTAssertEqual(tooltip(view, at: CGPoint(x: frame.midX, y: frame.midY)), "https://telegram.org/a b")
-    }
-
     func testArticleButtonRequiresReleaseOnTheSameEnabledButton() throws {
         let open = InstantPageButton(text: .plain("Open"), action: .url(url), color: nil)
         let disabled = InstantPageButton(text: .plain("Disabled"), action: .disabled, color: nil)

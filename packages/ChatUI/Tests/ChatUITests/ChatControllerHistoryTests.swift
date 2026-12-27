@@ -382,6 +382,9 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual([1, 2, 3].filter { spoiler($0) != nil }, Array([1, 2, 3].dropFirst(Int(id))))
         }
         XCTAssertEqual(chat.ids, [1, 2, 3])
+        let player = APSingleResourceController(context: chat.context, wrapper: APSingleWrapper(resource: LocalFileMediaResource(fileId: 1), name: nil, performer: nil, duration: nil, id: 1), streamable: false), page = try XCTUnwrap(InstantVideoPIP(player, context: chat.context).loadPage()), film = page.view, content = try XCTUnwrap(chat.window.contentHost)
+        film.frame = content.bounds; content.attachSlot(film, below: nil); page.handle("show", [.bool(false)]); page.loomView?.updateNow()
+        XCTAssertEqual([CGPoint(x: 480, y: 230), CGPoint(x: 100, y: 500)].map { chat.window.host(at: film.convert($0, to: nil))?.isWithin(film) }, [true, false])
     }
 
     func testChatJumpsAcrossUnloadedHistoryAndIgnoresADeletedTarget() throws {
@@ -1109,6 +1112,13 @@ extension ChatHistoryMediaModeTests {
             XCTAssertEqual(chat.forwards, [], "\(index)")
             XCTAssertEqual(chat.sent.filter { $0.text == "abc" }.count, 1, "\(index)")
         }
+    }
+
+    func testAnInlineResultForAWelcomeMessageStaysOutOfTheGroup() throws {
+        let chat = try openAnna(1), welcome = AssistantContents(.welcomeMessages)
+        chat.push(anna, mode: .customChatContents(contents: welcome))
+        chat.chat.chatInteraction.sendInlineResult(cats.0, cats.1)
+        XCTAssertEqual([welcome.enqueued.count, chat.everyMessage(in: anna, Namespaces.Message.Local).count], [1, 0])
     }
 
     func testWhatIsTypedRightAfterASendStaysInTheField() throws {

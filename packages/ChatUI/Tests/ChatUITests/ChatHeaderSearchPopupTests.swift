@@ -118,12 +118,10 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testForumSidebarAndMenuButtonsReachTheChat() throws {
-        UITestBootstrap.install()
-        let context = try makeLoomContext(), frame = NSRect(x: 0, y: 0, width: 600, height: 420)
+        let page = UITestBootstrap.page(), context = try makeLoomContext(), frame = NSRect(x: 0, y: 0, width: 600, height: 420)
         let window = UITestBootstrap.window(size: frame.size); defer { window.close() }
         context.playbackWindow = window
-        let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
-        let chat = ChatControllerView(frame: frame, chatInteraction: interaction)
+        let chat = ChatControllerView(frame: frame, chatInteraction: ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history))
         window.show(chat.view)
         var opened: [Bool] = [], menus = 0
         chat.onForumSidebarToggle = { opened.append($0) }
@@ -135,16 +133,18 @@ extension ChatHistoryMediaModeTests {
             let button = try XCTUnwrap(chat.view.element(id: id), id)
             chat.view.runtime.perform(action: try XCTUnwrap(button.style.onTap), on: button, arguments: [])
         }
-        XCTAssertNil(chat.view.element(id: "cluster|forum"))
-        XCTAssertFalse(update(sidebar: true))
+        XCTAssertTrue(chat.view.element(id: "cluster|forum") == nil && !update(sidebar: true))
         XCTAssertTrue(chat.bubblesView.showsForumSidebarButton && !chat.forumSidebarOpen)
         try tap("cluster|forum"); XCTAssertTrue(chat.forumSidebarOpen)
         try tap("cluster|forum"); XCTAssertFalse(chat.forumSidebarOpen)
         XCTAssertTrue(update(sidebar: true, inherited: true) && chat.forumSidebarOpen)
-        XCTAssertFalse(update(sidebar: false))
-        XCTAssertTrue(!chat.forumSidebarOpen && !chat.bubblesView.showsForumSidebarButton && chat.view.element(id: "cluster|forum") == nil)
+        XCTAssertTrue(!update(sidebar: false) && !chat.forumSidebarOpen && !chat.bubblesView.showsForumSidebarButton && chat.view.element(id: "cluster|forum") == nil)
         XCTAssertEqual(opened, [true, false, true, false])
         try tap("cluster|menu"); XCTAssertEqual(menus, 1)
+        page.pageSession = ForumSidebarSession(context: context, page: page, directory: true)
+        page.onEvent?("listen", [])
+        window.set(.All, nil, with: chat, priority: .modal) { _ in menus += 1; return .invoked }
+        XCTAssertTrue(window.router.key(try XCTUnwrap(UITestBootstrap.key(36, [], in: window).loomEvent), isKeyWindow: { true }) == .invoked && menus == 2)
     }
 
     func testCancelMemberTokenAndHeaderStackKeyStability() throws {

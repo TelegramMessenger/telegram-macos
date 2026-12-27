@@ -176,6 +176,17 @@ test "a media search names what was not found" {
     expect(contains(element("searchEmpty").text, "No Results Found") && contains(element("searchEmpty").text, "\"harbour\""))
 }
 
+test "a row whose links are all hidden leads to its message" {
+    set(data: ["selecting": false, "rows": [["id": "site", "kind": "link", "thumb": "", "title": "", "subtitle": "Open ⠂⠄", "hasPage": false, "links": []]]])
+    tap("site")
+    tap("thumb_site")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "goto"]], count: 2)
+    set(data: [...data, "selecting": true])
+    tap("site")
+    tap("thumb_site")
+    expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 2)
+}
+
 test "a link opens its URL or selects its message" {
     set(data: ["selecting": false, "rows": [
         ["id": "site", "kind": "link", "thumb": "", "spans": [], "links": [["id": 1, "url": "https://example.org"]]]

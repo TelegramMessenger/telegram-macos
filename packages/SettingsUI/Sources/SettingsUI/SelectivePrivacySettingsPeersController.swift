@@ -65,14 +65,12 @@ struct PrivacyExceptions {
 }
 
 public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
-    private let original: SelectivePrivacySettings
     private let settings: GlobalPrivacySettings
-    private let updated: ((SelectivePrivacySettings, GlobalPrivacySettings) -> Void)?
     var exceptions: PrivacyFeeExceptions
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let original: SelectivePrivacySettings = arguments.native("noPaidMessages"), let settings: GlobalPrivacySettings = arguments.native("globalSettings") else { return nil }
-        (self.original, self.settings, updated) = (original, settings, arguments.native("updated"))
+        self.settings = settings
         exceptions = PrivacyFeeExceptions(original)
     }
 
@@ -94,12 +92,13 @@ public final class MessageFeeExceptions: LoomBoundLibrary, LoomPageBackend {
             if let rule = inputSelection, let mode = rule["mode"]?.asString, let price = rule["price"]?.asInt, let nanos = rule["nanos"]?.asInt {
                 selection = mode == "paid" ? .paidMessages(.init(value: Int64(price), nanos: Int32(nanos))) : mode == "contacts" ? .requirePremium : .everybody
             }
-            if let selection { _ = backend.engine.privacy.updateNonContactChatsPrivacy(value: selection).startStandalone() }
-            var updatedSettings = settings
-            if let selection { updatedSettings.nonContactChatsPrivacy = selection }
             let changed = exceptions.settings
-            updated?(changed ?? original, updatedSettings)
-            if let changed { _ = backend.engine.privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: changed).startStandalone() }
+            if let selection { backend.privacyChanges.edit("messages") { $0.nonContactChatsPrivacy = selection } }
+            if let changed { backend.privacyChanges.send(backend.engine.privacy.updateSelectiveAccountPrivacySettings(type: .noPaidMessages, settings: changed), as: "noPaidMessages", for: ["messages"]) }
+            (call.ownerScreen?.account as? any AccountContextProtocol)?.privacyStore?.updatePrivacySettings {
+                if let selection { $0.globalSettings.nonContactChatsPrivacy = selection }
+                if let changed { $0.noPaidMessages = changed }
+            }
         default: return false
         }
         return true

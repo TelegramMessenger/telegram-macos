@@ -41,7 +41,7 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
         case "autotranslate":
             let value = role["on"] != .bool(true)
             if role["enabled"] == .bool(false) { openBoostInfo() }
-            else if role["draft"] == .bool(true) { updateDraft { $0.autoTranslate = value } }
+            else if role["draft"] == .bool(true) { updateDraft { $0.autoTranslate = $0.autoTranslate == nil ? value : nil } }
             else { toggleAutoTranslate(value: value) }
         default: super.perform(key, role)
         }
@@ -127,11 +127,6 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
 
     func open_chat(_ peerId: PeerId) {
         if let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController { pushViewController(chat) }
-    }
-
-    deinit {
-        updatePhotoDisposable.dispose()
-        visibilitySetupDisposable.dispose()
     }
 }
 

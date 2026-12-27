@@ -202,7 +202,7 @@ public final class GalleryPageController: PageStripSource {
     private let indexDisposable = MetaDisposable()
     fileprivate let reversed: Bool
     private let navigationFrame: CGRect
-    private var navigation: GalleryNavigationArrows?
+    private(set) var navigation: GalleryNavigationArrows?
     private var navigationInstalled = false
     private var hasInited = false
     fileprivate let interactions: GalleryInteractions
@@ -250,7 +250,7 @@ public final class GalleryPageController: PageStripSource {
 
             let point = self.view.convert(event.locationInWindow, from: nil)
             let hitTestView = self.window.host(at: event.locationInWindow)
-            if let controlsView = self.controlsView, let hitTestView, hitTestView === controlsView || hitTestView.isWithin(controlsView) {
+            if let hitTestView, [self.controlsView, self.navigation?.view].contains(where: { $0.map { hitTestView === $0 || hitTestView.isWithin($0) } == true }) {
                 return .invokeNext
             }
             if let panel = self.captionPanel, panel.containsContent(at: event.locationInWindow) {
@@ -335,8 +335,7 @@ public final class GalleryPageController: PageStripSource {
     private func ensureNavigation(context: (any AccountContextProtocol)?) -> GalleryNavigationArrows? {
         if let navigation { return navigation }
         guard let context, let navigation = GalleryNavigationArrows(context: context, frame: navigationFrame) else { return nil }
-        navigation.onPrev = { [weak self] in self?.prev() }
-        navigation.onNext = { [weak self] in self?.next() }
+        navigation.onEvent = { [weak self] in $0 == "close" ? self?.interactions.close() : $0 == "prev" ? self?.prev() : self?.next() }
         navigation.updateAvailability(hasPrev: hasPrev, hasNext: hasNext)
         self.navigation = navigation
         if navigationInstalled, let content = window.contentHost, navigation.view.superview == nil {

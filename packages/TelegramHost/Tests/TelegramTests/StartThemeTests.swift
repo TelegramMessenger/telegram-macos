@@ -59,7 +59,7 @@ final class StartThemeTests: XCTestCase {
             XCTAssertTrue(wait { isSet })
         }
         set { $0.withUpdatedPalette(dayClassicPalette).withUpdatedBubbled(false) }
-        let following = AppTheme.follow(manager, scale: .single(2)) { $0(window) }
+        let following = AppTheme.follow(manager, launch: .read(manager, systemIsDark: false), scale: .single(2)) { $0(window) }
         defer {
             try? FileManager.default.removeItem(at: folder)
             following.dispose()
@@ -74,6 +74,9 @@ final class StartThemeTests: XCTestCase {
                                  Change(animated: true, dark: true, bubbled: true)])
         XCTAssertEqual(window.root.background, nightAccentPalette.background.cgColor)
         XCTAssertEqual(theme.scaleFactor, 2)
+        XCTAssertEqual([nil, true, nil, false, nil, true].map { LaunchThemeSettings.read(manager, systemIsDark: $0).settings.palette.isDark }, [true, true, true, false, false, true])
+        _ = updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSystemBased(false) }.start()
+        XCTAssertTrue(LaunchThemeSettings.read(manager, systemIsDark: false).settings.palette.isDark)
     }
 
     func testTheSignInPageDissolvesOnceTheAccountIsShown() throws {
@@ -83,8 +86,9 @@ final class StartThemeTests: XCTestCase {
         Platform.install(Platform.headless())
         LoomView.makeSurface = { EmptySurface($0) }
         LoomPictureBackends.current = BlankInkBackend()
-        let start = try TelegramStart(folder: folder, size: TelegramStart.size, warn: { _ in }), covers = { start.window.root.layer?.sublayers?.count ?? 0 }
+        let start = try TelegramStart(folder: folder, size: TelegramStart.size, isDark: true, warn: { _ in }), covers = { start.window.root.layer?.sublayers?.count ?? 0 }
         Self.started = start
+        XCTAssertEqual(start.window.root.background, nightAccentPalette.background.cgColor)
         start.start(sample: folder.path)
         XCTAssertTrue(wait { covers() == 1 })
         XCTAssertTrue(wait { StartContext.current != nil })

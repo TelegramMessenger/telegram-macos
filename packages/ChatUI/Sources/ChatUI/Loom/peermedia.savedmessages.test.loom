@@ -14,6 +14,17 @@ test "Retracting a poll tracks each pending row independently" {
     expect(count(state("retracting")) == 0)
 }
 
+test "the end of the found messages asks for more of them" {
+    set(search: ["active": true, "query": "plan", "responder": false], data: ["query": "plan", "hasHistory": true, "hasSearchResult": false, "rows": []])
+    handle("scrollEnd")
+    expectCall("peerMediaSavedMessages.page", count: 0)
+    set(data: ["query": "plan", "hasHistory": true, "hasSearchResult": true, "rows": []])
+    handle("savedScrollTop")
+    expectCall("peerMediaSavedMessages.page", count: 0)
+    handle("scrollEnd")
+    expectCall("peerMediaSavedMessages.page", args: ["older"])
+}
+
 test "vote restriction countries are named in the locale from their codes" {
     expect(countryNames(["DE", "XX1"])[1] == "XX1")
     expect(countryNames(["DE"])[0] != "DE")

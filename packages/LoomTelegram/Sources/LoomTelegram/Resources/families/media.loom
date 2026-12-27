@@ -82,6 +82,9 @@ component GalleryControlButton(icon, id, label, enabled = true) {
     ImageButton(image: "icon.gallery\(icon)Dim", width: 60, height: 60, enabled: enabled, hoverImage: "icon.gallery\(icon)", highlightImage: "icon.gallery\(icon)")
         .accessibility(l10n(label), role: "button").id(id)
 }
+component GalleryCloseButton() {
+    Spacer().frame(width: 0, height: 0)
+}
 component GalleryControlsBar(author, tools, hover = "") {
     let stacked = (tools.stripWidth ?? 0) > 0 && tools.width < tools.stripWidth + 2 * (80 + 7 * 60)
     let top = stacked ? 80 : 0

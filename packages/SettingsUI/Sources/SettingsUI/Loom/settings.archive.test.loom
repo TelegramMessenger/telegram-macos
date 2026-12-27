@@ -20,3 +20,10 @@ test "the new chats section hides when unavailable" {
     scenario("nonew")
     expect(!element("newChats").exists)
 }
+test "a switch waits until the server has its change" {
+    set(sending: ["keepArchivedUnmuted"])
+    tap("unmuted")
+    expectCall("archive.set", count: 0)
+    tap("folders")
+    expectCall("archive.set", args: ["keepArchivedFolders", true], count: 1)
+}

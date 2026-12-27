@@ -55,6 +55,23 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         return .init(origins: [CGPoint(x: 0, y: y)], size: CGSize(width: width, height: 18), lineHeight: 16, label: label, links: links)
     }
 
+    func testWordsAreCoveredStruckMarkedAndClickedInEveryDirection() throws {
+        for (before, word, after) in [("The price ", "48213", " is old"), ("המחיר ", "48213", " ירד היום"), ("شاهد ", "sunflower", " الآن"),
+                                      ("My friend ", "דניאל", " is here"), ("המחיר ", "הישן", " ירד היום")] {
+            let part = RichText.url(text: .strikethrough(.marked(.plain(word))), url: "https://telegram.org", webpageId: nil)
+            let drawn = try [part, .concat([.plain(before), part, .plain(after)]), .concat([.plain(before), .textSpoiler(text: part), .plain(after)])].map { text in
+                let content = try XCTUnwrap(content([.paragraph(text)], origin: .zero))
+                return (entry: try XCTUnwrap(texts(content).first).0, mark: elements(content).first?.frame)
+            }
+            let shown = drawn[1].entry, cover = try XCTUnwrap(drawn[2].entry.spoilers.first).rect
+            let link = try XCTUnwrap(shown.link(at: CGPoint(x: cover.midX, y: shown.origins[0].y - 4)), word).2
+            for rect in [cover, try XCTUnwrap(shown.fills.first).rect, try XCTUnwrap(drawn[1].mark), link] {
+                XCTAssertEqual(rect.width, drawn[0].entry.label.line.width, accuracy: 6, "\(word) \(rect)")
+                XCTAssertTrue(rect.minX > 10 && rect.maxX < shown.label.line.width - 10, "\(word) \(rect)")
+            }
+        }
+    }
+
     func testDrawingSourcePrebuiltLinksIndependenceAndBlankReuse() throws {
         let prefix = "A rich paragraph that wraps across more than one line of the chat bubble width. "
         let url = "https://telegram.org"

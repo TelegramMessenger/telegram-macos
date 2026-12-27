@@ -340,11 +340,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             }))
         }
 
-        let state = self.stateSignal
-        let stateValue = self.stateValue
-        let updateState: ((PeerListState) -> PeerListState) -> Void = { f in
-            state.set(stateValue.modify(f))
-        }
+        let updateState: ((PeerListState) -> PeerListState) -> Void = { [weak self] in self?.updateState($0) }
 
         bindStateSignals(context: context, mode: mode, isContacts: isContacts, updateState: updateState)
         bindViewCallbacks(context: context, stateValue: stateValue, updateState: updateState)
@@ -352,7 +348,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         let arguments = makeArguments(context: context)
         self.callbacks = arguments
 
-        let stateSignal = state.get() |> distinctUntilChanged(isEqual: { lhs, rhs in
+        let stateSignal = self.stateSignal.get() |> distinctUntilChanged(isEqual: { lhs, rhs in
             var lhs = lhs
             lhs.activities = rhs.activities
             return lhs == rhs
@@ -731,7 +727,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 tabs?.onEvent = { [weak self, weak searchSection, weak slot] action, args in
                     guard let self, let searchSection, self.searchSection === searchSection else { return }
                     if action == "mountOverlay", let slot { mounted = true; self.pane.presentSearch(slot, animated: true); return }
-                    if action == "entered" { searchSection.appear(true); return }
+                    if action == "entered" { searchSection.appear(true, on: self.page); return }
                     guard let id = args.first?.asString else { return }
                     if action == "selectTab", let raw = Int32(id), let tag = Tag(rawValue: raw) {
                         self.callbacks?.selectSearchTag(tag)
@@ -750,7 +746,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                     tabs.handle("enter", [LoomSkinHost.chat?.tokens ?? .null])
                 } else {
                     if !animated { self.completeUndefiedStates(animated: false) }
-                    searchSection.appear(animated)
+                    searchSection.appear(animated, on: self.page)
                 }
                 self.searchTabs = tabs
                 if !mounted { self.pane.presentSearch(slot, animated: animated) }
@@ -778,6 +774,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public func focusSearch(animated: Bool, text: String? = nil) {
+        if pane.searchView.state == .Focus { _ = context.window.makeFirstResponder(pane.searchView.input) }
         pane.searchView.change(state: .Focus, animated)
         if let text { pane.searchView.setString(text) }
     }
@@ -786,7 +783,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         let field = pane.searchView
         switch commands.decide("escapeSearch", .bool(context.layout == .minimisize), .bool(field.state == .Focus),
                                .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(Platform.hasBackButton || page?.navigationController?.modal != nil)).text {
-        case "focus": return field.changeResponder() ? .invoked : .rejected
+        case "focus": field.toggle()
         case "close": field.change(state: .None, true)
         case "clear": callbacks?.selectSearchTag(.chats)
         case "ignore": break

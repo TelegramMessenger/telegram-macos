@@ -376,6 +376,7 @@ on primary() {
         }
     } else if canSubmit() {
         if mode == "quiz" && !hasSelectedQuizOption() {
+            ui.reveal(options[0].id, false, false)
             emit("quizHint")
         } else if pendingRewrite != nil {
             messages.cancelPollRewrite()
@@ -386,6 +387,7 @@ on primary() {
             messages.rewritePoll(pendingRewrite)
         }
     } else if mode == "quiz" && !hasSelectedQuizOption() {
+        ui.reveal(options[0].id, false, false)
         emit("quizHint")
     }
 }

@@ -36,9 +36,6 @@ final class StoryInputBar {
     private(set) var reactionAnimated = false
     private var composer: StoryInputComposer?
     private var recordings: [StoryRecorderOverlayWindowController] = []
-    private var recording: StoryRecorderOverlayWindowController? {
-        recordings.last.flatMap { $0.removing ? nil : $0 }
-    }
     var activeRect: CGRect?
     var onAttached: () -> Void = {}
     var stageX: CGFloat = 0
@@ -100,13 +97,11 @@ final class StoryInputBar {
 
     func updateRecordingState(_ state: StoryInteraction.State, animated: Bool) {
         guard let arguments else { return }
+        let recording = recordings.last.flatMap { $0.removing ? nil : $0 }
         if let recorder = state.inputRecording {
-            if let recording {
-                recording.updateState(state)
-            } else {
-                if let parent = arguments.context.hostWindow as? RecorderWindow,
-                   let overlay = StoryRecorderOverlayWindowController(bar: self, recorder: recorder, state: state, arguments: arguments, parent: parent, animated: animated) { recordings.append(overlay) }
-            }
+            guard recording == nil, let parent = arguments.context.hostWindow as? RecorderWindow,
+                  let overlay = StoryRecorderOverlayWindowController(bar: self, recorder: recorder, arguments: arguments, parent: parent, animated: animated) else { return }
+            recordings.append(overlay)
         } else if let recording {
             recording.remove(animated: animated) { [weak self, weak recording] in
                 self?.recordings.removeAll { $0 === recording }
