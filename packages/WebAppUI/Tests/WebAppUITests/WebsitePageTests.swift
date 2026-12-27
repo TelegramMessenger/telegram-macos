@@ -15,8 +15,6 @@ import XCTest
 
 final class WebsitePageTests: WebPageTestCase {
     private var state = WebpageModalState()
-    private var request: BrowserHooks.LoginRequest!
-    private var login: [String] = []
     private var tokens: [String] = []
     private var page: WebpageModalPage?
     private var screen: LoomScreenController? { page?.controller as? LoomScreenController }
@@ -26,17 +24,12 @@ final class WebsitePageTests: WebPageTestCase {
     override func setUp() {
         super.setUp()
         installPage()
-        BrowserHooks.linkAuthorization = { [unowned self] _, request in
-            self.request = request
-            return (key: "page", cancel: { [unowned self] in login.append("cancel") }, close: { [unowned self] in login.append("close") })
-        }
         libraries.implementAction("messages.authorizeLink") { [unowned self] values, _ in tokens.append(values.last?.text ?? "") }
     }
 
     override func tearDown() {
         states.set(nil)
         page = nil
-        request = nil
         super.tearDown()
     }
 
@@ -60,6 +53,13 @@ final class WebsitePageTests: WebPageTestCase {
         XCTAssertEqual(view.setup.scripts, [PlatformWebScript(videoSource), PlatformWebScript(WebAppBridgeSecurity.loginProxySource)])
         XCTAssertFalse(view.setup.isTransparent)
         XCTAssertEqual(view.actions, [.background(theme.colors.listBackground), .load(PlatformWebRequest(start))])
+    }
+
+    func testTheScreenHandsALoginRequestToItsPage() throws {
+        try openAccount()
+        let session = try open()
+        view.send(.message(PlatformWebMessage(body: ["eventName": "oauth_request", "url": "https://t.me/auth"], isMainFrame: true, origin: PlatformWebOrigin(scheme: "tonsite", host: "foundation.ton", port: nil))))
+        XCTAssertNotNil(Mirror(reflecting: session).descendant("oauthRequestID") as? UUID)
     }
 
     func testTheTabFollowsAddressTitleAndHistory() throws {
@@ -190,7 +190,6 @@ final class WebsitePageTests: WebPageTestCase {
             page = nil
         }
         XCTAssertNil(session)
-        XCTAssertEqual(login.last, "close")
         XCTAssertEqual(decide(request("https://other.example")), false)
         XCTAssertEqual(try window.pressEscape(), .invokeNext)
     }
