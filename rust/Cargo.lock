@@ -303,6 +303,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-animation-upload"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-assistant-chats"
 version = "0.1.0"
 
