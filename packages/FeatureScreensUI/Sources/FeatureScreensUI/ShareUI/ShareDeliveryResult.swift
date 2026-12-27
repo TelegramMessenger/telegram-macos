@@ -1,6 +1,4 @@
 import InputDataUI
-import AppAnalytics
-import InputView
 import Postbox
 import SwiftSignalKit
 import TelegramContext
@@ -111,25 +109,5 @@ func shareFirstResult<Value, Failure>(_ signal: Signal<Value, Failure>, or fallb
             if !received { subscriber.putNext(fallback) }
             subscriber.putCompletion()
         })
-    }
-}
-
-protocol ShareDeliveryProviding: AnyObject {
-    var messagesCount: Int { get }
-    func outgoingMessageCount(comment: ChatTextInputState?) -> Int
-    func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext
-    func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String>
-}
-
-extension ShareDeliveryProviding { func outgoingMessageCount(comment: ChatTextInputState?) -> Int { messagesCount + (comment?.inputText.isEmpty == false ? 1 : 0) } }
-
-extension TelegramEngine {
-    func shareMessages(_ ids: [MessageId], album: Bool) -> Signal<[Message], NoError> {
-        account.postbox.transaction { transaction in
-            ids.flatMap { id -> [Message] in
-                if album, let group = transaction.getMessageGroup(id) { return group }
-                return transaction.getMessage(id).map { [$0] } ?? []
-            }
-        }
     }
 }

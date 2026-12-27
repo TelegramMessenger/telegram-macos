@@ -85,10 +85,23 @@ private func enqueueShareComment(context: any AccountContextProtocol, peerId: Pe
     return Sender.enqueue(messages: [makeEnqueueMessage(text: comment.inputText, attributes: attributes, threadId: threadId, replyTo: replyTo)], context: context, peerId: peerId) |> deliverOnMainQueue
 }
 
-private func forwardWithOptionalComment(context: any AccountContextProtocol, peer: Peer, peerId: PeerId, messageIds: [MessageId], threadId: Int64?, withoutSound: Bool, date: Date?, repeatPeriod: Int32?, paidStars: StarsAmount?, comment: ChatTextInputState?, captionAttributes: [MessageAttribute], options: ChatForwardOptions = .init()) -> (forward: Signal<[MessageId?], NoError>, caption: Signal<[MessageId?], NoError>?) {
-    let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: FastSettings.isChannelMessagesMuted(peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidStars)
-    let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: comment, baseAttributes: captionAttributes, replyTo: makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer.isMonoForum)) : nil
-    return (forward, caption)
+private extension ShareObject {
+    func forward(_ messageIds: [MessageId], with comment: ChatTextInputState?, to peerId: PeerId, threadId: Int64?, paidStars: StarsAmount?, options: ChatForwardOptions = .init(), origin: AnalyticsContext) -> Signal<ShareRecipientDelivery, NoError> {
+        let context = self.context, date = scheduleDate, repeatPeriod = scheduleRepeatPeriod, withoutSound = self.withoutSound, attributes = self.attributes(peerId, sendPaidMessageStars: paidStars)
+        let hasComment = comment?.inputText.isEmpty == false
+        return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
+            let origin = origin.restricting(peerId: peer.id)
+            return origin.withPresentation {
+                let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: FastSettings.isChannelMessagesMuted(peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidStars)
+                let caption = peer.canSendMessage() ? enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: comment, baseAttributes: attributes, replyTo: makeThreadReplySubject(peerId: peerId, threadId: threadId, isMonoforum: peer.isMonoForum)) : nil
+                let commentResult = optionalCommentPart(caption, fallback: hasComment ? ShareDeliveryPart(expectedCount: 1, result: [nil]) : nil)
+                return origin.preservingPresentation(commentResult |> mapToSignal { commentPart in
+                    shareEnqueuePart(forward, expectedCount: messageIds.count)
+                    |> map { ShareRecipientDelivery(peerId: peerId, comment: commentPart, content: $0) }
+                })
+            }
+        }
+    }
 }
 
 public class SelectCallbackObject: ShareObject {
@@ -144,14 +157,10 @@ public class SharefilterCallbackObject: ShareObject {
     }
 }
 
-public class ShareDeliveryObject: ShareObject, ShareDeliveryProviding {
+public class ShareDeliveryObject: ShareObject {
     var analyticsRestrictedPeerIds: [PeerId] { [] }
     func outgoingMessageCount(comment: ChatTextInputState?) -> Int { messagesCount + (comment?.inputText.isEmpty == false ? 1 : 0) }
     func sharingAnalyticsContext(_ inherited: AnalyticsContext?) -> AnalyticsContext { shareAnalyticsContext(context, inherited: inherited, restricting: analyticsRestrictedPeerIds) }
-
-    public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
-        performWithResults(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: nil) |> ignoreValues
-    }
 
     func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
         .single([])
@@ -312,24 +321,11 @@ public class ShareMessageObject: ShareDeliveryObject {
 
     override var analyticsRestrictedPeerIds: [PeerId] { [message.id.peerId] + messageIds.map(\.peerId) }
     override func performWithResults(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext?) -> Signal<[ShareRecipientDelivery], String> {
-        let context = self.context, messageIds = self.messageIds, date = self.scheduleDate, repeatPeriod = self.scheduleRepeatPeriod, withoutSound = self.withoutSound, threadIds = self.threadIds
+        let messageIds = self.messageIds, threadIds = self.threadIds
         let hasComment = comment?.inputText.isEmpty == false
         return shareDeliverBatch(context: context, origin: sharingAnalyticsContext(analyticsContext), peerIds: peerIds, canDeliver: !messageIds.isEmpty) { origin, peerId in
-            let resolvedThreadId = threadIds[peerId] ?? threadId
-            let captionAttributes = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
             let unknown = ShareRecipientDelivery(peerId: peerId, comment: hasComment ? ShareDeliveryPart(expectedCount: 1, result: nil) : nil, content: ShareDeliveryPart(expectedCount: messageIds.count, result: nil))
-            let delivery = context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer -> Signal<ShareRecipientDelivery, NoError> in
-                let peerOrigin = origin.restricting(peerId: peer.id)
-                return peerOrigin.withPresentation {
-                    let (forward, caption) = forwardWithOptionalComment(context: context, peer: peer, peerId: peerId, messageIds: messageIds, threadId: resolvedThreadId, withoutSound: withoutSound, date: date, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars[peerId], comment: comment, captionAttributes: captionAttributes)
-                    let commentResult = optionalCommentPart(caption, fallback: hasComment ? ShareDeliveryPart(expectedCount: 1, result: [nil]) : nil)
-                    return peerOrigin.preservingPresentation(commentResult |> mapToSignal { commentPart in
-                        shareEnqueuePart(forward, expectedCount: messageIds.count)
-                        |> map { ShareRecipientDelivery(peerId: peerId, comment: commentPart, content: $0) }
-                    })
-                }
-            }
-            return shareFirstResult(delivery, or: unknown)
+            return shareFirstResult(self.forward(messageIds, with: comment, to: peerId, threadId: threadIds[peerId] ?? threadId, paidStars: sendPaidMessageStars[peerId], origin: origin), or: unknown)
         }
     }
 
@@ -475,7 +471,7 @@ public final class ReplyForwardMessageObject: ShareObject {
     }
 }
 
-public final class ForwardMessagesObject: ShareObject {
+public final class ForwardMessagesObject: ShareObject, ChatHistoryForwardMessagesObject {
     let messages: [Message]
     public let forwardingAnalyticsContext: AnalyticsContext
     public var messageIds: [MessageId] { messages.map(\.id) }
@@ -497,105 +493,78 @@ public final class ForwardMessagesObject: ShareObject {
     }
 
     public override func perform(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<Never, String> {
+        performObserved(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars) |> ignoreValues
+    }
+
+    public func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> {
+        performObserved(to: [peerId], threadId: threadId)
+    }
+
+    public func performObserved(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<ChatHistoryForwardResult, String> {
         let origin = shareAnalyticsContext(context, inherited: forwardingAnalyticsContext, restricting: peerIds)
         return origin.withPresentation {
             origin.preservingPresentation(performForward(to: peerIds, threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: origin))
         }
     }
 
-    public func performObserved(to peerId: PeerId, threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<ChatHistoryForwardResult, String> {
-        let origin = shareAnalyticsContext(context, inherited: forwardingAnalyticsContext, restricting: [peerId])
-        return Signal { subscriber in
-            origin.withPresentation {
-                var observed = false
-                let signal = self.performForward(to: [peerId], threadId: threadId, comment: comment, sendPaidMessageStars: sendPaidMessageStars, analyticsContext: origin) {
-                    observed = true
-                    subscriber.putNext($0)
-                }
-                return origin.preservingPresentation(signal).start(error: subscriber.putError, completed: {
-                    if !observed { subscriber.putNext(.completionUnknown) }
-                    subscriber.putCompletion()
-                })
-            }
-        }
-    }
-
-    private func performForward(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext, observedResult: ((ChatHistoryForwardResult) -> Void)? = nil) -> Signal<Never, String> {
-        if containsRichText, peerIds.contains(where: { $0.namespace == Namespaces.Peer.SecretChat }) {
-            observedResult?(.restricted)
-            return .complete()
-        }
+    private func performForward(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext) -> Signal<ChatHistoryForwardResult, String> {
+        if containsRichText, peerIds.contains(where: { $0.namespace == Namespaces.Peer.SecretChat }) { return .single(.restricted) }
         let context = self.context, messageIds = self.messageIds, options = self.options, chosen = self.chosen
         if let peerId = peerIds.first, peerIds.count == 1 && !sendsDirectly {
-            let album = self.album, nonEmptyComment = comment.flatMap { $0.inputText.isEmpty ? nil : $0 }
+            let album = self.album, nonEmptyComment = comment.flatMap { $0.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
             let peerSignal = context.engine.storedPeer(peerId)
-            let messagesSignal = getMessages?(messageIds, album) ?? context.engine.shareMessages(messageIds, album: album)
-            return combineLatest(messagesSignal, peerSignal) |> take(1) |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { messages, peer -> Signal<Never, String> in
+            let messagesSignal = getMessages?(messageIds, album) ?? context.engine.chatMessages(messageIds, album: album)
+            let draftSignal = nonEmptyComment == nil ? .single(nil) : context.engine.peers.getOpaqueChatInterfaceState(peerId: peerId, threadId: threadId)
+            return combineLatest(messagesSignal, peerSignal, draftSignal) |> take(1) |> deliverOnMainQueue |> castError(String.self) |> mapToSignal { messages, peer, stored -> Signal<ChatHistoryForwardResult, String> in
                 var origin = restrictingAnalytics(analyticsContext, for: messages)
                 if let peer { origin = origin.restricting(peerId: peer.id) }
                 return origin.withPresentation {
                     let resolvedIds = messages.map(\.id)
-                    guard !resolvedIds.isEmpty else { observedResult?(.sourceUnavailable); return .complete() }
-                    guard let peer else { observedResult?(.targetUnavailable); return .complete() }
+                    guard !resolvedIds.isEmpty else { return .single(.sourceUnavailable) }
+                    guard let peer else { return .single(.targetUnavailable) }
                     if peer.isSecretChat, messages.contains(where: { $0.attributes.contains { $0 is RichTextMessageAttribute } }) {
-                        observedResult?(.restricted)
-                        return .complete()
+                        return .single(.restricted)
                     }
                     if peer.isChannel, messages.contains(where: { ($0.media.first as? TelegramMediaPoll)?.publicity == .public }) {
-                        observedResult?(.restricted)
-                        return .fail(L.poll.forwardError)
+                        return .single(.restricted) |> then(.fail(L.poll.forwardError))
                     }
-                    let navigation = context.bindings.rootNavigation()
-                    if peerId == context.peerId {
-                        let commentPart = optionalCommentPart(enqueueShareComment(context: context, peerId: peerId, threadId: threadId, comment: nonEmptyComment))
-                        let forwardPart = shareEnqueuePart(Sender.forwardMessages(messageIds: resolvedIds, context: context, peerId: context.account.peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: false, atDate: nil, sendPaidMessageStars: nil), expectedCount: resolvedIds.count)
+                    guard !peer.isCommunity else { return .single(.completionUnknown) }
+                    let navigation = context.bindings.rootNavigation(), allowedComment = peer.canSendMessage() ? nonEmptyComment : nil
+                    let chat = chatSession(navigation.controller).flatMap { $0.chatLocation.peerId == peerId && $0.chatLocation.threadId == threadId ? $0 : nil }
+                    let drafts = [stored?.synchronizeableInputState?.text, chat?.chatInteraction.presentation.interfaceState.inputState.inputText]
+                    if peerId == context.peerId || allowedComment != nil && drafts.contains(where: { $0?.isEmpty == false }) {
                         chosen?(true)
                         clearChatSelection(navigation)
-                        return origin.preservingPresentation(combineLatest(commentPart, forwardPart) |> take(1) |> deliverOnMainQueue)
-                        |> map { commentResult, forwardResult in
-                            let delivery = ShareRecipientDelivery(peerId: peerId, comment: commentResult, content: forwardResult)
+                        return origin.preservingPresentation(self.forward(resolvedIds, with: allowedComment, to: peerId, threadId: threadId, paidStars: sendPaidMessageStars[peerId], options: options, origin: origin) |> take(1) |> deliverOnMainQueue)
+                        |> map { delivery -> ChatHistoryForwardResult in
                             shareObserveDelivery([delivery], context: context)
                             switch delivery.status {
                             case .accepted:
-                                observedResult?(.accepted)
-                                delay(0.2) { origin.withPresentation { LoomAppUI.success(for: context.window, seconds: 1.0) } }
-                            case .partial: observedResult?(.partiallyAccepted)
-                            case .rejected: observedResult?(.rejected)
-                            case .unknown, .notAttempted: observedResult?(.acceptanceUnknown)
+                                if peerId == context.peerId { delay(0.2) { origin.withPresentation { LoomAppUI.success(for: context.window, seconds: 1.0) } } }
+                                return .accepted
+                            case .partial: return .partiallyAccepted
+                            case .rejected: return .rejected
+                            case .unknown, .notAttempted: return .acceptanceUnknown
                             }
-                        } |> ignoreValues |> castError(String.self)
+                        } |> castError(String.self)
                     }
-                    guard !peer.isCommunity else { return .complete() }
-                    let allowedComment = peer.canSendMessage() ? nonEmptyComment : nil
-                    if threadId == nil, let chat = chatSession(navigation.controller), chat.chatLocation == .peer(peerId), chat.chatInteraction.mode == .history {
+                    if threadId == nil, let chat, chat.chatInteraction.mode == .history {
                         chat.inheritAnalyticsContext(origin)
                         chosen?(true)
                         chat.chatInteraction.update {
                             $0.withoutSelectionState().updatedInterfaceState { $0.withUpdatedForwardMessageIds(resolvedIds, options: options).withUpdatedDraft(allowedComment) }
                         }
-                        observedResult?(.draftPrepared)
-                        return .complete()
+                        return .single(.draftPrepared)
                     }
                     return shareOpenDestination(context: context, peer: peer, threadId: threadId, initialAction: .forward(messageIds: resolvedIds, options: options, text: allowedComment, behavior: .automatic), origin: origin, chosen: chosen)
-                    |> beforeNext { observedResult?($0 ? .destinationReady : .restricted) } |> ignoreValues |> castError(String.self)
+                    |> map { $0 ? .destinationReady : .restricted } |> castError(String.self)
                 }
             }
         }
         if !peerIds.isEmpty { chosen?(true) }
         clearChatSelection(context.bindings.rootNavigation())
-        let date = self.scheduleDate, repeatPeriod = self.scheduleRepeatPeriod, withoutSound = self.withoutSound, threadIds = self.threadIds
-        let signals = peerIds.map { peerId -> Signal<[MessageId?], NoError> in
-            let resolvedThreadId = threadIds[peerId] ?? threadId
-            let attrs = self.attributes(peerId, sendPaidMessageStars: sendPaidMessageStars[peerId])
-            return context.account.postbox.loadedPeerWithId(peerId) |> mapToSignal { peer in
-                let origin = analyticsContext.restricting(peerId: peer.id)
-                return origin.withPresentation {
-                    let (forward, caption) = forwardWithOptionalComment(context: context, peer: peer, peerId: peerId, messageIds: messageIds, threadId: resolvedThreadId, withoutSound: withoutSound, date: date, repeatPeriod: repeatPeriod, paidStars: sendPaidMessageStars[peerId], comment: comment, captionAttributes: attrs, options: options)
-                    return origin.preservingPresentation(caption.map { $0 |> then(forward) } ?? forward)
-                }
-            }
-        }
-        return combineLatest(signals) |> castError(String.self) |> ignoreValues
+        let signals = peerIds.map { self.forward(messageIds, with: comment, to: $0, threadId: threadIds[$0] ?? threadId, paidStars: sendPaidMessageStars[$0], options: options, origin: analyticsContext) }
+        return combineLatest(signals) |> castError(String.self) |> map { _ in .completionUnknown }
     }
 }
 
