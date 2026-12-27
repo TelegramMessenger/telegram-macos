@@ -121,7 +121,11 @@ def mirror(source, target, kept=()):
             remove(old)
         if new.is_dir():
             mirror(new, old, kept)
-        elif not old.exists() or old.read_bytes() != new.read_bytes():
+        elif (
+            not old.exists()
+            or old.stat().st_size != new.stat().st_size
+            or old.read_bytes() != new.read_bytes()
+        ):
             if old.exists() and old.stat().st_nlink > 1:
                 with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
                     pending = Path(scratch) / old.name
