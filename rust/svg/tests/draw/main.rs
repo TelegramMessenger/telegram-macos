@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::{env, fs};
 use support::compare;
 use telegram_svg::Error;
-use telegram_svg::color::Limits;
+use telegram_svg::color::{ColorPicture, Limits};
 
 const ANSWERS: &str = include_str!("answers.txt");
 const WORK: [usize; 5] = [8943, 3409, 6046, 2993, 14092];
@@ -22,6 +22,23 @@ const WORK: [usize; 5] = [8943, 3409, 6046, 2993, 14092];
 fn pictures_are_those_of_the_swift_version() {
     let compared = compare(ANSWERS, recorded(), |_| false, |case| answer(&image(case)));
     assert_eq!(compared, 4644);
+}
+
+#[test]
+fn a_narrower_row_keeps_the_gradient_aligned_at_a_double_stop() {
+    let svg = br#"<svg width="7" height="3" xmlns="http://www.w3.org/2000/svg">
+        <defs><linearGradient id="g">
+            <stop offset="0" stop-color="red"/><stop offset=".5" stop-color="red"/>
+            <stop offset=".5" stop-color="blue"/><stop offset="1" stop-color="blue"/>
+        </linearGradient></defs>
+        <path d="M0 0H7V1H6V2H7V3H0V2H1V1H0Z" fill="url(#g)"/>
+    </svg>"#;
+    let image = ColorPicture::read(svg.to_vec()).unwrap().image(1.0).unwrap();
+    let rows = image.pixels.as_chunks::<28>().0;
+    assert_eq!(rows[0], rows[2]);
+    assert_eq!(&rows[1][4..24], &rows[0][4..24]);
+    assert_ne!(&rows[0][8..12], &rows[0][12..16]);
+    assert_eq!(&rows[0][12..16], &rows[0][16..20]);
 }
 
 #[test]

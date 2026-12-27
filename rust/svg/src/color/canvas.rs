@@ -7,7 +7,7 @@ use crate::memory::Error;
 use path_raster::{Contours, Coverage, Ink, Part, Point, Rule};
 use std::ops::Range;
 
-const LONGEST_SIDE: f64 = 16384.0;
+pub(super) const LONGEST_SIDE: f64 = 16384.0;
 const MOST_PIXELS: f64 = 16_777_216.0;
 const LINES: usize = 16;
 const PIXELS_PER_CLEARING: usize = 1024;
@@ -135,6 +135,8 @@ impl Canvas {
             return;
         }
         let ink = if let Shade::Solid(color) = shade { Some(Ink::new(*color)) } else { None };
+        let repeat = shade.same_on_each_row();
+        let mut cached = 0..0;
         let mut rows = self.coverage.rows();
         while let Some(row) = rows.next_row() {
             let columns = row.columns();
@@ -149,7 +151,12 @@ impl Canvas {
                 continue;
             }
             let veil = veil.map(|sheet| &sheet.values[start..][..self.width]);
-            let colors = shade.colors(columns.clone(), row.row, &mut self.colors);
+            let colors = if repeat && cached.start <= columns.start && cached.end >= columns.end {
+                &self.colors[columns.start - cached.start..columns.end - cached.start]
+            } else {
+                cached = columns.clone();
+                shade.colors(columns.clone(), row.row, &mut self.colors)
+            };
             let (pixels, _) = pixels.as_chunks_mut::<4>();
             for part in row.parts() {
                 let (range, covers) = match part {
