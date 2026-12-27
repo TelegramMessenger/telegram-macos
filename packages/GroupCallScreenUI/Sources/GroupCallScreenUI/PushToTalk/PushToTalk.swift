@@ -5,9 +5,19 @@ import InAppSettings
 import Strings
 import TelegramCallsCore
 
-private extension PushToTalkValue {
-    var portableBinding: PushToTalkBinding {
+extension PushToTalkValue {
+    fileprivate var portableBinding: PushToTalkBinding {
         PushToTalkBinding(keyCodes: keyCodes, otherMouse: otherMouse, modifierFlags: modifierFlags.map { .init(keyCode: $0.keyCode, flag: $0.flag) }, string: string)
+    }
+
+    var windowShortcut: KeyboardShortcut? {
+        var held = PlatformModifierFlags(rawValue: modifierFlags.reduce(0) { $0 | $1.flag }).intersection(KeyboardShortcut.modifierMask)
+        guard keyCodes.count == 1, otherMouse.isEmpty, held.rawValue.nonzeroBitCount == modifierFlags.count, let key = KeyboardKey(rawValue: keyCodes[0]) else { return nil }
+        #if !os(macOS)
+        guard held.remove(.command) == nil else { return nil }
+        if held.remove(.control) != nil { held.insert(.command) }
+        #endif
+        return KeyboardShortcut(key, held)
     }
 }
 
@@ -90,9 +100,7 @@ final class KeyboardGlobalHandler {
     }
 
     private func apply(_ input: PlatformShortcutEvent, acceptsPresses: Bool = true) {
-        if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
-            handler?(change)
-        }
+        hold.apply(input, binding: binding, acceptsPresses: acceptsPresses).map { handler?($0) }
     }
 
     func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
@@ -119,13 +127,13 @@ final class PushToTalk {
     private let spaceEvent = PushToTalkValue(keyCodes: [KeyboardKey.Space.rawValue], otherMouse: [], modifierFlags: [], string: "⎵")
     private var coordinator = PushToTalkCoordinator()
     private var isSpeaking = false
+    private var shortcut: KeyboardShortcut?
 
     init(settings: Signal<VoiceCallSettings, NoError>, monitor: KeyboardGlobalHandler, spaceMonitor: KeyboardGlobalHandler) {
         self.monitor = monitor
         self.spaceMonitor = spaceMonitor
-        disposable.set((settings |> distinctUntilChanged(isEqual: { $0.mode == $1.mode && $0.pushToTalk == $1.pushToTalk }) |> deliverOnMainQueue).start(next: { [weak self] in
-            self?.updateSettings($0)
-        }))
+        disposable.set((settings |> distinctUntilChanged(isEqual: { $0.mode == $1.mode && $0.pushToTalk == $1.pushToTalk }) |> deliverOnMainQueue).start(next: { [weak self] in self?.updateSettings($0) }))
+        Shortcuts.shared.callKey = { [weak self] in self?.shortcut }
     }
 
     private enum HoldSource: Int {
@@ -135,16 +143,12 @@ final class PushToTalk {
 
     private func configure(_ handler: KeyboardGlobalHandler, mode: VoiceChatInputMode, event: PushToTalkValue?, source: HoldSource) {
         guard let event, mode != .none else { return handler.setHandler(nil, nil) }
-        handler.setHandler(event) { [weak self] change in
-            self?.receive(change, mode: mode, source: source)
-        }
+        handler.setHandler(event) { [weak self] in self?.receive($0, mode: mode, source: source) }
     }
 
     private func receive(_ change: PushToTalkHold.Change, mode: VoiceChatInputMode, source: HoldSource) {
         if mode == .pushToTalk {
-            if let change = coordinator.apply(change, from: source.rawValue) {
-                process(change)
-            }
+            coordinator.apply(change, from: source.rawValue).map(process)
         } else if coordinator.shouldToggle(change, from: source.rawValue) {
             update(.toggle)
         }
@@ -152,6 +156,7 @@ final class PushToTalk {
 
     private func updateSettings(_ settings: VoiceCallSettings) {
         stopSpeaking()
+        shortcut = settings.mode == .none ? nil : settings.pushToTalk?.windowShortcut
         coordinator.reset(sharesSpace: settings.pushToTalk?.keyCodes.contains(KeyboardKey.Space.rawValue) == true)
         configure(monitor, mode: settings.mode, event: settings.pushToTalk, source: .binding)
         configure(spaceMonitor, mode: settings.pushToTalk == spaceEvent ? .none : settings.mode, event: spaceEvent, source: .space)
@@ -166,9 +171,7 @@ final class PushToTalk {
         case .ended(_, isCancelled: true):
             stopSpeaking()
         case .ended:
-            actionDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.15, queue: .mainQueue())).start(completed: { [weak self] in
-                self?.stopSpeaking()
-            }))
+            actionDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.15, queue: .mainQueue())).start(completed: { [weak self] in self?.stopSpeaking() }))
         }
     }
 

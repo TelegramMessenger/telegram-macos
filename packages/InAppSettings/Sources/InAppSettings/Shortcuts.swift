@@ -202,6 +202,7 @@ public final class Shortcuts {
             index = nil
         }
     }
+    public var callKey: () -> KeyboardShortcut? = { nil }
     private var loadedCatalog: ShortcutCatalog?
     private var runtimeCommands: [(token: Int, command: ShortcutCommand)] = []
     private var nextToken = 0
@@ -299,7 +300,12 @@ public final class Shortcuts {
     }
 
     public func commands(for shortcut: KeyboardShortcut) -> [String] {
-        resolvedIndex()[shortcut] ?? []
+        shortcut == callKey() ? [] : resolvedIndex()[shortcut] ?? []
+    }
+
+    public func belongsToCall(_ event: PlatformInputEvent) -> Bool {
+        guard let key = callKey(), event.keyPress == key.key.rawValue else { return false }
+        return event.modifiers.intersection(KeyboardShortcut.modifierMask) == key.modifiers
     }
 
     private func sanitized(_ settings: ShortcutSettings, _ catalog: ShortcutCatalog) -> ShortcutSettings {

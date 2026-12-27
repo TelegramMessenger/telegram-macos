@@ -209,9 +209,9 @@ final class ControllerWindowTests: XCTestCase {
         _ = window.routeKeyDown(try key(.KeypadEnter, in: window, modifiers: .command), isKeyWindow: { true })
         XCTAssertEqual(invoked, 2)
 
-        let event = try key(.Space, in: window)
-        window.isPushToTalkEquaivalent = { $0 === event }
-        XCTAssertTrue(window.performKeyEquivalent(with: event))
+        window.shortcuts = Shortcuts()
+        window.shortcuts.callKey = { KeyboardShortcut(.Space) }
+        XCTAssertTrue(window.performKeyEquivalent(with: try key(.Space, in: window)))
         XCTAssertFalse(window.performKeyEquivalent(with: try key(.Escape, in: window)))
     }
 

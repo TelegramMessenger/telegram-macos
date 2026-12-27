@@ -19,13 +19,13 @@ enum StartMenuKeys {
     static func install(_ keys: [KeyboardKey: () -> Void] = usual, in window: PortableWindow) {
         for (key, action) in keys {
             window.set(key, .command, with: window) { event in
-                guard event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
+                guard !Shortcuts.shared.belongsToCall(event), event.modifiers.isDisjoint(with: key == .Equal ? [.option, .control] : [.shift, .option, .control]) else { return .rejected }
                 action()
                 return .invoked
             }
         }
         window.set(.F11, nil, with: window) { [weak window] event in
-            if !event.isARepeat { window?.toggleFullScreen(nil) }
+            if !event.isARepeat, !Shortcuts.shared.belongsToCall(event) { window?.toggleFullScreen(nil) }
             return .invoked
         }
     }
