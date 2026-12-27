@@ -8,16 +8,12 @@ import WinSDK
 #endif
 import XCTest
 
-final class UnavailableFilesTests: XCTestCase {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("unavailable-files-" + UUID().uuidString)
-
-    override func setUpWithError() throws {
-        _ = testLogs
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
+final class UnavailableFilesTests: FolderTests {
+    func testSettingsAreSavedAndLookedUpUnderOneKey() {
+        for key in [PreferencesKeys.secureBotStorageState, PreferencesKeys.serverSuggestionInfo] {
+            (0 ..< 1000).map { _ in memset(malloc(12)!, 0xff, 12)! }.forEach { free($0) }
+            XCTAssertEqual(key().getInt64(4), 0)
+        }
     }
 
     func testTrafficIsCounted() {

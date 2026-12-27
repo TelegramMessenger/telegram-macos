@@ -352,7 +352,7 @@ public final class LoomSkinBoxChrome {
         let top = navigation.controller
         guard navigation.stack.count > 1 || !navigation.hidesBarChromeAboveRoot && !Self.drawsOwnHeader(top) else { return nil }
         let screen = top as? LoomScreenController
-        let title = screen.flatMap { Self.text($0, "titleState") }.flatMap { $0.isEmpty ? nil : $0 } ?? top.defaultBarTitle
+        let title = screen.flatMap { screen in Self.text(screen, "titleState").flatMap { $0.isEmpty ? nil : screen.localize($0) } } ?? top.defaultBarTitle
         let subtitle = screen.flatMap { Self.text($0, "subtitleState") }
         let left = navigation.stack.count > 1 ? ModalHeaderData(image: theme.icons[.chatNavigationBack], isCloseButton: false) : nil
         return (left, ModalHeaderData(title: title, subtitle: subtitle), left == nil && chromeFooter != nil && screen?.doneModalHeader != nil ? nil : screen?.doneModalHeader ?? screen.flatMap(Self.menu) ?? ModalHeaderData(isCloseButton: true))

@@ -502,7 +502,7 @@ public extension ModalPresentable {
             else if let navigation = self as? LoomNavigationHost {
                 if button.isCloseButton { leaveStack { modal.dismiss() } } else { navigation.back() }
             }
-        case "accept": modal.interactions?.accept?()
+        case "accept", "footerAccept": modal.interactions?.accept?()
         case "cancel", "footerCancel": modal.interactions?.cancel?() ?? close(animationType: .common)
         case "extra": modal.interactions?.extraAction?()
         case "background":

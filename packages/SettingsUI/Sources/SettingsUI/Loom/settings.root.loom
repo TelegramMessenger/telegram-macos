@@ -18,10 +18,12 @@ import ui
 import scroll
 import navigate
 import settingsRoot
+import settings
 import account
 import amounts from "telegram:amounts"
 import "./settings.peer-title.shared.loom"
 import "./settings.root.icons.loom"
+import "./settings.scale.shared.loom"
 import "./settings.search.text.loom"
 import haptic
 import app
@@ -58,6 +60,9 @@ state resultRounds = 0
 state recentOrder = []
 state pendingLogoutAccount = nil
 state opening = ""
+state manualScale = "100"
+state previewScale = 0
+state chosenScale = "100" from settings.get("app.interface_scale")
 let searchIdNamespace = 4294967296
 let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "general": "icon.settingsGeneral", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
 
@@ -306,8 +311,8 @@ on scrollUp(clicks, support) {
         settingsRoot.open("scrollToTop")
     }
 }
-on searchEscape(focused, hasQuery, editor) {
-    let action = data.modal ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
+on searchEscape(focused, hasQuery, editor, back) {
+    let action = data.modal || back ? (editor || focused || searching || hasQuery ? "searchClearAndDismiss" : nil)
         : editor ? "searchClearAndDismiss" : !focused ? "searchFocus" : hasQuery ? "searchDismiss" : nil
     searchEscapeHandled = action != nil
     if action != nil { settingsRoot.open(action) }
@@ -330,6 +335,20 @@ on ask(anchor, fromSearch) {
             opening = ""
         }
     }
+}
+on scaleChoose(next) {
+    previewScale = 0
+    if chosenScale != next {
+        if next == "0" { manualScale = chosenScale }
+        chosenScale = next
+        settings.set("app.interface_scale", next)
+    }
+}
+on scalePreview(index) { previewScale = scalePercent(index) }
+on scaleCancel() { previewScale = 0 }
+on scaleCommit(index) {
+    let percent = scalePercent(index)
+    emit("scaleChoose", percent > 0 ? str(percent) : chosenScale)
 }
 on avatarMenu(choice) {
     if choice == "openPhoto" { settingsRoot.open("info-photo") }
@@ -671,6 +690,8 @@ component SettingsSections(showExtras, preferencesFirst) {
         SectionRow(id: "calls", title: l10n("AccountSettings.SpeakersAndCamera"), image: "calls")
         SectionRow(id: "power", title: l10n("AccountSettings.BatteryAndAnimations"), image: "power")
         LanguagePreference()
+        Gap(height: 20)
+        InterfaceScaleRows(chosen: chosenScale, manual: manualScale, preview: previewScale, avatar: data.header.avatar ?? "")
     } else if data.skin.order == nil {
         GeneralPreference()
         NotificationsPreference()

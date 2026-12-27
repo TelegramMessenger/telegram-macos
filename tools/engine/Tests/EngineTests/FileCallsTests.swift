@@ -2,17 +2,7 @@ import PortableFoundation
 import Postbox
 import XCTest
 
-final class FileCallsTests: XCTestCase {
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent("engine-files-" + UUID().uuidString)
-
-    override func setUpWithError() throws {
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-    }
-
-    override func tearDown() {
-        try? FileManager.default.removeItem(at: root)
-    }
-
+final class FileCallsTests: FolderTests {
     func testFilesAreReplacedAndDeleted() throws {
         try check(root.path)
     }

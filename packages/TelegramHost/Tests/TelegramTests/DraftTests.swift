@@ -112,9 +112,10 @@ final class DraftTests: XCTestCase {
         XCTAssertNil(start.app?.main)
         let written = Atomic(value: false)
         Postbox.sharedQueue.justDispatch { Thread.sleep(forTimeInterval: 0.2) }
-        _ = context.account.postbox.transaction { _ in Thread.sleep(forTimeInterval: 0.2) }.start(completed: { _ = written.swap(true) })
+        PendingChatRemovals.get(context).schedule(peerId: friend, text: "") { [friend] in context.engine.peers.removePeerChat(peerId: friend, reportChatSpam: false) |> ignoreValues |> afterCompleted { _ = written.swap(true) } }
         end()
         XCTAssertTrue(written.with { $0 })
+        XCTAssertEqual(messages(context, "sent before the end"), 0)
         start.finish()
     }
 }

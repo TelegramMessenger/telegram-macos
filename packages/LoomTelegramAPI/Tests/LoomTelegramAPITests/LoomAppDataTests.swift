@@ -234,6 +234,7 @@ final class LoomAppDataTests: XCTestCase {
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
             (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
             (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
+            (.lockdown, "lockdown"), (.lockdownPrivacy, "lockdown"),
         ]
         for (read, host) in hostedReads { XCTAssertEqual(read.hostKey, host, read.rawValue) }
         XCTAssertEqual(LoomAppDataRead.allCases.filter { $0.hostKey != nil && $0.route != .scoped }, [])
@@ -252,9 +253,12 @@ final class LoomAppDataTests: XCTestCase {
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
             (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
+            (.enableLockdown, "lockdown"), (.disableLockdown, "lockdown"), (.setLockdownRule, "lockdown"),
+            (.confirmDissolve, "confirmSlider"), (.confirmSlide, "confirmSlider"), (.confirmInteracting, "confirmSlider"),
+            (.openModel, "modelViewer"), (.showModelInFinder, "modelViewer"), (.saveModelAs, "modelViewer"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
-        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage].map(\.hostKey), ["stickerGrid", "invites", "business", "language"])
+        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "language", "lockdown"])
         for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
     }
 
@@ -841,10 +845,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(LoomAppDataRead.avatarDefaults.normalized(["100", ""]), ["100", ""])
         XCTAssertNil(LoomAppDataRead.avatarDefaults.normalized(["bad", "🤖"]))
         XCTAssertNil(LoomAppDataRead.avatarDefaults.normalized(["100"]))
-        XCTAssertEqual(LoomAppDataRead.premiumBoarding.normalized([["source": "settings", "rawSource": "settings"]]), [["source": "settings", "rawSource": "settings"]])
-        XCTAssertEqual(LoomAppDataRead.premiumBoarding.normalized([["source": "other", "peerId": "42", "giftLimit": 5]]), [["source": "other", "peerId": "42", "giftLimit": 5]])
-        XCTAssertNil(LoomAppDataRead.premiumBoarding.normalized([["source": ""]]))
-        XCTAssertNil(LoomAppDataRead.premiumBoarding.normalized([["source": "other", "peerId": "bad"]]))
+        XCTAssertEqual(LoomAppDataRead.premiumBoarding.normalized([]), [])
+        XCTAssertNil(LoomAppDataRead.premiumBoarding.normalized([["source": "settings"]]))
         XCTAssertEqual(LoomAppDataAction.dismissPremiumPerk.normalized(["stories"]), ["stories"])
         XCTAssertNil(LoomAppDataAction.dismissPremiumPerk.normalized([""]))
         XCTAssertEqual(LoomAppDataAction.logPremiumAccept.normalized([]), [])
@@ -1370,8 +1372,7 @@ final class LoomAppDataTests: XCTestCase {
             (.checkPublicName, ["fresh", "100"], ["fresh", "100"]), (.checkPublicName, ["fresh", ""], ["fresh"]),
             (.avatarDefaults, ["100", "🤖"], ["100", "🤖"]), (.avatarDefaults, ["100", ""], ["100", ""]),
             (.topicEmoji, [], []), (.transferStatus, ["slot", .list([])], ["slot", .list([])]),
-            (.premiumBoarding, [["source": "settings", "rawSource": "settings"]], [["source": "settings", "rawSource": "settings"]]),
-            (.premiumBoarding, [["source": "other", "peerId": "42", "giftLimit": 5]], [["source": "other", "peerId": "42", "giftLimit": 5]]),
+            (.premiumBoarding, [], []),
             (.chatCalendar, ["", .null], ["", .null]), (.chatCalendar, ["42", 1770000000], ["42", 1770000000]),
             (.communityView, ["42"], ["42"]), (.communityEdit, ["42"], ["42"]),
             (.channelAdmins, ["10"], ["10"]), (.channelAdminInfo, ["10", "77"], ["10", "77"]),
@@ -1416,7 +1417,7 @@ final class LoomAppDataTests: XCTestCase {
             (.avatarDefaults, ["bad", "🤖"]), (.avatarDefaults, ["100"]), (.chatCalendar, ["bad", 1770000000]),
             (.topicEmoji, [1]), (.transferStatus, ["slot", .list(["a", "a"])]), (.transferStatus, ["slot", .list([1])]),
             (.transferStatus, ["slot", .list((0...256).map { .string(String($0)) })]),
-            (.premiumBoarding, [["source": ""]]), (.premiumBoarding, [["source": "other", "peerId": "bad"]]),
+            (.premiumBoarding, [["source": "settings"]]),
             (.recentActionsHistory, ["extra"]), (.loginWidgetEmoji, [1]), (.authStep, ["bogus"]), (.videoRecorderDuration, ["yes"]),
         ]
         for (read, args) in invalid { XCTAssertNil(read.normalized(args), "\(read.rawValue)(\(args))") }

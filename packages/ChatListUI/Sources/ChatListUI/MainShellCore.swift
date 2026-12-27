@@ -187,6 +187,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         tabController.controller._frameRect = bounds
         navigation._frameRect = bounds
         observeTabs()
+        context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.leaveTab() ?? .rejected }
 
         let refreshOverlays: () -> Void = { [weak self] in self?.updateChatListBottomOverlays() }
         if !context.isSupport {
@@ -412,6 +413,12 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     }
 
     public func showChatList() { tabController.select(index: chatIndex) }
+
+    private func leaveTab() -> KeyHandlerResult {
+        guard Platform.hasBackButton, tabController.current !== navigation, context.bindings.rootNavigation().stack.count < 2 else { return .rejected }
+        showChatList()
+        return .invoked
+    }
 
     public func showComposeMenu() { chatList.pane.showComposeMenu() }
 

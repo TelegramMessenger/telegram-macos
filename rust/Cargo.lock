@@ -45,6 +45,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-draft-blocks"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-draft-edits"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-encodings"
 version = "0.1.0"
 
@@ -72,11 +83,29 @@ name = "telegram-images"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-message-parts"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-message-search"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-models"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-neural-motion"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-news-avatars"
 version = "0.1.0"
 
 [[package]]
@@ -91,12 +120,31 @@ name = "telegram-picture-filters"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-png-pixels"
+version = "0.1.0"
+dependencies = [
+ "telegram-zip-archive",
+]
+
+[[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-qr-writer"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-rich-text-copy"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-screen-updates"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-zip-archive",
+]
 
 [[package]]
 name = "telegram-sound"
@@ -115,11 +163,26 @@ name = "telegram-svg"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-text-paste"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
+name = "telegram-text-runs"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-theme-filter"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-tiff-pictures"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-video-thumbnail"
 version = "0.1.0"
 
 [[package]]

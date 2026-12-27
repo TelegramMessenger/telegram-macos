@@ -20,6 +20,7 @@ let package = Package(
         .package(name: "ChatModeTypes", path: "../ChatModeTypes"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         platformServices,
         .package(name: "SharedCore", path: "../SharedCore"),
@@ -36,6 +37,7 @@ let package = Package(
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
@@ -56,6 +58,7 @@ let package = Package(
                 "LockdownDialogs", "LockdownMode",
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "LoomCore", package: "Loom"),
+                .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "LoomAppKit", package: "LoomAppKit"), .product(name: "UITestSupport", package: "TelegramUtils"),
@@ -66,12 +69,12 @@ let package = Package(
 
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 if portableOnly && hasEngine {
-    package.dependencies = [platformServices] + ["ChatModeTypes", "InputDataUI", "Loom", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = [platformServices] + ["ChatModeTypes", "InputDataUI", "Loom", "LoomTelegramAPI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
     package.targets.removeAll { $0.name == "LockdownDialogsTests" }
     package.targets.first { $0.name == "LockdownDialogs" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
     package.targets.append(.testTarget(
         name: "LockdownDialogsTests",
-        dependencies: ["LockdownDialogs", "LockdownMode", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils")],
+        dependencies: ["LockdownDialogs", "LockdownMode", .product(name: "InputDataUI", package: "InputDataUI"), .product(name: "LoomCore", package: "Loom"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "LoomUI", package: "Loom"), .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils")],
         path: "Tests/LockdownDialogsTests",
         exclude: ["ConfirmationParticleRenderingTests.swift", "LockdownConfirmationSliderTests.swift"]))
 } else if portableOnly {

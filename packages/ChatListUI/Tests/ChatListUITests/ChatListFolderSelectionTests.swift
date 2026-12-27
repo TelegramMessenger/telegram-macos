@@ -17,7 +17,9 @@ final class ChatListFolderSelectionTests: XCTestCase {
         for (idx, another, premium, locked) in [(3, true, false, true), (2, true, false, false), (3, true, true, false), (3, false, false, false)] {
             XCTAssertEqual(chatListFolderSelectionIsLocked(data(selecting: idx), selectsAnotherFolder: another, isPremium: premium, freeLimit: 2), locked)
         }
+        XCTAssertTrue(FilterData().isFirst)
         let current = data(selecting: 1)
+        XCTAssertFalse(current.isFirst)
         XCTAssertNotEqual(current.query, data(selecting: 2).query)
         XCTAssertNotEqual(current.query, current.withUpdatedFilter(folder(1, excludeArchived: true)).query)
         XCTAssertNotEqual(current.query, current.withUpdatedRequest(.Initial(100, nil), removeAnimation: false).query)

@@ -75,7 +75,7 @@ on done() {
             creating = true
             bar = ["loading": true]
             try {
-                let id = await peers.createGroup(title, peerIds, autoremove, requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
+                let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum)
                 ui.publish([id, photo])
             } catch err {
                 if err != "cancelled" { ui.publish(nil) }

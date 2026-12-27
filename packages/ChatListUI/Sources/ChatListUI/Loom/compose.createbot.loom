@@ -1,3 +1,4 @@
+meta host = "ChatListUI.BotCreation"
 meta presentation = "modal"
 meta header = false
 meta button = "CreateBot.Create"

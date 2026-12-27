@@ -1,0 +1,135 @@
+use std::borrow::Cow;
+use telegram_characters::{canonical, cluster_end, combining_class, joins_the_last};
+
+pub fn words(text: &str) -> impl Iterator<Item = &str> {
+    let ascii = text.is_ascii();
+    text.split(move |c: char| if ascii { !c.is_ascii_alphanumeric() } else { !is_word(c) })
+        .filter(|word| !word.is_empty())
+}
+
+fn is_word(c: char) -> bool {
+    match c as u32 {
+        0..=127 => c.is_ascii_alphanumeric(),
+        0x400..=0x481 => true,
+        0x200c | 0x200d | 0x24b6..=0x24e9 | 0x1f130..=0x1f189 | 0x1f3fb..=0x1f3ff | 0xe0020..=0xe007f => false,
+        _ => c.is_alphanumeric() || joins_the_last(c),
+    }
+}
+
+pub fn lower(text: &str) -> String {
+    if text.is_ascii() {
+        return text.to_ascii_lowercase();
+    }
+    let mut result = String::with_capacity(text.len());
+    result.extend(text.chars().flat_map(char::to_lowercase));
+    result
+}
+
+fn simple(text: &str) -> bool {
+    text.is_ascii() || text.chars().all(|c| matches!(c as u32, 0..=0x2ff | 0x400..=0x482))
+}
+
+pub(crate) fn normalized(text: &str) -> Cow<'_, str> {
+    if simple(text) {
+        return text.into();
+    }
+    let mut result = Vec::with_capacity(text.len());
+    let mut starter = None;
+    let mut last_class = 0;
+    for c in canonical(text).chars() {
+        let class = combining_class(c);
+        if (last_class == 0 || last_class < class)
+            && let Some(index) = starter
+            && let Some(composed) = compose(result[index], c)
+        {
+            result[index] = composed;
+            continue;
+        }
+        if class == 0 {
+            starter = Some(result.len());
+        }
+        result.push(c);
+        last_class = class;
+    }
+    Cow::Owned(result.into_iter().collect())
+}
+
+fn compose(left: char, right: char) -> Option<char> {
+    static PAIRS: &[((char, char), char)] = include!(concat!(env!("OUT_DIR"), "/pairs.rs"));
+    match (left as u32, right as u32) {
+        (l @ 0x1100..=0x1112, v @ 0x1161..=0x1175) => char::from_u32(0xac00 + ((l - 0x1100) * 21 + v - 0x1161) * 28),
+        (s @ 0xac00..=0xd7a3, t @ 0x11a8..=0x11c2) if (s - 0xac00).is_multiple_of(28) => char::from_u32(s + t - 0x11a7),
+        _ => PAIRS.binary_search_by_key(&(left, right), |p| p.0).ok().map(|i| PAIRS[i].1),
+    }
+}
+
+fn boundaries(text: &str) -> impl Iterator<Item = usize> {
+    std::iter::successors(Some(0), move |&i| (i < text.len()).then(|| cluster_end(text, i))).skip(1)
+}
+
+pub(crate) fn count(text: &str) -> usize {
+    if simple(text) && !text.contains('\r') { text.chars().count() } else { boundaries(text).count() }
+}
+
+pub(crate) fn long_enough(word: &str) -> bool {
+    word.len() >= 3 && (word.is_ascii() || boundaries(word).nth(2).is_some())
+}
+
+pub(crate) fn position(text: &Cow<'_, str>, needle: &str) -> Option<usize> {
+    let mut found = text.find(needle)?;
+    if matches!(text, Cow::Borrowed(_)) && !text.contains('\r') {
+        return Some(text[..found].chars().count());
+    }
+    let mut end = 0;
+    for (position, start) in std::iter::once(0).chain(boundaries(text)).enumerate() {
+        if start > found {
+            found = start + text[start..].find(needle)?;
+        }
+        if start == found {
+            let target = start + needle.len();
+            end = end.max(start);
+            while end < target {
+                end = cluster_end(text, end);
+            }
+            if end == target {
+                return Some(position);
+            }
+        }
+    }
+    None
+}
+
+#[test]
+fn matches_start_and_end_on_character_boundaries() {
+    for (text, needle, expected) in [
+        ("आः", "आ", None),
+        ("👨‍👩‍👧", "👩", None),
+        ("e\u{301}", "e", None),
+        ("a\u{200d}", "a", None),
+        ("🇩🇪🇫🇷", "🇫🇷", Some(1)),
+        ("🇦🇧🇧🇧", "🇧🇧", Some(1)),
+        ("q\u{301}", "\u{301}", None),
+        ("\u{301}q", "\u{301}", Some(0)),
+        ("\r\n", "\n", None),
+        ("a\u{200d}a", "a", Some(1)),
+    ] {
+        assert_eq!(position(&normalized(text), &normalized(needle)), expected, "{needle:?} in {text:?}");
+    }
+}
+
+pub(crate) fn snippet(text: &str, position: usize) -> Cow<'_, str> {
+    if text.len() <= 140 || boundaries(text).nth(140).is_none() {
+        return text.into();
+    }
+    let skip = position.saturating_sub(40);
+    let start = if simple(text) && !text.contains('\r') {
+        text.char_indices().nth(skip).map_or(text.len(), |(offset, _)| offset)
+    } else {
+        boundaries(text).take(skip).last().unwrap_or(0)
+    };
+    let rest = &text[start..];
+    let end = boundaries(rest).nth(139).unwrap_or(rest.len());
+    let prefix = if start == 0 { "" } else { "…" };
+    let suffix = if end == rest.len() { "" } else { "…" };
+    format!("{prefix}{}{suffix}", &rest[..end]).into()
+}

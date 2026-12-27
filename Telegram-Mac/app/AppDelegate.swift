@@ -1198,6 +1198,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        PendingChatRemovals.commitAll()
         let main = currentApplicationContext?.context, deadline = DispatchTime.now() + 2
         let save: (AccountContext) -> Void = { context in
             guard let chat = ChatController.binding(context.bindings.rootNavigation().controller)?.chatInteraction, context === main || chat.hasUnsavedDraft else { return }

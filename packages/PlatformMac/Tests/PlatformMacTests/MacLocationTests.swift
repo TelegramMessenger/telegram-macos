@@ -15,6 +15,14 @@ private final class FakeManager: CLLocationManager {
     override func stopUpdatingLocation() { calls.append("stop") }
 }
 
+extension XCTestCase {
+    func drainMain() {
+        let drained = expectation(description: "drained")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 5)
+    }
+}
+
 @available(macOS 11.0, *)
 final class MacLocationTests: XCTestCase {
     private let manager = FakeManager()
@@ -29,12 +37,6 @@ final class MacLocationTests: XCTestCase {
         request = MacLocation(isEnabled: { [unowned self] in self.isEnabled }, makeManager: { [unowned self] in self.manager }).requestFix(accuracy: accuracy) { [unowned self] in self.results.append($0) }
         XCTAssertEqual(results, [])
         drainMain()
-    }
-
-    private func drainMain() {
-        let drained = expectation(description: "drained")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 5)
     }
 
     private func authorize(_ status: CLAuthorizationStatus) {

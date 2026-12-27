@@ -57,7 +57,7 @@ final class ChatLoomWalletTransferControl: LoomHostedControl {
 
     init?(owner: ChatLoomDrawnRows, key: Int, item: ChatLoomHistoryServiceItem,
           data: ChatServicePayloads.WalletTransferData, size: NSSize) {
-        guard let card = ChatWalletTransferSurface(frame: CGRect(origin: .zero, size: size)) else { return nil }
+        guard let card = ChatWalletTransferSurface(frame: CGRect(origin: .zero, size: size), isIncoming: data.isIncoming) else { return nil }
         self.owner = owner
         self.key = key
         self.card = card

@@ -237,7 +237,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
 
     private func handleSearchEscape(_ field: LoomSearchField, editor: Bool) -> Bool {
         guard let view = loomView, view.handle("searchEscape", [
-            .bool(field.state == .focus), .bool(!field.query.isEmpty), .bool(editor),
+            .bool(field.state == .focus), .bool(!field.query.isEmpty), .bool(editor), .bool(Platform.hasBackButton),
         ], directInput: true) else { return false }
         return view.runtime.value(of: "searchEscapeHandled")?.isTruthy == true
     }

@@ -9,7 +9,6 @@ import QrStudioUI
 import FeatureScreensUI
 import LocalAgent
 import AIAssistantUI
-import ModelPreviewUI
 import InlineStickerLayer
 import ChatListUI
 import ChatModeTypes
@@ -98,6 +97,7 @@ enum LoomAppDataInstall {
     private static func app() -> LoomAppDataAppBackend? {
         if let appBackend { return appBackend }
         guard let shared = appDelegate?.sharedApplicationContextValue?.sharedContext else { return nil }
+        LockdownDialogsLoomScreens.applyImageRestriction()
         let backend = LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: AppData.theme, locale: AppData.locale,
             info: { LoomAppInfo(name: appName, channel: appChannel, liquidGlass: System.liquidGlassAvailable) },
@@ -112,8 +112,7 @@ enum LoomAppDataInstall {
             },
             sendKeyChanged: { Analytics.shared.send(AnalyticsEvents.settingsChange(.chatSendWith($0 == "cmd_enter" ? .cmdEnter : .enter))) },
             skins: AppData.skins,
-            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked, lockdown: LockdownDialogsLoomScreens.settings { AppCall.window($0) },
-            confirmSlider: LockdownDialogsLoomScreens.sliderHooks, modelViewer: ModelPreviewLoomScreens.perform
+            speech: AppData.speech, speechCommand: AppData.speechCommand, passlocked: shared.isPasscodeLocked
         ))
         appBackend = backend; return backend
     }

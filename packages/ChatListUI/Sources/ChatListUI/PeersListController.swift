@@ -258,23 +258,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsLayoutDisposable.dispose()
     }
 
-    public func setFolderSidebarWindowControlsInset(_ inset: CGFloat?) {
-        folderSidebarWindowControlsInset = inset
-        if isLoaded() {
-            pane.folderSidebarWindowControlsInset = inset
-        }
-    }
-
-    private var folderSidebarWindowControlsInset: CGFloat?
-
-    public func setWindowButtonsInset(_ inset: CGFloat) {
-        windowButtonsInset = inset
-        if isLoaded() {
-            pane.windowButtonsInset = inset
-        }
-    }
-
-    private var windowButtonsInset: CGFloat = 0
+    public func setFolderSidebarWindowControlsInset(_ inset: CGFloat?) { pane.folderSidebarWindowControlsInset = inset }
+    public func setWindowButtonsInset(_ inset: CGFloat) { pane.windowButtonsInset = inset }
 
     public func makeDownloadSearch() {
         pane.searchView.change(state: .Focus, true)
@@ -339,8 +324,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     func attach() {
-        pane.folderSidebarWindowControlsInset = folderSidebarWindowControlsInset
-        pane.windowButtonsInset = windowButtonsInset
         updateContainerContentInsets(containerContentInsets)
         let context = self.context
         actionsDisposable.add(context.engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStrict())
@@ -806,7 +789,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func escapeKeyAction() -> KeyHandlerResult {
         let field = pane.searchView
         switch commands.decide("escapeSearch", .bool(context.layout == .minimisize), .bool(field.state == .Focus),
-                               .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(page?.navigationController?.modal != nil)).text {
+                               .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(Platform.hasBackButton || page?.navigationController?.modal != nil)).text {
         case "focus": return field.changeResponder() ? .invoked : .rejected
         case "close": field.change(state: .None, true)
         case "clear": callbacks?.selectSearchTag(.chats)
@@ -918,26 +901,16 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func viewDidAppear(_ animated: Bool) {
         leaveChat(animated)
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
-            if let strongSelf = self, let window = strongSelf.window {
-                let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]) {
-                    let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
-                    if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) {
-                        return .invokeNext
-                    }
-                    switch strongSelf.mode {
-                    case .plain:
-                        let isAlphanumeric = event.charactersIgnoringModifiers?.unicodeScalars.first.map {
-                              CharacterSet.alphanumerics.contains($0)
-                          } ?? false
-                        if isAlphanumeric, !LoomModals.has(in: window), !LoomMenuPresenter.isShown {
-                            strongSelf.pane.searchView.change(state: .Focus, true)
-                            return .invokeNext
-                        }
-                    default:
-                        break
-                    }
-                }
+            guard let self, let window = self.window else { return .rejected }
+            let navigation = self.context.bindings.rootNavigation()
+            guard FeatureNavigationHooks.isEmptyChatController(navigation.controller), self.searchSection == nil,
+                  !self.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]),
+                  !LoomModals.has(in: window), !LoomMenuPresenter.isShown else { return .rejected }
+            let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
+            if printable, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) { return .invokeNext }
+            if case .plain = self.mode, let first = event.charactersIgnoringModifiers?.unicodeScalars.first, CharacterSet.alphanumerics.contains(first) {
+                self.pane.searchView.change(state: .Focus, true)
+                return .invokeNext
             }
             return .rejected
         }

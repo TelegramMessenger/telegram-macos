@@ -172,6 +172,17 @@ class LinuxLibraryTests(unittest.TestCase):
             self.assertEqual(str(stopped.exception), "App needs libmissing.so.1")
 
 
+class BoundedReader(io.BufferedReader):
+    def read(self, size=-1):
+        if size < 0:
+            raise AssertionError(f"reading all of {self.name}")
+        return super().read(size)
+
+
+def no_whole_file_reads():
+    return patch.object(Path, "open", lambda path, mode: BoundedReader(io.FileIO(path, mode)))
+
+
 class OldestSystemTests(unittest.TestCase):
     OLDEST = {"GLIBC": "2.35", "GLIBCXX": "3.4.30"}
 
@@ -188,6 +199,14 @@ class OldestSystemTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as stopped:
             package.check_versions(self.output, self.OLDEST)
         return str(stopped.exception).splitlines()
+
+    def test_package_checks_do_not_read_whole_linux_binaries(self):
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.35"]))
+        library = self.output / "lib/example.so"
+        library.write_bytes(linux_program("$ORIGIN"))
+        with no_whole_file_reads():
+            package.check_versions(self.output, self.OLDEST)
+            self.assertEqual(package.library_folders(library), ["$ORIGIN"])
 
     def test_versions_of_every_needed_library_are_read(self):
         data = linux_needing(("libc.so.6", ["GLIBC_2.2.5", "GLIBC_2.34"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30"]))
@@ -317,6 +336,11 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(SystemExit) as stopped:
             self.collect(**options)
         return str(stopped.exception)
+
+    def test_imports_do_not_read_the_whole_program(self):
+        with no_whole_file_reads():
+            self.assertEqual(package.executable(self.root / "output/ClientApp.exe")[1],
+                             {"foundation.dll", "loom_gpui.dll", "kernel32.dll"})
 
     def test_imports_and_machine_are_read(self):
         self.assertEqual(package.executable(self.root / "output/ClientApp.exe"), ("x64", {"foundation.dll", "loom_gpui.dll", "kernel32.dll"}))
