@@ -491,7 +491,7 @@ final class WebappBrowserSession {
                 "backgroundColor": page?.backgroundColor.map(Value.string) ?? .null,
             ])
         }
-        return .record(["fullscreen": .bool(snapshot.fullscreen), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues)])
+        return .record(["fullscreen": .bool(snapshot.fullscreen), "framed": .bool(window?.modalInset == 0), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues)])
     }
 
     private static func originRecord(_ data: BrowserTabData.Data) -> Value {

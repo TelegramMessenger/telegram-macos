@@ -292,7 +292,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
         let window = PortableBrowserWindow(size: frame.size)
         window.startHidden(at: frame.origin)
         window.minSize = frame.size
-        window.modalInset = 10
         return window
     }
 
