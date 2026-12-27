@@ -3,7 +3,6 @@ meta presentation = "modal"
 meta button = "EditTheme.Edit"
 meta buttonState = "button"
 meta closeButton = true
-meta closable = "canClose"
 meta headerContentInset = 56
 meta headerActive = true
 meta modalBackground = "card"
@@ -28,7 +27,7 @@ state check = nil from account.checkThemeSlug(query)
 state saveError = ""
 state operation = ""
 state button = ["loading": false]
-state canClose = true
+state visible = true
 
 func slugError() = saveError != "" ? saveError : query != nil && check.slug == slug ? check.status : ""
 func themeLinkPrefix() = data.linkPrefix + "addtheme/"
@@ -38,8 +37,10 @@ func slugQuery(value) = utf16(value) >= 5 && value != (savedSlug ?? data.slug) ?
 func setSaving(active) {
     operation = active ? "save" : ""
     button = ["loading": active]
-    canClose = !active
 }
+
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 
 on change(slot) {
     if slot == "data" && data.ready { sample = previewCopy() }
@@ -82,17 +83,18 @@ on primary() {
             setSaving(true)
             try {
                 let saved = await account.updateTheme(submitted.title, submitted.slug)
+                if !visible { return }
                 if saved != true { setSaving(false); return }
                 savedSlug = submitted.slug
                 query = slugQuery(slug)
                 if fields() != submitted { setSaving(false); return }
                 after(0.2) {
-                    if fields() == submitted {
-                        canClose = true
-                        ui.done()
-                    } else { setSaving(false) }
+                    if !visible { return }
+                    if fields() == submitted { ui.done() }
+                    else { setSaving(false) }
                 }
             } catch err {
+                if !visible { return }
                 setSaving(false)
                 if err == "taken" || err == "invalid" {
                     if slug == submitted.slug {

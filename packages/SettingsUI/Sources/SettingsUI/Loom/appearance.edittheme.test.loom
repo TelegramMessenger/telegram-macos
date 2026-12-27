@@ -95,14 +95,13 @@ test "a successful save leaves a newer title ready to submit" {
     type("input_slug", "link")
     handle("primary")
     type("input_title", " West")
-    key("escape")
     advance(500)
-    expect(operation == "" && !button.loading && canClose)
+    expect(operation == "" && !button.loading)
     expect(title == "Studio West" && slug == "studiolink")
     handle("input", args: ["input_slug", "studiolink"])
     expect(query == nil)
     handle("primary")
-    expect(!canClose)
+    expect(button.loading)
     expectCall("account.updateTheme", args: ["Studio West", "studiolink"], count: 1)
     advance(200)
     expectCall("ui.done", count: 1)
@@ -131,7 +130,7 @@ test "a title typed after the reply survives the delayed close" {
     type("input_title", " Night")
     advance(50)
     expectCall("ui.done", count: 0)
-    expect(title == "Studio Night" && canClose && !button.loading)
+    expect(title == "Studio Night" && !button.loading)
 }
 
 test "returning to the old link during a save checks it against the saved one" {
@@ -145,5 +144,30 @@ test "returning to the old link during a save checks it against the saved one" {
     advance(500)
     expect(query == "studio" && !button.loading)
     advance(200)
+    expectCall("ui.done", count: 0)
+}
+
+test "closing during a save ignores a late theme reply" {
+    scenario("lateSave")
+    set(data: ["ready": true, "title": "Studio", "slug": "studio"])
+    handle("change", args: ["data"])
+    type("input_slug", "new")
+    handle("primary")
+    expect(button.loading)
+    expectCall("account.updateTheme", args: ["Studio", "studionew"], count: 1)
+    handle("willDisappear")
+    advance(700)
+    expect(savedSlug == nil && query == nil && saveError == "")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 0)
+}
+
+test "closing after the theme reply stops the delayed close" {
+    scenario("ready")
+    handle("primary")
+    expect(button.loading)
+    advance(100)
+    handle("willDisappear")
+    advance(100)
     expectCall("ui.done", count: 0)
 }

@@ -52,3 +52,16 @@ test "restoring the old member tag during a save needs a second write" {
     expectCall("peers.setMemberRank", args: ["10", "20", "Designer"])
     expectCall("ui.done", count: 1)
 }
+
+test "closing during a save ignores a late member tag reply" {
+    scenario("slowSave")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    expect(button.loading)
+    expectCall("peers.setMemberRank", args: ["10", "20", "Lead"], count: 1)
+    handle("willDisappear")
+    advance(500)
+    expect(initialTag == "Designer")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+}
