@@ -173,6 +173,7 @@ final class PeerInfoLoomPage: InteractionContentViewProtocol, HostedRowOwner {
             return
         }
         if let host = sidebarMembers?.host { _ = screen.hostObject("memberList") { host as AnyObject } }
+        _ = screen.hostObject("page") { PeerInfoRequests() }
         screen.onPublish = { [weak self] in self?.publish($0) }
         cardImages.agentIcons.screen = screen
         screen.isEmbeddedPage = true

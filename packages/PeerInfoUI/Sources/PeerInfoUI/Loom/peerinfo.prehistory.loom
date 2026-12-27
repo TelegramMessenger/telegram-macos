@@ -8,6 +8,7 @@ meta done = "Navigation.Done"
 meta analytics = "peer_info.history_visibility"
 meta removeAfterDisappear = true
 meta doneState = "bar"
+meta host = "PeerInfoUI.PeerInfoRequests"
 
 state peerId = ""
 state history = nil from peers.historyVisibility(peerId)

@@ -17,6 +17,7 @@ final class GroupsInCommonPage: LoomBoundLibrary {
     }
 
     func attach(_ screen: LoomScreenController) {
+        _ = screen.hostObject("page") { PeerInfoRequests() }
         screen.onPublish = { [weak screen] value in
             guard let screen, let context = screen.account as? any AccountContextProtocol, let id = PeerId(loomArgument: value) else { return }
             let chatOrigin = Analytics.shared.captureContext(engine: context.engine, peerId: id, inherited: screen.analyticsContext)

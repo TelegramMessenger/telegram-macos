@@ -11,6 +11,7 @@ import LockdownMode
 import LoomCore
 import LoomTelegramAPI
 import LoomUI
+@testable import PeerInfoUI
 import PeerMediaUI
 import PlatformServices
 import PollResultsUI
@@ -71,6 +72,17 @@ final class DataWiringTests: WiringTestCase {
         let space = HiddenChatsVisibility(hiddenPeerIds: [], privatePeerIds: [friend]).readVisibility
         XCTAssertTrue(space.isPrivate)
         XCTAssertTrue(space.isVisible(friend))
+    }
+
+    func testTheProfilePagesKeepAHiddenChatClosed() throws {
+        let context = try account(), backend = LoomAppDataAccountBackend(engine: context.engine, hooks: context.hooks), key = Value.string(String(friend.toInt64())), page = PeerInfoRequests()
+        var shown: [LoomAppDataRead: Value] = [:]
+        let call = LoomCall(trust: .app, token: LoomCallToken { _ in }) { _, _ in }
+        let reads: [(LoomAppDataRead, [Value])] = [(.historyVisibility, [key]), (.groupsInCommon, [key]), (.expandedPhoto, [key]), (.avatarVideo, [key]), (.onlineCounts, [key, "recent"])]
+        for (read, values) in reads { _ = page.observe(try XCTUnwrap(LoomReadRequest(read, values)), call, backend) { shown[read] = $0.value } }
+        waitUntil("The open pages show the chat") { [.historyVisibility, .groupsInCommon].allSatisfy { (read: LoomAppDataRead) in shown[read].map { $0 != .null } == true } }
+        _ = HiddenChatsStorage.update(postbox: context.account.postbox, userId: context.peerId) { [friend] in $0.adding([friend]) }.start()
+        waitUntil("Hiding the chat clears the open pages") { shown.count == reads.count && shown.values.allSatisfy { $0 == .null } }
     }
 
     func testAToneIsOneSoundFile() throws {
