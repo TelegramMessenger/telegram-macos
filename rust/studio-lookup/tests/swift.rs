@@ -127,3 +127,38 @@ fn ties_duplicates_and_invalid_rows() {
         assert!(matches!(index.reply("", &terms(1), &list, |_| 0), Err(Refusal::InvalidScore)));
     }
 }
+
+#[test]
+fn ranking_reuses_scores_but_resets_weights_between_buckets() {
+    let names = ["a", "b", "c", "d", "e", "f"].map(str::to_owned);
+    let mut rows = entries(&names);
+    for (i, e) in rows.iter_mut().enumerate() {
+        e.bucket = if i < 3 { Bucket::Data } else { Bucket::Other };
+    }
+    let index = lookup(&rows);
+    let x = [100.0, 0.0, 0.0];
+    let y = [0.0, 100.0, 0.0];
+    let parts = [x, x, y, x, y, [0.0, 0.0, 100.0]];
+    let mut list = hits(&names, &parts, 0);
+    for hit in &mut list {
+        hit.score = 100.0;
+    }
+    let reply = index.reply("", &terms(1), &list, |_| 0).unwrap();
+    assert_eq!(reply.matches.iter().map(|m| m.entry.id).collect::<Vec<_>>(), ["a", "c", "b", "d", "e"]);
+}
+
+#[test]
+fn only_retained_candidates_must_have_finite_weighted_scores() {
+    let names = ["a", "b"].map(str::to_owned);
+    let mut rows = entries(&names);
+    for e in &mut rows {
+        e.bucket = Bucket::Data;
+    }
+    let index = lookup(&rows);
+    let mut list = hits(&names, &[[f64::MAX; 3], [0.0; 3]], 0);
+    let reply = index.reply("", &terms(1), &list, |_| 0).unwrap();
+    assert_eq!(reply.matches.len(), 1);
+    assert_eq!(reply.matches[0].entry.id, "b");
+    list[0].score = list[1].score;
+    assert!(matches!(index.reply("", &terms(1), &list, |_| 0), Err(Refusal::InvalidScore)));
+}
