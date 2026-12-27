@@ -150,6 +150,13 @@ class BaselineComparisonTests(unittest.TestCase):
         code, output = repo.run("--ci", "--base", "HEAD")
         self.assertEqual(code, 0, output)
 
+    def test_scan_masks_comments_and_string_literals(self):
+        repo = Repo(self)
+        repo.write(LIBRARY, 'let note = "args[0].text"\n// getGeneralValue("x")\nlet value = args /* gap */ [0].text\n')
+        counts, uses = lint.scan(repo.root)
+        self.assertEqual(counts[LIBRARY], {"lines": 3, "args-text": 1})
+        self.assertEqual(uses[LIBRARY]["args-text"], [(3, "let value = args /* gap */ [0].text")])
+
 
 if __name__ == "__main__":
     unittest.main()
