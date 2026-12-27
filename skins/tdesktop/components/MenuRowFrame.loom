@@ -60,21 +60,22 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
     let ink = !enabled ? "#CCCCCC|#3D4E5C" : orderIcon != nil && plain.checked ? "accent" : plain.destructive ? "red" : plain.ink ?? "text"
     let iconInk = plain.destructive ? ink : plain.iconInk ?? "text"
     let hover = "#F1F1F1|#232E3C"
+    let rowHeight = orderIcon != nil ? 39 : height
     Button {
         if simple {
             if folder || check {
                 ZStack {
                     if check || plain.checked == true {
-                        TintedIcon(name: "td_menu_player_check", ink: "#40A7E3|#5288C1", size: 35)
+                        TintedIcon(name: "td_menu_player_check", ink: "#40A7E3|#5288C1", size: 32)
                     }
-                }.frame(width: 35, height: 35)
-                Spacer().frame(width: 12)
+                }.frame(width: 32, height: 32)
+                Spacer().frame(width: 11)
             } else if muteDuration != "" {
                 ZStack(alignment: .topLeading) {
-                    TintedIcon(name: "td_menu_mute_for_plain", ink: iconInk, size: 35)
-                    Text(muteDuration).font(size: 9, weight: "semibold").color(iconInk).lineLimit(1).margin(leading: 20, top: 5)
-                }.frame(width: 35, height: 35)
-                Spacer().frame(width: 12)
+                    TintedIcon(name: "td_menu_mute_for_plain", ink: iconInk, size: 32)
+                    Text(muteDuration).font(size: 8, weight: "semibold").color(iconInk).lineLimit(1).margin(leading: 18, top: 4.5)
+                }.frame(width: 32, height: 32)
+                Spacer().frame(width: 11)
             } else if orderIcon != nil {
                 TintedIcon(name: orderIcon, ink: ink, size: 24)
                 Spacer().frame(width: 12)
@@ -82,13 +83,13 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                 TintedIcon(name: "td_menu_" + icon, ink: plain.checked ? "accentFill" : iconInk, size: 24)
                 Spacer().frame(width: 13)
             } else if icon != nil {
-                TintedIcon(name: (contains(["gift_premium", "channel", "stories_archive", "create_poll", "bot"], icon) ? "td_profile_row_" : "td_menu_") + icon, ink: iconInk, size: 35)
-                Spacer().frame(width: 12)
-            } else if plain.column == true { Spacer().frame(width: 47) }
+                TintedIcon(name: (contains(["gift_premium", "channel", "stories_archive", "create_poll", "bot"], icon) ? "td_profile_row_" : "td_menu_") + icon, ink: iconInk, size: 32)
+                Spacer().frame(width: 11)
+            } else if plain.column == true { Spacer().frame(width: 43) }
             if label != nil {
-                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: 14).color(ink).lineLimit(1)
+                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: orderIcon != nil ? 14 : 13).color(ink).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
             } else {
-                Text(title).font(size: 14).color(ink).lineLimit(1)
+                Text(title).font(size: orderIcon != nil ? 14 : 13).color(ink).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
             }
             Spacer()
             if folder {
@@ -108,13 +109,13 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
             } else if plain.checked == true && !check && orderIcon == nil {
                 Path("M0 5 L4 9 L13 0").border(enabled ? "accent" : "secondary", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9).margin(leading: 12)
             }
-            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 14).color("secondary").lineLimit(1).padding(leading: 10) }
+            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 13).color("secondary").lineLimit(1).offset(y: 2).padding(leading: 10) }
             if plain.submenu == true {
-                Spacer().frame(width: 15)
-                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 35)
+                Spacer().frame(width: 13)
+                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 32)
             }
         } else { content }
-    }.spacing(0).padding(leading: orderIcon != nil ? 13 : speed ? 17 : simple && (folder || plain.column) ? 12 : 19, trailing: orderIcon != nil ? 17 : speed ? 13 : simple && plain.submenu == true ? 2 : 19).frame(height: wrap > 0 ? nil : height, minWidth: contains(["menu_reply", "menu_select_messages", "menu_copy", "menu_copy_media"], key) ? 178 : 172, minHeight: height).fillWidth()
+    }.spacing(0).padding(leading: orderIcon != nil ? 13 : speed ? 17 : simple && (folder || plain.column) ? 11 : 17, trailing: speed ? 13 : simple && plain.submenu == true ? 2 : 17, top: wrap > 0 ? 8 : 0, bottom: wrap > 0 ? 8 : 0).frame(height: wrap > 0 ? nil : rowHeight, minWidth: contains(["menu_reply", "menu_select_messages", "menu_copy", "menu_copy_media"], key) ? 162 : 156, minHeight: rowHeight).fillWidth()
         .background(selected ? hover : "clear").hoverColor(enabled ? hover : "").ripple("track")
         .pressScale(1).pressOpacity(1).disabled(!enabled)
         .onTap { if pick >= 0 { emit("menuPick", pick) } }

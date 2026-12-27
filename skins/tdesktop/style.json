@@ -212,7 +212,7 @@
     "menuHeightDuration": 90,
     "menuOpacityDuration": 30,
     "menuFadeBand": 20,
-    "menuIconGap": 22,
+    "menuIconGap": 19,
     "menuRim": 0,
     "menuConsumeOutsideClick": 1,
     "menuAtPointer": 1,
@@ -320,7 +320,7 @@
   "menu": {
     "radius": 8,
     "padding": 5,
-    "itemHeight": 37,
+    "itemHeight": 34,
     "day": {"background": "#FFFFFF", "separator": "#F1F1F1", "text": "#000000", "icon": "#222222"},
     "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"}
   },
