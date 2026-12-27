@@ -262,8 +262,7 @@ def main():
         work = Path(folder).resolve()
         swift = None
         if args.swift:
-            driver = args.swift.read_text(encoding="utf-8").split("~~~swift\n")[1].split("\n~~~")[0]
-            swift = reference(work, driver)
+            swift = reference(work, args.swift)
         rust = build(work, args.debug, "fonts")
         if args.bench:
             measure(work, [swift, rust] if swift else [rust])

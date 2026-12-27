@@ -3,7 +3,11 @@ import subprocess
 from compare import EXE, ROOT
 
 
-def reference(work, driver, pages=False):
+def reference(work, request, pages=False):
+    name = "Pages" if pages else "Fonts"
+    body = request.read_text(encoding="utf-8")
+    section = body.split(f"### {name} reference", 1)[-1]
+    driver = section.split("~~~swift\n", 1)[1].split("\n~~~", 1)[0]
     root = ROOT / "packages"
     service = root / "PlatformServices/Sources"
     common = root / "BoundedInflate/Sources"

@@ -49,7 +49,7 @@ impl<'b, 'a> Directory<'b, 'a> {
             {
                 return None;
             }
-            return Some(self.file.slice(start..end.min(self.file.len())));
+            return Some(self.file.shared_slice(start..end.min(self.file.len())));
         }
         None
     }
@@ -102,7 +102,7 @@ fn subtables<'a>(cmap: &Bytes<'a>, limit: usize) -> impl Iterator<Item = (usize,
     cmap.get(4..).unwrap_or_default().as_chunks::<8>().0.iter().take(count).filter_map(|entry| {
         let kind = uint(entry, 0, 4)?;
         let start = uint(entry, 4, 4).filter(|&start| start <= cmap.len())?;
-        Some((kind, cmap.slice(start..cmap.len())))
+        Some((kind, cmap.shared_slice(start..cmap.len())))
     })
 }
 
@@ -425,6 +425,21 @@ mod tests {
             (b"loca", words(&[0, 0, (glyf.len() / 2) as u16])),
             (b"glyf", glyf),
         ])
+    }
+
+    #[test]
+    fn decoded_font_tables_and_character_maps_share_one_buffer() {
+        let bytes = Bytes::owned(sample(Vec::new()));
+        let face = Directory::embedded(&bytes).expect("face");
+        let cmap = face.table(b"cmap").expect("cmap");
+        let at = uint(&bytes, 12 + 4 * 16 + 8, 4).expect("cmap offset");
+        assert_eq!(cmap.as_ptr(), bytes[at..].as_ptr());
+        let (_, part) = subtables(&cmap, 64).next().expect("map");
+        assert_eq!(part.as_ptr(), cmap[12..].as_ptr());
+        let map = Map::new(part);
+        drop(cmap);
+        drop(bytes);
+        assert_eq!(map.glyph(65), Some(1));
     }
 
     #[test]
