@@ -567,6 +567,8 @@ $(SRCROOT)/skins/tdesktop/icons/td_composer_input_silent_on.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_smile_face.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_video.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_voice.svg
+$(SRCROOT)/skins/tdesktop/icons/td_contacts_alphabet.svg
+$(SRCROOT)/skins/tdesktop/icons/td_contacts_online.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_desktop_mac.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_desktop_win.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_linux.svg

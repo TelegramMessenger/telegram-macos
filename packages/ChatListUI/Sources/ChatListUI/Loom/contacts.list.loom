@@ -5,6 +5,7 @@ meta tableRowPointerActivation = true
 meta button = "Navigation.Close"
 meta cancelButton = "Contacts.AddContact"
 meta cancelAlign = "leading"
+meta rightButton = "sortButton"
 
 import app
 import chats
@@ -20,6 +21,7 @@ import people from "telegram:people"
 state visible = false
 state openOnPress = false
 state byName = false
+state sortButton = sortButtonSpec(false)
 state directory = nil from contacts.directory(visible || !data.ready)
 state colors = [] from theme.components(["grayText", "accent"])
 state data = ["ready": false, "items": []]
@@ -38,11 +40,15 @@ func contactsInOrder(items, names) {
         : sortBy(sortBy(peers, p => parseInt(p.id)), p => contactRank(p.presence))
 }
 
+func sortButtonSpec(names) = ["image": names ? "td_contacts_online" : "td_contacts_alphabet", "label": "VoiceOver.Common.Sort"]
+
 func showDirectory() {
     if directory != nil {
         data = ["ready": true, "items": contactsInOrder(directory.items, byName), "now": directory.now, "timeDifference": directory.timeDifference]
     }
 }
+
+on rightButton() { byName = !byName }
 
 on change(slot) {
     if slot == "directory" { showDirectory() }
@@ -98,4 +104,7 @@ TrailingRuleScroll {
             ContactRow(peer: peer, divider: index + 1 < count(data.items))
         }
     }
-}.fillHeight().onChange(of: byName) { showDirectory() }
+}.fillHeight().onChange(of: byName) {
+    sortButton = sortButtonSpec(byName)
+    showDirectory()
+}
