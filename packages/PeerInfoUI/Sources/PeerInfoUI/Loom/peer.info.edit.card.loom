@@ -408,7 +408,7 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                         .padding(leading: 14, top: profileFieldLayout == 1 ? 8 : 9, bottom: profileFieldLayout == 1 ? 16 : 2).fillWidth().id(data.key + "notesFooter")
                 }
             } else if kind == "rows" {
-                EditActionRows(pressedValue: pressedValue, card: card, data: [...data, "sampleName": data.manage && find(data.cards, part => part.kind == "info").peerKind != "group" ? title : ""])
+                EditActionRows(pressedValue: pressedValue, card: card, data: [...data, "sampleName": data.manage && find(data.cards, part => editCardKind(part) == "info").peerKind != "group" ? title : ""])
             } else if kind == "info" && data.manage == true {
                 let field = find(card.fields, item => item.id == "about")
                 if field != nil {
