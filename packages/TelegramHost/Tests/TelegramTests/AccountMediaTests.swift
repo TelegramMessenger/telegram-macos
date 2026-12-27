@@ -728,7 +728,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(place.window === window)
 
         try Self.files.createDirectory(at: downloads, withIntermediateDirectories: true)
-        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.withUpdatedDownloadFolder(downloads.path) })
+        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.with(\.downloadFolder, downloads.path) })
         showInFinder(program, account: Self.account)
         XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
     }
@@ -797,7 +797,7 @@ final class AccountMediaTests: XCTestCase {
         let icons = CodableEntry(legacyValue: TelegramApplicationIcons(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset())))
         _ = Self.outcome(Self.account.postbox.transaction { $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.applicationIcons, key: key), entry: icons) })
 
-        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.withUpdatedIcon(name) }) }
+        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.with(\.iconSelected, name) }) }
         let shows = { (side: CGFloat?) in Self.wait { Platform.current.application.icon?.size.width == side } }
 
         choose("Small.icns")

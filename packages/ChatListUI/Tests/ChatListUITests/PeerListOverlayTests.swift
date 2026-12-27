@@ -64,7 +64,7 @@ final class PeerListOverlayTests: XCTestCase {
         pages.addSubview(list)
         host.listOverlay = LoomHostedControl(pages, opacity: true)
         root.updateNow()
-        XCTAssertTrue(list.superview === pages)
+        XCTAssertTrue(list.superview === pages && list.layer?.opacity == 1)
         XCTAssertTrue(pages.isDescendant(of: root))
         XCTAssertEqual(root.runtime.value(of: "opacity"), .int(0))
         host.listOverlay = LoomHostedControl(list, opacity: true)

@@ -335,7 +335,6 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         record["accountPicker"] = ["currentId": .string(String(picker.current.int64)),
                                    "hiddenChatsPrivate": .bool(picker.hiddenChatsPrivate),
                                    "normalLimit": .int(normalAccountsLimit), "premiumBlocked": .bool(picker.premiumBlocked)]
-        record["update"] = source.update
         record["dictator"] = source.dictator
         record["proxy"] = ["servers": .int(source.proxy.servers), "enabled": .bool(source.proxy.enabled), "status": .string(source.proxy.status)]
         record["walletBalance"] = source.walletBalance.map { .string(String($0)) }

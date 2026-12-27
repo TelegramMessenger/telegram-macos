@@ -53,11 +53,8 @@ fn hash_of_every_code(charset: Charset) -> u64 {
 
 #[test]
 fn every_code_is_read_as_swift_reads_it() {
-    let follows_windows = |charset| cfg!(windows) && matches!(charset, Charset::ShiftJis | Charset::Big5);
-    let different: Vec<_> = ANSWERS_OF_SWIFT
-        .into_iter()
-        .filter(|&(charset, answer)| !follows_windows(charset) && hash_of_every_code(charset) != answer)
-        .collect();
+    let different: Vec<_> =
+        ANSWERS_OF_SWIFT.into_iter().filter(|&(charset, answer)| hash_of_every_code(charset) != answer).collect();
     assert!(different.is_empty(), "{different:X?}");
 }
 
@@ -69,6 +66,10 @@ fn words_are_read() {
         (Charset::MacRoman, b"Caf\x8E \xDE", "Café ﬁ"),
         (Charset::ShiftJis, b"\x8E\x52\x93\x63 \xB6", "山田 ｶ"),
         (Charset::EucJp, b"\xBB\xB3\xC5\xC4 \x8E\xB6", "山田 ｶ"),
+        (Charset::ShiftJis, b"\xB6\x1A\x1C\x7F", "ｶ\x1C\x7F\x1A"),
+        (Charset::EucJp, b"\x8E\xB6\x1A\x1C\x7F", "ｶ\x1C\x7F\x1A"),
+        (Charset::ShiftJis, b"\x1A\x1C\x7F", "\x1A\x1C\x7F"),
+        (Charset::Big5, b"\xA4\xFD\x1A\x80", "王\x1A\u{80}"),
         (Charset::Gb18030, b"\xCD\xF5 \x94\x39\xDA\x33", "王 💩"),
         (Charset::Big5, b"\xA4\xFD", "王"),
         (Charset::EucKr, b"\xB1\xE8", "김"),

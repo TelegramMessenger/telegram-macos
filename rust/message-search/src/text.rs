@@ -75,9 +75,9 @@ pub(crate) fn long_enough(word: &str) -> bool {
     word.len() >= 3 && (word.is_ascii() || boundaries(word).nth(2).is_some())
 }
 
-pub(crate) fn position(text: &Cow<'_, str>, needle: &str) -> Option<usize> {
+pub(crate) fn position(text: &str, needle: &str) -> Option<usize> {
     let mut found = text.find(needle)?;
-    if matches!(text, Cow::Borrowed(_)) && !text.contains('\r') {
+    if simple(text) && !text.contains('\r') {
         return Some(text[..found].chars().count());
     }
     let mut end = 0;

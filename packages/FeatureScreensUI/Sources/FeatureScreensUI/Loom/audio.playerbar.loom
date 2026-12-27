@@ -1,3 +1,4 @@
+import app
 import audioPlayer
 import dates from "telegram:dates"
 import motion
@@ -23,7 +24,6 @@ state expanded = false
 state expansion = 0
 state expansionStart = 0
 state expansionClock = 0 from time.frame(0, expanded, expansion != (expanded ? 1 : 0), true)
-state now = 0 from time.now(60000)
 state bar = [:]
 state geometry = ["width": 0, "height": 40, "lineY": 38, "lineHeight": 2, "thickness": 2, "expansion": 0]
 state artistFade = ["text": "", "revision": 0]
@@ -349,7 +349,7 @@ component PlayerRateIcon(control, rate, x) {
 component CompactTransport(bar, view, w) {
     let skips = bar.previous != false || bar.next != false
     let nameX = skips ? 91 : 41
-    let name = transportTitle(bar, now)
+    let name = transportTitle(bar, bar.voice == true || bar.roundVideo == true ? app.now() : 0)
     let speed = speedAvailable(bar)
     let rateX = w - 69
     let repeatX = w - 39 - (speed ? 30 : 0) - (bar.canRepeat ? 30 : 0)

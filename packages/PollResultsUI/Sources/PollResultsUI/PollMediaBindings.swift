@@ -88,8 +88,6 @@ public final class PollScreen: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    public func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-
     private func publish(_ value: Value) {
         guard case let .record(fields) = value else { return }
         if let ids = fields["visible"]?.asList {

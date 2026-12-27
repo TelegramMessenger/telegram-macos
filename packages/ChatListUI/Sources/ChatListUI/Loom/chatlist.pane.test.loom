@@ -123,3 +123,13 @@ test "search covers the mounted rows before its skin or first animation frame" {
     advance(300)
     expect(element("next").exists && !element("viewport").visible)
 }
+
+test "contacts in a box start right under the search row and the box buttons close it and add a contact" {
+    set(width: 364, height: 540, list: "rows", contacts: true, boxed: true)
+    expect(element("list.rows").frame.y == 92)
+    expect(element("list.rows").frame.height == 448)
+    handle("cancel")
+    expectCall("ui.open", args: ["contacts.add"])
+    handle("primary")
+    expectCall("ui.done")
+}

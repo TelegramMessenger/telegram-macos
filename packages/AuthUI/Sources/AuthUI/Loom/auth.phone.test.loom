@@ -78,6 +78,29 @@ test "the list of the server takes over without moving the country or the code" 
     expect(state("number") == "700 000 00 00")
 }
 
+test "changing the country or its code regroups the number already entered" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "US", "entry": nil, "external": "", "countries": [
+        ["id": "US", "name": "United States", "englishName": "United States", "hidden": false, "codes": [["code": "1", "patterns": ["XXX XXX XXXX"], "prefixes": []]]],
+        ["id": "FR", "name": "France", "englishName": "France", "hidden": false, "codes": [["code": "33", "patterns": ["X XX XX XX XX"], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    type("phoneNumber", "612345678")
+    expect(state("number") == "612 345 678")
+    handle("countryPicked", args: ["FR"])
+    expect(state("number") == "6 12 34 56 78")
+    expect(element("phoneHint").text == "")
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+336 12 34 56 78"])
+    set(code: "+")
+    type("phoneCode", "1")
+    expect(state("code") == "+1" && state("number") == "612 345 678")
+    type("phoneNumber", "901234")
+    expect(state("number") == "612 345 678901234")
+    handle("countryPicked", args: ["FR"])
+    expect(state("number") == "612345678901234")
+}
+
 test "the country code stands before the number" {
     expect(element("phoneCode").frame.x + element("phoneCode").frame.width <= element("phoneNumber").frame.x)
 }

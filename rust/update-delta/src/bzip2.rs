@@ -1,0 +1,467 @@
+use Bzip2Error::{Damaged, Truncated};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Bzip2Error {
+    Damaged,
+    Truncated,
+}
+
+type Result<T> = std::result::Result<T, Bzip2Error>;
+
+struct Bits<'a> {
+    bytes: &'a [u8],
+    buffer: u64,
+    available: u32,
+}
+
+impl Bits<'_> {
+    fn fill(&mut self) {
+        while self.available <= 56 {
+            let Some((&byte, rest)) = self.bytes.split_first() else {
+                break;
+            };
+            self.buffer |= u64::from(byte) << (56 - self.available);
+            self.available += 8;
+            self.bytes = rest;
+        }
+    }
+
+    fn skip(&mut self, count: u32) -> Result<()> {
+        self.available = self.available.checked_sub(count).ok_or(Truncated)?;
+        self.buffer <<= count;
+        Ok(())
+    }
+
+    fn read(&mut self, count: u32) -> Result<u32> {
+        if self.available < count {
+            self.fill();
+        }
+        let value = (self.buffer >> (64 - count)) as u32;
+        self.skip(count)?;
+        Ok(value)
+    }
+}
+
+const FAST_BITS: usize = 11;
+const MAX_BITS: usize = 20;
+const MAX_SELECTORS: usize = 18002;
+
+struct Code {
+    fast: [u16; 1 << FAST_BITS],
+    limit: [usize; MAX_BITS + 1],
+    base: [i32; MAX_BITS + 1],
+    symbols: [u16; 258],
+}
+
+impl Code {
+    fn read(bits: &mut Bits, count: usize) -> Result<Self> {
+        let mut lengths = [0; 258];
+        let mut length = bits.read(5)? as usize;
+        for slot in &mut lengths[..count] {
+            loop {
+                if !(1..=MAX_BITS).contains(&length) {
+                    return Err(Damaged);
+                }
+                if bits.read(1)? == 0 {
+                    break;
+                }
+                if bits.read(1)? == 0 {
+                    length += 1
+                } else {
+                    length -= 1
+                }
+            }
+            *slot = length;
+        }
+        let mut table = Self {
+            fast: [0; 1 << FAST_BITS],
+            limit: [0; MAX_BITS + 1],
+            base: [0; MAX_BITS + 1],
+            symbols: [0; 258],
+        };
+        let mut code = 0;
+        let mut written = 0;
+        for len in 1..=MAX_BITS {
+            code <<= 1;
+            table.base[len] = written as i32 - code as i32;
+            for (symbol, &own) in lengths[..count].iter().enumerate() {
+                if own != len {
+                    continue;
+                }
+                if code >= 1 << len {
+                    return Err(Damaged);
+                }
+                table.symbols[written] = symbol as u16;
+                written += 1;
+                if len <= FAST_BITS {
+                    let width = 1 << (FAST_BITS - len);
+                    table.fast[code * width..(code + 1) * width].fill(((symbol << 5) | len) as u16);
+                }
+                code += 1;
+            }
+            table.limit[len] = code << (MAX_BITS - len);
+        }
+        Ok(table)
+    }
+
+    fn next(&self, bits: &mut Bits) -> Result<usize> {
+        if bits.available < MAX_BITS as u32 {
+            bits.fill()
+        }
+        let fast = self.fast[(bits.buffer >> (64 - FAST_BITS)) as usize];
+        if fast != 0 {
+            bits.skip(u32::from(fast & 31))?;
+            return Ok((fast >> 5) as usize);
+        }
+        let code = (bits.buffer >> (64 - MAX_BITS)) as usize;
+        for len in FAST_BITS + 1..=MAX_BITS {
+            if code < self.limit[len] {
+                bits.skip(len as u32)?;
+                let index = self.base[len] + (code >> (MAX_BITS - len)) as i32;
+                return self
+                    .symbols
+                    .get(index as usize)
+                    .map(|&v| v as usize)
+                    .ok_or(Damaged);
+            }
+        }
+        Err(Damaged)
+    }
+}
+
+fn take_front(order: &mut [u8], index: usize) -> u8 {
+    let byte = order[index];
+    order.copy_within(..index, 1);
+    order[0] = byte;
+    byte
+}
+
+pub struct Bzip2Decoder<'a> {
+    bits: Bits<'a>,
+    capacity: usize,
+    links: Vec<u32>,
+    codes: Vec<Code>,
+    selectors: Vec<u8>,
+    position: usize,
+    remaining: usize,
+    last: u8,
+    same: u8,
+    pending: usize,
+    expected: u32,
+    stream_crc: u32,
+    crc: u32,
+    ended: bool,
+    failed: bool,
+}
+
+impl<'a> Bzip2Decoder<'a> {
+    pub fn new(bytes: &'a [u8]) -> Result<Self> {
+        let mut bits = Bits {
+            bytes,
+            buffer: 0,
+            available: 0,
+        };
+        if bits.read(24)? != 0x425a68 {
+            return Err(Damaged);
+        }
+        let level = bits.read(8)? as u8;
+        if !(b'1'..=b'9').contains(&level) {
+            return Err(Damaged);
+        }
+        Ok(Self {
+            bits,
+            capacity: usize::from(level - b'0') * 100_000,
+            links: Vec::new(),
+            codes: Vec::new(),
+            selectors: Vec::new(),
+            position: 0,
+            remaining: 0,
+            last: 0,
+            same: 0,
+            pending: 0,
+            expected: 0,
+            stream_crc: 0,
+            crc: u32::MAX,
+            ended: false,
+            failed: false,
+        })
+    }
+
+    pub fn is_at_end(&self) -> bool {
+        self.ended
+    }
+
+    pub fn read_exact(&mut self, mut output: &mut [u8]) -> Result<()> {
+        if self.failed {
+            return Err(Damaged);
+        }
+        self.failed = true;
+        while !output.is_empty() {
+            if self.remaining == 0 && self.pending == 0 && !self.ended {
+                self.open_block()?;
+            }
+            if self.ended {
+                return Err(Truncated);
+            }
+            let n = self.expand(output);
+            self.crc = update_crc(self.crc, &output[..n]);
+            output = &mut output[n..];
+            if self.remaining == 0 && self.pending == 0 {
+                if !self.crc != self.expected {
+                    return Err(Damaged);
+                }
+                self.stream_crc = self.stream_crc.rotate_left(1) ^ self.expected;
+                self.open_block()?;
+            }
+        }
+        self.failed = false;
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> Result<()> {
+        if self.failed || self.remaining != 0 || self.pending != 0 {
+            return Err(Damaged);
+        }
+        if !self.ended {
+            self.open_block()?
+        }
+        if self.ended { Ok(()) } else { Err(Damaged) }
+    }
+
+    fn expand(&mut self, output: &mut [u8]) -> usize {
+        let mut offset = self.pending.min(output.len());
+        output[..offset].fill(self.last);
+        self.pending -= offset;
+        while offset < output.len() && self.remaining != 0 {
+            let link = self.links[self.position];
+            self.position = (link >> 8) as usize;
+            self.remaining -= 1;
+            let byte = link as u8;
+            if self.same == 4 {
+                self.same = 0;
+                let count = usize::from(byte).min(output.len() - offset);
+                output[offset..offset + count].fill(self.last);
+                offset += count;
+                self.pending = usize::from(byte) - count;
+            } else {
+                self.same = if byte == self.last { self.same + 1 } else { 1 };
+                self.last = byte;
+                output[offset] = byte;
+                offset += 1;
+            }
+        }
+        if self.remaining != 0 && self.same == 4 && self.links[self.position] as u8 == 0 {
+            self.position = (self.links[self.position] >> 8) as usize;
+            self.remaining -= 1;
+            self.same = 0;
+        }
+        offset
+    }
+
+    fn open_block(&mut self) -> Result<()> {
+        let magic = (u64::from(self.bits.read(24)?) << 24) | u64::from(self.bits.read(24)?);
+        self.expected = self.bits.read(32)?;
+        if magic == 0x177245385090 {
+            if self.expected != self.stream_crc {
+                return Err(Damaged);
+            }
+            self.ended = true;
+            return Ok(());
+        }
+        if magic != 0x314159265359 || self.bits.read(1)? != 0 {
+            return Err(Damaged);
+        }
+        let origin = self.bits.read(24)? as usize;
+        let mut symbols = [0; 256];
+        let mut count = 0;
+        let used = self.bits.read(16)?;
+        for high in 0..16 {
+            if used & (0x8000 >> high) == 0 {
+                continue;
+            }
+            let row = self.bits.read(16)?;
+            for low in 0..16 {
+                if row & (0x8000 >> low) != 0 {
+                    symbols[count] = high * 16 + low;
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 {
+            return Err(Damaged);
+        }
+        self.read_codes(count + 2)?;
+        let mut starts = self.decode_symbols(&mut symbols[..count])?;
+        if origin >= self.links.len() {
+            return Err(Damaged);
+        }
+        let mut start = 0;
+        for item in &mut starts {
+            let frequency = *item;
+            *item = start;
+            start += frequency;
+        }
+        for index in 0..self.links.len() {
+            let byte = self.links[index] as u8;
+            let dest = &mut starts[byte as usize];
+            self.links[*dest] |= (index as u32) << 8;
+            *dest += 1;
+        }
+        self.position = (self.links[origin] >> 8) as usize;
+        self.remaining = self.links.len();
+        self.same = 0;
+        self.crc = u32::MAX;
+        Ok(())
+    }
+
+    fn read_codes(&mut self, alphabet: usize) -> Result<()> {
+        let groups = self.bits.read(3)? as usize;
+        let count = self.bits.read(15)? as usize;
+        if !(2..=6).contains(&groups) || count == 0 {
+            return Err(Damaged);
+        }
+        let mut order = [0, 1, 2, 3, 4, 5];
+        self.selectors.clear();
+        for index in 0..count {
+            let mut place = 0;
+            while self.bits.read(1)? != 0 {
+                place += 1;
+                if place >= groups {
+                    return Err(Damaged);
+                }
+            }
+            let group = take_front(&mut order, place);
+            if index < MAX_SELECTORS {
+                self.selectors.push(group)
+            }
+        }
+        self.codes.clear();
+        for _ in 0..groups {
+            self.codes.push(Code::read(&mut self.bits, alphabet)?);
+        }
+        Ok(())
+    }
+
+    fn decode_symbols(&mut self, order: &mut [u8]) -> Result<[usize; 256]> {
+        let mut counts = [0; 256];
+        let mut run = 0;
+        let mut weight = 1;
+        self.links.clear();
+        for &selector in &self.selectors {
+            let code = &self.codes[selector as usize];
+            for _ in 0..50 {
+                let symbol = code.next(&mut self.bits)?;
+                if symbol < 2 {
+                    run += weight << symbol;
+                    if run > self.capacity - self.links.len() {
+                        return Err(Damaged);
+                    }
+                    weight <<= 1;
+                    continue;
+                }
+                if run > 0 {
+                    let byte = order[0];
+                    counts[byte as usize] += run;
+                    self.links.resize(self.links.len() + run, u32::from(byte));
+                    run = 0;
+                    weight = 1;
+                }
+                if symbol == order.len() + 1 {
+                    return Ok(counts);
+                }
+                if self.links.len() == self.capacity {
+                    return Err(Damaged);
+                }
+                let byte = take_front(order, symbol - 1);
+                counts[byte as usize] += 1;
+                self.links.push(u32::from(byte));
+            }
+        }
+        Err(Damaged)
+    }
+}
+
+static CRC: [[u32; 256]; 8] = {
+    let mut tables = [[0; 256]; 8];
+    let mut i = 0;
+    while i < 256 {
+        let mut v = (i as u32) << 24;
+        let mut step = 0;
+        while step < 64 {
+            v = (v << 1) ^ if v >> 31 != 0 { 0x04c11db7 } else { 0 };
+            if step % 8 == 7 {
+                tables[step / 8][i] = v;
+            }
+            step += 1;
+        }
+        i += 1;
+    }
+    tables
+};
+
+fn update_crc(mut state: u32, bytes: &[u8]) -> u32 {
+    let (words, rest) = bytes.as_chunks::<8>();
+    for &[a, b, c, d, e, f, g, h] in words {
+        let [a, b, c, d] = (state ^ u32::from_be_bytes([a, b, c, d])).to_be_bytes();
+        state = CRC[7][a as usize]
+            ^ CRC[6][b as usize]
+            ^ CRC[5][c as usize]
+            ^ CRC[4][d as usize]
+            ^ CRC[3][e as usize]
+            ^ CRC[2][f as usize]
+            ^ CRC[1][g as usize]
+            ^ CRC[0][h as usize];
+    }
+    for &byte in rest {
+        state = (state << 8) ^ CRC[0][((state >> 24) as u8 ^ byte) as usize];
+    }
+    state
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn selectors(groups: usize, count: usize, length: usize) -> Result<usize> {
+        let mut stream = b"BZh1".to_vec();
+        let mut bits = format!("{groups:03b}{count:015b}");
+        bits.push_str(&"0".repeat(count));
+        bits.push_str(&format!("{length:05b}000").repeat(groups));
+        bits.push_str("0000000");
+        for byte in bits.as_bytes().as_chunks::<8>().0 {
+            stream.push(byte.iter().fold(0u8, |n, &b| (n << 1) | (b - b'0')));
+        }
+        let mut decoder = Bzip2Decoder::new(&stream)?;
+        decoder.read_codes(3)?;
+        Ok(decoder.selectors.len())
+    }
+
+    #[test]
+    fn selector_and_code_limits() {
+        assert_eq!(selectors(2, 1, 2), Ok(1));
+        assert_eq!(selectors(6, 18002, 20), Ok(18002));
+        assert_eq!(selectors(2, 32767, 3), Ok(18002));
+        for (groups, count, length) in [
+            (1, 1, 2),
+            (7, 1, 2),
+            (2, 0, 2),
+            (2, 1, 0),
+            (2, 1, 21),
+            (2, 1, 1),
+        ] {
+            assert_eq!(selectors(groups, count, length), Err(Damaged));
+        }
+    }
+
+    #[test]
+    fn block_capacity_and_truncation() {
+        for level in 1..=9 {
+            let header = [b'B', b'Z', b'h', b'0' + level];
+            let mut decoder = Bzip2Decoder::new(&header).unwrap();
+            assert_eq!(decoder.capacity, usize::from(level) * 100000);
+            assert_eq!(decoder.read_exact(&mut [0]), Err(Truncated));
+            assert_eq!(decoder.read_exact(&mut [0]), Err(Damaged));
+            assert_eq!(decoder.finish(), Err(Damaged));
+        }
+    }
+}

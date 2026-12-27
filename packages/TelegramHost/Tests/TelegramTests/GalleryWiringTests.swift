@@ -30,15 +30,6 @@ final class GalleryWiringTests: XCTestCase {
         func hasSheetOrMenu(_: LoomViewWindow) -> Bool { false }
     }
 
-    private final class Screens: LoomWindowPresenter {
-        var shown: [LoomPresentedWindow] = []
-        func present(_ window: LoomPresentedWindow) { if !shown.contains(where: { $0 === window }) { shown.append(window) } }
-        func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-        func place(_: LoomPresentedWindow, _: CGRect) {}
-        func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
-        func setTitle(_: LoomPresentedWindow, _: String) {}
-    }
-
     private final class OneScreen: PlatformScreens {
         let main: PlatformScreen? = PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)
         var all: [PlatformScreen] { main.map { [$0] } ?? [] }
@@ -181,8 +172,8 @@ final class GalleryWiringTests: XCTestCase {
                                   immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
-    private func withScreens(_ check: (Screens, StartContext) throws -> Void) throws {
-        let screens = Screens()
+    private func withScreens(_ check: (ShownWindows, StartContext) throws -> Void) throws {
+        let screens = ShownWindows()
         LoomPresentedWindow.presenter = screens
         defer {
             closeGalleryViewer(false)
@@ -191,7 +182,7 @@ final class GalleryWiringTests: XCTestCase {
         try check(screens, openContext())
     }
 
-    private func open(_ media: Media, _ context: StartContext, on screens: Screens) throws -> PortableWindow {
+    private func open(_ media: Media, _ context: StartContext, on screens: ShownWindows) throws -> PortableWindow {
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
                               forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let before = screens.shown.last
@@ -301,7 +292,7 @@ final class GalleryWiringTests: XCTestCase {
                                      attributes: [.FileName(fileName: "plan.svg")], alternativeRepresentations: [])
         let pictures = { Set((try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "png" } ?? []) }, before = pictures()
         try withScreens { _, context in
-            _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.withUpdatedDownloadFolder(downloads) }.start()
+            _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.with(\.downloadFolder, downloads) }.start()
             try context.openGallery(.file(file, stored(file, in: context)))
             defer { QuickLookPreview.current.hide() }
             XCTAssertTrue(Self.wait(60) { !folders.shown.isEmpty })

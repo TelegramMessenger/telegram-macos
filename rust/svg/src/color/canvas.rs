@@ -1,0 +1,265 @@
+use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK};
+use super::pixels::{Color, Covers, byte, cover, lay, share};
+use super::shade::Shade;
+use super::words::Blend;
+use crate::memory::Error;
+use path_raster::{Contours, Coverage, Ink, Part, Rule};
+use std::ops::Range;
+
+const LONGEST_SIDE: f64 = 16384.0;
+const MOST_PIXELS: f64 = 16_777_216.0;
+const LINES: usize = 16;
+const PIXELS_PER_CLEARING: usize = 1024;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Image {
+    pub width: usize,
+    pub height: usize,
+    pub pixels: Vec<u8>,
+}
+
+#[derive(Clone, Copy)]
+struct Area {
+    left: usize,
+    right: usize,
+    top: usize,
+    bottom: usize,
+}
+
+impl Area {
+    const NONE: Self = Self { left: usize::MAX, right: 0, top: usize::MAX, bottom: 0 };
+
+    fn add(&mut self, columns: Range<usize>, row: usize) {
+        (self.left, self.right) = (self.left.min(columns.start), self.right.max(columns.end));
+        (self.top, self.bottom) = (self.top.min(row), self.bottom.max(row + 1));
+    }
+
+    fn rows(&self) -> Range<usize> {
+        self.top.min(self.bottom)..self.bottom
+    }
+
+    fn columns(&self) -> Range<usize> {
+        self.left.min(self.right)..self.right
+    }
+
+    fn count(&self) -> usize {
+        self.rows().len() * self.columns().len()
+    }
+}
+
+pub struct Sheet {
+    depth: usize,
+    values: Vec<u8>,
+    area: Area,
+    _hold: Option<Hold>,
+}
+
+impl Sheet {
+    fn new(width: usize, height: usize, depth: usize, hold: Option<Hold>) -> Self {
+        Self { depth, values: vec![0; width * height * depth], area: Area::NONE, _hold: hold }
+    }
+}
+
+pub struct Canvas {
+    pub budget: Budget,
+    width: usize,
+    height: usize,
+    coverage: Coverage<LINES>,
+    top: Sheet,
+    layers: Vec<Sheet>,
+    spare: Vec<Sheet>,
+    colors: Vec<Color>,
+}
+
+impl Canvas {
+    pub fn new(size: [f64; 2], limits: Limits) -> Result<Self, Error> {
+        let [width, height] = size.map(f64::ceil);
+        let fits = |side: f64| (1.0..=LONGEST_SIDE).contains(&side);
+        if !(fits(width) && fits(height) && width * height <= MOST_PIXELS) {
+            return Err(Error::Refused);
+        }
+        let (width, height) = (width as usize, height as usize);
+        Ok(Self {
+            budget: Budget::new(limits),
+            width,
+            height,
+            coverage: Coverage::new(width, height),
+            top: Sheet::new(width, height, 4, None),
+            layers: Vec::new(),
+            spare: Vec::new(),
+            colors: Vec::new(),
+        })
+    }
+
+    pub fn image(self) -> Result<Image, Error> {
+        if self.budget.leaves_out() {
+            Err(Error::LeftOut)
+        } else if self.budget.is_full() {
+            Err(Error::Refused)
+        } else {
+            Ok(Image { width: self.width, height: self.height, pixels: self.top.values })
+        }
+    }
+
+    pub fn paint(&mut self, polygons: &Contours, rule: Rule, shade: &Shade, veil: Option<&Sheet>) {
+        if !shade.is_visible() || self.budget.is_full() {
+            return;
+        }
+        let lines = self.coverage.take(polygons, rule);
+        if !self.budget.allows_lines(lines) {
+            return;
+        }
+        let ink = if let Shade::Solid(color) = shade { Some(Ink::new(*color)) } else { None };
+        let mut rows = self.coverage.rows();
+        while let Some(row) = rows.next_row() {
+            let columns = row.columns();
+            if !self.budget.allows(1 + columns.len() * shade.cost() / PIXELS_PER_WORK) {
+                return;
+            }
+            self.top.area.add(columns.clone(), row.row);
+            let start = row.row * self.width;
+            let pixels = &mut self.top.values[start * 4..][..self.width * 4];
+            if let (Some(ink), None) = (&ink, veil) {
+                ink.paint(&row, pixels);
+                continue;
+            }
+            let veil = veil.map(|sheet| &sheet.values[start..][..self.width]);
+            let colors = shade.colors(columns.clone(), row.row, &mut self.colors);
+            let (pixels, _) = pixels.as_chunks_mut::<4>();
+            for part in row.parts() {
+                let (range, covers) = match part {
+                    Part::Even { start, end, cover } => (start..end, Covers::Even(cover)),
+                    Part::Cells { start, covers } => (start..start + covers.len(), Covers::Cells(covers)),
+                };
+                let colors = &colors[range.start - columns.start..range.end - columns.start];
+                let veil = veil.map(|veil| &veil[range.clone()]);
+                cover(&mut pixels[range], colors, covers, veil);
+            }
+        }
+    }
+
+    pub fn begin(&mut self) -> bool {
+        let Some(sheet) = self.sheet(4) else {
+            return false;
+        };
+        self.layers.push(std::mem::replace(&mut self.top, sheet));
+        true
+    }
+
+    fn close(&mut self) -> Option<Sheet> {
+        let below = self.layers.pop()?;
+        Some(std::mem::replace(&mut self.top, below))
+    }
+
+    pub fn depth(&self) -> usize {
+        self.layers.len()
+    }
+
+    fn close_above(&mut self, depth: usize) {
+        while self.layers.len() > depth {
+            if let Some(sheet) = self.close() {
+                self.release(sheet);
+            }
+        }
+    }
+
+    pub fn finish_attempt(&mut self, outer: Outer, depth: usize, is_drawn: bool) -> bool {
+        let is_done = self.budget.finish_attempt(outer) && is_drawn;
+        if !is_done {
+            self.close_above(depth);
+        }
+        is_done
+    }
+
+    pub fn finish_aside(&mut self, outer: Mode, depth: usize) {
+        self.budget.finish_aside(outer);
+        self.close_above(depth);
+    }
+
+    pub fn end(&mut self, opacity: f32, veil: Option<&Sheet>, blend: Blend, is_extra: bool) {
+        if self.budget.is_full() {
+            return;
+        }
+        let Some(sheet) = self.close() else {
+            return;
+        };
+        if let Some(blend) = self.allowed_blend(&sheet, blend, is_extra) {
+            for row in sheet.area.rows() {
+                let columns = sheet.area.columns();
+                self.top.area.add(columns.clone(), row);
+                let start = row * self.width;
+                let range = start + columns.start..start + columns.end;
+                let veil = veil.map(|veil| &veil.values[range.clone()]);
+                let bytes = range.start * 4..range.end * 4;
+                let (below, _) = self.top.values[bytes.clone()].as_chunks_mut::<4>();
+                let (above, _) = sheet.values[bytes].as_chunks::<4>();
+                lay(below, above, opacity, veil, blend);
+            }
+        }
+        self.release(sheet);
+    }
+
+    fn allowed_blend(&mut self, sheet: &Sheet, blend: Blend, is_extra: bool) -> Option<Blend> {
+        let count = sheet.area.count();
+        let mut has_room = true;
+        if is_extra || blend != Blend::Normal {
+            has_room = self.budget.attempt().is_some_and(|outer| {
+                self.budget.allows(1 + count * 6 / PIXELS_PER_WORK);
+                self.budget.finish_attempt(outer)
+            });
+        }
+        let is_allowed = is_extra || self.budget.allows(1 + count * 2 / PIXELS_PER_WORK);
+        is_allowed.then_some(if has_room { blend } else { Blend::Normal })
+    }
+
+    pub fn end_as_veil(&mut self, veil: Option<&Sheet>) -> Option<Sheet> {
+        if self.budget.is_full() {
+            return None;
+        }
+        let sheet = self.close()?;
+        let is_allowed = self.budget.allows(1 + sheet.area.count() * 2 / PIXELS_PER_WORK);
+        let mut result = if is_allowed { self.sheet(1) } else { None };
+        if let Some(result) = &mut result {
+            result.area = sheet.area;
+            for row in sheet.area.rows() {
+                let start = row * self.width;
+                let range = start + sheet.area.columns().start..start + sheet.area.columns().end;
+                let (pixels, _) = sheet.values[range.start * 4..range.end * 4].as_chunks::<4>();
+                let values = result.values[range.clone()].iter_mut().zip(pixels);
+                match veil.map(|veil| &veil.values[range]) {
+                    None => values.for_each(|(value, pixel)| *value = pixel[3]),
+                    Some(veil) => values.zip(veil).for_each(|((value, pixel), &veil)| {
+                        *value = byte(share(pixel[3]) * f32::from(veil));
+                    }),
+                }
+            }
+        }
+        self.release(sheet);
+        result
+    }
+
+    pub fn release(&mut self, mut sheet: Sheet) {
+        for row in sheet.area.rows() {
+            let columns = sheet.area.columns();
+            let range = row * self.width + columns.start..row * self.width + columns.end;
+            sheet.values[range.start * sheet.depth..range.end * sheet.depth].fill(0);
+        }
+        sheet.area = Area::NONE;
+        self.spare.push(sheet);
+    }
+
+    fn sheet(&mut self, depth: usize) -> Option<Sheet> {
+        if !self.budget.allows(PIXELS_PER_WORK) {
+            return None;
+        }
+        if let Some(index) = self.spare.iter().rposition(|sheet| sheet.depth == depth) {
+            return Some(self.spare.remove(index));
+        }
+        let count = self.width * self.height * depth;
+        if !self.budget.has_room(count) {
+            self.spare.clear();
+        }
+        let hold = self.budget.hold(count)?;
+        self.budget.allows(count / PIXELS_PER_CLEARING).then(|| Sheet::new(self.width, self.height, depth, Some(hold)))
+    }
+}

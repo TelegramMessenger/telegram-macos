@@ -258,12 +258,7 @@ final class InstantPageSession {
             self.publishDocument()
         }))
 
-        let id = webPage.webpageId.id
-        subscriptions.add((account.postbox.transaction { transaction in
-            let key = ValueBoxKey(length: 8)
-            key.setInt64(0, value: id)
-            return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, key: key))?.get(InstantPageStoredState.self)
-        } |> deliverOnMainQueue).start(next: { [weak self] state in
+        subscriptions.add((context.engine.storedArticleState(webPage.webpageId.id) |> deliverOnMainQueue).start(next: { [weak self] state in
             guard let self else { return }
             self.reading.restore(state?.details.map { (Int(clamping: $0.index), $0.expanded) } ?? [])
             self.publishDocument()
@@ -360,5 +355,15 @@ final class InstantPageSession {
             "read": reading.position.map { .record(["block": .int($0.block), "offset": .double($0.offset)]) } ?? .null,
         ]) { $1 })))
         publishTables()
+    }
+}
+
+private extension TelegramEngine {
+    func storedArticleState(_ id: Int64) -> Signal<InstantPageStoredState?, NoError> {
+        account.postbox.transaction { transaction in
+            let key = ValueBoxKey(length: 8)
+            key.setInt64(0, value: id)
+            return transaction.retrieveItemCacheEntry(id: ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.instantPageStoredState, key: key))?.get(InstantPageStoredState.self)
+        }
     }
 }

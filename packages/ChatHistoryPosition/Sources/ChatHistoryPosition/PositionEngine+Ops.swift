@@ -8,6 +8,10 @@ extension PositionEngine {
             if scaleChanged { rescale(to: newLines.scale, snapshot: &s) }
             change = LinesChange(old: currentLines, new: newLines, curve: t.linesCurve, scaleChanged: scaleChanged)
         }
+        if case .held(let hold) = mode, !hold.allowsBottomSlack, let change, change.new.pinLinePx < change.old.pinLinePx, case .pinned(let pin) = restingMode(at: offset) {
+            out.release(.yieldAtNewestEdge)
+            mode = .pinned(pin)
+        }
         let fresh = ledger.admit(t.intents)
         if !fresh.isEmpty || isPinned || offset != oldestEdgeOffset { shortOfStart = 0 }
         out.decision.appliedIntents = fresh.map { $0.id }

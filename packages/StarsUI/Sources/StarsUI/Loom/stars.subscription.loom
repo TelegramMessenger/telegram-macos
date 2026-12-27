@@ -11,13 +11,11 @@ import dates from "telegram:dates"
 import navigate
 import stars
 import text
-import time
 import ui
 import people from "telegram:people"
 
 state subscriptionId = ""
 state subscription = nil from stars.subscription(subscriptionId)
-state now = 0 from time.now(60000)
 state locale = nil from app.locale()
 state button = ["enabled": false]
 state finished = false
@@ -150,7 +148,7 @@ FillScreen(bottom: 10) {
         Label(text: l10n("Star.Transaction.Tos"), role: .text, tone: .muted).accessibility(role: "").textAlign(.center)
             .markdown().id("terms").onLink { emit("link", url) }.padding(h: 34, v: 15).fillWidth()
         if subscription.status == "active" {
-            SubscriptionNote(text: l10n("Star.SubScreen.Status.Active", dates.mediumDate(subscription.renewDate, floor(now), locale == nil ? nil : locale.dates))).fillWidth()
+            SubscriptionNote(text: l10n("Star.SubScreen.Status.Active", dates.mediumDate(subscription.renewDate, floor(app.now()), locale == nil ? nil : locale.dates))).fillWidth()
             if !subscription.refulfil {
                 HStack(spacing: 0) {
                     Label(text: l10n("Star.SubScreen.Status.Active.Cancel"), role: .textMedium, tone: .destructive)

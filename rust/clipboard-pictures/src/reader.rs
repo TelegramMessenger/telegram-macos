@@ -1,6 +1,6 @@
 use crate::bands::paint_bands;
 use crate::channel::Channel;
-use crate::{HEADER_BYTES, MAXIMUM_BYTES, MAXIMUM_PIXELS, MAXIMUM_SIDE};
+use crate::{HEADER_BYTES, MAXIMUM_PASTED_BITMAP_BYTES, MAXIMUM_SIDE};
 
 const MOST_COLORS: u32 = 256;
 const EVEN_BYTES: u32 = 0xff_00ff;
@@ -26,7 +26,7 @@ pub struct Bitmap<'a> {
 
 impl<'a> Bitmap<'a> {
     pub fn new(bytes: &'a [u8], maximum_pixels: usize) -> Option<Self> {
-        if !(HEADER_BYTES..=MAXIMUM_BYTES).contains(&bytes.len()) {
+        if !(HEADER_BYTES..=MAXIMUM_PASTED_BITMAP_BYTES).contains(&bytes.len()) {
             return None;
         }
         let word = |place: usize| bytes.get(place..)?.first_chunk().map(|word| u32::from_le_bytes(*word));
@@ -38,7 +38,6 @@ impl<'a> Bitmap<'a> {
             || header > bytes.len()
             || !sides.contains(&source_width)
             || !sides.contains(&source_height)
-            || source_width * source_height > MAXIMUM_PIXELS
         {
             return None;
         }
@@ -77,7 +76,7 @@ impl<'a> Bitmap<'a> {
         }
         offset += palette as usize * 4;
         let row_bytes = (source_width * bits).div_ceil(32) * 4;
-        let pixels = bytes.get(offset..)?.get(..row_bytes * source_height)?;
+        let pixels = bytes.get(offset..)?.get(..row_bytes.checked_mul(source_height)?)?;
         let [red, green, blue] = masks.map(Channel::new);
         let colors = [red?, green?, blue?];
         let shifts = colors.each_ref().map(|channel| channel.shift);

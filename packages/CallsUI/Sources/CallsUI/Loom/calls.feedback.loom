@@ -7,6 +7,7 @@ meta returnKey = "primary"
 meta width = 300
 meta height = 300
 meta analytics = "call.feedback"
+meta host = "CallsUI.CallPage"
 
 import calls
 import ui

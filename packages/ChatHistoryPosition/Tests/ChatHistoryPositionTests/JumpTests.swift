@@ -84,6 +84,8 @@ final class JumpTests: XCTestCase {
     }
 
     func testEdgeJumpsToNewestAndToOldest() {
+        let reply = EngineHarness.runChecked(Scenario(name: "reply", start: .pinned, frames: 40).at(2, .jump(.r(298), JumpSpec())).at(8, .insets(topPt: nil, bottomPt: 660, curve: .easeOut(duration: 0.25))), evaluates: [.presence, .rest])
+        XCTAssertEqual(reply.result.row(key(299), at: 39)!.presentedBottomPt, 660 - viewport.restGapPt, accuracy: 0.5)
         let newest = EngineHarness.runChecked(Scenario(name: "C26", start: .reading(row: 280, offsetPt: 0), frames: 80)
             .at(2, .toNewest).at(10, .incoming(heightPt: 90)))
         XCTAssertEqual(newest.result.mode(at: 79)?.kind, .pinned)

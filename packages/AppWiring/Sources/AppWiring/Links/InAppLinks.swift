@@ -344,7 +344,7 @@ extension LinkResolver {
         case let .unsupportedScheme(link, path):
             if path == "plugin" || path == "plugins" { return afterComplete(AppLinks.shared.plugin(link, context)) }
             _ = pending(context.engine.resolve.getDeepLinkInfo(path: path)).start(next: { info in
-                if let info { updateAppAsYouWish(text: info.message, updateApp: info.updateApp) }
+                if let info { updateAppAsYouWish(text: info.message, updateApp: info.updateApp, context: context) }
             })
         case let .applyLocalization(_, value): applyLocalization(value)
         case let .wallpaper(_, preview): wallpaper(preview)
@@ -862,11 +862,11 @@ private extension LinkResolver {
     }
 }
 
-private func updateAppAsYouWish(text: String, updateApp: Bool) {
+private func updateAppAsYouWish(text: String, updateApp: Bool, context: any AppAccountContext) {
     if updateApp {
         LoomAppUI.ask(text, ok: L.alert.buttonOKUpdateApp, cancel: L.modal.cancel, for: AppLinks.shared.window()) { answer in
             guard answer.ok else { return }
-            AppLinks.shared.update(updateApp)
+            openAppUpdate(context)
         }
     } else {
         LoomAppUI.info(text, ok: L.modal.ok, for: AppLinks.shared.window())

@@ -7,7 +7,6 @@ import Postbox
 import TelegramIconsTheme
 import ColorPalette
 import ThemeSettings
-import LoomUI
 import ThemeInk
 
 public typealias TelegramIconsTheme = ThemeIconStore<LoomPixelImage>
@@ -118,14 +117,6 @@ private func textBadge(_ label: String, kind: String, foreground: PlatformColor,
 
 public func generateTextIcon_NewBadge(bgColor: PlatformColor, textColor: PlatformColor) -> LoomPixelImage {
     textBadge(L.badge.new, kind: "new", foreground: textColor, background: bgColor)
-}
-
-private func generateScamIconReversed(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
-    textBadge(L.mark.scam, kind: "warning", foreground: foregroundColor, background: backgroundColor)
-}
-
-private func generateFakeIconReversed(foregroundColor: PlatformColor, backgroundColor: PlatformColor) -> LoomPixelImage {
-    textBadge(L.mark.fake, kind: "warning", foreground: foregroundColor, background: backgroundColor)
 }
 
 private func generateLocationMapPinIcon(_ background: PlatformColor, foreground: PlatformColor) -> LoomPixelImage {
@@ -488,10 +479,10 @@ private let themeIconRecipes: [IconRecipe] = {
             let icon = themeImage(.iconPollAddOption).precomposed($0.accentIcon.cgColor)
             return generateShapeImage(icon.backingSize, fill: .circle($0.underSelectedColor), icon: icon, placement: .fill)
         },
-        .scam: .custom { generateScamIconReversed(foregroundColor: $0.redUI, backgroundColor: .clear) },
-        .scamActive: .custom { generateScamIconReversed(foregroundColor: $0.listSelectionText, backgroundColor: .clear) },
-        .fake: .custom { generateFakeIconReversed(foregroundColor: $0.redUI, backgroundColor: .clear) },
-        .fakeActive: .custom { generateFakeIconReversed(foregroundColor: $0.listSelectionText, backgroundColor: .clear) },
+        .scam: .custom { textBadge(L.mark.scam, kind: "warning", foreground: $0.redUI, background: .clear) },
+        .scamActive: .custom { textBadge(L.mark.scam, kind: "warning", foreground: $0.listSelectionText, background: .clear) },
+        .fake: .custom { textBadge(L.mark.fake, kind: "warning", foreground: $0.redUI, background: .clear) },
+        .fakeActive: .custom { textBadge(L.mark.fake, kind: "warning", foreground: $0.listSelectionText, background: .clear) },
         .privacySettings_passcode: .custom { generateSettingsIcon(themeImage(.iconSettingsSecurity).precomposed(($0.parent.isMonochrome ? $0.grayIcon : $0.greenUI).cgColor, flipVertical: true)) },
         .verifyDialog: verifyRecipe(active: false), .verifyDialogActive: verifyRecipe(active: true),
         .login_qr_empty_cap: .custom { _ in generateShapeImage(NSMakeSize(60, 60)) },
@@ -594,15 +585,15 @@ private func warmShapeMasks() {
 }
 #endif
 
-private extension ThemeFontFamily {
-    static let registerOpenSans: Void = {
+extension ThemeFontFamily {
+    private static let registerOpenSans: Void = {
         guard let directory = Bundle.main.resourceURL?.appendingPathComponent("OfficialSkins/Fonts") else { return }
         for face in ["Regular", "Italic", "SemiBold", "SemiBoldItalic"] {
             LoomFont.register(directory.appendingPathComponent("OpenSans-\(face).ttf"))
         }
     }()
 
-    var loom: LoomFontFamily {
+    fileprivate var loom: LoomFontFamily {
         switch self {
         case .system: return .system
         case .rounded: return .rounded
@@ -616,6 +607,25 @@ private extension ThemeFontFamily {
             _ = Self.registerOpenSans
             return .init(id: rawValue, postScriptName: "OpenSans", styles: [(.medium, "SemiBold")])
         }
+    }
+
+    public var isAvailable: Bool {
+        if self == .system { return true }
+        let size = LoomFont.systemFontSize
+        let font = loom.normal(size)
+        #if canImport(AppKit)
+        return font != LoomFontFamily.system.normal(size)
+        #else
+        guard font.face.name == LoomFontFace.systemName else { return true }
+        guard let query = LoomStandardLibrary.environmentQueries["text.clusters"] else { return false }
+        func face(_ font: Value) -> String? {
+            guard case let .record(record)? = query([.string("A"), font], nil).asList?.first else { return nil }
+            return record["font"]?.asString
+        }
+        guard let shown = face(.record(["size": .double(Double(size)), "design": .string(font.face.design)])),
+              let base = face(.record(["size": .double(Double(size))])) else { return false }
+        return shown != base
+        #endif
     }
 }
 
@@ -645,20 +655,12 @@ public final class LaunchThemeSettings {
 public func updateTheme(with settings: ThemePaletteSettings, resolvedSystemPalette: ColorPalette? = nil, scaleFactor: CGFloat = System.backingScale) -> TelegramPresentationTheme {
     let palette: ColorPalette
     switch TelegramBuiltinTheme(paletteName: settings.palette.name) {
-    case .day?:
-        palette = settings.palette == whitePalette ? whitePalette : settings.palette
-    case .dark?:
-        palette = settings.palette == darkPalette ? darkPalette : settings.palette
-    case .dayClassic?:
-        palette = settings.palette == dayClassicPalette ? dayClassicPalette : settings.palette
-    case .nightAccent?:
-        palette = settings.palette == nightAccentPalette ? nightAccentPalette : settings.palette
     case .system?:
         palette = resolvedSystemPalette ?? systemPalette.withUpdatedName(systemPalette.name)
-    case .monochrome? where settings.palette.isNative && settings.cloudTheme == nil:
-        palette = monochromePalette
-    case .monochromeDark? where settings.palette.isNative && settings.cloudTheme == nil:
-        palette = monochromeDarkPalette
+    case let builtin? where builtin.isMonochrome && settings.palette.isNative && settings.cloudTheme == nil:
+        palette = builtin.palette
+    case let builtin? where !builtin.isMonochrome:
+        palette = settings.palette == builtin.palette ? builtin.palette : settings.palette
     default:
         palette = settings.palette
     }

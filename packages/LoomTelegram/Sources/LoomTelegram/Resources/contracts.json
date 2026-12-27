@@ -1264,10 +1264,17 @@
     },
     "BubbleChrome": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The drawn chrome around a history row: hairlines, quote boxes, the sender avatar, host-laid text parts and marks, the comments footer (CommentsBar), the sending clock, the hover share button, the overlay button, fact check and reaction badges. The host lays everything out; skins change only the look.",
+      "summary": "The drawn chrome around a history row: hairlines, quote boxes, the sender avatar, host-laid text parts and marks, the comments footer (CommentsBar), the sending clock, the share button (MessageShareButton), the overlay button, fact check and reaction badges. The host lays everything out; skins change only the look.",
       "parameters": ["c", "hovered = false", "ins = 0", "upd = null"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "c: nil"
+    },
+    "MessageShareButton": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "The round button beside a post that shares it or opens its source. The host gives its frame and icon; s.hide keeps the button without the icon. The messageShareAlways token decides if it stays in sight or waits for the pointer.",
+      "parameters": ["s", "id = \"\""],
+      "events": {}, "ids": ["share-7"], "roles": [], "sizes": {"share-7": {"width": "s.w", "height": "s.h"}},
+      "sample": "s: [\"x\": 0, \"y\": 0, \"w\": 31, \"h\": 31, \"r\": 15.5, \"i\": \"icon.menuCocoon\", \"iw\": 28, \"ih\": 28, \"ix\": 1.5, \"iy\": 1.5], id: \"share-7\""
     },
     "QuoteBox": {
       "family": "chat", "version": 1, "protected": false,
@@ -1548,8 +1555,8 @@
       "sample": "a: nil"
     },
     "AudioDurationPill": {
-      "family": "chat", "version": 1, "protected": false,
-      "summary": "The duration text of a round video, with the unread dot.",
+      "family": "chat", "version": 2, "protected": false,
+      "summary": "The duration of a round video with the unread dot, on its plate. a.pph is the height of the plate, a.pbl is true when the app blurs service plates, a.pty nudges the text.",
       "parameters": ["a", "v"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "a: nil, v: nil"
@@ -5419,8 +5426,8 @@
     },
     "MessageMetaText": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "The time and edited labels of a drawn message bubble.",
-      "parameters": ["spans", "x", "y", "motion"],
+      "summary": "The time and edited labels of a drawn message bubble. selected is true while the message is selected in selection mode and out is true for an outgoing bubble, so a skin may change the ink.",
+      "parameters": ["spans", "x", "y", "motion", "selected = false", "out = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: nil, x: nil, y: nil, motion: nil"
     },

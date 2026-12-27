@@ -243,7 +243,7 @@ impl<'a> File<'a> {
                 }
             }
         }
-        if !self.root().is_some_and(|dict| dict.get("Pages").is_some()) {
+        if self.root().is_none_or(|dict| dict.get("Pages").is_none()) {
             for number in self.entries.numbers() {
                 if self.budget.left() == 0 {
                     break;

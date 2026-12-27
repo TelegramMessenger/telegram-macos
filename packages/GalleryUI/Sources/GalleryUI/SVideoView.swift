@@ -71,8 +71,8 @@ public class SVideoView: LoomHostView {
 
     var rotation = GalleryVideoRotation() { didSet { updateLayout(size: frame.size) } }
     var interactions: SVideoInteractions? { didSet { videoPlayback?.interactions = interactions } }
-    public var isStreamable = true { didSet { videoPlayback?.setIsStreamable(isStreamable) } }
-    public var isControlsLimited = false { didSet { videoPlayback?.setIsControlsLimited(isControlsLimited) } }
+    public var isStreamable = true { didSet { videoPlayback?.set(["streamable": .bool(isStreamable)]) } }
+    public var isControlsLimited = false { didSet { videoPlayback?.set(["isControlsLimited": .bool(isControlsLimited)]) } }
 
     public var status: MediaPlayerStatus? = nil {
         didSet {

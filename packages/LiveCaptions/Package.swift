@@ -76,7 +76,7 @@ let package = Package(
             path: "Sources/LiveCaptionsServiceRunner"),
         .testTarget(
             name: "LiveCaptionsStreamsTests",
-            dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices")],
+            dependencies: ["LiveCaptions", "LiveCaptionsContract", "LiveCaptionsStreams", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "NamedPipeFixtures", package: "PlatformServices")],
             path: "Tests/LiveCaptionsStreamsTests"),
         .testTarget(
             name: "LiveCaptionsCoreTests",

@@ -216,7 +216,7 @@ public final class GalleryPageController: PageStripSource {
     private var currentPage: GMagnifyView?
     private var morph: LoomEmbeddedScreen?
 
-    private var selectedMagnifyView: GMagnifyView? { controller.selectedPage as? GMagnifyView }
+    var selectedMagnifyView: GMagnifyView? { controller.selectedPage as? GMagnifyView }
 
     public init(frame: CGRect, contentInset: PlatformEdgeInsets, interactions: GalleryInteractions, window: HandlerWindow, reversed: Bool) {
         self.contentInset = contentInset
@@ -228,7 +228,7 @@ public final class GalleryPageController: PageStripSource {
         indexDisposable.set(selectedIndex.get().start(next: { [weak self] index in
             guard let self else { return }
             self.thumbsControl.layoutItems(with: self.items, selectedIndex: index, animated: true)
-            self.releaseDistantItems(around: index)
+            for (itemIndex, item) in self.items.enumerated() where abs(itemIndex - index) > 1 { item.releaseResources() }
         }))
 
         var dragged: CGPoint?
@@ -361,12 +361,6 @@ public final class GalleryPageController: PageStripSource {
         return panel
     }
 
-    private func releaseDistantItems(around index: Int) {
-        for (itemIndex, item) in items.enumerated() where abs(itemIndex - index) > 1 {
-            item.releaseResources()
-        }
-    }
-
     private func configureTextAutohide(for view: GMagnifyView?) {
         if let panel = captionPanel, panel.hasContent, panel.view.superview != self.view {
             panel.view.removeFromSuperview()
@@ -395,7 +389,6 @@ public final class GalleryPageController: PageStripSource {
         selectedMagnifyView?.contentView.hostWindow.map { $0 !== window } ?? false
     }
 
-    public func exitFullScreen() { selectedItem?.toggleFullScreen() }
     public func toggleFullScreen() { selectedItem?.toggleFullScreen() }
 
     public func enqueueTransitions() -> Bool {
@@ -539,6 +532,12 @@ public final class GalleryPageController: PageStripSource {
         GalleryPages.requestNeighbors(in: controller.arrangedObjects, selectedIndex: controller.selectedIndex) {
             self.item(for: $0).request()
         }
+    }
+
+    func layoutSelectedPage() {
+        guard currentPage != nil else { return }
+        selectedMagnifyView?.view.frame = pagerLayout().presentation
+        finishTransition(force: false)
     }
 
     private func finishTransition(force: Bool) {

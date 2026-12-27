@@ -62,8 +62,6 @@ final class SendAudioPicker: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     func finish(_ result: Value) {
         guard case let .record(fields) = result else { return }
         if let paths = fields["paths"]?.asList {

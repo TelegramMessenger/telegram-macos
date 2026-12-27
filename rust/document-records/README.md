@@ -1,0 +1,19 @@
+# telegram-document-records
+
+The messages between the app and the helper process that opens documents, and the contact cards that the helper reads.
+
+- `Request` and `Reply` are what is asked and answered. `Text`, `Inline` and `Contact` are the answers, `Page`, `RasterFrame`, `NaturalFrame`, `Preview`, `Favicon` and `Wallpaper` belong to pictures and PDF pages.
+- `read_marks`, `Subject` and `Metadata` read the records that are written as JSON, with the rules of Swift's `JSONDecoder`.
+- `contact` and `cards` read vCard 2.1, 3.0 and 4.0.
+- `Markdown` checks a prepared text and its tree, `is_safe_link` and `host` check a link.
+- `crop` cuts a subject out of its picture.
+
+A record is read from bytes that may come from a broken or hostile process. It is checked while it is read, and only a valid one can be made. Texts, pictures and files stay in the message: the record points into it, only a JSON text with escapes is copied. The bytes are the ones Swift writes.
+
+All sizes are in `limits`.
+
+## Tests
+
+`cargo test --release` compares 56,500 examples with the answers of Swift recorded in `tests/swift.hashes`. Many of them are cut or damaged. `tests/limits.rs` checks every limit from both sides, `tests/damage.rs` cuts records at every byte and changes every byte to every value.
+
+`python3 compare.py OUT` builds the Swift records of this repository and the crate into the folder `OUT` and compares them on other examples. `--seed` and `--share` choose them, `--time` measures both, `--revision` takes the Swift records from an older commit.

@@ -119,6 +119,21 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                     context.account.viewTracker.forceUpdateCachedPeerData(peerId: id)
                 })
             }
+        case let .linkCommunity(community, peerId, visible):
+            guard backend.peerId(community) == id, let target = backend.peerId(peerId) else { call.fail("invalid"); return true }
+            step = {
+                backend.whenVisible(target, otherwise: { call.fail("hidden") }) {
+                    call.onCancel((peers.toggleCommunityPeerLink(communityId: id, peerId: target, action: .link(visible: visible)) |> deliverOnMainQueue).start(error: { error in
+                        switch error {
+                        case .requestCreated: call.reply(["status": "requested"])
+                        case .peersTooMuch: call.fail("peersTooMuch")
+                        case .adminRequired: call.fail("adminRequired")
+                        case .generic: call.fail("failed")
+                        case let .serverProvided(text): call.reply(["status": "rejected", "text": .string(text)])
+                        }
+                    }, completed: { call.reply(["status": "linked"]) }).dispose)
+                }
+            }
         case let .saveCommunity(_, title, adminsOnly): step = { [weak self] in self?.save(title, adminsOnly, call) }
         case .deleteCommunity:
             step = { [context] in

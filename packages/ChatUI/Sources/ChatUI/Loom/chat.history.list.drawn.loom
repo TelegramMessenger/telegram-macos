@@ -128,16 +128,17 @@ ScrollView(anchor: .bottom) {
                     let fk = flights["\(row.k)"]
                     let fy = sendTarget(fly["\(row.k)"])
                     let m = historyRowMorph(row.upd)
+                    let hovered = x && x.ck ? nil : chromeHover == row.k
                     InteractiveRow(x: x, k: row.k ?? row % 4294967296, h: height, focusTiming: focusKeyframes, pw: pend["\(row.k ?? row % 4294967296)"], fg: fk && fk.gi ? fk : nil) {
                         if b.svc || b.vm {
                             if b.svc {
                                 ServiceRow(s: b, x: x, ins: row.ins, separatorKey: row.k ?? row % 4294967296, separatorHeight: height)
                             } else {
-                                VisualBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: m)
+                                VisualBubble(b: b, hovered: hovered, x: x, ins: row.ins, upd: m)
                             }
                         } else if b.audio || b.sticker == true || b.card {
                             if b.card && !b.audio && b.sticker != true {
-                                MessageCard(c: b, x: x, ins: row.ins, hovered: chromeHover == row.k) {
+                                MessageCard(c: b, x: x, ins: row.ins, hovered: hovered) {
                                     slot selection(x) {
                                         if x && (x.qh || x.sp) {
                                             DrawnSelection(x: x)
@@ -145,13 +146,13 @@ ScrollView(anchor: .bottom) {
                                     }
                                 }
                             } else if b.audio {
-                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: chromeHover == row.k, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
+                                AudioRow(b: b, s: live["\(row.k)"], all: live, x: x, hovered: hovered, ins: row.ins, upd: m, fl: flights["\(row.k)"], ft: true)
                                     .frame(height: row.h).fillWidth()
                             } else {
-                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: chromeHover == row.k).frame(height: row.h).fillWidth()
+                                DrawnSticker(b: b, x: x, ins: row.ins, hovered: hovered).frame(height: row.h).fillWidth()
                             }
                         } else {
-                            TextBubble(b: b, hovered: chromeHover == row.k, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil, now: now)
+                            TextBubble(b: b, hovered: hovered, x: x, ins: row.ins, upd: m, tk: ticks["\(row.k)"], fk: fk && fk.mw ? fk : nil, now: now)
                         }
                         if b.shimmer || b.reactions || b.reply {
                             if b.shimmer {

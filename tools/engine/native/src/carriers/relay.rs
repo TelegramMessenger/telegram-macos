@@ -284,6 +284,12 @@ impl Relay {
         self.settle(wire);
     }
 
+    pub fn renew<O: Send + 'static>(&mut self, wire: &mut Wire<O>) {
+        self.stop(wire, Failure::Lost);
+        self.attempts = 0;
+        self.settle(wire);
+    }
+
     pub fn want<O: Send + 'static>(&mut self, wire: &mut Wire<O>, wanted: bool) {
         if self.wanted != wanted {
             (self.wanted, self.attempts) = (wanted, 0);

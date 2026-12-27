@@ -1,0 +1,425 @@
+use crate::filter;
+use crate::huffman::{self, Code};
+use std::sync::mpsc::{SyncSender, sync_channel};
+use std::thread;
+
+const WINDOW: usize = 32768;
+const SEGMENT: usize = 65535;
+const MISSING: u32 = u32::MAX - WINDOW as u32;
+const SIZE_SAMPLE: usize = 16 * SEGMENT;
+
+#[derive(Default)]
+struct Block {
+    data: Vec<u8>,
+    start: usize,
+    dropped: u32,
+    tokens: Vec<Token>,
+    last: bool,
+}
+
+impl Block {
+    fn new(count: usize, compressed: bool) -> Self {
+        Self {
+            data: Vec::with_capacity(count.min(SEGMENT + WINDOW)),
+            tokens: Vec::with_capacity(if compressed { count.min(SEGMENT) / 4 + 1 } else { 0 }),
+            ..Self::default()
+        }
+    }
+    fn input(&self) -> &[u8] {
+        &self.data[self.start..]
+    }
+}
+
+fn blocks(bytes: &[u8], stride: usize, compressed: bool, mut send: impl FnMut(Block) -> Option<Block>) -> Option<()> {
+    let mut part = Block::new(bytes.len() + bytes.len() / stride, compressed);
+    let mut history = Vec::new();
+    let mut dropped = 0;
+    filter::rows(bytes, stride, compressed, |mut piece| {
+        while !piece.is_empty() {
+            if part.input().len() == SEGMENT {
+                if compressed {
+                    let begin = part.data.len() - WINDOW;
+                    history.clear();
+                    history.extend_from_slice(&part.data[begin..]);
+                    dropped += begin as u32;
+                }
+                part = send(std::mem::take(&mut part))?;
+                part.data.clear();
+                part.data.extend_from_slice(&history);
+                part.start = history.len();
+                part.dropped = dropped;
+            }
+            let n = piece.len().min(SEGMENT - part.input().len());
+            part.data.extend_from_slice(&piece[..n]);
+            piece = &piece[n..];
+        }
+        Some(())
+    })?;
+    part.last = true;
+    send(part)?;
+    Some(())
+}
+
+#[derive(Default)]
+struct Stream {
+    pending: Pending,
+    adler: Adler,
+}
+
+impl Stream {
+    fn write(&mut self, file: &mut Vec<u8>, part: &Block, total: usize) {
+        let bytes = part.input();
+        self.adler.update(bytes);
+        if part.tokens.is_empty() || !part.compressed(&mut self.pending, file) {
+            self.pending.put(Code::new(u32::from(part.last), 3));
+            self.pending.align(file);
+            let n = bytes.len() as u16;
+            file.extend_from_slice(&n.to_le_bytes());
+            file.extend_from_slice(&(!n).to_le_bytes());
+            file.extend_from_slice(bytes);
+        }
+        if part.last {
+            self.pending.align(file);
+            file.extend_from_slice(&self.adler.value().to_be_bytes());
+        } else if part.dropped as usize + part.data.len() == SIZE_SAMPLE && !part.tokens.is_empty() {
+            let estimate = (file.len() as u64 * total as u64 / SIZE_SAMPLE as u64) as usize;
+            let capacity = (estimate + estimate / 8).min(total);
+            file.reserve_exact(capacity.saturating_sub(file.len()));
+        }
+    }
+}
+
+pub fn write(file: &mut Vec<u8>, bytes: &[u8], stride: usize, compressed: bool, workers: usize) {
+    file.extend_from_slice(&[0x78, 1]);
+    let start = file.len();
+    if compressed && workers > 1 && bytes.len() >= 1 << 20 {
+        if parallel(file, bytes, stride, workers).is_some() {
+            return;
+        }
+        file.truncate(start);
+    }
+    let mut stream = Stream::default();
+    let total = bytes.len() + bytes.len() / stride;
+    let mut heads = if compressed { vec![MISSING; WINDOW] } else { Vec::new() };
+    blocks(bytes, stride, compressed, |mut part| {
+        if compressed {
+            part.matches(&mut heads);
+        }
+        stream.write(file, &part, total);
+        Some(part)
+    });
+}
+
+fn parallel(file: &mut Vec<u8>, bytes: &[u8], stride: usize, workers: usize) -> Option<()> {
+    thread::scope(|scope| {
+        let (to_writer, ready) = sync_channel::<Block>(1);
+        let (recycle, spare) = sync_channel(4);
+        for _ in 0..4 {
+            recycle.send(Block::new(SEGMENT + WINDOW, true)).ok()?;
+        }
+        let output = thread::Builder::new()
+            .spawn_scoped(scope, move || {
+                let mut stream = Stream::default();
+                let total = bytes.len() + bytes.len() / stride;
+                for part in ready {
+                    stream.write(file, &part, total);
+                    if part.last {
+                        return Some(());
+                    }
+                    recycle.send(part).ok()?;
+                }
+                None
+            })
+            .ok()?;
+        let mut heads = vec![MISSING; WINDOW];
+        let produce = |sender: SyncSender<Block>, mut dictionary: Option<&mut [u32]>| {
+            blocks(bytes, stride, true, |mut part| {
+                if let Some(heads) = dictionary.as_deref_mut() {
+                    part.matches(heads);
+                }
+                let last = part.last;
+                sender.send(part).ok()?;
+                if last { Some(Block::default()) } else { spare.recv().ok() }
+            })
+        };
+        if workers >= 3 {
+            let (filtered, parts) = sync_channel::<Block>(1);
+            let search = thread::Builder::new()
+                .spawn_scoped(scope, move || {
+                    for mut part in parts {
+                        part.matches(&mut heads);
+                        to_writer.send(part).ok()?;
+                    }
+                    Some(())
+                })
+                .ok()?;
+            produce(filtered, None)?;
+            search.join().ok()??;
+        } else {
+            produce(to_writer, Some(&mut heads))?;
+        }
+        output.join().ok()?
+    })
+}
+
+struct Adler {
+    low: u32,
+    high: u32,
+}
+
+impl Default for Adler {
+    fn default() -> Self {
+        Self { low: 1, high: 0 }
+    }
+}
+
+impl Adler {
+    fn update(&mut self, bytes: &[u8]) {
+        for chunk in bytes.chunks(4096) {
+            let (words, tail) = chunk.as_chunks::<16>();
+            let mut sums = [0u16; 16];
+            let mut prefix = [0u32; 16];
+            for word in words {
+                for i in 0..16 {
+                    prefix[i] += u32::from(sums[i]);
+                    sums[i] += u16::from(word[i]);
+                }
+            }
+            self.high += self.low * words.len() as u32 * 16;
+            for i in 0..16 {
+                let n = u32::from(sums[i]);
+                self.high += prefix[i] * 16 + n * (16 - i as u32);
+                self.low += n;
+            }
+            for &v in tail {
+                self.low += u32::from(v);
+                self.high += self.low;
+            }
+            self.high %= 65521;
+            self.low %= 65521;
+        }
+    }
+    fn value(&self) -> u32 {
+        self.high << 16 | self.low
+    }
+}
+
+#[derive(Default)]
+struct Pending {
+    bits: u64,
+    count: u32,
+}
+
+impl Pending {
+    #[inline]
+    fn put(&mut self, code: Code) {
+        self.bits |= code.value() << self.count;
+        self.count += code.len();
+    }
+
+    fn align(&mut self, file: &mut Vec<u8>) {
+        file.extend_from_slice(&self.bits.to_le_bytes()[..self.count.div_ceil(8) as usize]);
+        self.bits = 0;
+        self.count = 0;
+    }
+
+    #[inline]
+    fn drain(&mut self, out: &mut [u8], pos: &mut usize) {
+        out[*pos..*pos + 8].copy_from_slice(&self.bits.to_le_bytes());
+        *pos += (self.count / 8) as usize;
+        self.bits >>= self.count & 56;
+        self.count &= 7;
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Token {
+    run: u16,
+    length: u16,
+    offset: u16,
+    slot: u8,
+}
+
+impl Block {
+    fn compressed(&self, pending: &mut Pending, file: &mut Vec<u8>) -> bool {
+        let bytes = self.input();
+        let last = self.last;
+        let (literals, distances) = self.frequencies(bytes);
+        let lit = huffman::lengths(&literals, 15);
+        let dist = huffman::lengths(&distances, 15);
+        let header = huffman::header(&lit, &dist);
+        let mut size: usize = header.iter().map(|code| code.len() as usize).sum();
+        for (i, &frequency) in literals.iter().enumerate() {
+            let extra = if (265..285).contains(&i) { (i - 261) / 4 } else { 0 };
+            size += frequency as usize * (lit[i] as usize + extra);
+        }
+        for (i, &frequency) in distances.iter().enumerate() {
+            size += frequency as usize * (dist[i] as usize + (i / 2).saturating_sub(1));
+        }
+        if size >= (bytes.len() + 5) * 8 {
+            return false;
+        }
+        let start = file.len();
+        file.resize(start + size / 8 + 16, 0);
+        let mut pos = start;
+        pending.put(Code::new(4 + u32::from(last), 3));
+        for field in header {
+            pending.put(field);
+            if pending.count >= 32 {
+                pending.drain(file, &mut pos)
+            }
+        }
+        pending.drain(file, &mut pos);
+        let literals = huffman::codes(&lit);
+        let distances = huffman::codes(&dist);
+        let mut lengths = [Code::default(); 259];
+        for (n, slot) in lengths.iter_mut().enumerate().skip(4) {
+            let (symbol, bits, value) = length_code(n);
+            *slot = literals[symbol].append(value, bits);
+        }
+        let mut cursor = 0;
+        for token in &self.tokens {
+            let end = cursor + token.run as usize;
+            let mut i = cursor;
+            while i < end {
+                pending.put(literals[bytes[i] as usize]);
+                i += 1;
+                if pending.count >= 32 {
+                    pending.drain(file, &mut pos);
+                }
+            }
+            if pending.count > 15 {
+                pending.drain(file, &mut pos);
+            }
+            if token.length == 0 {
+                break;
+            }
+            pending.put(lengths[token.length as usize]);
+            let slot = token.slot as usize;
+            let bits = (slot as u32 / 2).saturating_sub(1);
+            let extra = u32::from(token.offset) & ((1 << bits) - 1);
+            pending.put(distances[slot].append(extra, bits));
+            pending.drain(file, &mut pos);
+            cursor = end + token.length as usize;
+        }
+        pending.put(literals[256]);
+        pending.drain(file, &mut pos);
+        file.truncate(pos);
+        true
+    }
+
+    fn frequencies(&self, bytes: &[u8]) -> ([u32; 286], [u32; 30]) {
+        let mut literals = [0u32; 286];
+        let mut distances = [0u32; 30];
+        let mut sizes = [0u32; 259];
+        let mut cursor = 0;
+        for token in &self.tokens {
+            let end = cursor + token.run as usize;
+            for &v in &bytes[cursor..end] {
+                literals[v as usize] += 1;
+            }
+            if token.length == 0 {
+                break;
+            }
+            sizes[token.length as usize] += 1;
+            distances[token.slot as usize] += 1;
+            cursor = end + token.length as usize;
+        }
+        for (n, &count) in sizes.iter().enumerate().skip(4) {
+            literals[length_code(n).0] += count;
+        }
+        literals[256] = 1;
+        distances[0] = distances[0].max(1);
+        distances[1] = distances[1].max(1);
+        (literals, distances)
+    }
+
+    fn matches(&mut self, heads: &mut [u32]) {
+        let input = &self.data;
+        let start = self.start;
+        let dropped = self.dropped;
+        let end = input.len();
+        self.tokens.clear();
+        let mut i = start;
+        let mut first = start;
+        let mut misses = 0;
+        while i + 4 <= end {
+            let next = word(input, i);
+            let head = &mut heads[slot(next)];
+            let pos = dropped + i as u32;
+            let distance = pos.wrapping_sub(*head) as usize;
+            *head = pos;
+            if distance <= WINDOW && word(input, i - distance) == next {
+                let candidate = i - distance;
+                let length = match_length(input, candidate, i);
+                let offset = (distance - 1) as u16;
+                self.tokens.push(Token {
+                    run: (i - first) as u16,
+                    length: length as u16,
+                    offset,
+                    slot: distance_code(offset),
+                });
+                i += length;
+                if length > 4 && i + 2 < end {
+                    heads[slot(word(input, i - 1))] = dropped + (i - 1) as u32;
+                }
+                first = i;
+                misses = 0;
+            } else {
+                misses += 1;
+                i += 1 + (misses >> 6);
+            }
+        }
+        self.tokens.push(Token { run: (end - first) as u16, length: 0, offset: 0, slot: 0 });
+    }
+}
+
+#[inline]
+fn word(input: &[u8], i: usize) -> u32 {
+    u32::from_le_bytes(input[i..i + 4].try_into().expect("four-byte match"))
+}
+
+#[inline]
+fn slot(word: u32) -> usize {
+    (word.wrapping_mul(0x9e37_79b1) >> 17) as usize
+}
+
+#[inline]
+fn match_length(input: &[u8], a: usize, b: usize) -> usize {
+    let limit = 258.min(input.len() - b);
+    if limit == 4 || input[a + 4] != input[b + 4] {
+        return 4;
+    }
+    let (left, _) = input[a + 4..a + limit].as_chunks::<8>();
+    let (right, _) = input[b + 4..b + limit].as_chunks::<8>();
+    for (i, (&x, &y)) in left.iter().zip(right).enumerate() {
+        let difference = u64::from_le_bytes(x) ^ u64::from_le_bytes(y);
+        if difference != 0 {
+            return 4 + 8 * i + (difference.trailing_zeros() / 8) as usize;
+        }
+    }
+    let mut n = 4 + left.len() * 8;
+    while n < limit && input[a + n] == input[b + n] {
+        n += 1;
+    }
+    n
+}
+
+#[inline]
+fn length_code(n: usize) -> (usize, u32, u32) {
+    if n == 258 {
+        return (285, 0, 0);
+    }
+    let x = n - 3;
+    if x < 8 {
+        return (257 + x, 0, 0);
+    }
+    let bits = x.ilog2() - 2;
+    (257 + 4 * bits as usize + (x >> bits), bits, x as u32 & ((1 << bits) - 1))
+}
+
+#[inline]
+fn distance_code(offset: u16) -> u8 {
+    let bits = offset.max(2).ilog2() - 1;
+    (2 * bits + u32::from(offset >> bits)) as u8
+}

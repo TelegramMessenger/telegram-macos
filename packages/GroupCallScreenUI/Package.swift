@@ -37,7 +37,7 @@ var package = Package(
     dependencies: [
         .package(path: "../ChatModeTypes"),
         .package(name: "Loom", path: "../Loom"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"), .package(name: "InputView", path: "../InputView"), .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "LoomAppKit", path: "../LoomAppKit"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "TgVoipWebrtc", path: "../../submodules/tgcalls"),
     ] + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
@@ -47,7 +47,7 @@ var package = Package(
                 .product(name: "ChatPermissions", package: "ChatModeTypes"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LoomCore", package: "Loom"),
-                .product(name: "LoomTelegram", package: "LoomTelegram"),
+                .product(name: "LoomTelegram", package: "LoomTelegram"), .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
                 .product(name: "LoomUI", package: "Loom"), .product(name: "InputView", package: "InputView"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: .when(platforms: [.macOS])),
             ] + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },

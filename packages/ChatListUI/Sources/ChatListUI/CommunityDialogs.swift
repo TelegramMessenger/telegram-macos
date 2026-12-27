@@ -76,8 +76,6 @@ public final class CommunityDialogs: LoomBoundLibrary, LoomPageBackend {
         return true
     }
 
-    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     private var feed: Signal<LoomAppDataUpdate, NoError> {
         let context = self.context
         let data = AppActions.perform(.featureCommunityViewSnapshot, context, (id, true))

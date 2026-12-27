@@ -47,9 +47,9 @@ test "voice calls render the title, buttons, invitation, and active and inactive
     tap("peer-ada")
     expectCall("ui.publish", args: [["showPeerMenu", "101", peerMenu(peerMenuFacts(menuMember))]])
     tap("peer-action-dina")
-    expectCall("calls.invitePeer", args: ["", "102"])
+    expectCall("calls.invitePeer", args: ["102"])
     tap("leave-btn")
-    expectCall("calls.leave", args: ["", false])
+    expectCall("calls.leave", args: [false])
 }
 
 test "an organizer can open participant actions and invite a peer from the keyboard" {
@@ -60,7 +60,7 @@ test "an organizer can open participant actions and invite a peer from the keybo
     expectCall("ui.publish", args: [["showPeerMenu", "101", peerMenu(peerMenuFacts(menuMember))]])
     focus("peer-action-dina")
     key("space")
-    expectCall("calls.invitePeer", args: ["", "102"])
+    expectCall("calls.invitePeer", args: ["102"])
 }
 
 test "Tab leaves a participant without stopping on the button that opens the same menu" {
@@ -140,7 +140,7 @@ test "a reconnecting player restores auto-hidden controls and keeps Leave availa
     expect(element("speak-btn").disabled)
     expect(element("leave-btn").visible && !element("leave-btn").disabled)
     tap("leave-btn")
-    expectCall("calls.leave", args: ["", false])
+    expectCall("calls.leave", args: [false])
 }
 
 test "the muted admin state raises the hand and blocks both sharing actions" {
@@ -148,7 +148,7 @@ test "the muted admin state raises the hand and blocks both sharing actions" {
     expect(element("speak-rim").visible)
     expect(!element("speak-btn").disabled)
     tap("speak-btn")
-    expectCall("calls.raiseHand", args: ["", true])
+    expectCall("calls.raiseHand", args: [true])
     expect(contains(speakIcons[0], "voice_chat_raise_hand_") && contains(speakIcons[0], ":wave:"))
     tap("video-btn")
     tap("screen-btn")
@@ -377,7 +377,7 @@ test "a scheduled call viewer sets a reminder with a toast" {
     fixture("scheduled-viewer")
     tap("speak-btn")
     expectCall("ui.toast")
-    expectCall("calls.toggleReminder", args: ["", true])
+    expectCall("calls.toggleReminder", args: [true])
 }
 
 test "a subscribed viewer sees the late countdown and can cancel the reminder" {
@@ -385,7 +385,7 @@ test "a subscribed viewer sees the late countdown and can cancel the reminder" {
     expect(element("schedule-timer").text == "00:01")
     tap("speak-btn")
     expectCall("ui.toast", count: 0)
-    expectCall("calls.toggleReminder", args: ["", false])
+    expectCall("calls.toggleReminder", args: [false])
 }
 
 test "recording stops and organizer leave choices dispatch only after mock responses" {
@@ -401,10 +401,10 @@ test "recording stops and organizer leave choices dispatch only after mock respo
     tap("leave-btn")
     advance(25)
     expectCall("ui.ask", count: 3)
-    expectCall("calls.leave", args: ["", false])
+    expectCall("calls.leave", args: [false])
     tap("leave-btn")
     advance(25)
-    expectCall("calls.leave", args: ["", true])
+    expectCall("calls.leave", args: [true])
 }
 
 test "a voice conference places its encryption key above participants and invitation actions below them" {
@@ -512,7 +512,7 @@ test "the comment composer renders reactions, input, emoji, and send and rejects
     expectCall("ui.shake", args: ["message-input"], count: 2)
     handle("input", args: ["message-input", "Hello", []])
     tap("send-message-btn")
-    expectCall("calls.sendMessage", args: ["", "Hello", []])
+    expectCall("calls.sendMessage", args: ["Hello", []])
     expectCall("ui.publish", args: [["composerClosed"]])
     expect(!element("send-message-overlay").exists)
     expect(state("messageText") == "")
@@ -547,7 +547,7 @@ test "narrow composer places the native editor, action buttons and reactions on 
     tap("message-emoji-btn")
     expectCall("ui.publish", args: [["openMessageEmoji"]])
     tap("send-message-btn")
-    expectCall("calls.sendMessage", args: ["", "Draft", []])
+    expectCall("calls.sendMessage", args: ["Draft", []])
 }
 
 test "wide composer centers above video controls and reserves space for participants" {
@@ -583,7 +583,7 @@ test "a pending request cannot run twice" {
 
 test "a finished removal clears the pending row" {
     handle("removeParticipant", args: ["101"])
-    expectCall("calls.removeParticipant", args: ["", "101"])
+    expectCall("calls.removeParticipant", args: ["101"])
     advance(10)
     expect(removingPeer == "")
     expectCall("ui.info", count: 0)
@@ -761,7 +761,7 @@ test "the removal prompt uses the group and channel copy and removes only after 
     handle("peerMenuPicked", args: ["remove", "101"])
     expectCall("ui.ask", args: [["title": nil, "text": "Do you want to remove Ada from the channel?", "ok": "Remove", "cancel": "Cancel", "destructive": true, "palette": "call"]])
     advance(1)
-    expectCall("calls.removeParticipant", args: ["", "101"])
+    expectCall("calls.removeParticipant", args: ["101"])
     set(data: mergeRecord(state("data"), ["peer": ["isChannel": false]]))
     handle("peerMenuPicked", args: ["remove", "101"])
     expectCall("ui.ask", count: 2)
@@ -3183,12 +3183,12 @@ test "the screen shortcut explains why a muted member cannot share" {
 test "the volume slider mutes at zero and shows the dragged volume until it is stored" {
     fixture("live-facts")
     handle("peerVolume", args: ["101", 0.42, false])
-    expectCall("calls.setVolume", args: ["", "101", 4200, false])
+    expectCall("calls.setVolume", args: ["101", 4200, false])
     expect(state("data").members[0].volume == 4200)
     handle("peerVolume", args: ["101", 0.5, true])
     expect(state("data").members[0].volume == nil)
     handle("peerVolume", args: ["101", 0, true])
-    expectCall("calls.mutePeer", args: ["", "101", true])
+    expectCall("calls.mutePeer", args: ["101", true])
 }
 
 test "scrubbing the volume row keeps the change local until the slider is let go" {
@@ -3196,11 +3196,11 @@ test "scrubbing the volume row keeps the change local until the slider is let go
     handle("peerMenuPicked", args: [["volume", "sliderStart", nil], "101"])
     expectCall("calls.setVolume", count: 0)
     handle("peerMenuPicked", args: [["volume", "slider", 1.5], "101"])
-    expectCall("calls.setVolume", args: ["", "101", 15000, false], count: 1)
+    expectCall("calls.setVolume", args: ["101", 15000, false], count: 1)
     handle("peerMenuPicked", args: [["volume", "sliderEnd", nil], "101"])
-    expectCall("calls.setVolume", args: ["", "101", 15000, true], count: 1)
+    expectCall("calls.setVolume", args: ["101", 15000, true], count: 1)
     handle("peerMenuPicked", args: [["volume", "slider", 0.5], "101"])
-    expectCall("calls.setVolume", args: ["", "101", 5000, true], count: 1)
+    expectCall("calls.setVolume", args: ["101", 5000, true], count: 1)
 }
 
 test "muting with the volume slider drops the dragged volume and restores the audio for a manager" {
@@ -3209,8 +3209,8 @@ test "muting with the volume slider drops the dragged volume and restores the au
     expect(state("data").members[0].volume == 300)
     handle("peerVolume", args: ["101", 0, true])
     expect(state("data").members[0].volume == nil)
-    expectCall("calls.setVolume", args: ["", "101", 10000, false], count: 1)
-    expectCall("calls.mutePeer", args: ["", "101", true], count: 1)
+    expectCall("calls.setVolume", args: ["101", 10000, false], count: 1)
+    expectCall("calls.mutePeer", args: ["101", true], count: 1)
 }
 
 test "muting with the volume slider restores a stored volume" {
@@ -3220,7 +3220,7 @@ test "muting with the volume slider restores a stored volume" {
     handle("peerVolume", args: ["101", 0.03, false])
     handle("peerVolume", args: ["101", 0, true])
     expect(state("data").members[0].volume == 6000)
-    expectCall("calls.setVolume", args: ["", "101", 6000, false], count: 1)
+    expectCall("calls.setVolume", args: ["101", 6000, false], count: 1)
 }
 
 test "muting for a member with the volume slider drops the dragged volume" {
@@ -3231,7 +3231,7 @@ test "muting for a member with the volume slider drops the dragged volume" {
     expect(state("data").members[0].volume == 300)
     handle("peerVolume", args: ["101", 0, true])
     expect(state("data").members[0].volume == nil)
-    expectCall("calls.mutePeer", args: ["", "101", true], count: 1)
+    expectCall("calls.mutePeer", args: ["101", true], count: 1)
 }
 
 test "a restricted invitation offers the link only when there is one" {
@@ -3412,7 +3412,7 @@ test "closing the full reaction picker without a pick closes the composer" {
 test "a reaction added in the strip is sent and keeps the composer until it is sent" {
     fixture("message-composer-reactions")
     handle("reactionStripAdd", args: [["emoji": "👍"], [10, 20, 37, 34]])
-    expectCall("calls.sendStripReaction", args: ["", ["emoji": "👍"], [10, 20, 37, 34]])
+    expectCall("calls.sendStripReaction", args: [["emoji": "👍"], [10, 20, 37, 34]])
     handle("reactionPickerClosed")
     expectCall("ui.publish", args: [["composerClosed"]], count: 0)
 }

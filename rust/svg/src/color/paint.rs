@@ -45,6 +45,7 @@ pub struct Paint {
 
 impl Paint {
     pub const BLACK: Self = Self { ink: Ink::Tint(tint::BLACK), server: None };
+    pub const WHITE: Self = Self { ink: Ink::Tint(tint::WHITE), server: None };
 
     pub fn parse(tree: &Tree, text: &[u8]) -> Option<Self> {
         let is_link = starts_in_any_case(text, 0, LINK);

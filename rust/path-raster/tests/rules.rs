@@ -1,5 +1,5 @@
 use path_raster::{
-    Blend, Cap, CharacterMap, Contours, Coverage, Ink, Join, Lines, Outlines, Part, Point, Rule, STANDARD_NAMES,
+    Blend, Cap, CharacterMap, Contours, Coverage, Ink, Join, Line, Lines, Outlines, Part, Point, Rule, STANDARD_NAMES,
     Stroke, area, cff, uint,
 };
 
@@ -201,4 +201,113 @@ fn ink_leaves_the_rest_of_the_row_alone() {
     assert_eq!(pixels[..4], [100; 4]);
     assert!(pixels[4..44].as_chunks().0.iter().all(|pixel| *pixel == [0, 128, 255, 255]));
     assert_eq!(pixels[44..], [50, 114, 178, 178]);
+}
+
+#[test]
+fn a_tall_shape_is_read_without_a_list_of_all_its_lines() {
+    let height = 1usize << 25;
+    let mut coverage = Coverage::<64>::new(2, usize::MAX);
+    let bottom = height as f64;
+    let shape = polygon(&[[0.0, 0.0], [1.0, 0.0], [1.0, bottom], [0.0, bottom]]);
+    assert_eq!(coverage.take(&shape, Rule::NonZero), 2 * (height + 1));
+    let mut rows = coverage.rows();
+    for index in 0..5000 {
+        let row = rows.next_row().expect("a row");
+        assert_eq!((row.row, row.columns()), (index, 0..2));
+    }
+}
+
+#[test]
+fn a_shape_has_the_same_covers_everywhere_in_a_tall_picture() {
+    let (width, height, size) = (12, 20_000, 40);
+    let shape = |top: f64| {
+        let corner = |index: u32| [f64::from(index * 7 % 23) * 0.5, top + f64::from(index * 5 % 39) + 0.25];
+        (0..30).map(corner).collect::<Vec<_>>()
+    };
+    let covers = |tops: &[usize]| {
+        let mut contours = Contours::new();
+        tops.iter().for_each(|top| contours.push(shape(*top as f64)));
+        covers(&contours, width, height, Rule::EvenOdd)
+    };
+    let expected = &covers(&[0])[..size * width];
+    let tops = [3, 4076, 8000, 8190, 19_960];
+    let all = covers(&tops);
+    for top in tops {
+        assert!(all[top * width..][..size * width] == *expected, "{top}");
+    }
+}
+
+#[test]
+fn a_line_with_too_few_marks_has_corners() {
+    let points = [[0.0, 0.0], [10.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]];
+    let outline = |points: &[Point], marks: &[bool]| {
+        let mut pieces = Contours::new();
+        let line = Line { points, inside_curve: marks, is_closed: true };
+        Stroke::new(1.0, 10.0, Cap::Butt, Join::Miter, 0.1).outline(line, 1 << 20, &mut pieces);
+        pieces
+    };
+    for points in [&points[..], &points[2..]] {
+        for marks in 0..points.len() {
+            assert_eq!(outline(points, &[false; 5][..marks]), outline(points, &[false; 5][..points.len()]));
+        }
+    }
+}
+
+#[test]
+fn a_charset_has_no_more_letters_than_a_font() {
+    let file = [&[2][..], &[0, 1, 255, 254].repeat(100)].concat();
+    assert_eq!(cff::charset(&file, 0, 70_000).len(), 1 << 16);
+    assert_eq!(cff::charset(&file, 0, usize::MAX).len(), 1 << 16);
+}
+
+#[test]
+fn a_short_pixel_buffer_is_left_untouched() {
+    let mut coverage = Coverage::<16>::new(3, 1);
+    coverage.take(&polygon(&[[0., 0.], [3., 0.], [3., 1.], [0., 1.]]), Rule::NonZero);
+    let mut rows = coverage.rows();
+    let row = rows.next_row().expect("covered row");
+    let red = Ink::new([1., 0., 0., 1.]);
+    let mut pixels = [1; 12];
+    red.paint(&row, &mut pixels[..11]);
+    assert_eq!(pixels, [1; 12]);
+    red.paint(&row, &mut pixels);
+    assert_eq!(pixels, [255, 0, 0, 255].repeat(3).as_slice());
+}
+
+#[test]
+fn an_exhausted_budget_cannot_wrap_while_reading_an_outline() {
+    let outlines =
+        Outlines { locations: &[0, 0, 0, 1], has_long_locations: false, glyphs: 1, units_per_em: 1000.0, size: None };
+    for header in [[0, 1], [255, 255]] {
+        let mut room = i64::MIN;
+        let mut out = Contours::new();
+        assert!(!outlines.outline(0, &mut room, &mut out, |_, _| Some(header)));
+        assert!(out.is_empty());
+        assert_eq!(room, i64::MIN);
+    }
+}
+
+#[test]
+fn missing_cff_bytes_must_give_a_representable_integer() {
+    for (first, fallback, result) in [
+        (247, i32::MAX, None),
+        (251, i32::MAX, None),
+        (251, i32::MIN, Some(2147483540)),
+        (250, i32::MAX - 876, Some(i32::MAX)),
+        (254, i32::MAX - 875, Some(i32::MIN)),
+    ] {
+        let mut at = 0;
+        assert_eq!(cff::integer(&[], first, &mut at, Some(fallback)), result);
+        assert_eq!(at, 1);
+    }
+}
+
+#[test]
+fn an_oversized_width_does_not_allocate_columns() {
+    let rect = polygon(&[[0., 0.], [3., 0.], [3., 1.], [0., 1.]]);
+    for width in [(1 << 25) + 1, usize::MAX] {
+        let mut coverage = Coverage::<16>::new(width, 1);
+        assert_eq!(coverage.take(&rect, Rule::NonZero), 0);
+        assert!(coverage.rows().next_row().is_none());
+    }
 }

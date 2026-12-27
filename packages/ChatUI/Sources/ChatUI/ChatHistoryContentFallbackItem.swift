@@ -117,7 +117,7 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
         let body = shown.isEmpty ? nil : ChatTextSpans(message: text, entities: shown, fontSize: presentation.fontSize, color: color, linkColor: link, codeColor: color,
                                                        link: resolve)
         if !restricted && ChatMessageEligibility.hasUnsupportedAttachment(message) {
-            let action = ChatCompactUnsupportedItem.updateLink(color: presentation.chat.bubble(incoming, bubbled).link, font: .medium(presentation.fontSize))
+            let action = ChatCompactUnsupportedItem.updateLink(context, color: presentation.chat.bubble(incoming, bubbled).link, font: .medium(presentation.fontSize))
             let paragraph = action.paragraph
             self.updateLayout = ChatResizableLabel(paragraph.spans, interactions: LinkHooks.globalLinkExecutor(), mayItems: false, alwaysStaticItems: true) {
                 paragraph.layout(width: $0, lineLimit: 1)
@@ -159,8 +159,8 @@ final class ChatHistoryContentFallbackItem: HostedRowItem, ChatHistoryMessageRow
     override var accessibilityLabel: String? { textLayout.value.spoken }
     override var accessibilityCustomActions: [PlatformAccessibilityAction]? {
         guard let updateLayout else { return nil }
-        return [PlatformAccessibilityAction(updateLayout.value.string, perform: {
-            ChatCompactUnsupportedItem.openAppUpdate()
+        return [PlatformAccessibilityAction(updateLayout.value.string, perform: { [context = chatInteraction.interactionContext] in
+            openAppUpdate(context)
             return true
         })]
     }

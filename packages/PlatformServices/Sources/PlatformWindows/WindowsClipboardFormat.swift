@@ -100,6 +100,7 @@ public enum WindowsClipboardFormat: Hashable {
 
 public enum WindowsClipboardCodec {
     public static let maxPayloadBytes = 64 << 20
+    static let maxPastedBitmapBytes = 2 * maxPayloadBytes
     public static let maxTextBytes = 16 << 20
     public static let maxFiles = 4_096
     public static let maxImageDimension = 32_768
@@ -413,7 +414,7 @@ public enum WindowsClipboardCodec {
     }
 
     public static func decodeDIBToPNG(_ data: Data, maximumPixels: Int = maxImagePixels) -> Data? {
-        guard data.count >= 40, data.count <= maxPayloadBytes else { return nil }
+        guard data.count >= 40, data.count <= maxPastedBitmapBytes else { return nil }
         let bytes = Array(data)
         let headerSize = Int(readUInt32LE(bytes, at: 0))
         guard [40, 52, 56, 108, 124].contains(headerSize), headerSize <= bytes.count else { return nil }
@@ -424,7 +425,6 @@ public enum WindowsClipboardCodec {
         let topDown = rawHeight < 0
         let height = topDown ? -Int(rawHeight) : Int(rawHeight)
         guard width <= maxImageDimension, height <= maxImageDimension else { return nil }
-        guard width * height <= maxImagePixels else { return nil }
         let planes = readUInt16LE(bytes, at: 12)
         let bitCount = readUInt16LE(bytes, at: 14)
         let compression = readUInt32LE(bytes, at: 16)
@@ -478,11 +478,15 @@ public enum WindowsClipboardCodec {
         let hasNonZeroAlpha = bitCount == 32 && compression == 0 && alphaChannel == nil
             && stride(from: pixelOffset + 3, to: end, by: 4).contains { bytes[$0] != 0 }
 
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        var halvings = 0
+        while (width >> halvings) * (height >> halvings) > maximumPixels, min(width, height) >> halvings > 1 { halvings += 1 }
+        let rows = 1 << halvings, size = (width: width >> halvings, height: height >> halvings)
+        var rgba = [UInt8](repeating: 0, count: width * rows * 4), picture: [UInt8] = []
+        picture.reserveCapacity(size.width * size.height * 4)
         for dstRow in 0..<height {
             let srcRow = topDown ? dstRow : (height - 1 - dstRow)
             let srcRowStart = pixelOffset + srcRow * strideBytes
-            let dstRowStart = dstRow * width * 4
+            let dstRowStart = dstRow % rows * width * 4
             if bitCount == 24 {
                 for column in 0..<width {
                     let src = srcRowStart + column * 3
@@ -513,13 +517,9 @@ public enum WindowsClipboardCodec {
                     rgba[dst + 3] = alpha
                 }
             }
+            if dstRow % rows == rows - 1 { picture += (0..<halvings).reduce(rgba) { halved($0, width: width >> $1, height: rows >> $1) } }
         }
-        var size = (width: width, height: height)
-        while size.width * size.height > maximumPixels, min(size.width, size.height) > 1 {
-            rgba = halved(rgba, width: size.width, height: size.height)
-            size = (size.width / 2, size.height / 2)
-        }
-        return PlatformPNG.encode(width: size.width, height: size.height, premultipliedRGBA: rgba)
+        return PlatformPNG.encode(width: size.width, height: size.height, premultipliedRGBA: picture)
     }
 
     private static func halved(_ rgba: [UInt8], width: Int, height: Int) -> [UInt8] {

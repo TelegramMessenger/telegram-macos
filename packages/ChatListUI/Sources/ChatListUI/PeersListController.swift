@@ -52,7 +52,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func makePage() -> LoomScreenHost {
         if let page { return page }
         let options = commands.decide("navigationOptions", .string(mode.shellMode), .bool(mode.isFullForum), .bool(isContacts), LoomSkinHost.chatTokens)
-        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
+        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "title": .string(isContacts ? "PeerList.Title.Contacts" : ""), "boxed": .bool(isContacts && LoomSkinHost.presents("contacts.list")), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
         retainsForumRail = ChatListSlots(options)["retainRail"]
         if retainsForumRail, case let .forum(id, _, _) = mode { forumPeerData.set(context.engine.chatListForum(id)) }
         self.page = page
@@ -90,7 +90,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
             case "focus": self.focusSearch(animated: true, text: args.first?.asString)
             case "scroll": self.scrollup()
             case "insets": self.updateContainerContentInsets(page.containerContentInsets)
-            case "title": page.barTitle = args.first?.asString ?? ""
             case "siblingSearch": self.searchSiblingController()?.handle("searchCover", args)
             case "leaveSearch":
                 if let key = args.first?.asString, let tabs = self.searchTabs, let section = self.searchSection { self.retiringSearch = (key, tabs, section) }
@@ -919,14 +918,14 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
                                                               (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
-            context.window.set(key, modifiers, with: self, priority: priority) { [weak self] _ in
+            context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
                 } else if self?.pane.searchView.state == .None {
                     _ = self?.moveListSelection?(direction, wraps)
                 }
                 return .invoked
-            }
+            })
         }
         contactsList?.viewDidAppear(animated)
     }

@@ -169,6 +169,8 @@ component TabChoice(data, left = false) {
     }.pixelCenter("round").frame(width: 150).onTap { folders.setSidebar(left) }.accessibility(title, role: "radioButton", value: selected).id(id)
 }
 
+func compactIntro() = folderSettingsLayout == 1
+
 SettingsPage(sections: [
     ["id": "intro"],
     ["id": "folders", "header": l10n(folderSettingsLayout == 1 ? "Folders.List.Title" : "ChatList.Filter.List.Header"), "footer": folderSettingsLayout == 1 ? nil : l10n("ChatList.Filter.List.Desc")],
@@ -180,11 +182,12 @@ SettingsPage(sections: [
 ]) {
     slot section(s) {
         if s.id == "intro" {
+            let compact = compactIntro()
             VStack(spacing: 0, alignment: .center) {
-                let size = folderSettingsLayout == 1 ? 74 : 112
+                let size = compact ? 74 : 112
                 Media("lottie:folder").frame(width: size, height: size)
-                Label(text: l10n("ChatList.Filter.Header"), role: .primary, tone: .muted).textAlign(.center).padding(top: 10).fillWidth()
-            }.pixelCenter("round").padding(h: max(pageInset, rowInset)).fillWidth()
+                VStack(spacing: 0, alignment: .center) { Label(text: l10n("ChatList.Filter.Header"), role: .primary, tone: .muted).textAlign(.center).fillWidth() }.padding(top: compact ? 21 : 10).fillWidth().id("introText")
+            }.pixelCenter("round").padding(h: max(pageInset, rowInset)).padding(top: compact ? 17 : 0, bottom: compact ? 22 : 0).fillWidth().id("intro")
         } else if s.id == "folders" {
             let filters = data.filters
             Card {

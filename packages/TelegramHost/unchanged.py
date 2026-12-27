@@ -8,23 +8,26 @@ OF_THE_TERMINAL = ("_", "PWD", "OLDPWD", "SHLVL", "SSH_AUTH_SOCK", "SSH_CLIENT",
 
 
 def footprint(folders, left_out=()):
-    digest, seen, waiting = hashlib.sha256(), {os.path.realpath(path) for path in left_out}, [os.path.realpath(folder) for folder in folders]
+    digest = hashlib.sha256()
+    seen = {os.path.realpath(path) for path in left_out}
+    waiting = [(os.path.realpath(folder), None) for folder in folders]
     while waiting:
-        folder = waiting.pop()
-        if folder in seen or not os.path.isdir(folder):
+        folder, directory = waiting.pop()
+        if folder in seen or (directory is None and not os.path.isdir(folder)):
             continue
         seen.add(folder)
         with os.scandir(folder) as found:
             entries = sorted(found, key=lambda entry: entry.name)
         kept = [entry for entry in entries if entry.name not in LEFT_OUT and entry.path not in seen]
         if len(kept) == len(entries):
-            digest.update(f"{os.stat(folder).st_mtime_ns}\0".encode())
+            info = directory.stat() if directory is not None else os.stat(folder)
+            digest.update(f"{info.st_mtime_ns}\0".encode())
         for entry in kept:
             linked = entry.is_symlink()
             path = os.path.realpath(entry.path) if linked else entry.path
             digest.update(os.fsencode(f"{entry.path}\0{path}\0"))
             if entry.is_dir():
-                waiting.append(path)
+                waiting.append((path, entry))
             else:
                 info = entry.stat(follow_symlinks=not linked or os.path.exists(path))
                 digest.update(f"{info.st_size} {info.st_mtime_ns} {info.st_ctime_ns}\0".encode())

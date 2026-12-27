@@ -63,7 +63,7 @@ let override = file.palette(from: theme.colors)
 - The result is a non-native palette (`isNative == false`), the same kind of value `importPalette(contents:)` returns for a `.palette` file, and it goes through the same readability rules:
   - 15 base keys are made opaque;
   - text, icon and link colours too close to their background are replaced;
-  - alpha is raised to at least 0.6 on every key except `listBackground`, `listGrayText`, `grayHighlight`, `focusAnimationColor`, `premium` and `vibrant`.
+  - alpha is raised to at least 0.6 on every key except `listBackground`, `listGrayText`, `grayHighlight`, `selectMessage`, `selectMessageBubble`, `focusAnimationColor`, `premium` and `vibrant`.
 - Use it wherever an imported palette is used. Accent colours (`withAccentColor`), wallpapers, cloud themes and `.palette` export all work on it.
 - Give a skin palette its own `name`. A built-in name makes name-based lookups treat it as that built-in theme: `withoutAccentColor()` returns the built-in, and `TelegramBuiltinTheme(paletteName:)` matches it.
 

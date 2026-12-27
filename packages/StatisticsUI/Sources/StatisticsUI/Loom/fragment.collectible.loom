@@ -16,7 +16,6 @@ import dates from "telegram:dates"
 import format
 import navigate
 import peers
-import time
 import ui
 import markdown from "telegram:markdown"
 import people from "telegram:people"
@@ -24,7 +23,6 @@ import people from "telegram:people"
 state peerId = ""
 state item = ["kind": "", "subject": "", "purchaseDate": 0, "cryptoAmount": 0, "cryptoCurrency": "", "amount": 0, "currency": "", "url": ""]
 state peer = nil from peers.peer(peerId)
-state now = 0 from time.now(60000)
 state locale = nil from app.locale()
 state submitted = false
 
@@ -50,7 +48,7 @@ func prettyAmount(amount, currency) = prettyPoint(format.currency(amount, curren
 func subjectText(item) = item.kind == "phoneNumber" ? app.formatPhone(item.subject) : item.subject
 func titleSubject(item) = item.kind == "username" ? "@" + item.subject : subjectText(item)
 func peerTitle(peer) = people.readyTitle(peer)
-func purchaseDate() = dates.mediumDate(item.purchaseDate, floor(now), locale == nil ? nil : locale.dates)
+func purchaseDate() = dates.mediumDate(item.purchaseDate, floor(app.now()), locale == nil ? nil : locale.dates)
 
 func copySubject() {
     let text = titleSubject(item)

@@ -11,16 +11,10 @@ import TelegramMedia
 import ThemeTestSupport
 import XCTest
 
-final class RunningCallTests: XCTestCase, LoomWindowPresenter {
+final class RunningCallTests: AccountPageTestCase {
     private static var start: TelegramStart?
-    private var shown: [LoomPresentedWindow] = []
-
-    func present(_ window: LoomPresentedWindow) { if window !== Self.start?.window, !shown.contains(where: { $0 === window }) { shown.append(window) } }
-    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-    func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-
+    private let windows = ShownWindows()
+    private var shown: [LoomPresentedWindow] { windows.shown.filter { $0 !== Self.start?.window } }
     private var bars: [AnyObject?] { StartContext.current.map { [$0.bindings.rootNavigation().headerOwners[.call], $0.bindings.rootNavigation().headerOwners[.audio]] } ?? [] }
     private var hasBar: Bool { bars.first.map { $0 != nil } ?? false }
     private var hasPlayer: Bool { bars.last.map { $0 != nil } ?? false }
@@ -39,13 +33,13 @@ final class RunningCallTests: XCTestCase, LoomWindowPresenter {
         let start = try TelegramStart(folder: folder.appendingPathComponent("root"), size: TelegramStart.size, warn: { _ in })
         Self.start = start
         start.start(sample: folder.path)
-        XCTAssertTrue(settles { StartContext.current != nil })
+        XCTAssertTrue(Self.wait { StartContext.current != nil })
         let context = try XCTUnwrap(StartContext.current), shared = context.sharedContext, first = context.account.id
-        LoomPresentedWindow.presenter = self
+        LoomPresentedWindow.presenter = windows
 
         let starting = ChatNavigationHooks.startPhoneCall(context, AccountMediaTests.friend, false)
         defer { starting.dispose() }
-        XCTAssertTrue(settles { shared.hasActiveCall && shown.count == 1 && hasBar })
+        XCTAssertTrue(Self.wait { shared.hasActiveCall && shown.count == 1 && hasBar })
         let call = try XCTUnwrap(shared.getCrossAccountCallSession())
         let sound = APSingleWrapper(resource: LocalFileMediaResource(fileId: 9_002), name: "Sound", performer: nil, duration: 1, id: "sound")
         APSingleResourceController(context: context, wrapper: sound, streamable: false).show()
@@ -54,14 +48,14 @@ final class RunningCallTests: XCTestCase, LoomWindowPresenter {
         shared.beginNewAuth(testingEnvironment: true)
         let second = try XCTUnwrap(value(shared.openAccounts.signIns) { $0 != nil } ?? nil).account
         signIn(7_770_009, to: second, of: shared.accountManager)
-        XCTAssertTrue(settles { StartContext.current?.account.id == second.id })
+        XCTAssertTrue(Self.wait { StartContext.current?.account.id == second.id })
         XCTAssertTrue(shared.getCrossAccountCallSession() === call)
         XCTAssertTrue(hasBar)
         XCTAssertTrue(hasPlayer)
         XCTAssertEqual(shown.map(\.title), ["Alice Cooper"])
 
         _ = logoutFromAccount(id: first, accountManager: shared.accountManager, alreadyLoggedOutRemotely: true).start()
-        XCTAssertTrue(settles { !shared.hasActiveCall && shown.isEmpty && !hasBar && shared.getAudioPlayer() == nil && !hasPlayer })
-        XCTAssertTrue(settles { !HiddenChatsContext.all().contains { $0.accountId == first } })
+        XCTAssertTrue(Self.wait { !shared.hasActiveCall && shown.isEmpty && !hasBar && shared.getAudioPlayer() == nil && !hasPlayer })
+        XCTAssertTrue(Self.wait { !HiddenChatsContext.all().contains { $0.accountId == first } })
     }
 }

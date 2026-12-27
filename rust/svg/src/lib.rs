@@ -8,6 +8,7 @@ mod markup;
 mod matrix;
 mod memory;
 mod number;
+mod outline;
 mod pen;
 mod picture;
 mod playback;

@@ -52,7 +52,7 @@ extension PeerInfoLoomRowsItem {
             "id": .string(localRowId(index)), "index": .int(index), "info": .bool(true), "expanded": .bool(row.expanded), "position": row.viewType.documentPosition,
             "label": .string(row.label), "spans": .list(spans), "plain": .string(value.string.trimmingCharacters(in: .whitespacesAndNewlines)), "desc": .string(row.descriptionText ?? ""),
             "gift": .bool(row.gift != nil), "copies": .bool(row.showsCopyButton), "qr": .bool(row.qrCode != nil),
-            "isTextSelectable": .bool(row.isTextSelectable), "canCopy": .bool(row.canCopy), "selectAll": .bool(row.selectsWholeText),
+            "isTextSelectable": .bool(row.isTextSelectable), "canCopy": .bool(row.canCopy), "acts": .bool(row.acts), "selectAll": .bool(row.selectsWholeText),
             "profileStyle": .bool(row.profileStyle), "valueTint": .string(Self.hex(Self.inlineStickerTextColor(segments))),
         ]
         for key in ["field", "kind", "tone"] { record[key] = row.profileRole[key] }

@@ -333,7 +333,8 @@ public func layoutInstantPageV2(
     buttonsEnabled: Bool = true,
     draftBlockGroups: [TypingDraftBlockGroup] = []
 ) -> InstantPageV2Layout {
-    guard case let .Loaded(loadedContent) = webpage.content else {
+    let tooDeep = (0 ... instantPageV2MaximumDepth).reduce(instantPage.blocks) { blocks, _ in blocks.flatMap(\.children) }
+    guard case let .Loaded(loadedContent) = webpage.content, tooDeep.isEmpty else {
         return InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
     }
 
@@ -382,7 +383,6 @@ public func lastTextLineFrameV2IfLastItemIsText(in layout: InstantPageV2Layout) 
     }
     return nil
 }
-
 
 private struct LayoutContextV2 {
     let theme: InstantPageTheme
@@ -435,7 +435,6 @@ private struct LayoutContextV2 {
         return textStyleStack(attributes: theme.textCategories.attributes(type: category, link: false))
     }
 }
-
 
 private struct InstantPageV2BlockSpacing {
     var padding: CGFloat = 4.0
@@ -1110,7 +1109,6 @@ private func layoutDividerV2(
     return [.divider(InstantPageV2DividerItem(frame: frame, color: context.theme.separatorColor))]
 }
 
-
 private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, theme: InstantPageTheme, themeKeys: [String: PlatformColor], baseTextColor: PlatformColor? = nil) -> InstantPageText? {
     guard let language, !language.isEmpty else { return nil }
     let textValue = spans.string
@@ -1222,7 +1220,6 @@ private func layoutCodeBlockV2(
     )
     return [.codeBlock(codeItem)]
 }
-
 
 private func instantPageV2TextBoxOverheads(_ string: InstantPageText) -> (top: CGFloat, bottom: CGFloat) {
     guard string.length > 0, let font = string.spans.first?.font else {
@@ -1361,8 +1358,8 @@ private enum BlockQuoteBody {
 
     var containsRTL: Bool {
         switch self {
-        case let .text(text, _): return instantPageRichTextContainsRTL(text)
-        case let .blocks(blocks): return instantPageRichTextContainsRTL(instantPageRichTextFromBlocks(blocks))
+        case let .text(text, _): return instantPageStringContainsRTL(text.plainText)
+        case let .blocks(blocks): return instantPageStringContainsRTL(instantPageRichTextFromBlocks(blocks).plainText)
         }
     }
 }
@@ -1474,19 +1471,12 @@ private func layoutCollapsibleBlockQuoteV2(
 }
 
 func instantPageStringContainsRTL(_ string: String) -> Bool {
-    for scalar in string.unicodeScalars {
-        switch scalar.value {
-        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1_0800...0x1_0FFF, 0x1_E800...0x1_EFFF:
-            return true
-        default:
-            break
+    return string.unicodeScalars.contains {
+        switch $0.value {
+        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1_0800...0x1_0FFF, 0x1_E800...0x1_EFFF: true
+        default: false
         }
     }
-    return false
-}
-
-private func instantPageRichTextContainsRTL(_ text: RichText) -> Bool {
-    return instantPageStringContainsRTL(text.plainText)
 }
 
 private func instantPageFirstStrongDirectionIsRTL(_ string: String) -> Bool? {
@@ -1499,9 +1489,6 @@ private func instantPageFirstStrongDirectionIsRTL(_ string: String) -> Bool? {
 private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock]) -> Bool? {
     func firstOf(_ texts: [RichText]) -> Bool? {
         return texts.lazy.compactMap { instantPageFirstStrongDirectionIsRTL($0.plainText) }.first
-    }
-    func captionOf(_ caption: InstantPageCaption) -> Bool? {
-        return firstOf([caption.text, caption.credit])
     }
     for block in blocks {
         let direction: Bool?
@@ -1517,7 +1504,7 @@ private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock])
         case let .details(title, children, _):
             direction = firstOf([title]) ?? instantPageFirstStrongDirectionIsRTL(in: children)
         case let .list(items, _):
-            direction = items.lazy.compactMap(instantPageFirstStrongDirectionIsRTL(of:)).first
+            direction = items.reduce(nil) { $0 ?? instantPageFirstStrongDirectionIsRTL(of: $1) }
         case let .cover(child):
             direction = instantPageFirstStrongDirectionIsRTL(in: [child])
         case let .table(title, rows, _, _, _):
@@ -1526,11 +1513,9 @@ private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock])
             direction = firstOf([title])
         case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption),
              let .document(_, caption), let .map(_, _, _, _, caption), let .webEmbed(_, _, _, caption, _, _, _):
-            direction = captionOf(caption)
-        case let .collage(children, caption), let .slideshow(children, caption):
-            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? captionOf(caption)
-        case let .postEmbed(_, _, _, _, _, children, caption):
-            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? captionOf(caption)
+            direction = firstOf([caption.text, caption.credit])
+        case let .collage(children, caption), let .slideshow(children, caption), let .postEmbed(_, _, _, _, _, children, caption):
+            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? firstOf([caption.text, caption.credit])
         default:
             direction = nil
         }
@@ -1542,21 +1527,12 @@ private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock])
 }
 
 private func instantPageFirstStrongDirectionIsRTL(of item: InstantPageListItem) -> Bool? {
-    switch item {
-    case let .text(text, _, _):
-        return instantPageFirstStrongDirectionIsRTL(text.plainText)
-    case let .blocks(blocks, _, _):
-        return instantPageFirstStrongDirectionIsRTL(in: blocks)
-    case .unknown:
-        return nil
-    }
+    let (text, blocks, _) = item.contents
+    return instantPageFirstStrongDirectionIsRTL(text.plainText) ?? instantPageFirstStrongDirectionIsRTL(in: blocks)
 }
 
 private func instantPageV2IsList(_ block: InstantPageBlock?) -> Bool {
-    if case .list = block {
-        return true
-    }
-    return false
+    if case .list = block { true } else { false }
 }
 
 private extension InstantPageListItem {
@@ -1621,7 +1597,7 @@ private func layoutListV2(
         }
     }
 
-    let rtl = context.rtl || (listItems.lazy.compactMap(instantPageFirstStrongDirectionIsRTL(of:)).first ?? false)
+    let rtl = context.rtl || (listItems.reduce(nil) { $0 ?? instantPageFirstStrongDirectionIsRTL(of: $1) } ?? false)
     let outerRTL = context.rtl
     context.rtl = rtl
     defer { context.rtl = outerRTL }
@@ -1768,7 +1744,6 @@ private func layoutListV2(
     return items
 }
 
-
 private func listBulletCenterY(_ textItem: InstantPageTextItem, _ line: InstantPageTextLine, textFrameMinY: CGFloat) -> CGFloat {
     let baselineY = textFrameMinY + line.frame.maxY
     let font = textItem.text.span(at: line.range.location)?.font
@@ -1829,28 +1804,32 @@ private func layoutFormulaV2(
     }
 }
 
+private let instantPageV2MaximumDepth = 16
 
-private func detailsCountV2(in blocks: [InstantPageBlock]) -> Int {
-    var count = 0
-    for block in blocks {
-        switch block {
-        case let .details(_, children, _):
-            count += 1 + detailsCountV2(in: children)
-        case let .cover(child):
-            count += detailsCountV2(in: [child])
-        case let .blockQuote(children, _, collapsed):
-            count += (collapsed == true ? 1 : 0) + detailsCountV2(in: children)
+private extension InstantPageBlock {
+    var children: [InstantPageBlock] {
+        switch self {
+        case let .blockQuote(blocks, _, _), let .details(_, blocks, _):
+            return blocks
+        case let .cover(block):
+            return [block]
         case let .list(items, _):
-            for item in items {
-                if case let .blocks(children, _, _) = item {
-                    count += detailsCountV2(in: children)
-                }
-            }
+            return items.flatMap { $0.contents.1 }
         default:
-            break
+            return []
         }
     }
-    return count
+}
+
+private func detailsCountV2(in blocks: [InstantPageBlock]) -> Int {
+    return blocks.reduce(0) { count, block in
+        switch block {
+        case .details, .blockQuote(_, _, true):
+            return count + 1 + detailsCountV2(in: block.children)
+        default:
+            return count + detailsCountV2(in: block.children)
+        }
+    }
 }
 
 private func layoutDetailsV2(
@@ -1923,7 +1902,6 @@ private func layoutDetailsV2(
     }
     return [.details(item)]
 }
-
 
 private let v2TableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
 private let v2TableBorderWidth: CGFloat = 1.0
@@ -2227,7 +2205,6 @@ private func layoutTableV2(
     return [.table(tableItem)]
 }
 
-
 private func layoutCaptionAndCreditV2(
     _ caption: InstantPageCaption,
     offset: CGFloat,
@@ -2310,10 +2287,7 @@ private func layoutTypedMediaWithCaptionV2(
     if capHeight, scaledSize.height > min(1000.0, availableWidth) {
         bleedAmount = 0.0
         availableWidth = columnWidth
-        let heightLimit = min(1000.0, availableWidth)
-        scaledSize = instantPageV2FittedMediaSize(
-            naturalSize, availableWidth: availableWidth, maxHeight: heightLimit
-        )
+        scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth, maxHeight: min(1000.0, availableWidth))
     }
 
     let shouldCompactChatMedia = context.fitToWidth && context.unsupportedStyle != nil
@@ -2335,14 +2309,9 @@ private func layoutTypedMediaWithCaptionV2(
     )
     result.append(contentsOf: captionItems)
 
-    if isCover && captionHeight > 0.0 {
-        if let lastIndex = result.lastIndex(where: { if case .text = $0 { return true } else { return false } }) {
-            if case var .text(lastText) = result[lastIndex] {
-                lastText.frame = CGRect(origin: lastText.frame.origin,
-                                        size: CGSize(width: lastText.frame.width, height: lastText.frame.height + 14.0))
-                result[lastIndex] = .text(lastText)
-            }
-        }
+    if isCover && captionHeight > 0.0, let lastIndex = result.lastIndex(where: { $0.text != nil }), case var .text(lastText) = result[lastIndex] {
+        lastText.frame.size.height += 14.0
+        result[lastIndex] = .text(lastText)
     }
 
     return result
@@ -2374,7 +2343,6 @@ private func layoutMediaPlaceholderV2(
     )
     return [.mediaPlaceholder(.init(frame: placeholderFrame, cornerRadius: radius))] + captionItems
 }
-
 
 private struct VisualMediaBlock {
     let value: Media
@@ -2501,7 +2469,6 @@ private func layoutSlideshowV2(
         boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
     return [.mediaPlaceholder(.init(frame: frame, cornerRadius: slideshowCorner, slideshowMedias: medias))] + captionItems
 }
-
 
 private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
     stack.push(.textColor(attributes.color))

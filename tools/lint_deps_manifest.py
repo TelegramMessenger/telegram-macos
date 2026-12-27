@@ -692,14 +692,9 @@ PLATFORM_OS_NAMES = {
     "Linux": ("Linux",),
     "Windows": ("Windows",),
 }
-PLATFORM_ARCH_NAMES = {
-    "macOS": ("arm64",),
-    "Linux": ("x86_64", "arm64"),
-    "Windows": ("x86_64", "arm64"),
-}
 
 
-def _os_term_on_platform(term, condition, start, platform="macOS"):
+def _os_term_on_platform(term, condition, start, platform="macOS", architecture="arm64"):
     expression = term.strip()
     negated = False
     while expression.startswith("!"):
@@ -709,20 +704,20 @@ def _os_term_on_platform(term, condition, start, platform="macOS"):
     if match is None:
         raise ManifestError(f"#if {condition.strip()} at {start} isn't supported in a manifest; only os(...) and arch(...) conditions joined by || or && are")
     kind, arg = match.group(1), match.group(2)
-    allowed = PLATFORM_OS_NAMES.get(platform, ()) if kind == "os" else PLATFORM_ARCH_NAMES.get(platform, ())
+    allowed = PLATFORM_OS_NAMES.get(platform, ()) if kind == "os" else (architecture,)
     return (arg in allowed) != negated
 
 
-def _active_on_platform(condition, start, platform="macOS"):
+def _active_on_platform(condition, start, platform="macOS", architecture="arm64"):
     expression = condition.partition("//")[0].strip()
-    return any(all(_os_term_on_platform(term, condition, start, platform) for term in clause.split("&&")) for clause in expression.split("||"))
+    return any(all(_os_term_on_platform(term, condition, start, platform, architecture) for term in clause.split("&&")) for clause in expression.split("||"))
 
 
 def _blank(line):
     return "".join(c if c in "\r\n" else " " for c in line)
 
 
-def platform_branches(text, platform="macOS"):
+def platform_branches(text, platform="macOS", architecture="arm64"):
     if "#" not in text:
         return text
     directives = {t.start for t in tokenize(text, directives_only=True) if t.kind == "pound"}
@@ -738,14 +733,14 @@ def platform_branches(text, platform="macOS"):
             continue
         kind, rest = match.group(1), match.group(2)
         if kind == "if":
-            taken = _active_on_platform(rest, offset, platform)
+            taken = _active_on_platform(rest, offset, platform, architecture)
             stack.append((active, taken))
             active = active and taken
         elif not stack:
             raise ManifestError(f"#{kind} at {offset} has no matching #if")
         elif kind == "elseif":
             parent, taken = stack[-1]
-            branch = _active_on_platform(rest, offset, platform)
+            branch = _active_on_platform(rest, offset, platform, architecture)
             active = parent and not taken and branch
             stack[-1] = (parent, taken or branch)
         elif kind == "else":
@@ -777,8 +772,8 @@ def _block_end(tokens, opening):
     raise ManifestError(f"a block at {tokens[opening].start} has no end")
 
 
-def platform_graph(text, platform="macOS", portable=False):
-    text = platform_branches(text, platform)
+def platform_graph(text, platform="macOS", portable=False, architecture="arm64"):
+    text = platform_branches(text, platform, architecture)
     flag = _PORTABLE_FLAG.search(text)
     if flag is None:
         return text
@@ -805,8 +800,8 @@ def mac_graph(text):
     return platform_graph(text, "macOS", False)
 
 
-def evaluate(text, platform="macOS", portable=False):
-    text = platform_graph(text, platform=platform, portable=portable)
+def evaluate(text, platform="macOS", portable=False, architecture="arm64"):
+    text = platform_graph(text, platform=platform, portable=portable, architecture=architecture)
     parser = Parser(text)
     statements = parser.statements()
     evaluator = Evaluator(text)

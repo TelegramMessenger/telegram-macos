@@ -8,9 +8,7 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
     private let typed = "Hello, how are you doing today? I wanted to ask you about the wor"
     private let prediction = "ld and everything that happened there yesterday"
 
-    #if os(macOS)
-    func testAMarkedPredictionAcceptedWhileTheTextIsReplacedIsIgnored() {
-        prepareEditors()
+    private func composerWithAMarkedPrediction() -> (ChatInputTextView, AnyObject) {
         let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80)), window = hosted(input)
         let textView = input.textView
         textView.textStorage.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
@@ -18,6 +16,14 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
         input.scrollView.window?.makeFirstResponder(input.editorResponder)
         textView.setMarkedText(prediction, selectedRange: NSMakeRange(0, 0), replacementRange: textView.selectedRange())
         input.updateTextContainerInset()
+        return (input, window)
+    }
+
+    #if os(macOS)
+    func testAMarkedPredictionAcceptedWhileTheTextIsReplacedIsIgnored() {
+        prepareEditors()
+        let (input, window) = composerWithAMarkedPrediction()
+        let textView = input.textView
         XCTAssertTrue(textView.hasMarkedText())
 
         var accepted = 0
@@ -52,13 +58,8 @@ class InputMarkedPredictionReplaceTests: XCTestCase {
 
     func testAPredictionMarkedAgainWhileTheTextIsClearedIsIgnored() {
         prepareEditors()
-        let input = ChatInputTextView(frame: NSMakeRect(0, 0, 300, 80)), window = hosted(input)
+        let (input, window) = composerWithAMarkedPrediction()
         let textView = input.textView
-        textView.textStorage.setAttributedString(NSAttributedString(string: typed, attributes: textView.typingAttributes))
-        textView.setSelectedRange(NSMakeRange((typed as NSString).length, 0))
-        input.scrollView.window?.makeFirstResponder(input.editorResponder)
-        textView.setMarkedText(prediction, selectedRange: NSMakeRange(0, 0), replacementRange: textView.selectedRange())
-        input.updateTextContainerInset()
         let marked = textView.markedRange()
 
         var accepted = 0

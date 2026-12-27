@@ -167,6 +167,13 @@ func chatNameWidth(chat, width) = max(200, width) - 77 - drawnBadgeReserve(chat.
 
 func senderAvatarWidth(chat) = chat.senderAvatar != "" && chat.peerKind != "topic" ? ceil(text.size("🤡 x", 13)[0] - text.size("x", 13)[0]) : 0
 
+export func previewIndent(chat) {
+    let media = min(3, count(chat.mediaPreviews ?? []))
+    return (storyReply(chat) ? 20 : 0) + (media > 0 ? media * 18 + 3 : 0)
+}
+
+export func taggedSenderMax(chat, width) = chatNameWidth(chat, width) - previewIndent(chat) - 3
+
 export func senderMax(chat, width) = chat.topic == "" ? 0 : chatNameWidth(chat, width) / 2 - 20
 
 export func topicMax(chat, width) {

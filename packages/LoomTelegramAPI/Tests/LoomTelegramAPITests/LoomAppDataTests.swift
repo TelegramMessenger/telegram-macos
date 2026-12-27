@@ -232,7 +232,7 @@ final class LoomAppDataTests: XCTestCase {
             (.notificationException, "notifications"), (.notificationSounds, "notifications"), (.sessions, "sessions"), (.session, "sessions"), (.webSessions, "sessions"),
             (.inviteLink, "invites"), (.inviteLinks, "invites"), (.inviteLinkDetails, "invites"), (.joinRequests, "invites"),
             (.businessHours, "business"), (.businessRecipients, "business"), (.businessMessage, "business"), (.searchBots, "business"), (.greetingSticker, "business"),
-            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"),
+            (.viewerStats, "storyViewers"), (.viewers, "storyViewers"), (.audienceNames, "storyPost"), (.albumStories, "storyAlbum"), (.mediaPanel, "storyMedia"), (.mediaGrid, "storyMedia"), (.languages, "language"), (.blockedPeers, "blockedPeople"),
             (.proxySettings, "proxy.connections"), (.proxyServers, "proxy.connections"), (.proxyPreview, "proxy.editor"), (.proxyPing, "proxy.offer"),
             (.lockdown, "lockdown"), (.lockdownPrivacy, "lockdown"),
             (.folderCounts, "folder.sharing"), (.invitations, "folder.sharing"), (.linkPeers, "folder.sharelink"),
@@ -253,6 +253,7 @@ final class LoomAppDataTests: XCTestCase {
             (.toggleNotification, "notifications"), (.setExceptionStories, "notifications"), (.removeExceptions, "notifications"), (.setNotificationTone, "notifications"), (.renameDevice, "sessions"), (.reloadSessions, "sessions"),
             (.moreInviteLinks, "invites"), (.reviewJoinRequest, "invites"), (.setBusinessMessage, "business"), (.setChatbot, "business"),
             (.postStory, "storyPost"), (.savePostPreferences, "storyPost"), (.submitAlbumStories, "storyAlbum"), (.mediaLoadMore, "storyMedia"), (.removeLanguage, "language"), (.dismissLanguageSuggestion, "language"), (.toggleRTL, "language"),
+            (.twoStepCheck, "twoStep"), (.twoStepSetPassword, "twoStep"), (.twoStepDisable, "twoStep"), (.twoStepReset, "twoStep"), (.loadBlockedPeers, "blockedPeople"),
             (.importProxyClipboard, "proxy.connections"), (.connectProxy, "proxy.connections"), (.editProxy, "proxy.connections"), (.saveProxy, "proxy.editor"), (.copyProxyLink, "proxy.editor"), (.addProxy, "proxy.offer"),
             (.enableLockdown, "lockdown"), (.disableLockdown, "lockdown"), (.setLockdownRule, "lockdown"),
             (.confirmDissolve, "confirmSlider"), (.confirmSlide, "confirmSlider"), (.confirmInteracting, "confirmSlider"),
@@ -260,7 +261,7 @@ final class LoomAppDataTests: XCTestCase {
             (.leaveFolder, "folder.sharing"),
         ]
         for (action, host) in hostedActions { XCTAssertEqual(action.hostKey, host, action.rawValue) }
-        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "language", "lockdown"])
+        XCTAssertEqual([LoomAppDataWrite.installSet, .createInviteLink, .createBusinessLink, .applyLanguage, .unblock, .setContactsOnly].map(\.hostKey), ["stickerGrid", "invites", "business", "language", "blockedPeople", "lockdown"])
         for write in [LoomAppDataWrite.setSessionTTL, .terminateOthers, .terminateSession, .setAcceptance, .removeWebSession, .removeAllWebSessions] { XCTAssertEqual(write.hostKey, "sessions", write.rawValue) }
         for write in [LoomAppDataWrite.joinFolderInvite, .exportLink, .removeLink] { XCTAssertEqual(write.hostKey, "folder.sharing", write.rawValue) }
         for write in [LoomAppDataWrite.editLink, .deleteLink] { XCTAssertEqual(write.hostKey, "folder.sharelink", write.rawValue) }
@@ -1077,8 +1078,8 @@ final class LoomAppDataTests: XCTestCase {
         XCTAssertEqual(libraries.callPure("rtmp.credential", [firstRef, "stream-key"]), "first")
         groupRuntime.handle("applySettings")
         drainMainQueue(passes: 6)
-        XCTAssertEqual(backend.written, [["rtmp.revokeGroupKey", "room"], ["calls.endGroup", "room"]])
-        backend.emitters["rtmp.groupCredentials|room"]?(LoomAppDataUpdate(["url": "url", "key": "other"]))
+        XCTAssertEqual(backend.written, [["rtmp.revokeGroupKey"], ["calls.endGroup"]])
+        backend.emitters["rtmp.groupCredentials"]?(LoomAppDataUpdate(["url": "url", "key": "other"]))
         let secondRef = try reference(groupRuntime, "stream")
         XCTAssertEqual(libraries.callPure("rtmp.credential", [firstRef, "stream-key"]), "")
         XCTAssertEqual(libraries.callPure("rtmp.credential", [secondRef, "stream-key"]), "other")
@@ -1400,7 +1401,7 @@ final class LoomAppDataTests: XCTestCase {
             (.topics, [["peer": "bad", "generation": 0]]), (.discovery, ["a", "accounts"]),
             (.searchCommunity, [true, "", "", false, -1, "chats", "all"]), (.starsInvoice, ["5"]), (.premiumOptions, ["5"]), (.auction, [0]),
             (.starsRevenue, ["x"]), (.limitUsage, ["pinned", -1]), (.displayAs, ["invalid"]),
-            (.room, ["call", -1]), (.storyMentions, ["editor", 1]), (.viewers, ["hidden", "", ""]),
+            (.room, [-1]), (.storyMentions, ["editor", 1]), (.viewers, ["hidden", "", ""]),
             (.articleTables, [500]), (.articleAudio, ["extra"]),
             (.agentModels, ["", "", .null, 1]), (.agentModels, ["p", "", 4, 1]), (.agentProviders, [-1]),
             (.linkPreview, ["draft", ""]), (.pollTimeline, [42, 0]), (.callInputLevel, [1]),
@@ -1595,7 +1596,7 @@ final class LoomAppDataTests: XCTestCase {
             (.controlDownload, ["d1", "delete"]), (.filterInventory, [["unique": true]]), (.sortInventory, ["invalid"]),
             (.reorderSaved, [["5", "5"]]), (.deleteSaved, ["bad"]), (.changeCommunityLink, ["invalid", .null]), (.payStars, [123]),
             (.loadPollVoters, [42, 0, "AQ=="]), (.copyPollText, [42, 9, ""]), (.loadCommonGroups, ["invalid"]),
-            (.roomSetVolume, ["call", "12", .int(Int.max), false]), (.setMainTab, ["", "music"]), (.launchWebApp, [""]),
+            (.roomSetVolume, ["12", .int(Int.max), false]), (.setMainTab, ["", "music"]), (.launchWebApp, [""]),
             (.setSponsoredEnabled, ["false"]), (.cancelSharedMedia, ["files", "m1", 1]), (.fetchSharedMedia, ["files", ""]), (.enableSensitiveMedia, [""]),
             (.savedVote, [1, ["bad option"], true]), (.pollsPage, ["invalid"]), (.submitAlbumStories, [["1"], ["1"]]),
             (.mediaDeleteStories, [[4, 5], ""]), (.mediaDeleteAlbum, [9, ""]),
@@ -1607,7 +1608,7 @@ final class LoomAppDataTests: XCTestCase {
             (.postStory, [["sendAs": "", "selected": "contacts", "screenshots": false, "pin": true, "audiences": ["everyone": [], "contacts": ["invalid"], "friends": [], "selected": []]], "", [], 24, ["1"]]),
             (.setArticleSerif, [1]), (.deleteRecentCalls, [[1], true]),
             (.removeMember, ["group", "invalid", "failed"]), (.refreshMemberStories, ["group", ["invalid"]]),
-            (.setInputMode, ["room", "unknown"]), (.recordGroup, ["room", true, .null, "no"]),
+            (.setInputMode, ["unknown"]), (.recordGroup, [true, .null, "no"]),
             (.rateCall, ["", 3, "", false, true]), (.rateCall, ["id", 3, "", false, "yes"]),
             (.loadPollTimeline, [42, .int(Int.max)]), (.resetNetworkUsage, [true]),
             (.setCallDevice, ["unknown", "usb"]), (.setCallDevice, ["camera", .null]),
@@ -1738,7 +1739,7 @@ final class LoomAppDataTests: XCTestCase {
             (.joinFolderInvite, [["bad"]]), (.removeLink, [""]), (.editLink, ["Lab", []]), (.deleteLink, ["unrelated"]),
             (.createChannel, ["", "", ""]), (.createGroup, ["Team", ["9"], -1, "", false, false]), (.createGroup, ["Team", ["9"], .null, "", true, false]),
             (.submitBid, [0]), (.acquiredGifts, [-1]), (.sendGiftOffer, ["42", "", ["currency": "XTR", "amount": 250, "duration": 86400]]),
-            (.roomRemoveParticipant, ["call", "invalid"]),
+            (.roomRemoveParticipant, ["invalid"]),
             (.saveSharedMedia, ["photos", "", 720]), (.saveAudience, ["blocked", ["42", "bad"]]), (.saveAudience, ["unknown", ["42"]]),
             (.configureAgent, ["p", "effort", "invalid"]),
             (.connectAgent, ["", "fixture"]), (.connectAgent, ["provider", ""]), (.connectAgent, ["provider", .string(String(repeating: "x", count: 4097))]),

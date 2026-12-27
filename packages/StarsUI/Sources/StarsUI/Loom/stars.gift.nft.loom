@@ -760,8 +760,8 @@ component GiftDetailBody(metrics) {
                         }
                             } else if h.modelKey != "" {
                                 VStack(spacing: 0, alignment: .center) {
-                                    Media(h.modelKey).value(h.modelRev).frame(width: 100 + extra * 2, height: 100 + extra * 2).pressScale(1.03).id("headerGift")
-                                }.padding(top: 30 - extra / 2).fillWidth()
+                                    Media(h.modelKey).value(h.modelRev).frame(width: metrics.giftSize ?? 100 + extra * 2, height: metrics.giftSize ?? 100 + extra * 2).pressScale(1.03).id("headerGift")
+                                }.padding(top: metrics.giftTop ?? 30 - extra / 2).fillWidth()
                     }
                             VStack(spacing: 0, alignment: .center) {
                                 if data.mode == "previewWear" {
@@ -921,6 +921,8 @@ component GiftDetailBody(metrics) {
 
                         if !okHidden(data) && !integratedGift(data) {
                             Spacer().frame(height: sectionGap)
+                        } else {
+                            Spacer().frame(height: metrics.tableBottom ?? 0)
                         }
                     }
                 }.fillWidth()

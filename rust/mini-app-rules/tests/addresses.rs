@@ -1,0 +1,39 @@
+use loom_mini_app_rules::{json, media, rules, security};
+
+#[test]
+fn a_name_in_another_script_is_written_in_its_network_form() {
+    let origin = security::origin_of("https://ПРИМЕР.рф/path");
+    assert_eq!(origin.as_deref(), Some("https://xn--e1afmkfd.xn--p1ai"));
+    assert!(media::is_allowed("https://ПРИМЕР.рф/a b.jpg"));
+}
+
+#[test]
+fn characters_outside_an_address_are_percent_encoded() {
+    let link = rules::telegram_link("/a|b?c=[d]", "https://t.me/");
+    assert_eq!(link.as_deref(), Some("https://t.me/a%7Cb?c=%5Bd%5D"));
+}
+
+#[test]
+fn an_address_needs_https_and_a_public_host() {
+    assert!(media::is_allowed("https://cdn.example.com/a.jpg"));
+    assert!(!media::is_allowed("http://cdn.example.com/a.jpg"));
+    assert!(!media::is_allowed("https://localhost/a.jpg"));
+    assert!(!media::is_allowed("https://name:secret@example.com/a.jpg"));
+}
+
+#[test]
+fn an_open_link_keeps_its_text_and_names_its_scheme() {
+    let payload = json::object(br#"{"url":" HTTPS://Example.com/x ","try_instant_view":true}"#);
+    let link = rules::open_link(payload.as_ref()).unwrap();
+    assert_eq!((link.url, link.scheme.as_str(), link.try_instant_view), ("HTTPS://Example.com/x", "https", true));
+}
+
+#[test]
+fn a_backslash_counts_whatever_follows_it() {
+    for next in ['\u{200d}', '\u{93e}', 'a'] {
+        assert!(!media::is_allowed(&format!("https://example.com/\\{next}")));
+        assert_eq!(rules::telegram_link(&format!("/a\\{next}"), "https://t.me/"), None);
+        assert_eq!(rules::sanitize_download_file_name(&format!("a\\{next}")), None);
+        assert_eq!(rules::sanitize_download_file_name(&format!("a/{next}")), None);
+    }
+}

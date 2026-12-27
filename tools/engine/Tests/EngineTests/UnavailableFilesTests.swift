@@ -11,7 +11,7 @@ import XCTest
 final class UnavailableFilesTests: FolderTests {
     func testSettingsAreSavedAndLookedUpUnderOneKey() {
         for key in [PreferencesKeys.secureBotStorageState, PreferencesKeys.serverSuggestionInfo] {
-            (0 ..< 1000).map { _ in memset(malloc(12)!, 0xff, 12)! }.forEach { free($0) }
+            (0 ..< 1000).map { _ in ValueBoxKey(length: 12) }.forEach { $0.setInt64(4, value: -1) }
             XCTAssertEqual(key().getInt64(4), 0)
         }
     }

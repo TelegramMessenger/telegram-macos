@@ -1,5 +1,5 @@
-test "history keys require a live window with no modal or foreign text responder" {
-    expect(routes.historyWindow == ["reject", "invoke", "reject", "reject", "reject", "reject", "reject", "reject"])
+test "history keys require a live window with no foreign text responder" {
+    expect(routes.historyWindow == ["reject", "invoke", "reject", "reject"])
 }
 
 test "plain Up edits first in a normal chat and never claims Command Up or a draft" {
@@ -36,8 +36,8 @@ test "Forward Delete ignores the history window gate and still protects foreign 
     expect(routes.deleteSelection[2] == "reject")
 }
 
-test "Tab claims focus only when the composer is unfocused and no global modal exists" {
-    expect(routes.tabFocus == ["invoke", "reject", "reject", "reject"])
+test "Tab claims focus only when the composer is unfocused" {
+    expect(routes.tabFocus == ["invoke", "reject"])
 }
 
 test "search opens once then focuses the existing field and refuses scheduled chat" {

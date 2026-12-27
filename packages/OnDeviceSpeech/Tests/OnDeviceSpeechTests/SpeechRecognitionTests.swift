@@ -1,5 +1,5 @@
 import XCTest
-import PlatformTestSupport
+import NamedPipeFixtures
 import Postbox
 @testable import OnDeviceSpeech
 

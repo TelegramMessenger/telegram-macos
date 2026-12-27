@@ -29,7 +29,7 @@ def link_bytes(path):
 def contents(path, exclude=LEFT_OUT, *, required=()):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() and not path.is_symlink() else (path.parent, f":(literal){path.name}")
-    found, nested, changed = {}, set(), set()
+    found, nested, changed, links = {}, set(), set(), set()
     listing = git(folder, "ls-files", "-t", "-s", "-c", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude)
     for entry in listing.split(b"\0"):
         if not entry:
@@ -43,6 +43,8 @@ def contents(path, exclude=LEFT_OUT, *, required=()):
         found[name] = blob.decode()
         if mode == b"160000":
             nested.add(name)
+        if mode == b"120000" and name in required:
+            links.add(name)
         if tag == b"C":
             changed.add(name)
     written = []
@@ -51,6 +53,8 @@ def contents(path, exclude=LEFT_OUT, *, required=()):
         place = folder / name
         if name in changed and place.is_symlink():
             found[name] = git(folder, "hash-object", "--stdin", text=link_bytes(place)).decode().strip()
+            if name in required:
+                links.add(name)
         elif place.is_dir() and not place.is_symlink():
             if (place / ".git").exists():
                 found[name] = contents(place, exclude)
@@ -62,6 +66,12 @@ def contents(path, exclude=LEFT_OUT, *, required=()):
         top, inside = git(folder, "rev-parse", "--show-toplevel", "--show-prefix").splitlines()
         hashes = git(os.fsdecode(top), "hash-object", "--stdin-paths", text=b"".join(inside + os.fsencode(name) + b"\n" for name in written))
         found |= dict(zip(written, hashes.decode().split()))
+    for name in links & found.keys():
+        place = folder / name
+        if place.is_symlink():
+            if not place.is_file():
+                raise OSError(f"{place} no longer names a source file")
+            found[name] = [found[name], hashlib.sha256(place.read_bytes()).hexdigest()]
     return found
 
 

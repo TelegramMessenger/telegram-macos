@@ -8,8 +8,28 @@ from pathlib import Path
 
 crate = Path(__file__).resolve().parent
 repository = crate.parents[1]
-module = "packages/SwiftMath/Sources/SwiftMath/MathRender/"
-sources = ["MTMathListBuilder.swift", "MTMathList.swift", "MTMathAtomFactory.swift", "MTUnicode.swift"]
+module = "packages/SwiftMath/Sources/SwiftMath/"
+platform = "packages/PlatformServices/Sources/"
+sources = [
+    module + "MathRender/MTFont.swift",
+    module + "MathRender/MTFontMathTable.swift",
+    module + "MathRender/MTMathAtomFactory.swift",
+    module + "MathRender/MTMathList.swift",
+    module + "MathRender/MTMathListBuilder.swift",
+    module + "MathRender/MTMathListDisplay.swift",
+    module + "MathRender/MTMathRenderer.swift",
+    module + "MathRender/MTMathUILabel.swift",
+    module + "MathRender/MTTypesetter+Line.swift",
+    module + "MathRender/MTTypesetter.swift",
+    module + "MathRender/MTUnicode.swift",
+    platform + "PathRaster/CFF.swift",
+    platform + "PathRaster/CFFCharset.swift",
+    platform + "PathRaster/TrueTypeOutlines.swift",
+    platform + "PlatformServices/OpenTypeFormulaFont.swift",
+    platform + "PlatformServices/PlatformFormula.swift",
+    platform + "PlatformServices/PlatformGeometry.swift",
+]
+resources = ["latinmodern-math.otf", "latinmodern-math.plist"]
 suffix = ".exe" if os.name == "nt" else ""
 unicode_version = 1700
 
@@ -141,10 +161,100 @@ func fingerprint(_ bytes: [UInt8]) -> UInt64 {
     bytes.reduce(0xCBF2_9CE4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 }
 }
 
-final class MTMathListDisplay {}
-struct MTFont {}
-enum MTTypesetter {
-    static func createLineForMathList(_ list: MTMathList?, font: MTFont?, style: MTLineStyle) -> MTMathListDisplay? { nil }
+public typealias PathPoint = SIMD2<Double>
+public struct PlatformColor {}
+public final class PlatformImage {}
+public final class Platform {
+    public static let current = Platform()
+    public let formulaFonts: PlatformFormulaFonts = OpenTypeFormulaFonts()
+}
+
+extension OpenTypeFormulaFont {
+    func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage? { nil }
+}
+
+func resource(named name: String, withExtension type: String) -> URL? {
+    URL(fileURLWithPath: CommandLine.arguments[4]).appendingPathComponent(name + "." + type)
+}
+
+final class MeasuringFonts: PlatformFormulaFonts {
+    func font(contentsOf url: URL) -> PlatformFormulaFont? {
+        (Platform.current.formulaFonts.font(contentsOf: url) as? OpenTypeFormulaFont).map(MeasuringFont.init)
+    }
+}
+
+final class MeasuringFont: PlatformFormulaFont {
+    let font: OpenTypeFormulaFont
+    init(_ font: OpenTypeFormulaFont) { self.font = font }
+    var unitsPerEm: Int { font.unitsPerEm }
+    func glyph(named name: String) -> UInt16 { font.glyph(named: name) }
+    func name(of glyph: UInt16) -> String { font.name(of: glyph) }
+    func glyph(for character: Character) -> UInt16 { font.glyph(for: character) }
+    func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics { font.metrics(of: glyph, size: size) }
+    func raster(_ drawing: PlatformFormulaDrawing, width: Int, height: Int, scale: CGFloat, color: PlatformColor) -> PlatformImage? { nil }
+
+    func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
+        guard text.unicodeScalars.contains(where: { font.glyphIndex(for: $0) == 0 }) || text.unicodeScalars.count != text.count else {
+            return font.metrics(of: text, size: size)
+        }
+        let seed = fingerprint(Array(text.utf8))
+        let part = { (shift: UInt64, limit: UInt64) in CGFloat((seed >> shift) % limit) / 1000 * size }
+        return PlatformGlyphMetrics(advance: part(0, 2000), bounds: NSMakeRect(part(11, 200), -part(21, 400), part(31, 1900), part(41, 1500)))
+    }
+}
+
+extension Dump {
+    mutating func exact(_ values: CGFloat...) {
+        for value in values {
+            put("#")
+            let digits = String(Double(value).bitPattern, radix: 16)
+            put(String(repeating: "0", count: 16 - digits.count))
+            put(digits)
+        }
+    }
+
+    mutating func drawing(_ formula: MTMathRenderedFormula?) {
+        guard let formula else { return put("-") }
+        exact(formula.width, formula.ascent, formula.descent, formula.size.width, formula.size.height)
+        guard let font = formula.drawing.font as? OpenTypeFormulaFont ?? (formula.drawing.font as? MeasuringFont)?.font else { return }
+        for mark in formula.drawing.marks {
+            switch mark {
+            case let .glyphs(glyphs, offsets, size, stretch, at):
+                put("G")
+                exact(size, stretch, at.x, at.y)
+                for (glyph, offset) in zip(glyphs, offsets) {
+                    number(Int(glyph))
+                    exact(offset.x, offset.y)
+                }
+            case let .text(text, size, at, origin):
+                put("T")
+                quoted(text)
+                exact(size, origin.x + at.x, origin.y + at.y)
+                var advance = 0
+                for scalar in text.unicodeScalars {
+                    let glyph = font.glyphIndex(for: scalar)
+                    number(Int(glyph))
+                    exact(CGFloat(advance) * (size / CGFloat(font.unitsPerEm)))
+                    advance += font.advance(of: glyph) ?? 0
+                }
+            case let .line(from, to, thickness, round):
+                put(round ? "R" : "L")
+                exact(from.x, from.y, to.x, to.y, thickness)
+            }
+        }
+    }
+
+    static func layout(_ latex: String) -> [UInt8] {
+        var dump = Dump()
+        dump.drawing(MTMathRenderer.render(latex: latex, fontSize: 20, mode: .display))
+        dump.put(" ")
+        dump.drawing(MTMathRenderer.render(latex: latex, fontSize: 12 * 1.12, mode: .text))
+        dump.put(" ")
+        let sizes: [CGFloat] = [7.3, 1, 5.9, 6.1, 17, 33, 64, 250]
+        let size = sizes[Int(fingerprint(Array(latex.utf8)) % 8)]
+        dump.drawing(MTMathRenderer.render(latex: latex, fontSize: size, mode: .display, fonts: MeasuringFonts()))
+        return dump.bytes
+    }
 }
 
 func pooled(_ body: () -> Void) {
@@ -171,15 +281,10 @@ func littleEndian(_ value: UInt64, count: Int = 8) -> [UInt8] {
     (0 ..< count).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) }
 }
 
-func nanoseconds(_ latex: String) -> UInt64 {
+func nanoseconds(_ body: () -> Void) -> UInt64 {
     func measured(_ rounds: Int) -> Duration {
         ContinuousClock().measure {
-            for _ in 0 ..< rounds {
-                pooled {
-                    var error: NSError?
-                    _ = MTMathListBuilder.build(fromString: latex, error: &error)
-                }
-            }
+            for _ in 0 ..< rounds { pooled(body) }
         }
     }
     var rounds = 1
@@ -204,10 +309,16 @@ for latex in try cases(arguments[2]) {
     pooled {
         switch arguments[1] {
         case "hash": output += littleEndian(fingerprint(Dump.reading(latex)))
-        case "dump":
-            let bytes = Dump.reading(latex)
+        case "layout-hash": output += littleEndian(fingerprint(Dump.layout(latex)))
+        case "dump", "layout-dump":
+            let bytes = arguments[1] == "dump" ? Dump.reading(latex) : Dump.layout(latex)
             output += littleEndian(UInt64(bytes.count), count: 4) + bytes
-        case "time": output += littleEndian(nanoseconds(latex))
+        case "time":
+            output += littleEndian(nanoseconds {
+                var error: NSError?
+                _ = MTMathListBuilder.build(fromString: latex, error: &error)
+            })
+        case "layout-time": output += littleEndian(nanoseconds { _ = MTMathRenderer.render(latex: latex, fontSize: 20) })
         default: break
         }
     }
@@ -243,22 +354,61 @@ x_1,x_2,\ldots,x_n
 \log_2 8=3
 A\cup B\subseteq C""".split("\n")
 
+sampled = r"""x
+x=1
+a+b
+x_i^2
+\frac{1}{2}
+\binom{n}{k}
+\sqrt{x}
+\sqrt[3]{x}
+\sum_{i=1}^n i
+\int_0^1
+\lim_{x\to 0}
+\left(x\right)
+\left(\frac{1}{\frac{2}{\frac{3}{4}}}\right)
+\hat{x}^2
+\vec{AB}
+\overline{x}
+\underline{x}
+\boxed{x}
+\begin{pmatrix}1&0\\0&1\end{pmatrix}
+\text{ab}
+\text{ж}
+\mathbb{R}
+\,
+\displaystyle""".split("\n")
 
-def swift_source(name, revision):
+
+def original(path, revision):
     if revision is None:
-        return (repository / module / name).read_text(encoding="utf-8")
-    command = ["git", "show", f"{revision}:{module}{name}"]
-    return subprocess.run(command, cwd=repository, check=True, stdout=subprocess.PIPE).stdout.decode("utf-8")
+        return (repository / path).read_bytes()
+    return subprocess.run(["git", "show", f"{revision}:{path}"], cwd=repository, check=True, stdout=subprocess.PIPE).stdout
+
+
+def replaced(text, before, after):
+    assert before in text, before
+    return text.replace(before, after)
 
 
 def build_swift(out, revision):
     folder = out / "swift"
     folder.mkdir(exist_ok=True)
-    for name in sources:
-        (folder / name).write_text(swift_source(name, revision), encoding="utf-8")
+    names = ["main.swift"]
+    for path in sources:
+        text = original(path, revision).decode("utf-8").replace("\r\n", "\n")
+        for name in ("PlatformServices", "PathRaster"):
+            text = text.replace(f"import {name}\n", "")
+        if path.endswith("/MTFont.swift"):
+            text = replaced(text, "fontBundle.url(forResource:", "resource(named:")
+            text = replaced(text, "Bundle.module", "Bundle.main")
+        names.append(path.rpartition("/")[2])
+        (folder / names[-1]).write_text(text, encoding="utf-8")
+    for name in resources:
+        (folder / name).write_bytes(original(module + "Resources/" + name, revision))
     (folder / "main.swift").write_text(reference, encoding="utf-8")
     program = out / ("reference" + suffix)
-    subprocess.run(["swiftc", "-O", "-wmo", "-suppress-warnings", "-o", str(program), "main.swift", *sources], cwd=folder, check=True)
+    subprocess.run(["swiftc", "-O", "-wmo", "-suppress-warnings", "-o", str(program), *names], cwd=folder, check=True)
     return program
 
 
@@ -284,7 +434,7 @@ def read_cases(path):
 def answer(program, mode, cases):
     answers = cases.with_suffix("." + program.stem + "." + mode)
     start = time.perf_counter()
-    subprocess.run([str(program), mode, str(cases), str(answers)], check=True)
+    subprocess.run([str(program), mode, str(cases), str(answers), str(program.parent / "swift")], check=True)
     return answers, time.perf_counter() - start
 
 
@@ -297,71 +447,80 @@ def has_letters_outside_ascii(case):
     return any(byte >= 0x80 for byte in case)
 
 
-def compare(swift, rust, path, is_same_unicode):
+def compare(swift, rust, part, path, is_same_unicode):
     cases = read_cases(path)
-    (expected, swift_time), (found, rust_time) = (answer(program, "hash", path) for program in (swift, rust))
+    (expected, swift_time), (found, rust_time) = (answer(program, part + "hash", path) for program in (swift, rust))
     expected, found = numbers(expected), numbers(found)
     assert len(expected) == len(found) == len(cases)
     different = [case for case, left, right in zip(cases, expected, found) if left != right]
     older = [] if is_same_unicode else [case for case in different if has_letters_outside_ascii(case)]
     faults = [case for case in different if case not in older]
-    print(f"{path.stem}: {len(cases)} formulas, {len(faults)} different, Swift {swift_time:.1f} s, Rust {rust_time:.1f} s")
+    name = part + path.stem
+    print(f"{name}: {len(cases)} formulas, {len(faults)} different, Swift {swift_time:.1f} s, Rust {rust_time:.1f} s")
     if older:
-        print(f"{path.stem}: {len(older)} more differ in letters whose Unicode data is older in this Swift")
+        print(f"{name}: {len(older)} more differ in letters whose Unicode data is older in this Swift")
     if faults:
         short = path.with_name("different.bin")
         write_cases(short, sorted(faults, key=len)[:10])
-        answers = [read_cases(answer(program, "dump", short)[0]) for program in (swift, rust)]
+        answers = [read_cases(answer(program, part + "dump", short)[0]) for program in (swift, rust)]
         for case, left, right in zip(read_cases(short), *answers):
             print(f"formula {case[:300]!r}\n  Swift {left[:600]!r}\n  Rust  {right[:600]!r}")
     return len(faults)
 
 
-def record(swift, path):
-    fingerprints = numbers(answer(swift, "hash", path)[0])
-    (crate / "tests/reading.hashes").write_bytes(b"".join(struct.pack("<I", value & 0xFFFFFFFF) for value in fingerprints))
+def short_formulas():
     lines = (crate / "tests/formulas.txt").read_text(encoding="utf-8").splitlines()
-    formulas = [line.replace("\\\\", "\\").encode() for line in lines if line.replace("\\\\", "").count("\\") == 0]
-    samples = path.with_name("samples.bin")
-    write_cases(samples, formulas)
-    answers = read_cases(answer(swift, "dump", samples)[0])
-    text = b"".join(formula + b"\n" + result + b"\n" for formula, result in zip(formulas, answers))
-    (crate / "tests/reading.txt").write_bytes(text)
+    return [line.replace("\\\\", "\\").encode() for line in lines if line.replace("\\\\", "").count("\\") == 0]
+
+
+def record(swift, part, path, samples):
+    name = "layout" if part else "reading"
+    fingerprints = numbers(answer(swift, part + "hash", path)[0])
+    (crate / f"tests/{name}.hashes").write_bytes(b"".join(struct.pack("<I", value & 0xFFFFFFFF) for value in fingerprints))
+    short = path.with_name("samples.bin")
+    write_cases(short, samples)
+    answers = read_cases(answer(swift, part + "dump", short)[0])
+    text = b"".join(formula + b"\n" + result + b"\n" for formula, result in zip(samples, answers))
+    (crate / f"tests/{name}.txt").write_bytes(text)
 
 
 def print_times(swift, rust, out):
     path = out / "timed.bin"
     write_cases(path, [formula.encode() for _, formula in timed] + [formula.encode() for formula in message])
-    left, right = (numbers(answer(program, "time", path)[0]) for program in (swift, rust))
-    rows = [(name, left[index], right[index]) for index, (name, _) in enumerate(timed)]
-    rows.append(("message with 100 formulas", 5 * sum(left[len(timed):]), 5 * sum(right[len(timed):])))
-    for name, before, after in rows:
-        print(f"{name}: Swift {before / 1000:.1f} us, Rust {after / 1000:.2f} us, {before / after:.0f} times faster")
+    for title, mode in (("reading", "time"), ("reading and layout", "layout-time")):
+        left, right = (numbers(answer(program, mode, path)[0]) for program in (swift, rust))
+        rows = [(name, left[index], right[index]) for index, (name, _) in enumerate(timed)]
+        rows.append(("message with 100 formulas", 5 * sum(left[len(timed):]), 5 * sum(right[len(timed):])))
+        for name, before, after in rows:
+            speed = f"Swift {before / 1000:.1f} us, Rust {after / 1000:.2f} us, {before / after:.0f} times faster"
+            print(f"{title}, {name}: {speed}")
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Compare the Swift reader of formulas with the Rust one")
+    parser = argparse.ArgumentParser(description="Compare the Swift reader and layout of formulas with the Rust ones")
     parser.add_argument("out", type=Path, help="folder for the programs and the cases")
-    parser.add_argument("--revision", help="commit that still has the Swift reader")
+    parser.add_argument("--revision", help="commit that still has the Swift module")
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--count", type=int, default=100_000, help="number of random formulas")
-    parser.add_argument("--time", action="store_true", help="measure both readers")
+    parser.add_argument("--time", action="store_true", help="measure both")
     parser.add_argument("--record", action="store_true", help="write the answers of Swift into the tests")
     arguments = parser.parse_args()
     sys.stdout.reconfigure(line_buffering=True)
     out = arguments.out.resolve()
     out.mkdir(exist_ok=True, parents=True)
     swift, rust = build_swift(out, arguments.revision), build_rust(out)
-    recorded, random = out / "recorded.bin", out / "random.bin"
-    subprocess.run([str(rust), "recorded", str(recorded)], check=True)
-    subprocess.run([str(rust), "random", str(arguments.seed), str(arguments.count), str(random)], check=True)
+    paths = {name: out / (name + ".bin") for name in ("recorded", "laid-out", "random", "empty")}
+    for name in ("recorded", "laid-out"):
+        subprocess.run([str(rust), name, str(paths[name])], check=True)
+    subprocess.run([str(rust), "random", str(arguments.seed), str(arguments.count), str(paths["random"])], check=True)
     if arguments.record:
-        return record(swift, recorded)
-    empty = out / "empty.bin"
-    write_cases(empty, [])
-    version = numbers(answer(swift, "unicode", empty)[0])[0]
+        record(swift, "", paths["recorded"], short_formulas())
+        return record(swift, "layout-", paths["laid-out"], [formula.encode() for formula in sampled])
+    write_cases(paths["empty"], [])
+    version = numbers(answer(swift, "unicode", paths["empty"])[0])[0]
     print(f"Unicode of this Swift: {version / 100:.1f}, of the crate: {unicode_version / 100:.1f}")
-    faults = sum(compare(swift, rust, path, version == unicode_version) for path in (recorded, random))
+    parts = [("", "recorded"), ("", "random"), ("layout-", "laid-out"), ("layout-", "random")]
+    faults = sum(compare(swift, rust, part, paths[name], version == unicode_version) for part, name in parts)
     if arguments.time:
         print_times(swift, rust, out)
     raise SystemExit(1 if faults else 0)

@@ -15,7 +15,7 @@ final class InstantViewFont: LoomBoundLibrary, LoomPageBackend {
 
     func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .setArticleSerif(serif) = action.fields else { return false }
-        _ = updateInstantViewAppearanceSettingsInteractively(postbox: backend.engine.account.postbox) { $0.withUpdatedFontSerif(serif) }.startStandalone()
+        _ = updateInstantViewAppearanceSettingsInteractively(postbox: backend.engine.account.postbox) { $0.with(\.fontSerif, serif) }.startStandalone()
         return true
     }
 

@@ -8,6 +8,7 @@ meta titleState = "titleKey"
 meta buttonState = "button"
 meta width = 360
 meta analytics = "chat.ai_editor.style"
+meta host = "FeatureScreensUI.AIStylePage"
 
 import account
 import aiStyles

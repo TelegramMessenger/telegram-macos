@@ -4,12 +4,6 @@ import PlatformServices
 import XCTest
 
 final class StartShareTests: XCTestCase {
-    #if os(Windows)
-    private static let program = "Telegram.exe"
-    #else
-    private static let program = "Telegram"
-    #endif
-
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("start-share-" + UUID().uuidString)
     private static let lineBreakName: String = {
         #if os(Windows)
@@ -47,15 +41,9 @@ final class StartShareTests: XCTestCase {
     }
 
     private func secondCopy(_ arguments: [String], in directory: URL? = nil) throws -> (status: Int32, log: String) {
-        let output = Pipe(), process = Process()
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-        process.arguments = ["--root", root.path] + arguments
+        let process = telegram(["--root", root.path] + arguments, home: folder)
         process.currentDirectoryURL = directory ?? work
-        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
-        process.standardError = output
-        try process.run()
-        let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        let log = try finish(process)
         return (process.terminationStatus, log)
     }
 
@@ -214,9 +202,7 @@ final class StartShareTests: XCTestCase {
 
     #if !os(Windows)
     func testOnlyAnAbsolutePathThatCanBeReadIsAFile() throws {
-        #if !os(Windows)
         XCTAssertEqual(StartShare.problem("/dev/null"), "/dev/null is neither a file nor a folder")
-        #endif
         let file = try make("ok.txt"), unreadable = try make("locked.txt")
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable) }

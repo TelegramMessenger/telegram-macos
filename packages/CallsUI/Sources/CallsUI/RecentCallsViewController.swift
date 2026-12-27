@@ -10,13 +10,8 @@ import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 
-public enum CallHistory {
-    private static func extendedMedia(of message: Message) -> Media? {
-        if let invoice = message.media.first as? TelegramMediaInvoice, case let .full(media) = invoice.extendedMedia { return media }
-        return message.media.first
-    }
-
-    public static func entry(_ message: Message, messages: [Message], peer: Peer, id: String, messageIds: [String]) -> Value {
+enum CallHistory {
+    static func entry(_ message: Message, messages: [Message], peer: Peer, id: String, messageIds: [String]) -> Value {
         let action: Value
         switch (message.media.first as? TelegramMediaAction)?.action {
         case let .phoneCall(_, reason, _, _):
@@ -30,12 +25,8 @@ public enum CallHistory {
         default:
             action = .null
         }
-        let firstPhoneDuration: Int32?
-        if let first = messages.first, let action = extendedMedia(of: first) as? TelegramMediaAction, case let .phoneCall(_, _, duration, _) = action.action {
-            firstPhoneDuration = duration
-        } else {
-            firstPhoneDuration = nil
-        }
+        var firstPhoneDuration: Int32?
+        if case let .phoneCall(_, _, duration, _)? = (messages.first?.media.first as? TelegramMediaAction)?.action { firstPhoneDuration = duration }
         return .record([
             "id": .string(id),
             "peerId": .string(String(peer.id.toInt64())),
@@ -56,21 +47,14 @@ public enum CallHistory {
             "hasVerificationIcon": .bool(peer.verificationIconFileId != nil),
         ])
     }
-
-    public static func redial(context: any AccountContextProtocol, peerId: PeerId, messageId: MessageId, conference: GroupCallInfo?) -> Signal<Void, String> {
-        if let conference {
-            return context.sharedContext.callHost.joinConference(context, conference, .message(id: messageId)) |> take(1) |> map { _ in } |> castError(String.self)
-        }
-        return phoneCall(context: context, peerId: peerId) |> deliverOnMainQueue |> map { applyUIPCallResult(context, $0) } |> castError(String.self)
-    }
 }
 
-public func showNewCallModal(context: any AccountContextProtocol, create: @escaping () -> Signal<EngineCreatedGroupCall, CreateConferenceCallError>) {
+public func showNewCallModal(context: any AccountContextProtocol) {
     let window = context.window
     let limit = context.appConfiguration.getGeneralValue("conference_call_size_limit", orElse: 10)
     let createLink: () -> Void = { [weak window] in
         LoomModals.closeAll(in: window)
-        _ = pendingToast(create(), for: context.window).startStandalone(next: { groupCall in
+        _ = pendingToast(context.engine.calls.createConferenceCall(), for: context.window).startStandalone(next: { groupCall in
             if let environment = InputDataUIHooks.loomEnvironment(theme),
                let controller = LoomScreens.controller("calls.groupinvitelink", environment: environment, account: context, state: ["link": .string(groupCall.link), "shareMode": .bool(false)], native: ["conference": "\(groupCall.callInfo.id):\(groupCall.callInfo.accessHash)", "canRevoke": groupCall.callInfo.isCreator, "presentation": theme]) as? LoomScreenModal {
                 controller.screen.onPublish = { [weak controller] value in
@@ -85,7 +69,7 @@ public func showNewCallModal(context: any AccountContextProtocol, create: @escap
     let signal = LoomPeerPicker.present(window: window, context: context, title: "", source: .contacts(topAction: ("newCallLink", createLink)), limit: limit, purpose: "newCall")
         |> castError(CreateConferenceCallError.self)
         |> mapToSignal { peerIds -> Signal<(GroupCallInfo, [PeerId]), CreateConferenceCallError> in
-            create() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
+            context.engine.calls.createConferenceCall() |> map { ($0.callInfo, peerIds) } |> deliverOnMainQueue
         }
     _ = signal.startStandalone(next: { info, peerIds in
         _ = context.sharedContext.callHost.joinConference(context, info, .id(id: info.id, accessHash: info.accessHash)).startStandalone(next: { callContext in

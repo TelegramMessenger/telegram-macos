@@ -22,25 +22,6 @@ func installSettingsUIHooks() {
     }
 }
 
-func loomAppUpdateState() -> Signal<Value?, NoError>? {
-    #if APP_STORE
-    return nil
-    #else
-    return appUpdateStateSignal |> map { state in
-        switch state.loadingState {
-        case .loading:
-            return .record(["status": "downloading", "percent": .int(state.loadingState.downloadPercent)])
-        case let .readyToInstall(item), let .unarchiving(item):
-            return .record(["status": "version", "displayVersion": .string(item.displayVersionString), "buildVersion": .string(item.versionString)])
-        case .failed:
-            return .record(["status": "failed"])
-        default:
-            return .record(["status": "idle"])
-        }
-    }
-    #endif
-}
-
 private var keyboardShortcutsMenuSync: Disposable?
 private var keyboardShortcutsLaunchObserver: NSObjectProtocol?
 
@@ -57,8 +38,8 @@ func installKeyboardShortcuts() {
 
 #if !APP_STORE
 func loomAppUpdates() -> Signal<LoomAppUpdate, NoError> {
-    appUpdateStateSignal |> map { state in
-        switch state.loadingState {
+    AppUpdater.stateSignal |> map { state in
+        switch state {
         case let .failed(error): return LoomAppUpdate(status: "failed", error: error.localizedDescription)
         case .initializing, .nonInited: return LoomAppUpdate(status: "checking")
         case let .loading(item, current, total): return LoomAppUpdate(status: "downloading", downloadedBytes: current, totalBytes: total, version: item.versionTitle, text: item.updateText, critical: item.isCritical)
@@ -72,11 +53,10 @@ func loomAppUpdates() -> Signal<LoomAppUpdate, NoError> {
 
 func loomAppUpdateAction(_ action: LoomAppDataAction) {
     switch action {
-    case .checkUpdate: appUpdateCheck()
-    case .downloadUpdate: appUpdateDownload()
-    case .installUpdate: appUpdateInstall()
-    case .installUpdateWithNotes:
-        if let shared = appDelegate?.sharedApplicationContextValue?.sharedContext { updateApplication(sharedContext: shared) }
+    case .checkUpdate: checkForAppUpdates()
+    case .downloadUpdate: AppUpdater.driver?.downloadUpdate()
+    case .installUpdate: AppUpdater.driver?.install(withToolAndRelaunch: true)
+    case .installUpdateWithNotes: updateApplication(sharedContext: appDelegate?.sharedApplicationContextValue?.sharedContext)
     default: return
     }
 }

@@ -306,8 +306,6 @@ final class PeerMediaChatRowsDriver: LoomPageBackend {
         return true
     }
 
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-
     private weak var screen: LoomScreenController?
 
     func resetToLatest() {

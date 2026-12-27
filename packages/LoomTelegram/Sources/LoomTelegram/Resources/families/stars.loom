@@ -985,10 +985,10 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
             }.frame(width: min(132, max(102, leftWidth + 10))).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: last ? 0 : 1)
             HStack(spacing: 0, alignment: .center) {
                 if (row.leftAvatar ?? "") != "" {
-                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).padding(trailing: 8).accessibility(role: "none")
+                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).margin(trailing: 8).accessibility(role: "none").id("avatar." + row.id)
                 }
                 if row.spans != nil {
-                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10)
+                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10).id("value." + row.id)
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 10)
                 }
@@ -1016,10 +1016,10 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
             TableLabelCell(text: label, width: leftWidth)
             HStack(spacing: 0, alignment: .center) {
                 if (row.leftAvatar ?? "") != "" {
-                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).padding(trailing: 5).accessibility(role: "none")
+                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).margin(trailing: 5).accessibility(role: "none").id("avatar." + row.id)
                 }
                 if row.spans != nil {
-                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12)
+                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12).id("value." + row.id)
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
                 }

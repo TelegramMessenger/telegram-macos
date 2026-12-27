@@ -2,17 +2,17 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
     if label != "" {
         HStack(spacing: 0, alignment: .center) {
             HStack(spacing: 0, alignment: .center) {
-                Text(label).font(size: 13, weight: .bold).color(.text).padding(h: 15)
+                Text(label).font(size: 12, weight: .semibold).color(.text).padding(h: 13)
                 Spacer()
-            }.frame(width: min(132, max(102, leftWidth + 10))).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: last ? 0 : 1)
+            }.frame(width: min(130, max(91, leftWidth + 6))).fillHeight().background("#F1F1F1|#232E3C").border("#E0E0E0|#313C49", trailing: 1, bottom: last ? 0 : 1)
             HStack(spacing: 0, alignment: .center) {
                 if (row.leftAvatar ?? "") != "" {
-                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).padding(trailing: 8).accessibility(role: "none")
+                    Avatar(image: row.leftAvatar, size: 24, shape: .circle).margin(trailing: 8).accessibility(role: "none").id("avatar." + row.id)
                 }
                 if row.spans != nil {
-                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10)
+                    Text(spans: map(row.spans, part => [...part, "size": 12, "weight": "regular", "color": part.link != nil ? "accent" : part.color])).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10).id("value." + row.id)
                 } else {
-                    Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 10)
+                    Text(row.value ?? "").font(size: 12).color(row.valueRole == "secondary" ? "secondary" : "text").lineLimit(row.maxLines ?? 0).padding(v: 10)
                 }
                 if (row.rightStatus ?? "") != "" {
                     Media(row.rightStatus).frame(width: row.rightStatusWidth, height: 20)
@@ -21,9 +21,9 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
                     Spacer().frame(width: 5)
                     ButtonFrame {
                         ButtonLoading(loading: working == "value" && row.badge.action == "value", color: row.badge.color, size: 12) {
-                            TintedLabel(text: row.badge.text, font: 13, ink: row.badge.color).lineLimit(1)
+                            TintedLabel(text: row.badge.text, font: 12, ink: row.badge.color).lineLimit(1)
                         }
-                    }.spacing(0).justify(.center).padding(h: 5, v: 2)
+                    }.spacing(0).justify(.center).padding(h: 6).frame(height: 18)
                         .background(row.badge.color == "accent" ? "#E3F1FA|#1D2A39" : row.badge.bg).cornerRadius(999, curve: "continuous")
                         .pressScale(1).pressOpacity(1)
                         .accessibility(label + ", " + row.badge.text, role: "button")
@@ -31,9 +31,21 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
                         .id("badge." + row.id)
                 }
                 Spacer()
-            }.pixelCenter("round").padding(h: 15).fillWidth()
-        }.frame(minHeight: 41).fillWidth().border("#E8E8E8|#313D49", bottom: last ? 0 : 1).id("row." + row.id)
+            }.pixelCenter("round").padding(h: 13).fillWidth()
+        }.frame(minHeight: 37).fillWidth().border("#E0E0E0|#313C49", bottom: last ? 0 : 1).id("row." + row.id)
     } else {
-        BuiltIn()
+        HStack(spacing: 0, alignment: .center) {
+            if row.spans != nil {
+                RichLabel(spans: map(row.spans, part => [...part, "size": 12]), role: .primary).accessibility(role: "").onLink { emit("tableLink", url) }.fillWidth()
+            } else {
+                Label(text: row.value ?? "", role: row.valueRole ?? "primary").fillWidth()
+            }
+            if row.canDelete {
+                ImageButton(image: "theme:menu_delete:accent", scale: 1).padding(leading: 6)
+                    .accessibility(l10n("StarGift.RemoveDescriptionTitle"))
+                    .onTap { emit("giftTableRowTap") }
+                    .id("deleteOriginalInfo")
+            }
+        }.pixelCenter("round").padding(h: 13, v: 9).frame(minHeight: 37).fillWidth().border("#E0E0E0|#313C49", bottom: last ? 0 : 1).id("row." + row.id)
     }
 }

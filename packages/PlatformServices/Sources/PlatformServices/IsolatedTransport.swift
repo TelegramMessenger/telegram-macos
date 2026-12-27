@@ -133,7 +133,7 @@ public final class IsolatedTransport: IsolatedService {
 
     @discardableResult
     private func change<T>(_ body: (inout IsolatedSession, TimeInterval) -> T) -> T {
-        let now = ProcessInfo.processInfo.systemUptime
+        let now = PlatformClock.now
         let result = body(&session, now)
         var effects = session.takeEffects()
         if !deliver(effects) {
@@ -198,7 +198,7 @@ public final class IsolatedTransport: IsolatedService {
         guard let time = session.nextWake, time < wake?.time ?? .infinity else { return }
         wake?.item.cancel()
         let item = DispatchWorkItem { [weak self] in self?.wakeUp() }
-        Self.wakeQueue.asyncAfter(deadline: .now() + max(0, time - ProcessInfo.processInfo.systemUptime), execute: item)
+        Self.wakeQueue.asyncAfter(deadline: .now() + max(0, time - PlatformClock.now), execute: item)
         wake = (time, item)
     }
 

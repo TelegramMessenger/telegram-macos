@@ -65,6 +65,41 @@ class ContractCoverageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid default variant bogus"):
             contracts["registry"](data)
 
+    def test_non_variant_defaults_validated_against_allowed_values(self):
+        contracts = runpy.run_path(str(root / "tools/skins/contracts.py"))
+        bad = {
+            "contracts": {
+                "Label": {
+                    "parameters": ['tone: String = "bogus"'],
+                    "allowedValues": {"tone": ["primary", "muted"]},
+                }
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "invalid default tone bogus"):
+            contracts["registry"](bad)
+        optional = {
+            "contracts": {
+                "Label": {
+                    "parameters": ['tone: String = ""', "weight = nil"],
+                    "allowedValues": {"tone": ["primary"], "weight": ["regular"]},
+                }
+            }
+        }
+        self.assertIn("Label", contracts["registry"](optional))
+        blank_variant = {
+            "contracts": {
+                "Button": {
+                    "parameters": ['variant: String = ""'],
+                    "allowedValues": {"variant": ["primary"]},
+                }
+            }
+        }
+        with self.assertRaisesRegex(ValueError, "invalid default variant "):
+            contracts["registry"](blank_variant)
+        del blank_variant["contracts"]["Button"]["allowedValues"]
+        with self.assertRaisesRegex(ValueError, "invalid default variant "):
+            contracts["registry"](blank_variant)
+
 
 if __name__ == "__main__":
     unittest.main()

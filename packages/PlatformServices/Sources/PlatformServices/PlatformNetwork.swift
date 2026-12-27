@@ -42,3 +42,13 @@ final class UnknownNetwork: PlatformNetwork {
         return watch
     }
 }
+
+open class PortableNetwork: PlatformNetwork {
+    public init() {}
+
+    open func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation { UnknownNetwork().observePath(on: queue, handler) }
+
+    #if canImport(FoundationNetworking)
+    public func session(_ configuration: URLSessionConfiguration, handlers: PlatformSessionHandlers) -> URLSession? { PortableNetworkSession.make(configuration, handlers: handlers) }
+    #endif
+}

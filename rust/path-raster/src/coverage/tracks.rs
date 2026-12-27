@@ -1,0 +1,170 @@
+use super::chains::{Chain, Chains, Edge};
+use super::sorter::{Placed, Sorter, is_many};
+use crate::number::{least, most};
+
+pub const STEP: usize = 4;
+const LONGEST: usize = 64 + STEP;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Track {
+    pub chain: Chain,
+    pub low: u32,
+    pub high: u32,
+    pub rest: u32,
+    middle: f32,
+    pub column: u32,
+    pub from: u8,
+    pub to: u8,
+}
+
+impl Placed for Track {
+    #[inline(always)]
+    fn x(&self) -> f64 {
+        self.middle.into()
+    }
+}
+
+impl Track {
+    #[inline(always)]
+    fn trace<const LINES: usize>(
+        &mut self,
+        edges: &[Edge],
+        width: f64,
+        start: u32,
+        heights: &[f64; LONGEST],
+        column: &mut [f64],
+    ) {
+        let edges = &edges[self.chain.edge as usize..];
+        let done = edges.iter().take_while(|edge| edge.last <= start).count();
+        self.chain.edge += done as u32;
+        let from = self.chain.first.saturating_sub(start) as usize;
+        let to = ((self.chain.last - start) as usize).min(LINES);
+        (self.from, self.to) = (from as u8, to as u8);
+        let (mut line, mut low, mut high) = (from, width, 0.0);
+        for edge in &edges[done..] {
+            let (first, end) = (line, ((edge.last - start) as usize).min(to));
+            while line < end {
+                let mut places = [0.0; STEP];
+                places.copy_from_slice(&heights[line & 63..][..STEP]);
+                for place in &mut places {
+                    let x = edge.crossing(*place);
+                    let x = if x < width { x } else { width };
+                    *place = if x > 0.0 { x } else { 0.0 };
+                }
+                column[line..line + STEP].copy_from_slice(&places);
+                line += STEP;
+            }
+            let ends = [column[first], column[end - 1]];
+            low = least(low, least(ends[0], ends[1]));
+            high = most(high, most(ends[0], ends[1]));
+            line = end;
+            if line == to {
+                break;
+            }
+        }
+        column[to] = f64::NAN;
+        (self.low, self.high, self.middle) = (low as u32, high as u32, (low + high) as f32);
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Tracks<const LINES: usize> {
+    width: f64,
+    row: usize,
+    next: usize,
+    pub tracks: Vec<Track>,
+    sorter: Sorter<Track>,
+    columns: Vec<f64>,
+}
+
+impl<const LINES: usize> Tracks<LINES> {
+    const TALL: usize = LINES.next_multiple_of(STEP) + STEP;
+    const HEIGHTS: [f64; LONGEST] = {
+        let (mut heights, mut line) = ([0.0; LONGEST], 0);
+        while line < LONGEST {
+            heights[line] = (line as f64 + 0.5) / LINES as f64;
+            line += 1;
+        }
+        heights
+    };
+
+    pub fn new(width: usize) -> Self {
+        Self { width: width as f64, row: 0, next: 0, tracks: Vec::new(), sorter: Sorter::new(), columns: Vec::new() }
+    }
+
+    pub fn start(&mut self) {
+        self.tracks.clear();
+        (self.row, self.next) = (0, 0);
+    }
+
+    pub fn next_row(&mut self, chains: &Chains<LINES>) -> Option<usize> {
+        if self.tracks.iter().all(|track| track.chain.last as usize <= self.row * LINES) {
+            self.row = chains.chains.get(self.next)?.first as usize / LINES;
+        }
+        let row = self.row;
+        self.row += 1;
+        let start = (row * LINES) as u32;
+        let end = start + LINES as u32;
+        self.tracks.retain(|track| track.chain.last > start);
+        let kept = self.tracks.len();
+        while let Some(chain) = chains.chains.get(self.next).filter(|chain| chain.first < end) {
+            self.tracks.push(Track { chain: *chain, low: 0, high: 0, rest: 0, middle: 0.0, column: 0, from: 0, to: 0 });
+            self.next += 1;
+        }
+        let mut heights = Self::HEIGHTS;
+        for height in &mut heights[..Self::TALL] {
+            *height += row as f64;
+        }
+        if self.columns.len() < self.tracks.len() * Self::TALL {
+            self.columns.resize(self.tracks.len() * Self::TALL, 0.0);
+        }
+        for (index, track) in self.tracks.iter_mut().enumerate() {
+            track.column = index as u32;
+            let column = &mut self.columns[index * Self::TALL..][..Self::TALL];
+            track.trace::<LINES>(&chains.edges, self.width, start, &heights, column);
+        }
+        let is_wild = is_many(self.tracks.len() - kept);
+        self.sorter.sort(&mut self.tracks, is_wild);
+        let mut rest = u32::MAX;
+        for track in self.tracks.iter_mut().rev() {
+            rest = rest.min(track.low);
+            track.rest = rest;
+        }
+        Some(row)
+    }
+
+    #[cfg(test)]
+    pub fn kept(&self) -> usize {
+        self.tracks.capacity() + self.columns.capacity()
+    }
+
+    #[inline(always)]
+    pub fn column(&self, track: &Track) -> &[f64] {
+        &self.columns[track.column as usize * Self::TALL..][..Self::TALL]
+    }
+
+    #[inline(always)]
+    pub fn crossing(&self, column: u32, line: usize) -> f64 {
+        self.columns[column as usize * Self::TALL + line]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Chains, Tracks};
+    use crate::path::Contours;
+
+    #[test]
+    fn an_empty_gap_is_skipped_in_one_step() {
+        let mut contours = Contours::new();
+        for y in [0.0, 16_383.0] {
+            contours.push([[0.0, y], [1.0, y], [1.0, y + 1.0], [0.0, y + 1.0]]);
+        }
+        let mut chains = Chains::<16>::new(16_384);
+        assert_eq!(chains.take(&contours), 8);
+        let mut tracks = Tracks::new(1);
+        assert_eq!(tracks.next_row(&chains), Some(0));
+        assert_eq!(tracks.next_row(&chains), Some(16_383));
+        assert_eq!(tracks.next_row(&chains), None);
+    }
+}

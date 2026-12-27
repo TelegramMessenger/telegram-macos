@@ -1,0 +1,393 @@
+use super::files::{self, Files};
+use super::gprim;
+use super::material;
+use super::mesh::{self, FloatArray, Interpolation, Primvar};
+use super::skeleton::{self, Skeleton};
+use super::skin;
+use super::stage::{Binding, Stage, flag};
+use super::symbols::{Sym, Symbols};
+use super::transform;
+use super::value::Value;
+use crate::math::{self, IDENTITY, Mat4};
+use crate::payload::{Clip, Payload};
+use crate::source::{ABSENT, Corner, MeshSource, Resources};
+use crate::{Assembly, Error, Limits};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+const MAX_CONVERTED: usize = 1 << 27;
+
+struct Placement {
+    node: u32,
+    world: Mat4,
+    material: Option<Binding>,
+    skeleton: Option<Rc<str>>,
+}
+
+struct Scene<'a, 'r> {
+    stage: Stage<'r>,
+    assembly: Assembly<'a>,
+    placements: Vec<Placement>,
+    skeletons: Vec<(u32, Mat4)>,
+    animations: Vec<u32>,
+    converted: usize,
+    material_indices: HashMap<String, i32>,
+}
+
+pub fn payload(bytes: &[u8], limits: Limits, resources: &dyn Resources) -> Result<Payload, Error> {
+    let mut files =
+        Files::new(usize::try_from(limits.max_file_size).unwrap_or(usize::MAX), files::is_archive(bytes), resources);
+    let mut symbols = Symbols::new();
+    let (layer, name) = files.layer(bytes, "", 0, &mut symbols)?;
+    let stage = Stage::new(layer, name, symbols, files)?;
+    let scene = Scene {
+        stage,
+        assembly: Assembly::new(limits, resources),
+        placements: Vec::new(),
+        skeletons: Vec::new(),
+        animations: Vec::new(),
+        converted: 0,
+        material_indices: HashMap::new(),
+    };
+    scene.payload()
+}
+
+impl Scene<'_, '_> {
+    fn payload(mut self) -> Result<Payload, Error> {
+        self.visit(0, IDENTITY, None, None)?;
+        let limits = *self.assembly.limits();
+        let mut skeleton: Option<Skeleton> = None;
+        let mut world = IDENTITY;
+        let bound: HashSet<Rc<str>> =
+            self.placements.iter().filter_map(|placement| placement.skeleton.clone()).collect();
+        for index in 0..self.skeletons.len() {
+            let (node, candidate_world) = self.skeletons[index];
+            if !bound.is_empty() && !bound.contains(self.stage.node_path(node).as_str()) {
+                continue;
+            }
+            if let Some(found) = skeleton::read(&self.stage, node, &candidate_world, &limits)? {
+                skeleton = Some(found);
+                world = candidate_world;
+                break;
+            }
+        }
+        let placements = std::mem::take(&mut self.placements);
+        for placement in placements {
+            self.add(&placement, skeleton.as_ref(), &world)?;
+        }
+        let mut clips: Vec<Clip> = Vec::new();
+        if let Some(skeleton) = &skeleton {
+            let mut keyframes = 0usize;
+            let mut names: HashSet<String> = HashSet::new();
+            let animations = std::mem::take(&mut self.animations);
+            for node in animations {
+                self.convert(node)?;
+                if let Some(clip) = skeleton.clip(&self.stage, node, &world, &limits, &mut keyframes, &mut names)? {
+                    if clips.len() >= limits.max_animation_clips {
+                        return Err(Error::TooComplex);
+                    }
+                    clips.push(clip);
+                }
+            }
+        }
+        self.assembly.finish(skeleton.map(|skeleton| skeleton.joints), clips)
+    }
+
+    fn visit(
+        &mut self,
+        node: u32,
+        parent: Mat4,
+        material: Option<Binding>,
+        skeleton: Option<Rc<str>>,
+    ) -> Result<(), Error> {
+        let mut world = parent;
+        let mut material = material;
+        let mut skeleton = skeleton;
+        if node != 0 {
+            let entry = &self.stage.nodes[node as usize];
+            if !entry.active || entry.specifier != super::layer::Specifier::Define {
+                return Ok(());
+            }
+            let known = &self.stage.symbols.known;
+            let invisible = self
+                .stage
+                .value(node, known.visibility)
+                .and_then(Value::text)
+                .is_some_and(|text| self.stage.text(text) == "invisible");
+            let guide = self
+                .stage
+                .value(node, known.purpose)
+                .and_then(Value::text)
+                .is_some_and(|text| self.stage.text(text) == "guide");
+            if invisible || guide {
+                return Ok(());
+            }
+            let (local, resets) = transform::local(&self.stage, node)?;
+            world = if resets { local } else { math::mul_mat4(&parent, &local) };
+            material = self.stage.material_binding(node, material);
+            let key = self.stage.symbols.known.skel_skeleton;
+            skeleton = self.stage.target(node, key).or(skeleton);
+        }
+        let kind = match self.stage.text(self.stage.nodes[node as usize].type_name) {
+            "Mesh" => 0,
+            "Skeleton" => 1,
+            "SkelAnimation" => 2,
+            "Material" | "Shader" | "GeomSubset" => 3,
+            _ => 4,
+        };
+        match kind {
+            0 => self.placements.push(Placement {
+                node,
+                world,
+                material: clone_binding(&material),
+                skeleton: skeleton.clone(),
+            }),
+            1 => self.skeletons.push((node, world)),
+            2 => self.animations.push(node),
+            3 => return Ok(()),
+            _ => {
+                if let Some(shape) = gprim::shape(&self.stage, node) {
+                    self.add_shape(&shape, node, &world, material.as_ref())?;
+                }
+            }
+        }
+        let children = self.stage.nodes[node as usize].children.clone();
+        for child in children {
+            self.visit(child, world, clone_binding(&material), skeleton.clone())?;
+        }
+        Ok(())
+    }
+
+    fn material_index(&mut self, binding: Option<&Binding>, double_sided: bool) -> Result<i32, Error> {
+        let Some(binding) = binding else { return material::unbound(double_sided, &mut self.assembly) };
+        let path = binding.path.clone();
+        let key = format!("{}{path}", if double_sided { "2" } else { "1" });
+        if let Some(&index) = self.material_indices.get(&key) {
+            return Ok(index);
+        }
+        let index = material::material(&mut self.stage, &path, double_sided, &mut self.assembly)?;
+        self.material_indices.insert(key, index);
+        Ok(index)
+    }
+
+    fn owned(&mut self, node: u32, name: Sym, array: FloatArray) -> Vec<f32> {
+        self.stage.release_value(node, name);
+        array.into_vec()
+    }
+
+    fn owned_primvar(&mut self, node: u32, primvar: &mut Primvar) -> Vec<f32> {
+        match primvar.values.take() {
+            Some(array) => self.owned(node, primvar.name, array),
+            None => Vec::new(),
+        }
+    }
+
+    fn convert(&mut self, node: u32) -> Result<(), Error> {
+        self.converted += self.stage.size(node);
+        if self.converted > MAX_CONVERTED {
+            return Err(Error::TooComplex);
+        }
+        Ok(())
+    }
+
+    fn add(&mut self, placement: &Placement, skeleton: Option<&Skeleton>, skeleton_world: &Mat4) -> Result<(), Error> {
+        let node = placement.node;
+        let limits = *self.assembly.limits();
+        self.convert(node)?;
+        let known = &self.stage.symbols.known;
+        let points_key = known.points;
+        let Some(points) = mesh::floats(&self.stage, node, points_key, 3) else { return Ok(()) };
+        if points.len() == 0 {
+            return Ok(());
+        }
+        if points.len() / 3 > limits.max_vertices {
+            return Err(Error::TooComplex);
+        }
+        let Some(faces) = mesh::faces(&self.stage, node, limits.max_triangles)? else { return Ok(()) };
+        let mut source = MeshSource { positions: self.owned(node, points_key, points), ..MeshSource::default() };
+        let mut normals = mesh::primvar(&self.stage, node, "primvars:normals", 3, Interpolation::Constant)
+            .or_else(|| mesh::primvar(&self.stage, node, "normals", 3, Interpolation::Vertex))
+            .unwrap_or_else(Primvar::none);
+        let mut texcoords = mesh::texture_coordinates(&self.stage, node).unwrap_or_else(Primvar::none);
+        source.normals = self.owned_primvar(node, &mut normals);
+        source.texcoords = self.owned_primvar(node, &mut texcoords);
+        for index in (1..source.texcoords.len()).step_by(2) {
+            source.texcoords[index] = 1.0 - source.texcoords[index];
+        }
+        let mut transform = placement.world;
+        if let Some(skeleton) = skeleton
+            && let Some(weights) = self.skin_weights(node, skeleton, source.vertex_count())
+        {
+            source.skin = Some(weights);
+            let bind_key = self.stage.symbols.known.geom_bind_transform;
+            let bind = self
+                .stage
+                .value(node, bind_key)
+                .and_then(Value::number_values)
+                .and_then(|values| transform::matrix(&values))
+                .unwrap_or(IDENTITY);
+            transform = math::mul_mat4(skeleton_world, &bind);
+        }
+        let known = &self.stage.symbols.known;
+        let left_handed = self
+            .stage
+            .value(node, known.orientation)
+            .and_then(Value::text)
+            .is_some_and(|text| self.stage.text(text) == "leftHanded");
+        let double_sided = self
+            .stage
+            .value(node, known.double_sided)
+            .and_then(|value| flag(value, &self.stage.symbols))
+            .unwrap_or(false);
+        let face_count = faces.counts.len();
+        let mut taken = vec![false; face_count];
+        let mut groups: Vec<(Option<Binding>, Option<Vec<usize>>)> = Vec::new();
+        let children = self.stage.nodes[node as usize].children.clone();
+        let subset_name = "GeomSubset";
+        for subset in children {
+            let entry = &self.stage.nodes[subset as usize];
+            if self.stage.text(entry.type_name) != subset_name || !entry.active {
+                continue;
+            }
+            self.convert(subset)?;
+            let mut members = Vec::new();
+            let indices_key = self.stage.symbols.known.indices;
+            if let Some(indices) = mesh::integers(&self.stage, subset, indices_key) {
+                for at in 0..indices.len() {
+                    let face = indices.get(at);
+                    if face >= 0 && (face as usize) < taken.len() && !taken[face as usize] {
+                        taken[face as usize] = true;
+                        members.push(face as usize);
+                    }
+                }
+            }
+            if groups.len() >= limits.max_meshes {
+                return Err(Error::TooComplex);
+            }
+            let binding = self.stage.material_binding(subset, clone_binding(&placement.material));
+            groups.push((binding, Some(members)));
+        }
+        groups.push((clone_binding(&placement.material), None));
+        let plain = |primvar: &Primvar| {
+            primvar.indices.is_none() && matches!(primvar.interpolation, Interpolation::Vertex | Interpolation::Absent)
+        };
+        let direct = match faces.indices.as_i32() {
+            Some(indices)
+                if groups.len() == 1
+                    && faces.triangles_only
+                    && !left_handed
+                    && plain(&normals)
+                    && plain(&texcoords) =>
+            {
+                Some(indices)
+            }
+            _ => None,
+        };
+        for (binding, members) in groups {
+            let mut corners: Vec<Corner> = Vec::new();
+            if let Some(indices) = direct {
+                let normal_present = normals.interpolation == Interpolation::Vertex;
+                let texcoord_present = texcoords.interpolation == Interpolation::Vertex;
+                corners.extend(indices.iter().take(face_count * 3).map(|&index| {
+                    let position = u32::try_from(index).unwrap_or(ABSENT);
+                    Corner {
+                        position,
+                        normal: if normal_present { position } else { ABSENT },
+                        texcoord: if texcoord_present { position } else { ABSENT },
+                    }
+                }));
+            } else {
+                let mut emit = |face: usize| {
+                    let count = faces.counts.get(face);
+                    let start = faces.start(face);
+                    if count < 3 {
+                        return;
+                    }
+                    let count = count as usize;
+                    for step in 1..count - 1 {
+                        for place in 0..3 {
+                            let offset = if place == 0 { 0 } else { step + place - 1 };
+                            let corner = start + if left_handed { count - 1 - offset } else { offset };
+                            let position = faces.indices.get(corner);
+                            corners.push(Corner {
+                                position: u32::try_from(position).unwrap_or(ABSENT),
+                                normal: normals.index(position, face, corner),
+                                texcoord: texcoords.index(position, face, corner),
+                            });
+                        }
+                    }
+                };
+                match &members {
+                    Some(list) => list.iter().for_each(|&face| emit(face)),
+                    None => (0..face_count).filter(|&face| !taken[face]).for_each(&mut emit),
+                }
+            }
+            if corners.is_empty() {
+                continue;
+            }
+            let material = self.material_index(binding.as_ref(), double_sided)?;
+            self.assembly.add(&source, &corners, &transform, material)?;
+        }
+        Ok(())
+    }
+
+    fn add_shape(
+        &mut self,
+        shape: &gprim::Gprim,
+        node: u32,
+        world: &Mat4,
+        material: Option<&Binding>,
+    ) -> Result<(), Error> {
+        let source = MeshSource {
+            positions: shape.points.iter().flatten().copied().collect(),
+            normals: shape.normals.iter().flatten().copied().collect(),
+            ..MeshSource::default()
+        };
+        let corners: Vec<Corner> = shape
+            .triangles
+            .iter()
+            .map(|&index| Corner {
+                position: index as u32,
+                normal: if shape.normals.is_empty() { ABSENT } else { index as u32 },
+                texcoord: ABSENT,
+            })
+            .collect();
+        let double_sided = self
+            .stage
+            .value(node, self.stage.symbols.known.double_sided)
+            .and_then(|value| flag(value, &self.stage.symbols))
+            .unwrap_or(false);
+        let index = self.material_index(material, double_sided)?;
+        self.assembly.add(&source, &corners, world, index)
+    }
+
+    fn skin_weights(&self, node: u32, skeleton: &Skeleton, vertex_count: usize) -> Option<crate::source::SkinWeights> {
+        let known = &self.stage.symbols.known;
+        let joints = self.stage.attribute(node, known.joint_indices)?;
+        let indices = mesh::integers(&self.stage, node, known.joint_indices)?;
+        let weights = mesh::integers(&self.stage, node, known.joint_weights)?;
+        let width = joints.element_size.unwrap_or(1);
+        let rigid = joints.interpolation.is_some_and(|text| self.stage.text(text) == "constant");
+        let rows = if rigid { 1 } else { vertex_count };
+        if !(1..=64).contains(&width) || indices.len() != rows * width || weights.len() != indices.len() {
+            return None;
+        }
+        let order = self.stage.value(node, known.skel_joints).map(Value::names).unwrap_or(&skeleton.joint_paths);
+        let map: Vec<usize> = order.iter().map(|&path| skeleton.joint(path).unwrap_or(0)).collect();
+        Some(skin::packed(vertex_count, width, |vertex, component| {
+            let at = (if rigid { 0 } else { vertex * width }) + component;
+            let index = indices.get(at);
+            let weight = weights.get_f32(at);
+            if index < 0 || index as usize >= map.len() || !weight.is_finite() || weight <= 0.0 {
+                return None;
+            }
+            Some((map[index as usize] as u16, weight))
+        }))
+    }
+}
+
+fn clone_binding(binding: &Option<Binding>) -> Option<Binding> {
+    binding
+        .as_ref()
+        .map(|binding| Binding { path: binding.path.clone(), overrides_descendants: binding.overrides_descendants })
+}

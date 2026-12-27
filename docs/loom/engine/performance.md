@@ -149,6 +149,10 @@
 - **Parallel shaping.** When a layout has at least 16 texts that need new layouts (opening a screen, a large state change), they are shaped concurrently at infinite width before layout. Texts that then wrap are collected in one pass that uses estimated sizes, shaped together, and laid out again. The final frames equal a serial layout.
 - **Text.** CoreText layouts are cached per string, font and width. A single-line fast path skips the typesetter. A box laid out at width W serves every width from its used width up to W, multi-line included, since greedy line breaking is monotonic; truncated multi-line boxes only serve their own width. The cache keeps 4,000 boxes and evicts the least recently used. Colour comes from the context, so a colour change does not relayout.
 
+## See what is painted again
+
+Settings > Developer > Show Redraws marks it in the running app, on the Mac, Linux and Windows, in every build that shows the page: green around each part that is painted again, red around a window that is painted or built again as a whole. It is off after each start. On the Mac the marks follow the commits of Core Animation, so the frames of an animation that Core Animation runs itself aren't marked. What else they leave out is in Loom's `Devkit/desktop/README.md`, at `LoomView.showsRedraws`.
+
 ## Numbers
 
 10,000 contact rows, 420×720 window, release build, M5 Pro, three runs (`LoomLab --bench`):

@@ -6,7 +6,7 @@
     "peers.leaveChannels": {"value": null},
     "account.limits": {"value": {"premium": false, "free": {"channels": 500}, "max": {"channels": 1000}}},
     "account.config": {"value": false},
-    "time.now": {"value": 1797260400},
+    "app.now": {"value": 1797260400},
     "time.tzOffset": {"value": 0},
     "peers.inactiveChannels": {"value": [
       {"id": "101", "title": "Old News", "lastActivityDate": 1789387200},

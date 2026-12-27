@@ -309,6 +309,20 @@ def place_windows_bundles(output, ready):
     pending.replace(record)
 
 
+def place_program(source, target):
+    if target.is_file() and not target.is_symlink():
+        old, new = target.stat(), source.stat()
+        if (old.st_size, old.st_mode, old.st_mtime_ns) == (new.st_size, new.st_mode, new.st_mtime_ns):
+            with source.open("rb") as ready, target.open("rb") as placed:
+                a, b = bytearray(256 * 1024), bytearray(256 * 1024)
+                while size := ready.readinto(a):
+                    if placed.readinto(b) != size or a != b:
+                        break
+                else:
+                    return
+    shutil.copy2(source, target)
+
+
 def place_helpers(output, ready):
     bundles = ready / "bundles"
     if SYSTEM == "Linux":
@@ -322,7 +336,7 @@ def place_helpers(output, ready):
         place_windows_bundles(output, ready)
     for names in HELPERS.values():
         for name in names:
-            shutil.copy2(ready / name / PROGRAM(name), output / PROGRAM(name))
+            place_program(ready / name / PROGRAM(name), output / PROGRAM(name))
     shutil.copy2(GRAMMARS, output / GRAMMARS.name)
     if SYSTEM == "Windows":
         copy_swift_runtime(output)

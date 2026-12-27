@@ -17,12 +17,10 @@ final class LoomStreamCredentials {
         }
     }
 
-    func subscribe(_ backend: any LoomAppDataBackend, request: LoomReadRequest, update: @escaping (Value) -> Void) -> () -> Void {
+    func subscribe(_ backend: any LoomAppDataBackend, request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
         var current: String? = ""
         update(.null)
-        let cancel = backend.hub.subscribe([.string(request.operation.rawValue)] + request.values, start: { emit in
-            backend.start(request, emit)
-        }) { payload in
+        let deliver: (LoomAppDataUpdate) -> Void = { payload in
             let credentials: (String, String)?
             if case let .record(fields) = payload.value, let url = fields["url"]?.asString, let key = fields["key"]?.asString {
                 credentials = (url, key)
@@ -42,6 +40,8 @@ final class LoomStreamCredentials {
                 update(payload.value == .null ? .null : ["failed": true])
             }
         }
+        let cancel = request.values.isEmpty ? backend.startScoped(request, for: call, deliver)
+            : backend.hub.subscribe([.string(request.operation.rawValue)] + request.values, start: { backend.start(request, $0) }, deliver)
         return {
             cancel()
             self.lock.lock()
