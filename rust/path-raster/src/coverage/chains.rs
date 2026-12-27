@@ -13,8 +13,10 @@ pub struct Edge {
 
 impl Edge {
     #[inline(always)]
-    pub fn crossing(&self, y: f64) -> f64 {
-        self.x + (y - self.top) * self.slope
+    pub fn crossing(&self, y: f64, width: f64) -> f64 {
+        let x = self.x + (y - self.top) * self.slope;
+        let x = if x < width { x } else { width };
+        if x > 0.0 { x } else { 0.0 }
     }
 }
 
