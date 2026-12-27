@@ -22,8 +22,27 @@ fn push(character: char, result: &mut Vec<char>) {
         let parts = parts.into_iter().filter(|&part| part != TRAILING);
         return result.extend(parts.filter_map(char::from_u32));
     }
-    match DECOMPOSITIONS.binary_search_by_key(&value, |entry| entry.0) {
-        Ok(index) => result.extend(DECOMPOSITIONS[index].1.chars()),
+    const PAGES: usize = (DECOMPOSITIONS[DECOMPOSITIONS.len() - 1].0 as usize >> 8) + 1;
+    static START: [u16; PAGES + 1] = {
+        let mut start = [0; PAGES + 1];
+        let mut i = 0;
+        let mut page = 1;
+        while page <= PAGES {
+            while i < DECOMPOSITIONS.len() && DECOMPOSITIONS[i].0 < (page << 8) as u32 {
+                i += 1;
+            }
+            start[page] = i as u16;
+            page += 1;
+        }
+        start
+    };
+    let page = character as usize >> 8;
+    if page >= PAGES {
+        return result.push(character);
+    }
+    let entries = &DECOMPOSITIONS[START[page] as usize..START[page + 1] as usize];
+    match entries.binary_search_by_key(&value, |entry| entry.0) {
+        Ok(index) => result.extend(entries[index].1.chars()),
         Err(_) => result.push(character),
     }
 }

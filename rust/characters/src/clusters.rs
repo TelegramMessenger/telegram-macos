@@ -121,5 +121,5 @@ pub fn extends_the_last(character: char) -> bool {
 
 #[inline]
 pub fn combining_class(character: char) -> u8 {
-    find(character).1
+    if character < '\u{300}' { 0 } else { find(character).1 }
 }
