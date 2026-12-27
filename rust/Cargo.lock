@@ -113,6 +113,10 @@ name = "telegram-news-avatars"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-news-changes"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-pdf"
 version = "0.1.0"
 dependencies = [
