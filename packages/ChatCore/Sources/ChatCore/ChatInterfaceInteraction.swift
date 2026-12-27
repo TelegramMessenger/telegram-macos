@@ -279,10 +279,10 @@ public final class ChatInteraction {
         if let token = request.token { request.journey?.failedReplacement(token, reason: reason) }
     }
 
-    public func applyMediaReplacement(_ media: Media, request: ChatMediaReplacementRequest?) {
+    public func applyMediaReplacement(_ media: Media, request: ChatMediaReplacementRequest?, editedData: OpaqueEditedImageData? = nil) {
         guard let request, isCurrentMediaReplacement(request) else { return }
         mediaReplacementId = nil
-        update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(media) } } }
+        update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(media, editedData: editedData) } } }
         if let token = request.token { request.journey?.appliedReplacement(token) }
     }
 
@@ -1179,38 +1179,28 @@ public final class ChatInteraction {
         let analyticsContext = captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
-        let sessionId = mediaEditSessionId
-        if let editState = self.presentation.interfaceState.editState {
-            let oldState = ChatEditState(message: editState.message)
-            if force {
-                self.update({$0.withoutEditMessage().updatedUrlPreview(nil)})
-            } else {
-                switch editState.loadingState {
-                case .loading, .progress:
-                    if userInitiated { mediaEditJourney?.cancelSubmission() }
-                    mediaEditSubmissionId = nil
-                    editDisposable.set(nil)
-                    self.update({$0.updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(.none)})})})
-                    return
-                default:
-                    if oldState.inputState.inputText != editState.inputState.inputText, !editState.inputState.inputText.isEmpty {
-                        let spec = ChatPresentationDocument.actions.record("editCancel")
-                        LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { [weak self] answer in
-                            guard answer.ok else { return }
-                            let presentation = analyticsContext.beginPresentation()
-                            defer { presentation.end() }
-                            guard let self, self.mediaEditSessionId == sessionId else { return }
-                            if userInitiated { self.mediaEditJourney?.cancel() }
-                            self.update({$0.withoutEditMessage().updatedUrlPreview(nil)})
-                        }
-                    } else {
-                        if userInitiated { mediaEditJourney?.cancel() }
-                        self.update({$0.withoutEditMessage().updatedUrlPreview(nil)})
-                    }
-                }
-            }
+        guard let editState = presentation.interfaceState.editState else { return }
+        if !force, editState.loadingState != .none {
+            if userInitiated { mediaEditJourney?.cancelSubmission() }
+            mediaEditSubmissionId = nil
+            editDisposable.set(nil)
+            update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedLoadingState(.none) } } }
+            return
         }
-        
+        let sessionId = mediaEditSessionId
+        let discard = { [weak self] in
+            guard let self, self.mediaEditSessionId == sessionId else { return }
+            if !force, userInitiated { self.mediaEditJourney?.cancel() }
+            self.update { $0.withoutEditMessage().updatedUrlPreview(nil) }
+        }
+        guard !force, editState.editMedia != .keep || (!editState.inputState.inputText.isEmpty && editState.hasUnsavedChanges) else { return discard() }
+        let spec = ChatPresentationDocument.actions.record("editCancel")
+        LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { answer in
+            guard answer.ok else { return }
+            let presentation = analyticsContext.beginPresentation()
+            defer { presentation.end() }
+            discard()
+        }
     }
     
     public func invokeInitialAction(includeAuto: Bool = false, animated: Bool = true, action: ChatInitialAction? = nil) {
