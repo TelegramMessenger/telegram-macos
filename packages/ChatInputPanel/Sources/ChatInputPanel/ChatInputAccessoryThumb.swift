@@ -29,7 +29,7 @@ final class ChatInputAccessoryThumbs {
             guard largestRepresentationForPhoto(image) != nil else { return nil }
         } else { return nil }
         let id = media.id.map { "\($0.namespace):\($0.id)" } ?? "\(UInt(bitPattern: ObjectIdentifier(media).hashValue))"
-        let spoiler = reply?.context.coversMedia(of: message) == true ? "s" : "p"
+        let spoiler = model.context.coversMedia(of: message) ? "s" : "p"
         return "chatAccessory:thumb:\(reply != nil ? "r" : "e"):\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id):\(id):\(spoiler)"
     }
 
@@ -52,15 +52,15 @@ final class ChatInputAccessoryThumbs {
         } else if let edit = (model as? ChatInputAccessoryPreview)?.edit, let media = model.updatedMedia {
             let account = model.context.account, reference = MessageReference(edit)
             let size = NSMakeSize(30, 30)
-            let dimensions: CGSize?
+            let dimensions: CGSize?, isCovered = model.context.coversMedia(of: edit)
             if let image = media as? TelegramMediaImage {
                 let ref = ImageMediaReference.message(message: reference, media: image)
                 dimensions = largestRepresentationForPhoto(image)?.dimensions.size
-                signal = chatMessagePhotoThumbnail(account: account, imageReference: ref, scale: scale)
+                signal = isCovered ? chatSecretPhoto(account: account, imageReference: ref, scale: scale) : chatMessagePhotoThumbnail(account: account, imageReference: ref, scale: scale)
                 if !image.isLocalResource { fetch.set(chatMessagePhotoInteractiveFetched(account: account, imageReference: ref).start()) }
             } else if let file = media as? TelegramMediaFile, file.isVideo {
                 dimensions = file.dimensions?.size ?? (file.isStaticSticker ? nil : largestImageRepresentation(file.previewRepresentations)?.dimensions.size)
-                signal = chatMessageVideoThumbnail(account: account, fileReference: .message(message: reference, media: file), scale: scale)
+                signal = isCovered ? chatSecretMessageVideo(account: account, fileReference: .message(message: reference, media: file), scale: scale) : chatMessageVideoThumbnail(account: account, fileReference: .message(message: reference, media: file), scale: scale)
             } else { update(nil, true); return nil }
             guard let dimensions else { update(nil, true); return nil }
             arguments = TransformImageArguments(corners: LoomImageOptions(radius: 2), imageSize: dimensions.aspectFilled(size), boundingSize: size, scale: scale)

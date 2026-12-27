@@ -1,4 +1,5 @@
 import ChatHistoryModel
+import ChatModeTypes
 import Foundation
 import HostedRows
 import LoomCompiler
@@ -308,6 +309,12 @@ extension ChatHistoryMediaModeTests {
             let ev2 = AdminLogEvent(id: 101, peerId: peer.id, date: 1_800_000_020, action: .editMessage(prev: edit1, new: edit2))
             let (older, newer) = (logRow(edit1, ev1), logRow(edit2, ev2))
             XCTAssertTrue(edit1.stableId == edit2.stableId && older.stableId != newer.stableId && logRow(edit2, ev2).stableId == newer.stableId)
+            let hidden = edit1.withUpdatedText("The gardener").withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [.init(range: 4 ..< 12, type: .Spoiler)])])
+            for page in [nil, localTestPhoto(1)].map({ (photo: TelegramMediaImage?) in TelegramMediaWebpage(webpageId: MediaId(namespace: 0, id: 0), content: .Loaded(.init(url: "", displayUrl: "", hash: 0, type: "edited", websiteName: "Original", title: nil, text: hidden.text, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: true, imageIsVideoCover: false, image: photo, file: nil, story: nil, attributes: [], instantPage: nil))) }) {
+                let row = try XCTUnwrap(logRow(edit2.withUpdatedMedia([page]), .init(id: 102, peerId: peer.id, date: 1_800_000_030, action: .editMessage(prev: hidden, new: edit2))) as? ChatCompactTextItem)
+                _ = row.makeSize(460, oldWidth: 0)
+                XCTAssertEqual(((row.original ?? row.webpageLayout)?.textLayout?.value as? ChatTextSpans)?.spoilerRanges, [NSRange(location: 13, length: 8)])
+            }
             let model = ChatLoomHistoryModel()
             model.container.frame = NSRect(x: 0, y: 0, width: 460, height: 120)
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, newer)], updated: [], state: .down(false)))

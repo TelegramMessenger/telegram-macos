@@ -256,30 +256,23 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             self.factCheckLayout = nil
         }
 
-        if let content = ChatCompactTextEntry.editedOriginal(message, entry: entry, interaction: interaction) {
-            self.original = WPArticleLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wpPresentation(),
-                                            approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings,
-                                            autoplayMedia: entry.autoplayMedia, theme: presentation, mayCopyText: !message.isCopyProtected(cachedData: interaction.presentation.cachedData))
-        } else {
-            self.original = nil
+        let originalEntities: [MessageTextEntity]? = if case let .editMessage(previous, _)? = entry.additionalData.eventLog?.action { previous.textEntitiesAttribute?.entities } else { nil }
+        func article(_ content: TelegramMediaWebpageLoadedContent) -> WPArticleLayout {
+            WPArticleLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wpPresentation(),
+                            approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings, autoplayMedia: entry.autoplayMedia, theme: presentation,
+                            mayCopyText: !message.isCopyProtected(cachedData: interaction.presentation.cachedData), entities: originalEntities)
         }
+        self.original = ChatCompactTextEntry.editedOriginal(message, entry: entry, interaction: interaction).map(article)
         if case let .content(loaded)? = ChatCompactTextEntry.webpage(message, entry: entry, interaction: interaction) {
             let preview = ChatWebpagePreview(loaded, message: message)
-            let content = preview.content
-            let wp = wpPresentation()
             let mayCopy = !message.isCopyProtected(cachedData: interaction.presentation.cachedData)
-            let settings = entry.additionalData.automaticDownload.settings
-            let layout: WPLayout?
-            switch preview.kind {
-            case .article?:
-                layout = WPArticleLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wp,
-                                         approximateSynchronousValue: false, downloadSettings: settings, autoplayMedia: entry.autoplayMedia, theme: presentation, mayCopyText: mayCopy)
+            let layout: WPLayout? = switch preview.kind {
+            case .article?: article(preview.content)
             case .media?:
-                layout = WPMediaLayout(with: content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wp,
-                                       approximateSynchronousValue: false, downloadSettings: settings, autoplayMedia: entry.autoplayMedia, theme: presentation, mayCopyText: mayCopy,
-                                       uniqueGift: preview.uniqueGift)
-            case nil:
-                layout = nil
+                WPMediaLayout(with: preview.content, context: context, chatInteraction: interaction, parent: message, fontSize: presentation.fontSize, presentation: wpPresentation(),
+                              approximateSynchronousValue: false, downloadSettings: entry.additionalData.automaticDownload.settings, autoplayMedia: entry.autoplayMedia, theme: presentation,
+                              mayCopyText: mayCopy, entities: originalEntities, uniqueGift: preview.uniqueGift)
+            case nil: nil
             }
             (layout as? WPMediaLayout)?.parameters?.isProtected = !mayCopy || message.containsSecretMedia
             self.webpageLayout = layout.flatMap { layout in
