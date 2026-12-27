@@ -437,11 +437,15 @@ final class ChatListLoomRowsTests: XCTestCase {
         XCTAssertEqual(pending[0], .record(["height": .double(Double(ChatListLoomRows.rowHeight)), "id": .string("a"), "kind": .string("pending"), "next": .string("b")]))
 
         let plain = entries[0].entry, tagged = ChatListLoomBench.entries([ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1_700_000_000)[0]], mix: "tags")[0].entry
-        XCTAssertFalse(ChatListLoomRows.dependsOnWidth(plain, record: .record(["topic": .string("")])))
-        XCTAssertTrue(ChatListLoomRows.dependsOnWidth(tagged, record: .record(["topic": .string("")])))
-        XCTAssertTrue(ChatListLoomRows.dependsOnWidth(plain, record: .record(["topic": .string("Updates")])))
-        XCTAssertTrue(ChatListLoomRows.dependsOnWidth(plain, record: .record(["chips": .spans(.empty)])))
+        for (entry, fields, depends) in [(plain, ["topic": ""], false), (tagged, ["topic": ""], true), (plain, ["topic": "Updates"], true), (plain, ["chips": .spans(.empty)], true)] as [(UIChatListEntry, LoomRecord, Bool)] { XCTAssertEqual(ChatListLoomRows.dependsOnWidth(entry, record: .record(fields)), depends) }
         XCTAssertFalse(ChatListLoomRows.dependsOnWidth(.space, record: ChatListLoomRows.spaceRecord(key: "space")))
+        let preparation = ChatListLoomBody.Preparation(context: SearchCaptionTestContext(peerId: PeerId(1)), groupId: .root, savedMessages: false, window: 0)
+        preparation.prepare([], width: 380) { _ in fatalError() }
+        XCTAssertEqual([(380, ["a"]), (300, ["a"]), (300, ["a"]), (380, [])].map { (width: CGFloat, dependent: Set<String>) -> CGFloat? in
+            _ = preparation.viewWidth.swap(width); preparation.cache.tagged = dependent
+            preparation.prepareLatest(resized: true) { _ in fatalError() }
+            return preparation.prepared.swap(nil)?.width
+        }, [380, 300, nil, nil])
 
         let deferCache = ChatListLoomRows.Cache()
         let baseNow: Double = 1_700_000_000, day0: Double = 1_699_920_000, day1: Double = day0 + 86_400
