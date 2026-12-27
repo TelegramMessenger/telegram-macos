@@ -112,7 +112,6 @@ on validated(start, result) {
     } else if found || (id != selection && find(data.items, peer => peer.id == id) != nil) {
         if id != selection {
             selection = id
-            chats.refreshSelection()
             navigate.chat(id)
         }
         if step.id != nil { ui.closeModals(true) } else { ui.revealMinimal(id, step.direction > 0 ? "top" : "bottom") }

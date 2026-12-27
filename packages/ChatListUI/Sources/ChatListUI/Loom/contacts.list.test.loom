@@ -66,6 +66,21 @@ test "two quick moves start the second lookup at the next visible contact" {
     expectCall("ui.revealMinimal", args: ["2", "top"])
 }
 
+test "keys on either side of the first reply do not refresh the previous chat" {
+    scenario("forward")
+    handle("moveSelection", args: [1, true])
+    advance(100)
+    expectCall("navigate.chat", args: ["1"])
+    expectCall("chats.refreshSelection", count: 0)
+    handle("moveSelection", args: [1, true])
+    set(location: ["peer": "1", "thread": false, "revision": 1])
+    handle("change", args: ["location"])
+    advance(100)
+    expectCall("contacts.firstVisible", args: [["2", "3", "4", "5"]])
+    expect(selection == "2")
+    expectCall("navigate.chat", args: ["2"])
+}
+
 test "two wrapping moves skip the hidden candidate before counting the next step" {
     scenario("hidden")
     set(selection: "1")
