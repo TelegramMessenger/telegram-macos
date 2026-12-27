@@ -47,7 +47,6 @@ class PortableCallWindow: PortableWindow, PeerCallWindow {
     }
 
     private func attachCall(_ content: LoomScreenHost) {
-        content.view.cornerRadius = 20
         content.view.alphaValue = 1
         fill(with: content.view)
     }
