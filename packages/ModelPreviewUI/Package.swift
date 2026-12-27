@@ -43,6 +43,7 @@ let targets: [Target] = [
     .target(name: "ModelPreviewReaders", dependencies: [
         .product(name: "BoundedInflate", package: "BoundedInflate"),
         .product(name: "LoomModelPayload", package: "Loom"),
+        .product(name: "TelegramRust", package: "TelegramRust"),
     ]),
     .testTarget(name: "ModelPreviewReadersTests", dependencies: [
         "ModelPreviewReaders",
@@ -58,7 +59,7 @@ let targets: [Target] = [
     .testTarget(name: "ModelPreviewClientTests", dependencies: [
         "ModelPreviewCore", services,
     ] + bulk),
-    .target(name: "ModelPreviewScene", dependencies: [services] + scene),
+    .target(name: "ModelPreviewScene", dependencies: [services, .product(name: "TelegramRust", package: "TelegramRust")] + scene),
     .testTarget(name: "ModelPreviewSceneTests", dependencies: [
         "ModelPreviewCore", "ModelPreviewGLTF", "ModelPreviewScene", services, .product(name: "LoomCompiler", package: "Loom"),
     ] + scene),
@@ -123,6 +124,7 @@ let package = Package(
         .package(name: "Loom", path: "../Loom"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + uiPackages + macPackages,
     targets: targets + uiTargets + macTargets
 )

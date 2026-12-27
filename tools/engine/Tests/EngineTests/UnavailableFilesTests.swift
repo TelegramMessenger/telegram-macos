@@ -11,17 +11,25 @@ import XCTest
 final class UnavailableFilesTests: FolderTests {
     func testSettingsAreSavedAndLookedUpUnderOneKey() {
         for key in [PreferencesKeys.secureBotStorageState, PreferencesKeys.serverSuggestionInfo] {
-            (0 ..< 1000).map { _ in memset(malloc(12)!, 0xff, 12)! }.forEach { free($0) }
+            (0 ..< 1000).map { _ in ValueBoxKey(length: 12) }.forEach { $0.setInt64(4, value: -1) }
             XCTAssertEqual(key().getInt64(4), 0)
         }
     }
 
-    func testTrafficIsCounted() {
-        let usage = MTNetworkUsageManager(info: .init(filePath: root.path + "/usage", incomingWWANKey: 0, outgoingWWANKey: 1, incomingOtherKey: 2, outgoingOtherKey: 3))
-        for total in [Int64(700), 1400] {
-            usage.addIncomingBytes(700, interface: .wifi)
-            XCTAssertEqual(awaited(usage.currentStats(forKeys: [0, 1, 2, 3], reset: [], set: [:])), [0: 0, 1: 0, 2: total, 3: 0])
+    private func usage(_ name: String = "usage") -> MTNetworkUsageManager {
+        MTNetworkUsageManager(info: .init(filePath: root.path + "/" + name, incomingWWANKey: 0, outgoingWWANKey: 1, incomingOtherKey: 2, outgoingOtherKey: 3))
+    }
+
+    func testTrafficIsCounted() throws {
+        XCTAssertEqual(awaited(usage("missing/usage").currentStats(forKeys: [0, 1], reset: [], set: [:])), [0: 0, 1: 0])
+        let file = root.appendingPathComponent("usage"), usage = usage()
+        try Data([0x08, 0x07, 0x06, 0x05, 0x04, 0x03, 0x02, 0x01, 0x34, 0x12]).write(to: file)
+        for total in [Int64(0), 700, 1400] {
+            if total > 0 { usage.addIncomingBytes(700, interface: .wifi) }
+            XCTAssertEqual(awaited(usage.currentStats(forKeys: [0, 1, 2, 3], reset: [], set: [:])), [0: 0x0102030405060708, 1: 0x1234, 2: total, 3: 0])
         }
+        XCTAssertEqual(awaited(usage.currentStats(forKeys: [0, 2, 3], reset: [0], set: [3: 99])), [0: 0, 2: 1400, 3: 99])
+        XCTAssertEqual(try Data(contentsOf: file).subdata(in: 16 ..< 24), Data([0x78, 0x05, 0, 0, 0, 0, 0, 0]))
     }
 
     func testADamagedDatabaseIsReplacedAtTheStart() throws {

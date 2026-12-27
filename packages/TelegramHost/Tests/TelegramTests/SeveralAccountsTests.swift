@@ -5,6 +5,7 @@ import ChatCore
 import LoomCore
 import LoomSignalBridge
 import LoomUI
+import NetworkPrimitives
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -61,13 +62,38 @@ extension OpenAccounts.Host {
 }
 
 class OfflineAccountsTestCase: XCTestCase {
+    final class Server: OfflineServer {
+        var answer: (String) -> Any? = { _ in nil }
+        private let queue = Queue(name: "OfflineAccountsTestCase.Server")
+        private let log = Atomic<[String]>(value: [])
+
+        var asked: [String] { log.with { $0 } }
+
+        override func add(_ request: NetworkEngineRequest) -> Disposable {
+            let name = request.metadata.description
+            _ = log.modify { $0 + [name] }
+            guard let answer = answer(name) else { return EmptyDisposable }
+            queue.justDispatch {
+                guard let error = answer as? MTRpcError else {
+                    return request.completed(.success(NetworkEngineResponse(result: BoxedMessage(answer), info: NetworkEngineResponseInfo(timestamp: Date().timeIntervalSince1970, networkType: 0, duration: 0.01))))
+                }
+                if !request.shouldContinueAfterError(NetworkEngineErrorContext(floodWaitSeconds: 0, floodWaitErrorText: nil, internalServerErrorCount: 1)) {
+                    request.completed(.failure(NetworkEngineRequestFailure(error: error, info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
+                }
+            }
+            return EmptyDisposable
+        }
+    }
+
     static var loggers: [Logger] = []
 
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent("several-accounts-" + UUID().uuidString)
+    let server = Server()
     var shared: StartShared!
+    lazy var window = PortableWindow(size: CGSize(width: 900, height: 640))
 
     func offlineHost() -> OpenAccounts.Host {
-        .offline(at: folder.path, manager: shared.accountManager)
+        .offline(at: folder.path, manager: shared.accountManager, server: server)
     }
 
     func signIn(_ id: Int64, state: PreferencesEntry? = nil) throws {
@@ -82,7 +108,6 @@ class OfflineAccountsTestCase: XCTestCase {
 }
 
 final class SeveralAccountsTests: OfflineAccountsTestCase {
-    private let window = PortableWindow(size: CGSize(width: 900, height: 640))
     private var libraries: StartLibraries!
 
     override func setUpWithError() throws {
@@ -105,11 +130,6 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         addTeardownBlock { _ = modal }
         _ = modal.screen.view
         return try XCTUnwrap(modal.screen.loomView)
-    }
-
-    private func canAdd(_ page: LoomView, _ expected: Bool) -> Bool {
-        let settles = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in page.runtime.value(of: "canAddAccount") == .bool(expected) }, object: nil)
-        return XCTWaiter().wait(for: [settles], timeout: 10) == .completed
     }
 
     private func checkTheWarning(of page: LoomView) {
@@ -147,11 +167,6 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         XCTAssertEqual(shown, 2)
     }
 
-    private func isReleased(_ objects: @escaping () -> [AnyObject?]) -> Bool {
-        let released = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in objects().allSatisfy { $0 == nil } }, object: nil)
-        return XCTWaiter().wait(for: [released], timeout: 10) == .completed
-    }
-
     private func showAndLeave(_ id: Int64, _ environment: LoomUIEnvironment, leaving: () throws -> Void = {}) throws -> () -> AnyObject? {
         shared.switchToAccount(id: try XCTUnwrap(shared.openAccounts.state?.accounts.first { $0.1.peerId == self.person(id) }?.0), action: nil)
         let account = try XCTUnwrap(value(shared.activeAccounts) { $0.primary?.peerId == self.person(id) }?.primary)
@@ -180,7 +195,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         }
         let environment = LoomUIEnvironment { [libraries] in libraries!.context() }
         let left = try (0 ..< 6).map { try showAndLeave(Int64($0 % 2 + 1), environment) }.dropLast()
-        XCTAssertTrue(isReleased { left.map { $0() } }, "\(left.filter { $0() != nil }.count) of 5 account contexts are still there")
+        XCTAssertTrue(wait { left.allSatisfy { $0() == nil } }, "\(left.filter { $0() != nil }.count) of 5 account contexts are still there")
 
         weak var loggedOut: Account?
         let last = try showAndLeave(2, environment) {
@@ -188,7 +203,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
             _ = value(logoutFromAccount(id: try XCTUnwrap(loggedOut).id, accountManager: shared.accountManager, alreadyLoggedOutRemotely: false))
             _ = value(shared.activeAccounts) { $0.accounts.count == 1 }
         }
-        XCTAssertTrue(isReleased { [last(), loggedOut] }, "after logging out the context is \(last() == nil ? "gone" : "there"), the account \(loggedOut == nil ? "gone" : "there")")
+        XCTAssertTrue(wait { last() == nil && loggedOut == nil }, "after logging out the context is \(last() == nil ? "gone" : "there"), the account \(loggedOut == nil ? "gone" : "there")")
     }
 
     func testTheWarningTheLimitOfThreeAndTheAccountThatOpensAfterLoggingOut() throws {
@@ -199,14 +214,14 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
             page.context.libraries.callAction("account.add", [], LoomCall(origin: page, send: { _, _ in }))
             try signIn(Int64(id))
         }
-        XCTAssertTrue(canAdd(page, false))
+        XCTAssertTrue(wait { page.runtime.value(of: "canAddAccount") == .bool(false) })
 
         page = try logOutPage()
         page.context.libraries.callAction("account.logout", [], LoomCall(origin: page, send: { _, _ in }))
         let left = try XCTUnwrap(value(shared.activeAccounts) { $0.accounts.count == 2 })
         XCTAssertEqual(left.accounts.map { $0.1.peerId }, [person(1), person(2)])
         XCTAssertNil(left.currentAuth)
-        XCTAssertTrue(canAdd(page, true))
+        XCTAssertTrue(wait { page.runtime.value(of: "canAddAccount") == .bool(true) })
         let primary = try XCTUnwrap(left.primary)
         XCTAssertEqual(primary.peerId, person(1))
         XCTAssertEqual((value(primary.postbox.transaction { $0.getPeer(primary.peerId) }) ?? nil)?.debugDisplayTitle, "Person 1")
@@ -233,8 +248,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         try Data().write(to: song)
         let wrapper = APSingleWrapper(resource: LocalFileReferenceMediaResource(localFilePath: song.path, randomId: 1), name: nil, performer: nil, duration: 1, id: 0)
         host.show(APSingleResourceController(context: context, wrapper: wrapper, streamable: false), attachVisible: nil)
-        let arrives = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in host.hasActiveCall }, object: nil)
-        wait(for: [arrives], timeout: 30)
+        XCTAssertTrue(wait { host.hasActiveCall })
 
         other.network.loggedOut?()
         XCTAssertEqual(value(host.activeAccounts) { $0.accounts.count == 1 }?.accounts.map { $0.1.peerId }, [account.peerId])

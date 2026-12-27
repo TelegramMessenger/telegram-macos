@@ -16,11 +16,8 @@ import LoomUI
 
 private func openCalendarWithEvent(date: Date, title: String) {
     let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withColonSeparatorInTime]
+    formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime]
     formatter.timeZone = TimeZone.current
-
-    let startDate = formatter.string(from: date).replacingOccurrences(of: "-", with: "").replacingOccurrences(of: ":", with: "")
-    let endDate = formatter.string(from: date.addingTimeInterval(3600)).replacingOccurrences(of: "-", with: "").replacingOccurrences(of: ":", with: "")
 
     let escapedTitle = title.replacingOccurrences(of: ",", with: "\\,").replacingOccurrences(of: "\n", with: "\\n")
 
@@ -29,8 +26,8 @@ private func openCalendarWithEvent(date: Date, title: String) {
         "VERSION:2.0",
         "PRODID:-//Telegram//macOS//EN",
         "BEGIN:VEVENT",
-        "DTSTART:\(startDate)",
-        "DTEND:\(endDate)",
+        "DTSTART:\(formatter.string(from: date))",
+        "DTEND:\(formatter.string(from: date.addingTimeInterval(3600)))",
         "SUMMARY:\(escapedTitle)",
         "END:VEVENT",
         "END:VCALENDAR"
@@ -38,11 +35,8 @@ private func openCalendarWithEvent(date: Date, title: String) {
 
     let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("telegram_event_\(UUID().uuidString).ics")
 
-    do {
-        try icsContent.write(to: tempURL, atomically: true, encoding: .utf8)
-        Platform.current.workspace.open(tempURL)
-    } catch {
-    }
+    guard (try? icsContent.write(to: tempURL, atomically: true, encoding: .utf8)) != nil else { return }
+    Platform.current.workspace.open(tempURL)
 }
 
 public enum ChatMessageEntities {
@@ -126,18 +120,16 @@ public enum ChatMessageEntities {
     public static func formattedDateData(_ format: MessageTextEntityType.DateTimeFormat?, date: Int32, message: Message?,
                                          context: any AccountContextProtocol) -> TextViewFormattedDateData {
         let effectiveFormat = format ?? .full(timeFormat: .long, dateFormat: .long, dayOfWeek: false)
-        let isRelative = if case .relative = format { true } else { false }
         let fullDate = stringForFullDate(timestamp: date)
-        return TextViewFormattedDateData(text: formatDateTimeEntity(format: effectiveFormat, date: date), date: date, isRelative: isRelative, fullDate: fullDate, menuPick: { id in
+        return TextViewFormattedDateData(text: formatDateTimeEntity(format: effectiveFormat, date: date), date: date, fullDate: fullDate, menuPick: { id in
             switch id {
             case "copy":
                 Platform.current.pasteboard.copy(fullDate)
                 LoomAppUI.toast(L.share.linkCopied, for: context.window)
             case "remind":
+                guard let message else { return }
                 showDateSelector(context: context, defaultDate: Date(timeIntervalSince1970: TimeInterval(date)), mode: .schedule(context.peerId), selectedAt: { date, repeatPeriod in
-                    if let message {
-                        _ = Sender.forwardMessages(messageIds: [message.id], context: context, peerId: context.peerId, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
-                    }
+                    _ = Sender.forwardMessages(messageIds: [message.id], context: context, peerId: context.peerId, threadId: nil, atDate: date, repeatPeriod: repeatPeriod).start()
                     context.openChat(.peer(context.peerId), mode: .scheduled)
                 })
             case "calendar":

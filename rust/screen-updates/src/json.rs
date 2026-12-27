@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 const MAX_DEPTH: usize = 513;
+const BLOCK: usize = 16;
 const MAX_DOUBLE_DIGITS: usize = 17;
 const MAX_EXPONENT_BYTES: usize = 4;
 const LONE_COPYRIGHT_SIGN: u8 = 0xA9;
@@ -188,15 +189,24 @@ impl<'a> Reader<'a> {
         if !self.take(b"\"") {
             return None;
         }
-        let is_plain = |byte| byte >= b' ' && byte != b'"' && byte != b'\\';
-        let mut text = Cow::Borrowed(self.take_while(is_plain));
+        let mut text = Cow::Borrowed(self.plain_text());
         while !self.take(b"\"") {
             let text = text.to_mut();
             text.push(self.escape()?);
-            text.push_str(self.take_while(is_plain));
+            text.push_str(self.plain_text());
         }
         let without_mark = text.strip_prefix(BYTE_ORDER_MARK).map(|rest| Cow::Owned(rest.to_owned()));
         Some(without_mark.unwrap_or(text))
+    }
+
+    fn plain_text(&mut self) -> &'a str {
+        let is_plain = |byte| (byte >= b' ') & (byte != b'"') & (byte != b'\\');
+        let blocks = self.rest().as_chunks::<BLOCK>().0;
+        let is_plain_block = |block: &&[u8; BLOCK]| block.iter().fold(true, |all, byte| all & is_plain(*byte));
+        let start = self.place;
+        self.place += blocks.iter().take_while(is_plain_block).count() * BLOCK;
+        self.take_while(is_plain);
+        self.text.get(start..self.place).unwrap_or_default()
     }
 
     fn escape(&mut self) -> Option<char> {

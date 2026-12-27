@@ -37,10 +37,7 @@ extension MainShellCore {
 
     func showSettingsMenu(_ event: PlatformInputEvent) {
         let shared = context.sharedContext
-        let passcode = shared.accountManager.transaction { transaction -> Bool in
-            if case .none = transaction.getAccessChallengeData() { return false }
-            return true
-        }
+        let passcode = shared.accountManager.transaction { $0.getAccessChallengeData() != .none }
         let settings = appNotificationSettings(accountManager: shared.accountManager) |> take(1)
         let accounts = shared.activeAccountsWithInfo |> take(1) |> mapToSignal { value -> Signal<([AccountWithInfo], [AccountRecordId: Int32]), NoError> in
             let accounts = value.accounts
@@ -73,7 +70,7 @@ extension MainShellCore {
                 LoomScreens.open("settings.passcode_settings", context: self.context, presentation: .push)
             case "toggleMute":
                 let time = Int32(Date().timeIntervalSince1970 + 2 * 60 * 60)
-                _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.withUpdatedMuteUntil(muted ? 0 : time) }).start()
+                _ = updateInAppNotificationSettingsInteractively(accountManager: context.sharedContext.accountManager, { $0.with(\.muteUntil, muted ? 0 : time) }).start()
             case let action?:
                 self?.performSettingsAction(action)
             default:

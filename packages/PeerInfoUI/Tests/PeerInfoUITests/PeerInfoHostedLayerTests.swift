@@ -16,9 +16,7 @@ final class PeerInfoHostedLayerTests: XCTestCase {
     }
 
     private func avatarPage(move: Bool = false) throws -> (page: PeerInfoLoomPage, screen: LoomScreenController, view: LoomView) {
-        UITestBootstrap.install()
-        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
-        page.attach(environment: testLightEnvironment(), account: NSObject())
+        let page = testPage()
         let screen = try XCTUnwrap(page.screen), view = try XCTUnwrap(screen.loomView)
         screen.view.setFrameSize(CGSize(width: 400, height: 600))
         let row: [String: Value] = ["media": .string("peerinfo-row:1"), "height": .double(320)]
@@ -85,9 +83,7 @@ final class PeerInfoHostedLayerTests: XCTestCase {
     }
 
     func testMediaPageClipFollowsTheScreenSize() throws {
-        UITestBootstrap.install()
-        let page = PeerInfoLoomPage(frame: CGRect(x: 0, y: 0, width: 400, height: 600))
-        page.attach(environment: testLightEnvironment(), account: NSObject())
+        let page = testPage()
         let screen = try XCTUnwrap(page.screen)
         screen.pageClip = LoomPageClip(top: 128, cornerRadius: 20)
         XCTAssertEqual(screen.view.layer?.mask?.frame, CGRect(x: 0, y: 128, width: 400, height: 472))

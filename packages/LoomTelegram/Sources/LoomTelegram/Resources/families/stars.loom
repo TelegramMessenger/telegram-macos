@@ -430,8 +430,8 @@ component StarsScene(role, shown = false, id = "") {
     if gift {
         ZStack {
             Media(premium ? "scene:premiumStar" : "scene:goldenStar").value(shown ? 1 : 0)
-                .tint(premium ? "#00000000" : "background").playback(["canvasScale": 2])
-                .frame(width: 340, height: 180).accessibility(role: "none").id(id)
+                .tint(premium ? "#00000000" : "groupedBackground").playback(["canvasScale": 2])
+                .frame(height: 180).fillWidth().accessibility(role: "none").id(id)
         }.frame(height: premium ? 80 : 70).fillWidth().alignsOverflow()
     } else if role == "tonBalance" {
         Media("scene:diamond").tint("background").playback(["interactive": true]).frame(height: 150).fillWidth().accessibility(role: "none").id(id)
@@ -985,10 +985,10 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
             }.frame(width: min(132, max(102, leftWidth + 10))).fillHeight().background("#F1F1F1|#232E3C").border("#E8E8E8|#313D49", trailing: 1, bottom: last ? 0 : 1)
             HStack(spacing: 0, alignment: .center) {
                 if (row.leftAvatar ?? "") != "" {
-                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).padding(trailing: 8).accessibility(role: "none")
+                    Avatar(image: row.leftAvatar, size: 26, shape: .circle).margin(trailing: 8).accessibility(role: "none").id("avatar." + row.id)
                 }
                 if row.spans != nil {
-                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10)
+                    Text(spans: map(row.spans, part => part.link != nil ? [...part, "color": "accent"] : part)).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 10).id("value." + row.id)
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 10)
                 }
@@ -1016,10 +1016,10 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
             TableLabelCell(text: label, width: leftWidth)
             HStack(spacing: 0, alignment: .center) {
                 if (row.leftAvatar ?? "") != "" {
-                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).padding(trailing: 5).accessibility(role: "none")
+                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).margin(trailing: 5).accessibility(role: "none").id("avatar." + row.id)
                 }
                 if row.spans != nil {
-                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12)
+                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12).id("value." + row.id)
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
                 }
@@ -1722,6 +1722,7 @@ component MarketBalancePill(width, caption, single) {
     }.padding(leading: 12, top: 6, trailing: 12).justify(.start).pixelCenter().frame(width: width, height: 44)
         .glass(radius: 22, interactive: true)
 }
+component MarketplaceGround() { Rect().fillWidth().fillHeight().background("card") }
 component MarketplaceHeaderEdge(height, blur, colors, stops) {
     ZStack(alignment: .topLeading) {
         if blur {
@@ -1764,7 +1765,10 @@ component MarketPurchaseFrame() {
     ButtonFrame { content }.frame(height: 40).fillWidth().glass(radius: 20, tint: .accent, interactive: true)
 }
 component MarketLoadingPanel(inset) {
-    VStack(spacing: 10) { content }.fillWidth().padding(top: inset ?? 0).background(inset == nil ? "clear" : "card")
+    ZStack(alignment: .topLeading) {
+        if inset != nil { MarketplaceGround() }
+        VStack(spacing: 10) { content }.fillWidth().padding(top: inset ?? 0)
+    }.fillWidth()
 }
 component AuctionDetailLabel(label, hairline, width, height) {
     HStack(spacing: 0) {

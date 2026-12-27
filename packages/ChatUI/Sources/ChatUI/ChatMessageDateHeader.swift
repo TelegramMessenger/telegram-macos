@@ -44,13 +44,7 @@ extension ChatLoomHistoryDateItem {
         if action == "direct" {
             beforeCalendarOrDirectJump()
         } else if action == "calendar" {
-            let chatLocation = interaction.chatLocation
-            if interaction.showCalendar(at: Date(timeIntervalSince1970: TimeInterval(timestamp)), before: beforeCalendarOrDirectJump, select: { [weak interaction] date in
-                guard let interaction, interaction.chatLocation == chatLocation else { return }
-                interaction.jumpToDate(date)
-            }) {
-                return
-            }
+            if interaction.showCalendar(at: Date(timeIntervalSince1970: TimeInterval(timestamp)), before: beforeCalendarOrDirectJump) { return }
         }
         if let location = messageCountLocation, case let .peer(_, _, _, _, _, minDate?, _) = location {
             interaction.jumpToDate(Date(timeIntervalSince1970: TimeInterval(minDate)))
@@ -62,16 +56,9 @@ extension ChatLoomHistoryDateItem {
 
     var messageCountLocation: SearchMessagesLocation? {
         guard let interaction = chatInteraction, !interaction.isLogInteraction, !interaction.isGlobalSearchMessage,
-              interaction.peerId.namespace != Namespaces.Peer.SecretChat, interaction.hiddenChatsFloor == nil else {
-            return nil
-        }
-        switch interaction.mode {
-        case .history, .thread:
-            break
-        default:
-            return nil
-        }
-        guard let range = chatDateMessageRange(timestamp: timestamp, timeDifference: interaction.interactionContext.timeDifference) else {
+              interaction.peerId.namespace != Namespaces.Peer.SecretChat, interaction.hiddenChatsFloor == nil,
+              interaction.mode == .history || interaction.mode.threadMode != nil,
+              let range = chatDateMessageRange(timestamp: timestamp, timeDifference: interaction.interactionContext.timeDifference) else {
             return nil
         }
         return .peer(peerId: interaction.peerId, fromId: nil, tags: nil, reactions: nil, threadId: interaction.chatLocation.threadId, minDate: range.min, maxDate: range.max)

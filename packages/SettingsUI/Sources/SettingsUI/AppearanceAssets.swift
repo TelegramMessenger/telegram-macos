@@ -271,11 +271,14 @@ public final class AppearanceAssets: LoomBoundLibrary {
 
     func selectDockIcon(_ id: String) {
         guard let icon = dockIcons[id] else { return }
-        _ = updateDockSettings(accountManager: accountManager, { $0.withUpdatedIcon(icon.file.fileName) }).startStandalone()
+        _ = updateDockSettings(accountManager: accountManager, { $0.with(\.iconSelected, icon.file.fileName) }).startStandalone()
     }
 
     func resetTheme() {
-        _ = updateThemeInteractivetly(accountManager: accountManager, f: { $0.resettingToDefaults() }).start()
+        let systemIsDark = Platform.current.application.effectiveAppearance == .dark
+        _ = (autoNightSettings(accountManager: accountManager) |> take(1) |> mapToSignal { [accountManager] night in
+            updateThemeInteractivetly(accountManager: accountManager) { $0.resettingToDefaults().following(night, systemIsDark: systemIsDark) }
+        }).start()
     }
 
     private static func defaultSource(_ settings: ThemePaletteSettings, dark: Bool) -> InstallThemeSource {
@@ -468,7 +471,7 @@ public final class AppearanceAssets: LoomBoundLibrary {
             "nameColors": nameColors,
             "saturation": .double(settings.contentFilter.saturation),
             "tint": settings.contentFilter.tint.map { .int(Int($0)) } ?? .null,
-            "families": .list(ThemeFontFamily.allCases.map { .string($0.rawValue) }),
+            "families": .list(ThemeFontFamily.allCases.filter(\.isAvailable).map { .string($0.rawValue) }),
             "fontFamily": .string(settings.fontFamily.rawValue),
             "systemBased": .bool(snapshot.autoNight.systemBased),
             "scheduled": .bool(snapshot.autoNight.schedule != nil),

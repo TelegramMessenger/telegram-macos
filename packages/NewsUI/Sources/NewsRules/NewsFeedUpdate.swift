@@ -1,24 +1,18 @@
 import Foundation
 
 package enum NewsScroll {
-    case initial
-    case keep
-    case top
+    case initial, keep, top
     case bottom(AnyHashable)
 }
 
 package enum NewsFeedScroll {
-    case keep
-    case saveVisible
-    case top
+    case keep, saveVisible, top
     case bottom(AnyHashable)
 
     package var keepsPosition: Bool {
         switch self {
-        case .keep, .saveVisible:
-            return true
-        case .top, .bottom:
-            return false
+        case .keep, .saveVisible: return true
+        case .top, .bottom: return false
         }
     }
 }
@@ -30,10 +24,7 @@ package struct NewsFeedUpdate {
     package let scroll: NewsFeedScroll
 
     package init(deleted: [Int], inserted: [(Int, NewsRow)], updated: [(Int, NewsRow)], scroll: NewsFeedScroll) {
-        self.deleted = deleted
-        self.inserted = inserted
-        self.updated = updated
-        self.scroll = scroll
+        (self.deleted, self.inserted, self.updated, self.scroll) = (deleted, inserted, updated, scroll)
     }
 
     package var onlyUpdates: Bool { deleted.isEmpty && inserted.isEmpty }
@@ -46,16 +37,24 @@ package struct NewsFeedUpdate {
 
 package func newsFeedScroll(_ scroll: NewsScroll, leftIds: [AnyHashable], rightIds: [AnyHashable], preservesPrepends: Bool) -> NewsFeedScroll {
     switch scroll {
-    case .initial:
-        return .keep
-    case .top:
-        return .top
-    case let .bottom(stableId):
-        return .bottom(stableId)
+    case .initial: return .keep
+    case .top: return .top
+    case let .bottom(stableId): return .bottom(stableId)
     case .keep:
-        let common = Set(leftIds).intersection(rightIds)
-        let keepsOrder = leftIds.filter { common.contains($0) } == rightIds.filter { common.contains($0) }
-        let prepended = (rightIds.firstIndex(where: { common.contains($0) }) ?? 0) > 0
-        return (!keepsOrder || prepended) && preservesPrepends ? .saveVisible : .keep
+        guard preservesPrepends, !leftIds.isEmpty, !rightIds.isEmpty else { return .keep }
+        var codes: [AnyHashable: Int64] = [:]
+        codes.reserveCapacity(leftIds.count + rightIds.count)
+        var next: Int64 = 0
+        let out = newsRunChanges(leftCount: leftIds.count, rightCount: rightIds.count, preservesPrepends: true) { input in
+            for id in leftIds {
+                let code = codes[id] ?? { next += 1; codes[id] = next; return next }()
+                input.append(contentsOf: [1, 0, UInt64(bitPattern: code)])
+            }
+            for id in rightIds {
+                let code = codes[id] ?? { next += 1; codes[id] = next; return next }()
+                input.append(contentsOf: [1, 0, UInt64(bitPattern: code)])
+            }
+        }
+        return out.count >= 4 && out[3] != 0 ? .saveVisible : .keep
     }
 }

@@ -288,6 +288,15 @@ test "compact skin rows preserve the open action" {
     expectCall("app.activateRow", args: ["chat-2", "open"])
 }
 
+test "a long name in a row with tags leaves the unread count in its place" {
+    set(rows: ["width": 380, "head": [], "pinned": [], "rest": [
+        ["id": "short", "kind": "chat", "inset": 70, "typing": "", "badge": "77", "chatType": "group", "senderName": "Bob", "title": "Lab", "topic": "", "text": [["text": "A photo"]], "mediaPreviews": [["image": "a"]], "tags": [["text": "WORK", "color": "accent"]], "date": "12:04"],
+        ["id": "long", "kind": "chat", "inset": 70, "typing": "", "badge": "77", "chatType": "group", "senderName": "A very long name that goes on and on until the end of the row and then a little further", "title": "Lab", "topic": "", "text": [["text": "A photo"]], "mediaPreviews": [["image": "a"]], "tags": [["text": "WORK", "color": "accent"]], "date": "12:04"]
+    ]])
+    expect(element("badges-short").frame.x > 300)
+    expect(element("badges-long").frame.x == element("badges-short").frame.x)
+}
+
 test "compact skin rows show the button of a mini app in place of the pin" {
     set(tokens: ["chatRowHeight": 62])
     set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
@@ -520,6 +529,19 @@ test "pin moves update the visible order and ignore invalid positions" {
     expectCall("chats.movePinned", count: 2)
 }
 
+test "a chat menu aligns its opening separator with the pointer only when Open in Window comes first" {
+    handle("rowMenu", args: [["peer": true, "unread": true]])
+    expectCall("ui.menu", args: ["rowMenuPick", [
+        ["title": "Open In Window", "icon": "menu_open_with", "id": ["openInWindow"]],
+        ["separator": true],
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]
+    ], "rowMenuHover", ["firstSeparatorCenter": 7]])
+    handle("rowMenu", args: [["kind": "read", "readable": true, "unread": true]])
+    expectCall("ui.menu", args: ["rowMenuPick", [
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]
+    ], "rowMenuHover", nil])
+}
+
 test "list paging, native file drops and menu actions retain their target" {
     handle("scrollEnd", args: [])
     expectCall("chats.pageDialogs", args: ["bottom"])
@@ -549,4 +571,41 @@ test "a row says who wrote the last message, its text and its date after the nam
     expect(chatSpoken(["chatType": "channel", "senderName": "News", "spoken": "Results are in", "date": "Mon"]) == "Results are in, Mon")
     expect(chatSpoken(["spoken": "Hi", "date": "Mon"]) == "Hi, Mon")
     expect(chatSpoken(["spoken": "", "date": ""]) == "")
+}
+
+test "only the Desktop list menu can start chat selection" {
+    set(tokens: [:])
+    expect(count(where(listRowMenu(["kind": "chat", "peer": true, "folders": [], "cloudSounds": []], "row"), "title", "Select chats")) == 0)
+    set(tokens: ["messageMenuLayout": 1])
+    expect(count(where(listRowMenu(["kind": "chat", "peer": true, "canArchive": true, "folders": [], "cloudSounds": []], "row"), "id", ["selectChats", "row", true])) == 1)
+}
+
+test "Select chats marks pinned and ordinary rows without opening them" {
+    handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
+    expect(element("marked-chat-1").visible)
+    tap("chat-2")
+    expect(element("marked-chat-2").visible)
+    expect(contains(element("chats.read").text, "2"))
+    expectCall("app.activateRow", count: 0)
+    tap("chat-1")
+    expect(!element("marked-chat-1").exists)
+    tap("chats.read")
+    expectEvent("applyToChats", args: ["read", ["chat-2"]])
+    expect(!element("chats.cancel").exists)
+    handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
+    handle("markChat", args: [["id": "topic", "peerId": "1", "swipe": ["topic": true]]])
+    handle("markChat", args: [["id": "chat-2", "peerId": "1", "swipe": ["topic": false], "archived": false]])
+    tap("chats.archive")
+    expectEvent("applyToChats", args: ["archive", ["chat-1", "chat-2"]])
+    handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
+    tap("chats.cancel")
+    expect(!element("marked-chat-1").exists)
+    handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
+    tap("chat-1")
+    expect(!element("chats.read").exists)
+    handle("rowMenuPick", args: [["selectChats", "chat-1", true]])
+    handle("select", args: ["chat-2"])
+    expect(!element("chats.cancel").exists)
+    tap("chat-2")
+    expectCall("app.activateRow", args: ["chat-2", "open"])
 }

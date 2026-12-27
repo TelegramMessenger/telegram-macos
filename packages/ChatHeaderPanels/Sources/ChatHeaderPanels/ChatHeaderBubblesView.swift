@@ -63,7 +63,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             "preview": .bool(chatInteraction.mode == .preview), "pinnedMode": .bool(chatInteraction.mode == .pinned),
             "botForum": .bool((presentation.mainPeer as? TelegramUser)?.botInfo?.flags.contains(.hasForum) == true),
             "thread": .bool(presentation.chatLocation.threadId != nil), "single": .bool(chatInteraction.interactionContext.layout == .single),
-            "plugin": number(pluginHeader?.view.frame.width),
+            "plugin": number(pluginHeaderWidth),
             "topic": .bool(avatarHidden), "titled": .bool(measuredTitle != nil),
             "companions": .int(loomCompanions.count),
             "titleText": .string(measuredTitle ?? ""), "statusText": .string(measuredStatus),
@@ -75,7 +75,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         ]
     }
 
-    private var pluginHeader: LoomViewSlot?
+    private var pluginHeaderWidth: CGFloat?
     private var pluginHeaderKnowsPeer = false
     let titleLoom: ChatHeaderTitleLoomView
     private var measuredTitle: String?
@@ -312,8 +312,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         let peer = chatInteraction.peer ?? peerView.flatMap { peerViewMainPeer($0) }
         pluginHeaderKnowsPeer = peer != nil
         let next = chatInteraction.mode == .history ? ChatPluginHooks.header?(chatInteraction.interactionContext, chatInteraction.peerId, peer) : nil
-        guard pluginHeader != nil || next != nil else { return }
-        pluginHeader = next
+        guard pluginHeaderWidth != nil || next != nil else { return }
+        pluginHeaderWidth = next?.view.frame.width
         headerDocument.scene.plugin(next)
         needsLayout = true
     }

@@ -1294,10 +1294,18 @@ test "Dismissing the sharing confirmation leaves protection enabled" {
     expectCall("ui.publish", count: 0)
 }
 
+test "View channel uses the profile inset for a row without an icon" {
+    set(rows: [["id": 42, "media": "peerinfo-row:42", "height": 42, "card": ["key": "c/", "width": 400, "rows": [
+        ["id": "view", "contactMode": 27, "height": 42, "name": "View channel", "index": 0]
+    ]]]])
+    expect(!call("stackedField", [["profileStyle": true]]) || element("profileMediaLabel:27").frame.x == 23)
+}
+
 test "Profile media directory rows dispatch distinct grid modes" {
     set(rows: [["id": 42, "media": "peerinfo-row:42", "height": 100,
         "directory": ["rows": [["id": 10, "total": 12], ["id": 11, "total": 6]], "rowHeight": 42, "inset": 8, "bot": false]]])
     expect(element("profileMedia:10").frame.height == 42)
+    expect(!call("stackedField", [["profileStyle": true]]) || element("profileMediaLabel:10").frame.x == 79)
     tap("profileMedia:10")
     tap("profileMedia:11")
     expectCall("ui.publish", args: [["openMediaDirectory", "peerinfo-row:42", 10]], count: 1)

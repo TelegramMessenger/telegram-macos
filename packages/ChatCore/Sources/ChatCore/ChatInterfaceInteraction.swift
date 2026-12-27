@@ -42,7 +42,7 @@ struct SavedDraft: Equatable {
 
 extension SavedDraft {
     init(_ state: ChatInterfaceState) {
-        self.init(input: state.inputState, reply: state.replyMessageId, post: state.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
+        self.init(input: state.inputState, reply: state.replyMessageId, post: state.draftOffer)
     }
 }
 
@@ -413,7 +413,7 @@ public final class ChatInteraction {
     private let modifyDisposable:MetaDisposable = MetaDisposable()
     private let draftReading = MetaDisposable()
     private var drafts = DraftSaves(stored: SavedDraft())
-    private let recordingSubmissionDisposable = MetaDisposable()
+    private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
     private var isStartingBot = false
     private let requestSessionId:MetaDisposable = MetaDisposable()
@@ -442,8 +442,10 @@ public final class ChatInteraction {
                 self.update(animated: false) { $0.withUpdatedEffectiveInputState(input) }
             }))
         }
-        let submissionSignal = recordingSubmissionPromise.get() |> deliverOnMainQueue
-        recordingSubmissionDisposable.set(submissionSignal.start(next: { [weak self] media, analyticsContext, request in
+    }
+
+    public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
+        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self] media in
             guard let self else {
                 request?.end()
                 return
@@ -908,7 +910,6 @@ public final class ChatInteraction {
     public var closeAfterPeek:(Int32)->Void = { _ in }
     
     public let loadingMessage: Promise<Bool> = Promise()
-    public let recordingSubmissionPromise = Promise<([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?)>()
 
     // A structural rich-text draft (composed in the rich editor) that the plain `ChatTextInputState` can't
     // represent (lists/tables/media). Stored as its compiled `InstantPage` so it renders read-only in the
@@ -1283,17 +1284,15 @@ public final class ChatInteraction {
             clearInitialAction()
         case let .inputText(text, behavior):
             guard !includeAuto || behavior == .automatic else { return }
-            update { $0.withUpdatedEffectiveInputState(text) }
+            update { $0.updatedInterfaceState { $0.withUpdatedDraft(text) } }
             clearInitialAction()
         case let .files(list, behavior):
             guard !includeAuto || behavior == .automatic else { return }
             showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil)
             clearInitialAction()
-        case let .forward(messageIds, inputState, _):
+        case let .forward(messageIds, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState {
-                    $0.withUpdatedForwardMessageIds(messageIds).withUpdatedInputState(inputState ?? $0.inputState)
-                }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds).withUpdatedDraft(comment) }.withoutInitialAction()
             }
         case let .reply(subject, _):
             update(animated: animated) {
@@ -1595,7 +1594,7 @@ public final class ChatInteraction {
             guard let self, self.storesDraft, self.chatLocation.threadId == threadId, isFree(), !self.isPreparingForwardSend else { return }
             let state = self.presentation.interfaceState, field = SavedDraft(state), input = stored?.synchronizeableInputState
             if input == nil, !self.drafts.isTaken, !self.savedInterfaceState.inputState.inputText.isEmpty { return self.saveState(scrollState: scrollState) }
-            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
+            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil || state.synchronizeableInputState != nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
             let taken = state.withUpdatedSynchronizeableInputState(input)
             let own = stored?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }
             guard SavedDraft(taken) != field else { return }
@@ -1675,12 +1674,11 @@ public final class ChatInteraction {
         forwardSelection.reset()
         quickForwardAction.reset()
 
-        recordingSubmissionDisposable.dispose()
+        recordingSubmissions.dispose()
         startBotDisposable.dispose()
         requestSessionId.dispose()
         editDisposable.dispose()
         draftReading.dispose()
-        recordingSubmissionPromise.set(.complete())
         update({ _ in
             return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)
         })

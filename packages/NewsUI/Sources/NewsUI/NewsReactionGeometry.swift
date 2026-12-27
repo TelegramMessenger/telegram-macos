@@ -9,8 +9,7 @@ enum NewsReactionGeometry {
     }
 
     static func origin(icon: CGRect, animation: CGSize, convert: (CGPoint) -> CGPoint) -> CGPoint {
-        let anchor = convert(CGPoint(x: icon.minX, y: icon.maxY))
-        return CGPoint(x: anchor.x - (animation.width - icon.width) / 2,
-                       y: anchor.y - (animation.height - icon.height) / 2)
+        let center = convert(CGPoint(x: icon.midX, y: icon.midY))
+        return CGPoint(x: center.x - animation.width / 2, y: center.y - animation.height / 2)
     }
 }

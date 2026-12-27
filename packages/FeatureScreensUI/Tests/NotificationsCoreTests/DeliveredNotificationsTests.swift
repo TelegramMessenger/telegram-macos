@@ -55,19 +55,19 @@ final class DeliveredNotificationsTests: XCTestCase {
             PlatformNotificationRequest(identifier: name, title: "", body: "", userInfo: info(["reply": id(peer, message)], ["accountId": account, "timestamp": timestamp]))
         }
         center.posted = [item("read", chat, 4, at: now), item("unread", chat, 6, at: now), item("other chat", other, 4, at: now), item("other account", chat, 4, account: 2, at: now),
-                        item("old", other, 9, at: now - 90_000), item("undated", other, 9, at: 0), PlatformNotificationRequest(identifier: "no message", title: "", body: "", userInfo: ["accountId": Int64(1)])]
-        let steps: [(() -> Void, Set<String>, Set<String>)] = [
-            ({ DeliveredNotifications.clear(self.chat, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read", "old", "undated"], []),
-            ({ DeliveredNotifications.clear([self.id(self.chat, 4), self.id(self.chat, 99)], accountId: self.owner) }, ["read"], []),
-            ({ DeliveredNotifications.clear(peerIds: [self.chat], accountId: self.owner) }, ["read", "unread"], ["read", "unread"]),
-            ({ DeliveredNotifications.clear(peerIds: [], accountId: self.owner) }, [], []),
+                        item("old", other, 9, at: now - 90_000), item("undated", other, 9, at: 0), PlatformNotificationRequest(identifier: "no message", title: "", body: "", userInfo: ["accountId": Int64(1)]), PlatformNotificationRequest(identifier: "key", title: "Touch the key", body: "")]
+        let steps: [(() -> Void, Set<String>)] = [
+            ({ DeliveredNotifications.clear(self.chat, maxId: self.id(self.chat, 5), accountId: self.owner) }, ["read", "old", "undated"]),
+            ({ DeliveredNotifications.clear([self.id(self.chat, 4), self.id(self.chat, 99)], accountId: self.owner) }, ["read"]),
+            ({ DeliveredNotifications.clear(peerIds: [self.chat], accountId: self.owner) }, ["read", "unread"]),
+            ({ DeliveredNotifications.clear(peerIds: [], accountId: self.owner) }, []),
+            ({ DeliveredNotifications.lock() }, Set(center.posted.map(\.identifier)).subtracting(["key"])),
         ]
-        for (clear, delivered, pending) in steps {
+        for (clear, expected) in steps {
             (center.removed, center.removedPending) = ([], [])
             clear()
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2))
-            XCTAssertEqual(center.removed, delivered)
-            XCTAssertEqual(center.removedPending, pending)
+            XCTAssertEqual([center.removed, center.removedPending], [expected, expected])
         }
     }
 }

@@ -80,8 +80,21 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
         return request.dispose
     }
 
-    func perform(_: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
-    func write(_: LoomWriteRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool { false }
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .setReactions(key, fields) = write.fields, let id = backend.peerId(key) else { return false }
+        let allowed: PeerAllowedReactions, stars: Bool? = if case let .bool(on)? = fields["starsAllowed"] { on } else { nil }
+        switch fields["allowed"] {
+        case "all": allowed = .all
+        case "empty": allowed = .empty
+        case let .list(items)?: allowed = .limited(items.compactMap(LoomAppDataAccountBackend.reaction))
+        default: call.fail("invalid"); return true
+        }
+        let settings = PeerReactionSettings(allowedReactions: allowed, maxReactionCount: fields["maxReactionCount"]?.asInt.flatMap(Int32.init(exactly:)), starsAllowed: stars)
+        backend.whenVisible(id, otherwise: { call.fail("hidden") }) {
+            backend.complete(call, backend.engine.peers.updatePeerReactionSettings(peerId: id, reactionSettings: settings), error: { $0 == .boostRequired ? "boostRequired" : "failed" })
+        }
+        return true
+    }
 
     private func selectedIds(_ selected: Value) -> [Int64] {
         (selected.asList ?? []).compactMap { value in

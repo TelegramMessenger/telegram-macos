@@ -5,6 +5,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramScreenBackend
 
 extension CreationPhoto: LoomPageBackend {
     func observe(_ read: LoomReadRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
@@ -29,13 +30,14 @@ extension CreationPhoto: LoomPageBackend {
             let members = ids.compactMap { backend.peerId($0.text) }, period = timer.asInt.flatMap(Int32.init(exactly:))
             guard supergroup else {
                 created = peers.createGroup(title: title, peerIds: members, ttlPeriod: period) |> mapError(Self.failure)
+                |> beforeNext { [weak self] in self?.missing = $0?.result.forbiddenPeers.map { ($0.peer.id, .restricted($0)) } ?? [] }
                 |> mapToSignal { result -> Signal<PeerId, Value> in result.map { .single($0.peerId) } ?? .fail("failed") }
                 break
             }
-            let name = username.isEmpty ? nil : username, categories = context.peerChannelMemberCategoriesContextsManager
+            let name = username.isEmpty ? nil : username, context = context, categories = context.peerChannelMemberCategoriesContextsManager
             created = peers.createSupergroup(title: title, description: nil, username: name, isForum: forum, ttlPeriod: period) |> mapError(Self.failure) |> beforeNext { id in
                 if let name { _ = peers.updateAddressName(domain: .peer(id), name: name).startStandalone() }
-                if !members.isEmpty { _ = categories.addMembersAllowPartial(peerId: id, memberIds: members).startStandalone() }
+                if !members.isEmpty { _ = categories.addMembersAllowPartial(peerId: id, memberIds: members).startStandalone(next: { context.openPrivacyLimited(id, $0) }) }
             }
         default: return false
         }

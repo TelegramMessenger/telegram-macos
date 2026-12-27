@@ -1,6 +1,6 @@
 use crate::bands::paint_bands;
 use crate::channel::Channel;
-use crate::{HEADER_BYTES, MAXIMUM_BYTES, MAXIMUM_PIXELS, MAXIMUM_SIDE};
+use crate::{HEADER_BYTES, MAXIMUM_PASTED_BITMAP_BYTES, MAXIMUM_SIDE};
 
 const MOST_COLORS: u32 = 256;
 const EVEN_BYTES: u32 = 0xff_00ff;
@@ -26,7 +26,7 @@ pub struct Bitmap<'a> {
 
 impl<'a> Bitmap<'a> {
     pub fn new(bytes: &'a [u8], maximum_pixels: usize) -> Option<Self> {
-        if !(HEADER_BYTES..=MAXIMUM_BYTES).contains(&bytes.len()) {
+        if !(HEADER_BYTES..=MAXIMUM_PASTED_BITMAP_BYTES).contains(&bytes.len()) {
             return None;
         }
         let word = |place: usize| bytes.get(place..)?.first_chunk().map(|word| u32::from_le_bytes(*word));
@@ -38,7 +38,6 @@ impl<'a> Bitmap<'a> {
             || header > bytes.len()
             || !sides.contains(&source_width)
             || !sides.contains(&source_height)
-            || source_width * source_height > MAXIMUM_PIXELS
         {
             return None;
         }
@@ -77,7 +76,7 @@ impl<'a> Bitmap<'a> {
         }
         offset += palette as usize * 4;
         let row_bytes = (source_width * bits).div_ceil(32) * 4;
-        let pixels = bytes.get(offset..)?.get(..row_bytes * source_height)?;
+        let pixels = bytes.get(offset..)?.get(..row_bytes.checked_mul(source_height)?)?;
         let [red, green, blue] = masks.map(Channel::new);
         let colors = [red?, green?, blue?];
         let shifts = colors.each_ref().map(|channel| channel.shift);
@@ -99,9 +98,19 @@ impl<'a> Bitmap<'a> {
 
     pub fn premultiplied_rgba(&self) -> Vec<u8> {
         let mut output = vec![0; self.width * self.height * 4];
-        let work = self.pixels.len();
-        paint_bands(&mut output, self.width * 4, work, |row, band| self.paint(row, band));
+        let _ = self.paint_into(&mut output);
         output
+    }
+
+    pub fn paint_into(&self, output: &mut [u8]) -> bool {
+        let Some(expected) = self.width.checked_mul(self.height).and_then(|n| n.checked_mul(4)) else {
+            return false;
+        };
+        if output.len() != expected {
+            return false;
+        }
+        paint_bands(output, self.width * 4, self.pixels.len(), |row, band| self.paint(row, band));
+        true
     }
 
     pub fn paint(&self, first_row: usize, output: &mut [u8]) {
@@ -137,10 +146,8 @@ impl<'a> Bitmap<'a> {
         let input = &self.pixels[row * self.row_bytes..][..self.row_bytes];
         match &self.format {
             Format::Rgb => each(input, output, |[blue, green, red]| [red, green, blue, 255]),
-            Format::Bytes(shifts) => each(input, output, |pixel| {
-                let [red, green, blue] = shifts.map(|shift| u32::from_le_bytes(pixel) >> shift & 255);
-                (red | green << 8 | blue << 16 | 255 << 24).to_le_bytes()
-            }),
+            Format::Bytes(shifts) => opaque(input, output, *shifts),
+            Format::BytesAndAlpha(shifts, alpha) if is_opaque(input, *alpha) => opaque(input, output, *shifts),
             Format::BytesAndAlpha(shifts, alpha) => each(input, output, |pixel| {
                 let pixel = u32::from_le_bytes(pixel);
                 premultiplied(shifts.map(|shift| pixel >> shift & 255), pixel >> alpha & 255)
@@ -173,6 +180,21 @@ fn each<const SIZE: usize>(input: &[u8], output: &mut [u8], color: impl Fn([u8; 
     for (pixel, output) in input.as_chunks().0.iter().zip(output.as_chunks_mut().0) {
         *output = color(*pixel);
     }
+}
+
+fn is_opaque(input: &[u8], alpha: u32) -> bool {
+    let is_full = |pixels: u32| pixels >> alpha & 255 == 255;
+    input.last_chunk().is_some_and(|last| is_full(u32::from_le_bytes(*last)))
+        && input.chunks(1 << 8).all(|part| {
+            is_full(part.as_chunks().0.iter().fold(u32::MAX, |all, pixel| all & u32::from_le_bytes(*pixel)))
+        })
+}
+
+fn opaque(input: &[u8], output: &mut [u8], shifts: [u32; 3]) {
+    each(input, output, |pixel| {
+        let [red, green, blue] = shifts.map(|shift| u32::from_le_bytes(pixel) >> shift & 255);
+        (red | green << 8 | blue << 16 | 255 << 24).to_le_bytes()
+    });
 }
 
 #[inline(always)]

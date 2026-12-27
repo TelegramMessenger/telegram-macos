@@ -190,6 +190,10 @@ impl Span {
     pub(crate) fn range(self) -> Range<usize> {
         self.start as usize..self.end as usize
     }
+
+    pub(crate) fn is_empty(self) -> bool {
+        self.start == self.end
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -244,6 +248,10 @@ pub struct Atom {
 impl Atom {
     pub(crate) fn new(kind: Kind, content: Content) -> Self {
         Self { kind, font: FontStyle::Default, content, superscript: None, subscript: None, rest: List::EMPTY }
+    }
+
+    pub(crate) fn has_scripts(&self) -> bool {
+        self.superscript.is_some() || self.subscript.is_some()
     }
 }
 

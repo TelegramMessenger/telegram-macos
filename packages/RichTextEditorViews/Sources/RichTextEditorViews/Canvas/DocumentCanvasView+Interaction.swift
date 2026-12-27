@@ -4,6 +4,10 @@ import Colors; import Foundation; import LoomCore; import LoomUI; import Platfor
 extension DocumentCanvasSession {
     func handlePointer(_ event: PlatformInputEvent) -> Bool {
         switch event.kind {
+        case .rightMouseDown,
+             .mouseDown where event.modifiers.contains(.control):
+            view.window?.makeFirstResponder(view)
+            presentContextMenu(for: event)
         case .mouseDown: mouseDown(with: event)
         case .mouseDragged: mouseDragged(with: event)
         case .mouseUp: mouseUp(with: event)
@@ -14,10 +18,6 @@ extension DocumentCanvasSession {
 
     func mouseDown(with event: PlatformInputEvent) {
         view.window?.makeFirstResponder(view)
-        if event.modifiers.contains(.control) {
-            presentContextMenu(for: event)
-            return
-        }
         selectedCollageTile = nil
         let p = canvasPoint(fromWindow: event.locationInWindow)
         if let end = tableResizeKnob(at: p) {

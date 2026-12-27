@@ -1,0 +1,20 @@
+test "A build that updates itself is asked at once only when the page is opened for that" {
+    expectCall("app.checkUpdate", count: 0)
+    set(update: ["status": "uptodate"])
+    tap("check")
+    expectCall("app.checkUpdate", count: 1)
+}
+
+test "The page of a pressed link looks for an update" {
+    set(modal: true, check: true)
+    handle("appear")
+    expectCall("app.checkUpdate", count: 1)
+}
+
+test "A build that can't update itself offers the download" {
+    set(update: ["status": "unavailable"])
+    expect(!element("check").exists)
+    expect(!element("install").exists)
+    tap("download")
+    expectCall("app.downloadUpdate", count: 1)
+}

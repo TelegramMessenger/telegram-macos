@@ -4,12 +4,6 @@ import TelegramUtils
 import XCTest
 
 final class StartStoriesTests: XCTestCase {
-    #if os(Windows)
-    private static let program = "Telegram.exe"
-    #else
-    private static let program = "Telegram"
-    #endif
-
     private var folder = URL(fileURLWithPath: "/")
 
     override func setUpWithError() throws {
@@ -22,15 +16,10 @@ final class StartStoriesTests: XCTestCase {
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: folder) }
 
     private func run(_ arguments: [String]) throws -> (status: Int32, texts: Set<String>, log: String) {
-        let tree = folder.appendingPathComponent("tree.json"), output = Pipe(), process = Process()
+        let tree = folder.appendingPathComponent("tree.json"), files = ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
+        let process = telegram(["--root", folder.appendingPathComponent("root").path, "--day", "--size", "900x700", "--sample", folder.path, "--wait", "9"] + arguments + files, home: folder, ["TG_OFFLINE_SEED_STORIES": "1"])
         try? FileManager.default.removeItem(at: tree)
-        process.executableURL = Bundle.main.bundleURL.appendingPathComponent(Self.program)
-        process.arguments = ["--root", folder.appendingPathComponent("root").path, "--day", "--size", "900x700", "--sample", folder.path, "--wait", "9"] + arguments + ["--shot", folder.appendingPathComponent("shot.png").path, "--tree", tree.path]
-        process.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path, "TG_OFFLINE_SEED_STORIES": "1"]) { $1 }
-        process.standardError = output
-        try process.run()
-        let log = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
+        let log = try finish(process)
         let elements = (try? JSONSerialization.jsonObject(with: Data(contentsOf: tree)) as? [[String: Any]]) ?? []
         return (process.terminationStatus, Set(elements.compactMap { $0["text"] as? String }), log)
     }

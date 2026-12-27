@@ -187,6 +187,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         tabController.controller._frameRect = bounds
         navigation._frameRect = bounds
         observeTabs()
+        context.window.set(.Escape, nil, with: self, priority: .low) { [weak self] _ in self?.leaveTab() ?? .rejected }
 
         let refreshOverlays: () -> Void = { [weak self] in self?.updateChatListBottomOverlays() }
         if !context.isSupport {
@@ -290,7 +291,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         guard let shell else { return nil }
         shell.handle("overlays", [.double(Double(tabController.contentBottomInset)), .double(Double(tabFooterHeight)),
                                   .bool(connectingChrome?.metrics == .bool(true)), updateChrome?.metrics ?? .null,
-                                  listBottom.map { .double(Double($0)) } ?? .null])
+                                  listBottom.map { .double(Double($0)) } ?? .null, .bool(LoomSkinHost.token("dockedBars", screen: "main.shell") == 1)])
         guard case let .record(rect)? = shell.currentState["updateRect"],
               let x = rect["x"]?.asDouble, let y = rect["y"]?.asDouble,
               let width = rect["width"]?.asDouble, let height = rect["height"]?.asDouble else { return nil }
@@ -412,6 +413,12 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     }
 
     public func showChatList() { tabController.select(index: chatIndex) }
+
+    private func leaveTab() -> KeyHandlerResult {
+        guard Platform.hasBackButton, tabController.current !== navigation, context.bindings.rootNavigation().stack.count < 2 else { return .rejected }
+        showChatList()
+        return .invoked
+    }
 
     public func showComposeMenu() { chatList.pane.showComposeMenu() }
 

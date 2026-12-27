@@ -27,26 +27,6 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
     let readIcon: LoomPixelImage?
     let reactionsLayout: ChatReactionsLayout?
     let comments: ChatCompactChrome.Comments?
-    final class Caption {
-        let message: Message
-        let index: Int
-        let string: ChatCompactCaption.Text
-        let decorations: ChatCompactTextLayout.Decorations?
-        let rich: ChatCompactCaption.Rich?
-        let interactions: TextViewInteractions
-        var host: ChatHostSelectableText?
-        var layout: ChatCompactCaption.Layout?
-        var menuText: ChatDrawnSelectableText? { host as ChatDrawnSelectableText? ?? layout?.menuText }
-
-        init(message: Message, index: Int, string: ChatCompactCaption.Text, decorations: ChatCompactTextLayout.Decorations?, rich: ChatCompactCaption.Rich?, interactions: TextViewInteractions) {
-            self.message = message
-            self.index = index
-            self.string = string
-            self.decorations = decorations
-            self.rich = rich
-            self.interactions = interactions
-        }
-    }
 
     fileprivate struct MeasuredLayoutCache {
         var block: CGFloat
@@ -57,7 +37,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
         var forceRightLine: Bool
     }
 
-    private(set) var captions: [Caption] = []
+    private(set) var captions: [ChatCompactCaption.State] = []
     private(set) var trackFrames: [CGRect] = []
     private(set) var captionFrames: [CGRect] = []
     var inlineCaptions: Bool { captions.count > 1 }
@@ -91,7 +71,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
             if !message.text.isEmpty { captionEntries.append(entry) }
         }
         guard files.contains(where: { $0.2 != .voice }) else { return nil }
-        return ChatCompactMediaItem.prepare {
+        return ChatCompactRowHelpers.prepareMedia {
             Self(size, entry: entry, interaction: interaction, presentation: presentation, first: entries[0],
                  files: files, captionEntries: captionEntries, isIncoming: incoming, isRead: read, itemType: type)
         }
@@ -131,23 +111,18 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
             self.comments = comments
         }
         let compactReply = bubbled ? ChatCompactReply(parent, entry: first, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: true, hasBubble: true) : list?.reply
-        var builtCaptions: [Caption] = []
+        var builtCaptions: [ChatCompactCaption.State] = []
         for captionEntry in captionEntries {
             guard case let .MessageEntry(message, _, _, _, _, _, _) = captionEntry,
                   let index = files.firstIndex(where: { $0.0.id == message.id }) else { continue }
-            let interactions: TextViewInteractions = LinkHooks.globalLinkExecutor()
-            let raw = ChatCompactCaption.text(message, entry: captionEntry, interaction: interaction, presentation: presentation, incoming: isIncoming, bubbled: bubbled)
-            let decorations = ChatCompactCaption.decorations(raw, presentation: presentation, incoming: isIncoming, bubbled: bubbled, interactions: interactions,
-                                                             searchQuery: captionEntry.additionalData.highlightFoundText?.query)
-            let rich = ChatCompactCaption.Rich.make(raw, message: message, entry: captionEntry, interaction: interaction, presentation: presentation,
-                                                    incoming: isIncoming, bubbled: bubbled, interactions: interactions)
-            builtCaptions.append(Caption(message: message, index: index, string: raw, decorations: decorations, rich: rich, interactions: interactions))
+            builtCaptions.append(ChatCompactCaption.State(message: message, index: index, entry: captionEntry, interaction: interaction,
+                                                          presentation: presentation, incoming: isIncoming, bubbled: bubbled))
         }
         let time = Date(timeIntervalSince1970: TimeInterval(parent.timestamp) - context.timeDifference)
         let string = ChatTextSpans(ChatCompactChrome.stampTime(parent, group: files.map { $0.0 }, interaction: interaction, date: time), color: statusLook.ink, font: statusLook.font)
         guard let stamp = ChatHostSelectableText(string, width: .greatestFiniteMagnitude, alignment: .leading, mode: .singleLine) else { return nil }
-        let stateIcon = list.map { $0.state } ?? (isIncoming || interaction.isLogInteraction || delivery.sending || delivery.failed ? nil : statusLook.icon("stateIcon"))
-        let readIcon = list.map { $0.read } ?? (isIncoming || !isRead || interaction.isLogInteraction || delivery.sending || delivery.failed ? nil : statusLook.icon("readIcon"))
+        let (stateIcon, readIcon) = Self.statusIcons(bubbled: bubbled, incoming: isIncoming, read: isRead, log: interaction.isLogInteraction,
+                                                     delivery: delivery, look: statusLook, list: list)
         var tracks: [ChatLoomDrawnAudio.Track] = []
         for (index, value) in files.enumerated() {
             let (message, file, kind) = value
@@ -214,7 +189,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
         fileprivate let cache: MeasuredLayoutCache
     }
 
-    private static func place(group: GroupedLayout, captions: [Caption], inset: CGFloat, layouts: [ChatCompactCaption.Layout], inline: Bool)
+    private static func place(group: GroupedLayout, captions: [ChatCompactCaption.State], inset: CGFloat, layouts: [ChatCompactCaption.Layout], inline: Bool)
         -> (size: CGSize, tracks: [CGRect], captions: [CGRect]) {
         let tracks = group.messages.indices.map { group.frame(at: $0) }
         guard inline, let plan = ChatHistoryStatus.plan("captionedTracks", [
@@ -228,15 +203,13 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
 
     private static func measure(_ width: CGFloat, incoming: Bool, right: ChatCompactRowGeometry.Right, chrome: ChatCompactChrome.Layout?, list: ChatCompactChrome.List?,
                                 group: GroupedLayout, tracks: [ChatLoomDrawnAudio.Track], reactions: ChatReactionsLayout?,
-                                reply: ChatCompactReply?, captions: [Caption], comments: ChatCompactChrome.Comments?) -> Measured? {
+                                reply: ChatCompactReply?, captions: [ChatCompactCaption.State], comments: ChatCompactChrome.Comments?) -> Measured? {
         let inner = ChatHistoryMetrics.defaultContentInnerInset
         let inline = captions.count > 1
         func captionLayouts() -> [ChatCompactCaption.Layout]? {
             var result: [ChatCompactCaption.Layout] = []
             for caption in captions {
-                guard let layout = ChatCompactCaption.layout(caption.string, width: max(1, group.dimensions.width - inner),
-                                                             decorations: caption.decorations, rich: caption.rich,
-                                                             fallbackPlain: true) else { return nil }
+                guard let layout = caption.layout(width: max(1, group.dimensions.width - inner), fallbackPlain: true) else { return nil }
                 result.append(layout)
             }
             return result
@@ -279,11 +252,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
 
     private func apply(_ measured: Measured) {
         for (caption, layout) in zip(captions, measured.captions) {
-            layout.preserveFoldedSelection(from: caption.layout)
-            caption.layout = layout
-            let mayItems = !caption.message.containsSecretMedia && !caption.message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
-            caption.host = layout.selectable(interactions: caption.interactions, mayItems: mayItems,
-                                             selectText: presentation.chat.bubble(isIncoming, isBubbled).selectText, replacing: caption.host)
+            caption.apply(layout, presentation: presentation, incoming: isIncoming, bubbled: isBubbled, cachedData: chatInteraction.presentation.cachedData)
         }
         trackFrames = measured.trackFrames
         captionFrames = measured.captionFrames
@@ -317,7 +286,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
                     }
                 }
             }
-            if let result = ChatCompactMediaItem.prepare({
+            if let result = ChatCompactRowHelpers.prepareMedia({
                 Self.measure(width, incoming: self.isIncoming, right: right, chrome: self.mediaChrome, list: self.listChrome, group: self.group, tracks: self.tracks, reactions: self.reactionsLayout,
                              reply: self.compactReply, captions: self.captions, comments: self.comments)
             }) {
@@ -333,16 +302,8 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
     }
 
     var lastMessage: Message? { messages.last }
-    var isBubbled: Bool { listChrome == nil }
     var hasBubble: Bool { listChrome == nil }
-    var isSharable: Bool { listChrome.map { $0.share } ?? (mediaChrome?.channel?.share == true || mediaChrome?.forwardShare == true) }
-    var leftInset: CGFloat { ChatCompactRowGeometry.leftInset + (mediaChrome?.monoforumInset ?? listChrome?.leadingInset ?? 0) }
-    var isSelectedMessage: Bool { messages.allSatisfy { chatInteraction.presentation.isSelectedMessageId($0.id) } }
-    override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != parent.id }
     override var height: CGFloat { geometry.height + bubbleGapDelta }
-    override var accessibilityIsSelected: Bool { isSelectedMessage }
-
-    override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? { historyResizeAnchor(previous: previous) }
 
     var fullDate: String {
         ChatMessageFullDate(parent, timeDifference: context.timeDifference,
@@ -402,8 +363,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
 
     func captionQuoteLayout(for messageId: MessageId?) -> ChatLoomQuoteLayout? {
         let target = messageId.flatMap { id in captions.first { $0.message.id == id } }
-        guard let caption = messageId == nil ? captions.first : target else { return nil }
-        return caption.layout?.quoteLayout(selectable: caption.host)
+        return (messageId == nil ? captions.first : target)?.quoteLayout
     }
 
     func menuCaption(for selected: Message?) -> ChatDrawnSelectableText? {
@@ -427,13 +387,4 @@ final class ChatCompactGroupedAudioItem: ChatCompactBubbleItem, ChatCompactMedia
 
     override var accessibilityLabel: String? { accessibility.spoken.label }
     override var accessibilityValue: String? { accessibility.spoken.value }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard chatInteraction.presentation.selectionState != nil else { return super.accessibilityPerformPress() }
-        toggleSelect()
-        return true
-    }
-
-    override var menuAdditionView: Signal<PlatformWindow?, NoError> { historyRowActions.menuAdditionView() }
-    override var menuSideView: Signal<PlatformWindow?, NoError> { historyRowActions.menuSideView() }
 }

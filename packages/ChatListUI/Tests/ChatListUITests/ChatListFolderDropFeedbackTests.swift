@@ -42,9 +42,8 @@ final class DragFeedbackTests: XCTestCase {
         let overlay = ChatListFolderDropOverlay(frame: view.bounds, theme: view.theme)
         view.addSubview(overlay.view)
         let highlight = ChatListFolderDropHighlight(overlay: overlay)
-        let identity = NSObject()
         let feedback = ChatListFolderDropFeedback(filterId: 1, row: row, contents: contents, overlay: overlay,
-                                                 appearance: (identity, true, { [(images[0], images[1], images[2]), (images[1], images[1], images[1]), (images[2], images[0], images[2])] }), highlight: highlight)
+                                                 appearance: (NSObject(), true, { [(images[0], images[1], images[2]), (images[1], images[1], images[1]), (images[2], images[0], images[2])] }), highlight: highlight)
         XCTAssertTrue(feedback.matches(filterId: 1, contents: contents))
         XCTAssertTrue(feedback.geometryMatches)
         let before = feedback.originalHighlightFrame
@@ -78,6 +77,7 @@ final class DragFeedbackTests: XCTestCase {
         let row = try XCTUnwrap(targets.row("row"))
         let contents = try XCTUnwrap(targets.contents("row"))
         let overlay = ChatListFolderDropOverlay(frame: view.bounds, theme: view.theme)
+        XCTAssertEqual(overlay.view.theme.color(ColorRef(string: overlay.view.backgroundToken), default: "clear").alpha, 0)
         view.addSubview(overlay.view)
         let feedback = ChatListFolderDropFeedback(filterId: 1, row: row, contents: contents, overlay: overlay, horizontal: true)
         feedback.update(scale: 1.4, selected: true)

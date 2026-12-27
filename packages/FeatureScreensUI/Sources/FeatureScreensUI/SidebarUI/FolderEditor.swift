@@ -52,7 +52,9 @@ final class FolderEditor {
         let data = draft.filter.data, title = draft.filter.customTitle, limits = context.premiumLimits
         let categories = folderCategories.filter { data?.allCategories.contains($0.value) == true }.map { ($0.name, TelegramFilterCategory(category: $0.value)) }
         avatars?.update(categories.map(\.1) + included + excluded)
-        func rows(_ peers: [Peer]) -> Value { .list(peers.map { ["id": .peerKey($0.id), "title": .string($0.displayTitle)] }) }
+        func rows(_ peers: [Peer]) -> Value {
+            .list(peers.map { ["id": .peerKey($0.id), "title": .string($0.chatTitle(for: context.peerId)), "avatar": .string(LoomPeerAvatars.savedLookName($0.id, accountPeerId: context.peerId))] })
+        }
         return [
             "ready": true, "isNew": .bool(draft.isNew), "changed": .bool(draft.filter != draft.stored), "isPremium": .bool(context.isPremium),
             "isShared": .bool(data?.isShared == true), "isAllChats": .bool(draft.filter.isAllChats),

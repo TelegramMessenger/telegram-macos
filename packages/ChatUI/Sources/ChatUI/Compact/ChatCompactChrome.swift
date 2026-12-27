@@ -280,7 +280,7 @@ extension ChatCompactChrome {
         var height: CGFloat { author.layoutSize.height }
         var verificationInset: CGFloat { ChatAuthorVerification.inset(for: verification) }
         var statusWidth: CGFloat { status?.size.width ?? 0 }
-        var boostWidth: CGFloat { boost?.width ?? 0 }
+        var boostWidth: CGFloat { boost.map { $0.width + (badgeBox == nil ? 0 : max(0, ChatRowGeometry.adminBadgePadding.right + 2 - $0.lead)) } ?? 0 }
         var nameWidth: CGFloat { author.layoutSize.width + 8 + verificationInset + statusWidth + (badge?.layoutSize.width ?? 0) + boostWidth }
 
         func fits(blockWidth: CGFloat) -> Bool {

@@ -6,6 +6,7 @@ import statistics
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 BUILDLOCK = os.path.join(REPO, "..", "loom-ui-refactoring", "tools", "buildlock.sh")
@@ -79,12 +80,12 @@ def apply_edit(scenario, module, site):
 
 
 def command_for(folder, extra, package=None):
+    folder = str(Path(folder).absolute())
     if not MAC:
         return [sys.executable, "-B", "packages/TelegramHost/build.py", "--engine", folder, "--only-app"] + extra
     command = ["scripts/xcodebuild-debug.sh"]
     if package:
         command = ["xcodebuild", "-scheme", package, "-configuration", "Debug"]
-        folder = os.path.abspath(folder)
     return command + [
         "-destination", "platform=macOS,arch=arm64",
         "-derivedDataPath", folder,
@@ -102,20 +103,21 @@ def build(folder, output, extra, package):
     return status, time.time() - start
 
 
-def count_swiftpm(text):
+def count_swiftpm(text: str) -> dict[str, object]:
     steps = re.findall(
         r"^\[\d+/\d+\] (Compiling|Emitting module|Linking) (\S+)(?: (\S+\.swift))?[ \t]*\r?$",
         text,
         re.MULTILINE,
     )
-    built = [] if steps else re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.M)
-    if built:
-        links = list(dict.fromkeys(name.removesuffix("-product") for name in built if name.endswith("-product")))
+    progress = {} if steps else dict.fromkeys(re.findall(r"^\[\d+\s/\s\d+\] (\S+)$", text, re.MULTILINE))
+    if progress:
         return {
             "swift_files": None,
-            "modules_rebuilt": len({name for name in built if not name.endswith("-product") and "_" not in name}),
-            "targets_relinked": len(links),
-            "relinked": links,
+            "modules_rebuilt": None,
+            "targets_relinked": None,
+            "relinked": [],
+            "progress_target_count": sum(1 for name in progress if not name.endswith("-product") and "_" not in name),
+            "progress_products": [name.removesuffix("-product") for name in progress if name.endswith("-product")],
             "compiled_per_target": {},
             "timing": {},
         }
@@ -147,7 +149,7 @@ def count(log):
 def count_xcode(text):
     compiled = re.findall(r"^SwiftCompile normal \S+ (/.+\.swift) \(in target '([^']+)'", text, re.M)
     per_target = {}
-    for _, target in compiled:
+    for _, target in dict.fromkeys(compiled):
         per_target[target] = per_target.get(target, 0) + 1
     steps, _, summary = text.partition("Build Timing Summary")
     timing = re.findall(r"^(\w[\w ]*?) \((\d+) tasks?\) \| ([\d.]+) seconds", summary, re.M)

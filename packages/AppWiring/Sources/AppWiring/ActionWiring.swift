@@ -76,7 +76,7 @@ public enum AppHooks {
         DateUtils.setDateLocalizationFunc { _NSLocalizedString($0) }
     }
 
-    public static func install(account: @escaping () -> (any AppAccountContext)?, appUpdateState: @escaping () -> Signal<Value?, NoError>? = { nil }) {
+    public static func install(account: @escaping () -> (any AppAccountContext)?) {
         TelegramThemeHooks.prepareChange = ThemeDissolve.prepare(in:animated:intoDark:bubbled:)
         connectPeerMedia()
         connectPeerPicker()
@@ -96,23 +96,16 @@ public enum AppHooks {
         }
         AppActions.register(.entertainmentMakeChatInteraction) { ChatInteraction(chatLocation: .peer($1), context: $0) }
         installNews()
-        installSettings(appUpdateState: appUpdateState)
-        register(.articleData, or: nil) { context, article in
-            context.loomAppData.article(InstantPageStoredState.self) { [weak article] source, widths, update in
-                article?.subscribe(source, widths: widths, update: update) ?? {}
-            }
-        }
+        installSettings()
         register(.chatListFilterContextMenuItems, or: []) { filterContextMenuItems($1.0, unreadCount: $1.1, includeAllMuted: $1.2, context: $0, environment: $0) }
         AppActions.register(.monetizationAdMenuItems) { chatMenuItems(for: $1.0, entry: nil, textLayout: nil, chatInteraction: $1.1 as! ChatInteraction, fromAdPromo: true) }
         register(.galleryCaptionLink, or: nil) { context, input in
-            let (message, type, text, close) = input
+            let (message, type, text) = input
             if case let .FormattedDate(format, date) = type { return ChatMessageEntities.formattedDateData(format, date: date, message: message, context: context) }
             if case .BotCommand = type, message.peers[message.id.peerId]?.isMonoForum == true { return nil }
             return ChatMessageEntities.linkValue(type, text: text, message: message, context: context, openInfo: { peerId, toChat, postId, action in
                 toChat ? context.pushChat(peerId, focus: .init(messageId: postId), action: action, additional: true, reuse: .focus(.CenterEmpty)) : context.openProfile(peerId)
-                close()
             }, botCommand: { commandText in
-                close()
                 let input = ChatTextInputState(inputText: commandText)
                 guard let interaction = chatSession(context.bindings.rootNavigation().controller)?.chatInteraction, interaction.peerId == message.id.peerId else {
                     _ = Sender.enqueue(input: input, context: context, peerId: message.id.peerId, replyId: nil, threadId: message.threadId, atDate: nil).start()
@@ -124,10 +117,8 @@ public enum AppHooks {
                 })
             }, hashtag: { hashtag in
                 context.bindings.globalSearch(hashtag, message.id.peerId, nil)
-                close()
             }, applyProxy: { server in
                 applyExternalProxy(server, accountManager: context.sharedContext.accountManager)
-                close()
             }, openBank: { _ in }, openPhoneNumber: nil, openTonAddress: nil, confirm: true)
         }
         AppActions.register(.featureOpenQrStudio) { showQrStudio(context: $0, peerId: $1.0, morphSource: $1.1, analyticsContext: $1.2) }

@@ -872,6 +872,7 @@ component MarketList() {
 
 ZStack(alignment: .top) {
     let selectedListing = resalePending && purchaseListing != nil ? purchaseListing : (craft ? craftSelection() : nil)
+    if !craft { MarketplaceGround() }
     if offMarket { UnlistedMarket() } else if count(keys(marketLink)) == 0 { MarketList() }
     if data.ready && !craft {
         ZStack(alignment: .top) {

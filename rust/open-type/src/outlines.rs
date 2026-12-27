@@ -1,5 +1,6 @@
 use crate::face::Face;
 use path_raster::{CharacterMap, Contours, Outlines as RasterOutlines, uint};
+use std::ops::Range;
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GlyphOutline {
@@ -251,4 +252,156 @@ fn select_character_map(file: &[u8]) -> Option<CharacterMap<'_>> {
         .into_iter()
         .find_map(|format| starts.iter().copied().find(|&offset| uint(file, offset, 2) == Some(format)))?;
     file.get(start..).map(CharacterMap::new)
+}
+
+#[derive(Clone, Debug)]
+pub struct OwnedOutlines {
+    bytes: Vec<u8>,
+    ascent: f32,
+    descent: f32,
+    x_height: f32,
+    units_per_em: f32,
+    glyphs: usize,
+    metrics: usize,
+    advances: Range<usize>,
+    cmap: Range<usize>,
+    loca: Range<usize>,
+    has_long_locations: bool,
+    kerning: Option<Range<usize>>,
+    glyf: Option<(usize, usize)>,
+}
+
+impl OwnedOutlines {
+    pub fn new(bytes: Vec<u8>) -> Option<Self> {
+        let (
+            ascent,
+            descent,
+            x_height,
+            units_per_em,
+            glyphs,
+            metrics,
+            advances,
+            cmap,
+            loca,
+            has_long_locations,
+            kerning,
+            glyf,
+        ) = {
+            let faces = Face::faces(&bytes);
+            let face = faces.first()?;
+            let outlines = Outlines::new(face)?;
+            let range = |tag: &[u8; 4]| -> Option<Range<usize>> {
+                let (offset, length) = face.table_bounds(tag)?;
+                if length == 0 || length > crate::face::MAXIMUM_TABLE_BYTES {
+                    return None;
+                }
+                let end = offset.checked_add(length)?;
+                (end <= bytes.len()).then_some(offset..end)
+            };
+            let advances = range(b"hmtx")?;
+            let cmap_table = range(b"cmap")?;
+            let cmap_slice = &bytes[cmap_table.clone()];
+            let cmap_offset = select_character_map_offset(cmap_slice)?;
+            let cmap = cmap_table.start + cmap_offset..cmap_table.end;
+            let loca = range(b"loca")?;
+            let kerning = range(b"kern");
+            (
+                outlines.ascent,
+                outlines.descent,
+                outlines.x_height,
+                outlines.units_per_em,
+                outlines.glyphs,
+                outlines.metrics,
+                advances,
+                cmap,
+                loca,
+                outlines.outlines.has_long_locations,
+                kerning,
+                outlines.glyf,
+            )
+        };
+        Some(Self {
+            bytes,
+            ascent,
+            descent,
+            x_height,
+            units_per_em,
+            glyphs,
+            metrics,
+            advances,
+            cmap,
+            loca,
+            has_long_locations,
+            kerning,
+            glyf,
+        })
+    }
+
+    fn view(&self) -> Outlines<'_> {
+        Outlines {
+            ascent: self.ascent,
+            descent: self.descent,
+            x_height: self.x_height,
+            units_per_em: self.units_per_em,
+            glyphs: self.glyphs,
+            metrics: self.metrics,
+            advances: &self.bytes[self.advances.clone()],
+            characters: CharacterMap::new(&self.bytes[self.cmap.clone()]),
+            kerning: self.kerning.clone().map(|range| &self.bytes[range]),
+            outlines: RasterOutlines {
+                locations: &self.bytes[self.loca.clone()],
+                has_long_locations: self.has_long_locations,
+                glyphs: self.glyphs,
+                units_per_em: self.units_per_em as f64,
+                size: None,
+            },
+            bytes: &self.bytes,
+            glyf: self.glyf,
+        }
+    }
+
+    pub fn ascent(&self) -> f32 {
+        self.ascent
+    }
+
+    pub fn descent(&self) -> f32 {
+        self.descent
+    }
+
+    pub fn x_height(&self) -> f32 {
+        self.x_height
+    }
+
+    pub fn glyph(&self, scalar: char) -> Option<usize> {
+        self.view().glyph(scalar)
+    }
+
+    pub fn advance(&self, glyph: usize) -> f32 {
+        self.view().advance(glyph)
+    }
+
+    pub fn kerning(&self, first: usize, second: usize) -> f32 {
+        self.view().kerning(first, second)
+    }
+
+    pub fn outline(&self, glyph: usize) -> Vec<Vec<[f32; 2]>> {
+        self.view().outline(glyph)
+    }
+}
+
+fn select_character_map_offset(file: &[u8]) -> Option<usize> {
+    let count = uint(file, 2, 2).unwrap_or(0);
+    let mut starts = Vec::new();
+    for index in 0..count {
+        let kind = uint(file, 4 + index * 8, 4).unwrap_or(0x1_0000);
+        if (kind < 0x1_0000 || kind == 0x3_0001 || kind == 0x3_000A)
+            && let Some(offset) = uint(file, 8 + index * 8, 4)
+        {
+            starts.push(offset);
+        }
+    }
+    [12, 4]
+        .into_iter()
+        .find_map(|format| starts.iter().copied().find(|&offset| uint(file, offset, 2) == Some(format)))
+        .filter(|&start| start <= file.len())
 }

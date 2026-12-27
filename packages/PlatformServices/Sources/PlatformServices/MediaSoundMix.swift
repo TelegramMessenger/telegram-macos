@@ -1,29 +1,5 @@
 import Foundation
-
-private struct MediaSoundFilter {
-    private static let phases = 512
-    private static let zeroCrossings = 16
-    private static let sharpness = 9.0
-    let half: Int
-    private let table: [Float]
-
-    init(step: Double) {
-        let cutoff = 0.96 * min(1, 1 / step), reach = Double(Self.zeroCrossings) * max(1, step)
-        half = Int(reach.rounded(.up))
-        table = KaiserWindow.sincTaps(taps: 1 - half ..< half + 1, phases: Self.phases, cutoff: cutoff, reach: reach, shape: Self.sharpness, includeBoundary: false)
-    }
-
-    func sample(_ samples: [Float], at center: Int, fraction: Double, channel: Int, channels: Int) -> Float {
-        let place = fraction * Double(Self.phases), phase = min(Int(place), Self.phases - 1), blend = Float(place - Double(phase))
-        let width = half * 2, a = phase * width, b = a + width
-        var sum: Float = 0, index = (center + 1 - half) * channels + channel
-        for tap in 0 ..< width {
-            sum += samples[index] * (table[a + tap] + (table[b + tap] - table[a + tap]) * blend)
-            index += channels
-        }
-        return sum
-    }
-}
+import TelegramRust
 
 private final class MediaSoundWindow {
     let segment: MediaSegment
@@ -84,19 +60,27 @@ final class MediaSoundMix {
     let count: Int
     var composition: PortableMediaComposition
     private let decoder: PlatformMediaDecoding
+    private let buffer: UInt64
     private var windows: [Int32: (index: Int, value: MediaSoundWindow)] = [:]
-    private var filters: [Int: MediaSoundFilter] = [:]
+    private var tracks: [Int32: (rate: Int, channels: Int, id: UInt64, half: Int)] = [:]
     private(set) var position: Int
 
     init?(_ composition: PortableMediaComposition, _ decoder: PlatformMediaDecoding, channels: Int, rate: Int? = nil, range: MediaSpan? = nil) {
         let rates = composition.sounds.flatMap(\.segments).compactMap { segment -> Int? in
             if case let .sound(_, rate, _) = segment.kind { return rate } else { return nil }
         }
-        guard (1 ... 2).contains(channels), let rate = rate ?? rates.max(), rate > 0 else { return nil }
-        (self.composition, self.decoder, self.channels, self.rate) = (composition, decoder, channels, rate)
+        var empty: UInt8 = 0
+        guard (1 ... 2).contains(channels), let rate = rate ?? rates.max(), rate > 0,
+              let buffer = telegram_media_mix_buffer_open(0, &empty, 0).object else { return nil }
+        (self.composition, self.decoder, self.channels, self.rate, self.buffer) = (composition, decoder, channels, rate, buffer)
         let end = composition.sounds.map(\.end).max() ?? .zero
         count = Int(((range.map { min($0.end, end) } ?? end).seconds * Double(rate) - 0.000_01).rounded(.up))
         position = range.map { Self.sample($0.start, rate) } ?? 0
+    }
+
+    deinit {
+        for track in tracks.values { _ = loom_bridge_free(track.id) }
+        _ = loom_bridge_free(buffer)
     }
 
     static func sample(_ time: MediaTicks, _ rate: Int) -> Int { Int((time.seconds * Double(rate) + 0.000_01).rounded()) }
@@ -113,7 +97,10 @@ final class MediaSoundMix {
     func read(_ maximum: Int = MediaSoundMix.block) throws -> [Float]? {
         let end = min(count, position + maximum)
         guard end > position else { return nil }
-        var mixed = [Float](repeating: 0, count: (end - position) * channels)
+        let total = (end - position) * channels
+        var totalWords = UInt64(total)
+        var ok: UInt8 = 0
+        guard telegram_media_mix_reset(buffer, &totalWords, 8, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
         for track in composition.sounds {
             let volume = composition.volume(of: track.id)
             guard volume != 0 else { continue }
@@ -128,43 +115,65 @@ final class MediaSoundMix {
                     window = try MediaSoundWindow(segment, decoder)
                     windows[track.id] = (index, window)
                 }
-                try add(window, part, volume, to: &mixed)
+                try add(track.id, window, part, volume)
             }
         }
+        var mixed = [Float](repeating: 0, count: total)
+        var empty: UInt8 = 0
+        guard telegram_media_mix_take(buffer, &empty, 0, &mixed, total * 4) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
         position = end
         return mixed
     }
 
-    private func add(_ window: MediaSoundWindow, _ range: Range<Int>, _ volume: Float, to mixed: inout [Float]) throws {
-        let source = window.channels, segment = window.segment, step = Double(window.rate) / Double(rate)
-        let offset = (segment.source - segment.span.start).seconds * Double(window.rate)
-        func place(_ index: Int) -> Double { max(0, Double(index) * step + offset) }
-        func emit(_ index: Int, _ left: Float, _ right: Float) {
-            let target = (index - position) * channels
-            if channels == source {
-                mixed[target] += left * volume
-                if channels == 2 { mixed[target + 1] += right * volume }
-            } else if channels == 2 {
-                mixed[target] += left * volume
-                mixed[target + 1] += left * volume
-            } else {
-                mixed[target] += (left + right) * Float(0.5).squareRoot() * volume
-            }
+    private func track(for id: Int32, rate sourceRate: Int, channels sourceChannels: Int) throws -> (id: UInt64, half: Int) {
+        if let kept = tracks[id], kept.rate == sourceRate, kept.channels == sourceChannels {
+            return (kept.id, kept.half)
         }
-        if window.rate == rate {
-            let first = Int((segment.source.seconds * Double(rate) + 0.000_01).rounded(.down)) + range.lowerBound - Self.sample(segment.span.start, rate)
-            try window.load(first ..< first + range.count)
-            for (index, output) in range.enumerated() { emit(output, window.samples[index * source], window.samples[index * source + source - 1]) }
-            return
+        if let old = tracks.removeValue(forKey: id) { _ = loom_bridge_free(old.id) }
+        guard let inRate = UInt32(exactly: sourceRate), let outRate = UInt32(exactly: rate),
+              let src = UInt32(exactly: sourceChannels), let dst = UInt32(exactly: channels) else { throw MediaDecodingFailure() }
+        var args = SIMD4<UInt32>(inRate, outRate, src, dst)
+        let answer = telegram_media_mix_track_open(0, &args, 16)
+        guard let handle = answer.object else { throw MediaDecodingFailure() }
+        tracks[id] = (sourceRate, sourceChannels, handle, answer.length)
+        return (handle, answer.length)
+    }
+
+    private func add(_ trackID: Int32, _ window: MediaSoundWindow, _ range: Range<Int>, _ volume: Float) throws {
+        let (handle, half) = try track(for: trackID, rate: window.rate, channels: window.channels)
+        let segment = window.segment
+        let first: Int
+        let start: Int
+        let offset: Double
+        if half == 0 {
+            let loadFirst = Int((segment.source.seconds * Double(rate) + 0.000_01).rounded(.down)) + range.lowerBound - Self.sample(segment.span.start, rate)
+            try window.load(loadFirst ..< loadFirst + range.count)
+            (first, start, offset) = (0, 0, 0)
+        } else {
+            let step = Double(window.rate) / Double(rate)
+            let shift = (segment.source - segment.span.start).seconds * Double(window.rate)
+            let low = Int(max(0, Double(range.lowerBound) * step + shift).rounded(.down)) + 1 - half
+            let high = Int(max(0, Double(range.upperBound - 1) * step + shift).rounded(.down)) + half + 1
+            try window.load(low ..< high)
+            (first, start, offset) = (low, range.lowerBound, shift)
         }
-        let filter = filters[window.rate] ?? MediaSoundFilter(step: step)
-        filters[window.rate] = filter
-        let first = Int(place(range.lowerBound).rounded(.down)) + 1 - filter.half
-        try window.load(first ..< Int(place(range.upperBound - 1).rounded(.down)) + filter.half + 1)
-        for output in range {
-            let place = place(output), whole = place.rounded(.down), center = Int(whole) - first
-            let left = filter.sample(window.samples, at: center, fraction: place - whole, channel: 0, channels: source)
-            emit(output, left, source == 1 ? left : filter.sample(window.samples, at: center, fraction: place - whole, channel: 1, channels: source))
+        var args = SIMD8<UInt64>(
+            handle,
+            UInt64((range.lowerBound - position) * channels),
+            UInt64(range.count * channels),
+            UInt64(bitPattern: Int64(first)),
+            UInt64(start),
+            offset.bitPattern,
+            UInt64(volume.bitPattern),
+            0
+        )
+        var ok: UInt8 = 0
+        guard telegram_media_mix_prepare(buffer, &args, 56, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
+        if window.samples.isEmpty {
+            var zero: Float = 0
+            guard telegram_media_mix_add(buffer, &zero, 0, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
+        } else {
+            guard telegram_media_mix_add(buffer, window.samples, window.samples.count * 4, &ok, 1) == TELEGRAM_RUST_DONE else { throw MediaDecodingFailure() }
         }
     }
 }

@@ -1,6 +1,6 @@
 title "CallSettings.Title"
+meta titleState = "heading"
 meta analytics = "settings.calls"
-meta titleState = "boxTitle"
 meta ready = "devices"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
@@ -14,7 +14,7 @@ meta presentation = modal ? "modal" : "push"
 import calls
 import ui
 
-state boxTitle = modalCloseTrailing == 1 ? "AccountSettings.SpeakersAndCamera" : ""
+state heading = accountInfoLayout == 1 ? "AccountSettings.SpeakersAndCamera" : ""
 state modal = false
 state devices = nil from calls.devices()
 state visible = true

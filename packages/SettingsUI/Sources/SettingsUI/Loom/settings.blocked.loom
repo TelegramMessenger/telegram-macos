@@ -3,6 +3,7 @@ meta barButtons = "bar"
 meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.privacy.blocked"
+meta host = "SettingsUI.BlockedPeople"
 
 import navigate
 import blockedPeers

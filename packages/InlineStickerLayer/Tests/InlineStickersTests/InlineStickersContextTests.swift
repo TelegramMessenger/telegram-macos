@@ -9,6 +9,13 @@ final class InlineStickersContextTests: XCTestCase {
         TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/webp", size: nil, attributes: [], alternativeRepresentations: [])
     }
 
+    private func batching(_ asked: @escaping ([Int64]) -> Void) -> InlineStickersContext {
+        InlineStickersContext.batched(unusedLimit: 64) { ids in
+            asked(ids)
+            return .single(Dictionary(uniqueKeysWithValues: ids.map { ($0, self.file($0)) }))
+        }
+    }
+
     func testStatusAndNormalSubscribersShareTheRequestAndCachedFile() {
         let sticker = file(73)
         var requests = 0
@@ -143,14 +150,7 @@ final class InlineStickersContextTests: XCTestCase {
 
     func testConcurrentLoadsBatchIntoSingleResolveCallAndDropCancelledBeforeFlush() {
         var batches = [[Int64]]()
-        let context = InlineStickersContext.batched(unusedLimit: 64) { ids in
-            batches.append(ids)
-            var result: [Int64: TelegramMediaFile] = [:]
-            for id in ids {
-                result[id] = self.file(id)
-            }
-            return .single(result)
-        }
+        let context = batching { batches.append($0) }
         var delivered: [Int64: TelegramMediaFile?] = [:]
         let done = expectation(description: "batched deliveries")
         done.expectedFulfillmentCount = 9
@@ -178,14 +178,7 @@ final class InlineStickersContextTests: XCTestCase {
 
     func testBatchedResubscribeBeforeFlushDeduplicatesIdsAndDeliversOnce() {
         var batches = [[Int64]]()
-        let context = InlineStickersContext.batched(unusedLimit: 64) { ids in
-            batches.append(ids)
-            var result: [Int64: TelegramMediaFile] = [:]
-            for id in ids {
-                result[id] = self.file(id)
-            }
-            return .single(result)
-        }
+        let context = batching { batches.append($0) }
         let first = context.load(fileId: 42).start()
         first.dispose()
         var deliveries = 0

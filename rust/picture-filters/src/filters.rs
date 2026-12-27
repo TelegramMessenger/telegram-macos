@@ -28,15 +28,9 @@ pub struct Gaussian {
 }
 
 impl Gaussian {
-    pub fn new(
-        width: usize,
-        height: usize,
-        sigma: f64,
-        cost: usize,
-        mut reserve: impl FnMut(usize, usize) -> bool,
-    ) -> Option<Self> {
+    pub fn candidates(width: usize, height: usize, sigma: f64, cost: usize) -> Vec<(usize, usize, usize)> {
         if width == 0 || height == 0 || !(sigma > 0.0 && sigma <= 128.0) {
-            return None;
+            return Vec::new();
         }
         let padding = |step: usize| -> usize {
             if step == 1 {
@@ -47,7 +41,7 @@ impl Gaussian {
                 2
             }
         };
-        let mut chosen = None;
+        let mut out = Vec::new();
         for step in [1usize, 2, 4, 8, 16] {
             let scaled = sigma / step as f64;
             if scaled > 64.0 || (step != 1 && scaled < 1.5) {
@@ -71,15 +65,43 @@ impl Gaussian {
             }) else {
                 continue;
             };
-            let tap_count = 1usize.checked_add((3.0 * scaled).ceil() as usize)?;
+            let Some(tap_count) = 1usize.checked_add((3.0 * scaled).ceil() as usize) else {
+                continue;
+            };
             let Some(work) = samples.checked_mul(cost).and_then(|base| {
                 count.checked_mul(2).and_then(|c| c.checked_mul(tap_count)).and_then(|k| base.checked_add(k))
             }) else {
                 continue;
             };
             let Some(bytes) = count.checked_mul(16) else { continue };
+            out.push((step, bytes, work));
+        }
+        out
+    }
+
+    pub fn new(
+        width: usize,
+        height: usize,
+        sigma: f64,
+        cost: usize,
+        mut reserve: impl FnMut(usize, usize) -> bool,
+    ) -> Option<Self> {
+        let padding = |step: usize| -> usize {
+            if step == 1 {
+                0
+            } else if step == 2 {
+                1
+            } else {
+                2
+            }
+        };
+        let mut chosen = None;
+        for (step, bytes, work) in Self::candidates(width, height, sigma, cost) {
             if reserve(bytes, work) {
-                chosen = Some((step, padding(step), columns, rows));
+                let border = padding(step);
+                let columns = (width + step - 1) / step + 2 * border;
+                let rows = (height + step - 1) / step + 2 * border;
+                chosen = Some((step, border, columns, rows));
                 break;
             }
         }
@@ -141,6 +163,20 @@ impl Gaussian {
         }
         self.vertical_pass(&mut output);
         output
+    }
+
+    pub fn apply_rows<R: FnMut(usize, &mut [Ink])>(
+        &self,
+        src_width: usize,
+        src_height: usize,
+        reader: impl Fn() -> R + Sync,
+    ) -> Option<Vec<Ink>> {
+        let mut source = vec![[0.0; 4]; src_width.checked_mul(src_height).filter(|&count| count > 0)?];
+        let mut read = reader();
+        for (y, line) in source.chunks_exact_mut(src_width).enumerate() {
+            read(y, line);
+        }
+        self.apply_slice(&source, src_width, src_height)
     }
 
     pub fn apply_slice(&self, source: &[Ink], src_width: usize, src_height: usize) -> Option<Vec<Ink>> {
@@ -1124,6 +1160,89 @@ impl Gaussian {
                 }
             }
         }
+    }
+
+    pub fn downsample_row(&self, row: isize, dy: usize, src_row: &[Ink], output: &mut [Ink]) -> bool {
+        if src_row.is_empty()
+            || dy >= self.step
+            || row < -1
+            || row >= self.height as isize
+            || output.len() != self.width.saturating_mul(self.height)
+        {
+            return false;
+        }
+        let ramp = self.ramp();
+        let step = self.step as isize;
+        let border = self.border as isize;
+        let max_x = (src_row.len() - 1) as isize;
+        let mut carry = [0.0f32; 4];
+        for column in -1..self.width as isize {
+            let left = (column - border) * step + step / 2;
+            let mut sum = carry;
+            carry = [0.0; 4];
+            for dx in 0..self.step {
+                let sample = src_row[(left + dx as isize).clamp(0, max_x) as usize];
+                sum = add4(sum, scale4(sample, ramp[self.step - 1 - dx]));
+                carry = add4(carry, scale4(sample, ramp[dx]));
+            }
+            if column < 0 {
+                continue;
+            }
+            let col = column as usize;
+            if row >= 0 {
+                let idx = row as usize * self.width + col;
+                output[idx] = add4(output[idx], scale4(sum, ramp[self.step - 1 - dy]));
+            }
+            if row + 1 < self.height as isize {
+                let idx = (row + 1) as usize * self.width + col;
+                output[idx] = add4(output[idx], scale4(sum, ramp[dy]));
+            }
+        }
+        true
+    }
+
+    pub fn downsample_slice_into(&self, source: &[Ink], src_width: usize, src_height: usize, output: &mut [Ink]) -> bool {
+        if src_width == 0
+            || src_height == 0
+            || source.len() != src_width.saturating_mul(src_height)
+            || output.len() != self.width.saturating_mul(self.height)
+        {
+            return false;
+        }
+        output.fill([0.0; 4]);
+        self.downsample_slice(source, src_width, src_height, output);
+        true
+    }
+
+    pub fn blur_grid(&self, output: &mut [Ink]) -> bool {
+        if output.len() != self.width.saturating_mul(self.height) {
+            return false;
+        }
+        let radius = self.weights.len() - 1;
+        let threads = thread_count(self.width * self.height, self.height);
+        let run_h = |out_chunk: &mut [Ink]| {
+            let mut line = vec![[0.0; 4]; self.width + 2 * radius];
+            for dst_row in out_chunk.chunks_exact_mut(self.width) {
+                line[radius..radius + self.width].copy_from_slice(dst_row);
+                let first = line[radius];
+                let last = line[radius + self.width - 1];
+                line[..radius].fill(first);
+                line[radius + self.width..].fill(last);
+                self.filter_1d(&line, self.width, dst_row, radius, 1);
+            }
+        };
+        if threads <= 1 {
+            run_h(output);
+        } else {
+            let chunk_rows = self.height.div_ceil(threads);
+            std::thread::scope(|scope| {
+                for chunk in output.chunks_mut(chunk_rows * self.width) {
+                    scope.spawn(move || run_h(chunk));
+                }
+            });
+        }
+        self.vertical_pass(output);
+        true
     }
 
     fn downsample_slice(&self, source: &[Ink], src_width: usize, src_height: usize, output: &mut [Ink]) {

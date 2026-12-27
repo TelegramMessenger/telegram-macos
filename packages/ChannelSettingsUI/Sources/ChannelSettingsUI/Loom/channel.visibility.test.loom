@@ -133,3 +133,29 @@ test "a link of a channel goes after a yes" {
     handle("linkAction", args: ["revoke"])
     expectCall("ui.request", args: [["revokeLink", "10"]], count: 1)
 }
+
+test "approving new members stays on after Everyone was tried" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
+    ])
+    expect(approved())
+    handle("open", args: ["everyone"])
+    expect(!element("approve").exists)
+    handle("open", args: ["members"])
+    expect(element("approve").exists && approved())
+}
+
+test "Everyone still turns the approval off when it is saved" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": true, "copyProtected": false
+    ])
+    handle("open", args: ["everyone"])
+    handle("done")
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": "everyone", "approve": false]], count: 1)
+}

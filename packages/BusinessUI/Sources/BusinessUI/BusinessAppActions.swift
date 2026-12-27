@@ -17,13 +17,17 @@ public enum BusinessCustomChats {
     }
 
     public static func openQuickReply(context: any AccountContextProtocol, shortcut: String, id: Int32?) {
-        let messages = AutomaticBusinessMessageSetupChatContents(context: context, kind: .quickReplyMessageInput(shortcut: shortcut), shortcutId: id)
-        openChat(context, .customChatContents(contents: messages))
+        openEditor(context, .quickReplyMessageInput(shortcut: shortcut), shortcut: shortcut, id: id)
     }
 
     public static func openMessage(context: any AccountContextProtocol, away: Bool, shortcutId: Int32?) {
-        let messages = AutomaticBusinessMessageSetupChatContents(context: context, kind: away ? .awayMessageInput : .greetingMessageInput, shortcutId: shortcutId)
-        openChat(context, .customChatContents(contents: messages))
+        openEditor(context, away ? .awayMessageInput : .greetingMessageInput, shortcut: away ? "away" : "hello", id: shortcutId)
+    }
+
+    private static func openEditor(_ context: any AccountContextProtocol, _ kind: ChatCustomContentsKind, shortcut: String, id: Int32?) {
+        openChat(context, .customChatContents(contents: QueuedChatContents(kind: kind, messageLimit: 20) {
+            AutomaticBusinessMessageEditor(queue: $0, context: context, shortcut: shortcut, shortcutId: id)
+        }))
     }
 }
 

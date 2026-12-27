@@ -2,6 +2,7 @@ use crate::cases::{Digest, Random, repository};
 use path_raster::{Bend, Cap, CharacterMap, Contours, Coverage, Ink, Join, Lines, Outlines, Point, Rule, Stroke, uint};
 use std::f64::consts::PI;
 use std::fs;
+use std::hint::black_box;
 use std::time::Instant;
 
 struct Font<'a> {
@@ -71,10 +72,37 @@ impl Speed {
     }
 }
 
-fn busy(begin: Instant) -> f64 {
-    let times = fs::read_to_string("/proc/thread-self/schedstat").unwrap_or_default();
-    let busy = times.split(' ').next().and_then(|time| time.parse::<f64>().ok());
-    busy.map_or_else(|| begin.elapsed().as_secs_f64() * 1000.0, |time| time / 1e6)
+fn quad(x: f64, y: f64, width: f64, slant: f64, height: f64) -> [Point; 4] {
+    [[x, y], [x + width, y], [x + width + slant, y + height], [x + slant, y + height]]
+}
+
+fn hostile(name: &str, random: &mut Random, polygons: &mut Contours) -> bool {
+    match name {
+        "spikes" => polygons.push((0..10_000).map(|index| {
+            let (angle, far) = (2.0 * PI * f64::from(index) / 10_000.0, if index % 2 == 0 { 1000.0 } else { 100.0 });
+            [1024.0 + far * angle.cos(), 1024.0 + far * angle.sin()]
+        })),
+        "hatching" => {
+            (0..1000).for_each(|index| polygons.push(quad(f64::from(index) * 3.0 - 1000.0, 0.0, 1.5, 1024.0, 2048.0)));
+        }
+        "scribble" => polygons.push((0..2000).map(|_| [random.unit() * 2048.0, random.unit() * 2048.0])),
+        "band" => polygons.push((0..5000).map(|_| [random.unit() * 2048.0, 1000.0 + random.unit() * 4.0])),
+        "stack" | "weave" => {
+            let slant = if name == "stack" { 1.0 } else { 8.0 };
+            for _ in 0..2000 {
+                let x = 500.0 + random.unit() * 3.0;
+                polygons.push(quad(x, 500.0, 1.0, random.unit() * slant, 64.0));
+            }
+        }
+        "dust" => {
+            for _ in 0..100_000 {
+                let [x, y] = [random.unit() * 2048.0, random.unit() * 2048.0];
+                polygons.push((0..3).map(|_| [x + random.unit(), y + random.unit()]));
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 pub fn run(name: &str, repeats: u64) -> Result<(), Box<dyn std::error::Error>> {
@@ -86,15 +114,20 @@ pub fn run(name: &str, repeats: u64) -> Result<(), Box<dyn std::error::Error>> {
         _ => (2048, 2048),
     };
     let mut speed = Speed { pixels: vec![0; width * height * 4], width, last: Instant::now(), times: Vec::new() };
-    let (begin, mut sums) = (Instant::now(), Vec::new());
     for _ in 0..repeats {
-        speed.pixels = vec![0; width * height * 4];
+        black_box(&mut speed.pixels).fill(0);
         speed.times.push([0.0; 4]);
-        let start = busy(begin);
         speed.last = Instant::now();
         let (mut random, mut coverage) = (Random(7), Coverage::<16>::new(width, height));
         let (mut contours, mut lines, mut pieces) = (Contours::new(), Lines::new(), Contours::new());
         match name {
+            _ if hostile(name, &mut random, &mut pieces) => {
+                speed.mark(0);
+                coverage.take(&pieces, if name == "scribble" { Rule::EvenOdd } else { Rule::NonZero });
+                speed.mark(2);
+                speed.paint(&mut coverage, [0.2, 0.4, 0.6, 1.0]);
+                speed.mark(3);
+            }
             "shape" | "tangle" => {
                 let (least, most) = if name == "shape" { (0.97, 0.03) } else { (0.7, 0.3) };
                 for ring in 0..3 {
@@ -181,7 +214,6 @@ pub fn run(name: &str, repeats: u64) -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
         }
-        sums.push(busy(begin) - start);
     }
     let mut digest = Digest::default();
     speed.pixels.iter().for_each(|value| digest.add(u64::from(*value)));
@@ -189,7 +221,7 @@ pub fn run(name: &str, repeats: u64) -> Result<(), Box<dyn std::error::Error>> {
         values.sort_by(f64::total_cmp);
         values[values.len() / 2]
     };
-    let sum = middle(sums);
+    let sum = middle(speed.times.iter().map(|times| times.iter().sum()).collect());
     let stages =
         [0, 1, 2, 3].map(|stage| format!("{:.2}", middle(speed.times.iter().map(|times| times[stage]).collect())));
     let status = fs::read_to_string("/proc/self/status").unwrap_or_default();

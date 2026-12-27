@@ -174,6 +174,17 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn("SKIPPED", output)
         self.assertIn("1 of 1 packages build whole.", output)
 
+    def test_the_build_rechecks_conditional_targets_when_they_appear(self):
+        listed = {"packages": ["First", "Second"], "engine": [], "blocked": {}, "partial": {"Second": {"targets": ["Client"], "skips": "needs client"}}}
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+        self.write_manifest("Second", {"targets": []})
+        self.assertIn("1 of 2 packages build whole.", self.run_tool()[1])
+        self.write_manifest("Second", {"targets": [{"name": "Client"}]})
+        self.assertIn("2 of 2 packages build whole.", self.run_tool()[1])
+        calls = (self.root / "calls").read_text(encoding="utf-8").splitlines()
+        for option in ("--manifest-cache none", "--disable-build-manifest-caching"):
+            self.assertEqual([option in call for call in calls], [False, True, False, True])
+
     def test_partial_manifest_fails_closed_on_unreadable_or_invalid_output(self):
         listed = {"packages": ["Second"], "engine": [], "blocked": {}, "partial": {"Second": {"targets": ["Helper"], "skips": "needs helper"}}}
         (self.root / tool.LIST).write_text(json.dumps(listed))
@@ -242,6 +253,26 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(self.run_tool("Broken")[0], 1)
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             self.run_tool("Missing")
+
+    def test_named_telegram_xpc_requires_the_widget_client_and_its_tests(self):
+        listed = json.loads((TOOLS.parent / tool.LIST).read_text(encoding="utf-8"))
+        (self.root / tool.LIST).write_text(json.dumps(listed))
+        package = self.root / "packages" / "TelegramXPC"
+        package.mkdir()
+        (package / "Package.swift").touch()
+        targets = []
+        for name in ("WidgetEngineXPC", "WidgetEngineXPCTests"):
+            self.write_manifest("TelegramXPC", {"targets": targets})
+            code, output = self.run_tool("TelegramXPC")
+            self.assertEqual(code, 0)
+            self.assertIn("SKIPPED in TelegramXPC:", output)
+            self.assertIn("0 of 1 packages build whole.", output)
+            targets.append({"name": name})
+        self.write_manifest("TelegramXPC", {"targets": targets})
+        code, output = self.run_tool("TelegramXPC")
+        self.assertEqual(code, 0)
+        self.assertIn("1 of 1 packages build whole.", output)
+        self.assertNotIn("- TelegramXPC:", output)
 
     def test_the_list_only_grows(self):
         (self.root / tool.LIST).unlink()

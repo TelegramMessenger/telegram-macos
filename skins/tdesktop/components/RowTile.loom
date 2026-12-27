@@ -18,12 +18,14 @@ component RowTile(name, fill = "accent", variant = "icon") {
         }.frame(width: 24, height: 24).offset(x: -2).margin(trailing: 14)
     } else {
         let glyph = name == "icon.storageUsage.stories" ? "td_profile_row_media_stories" : ""
-        ZStack {
-            if glyph != "" {
-                Image(glyph).tint("rowText").frame(width: 32, height: 32).accessibility(role: "none")
-            } else {
-                Image(name).tint("rowText").frame(width: 24, height: 24)
-            }
-        }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2).margin(trailing: 4)
+        ZStack(alignment: .leading) {
+            ZStack {
+                if glyph != "" {
+                    Image(glyph).tint("rowText").frame(width: 32, height: 32).accessibility(role: "none")
+                } else {
+                    Image(name).tint("rowText").frame(width: 24, height: 24)
+                }
+            }.frame(width: 24, height: 24).alignsOverflow().offset(x: -2, y: -1)
+        }.frame(width: 28, height: 24)
     }
 }

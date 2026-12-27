@@ -4,28 +4,58 @@ import FoundationNetworking
 import AppAnalytics
 import Foundation
 import LoomCore
+import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 
-public final class CheckoutShippingRequest {
+public final class CheckoutShippingRequest: LoomPageBackend {
     private let analytics: AnalyticsContext
     private let source: BotPaymentInvoiceSource
     private let initial: Value
     var response: (Int, BotPaymentRequestedInfo, BotPaymentValidatedFormInfo)?
-
-    public typealias Validation = Signal<BotPaymentValidatedFormInfo, ValidateBotPaymentFormError>
-    public var binding: (source: BotPaymentInvoiceSource, initial: Value, preserve: (Validation) -> Validation, validated: (Int, BotPaymentRequestedInfo, BotPaymentValidatedFormInfo) -> Void) {
-        (source, initial, analytics.preservingPresentation, { [weak self] in self?.response = ($0, $1, $2) })
-    }
 
     init(_ source: BotPaymentInvoiceSource, _ initial: Value, analytics: AnalyticsContext) {
         self.analytics = analytics
         self.source = source
         self.initial = initial
     }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .requestedInfo else { return nil }
+        emit(LoomAppDataUpdate(initial))
+        return {}
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .validatePayment(request) = write.fields else { return false }
+        guard let id = request["id"]?.asInt, case let .record(fields)? = request["info"] else { call.fail("generic"); return true }
+        let address = fields["address1"]?.asString.map { street in
+            BotPaymentShippingAddress(streetLine1: street, streetLine2: fields["address2"]?.text ?? "", city: fields["city"]?.text ?? "", state: fields["region"]?.text ?? "",
+                                      countryIso2: fields["country"]?.text ?? "", postCode: fields["postcode"]?.text ?? "")
+        }
+        let info = BotPaymentRequestedInfo(name: fields["name"]?.asString, phone: fields["phone"]?.asString, email: fields["email"]?.asString, shippingAddress: address)
+        let signal = backend.engine.payments.validateBotPaymentForm(saveInfo: request["saveInfo"]?.isTruthy == true, source: source, formInfo: info)
+        call.complete(analytics.preservingPresentation(signal), value: { [weak self] result in
+            self?.response = (id, info, result)
+            return .int(id)
+        }, error: { error in
+            switch error {
+            case .shippingNotAvailable: return "shippingNotAvailable"
+            case .addressStateInvalid: return "stateInvalid"
+            case .addressPostcodeInvalid: return "postcodeInvalid"
+            case .addressCityInvalid: return "cityInvalid"
+            case .nameInvalid: return "nameInvalid"
+            case .emailInvalid: return "emailInvalid"
+            case .phoneInvalid: return "phoneInvalid"
+            case .generic: return "generic"
+            }
+        })
+        return true
+    }
 }
 
-public final class CheckoutCardProvider {
+public final class CheckoutCardProvider: LoomPageBackend {
     private let publishableKey: String
     private let isTesting: Bool
     private let provider: PaymentProvider
@@ -37,14 +67,21 @@ public final class CheckoutCardProvider {
         self.provider = provider
     }
 
-    public func tokenize(_ card: LoomRecord) -> Signal<Value, Error> {
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .tokenize(card) = write.fields else { return false }
+        let analytics = call.ownerScreen?.analyticsContext ?? Analytics.shared.unresolvedContext()
+        call.complete(analytics.preservingPresentation(tokenize(card)), value: { $0 }, error: Self.failure)
+        return true
+    }
+
+    func tokenize(_ card: LoomRecord) -> Signal<Value, Error> {
         switch provider {
         case .stripe: return stripe(card)
         case let .smartglocal(endpoint): return smartGlocal(card, customTokenizeUrl: endpoint)
         }
     }
 
-    public static func failure(_ error: Error) -> Value {
+    static func failure(_ error: Error) -> Value {
         error is CardTokenRequest.Failure ? "failed" : ["message": .string(error.localizedDescription)]
     }
 

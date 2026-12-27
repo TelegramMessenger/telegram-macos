@@ -293,7 +293,7 @@ impl<'a> Reader<'a> {
 
     fn element(&mut self, visitor: &mut impl Visitor<'a>) -> Result<(), Error> {
         let name = self.name();
-        check(!name.is_empty() && !(self.has_root && self.open.is_empty()))?;
+        check(!(name.is_empty() || self.has_root && self.open.is_empty()))?;
         check(self.open.len() <= DEPTH)?;
         self.has_root = true;
         self.attributes.clear();

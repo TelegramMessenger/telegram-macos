@@ -22,6 +22,7 @@ let package = Package(
         .package(name: "Strings", path: "../Strings"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + macPackages,
     targets: [
         .target(
@@ -33,6 +34,7 @@ let package = Package(
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "ZipArchive", package: "BoundedInflate"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/TelegramHelpers"),
         .testTarget(

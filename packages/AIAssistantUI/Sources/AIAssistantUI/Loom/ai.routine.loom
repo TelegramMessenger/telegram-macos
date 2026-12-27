@@ -24,6 +24,8 @@ state nextRun = 0
 state allChats = nil
 state chats = []
 state saving = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func intervalMenu(kind, current) {
     let choices = kind == "watch" ? [1, 5, 15, 30, 60, 180, 1440] : [0, 60, 120, 360, 720, 1440, 10080]
@@ -33,8 +35,13 @@ func intervalMenu(kind, current) {
 
 func editorRoutineTitle(item) = routineTitle([...item, "chatCount": count(item.chats)])
 func includesEveryChat() = allChats ?? (routine.chats == nil)
+func fields() = [name, instructions, everyMinutes, nextRun, includesEveryChat(), map(chats, "id")]
+func hasDraft() = !saving && opened != nil && fields() != opened
 
-on appear() { heading = editorRoutineTitle(routine) }
+on appear() {
+    heading = editorRoutineTitle(routine)
+    if opened == nil { opened = fields() }
+}
 on submit(id) { emit("save") }
 on save() {
     if trim(name) == "" { ui.shake("title") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {

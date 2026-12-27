@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="110" height="70" viewBox="0 0 110 70">
+
+<defs>
+  <mask id="gate" maskUnits="userSpaceOnUse" x="0" y="0" width="16" height="15">
+    <rect width="16" height="15" fill="white"/>
+    <circle cx="9" cy="7" r="4" fill="#444"/>
+  </mask>
+  <pattern id="tile" patternUnits="userSpaceOnUse" width="16" height="15">
+    <rect width="16" height="15" fill="#2c6389" mask="url(#gate)"/>
+    <path d="M3 2Q12 3 13 11H3Z" fill="#edcba2" fill-opacity=".52"/>
+  </pattern>
+</defs>
+<rect x="7" y="6" width="94" height="56" rx="5" fill="url(#tile)"/>
+
+</svg>

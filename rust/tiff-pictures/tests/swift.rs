@@ -1,3 +1,4 @@
+use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use telegram_tiff_pictures::{Host, PhotoshopPicture, Profile, Size, TiffPicture, WindowsBitmap};
 
@@ -12,18 +13,18 @@ const WANTED: [(usize, usize, u64); 4] = [
 
 struct Fake {
     calls: AtomicUsize,
-    stop: usize,
+    stops: Range<usize>,
 }
 
 impl Fake {
-    fn new(stop: usize) -> Self {
-        Self { calls: AtomicUsize::new(0), stop }
+    fn new(stops: Range<usize>) -> Self {
+        Self { calls: AtomicUsize::new(0), stops }
     }
 }
 
 impl Host for Fake {
     fn is_cancelled(&self) -> bool {
-        self.calls.fetch_add(1, Ordering::Relaxed) + 1 == self.stop
+        self.stops.contains(&(self.calls.fetch_add(1, Ordering::Relaxed) + 1))
     }
 
     fn decoded_jpeg(&self, picture: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
@@ -102,11 +103,10 @@ struct Case<'a> {
 
 impl Case<'_> {
     fn answer(&self) -> Option<Vec<u8>> {
-        let host = Fake::new(0);
+        let host = Fake::new(0..0);
         let size = |width, height| {
-            let is_shown = width * height <= 1 << 22 || self.target.width > 0;
             let side = |wanted, whole| if wanted == 0 { whole } else { wanted };
-            is_shown.then(|| Size { width: side(self.target.width, width), height: side(self.target.height, height) })
+            Size { width: side(self.target.width, width), height: side(self.target.height, height) }
         };
         match self.kind {
             b'T' => {
@@ -125,9 +125,8 @@ impl Case<'_> {
                     }
                     None => answer.push(0),
                 }
-                if let Some(size) = size(picture.width, picture.height) {
-                    answer.extend(pixels(picture.premultiplied_bgra(size, self.is_turned, &host)));
-                }
+                let size = size(picture.width, picture.height);
+                answer.extend(pixels(picture.premultiplied_bgra(size, self.is_turned, &host)));
                 Some(answer)
             }
             b'P' => {
@@ -140,21 +139,18 @@ impl Case<'_> {
                     picture.buffer_bytes(),
                 ]);
                 answer.push(0);
-                if let Some(size) = size(picture.width, picture.height) {
-                    answer.extend(pixels(picture.premultiplied_bgra(size, self.is_turned, &host)));
-                }
+                let size = size(picture.width, picture.height);
+                answer.extend(pixels(picture.premultiplied_bgra(size, self.is_turned, &host)));
                 Some(answer)
             }
             b'B' => {
                 let picture = WindowsBitmap::new(self.bytes)?;
                 let mut answer =
                     numbers(&[picture.width, picture.height, usize::from(picture.has_alpha), picture.buffer_bytes()]);
-                if let Some(size) = size(picture.width, picture.height) {
-                    let drawn = picture.premultiplied_bgra(size, &host);
-                    let is_opaque = drawn.as_ref().map(|(_, is_opaque)| u8::from(*is_opaque));
-                    answer.extend(pixels(drawn.map(|(pixels, _)| pixels)));
-                    answer.extend(is_opaque);
-                }
+                let drawn = picture.premultiplied_bgra(size(picture.width, picture.height), &host);
+                let is_opaque = drawn.as_ref().map(|(_, is_opaque)| u8::from(*is_opaque));
+                answer.extend(pixels(drawn.map(|(pixels, _)| pixels)));
+                answer.extend(is_opaque);
                 Some(answer)
             }
             _ => self.colors(),
@@ -236,13 +232,50 @@ fn tiff(entries: Vec<Entry>, cells: &[Vec<u8>], pages: usize) -> Vec<u8> {
     file
 }
 
-fn picture(width: usize, height: usize, rows: usize) -> Vec<u8> {
+fn preview(side: usize, bits: usize, samples: usize, bytes: Vec<u8>) -> Vec<u8> {
+    let model = if samples == 1 { 1 } else { 2 };
+    let entries = [(256, side), (257, side), (258, bits), (259, 32773), (262, model), (277, samples)];
+    let mut strip = vec![bytes.len() as u8 - 1];
+    strip.extend(bytes);
+    let file = tiff(entries.map(|(tag, value)| Entry(tag, 4, vec![value as u32])).into(), &[strip], 1);
+    TiffPicture::new(&file, 0)
+        .unwrap()
+        .premultiplied_bgra(Size { width: 1, height: 1 }, false, &Fake::new(0..0))
+        .unwrap()
+}
+
+#[test]
+fn half_size_rgb_includes_a_short_last_row() {
+    assert_eq!(preview(2, 8, 3, vec![8, 4, 12, 4, 8, 16, 16]), [7, 3, 7, 255]);
+}
+
+#[test]
+fn third_size_gray_averages_before_repeating_the_channel() {
+    assert_eq!(preview(3, 8, 1, vec![0, 0, 255, 0, 0, 255, 0, 0, 254]), [84, 84, 84, 255]);
+}
+
+#[test]
+fn quarter_size_rgba_premultiplies_before_averaging() {
+    let bytes = [200, 0, 0, 128, 0, 255, 255, 0].repeat(8);
+    assert_eq!(preview(4, 8, 4, bytes), [0, 0, 50, 64]);
+}
+
+#[test]
+fn rgb_words_are_rounded_before_averaging() {
+    let bytes = [128u16, 129, 65535, 128, 129, 65535, 128, 129, 65535, 132, 129, 65535]
+        .into_iter()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    assert_eq!(preview(2, 16, 3, bytes), [255, 1, 0, 255]);
+}
+
+fn picture(width: usize, height: usize, rows: usize, run: usize) -> Vec<u8> {
     let mut state = 11;
     let cells: Vec<Vec<u8>> = (0..height.div_ceil(rows))
         .map(|strip| {
             let count = width * 3 * rows.min(height - strip * rows);
             let bytes: Vec<u8> = (0..count).map(|index| (index / 5 + random(&mut state) % 9) as u8).collect();
-            bytes.chunks(128).flat_map(|run| [&[run.len() as u8 - 1], run].concat()).collect()
+            bytes.chunks(run).flat_map(|run| [&[run.len() as u8 - 1], run].concat()).collect()
         })
         .collect();
     let entries = [(256, width), (257, height), (258, 8), (259, 32773), (262, 2), (277, 3), (278, rows)];
@@ -251,10 +284,10 @@ fn picture(width: usize, height: usize, rows: usize) -> Vec<u8> {
 
 #[test]
 fn several_threads_draw_the_pixels_of_swift() {
-    let file = picture(1300, 1700, 7);
+    let file = picture(1300, 1700, 7, 128);
     let picture = TiffPicture::new(&file, 0).expect("a picture");
     for (width, height, wanted) in WANTED {
-        let pixels = picture.premultiplied_bgra(Size { width, height }, true, &Fake::new(0)).expect("pixels");
+        let pixels = picture.premultiplied_bgra(Size { width, height }, true, &Fake::new(0..0)).expect("pixels");
         assert_eq!(hash(&pixels), wanted, "{width} x {height}");
     }
 }
@@ -269,14 +302,70 @@ fn more_than_4096_pages_are_refused() {
 
 #[test]
 fn every_check_for_a_stop_ends_the_work() {
-    let file = picture(90, 200, 40);
+    for (width, height, rows, run, minimum) in [(90, 200, 40, 128, 11), (300, 100, 100, 1, 6)] {
+        let file = picture(width, height, rows, run);
+        let picture = TiffPicture::new(&file, 0).expect("a picture");
+        let size = Size { width, height };
+        let host = Fake::new(0..0);
+        assert!(picture.premultiplied_bgra(size, false, &host).is_some());
+        let checks = host.calls.into_inner();
+        assert!(checks >= minimum);
+        for stop in 1..=checks {
+            let host = Fake::new(stop..stop + 1);
+            assert!(picture.premultiplied_bgra(size, false, &host).is_none(), "check {stop} of {checks}");
+        }
+    }
+}
+
+#[test]
+fn a_stop_ends_the_work_of_every_thread() {
+    let file = picture(1300, 1700, 7, 128);
     let picture = TiffPicture::new(&file, 0).expect("a picture");
-    let size = Size { width: 90, height: 200 };
-    let host = Fake::new(0);
+    let size = Size { width: 1300, height: 1700 };
+    let host = Fake::new(0..0);
     assert!(picture.premultiplied_bgra(size, false, &host).is_some());
     let checks = host.calls.into_inner();
-    assert!(checks > 10);
-    for stop in 1..=checks {
-        assert!(picture.premultiplied_bgra(size, false, &Fake::new(stop)).is_none(), "check {stop} of {checks}");
+    for stop in (1..=checks).step_by(checks / 9) {
+        let host = Fake::new(stop..stop + 1);
+        assert!(picture.premultiplied_bgra(size, false, &host).is_none(), "check {stop} of {checks}");
+        let calls = host.calls.into_inner();
+        assert!(calls < stop + 4, "{calls} checks after a stop at {stop}");
     }
+}
+
+#[test]
+fn turned_pictures_include_the_partial_tiles_on_both_edges() {
+    let size = Size { width: 1031, height: 1019 };
+    let file = picture(size.width, size.height, 7, 128);
+    let mut image = TiffPicture::new(&file, 0).unwrap();
+    let host = Fake::new(0..0);
+    let original = image.premultiplied_bgra(size, false, &host).unwrap();
+    for orientation in 5..=8 {
+        image.orientation = orientation;
+        let turned = image.premultiplied_bgra(size, true, &host).unwrap();
+        assert_eq!(turned.len(), original.len());
+        for (i, pixel) in original.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (i % size.width, i / size.width);
+            let (column, row) = match orientation {
+                5 => (y, x),
+                6 => (size.height - 1 - y, x),
+                7 => (size.height - 1 - y, size.width - 1 - x),
+                _ => (y, size.width - 1 - x),
+            };
+            assert_eq!(turned.as_chunks::<4>().0[row * size.height + column], *pixel);
+        }
+    }
+}
+
+#[test]
+fn clear_rows_still_count_in_a_vertical_average() {
+    let entries = [(256, 64), (257, 3), (258, 16), (262, 1), (277, 2), (278, 3), (338, 2)];
+    let mut strip = vec![0; 3 * 256];
+    strip[256..512].fill(255);
+    let file = tiff(entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into(), &[strip], 1);
+    let picture = TiffPicture::new(&file, 0).unwrap();
+    let size = Size { width: 32, height: 2 };
+    let pixels = picture.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
+    assert_eq!(&pixels[..128], &[0; 128]);
+    assert_eq!(&pixels[128..], &[127; 128]);
 }

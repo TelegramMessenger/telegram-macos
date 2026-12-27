@@ -147,6 +147,15 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertEqual(seen, [other, system])
     }
 
+    func testAValueForTheFormatsIsMadeAgainWhenTheSystemReportsAChange() {
+        var made = 0
+        let formats = SystemFormats { _ in made += 1 }
+        for _ in 0 ..< 2 { formats.value }
+        NotificationCenter.default.post(name: NSLocale.currentLocaleDidChangeNotification, object: nil)
+        for _ in 0 ..< 2 { formats.value }
+        XCTAssertEqual(made, 2)
+    }
+
     #if os(Windows) || os(Linux)
     func testAValueForTheFormatsIsMadeAgainOnlyAfterAChange() {
         defer { SystemLanguage.refresh() }

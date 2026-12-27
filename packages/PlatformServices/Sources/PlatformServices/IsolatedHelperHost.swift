@@ -26,10 +26,6 @@ public final class IsolatedHelperHost {
     private let work: MessageWork
     private let channels: IsolatedChannelHost?
 
-    public convenience init(helper: IsolatedHelper, send: @escaping (Data) -> Void, exit: @escaping () -> Void, work: @escaping Work) {
-        self.init(helper: helper, sendMessage: { send($0.data) }, exit: exit, messageWork: { request, isCancelled in work(request, isCancelled).map { IsolatedMessage($0) } })
-    }
-
     public init(helper: IsolatedHelper, sendMessage send: @escaping (IsolatedMessage) -> Void, sendReply: ((_ head: [UInt8], _ payload: Data) -> Void)? = nil, exit: @escaping () -> Void,
                 channels: IsolatedChannelHost? = nil, messageWork work: @escaping MessageWork) {
         self.helper = helper
@@ -91,7 +87,7 @@ public final class IsolatedHelperHost {
 
     private func run(_ request: IsolatedHelperRequest, on worker: DispatchQueue) {
         lock.withLock {
-            expiries[request.id] = ProcessInfo.processInfo.systemUptime + request.timeLimit + Self.watchdogMargin
+            expiries[request.id] = PlatformClock.now + request.timeLimit + Self.watchdogMargin
             scheduleCheck()
         }
         worker.async { [self] in
@@ -119,9 +115,9 @@ public final class IsolatedHelperHost {
     private func scheduleCheck() {
         guard let expiry = expiries.values.min(), expiry < nextCheck else { return }
         nextCheck = expiry
-        watchdog.asyncAfter(deadline: .now() + max(0, expiry - ProcessInfo.processInfo.systemUptime)) { [self] in
+        watchdog.asyncAfter(deadline: .now() + max(0, expiry - PlatformClock.now)) { [self] in
             let isExpired = lock.withLock { () -> Bool in
-                guard !expiries.values.contains(where: { $0 <= ProcessInfo.processInfo.systemUptime }) else { return true }
+                guard !expiries.values.contains(where: { $0 <= PlatformClock.now }) else { return true }
                 nextCheck = .infinity
                 scheduleCheck()
                 return false

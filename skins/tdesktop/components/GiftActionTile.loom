@@ -1,11 +1,17 @@
 component GiftActionTile(id, icon, title, label, glass = true, tint = nil, fill = "", busy = false) {
     ButtonFrame {
-        GiftActionTileContent(icon: icon, title: title, busy: busy)
-    }.spacing(0).grow().frame(height: 58)
+        ZStack(alignment: .top) {
+            VStack(spacing: 0, alignment: .center) {
+                if busy { RowSpinner(size: 20) }
+                else { Picture(name: icon).accessibility(role: "none") }
+            }.padding(top: 4).fillWidth()
+            Text(spans: map(title, part => [...part, "size": count(label) > 14 ? 10 : 12, "weight": "semibold"])).lineLimit(1).textAlign(.center).padding(h: 6, top: 32).fillWidth()
+        }.frame(height: 56).fillWidth()
+    }.spacing(0).grow().frame(height: 56)
         .background(fill != "" ? fill : (tint != nil ? tint : "chatListHover"))
         .hoverColor(fill != "" ? fill : (tint != nil ? tint : "track"))
         .ripple("separator")
-        .cornerRadius(10)
+        .cornerRadius(18)
         .pressScale(1).pressOpacity(1)
         .accessibility(label, role: "button")
         .busy(busy).onTap { emit("tileAction", id) }

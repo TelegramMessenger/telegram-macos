@@ -282,15 +282,14 @@ public class MGalleryItem {
             if let adAttribute = message.adAttribute {
                 context.engine.messages.markAdAction(opaqueId: adAttribute.opaqueId, media: true, fullscreen: false)
             }
-            let close: () -> Void = { [weak viewer] in viewer?.close() }
             let colors = LoomCaptionSpans.Colors(text: PlatformColor(0xffffff), link: theme.colors.link, code: theme.colors.monospacedCode,
                                                  quote: { TextViewBlockQuoteData(id: Int.random(in: 0 ..< .max), colors: .init(main: theme.colors.accent.cgColor), space: 4, collapsable: $0) },
                                                  underlineLinks: false)
             let source = LoomCaptionSpans(text: text, entities: entities, fontSize: .text, colors: colors, associatedMedia: message.associatedMedia) {
-                AppActions.perform(.galleryCaptionLink, context, (message, $0, $1, close)) ?? nil
+                AppActions.perform(.galleryCaptionLink, context, (message, $0, $1)) ?? nil
             }
             let interactions = TextViewInteractions(processURL: { link in
-                GalleryHooks.executeLink(link, { if $0 { viewer?.close() } })
+                AppActions.perform(.linkOpen, context, (link, viewer?.window, false, nil, { if $0 { viewer?.close() } }, nil))
             })
             self.caption = GalleryMessageCaption(source.sections, context: context, interactions: interactions)
             self.photoCaption = nil

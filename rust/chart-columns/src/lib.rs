@@ -1,0 +1,93 @@
+#![forbid(unsafe_code)]
+
+mod color;
+mod json;
+mod number;
+mod text;
+
+use json::Json;
+use std::collections::HashMap;
+use std::rc::Rc;
+use telegram_characters::canonical;
+
+const REFERENCE_DATE: f64 = 978_307_200.0;
+
+#[derive(Debug, PartialEq)]
+pub struct Series {
+    pub name: Rc<str>,
+    pub color: Rc<str>,
+    pub values: Vec<f64>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Chart {
+    pub x: Vec<f64>,
+    pub series: Vec<Series>,
+}
+
+pub fn read(text: &str) -> Option<Chart> {
+    read_as(text, cfg!(target_vendor = "apple"))
+}
+
+#[doc(hidden)]
+pub fn read_as(text: &str, apple: bool) -> Option<Chart> {
+    let mut root = json::parse(text.as_bytes(), apple)?;
+    let Json::Array(columns) = root.take("columns")? else {
+        return None;
+    };
+    let Json::Column(_, first) = columns.first()? else { return None };
+    let count = first.len();
+    let types = strings(&root.take("types")?, |kind| canonical(kind).into_owned())?;
+    let names = strings(&root.take("names")?, |name| Rc::<str>::from(name))?;
+    let colors = strings(&root.take("colors")?, |literal| color::color(literal).map(Rc::<str>::from))?;
+    let mut chart = Chart { x: Vec::new(), series: Vec::new() };
+    for column in columns {
+        let Json::Column(id, mut values) = column else { return None };
+        if values.is_empty() || values.len() != count {
+            return None;
+        }
+        let id = canonical(&id);
+        match types.get(id.as_ref())?.as_str() {
+            "x" => {
+                for value in &mut values {
+                    *value = seconds(*value);
+                }
+                chart.x = values;
+            }
+            "line" | "bar" | "area" | "step" => {
+                let name = Rc::clone(names.get(id.as_ref())?);
+                let color = Rc::clone(colors.get(id.as_ref())?.as_ref()?);
+                chart.series.push(Series { name, color, values });
+            }
+            _ => return None,
+        }
+    }
+    (!chart.x.is_empty() && !chart.series.is_empty()).then_some(chart)
+}
+
+fn strings<T>(value: &Json, read: impl Fn(&str) -> T) -> Option<HashMap<String, T>> {
+    let Json::Object(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter()
+        .map(|(key, value)| match value {
+            Json::String(value) => Some((canonical(key).into_owned(), read(value))),
+            _ => None,
+        })
+        .collect()
+}
+
+fn number(value: &Json) -> Option<f64> {
+    match value {
+        Json::Number(number) => number.cast(),
+        Json::Bool(flag) => Some(f64::from(u8::from(*flag))),
+        Json::String(text) => text::double(text).filter(|value| value.is_finite()),
+        _ => None,
+    }
+}
+
+fn seconds(value: f64) -> f64 {
+    let stamp = if value < 24.0 { value } else { value / 1000.0 };
+    stamp - REFERENCE_DATE + REFERENCE_DATE
+}

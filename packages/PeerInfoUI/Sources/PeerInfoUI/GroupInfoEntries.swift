@@ -48,30 +48,6 @@ func peerInfoInvitesToChannel(_ peer: Peer) -> Bool {
     peer is TelegramChannel
 }
 
-enum PeerInfoMemberInviteFailure: Equatable {
-    case none
-    case privacy(ids: [PeerId], forbidden: [TelegramForbiddenInvitePeer])
-    case bot(PeerId)
-}
-
-func peerInfoMemberInviteFailure(_ errors: [(PeerId, AddChannelMemberError)]) -> PeerInfoMemberInviteFailure {
-    var privacyIds: [PeerId] = []
-    var forbidden: [TelegramForbiddenInvitePeer] = []
-    var firstBot: PeerId?
-    for (id, error) in errors {
-        switch error {
-        case let .restricted(peer):
-            privacyIds.append(id)
-            if let peer { forbidden.append(peer) }
-        case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked: privacyIds.append(id)
-        case let .bot(peerId): firstBot = firstBot ?? peerId
-        case .botDoesntSupportGroups, .tooMuchBots: break
-        }
-    }
-    if !privacyIds.isEmpty { return .privacy(ids: privacyIds, forbidden: forbidden) }
-    return firstBot.map(PeerInfoMemberInviteFailure.bot) ?? .none
-}
-
 private func loadOptionalPeer(_ peerId: PeerId?, context: any AccountContextProtocol) -> Signal<Peer?, NoError> {
     peerId.map { context.engine.profileLoadedPeer($0) |> map(Optional.init) } ?? .single(nil)
 }
@@ -259,23 +235,17 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         let notice = self.notice
         addMemberDisposable.set((selectedMembers |> deliverOnMainQueue |> mapToSignal(add)).start(next: { errors in
             refreshRows()
-            switch peerInfoMemberInviteFailure(errors) {
-            case let .privacy(ids, forbidden):
-                LoomScreens.open("invite.privacyLimited", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids.map { .int(Int($0.toInt64())) })], native: ["forbidden": forbidden], presentation: .modal)
-            case let .bot(memberId):
-                _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { peer in
-                    guard let peer = peer as? TelegramChannel else { notice("errorAlert", []); return }
-                    guard peer.hasPermission(.addAdmins) else { notice("addBotNoRights", []); return }
-                    LoomAppUI.ask(L.channel.addBotErrorHaveRights, ok: L.channel.addBotAsAdmin, for: context.window) { answer in
-                        guard answer.ok else { return }
-                        if let controller = LoomScreens.modal("channel.admin", context: context, native: ["peerId": peerId, "adminId": memberId, "upgradedToSupergroup": upgradeToSupergroup]) {
-                            LoomScreens.present(controller, for: context.window)
-                        }
+            guard let memberId = context.openPrivacyLimited(peerId, errors) else { return }
+            _ = (context.account.postbox.transaction { $0.getPeer(peerId) } |> deliverOnMainQueue).start(next: { peer in
+                guard let peer = peer as? TelegramChannel else { notice("errorAlert", []); return }
+                guard peer.hasPermission(.addAdmins) else { notice("addBotNoRights", []); return }
+                LoomAppUI.ask(L.channel.addBotErrorHaveRights, ok: L.channel.addBotAsAdmin, for: context.window) { answer in
+                    guard answer.ok else { return }
+                    if let controller = LoomScreens.modal("channel.admin", context: context, native: ["peerId": peerId, "adminId": memberId, "upgradedToSupergroup": upgradeToSupergroup]) {
+                        LoomScreens.present(controller, for: context.window)
                     }
-                })
-            case .none:
-                break
-            }
+                }
+            })
         }))
     }
 

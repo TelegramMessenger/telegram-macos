@@ -29,6 +29,12 @@ test "keeps profile and account rows hidden without a user or accounts" {
     expect(element("stories").exists)
 }
 
+test "without account windows the menu of another account only removes it" {
+    set(expandedPreferences: true, features: ["accountWindows": false], data: ["ready": true, "g": 1, "accounts": [["id": "2", "user": ["firstName": "Grace"], "avatar": "avatar"]]])
+    menu("account:2")
+    expectCall("ui.menu", args: ["accountMenu", [["id": ["action": "delete", "id": "2"], "title": "Remove Account", "destructive": true, "icon": "menu_delete"]]])
+}
+
 test "preserves the phone fallback and zero add-account count" {
     set(expandedPreferences: true)
     set(data: [
@@ -231,24 +237,26 @@ test "matches the update row status and action" {
     set(expandedPreferences: true)
     set(data: ["ready": true])
     expect(!element("update").exists)
-    set(data: ["ready": true, "update": ["status": "idle"]])
+    set(update: ["status": "ready", "version": "", "store": true])
+    expect(!element("update").exists)
+    set(update: ["status": "uptodate"], data: ["ready": true, "support": true])
+    expect(!element("update").exists)
+    set(data: ["ready": true])
     expect(element("update").text == "Update")
-    set(data: ["ready": true, "update": ["status": "unknown"]])
+    set(update: ["status": "checking"])
     expect(element("update").text == "Update")
-    set(data: ["ready": true, "update": ["status": "failed"]])
+    set(update: ["status": "failed", "error": "no network"])
     expect(element("update").text == "Update failed")
-    set(data: ["ready": true, "update": ["status": "downloading", "percent": 33]])
+    set(update: ["status": "downloading", "downloadedBytes": 52428800, "totalBytes": 0])
+    expect(element("update").text == "Update 0%")
+    set(update: ["status": "downloading", "downloadedBytes": 1, "totalBytes": 3])
     expect(element("update").text == "Update 33%")
-    set(data: ["ready": true, "update": ["status": "downloading", "percent": 47]])
-    expect(element("update").text == "Update 47%")
-    set(data: ["ready": true, "update": ["status": "downloading", "percent": 110]])
-    expect(element("update").text == "Update 110%")
-    set(data: ["ready": true, "update": ["status": "version", "displayVersion": "12.7", "buildVersion": "204219"]])
+    set(update: ["status": "downloading", "downloadedBytes": 300, "totalBytes": 300])
+    expect(element("update").text == "Update 100%")
+    set(update: ["status": "unarchiving", "version": "Version 12.7 (204219)"])
     expect(element("update").text == "Update 12.7.204219")
-    set(data: ["ready": true, "update": ["status": "version", "displayVersion": "12.7", "buildVersion": "204219"]])
+    set(update: ["status": "ready", "version": "Version 12.7 (204219)"])
     expect(element("update").text == "Update 12.7.204219")
-    set(data: ["ready": true, "update": ["status": "version", "displayVersion": "", "buildVersion": ""]])
-    expect(element("update").text == "Update .")
     scroll(300)
     tap("update")
     expectCall("settingsRoot.open", args: ["update"])
@@ -521,6 +529,13 @@ test "Escape dismisses layer search even when a result owns focus" {
     expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
 }
 
+test "Back closes Settings search and never opens it" {
+    handle("searchEscape", args: [true, false, false, true])
+    expectCall("settingsRoot.open", args: ["searchClearAndDismiss"])
+    handle("searchEscape", args: [false, false, false, true])
+    expect(!state("searchEscapeHandled"))
+}
+
 test "Escape activates an unfocused Settings search" {
     handle("searchEscape", args: [false, false, false])
     expect(state("searchEscapeHandled"))
@@ -601,10 +616,10 @@ test "Gram earnings show with a balance or past transactions" {
 }
 
 test "rows follow the raw availability facts" {
-    set(expandedPreferences: true)
-    set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": false, "premiumBlocked": true, "stars": ["units": 5, "nanos": 0], "nanotons": 5, "support": true, "update": ["status": "version"], "notifications": "denied"])
+    set(expandedPreferences: true, update: ["status": "uptodate"])
+    set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": false, "premiumBlocked": true, "stars": ["units": 5, "nanos": 0], "nanotons": 5, "support": true, "notifications": "denied"])
     expect(!element("wallet").exists && !element("premium").exists && !element("stars").exists && !element("ton").exists && !element("update").exists && element("notifications").exists && notificationsDenied())
-    set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": true, "premiumBlocked": false, "starsBlocked": false, "stars": ["units": 5, "nanos": 0], "support": false, "update": ["status": "version"], "notifications": "authorized"])
+    set(data: ["ready": true, "g": 1, "walletInstalled": true, "walletAvailable": true, "premiumBlocked": false, "starsBlocked": false, "stars": ["units": 5, "nanos": 0], "support": false, "notifications": "authorized"])
     expect(element("wallet").exists && element("premium").exists && element("stars").exists && element("update").exists && element("notifications").exists && !notificationsDenied())
     set(data: ["ready": true, "g": 1, "walletInstalled": true, "testingEnvironment": true, "bots": [["id": "a", "username": "Wallet", "inSettings": true], ["id": "b", "username": "weather", "inSettings": true], ["id": "c", "username": "x", "inSettings": false]]])
     expect(shownBots() == [["id": "b", "username": "weather", "inSettings": true]])
@@ -803,5 +818,5 @@ test "a found power saving setting has the icon of General and one a section" {
 test "a new search starts at the top of the results" {
     set(data: ["ready": true, "modal": true], searching: true, query: "a")
     set(query: "an")
-    expectCall("scroll.to", args: ["search-scroll", "top", false], count: 1)
+    expectCall("scroll.to", args: [element("directory-scroll").exists ? "directory-scroll" : "search-scroll", "top", false], count: 1)
 }

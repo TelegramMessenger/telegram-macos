@@ -36,8 +36,19 @@ def load(name):
 portable = load("lint-portable")
 FRAMEWORKS = sorted({*portable.FRAMEWORKS, *portable.DRAWING_FRAMEWORKS, "MetalEngine", "ObjectiveC"}, key=len, reverse=True)
 GATE = re.compile(r"#(?:if|elseif)\b.*(?:\bos\(\s*\w+\s*\)|\bcanImport\(\s*(?:" + "|".join(FRAMEWORKS) + r")\s*\))")
-TYPE = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package|open|final|indirect)\s+)*(?:class|struct|enum|actor|protocol)\s+(\w+)")
+TYPE = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?P<access>(?:(?:public|private|fileprivate|internal|package|open|final|indirect)\s+)*)(?:class|struct|enum|actor|protocol)\s+(?!(?:func|var|subscript|override|final|public|private|fileprivate|internal|package|open)\b)(?P<name>\w+)")
+EXTENSION = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package)\s+)*extension\s+(?P<name>[\w.]+)")
+FUNC = re.compile(r"(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|package|open|static|class|override|mutating|nonmutating|async|nonisolated)\s+)*(?:func|init|deinit|subscript)\b")
 IMPORT = re.compile(portable.PREFIX + r"\S+")
+
+
+def target_of(path):
+    parts = path.split("/")
+    try:
+        idx = parts.index("Sources")
+    except ValueError:
+        return package_of(path)
+    return parts[idx + 1] if idx + 2 < len(parts) else package_of(path)
 
 
 @functools.lru_cache(maxsize=None)
@@ -48,21 +59,59 @@ def leaves_out_portable(root, package):
 
 def inspect(masked):
     stack, types, outside, gated = [], [], False, False
+    depth = 0
+    scopes = []
+    pending = None
+    branches = []
     for line in masked.split("\n"):
         text = line.strip()
         if text.startswith("#if"):
             stack.append(bool(GATE.match(text)))
-        elif text.startswith("#endif"):
+            branches.append((depth, list(scopes), pending))
+            continue
+        if text.startswith("#endif"):
             if stack:
                 stack.pop()
-        elif text.startswith("#else"):
+                branches.pop()
+            continue
+        if text.startswith("#else"):
             if stack and GATE.match(text):
                 stack[-1] = True
-        elif text and not IMPORT.match(line):
-            gated, outside = gated or any(stack), outside or not any(stack)
-            found = TYPE.match(line)
-            if found:
-                types.append((found.group(1), any(stack)))
+            if branches:
+                depth, scopes, pending = branches[-1][0], list(branches[-1][1]), branches[-1][2]
+            continue
+        if not text:
+            continue
+        if not IMPORT.match(line):
+            in_gate = any(stack)
+            gated, outside = gated or in_gate, outside or not in_gate
+            in_func = any(kind == "func" for _, kind, _ in scopes)
+            type_match = TYPE.match(text)
+            if type_match:
+                name = type_match.group("name")
+                access = type_match.group("access").split()
+                file_local = "private" in access or "fileprivate" in access
+                if not in_func:
+                    prefix = [sname for _, kind, sname in scopes if kind in ("type", "extension")]
+                    qualified = ".".join((*prefix, name))
+                    types.append((qualified, in_gate, file_local and not prefix))
+                pending = ("type", name)
+            elif not in_func:
+                ext_match = EXTENSION.match(text)
+                if ext_match:
+                    pending = ("extension", ext_match.group("name"))
+                elif FUNC.match(text):
+                    pending = ("func", "")
+        for ch in text:
+            if ch == "{":
+                depth += 1
+                if pending is not None:
+                    scopes.append((depth, pending[0], pending[1]))
+                    pending = None
+            elif ch == "}":
+                while scopes and scopes[-1][0] >= depth:
+                    scopes.pop()
+                depth = max(0, depth - 1)
     return gated and not outside, types
 
 
@@ -78,9 +127,20 @@ def scan(root):
             files.append(path)
         if "/Portable/" in path and leaves_out_portable(root, package_of(path)):
             portables.append(path)
-        for name, gated in types:
-            defined.setdefault(f"{package_of(path)}/{name}", []).append(gated)
-    return files, sorted(name for name, gates in defined.items() if len(gates) > 1 and any(gates)), portables
+        package, target = package_of(path), target_of(path)
+        for name, gated, file_local in types:
+            defined.setdefault((package, name), []).append((gated, (target, path if file_local else "")))
+    duplicates = set()
+    for (package, name), entries in defined.items():
+        places = {}
+        for gated, place in entries:
+            places.setdefault(place, []).append(gated)
+        if len(entries) > 1 and all(gated for gated, _ in entries):
+            duplicates.add(f"{package}/{name}")
+        for (target, _), gates in places.items():
+            if len(gates) > 1 and any(gates):
+                duplicates.add(f"{package}/{name}" if target == package else f"{package}/{target}/{name}")
+    return files, sorted(duplicates), portables
 
 
 def load_allowlist(root):

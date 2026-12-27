@@ -2,3 +2,9 @@ test "Folder menu applies custom emoji at UTF-16 offsets and honors animation" {
     expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123")
     expect(foldersItem([["title": "😀 x", "id": 24, "animated": false, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123:still")
 }
+
+test "topics and menus without a row key cannot start selection" {
+    expect(count(where(rowMenu(["kind": "chat", "peer": true, "folders": [], "cloudSounds": []]), "title", "Select chats")) == 0)
+    expect(count(where(rowMenu(["kind": "topic", "peer": true, "selectionKey": "row"]), "title", "Select chats")) == 0)
+    expect(count(where(rowMenu(["kind": "chat", "peer": false, "selectionKey": "row", "folders": []]), "title", "Select chats")) == 0)
+}

@@ -6,25 +6,13 @@ import TelegramCore
 import PlatformServices
 import TelegramTheme
 
-private func paddedPresenceField(_ value: Int) -> String {
-    (0 ... 9).contains(value) ? "0\(value)" : "\(value)"
-}
-
-public func stringForTimestamp(day: Int32, month: Int32, year: Int32) -> String {
-    "\(day).\(paddedPresenceField(Int(month))).\(paddedPresenceField(Int(year) - 100))"
-}
-
-func stringForTime(hours: Int32, minutes: Int32) -> String {
-    "\(hours):\(paddedPresenceField(Int(minutes)))"
-}
-
 enum UserPresenceDay {
     case today
     case yesterday
 }
 
 func stringForUserPresence(day: UserPresenceDay, hours: Int32, minutes: Int32) -> String {
-    L.peer.statusLastSeenAt(day == .today ? L.peer.statusToday : L.peer.statusYesterday, stringForTime(hours: hours, minutes: minutes))
+    L.peer.statusLastSeenAt(day == .today ? L.peer.statusToday : L.peer.statusYesterday, DateUtils.clock(hours: hours, minutes: minutes))
 }
 
 public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: TimeInterval, relativeTo timestamp: Int32, expanded: Bool = false, customTheme: UserPresenceColors? = nil) -> (String, Bool, PlatformColor) {
@@ -51,7 +39,7 @@ public func userPresenceText(_ presence: TelegramUserPresence, timeDifference: T
         if today || yesterday {
             return (stringForUserPresence(day: today ? .today : .yesterday, hours: timeinfo.tm_hour, minutes: timeinfo.tm_min), false, gray)
         }
-        return ("\(L.time.lastSeen) \(stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year))", false, gray)
+        return ("\(L.time.lastSeen) \(DateUtils.day(timeinfo))", false, gray)
     case .recently:
         let activeUntil = Int32(clamping: Int64(presence.lastActivity) - Int64(timeDifference) + 30)
         return activeUntil >= timestamp ? (L.peer.statusOnline, true, accent) : (L.peer.statusRecently, false, gray)

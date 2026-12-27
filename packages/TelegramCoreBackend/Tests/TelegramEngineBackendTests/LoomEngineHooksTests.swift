@@ -51,14 +51,13 @@ final class LoomEngineHooksTests: XCTestCase {
 
     func testReadsWithoutAHostStayEmpty() {
         let hooks = LoomAppDataAccountHooks(visibility: .never()), file = TelegramMediaFile(fileId: MediaId(namespace: 0, id: 7), partialReference: nil, resource: LocalFileMediaResource(fileId: 7), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
-        let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call), hooks.passwordFlow(call)]
+        let nothing: [Any?] = [hooks.context, hooks.features, hooks.accountManager, hooks.hostObject("dialogs", call), hooks.host("settings.sidebar", call)]
         XCTAssertTrue(nothing.allSatisfy { $0 == nil })
         XCTAssertEqual([id.avatarName, hooks.savedAvatarName(id), file.stickerName, hooks.secretText("password", call)], ["peer:5", "peer:5", "sticker:7", ""])
         var answers: [String] = []
         _ = hooks.activeAccounts.start(next: { answers.append("accounts \($0.count)") })
         _ = hooks.pending(.single("kept"), call).start(next: { answers.append("pending \($0?.asString ?? "")") })
-        _ = hooks.pendingUpgrade(.single(id)).start(next: { answers.append("upgrade \($0 == PeerId(5))") })
-        XCTAssertEqual(answers, ["accounts 0", "pending kept", "upgrade true"])
+        XCTAssertEqual(answers, ["accounts 0", "pending kept"])
     }
 
     func testNamesComeFromTheHostOnceItIsThere() {
@@ -98,8 +97,6 @@ final class LoomEngineHooksTests: XCTestCase {
                 emit(LoomAppDataUpdate(.string(read.operation.rawValue)))
                 return {}
             }
-            func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
-            func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
         }
         let chats = try PrivateChats(), page = Page()
         defer { chats.close() }

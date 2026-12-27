@@ -412,7 +412,7 @@ final class MediaDecodeClientTests: XCTestCase {
         client.localInputTimeout = 0.03
         client.pictureInputTimeout = 0.03
         let result: Result<MediaDecodeStream, MediaDecodeError> = try awaitValue {
-            client.openCancellableLocalInput(MediaInput(Data([1, 2, 3]), isHeld: true), size: 3, identity: "stuck", audio: false, cancellation: MediaDecodeOpenCancellation(), completion: $0)
+            client.open(input: MediaInput(Data([1, 2, 3]), isHeld: true), size: 3, identity: "stuck", audio: false, cancellation: MediaDecodeOpenCancellation(), completion: $0)
         }
         guard case .failure(.interrupted) = result else { return XCTFail("\(result)") }
         awaitTrue("the decoder is closed") { helper.closed == helper.opened }
@@ -606,7 +606,7 @@ final class MediaDecodeClientTests: XCTestCase {
     func testCancellingALocalOpenBeforeDuringAndAfterIt() throws {
         let held = Locked<FakeMediaHelper.Reply?>(nil), helper = FakeMediaHelper(), client = helper.client()
         func open(_ cancellation: MediaDecodeOpenCancellation, completion: @escaping (Result<MediaDecodeStream, MediaDecodeError>) -> Void) {
-            client.openCancellableLocalInput(MediaInput(), size: 1, identity: "local", audio: true, cancellation: cancellation, completion: completion)
+            client.open(input: MediaInput(), size: 1, identity: "local", audio: true, cancellation: cancellation, completion: completion)
         }
         let early = MediaDecodeOpenCancellation()
         early.cancel()

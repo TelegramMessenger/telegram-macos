@@ -168,12 +168,18 @@ pub fn visit(mut found: impl FnMut(&str, Case)) {
             found("limits", read(Bitmap { width, height, bits, ..PLAIN }.bytes()));
         }
     }
-    for (width, height, bits) in
-        [(4096, 4096, 24), (4096, -4097, 24), (673, 24929, 24), (585, 28679, 24), (622, -26973, 32), (674, 24892, 32)]
-    {
+    for (width, height, bits) in [
+        (4096, 4096, 24),
+        (4096, -4097, 24),
+        (673, 24929, 24),
+        (585, 28679, 24),
+        (622, -26973, 32),
+        (674, 24892, 32),
+        (11520, 2160, 32),
+    ] {
         found("limits", read(Bitmap { width, height, bits, ..PLAIN }.bytes()));
     }
-    for size in [MOST_BYTES, MOST_BYTES + 1] {
+    for size in [MOST_BYTES, MOST_BYTES + 1, 128 << 20, (128 << 20) + 1] {
         let mut bytes = PLAIN.bytes();
         bytes.resize(size, 0);
         found("limits", read(bytes));

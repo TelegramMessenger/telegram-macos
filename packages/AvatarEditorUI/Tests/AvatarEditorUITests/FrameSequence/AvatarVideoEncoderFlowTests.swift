@@ -53,18 +53,12 @@ private final class RecordingEncoder: PlatformVideoEncoder {
 }
 
 final class AvatarVideoEncoderFlowTests: XCTestCase {
-    private var previous: PlatformServicing?
+    private let platform = Platform.current
     private var encoders: [RecordingEncoder] = []
     private let image = PlatformImage(width: 1, height: 1, storage: EmptyPixels())
 
-    override func setUp() {
-        previous = Platform.current
-        encoders = []
-    }
-
     override func tearDown() {
-        if let previous { Platform.install(previous) }
-        previous = nil
+        Platform.install(platform)
         for encoder in encoders { try? FileManager.default.removeItem(at: encoder.configuration.output) }
     }
 

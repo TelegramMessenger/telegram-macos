@@ -490,6 +490,8 @@ class SchemeTests(FolderTests):
         super().setUp()
         self.seen = []
         (self.root / "cache/generator").mkdir(parents=True)
+        files.write(self.root / "cache/generator/revision.stamp", stage.GENERATOR_REVISION)
+        self.put("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL", b"fixture")
 
     def generate(self, emit=True):
         def run(*command, **options):

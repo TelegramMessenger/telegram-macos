@@ -41,7 +41,30 @@ test "return in the field with the chips picks the marked recipient or the first
     expect(count(tokens) == 2)
     handle("key", args: ["return"])
     expect(count(tokens) == 3 && tokens[2].id == "500")
+    handle("key", args: ["return", [], true])
+    expectCall("share.submit", count: 0)
     handle("key", args: ["return"])
+    expectCall("share.submit", count: 1)
+}
+
+test "return in the empty field with the chips sends a comment only with the key for sending" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    type("comment", "Have a look")
+    focus("tokenField")
+    handle("fieldKey", args: ["return", "tokenField", false])
+    handle("key", args: ["return"])
+    expectCall("share.submit", count: 0)
+    handle("fieldKey", args: ["return", "tokenField", true])
+    handle("key", args: ["return"])
+    expectCall("share.submit", count: 1)
+}
+
+test "return in the field with the chips picks nobody once the last chip is gone" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("tokenField")
+    handle("key", args: ["return"])
+    expect(count(tokens) == 0)
     expectCall("share.submit", count: 0)
 }
 
@@ -229,6 +252,35 @@ test "denied destinations leave the picker open for another recipient" {
     expectCall("ui.toast", count: 0)
 }
 
+test "closing the window asks before a written comment is lost" {
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    type("comment", "Have a look")
+    handle("close")
+    tap("dismiss")
+    expectCall("ui.confirm", args: ["discarded", "Discard Changes", "Are you sure you want to discard all changes?", "Discard"], count: 2)
+    expectCall("ui.done", count: 1)
+    handle("discarded")
+    expectCall("ui.done", args: [false], count: 2)
+}
+
+test "a comment that came with the link, was sent or stays behind a forum closes without a question" {
+    set(comment: "Read this")
+    handle("appear")
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    type("comment", " today")
+    set(submitting: true)
+    handle("close")
+    expectCall("ui.done", args: [false], count: 2)
+    set(submitting: false, destinations: [["kind": "forum", "peerId": "200", "monoforum": false, "title": "Lab Forum"]])
+    handle("close")
+    expect(!inDestination() && comment == "Read this today")
+    expectCall("ui.confirm", count: 0)
+}
+
 test "return in the comment sends to the recipient picked with the keyboard" {
     handle("moveHighlight", args: [1])
     handle("moveHighlight", args: [1])
@@ -267,4 +319,25 @@ test "the smiley puts an emoji into the comment at the caret" {
 test "a new search starts at the top of the list" {
     handle("searchChanged", args: ["a"])
     expectCall("scroll.to", args: ["listScroll", "top", false], count: 1)
+}
+
+test "in a short window the picker leaves room for Done" {
+    handle("windowSize", args: [1280, 800])
+    expect(state("modalSize") == [360, 600])
+    handle("windowSize", args: [853, 480])
+    expect(state("modalSize") == [360, 400])
+    handle("windowSize", args: [640, 400])
+    expect(state("modalSize") == [360, 340])
+}
+
+test "formatting a supplied comment asks before closing until the formatting is removed" {
+    set(comment: "Read this")
+    handle("appear")
+    handle("commentChanged", args: ["Read this", [["type": "bold", "offset": 0, "length": 4]]])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("commentChanged", args: ["Read this", []])
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
 }

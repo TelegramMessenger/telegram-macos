@@ -386,3 +386,21 @@ A(202.0 0:Y1;3.0 1:x;)
 A(202.0 0:Y1;3.0 1:y;)
 $$
 A()
+1\xrightarrow [2]{3}4
+A(2.0 1:1;4.0 0:O150(201.0 0:S50;1.0 3:⟶;)^(2.0 1:3;)_(2.0 1:2;);2.0 1:4;)
+1\xleftarrow [2]{3}4
+A(2.0 1:1;4.0 0:O150(201.0 0:S50;1.0 3:⟵;)^(2.0 1:3;)_(2.0 1:2;);2.0 1:4;)
+\cfrac [ l ]{1}{2}
+A(10.0 0:F10:0:cl(2.0 1:1;)(2.0 1:2;);)
+\cfrac[l{1}{2}
+E2 Invalid continued fraction alignment
+\cfrac[x]{1}{2}
+E2 Invalid continued fraction alignment
+\begin{matrix*} [r]1\\222\end{matrix*}
+A(1001.0 0:T1 1 180 0 r{(2.0 1:1;)}{(2.0 1:2;2.0 1:2;2.0 1:2;)};)
+1\not α=2
+E2 Unsupported \not combination: α
+\left({1\right)
+E7 Missing matching \left
+\substack{1\\2
+E1 Missing closing brace

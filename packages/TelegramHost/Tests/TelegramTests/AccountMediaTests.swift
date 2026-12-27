@@ -60,14 +60,14 @@ final class RequestedSendWindow: LoomBoundLibrary {
 }
 
 extension XCTestCase {
-    static func wait(_ seconds: Double = 60, until isReady: () -> Bool) -> Bool {
-        let limit = Date(timeIntervalSinceNow: seconds)
-        while !isReady() {
-            guard Date() < limit else { return false }
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+    static func settles(_ isReady: () -> Bool) -> Bool {
+        wait {
+            LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
+            return isReady()
         }
-        return true
     }
+
+    func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
 private final class ChosenPlace: PlatformFilePanels, PlatformPanel {
@@ -278,6 +278,12 @@ final class AccountMediaTests: XCTestCase {
     private func temporary(_ name: String) -> [String] { ((try? Self.files.contentsOfDirectory(atPath: temporaryMediaFolder)) ?? []).filter { $0.contains(name) } }
 
     func testAFolderThatHeldOtherFilesIsNeverErased() { XCTAssertFalse(StartFolder.isOwn(Self.root)) }
+
+    func testAFixedFirstRunNeverSetsTheLineHeightOfALargerText() throws {
+        let context = started(), parent = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { $0.getMessage(MessageId(peerId: Self.friend, namespace: Namespaces.Message.Cloud, id: 2)) }).value ?? nil), look = theme.chat.bubble(true, true), chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context), large = theme.withUpdatedFontSize(18)
+        let preview = WPLayout.previewSpans(site: "Site", title: "Title", separatesBody: false, body: nil, entities: [], parent: parent, context: context, chatInteraction: chat, fontSize: 18, presentation: WPLayoutPresentation(text: look.text, activity: .init(main: look.link), link: look.link, selectText: look.selectText, renderType: .bubble, pattern: nil), parsing: nil, dotInMention: false)
+        for lines in try [preview, ChatCompactPollCard.explanationSpans(.init(text: "Why", entities: []), message: parent, context: context, interaction: chat, presentation: large, activity: .init(main: look.link), isIncoming: true, isBubbled: true).text, XCTUnwrap(ChatCompactAdCard.source(parent.withUpdatedText("Text").withUpdatedMedia([]).withUpdatedAttributes([AdMessageAttribute(opaqueId: Data(), messageType: .sponsored, url: "", buttonText: "Open", sponsorInfo: nil, additionalInfo: nil, canReport: false, hasContentMedia: false, minDisplayDuration: nil, maxDisplayDuration: nil)]), interaction: chat, presentation: large, isBubbled: true)).text].map({ $0.paragraph.layout(width: 300).lines }) { XCTAssertGreaterThan(lines[1].frame.minY - lines[0].frame.minY, 18) }
+    }
 
     func testEveryChatOfTheSampleTakesAMessage() throws {
         let peers = try XCTUnwrap(Self.outcome(Self.account.postbox.transaction { transaction in transaction.chatListGetAllPeerIds().compactMap(transaction.getPeer) }).value)
@@ -728,7 +734,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(place.window === window)
 
         try Self.files.createDirectory(at: downloads, withIntermediateDirectories: true)
-        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.withUpdatedDownloadFolder(downloads.path) })
+        _ = Self.outcome(updateMediaDownloadSettingsInteractively(postbox: Self.account.postbox) { $0.with(\.downloadFolder, downloads.path) })
         showInFinder(program, account: Self.account)
         XCTAssertTrue(Self.wait { (try? Data(contentsOf: downloads.appendingPathComponent("setup.sh"))) == text })
     }
@@ -797,7 +803,7 @@ final class AccountMediaTests: XCTestCase {
         let icons = CodableEntry(legacyValue: TelegramApplicationIcons(decoder: PostboxDecoder(buffer: encoder.makeReadBufferAndReset())))
         _ = Self.outcome(Self.account.postbox.transaction { $0.putItemCacheEntry(id: ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.applicationIcons, key: key), entry: icons) })
 
-        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.withUpdatedIcon(name) }) }
+        let choose = { (name: String) in _ = Self.outcome(updateDockSettings(accountManager: Self.shared.accountManager) { $0.with(\.iconSelected, name) }) }
         let shows = { (side: CGFloat?) in Self.wait { Platform.current.application.icon?.size.width == side } }
 
         choose("Small.icns")
@@ -1030,7 +1036,6 @@ final class AccountMediaTests: XCTestCase {
         InputDataUIHooks.install(mainWindow: { window }, loomEnvironment: { _ in environment })
         installLinks(AppLinks(window: { window }))
         installChatListActions()
-        installLinks(AppLinks(window: { window }))
         StartChat.install(StartChatWindows.make())
 
         let model = Data("solid ring\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 10 0 0\nvertex 0 10 0\nendloop\nendfacet\nendsolid ring\n".utf8), file = Self.file("ring.stl", LocalFileMediaResource(fileId: 9_400), "model/stl")

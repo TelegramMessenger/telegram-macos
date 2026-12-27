@@ -31,13 +31,13 @@ final class LoomAppMenuInputTests: XCTestCase {
         window.set(.Tab, nil, with: owner, priority: .high) { _ in received.append("tab"); return .invoked }
         window.set(.Tab, .control, with: owner, priority: .supreme) { _ in received.append("control-tab"); return .invoked }
         window.set(.DownArrow, .command, with: owner) { _ in received.append("command-down"); return .invoked }
-        for (key, result) in [(KeyboardKey.J, KeyHandlerResult.rejected), (.Slash, .invoked)] { window.set(key, .command, with: owner) { _ in result } }
+        for (key, result) in [(KeyboardKey.J, KeyHandlerResult.rejected), (.Slash, .invoked), (.R, .invoked)] { window.set(key, .command, with: owner) { _ in if key == .R { received.append("window-r") }; return result } }
         window.set(shortcut: "quick_search", with: owner) { _ in .invoked }
         let openingEvent = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         for mode in [LoomMenuPresenter.AppearMode.click, .hover] {
             var pickCount = 0
             let menu = LoomMenuHost()
-            menu.items.append(ContextMenuItem("Reply", handler: { pickCount += 1 }))
+            menu.items.append(ContextMenuItem("Reply", handler: { pickCount += 1 }, keyEquivalent: .cmdr))
             LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
             XCTAssertTrue(menu.isShown)
             UITestBootstrap.press(.Delete, "\u{7f}", in: window)
@@ -57,7 +57,13 @@ final class LoomAppMenuInputTests: XCTestCase {
                 leave()
                 XCTAssertFalse(menu.isShown)
             }
-            XCTAssertEqual(pickCount, 1)
+            LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
+            UITestBootstrap.press(.R, "r", .command, in: window)
+            RunLoop.main.run(until: Date() + 0.2)
+            XCTAssertEqual(pickCount, 2)
+            LoomAppMenu(menu: LoomMenuHost.menu([ContextMenuItem("Pin", handler: {})]), appearMode: mode).show(event: openingEvent, view: anchor)
+            UITestBootstrap.press(.R, "r", .command, in: window)
+            XCTAssertEqual(received.popLast(), "window-r")
             UITestBootstrap.press(.Delete, "\u{7f}", .option, in: window)
             UITestBootstrap.press(.Tab, "\t", in: window)
             XCTAssertEqual(received, ["control-tab", "command-down", "delete", "tab"])
@@ -68,10 +74,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         oldest.items.append(ContextMenuItem("Copy Older", handler: { received.append("older-copy") }, keyEquivalent: .cmdc))
         let newest = LoomMenuHost()
         let copied = expectation(description: "The newest menu receives Edit → Copy")
-        newest.items.append(ContextMenuItem("Copy Newest", handler: {
-            received.append("newest-copy")
-            copied.fulfill()
-        }, keyEquivalent: .cmdc))
+        newest.items.append(ContextMenuItem("Copy Newest", handler: { received.append("newest-copy"); copied.fulfill() }, keyEquivalent: .cmdc))
         LoomAppMenu(menu: oldest).show(event: openingEvent, view: anchor)
         LoomAppMenu(menu: newest).show(event: openingEvent, view: anchor)
         XCTAssertTrue(oldest.isShown)
@@ -97,6 +100,15 @@ final class LoomAppMenuInputTests: XCTestCase {
         UITestBootstrap.press(.K, "k", .command, in: window)
         XCTAssertEqual(received, ["paste", "search"])
     }
+    func testArrowKeysOpenAndLeaveASubmenu() {
+        let (window, anchor) = menuWindow(), menu = LoomMenuHost(), forward = ContextMenuItem("Forward"), chats = LoomMenuHost()
+        var picked = 0
+        chats.items.append(ContextMenuItem("Saved Messages", handler: { picked += 1 }))
+        (forward.documentSubmenu, menu.items) = (chats, [forward])
+        LoomAppMenu(menu: menu).show(event: UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180)), view: anchor)
+        for (key, text) in [(KeyboardKey.DownArrow, "\u{f701}"), (.RightArrow, "\u{f703}"), (.Escape, "\u{1b}"), (.RightArrow, "\u{f703}"), (.LeftArrow, "\u{f702}"), (.RightArrow, "\u{f703}"), (.Return, "\r")] { UITestBootstrap.press(key, text, in: window) }
+        XCTAssertEqual(picked, 1)
+    }
     #endif
     func testLoomMenuRequiresOptInToOpenOverAnotherMenu() throws {
         let (window, _) = menuWindow()
@@ -110,11 +122,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         let opening = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         let parentOptions = LoomMenuOptions(topPanel: .init(view: top, size: CGSize(width: 180, height: 55)))
         weak var parent: LoomMenuPresenter?
-        parentView.withMenu(parentOptions) {
-            parent = parentView.showMenu([LoomMenuItem(title: "Parent", reply: .string("parent"))], context: context, media: nil, hasIcon: { _ in false }, event: opening) { _ in
-                XCTFail("Picking the nested menu must not select the parent item")
-            }
-        }
+        parentView.withMenu(parentOptions) { parent = parentView.showMenu([LoomMenuItem(title: "Parent", reply: .string("parent"))], context: context, media: nil, hasIcon: { _ in false }, event: opening) { _ in XCTFail("Picking the nested menu must not select the parent item") } }
         XCTAssertEqual(parent?.isClosed, false)
         let menuWindow = try XCTUnwrap(top.hostWindow)
         let point = anchor.convert(CGPoint(x: anchor.bounds.midX, y: anchor.bounds.midY), to: nil)
@@ -125,13 +133,7 @@ final class LoomAppMenuInputTests: XCTestCase {
         options.allowsNestedPresentation = true
         var selections: [String] = []
         var child: LoomMenuPresenter?
-        func presentChild() {
-            top.withMenu(options) {
-                child = top.showMenu(children, context: context, media: nil, hasIcon: { _ in false }, event: nestedOpening) { item in
-                    selections.append(item.reply.text)
-                }
-            }
-        }
+        func presentChild() { top.withMenu(options) { child = top.showMenu(children, context: context, media: nil, hasIcon: { _ in false }, event: nestedOpening) { selections.append($0.reply.text) } } }
         presentChild()
         XCTAssertEqual(child?.isClosed, false)
         #if os(macOS)

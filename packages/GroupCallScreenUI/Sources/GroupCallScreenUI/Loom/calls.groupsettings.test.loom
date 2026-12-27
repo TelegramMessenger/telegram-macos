@@ -1,29 +1,29 @@
 test "rows change the call settings" {
     tap("comments")
-    expectCall("calls.setGroupComments", args: ["", false], count: 1)
+    expectCall("calls.setGroupComments", args: [false], count: 1)
     tap("onlyAdmins")
-    expectCall("calls.muteNewMembers", args: ["", true], count: 1)
+    expectCall("calls.muteNewMembers", args: [true], count: 1)
     tap("ptt")
     expectCall("ui.publish", args: [["checkPermission"]], count: 1)
-    expectCall("calls.setInputMode", args: ["", "pushToTalk"], count: 1)
+    expectCall("calls.setInputMode", args: ["pushToTalk"], count: 1)
     tap("noise")
-    expectCall("calls.setNoiseSuppression", args: ["", false], count: 1)
+    expectCall("calls.setNoiseSuppression", args: [false], count: 1)
     tap("captions")
-    expectCall("calls.setGroupCaptions", args: ["", true], count: 1)
+    expectCall("calls.setGroupCaptions", args: [true], count: 1)
     tap("resetLink")
-    expectCall("calls.resetGroupLink", args: [""], count: 1)
+    expectCall("calls.resetGroupLink", args: [], count: 1)
     tap("end")
     expectCall("ui.ask", count: 1)
     tap("output")
     expectCall("ui.menu", count: 1)
     tap("self")
-    expectCall("calls.joinGroupAs", args: ["", "1"], count: 1)
+    expectCall("calls.joinGroupAs", args: ["1"], count: 1)
 }
 
 test "push to talk shows the modes and the shortcut" {
     scenario("pushToTalk")
     tap("modeAlways")
-    expectCall("calls.setInputMode", args: ["", "always"], count: 1)
+    expectCall("calls.setInputMode", args: ["always"], count: 1)
     tap("shortcutButton")
     expectCall("ui.publish", args: [["recordShortcut"]], count: 1)
     expect(!element("comments").exists)
@@ -40,13 +40,22 @@ test "a stream shows the credentials and one end row" {
     expectCall("ui.copy", count: 1)
 }
 
+test "at the default the level belongs to the system's microphone, and without a known one there is none" {
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": ""], "defaultInput": "headset"])
+    expect(microphone().id == "headset")
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": ""]])
+    expect(microphone() == nil)
+    set(devices: ["ready": true, "input": [["id": "card", "title": "Card"], ["id": "headset", "title": "Headset"]], "output": [], "selected": ["input": "card"]])
+    expect(microphone().id == "card")
+}
+
 test "a pending request cannot run twice" {
     scenario("pending")
     handle("endCall", args: [])
-    expectCall("calls.endGroup", args: [""], count: 0)
+    expectCall("calls.endGroup", args: [], count: 0)
     set(pending: "")
     handle("endCall", args: [])
-    expectCall("calls.endGroup", args: [""], count: 1)
+    expectCall("calls.endGroup", args: [], count: 1)
     advance(10)
     expect(pending == "")
 }

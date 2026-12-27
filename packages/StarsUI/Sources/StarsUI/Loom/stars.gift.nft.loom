@@ -95,6 +95,7 @@ state button = ["title": "Modal.OK", "enabled": false, "destructive": false]
 state working = ""
 state canClose = true
 state previewTick = 0 from time.tick(2500, 0, data.header.assets.revision ?? 0, cyclesPreview(data))
+state priceAge = 0 from time.tick(1000, 0, data.upgradePricing.now ?? 0, count(data.upgradePricing.next ?? []) > 1)
 
 func cyclesPreview(d) = d.ready && !d.converted && d.mode != "previewWear" && d.header.assets != nil
 
@@ -113,8 +114,9 @@ func previewArt(assets, tick) {
 
 
 func upgradePrice(pricing) {
-    let next = first(filter(pricing.next ?? [], price => price.date > pricing.now))
-    return next != nil ? next.stars : pricing.last ?? pricing.stars
+    let prices = pricing.next ?? []
+    let price = last(filter(prices, price => price.date <= pricing.now + priceAge)) ?? first(prices)
+    return price != nil ? price.stars : pricing.last ?? pricing.stars
 }
 
 func marketOffer(d) = d.mode == "quickLook" && d.menu.market && !d.acceptsOnchainGift && !d.canManageOwner
@@ -760,8 +762,8 @@ component GiftDetailBody(metrics) {
                         }
                             } else if h.modelKey != "" {
                                 VStack(spacing: 0, alignment: .center) {
-                                    Media(h.modelKey).value(h.modelRev).frame(width: 100 + extra * 2, height: 100 + extra * 2).pressScale(1.03).id("headerGift")
-                                }.padding(top: 30 - extra / 2).fillWidth()
+                                    Media(h.modelKey).value(h.modelRev).frame(width: metrics.giftSize ?? 100 + extra * 2, height: metrics.giftSize ?? 100 + extra * 2).pressScale(1.03).id("headerGift")
+                                }.padding(top: metrics.giftTop ?? 30 - extra / 2).fillWidth()
                     }
                             VStack(spacing: 0, alignment: .center) {
                                 if data.mode == "previewWear" {
@@ -921,6 +923,8 @@ component GiftDetailBody(metrics) {
 
                         if !okHidden(data) && !integratedGift(data) {
                             Spacer().frame(height: sectionGap)
+                        } else {
+                            Spacer().frame(height: metrics.tableBottom ?? 0)
                         }
                     }
                 }.fillWidth()

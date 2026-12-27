@@ -1,5 +1,5 @@
-import ContentDigest
 import Foundation
+import TelegramRust
 
 struct ExportKeys {
     let encryption: [UInt8]
@@ -15,28 +15,9 @@ enum ExportCrypto {
     static let exportIdLength = 16
     static let fileIdLength = 8
     static let maximumChunkSize = 1 << 30
-
-    static func deriveKeys(password: String, salt: [UInt8], iterations: Int) throws -> ExportKeys {
-        let passwordBytes = Array(password.precomposedStringWithCanonicalMapping.utf8)
-        guard !passwordBytes.isEmpty, !salt.isEmpty, iterations > 0, iterations <= Int(UInt32.max) else {
-            throw ExportArchiveError.invalidPassword
-        }
-        var derived = SHA256MAC.derivedKey(password: passwordBytes, salt: salt, iterations: iterations)
-        defer {
-            for index in derived.indices {
-                derived[index] = 0
-            }
-        }
-        return ExportKeys(encryption: expand(master: derived, label: encryptionKeyLabel), authentication: expand(master: derived, label: authenticationKeyLabel))
-    }
-
     static let encryptionKeyLabel: [UInt8] = Array("TGX1 encryption key".utf8)
     static let authenticationKeyLabel: [UInt8] = Array("TGX1 authentication key".utf8)
-
-    static func expand(master: [UInt8], label: [UInt8]) -> [UInt8] {
-        let info = label + [1]
-        return hmac(key: master, [MessagePart(info)])
-    }
+    static let checkLabel: [UInt8] = Array("TGX1 password check".utf8)
 
     struct MessagePart {
         let bytes: [UInt8]
@@ -50,24 +31,48 @@ enum ExportCrypto {
         }
     }
 
-    static func ctr(key: [UInt8], iv: [UInt8], input: [UInt8], count: Int) throws -> [UInt8] {
-        precondition(count >= 0 && count <= input.count && iv.count == ivLength && key.count == AES256.keyLength)
-        guard count > 0 else {
-            return []
+    static func deriveKeys(password: String, salt: [UInt8], iterations: Int) throws -> ExportKeys {
+        let normalized = password.precomposedStringWithCanonicalMapping
+        guard !normalized.isEmpty, !salt.isEmpty, iterations > 0, iterations <= Int(UInt32.max) else {
+            throw ExportArchiveError.invalidPassword
         }
-        var output = [UInt8](repeating: 0, count: count)
-        guard AES256.applyCounterMode(key: key, counter: iv, input: input, count: count, output: &output) else {
+        var input: [UInt8] = []
+        ExportWire.appendString(normalized, to: &input)
+        input.append(contentsOf: salt)
+        var output = [UInt8](repeating: 0, count: 64)
+        guard telegram_export_crypto_derive(UInt64(iterations), input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else {
+            throw ExportArchiveError.invalidPassword
+        }
+        return ExportKeys(encryption: Array(output[0 ..< 32]), authentication: Array(output[32 ..< 64]))
+    }
+
+    static func expand(master: [UInt8], label: [UInt8]) -> [UInt8] {
+        hmac(key: master, [MessagePart(label + [1])])
+    }
+
+    static func ctr(key: [UInt8], iv: [UInt8], input: [UInt8], count: Int) throws -> [UInt8] {
+        precondition(count >= 0 && count <= input.count && iv.count == ivLength && key.count == 32)
+        guard count > 0 else { return [] }
+        var payload: [UInt8] = []
+        payload.reserveCapacity(48 + count)
+        payload.append(contentsOf: key)
+        payload.append(contentsOf: iv)
+        payload.append(contentsOf: input[0 ..< count])
+        guard let output = telegram_export_crypto_ctr(0, payload, payload.count).bytes else {
             throw ExportArchiveError.crypto(-1)
         }
         return output
     }
 
     static func hmac(key: [UInt8], _ parts: [MessagePart]) -> [UInt8] {
-        var mac = SHA256MAC(key: key)
+        var input: [UInt8] = []
+        ExportWire.appendBytes(key, to: &input)
         for part in parts where part.count > 0 {
-            mac.update(part.count == part.bytes.count ? part.bytes : Array(part.bytes[0 ..< part.count]))
+            input.append(contentsOf: part.bytes[0 ..< part.count])
         }
-        return mac.finalize()
+        var output = [UInt8](repeating: 0, count: 32)
+        _ = telegram_export_crypto_hmac(0, input, input.count, &output, output.count)
+        return output
     }
 
     static func header(exportId: [UInt8], fileId: [UInt8], index: Int, isLast: Bool) -> [UInt8] {
@@ -79,38 +84,50 @@ enum ExportCrypto {
     static func seal(_ plaintext: [UInt8], count: Int? = nil, keys: ExportKeys, exportId: [UInt8], fileId: [UInt8], index: Int, isLast: Bool, nonce: [UInt8]? = nil) throws -> [UInt8] {
         let length = count ?? plaintext.count
         precondition(length >= 0 && length <= plaintext.count)
-        guard length <= maximumChunkSize else {
+        guard length <= maximumChunkSize, index >= 0, index <= Int(UInt32.max) else {
             throw ExportArchiveError.crypto(-1)
         }
         let prefix = try nonce ?? ExportPassword.secureRandomBytes(8)
-        precondition(prefix.count == 8)
-        let iv = prefix + [UInt8](repeating: 0, count: 8)
-        var output = iv
-        output.reserveCapacity(ivLength + length + tagLength)
-        output.append(contentsOf: try ctr(key: keys.encryption, iv: iv, input: plaintext, count: length))
-        let context = header(exportId: exportId, fileId: fileId, index: index, isLast: isLast)
-        let tag = hmac(key: keys.authentication, [MessagePart(context), MessagePart(output)])
-        output.append(contentsOf: tag)
+        precondition(prefix.count == 8 && keys.encryption.count == 32 && keys.authentication.count == 32 && exportId.count == exportIdLength && fileId.count == fileIdLength)
+        var input: [UInt8] = []
+        input.reserveCapacity(101 + length)
+        input.append(contentsOf: keys.encryption)
+        input.append(contentsOf: keys.authentication)
+        input.append(contentsOf: exportId)
+        input.append(contentsOf: fileId)
+        ExportWire.appendU32(UInt32(index), to: &input)
+        input.append(isLast ? 1 : 0)
+        input.append(contentsOf: prefix)
+        input.append(contentsOf: plaintext[0 ..< length])
+        guard let output = telegram_export_crypto_seal(0, input, input.count).bytes else {
+            throw ExportArchiveError.crypto(-1)
+        }
         return output
     }
 
-    static let checkLabel: [UInt8] = Array("TGX1 password check".utf8)
-
     static func passwordCheck(keys: ExportKeys, exportId: [UInt8]) -> [UInt8] {
-        let input = checkLabel + exportId
-        return hmac(key: keys.authentication, [MessagePart(input)])
+        var input = keys.authentication
+        input.append(contentsOf: exportId)
+        var output = [UInt8](repeating: 0, count: 32)
+        _ = telegram_export_crypto_password_check(0, input, input.count, &output, output.count)
+        return output
     }
 
     static func chunkScript(fileId: String, index: Int, sealed: [UInt8]) -> [UInt8] {
-        let encoded = Data(sealed).base64EncodedData()
-        var script = Array("tgx(\"\(fileId)\",\(index),\"".utf8)
-        script.reserveCapacity(script.count + encoded.count + 4)
-        script.append(contentsOf: encoded)
-        script.append(contentsOf: Array("\");\n".utf8))
-        return script
+        var input: [UInt8] = []
+        ExportWire.appendString(fileId, to: &input)
+        input.append(contentsOf: sealed)
+        return telegram_export_crypto_chunk_script(UInt64(index), input, input.count).bytes ?? []
     }
 
     static func hex(_ bytes: [UInt8]) -> String {
-        SHA256Digest.hexadecimal(bytes)
+        let digits = Array("0123456789abcdef".utf8)
+        var out: [UInt8] = []
+        out.reserveCapacity(bytes.count * 2)
+        for byte in bytes {
+            out.append(digits[Int(byte >> 4)])
+            out.append(digits[Int(byte & 0x0f)])
+        }
+        return String(decoding: out, as: UTF8.self)
     }
 }

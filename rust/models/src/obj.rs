@@ -4,6 +4,7 @@ use crate::crease;
 use crate::cursor::{ByteCursor, key};
 use crate::error::Error;
 use crate::math::{IDENTITY, Vec3};
+use crate::parallel::{parts, share};
 use crate::payload::{Lighting, Material};
 use crate::polygon;
 use crate::source::{ABSENT, Corner, MeshSource};
@@ -79,6 +80,47 @@ fn append(count: usize, words: &mut ByteCursor, values: &mut Vec<f32>) {
     }
 }
 
+fn more_positions(cursor: &mut ByteCursor, source: &mut MeshSource, limit: usize, threads: usize) {
+    const BATCH: usize = 1 << 16;
+    if threads == 1 {
+        return;
+    }
+    let bytes = cursor.bytes;
+    let mut lines = Vec::new();
+    let remaining = (limit - source.vertex_count()).min(BATCH);
+    while lines.len() < remaining && bytes[cursor.offset..].starts_with(b"v ") {
+        let mut comment = None;
+        let Some(line) = cursor.line_with_comment(&mut comment) else { break };
+        if bytes[line.end - 1] == b'\\' {
+            cursor.offset = line.start;
+            break;
+        }
+        lines.push(line.start + 2..comment.unwrap_or(line.end));
+    }
+    let count = parts(threads, lines.len(), 4096);
+    if count == 1 || lines.len() < 256 {
+        for line in lines {
+            append(3, &mut ByteCursor::within(bytes, line), &mut source.positions);
+        }
+        return;
+    }
+    let start = source.positions.len();
+    source.positions.resize(start + lines.len() * 3, 0.0);
+    let per = lines.len().div_ceil(count);
+    std::thread::scope(|scope| {
+        for (lines, values) in lines.chunks(per).zip(source.positions[start..].chunks_mut(per * 3)) {
+            share(scope, move || {
+                for (line, point) in lines.iter().zip(values.as_chunks_mut::<3>().0) {
+                    let mut words = ByteCursor::within(bytes, line.clone());
+                    for value in point {
+                        *value = words.float_in(words.end).unwrap_or(0.0);
+                    }
+                }
+            });
+        }
+    });
+}
+
 fn index_of(words: &ByteCursor, part: Range<usize>, count: usize) -> Option<u32> {
     if part.is_empty() {
         return None;
@@ -88,8 +130,57 @@ fn index_of(words: &ByteCursor, part: Range<usize>, count: usize) -> Option<u32>
     if value != 0 && resolved >= 0 { u32::try_from(resolved).ok() } else { None }
 }
 
+fn run(bytes: &[u8], at: &mut usize) -> Option<(u32, usize)> {
+    let start = *at;
+    let mut value = 0u32;
+    while let Some(digit) = bytes.get(*at).map(|byte| byte.wrapping_sub(b'0')).filter(|digit| *digit < 10) {
+        if *at - start == 9 {
+            return None;
+        }
+        value = value * 10 + u32::from(digit);
+        *at += 1;
+    }
+    Some((value, *at - start))
+}
+
+fn quick_corner(bytes: &[u8]) -> Option<Option<Corner>> {
+    let mut at = 0;
+    let (position, length) = run(bytes, &mut at)?;
+    if length == 0 {
+        return None;
+    }
+    let (mut texcoord, mut normal) = (ABSENT, ABSENT);
+    if at < bytes.len() {
+        if bytes[at] != b'/' {
+            return None;
+        }
+        at += 1;
+        let (value, length) = run(bytes, &mut at)?;
+        if length > 0 && value != 0 {
+            texcoord = value - 1;
+        }
+        if at < bytes.len() {
+            if bytes[at] != b'/' {
+                return None;
+            }
+            at += 1;
+            let (value, length) = run(bytes, &mut at)?;
+            if length > 0 && value != 0 {
+                normal = value - 1;
+            }
+            if at < bytes.len() {
+                return None;
+            }
+        }
+    }
+    Some((position != 0).then(|| Corner { position: position - 1, normal, texcoord }))
+}
+
 fn corner(word: Range<usize>, words: &ByteCursor, source: &MeshSource) -> Option<Corner> {
     let bytes = &words.bytes[word.clone()];
+    if let Some(done) = quick_corner(bytes) {
+        return done;
+    }
     let first = word.start + bytes.iter().position(|byte| *byte == b'/').unwrap_or(bytes.len());
     let middle = (first + 1).min(word.end)..word.end;
     let second =
@@ -191,6 +282,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
                     return Err(Error::TooComplex);
                 }
                 append(3, &mut words, &mut source.positions);
+                more_positions(&mut cursor, &mut source, limits.max_vertices, assembly.threads());
             }
             NORMAL => {
                 if source.normals.len() / 3 >= corner_limit {
@@ -271,10 +363,19 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
     for value in source.texcoords.iter_mut().skip(1).step_by(2) {
         *value = 1.0 - *value;
     }
-    if groups.iter().any(|group| group.corners.iter().any(|corner| corner.normal == ABSENT)) {
+    if groups.len() == 1
+        && !groups[0].corners.is_empty()
+        && source.normals.is_empty()
+        && groups[0].corners.iter().all(|corner| corner.normal == ABSENT)
+    {
+        source.normals = crease::generate(&source.positions, &mut groups[0].corners, false, assembly.threads());
+        source.normals_unique = true;
+    } else if groups.iter().any(|group| group.corners.iter().any(|corner| corner.normal == ABSENT)) {
         let mut corners: Vec<Corner> = groups.iter().flat_map(|group| group.corners.iter().copied()).collect();
-        let generated = crease::generate(&source.positions, &mut corners);
         let offset = u32::try_from(source.normals.len() / 3).unwrap_or(u32::MAX);
+        let in_order = corners.iter().any(|corner| corner.normal != ABSENT && corner.normal >= offset);
+        let generated = crease::generate(&source.positions, &mut corners, in_order, assembly.threads());
+        source.normals_unique = source.normals.is_empty();
         let mut start = 0;
         for group in &mut groups {
             for corner in &mut group.corners {

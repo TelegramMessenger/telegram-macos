@@ -14,6 +14,7 @@ test "a failed change puts the username back" {
     expectCall("peers.setUsernameActive", args: ["5000", "rain_bot", true], count: 1)
     advance(10)
     expect(state("items")[2].active == false)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "reordering active usernames saves the new order" {
@@ -27,6 +28,7 @@ test "a failed reorder restores the order" {
     handle("reordered", args: [1, 0])
     advance(10)
     expect(state("items")[0].username == "weather_bot")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
 test "an inactive username can't be moved" {

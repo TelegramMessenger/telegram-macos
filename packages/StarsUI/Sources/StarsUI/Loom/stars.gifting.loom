@@ -15,7 +15,7 @@ import giftCatalog
 import account
 import gifts
 import peers
-import time
+import app
 import navigate
 import ui
 import markdown from "telegram:markdown"
@@ -26,7 +26,6 @@ import amounts from "telegram:amounts"
 state width = 400
 state selfGift = false
 state birthday = false
-state now = 0 from time.now(60000)
 state titleKey = "Gifting.Title"
 state catalog = ["ready": false] from gifts.catalog()
 state starFunds = nil from account.stars()
@@ -59,7 +58,7 @@ func nearBirthday(month, day, timestamp) {
 
 func catalogGifts(tab) {
     let items = filter(catalog.gifts ?? [], g => tab == "resale" ? g.resale : allowed(g))
-    return (birthday || nearBirthday(catalog.birthMonth, catalog.birthDay, now)) ? filter(items, g => g.birthday) + filter(items, g => !g.birthday) : items
+    return (birthday || nearBirthday(catalog.birthMonth, catalog.birthDay, app.now())) ? filter(items, g => g.birthday) + filter(items, g => !g.birthday) : items
 }
 
 func tabs() = ["all"] + (count(catalog.collectibles) > 0 && !catalog.noUnique ? ["mine"] : []) + (any(catalog.gifts ?? [], g => g.resale) ? ["resale"] : [])
@@ -243,7 +242,7 @@ component CatalogHeading(title, text) {
     GiftingCatalogHeading(title: title, text: text)
 }
 
-FillScreen(bottom: 10) {
+FillScreen(bottom: 10, surface: "list") {
     VStack(spacing: 0) {
         if catalog.ready && !catalog.rejectsAll {
             ZStack(alignment: .top) {
@@ -252,15 +251,15 @@ FillScreen(bottom: 10) {
             }.fillWidth().frame(height: 70).accessibility(catalog.peerName, role: "image").id("hero")
 
             if !selfGift && catalog.user && !catalog.noPremium {
-                SectionGap()
+                Spacer().frame(height: sectionGap)
                 if count(catalog.products) > 0 {
                     CatalogHeading(title: l10n("Gifting.Premium.Title"), text: intro(l10n("Gifting.Premium.Info", introPeerMarker))).aboveNatives().id("premium-heading")
-                    SectionGap()
+                    Spacer().frame(height: sectionGap)
                     GiftRow(gifts: map(reverse(catalog.products), product => displayGift(premiumCard(product), true, false)), width: width, inset: 16, catalog: true)
                 }
             }
 
-            SectionGap()
+            Spacer().frame(height: sectionGap)
             let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : intro(l10n("Gifting.StarGift.Info", introPeerMarker))
             CatalogHeading(title: l10n(selfGift ? "Gifting.StarGift.Title.Buy" : "Gifting.StarGift.Title.Send"), text: info).aboveNatives().id("stars-heading")
             Spacer().frame(height: 10)

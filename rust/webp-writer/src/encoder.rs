@@ -1,12 +1,18 @@
 use crate::bit_writer::Writer;
 use crate::block::batch::{Batch, Triples};
 use crate::block::{Block, Levels, Row};
-use crate::coefficients::{Coefficients, Kind};
+use crate::coefficients::{Coefficients, Kind, Record};
 use crate::planes::Planes;
 use crate::prediction::{Edges, SmallEdges};
 use crate::segments::{Quantizers, Segments};
+use crate::share;
 use crate::tables::{BLOCK_MODE_COSTS, BLOCK_MODES};
 use std::array;
+use std::collections::BTreeMap;
+use std::mem::{replace, take};
+use std::ops::Range;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Mutex, PoisonError};
 
 #[derive(Clone, Copy, Default)]
 struct Cost {
@@ -42,6 +48,7 @@ struct Chroma {
     errors: [[i32; 3]; 2],
 }
 
+const TOGETHER: usize = 4;
 const CHROMA_HEADERS: [i64; 4] = [302, 984, 439, 642];
 
 #[derive(Clone, Copy)]
@@ -50,15 +57,20 @@ struct Border {
     chroma: [[Row; 2]; 2],
     used: [u8; 9],
     errors: [i32; 4],
+    modes: [u8; 4],
+    corner: [i32; 3],
 }
 
 impl Border {
     fn new(pixel: i32) -> Self {
-        Self { luma: [[pixel; 4]; 4], chroma: [[[pixel; 4]; 2]; 2], used: [0; 9], errors: [0; 4] }
-    }
-
-    fn corner(&self) -> [i32; 3] {
-        [self.luma[3][3], self.chroma[0][1][3], self.chroma[1][1][3]]
+        Self {
+            luma: [[pixel; 4]; 4],
+            chroma: [[[pixel; 4]; 2]; 2],
+            used: [0; 9],
+            errors: [0; 4],
+            modes: [0; 4],
+            corner: [pixel; 3],
+        }
     }
 }
 
@@ -87,26 +99,19 @@ fn chroma_place(i: usize) -> (usize, usize) {
     (offset + i % 2, offset + i / 2 % 2)
 }
 
-struct Modes {
-    stride: usize,
-    values: Vec<u8>,
+#[derive(Clone, Copy)]
+struct Choice {
+    modes: [u8; 16],
+    whole: bool,
+    chroma: u8,
 }
 
-impl Modes {
-    fn new(columns: usize, rows: usize) -> Self {
-        let stride = columns * 4 + 1;
-        Self { stride, values: vec![0; stride * (rows * 4 + 1)] }
-    }
-    fn start(&self, column: usize, row: usize) -> usize {
-        (row * 4 + 1) * self.stride + column * 4 + 1
-    }
-
-    fn store(&mut self, start: usize, modes: &[u8; 16]) {
-        for (y, row) in modes.as_chunks::<4>().0.iter().enumerate() {
-            let i = start + y * self.stride;
-            self.values[i..i + 4].copy_from_slice(row);
-        }
-    }
+struct Line {
+    choices: Vec<Choice>,
+    record: Record,
+    header: i64,
+    edges: [i32; 4],
+    left: Border,
 }
 
 struct Search<'a> {
@@ -197,7 +202,7 @@ impl Search<'_> {
     }
 
     #[inline(never)]
-    fn small(&self, modes: &Modes, start: usize, beyond: Row, limit: i64, max_header: i64) -> Option<Luma> {
+    fn small(&self, top: &[u8; 4], left: &[u8; 4], beyond: Row, limit: i64, max_header: i64) -> Option<Luma> {
         if max_header == 0 || limit <= 211 * self.quant.mode_rate {
             return None;
         }
@@ -208,8 +213,8 @@ impl Search<'_> {
         let mut edges = SmallEdges::new(&self.edges, beyond);
         for index in 0..16 {
             let (x, y) = (index % 4, index / 4);
-            let above = if y == 0 { modes.values[start + x - modes.stride] } else { best.modes[index - 4] };
-            let left = if x == 0 { modes.values[start + y * modes.stride - 1] } else { best.modes[index - 1] };
+            let above = if y == 0 { top[x] } else { best.modes[index - 4] };
+            let left = if x == 0 { left[y] } else { best.modes[index - 1] };
             let offset = (above as usize * 10 + left as usize) * 10;
             let source = self.luma[index];
             let texture = self.textures[index];
@@ -315,9 +320,12 @@ impl Search<'_> {
 }
 
 fn save(top: &mut Border, left: &mut Border, luma: &Luma, chroma: &Chroma) {
+    left.corner = [top.luma[3][3], top.chroma[0][1][3], top.chroma[1][1][3]];
     for i in 0..4 {
         left.luma[i] = luma.blocks[4 * i + 3].right();
         top.luma[i] = luma.blocks[12 + i].0[3];
+        left.modes[i] = luma.modes[4 * i + 3];
+        top.modes[i] = luma.modes[12 + i];
     }
     for p in 0..2 {
         for i in 0..2 {
@@ -331,71 +339,133 @@ fn save(top: &mut Border, left: &mut Border, luma: &Luma, chroma: &Chroma) {
     }
 }
 
-struct Encoder<'a> {
-    planes: &'a Planes,
+pub struct Encoder {
+    planes: Planes,
+    workers: usize,
     columns: usize,
     segments: Segments,
-    modes: Modes,
-    choices: Vec<(bool, usize)>,
+    choices: Vec<Choice>,
     coefficients: Coefficients,
 }
 
-pub fn encode(planes: &Planes, quality: f64) -> Option<Vec<u8>> {
-    let columns = planes.width.div_ceil(16);
-    let rows = planes.height.div_ceil(16);
-    let mut encoder = Encoder {
-        planes,
-        columns,
-        segments: Segments::analyze(planes),
-        modes: Modes::new(columns, rows),
-        choices: Vec::with_capacity(columns * rows),
-        coefficients: Coefficients::new(),
-    };
-    let mut max_header = 256 * 16 * 16;
-    loop {
-        let estimate = encoder.pass(quality, max_header);
-        if estimate <= ((1 << 19) - 2048) << 11 || max_header == 0 {
-            break;
+impl Encoder {
+    pub fn new(planes: Planes, quality: f64, workers: usize) -> Self {
+        let columns = planes.width.div_ceil(16);
+        let mut encoder = Self {
+            workers,
+            columns,
+            segments: Segments::analyze(&planes, workers),
+            choices: Vec::with_capacity(columns * planes.height.div_ceil(16)),
+            coefficients: Coefficients::new(),
+            planes,
+        };
+        let mut max_header = 256 * 16 * 16;
+        loop {
+            let estimate = encoder.pass(quality, max_header);
+            if estimate <= ((1 << 19) - 2048) << 11 || max_header == 0 {
+                break;
+            }
+            max_header >>= 1;
         }
-        max_header >>= 1;
+        encoder.coefficients.adapt(true);
+        encoder
     }
-    encoder.coefficients.adapt(true);
-    let header = encoder.header();
-    if header.len() >= 1 << 19 {
-        return None;
-    }
-    let bits = (1 << 4) | (header.len() << 5);
-    let mut picture = Vec::new();
-    picture.extend_from_slice(&bits.to_le_bytes()[..3]);
-    picture.extend_from_slice(&[0x9d, 1, 0x2a]);
-    picture.extend_from_slice(&(planes.width as u16).to_le_bytes());
-    picture.extend_from_slice(&(planes.height as u16).to_le_bytes());
-    picture.extend_from_slice(&header);
-    picture.extend_from_slice(&encoder.coefficients.tokens());
-    Some(picture)
-}
 
-impl Encoder<'_> {
+    pub fn picture(&self) -> Option<Vec<u8>> {
+        let (tokens, header) = share::both(|| self.coefficients.tokens(), || self.header(), self.workers);
+        if header.len() >= 1 << 19 {
+            return None;
+        }
+        let bits = (1 << 4) | (header.len() << 5);
+        let mut picture = Vec::with_capacity(10 + header.len() + tokens.len());
+        picture.extend_from_slice(&bits.to_le_bytes()[..3]);
+        picture.extend_from_slice(&[0x9d, 1, 0x2a]);
+        picture.extend_from_slice(&(self.planes.width as u16).to_le_bytes());
+        picture.extend_from_slice(&(self.planes.height as u16).to_le_bytes());
+        picture.extend_from_slice(&header);
+        picture.extend_from_slice(&tokens);
+        Some(picture)
+    }
+
     fn pass(&mut self, quality: f64, max_header: i64) -> i64 {
         let mut header = self.segments.prepare(quality);
         let quant = self.segments.parts.map(|p| p.quantizers(self.segments.chroma_ac));
         self.coefficients.reset();
         self.choices.clear();
         let mut above = vec![Border::new(127); self.columns];
-        let interval = (self.segments.map.len() >> 3).max(96);
-        for row in 0..self.planes.height.div_ceil(16) {
-            let mut left = Border::new(129);
-            let mut corners = [if row == 0 { 127 } else { 129 }; 3];
-            for column in 0..self.columns {
-                let index = row * self.columns + column;
-                if index % (interval + 1) == interval {
-                    self.coefficients.adapt(false)
+        let mut left = Border::new(129);
+        let count = self.segments.map.len();
+        let interval = (count >> 3).max(96);
+        let mut range = 0..interval.min(count);
+        loop {
+            let (sender, mut line) = channel();
+            let _ = sender.send(above);
+            let rows = range.start / self.columns..range.end.div_ceil(self.columns);
+            let workers = self.workers.min(rows.len()).min(range.len() / 32).max(1);
+            let mut jobs = Vec::with_capacity(rows.len());
+            for row in rows {
+                let (sender, next) = channel();
+                jobs.push((row, replace(&mut line, next), sender));
+            }
+            let lines = Mutex::new(BTreeMap::new());
+            share::each(workers, jobs.into_iter(), |(row, above, below)| {
+                let line = self.line(&quant, quality, max_header, row, &range, left, above, below);
+                share::lock(&lines).insert(row, line);
+            });
+            for line in lines.into_inner().unwrap_or_else(PoisonError::into_inner).into_values() {
+                header += line.header;
+                left = line.left;
+                self.choices.extend(line.choices);
+                self.coefficients.append(line.record);
+                for (part, edge) in self.segments.parts.iter_mut().zip(line.edges) {
+                    part.strongest_edge = part.strongest_edge.max(edge);
                 }
-                let part = self.segments.map[index] as usize;
+            }
+            if range.end == count {
+                break;
+            }
+            above = line.into_iter().flatten().collect();
+            self.coefficients.adapt(false);
+            range = range.end..(range.end + interval + 1).min(count);
+        }
+        for (segment, q) in self.segments.parts.iter_mut().zip(quant) {
+            let edge = (segment.strongest_edge * q.averages.others) >> 3;
+            segment.filter = segment.filter.max(edge.min(63));
+        }
+        header
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    fn line(
+        &self,
+        quant: &[Quantizers; 4],
+        quality: f64,
+        max_header: i64,
+        row: usize,
+        range: &Range<usize>,
+        mut left: Border,
+        above: Receiver<Vec<Border>>,
+        below: Sender<Vec<Border>>,
+    ) -> Line {
+        let start = row * self.columns;
+        let mut tops = above.into_iter().flatten().take(self.columns);
+        let mut next = tops.next();
+        let mut bottoms = Vec::with_capacity(TOGETHER);
+        let mut choices = Vec::new();
+        let mut record = Record::new();
+        let mut header = 0;
+        let mut strongest = [0; 4];
+        for column in 0..self.columns {
+            let mut top = next.expect("the row above sends all its columns");
+            next = tops.next();
+            if range.contains(&(start + column)) {
+                if column == 0 {
+                    left = Border { corner: [if row == 0 { 127 } else { 129 }; 3], ..Border::new(129) };
+                }
+                let part = self.segments.map[start + column] as usize;
                 let (y, uv) = self.planes.tiles(column, row);
                 let luma: [Block; 16] = array::from_fn(|i| y.block(i % 4, i / 4));
                 let chroma = array::from_fn(|i| uv[i / 4].block(i % 2, i / 2 % 2));
-                let top = &above[column];
                 let mut context = Context { top: top.used, left: left.used };
                 let search = Search {
                     quant: &quant[part],
@@ -406,56 +476,51 @@ impl Encoder<'_> {
                     edges: Edges {
                         top: top.luma,
                         left: left.luma,
-                        corner: corners[0],
+                        corner: left.corner[0],
                         has_top: row > 0,
                         has_left: column > 0,
                     },
                 };
                 let (whole, edge) = search.whole();
-                let segment = &mut self.segments.parts[part];
-                segment.strongest_edge = segment.strongest_edge.max(edge);
-                let beyond = above.get(column + 1).map_or([top.luma[3][3]; 4], |t| t.luma[0]);
-                let start = self.modes.start(column, row);
-                let small = search.small(&self.modes, start, beyond, whole.score, max_header);
+                strongest[part] = strongest[part].max(edge);
+                let beyond = next.map_or([top.luma[3][3]; 4], |t| t.luma[0]);
+                let small = search.small(&top.modes, &left.modes, beyond, whole.score, max_header);
                 let is_whole = small.is_none();
                 let luma = small.unwrap_or(whole);
-                self.modes.store(start, &luma.modes);
                 let edges = array::from_fn(|p| Edges {
                     top: top.chroma[p],
                     left: left.chroma[p],
-                    corner: corners[p + 1],
+                    corner: left.corner[p + 1],
                     has_top: row > 0,
                     has_left: column > 0,
                 });
-                let chroma = search.chroma(chroma, edges, quality <= 0.98, top, &left);
-                self.choices.push((is_whole, chroma.mode));
+                let chroma = search.chroma(chroma, edges, quality <= 0.98, &top, &left);
+                choices.push(Choice { modes: luma.modes, whole: is_whole, chroma: chroma.mode as u8 });
                 header += luma.header + CHROMA_HEADERS[chroma.mode];
-                corners = top.corner();
-                let mut record = |levels: &Levels, kind, x, y| {
-                    self.coefficients.record(levels, kind, context.get(x, y));
+                let mut write = |levels: &Levels, kind, x, y| {
+                    record.add(levels, kind, context.get(x, y));
                     context.advance(x, y, levels);
                 };
                 if is_whole {
-                    record(&luma.averages, Kind::Averages, 8, 8)
+                    write(&luma.averages, Kind::Averages, 8, 8)
                 }
                 for (i, level) in luma.levels.iter().enumerate() {
-                    record(level, if is_whole { Kind::Details } else { Kind::Luma }, i % 4, i / 4);
+                    write(level, if is_whole { Kind::Details } else { Kind::Luma }, i % 4, i / 4);
                 }
                 for (i, level) in chroma.levels.iter().enumerate() {
                     let (x, y) = chroma_place(i);
-                    record(level, Kind::Chroma, x, y);
+                    write(level, Kind::Chroma, x, y);
                 }
-                let top = &mut above[column];
                 top.used = context.top;
                 left.used = context.left;
-                save(top, &mut left, &luma, &chroma);
+                save(&mut top, &mut left, &luma, &chroma);
+            }
+            bottoms.push(top);
+            if bottoms.len() == TOGETHER || column + 1 == self.columns {
+                let _ = below.send(take(&mut bottoms));
             }
         }
-        for (segment, q) in self.segments.parts.iter_mut().zip(quant) {
-            let edge = (segment.strongest_edge * q.averages.others) >> 3;
-            segment.filter = segment.filter.max(edge.min(63));
-        }
-        header
+        Line { choices, record, header, edges: strongest, left }
     }
 
     fn header(&self) -> Vec<u8> {
@@ -489,27 +554,26 @@ impl Encoder<'_> {
         writer.flag(false);
         self.coefficients.header(&mut writer);
         writer.flag(false);
-        for (index, &(whole, chroma)) in self.choices.iter().enumerate() {
+        for (index, &Choice { modes, whole, chroma }) in self.choices.iter().enumerate() {
             if segments.mapped() {
                 let id = segments.map[index] as usize;
                 writer.put(id > 1, segments.probabilities[0]);
                 writer.put(id & 1 == 1, segments.probabilities[1 + id / 2]);
             }
-            let modes = &self.modes.values;
-            let start = self.modes.start(index % self.columns, index / self.columns);
             if writer.put(whole, 145) {
-                let mode = modes[start];
+                let mode = modes[0];
                 if writer.put(mode & 1 == 1, 156) {
                     writer.put(mode == 1, 128);
                 } else {
                     writer.put(mode == 2, 163);
                 }
             } else {
+                let above = index.checked_sub(self.columns).map_or([0; 16], |i| self.choices[i].modes);
+                let left = if index % self.columns > 0 { self.choices[index - 1].modes } else { [0; 16] };
                 for i in 0..16 {
-                    let place = start + i / 4 * self.modes.stride + i % 4;
-                    let above = modes[place - self.modes.stride] as usize;
-                    let left = modes[place - 1] as usize;
-                    small_mode(&mut writer, modes[place], (above * 10 + left) * 9);
+                    let above = if i > 3 { modes[i - 4] } else { above[12 + i] } as usize;
+                    let left = if i % 4 > 0 { modes[i - 1] } else { left[i + 3] } as usize;
+                    small_mode(&mut writer, modes[i], (above * 10 + left) * 9);
                 }
             }
             if writer.put(chroma != 0, 142) && writer.put(chroma != 2, 114) {

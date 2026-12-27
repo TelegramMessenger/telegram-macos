@@ -4,10 +4,10 @@ component GiftNftGiftTableRow(row, label, leftWidth, last = true, working, integ
             TableLabelCell(text: label, width: leftWidth)
             HStack(spacing: 0, alignment: .center) {
                 if (row.leftAvatar ?? "") != "" {
-                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).padding(trailing: 5).accessibility(role: "none")
+                    Avatar(image: row.leftAvatar, size: 20, shape: .circle).margin(trailing: 5).accessibility(role: "none").id("avatar." + row.id)
                 }
                 if row.spans != nil {
-                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12)
+                    RichLabel(spans: row.spans, role: .primary).accessibility(role: "").lineLimit(row.maxLines ?? 0).onLink { emit("tableLink", url) }.padding(v: 12).id("value." + row.id)
                 } else {
                     Label(text: row.value ?? "", role: row.valueRole ?? "primary").lineLimit(row.maxLines ?? 0).padding(v: 12)
                 }

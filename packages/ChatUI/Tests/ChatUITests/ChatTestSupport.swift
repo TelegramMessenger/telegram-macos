@@ -10,6 +10,7 @@ import LoomTelegram
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import XCTest
 @testable import ChatUI
 
@@ -71,8 +72,10 @@ final class AssistantContents: ChatCustomContentsProtocol {
     func loadMore() {}
 }
 
-final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding {
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding, LoomAppDataAccountProviding {
+    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
+    private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
+    var storiesBlockedPeersContext: BlockedPeersContext { blockedPeersContext }
 }
 
 extension ChatHistoryMediaModeTests {
@@ -89,11 +92,11 @@ extension ChatHistoryMediaModeTests {
 }
 
 enum ChatDecorationProbe {
-    static func view(_ source: String, images: @escaping (String) -> LoomPixelImage? = { _ in nil }) throws -> LoomView {
+    static func view(_ source: String, tokens: [String: Int] = [:], images: @escaping (String) -> LoomPixelImage? = { _ in nil }) throws -> LoomView {
         var theme = LoomTheme.light
         theme.images = images
         theme.colors["background"] = .clear
-        let view = LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.telegram), theme: theme, frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
+        let view = LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.styled(tokens: tokens)), theme: theme, frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
         view.updateNow()
         return view
     }

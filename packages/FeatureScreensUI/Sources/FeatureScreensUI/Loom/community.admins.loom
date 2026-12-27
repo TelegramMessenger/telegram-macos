@@ -1,5 +1,6 @@
 title "CommunityAdmins.Title"
 meta analytics = "community.admins"
+meta host = "FeatureScreensUI.CommunityHost"
 meta priority = "medium"
 
 import ui

@@ -10,6 +10,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMediaImages
+import TelegramUtils
 
 final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     private static var lastUsage: [PeerId: (storage: Int64?, network: Int64?)] = [:]
@@ -42,17 +43,17 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case .refreshDataStorageUsage: refreshUsage()
-        case let .setAutoDownload(on): updateDownloads { $0.withUpdatedAutomaticDownload(on) }
+        case let .setAutoDownload(on): updateDownloads { $0.with(\.automaticDownload, on) }
         case .resetAutoDownload: updateDownloads { $0.withDefaultAutomaticDownload() }
-        case let .setDownloadFolder(path): updateDownloads { $0.withUpdatedDownloadFolder(path) }
+        case let .setDownloadFolder(path): updateDownloads { $0.with(\.downloadFolder, path) }
         case let .toggleDownload(kind, field):
             updateDownloads(kind) {
-                field == "privateChats" ? $0.withUpdatedPrivateChats(!$0.privateChats) : field == "groupChats" ? $0.withUpdatedGroupChats(!$0.groupChats) : $0.withUpdatedChannels(!$0.channels)
+                field == "privateChats" ? $0.with(\.privateChats, !$0.privateChats) : field == "groupChats" ? $0.with(\.groupChats, !$0.groupChats) : $0.with(\.channels, !$0.channels)
             }
-        case let .setDownloadSize(kind, bytes): updateDownloads(kind) { $0.withUpdatedSizeLimit(Int32(clamping: bytes)) }
-        case let .setAutoplayGifs(on): updateAutoplay { $0.withUpdatedAutoplayGifs(on) }
-        case let .setAutoplayVideos(on): updateAutoplay { $0.withUpdatedAutoplayVideos(on) }
-        case let .setPreload(on): updateAutoplay { $0.withUpdatedAutoplayPreloadVideos(on) }
+        case let .setDownloadSize(kind, bytes): updateDownloads(kind) { $0.with(\.fileSize, Int32(clamping: bytes)) }
+        case let .setAutoplayGifs(on): updateAutoplay { $0.with(\.gifs, on) }
+        case let .setAutoplayVideos(on): updateAutoplay { $0.with(\.videos, on) }
+        case let .setPreload(on): updateAutoplay { $0.with(\.preloadVideos, on) }
         case let .setStorageExceptionTimeout(id, seconds):
             updateExceptions([id]) { list, ids in
                 for index in list.indices where ids.contains(list[index].key) { list[index] = .init(key: list[index].key, value: Int32(clamping: seconds)) }
@@ -80,7 +81,7 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func refreshUsage() {
-        usage.set(combineLatest(queue: .mainQueue(), context.engine.resources.collectStorageUsageStats(), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
+        usage.set(combineLatest(queue: .mainQueue(), context.engine.keepingUnsentFiles(context.engine.resources.collectStorageUsageStats()), accountNetworkUsageStats(account: context.account, reset: [])) |> map { [id = context.peerId] storage, network in
             let wifi = [network.generic.wifi, network.image.wifi, network.video.wifi, network.audio.wifi, network.file.wifi]
             let usage = (storage: storage.totalStats.categories.values.reduce(0) { $0 + $1.size }, network: wifi.reduce(0) { $0 + $1.incoming + $1.outgoing })
             Self.lastUsage[id] = usage
@@ -96,9 +97,9 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
         updateDownloads { settings in
             let categories = settings.categories
             switch kind {
-            case "video": return settings.withUpdatedCategories(categories.withUpdatedVideo(change(categories.video)))
-            case "file": return settings.withUpdatedCategories(categories.withUpdatedFiles(change(categories.files)))
-            default: return settings.withUpdatedCategories(categories.withUpdatedPhoto(change(categories.photo)))
+            case "video": return settings.with(\.categories, categories.with(\.video, change(categories.video)))
+            case "file": return settings.with(\.categories, categories.with(\.files, change(categories.files)))
+            default: return settings.with(\.categories, categories.with(\.photo, change(categories.photo)))
             }
         }
     }
@@ -152,17 +153,17 @@ final class DataStoragePage: LoomBoundLibrary, LoomPageBackend {
             let exceptions = (entry?.get(AccountSpecificCacheStorageSettings.self) ?? .defaultSettings).peerStorageTimeoutExceptions
             return data.get(EngineDataMap(exceptions.map { TelegramEngine.EngineData.Item.Peer.Peer(id: $0.key) })) |> map { peers in exceptions.compactMap { item in peers[item.key].flatMap { $0 }.map { ($0, item.value) } } }
         }
-        return combineLatest(peers, visibility) |> map { peers, visibility in
+        return combineLatest(peers, visibility) |> map { [own = context.peerId] peers, visibility in
             let shown = peers.filter { visibility.isVisible($0.0.id) }
             return LoomAppDataUpdate(["ready": true, "items": .list(shown.map { peer, timeout in
-                var item = LoomPeerRecord.name(peer)
+                var item = peer.id == own ? ["title": .string(peer._asPeer().chatTitle(for: own))] : LoomPeerRecord.name(peer)
                 let kind = switch peer {
                 case .user: "user"
                 case .legacyGroup: "group"
                 case let .channel(channel): if case .group = channel.info { "group" } else { "channel" }
                 default: ""
                 }
-                (item["id"], item["avatar"], item["kind"], item["timeout"]) = (.string(String(peer.id.toInt64())), .string(LoomPeerAvatars.name(peer.id)), .string(kind), .int(Int(timeout)))
+                (item["id"], item["avatar"], item["kind"], item["timeout"]) = (.string(String(peer.id.toInt64())), .string(LoomPeerAvatars.savedLookName(peer.id, accountPeerId: own)), .string(kind), .int(Int(timeout)))
                 return .record(item)
             })], native: shown.map { $0.0._asPeer() })
         }

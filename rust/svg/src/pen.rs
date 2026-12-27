@@ -17,7 +17,10 @@ pub struct Pen {
 }
 
 impl Pen {
-    pub fn start(&mut self, command: u8) {
+    pub fn start<const IS_STRICT: bool>(&mut self, command: u8) {
+        if IS_STRICT && family(command) != family(self.command) {
+            self.control = (self.x, self.y);
+        }
         self.command = command;
         self.needed = match command | 32 {
             b'h' | b'v' => 1,
@@ -30,6 +33,10 @@ impl Pen {
         if matches!(command | 32, b'm' | b'z') {
             self.count = 0;
         }
+    }
+
+    pub fn expects_flag(&self) -> bool {
+        self.command | 32 == b'a' && matches!(self.count, 3 | 4)
     }
 
     pub fn place(&self) -> (f32, f32) {
@@ -52,7 +59,18 @@ impl Pen {
             *free = value;
             self.count += 1;
         }
-        if self.count < self.needed { Ok(()) } else { self.draw(lines) }
+        if self.count < self.needed {
+            return Ok(());
+        }
+        if !lines.records_joints {
+            return self.draw(lines);
+        }
+        let before = lines.points.len();
+        self.draw(lines)?;
+        if lines.points.len() > before {
+            lines.note_joint()?;
+        }
+        Ok(())
     }
 
     fn draw(&mut self, lines: &mut Lines) -> Result<(), Error> {
@@ -186,6 +204,14 @@ impl Pen {
             last = (point, lead);
         }
         Ok(())
+    }
+}
+
+fn family(command: u8) -> u8 {
+    match command | 32 {
+        b'c' | b's' => 1,
+        b'q' | b't' => 2,
+        _ => 0,
     }
 }
 

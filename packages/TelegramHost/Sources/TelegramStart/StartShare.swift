@@ -7,15 +7,13 @@ final class StartShare {
         var problems: [String] = []
     }
 
-    static let pathLimit = 500, waitingLimit = 8
+    static let pathLimit = 500
 
-    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue
-    private var handler: (([URL]) -> Void)?
-    private var waiting: [[URL]] = []
+    private let warn: (String) -> Void, activate: () -> Void, inspect: (String) -> String?, seconds: TimeInterval, queue: DispatchQueue, open: ([URL]) -> Void
 
     init(warn: @escaping (String) -> Void, activate: @escaping () -> Void = { Platform.current.application.activate(ignoringOtherApps: true) },
-         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated)) {
-        (self.warn, self.activate, self.inspect, self.seconds, self.queue) = (warn, activate, inspect, seconds, queue)
+         inspect: @escaping (String) -> String? = { StartShare.problem($0) }, within seconds: TimeInterval = 3, queue: DispatchQueue = .global(qos: .userInitiated), open: @escaping ([URL]) -> Void) {
+        (self.warn, self.activate, self.inspect, self.seconds, self.queue, self.open) = (warn, activate, inspect, seconds, queue, open)
     }
 
     static func problem(_ path: String, files: FileManager = .default) -> String? {
@@ -74,30 +72,8 @@ final class StartShare {
         }
         guard !urls.isEmpty else { return }
         activate()
-        guard let handler else {
-            waiting.append(urls)
-            if waiting.count > Self.waitingLimit {
-                waiting.removeFirst()
-                warn("Not shared: too many lists of files wait for the share window, the oldest was dropped")
-            }
-            return
-        }
-        handler(urls)
+        open(urls)
     }
-
-    func connect(_ handler: @escaping ([URL]) -> Void) {
-        self.handler = handler
-        let early = waiting
-        waiting = []
-        early.forEach(handler)
-    }
-
-    var isConnected: Bool { handler != nil }
-
-    func whenConnected(_ action: () -> Void) { if handler != nil { action() } }
-
-    var isWaiting: Bool { !waiting.isEmpty }
-    var waitingLists: Int { waiting.count }
 }
 
 extension TelegramStart {

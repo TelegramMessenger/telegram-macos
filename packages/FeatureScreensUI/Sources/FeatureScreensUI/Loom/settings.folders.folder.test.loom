@@ -5,8 +5,6 @@ test "done with an empty name shakes the name field" {
     expect(!leadingFolderIcon() || element("folderIcon").frame.x == 22)
     expect(!leadingFolderIcon() || element("name").frame.x == 82)
     expect(!leadingFolderIcon() || element("name").frame.width == 268)
-    expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.x + element("toggleNameAnimation").frame.width == 378)
-    expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.y + element("toggleNameAnimation").frame.height <= element("name").frame.y - 3)
     handle("done")
     expectCall("ui.shake", args: ["name"], count: 1)
 }
@@ -22,6 +20,21 @@ test "Create checks the name from the footer" {
     scenario("new")
     handle("primary")
     expectCall("ui.shake", args: ["name"], count: 1)
+}
+
+test "the folder editor shows the animation link only while the title has entities" {
+    scenario("new")
+    expect(!element("toggleNameAnimation").exists)
+    handle("input", args: ["name", "Work", []])
+    expect(!element("toggleNameAnimation").exists)
+    expect(leadingFolderIcon() || element("name").frame.y - element("newHeader").frame.y == 171)
+    handle("input", args: ["name", "Work 🙂", [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "7"]]])
+    expect(element("toggleNameAnimation").exists)
+    expect(leadingFolderIcon() || element("name").frame.y - element("newHeader").frame.y == 171)
+    expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.x + element("toggleNameAnimation").frame.width == 378)
+    expect(!leadingFolderIcon() || element("toggleNameAnimation").frame.y + element("toggleNameAnimation").frame.height <= element("name").frame.y - 3)
+    handle("input", args: ["name", "Work", []])
+    expect(!element("toggleNameAnimation").exists)
 }
 
 test "a folder that only leaves chats out asks for chats instead of being saved" {
@@ -58,6 +71,11 @@ test "Tab goes from one chat to the next and never stops on the hidden remove bu
     expectCall("folderEditor.openPeer", args: ["102"], count: 1)
 }
 
+test "a chat with a picture of its own shows it" {
+    expect(peerAvatar(["id": "101", "title": "Saved Messages", "avatar": "peerLook:saved"]) == "peerLook:saved")
+    expect(peerAvatar(data.includePeers[0]) == "peer:101")
+}
+
 test "a Premium folder accepts a colour from the palette" {
     tap("color.3")
     expectCall("folderEditor.edit", args: [["color": 3]], count: 1)
@@ -80,8 +98,9 @@ test "a shared folder has no excluded chats section" {
 }
 
 test "folder name controls keep their separate actions" {
+    set(title: "Work 🙂", titleEntities: [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "7"]])
     tap("toggleNameAnimation")
-    expectCall("folderEditor.edit", args: [["title": "Work", "entities": [], "animated": false]], count: 1)
+    expectCall("folderEditor.edit", args: [["title": "Work 🙂", "entities": [["type": "customEmoji", "offset": 5, "length": 2, "fileId": "7"]], "animated": false]], count: 1)
     tap("folderIcon")
     expectCall("folderEditor.pickIcon", args: ["folderIcon"], count: 1)
 }

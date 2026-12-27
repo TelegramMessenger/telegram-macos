@@ -4,11 +4,11 @@ import PlatformServices
 @testable import ChatListUI
 
 final class ChatListFolderSwipeTests: XCTestCase {
-    private final class Recorder {
+    final class Recorder {
         var scrolls: [[String]] = []
     }
 
-    private func recordingSwipe(_ recorder: Recorder) -> ChatListFolderSwipe {
+    func recordingSwipe(_ recorder: Recorder) -> ChatListFolderSwipe {
         let shell = ChatListShell()
         return ChatListFolderSwipe { event, arguments in
             if event == "folderSwipeScroll" { recorder.scrolls.append(arguments.prefix(2).map { $0.asString ?? "?" }) }

@@ -7,7 +7,6 @@ import LoomCore
 import LoomTelegramAPI
 import LoomUI
 import NetworkPrimitives
-import Postbox
 import SwiftSignalKit
 import TelegramApi
 import TelegramContext
@@ -17,38 +16,7 @@ import TelegramMedia
 import ThemeTestSupport
 import XCTest
 
-final class FirstChatsTests: XCTestCase {
-    private final class Server: OfflineServer {
-        private let answer: (String) -> Any?
-        private let queue = Queue(name: "FirstChatsTests.Server")
-        private let log = Atomic<[String]>(value: [])
-
-        var asked: [String] { log.with { $0 } }
-
-        init(_ answer: @escaping (String) -> Any?) { self.answer = answer }
-
-        override func add(_ request: NetworkEngineRequest) -> Disposable {
-            let name = request.metadata.description
-            _ = log.modify { $0 + [name] }
-            guard let answer = answer(name) else { return EmptyDisposable }
-            queue.justDispatch {
-                if let error = answer as? MTRpcError {
-                    if !request.shouldContinueAfterError(NetworkEngineErrorContext(floodWaitSeconds: 0, floodWaitErrorText: nil, internalServerErrorCount: 1)) {
-                        request.completed(.failure(NetworkEngineRequestFailure(error: error, info: NetworkEngineResponseInfo(timestamp: 0, networkType: 0, duration: 0))))
-                    }
-                    return
-                }
-                request.completed(.success(NetworkEngineResponse(result: BoxedMessage(answer), info: NetworkEngineResponseInfo(timestamp: Date().timeIntervalSince1970, networkType: 0, duration: 0.01))))
-            }
-            return EmptyDisposable
-        }
-    }
-
-    private static var loggers: [Logger] = []
-
-    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("first-chats-" + UUID().uuidString)
-    private let window = PortableWindow(size: CGSize(width: 900, height: 640))
-
+final class FirstChatsTests: OfflineAccountsTestCase {
     private static func user(_ id: Int64, _ name: String) -> Api.User {
         .user(.init(flags: 3, flags2: 0, id: id, accessHash: 1, firstName: name, lastName: nil, username: nil, phone: nil, photo: nil, status: nil, botInfoVersion: nil, restrictionReason: nil,
                     botInlinePlaceholder: nil, langCode: nil, emojiStatus: nil, usernames: nil, storiesMaxId: nil, color: nil, profileColor: nil, botActiveUsers: nil, botVerificationIcon: nil,
@@ -84,7 +52,7 @@ final class FirstChatsTests: XCTestCase {
     func testTheChatsAppearWhenTheServerCannotListTheArchive() throws { try signIn(archive: MTRpcError(errorCode: 500, errorDescription: "RPC_CALL_FAIL")) }
 
     func testTheNextPageOfASearchHoldsTheOlderMessagesAndAnUnknownCursorNone() throws {
-        let server = Server { name in
+        server.answer = { name in
             guard name.contains("messages.searchGlobal") else { return nil }
             let found = (name.contains("offsetId: 0") ? [9, 8] : [7, 6]).map { Self.message($0, from: 2, "Hello") }
             return Api.messages.Messages.messagesSlice(.init(flags: 0, count: 4, nextRate: nil, offsetIdOffset: nil, searchFlood: nil, messages: found, topics: [], chats: [], users: [Self.user(2, "Alice")]))
@@ -109,7 +77,7 @@ final class FirstChatsTests: XCTestCase {
         let state = Api.updates.State.state(.init(pts: 10, qts: 0, date: Int32(Date().timeIntervalSince1970), seq: 1, unreadCount: 0)), users = [Self.user(1, "Person"), Self.user(2, "Alice")]
         let archived = Api.Dialog.dialogFolder(.init(flags: 0, folder: .folder(.init(flags: 0, id: 1, title: "Archive", photo: nil)), peer: .peerUser(.init(userId: 2)), topMessage: 0,
                                                    unreadMutedPeersCount: 0, unreadUnmutedPeersCount: 0, unreadMutedMessagesCount: 0, unreadUnmutedMessagesCount: 0))
-        let server = Server { name in
+        server.answer = { name in
             if name.contains("messages.getDialogs"), name.contains("folderId: 1") { return archive }
             if name.contains("updates.getState") { return state }
             if name.contains("messages.getPinnedDialogs") { return Api.messages.PeerDialogs.peerDialogs(.init(flags: 0, topics: nil, dialogs: archive == nil ? [] : [archived], messages: [], chats: [], users: [], state: state)) }
@@ -123,7 +91,7 @@ final class FirstChatsTests: XCTestCase {
         LoomScreenConfiguration.missingLibrary = { _ in }
         StartTheme.install()
         let opened = try StartFolder(folder, warn: { _ in })
-        let shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
+        shared = StartAccounts.open(opened, encryption: try XCTUnwrap(opened.encryption), usesTestServers: true)
         Self.loggers.append(.shared)
         shared.openAccounts(with: .offline(at: folder.path, manager: shared.accountManager, server: server,
                                             encryption: try XCTUnwrap(opened.encryption), supplementary: false))
@@ -131,18 +99,8 @@ final class FirstChatsTests: XCTestCase {
         defer { _ = presence }
         shared.openAccounts.start()
 
-        let unauthorized = try XCTUnwrap(value(shared.openAccounts.signIns, { $0 != nil }) ?? nil).account, me = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1))
-        _ = value(unauthorized.postbox.transaction { transaction in
-            transaction.updatePeersInternal([TelegramUser(user: users[0])]) { $1 }
-            transaction.setState(AuthorizedAccountState(isTestingEnvironment: true, masterDatacenterId: 2, peerId: me, state: nil, invalidatedChannels: []))
-        })
-        _ = value(shared.accountManager.transaction { transaction in
-            transaction.updateRecord(unauthorized.id) { _ in AccountRecord(id: unauthorized.id, attributes: [.environment(AccountEnvironmentAttribute(environment: .test)), .sortOrder(AccountSortOrderAttribute(order: 1))], temporarySessionId: nil) }
-            transaction.setCurrentId(unauthorized.id)
-            transaction.removeAuth()
-        })
-        let account = try XCTUnwrap(value(shared.activeAccounts) { $0.primary?.peerId == me }?.primary)
-
+        try signIn(1)
+        let account = try XCTUnwrap(shared.openAccounts.state?.primary)
         let libraries = StartLibraries(shared, window: window), environment = LoomUIEnvironment { libraries.context() }
         AppHooks.install { nil }
         InputDataUIHooks.install(mainWindow: { [window] in window }, loomEnvironment: { _ in environment })

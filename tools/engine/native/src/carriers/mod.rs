@@ -31,6 +31,7 @@ pub enum Order {
     Close(u64),
     Aim(Option<Door>),
     Want(bool),
+    Renew,
 }
 
 pub fn start(network: Network, pace: Pace, sink: Arc<dyn Sink>) -> io::Result<Handle<Order>> {
@@ -69,6 +70,7 @@ fn run(wire: &mut Wire<Order>, relay: &mut Relay, sink: &dyn Sink, limit: Durati
                 },
                 (Event::Order(Order::Aim(door)), _) => relay.aim(wire, door),
                 (Event::Order(Order::Want(wanted)), _) => relay.want(wire, wanted),
+                (Event::Order(Order::Renew), _) => relay.renew(wire),
                 (Event::Open(_), Some(stream)) => sink.opened(stream),
                 (Event::Sent(_, count), Some(stream)) => sink.sent(stream, count),
                 (Event::Data(link, bytes), Some(stream)) => wire.pause(link, !sink.received(stream, &bytes)),

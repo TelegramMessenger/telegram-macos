@@ -22,6 +22,7 @@ state preset = ["isChannel": false, "isQuiz": nil]
 state existingOptions = nil
 state configuredLimit = nil from account.config("poll_answers_max")
 func optionsLimit() = configuredLimit ?? 10
+state limits = nil from account.limits()
 state isPremium = false from account.isPremium()
 state attachments = [:] from messages.pollAttachments()
 
@@ -63,11 +64,19 @@ func isAddOption() = existingOptions != nil
 func isUploading() = any(attachments, entry => (entry.key != "solution" || mode == "quiz") && entry.value.uploading == true)
 func hasSelectedQuizOption() = any(options, o => o.selected == true)
 func missingAnswer(o) = (attachments[o.id] != nil || (mode == "quiz" && o.selected == true)) && trim(o.text) == ""
+func textLimit(id) = id == "question" ? 255
+    : (id == "description" ? (limits.current.captionLength ?? 1024)
+    : (id == "explanation" ? 200 : 100))
+func tooLong(id, text) = utf16(text) > textLimit(id)
+func longFields() = (tooLong("question", trim(question)) ? ["question"] : [])
+    + (tooLong("description", description) ? ["description"] : [])
+    + map(filter(options, o => tooLong(o.id, trim(o.text))), "id")
+    + (mode == "quiz" && tooLong("explanation", explanation) ? ["explanation"] : [])
 func hasDraft() = question != "" || description != "" || (mode == "quiz" && explanation != "") || any(options, o => o.text != "") || any(attachments, entry => entry.key != "solution" || mode == "quiz")
 
-func canSubmit() = isAddOption()
+func canSubmit() = count(longFields()) == 0 && (isAddOption()
     ? (count(options) > 0 && trim(options[count(options) - 1].text) != "")
-    : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o)))
+    : (trim(question) != "" && any(options, o => trim(o.text) != "") && !any(options, o => missingAnswer(o))))
 
 func buttonTitle() = isAddOption() ? "NewPoll.Add" : "Modal.Send"
 func buttonFor() = ["title": buttonTitle(), "enabled": canSubmit()]
@@ -134,7 +143,7 @@ func previewLabel(type) = l10n([
 ][type] ?? "VoiceOver.Common.Photo")
 
 on change(name) {
-    if name == "attachments" { button = buttonFor() }
+    if name == "attachments" || name == "limits" { button = buttonFor() }
 }
 
 on appear() {
@@ -305,11 +314,11 @@ on countriesPicked(selected) {
     countries = selected
 }
 
-on shakeEmpty(ids) {
+on shakeFields(ids) {
     if count(ids) > 0 {
         ui.shake(ids[0])
         if count(ids) > 1 {
-            emit("shakeEmpty", slice(ids, 1, count(ids)))
+            emit("shakeFields", slice(ids, 1, count(ids)))
         }
     }
 }
@@ -333,13 +342,18 @@ on submit(id) {
         }
     } else if canSubmit() {
         emit("primary")
+    } else if count(longFields()) > 0 {
+        let fields = longFields()
+        emit("shakeFields", fields)
+        ui.reveal(fields[0], false)
+        ui.focus(fields[0])
     } else {
         var empty = []
         if trim(question) == "" { empty = empty + ["question"] }
         let required = filter(options, o => missingAnswer(o))
         empty = empty + map(count(required) > 0 ? required : filter(options, o => trim(o.text) == ""), "id")
         if count(empty) > 0 {
-            emit("shakeEmpty", empty)
+            emit("shakeFields", empty)
             ui.focus(empty[0])
         } else if count(options) < 2 {
             emit("addOption")
@@ -522,7 +536,7 @@ FormPage(sections: [
         ["kind": "setting", "id": "allowAddingOptions", "title": l10n("NewPoll.AllowAddingOptions"), "value": l10n("NewPoll.AllowAddingDesc"), "on": allowAddingOptions, "hidden": preset.isChannel],
         ["kind": "setting", "id": "allowRevoting", "title": l10n("NewPoll.AllowRevoting"), "value": l10n("NewPoll.AllowRevotingDesc"), "on": allowRevoting],
         ["kind": "setting", "id": "shuffleOptions", "title": l10n("NewPoll.ShuffleOptions"), "value": l10n("NewPoll.ShuffleDesc"), "on": shuffleOptions],
-        ["kind": "setting", "id": "quiz", "title": l10n("NewPoll.SetCorrectAnswer"), "value": mode == "multiple" ? l10n("NewPoll.CorrectAnswerDescMultiple") : l10n("NewPoll.CorrectAnswerDescSingle"), "on": mode == "quiz", "hidden": preset.isQuiz != nil],
+        ["kind": "setting", "id": "quiz", "title": l10n("NewPoll.SetCorrectAnswer"), "value": l10n("NewPoll.CorrectAnswerDescSingle"), "on": mode == "quiz", "hidden": preset.isQuiz != nil],
         ["kind": "setting", "id": "limitDuration", "title": l10n("NewPoll.LimitDuration"), "value": l10n("NewPoll.LimitDurationDesc"), "on": limitDuration],
         ["kind": "setting", "id": "restrictToSubscribers", "title": l10n("NewPoll.RestrictToSubscribers"), "value": l10n("NewPoll.RestrictToSubscribersDesc"), "on": restrictToSubscribers, "hidden": !preset.isChannel],
         ["kind": "setting", "id": "limitByCountry", "title": l10n("NewPoll.LimitByCountry"), "value": l10n("NewPoll.LimitByCountryDesc"), "on": limitByCountry, "hidden": !preset.isChannel],
@@ -576,7 +590,7 @@ FormPage(sections: [
                         value: opt.text,
                         entities: opt.entities,
                         placeholder: l10n("NewPoll.OptionsPlaceholder"),
-                        limit: 100,
+                        limit: textLimit(opt.id),
                         counter: true,
                         leftIcon: "icon.pollAddOption",
                         leftWidth: 20,
@@ -592,7 +606,7 @@ FormPage(sections: [
                     value: question,
                     entities: questionEntities,
                     placeholder: l10n("NewPoll.QuestionPlaceholder"),
-                    limit: 255,
+                    limit: textLimit("question"),
                     counter: true
                 )
                 RowSeparator().margin(top: -1)
@@ -601,7 +615,7 @@ FormPage(sections: [
                     value: description,
                     entities: descriptionEntities,
                     placeholder: l10n("NewPoll.DescriptionPlaceholder"),
-                    limit: 255,
+                    limit: textLimit("description"),
                     counter: true,
                     attachKey: "description",
                     att: attachments["description"]
@@ -615,7 +629,7 @@ FormPage(sections: [
                         value: opt.text,
                         entities: opt.entities,
                         placeholder: l10n("NewPoll.OptionsPlaceholder"),
-                        limit: 100,
+                        limit: textLimit(opt.id),
                         counter: true,
                         a11y: l10n("NewPoll.OptionsPlaceholder") + " " + str(i + 1),
                         leftIcon: "icon.resort",
@@ -657,7 +671,7 @@ FormPage(sections: [
                     value: explanation,
                     entities: explanationEntities,
                     placeholder: l10n("NewPoll.Explanation.Placeholder"),
-                    limit: 200,
+                    limit: textLimit("explanation"),
                     counter: true,
                     attachKey: "solution",
                     att: attachments["solution"]

@@ -1,38 +1,42 @@
+use crate::letters::{Needle, lowered};
 use std::borrow::Cow;
-use telegram_characters::{canonical, cluster_end, combining_class, joins_the_last};
-
-pub fn words(text: &str) -> impl Iterator<Item = &str> {
-    let ascii = text.is_ascii();
-    text.split(move |c: char| if ascii { !c.is_ascii_alphanumeric() } else { !is_word(c) })
-        .filter(|word| !word.is_empty())
-}
-
-fn is_word(c: char) -> bool {
-    match c as u32 {
-        0..=127 => c.is_ascii_alphanumeric(),
-        0x400..=0x481 => true,
-        0x200c | 0x200d | 0x24b6..=0x24e9 | 0x1f130..=0x1f189 | 0x1f3fb..=0x1f3ff | 0xe0020..=0xe007f => false,
-        _ => c.is_alphanumeric() || joins_the_last(c),
-    }
-}
+use telegram_characters::{canonical, cluster_end, combining_class};
 
 pub fn lower(text: &str) -> String {
     if text.is_ascii() {
         return text.to_ascii_lowercase();
     }
+    let prefix = text.bytes().take_while(u8::is_ascii).count();
     let mut result = String::with_capacity(text.len());
-    result.extend(text.chars().flat_map(char::to_lowercase));
+    result.push_str(&text[..prefix]);
+    result.make_ascii_lowercase();
+    result.extend(text[prefix..].chars().flat_map(char::to_lowercase));
     result
 }
+
+static PAIRS: &[((char, char), char)] = include!(concat!(env!("OUT_DIR"), "/pairs.rs"));
 
 fn simple(text: &str) -> bool {
     text.is_ascii() || text.chars().all(|c| matches!(c as u32, 0..=0x2ff | 0x400..=0x482))
 }
 
 pub(crate) fn normalized(text: &str) -> Cow<'_, str> {
-    if simple(text) {
+    if simple(text)
+        || text.chars().all(|c| matches!(c as u32, 0..=127 | 0x200d | 0x4e00..=0x9fff | 0xfe0f | 0x1f000..=0x1faff))
+    {
         return text.into();
     }
+    static CHECK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/normalization.bin"));
+    if text.chars().all(|c| {
+        let v = c as usize;
+        CHECK.get(v / 8).is_some_and(|byte| byte & (1 << (v % 8)) == 0)
+    }) {
+        return text.into();
+    }
+    Cow::Owned(normalize(text))
+}
+
+fn normalize(text: &str) -> String {
     let mut result = Vec::with_capacity(text.len());
     let mut starter = None;
     let mut last_class = 0;
@@ -51,11 +55,15 @@ pub(crate) fn normalized(text: &str) -> Cow<'_, str> {
         result.push(c);
         last_class = class;
     }
-    Cow::Owned(result.into_iter().collect())
+    result.into_iter().collect()
+}
+
+#[cfg(test)]
+pub(crate) fn second_parts() -> std::collections::HashSet<char> {
+    PAIRS.iter().map(|pair| pair.0.1).chain('\u{1161}'..='\u{1175}').chain('\u{11a8}'..='\u{11c2}').collect()
 }
 
 fn compose(left: char, right: char) -> Option<char> {
-    static PAIRS: &[((char, char), char)] = include!(concat!(env!("OUT_DIR"), "/pairs.rs"));
     match (left as u32, right as u32) {
         (l @ 0x1100..=0x1112, v @ 0x1161..=0x1175) => char::from_u32(0xac00 + ((l - 0x1100) * 21 + v - 0x1161) * 28),
         (s @ 0xac00..=0xd7a3, t @ 0x11a8..=0x11c2) if (s - 0xac00).is_multiple_of(28) => char::from_u32(s + t - 0x11a7),
@@ -63,39 +71,80 @@ fn compose(left: char, right: char) -> Option<char> {
     }
 }
 
-fn boundaries(text: &str) -> impl Iterator<Item = usize> {
+pub(crate) fn boundaries(text: &str) -> impl Iterator<Item = usize> {
     std::iter::successors(Some(0), move |&i| (i < text.len()).then(|| cluster_end(text, i))).skip(1)
 }
 
 pub(crate) fn count(text: &str) -> usize {
-    if simple(text) && !text.contains('\r') { text.chars().count() } else { boundaries(text).count() }
+    boundaries(text).count()
 }
 
-pub(crate) fn long_enough(word: &str) -> bool {
-    word.len() >= 3 && (word.is_ascii() || boundaries(word).nth(2).is_some())
+pub(crate) fn long_enough(word: &str, stand_alone: bool) -> bool {
+    let third =
+        |word: &str| if stand_alone { word.chars().nth(2).is_some() } else { boundaries(word).nth(2).is_some() };
+    word.len() >= 3 && (word.is_ascii() || third(word))
 }
 
-pub(crate) fn position(lowercase: &str, key: &str, (term, spelling): (&str, &str)) -> Option<usize> {
-    let ends_match = |after: &str| !after.starts_with(|c| c != '\u{200d}' && joins_the_last(c) && !spacing_mark(c));
-    let literal = spelling.starts_with(joins_the_last);
-    if literal && key.strip_prefix(term).is_some_and(ends_match) {
-        return Some(0);
-    }
-    let (text, needle) = if literal { (lowercase, spelling) } else { (key, term) };
-    let mut start = 0;
-    while let Some(offset) = text[start..].find(needle) {
-        let index = start + offset;
-        let after = &text[index + needle.len()..];
-        if ends_match(after) {
-            return Some(if literal {
-                boundaries(text).take_while(|&end| end <= index).count()
-            } else {
-                count(&text[..index])
-            });
+pub(crate) struct Body<'a> {
+    pub text: Cow<'a, str>,
+    pub stand_alone: bool,
+}
+
+impl<'a> Body<'a> {
+    pub fn new(text: &'a str, buffer: &'a mut String) -> Self {
+        match lowered(text, buffer) {
+            Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone },
+            None => Self { text: normalized(&lower(text)).into_owned().into(), stand_alone: false },
         }
-        start = index + needle.chars().next()?.len_utf8();
     }
-    None
+
+    pub fn position(&self, needle: &Needle) -> Option<usize> {
+        let text = self.text.as_ref();
+        let mut found = needle.find(text)?;
+        if self.stand_alone {
+            return Some(text[..found].chars().count());
+        }
+        let mut end = 0;
+        for (position, start) in std::iter::once(0).chain(boundaries(text)).enumerate() {
+            if start > found {
+                found = start + needle.find(&text[start..])?;
+            }
+            if start == found {
+                let target = start + needle.text().len();
+                end = end.max(start);
+                while end < target {
+                    end = cluster_end(text, end);
+                }
+                if end == target {
+                    return Some(position);
+                }
+            }
+        }
+        None
+    }
+}
+
+#[test]
+fn matches_start_and_end_on_character_boundaries() {
+    for (text, needle, expected) in [
+        ("आः", "आ", None),
+        ("👨‍👩‍👧", "👩", None),
+        ("e\u{301}", "e", None),
+        ("a\u{200d}", "a", None),
+        ("🇩🇪🇫🇷", "🇫🇷", Some(1)),
+        ("🇦🇧🇧🇧", "🇧🇧", Some(1)),
+        ("q\u{301}", "\u{301}", None),
+        ("\u{301}q", "\u{301}", Some(0)),
+        ("\r\n", "\n", None),
+        ("a\u{200d}a", "a", Some(1)),
+    ] {
+        let needle = normalized(needle);
+        assert_eq!(
+            Body::new(text, &mut String::new()).position(&Needle::new(&needle)),
+            expected,
+            "{needle:?} in {text:?}"
+        );
+    }
 }
 
 pub(crate) fn snippet(text: &str, position: usize) -> Cow<'_, str> {
@@ -115,33 +164,17 @@ pub(crate) fn snippet(text: &str, position: usize) -> Cow<'_, str> {
     format!("{prefix}{}{suffix}", &rest[..end]).into()
 }
 
-fn spacing_mark(c: char) -> bool {
-    matches!(c as u32,
-        0x903 | 0x93b | 0x93e..=0x940 | 0x949..=0x94c | 0x94e..=0x94f | 0x982..=0x983 | 0x9bf..=0x9c0
-            | 0x9c7..=0x9c8 | 0x9cb..=0x9cc | 0xa03 | 0xa3e..=0xa40 | 0xa83 | 0xabe..=0xac0 | 0xac9
-            | 0xacb..=0xacc | 0xb02..=0xb03 | 0xb40 | 0xb47..=0xb48 | 0xb4b..=0xb4c | 0xbbf | 0xbc1..=0xbc2
-            | 0xbc6..=0xbc8 | 0xbca..=0xbcc | 0xc01..=0xc03 | 0xc41..=0xc44 | 0xc82..=0xc83 | 0xcbe
-            | 0xcc0..=0xcc1 | 0xcc3..=0xcc4 | 0xcc7..=0xcc8 | 0xcca..=0xccb | 0xcf3 | 0xd02..=0xd03
-            | 0xd3f..=0xd40 | 0xd46..=0xd48 | 0xd4a..=0xd4c | 0xd82..=0xd83 | 0xdd0..=0xdd1 | 0xdd8..=0xdde
-            | 0xdf2..=0xdf3 | 0xf3e..=0xf3f | 0xf7f | 0x102b..=0x102c | 0x1031 | 0x1038 | 0x103b..=0x103c
-            | 0x1056..=0x1057 | 0x1062..=0x1064 | 0x1067..=0x106d | 0x1083..=0x1084 | 0x1087..=0x108c | 0x108f
-            | 0x109a..=0x109c | 0x1715 | 0x1734 | 0x17b6 | 0x17be..=0x17c5 | 0x17c7..=0x17c8 | 0x1923..=0x1926
-            | 0x1929..=0x192b | 0x1930..=0x1931 | 0x1933..=0x1938 | 0x1a19..=0x1a1a | 0x1a55 | 0x1a57 | 0x1a61
-            | 0x1a63..=0x1a64 | 0x1a6d..=0x1a72 | 0x1b04 | 0x1b3b | 0x1b3d..=0x1b41 | 0x1b43..=0x1b44 | 0x1b82
-            | 0x1ba1 | 0x1ba6..=0x1ba7 | 0x1baa | 0x1be7 | 0x1bea..=0x1bec | 0x1bee | 0x1bf2..=0x1bf3
-            | 0x1c24..=0x1c2b | 0x1c34..=0x1c35 | 0x1ce1 | 0x1cf7 | 0xa823..=0xa824 | 0xa827 | 0xa880..=0xa881
-            | 0xa8b4..=0xa8c3 | 0xa952..=0xa953 | 0xa983 | 0xa9b4..=0xa9b5 | 0xa9ba..=0xa9bb | 0xa9be..=0xa9c0
-            | 0xaa2f..=0xaa30 | 0xaa33..=0xaa34 | 0xaa4d | 0xaa7b | 0xaa7d | 0xaaeb | 0xaaee..=0xaaef | 0xaaf5
-            | 0xabe3..=0xabe4 | 0xabe6..=0xabe7 | 0xabe9..=0xabea | 0xabec | 0x11000 | 0x11002 | 0x11082
-            | 0x110b0..=0x110b2 | 0x110b7..=0x110b8 | 0x1112c | 0x11145..=0x11146 | 0x11182 | 0x111b3..=0x111b5
-            | 0x111bf..=0x111c0 | 0x111ce | 0x1122c..=0x1122e | 0x11232..=0x11233 | 0x11235 | 0x112e0..=0x112e2
-            | 0x11302..=0x11303 | 0x1133f | 0x11341..=0x11344 | 0x11347..=0x11348 | 0x1134b..=0x1134d
-            | 0x11362..=0x11363 | 0x11435..=0x11437 | 0x11440..=0x11441 | 0x11445 | 0x114b1..=0x114b2 | 0x114b9
-            | 0x114bb..=0x114bc | 0x114be | 0x114c1 | 0x115b0..=0x115b1 | 0x115b8..=0x115bb | 0x115be
-            | 0x11630..=0x11632 | 0x1163b..=0x1163c | 0x1163e | 0x116ac | 0x116ae..=0x116af | 0x116b6
-            | 0x11720..=0x11721 | 0x11726 | 0x1182c..=0x1182e | 0x11838 | 0x11931..=0x11935 | 0x11937..=0x11938
-            | 0x1193d | 0x11940 | 0x11942 | 0x119d1..=0x119d3 | 0x119dc..=0x119df | 0x119e4 | 0x11a39
-            | 0x11a57..=0x11a58 | 0x11a97 | 0x11c2f | 0x11c3e | 0x11ca9 | 0x11cb1 | 0x11cb4 | 0x11d8a..=0x11d8e
-            | 0x11d93..=0x11d94 | 0x11d96 | 0x11ef5..=0x11ef6 | 0x11f03 | 0x11f34..=0x11f35 | 0x11f3e..=0x11f3f
-            | 0x11f41 | 0x16f51..=0x16f87 | 0x16ff0..=0x16ff1 | 0x1d166 | 0x1d16d)
+#[test]
+fn already_composed_text() {
+    for s in ["حالت چطوره؟", "今日は雨です。", "메시지", "Καλημέρα"] {
+        assert!(matches!(normalized(s), Cow::Borrowed(_)));
+    }
+    for c in '\0'..='\u{ffff}' {
+        let text = format!("。{c}");
+        assert_eq!(normalized(&text), normalize(&text), "U+{:04X}", c as u32);
+    }
+    for s in ["か\u{3099}", "가", "각", "ا\u{654}", "কো", "ো", "q\u{307}\u{323}", "K", "Ω", "👩‍💻"]
+    {
+        assert_eq!(normalized(s), normalize(s));
+    }
 }

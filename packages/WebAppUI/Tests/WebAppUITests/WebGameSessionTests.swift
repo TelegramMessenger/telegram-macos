@@ -1,4 +1,5 @@
-import LoomCore
+import InputDataUI
+import LoomCore; import LoomUI
 import MiniAppSecurity
 import PlatformServices
 import Postbox
@@ -12,7 +13,7 @@ final class WebGameSessionTests: WebPageTestCase {
     private let game = TelegramMediaGame(gameId: 1, accessHash: 2, name: "lumberjack", title: "Lumberjack", description: "", image: nil, file: nil)
 
     private func makePage() -> WebGameSession {
-        let page = WebGameSession(context: context, gameUrl: "https://game.example/play?x=1", browser: link(), webViews: webViews)
+        let page = WebGameSession(context: context, messageId: MessageId(peerId: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7)), namespace: Namespaces.Message.Cloud, id: 1), gameUrl: "https://game.example/play?x=1", browser: link(), webViews: webViews)
         page.show { [unowned self] in events.append($0.text) }
         return page
     }
@@ -97,17 +98,37 @@ final class WebGameSessionTests: WebPageTestCase {
         withExtendedLifetime(page) {}
     }
 
-    func testClosingTheTabEndsThePageAndReleasesItsSource() {
-        var released = 0
+    func testTheScreenReadsTheGameOfItsMessageFromThePage() throws {
+        let bot = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7))
+        let id = MessageId(peerId: bot, namespace: Namespaces.Message.Cloud, id: 1)
+        try openAccount { [game] transaction in
+            transaction.updatePeersInternal([TelegramUser(id: bot, accessHash: .personal(1), firstName: "Bot", lastName: nil, username: "gamebot", phone: nil, photo: [], botInfo: BotUserInfo(flags: [], inlinePlaceholder: nil), restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)]) { $1 }
+            _ = transaction.addMessages([StoreMessage(id: id, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: bot, text: "", attributes: [], media: [game])], location: .UpperHistoryBlock)
+        }
+        var seen: [String] = []
+        libraries.implementAction("ui.share") { values, _ in seen.append(values.last?.text ?? "") }
+        let usual = (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary)
+        defer { (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary) = usual }
+        (LoomScreenConfiguration.missingScreen, LoomScreenConfiguration.missingLibrary) = ({ seen.append($0) }, { seen.append($0.components(separatedBy: " ")[0]) })
+        webViews.host = LoomHostView(frame: .zero)
+        let tab = try XCTUnwrap(WebGamePage(context: context, messageId: id, gameUrl: "https://game.example/play?x=1", browser: link()))
+        _ = (tab.controller as? LoomScreenController)?.view
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        view.send(.window(window))
+        tab.page.menuPick(.string("share_game"))
+        view.send(message("share_score", from: "https://game.example"))
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1))
+        XCTAssertEqual(seen, ["\(context.meUrlPrefix)gamebot?game=lumberjack", "share.modal"])
+    }
+
+    func testClosingTheTabEndsThePageAndReleasesIt() {
         weak var weakPage: WebGameSession?
         autoreleasepool {
             let page = makePage()
-            page.releaseSource = { released += 1 }
             page.start(with: game, peer: nil)
             weakPage = page
         }
         XCTAssertNil(weakPage)
-        XCTAssertEqual(released, 1)
         XCTAssertEqual(view.actions.last, .close)
         XCTAssertFalse(view.send(message("share_score", from: "https://game.example")))
         XCTAssertEqual(decide(request("https://game.example")), false)

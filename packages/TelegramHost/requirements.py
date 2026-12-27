@@ -1,9 +1,12 @@
+import os
 import platform
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 PYTHON = (3, 10)
 SWIFT = (6, 2)
@@ -119,6 +122,39 @@ def linux_problems(tools, libraries):
     return problems
 
 
+def windows_link_problems(root):
+    if not (root / ".git").exists():
+        return []
+    def git(*args):
+        try:
+            result = subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+            return result.stdout if result.returncode == 0 else None
+        except OSError:
+            return None
+    entries = git("ls-files", "--stage", "-z", "--", "packages")
+    if entries is None:
+        return []
+    broken = []
+    for entry in entries.split(b"\0"):
+        if not entry.startswith(b"120000 "):
+            continue
+        meta, name = entry.split(b"\t", 1)
+        _, oid, stage = meta.split()
+        name = os.fsdecode(name)
+        if stage != b"0" or not name.endswith(".swift") or "Tests" in name.split("/") or name == "packages/InlineStickerLayer/Sources/InlineStickersShare/InlineStickersContext.swift":
+            continue
+        path = root / name
+        try:
+            if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
+                continue
+            target = git("cat-file", "blob", oid.decode("ascii"))
+            if target and path.stat().st_size == len(target) and path.read_bytes() == target:
+                broken.append(name)
+        except OSError:
+            continue
+    return [f"Git checked out Swift symlinks as plain target names: {', '.join(broken)}. Use a checkout with working symlinks, or materialize the intended source files before building."] if broken else []
+
+
 def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     needed = {"packages/Loom": "packages/Loom/Devkit/gpui/Cargo.toml", "third-party/widget-sandbox": "third-party/widget-sandbox/Package.swift"}
     if system in ("Linux", "Windows"):
@@ -134,6 +170,8 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     absent = [name for name, wanted in nested.items() if wanted and not (root / "submodules/telegram-ios" / name / ("Cargo.toml" if name.endswith("engine") else "CMakeLists.txt")).is_file()]
     if absent:
         problems.append(f"not checked out in telegram-ios: {', '.join(absent)}: git -C submodules/telegram-ios submodule update --init -- {' '.join(absent)}")
+    if system == "Windows":
+        problems += windows_link_problems(root)
     return problems
 
 
@@ -148,14 +186,33 @@ def interrupted_builds(folders, system):
     return [f"{folder / arch} is left from a build that stopped before its end, remove it: {remove(str(folder / arch))}" for folder in folders if (folder / arch).exists()]
 
 
+def windows_sdk_problems():
+    if os.environ.get("SDKROOT") or shutil.which("swift") is None:
+        return []
+    try:
+        with tempfile.TemporaryDirectory(prefix="telegram-swift-sdk-") as folder:
+            Path(folder, "Package.swift").write_text(
+                '// swift-tools-version:5.9\nimport PackageDescription\nlet package = Package(name: "Probe")\n', encoding="utf-8")
+            probe = subprocess.run(["swift", "package", "--package-path", folder, "--manifest-cache", "none", "dump-package"],
+                                   capture_output=True, encoding="utf-8", errors="replace", timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if probe.returncode and "unable to load standard library" in probe.stderr:
+        return ["Swift cannot load its Windows standard library: set SDKROOT to the installed Windows.sdk directory and run the build again"]
+    return []
+
+
 def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     problems, hints = [], []
-    engine_staged = bool(engine) and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
+    unfinished = bool(engine) and (engine / "cache/unfinished").exists()
+    engine_staged = bool(engine) and not unfinished and (engine / "Package.swift").is_file() and (engine / "native/Cargo.toml").is_file()
     if not engine_staged and sys.version_info < PYTHON:
         hints.append(f"Python is {platform.python_version()}, tools/engine/stage.py is made for {'.'.join(map(str, PYTHON))} or newer")
     if shutil.which("git") is None:
         problems.append("git is not on PATH: install Git")
     check_version("swift", r"Swift version (\d+)\.(\d+)", SWIFT, "from https://swift.org/install", problems, hints)
+    if system == "Windows":
+        problems += windows_sdk_problems()
     if shutil.which("plutil") is None:
         problems.append("plutil is not on PATH: add the binary property list converter from the Swift toolchain (on macOS, the system plutil)")
     check_version("cargo", r"cargo (\d+)\.(\d+)\.(\d+)", RUST, "from https://rustup.rs", problems, hints)
@@ -173,7 +230,10 @@ def check(root, system, engine, unbuilt_calls, unbuilt_ffmpeg):
     if system in ("Linux", "Windows"):
         problems += [f"{folder} has a space in it, where FFmpeg and the call library don't build: move the checkout to a path without spaces" for folder in [*unbuilt_ffmpeg, *unbuilt_calls][:1] if " " in str(folder)]
     problems += interrupted_builds([*unbuilt_calls, *(unbuilt_ffmpeg if system != "Windows" else ())], system)
-    if not engine_staged:
+    if unfinished:
+        python, folder = ("python", f'"{engine}"') if system == "Windows" else ("python3", shlex.quote(str(engine)))
+        problems.append(f"engine staging did not finish. Run {python} -B tools/engine/stage.py {folder}")
+    elif not engine_staged:
         problems.append("the engine is not staged: python3 -B tools/engine/stage.py <folder>, then pass --engine <folder>")
     for hint in hints:
         print(f"Note: {hint}", file=sys.stderr)

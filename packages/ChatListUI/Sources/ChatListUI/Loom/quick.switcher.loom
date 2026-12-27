@@ -29,6 +29,7 @@ state topicItems = []
 state retire = nil
 state slide = "parked"
 state highlighted = ""
+state highlightedQuery = nil
 state topicHighlighted = ""
 
 func selectable(item) = item.kind == "peer" || item.kind == "addAccount"
@@ -73,7 +74,11 @@ on appear() { ui.focus("search") }
 
 on change(name) {
     if name == "list" {
-        highlighted = firstId(filter(peerItems(), item => selectable(item)))
+        let items = filter(peerItems(), item => selectable(item))
+        if list.query != highlightedQuery || !any(items, item => item.id == highlighted) {
+            highlighted = firstId(items)
+        }
+        highlightedQuery = list.query
     }
     if name == "topicReply" && forum != "" && topicReply.peer == forum && topicReply.generation == forumGeneration {
         topics = topicReply

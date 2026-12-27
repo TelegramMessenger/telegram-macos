@@ -86,7 +86,11 @@ on done() {
             await stickers.setGroupPack(peerId, loaded() != nil ? loaded().id : "")
             ui.done()
         } catch err {
-            if err != "cancelled" { ui.done() }
+            if err != "cancelled" {
+                saving = false
+                syncBar()
+                ui.info(l10n("UnknownError"))
+            }
         }
     }
 }

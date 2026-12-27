@@ -8,6 +8,7 @@ mod markup;
 mod matrix;
 mod memory;
 mod number;
+mod outline;
 mod pen;
 mod picture;
 mod playback;
@@ -15,6 +16,7 @@ mod preflight;
 mod scan;
 mod styles;
 
+pub use document::Document;
 pub use memory::Error;
 pub use picture::{Layout, Path, Picture, Shape, Slot, layout_of_slots, neat_slot, prepare};
 pub use playback::{Command, Playback, prepared_size};

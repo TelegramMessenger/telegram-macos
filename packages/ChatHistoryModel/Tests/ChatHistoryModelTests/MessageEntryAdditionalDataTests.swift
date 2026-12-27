@@ -8,10 +8,10 @@ import Postbox
 final class MessageEntryAdditionalDataTests: XCTestCase {
     func testDownloadSettingsSurviveHistoryProjectionAndOverlayCopies() {
         let defaults = MessageEntryAdditionalData().automaticDownload
-        let disabled = defaults.settings.withUpdatedAutomaticDownload(false)
-        let moved = defaults.settings.withUpdatedDownloadFolder("/custom/downloads")
-        let video = defaults.settings.categories.video.withUpdatedSizeLimit(1024)
-        let limited = defaults.settings.withUpdatedCategories(defaults.settings.categories.withUpdatedVideo(video))
+        let disabled = defaults.settings.with(\.automaticDownload, false)
+        let moved = defaults.settings.with(\.downloadFolder, "/custom/downloads")
+        let video = defaults.settings.categories.video.with(\.fileSize, 1024)
+        let limited = defaults.settings.with(\.categories, defaults.settings.categories.with(\.video, video))
         for settings in [defaults.settings, disabled, moved, limited] {
             let data = MessageEntryAdditionalData(automaticDownload: .init(settings))
             let overlay = data.withOverlay(isRevealed: true, factCheckRevealed: false, solutionRevealed: true, pollStateData: .init(), isThreadLoading: false, transribeState: nil)

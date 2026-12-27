@@ -158,9 +158,7 @@ open class Window: NSWindow, PlatformNamedWindow {
         }
     }
 
-    public static var controlsInset: CGFloat {
-        controls.with { $0.dimension("inset") }
-    }
+    public static var controlsInset: CGFloat { controls.with { $0.dimension("inset") } }
 
     public enum ChromeMode {
         case compact
@@ -290,33 +288,19 @@ open class Window: NSWindow, PlatformNamedWindow {
 
     public func applyResponder() { applyResponderIfNeeded() }
 
-    open override func keyDown(with event: NSEvent) {
+    open override func keyDown(with event: NSEvent) {}
+    open override func keyUp(with event: NSEvent) {}
+    open override func flagsChanged(with event: NSEvent) {}
 
-    }
-    open override func keyUp(with event: NSEvent) {
-
-    }
-    open override func flagsChanged(with event: NSEvent) {
-
-    }
-
-    open override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        return self.isPushToTalkEquaivalent?(event) ?? super.performKeyEquivalent(with: event)
-    }
+    open override func performKeyEquivalent(with event: NSEvent) -> Bool { isPushToTalkEquaivalent?(event) ?? super.performKeyEquivalent(with: event) }
 
     open override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        if let responder = responder, responder.responds(to: NSSelectorFromString("window")) {
-            let window:NSWindow? = responder.value(forKey: "window") as? NSWindow
-            if window != self {
-                return false
-            }
-        }
+        if let responder, responder.responds(to: NSSelectorFromString("window")), responder.value(forKey: "window") as? NSWindow != self { return false }
+        if #available(macOS 27.0, *), let input = responder as? NSTextView { input.setValue(nil, forKey: "textSelectionManager") }
         return super.makeFirstResponder(responder)
     }
 
-    open override func becomeFirstResponder() -> Bool {
-        return false
-    }
+    open override func becomeFirstResponder() -> Bool { false }
 
     open override func makeKeyAndOrderFront(_ sender: Any?) {
         super.makeKeyAndOrderFront(sender)
@@ -483,17 +467,11 @@ open class Window: NSWindow, PlatformNamedWindow {
     }
 
     public var _canBecomeKey = true
-    open override var canBecomeKey: Bool {
-        return _canBecomeKey
-    }
+    open override var canBecomeKey: Bool { _canBecomeKey }
     public var _canBecomeMain = true
-    open override var canBecomeMain: Bool {
-        return _canBecomeMain
-    }
+    open override var canBecomeMain: Bool { _canBecomeMain }
 
-    private func updateToolbarVisibility() {
-        toolbar?.isVisible = !isFullScreen
-    }
+    private func updateToolbarVisibility() { toolbar?.isVisible = !isFullScreen }
 
     @discardableResult public func initSaver() -> Bool {
         let saver = WindowSaver.find(name: name, frame: .null, isFullScreen: isFullScreen)

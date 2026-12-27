@@ -167,7 +167,7 @@ impl<Bytes: AsRef<[u8]>, Read: FnMut(usize, usize) -> Option<Bytes>> Pen<'_, Rea
     fn composite(&mut self, file: &[u8], depth: usize) -> Option<bool> {
         let (mut at, mut flags, mut is_whole) = (10, 0x20, true);
         while flags & 0x20 != 0 {
-            *self.room -= 16;
+            *self.room = self.room.saturating_sub(16);
             if *self.room <= 0 {
                 return None;
             }
@@ -210,7 +210,7 @@ impl<Bytes: AsRef<[u8]>, Read: FnMut(usize, usize) -> Option<Bytes>> Pen<'_, Rea
     }
 
     fn simple(&mut self, file: &[u8], count: usize) -> Option<()> {
-        *self.room -= count as i64;
+        *self.room = self.room.saturating_sub(count as i64);
         if *self.room <= 0 {
             return None;
         }
@@ -222,7 +222,7 @@ impl<Bytes: AsRef<[u8]>, Read: FnMut(usize, usize) -> Option<Bytes>> Pen<'_, Rea
         }
         let mut at = 12 + count * 2 + uint(file, 10 + count * 2, 2)?;
         let count = last + 1;
-        *self.room -= count as i64;
+        *self.room = self.room.saturating_sub(count as i64);
         self.flags.clear();
         while self.flags.len() < count {
             let flag = *file.get(at)?;

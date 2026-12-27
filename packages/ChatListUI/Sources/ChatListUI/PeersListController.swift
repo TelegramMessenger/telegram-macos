@@ -52,7 +52,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func makePage() -> LoomScreenHost {
         if let page { return page }
         let options = commands.decide("navigationOptions", .string(mode.shellMode), .bool(mode.isFullForum), .bool(isContacts), LoomSkinHost.chatTokens)
-        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
+        guard let page = LoomScreens.controller("chatlist.pane", context: context, state: ["contacts": .bool(isContacts), "title": .string(isContacts ? "PeerList.Title.Contacts" : ""), "boxed": .bool(isContacts && LoomSkinHost.presents("contacts.list")), "navigation": options], native: ["pane": pane]) as? LoomScreenController else { return LoomScreenHost() }
         retainsForumRail = ChatListSlots(options)["retainRail"]
         if retainsForumRail, case let .forum(id, _, _) = mode { forumPeerData.set(context.engine.chatListForum(id)) }
         self.page = page
@@ -90,7 +90,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
             case "focus": self.focusSearch(animated: true, text: args.first?.asString)
             case "scroll": self.scrollup()
             case "insets": self.updateContainerContentInsets(page.containerContentInsets)
-            case "title": page.barTitle = args.first?.asString ?? ""
             case "siblingSearch": self.searchSiblingController()?.handle("searchCover", args)
             case "leaveSearch":
                 if let key = args.first?.asString, let tabs = self.searchTabs, let section = self.searchSection { self.retiringSearch = (key, tabs, section) }
@@ -217,7 +216,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsList = list
         list.isEmbeddedPage = true
         list.navigationController = navigationController
-        list.set("visible", .bool(true))
         list.loadViewIfNeeded()
         if let loomView = list.loomView {
             ChatListDropTarget.register(loomView) { [weak list] point in
@@ -258,23 +256,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsLayoutDisposable.dispose()
     }
 
-    public func setFolderSidebarWindowControlsInset(_ inset: CGFloat?) {
-        folderSidebarWindowControlsInset = inset
-        if isLoaded() {
-            pane.folderSidebarWindowControlsInset = inset
-        }
-    }
-
-    private var folderSidebarWindowControlsInset: CGFloat?
-
-    public func setWindowButtonsInset(_ inset: CGFloat) {
-        windowButtonsInset = inset
-        if isLoaded() {
-            pane.windowButtonsInset = inset
-        }
-    }
-
-    private var windowButtonsInset: CGFloat = 0
+    public func setFolderSidebarWindowControlsInset(_ inset: CGFloat?) { pane.folderSidebarWindowControlsInset = inset }
+    public func setWindowButtonsInset(_ inset: CGFloat) { pane.windowButtonsInset = inset }
 
     public func makeDownloadSearch() {
         pane.searchView.change(state: .Focus, true)
@@ -339,8 +322,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     func attach() {
-        pane.folderSidebarWindowControlsInset = folderSidebarWindowControlsInset
-        pane.windowButtonsInset = windowButtonsInset
         updateContainerContentInsets(containerContentInsets)
         let context = self.context
         actionsDisposable.add(context.engine.peers.requestGlobalRecommendedChannelsIfNeeded().startStrict())
@@ -386,9 +367,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     private func bindStateSignals(context: any AccountContextProtocol, mode: PeerListMode, isContacts: Bool, updateState: @escaping ((PeerListState) -> PeerListState) -> Void) {
-        let proxy = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
-            |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings }
-            |> mapToSignal { ps in context.account.network.connectionStatus |> map { (ps, $0) } }
+        let proxy = combineLatest(context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]), context.sharedContext.accountManager.accessChallengeData())
+            |> mapToSignal { shared, access in context.account.network.connectionStatus |> map { (shared.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, $0, access.data != .none) } }
         let peer = context.engine.chatListAccountPeer(context.peerId)
         let inputActivities: Signal<PeerListState.InputActivities, NoError> = isContacts ? .single(.init(activities: [:])) : context.engine.chatListActivities()
         let isFull: Bool = if case let .forum(_, value, _) = mode { value } else { true }
@@ -399,8 +379,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         actionsDisposable.add(combineLatest(queue: .mainQueue(), proxy, context.layoutValue, peer, self.forumPeerData.get(), inputActivities, storyState, appearMode.get(), appearanceSignal, hasOpenMiniApps, hasDownloads).start(next: { pref, layout, peer, forumPeer, inputActivities, storyState, appearMode, appearance, hasOpenMiniApps, hasDownloads in
             updateState { value in
                 var current = value
-                current.proxySettings = pref.0
-                current.connectionStatus = pref.1
+                (current.proxySettings, current.connectionStatus, current.hasPasscode) = pref
                 current.splitState = layout
                 current.controllerAppear = isFull ? .normal : .short
                 current.peer = peer
@@ -806,7 +785,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func escapeKeyAction() -> KeyHandlerResult {
         let field = pane.searchView
         switch commands.decide("escapeSearch", .bool(context.layout == .minimisize), .bool(field.state == .Focus),
-                               .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(page?.navigationController?.modal != nil)).text {
+                               .string(field.query), .bool(state?.peerTag != nil || state?.hashtag != nil), .bool(Platform.hasBackButton || page?.navigationController?.modal != nil)).text {
         case "focus": return field.changeResponder() ? .invoked : .rejected
         case "close": field.change(state: .None, true)
         case "clear": callbacks?.selectSearchTag(.chats)
@@ -885,7 +864,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
                 }
                 contents.openExternalLink = { LinkHooks.openExternalLink($0, true) }
                 if let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "additional": .bool(true)], native: ["contents": contents]) as? LoomScreenController {
-                    navigation.push(controller, !instantSelection, clearStack: true)
+                    navigation.replacing { navigation.push(controller, !instantSelection, clearStack: true) }
                 }
             }
         case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:
@@ -918,26 +897,16 @@ public class PeerListSession<Context: AccountContextProtocol> {
     public func viewDidAppear(_ animated: Bool) {
         leaveChat(animated)
         context.window.set(.All, nil, with: self, priority: .supreme) { [weak self] event in
-            if let strongSelf = self, let window = strongSelf.window {
-                let navigation = strongSelf.context.bindings.rootNavigation()
-                if FeatureNavigationHooks.isEmptyChatController(navigation.controller), strongSelf.searchSection == nil, !strongSelf.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]) {
-                    let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
-                    if printable, !LoomModals.has(in: window), !LoomMenuPresenter.isShown, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) {
-                        return .invokeNext
-                    }
-                    switch strongSelf.mode {
-                    case .plain:
-                        let isAlphanumeric = event.charactersIgnoringModifiers?.unicodeScalars.first.map {
-                              CharacterSet.alphanumerics.contains($0)
-                          } ?? false
-                        if isAlphanumeric, !LoomModals.has(in: window), !LoomMenuPresenter.isShown {
-                            strongSelf.pane.searchView.change(state: .Focus, true)
-                            return .invokeNext
-                        }
-                    default:
-                        break
-                    }
-                }
+            guard let self, let window = self.window else { return .rejected }
+            let navigation = self.context.bindings.rootNavigation()
+            guard FeatureNavigationHooks.isEmptyChatController(navigation.controller), self.searchSection == nil,
+                  !self.context.window.isEditingText, event.modifiers.isDisjoint(with: [.command, .control]),
+                  !LoomModals.has(in: window), !LoomMenuPresenter.isShown else { return .rejected }
+            let printable = event.characters?.unicodeScalars.first.map { $0.value >= 0x20 && $0.value != 0x7F && !(0xF700...0xF8FF).contains($0.value) } ?? false
+            if printable, FeatureNavigationHooks.emptyChatTakesTyping(navigation.controller) { return .invokeNext }
+            if case .plain = self.mode, let first = event.charactersIgnoringModifiers?.unicodeScalars.first, CharacterSet.alphanumerics.contains(first) {
+                self.pane.searchView.change(state: .Focus, true)
+                return .invokeNext
             }
             return .rejected
         }
@@ -946,14 +915,14 @@ public class PeerListSession<Context: AccountContextProtocol> {
         context.window.set(.Return, nil, with: self, priority: .low) { [weak self] _ in self?.page?.returnKeyAction() ?? .invokeNext }
         for (key, modifiers, direction, wraps, priority) in [(KeyboardKey.UpArrow, PlatformModifierFlags.option, -1, true, HandlerPriority.medium), (.DownArrow, .option, 1, true, .medium),
                                                               (.Tab, .control, 1, false, .modal), (.Tab, [.control, .shift], -1, false, .modal)] {
-            context.window.set(key, modifiers, with: self, priority: priority) { [weak self] _ in
+            context.window.set(key, modifiers, with: self, priority: priority, LoomModals.pageKey(in: context.window, of: page) { [weak self] _ in
                 if let search = self?.activeLoomSearch {
                     search.moveLoomSearchSelection(direction, wraps: wraps)
                 } else if self?.pane.searchView.state == .None {
                     _ = self?.moveListSelection?(direction, wraps)
                 }
                 return .invoked
-            }
+            })
         }
         contactsList?.viewDidAppear(animated)
     }

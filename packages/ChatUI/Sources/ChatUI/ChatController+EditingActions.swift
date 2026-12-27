@@ -15,6 +15,7 @@ extension ChatController {
 
     func followRefusedEdits(_ page: LoomScreenController) {
         guard mode != .preview else { return }
+        RefusedEdits.shared.restore(context.peerId, from: context.account.postbox)
         let isFree = combineLatest(page.viewOnStage, chatCoveringModalSignal(context)) |> map { $0 && !$1 }
         let editIsClosed = chatInteraction.presentationUpdates |> map { $0.value.interfaceState.editState == nil } |> distinctUntilChanged
         show(combineLatest(queue: .mainQueue(), isFree, RefusedEdits.shared.changes, editIsClosed)) { chat, update in
@@ -74,41 +75,22 @@ extension ChatController {
             let process:()->Void = { [weak self] in
                 if let message = message {
                     let refused = RefusedEdits.shared.take(message.id, account: context.peerId)
-                    self?.chatInteraction.update({ state in
-                        var state = state
-                        state = state.withEditMessage(message)
-                        
-                        if let suggestAttr = message.suggestPostAttribute {
-                            state = state.updatedInterfaceState({
-                                return $0.withUpdatedSuggestPost(.init(amount: suggestAttr.amount, date: suggestAttr.timestamp, mode: message.effectivelyIncoming(context.peerId) ? .suggest(message.id) : .edit(message.id)))
-                            })
-                        }
-                        
-                        if let attribute = message.webpagePreviewAttribute {
-                            state = state.updatedInterfaceState { current in
-                                var current = current
-                                current = current.withUpdatedLinkBelowMessage(!attribute.leadingPreview)
-                                if let forceLargeMedia = attribute.forceLargeMedia {
-                                    current = current.withUpdatedLargeMedia(forceLargeMedia)
-                                }
-                                return current
+                    if refused != nil { RefusedEdits.shared.forget(message.id, in: context.account.postbox) }
+                    self?.chatInteraction.update {
+                        $0.updatedInterfaceState { current in
+                            var state = current.withEditMessage(message)
+                            if let suggested = message.suggestPostAttribute {
+                                state = state.withUpdatedSuggestPost(.init(amount: suggested.amount, date: suggested.timestamp, mode: message.effectivelyIncoming(context.peerId) ? .suggest(message.id) : .edit(message.id)))
                             }
-                        }
-                        if let refused { state = state.updatedInterfaceState(refused.reopened) }
-                        if !context.isPremium && context.peerId != peerId {
-                            state = state.updatedInterfaceState { interfaceState in
-                                var interfaceState = interfaceState
-                                interfaceState = interfaceState.updatedEditState { editState in
-                                    if let editState = editState {
-                                        return editState.withUpdated(state: editState.inputState.withoutAnimatedEmoji)
-                                    }
-                                    return editState
-                                }
-                                return interfaceState
+                            if let attribute = message.webpagePreviewAttribute {
+                                state = state.withUpdatedLinkBelowMessage(!attribute.leadingPreview)
+                                if let isLarge = attribute.forceLargeMedia { state = state.withUpdatedLargeMedia(isLarge) }
                             }
+                            if let refused { state = refused.reopened(in: state) }
+                            if context.isPremium || context.peerId == peerId { return state }
+                            return state.updatedEditState { $0.map { $0.withUpdated(state: $0.inputState.withoutAnimatedEmoji) } }
                         }
-                        return state
-                    })
+                    }
                 } else {
                     self?.chatInteraction.cancelEditing(true)
                 }

@@ -30,7 +30,7 @@ public let telegramAccountAuxiliaryMethods = AccountAuxiliaryMethods(fetchResour
     }
     return nil
 }, fetchResourceMediaReferenceHash: { resource in
-    return .single(nil)
+    return .single(nil) |> runOn(Queue.concurrentDefaultQueue())
 }, prepareSecretThumbnailData: { resource in
     return nil
 }, backgroundUpload: { _, _, _ in

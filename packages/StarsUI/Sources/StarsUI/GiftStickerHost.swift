@@ -13,10 +13,12 @@ import TelegramMedia
 import CurrencyFormat
 import UniqueGiftBackground
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import LoomTelegram
+import TelegramEngineBackend
 
-public final class GiftCardsLoom {
+public final class GiftCardsLoom: LoomPageBackend {
     private struct Card {
         let file: TelegramMediaFile?
         let peer: EnginePeer?
@@ -24,16 +26,41 @@ public final class GiftCardsLoom {
 
     private weak var context: (any AccountContextProtocol)?
     private var cards: [String: Card] = [:]
+    private var inventory: ProfileGiftsContext?
     var profileGifts: [String: ProfileGiftsContext.State.StarGift] = [:]
-    public static func profileCard(images: LoomImageSource?, context: any AccountContextProtocol) -> ((String, ProfileGiftsContext.State.StarGift) -> Value)? {
-        guard let cards = (images as? GiftLoomImages<GiftCardsLoom>)?.owner else { return nil }
-        return { [weak cards, weak context] key, gift in
-            guard let cards, let context else { return .null }
-            cards.profileGifts[key] = gift
-            return cards.record(.initialize(gift, context: context, selected: false), key: key)
+    private let records = GiftRecordCache()
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard case let .inventory(peer) = read.fields, let context, let id = backend.peerId(peer) else { return nil }
+        let inventory = ProfileGiftsContext(account: context.account, peerId: id, filter: LoomAppDataAccountBackend.filters.values.reduce([]) { $0.union($1) })
+        self.inventory = inventory
+        let subscription = (inventory.state |> deliverOnMainQueue).startStrict(next: { [weak self, weak context] state in
+            guard let self, let context else { return }
+            let rows = state.filteredGifts.compactMap { gift -> Value? in
+                guard let reference = gift.reference else { return nil }
+                let key = String(describing: reference)
+                self.profileGifts[key] = gift
+                guard case var .record(record) = self.record(.initialize(gift, context: context, selected: false), key: key) else { return nil }
+                record["collectionIds"] = gift.collectionIds.map { .list($0.map { .int(Int($0)) }) } ?? .null
+                return .record(record)
+            }
+            let flags = LoomAppDataAccountBackend.filters.mapValues { Value.bool(state.filter.contains($0)) }
+            emit(LoomAppDataUpdate(["ready": true, "gifts": .list(rows), "sorting": .string(state.sorting == .value ? "value" : "date"), "filter": .record(flags)]))
+        })
+        return { [weak self] in
+            subscription.dispose()
+            if self?.inventory === inventory { self?.inventory = nil }
         }
     }
-    private let records = GiftRecordCache()
+
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch action.fields {
+        case .loadInventory, .sortInventory, .filterInventory:
+            if let inventory { LoomAppDataAccountBackend.arrange(inventory, action) }
+            return true
+        default: return false
+        }
+    }
     private let senders: (any LoomPeerAvatarSource)?
     private let backdrops: UniqueGiftLoomImages
     private var palette: (theme: TelegramPresentationTheme, value: Value)?

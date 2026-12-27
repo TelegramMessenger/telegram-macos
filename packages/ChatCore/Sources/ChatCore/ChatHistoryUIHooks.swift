@@ -48,20 +48,8 @@ public enum ChatHistoryForwardResult {
 }
 
 public protocol ChatHistoryForwardMessagesObject: AnyObject {
-    func chatHistoryPerform(to peerIds: [PeerId], threadId: Int64?) -> Signal<Never, String>
     func possibilityPerformTo(_ peer: Peer) -> Bool
     func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String>
-}
-
-public extension ChatHistoryForwardMessagesObject {
-    func chatHistoryPerformObserved(to peerId: PeerId, threadId: Int64?) -> Signal<ChatHistoryForwardResult, String> {
-        return Signal { subscriber in
-            self.chatHistoryPerform(to: [peerId], threadId: threadId).start(error: { subscriber.putError($0) }, completed: {
-                subscriber.putNext(.completionUnknown)
-                subscriber.putCompletion()
-            })
-        }
-    }
 }
 
 @available(macOS 10.15, *)
@@ -171,7 +159,6 @@ public enum ChatHistoryUIHooks {
         return makeForwardMessagesObject(context, messages, album, lookup, origin)
     }
 
-    public static var checkForUpdates: () -> Void = {}
     public static var makeReactionsWindow: (any AccountContextProtocol, PeerId, [ChatHistoryEmojiSelectedItem], ChatReactionPicker, @escaping (StickerPackItem, NSRect?) -> Void, ((StickerPackItem, NSRect?) -> Void)?) -> (ObjectIdentifier) -> Void = { _, _, _, _, _, _ in { _ in } }
     public static var wallet: Any?
 

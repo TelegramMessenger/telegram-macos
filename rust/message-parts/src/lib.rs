@@ -1,11 +1,12 @@
 #![forbid(unsafe_code)]
 
 mod markdown;
-mod marks;
+use std::borrow::Cow;
 
-pub use marks::{Kind, Mark};
 use std::ops::Range;
 use telegram_characters::cluster_end;
+pub use telegram_draft_marks::{Kind, Mark};
+use telegram_draft_marks::{Priority, normalize};
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct Part {
@@ -17,7 +18,8 @@ pub struct Part {
 #[derive(Default, Debug, Eq, PartialEq)]
 pub struct Messages<'a> {
     pub text: Vec<u16>,
-    pub marks: Vec<Mark<'a>>,
+    pub marks: Vec<Mark>,
+    pub languages: Vec<Cow<'a, str>>,
     pub parts: Vec<Part>,
 }
 
@@ -123,35 +125,65 @@ fn fragment(units: &mut [u16], mut styled: bool) -> Range<usize> {
     range
 }
 
-pub fn split<'a>(draft: &str, marks: &[Mark<'a>], limit: usize) -> Messages<'a> {
-    let mut units: Vec<_> = draft.encode_utf16().collect();
-    let normalized = marks::normalize(marks, units.len());
-    let mut groups: Vec<_> = normalized
-        .chunk_by(|a, b| a.kind.weight() == b.kind.weight())
-        .collect();
-    let mut messages = Messages::default();
+fn same_language(languages: &[Cow<str>], a: usize, b: usize) -> bool {
+    let name = |i: usize| languages.get(i).map_or("", Cow::as_ref);
+    a == b || telegram_characters::is_same(name(a), name(b))
+}
+
+fn may_format(text: &[u8]) -> bool {
+    text.windows(2).fold(false, |found, pair| {
+        found
+            | (pair[0] == b'`')
+            | ((pair[0] == pair[1]) & matches!(pair[0], b'*' | b'_' | b'|' | b'~'))
+    })
+}
+
+pub fn split<'a>(draft: &str, marks: &[Mark], languages: &[&'a str], limit: usize) -> Messages<'a> {
+    let ascii = draft.is_ascii();
+    let mut units: Vec<_> = if ascii {
+        draft.bytes().map(u16::from).collect()
+    } else {
+        draft.encode_utf16().collect()
+    };
+    let mut messages = Messages {
+        languages: languages.iter().copied().map(Cow::Borrowed).collect(),
+        ..Messages::default()
+    };
+    let mut normalized = normalize(marks, units.len(), Priority::Start, |a, b| {
+        same_language(&messages.languages, a, b)
+    });
+    for mark in &mut normalized {
+        if mark.kind == Kind::Pre && mark.payload >= languages.len() {
+            if messages.languages.len() == languages.len() {
+                messages.languages.push(Cow::Borrowed(""));
+            }
+            mark.payload = languages.len();
+        }
+    }
+    let mut groups: Vec<_> = normalized.chunk_by(|a, b| a.kind == b.kind).collect();
     let mut clusters = Clusters::default();
     let mut start = 0;
     let mut local = Vec::new();
     let mut formatted = Vec::new();
     loop {
         let end = cut(draft, &units, start, limit, &mut clusters);
-        let retained = fragment(&mut units[start..end], !marks.is_empty());
+        let retained = if ascii {
+            trim(&units[start..end])
+        } else {
+            fragment(&mut units[start..end], !marks.is_empty())
+        };
         let range = start + retained.start..start + retained.end;
         let mut excluded = false;
         local.clear();
         for group in &mut groups {
-            while group
-                .first()
-                .is_some_and(|m| m.range.end <= range.start as isize)
-            {
+            while group.first().is_some_and(|m| m.end <= range.start as isize) {
                 *group = &group[1..];
             }
             for mark in *group {
-                if mark.range.start >= range.end as isize {
+                if mark.start >= range.end as isize {
                     break;
                 }
-                let mut mark = mark.clone();
+                let mut mark = *mark;
                 if mark.clip(&range) {
                     if mark.kind == Kind::AnalyticsExcluded {
                         excluded = true;
@@ -164,7 +196,17 @@ pub fn split<'a>(draft: &str, marks: &[Mark<'a>], limit: usize) -> Messages<'a> 
         let text_start = messages.text.len();
         let mark_start = messages.marks.len();
         formatted.clear();
-        markdown::apply(&units[range], &local, &mut messages.text, &mut formatted);
+        if ascii && local.is_empty() && !may_format(&draft.as_bytes()[range.clone()]) {
+            messages.text.extend_from_slice(&units[range]);
+        } else {
+            markdown::apply(
+                &units[range],
+                &local,
+                &mut messages.text,
+                &mut messages.languages,
+                &mut formatted,
+            );
+        }
         let applied = &messages.text[text_start..];
         let mut keep = trim(applied);
         if let Some(i) = applied[keep.end..]
@@ -180,12 +222,18 @@ pub fn split<'a>(draft: &str, marks: &[Mark<'a>], limit: usize) -> Messages<'a> 
             messages.text.truncate(text_start + keep.len());
             formatted.retain_mut(|m| m.clip(&keep));
         }
-        marks::finish(&mut formatted);
+        formatted.sort_by_key(|m| m.kind);
+        formatted.dedup_by(|next, previous| {
+            previous.merge(next, |a, b| same_language(&messages.languages, a, b))
+        });
+        formatted.sort_by_key(|m| (m.kind, m.start));
         messages.marks.append(&mut formatted);
         if excluded && !keep.is_empty() {
             messages.marks.push(Mark {
                 kind: Kind::AnalyticsExcluded,
-                range: 0..keep.len() as isize,
+                start: 0,
+                end: keep.len() as isize,
+                payload: 0,
             });
         }
         messages.parts.push(Part {

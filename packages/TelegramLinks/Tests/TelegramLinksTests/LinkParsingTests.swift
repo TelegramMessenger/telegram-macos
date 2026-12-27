@@ -19,7 +19,6 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(actualAction, action, file: file, line: line)
     }
 
-
     func testAddressedLinksIncludeEveryTelegramHostWithoutScheme() {
         for value in ["t.me/durov", "telegram.me/durov", "telegram.dog/+inviteHash", "Telegram.Me/joinchat/inviteHash", "https://telegram.me/durov", "tg://resolve?domain=durov", "@durov"] {
             XCTAssertTrue(isAddressedTelegramLink(value), value)
@@ -267,20 +266,23 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice?start=hello%20world", username: "alice", action: .start(parameter: "hello world", behavior: .none))
         assertPeer("tg://resolve?domain=alice&text=hello%20world", username: "alice", action: .inputText(text: "hello world", behavior: .automatic))
         assertPeer("tg://resolve?phone=1112223333&text=hello%20world", username: "1112223333", action: .inputText(text: "hello world", behavior: .automatic))
-        assertPeer("tg://resolve?domain=alice&voicechat", username: "alice", action: .joinVoiceChat(nil))
-        assertPeer("tg://resolve?domain=alice&voicechat=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("tg://resolve?domain=alice&videochat", username: "alice", action: .joinVoiceChat(nil))
-        assertPeer("tg://resolve?domain=alice&videochat=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("tg://resolve?domain=alice&livestream=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("https://t.me/alice?videochat", username: "alice", action: .joinVoiceChat(nil))
-        assertPeer("https://t.me/alice?videochat=abc", username: "alice", action: .joinVoiceChat("abc"))
-        assertPeer("https://t.me/alice?voicechat", username: "alice", action: .joinVoiceChat(nil))
+        for link in ["tg://resolve?domain=alice&", "https://t.me/alice?"] {
+            for name in ["voicechat", "videochat", "livestream"] {
+                assertPeer(link + name, username: "alice", action: .joinVoiceChat(nil))
+                assertPeer(link + name + "=abc", username: "alice", action: .joinVoiceChat("abc"))
+            }
+        }
         assertPeer("tg://resolve?domain=alice&startapp", username: "alice", action: .makeWebview(appname: "", command: nil))
         assertPeer("tg://resolve?domain=alice&attach=bot&choose=users+groups", username: "alice", action: .attachBot("bot", nil, ["bot"]))
         assertPeer("tg://resolve?domain=alice&direct", username: "alice", action: .direct)
         assertPeer("https://t.me/alice/app?startapp=payload", username: "alice", action: .makeWebview(appname: "app", command: "payload"))
         assertPeer("https://t.me/alice/a/4", username: "alice", action: .album(album: 4, mode: .stories))
         assertPeer("https://t.me/alice/c/5", username: "alice", action: .album(album: 5, mode: .gifts))
+    }
+
+    func testMiniAppLinks() {
+        for link in ["https://t.me/alice/app", "t.me/alice?startapp", "tg://resolve?domain=alice&appname=app", "https://t.me/alice?attach=bot"] { XCTAssertTrue(opensMiniApp(link), link) }
+        for link in ["https://t.me/alice", "https://t.me/alice/42", "https://t.me/alice?start=app", "https://example.org/alice/app"] { XCTAssertFalse(opensMiniApp(link), link) }
     }
 
     func testADraftThatStartsWithAMentionGetsASpace() {

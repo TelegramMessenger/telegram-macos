@@ -477,7 +477,9 @@ on countPicked(n) {
 
 on primary() {
     if !live.loading && starFunds.available && !sending && !buyingPremium {
-        if live.kind == "starGift" {
+        if canComment(live) && utf16(messageText) > messageLimit(live) {
+            ui.shake("message")
+        } else if live.kind == "starGift" {
             if live.isAuction {
                 navigate.giftAuctionBid(hideName(), messageText, messageEntities)
             } else {

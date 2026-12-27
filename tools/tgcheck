@@ -94,6 +94,7 @@ def built_from_this_tree(build):
 
 WALLET_BINDINGS = "packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
 WALLET_MODULEMAP = "packages/WalletEngine/wallet_engineFFI.xcframework/macos-arm64_x86_64/Headers/module.modulemap"
+RUST_MODULEMAPS = ("packages/Loom/rust/bridge/include/module.modulemap", "packages/TelegramRust/Sources/CTelegramRust/module.modulemap")
 
 
 def wallet_engine_missing():
@@ -113,6 +114,7 @@ def module_names(build):
         names.update(name[:-10] for name in os.listdir(maps) if name.endswith(".modulemap"))
         if os.path.isfile(os.path.join(ROOT, WALLET_MODULEMAP)):
             names.add("wallet_engineFFI")
+        names.update(("CLoomBridge", "CTelegramRust"))
         return names
     except OSError:
         return set()
@@ -147,16 +149,30 @@ def target_chunks(text):
 
 def targets_of(package_dir):
     import tgdocs_modules as tm
-    from lint_deps_manifest import ManifestError, mac_graph
+    from lint_deps_manifest import Call, ManifestError, SList, evaluate, mac_graph
     manifest = os.path.join(package_dir, "Package.swift")
     text = read(manifest)
     try:
         text = mac_graph(text)
     except ManifestError:
         pass
+    source_lists = {}
+    try:
+        package = evaluate(text).get("package")
+        targets = package.arg("targets") if isinstance(package, Call) else None
+        if isinstance(targets, SList):
+            for item in targets.values():
+                if isinstance(item, Call) and isinstance(item.arg("sources"), SList):
+                    values = item.arg("sources").values()
+                    if all(isinstance(v, str) for v in values):
+                        source_lists[item.arg("name")] = values
+    except ManifestError:
+        pass
     info = tm.parse_manifest(ROOT, manifest, text)
     chunks = target_chunks(text)
     for target in info["targets"]:
+        if target["name"] in source_lists:
+            target["sources"] = source_lists[target["name"]]
         chunk = chunks.get(target["name"], "")
         target["package_identity"] = re.sub(r"\W", "_", os.path.basename(package_dir).lower())
         exclude = re.search(r"exclude:\s*\[([^\]]*)\]", chunk)
@@ -243,12 +259,15 @@ def changed_files(base):
 def sources(target):
     top = os.path.normpath(os.path.join(ROOT, target["path"]))
     excluded = [os.path.normpath(os.path.join(top, e)) for e in target.get("exclude", [])]
+    roots = [os.path.normpath(os.path.join(top, p)) for p in target.get("sources", ["."])]
+    if not roots:
+        return []
     files = []
     for directory, dirs, names in os.walk(top):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith(".") and os.path.join(directory, d) not in excluded]
         for name in names:
             full = os.path.join(directory, name)
-            if name.endswith(".swift") and full not in excluded:
+            if name.endswith(".swift") and full not in excluded and any(full == r or full.startswith(r + os.sep) for r in roots):
                 files.append(full)
     return sorted(files)
 
@@ -269,9 +288,9 @@ def module_map_flags(build):
                 headers.add(match.group(1))
     for header in sorted(headers):
         flags += ["-Xcc", "-I" + header]
-    wallet_map = os.path.join(ROOT, WALLET_MODULEMAP)
-    if os.path.isfile(wallet_map):
-        flags += ["-Xcc", "-I" + os.path.dirname(wallet_map), "-Xcc", "-fmodule-map-file=" + wallet_map]
+    for module_map in (os.path.join(ROOT, name) for name in (WALLET_MODULEMAP, *RUST_MODULEMAPS)):
+        if os.path.isfile(module_map):
+            flags += ["-Xcc", "-I" + os.path.dirname(module_map), "-Xcc", "-fmodule-map-file=" + module_map]
     return flags
 
 

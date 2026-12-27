@@ -191,6 +191,12 @@ public enum Platform {
 
     public static var isHeadless: Bool { current is HeadlessPlatform }
 
+    #if os(Android)
+    public static var hasBackButton = true
+    #else
+    public static var hasBackButton = false
+    #endif
+
     static var linkedProvider: PlatformServicesProvider.Type? {
         #if canImport(ObjectiveC)
         return providerClassNames.lazy.compactMap { NSClassFromString($0) as? PlatformServicesProvider.Type }.first

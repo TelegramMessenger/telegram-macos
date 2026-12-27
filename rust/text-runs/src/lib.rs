@@ -1,5 +1,12 @@
 #![forbid(unsafe_code)]
 
+pub mod blocks;
+pub mod caption;
+pub mod links;
+pub mod replacements;
+pub mod segments;
+pub use telegram_shared_links as shared_links;
+
 use std::collections::BinaryHeap;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -39,14 +39,32 @@ public enum AppUpdateMessage {
               header.range(of: "[0-9]+(\\.[0-9]+)+ \\([0-9]+\\)", options: .regularExpression) != nil else { return nil }
         return message.text
     }
+
+    public static func storeMessage(text: String, timestamp: Int32 = Int32(Date().timeIntervalSince1970)) -> StoreMessage {
+        let attributes: [MessageAttribute] = appUpdateHeaderRange(text).map { range in
+            [TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: range, type: .Bold), MessageTextEntity(range: range, type: .Custom(type: entityType))])]
+        } ?? []
+        return StoreMessage(peerId: servicePeerId, namespace: Namespaces.Message.Local, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp, flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: servicePeerId, text: text, attributes: attributes, media: [])
+    }
+}
+
+public extension SharedAccountContextProtocol {
+    var activeAccountPostboxes: Signal<[Postbox], NoError> { activeAccounts |> map { $0.accounts.map(\.1.postbox) } }
 }
 
 public func addAppUpdateText(_ postbox: Postbox, applyText: String?) -> Signal<Never, NoError> {
     postbox.updateSetting(ApplicationSpecificPreferencesKeys.launchSettings, default: .defaultSettings) { (current: LaunchSettings) in
-        var settings = current
-        settings.applyText = applyText
-        return settings
+        LaunchSettings(applyText: applyText, previousText: current.previousText, navigation: current.navigation)
     } |> ignoreValues
+}
+
+public func installAppUpdate(version: String, notes: String, withNotes: Bool = true, accounts: Signal<[Postbox], NoError>, timeout: Double = 2.0, install: @escaping () -> Void) {
+    guard withNotes, !notes.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return install() }
+    let text = L.appUpdate.updatedTo(version.lowercased()) + "\n\n" + notes
+    let save = accounts |> take(1) |> mapToSignal { postboxes -> Signal<Never, NoError> in
+        combineLatest(postboxes.map { addAppUpdateText($0, applyText: text) }) |> ignoreValues
+    }
+    _ = (save |> SwiftSignalKit.timeout(timeout, queue: .mainQueue(), alternate: .complete()) |> deliverOnMainQueue).start(completed: install)
 }
 
 func appUpdateHeaderRange(_ text: String) -> Range<Int>? {
@@ -55,32 +73,12 @@ func appUpdateHeaderRange(_ text: String) -> Range<Int>? {
 
 public func applyUpdateTextIfNeeded(_ postbox: Postbox) -> Signal<Never, NoError> {
     postbox.transaction { transaction in
-        var applyText: String?
-        var previousText: String?
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings) { pref in
-            guard var settings = pref?.get(LaunchSettings.self) else { return nil }
-            applyText = settings.applyText
-            previousText = settings.previousText
-            settings.applyText = nil
-            return PreferencesEntry(settings)
-        }
-        guard let applyText else { return }
-        var attributes: [MessageAttribute] = []
-        if let index = applyText.firstIndex(of: "\n"), let range = appUpdateHeaderRange(applyText) {
-            attributes.append(TextEntitiesMessageAttribute(entities: [
-                MessageTextEntity(range: range, type: .Bold),
-                MessageTextEntity(range: range, type: .Custom(type: AppUpdateMessage.entityType)),
-            ]))
-            if let previousText, let prevIndex = previousText.firstIndex(of: "\n"), applyText[index...] == previousText[prevIndex...] {
-                return
-            }
-        }
-        let message = StoreMessage(peerId: servicePeerId, namespace: Namespaces.Message.Local, customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: Int32(Date().timeIntervalSince1970), flags: [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: servicePeerId, text: applyText, attributes: attributes, media: [])
-        _ = transaction.addMessages([message], location: .UpperHistoryBlock)
-        transaction.updatePreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings) { pref in
-            guard var settings = pref?.get(LaunchSettings.self) else { return nil }
-            settings.previousText = applyText
-            return PreferencesEntry(settings)
-        }
+        guard var settings = transaction.getPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings)?.get(LaunchSettings.self),
+              let applyText = settings.applyText else { return }
+        settings.applyText = nil
+        defer { transaction.setPreferencesEntry(key: ApplicationSpecificPreferencesKeys.launchSettings, value: PreferencesEntry(settings)) }
+        if let index = applyText.firstIndex(of: "\n"), let previous = settings.previousText, let prevIndex = previous.firstIndex(of: "\n"), applyText[index...] == previous[prevIndex...] { return }
+        _ = transaction.addMessages([AppUpdateMessage.storeMessage(text: applyText)], location: .UpperHistoryBlock)
+        settings.previousText = applyText
     } |> ignoreValues
 }

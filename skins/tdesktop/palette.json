@@ -125,7 +125,7 @@
     "bubbleBackgroundHighlight_incoming": {"day": "#C2DCF2", "night": "#2E70A5"},
     "bubbleBackgroundHighlight_outgoing": {"day": "#B7DBDB", "night": "#2E70A5"},
     "selectMessage": {"day": "#358CD44C", "night": "#3585D44C"},
-    "selectMessageBubble": {"day": "#358CD44C", "night": "#3585D44C"},
+    "selectMessageBubble": {"day": "#358CD44C", "night": "#2E70A5"},
     "fileActivityForegroundBubble_incoming": {"day": "#FFFFFF", "night": "#FFFFFF"},
     "fileActivityForegroundBubble_outgoing": {"day": "#EFFDDE", "night": "#FFFFFF"},
     "chatReplyTextEnabledBubble_incoming": {"day": "#000000", "night": "#F5F5F5"},

@@ -30,7 +30,9 @@ final class LinkHandoverTests: XCTestCase {
 
     func testLinksArriveAndTheConnectionEnds() throws {
         let copy = try listen()
-        wait(for: [send(["tg://resolve?domain=a", "", "https://t.me/ü"])], timeout: 10)
+        let isTakenLate = send(["tg://resolve?domain=a", "", "https://t.me/ü"], within: 2)
+        Thread.sleep(forTimeInterval: 5)
+        wait(for: [isTakenLate], timeout: 10)
         wait(for: [send([])], timeout: 10)
         XCTAssertEqual(arrived, [["tg://resolve?domain=a", "https://t.me/ü"], []])
         let client = try connected(), isAnswered = expectation(description: "answer, then the end")

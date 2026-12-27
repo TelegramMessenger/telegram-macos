@@ -1,13 +1,34 @@
+mod affine;
+mod budget;
+mod canvas;
+mod clip_shape;
+mod effect;
+mod film;
+mod filter;
 mod frame;
+mod geometry;
+mod gradient;
+mod kept;
 mod letters;
 mod look;
+mod marker;
 mod paint;
+mod painter;
+mod pattern;
+mod pixels;
+mod recipe;
+mod region;
+mod shade;
 mod sheet;
+mod sweep;
+mod texture;
 mod tint;
 mod tree;
 mod words;
 
 pub use crate::matrix::Matrix;
+pub use budget::Limits;
+pub use canvas::Image;
 pub use frame::Frame;
 pub use letters::{Baseline, Family, LetterLook};
 pub use look::{Look, Own};
@@ -56,5 +77,14 @@ impl ColorPicture {
         } else {
             Err(Error::Refused)
         }
+    }
+
+    pub fn image(&self, scale: f64) -> Result<Image, Error> {
+        self.image_within(scale, Limits::PICTURE)
+    }
+
+    pub fn image_within(&self, scale: f64, limits: Limits) -> Result<Image, Error> {
+        let size = self.size.ok_or(Error::LeftOut)?;
+        painter::Painter::image(&self.tree, self.frame.as_ref(), size, scale, limits)
     }
 }

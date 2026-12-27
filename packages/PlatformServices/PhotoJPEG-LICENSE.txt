@@ -1,5 +1,5 @@
-The photo writer of this package (PlatformPhotoJPEG.swift, PhotoJPEGPlane.swift
-and PhotoJPEGScan.swift) is a Swift port of a part of mozjpeg 4.1.5. This
+The photo writer that PlatformPhotoJPEG.swift calls (the crate rust/jpeg-writer)
+is a Rust port of a part of mozjpeg 4.1.5. This
 software is based in part on the work of the Independent JPEG Group.
 
 Ported parts: jcparam.c, jccolor.c, jcsample.c, jcprepct.c, jccoefct.c,

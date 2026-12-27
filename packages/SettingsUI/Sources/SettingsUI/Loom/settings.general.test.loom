@@ -53,6 +53,12 @@ test "the sections are as far apart as on the other pages" {
     expect(element("emojiReplacements").frame.y - element("smartQuotes").frame.y - element("smartQuotes").frame.height > 44)
 }
 
-test "the box of the Desktop skin takes the name of its Settings row" {
-    expect(contains(["", "AccountSettings.Advanced"], state("boxTitle")))
+test "the switches for the tabs follow the visibility of the tab bar" {
+    set(tabsHidden: true)
+    expect(!element("contactsTab").exists)
+    expect(!element("callsTab").exists)
+    expect(element("statusBar").exists)
+    set(tabsHidden: false)
+    expect(element("contactsTab").exists)
+    expect(element("callsTab").exists)
 }

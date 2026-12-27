@@ -38,6 +38,15 @@ final class LinesPagesMotionTests: XCTestCase {
         c106.assertPlaced(key(100), linePt: viewport.topPt, at: 39, tolerance: 1)
     }
 
+    func testAViewThatGetsHigherAndLowerAgainKeepsThePlaceAtTheStartOfTheChat() {
+        for (event, moved) in [(ScenarioEvent.viewport(heightPt: 950), 0.0), (.incoming(heightPt: 90), 0), (.input(.wheel(lines: 0)), 0),
+                               (.scale(1), 0), (.insert(count: 1, heightPt: 100, at: .before(.r(0))), -260)] {
+            let run = EngineHarness.run(Scenario(name: "start", start: .reading(row: 0, offsetPt: 40), frames: 80)
+                .at(20, .viewport(heightPt: 1100)).at(40, event).at(60, .viewport(heightPt: 800)))
+            XCTAssertEqual(run.result.displacement(key(2), frames: 19...79) ?? .nan, moved, accuracy: 0.5, "\(event)")
+        }
+    }
+
     func testHeldAnchorSurvivesScaleAndInsetChanges() {
         let held = EngineHarness.runChecked(Scenario(name: "held scale", start: .held(row: 150, placement: .top(gapPx: 0)), frames: 40)
             .at(5, .scale(1)).at(15, .insets(topPt: 104, bottomPt: nil, curve: .easeOut(duration: 0.25))))

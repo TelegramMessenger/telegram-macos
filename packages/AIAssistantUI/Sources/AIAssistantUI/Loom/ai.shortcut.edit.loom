@@ -23,12 +23,19 @@ state error = ""
 state showInChat = nil
 state canDelete = false
 state canPickEmoji = false
+state opened = nil
+state unsaved = false from ui.unsaved(hasDraft())
 
 func scriptProblemText(problem) = problem.line != nil ? l10n("AIShortcut.Line_other", problem.line, problem.message) : problem
 func canWrite() = describe != "" && !generating
 func shownInChat() = showInChat ?? original.pinned ?? true
+func fields() = [name, icon, iconFileId, script, describe, shownInChat()]
+func hasDraft() = opened != nil && fields() != opened
 
-on appear() { heading = original.id == "" ? "AIShortcut.EditorController.NewShortcut" : "AIShortcut.EditorController.EditShortcut" }
+on appear() {
+    heading = original.id == "" ? "AIShortcut.EditorController.NewShortcut" : "AIShortcut.EditorController.EditShortcut"
+    if opened == nil { opened = fields() }
+}
 on input(id, text) {
     if id == "icon" && text != (pickedIcon ?? original.icon ?? "") { iconFileId = nil }
     if id == "script" { error = "" }

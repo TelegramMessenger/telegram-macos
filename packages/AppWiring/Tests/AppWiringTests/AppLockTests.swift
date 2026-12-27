@@ -5,8 +5,10 @@ import PlatformServices
 import Postbox
 import Strings
 import TelegramCore
+import TelegramMedia
 import XCTest
 @testable import AppWiring
+@testable import NotificationsCore
 
 final class AppLockTests: WiringTestCase {
     func testNothingIsChangedBeforeTheLockIsKnownAndWhileItIsClosed() throws {
@@ -15,14 +17,15 @@ final class AppLockTests: WiringTestCase {
         XCTAssertTrue(lock.refusesChanges)
         lock.start(AppLock.Host(windows: { [] }, hideContent: { _ in }, erase: { false }))
         waitUntil("Without a passcode the app is open") { !lock.refusesChanges }
+        let locks = DeliveredNotifications.locks
         lock.update { $0.isScreenLocked = true }
-        XCTAssertTrue(lock.refusesChanges)
+        XCTAssertTrue(lock.refusesChanges && DeliveredNotifications.locks == locks && !MediaPlaybackControlCenter.isLocked)
         lock.update { $0.isScreenLocked = false; $0.isPasscodeLocked = true }
-        XCTAssertTrue(lock.refusesChanges)
+        XCTAssertTrue(lock.refusesChanges && DeliveredNotifications.locks == locks + 1 && MediaPlaybackControlCenter.isLocked)
         requests.open(.open(id: found.stringValue, terms: []))
         XCTAssertEqual(context.sharedContext.switched, [])
         lock.update { $0.isPasscodeLocked = false }
-        XCTAssertFalse(lock.refusesChanges)
+        XCTAssertFalse(lock.refusesChanges || MediaPlaybackControlCenter.isLocked)
         XCTAssertEqual(context.sharedContext.switched, [found.recordId])
     }
 

@@ -7,3 +7,6 @@ publish = false
 
 [dependencies]
 telegram-characters = { path = "../characters" }
+
+[build-dependencies]
+telegram-characters = { path = "../characters" }

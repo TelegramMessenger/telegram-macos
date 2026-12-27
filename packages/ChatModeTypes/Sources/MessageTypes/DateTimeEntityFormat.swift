@@ -84,90 +84,9 @@ private func stringForEntityLongTime(date: Int32) -> String {
     return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(date)))
 }
 
-private struct ShortDateFormatLayout {
-    let template: String?
-    let separator: String
-    let suffix: String
-    let monthFirst: Bool
-    let yearFirst: Bool
-}
-
-private final class ShortDateFormatCache {
-    private let lock = NSLock()
-    private var cached: ShortDateFormatLayout?
-
-    func layout(for template: String?) -> ShortDateFormatLayout {
-        lock.lock()
-        if let cached, cached.template == template {
-            lock.unlock()
-            return cached
-        }
-        lock.unlock()
-
-        var separator = "/"
-        var suffix = ""
-        var monthFirst = false
-        if let format = template {
-            for candidate in [". ", ".", "/", "-"] {
-                if format.contains(candidate) {
-                    if candidate == ". " {
-                        suffix = "."
-                        separator = "."
-                    } else {
-                        separator = candidate
-                    }
-                    break
-                }
-            }
-            monthFirst = format.contains("M\(separator)d")
-        }
-        let result = ShortDateFormatLayout(
-            template: template,
-            separator: separator,
-            suffix: suffix,
-            monthFirst: monthFirst,
-            yearFirst: template?.prefix { $0 != "M" && $0 != "d" }.contains("Y") == true
-        )
-        lock.lock()
-        cached = result
-        lock.unlock()
-        return result
-    }
-}
-
-private let shortDateFormatCache = ShortDateFormatCache()
-
-private let twoDigitNumbers: [String] = (0 ..< 100).map { value in
-    let tens = Character(UnicodeScalar(48 + value / 10)!)
-    let ones = Character(UnicodeScalar(48 + value % 10)!)
-    return String([tens, ones])
-}
-
-@inline(__always)
-private func appendPaddedInt(_ value: Int, to output: inout String) {
-    if value >= 0 && value < 100 {
-        output += twoDigitNumbers[value]
-    } else {
-        output += String(value)
-    }
-}
-
-func stringForEntityShortDate(timeinfo: tm, template: String? = FormatterCache.dateFormat(fromTemplate: "MdY")) -> String {
-    let layout = shortDateFormatCache.layout(for: template)
-    let day = Int(timeinfo.tm_mday)
-    let month = Int(timeinfo.tm_mon + 1)
-    let fullYear = Int(timeinfo.tm_year) + 1900
-    let year = layout.yearFirst || !layout.suffix.isEmpty ? fullYear : ((fullYear % 100) + 100) % 100
-    var output = ""
-    output.reserveCapacity(12)
-    let (first, second, third) = layout.yearFirst ? (year, month, day) : layout.monthFirst ? (month, day, year) : (day, month, year)
-    appendPaddedInt(first, to: &output)
-    output += layout.separator
-    appendPaddedInt(second, to: &output)
-    output += layout.separator
-    appendPaddedInt(third, to: &output)
-    output += layout.suffix
-    return output
+func stringForEntityShortDate(timeinfo: tm, format: DateUtils.ShortDate = DateUtils.shortDate) -> String {
+    let year = timeinfo.tm_year + 1900, isFull = format.yearFirst || !format.suffix.isEmpty
+    return format.string(day: DateUtils.padded(timeinfo.tm_mday), month: DateUtils.padded(timeinfo.tm_mon + 1), year: isFull ? "\(year)" : DateUtils.padded((year % 100 + 100) % 100)) + format.suffix
 }
 
 private func stringForEntityLongDate(timeinfo: tm) -> String {

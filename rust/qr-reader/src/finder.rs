@@ -1,4 +1,4 @@
-use std::cmp::Ordering;
+use std::{cmp::Ordering, thread::Builder};
 
 use crate::picture::QrPicture;
 use crate::{QrPoint, swift_max_f64, swift_min_f64};
@@ -196,13 +196,14 @@ fn finder_patterns_in_picture(picture: &QrPicture, owners: &mut Vec<i32>) -> Vec
     }
     let chunk = total_rows.div_ceil(threads);
     let mut buckets: Vec<(Vec<(QrPoint, FinderPattern)>, bool)> = (0..threads).map(|_| (Vec::new(), false)).collect();
-    std::thread::scope(|scope| {
+    let is_whole = std::thread::scope(|scope| {
+        let mut is_whole = true;
         let (first, rest) = buckets.split_at_mut(1);
         for (idx, (bucket, overflowed)) in rest.iter_mut().enumerate() {
             let t = idx + 1;
             let r_start = t * chunk;
             let r_end = ((t + 1) * chunk).min(total_rows);
-            scope.spawn(move || {
+            let spawned = Builder::new().spawn_scoped(scope, move || {
                 for r in r_start..r_end {
                     scan_row_candidates(picture, ROW_STEP / 2 + r * ROW_STEP, bucket, overflowed);
                     if *overflowed {
@@ -210,6 +211,7 @@ fn finder_patterns_in_picture(picture: &QrPicture, owners: &mut Vec<i32>) -> Vec
                     }
                 }
             });
+            is_whole &= spawned.is_ok();
         }
         let (bucket0, overflowed0) = &mut first[0];
         let r_end0 = chunk.min(total_rows);
@@ -219,8 +221,9 @@ fn finder_patterns_in_picture(picture: &QrPicture, owners: &mut Vec<i32>) -> Vec
                 break;
             }
         }
+        is_whole
     });
-    if buckets.iter().any(|(_, overflowed)| *overflowed) {
+    if !is_whole || buckets.iter().any(|(_, overflowed)| *overflowed) {
         return finder_patterns_sequential(picture, owners);
     }
     let mut found: Vec<FinderPattern> = Vec::new();

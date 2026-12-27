@@ -117,6 +117,71 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((self.output / "PhotoService").read_text(), before)
         self.assertFalse((self.output / stamp.NAME).exists())
 
+    def test_unchanged_programs_stay_in_place_and_same_size_edits_are_repaired(self):
+        self.shared_windows_build()
+        film = self.output / "FilmService.exe"
+        before = film.stat()
+        content = film.read_bytes()
+        film.write_bytes(b"x" * len(content))
+        os.utime(film, ns=(before.st_atime_ns, before.st_mtime_ns))
+        with patch.object(shutil, "copy2", wraps=shutil.copy2) as copy:
+            build.place_helpers(self.output, self.ready)
+            self.assertEqual(film.read_bytes(), content)
+            build.place_helpers(self.output, self.ready)
+            programs = [Path(call.args[1]) for call in copy.call_args_list if Path(call.args[1]).suffix == ".exe"]
+            self.assertEqual(programs, [film])
+
+    @unittest.skipIf(sys.platform == "win32", "Unix execute bits")
+    def test_restore_execute_permission_on_an_unchanged_helper(self):
+        self.helpers()
+        cached = self.ready / "FilmService/FilmService"
+        cached.chmod(0o755)
+        film = self.output / "FilmService"
+        film.chmod(0o644)
+        build.place_helpers(self.output, self.ready)
+        self.assertTrue(os.access(film, os.X_OK))
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux executable in use")
+    def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
+        self.helpers()
+        film = self.output / "FilmService"
+        shutil.copy2(shutil.which("cat"), film)
+        shutil.copy2(shutil.which("true"), self.ready / "FilmService/FilmService")
+        with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+            build.place_helpers(self.output, self.ready)
+            self.assertIsNone(running.poll())
+            self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
+            self.assertEqual(running.communicate(b"old", timeout=5)[0], b"old")
+            self.assertEqual(running.returncode, 0)
+
+    def test_replacing_a_helper_leaves_other_links_to_the_previous_build_alone(self):
+        self.helpers()
+        film = self.output / "FilmService"
+        previous = self.root / "previous"
+        previous.hardlink_to(film)
+        original = film.read_bytes()
+        (self.ready / "FilmService/FilmService").write_bytes(b"new")
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(film.read_bytes(), b"new")
+        self.assertEqual(previous.read_bytes(), original)
+
+    def test_a_failed_copy_keeps_the_previous_helper_and_no_partial_files(self):
+        self.helpers()
+        before = set(self.output.iterdir())
+        film = self.output / "FilmService"
+        original = film.read_bytes()
+        (self.ready / "FilmService/FilmService").write_bytes(b"new")
+
+        def interrupt(source, target):
+            shutil.copyfile(source, target)
+            raise OSError("interrupted")
+
+        with patch.object(shutil, "copy2", side_effect=interrupt):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                build.place_helpers(self.output, self.ready)
+        self.assertEqual(film.read_bytes(), original)
+        self.assertEqual(set(self.output.iterdir()), before)
+
     def test_a_screen_builds_no_helper(self):
         self.helpers()
         self.write("packages/Screens/Sources/Screens/page.loom", "two")
@@ -151,6 +216,51 @@ class BuildTests(unittest.TestCase):
         (self.root / local).unlink()
         self.assertEqual(self.helpers(), ["FilmService"])
 
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_compiled_symlink_tracks_its_source_contents(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        self.write("packages/Loom/Shared.swift", "one")
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not a source")
+        link = target / "build/value.swift"
+        link.symlink_to(self.root / "packages/Loom/Shared.swift")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write("packages/Loom/Shared.swift", "two")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
+        self.git("add", "-f", "--", str(link))
+        self.assertEqual(self.helpers(), [])
+        native = stamp.contents(target)
+        self.write("packages/Loom/Shared.swift", "two again")
+        self.assertEqual(stamp.contents(target), native)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_a_compiled_symlink_that_loses_its_file_prevents_reuse(self):
+        target = self.root / "packages/Loom/Sources/Interface"
+        self.write("packages/Loom/Shared.swift", "one")
+        self.write("packages/Loom/Sources/Interface/build/notes.log", "not a source")
+        source = self.root / "packages/Loom/Shared.swift"
+        link = target / "build/value.swift"
+        link.symlink_to(source)
+        self.helpers()
+        source.unlink()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        source.mkdir()
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        source.rmdir()
+        os.mkfifo(source)
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+
     def test_a_source_missing_after_swiftpm_listed_it_prevents_reuse(self):
         self.helpers()
 
@@ -165,6 +275,66 @@ class BuildTests(unittest.TestCase):
                 self.check()
             self.assertEqual(self.helpers(), ["FilmService"])
             self.assertEqual(self.helpers(), ["FilmService"])
+
+    def check_copied_directory(self):
+        docs = self.root / "packages/Loom/Sources/Interface/Docs"
+        local = docs / "build/Local Guide.md"
+        self.write(docs / "guide.md", "public")
+        self.git("add", "packages/Loom/Sources/Interface/Docs/guide.md")
+        self.git("config", "core.autocrlf", "true")
+
+        def describe(folder):
+            answer = self.describe(folder)
+            if folder.name == "Loom":
+                next(target for target in answer["targets"] if target["name"] == "Interface")["resources"] = [{"path": str(docs), "rule": {"copy": {}}}]
+            return answer
+
+        def rebuild():
+            with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+                self.check()
+            self.assertEqual(self.helpers(), ["FilmService"])
+            self.check()
+
+        with patch.object(LinkedSources, "ask", staticmethod(describe)):
+            self.helpers()
+            self.write(docs.parent / "build/notes.log", "not copied")
+            self.assertEqual(self.helpers(), [])
+            local.parent.mkdir()
+            local.write_bytes(b"draft")
+            rebuild()
+            local.unlink()
+            rebuild()
+            local.write_bytes(b"one\n")
+            rebuild()
+            local.write_bytes(b"one\r\n")
+            rebuild()
+            self.git("add", "-f", "--", str(local))
+            self.assertEqual(self.helpers(), [])
+            local.write_bytes(b"one\n")
+            rebuild()
+            local.unlink()
+            rebuild()
+            self.assertEqual(self.helpers(), [])
+
+    def test_an_ignored_file_in_a_copied_directory_is_an_input(self):
+        self.check_copied_directory()
+
+    def test_windows_tracks_ignored_files_in_copied_directories(self):
+        self.shared_windows_build()
+        self.check_copied_directory()
+
+    def test_an_ignored_resource_file_can_be_reused_until_its_contents_change(self):
+        self.write(".gitignore", "build\nbin\nlocal.txt\n")
+        asset = "packages/Films/Sources/FilmService/local.txt"
+        prefix = "x" * (256 * 1024)
+        self.write(asset, prefix + "a")
+        self.helpers()
+        self.assertEqual(self.helpers(), [])
+        self.write(asset, prefix + "b")
+        with self.assertRaisesRegex(SystemExit, "older: FilmService[.]"):
+            self.check()
+        self.assertEqual(self.helpers(), ["FilmService"])
+        self.assertEqual(self.helpers(), [])
 
     def test_declared_resources_are_inputs_even_when_stamp_leaves_out_their_extension(self):
         def describe(folder):
@@ -360,6 +530,70 @@ class BuildTests(unittest.TestCase):
         self.helpers()
         stamp.begin(self.ready / "FilmService")
         self.assertEqual(self.helpers(), ["FilmService"])
+
+    def build_program(self, *options):
+        arguments = ["build.py", "--unchecked", "--engine", str(self.root / "engine"), "--scratch", str(self.ready.parent), *options]
+        self.write("lib/loom_gpui.dll.lib", "gpui")
+        self.built.clear()
+        build.tracked.cache_clear()
+        helper = build.run
+
+        def run(*command, **kwargs):
+            if command[0] == "swift":
+                if "--show-bin-path" in command and "cwd" not in kwargs:
+                    return str(self.output)
+                return helper(*command, **kwargs)
+            if command[0] == "cargo" and not self.built:
+                self.built.append("cargo")
+
+        with patch.dict(os.environ), patch.object(sys, "argv", arguments), contextlib.redirect_stdout(io.StringIO()), \
+                patch.multiple(build, run=run, call_engine=lambda *_: self.root / "calls", LIBRARY=self.root / "lib",
+                               app_information=lambda *_: {"SOURCE": "DEBUG"}, windows_resource=lambda *_: "resource",
+                               build_app=lambda *_, **__: self.write(self.output / build.PROGRAM("Telegram"), "app"),
+                               build_webkit=Mock(), copy_plane=Mock(), copy_data=Mock(), files=lambda _: [],
+                               inputs=lambda *_: "same", native_builds=lambda _: []):
+            build.main()
+        return self.built
+
+    def check_ready_programs(self):
+        record = self.ready.parent / "last-build.json"
+        photo = build.PROGRAM("PhotoService")
+        self.build_program()
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program("--only-app"), [])
+        (self.ready / "PhotoService" / photo).unlink()
+        self.assertTrue((self.output / photo).is_file())
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService[.]"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        self.assertFalse(record.exists())
+        self.assertEqual(self.build_program(), ["cargo", "PhotoService"])
+        record.unlink()
+        self.assertEqual(self.build_program("--only-app"), ["cargo"])
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program("--only-app"), [])
+        self.write(self.ready / "PhotoService" / stamp.NAME, "older")
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
+            self.build_program("--only-app")
+        self.assertEqual(self.built, [])
+        rebuilt = ["PhotoService", "FilmService"] if build.SYSTEM == "Windows" else ["PhotoService"]
+        self.assertEqual(self.build_program(), ["cargo", *rebuilt])
+        with patch.object(build, "fingerprints", side_effect=AssertionError):
+            self.assertEqual(self.build_program(), [])
+
+    def test_an_unchanged_app_still_needs_the_ready_helpers(self):
+        self.check_ready_programs()
+
+    def test_an_unchanged_windows_app_still_needs_the_ready_helpers(self):
+        self.shared_windows_build()
+        self.check_ready_programs()
+
+    def test_a_helper_without_a_fingerprint_keeps_the_app_from_skipping_the_next_build(self):
+        (self.root / "core-xprojects/films/build/x64/stamp").unlink()
+        self.build_program()
+        self.assertEqual(self.build_program(), ["cargo", "PhotoService"])
+        with self.assertRaisesRegex(SystemExit, "older: PhotoService"):
+            self.build_program("--only-app")
 
     def test_only_the_app_needs_helpers_of_the_same_sources(self):
         with self.assertRaisesRegex(SystemExit, "PhotoService, FilmService"):
@@ -708,6 +942,15 @@ class BuildTests(unittest.TestCase):
         with self.assertRaises(LookupError):
             sources.of(self.root / "packages/Photos", "PhotoService")
 
+    def test_cached_bundle_content_changes_invalidate_bundle_stamp(self):
+        self.shared_windows_build()
+        cached = self.ready / "bundles/Photos_PhotoCore.resources/asset.txt"
+        cached.write_text("corrupted")
+        with self.assertRaises(SystemExit):
+            self.check()
+        self.helpers()
+        self.assertEqual((self.output / "Photos_PhotoCore.resources/asset.txt").read_text(), "one")
+
 
 class ResourceStagingTests(unittest.TestCase):
     def setUp(self):
@@ -736,7 +979,7 @@ class ResourceStagingTests(unittest.TestCase):
                 OFFICIAL_SKINS=root / "skins/OfficialSkins", GRAMMARS=root / "submodules/libprisma/libprisma/grammars.dat",
                 LIBRARY=root / "packages/Loom/target/release", SYSTEM_HEADERS=self.root / "headers", SYSTEM="Linux", PROGRAM=str, run=run, products=lambda *_, **__: self.output,
                 call_engine=lambda *_, **__: root / "calls/lib", rust_library=lambda *_, **__: True,
-                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: None), contextlib.redirect_stdout(io.StringIO()) as printed:
+                app_information=lambda *_, **__: {"SOURCE": "DEBUG"}, build_helpers=lambda *_, **__: True), contextlib.redirect_stdout(io.StringIO()) as printed:
             build.main()
         return printed.getvalue().splitlines()[-1]
 
@@ -1058,6 +1301,21 @@ class FfmpegPreflightTests(unittest.TestCase):
         self.assertEqual(self.began, [self.jobs])
         self.assertEqual(self.films, [])
 
+    def test_interrupted_engine_staging_stops_both_builds_until_restaged(self):
+        self.library()
+        self.ffmpeg_header()
+        marker = self.engine / "cache/unfinished"
+        self.write(marker)
+        for arguments in ((), ("--only-app",)):
+            with self.subTest(arguments=arguments):
+                message = self.start(*arguments)
+                self.assertIn(f'Run python -B tools/engine/stage.py "{self.engine}"', message)
+                self.assertIn("submodules/telegram-ios", message)
+                self.assertEqual(self.commands, [])
+        marker.unlink()
+        self.assertEqual(self.start(), "the call engine build began")
+        self.assertEqual(self.start("--only-app"), "only-app went past the preflight")
+
     def test_interrupted_ffmpeg_cache_needs_tools_even_with_the_header(self):
         self.library()
         self.ffmpeg_header()
@@ -1228,6 +1486,40 @@ class RecordTests(unittest.TestCase):
                 self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
 
 
+class FootprintTests(unittest.TestCase):
+    def test_child_directories_use_the_scan_instead_of_reopening_each_path(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            child = root / "Sources"
+            child.mkdir()
+            (child / "Page.swift").write_text("one")
+            with patch.object(os, "stat", wraps=os.stat) as lookup:
+                before = build.unchanged.footprint([root])
+            self.assertNotIn(str(child), [call.args[0] for call in lookup.call_args_list])
+            info = child.stat()
+            os.utime(child, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
+            self.assertNotEqual(before, build.unchanged.footprint([root]))
+
+    def test_removed_child_during_scan_disables_reuse(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            child = root / "Sources"
+            child.mkdir()
+            scan = os.scandir
+
+            def remove_after_listing(folder):
+                if folder == str(root):
+                    with scan(folder) as entries:
+                        listed = list(entries)
+                        self.assertTrue(listed[0].is_dir())
+                    child.rmdir()
+                    return contextlib.nullcontext(listed)
+                return scan(folder)
+
+            with patch.object(os, "scandir", remove_after_listing):
+                self.assertIsNone(build.unchanged.inputs([root], []))
+
+
 @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
 class UnchangedTests(unittest.TestCase):
     checkout, start = ResourceStagingTests.checkout, ResourceStagingTests.start
@@ -1271,6 +1563,18 @@ class UnchangedTests(unittest.TestCase):
         date = self.source.stat().st_mtime_ns
         self.source.write_text(self.source.read_text()[::-1])
         os.utime(self.source, ns=(date, date))
+
+    def test_packing_the_first_skin_does_not_make_the_next_build_stale(self):
+        skins = self.tree / "skins/OfficialSkins"
+        archive = skins / "default.tgskin"
+        archive.unlink()
+        font = self.write(skins / "Fonts/Example.ttf")
+        self.check_builds_once()
+        self.assertTrue(archive.is_file())
+        self.write(font, "changed")
+        self.check_builds_once()
+        archive.unlink()
+        self.check_builds_once()
 
     def test_whatever_a_build_reads_or_makes_is_built_again_once_it_changed(self):
         recipe = self.write(self.tree / "core-xprojects/ffmpeg/build.sh")

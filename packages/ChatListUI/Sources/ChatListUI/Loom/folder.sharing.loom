@@ -85,7 +85,7 @@ on primary() {
     if button.enabled && !joining {
         if folder.mode == "join" || folder.mode == "updates" {
             if (folder.mode == "updates" || folderExists()) && pendingSelection() == 0 {
-                if folder.mode == "updates" { folders.dismissUpdates() }
+                if folder.mode == "updates" && folder.updatesFolderId != nil { folders.dismissUpdates(folder.updatesFolderId) }
                 ui.done()
             } else {
                 joining = true
@@ -205,7 +205,7 @@ component FolderHeading(badge) {
             }
             FolderSideLabel(title: l10n("SharedFolder.Title.Personal"), leading: false).margin(trailing: -132)
         }.pixelCenter("round")
-    }.justify(.center).pixelCenter("round").frame(width: 340, height: 36).clip()
+    }.justify(.center).pixelCenter("round").fillWidth().frame(height: 36).clip()
 }
 
 component FolderPeerCard(peers) {

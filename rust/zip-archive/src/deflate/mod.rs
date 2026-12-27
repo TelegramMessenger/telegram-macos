@@ -71,6 +71,7 @@ struct Piece {
 }
 
 pub struct Deflater {
+    threads: usize,
     links: Vec<Links>,
     symbols: Vec<u32>,
     buffers: Vec<Vec<u32>>,
@@ -80,7 +81,8 @@ pub struct Deflater {
 impl Deflater {
     pub fn new(threads: usize) -> Self {
         Self {
-            links: (0..threads.max(1)).map(|_| Links::new()).collect(),
+            threads: threads.max(1),
+            links: Vec::new(),
             symbols: Vec::new(),
             buffers: Vec::new(),
             outputs: Vec::new(),
@@ -88,12 +90,15 @@ impl Deflater {
     }
 
     pub fn batch_size(&self) -> usize {
-        self.links.len() * SEGMENT * 2
+        self.threads * SEGMENT * 2
     }
 
     pub fn run(&mut self, parts: &mut [Part]) {
         let work: usize = parts.iter().map(|part| part.bytes.len()).sum();
-        let threads = (work / WORTH_A_THREAD).clamp(1, self.links.len());
+        let threads = (work / WORTH_A_THREAD).clamp(1, self.threads);
+        if self.links.len() < threads {
+            self.links.resize_with(threads, Links::new);
+        }
         let mut segments = Vec::new();
         for part in parts.iter() {
             split(part, threads, &mut self.buffers, &mut segments);

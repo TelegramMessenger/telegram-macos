@@ -143,3 +143,31 @@ test "a typed name offers no account past the last place" {
     set(list: ["ready": true, "accountsLimit": 3, "premiumBlocked": true, "recent": [], "me": nil, "peers": [["id": "11", "peerId": "11", "title": "Work", "premium": false], ["id": "12", "peerId": "12", "title": "Home", "premium": false], ["id": "13", "peerId": "13", "title": "Club", "premium": false]]])
     expect(count(listItems()) == 1 && listItems()[0].id == "11")
 }
+
+test "Return opens the chat chosen with Down when more matches arrive" {
+    set(query: "al", list: ["ready": true, "query": "al", "complete": false, "recent": [], "peers": [
+        ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["down"])
+    expect(highlighted == "2")
+    set(list: [...list, "complete": true, "peers": list.peers + [["id": "3", "peerId": "3", "title": "Alan"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["return"])
+    expectCall("navigate.pushChat", args: ["2", "al"])
+}
+
+test "Quick Search starts at the first match for a new query or a missing chat" {
+    set(query: "a", list: ["ready": true, "query": "a", "recent": [], "peers": [
+        ["id": "1", "peerId": "1", "title": "Alice"], ["id": "2", "peerId": "2", "title": "Alex"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["down"])
+    set(query: "al", list: [...list, "query": "al"])
+    handle("change", args: ["list"])
+    expect(highlighted == "1")
+    set(list: [...list, "peers": [list.peers[1]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "2")
+    set(list: [...list, "peers": []])
+    handle("change", args: ["list"])
+    expect(highlighted == "")
+}

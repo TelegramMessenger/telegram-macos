@@ -5,6 +5,46 @@ pub type Mat4 = [f32; 16];
 
 pub const IDENTITY: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
+const APPLE: bool = cfg!(all(target_vendor = "apple", target_arch = "aarch64"));
+
+#[inline(always)]
+fn add_product(a: f32, b: f32, c: f32) -> f32 {
+    if APPLE { a.mul_add(b, c) } else { a * b + c }
+}
+
+pub fn reciprocal_first(x: f32) -> f32 {
+    if APPLE && x.is_normal() {
+        let bits = x.abs().to_bits();
+        let bucket = 256 + ((bits >> 15) & 255);
+        let significand = (262_144 + bucket) / (2 * bucket + 1);
+        let estimate = significand as f32 * 2f32.powi(-8 - ((bits >> 23) as i32 - 126));
+        if x < 0.0 { -estimate } else { estimate }
+    } else {
+        x.recip()
+    }
+}
+
+pub fn reciprocal(x: f32) -> f32 {
+    if APPLE && x.is_normal() {
+        let magnitude = x.abs();
+        let bits = magnitude.to_bits();
+        let bucket = 256 + ((bits >> 15) & 255);
+        let significand = (262_144 + bucket) / (2 * bucket + 1);
+        let exponent = (bits >> 23) as i32 - 126;
+        let estimate = significand as f32 * 2f32.powi(-8 - exponent);
+        let mut value = if x < 0.0 { -estimate } else { estimate };
+        if !value.is_normal() {
+            return x.recip();
+        }
+        for _ in 0..2 {
+            value *= (-x).mul_add(value, 2.0);
+        }
+        value
+    } else {
+        x.recip()
+    }
+}
+
 #[inline(always)]
 pub fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
@@ -62,7 +102,11 @@ pub fn inverse3(m: &Mat3) -> Mat3 {
 pub fn mul_vec3(m: &Mat3, v: Vec3) -> Vec3 {
     let mut out = [0.0; 3];
     for (row, slot) in out.iter_mut().enumerate() {
-        *slot = m[row] * v[0] + m[3 + row] * v[1] + m[6 + row] * v[2];
+        *slot = if APPLE {
+            add_product(m[6 + row], v[2], add_product(m[3 + row], v[1], m[row] * v[0]))
+        } else {
+            m[row] * v[0] + m[3 + row] * v[1] + m[6 + row] * v[2]
+        };
     }
     out
 }
@@ -71,8 +115,13 @@ pub fn mul_vec3(m: &Mat3, v: Vec3) -> Vec3 {
 pub fn mul_vec4(m: &Mat4, v: Vec4) -> Vec4 {
     let mut out = [0.0; 4];
     for (row, slot) in out.iter_mut().enumerate() {
-        let first = m[row] * v[0] + m[4 + row] * v[1];
-        *slot = first + m[8 + row] * v[2] + m[12 + row] * v[3];
+        *slot = if APPLE {
+            let first = add_product(m[4 + row], v[1], m[row] * v[0]);
+            add_product(m[12 + row], v[3], add_product(m[8 + row], v[2], first))
+        } else {
+            let first = m[row] * v[0] + m[4 + row] * v[1];
+            first + m[8 + row] * v[2] + m[12 + row] * v[3]
+        };
     }
     out
 }
@@ -125,7 +174,26 @@ impl Minors {
 }
 
 pub fn determinant4(m: &Mat4) -> f32 {
+    if APPLE {
+        return determinant4_fused(m);
+    }
     Minors::new(m).determinant()
+}
+
+fn determinant4_fused(m: &Mat4) -> f32 {
+    let (c0, c1, c2, c3) = (column4(m, 0), column4(m, 1), column4(m, 2), column4(m, 3));
+    let lane = |l: usize| {
+        let at = |column: &Vec4, shift: usize| column[(l + shift) % 4];
+        let (v4, v5, v6, v7, v16) = (at(&c1, 1), at(&c2, 2), at(&c3, 3), at(&c2, 3), at(&c3, 2));
+        let first = v6.mul_add(v5, v7 * -v16);
+        let (v18, v3, v2) = (at(&c1, 2), at(&c3, 1), at(&c2, 1));
+        let second = v3.mul_add(v7, v2 * -v6);
+        let third = first.mul_add(v4, v18 * second);
+        let fourth = v16.mul_add(v2, v5 * -v3);
+        c0[l] * fourth.mul_add(at(&c1, 3), third)
+    };
+    let products = [lane(0), lane(1), lane(2), lane(3)];
+    (products[0] - products[1]) + (products[2] - products[3])
 }
 
 pub fn inverse4(m: &Mat4) -> Mat4 {
@@ -175,8 +243,13 @@ pub fn normal_transform(m: &Mat4) -> (Mat3, bool) {
     (matrix, determinant < 0.0)
 }
 
+pub fn length4(value: Vec4) -> f32 {
+    let [x, y, z, w] = value.map(|part| part * part);
+    if APPLE { ((x + z) + (y + w)).sqrt() } else { (x + y + z + w).sqrt() }
+}
+
 pub fn quaternion(value: Vec4) -> Vec4 {
-    let length = (value[0] * value[0] + value[1] * value[1] + value[2] * value[2] + value[3] * value[3]).sqrt();
+    let length = length4(value);
     if length.is_finite() && length > 1e-6 {
         [value[0] / length, value[1] / length, value[2] / length, value[3] / length]
     } else {
@@ -189,6 +262,16 @@ pub fn real_first_quaternion(w: f32, x: f32, y: f32, z: f32) -> Vec4 {
 }
 
 pub fn quaternion_multiply(a: Vec4, b: Vec4) -> Vec4 {
+    if APPLE {
+        let first = [b[3], -b[2], b[1], -b[0]];
+        let second = [b[2], b[3], -b[0], -b[1]];
+        let third = [-b[1], b[0], b[3], -b[2]];
+        return std::array::from_fn(|lane| {
+            let left = third[lane].mul_add(a[2], b[lane] * a[3]);
+            let right = first[lane].mul_add(a[0], second[lane] * a[1]);
+            left + right
+        });
+    }
     let (ai, bi) = ([a[0], a[1], a[2]], [b[0], b[1], b[2]]);
     let c = cross(ai, bi);
     let mut out = [0.0; 4];
@@ -200,6 +283,24 @@ pub fn quaternion_multiply(a: Vec4, b: Vec4) -> Vec4 {
 }
 
 pub fn matrix3_from_quaternion(q: Vec4) -> Mat3 {
+    if APPLE {
+        let mut m = [0.0; 9];
+        for i in 0..3 {
+            let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+            let next = (i + 1) % 4;
+            let second = q[next] * q[next];
+            let mut diagonal = add_product(q[i], q[i], if next == 3 { second } else { -second });
+            for step in 2..4 {
+                let axis = (i + step) % 4;
+                let part = q[axis];
+                diagonal = add_product(if axis == 3 { part } else { -part }, part, diagonal);
+            }
+            m[i * 3 + i] = diagonal;
+            m[i * 3 + j] = 2.0 * add_product(q[i], q[j], q[k] * q[3]);
+            m[i * 3 + k] = 2.0 * add_product(q[i], q[k], -q[j] * q[3]);
+        }
+        return m;
+    }
     let (xx, yy, zz) = (q[0] * q[0], q[1] * q[1], q[2] * q[2]);
     let (xy, xz, yz) = (q[0] * q[1], q[0] * q[2], q[1] * q[2]);
     let (xw, yw, zw) = (q[0] * q[3], q[1] * q[3], q[2] * q[3]);
@@ -230,18 +331,19 @@ pub fn quaternion_from_axis_angle(angle: f32, axis: Vec3) -> Vec4 {
 pub fn quaternion_from_matrix(m: &Mat3) -> Vec4 {
     let (a, b, c) = (column3(m, 0), column3(m, 1), column3(m, 2));
     let trace = a[0] + b[1] + c[2];
+    let ratio = |value: f32, r: f32| if APPLE { value * reciprocal(r) } else { value / r };
     if trace >= 0.0 {
         let r = 2.0 * (1.0 + trace).sqrt();
-        [(b[2] - c[1]) / r, (c[0] - a[2]) / r, (a[1] - b[0]) / r, r / 4.0]
+        [ratio(b[2] - c[1], r), ratio(c[0] - a[2], r), ratio(a[1] - b[0], r), r * 0.25]
     } else if a[0] >= b[1] && a[0] >= c[2] {
         let r = 2.0 * (1.0 - b[1] - c[2] + a[0]).sqrt();
-        [r / 4.0, (a[1] + b[0]) / r, (a[2] + c[0]) / r, (b[2] - c[1]) / r]
+        [r * 0.25, ratio(a[1] + b[0], r), ratio(a[2] + c[0], r), ratio(b[2] - c[1], r)]
     } else if b[1] >= c[2] {
         let r = 2.0 * (1.0 - a[0] - c[2] + b[1]).sqrt();
-        [(a[1] + b[0]) / r, r / 4.0, (b[2] + c[1]) / r, (c[0] - a[2]) / r]
+        [ratio(a[1] + b[0], r), r * 0.25, ratio(b[2] + c[1], r), ratio(c[0] - a[2], r)]
     } else {
         let r = 2.0 * (1.0 - a[0] - b[1] + c[2]).sqrt();
-        [(a[2] + c[0]) / r, (b[2] + c[1]) / r, r / 4.0, (a[1] - b[0]) / r]
+        [ratio(a[2] + c[0], r), ratio(b[2] + c[1], r), r * 0.25, ratio(a[1] - b[0], r)]
     }
 }
 
@@ -274,23 +376,47 @@ pub fn decompose(m: &Mat4) -> (Vec3, Vec4, Vec3) {
     (translation, quaternion(rotation), scale)
 }
 
+pub fn dot4(a: Vec4, b: Vec4) -> f32 {
+    let [x, y, z, w] = std::array::from_fn(|index| a[index] * b[index]);
+    if APPLE { (x + z) + (y + w) } else { x + y + z + w }
+}
+
+pub fn rotation_normalize(value: Vec4) -> Vec4 {
+    if !APPLE {
+        let length = length4(value);
+        return value.map(|part| part / length);
+    }
+    let [x, y, z, w] = value.map(|part| part * part);
+    let square = (x + z) + (y + w);
+    if square == 0.0 {
+        return [0.0, 0.0, 0.0, 1.0];
+    }
+    if !(0.25..4.0).contains(&square) {
+        return quaternion(value);
+    }
+    let base = if square >= 1.0 { 0.5 } else { 1.0 };
+    let m = f64::from(square * base * base);
+    let steps = if m < 0.5 { 512.0 } else { 256.0 };
+    let midpoint = ((m * steps).floor() + 0.5) / steps;
+    let mut estimate = (256.0 / midpoint.sqrt()).round() as f32 / 256.0 * base;
+    for _ in 0..2 {
+        estimate *= (-square).mul_add(estimate * estimate, 3.0) * 0.5;
+    }
+    value.map(|part| part * estimate)
+}
+
 pub fn slerp(start: Vec4, end: Vec4, t: f32) -> Vec4 {
-    let dot4 = |a: Vec4, b: Vec4| a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
-    let len4 = |a: Vec4| dot4(a, a).sqrt();
     let sinc = |x: f32| if x == 0.0 { 1.0 } else { x.sin() / x };
-    let to = if dot4(start, end) >= 0.0 { end } else { [-end[0], -end[1], -end[2], -end[3]] };
-    let difference = [start[0] - to[0], start[1] - to[1], start[2] - to[2], start[3] - to[3]];
-    let sum = [start[0] + to[0], start[1] + to[1], start[2] + to[2], start[3] + to[3]];
-    let angle = 2.0 * len4(difference).atan2(len4(sum));
-    let scale = 1.0 / sinc(angle);
-    let from_weight = sinc((1.0 - t) * angle) * scale * (1.0 - t);
+    let to = if dot4(start, end) >= 0.0 { end } else { end.map(|part| -part) };
+    let difference: Vec4 = std::array::from_fn(|index| start[index] - to[index]);
+    let sum: Vec4 = std::array::from_fn(|index| start[index] + to[index]);
+    let angle = 2.0 * length4(difference).atan2(length4(sum));
+    let whole = sinc(angle);
+    let scale = if APPLE { reciprocal(whole) } else { 1.0 / whole };
+    let before = (1.0 - t) * angle;
+    let first = if before.to_bits() == angle.to_bits() { whole } else { sinc(before) };
+    let from_weight = first * scale * (1.0 - t);
     let to_weight = sinc(t * angle) * scale * t;
-    let mixed = [
-        from_weight * start[0] + to_weight * to[0],
-        from_weight * start[1] + to_weight * to[1],
-        from_weight * start[2] + to_weight * to[2],
-        from_weight * start[3] + to_weight * to[3],
-    ];
-    let length = len4(mixed);
-    [mixed[0] / length, mixed[1] / length, mixed[2] / length, mixed[3] / length]
+    let mixed: Vec4 = std::array::from_fn(|index| add_product(from_weight, start[index], to_weight * to[index]));
+    rotation_normalize(mixed)
 }

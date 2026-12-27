@@ -67,6 +67,11 @@ fn quote(value: &str, text: &mut String) {
     text.push('"');
 }
 
+pub fn page_html(configuration: &str) -> String {
+    let safe = configuration.replace('<', "\\u003c");
+    PAGE.replace(CONFIGURATION_PLACE, &safe)
+}
+
 impl Configuration<'_> {
     pub fn page(&self) -> String {
         let mut salt = Vec::new();
@@ -87,6 +92,6 @@ impl Configuration<'_> {
             self.iterations,
             salt
         );
-        PAGE.replace(CONFIGURATION_PLACE, &configuration)
+        page_html(&configuration)
     }
 }

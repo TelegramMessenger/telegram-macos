@@ -166,21 +166,15 @@ open class WPLayout: Equatable {
     public static func previewSpans(site: String?, title: String?, separatesBody: Bool, body: String?, entities: [MessageTextEntity], parent: Message,
                                     context: any AccountContextProtocol, chatInteraction: ChatInteraction, fontSize: CGFloat, presentation: WPLayoutPresentation,
                                     parsing: [MessageTextEntityType]?, dotInMention: Bool) -> ChatTextSpans {
-        var head: [ChatTextSpans.Segment] = []
-        if let site {
-            head.append(.init(site, color: presentation.activity.main, font: .medium(.text)))
-            head.append(.init("\n", font: .normal(.text)))
-        }
-        if let title {
-            head.append(.init(title, color: presentation.text, font: .medium(fontSize)))
-            if separatesBody { head.append(.init("\n", font: .normal(.text))) }
-        }
-        var spans = ChatTextSpans(segments: head, color: presentation.text, font: .normal(fontSize))
+        var spans = ChatTextSpans(segments: [
+            site.map { .init($0 + "\n", color: presentation.activity.main, font: .medium(fontSize)) },
+            title.map { .init(separatesBody ? $0 + "\n" : $0, color: presentation.text, font: .medium(fontSize)) }
+        ].compactMap { $0 }, color: presentation.text, font: .normal(fontSize))
         if let body {
             let openInfo = chatInteraction.openInfo
             let blocks = ChatTextSpans.Blocks(quote: .init(main: theme.colors.accent), code: theme.chat.bubble(false, false).activity, pre: presentation.text,
                                               isDark: theme.colors.isDark)
-            spans = spans.appending(ChatMessageEntities.entitySpans(body, entities: entities, message: nil, context: context, fontSize: fontSize, textColor: presentation.text,
+            spans = spans.appending(ChatMessageEntities.entitySpans(body, entities: entities, message: parent, context: context, fontSize: fontSize, textColor: presentation.text,
                                                                     linkColor: presentation.link, codeColor: presentation.text, emoji: .embedded(parent.associatedMedia),
                                                                     blocks: blocks) { type, text in
                 ChatMessageEntities.linkValue(type, text: text, message: nil, context: context, openInfo: openInfo, botCommand: { _ in }, hashtag: { _ in },

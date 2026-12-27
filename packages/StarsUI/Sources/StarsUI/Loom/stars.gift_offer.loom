@@ -172,6 +172,7 @@ on offerConfirmed() {
                 sending = false
                 canClose = true
                 button = buttonFor(amount(amountText, currency))
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
         }
     }

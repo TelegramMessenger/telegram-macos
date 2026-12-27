@@ -480,10 +480,6 @@ public final class ReplyForwardMessageObject: ShareObject {
     }
 }
 
-public enum ForwardMessagesResult: Hashable {
-    case draftPrepared, destinationReady, accepted, partiallyAccepted, rejected, acceptanceUnknown, sourceUnavailable, targetUnavailable, restricted, completionUnknown
-}
-
 public final class ForwardMessagesObject: ShareObject {
     let messages: [Message]
     public let forwardingAnalyticsContext: AnalyticsContext
@@ -512,7 +508,7 @@ public final class ForwardMessagesObject: ShareObject {
         }
     }
 
-    public func performObserved(to peerId: PeerId, threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<ForwardMessagesResult, String> {
+    public func performObserved(to peerId: PeerId, threadId: Int64?, comment: ChatTextInputState? = nil, sendPaidMessageStars: [PeerId: StarsAmount] = [:]) -> Signal<ChatHistoryForwardResult, String> {
         let origin = shareAnalyticsContext(context, inherited: forwardingAnalyticsContext, restricting: [peerId])
         return Signal { subscriber in
             origin.withPresentation {
@@ -529,7 +525,7 @@ public final class ForwardMessagesObject: ShareObject {
         }
     }
 
-    private func performForward(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext, observedResult: ((ForwardMessagesResult) -> Void)? = nil) -> Signal<Never, String> {
+    private func performForward(to peerIds: [PeerId], threadId: Int64?, comment: ChatTextInputState?, sendPaidMessageStars: [PeerId: StarsAmount], analyticsContext: AnalyticsContext, observedResult: ((ChatHistoryForwardResult) -> Void)? = nil) -> Signal<Never, String> {
         if containsRichText, peerIds.contains(where: { $0.namespace == Namespaces.Peer.SecretChat }) {
             observedResult?(.restricted)
             return .complete()
@@ -577,8 +573,8 @@ public final class ForwardMessagesObject: ShareObject {
                     let allowedComment = peer.canSendMessage() ? nonEmptyComment : nil
                     if threadId == nil, let chat = chatSession(navigation.controller), chat.chatLocation == .peer(peerId), chat.chatInteraction.mode == .history {
                         chat.inheritAnalyticsContext(origin)
-                        chat.chatInteraction.update { current in
-                            current.withoutSelectionState().updatedInterfaceState { $0.withUpdatedForwardMessageIds(resolvedIds).withUpdatedInputState(allowedComment ?? current.effectiveInput) }
+                        chat.chatInteraction.update {
+                            $0.withoutSelectionState().updatedInterfaceState { $0.withUpdatedForwardMessageIds(resolvedIds).withUpdatedDraft(allowedComment) }
                         }
                         observedResult?(.draftPrepared)
                         return .complete()

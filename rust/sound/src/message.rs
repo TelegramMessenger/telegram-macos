@@ -59,7 +59,7 @@ impl Message {
         tags.extend_from_slice(&(version.len() as u32).to_le_bytes());
         tags.extend_from_slice(version.as_bytes());
         tags.extend_from_slice(&[0; 4]);
-        tags.resize((tags.len() + 512).div_ceil(255) * 255 - 1, 0);
+        tags.resize((tags.len() + 767) / 255 * 255 - 1, 0);
         let mut track = Track { pages: Pages::new(serial), packet: [0; LARGEST_PACKET], size: None, encoded: 0 };
         for packet in [&head[..], &tags] {
             track.pages.add(packet, 0, false);

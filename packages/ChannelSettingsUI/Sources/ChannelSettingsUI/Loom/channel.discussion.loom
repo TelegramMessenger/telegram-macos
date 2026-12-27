@@ -1,3 +1,4 @@
+meta host = "ChannelSettingsUI.DiscussionPage"
 meta analytics = "peer_info.discussion"
 meta navigationTitleState = "titleKey"
 meta ready = "linked"

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="130" height="88" viewBox="0 0 130 88">
+
+<defs>
+  <marker id="point" markerUnits="userSpaceOnUse" viewBox="0 0 10 10" markerWidth="9" markerHeight="9" refX="5" refY="5">
+    <circle cx="5" cy="5" r="4" fill="#d9865b"/>
+  </marker>
+</defs>
+<path d="M17 65A22 19 0 1 1 56 42Q68 12 99 28M40 70C66 83 89 67 105 57" fill="none"
+      stroke="#456f87" stroke-width="2" marker-start="url(#point)" marker-mid="url(#point)" marker-end="url(#point)"/>
+
+</svg>

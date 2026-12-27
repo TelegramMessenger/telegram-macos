@@ -1,12 +1,10 @@
 use crate::canvas::{MOST_THREADS, Part, Plan, Size, enlarged, turned};
-use crate::cells::Cell;
+use crate::cells::{Cell, Stop};
 use crate::directory::{Directory, FileBytes, Tag, word_size};
-use crate::fax::{FaxReader, Layout, Scheme};
 use crate::host::Host;
 use crate::jpeg::joined;
 use crate::lab::{Lab, LabEncoding};
 use crate::limits::{MAXIMUM_RAW_BYTES, MAXIMUM_SOURCE_PIXELS, PROFILE_BYTES, SPARE_BYTES, is_valid_source};
-use crate::lzw::LzwReader;
 use crate::pack_bits::PackBitsReader;
 use crate::paint::{Blend, Colors, PackedTones, Painter, opaque};
 use crate::poll::Poll;
@@ -16,6 +14,7 @@ use crate::table::{Levels, Table};
 use crate::unpack::{Kind, Values, unpack_bytes, unpack_words};
 use crate::ycbcr::Ycbcr;
 use std::ops::Range;
+use telegram_picture_compression::{Codes, FaxReader, Layout, LzwReader, Scheme};
 
 const POLL_ROWS: usize = 32;
 
@@ -414,6 +413,7 @@ impl<'a> TiffPicture<'a> {
             },
         };
         let poll = Poll::new(host);
+        let stop = || poll.is_stopped();
         let start = || Worker {
             picture: self,
             source: if is_reversed { &reversed } else { self.file.bytes },
@@ -421,6 +421,7 @@ impl<'a> TiffPicture<'a> {
             tones: tones.as_ref(),
             host,
             poll: &poll,
+            stop: &stop,
             cells: Vec::new(),
             line: Vec::new(),
             scratch: Vec::new(),
@@ -522,6 +523,7 @@ struct Worker<'a> {
     tones: Option<&'a PackedTones>,
     host: &'a dyn Host,
     poll: &'a Poll<'a>,
+    stop: Stop<'a>,
     cells: Vec<Cell<'a>>,
     line: Vec<u8>,
     scratch: Vec<u8>,
@@ -530,6 +532,15 @@ struct Worker<'a> {
     words: Values<u16>,
     blocks: Blocks,
     blank: Vec<u8>,
+}
+
+fn all_zero(bytes: &[u8]) -> bool {
+    let (blocks, tail) = bytes.as_chunks::<128>();
+    blocks.iter().all(|block| *block == [0; 128]) && tail.iter().all(|byte| *byte == 0)
+}
+
+fn codes(bytes: &[u8]) -> Codes {
+    if matches!(bytes, [0, second, ..] if second & 1 == 1) { Codes::Reversed } else { Codes::Early }
 }
 
 impl<'a> Worker<'a> {
@@ -583,7 +594,8 @@ impl<'a> Worker<'a> {
             };
             let range = picture.packed((plane * bands + band) * columns + column, size);
             if let Some(Cell::Lzw(reader)) = self.cells.get_mut(plane) {
-                reader.open(&self.source[range]);
+                let bytes = &self.source[range];
+                reader.open(bytes, codes(bytes));
                 continue;
             }
             self.blocks.has_bytes |= picture.compression == Compression::None && !range.is_empty();
@@ -600,16 +612,12 @@ impl<'a> Worker<'a> {
         let picture = self.picture;
         let bytes = &self.source[range];
         let fax = |scheme, alignment| {
-            Cell::Fax(FaxReader::new(bytes, picture.cell.width, Layout { scheme, alignment }, self.poll))
+            Cell::Fax(FaxReader::new(bytes, picture.cell.width, Layout { scheme, alignment }, self.stop))
         };
         match picture.compression {
             Compression::None if picture.is_reversed() => Cell::Reversed(bytes),
             Compression::None => Cell::Plain(bytes),
-            Compression::Lzw => {
-                let mut reader = LzwReader::new(self.poll);
-                reader.open(bytes);
-                Cell::Lzw(reader)
-            }
+            Compression::Lzw => Cell::Lzw(LzwReader::new(bytes, codes(bytes), self.stop)),
             Compression::PackBits => Cell::PackBits(PackBitsReader::new(bytes, self.poll)),
             Compression::Rle => fax(Scheme::Plain, 8),
             Compression::RleWords => fax(Scheme::Plain, 16),
@@ -647,10 +655,21 @@ impl<'a> Worker<'a> {
             None => painter.paint(row, lifted, output),
         };
         self.line.resize(picture.row_bytes(), 0);
-        if is_direct && picture.predictor == 1 {
+        let preview = if !picture.is_planar && count == picture.width && picture.predictor == 1 {
+            match (&painter.colors, picture.bits, picture.samples, picture.blend) {
+                (Colors::Gray { .. }, 8, 1, _) | (Colors::Rgb, 8, 3, _) | (Colors::Rgb, 8, 4, Blend::Unassociated) => {
+                    part.preview(y, picture.samples)
+                }
+                (Colors::Rgb, 16, 3, _) if matches!(picture.kind, Kind::Words { .. }) => part.preview(y, 3),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if (is_direct && picture.predictor == 1) || preview.is_some() {
             let row = self.cells[0].read(&mut self.line);
             let filled = row.len();
-            if filled == 0 {
+            if filled == 0 && preview.is_none() {
                 return self.paint_blank(part, places, y);
             }
             if filled < picture.row_bytes() {
@@ -659,6 +678,9 @@ impl<'a> Worker<'a> {
                 self.scratch.resize(picture.row_bytes(), 0);
             }
             let row = if filled < picture.row_bytes() { &self.scratch } else { row };
+            if let Some(preview) = preview {
+                return painter.preview(preview, row, picture.kind);
+            }
             return part.paint(places, y, |output| paint(row, output));
         }
         let mut is_blank = true;
@@ -666,6 +688,9 @@ impl<'a> Worker<'a> {
         for (plane, cell) in self.cells.iter_mut().enumerate() {
             let filled = cell.fill(&mut self.line);
             is_blank &= filled == 0;
+            if picture.blend != Blend::Opaque && all_zero(&self.line[..filled]) {
+                return self.paint_blank(part, places, y);
+            }
             self.line[filled..].fill(0);
             match picture.predictor {
                 2 => undo_integers(&mut self.line, picture.bits, step, picture.file.is_little_endian),
@@ -710,6 +735,9 @@ impl<'a> Worker<'a> {
             } else {
                 self.painter.paint(&vec![0u16; size], &mut Vec::new(), &mut self.blank);
             }
+        }
+        if self.blank[..4] == [0; 4] && part.can_skip_clear_row(y) {
+            return;
         }
         part.paint(places, y, |output| output.copy_from_slice(&self.blank[..count]));
     }

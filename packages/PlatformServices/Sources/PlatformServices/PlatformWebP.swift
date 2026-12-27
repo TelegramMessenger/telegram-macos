@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum PlatformWebP {
     public static func encode(_ image: PlatformImage, quality: Double) -> Data? {
@@ -9,29 +10,75 @@ public enum PlatformWebP {
     public static func encode(width: Int, height: Int, pixels: PlatformPixels, quality: Double) -> Data? {
         guard (0 ... 100).contains(quality), (1 ... 16383).contains(width), (1 ... 16383).contains(height), width <= (4 << 20) / height,
               pixels.colorSpace == .sRGB, pixels.premultipliedRGBA.count == width * height * 4 else { return nil }
-        var straight = [UInt8](pixels.premultipliedRGBA)
-        for index in stride(from: 0, to: straight.count, by: 4) {
-            let alpha = Int(straight[index + 3])
-            guard alpha > 0, alpha < 255 else { continue }
-            for channel in index ..< index + 3 { straight[channel] = UInt8(min(255, (Int(straight[channel]) * 255 + alpha / 2) / alpha)) }
+        let raw = pixels.premultipliedRGBA
+        var input = [UInt8]()
+        input.reserveCapacity(24 + raw.count)
+        appendU64(&input, UInt64(bitPattern: Int64(width)))
+        appendU64(&input, UInt64(bitPattern: Int64(height)))
+        appendU64(&input, quality.bitPattern)
+        input.append(contentsOf: raw)
+        let space: UInt64 = pixels.colorSpace == .sRGB ? 0 : 1
+        return telegram_webp_encode(space, input, input.count).bytes.map(Data.init)
+    }
+
+    private static func appendU64(_ out: inout [UInt8], _ value: UInt64) {
+        for shift in 0 ..< 8 { out.append(UInt8(truncatingIfNeeded: value >> (shift * 8))) }
+    }
+}
+
+enum WebPAlphaCoder {
+    static func encode(_ alpha: [UInt8], width: Int, height: Int) -> [UInt8] {
+        guard width >= 1, height >= 1, width <= 16383, height <= 16383 else { return [] }
+        let dims = UInt64(width) | (UInt64(height) << 32)
+        return telegram_webp_alpha(dims, alpha, alpha.count).bytes ?? []
+    }
+}
+
+struct VP8Block {
+    let entries: [Int32]
+
+    init(_ value: (Int, Int) -> Int32) {
+        var entries: [Int32] = []
+        entries.reserveCapacity(16)
+        for y in 0 ..< 4 {
+            for x in 0 ..< 4 { entries.append(value(x, y)) }
         }
-        let planes = WebPPlanes(width: width, height: height, straightRGBA: straight)
-        var encoder = VP8Encoder(planes: planes, quality: Float(quality))
-        guard var picture = encoder.encode() else { return nil }
-        if picture.count % 2 == 1 { picture.append(0) }
-        guard let alpha = planes.alpha else { return file([chunk("VP8 ", picture)]) }
-        let canvas = [0x10, 0, 0, 0, width - 1, (width - 1) >> 8, (width - 1) >> 16, height - 1, (height - 1) >> 8, (height - 1) >> 16]
-        return file([chunk("VP8X", canvas.map { UInt8(truncatingIfNeeded: $0) }), chunk("ALPH", WebPAlphaCoder.encode(alpha, width: width, height: height)), chunk("VP8 ", picture)])
+        self.entries = entries
     }
+}
 
-    private static func chunk(_ name: String, _ content: [UInt8]) -> [UInt8] {
-        Array(name.utf8) + size(content.count) + content + (content.count % 2 == 0 ? [] : [0])
+struct VP8Levels {
+    static let zero = VP8Levels(VP8Block { _, _ in 0 })
+
+    let values: [Int16]
+    let last: Int
+    let hasValues: Bool
+    let detailCount: Int
+
+    init(_ block: VP8Block) {
+        var input = [UInt8]()
+        input.reserveCapacity(64)
+        for entry in block.entries {
+            let word = UInt32(bitPattern: entry)
+            for shift in 0 ..< 4 { input.append(UInt8(truncatingIfNeeded: word >> (shift * 8))) }
+        }
+        var output = [UInt8](repeating: 0, count: 44)
+        guard telegram_webp_levels(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE else {
+            (values, last, hasValues, detailCount) = ([Int16](repeating: 0, count: 16), -1, false, 0)
+            return
+        }
+        var decoded: [Int16] = []
+        decoded.reserveCapacity(16)
+        for index in 0 ..< 16 {
+            let raw = UInt16(output[index * 2]) | UInt16(output[index * 2 + 1]) << 8
+            decoded.append(Int16(bitPattern: raw))
+        }
+        func u32(_ offset: Int) -> UInt32 {
+            UInt32(output[offset]) | UInt32(output[offset + 1]) << 8 | UInt32(output[offset + 2]) << 16 | UInt32(output[offset + 3]) << 24
+        }
+        values = decoded
+        last = Int(Int32(bitPattern: u32(32)))
+        hasValues = u32(36) != 0
+        detailCount = Int(u32(40))
     }
-
-    private static func file(_ chunks: [[UInt8]]) -> Data {
-        let content = Array("WEBP".utf8) + chunks.joined()
-        return Data(Array("RIFF".utf8) + size(content.count) + content)
-    }
-
-    private static func size(_ count: Int) -> [UInt8] { (0 ..< 4).map { UInt8(truncatingIfNeeded: count >> ($0 * 8)) } }
 }

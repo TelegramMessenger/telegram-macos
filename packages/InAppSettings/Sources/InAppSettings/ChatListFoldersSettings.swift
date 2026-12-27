@@ -11,19 +11,16 @@ public extension ChatListFilter {
     }
 }
 
-public struct ChatListFoldersSettings: Codable {
+public struct ChatListFoldersSettings: Codable, SettingsRecord {
 
-    public let sidebar: Bool
-    public let interacted: Bool
+    public var sidebar: Bool
+    public var interacted: Bool
     public static var defaultValue: ChatListFoldersSettings {
         return ChatListFoldersSettings(sidebar: false, interacted: false)
     }
+}
 
-    public init(sidebar: Bool, interacted: Bool) {
-        self.sidebar = sidebar
-        self.interacted = interacted
-    }
-
+extension ChatListFoldersSettings {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
 
@@ -36,13 +33,6 @@ public struct ChatListFoldersSettings: Codable {
 
         try container.encode(Int32(self.sidebar ? 1 : 0), forKey: "t")
         try container.encode(Int32(self.interacted ? 1 : 0), forKey: "i")
-    }
-
-    public func withUpdatedSidebar(_ sidebar: Bool) -> ChatListFoldersSettings {
-        return ChatListFoldersSettings(sidebar: sidebar, interacted: self.interacted)
-    }
-    public func withUpdatedSidebarInteracted(_ interacted: Bool) -> ChatListFoldersSettings {
-        return ChatListFoldersSettings(sidebar: self.sidebar, interacted: interacted)
     }
 }
 

@@ -2,15 +2,17 @@ import ChatModeTypes
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-public final class GiftCatalogAssets: LoomBoundLibrary {
+public final class GiftCatalogAssets: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol, peerId: PeerId, profile: ProfileGiftsContext?
     private let avatars: any LoomPeerAvatarSource
     private let cards: GiftCardsLoom
@@ -21,6 +23,9 @@ public final class GiftCatalogAssets: LoomBoundLibrary {
     private var appearance: Appearance?
     private typealias Asset = (option: GiftCardAsset, revision: Int)
     private var previous: [String: Asset] = [:], items: [String: Asset] = [:], revision = 0
+    private var owned: ProfileGiftsContext?
+    private var available: [String: StarGift.Gift] = [:]
+    private var transferable: [String: ProfileGiftsContext.State.StarGift] = [:]
     lazy var preview: GiftUpgradePreview = GiftUpgradePreview { [weak self] attributes in
         guard let self, let auction = self.preview.auction, self.peerId == self.context.peerId else { return false }
         self.prepared = giftSelfAuction(auction.gift, attributes, context: self.context)
@@ -39,17 +44,75 @@ public final class GiftCatalogAssets: LoomBoundLibrary {
         (screen.layers, screen.images) = (cards.layers, cards.images)
     }
 
-    public func attach(_ screen: LoomScreenController) {
-        stickers = screen.stickerFiles
-        _ = screen.hostObject("giftUpgrade") { preview }
+    public func attach(_ screen: LoomScreenController) { stickers = screen.stickerFiles }
+
+    public func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .giftCatalog else { return preview.observe(read, call, backend, emit) }
+        typealias Recipient = TelegramEngine.EngineData.Item.Peer
+        let engine = context.engine, id = peerId, account = engine.account.peerId
+        let owned = ProfileGiftsContext(account: engine.account, peerId: account, filter: [.unique, .displayed, .hidden])
+        self.owned = owned
+        let jobs = DisposableSet()
+        let recipient = engine.data.subscribe(Recipient.Peer(id: id), Recipient.Birthday(id: id), Recipient.DisallowedGifts(id: id))
+        let state = combineLatest(recipient, engine.payments.cachedStarGifts(), owned.state, appearanceSignal |> map { _ in () })
+        var cached: [StarGift.Gift] = []
+        jobs.add(engine.peers.fetchAndUpdateCachedPeerData(peerId: id).startStrict())
+        jobs.add(engine.payments.keepStarGiftsUpdated().startStrict())
+        jobs.add((state |> deliverOnMainQueue).start(next: { [self] recipient, gifts, ownedState, _ in
+            guard let peer = recipient.0 else { return }
+            let denied: TelegramDisallowedGifts = id == account ? [] : recipient.2 ?? [], (name, products) = prepare(peer, denied)
+            if let gifts { cached = gifts.compactMap { if case let .generic(gift) = $0 { return gift } else { return nil } } }
+            available.removeAll(keepingCapacity: true)
+            transferable.removeAll(keepingCapacity: true)
+            let rows = cached.compactMap { gift -> Value? in
+                let item = "stars.\(gift.id)"
+                guard available[item] == nil, case let .record(cardRecord) = card(item, .initialize(gift)) else { return nil }
+                available[item] = gift
+                return .record(cardRecord.merging(["birthday": .bool(gift.flags.contains(.isBirthdayGift)), "limit": .integer(gift.perUserLimit?.total ?? 0)]))
+            }
+            var seen = Set<Int64>()
+            let collectibles = ownedState.filteredGifts.compactMap { gift -> Value? in
+                guard case let .unique(unique) = gift.gift, seen.insert(unique.id).inserted else { return nil }
+                let item = "owned.\(unique.id)"
+                if !denied.contains(.unique) { transferable[item] = gift }
+                return collectible(item, gift)
+            }
+            emit(LoomAppDataUpdate(["ready": true, "peerId": .peerKey(id), "peerName": .string(name), "avatar": .string(id.avatarName),
+                "user": .bool(id.namespace == Namespaces.Peer.CloudUser), "channel": .bool(id.namespace == Namespaces.Peer.CloudChannel),
+                "birthMonth": .optionalInt(recipient.1?.month), "birthDay": .optionalInt(recipient.1?.day),
+                "rejectsAll": .bool(denied == .All), "noPremium": .bool(denied.contains(.premium)),
+                "noLimited": .bool(denied.contains(.limited)), "noUnlimited": .bool(denied.contains(.unlimited)), "noUnique": .bool(denied.contains(.unique)),
+                "products": .list(products), "gifts": .list(rows), "collectibles": .list(collectibles)]))
+        }))
+        return { [weak self] in
+            jobs.dispose()
+            if self?.owned === owned { self?.owned = nil }
+        }
     }
 
-    public var binding: (recipient: PeerId, appearance: Signal<Void, NoError>,
-        prepare: (EnginePeer, TelegramDisallowedGifts) -> (String, [Value]), card: (String, StarGift.Gift) -> Value,
-        collectible: (String, ProfileGiftsContext.State.StarGift) -> Value,
-        locked: (String, String, [MessageTextEntity]) -> Void, transfer: (Signal<Never, TransferStarGiftError>) -> Void) {
-        (peerId, appearanceSignal |> map { _ in () }, prepare, { self.card($0, .initialize($1)) }, collectible,
-         { self.lockedGiftInfo = ($0, $1, $2) }, { [window = context.hostWindow] signal in startStarGiftTransfer(signal, window: { window }) })
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .transferGift(inputId) = action.fields else { return false }
+        let signal: Signal<Never, TransferStarGiftError> = if let owned, let gift = transferable[inputId], case let .unique(unique) = gift.gift {
+            owned.transferStarGift(prepaid: (gift.transferStars ?? 0) == 0, reference: gift.reference ?? .peer(peerId: context.account.peerId, id: unique.id), peerId: peerId)
+        } else { .fail(.generic) }
+        startStarGiftTransfer(signal, window: { [window = context.hostWindow] in window })
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .giftLock(key) = write.fields else { return preview.write(write, call, backend) }
+        guard let gift = available[key] else { call.fail("cancelled"); return true }
+        guard LoomServerClock.giftIsLocked(until: gift.lockedUntilDate, now: backend.hooks.serverNow) else { call.reply("available"); return true }
+        call.complete(context.engine.payments.checkCanSendStarGift(giftId: gift.id), value: { [self] result in
+            switch result {
+            case .available: return "available"
+            case .failed: return "failed"
+            case let .unavailable(text, entities):
+                lockedGiftInfo = (key, text, entities)
+                return "locked"
+            }
+        })
+        return true
     }
 
     private func prepare(_ peer: EnginePeer, _ denied: TelegramDisallowedGifts) -> (String, [Value]) {

@@ -17,6 +17,16 @@ extension ChatController {
             target = rows.last { ($0.message?.timestamp ?? 0) >= timestamp } ?? rows.first
         } else if mode == .scheduled {
             target = rows.last { $0.message.map { chatDateId(for: $0.timestamp) } == chatDateId(for: timestamp) }
+        } else if mode == .history, chatLocation.threadId == nil, chatInteraction.peerId.namespace != Namespaces.Peer.SecretChat,
+                  (chatInteraction.presentation.cachedData as? CachedChannelData)?.migrationReference == nil,
+                  let view = historyView?.originalView, view.tag == nil, !view.isLoading, !view.isAnchorOnlyWhileLoading,
+                  chatDateId(for: timestamp) == timestamp, let day = chatDateMessageRange(timestamp: timestamp, timeDifference: context.timeDifference),
+                  let first = view.entries.first?.message, first.timestamp < min(timestamp, day.min) || (!view.holeEarlier && view.earlierId == nil),
+                  let message = view.entries.first(where: { $0.message.timestamp >= min(timestamp, day.min) })?.message,
+                  message.timestamp >= max(timestamp, day.min), message.timestamp <= day.max,
+                  message.id.peerId == chatInteraction.peerId, message.id.namespace == Namespaces.Message.Cloud,
+                  let row = rows.first(where: { $0.messages.contains { $0.id == message.id } }) {
+            target = row
         } else if let window, mode == .history || mode == .preview || mode.threadMode != nil {
             let found = context.engine.messages.searchMessageIdByTimestamp(peerId: chatInteraction.peerId, threadId: chatLocation.threadId, timestamp: timestamp)
             return run(.date, pendingToast(found, for: window).start(next: { [weak self] id in
@@ -40,12 +50,8 @@ extension ChatController {
         }
         chatInteraction.jumpToDate = { [weak self] date in self?.jump(to: Int32(date.timeIntervalSince1970)) }
         chatInteraction.scrollToLatest = { [weak self] removeStack in
-            if let strongSelf = self {
-                if removeStack {
-                    strongSelf.historyState = strongSelf.historyState.withClearReplies()
-                }
-                strongSelf.scrollup(force: removeStack)
-            }
+            if removeStack { self?.clearReplyStack() }
+            self?.scrollup(force: removeStack)
         }
         chatInteraction.inlineAudioPlayer = { [weak self] controller in
             if let floor = self?.chatInteraction.hiddenChatsFloor, let controller = controller as? APChatController {
@@ -62,30 +68,9 @@ extension ChatController {
                 return current.updatedSearchMode(.init(inSearch: true, peer: .init(peer), query: nil, tag: nil))
             })
         }
-        chatInteraction.movePeerToInput = { [weak self] (peer) in
-            if let strongSelf = self {
-                let textInputState = strongSelf.chatInteraction.presentation.effectiveInput
-                if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                    let inputText = textInputState.inputText
-                    
-                    let name:String = peer.addressName ?? peer.compactDisplayTitle
-                    
-                    let distance = inputText.utf16.distance(from: range.lowerBound, to: range.upperBound)
-                    let replacementText = name + " "
-                    
-                    let atLength = peer.addressName != nil ? 0 : 1
-                    
-                    let range = strongSelf.chatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                    
-                    if peer.addressName == nil, range.upperBound > range.lowerBound {
-                        let state = strongSelf.chatInteraction.presentation.effectiveInput
-                        var attributes = state.attributes
-                        attributes.append(.uid(range.lowerBound ..< range.upperBound - 1, peer.id.id._internalGetInt64Value()))
-                        let updatedState = ChatTextInputState(inputText: state.inputText, selectionRange: state.selectionRange, attributes: attributes)
-                        strongSelf.chatInteraction.update({$0.withUpdatedEffectiveInputState(updatedState)})
-                    }
-                }
-            }
+        chatInteraction.movePeerToInput = { [weak self] peer in
+            guard let self, case let chat = self.chatInteraction.presentation, chat.state == .normal || chat.state == .editing, let input = chat.effectiveInput.replacingMention(with: peer) else { return }
+            self.chatInteraction.update { $0.withUpdatedEffectiveInputState(input) }
         }
 
         chatInteraction.updateSearchRequest = { [weak self] state in
@@ -93,13 +78,9 @@ extension ChatController {
         }
 
         chatInteraction.setLocationTag = { [weak self] tag in
-            guard let `self` = self else {
-                return
+            self?.chatInteraction.update { current in
+                current.updatedSearchMode(.init(inSearch: true, peer: current.searchMode.peer, query: current.searchMode.query, tag: tag == current.searchMode.tag ? nil : tag))
             }
-            self.chatInteraction.update { current in
-                return current.updatedSearchMode(.init(inSearch: true, peer: current.searchMode.peer, query: current.searchMode.query, tag: tag == current.searchMode.tag ? nil : tag))
-            }
-            
         }
 
         chatInteraction.scrollToTheFirst = { [weak self] in

@@ -24,7 +24,7 @@ class Pipe(queue.Queue):
 
 
 class Code:
-    def place(self, function):
+    def place(self, function, candidates=None):
         return ("caller", "ChatUI") if function == "app.row" else ("mac", "Install.swift")
 
     def natives(self, header, source):
@@ -34,11 +34,28 @@ class Code:
         return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
 
 
-def shown(name, count=2, silent=(), missing=(), text="A"):
-    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+def shown(name, count=2, silent=(), missing=(), text="A", answered=()):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": list(answered), "missing": list(missing)})
 
 
 class PagesTests(unittest.TestCase):
+    def test_swift_scan_prunes_package_build_and_test_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / "Example"
+            mac = root / "Telegram-Mac"
+            for folder in (package, mac):
+                for relative in ("Sources/Z.swift", "Package.swift", ".build/debug/Generated.swift", "Sources/Tests/Fake.swift"):
+                    file = folder / relative
+                    file.parent.mkdir(parents=True, exist_ok=True)
+                    file.write_text(relative, encoding="utf-8")
+            with patch("os.scandir", wraps=pages.os.scandir) as scan:
+                self.assertEqual(list(pages.swift(package).values()), ["Package.swift", "Sources/Z.swift"])
+            visited = {Path(call.args[0]) for call in scan.call_args_list}
+            self.assertNotIn(package / ".build", visited)
+            self.assertNotIn(package / "Sources/Tests", visited)
+            self.assertIn("Sources/Tests/Fake.swift", pages.swift(mac).values())
+
     def test_typed_action_keys(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = {"Actions.swift": 'static var open: Self { .init("old.open") }\nstatic var get: AppAction<(Bool) -> Void, Signal<Int64?, NoError>> { .init("new.get") }'}
@@ -327,6 +344,47 @@ final class Host {
         source += "\nstate peer = nil\nstate userId = 0"
         self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peerId` from its caller")
 
+    def test_refused_page_names_missing_state_guarded_by_its_host(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let text = args.state["text"]?.asString, let language = args.state["toLang"]?.asString else { return nil }
+        guard let peer = args.state["peerId"].flatMap(PeerId.init(loomArgument:)),
+              let id = args.state["messageId"]?.asInt.flatMap(Int32.init(exactly:)) else { return nil }
+    }
+}
+"""}
+        source = 'meta host = "Media.Host"\nstate peerId = ""\nstate messageId = 0'
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        self.assertEqual(pages.row(page, {"id": "sample"}, source, code)[0], "no: needs `messageId`, `text`, `toLang` from its caller")
+
+    def test_refusal_ignores_optional_state_and_defaults(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let title = arguments.state["title"]?.asString ?? fallback else { return nil }
+        let caption = arguments.state["caption"]?.asString
+        guard let id = arguments.state["communityId"].flatMap(PeerId.init(loomArgument:)) else { return nil }
+    }
+}
+"""}
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["communityId"])
+
+    def test_alternative_state_lookups_do_not_make_either_key_required(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let a = args.state["a"]?.asString ?? args.state["b"]?.asString,
+              let id = args.state["id"],
+              let title = args.state["title"]?.asString.flatMap { lookup($0, id) } ?? fallback else { return nil }
+    }
+}
+"""}
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["id"])
+
     def test_refusals_scan_linked_sources_once_for_different_hosts(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = Mock(wraps={"Other.swift": "class Other {}", "Host.swift": """
@@ -384,6 +442,29 @@ final class Host {
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
                 pages.main()
             return output.read_text(encoding="utf-8")
+
+    def test_retry_checks_what_the_page_shows_even_when_counts_match(self):
+        batches = {"day": [], "night": []}
+
+        def start(program, batch):
+            visits = batches[program.theme]
+            visits.append([page["id"] for page in batch])
+            day = program.theme == "day"
+            events = {
+                "a": shown("a", 1, text="Loading…" if day and len(visits) == 1 else "Ready"),
+                "b": shown("b", 0, answered=[] if day else ["app.rows"]),
+                "c": shown("c", 2, text=program.theme),
+                "d": shown("d", 0, answered=["theme.current"] if day else []),
+            }
+            lines = [line for name in visits[-1] for line in ("page-opens " + name, events[name], "page-closed " + name)]
+            return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+        report = self.page_report("abcd", start)
+        for visits in batches.values():
+            self.assertEqual(visits, [["a", "b", "c", "d"], ["a", "b"], ["b"]])
+        self.assertIn("| `a` | yes | one text: “Ready” |", report)
+        self.assertIn("| `b` (day) | yes | empty without its caller |", report)
+        self.assertIn("| `b` (night) | yes | **empty**, though `app.rows` answered |", report)
 
     def test_retry_keeps_findings_by_theme_but_compares_only_the_latest_attempt(self):
         attempts = {"day": 0, "night": 0}
@@ -444,6 +525,56 @@ final class Host {
         self.assertIn("| `c` | yes | empty without its caller |", text)
         self.assertIn("| App actions that nobody registers | `a.unset` |", text)
 
+    def test_function_locations_keep_exact_names_and_first_source_order(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            pages.PACKAGES / "First/A.swift": '"app.open" "app.closeAll" "app.more.open" "bare"',
+            pages.PACKAGES / "Second/B.swift": '"app.open" "app.second" "app.more"',
+            pages.PACKAGES / "Third/C.swift": '"audio.play" "audio.pause"'
+        }
+        code.others = {pages.PACKAGES / "Other/C.swift": '"app.open" "app.close"'}
+        code.mac = {Path("Install.swift"): '"app.open" "app.close" "app.mac"', Path("Later.swift"): '"app.mac"'}
+        candidates = {}
+        for name, expected in [
+            ("app.second", ("caller", "Second")), ("audio.play", ("caller", "Third")),
+            ("app.open", ("caller", "First")), ("audio.pause", ("caller", "Third")),
+            ("app.close", ("package", "Other")), ("app.mac", ("mac", "Install.swift")),
+            ("app.missing", ("nowhere", "")), ("app.more.open", ("caller", "First")),
+            ("bare", ("caller", "First")), ("app", ("nowhere", ""))
+        ]:
+            self.assertEqual(code.place(name, candidates), expected, name)
+
+    def test_table_scans_a_library_once_and_stops_at_the_last_needed_file(self):
+        visited = []
+
+        class Sources(dict):
+            def items(self):
+                for file, text in super().items():
+                    visited.append(file.name)
+                    yield file, text
+
+        code = pages.Code.__new__(pages.Code)
+        code.linked = Sources({
+            pages.PACKAGES / "UI/A.swift": '"unrelated"',
+            pages.PACKAGES / "UI/B.swift": '"app.first"',
+            pages.PACKAGES / "UI/C.swift": '"app.second"',
+            pages.PACKAGES / "UI/D.swift": '"unused"'
+        })
+        code.others = code.mac = {}
+        code.unset = Code().unset
+        day = self.follow("page-opens a", shown("a", missing=["app.first"]), "page-closed a", "page-end")[0].results
+        pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertEqual(visited, ["A.swift", "B.swift"])
+        visited.clear()
+        day["a"]["previous_missing"] = {"app.second"}
+        text = pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertIn("| `app.first`, `app.second` |", text)
+        self.assertEqual(visited, ["A.swift", "B.swift", "C.swift"])
+        code.linked.clear()
+        text = pages.table({"a": {}}, {}, {"day": day}, {}, code)
+        self.assertIn("| `app.first` | nowhere |", text)
+        self.assertIn("| `app.second` | nowhere |", text)
+
     def test_the_table_looks_up_each_function_once_per_report(self):
         def results(extra):
             return self.follow("page-opens a", shown("a", missing=["app.row", "mac.row", "app.row", *extra]), "page-closed a",
@@ -454,7 +585,7 @@ final class Host {
         places = {"app.row": ("caller", "ChatUI"), "mac.row": ("mac", "Install.swift"),
                   "other.row": ("package", "OtherUI"), "new.row": ("nowhere", "")}
         code = Code()
-        with patch.object(code, "place", side_effect=places.__getitem__) as lookup:
+        with patch.object(code, "place", side_effect=lambda name, candidates: places[name]) as lookup:
             text = pages.table(headers, {}, runs, {}, code)
             self.assertIn("| `a` (day) | yes | 2 texts | `mac.row`, `new.row` | `app.row` |", text)
             self.assertIn("| `a` (night) | yes | 2 texts | `mac.row` | `app.row` |", text)
@@ -462,6 +593,7 @@ final class Host {
             self.assertIn("| `other.row` | `OtherUI`, which this program doesn't link | 1: `b` |", text)
             self.assertIn("| `new.row` | nowhere | 1: `a` |", text)
             self.assertCountEqual([call.args[0] for call in lookup.call_args_list], places)
+            self.assertTrue(all(call.args[1] is None for call in lookup.call_args_list))
             lookup.reset_mock()
             places["new.row"] = ("caller", "NewUI")
             text = pages.table(headers, {}, runs, {}, code)
@@ -590,6 +722,22 @@ final class Host {
     def test_a_page_gets_the_chat_of_the_account_that_fits(self):
         self.assertEqual(pages.request({"id": "channel.admins"}, "")["state"]["peerId"], pages.CHANNEL)
         self.assertEqual(pages.request({"id": "peer.members"}, "state userId = 0")["state"]["userId"], pages.USER)
+
+    def test_string_peer_gets_the_sample_id_alongside_the_native_peer(self):
+        header = {"id": "forum.topic", "requires": ["account", "peer"]}
+        source = 'state peer = ""'
+        sample = pages.request(header, source)
+        self.assertEqual(sample["peer"], pages.GROUP)
+        self.assertEqual(sample["state"]["peer"], str(pages.GROUP))
+        boost = pages.request({"id": "boost.reassign", "requires": ["account"]}, source)
+        self.assertEqual(boost["state"]["peer"], str(pages.CHANNEL))
+        page = {"end": "refused", "log": pages.PageLog()}
+        self.assertEqual(pages.reason(page, header, source, Code()), "no: its library refuses the sample account")
+
+    def test_peer_source_keeps_its_record_instead_of_a_sample_id(self):
+        sample = pages.request({"id": "peerinfo.rating"}, "state peer = nil from peers.peer(peerId)")
+        self.assertEqual(sample["peer"], pages.USER)
+        self.assertNotIn("peer", sample["state"])
 
     def test_a_line_of_the_log_is_the_same_in_every_run(self):
         self.assertEqual(pages.clean("2026-12-25 13:57:00.533 Telegram[14:8ffff6c0] /tmp/a/b.sqlite failed at 0x7f12"), "b.sqlite failed at 0x…")
@@ -730,10 +878,37 @@ class ProgramLookupTests(unittest.TestCase):
         program = self.executable(".build/aarch64-unknown-windows-msvc/debug")
         self.survey(program, machine="ARM64")
 
+    def test_windows_default_finds_swiftbuild_x64_debug_without_an_alias(self):
+        program = self.executable(".build/out/Products/Debug-windows-x86_64")
+        self.executable(".build/out/Products/Release-windows-x86_64")
+        self.executable(".build/out/Products/Debug-linux-aarch64", "Telegram")
+        self.survey(program)
+
+    def test_windows_default_finds_swiftbuild_arm64_debug_without_an_alias(self):
+        program = self.executable(".build/out/Products/Debug-windows-aarch64")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_default_accepts_swiftbuild_arm64_spelling(self):
+        program = self.executable(".build/out/Products/Debug-windows-arm64")
+        self.survey(program, machine="ARM64")
+
+    def test_windows_does_not_guess_between_native_and_swiftbuild(self):
+        self.executable(".build/x86_64-unknown-windows-msvc/debug")
+        self.executable(".build/out/Products/Debug-windows-x86_64")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey()
+
+    def test_windows_swiftbuild_rejects_wrong_architecture_and_release(self):
+        self.executable(".build/out/Products/Debug-windows-x86_64")
+        self.executable(".build/out/Products/Release-windows-aarch64")
+        with self.assertRaisesRegex(SystemExit, "--program"):
+            self.survey(machine="ARM64")
+
     def test_windows_existing_debug_alias_takes_precedence(self):
         program = self.executable(".build/debug")
         self.executable(".build/x86_64-unknown-windows-msvc/debug")
         self.executable(".build/aarch64-unknown-windows-msvc/debug")
+        self.executable(".build/out/Products/Debug-windows-x86_64")
         self.survey(program)
 
     def test_explicit_program_takes_precedence(self):

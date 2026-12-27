@@ -45,6 +45,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             return
         }
 
+        if selectsAnotherFolder { loomRows?.cancelSelection() }
         let changedPage = selectsAnotherFolder && folderPager?.activate(data.filter) == true
         if selectsAnotherFolder, let loomRows {
             _ = activeLoomPreparation.swap((data.filter.folderSharingId, loomRows.preparation))
@@ -390,7 +391,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem),
               selectionWillChange(item: item, byClick: true) else { return }
         let isNew = loomRows.selectedKey != key
-        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction) {
+        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction), !context.bindings.rootNavigation().asksWhenReplaced {
             loomRows.select(key)
         }
         selectionDidChange(row: -1, item: item, isNew: isNew)
@@ -409,7 +410,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 return nil
             }
             let isNew = loomRows.selectedKey != key
-            loomRows.select(key)
+            if !context.bindings.rootNavigation().asksWhenReplaced { loomRows.select(key) }
             return (item, isNew)
         }
         if let selection {
@@ -460,7 +461,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let self, let loomRows, let menu, let loomView = loomRows.screen.loomView else { return }
                 let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
                 loomRows.rowMenu.present(menu, in: loomView, options: options) { record in
-                    _ = loomRows.screen.handle("rowMenu", [record])
+                    _ = loomRows.screen.handle("rowMenu", [record, .string(key)])
                 }
             }))
             return
@@ -695,7 +696,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                       !self.context.window.hasTextResponder, !LoomModals.has(in: self.context.window),
                       !self.hasSearchSection, view.window != nil, !view.isHiddenOrHasHiddenAncestor else { return .rejected }
                 let page = key == .PageUp || key == .PageDown ? rows.visiblePage(in: view) : 0
-                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page)).asInt else { return .rejected }
+                guard let step = self.commands.decide("highlightStep", .string(name), .int(rows.order.count), .int(page), .bool(rows.highlightedKey != nil), .bool(view.firstScroll()?.scrollOffset.y ?? 0 <= 0)).asInt else { return .rejected }
                 rows.moveHighlight(step, in: view) { id in
                     guard let item = rows.item(for: id, makeItem: makeLoomItem) else { return false }
                     return self.selectionWillChange(item: item, byClick: false)
@@ -711,11 +712,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func openShortcut(_ index: Int) {
-        guard let rows = loomRows, let first = rows.order.first else { return }
+        guard let rows = loomRows else { return }
         let keys = rows.order
-        let nextHidden = keys.count > 1 && rows.isChatRow(keys[1]) && rows.isHiddenRow(keys[1])
-        guard let i = commands.decide("shortcut", .int(index), .bool(rows.isChatRow(first)),
-                                      .bool(rows.isHiddenRow(first)), .bool(nextHidden)).asInt, keys.indices.contains(i) else { return }
+        let leading = keys.prefix { !rows.isChatRow($0) || rows.isHiddenRow($0) }.count
+        guard let i = commands.decide("shortcut", .int(index), .int(leading)).asInt, keys.indices.contains(i) else { return }
         if !rows.consumeShortcutForReveal(on: keys[i]) {
             openLoomRow(keys[i])
             if let view = rows.screen.loomView { ChatListKeyboardSelection.reveal(keys[i], in: view, topInset: pane.navigationHeight) }
@@ -766,7 +766,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func returnKeyAction() -> KeyHandlerResult {
-        if let loomRows, let key = loomRows.highlightedKey {
+        if let loomRows, let key = loomRows.highlightedKey, commands.decide("returnList", .bool(context.window.hasTextResponder)).isTruthy {
             openLoomRow(key)
             return .invoked
         }
@@ -774,6 +774,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     public override func escapeKeyAction() -> KeyHandlerResult {
+        if loomRows?.cancelSelection() == true { return .invoked }
         switch commands.decide("escapeList", .string(mode.shellMode), .bool(navigationController != nil),
                                .bool(filterValue.isFirst), .bool(loomRows?.highlightedKey != nil), .bool(context.layout == .minimisize)).text {
         case "back": navigationController?.back()
@@ -818,7 +819,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         let key = ChatListLoomRows.key(item.entryId)
         let reselect: () -> Void = { [weak self] in self?.openLoomRow(key) }
-        if AppActions.perform(.chatConfirmDiscardRecording, context, reselect) == false { return false }
+        if (context.bindings.rootNavigation().controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: reselect) == true { return false }
 
         if let peer = item.peer, peer.isCommunity {
             if byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {

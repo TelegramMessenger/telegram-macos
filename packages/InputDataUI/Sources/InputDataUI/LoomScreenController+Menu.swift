@@ -307,11 +307,12 @@ public enum LoomMenuDocument {
         let fill = presentation.backdropColor(nativeGlass: glass, blur: blur)
         let skin = LoomSkinHost.menu
         let background = (dark ? skin?.night : skin?.day)?["background"].flatMap(LoomSkinMenuStyle.color)
-        return LoomMenuPresenter.Style(backdrop: background != nil ? .veil : glass ? .glass : blur ? .blur : .veil, dark: dark,
-                                       fill: background ?? fill.cgColor, cornerRadius: skin?.radius.map { CGFloat($0) } ?? LoomMenuPanel.cornerRadius,
-                                       rim: skin == nil || LoomSkinHost.token("menuRim", screen: "ui.menu") != 0,
-                                       consumeOutsideClick: LoomSkinHost.token("menuConsumeOutsideClick", screen: "ui.menu") == 1,
-                                       keyboardSubmenus: LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1)
+#if os(macOS)
+        let submenus = LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1
+#else
+        let submenus = true
+#endif
+        return LoomMenuPresenter.Style(backdrop: background != nil ? .veil : glass ? .glass : blur ? .blur : .veil, dark: dark, fill: background ?? fill.cgColor, cornerRadius: skin?.radius.map { CGFloat($0) } ?? LoomMenuPanel.cornerRadius, rim: skin == nil || LoomSkinHost.token("menuRim", screen: "ui.menu") != 0, consumeOutsideClick: LoomSkinHost.token("menuConsumeOutsideClick", screen: "ui.menu") == 1, keyboardSubmenus: submenus)
     }
 
     public static func skinState(dark: Bool) -> Value { LoomSkinHost.menu?.record(dark: dark) ?? .record(LoomRecord()) }
@@ -359,18 +360,14 @@ public extension LoomView {
 
     func showMenu(_ items: [ContextMenuItem], event: PlatformInputEvent? = nil, appearance: ColorPalette? = nil,
                   topWindow: PlatformWindow? = nil, sideWindow: PlatformWindow? = nil, onClose: (() -> Void)? = nil) {
-        guard !items.isEmpty, !menuIsShown, let presentation = event.map({ ($0, self as PlatformHost) }) ?? menuPresentation else { return }
-        let menu = LoomMenuHost.menu(items, presentation: appearance)
-        menu.options.topWindow = topWindow
+        guard !items.isEmpty, !menuIsShown else { return }
+        let menu = LoomMenuHost.menu(items, presentation: appearance, topWindow: topWindow)
         menu.options.sideWindow = sideWindow
-        if let onClose { menu.options.onClose = onClose }
-        presentMenu(menu, at: presentation)
+        menu.options.onClose = onClose
+        showMenu(menu, event: event)
     }
     func showMenu(_ menu: LoomMenuHost, event: PlatformInputEvent? = nil) {
         guard let presentation = event.map({ ($0, self as PlatformHost) }) ?? menuPresentation else { return }
-        presentMenu(menu, at: presentation)
-    }
-    private func presentMenu(_ menu: LoomMenuHost, at presentation: (event: PlatformInputEvent, view: PlatformHost)) {
         shownLoomMenu = menu
         LoomMenuHost.present(menu, event: presentation.event, for: presentation.view)
     }
@@ -381,11 +378,10 @@ public extension LoomView {
         guard !items.isEmpty, !menuIsShown || options?.allowsNestedPresentation == true,
               let presentation = event.map({ ($0, options?.anchor ?? self) }) ?? menuPresentation,
               let document = LoomMenuDocument.document else { return nil }
-        let palette = options?.presentation ?? PresentationTheme.current.colors
         let session = LoomDocumentMenuSession(view: self, leaves: [])
         let (entries, leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         session.leaves = leaves
-        let style = options?.style ?? LoomMenuDocument.style(palette)
+        let style = options?.style ?? LoomMenuDocument.style(options?.presentation ?? PresentationTheme.current.colors)
         let follows = options?.context == nil && options?.presentation == nil && options?.style == nil
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? context, style: style, followsTheme: follows) { document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images, media: media, layers: options?.layers, trust: .app)
@@ -397,6 +393,11 @@ public extension LoomView {
             let point = CGPoint(x: LoomView.interfaceRightToLeft ? frame.maxX + inset : frame.minX - inset, y: frame.minY + CGFloat(position["anchorY"]?.asDouble ?? 0))
             presenter.anchorRect = window.convertToScreen(convert(frame, to: nil))
             trigger = Platform.current.input.pointerEvent(.mouseDown, at: convert(point, to: nil), in: window) ?? trigger
+        } else if case let .record(position) = placement, let center = position["firstSeparatorCenter"]?.asInt, let window = trigger.hostWindow,
+                  LoomSkinHost.token("menuAtPointer", screen: "ui.menu") == 1, let menu = LoomSkinHost.menu, let height = menu.itemHeight {
+            var point = convert(trigger.locationInWindow, from: nil)
+            point.y -= CGFloat((menu.padding ?? 5) + height + center)
+            trigger = Platform.current.input.pointerEvent(.rightMouseDown, at: convert(point, to: nil), in: window) ?? trigger
         }
         if let options {
             var panel = options.topPanel

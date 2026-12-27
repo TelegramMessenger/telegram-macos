@@ -17,7 +17,8 @@ let core: [Target] = [
         .product(name: "LoomUI", package: "Loom"),
         .product(name: "LoomModelPayload", package: "Loom"),
         .product(name: "LoomAudioPayload", package: "Loom"),
-        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI")
+        .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"),
+        .product(name: "TelegramRust", package: "TelegramRust")
     ]),
     .target(name: "LoomPluginsTestSupport", dependencies: [
         "LoomPluginsCore",
@@ -68,7 +69,8 @@ let package = Package(
         .package(name: "LoomCompilerXPC", path: "../LoomCompilerXPC"),
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(path: "../LoomStore"),
-        .package(path: "../TelegramXPC")
+        .package(path: "../TelegramXPC"),
+        .package(name: "TelegramRust", path: "../TelegramRust")
     ] + [portableOnly ? .package(name: "Strings", path: "../Strings") : .package(name: "PlatformMac", path: "../PlatformMac")],
     targets: core + [
         .target(name: "LoomPlugins", dependencies: [

@@ -77,10 +77,7 @@ private extension LoomDocumentTextInput {
 }
 
 private func watch(_ name: Notification.Name, of object: AnyObject, _ changed: @escaping () -> Void) -> PlatformObservation {
-    let token = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak object] note in
-        if let object, note.object.map({ $0 as AnyObject }) === object { changed() }
-    }
-    return PlatformBlockObservation { NotificationCenter.default.removeObserver(token) }
+    NotificationCenter.default.observe([name], object: object, changed)
 }
 
 final class HostInput: LoomInputEvent {
@@ -207,8 +204,12 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
                 self?.track(event == .windowDidBecomeKey ? .raised : .changed)
             }
         } + [watch(LoomHostView.frameDidChangeNotification, of: root) { [weak self] in self?.announce(.windowDidResize) }]
+        let exposureEvents = [Self.didChangeOcclusionStateNotification, Self.didMiniaturizeNotification, Self.didDeminiaturizeNotification]
         let application = Platform.current.application
         observers += [
+            NotificationCenter.default.observe(exposureEvents, object: self) { [weak self] in
+                if let self { shown.set(isExposed) }
+            },
             NotificationCenter.default.observe([application.notification(.didResignActive)]) { [weak self] in self?.programResigned() },
             NotificationCenter.default.observe([application.notification(.didBecomeActive)]) { [weak self] in self?.programBecameActive() },
         ]
@@ -262,7 +263,6 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     public func claimsDrag(_ view: LoomView, at point: CGPoint, within rect: CGRect) -> Bool { false }
     open override func shownChanged(_ isShown: Bool) {
         if !isShown { isKeyWindow = false }
-        shown.set(isShown)
         track(isShown ? .raised : .changed)
         for child in attached { isShown ? child.orderFront(nil) : child.orderOut(nil) }
     }
@@ -325,7 +325,7 @@ open class PortableWindow: LoomPresentedWindow, DocumentWindow, DialogWindow, De
     }
 
     public var pointerLocation: CGPoint { mouseLocationOutsideOfEventStream }
-    public var isExposed: Bool { isVisible }
+    public var isExposed: Bool { isVisible && !isMiniaturized && isOccluded != true }
     public var hasSheet: Bool { false }
     public var titlebarButtonFrames: [CGRect] { [] }
     public func host(at point: CGPoint) -> PlatformHost? { root.hitTest(point) }
@@ -555,6 +555,7 @@ final class PortableHosts: HostProvider {
         let window = PortableWindow(size: size)
         (window.name, window.minSize) = (name, size)
         window.present(content)
+        content.storedWindow = nil
         return window
     }
 

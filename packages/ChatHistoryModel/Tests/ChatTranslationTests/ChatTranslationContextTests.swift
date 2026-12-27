@@ -242,13 +242,13 @@ final class ChatTranslationContextTests: XCTestCase {
         try open()
         let context = context()
         try state(context, "offer") { $0.canTranslate }
-        try settings { $0.withUpdatedDoNotTranslate(["de"]) }
+        try settings { $0.with(\.doNotTranslate, ["de"]) }
         try state(context, "ignored language") { !$0.canTranslate }
-        try settings { $0.withUpdatedDoNotTranslate([]) }
+        try settings { $0.with(\.doNotTranslate, []) }
         try state(context, "offer again") { $0.canTranslate }
-        try settings { $0.withUpdatedTranslateChannels(false) }
+        try settings { $0.with(\.translateChats, false) }
         try state(context, "switched off") { !$0.canTranslate }
-        try settings { $0.withUpdatedTranslateChannels(true) }
+        try settings { $0.with(\.translateChats, true) }
         try state(context, "switched on") { $0.canTranslate }
         _ = try first(offline.account.postbox.transaction { $0.updatePeerCachedData(peerIds: [OfflineAccount.chatId]) { _, _ in CachedGroupData().withUpdatedFlags([.translationHidden]) } })
         try state(context, "hidden for this chat") { !$0.canTranslate }

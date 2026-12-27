@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+
+<defs>
+  <mask id="looped" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+    <rect width="30" height="30" fill="white"/>
+    <g filter="blur(2px)"><g filter="blur(2px)"><use href="#badge"/></g></g>
+  </mask>
+</defs>
+<g>
+  <rect width="80" height="80" fill="#20639b" mask="url(#looped)"/>
+  <rect x="9" width="80" height="80" fill="#ed553b" mask="url(#looped)"/>
+</g>
+<g id="badge">
+  <rect width="80" height="80" fill="#3caea3" mask="url(#looped)"/>
+  <circle cx="70" cy="70" r="25" fill="#f6d55c"/>
+</g>
+
+</svg>

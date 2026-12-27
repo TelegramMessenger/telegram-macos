@@ -61,7 +61,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
     private static let navigations: [String: AnalyticsForwardPickerJourney.Navigation] = ["forum": .forum, "community": .community, "back": .back]
     private static let activations: [String: AnalyticsForwardPickerJourney.Spec.Activation] = ["rowAction": .rowAction, "returnKey": .returnKey, "sendButton": .sendButton, "sendMenu": .sendMenu, "numberShortcut": .numberShortcut, "savedMessagesShortcut": .savedMessagesShortcut]
     private static let blockers: [String: AnalyticsShareJourney.Spec.LastBlocker] = ["slowModeWait": .slowModeWait, "slowModeComment": .slowModeComment, "pendingMessages": .pendingMessages]
-    private static let forwardResultMap: [ForwardMessagesResult: (AnalyticsForwardPickerJourney.Spec.Result, SharePickerResult, Bool)] = [
+    private static let forwardResultMap: [ChatHistoryForwardResult: (AnalyticsForwardPickerJourney.Spec.Result, SharePickerResult, Bool)] = [
         .draftPrepared: (.draftPrepared, .draftPrepared, true), .destinationReady: (.destinationReady, .destinationReady, true), .accepted: (.accepted, .accepted, true),
         .partiallyAccepted: (.partiallyAccepted, .partiallyAccepted, false), .rejected: (.rejected, .rejected, false), .sourceUnavailable: (.sourceUnavailable, .sourceUnavailable, false),
         .targetUnavailable: (.targetUnavailable, .targetUnavailable, false), .acceptanceUnknown: (.acceptanceUnknown, .unknown, false), .completionUnknown: (.acceptanceUnknown, .unknown, false),
@@ -176,8 +176,6 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
         }
         return true
     }
-
-    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
     private static func peerIds(_ values: [Value]) -> [PeerId] { values.compactMap { Int64($0.text).map(PeerId.init) } }
     private var balance: Signal<Int64?, NoError> { LoomAppDataAccountHooks.balance(context.starsContext) |> take(1) |> map { $0?.balance.value } }

@@ -1,0 +1,99 @@
+use super::nodes::{Id, Node, Part};
+use super::{Drawing, MAXIMUM_AREA, MAXIMUM_SIDE, Shape, Typesetter};
+use crate::numbers::{Point, most};
+
+impl Typesetter<'_> {
+    pub(super) fn draw(&self, root: Id) -> Option<Drawing> {
+        let Node { width, ascent, descent, .. } = self.nodes[root];
+        let canvas = [width, ascent + descent].map(|side| most(1.0, side.ceil()));
+        let fits = canvas.iter().all(|side| side.is_finite() && *side <= MAXIMUM_SIDE);
+        if self.is_full() || !fits || canvas[0] * canvas[1] > MAXIMUM_AREA {
+            return None;
+        }
+        let mut shapes = Vec::with_capacity(self.nodes.shapes());
+        self.draw_node(root, Point::default(), Point { x: 0.0, y: descent }, &mut shapes);
+        Some(Drawing { width, ascent, descent, canvas, shapes })
+    }
+
+    fn draw_node(&self, id: Id, origin: Point, at: Point, shapes: &mut Vec<Shape>) {
+        let nodes = &self.nodes;
+        let Node { part, ascent, descent, width, .. } = nodes[id];
+        let centered = |inner: Id| (width - nodes[inner].width) / 2.0;
+        match part {
+            Part::List { first } => {
+                let origin = origin.moved(at, 0.0, 0.0);
+                for id in nodes.ids(first) {
+                    self.draw_node(id, origin, nodes[id].at, shapes);
+                }
+            }
+            Part::Text { text, first_letter, size } => {
+                let count = self.formula.text[text.start as usize..text.end as usize].chars().count() as u32;
+                let letters = first_letter..first_letter + count;
+                let [size] = nodes.kept(size);
+                let at = Point { x: origin.x + at.x, y: origin.y + at.y };
+                shapes.push(Shape::Text { text: text.range(), letters, size, at });
+            }
+            Part::Sign { pieces, size_stretch_shift } => {
+                let [size, stretch, shift] = nodes.kept(size_stretch_shift);
+                let at = origin.moved(at, 0.0, -shift);
+                shapes.push(Shape::Sign { pieces: pieces.range(), size, stretch, at });
+            }
+            Part::Fraction { numerator, denominator, up_down_axis_thickness } => {
+                let [up, down, axis, thickness] = nodes.kept(up_down_axis_thickness);
+                let above = Point { x: at.x + centered(numerator), y: at.y + up };
+                let below = Point { x: at.x + centered(denominator), y: at.y - down };
+                self.draw_node(numerator, origin, above, shapes);
+                self.draw_node(denominator, origin, below, shapes);
+                if thickness > 0.0 {
+                    let (from, to) = (origin.moved(at, 0.0, axis), origin.moved(at, width, axis));
+                    shapes.push(Shape::Line { from, to, thickness, has_round_ends: false });
+                }
+            }
+            Part::Radical { radicand, sign, degree, shift_kern_thickness } => {
+                let [shift, kern, thickness] = nodes.kept(shift_kern_thickness);
+                let start = shift + nodes[sign].width;
+                self.draw_node(radicand, origin, Point { x: at.x + shift + nodes[sign].width, y: at.y }, shapes);
+                if let Some(degree) = degree {
+                    self.draw_node(degree, origin, nodes[degree].at, shapes);
+                }
+                self.draw_node(sign, origin.moved(at, shift, 0.0), nodes[sign].at, shapes);
+                let from = origin.moved(at, start, ascent - kern - thickness / 2.0);
+                let to = Point { x: from.x + nodes[radicand].width, y: from.y };
+                shapes.push(Shape::Line { from, to, thickness, has_round_ends: true });
+            }
+            Part::Limits { nucleus, upper, lower, shift_and_gaps } => {
+                let [shift, upper_gap, lower_gap] = nodes.kept(shift_and_gaps);
+                if let Some(upper) = upper {
+                    let y = at.y + nodes[nucleus].ascent + upper_gap + nodes[upper].descent;
+                    self.draw_node(upper, origin, Point { x: at.x + shift + centered(upper), y }, shapes);
+                }
+                if let Some(lower) = lower {
+                    let y = at.y - nodes[nucleus].descent - lower_gap - nodes[lower].ascent;
+                    self.draw_node(lower, origin, Point { x: at.x - shift + centered(lower), y }, shapes);
+                }
+                self.draw_node(nucleus, origin, Point { x: at.x + centered(nucleus), y: at.y }, shapes);
+            }
+            Part::Ruled { inner, shift_thickness } => {
+                let [shift, thickness] = nodes.kept(shift_thickness);
+                self.draw_node(inner, origin, at, shapes);
+                let (from, to) = (origin.moved(at, 0.0, shift), origin.moved(at, nodes[inner].width, shift));
+                shapes.push(Shape::Line { from, to, thickness, has_round_ends: false });
+            }
+            Part::Boxed { inner, padding_thickness } => {
+                let [padding, thickness] = nodes.kept(padding_thickness);
+                self.draw_node(inner, origin, Point { x: at.x + padding + thickness, y: at.y }, shapes);
+                let half = thickness / 2.0;
+                let (left, right, bottom, top) = (half, width - half, half - descent, ascent - half);
+                let corners = [(left, bottom), (right, bottom), (right, top), (left, top), (left, bottom)]
+                    .map(|(x, y)| origin.moved(at, x, y));
+                for side in corners.windows(2) {
+                    shapes.push(Shape::Line { from: side[0], to: side[1], thickness, has_round_ends: false });
+                }
+            }
+            Part::Accented { inner, mark } => {
+                self.draw_node(inner, origin, at, shapes);
+                self.draw_node(mark, origin.moved(at, 0.0, 0.0), nodes[mark].at, shapes);
+            }
+        }
+    }
+}

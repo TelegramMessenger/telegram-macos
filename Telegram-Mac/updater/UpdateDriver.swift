@@ -32,23 +32,6 @@ enum AppUpdateLoadingState: Equatable {
     }
 }
 
-struct AppUpdateState: Equatable {
-    let items: [SUAppcastItem]
-    let loadingState: AppUpdateLoadingState
-
-    func withUpdatedItems(_ items: [SUAppcastItem]) -> AppUpdateState {
-        return AppUpdateState(items: items, loadingState: loadingState)
-    }
-
-    func withUpdatedLoadingState(_ loadingState: AppUpdateLoadingState) -> AppUpdateState {
-        return AppUpdateState(items: items, loadingState: loadingState)
-    }
-}
-
-var appUpdateStateSignal: Signal<AppUpdateState, NoError> {
-    return AppUpdater.stateSignal
-}
-
 @discardableResult
 func updateAppIfNeeded(completion: @escaping () -> Void = {}) -> Bool {
     switch AppUpdater.loadingState {
@@ -60,9 +43,8 @@ func updateAppIfNeeded(completion: @escaping () -> Void = {}) -> Bool {
 }
 
 enum AppUpdater {
-    private static let initialState = AppUpdateState(items: [], loadingState: .nonInited)
-    private static let statePromise = ValuePromise(initialState, ignoreRepeated: true)
-    private static let stateValue = Atomic(value: initialState)
+    private static let statePromise = ValuePromise<AppUpdateLoadingState>(.nonInited, ignoreRepeated: true)
+    private static let stateValue = Atomic<AppUpdateLoadingState>(value: .nonInited)
     private static let launchDate = Date()
     private static var sweptEarlierLaunches = false
 
@@ -76,18 +58,18 @@ enum AppUpdater {
     static var staged: ExternalUpdateDriver?
     static var stagedStartedAt: CFAbsoluteTime = 0
 
-    static var stateSignal: Signal<AppUpdateState, NoError> {
+    static var stateSignal: Signal<AppUpdateLoadingState, NoError> {
         return statePromise.get()
     }
 
     static var loadingState: AppUpdateLoadingState {
-        return stateValue.with { $0.loadingState }
+        return stateValue.with { $0 }
     }
 
-    static func update(_ f: (AppUpdateState) -> AppUpdateState) {
-        let state = stateValue.modify(f)
+    static func update(_ state: AppUpdateLoadingState) {
+        _ = stateValue.swap(state)
         statePromise.set(state)
-        if !state.loadingState.holdsUpdaterSource {
+        if !state.holdsUpdaterSource {
             DispatchQueue.main.async {
                 applyPendingUpdaterSource()
             }
@@ -123,7 +105,7 @@ enum AppUpdater {
         staged = nil
         candidate.stagedOver = nil
         driver = candidate
-        update { $0.withUpdatedLoadingState(.readyToInstall(candidate.updateItem)) }
+        update(.readyToInstall(candidate.updateItem))
         removeDownloads(createdBefore: Date(), keepingNewest: true)
     }
 
@@ -232,9 +214,9 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         return AppUpdater.driver === self
     }
 
-    func updateSharedState(_ f: (AppUpdateState) -> AppUpdateState) {
+    func updateSharedState(_ state: AppUpdateLoadingState) {
         if isCurrentDriver {
-            AppUpdater.update(f)
+            AppUpdater.update(state)
         }
     }
 
@@ -249,7 +231,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         feedURL = url
         feedHost = host
         feedDomain = domain
-        updateSharedState { $0.withUpdatedLoadingState(.initializing) }
+        updateSharedState(.initializing)
         return generation
     }
 
@@ -361,7 +343,6 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
             return SUAppcastItem.empty()
         }
         UpdateArchitecture.forgetFallbacks(olderThan: full.versionString)
-        updateSharedState { $0.withUpdatedItems(items) }
         guard let delta = full.deltaUpdates?[feedHost?.version ?? ""] else {
             selectedDelta = false
             return full.withoutNativeDeltas()
@@ -427,7 +408,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
             phase = .confirming({ [weak self] in
                 self?.proceed(with: appcastItem, state: state, reply: reply)
             })
-            updateSharedState { $0.withUpdatedLoadingState(.readyToInstall(appcastItem)) }
+            updateSharedState(.readyToInstall(appcastItem))
             return
         }
         proceed(with: appcastItem, state: state, reply: reply)
@@ -470,7 +451,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         if isStaging {
             AppUpdater.drop(self, failed: false)
         } else {
-            updateSharedState { $0.withUpdatedLoadingState(.uptodate) }
+            updateSharedState(.uptodate)
         }
     }
 
@@ -499,13 +480,13 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         guard localArchive == nil, let item = updateItem else {
             return
         }
-        updateSharedState { $0.withUpdatedLoadingState(.loading(item: item, current: Int(received), total: Int(expected))) }
+        updateSharedState(.loading(item: item, current: Int(received), total: Int(expected)))
     }
 
     func showDownloadDidStartExtractingUpdate() {
         removeWorkDirectory()
         cancelDownload = nil
-        updateSharedState { $0.withUpdatedLoadingState(.unarchiving(self.updateItem)) }
+        updateSharedState(.unarchiving(self.updateItem))
     }
 
     func showExtractionReceivedProgress(_ progress: Double) {
@@ -518,14 +499,14 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         } else if isStaging {
             AppUpdater.promote(self)
         } else {
-            updateSharedState { $0.withUpdatedLoadingState(.readyToInstall(self.updateItem)) }
+            updateSharedState(.readyToInstall(self.updateItem))
         }
     }
 
     func showInstallingUpdate(withApplicationTerminated terminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
         phase = .handedOff(retry: terminated ? nil : retryTerminatingApplication)
         completeTermination()
-        updateSharedState { $0.withUpdatedLoadingState(.installing) }
+        updateSharedState(.installing)
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
@@ -547,7 +528,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         if case let .confirming(proceed) = phase {
             phase = .checking
             confirmedByUser = true
-            updateSharedState { $0.withUpdatedLoadingState(.loading(item: self.updateItem, current: 0, total: 0)) }
+            updateSharedState(.loading(item: self.updateItem, current: 0, total: 0))
             proceed()
             return
         }
@@ -560,7 +541,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         switch phase {
         case let .ready(reply):
             phase = .installing
-            updateSharedState { $0.withUpdatedLoadingState(.installing) }
+            updateSharedState(.installing)
             reply(.install)
         case let .handedOff(retry):
             retry?()
@@ -648,7 +629,7 @@ class ExternalUpdateDriver: NSObject, SPUUpdaterDelegate, SPUUserDriver {
         if isStaging {
             AppUpdater.drop(self, failed: true)
         } else {
-            updateSharedState { $0.withUpdatedLoadingState(.failed(error as NSError)) }
+            updateSharedState(.failed(error as NSError))
             if isCurrentDriver {
                 trySwitchUpdaterBetweenSources()
             }

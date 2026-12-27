@@ -31,11 +31,12 @@ package = Package(
         .package(name: "TelegramContext", path: "../TelegramContext"), .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"),
         .package(name: "InputDataUI", path: "../InputDataUI"), .package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC"), .package(name: "DocumentXPC", path: "../DocumentXPC"),
         .package(name: "Loom", path: "../Loom"), .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + macPackages,
     targets: [
-        .target(name: "CanvasMetrics"),
+        .target(name: "CanvasMetrics", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
-        .target(name: "PhotoEditing"),
+        .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
         .target(
             name: "ImageCanvasUI",
@@ -59,10 +60,10 @@ package = Package(
     ]
 )
 } else {
-package = Package(name: "ImageCanvasUI", targets: [
-    .target(name: "CanvasMetrics"),
+package = Package(name: "ImageCanvasUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: [
+    .target(name: "CanvasMetrics", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "CanvasMetricsTests", dependencies: ["CanvasMetrics"]),
-    .target(name: "PhotoEditing"),
+    .target(name: "PhotoEditing", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "PhotoEditingTests", dependencies: ["PhotoEditing"]),
 ])
 }

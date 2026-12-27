@@ -292,12 +292,14 @@ func peerTitle(p) = p.categoryName == nil ? p.title : l10n([
     "excludeArchived": "ChatList.Filter.Archive"
 ][p.categoryName])
 
+func peerAvatar(p) = p.avatar == nil ? "peer:" + p.id : p.avatar
+
 component FilterPeerRow(p, rowId, kind, removeTitle, last) {
     let title = peerTitle(p)
     ZStack(alignment: .bottom) {
         PressRow(kind: .none) { HStack(spacing: 0) {
             ZStack {
-                Avatar(image: "peer:" + p.id, size: 30)
+                Avatar(image: peerAvatar(p), size: 30)
                 IconButtonFrame(image: "theme:Icon_Pip_Close:white") {
                     Icon("theme:Icon_Pip_Close:white").opacity(hoveredAvatar == rowId ? 1 : 0)
                 }.spacing(0).justify(.center).pixelCenter().frame(width: 30, height: 30).pressOpacity(1).clip()
@@ -336,7 +338,7 @@ component FolderAnimationToggle() {
     let animationTitle = l10n(nameAnimation ? "ChatList.Folder.DisableAnimations" : "ChatList.Folder.EnableAnimations")
     TextButtonFrame(title: animationTitle) {
         Label(animationTitle, role: "primary").lineLimit(1)
-    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 0 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
+    }.spacing(0).pressOpacity(0.6).offsetY(leadingFolderIcon() ? 5 : 2).onTap { emit("toggleNameAnimation") }.id("toggleNameAnimation")
 }
 
 component FolderIconButton(size) {
@@ -402,8 +404,8 @@ SettingsPage(ready: data.ready, sections: [
                 HStack(spacing: 0, alignment: .bottom) {
                     ListSectionCaption(text: l10n("ChatList.Filter.Name.Header"))
                     Spacer()
-                    FolderAnimationToggle()
-                }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34).fillWidth()
+                    if count(titleEntities) > 0 { FolderAnimationToggle() }
+                }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34).frame(minHeight: 27).fillWidth()
             }
             Card(trailing: 0) {
                 if compact {
@@ -411,7 +413,9 @@ SettingsPage(ready: data.ready, sections: [
                         FolderIconButton(size: 44)
                         ZStack(alignment: .topTrailing) {
                             FolderNameInput(padded: false)
-                            FolderAnimationToggle()
+                            if count(titleEntities) > 0 {
+                                FolderAnimationToggle()
+                            }
                         }.grow()
                     }.padding(leading: rowInset, top: 12, bottom: 12, trailing: rowInset).fillWidth()
                 } else {

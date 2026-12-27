@@ -409,9 +409,9 @@ extension SavedDefaultsTests {
         XCTAssertGreaterThan(try Data(contentsOf: copy.file).count, text.count)
     }
 
-    func testAChangeDoesNotWaitForTheRetryOfAFailedSave() throws {
+    private func withAFailedSave(retriedAfter delay: TimeInterval, _ body: (SavedDefaults, SettingsCopy, String, String) throws -> Void) throws {
         let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
-        settings.retryDelay = 60
+        settings.retryDelay = delay
         let large = key + ".large", text = String(repeating: "x", count: 20000)
         defer {
             [key, large].forEach(settings.removeObject)
@@ -423,31 +423,26 @@ extension SavedDefaultsTests {
             settings.set(text, forKey: large)
             Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
         }
-        settings.set("new", forKey: key)
-        let end = Date(timeIntervalSinceNow: 5)
-        while try Data(contentsOf: copy.file).count < text.count, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
-        let stored = try PropertyListSerialization.propertyList(from: Data(contentsOf: copy.file), options: [], format: nil) as? [String: Any]
-        XCTAssertEqual(stored?[key] as? String, "new")
-        XCTAssertEqual(stored?[large] as? String, text)
+        try body(settings, copy, large, text)
+    }
+
+    func testAChangeDoesNotWaitForTheRetryOfAFailedSave() throws {
+        try withAFailedSave(retriedAfter: 60) { settings, copy, large, text in
+            settings.set("new", forKey: key)
+            let end = Date(timeIntervalSinceNow: 5)
+            while try Data(contentsOf: copy.file).count < text.count, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+            let stored = try PropertyListSerialization.propertyList(from: Data(contentsOf: copy.file), options: [], format: nil) as? [String: Any]
+            XCTAssertEqual(stored?[key] as? String, "new")
+            XCTAssertEqual(stored?[large] as? String, text)
+        }
     }
 
     func testASaveThatFailsIsTriedAgainWithoutANewChange() throws {
-        let settings = try XCTUnwrap(SavedDefaults(suiteName: nil)), copy = try XCTUnwrap(SettingsCopy.ofThisApp)
-        settings.retryDelay = 0.3
-        let large = key + ".large", text = String(repeating: "x", count: 20000)
-        defer {
-            [key, large].forEach(settings.removeObject)
-            settings.save()
+        try withAFailedSave(retriedAfter: 0.3) { settings, copy, large, text in
+            let end = Date(timeIntervalSinceNow: 10)
+            while try Data(contentsOf: copy.file).count < text.count, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
+            XCTAssertGreaterThan(try Data(contentsOf: copy.file).count, text.count)
         }
-        settings.set("old", forKey: key)
-        settings.save()
-        try withFileSizeLimit(Data(contentsOf: copy.file).count + 100) {
-            settings.set(text, forKey: large)
-            Thread.sleep(forTimeInterval: SavedDefaults.delay * 2)
-        }
-        let end = Date(timeIntervalSinceNow: 10)
-        while try Data(contentsOf: copy.file).count < text.count, Date() < end { Thread.sleep(forTimeInterval: 0.05) }
-        XCTAssertGreaterThan(try Data(contentsOf: copy.file).count, text.count)
     }
 
     private static let childFolder = "SAVED_DEFAULTS_TEST_FOLDER"

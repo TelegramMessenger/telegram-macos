@@ -115,6 +115,8 @@ extension Peer {
 
     public var displayTitle: String { PeerDisplayRule.title(self, other: { $0.syntheticDisplayTitle }) }
 
+    public func chatTitle(for accountPeerId: PeerId) -> String { id == accountPeerId ? L.peer.savedMessages : displayTitle }
+
     public var rawDisplayTitle: String { PeerDisplayRule.raw(self) }
 
     public var compactDisplayTitle: String { PeerDisplayRule.compact(self, other: { $0.syntheticDisplayTitle }) }
@@ -132,7 +134,7 @@ extension Peer {
 
 extension PeerId {
     public static func _optionalInternalFromInt64Value(_ id: Int64) -> PeerId.Id? {
-        if id < 0 && Int32(exactly: id) == nil { return nil }
+        if id < 0 ? Int32(exactly: id) == nil : id > 0x00ffffffffffffff { return nil }
         return PeerId.Id._internalFromInt64Value(id)
     }
 }

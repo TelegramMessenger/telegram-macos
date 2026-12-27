@@ -4,8 +4,9 @@ import PackageDescription
 import Foundation
 
 let platform = Target.Dependency.product(name: "PlatformServices", package: "PlatformServices")
+let rust = Target.Dependency.product(name: "TelegramRust", package: "TelegramRust")
 let videoCoreTargets: [Target] = [
-    .target(name: "CallVideoCore", dependencies: [platform]),
+    .target(name: "CallVideoCore", dependencies: [platform, rust]),
     .testTarget(name: "CallVideoCoreTests", dependencies: ["CallVideoCore", platform]),
 ]
 
@@ -27,6 +28,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
@@ -64,7 +66,7 @@ if portableOnly {
     let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
     if engine.isEmpty || !FileManager.default.fileExists(atPath: here.appendingPathComponent("../Loom/Package.swift").standardized.path) {
         package.products.removeAll { $0.name != "CallVideoCore" }
-        package.dependencies.removeAll { $0.name != "PlatformServices" }
+        package.dependencies.removeAll { !["PlatformServices", "TelegramRust"].contains($0.name ?? "") }
         package.targets = videoCoreTargets
     } else {
         let native = ["PlatformMac", "LoomAppKit", "MetalEngine", "TgVoipWebrtc", "YuvConversion"]
