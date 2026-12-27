@@ -139,6 +139,10 @@ name = "telegram-qr-writer"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-quote-slices"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-rich-text-copy"
 version = "0.1.0"
 
