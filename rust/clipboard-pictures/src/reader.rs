@@ -136,10 +136,8 @@ impl<'a> Bitmap<'a> {
         let input = &self.pixels[row * self.row_bytes..][..self.row_bytes];
         match &self.format {
             Format::Rgb => each(input, output, |[blue, green, red]| [red, green, blue, 255]),
-            Format::Bytes(shifts) => each(input, output, |pixel| {
-                let [red, green, blue] = shifts.map(|shift| u32::from_le_bytes(pixel) >> shift & 255);
-                (red | green << 8 | blue << 16 | 255 << 24).to_le_bytes()
-            }),
+            Format::Bytes(shifts) => opaque(input, output, *shifts),
+            Format::BytesAndAlpha(shifts, alpha) if is_opaque(input, *alpha) => opaque(input, output, *shifts),
             Format::BytesAndAlpha(shifts, alpha) => each(input, output, |pixel| {
                 let pixel = u32::from_le_bytes(pixel);
                 premultiplied(shifts.map(|shift| pixel >> shift & 255), pixel >> alpha & 255)
@@ -172,6 +170,21 @@ fn each<const SIZE: usize>(input: &[u8], output: &mut [u8], color: impl Fn([u8; 
     for (pixel, output) in input.as_chunks().0.iter().zip(output.as_chunks_mut().0) {
         *output = color(*pixel);
     }
+}
+
+fn is_opaque(input: &[u8], alpha: u32) -> bool {
+    let is_full = |pixels: u32| pixels >> alpha & 255 == 255;
+    input.last_chunk().is_some_and(|last| is_full(u32::from_le_bytes(*last)))
+        && input.chunks(1 << 8).all(|part| {
+            is_full(part.as_chunks().0.iter().fold(u32::MAX, |all, pixel| all & u32::from_le_bytes(*pixel)))
+        })
+}
+
+fn opaque(input: &[u8], output: &mut [u8], shifts: [u32; 3]) {
+    each(input, output, |pixel| {
+        let [red, green, blue] = shifts.map(|shift| u32::from_le_bytes(pixel) >> shift & 255);
+        (red | green << 8 | blue << 16 | 255 << 24).to_le_bytes()
+    });
 }
 
 #[inline(always)]
