@@ -366,7 +366,7 @@ public final class SVideoController {
             } else {
                 context.showPremium(.no_ads, features: true, in: window)
             }
-        }, maybeNext: { advance?($0) }, markAsSeen: { [weak self] current in
+        }, markAsSeen: { [weak self] current in
             if let adAttribute = current.adAttribute { self?.adContext?.markAsSeen(opaqueId: adAttribute.opaqueId) }
         }, invoke: { [weak self] current in
             if let adAttribute = current.adAttribute {
@@ -441,7 +441,6 @@ public final class SVideoController {
             guard let self else { return }
             let live = (Platform.current.input.pressedMouseButtons & (1 << 0)) != 0 && self.view.mouseDownIncontrols
             if let result {
-                self.view.showScrubblerPreviewIfNeeded(live: live)
                 self.view.setCurrentScrubblingState(result, live: live)
             } else {
                 self.view.hideScrubblerPreviewIfNeeded(live: live)
@@ -476,7 +475,6 @@ public final class SVideoController {
             self?.view.status = statusValue.modify { $0?.withUpdatedVolume(value) }
         }, toggleFullScreen: { [weak self] in self?.toggleFullScreen() },
            togglePictureInPicture: { [weak self] in self?.togglePictureInPicture() },
-           closePictureInPicture: { closePipVideo() },
            setBaseRate: { [weak self] in self?.setBaseRate($0) },
            pause: { [weak self] in
                if self?.isPaused == false {

@@ -130,7 +130,7 @@ final class GalleryVideoPlayback {
         case "togglePip":
             interactions?.togglePictureInPicture()
         case "closePip":
-            interactions?.closePictureInPicture()
+            closePipVideo()
         case "undoCaptions":
             enableCaptions(false)
         case "toggleCaptions":
@@ -221,14 +221,10 @@ final class GalleryVideoPlayback {
     }
 
     func setStyle(_ flag: StyleFlag, enabled: Bool) {
-        let key = flag.rawValue
-        let value: Value = .bool(enabled)
-        if snapshot[key] != value {
-            set([key: value])
-            if flag == .isPip {
-                if enabled { stopCaptions() } else { restoreCaptions() }
-            }
-        }
+        guard snapshot[flag.rawValue] != .bool(enabled) else { return }
+        set([flag.rawValue: .bool(enabled)])
+        guard flag == .isPip else { return }
+        if enabled { stopCaptions() } else { restoreCaptions() }
     }
 
     func setPipMode(_ isPipMode: Bool) {
@@ -313,7 +309,7 @@ final class GalleryVideoPlayback {
         arguments?.markAsSeen(message)
         let maxDuration = Double(message.adAttribute?.maxDisplayDuration ?? 30)
         adMaxTimer = SwiftSignalKit.Timer(timeout: maxDuration, repeat: false, completion: { [weak arguments] in
-            arguments?.maybeNext(message)
+            arguments?.removeAd(message, false, false)
         }, queue: .mainQueue())
         adMaxTimer?.start()
     }

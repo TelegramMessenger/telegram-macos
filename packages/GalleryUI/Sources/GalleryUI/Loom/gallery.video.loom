@@ -148,6 +148,7 @@ on playerSample(sample, options) {
 state reduceMotion = false from motion.reduced()
 state reportingAd = false
 state scrubbing = false
+state scrubTime = nil
 state panelDragBaseX = 0
 state panelDragBaseY = 0
 state panelOffsetX = 0
@@ -269,9 +270,9 @@ func playActive() = data.status == "playing" || (data.status == "buffering" && d
 func canPlay() = data.duration > 0
 func rewindEnabled() = data.duration > 30
 func progressFraction() = data.duration > 0 ? min(1, max(0, position() / data.duration)) : 0
-func currentTimeText() = position() == 0 && data.duration == 0 ? "--:--" : formatTime(position())
+func currentTimeText() = position() == 0 && data.duration == 0 ? "--:--" : formatTime(scrubTime ?? position())
 func durationText() = data.duration == 0 ? "--:--" : formatTime(data.duration)
-func remainingText() = data.duration == 0 ? "--:--" : formatTime(data.duration - floor(position()))
+func remainingText() = data.duration == 0 ? "--:--" : formatTime(data.duration - floor(scrubTime ?? position()))
 func measuredClock(label) = ["width": floor(text.measure([["text": label]], ["size": 11, "weight": "medium"])[0] ?? 33), "spans": [["text": label]]]
 func progressY() = controlsHeight() - 29
 func hasAd() = data.ad != nil
@@ -402,10 +403,12 @@ on sliderScrub(id, phase, value) {
             ui.publish(["scrubStart"])
         } else if phase == "move" {
             if value != nil {
-                ui.publish(["scrub", data.duration * fraction(value), true])
+                scrubTime = data.duration * fraction(value)
+                ui.publish(["scrub", scrubTime, true])
             }
         } else if phase == "end" {
             scrubbing = false
+            scrubTime = nil
             ui.publish(["scrubEnd", true])
         } else if phase == "hover" {
             if !scrubbing {
