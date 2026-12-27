@@ -3,6 +3,7 @@ meta presentation = "modal"
 meta button = "EditTheme.Edit"
 meta buttonState = "button"
 meta closeButton = true
+meta closable = "canClose"
 meta headerContentInset = 56
 meta headerActive = true
 meta modalBackground = "card"
@@ -20,16 +21,25 @@ state data = ["ready": false] from account.themePreview()
 state sample = nil
 state title = ""
 state slug = ""
+state savedSlug = nil
 state initialized = false
 state query = nil
 state check = nil from account.checkThemeSlug(query)
 state saveError = ""
 state operation = ""
 state button = ["loading": false]
+state canClose = true
 
 func slugError() = saveError != "" ? saveError : query != nil && check.slug == slug ? check.status : ""
 func themeLinkPrefix() = data.linkPrefix + "addtheme/"
 func previewCopy() = chatPreview.editorSample()
+func fields() = ["title": title, "slug": slug]
+func slugQuery(value) = utf16(value) >= 5 && value != (savedSlug ?? data.slug) ? value : nil
+func setSaving(active) {
+    operation = active ? "save" : ""
+    button = ["loading": active]
+    canClose = !active
+}
 
 on change(slot) {
     if slot == "data" && data.ready { sample = previewCopy() }
@@ -43,7 +53,7 @@ on change(slot) {
 on input(id, value) {
     if id == "input_slug" {
         saveError = ""
-        query = utf16(value) >= 5 && value != data.slug ? value : nil
+        query = slugQuery(value)
     }
 }
 
@@ -66,23 +76,29 @@ on primary() {
         if invalidTitle { ui.shake("input_title") }
         if invalidSlug { ui.shake("input_slug") }
         if !invalidTitle && !invalidSlug {
+            let submitted = fields()
             query = nil
-            operation = "save"
-            button = ["loading": true]
+            saveError = ""
+            setSaving(true)
             try {
-                let saved = await account.updateTheme(title, slug)
-                if saved == true {
-                    after(0.2) { ui.done() }
-                } else {
-                    operation = ""
-                    button = ["loading": false]
+                let saved = await account.updateTheme(submitted.title, submitted.slug)
+                if saved != true { setSaving(false); return }
+                savedSlug = submitted.slug
+                query = slugQuery(slug)
+                if fields() != submitted { setSaving(false); return }
+                after(0.2) {
+                    if fields() == submitted {
+                        canClose = true
+                        ui.done()
+                    } else { setSaving(false) }
                 }
             } catch err {
-                operation = ""
-                button = ["loading": false]
+                setSaving(false)
                 if err == "taken" || err == "invalid" {
-                    saveError = err == "taken" ? "occupied" : "invalid"
-                    ui.shake("input_slug")
+                    if slug == submitted.slug {
+                        saveError = err == "taken" ? "occupied" : "invalid"
+                        ui.shake("input_slug")
+                    }
                 } else if err != "cancelled" {
                     ui.info(l10n("UnknownError"))
                 }
