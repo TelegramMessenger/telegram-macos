@@ -115,6 +115,42 @@ fn recorded_swift_buffers() {
 }
 
 #[test]
+fn many_frames_like_single_frames() {
+    let mut random = Random(4493);
+    for (input, output) in [(44100, 48000), (48000, 44100), (96000, 44100), (8000, 47999), (192000, 16000)] {
+        for (source, channels) in [(1, 1), (1, 2), (2, 1), (2, 2)] {
+            let track = Track::new(input, output, source, channels).unwrap();
+            let mut samples: Vec<_> = (0..900 * source).map(|_| random.sample()).collect();
+            samples[300 * source] = f32::INFINITY;
+            for (first, start, offset) in
+                [(0, 0, 0.0), (7, 3, 11.625), (-40, 0, -39.5), (1 << 40, 5, (1u64 << 40) as f64)]
+            {
+                let mut expected: Vec<_> = (0..203 * channels).map(|_| random.sample()).collect();
+                let mut mixed = expected.clone();
+                assert!(track.add(&samples, first, start, offset, 0.7, &mut mixed));
+                for (i, frame) in expected.chunks_mut(channels).enumerate() {
+                    assert!(track.add(&samples, first, start + i, offset, 0.7, frame));
+                }
+                let same = |(a, b): (&f32, &f32)| a.to_bits() == b.to_bits() || a.is_nan() && b.is_nan();
+                assert!(mixed.iter().zip(&expected).all(same), "{input} to {output}, {source} to {channels}, {first}");
+                assert!(mixed.iter().any(|v| v.is_finite()));
+            }
+        }
+        let frames: Vec<_> = (0..900).map(|_| [random.sample(), random.sample()]).collect();
+        let [mut whole, mut single] = [Vec::new(), Vec::new()];
+        let mut resampler = Resampler::new(input, output).unwrap();
+        resampler.write(&frames, &mut whole);
+        resampler.finish(&mut whole);
+        let mut resampler = Resampler::new(input, output).unwrap();
+        for frame in &frames {
+            resampler.write(&[*frame], &mut single);
+        }
+        resampler.finish(&mut single);
+        assert_eq!(bits(whole.as_flattened()), bits(single.as_flattened()), "{input} to {output}");
+    }
+}
+
+#[test]
 fn silence_gaps_and_nonfinite_samples() {
     let track = Track::new(48000, 48000, 1, 2).unwrap();
     let mut output = [0.0; 12];
