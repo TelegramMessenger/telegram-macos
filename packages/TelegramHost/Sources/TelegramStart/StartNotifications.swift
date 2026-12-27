@@ -15,7 +15,7 @@ final class StartNotifications {
 
     init(_ shared: StartShared, window: PlatformWindow) {
         let accounts = shared.openAccounts!, requestsAttention = Atomic(value: false)
-        let isKeyWindow: (AccountRecordId?) -> Bool? = { [weak window] _ in window.map { $0.isKeyWindow && Platform.current.application.isActive } }
+        let isKeyWindow: (AccountRecordId?) -> Bool? = { [weak window, lock = shared.lock] _ in window.map { Self.isWatched($0, lock.state) } }
         let showWindow = { [weak window] in
             window?.orderFrontRegardless()
             Platform.current.application.activate(ignoringOtherApps: true)
@@ -34,11 +34,10 @@ final class StartNotifications {
         })
         host.isLocked = { [lock = shared.lock] in lock.refusesChanges }
         host.whenUnlocked = { [lock = shared.lock] in lock.deferUntilUnlock($0) ? showWindow() : $0() }
-        let notifications = AppNotifications(host)
-        self.notifications = notifications
-        subscriptions.add(languageSignal.start(next: { [weak notifications] _ in notifications?.registerCategories() }))
+        notifications = AppNotifications(host)
+        subscriptions.add(languageSignal.start(next: { [weak notifications = notifications] _ in notifications?.registerCategories() }))
         listener = NotificationListener(accountManager: shared.accountManager, screenLocked: shared.lock.states |> map(\.isLocked),
-            isKeyWindow: isKeyWindow, deliver: { [weak notifications] in notifications?.deliver($0) })
+            isKeyWindow: isKeyWindow, deliver: { [weak notifications = notifications] in notifications?.deliver($0) })
         subscriptions.add((appNotificationSettings(accountManager: shared.accountManager) |> deliverOnMainQueue).start(next: { [weak self] settings in
             self?.listener.showNotificationsOutOfFocus = settings.showNotificationsOutOfFocus
             _ = requestsAttention.swap(settings.requestUserAttention)
@@ -46,5 +45,6 @@ final class StartNotifications {
         subscriptions.add((accounts.states |> deliverOnMainQueue).start(next: { [weak self] state in self?.listener.updateAccounts((state.primary, state.accounts.map { ($0.0, $0.1) })) }))
     }
 
+    static func isWatched(_ window: PlatformWindow, _ lock: AppLockState) -> Bool { window.isKeyWindow && Platform.current.application.isActive && !lock.isScreenLocked }
     deinit { subscriptions.dispose() }
 }
