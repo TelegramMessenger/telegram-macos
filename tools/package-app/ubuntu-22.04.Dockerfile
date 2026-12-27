@@ -25,7 +25,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && /tmp/rustup-init -y --no-modify-path --profile minimal --default-toolchain 1.100.0 && rm /tmp/rustup-init \
     && chmod -R a+rwX /opt/cargo /opt/rustup
 RUN apt-get install -y --no-install-recommends g++ libstdc++-12-dev \
-    && echo "deb http://archive.ubuntu.com/ubuntu noble main" > /etc/apt/sources.list.d/noble.list \
+    && case "$(dpkg --print-architecture)" in \
+        arm64) noble_archive=https://ports.ubuntu.com/ubuntu-ports ;; \
+        *) noble_archive=http://archive.ubuntu.com/ubuntu ;; \
+    esac \
+    && echo "deb $noble_archive noble main" > /etc/apt/sources.list.d/noble.list \
     && apt-get update \
     && cd /tmp && apt-get download libpipewire-0.3-dev/noble libspa-0.2-dev/noble \
     && for package in *.deb; do dpkg-deb -x "$package" headers; done \
