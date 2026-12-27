@@ -28,7 +28,7 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
     private var filters: [ChatListFilter] = [], featured: [ChatListFeaturedFilter] = []
 
     init?(_ arguments: LoomScreenArguments) {
-        guard let context = arguments.context, let environment = arguments.native("environment", as: SidebarUIEnvironment.self) else { return nil }
+        guard let context = arguments.context, let environment = arguments.native("environment") ?? context as? SidebarUIEnvironment else { return nil }
         (self.context, self.environment) = (context, environment)
         editor = arguments.native("filter").map { FolderEditor(context, environment, filter: $0, isNew: arguments.native("isNew") ?? false) }
     }

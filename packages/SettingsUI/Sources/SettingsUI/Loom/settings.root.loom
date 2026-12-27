@@ -66,7 +66,7 @@ state manualScale = "100"
 state previewScale = 0
 state chosenScale = "100" from settings.get("app.interface_scale")
 let searchIdNamespace = 4294967296
-let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "general": "icon.settingsGeneral", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
+let thumbs = ["profile": "icon.settingsProfile", "proxy": "icon.settingsProxy", "stickers": "icon.settingsStickers", "notifications": "icon.settingsNotifications", "privacy": "icon.settingsPrivacy", "data": "icon.settingsStorage", "appearance": "icon.settingsAppearance", "language": "icon.settingsLanguage", "general": "icon.settingsGeneral", "filters": "icon.settingsFilters", "support": "icon.settingsAskQuestion", "faq": "icon.settingsFaq"]
 
 let sections = [
     "settings.shortcuts": "shortcuts", "calls.settings": "calls", "settings.litemode": "power", "settings.data_storage": "data", "stickers.installed": "stickers", "settings.general": "general",
@@ -840,7 +840,7 @@ component SearchDirectory() {
     let settings = searchItems(results)
     let recent = results.recentIds != nil ? count(settings) : 0
     let items = results.recentIds != nil ? settings + (results.faq ?? []) : settings
-    let icons = ["profile": "account-name", "proxy": "settingsProxy", "stickers": "settingsStickers", "notifications": "settingsNotifications", "privacy": "settingsSecurity", "data": "settingsStorage", "appearance": "settingsAppearance", "language": "settingsLanguage", "general": "settingsGeneral", "support": "settingsAskQuestion"]
+    let icons = ["profile": "account-name", "proxy": "settingsProxy", "stickers": "settingsStickers", "notifications": "settingsNotifications", "privacy": "settingsSecurity", "data": "settingsStorage", "appearance": "settingsAppearance", "language": "settingsLanguage", "general": "settingsGeneral", "filters": "settingsFilters", "support": "settingsAskQuestion"]
     Surface {
         ScrollView {
             List(spacing: 0, alignment: .leading) {
