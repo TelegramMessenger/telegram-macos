@@ -340,11 +340,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
             }))
         }
 
-        let state = self.stateSignal
-        let stateValue = self.stateValue
-        let updateState: ((PeerListState) -> PeerListState) -> Void = { f in
-            state.set(stateValue.modify(f))
-        }
+        let updateState: ((PeerListState) -> PeerListState) -> Void = { [weak self] in self?.updateState($0) }
 
         bindStateSignals(context: context, mode: mode, isContacts: isContacts, updateState: updateState)
         bindViewCallbacks(context: context, stateValue: stateValue, updateState: updateState)
@@ -352,7 +348,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         let arguments = makeArguments(context: context)
         self.callbacks = arguments
 
-        let stateSignal = state.get() |> distinctUntilChanged(isEqual: { lhs, rhs in
+        let stateSignal = self.stateSignal.get() |> distinctUntilChanged(isEqual: { lhs, rhs in
             var lhs = lhs
             lhs.activities = rhs.activities
             return lhs == rhs
@@ -778,6 +774,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     public func focusSearch(animated: Bool, text: String? = nil) {
+        if pane.searchView.state == .Focus { _ = context.window.makeFirstResponder(pane.searchView.input) }
         pane.searchView.change(state: .Focus, animated)
         if let text { pane.searchView.setString(text) }
     }
