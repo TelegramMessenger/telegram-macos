@@ -161,6 +161,23 @@ final class GalleryEntryTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(gallery.pager.selectedMagnifyView).view.frame.midX, 350, accuracy: 1)
     }
 
+    func testTheFullListOpensTheChosenPhotoButLeavesTheOneThatWasPagedTo() {
+        TestTheme.install()
+        let context = GalleryAdReportTests.Context(window: TestWindow.make(CGSize(width: 900, height: 600)))
+        let photos = (0 ..< 3).map { MGalleryPhotoItem(context, .media(image(Int64($0)), $0, message(1)), CGSize(width: 900, height: 600)) }
+        let gallery = GalleryViewer(context: context, media: [], firstIndex: 0, parent: message(1), cachedPeerData: nil)
+        func shown(adding added: [Int] = [], removing removed: [Int] = [], selected: Int) -> Int? {
+            gallery.showPhotos((removed, added.map { ($0, photos[$0]) }, []), selected: selected)
+            return photos.firstIndex { $0 === gallery.pager.selectedItem }
+        }
+        XCTAssertEqual(shown(adding: [0], selected: 0), 0)
+        XCTAssertEqual(shown(adding: [1, 2], selected: 1), 1)
+        gallery.pager.next()
+        XCTAssertEqual(shown(selected: 1), 2)
+        XCTAssertEqual(shown(removing: [1], selected: 0), 2)
+        XCTAssertEqual(shown(removing: [1], selected: 0), 0)
+    }
+
     func testTheViewerKnowsAProtectedPrivateChatFromEveryDoor() throws {
         let chats = try PrivateChats()
         defer { chats.close() }
