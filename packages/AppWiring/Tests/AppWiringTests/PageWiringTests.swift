@@ -246,13 +246,17 @@ final class PageWiringTests: WiringTestCase {
         }
     }
 
+    private func webPage(_ url: String, _ blocks: [InstantPageBlock]) -> TelegramMediaWebpage {
+        let article = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: url, views: nil)
+        let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: url, hash: 1, type: "article", websiteName: "Lake Station", title: "Lake", text: nil, embedUrl: nil, embedType: nil, embedSize: nil,
+            duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: article)
+        return TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(content))
+    }
+
     func testTheInstantViewAnswersForTheArticleThatItShows() throws {
         AppHooks.install { nil }
         let context = try account(), call = LoomCall(trust: .app) { _, _ in }, url = "https://example.com/lake"
-        let article = InstantPage(blocks: [.title(.plain("Lake")), .paragraph(.plain("Open"))], media: [:], isComplete: true, rtl: false, url: url, views: nil)
-        let content = TelegramMediaWebpageLoadedContent(url: url, displayUrl: url, hash: 1, type: "article", websiteName: "Lake Station", title: "Lake", text: nil, embedUrl: nil, embedType: nil, embedSize: nil,
-            duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false, image: nil, file: nil, story: nil, attributes: [], instantPage: article)
-        let session = try XCTUnwrap(InstantViewBrowserSession(context: context, webPage: TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Loaded(content)), url: url, anchor: nil))
+        let session = try XCTUnwrap(InstantViewBrowserSession(context: context, webPage: webPage(url, [.title(.plain("Lake")), .paragraph(.plain("Open"))]), url: url, anchor: nil))
         let page = try XCTUnwrap(session.currentArticle), font = try XCTUnwrap(LoomScreens.configuration("instantPage.instantView", account: context)?.hosts.first as? any LoomPageBackend)
         var shown: [LoomAppDataRead: Value] = [:]
         let stops = try [(page as any LoomPageBackend, LoomAppDataRead.articleDocument, []), (page, .articleTables, [[]]), (page, .articleMedia, []), (page, .articleAudio, []), (font, .articleSerif, [])].map { host, read, args in
@@ -264,6 +268,26 @@ final class PageWiringTests: WiringTestCase {
         let usual = document()?["fonts"]
         XCTAssertTrue(font.perform(try XCTUnwrap(LoomActionRequest(.setArticleSerif, [true])), call, context.loomAppData))
         waitUntil("The article follows the font of the account") { shown[.articleSerif] == true && document()?["fonts"] != usual }
+    }
+
+    func testTheArticleOpensWhereItWasLeft() throws {
+        AppHooks.install { nil }
+        let context = try account(), url = "https://example.com/shore", lines = (1 ... 80).map { InstantPageBlock.paragraph(.plain("Line \($0)")) }
+        let blocks = [.details(title: .plain("More"), blocks: Array(lines[..<9]), expanded: false)] + lines[..<40] + [.anchor("shore")] + lines[40...]
+        func open(_ anchor: String? = nil) throws -> (page: LoomScreenController, view: LoomView) {
+            let article = InstantPageArticle(context: context, url: url, webPage: webPage(url, blocks), anchor: anchor)
+            let page = try XCTUnwrap(LoomScreens.controller("instantPage.article", context: context, native: ["title": "", "article": article]) as? LoomScreenController)
+            page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 400, height: 300))
+            return (page, try XCTUnwrap(page.loomView))
+        }
+        let first = try open("shore")
+        waitUntil("The link opens its part") { first.view.updateNow(); return (first.view.firstScroll()?.scrollOffset.y ?? 0) > 500 }
+        first.page.handle("toggleDetails", [0, false])
+        first.view.updateNow()
+        let left = first.view.scrollPosition()
+        first.page.viewWillDisappear(false)
+        let again = try open()
+        waitUntil("The article opens where it was left") { again.view.updateNow(); return again.view.scrollPosition() == left && again.view.runtime.value(of: "expanded") == ["0": true] }
     }
 
     func testThePremiumPagesAnswerForTheOfferAndTheLimitTheyWereOpenedWith() throws {
