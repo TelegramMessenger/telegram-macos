@@ -111,7 +111,7 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         try checkTheCardAgainstTheProcessor("ten-bits-4k.mp4", pictures: 8, seekTo: 0.2)
     }
 
-    private static func usesCard(_ name: String, hardware: Bool = true) throws -> Bool {
+    static func usesCard(_ name: String, hardware: Bool = true) throws -> Bool {
         var options = MDSessionOptions(), frame = MDSessionFrame()
         (options.video, options.hardware) = (true, hardware)
         return try MediaDecodeSessionTests.withSession(film(name), options) { session in
@@ -137,8 +137,9 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         XCTAssertThrowsError(try open(hardware: false)) { XCTAssertEqual($0 as? MediaDecodeError, .busy) }
         processor.close()
         try XCTSkipUnless(try Self.usesCard("ten-bits-4k.mp4"), "no graphics card decodes HEVC with 10 bits here")
-        let films = try (0 ..< 2).map { _ in try open(hardware: true) }
+        let films = (0 ..< 2).compactMap { _ in try? open(hardware: true) }
         defer { films.forEach { $0.close() } }
+        XCTAssertEqual(films.count, MDHardwareSharesMemory() ? 1 : 2)
         for time in 0 ..< 6 {
             for film in films {
                 let frame = try XCTUnwrap(picture(film))

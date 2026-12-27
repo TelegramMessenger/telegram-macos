@@ -280,7 +280,7 @@ static MDWorkingEstimate working_estimate(const MDSession *session, const AVStre
         frameBytes = borderedPixels * (frames > 0 ? frames * av_get_padded_bits_per_pixel(format) / 8 + 4 : (converts ? 115 : 112));
     }
     int64_t software = frameBytes + thread_bytes(session, stream->codecpar->codec_id, pixels, format) + 2 * 1024 * 1024;
-    int64_t hardware = pixels * (format && format->comp[0].depth > 8 ? 8 : 4) + 2 * 1024 * 1024;
+    int64_t hardware = pixels * (format && format->comp[0].depth > 8 ? (session->platform ? 8 : 16) : 4) + 2 * 1024 * 1024;
     return (MDWorkingEstimate){ software, hardware < software ? hardware : software, MDOutputHeadroomSurfaces * output_surface_bytes(stream->codecpar, session->platform) };
 }
 
@@ -332,6 +332,7 @@ static bool open_stream_codec(MDSession *session, AVStream *stream, const MDSess
     const AVPixFmtDescriptor *format = av_pix_fmt_desc_get(stream->codecpar->format);
     bool subsampled = !format || (format->log2_chroma_w > 0 && format->log2_chroma_h > 0);
     const AVCodec *onCard = options->hardware && session->video && !session->thumbnailInput && !platform ? MDHardwareDecoder(stream->codecpar) : NULL;
+    if (onCard && MDHardwareSharesMemory()) estimate.hardware = FFMIN(estimate.hardware + alignedWidth * alignedHeight * 16, estimate.software);
     bool prefersHardware = session->reserveWorking && session->video && !platformDecodes && options->hardware && (platform || onCard) && subsampled && estimate.hardware < estimate.software;
     if (session->reserveWorking && !reserve_working(session, platformDecodes || prefersHardware ? estimate.hardware : estimate.software, estimate.output)) return false;
     const AVCodec *codec = onCard ? onCard : select_decoder(stream->codecpar->codec_id, options->hardware && session->video ? platform : NULL);
@@ -429,7 +430,7 @@ static bool seek_to_resume(MDSession *session, AVStream *stream) {
 
 static int32_t reopen_decoder(MDSession *session, AVStream *stream) {
     MDWorkingEstimate estimate = reserve_threads(session, stream);
-    if (!reserve_working(session, session->timesOffCard == 1 ? estimate.hardware : estimate.software, estimate.output)) return MDDecodeBackpressure;
+    if (!reserve_working(session, session->timesOffCard == 1 && !MDHardwareSharesMemory() ? estimate.hardware : estimate.software, estimate.output)) return MDDecodeBackpressure;
     if (session->resume != AV_NOPTS_VALUE && !seek_to_resume(session, stream)) return MDDecodeError;
     session->draining = false;
     return open_stream_codec(session, stream, &(MDSessionOptions){ .hardware = session->timesOffCard == 1 }) ? MDDecodeFrame : MDDecodeError;
@@ -556,7 +557,7 @@ static MDSession *open_session(int fd, void *input, int64_t size, MDInputRead re
             if (stream->codecpar->codec_type != (video ? AVMEDIA_TYPE_VIDEO : AVMEDIA_TYPE_AUDIO) || (stream->disposition & AV_DISPOSITION_ATTACHED_PIC)) continue;
             if (video && !MDValidDimensions(stream->codecpar->width, stream->codecpar->height)) continue;
             MDWorkingEstimate estimate = working_estimate(session, stream);
-            if (!reserve_working(session, estimate.software, 0)) goto failed;
+            if (!reserve_working(session, session->platform ? estimate.software : estimate.hardware, 0)) goto failed;
             break;
         }
     }

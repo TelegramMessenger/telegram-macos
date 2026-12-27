@@ -1,4 +1,5 @@
 #include "MediaDecodeHardware.h"
+#include "MediaDecodeSession.h"
 #include <libavutil/hwcontext.h>
 #include <libavutil/pixdesc.h>
 #if defined(_WIN32)
@@ -25,6 +26,16 @@ static AVBufferRef *shared_device(void) {
     AVBufferRef *shared = device ? av_buffer_ref(device) : NULL;
     ReleaseSRWLockExclusive(&lock);
     return shared;
+}
+
+bool MDHardwareSharesMemory(void) {
+    AVBufferRef *device = shared_device();
+    if (!device) return false;
+    D3D11_FEATURE_DATA_D3D11_OPTIONS2 options = { 0 };
+    AVD3D11VADeviceContext *direct = ((AVHWDeviceContext *)device->data)->hwctx;
+    bool shares = ID3D11Device_CheckFeatureSupport(direct->device, D3D11_FEATURE_D3D11_OPTIONS2, &options, sizeof(options)) == S_OK && options.UnifiedMemoryArchitecture;
+    av_buffer_unref(&device);
+    return shares;
 }
 
 static bool supports_card(const AVCodec *codec) {
@@ -84,6 +95,7 @@ void MDHardwareAttach(AVCodecContext *context, const AVCodec *codec, bool smallP
     context->get_format = smallPool ? small_pool_format : card_format;
 }
 #else
+bool MDHardwareSharesMemory(void) { return false; }
 void MDHardwareFlush(void) {}
 const AVCodec *MDHardwareDecoder(const AVCodecParameters *parameters) { return NULL; }
 void MDHardwareAttach(AVCodecContext *context, const AVCodec *codec, bool smallPool) {}
