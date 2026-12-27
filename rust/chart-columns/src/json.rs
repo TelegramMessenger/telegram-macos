@@ -30,9 +30,10 @@ impl Json {
     }
 }
 
-pub fn parse(bytes: &[u8]) -> Option<Json> {
+/// `apple` picks the answers of Foundation on Apple systems where they differ from the others.
+pub fn parse(bytes: &[u8], apple: bool) -> Option<Json> {
     let text = decoded(bytes)?;
-    let mut parser = Parser { text: &text, at: 0 };
+    let mut parser = Parser { text: &text, at: 0, apple };
     let value = parser.value(0)?;
     parser.space();
     (parser.at == text.len() && value.is_finite()).then_some(value)
@@ -68,6 +69,7 @@ fn decoded(bytes: &[u8]) -> Option<String> {
 struct Parser<'a> {
     text: &'a str,
     at: usize,
+    apple: bool,
 }
 
 impl Parser<'_> {
@@ -92,7 +94,7 @@ impl Parser<'_> {
         match self.peek()? {
             b'{' if depth < DEPTH_LIMIT => self.object(depth + 1),
             b'[' if depth < DEPTH_LIMIT => self.array(depth + 1),
-            b'"' => self.string().map(Json::String),
+            b'"' => self.marked_string().map(Json::String),
             b't' => self.word("true", Json::Bool(true)),
             b'f' => self.word("false", Json::Bool(false)),
             b'n' => self.word("null", Json::Null),
@@ -134,7 +136,17 @@ impl Parser<'_> {
                 return None;
             }
         }
-        Number::parse(&self.text[start..self.at]).map(Json::Number)
+        let token = &self.text[start..self.at];
+        if self.apple && (token.len() > 17 || has_long_exponent(token)) {
+            foundation_number(token)?;
+        }
+        let number = Number::parse(token, self.apple)?;
+        let is_lost = token.starts_with('-') && token.contains(['e', 'E']);
+        if self.apple && is_lost && token.len() <= 16384 && number.double() == f64::NEG_INFINITY {
+            foundation_number(token)?;
+            return Some(Json::Null);
+        }
+        Some(Json::Number(number))
     }
 
     fn array(&mut self, depth: usize) -> Option<Json> {
@@ -165,7 +177,7 @@ impl Parser<'_> {
             if self.peek() != Some(b'"') {
                 return None;
             }
-            let key = self.string()?;
+            let key = self.marked_string()?;
             self.space();
             if !self.take(b':') {
                 return None;
@@ -173,13 +185,23 @@ impl Parser<'_> {
             let value = self.value(depth)?;
             let place = *places.entry(canonical(&key).into_owned()).or_insert(pairs.len());
             match pairs.get_mut(place) {
-                Some(pair) => pair.1 = value,
+                Some(pair) if !self.apple => pair.1 = value,
+                Some(_) => {}
                 None => pairs.push((key, value)),
             }
             self.space();
             if !self.take(b',') && self.peek() != Some(b'}') {
                 return None;
             }
+        }
+    }
+
+    /// A string as a value or a key; Apple drops a byte order mark at its start.
+    fn marked_string(&mut self) -> Option<String> {
+        let text = self.string()?;
+        match text.strip_prefix('\u{feff}') {
+            Some(rest) if self.apple => Some(rest.to_owned()),
+            _ => Some(text),
         }
     }
 
@@ -246,4 +268,34 @@ impl Parser<'_> {
         }
         u32::from_str_radix(digits, 16).ok()
     }
+}
+
+fn has_long_exponent(token: &str) -> bool {
+    token.split(['e', 'E']).nth(1).is_some_and(|suffix| suffix.len() > 4)
+}
+
+/// Foundation on Apple refuses a long number whose digits don't fit its `Decimal`.
+fn foundation_number(raw: &str) -> Option<()> {
+    let literal = raw.strip_prefix('-').unwrap_or(raw);
+    let end = literal.find(['e', 'E']).unwrap_or(literal.len());
+    let mut mantissa = &literal[..end];
+    let exponent = if end == literal.len() {
+        0
+    } else {
+        let suffix = literal.get(end + 1..)?;
+        if suffix.len() > 4 {
+            return None;
+        }
+        suffix.parse::<i32>().ok()?
+    };
+    if mantissa.starts_with("0.") {
+        mantissa = &mantissa[1..];
+    }
+    let point = mantissa.find('.');
+    let digits = mantissa.len() - usize::from(point.is_some());
+    if digits > 17 {
+        let fraction = point.map_or(0, |at| mantissa.len() - at - 1);
+        i8::try_from(exponent.checked_sub(i32::try_from(fraction).ok()?)?).ok()?;
+    }
+    Some(())
 }

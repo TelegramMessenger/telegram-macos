@@ -1,5 +1,4 @@
-const LONGEST_PLAIN_TOKEN: usize = 17;
-const MOST_PLAIN_DIGITS: usize = 19;
+const LONGEST_PLAIN_DIGITS: usize = 17;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Number {
@@ -10,18 +9,26 @@ pub enum Number {
 }
 
 impl Number {
-    pub fn parse(token: &str) -> Option<Self> {
+    pub fn parse(token: &str, apple: bool) -> Option<Self> {
         let negative = token.starts_with('-');
         let whole = !token.contains(['.', 'e', 'E']);
         if whole {
-            if negative && token.len() <= MOST_PLAIN_DIGITS {
-                return token.parse().ok().map(Self::Signed);
+            if negative && let Ok(value) = token.parse() {
+                return Some(Self::Signed(value));
             }
             if !negative && let Ok(value) = token.parse::<u64>() {
                 return Some(i64::try_from(value).map_or(Self::Unsigned(value), Self::Signed));
             }
         }
-        let long = token.split('e').next()?.len() > LONGEST_PLAIN_TOKEN;
+        let long = if apple {
+            has_more_digits(token)?
+        } else {
+            let (mantissa, exponent) = token.split_once('e').unwrap_or((token, ""));
+            let is_unusual = token.contains('E')
+                || exponent.trim_start_matches('-').starts_with(['+', '0'])
+                || !exponent.is_empty() && exponent.parse::<i8>().is_err();
+            !is_unusual && mantissa.len() > LONGEST_PLAIN_DIGITS
+        };
         if (long || whole)
             && let Some(decimal) = Self::decimal(token)
         {
@@ -35,9 +42,6 @@ impl Number {
         let (body, power) = token.trim_start_matches('-').split_once(['e', 'E']).unwrap_or((token, "0"));
         let body = body.trim_start_matches('-');
         let mut exponent: i64 = power.parse().ok()?;
-        if token.contains('e') {
-            i8::try_from(exponent).ok()?;
-        }
         let mut mantissa: u128 = 0;
         let mut full = false;
         let mut fraction = false;
@@ -94,4 +98,11 @@ impl Number {
             Self::Decimal { .. } => Some(self.double()).filter(|value| value.is_finite()),
         }
     }
+}
+
+/// Apple counts the digits of the mantissa, without sign, point and a leading `0.`.
+fn has_more_digits(token: &str) -> Option<bool> {
+    let mantissa = token.split(['e', 'E']).next()?.trim_start_matches('-');
+    let mantissa = mantissa.strip_prefix('0').filter(|rest| rest.starts_with('.')).unwrap_or(mantissa);
+    Some(mantissa.len() - usize::from(mantissa.contains('.')) > LONGEST_PLAIN_DIGITS)
 }

@@ -1,4 +1,4 @@
-use telegram_chart_columns::{Chart, read};
+use telegram_chart_columns::{Chart, read_as};
 
 fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len()).step_by(2).map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap()).collect()
@@ -30,8 +30,48 @@ fn every_recorded_answer_of_swift() {
     for line in include_str!("recorded.txt").lines() {
         let (input, answer) = line.split_once(' ').unwrap();
         let input = String::from_utf8(bytes(input)).unwrap();
-        assert_eq!(written(read(&input)), bytes(answer), "{input}");
+        for apple in [false, true] {
+            assert_eq!(written(read_as(&input, apple)), bytes(answer), "{input}");
+        }
         count += 1;
     }
     assert!(count > 150);
+}
+
+fn chart(y: &str, names: &str) -> String {
+    format!(
+        r#"{{"columns":[["x",1700000000000],["y0",{y}]],"types":{{"x":"x","y0":"line"}},"names":{names},"colors":{{"y0":"red"}}}}"#
+    )
+}
+
+#[test]
+fn a_repeated_key_is_the_first_one_on_apple_and_the_last_one_elsewhere() {
+    let text = chart("1", r#"{"y0":"a","y0":"b"}"#);
+    let name = |apple| read_as(&text, apple).unwrap().series[0].name.to_string();
+    assert_eq!((name(true), name(false)), ("a".to_owned(), "b".to_owned()));
+}
+
+#[test]
+fn apple_refuses_long_numbers_that_its_decimal_cannot_hold() {
+    let names = r#"{"y0":"a"}"#;
+    for number in ["1.234567890123456789e-129", "7473699e+0227"] {
+        let text = chart(number, names);
+        assert!(read_as(&text, true).is_none(), "{number}");
+        assert!(read_as(&text, false).is_some(), "{number}");
+    }
+}
+
+#[test]
+fn apple_takes_a_number_too_far_below_zero_for_null_where_nobody_reads_it() {
+    let text = chart("1", r#"{"y0":"a"},"unused":-1e400"#);
+    assert!(read_as(&text, true).is_some());
+    assert!(read_as(&text, false).is_none());
+}
+
+#[test]
+fn apple_counts_the_digits_of_a_long_number_and_the_others_its_length() {
+    let text = chart("-4.016085139410451e-84", r#"{"y0":"a"}"#);
+    let bits = |apple| read_as(&text, apple).unwrap().series[0].values[0].to_bits();
+    assert_eq!(bits(true), (-4.016085139410451e-84f64).to_bits());
+    assert_eq!(bits(false), bits(true) + 5);
 }

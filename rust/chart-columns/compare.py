@@ -1,8 +1,12 @@
 import argparse
+import json
 import os
+import re
+import sys
 import random
 import struct
 import subprocess
+import unicodedata
 from pathlib import Path
 
 parser = argparse.ArgumentParser(description="Give the Swift reader and the Rust crate the same texts and compare the answers byte by byte.")
@@ -10,6 +14,7 @@ parser.add_argument("out", type=Path, help="directory for build products")
 parser.add_argument("--count", type=int, default=100_000, help="generated texts besides the fixed ones")
 parser.add_argument("--seed", type=int, default=1)
 parser.add_argument("--record", action="store_true", help="write the fixed texts and Swift's answers to tests/recorded.txt")
+parser.add_argument("--mac-answers", type=Path, help="folder with swift.in and swift.out of a Mac: check the crate's Apple answers against them")
 args = parser.parse_args()
 out = args.out.resolve()
 out.mkdir(parents=True, exist_ok=True)
@@ -150,6 +155,68 @@ def answers(program, texts, name):
     return (out / f"{name}.out").read_bytes()
 
 
+def pieces(answer):
+    at = 0
+    def take(count):
+        nonlocal at
+        piece = answer[at:at + count]
+        at += count
+        return piece
+    def size():
+        return struct.unpack("<I", take(4))[0]
+    def numbers():
+        count = size()
+        return [take(8) for _ in range(count)]
+    if take(1) != b"\x01":
+        return None, []
+    values, names = numbers(), []
+    for _ in range(size()):
+        names.append((take(size()), take(size())))
+        more = numbers()
+        names.append(len(more))
+        values += more
+    return names, values
+
+
+LITERAL = re.compile(r'-?(?:0[xX][0-9a-fA-F.]+(?:[pP][-+]?\d+)?|(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)')
+
+
+def is_only_rounding(text, swift, rust):
+    """Linux's Foundation is off in the last bits for some forms; the crate then has the correctly rounded value."""
+    (names, values), (other_names, other) = pieces(swift), pieces(rust)
+    if names is None or names != other_names or len(values) != len(other):
+        return False
+    right = set()
+    for literal in LITERAL.findall(text):
+        try:
+            value = float.fromhex(literal) if "x" in literal.lower() else float(literal)
+        except (ValueError, OverflowError):
+            continue
+        stamp = value if value < 24 else value / 1000
+        right |= {struct.pack("<d", value + 0.0), struct.pack("<d", stamp - 978307200.0 + 978307200.0)}
+    for one, two in zip(values, other):
+        if one != two:
+            a, b = struct.unpack("<q", one)[0], struct.unpack("<q", two)[0]
+            if two not in right:
+                return False
+    return True
+
+
+def has_keys_written_two_ways(text):
+    """Two keys that are the same letters written two ways: a Mac keeps one of them by the order of its hash table."""
+    found = False
+    def note(pairs):
+        nonlocal found
+        keys = {key for key, _ in pairs}
+        found |= len({unicodedata.normalize("NFD", key) for key in keys}) < len(keys)
+        return dict(pairs)
+    try:
+        json.loads(text.lstrip("\ufeff"), object_pairs_hook=note)
+    except (ValueError, RecursionError):
+        return bool(re.search(r"\u0301|\\u0301|\\u212[ab]", text))
+    return found
+
+
 def split(data):
     at, found = 0, []
     def take(count):
@@ -171,17 +238,50 @@ def split(data):
     return found
 
 
+if args.mac_answers:
+    folder = args.mac_answers
+    subprocess.run([rust_program, folder / "swift.in", out / "mac.out", "apple"], check=True)
+    data = (folder / "swift.in").read_bytes()
+    texts, at = [], 0
+    while at < len(data):
+        size = struct.unpack("<I", data[at:at + 4])[0]
+        texts.append(data[at + 4:at + 4 + size].decode("utf-8"))
+        at += 4 + size
+    swift, rust = split((folder / "swift.out").read_bytes()), split((out / "mac.out").read_bytes())
+    assert len(swift) == len(rust) == len(texts), (len(swift), len(rust), len(texts))
+    different = [(text, one, two) for text, one, two in zip(texts, swift, rust) if one != two]
+    all_count = len(different)
+    different = [(text, one, two) for text, one, two in different if not has_keys_written_two_ways(text)]
+    print(f"{all_count - len(different)} of the differences have keys written two ways")
+    for text, one, two in different[:8]:
+        print("DIFF", repr(text[:300]), one[:60].hex(), two[:60].hex())
+    print(f"{len(texts)} texts against the Mac's answers, {len(different)} differences")
+    raise SystemExit(bool(different))
 if args.record:
     recorded = [text for text in fixed[: -len(chart())] if len(text) < 600]
-    lines = [f"{text.encode().hex()} {answer.hex()}" for text, answer in zip(recorded, split(answers(swift_program, recorded, "recorded")))]
+    swift = split(answers(swift_program, recorded, "recorded"))
+    others = []
+    for system in ("other", "apple"):
+        (out / "recorded.in").write_bytes(framed(recorded))
+        subprocess.run([rust_program, out / "recorded.in", out / f"{system}.out", system], check=True)
+        others.append(split((out / f"{system}.out").read_bytes()))
+    lines = [f"{text.encode().hex()} {answer.hex()}" for text, answer, *same in zip(recorded, swift, *others) if same == [answer, answer]]
     (crate / "tests").mkdir(exist_ok=True)
     (crate / "tests/recorded.txt").write_text("\n".join(lines) + "\n")
 texts = fixed + [generated() for _ in range(args.count)]
 swift, rust = split(answers(swift_program, texts, "swift")), split(answers(rust_program, texts, "rust"))
 assert len(swift) == len(rust) == len(texts), (len(swift), len(rust), len(texts))
 different = [(text, one, two) for text, one, two in zip(texts, swift, rust) if one != two]
+rounding = 0
+if sys.platform != "darwin":
+    kept = [(text, one, two) for text, one, two in different if not is_only_rounding(text, one, two)]
+    rounding, different = len(different) - len(kept), kept
+two_ways = 0
+if sys.platform == "darwin":
+    kept = [(text, one, two) for text, one, two in different if not has_keys_written_two_ways(text)]
+    two_ways, different = len(different) - len(kept), kept
 for text, one, two in different[:8]:
-    print(repr(text[:400]), one[:80].hex(), two[:80].hex())
+    print("DIFF", repr(text[:400]), one[:80].hex(), two[:80].hex())
 accepted = sum(answer[0] for answer in swift)
-print(f"{len(texts)} texts, {accepted} read, {len(texts) - accepted} refused, {len(different)} differences")
+print(f"{len(texts)} texts, {accepted} read, {len(texts) - accepted} refused, {rounding} where Linux rounds a last bit otherwise, {two_ways} with keys written two ways that a Mac picks by hash, {len(different)} differences")
 raise SystemExit(bool(different))

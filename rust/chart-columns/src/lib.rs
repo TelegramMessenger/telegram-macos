@@ -26,7 +26,13 @@ pub struct Chart {
 }
 
 pub fn read(text: &str) -> Option<Chart> {
-    let root = json::parse(text.as_bytes())?;
+    read_as(text, cfg!(target_vendor = "apple"))
+}
+
+/// `read` with the answers of an Apple system (`apple`) or of another one, so that both are tested.
+#[doc(hidden)]
+pub fn read_as(text: &str, apple: bool) -> Option<Chart> {
+    let root = json::parse(text.as_bytes(), apple)?;
     let Json::Array(columns) = root.get("columns")? else {
         return None;
     };

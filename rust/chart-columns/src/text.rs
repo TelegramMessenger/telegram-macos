@@ -65,35 +65,19 @@ fn rounded(mantissa: u64, scale: i64) -> f64 {
     if exponent < -1075 {
         return 0.0;
     }
-    let (whole, unit) = if exponent >= -1022 {
-        let dropped = (width - 53).max(0);
-        (nearest(mantissa, dropped, false), scale + dropped)
-    } else {
-        denormal(mantissa, scale, exponent)
-    };
+    let dropped = (width - (exponent + 1075).min(53)).max(0);
+    let (whole, unit) = (nearest(mantissa, dropped), scale + dropped);
     let half = unit / 2;
     whole as f64 * 2f64.powi(half as i32) * 2f64.powi((unit - half) as i32)
 }
 
-fn denormal(mantissa: u64, scale: i64, exponent: i64) -> (u64, i64) {
-    let cut = i64::from(64 - mantissa.leading_zeros()) - 53;
-    let (kept, scale, sticky) = if cut > 0 {
-        let below = (1u64 << (cut - 1)) - 1;
-        (mantissa >> cut, scale + cut, mantissa & below != 0)
-    } else {
-        (mantissa, scale, false)
-    };
-    let dropped = i64::from(64 - kept.leading_zeros()) - (exponent + 1075);
-    (nearest(kept, dropped.max(0), sticky), scale + dropped.max(0))
-}
-
-fn nearest(mantissa: u64, dropped: i64, sticky: bool) -> u64 {
+/// `mantissa` without its lowest `dropped` bits, half to even.
+fn nearest(mantissa: u64, dropped: i64) -> u64 {
     if dropped == 0 {
         return mantissa;
     }
     let whole = mantissa.checked_shr(dropped as u32).unwrap_or(0);
     let half = 1u64 << (dropped - 1).min(63);
     let rest = mantissa & (half | (half - 1));
-    let up = rest > half || rest == half && (sticky || whole & 1 == 1);
-    whole + u64::from(up)
+    whole + u64::from(rest > half || rest == half && whole & 1 == 1)
 }
