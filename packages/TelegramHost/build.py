@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import argparse
+import hashlib
 import json
 import os
 import platform
@@ -216,7 +217,16 @@ def resource_bundles(folder):
 
 
 def bundle_stamp(folder):
-    members = sorted(str(file.relative_to(folder)) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
+    def member(file):
+        if file.is_dir():
+            return str(file.relative_to(folder)), "dir"
+        digest = hashlib.sha256()
+        with file.open("rb") as stream:
+            for block in iter(lambda: stream.read(131072), b""):
+                digest.update(block)
+        return str(file.relative_to(folder)), digest.hexdigest()
+
+    members = sorted(member(file) for bundle in resource_bundles(folder) for file in (bundle, *bundle.rglob("*")))
     programs = sorted((package, name) for package, names in HELPERS.items() for name in names)
     if SYSTEM == "Windows":
         programs = ("declared", [(package, name, stamp.saved(folder.parent / name)) for package, name in programs])
