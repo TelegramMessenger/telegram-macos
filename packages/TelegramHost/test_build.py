@@ -1228,6 +1228,40 @@ class RecordTests(unittest.TestCase):
                 self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
 
 
+class FootprintTests(unittest.TestCase):
+    def test_child_directories_use_the_scan_instead_of_reopening_each_path(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            child = root / "Sources"
+            child.mkdir()
+            (child / "Page.swift").write_text("one")
+            with patch.object(os, "stat", wraps=os.stat) as lookup:
+                before = build.unchanged.footprint([root])
+            self.assertNotIn(str(child), [call.args[0] for call in lookup.call_args_list])
+            info = child.stat()
+            os.utime(child, ns=(info.st_atime_ns, info.st_mtime_ns - 2_000_000_000))
+            self.assertNotEqual(before, build.unchanged.footprint([root]))
+
+    def test_removed_child_during_scan_disables_reuse(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch).resolve()
+            child = root / "Sources"
+            child.mkdir()
+            scan = os.scandir
+
+            def remove_after_listing(folder):
+                if folder == str(root):
+                    with scan(folder) as entries:
+                        listed = list(entries)
+                        self.assertTrue(listed[0].is_dir())
+                    child.rmdir()
+                    return contextlib.nullcontext(listed)
+                return scan(folder)
+
+            with patch.object(os, "scandir", remove_after_listing):
+                self.assertIsNone(build.unchanged.inputs([root], []))
+
+
 @unittest.skipIf(sys.platform == "win32", "non-Windows symlink staging")
 class UnchangedTests(unittest.TestCase):
     checkout, start = ResourceStagingTests.checkout, ResourceStagingTests.start
