@@ -333,7 +333,8 @@ public func layoutInstantPageV2(
     buttonsEnabled: Bool = true,
     draftBlockGroups: [TypingDraftBlockGroup] = []
 ) -> InstantPageV2Layout {
-    guard case let .Loaded(loadedContent) = webpage.content else {
+    let tooDeep = (0 ... instantPageV2MaximumDepth).reduce(instantPage.blocks) { blocks, _ in blocks.flatMap(\.children) }
+    guard case let .Loaded(loadedContent) = webpage.content, tooDeep.isEmpty else {
         return InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
     }
 
@@ -1517,7 +1518,7 @@ private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock])
         case let .details(title, children, _):
             direction = firstOf([title]) ?? instantPageFirstStrongDirectionIsRTL(in: children)
         case let .list(items, _):
-            direction = items.lazy.compactMap(instantPageFirstStrongDirectionIsRTL(of:)).first
+            direction = items.reduce(nil) { $0 ?? instantPageFirstStrongDirectionIsRTL(of: $1) }
         case let .cover(child):
             direction = instantPageFirstStrongDirectionIsRTL(in: [child])
         case let .table(title, rows, _, _, _):
@@ -1621,7 +1622,7 @@ private func layoutListV2(
         }
     }
 
-    let rtl = context.rtl || (listItems.lazy.compactMap(instantPageFirstStrongDirectionIsRTL(of:)).first ?? false)
+    let rtl = context.rtl || (listItems.reduce(nil) { $0 ?? instantPageFirstStrongDirectionIsRTL(of: $1) } ?? false)
     let outerRTL = context.rtl
     context.rtl = rtl
     defer { context.rtl = outerRTL }
@@ -1830,27 +1831,35 @@ private func layoutFormulaV2(
 }
 
 
-private func detailsCountV2(in blocks: [InstantPageBlock]) -> Int {
-    var count = 0
-    for block in blocks {
-        switch block {
-        case let .details(_, children, _):
-            count += 1 + detailsCountV2(in: children)
-        case let .cover(child):
-            count += detailsCountV2(in: [child])
-        case let .blockQuote(children, _, collapsed):
-            count += (collapsed == true ? 1 : 0) + detailsCountV2(in: children)
+private let instantPageV2MaximumDepth = 16
+
+private extension InstantPageBlock {
+    var children: [InstantPageBlock] {
+        switch self {
+        case let .blockQuote(blocks, _, _), let .details(_, blocks, _):
+            return blocks
+        case let .cover(block):
+            return [block]
         case let .list(items, _):
-            for item in items {
-                if case let .blocks(children, _, _) = item {
-                    count += detailsCountV2(in: children)
-                }
+            return items.flatMap { item -> [InstantPageBlock] in
+                if case let .blocks(blocks, _, _) = item { return blocks }
+                return []
             }
         default:
-            break
+            return []
         }
     }
-    return count
+}
+
+private func detailsCountV2(in blocks: [InstantPageBlock]) -> Int {
+    return blocks.reduce(0) { count, block in
+        switch block {
+        case .details, .blockQuote(_, _, true):
+            return count + 1 + detailsCountV2(in: block.children)
+        default:
+            return count + detailsCountV2(in: block.children)
+        }
+    }
 }
 
 private func layoutDetailsV2(

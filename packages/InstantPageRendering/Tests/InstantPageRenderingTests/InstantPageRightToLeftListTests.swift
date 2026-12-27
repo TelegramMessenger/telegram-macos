@@ -6,11 +6,12 @@ import InAppSettings
 @testable import InstantPageRendering
 
 final class InstantPageRightToLeftListTests: XCTestCase {
+    private func markers(_ layout: InstantPageV2Layout) -> [CGRect] {
+        layout.items.compactMap { if case let .listMarker(marker) = $0 { marker.frame } else { nil } }
+    }
+
     private func markersAndLines(_ layout: InstantPageV2Layout) throws -> [(marker: CGRect, line: CGRect)] {
-        let markers = layout.items.compactMap { item -> CGRect? in
-            if case let .listMarker(marker) = item { return marker.frame }
-            return nil
-        }
+        let markers = markers(layout)
         let lines = try layout.items.compactMap { item -> CGRect? in
             guard case let .text(text) = item else { return nil }
             let line = try XCTUnwrap(text.textItem.lines.first)
@@ -61,6 +62,28 @@ final class InstantPageRightToLeftListTests: XCTestCase {
         }
     }
 
+    private func nested(_ depth: Int) -> InstantPageBlock {
+        (1 ..< depth).reduce(list(["פריט"])) { inner, _ in .list(items: [.blocks([inner], nil, nil)], ordered: false) }
+    }
+
+    func testNestedListsAreLaidOutAtOnce() {
+        let start = Date()
+        XCTAssertEqual(markers(instantPageTestLayout(Array(repeating: nested(16), count: 50))).count, 800)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
+    func testListsNestedTooDeeplyAreLeftToThePlainText() {
+        let done = expectation(description: "layout")
+        let blocks = [nested(500)]
+        let thread = Thread {
+            XCTAssertTrue(instantPageTestLayout(blocks).items.isEmpty)
+            done.fulfill()
+        }
+        thread.stackSize = 512 * 1024
+        thread.start()
+        wait(for: [done], timeout: 10)
+    }
+
     func testLeftToRightListsKeepTheirMarkersOnTheLeft() throws {
         for asBlocks in [true, false] {
             let pairs = try markersAndLines(instantPageTestLayout([list(["One", "Two"], asBlocks: asBlocks)]))
@@ -98,10 +121,7 @@ final class InstantPageRightToLeftListTests: XCTestCase {
             .blocks([.paragraph(.plain("Parent")), nested], nil, nil)
         ], ordered: false)
         let result = instantPageTestLayout([block])
-        let markers = result.items.compactMap { item -> CGRect? in
-            if case let .listMarker(marker) = item { return marker.frame }
-            return nil
-        }.sorted { $0.minY < $1.minY }
+        let markers = markers(result).sorted { $0.minY < $1.minY }
         let texts = result.items.compactMap { item -> InstantPageV2TextItem? in
             if case let .text(text) = item { return text }
             return nil
