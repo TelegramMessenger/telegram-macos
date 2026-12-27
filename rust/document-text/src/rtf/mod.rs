@@ -126,6 +126,7 @@ struct Reader<'a, F> {
 
 const MOST_RUNS: usize = 16384;
 const MOST_LETTERS: usize = 256;
+const MOST_GROUPS: usize = 256;
 const OPAQUE: [f64; 4] = [0., 0., 0., 1.];
 
 pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<RichText> {
@@ -133,11 +134,11 @@ pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Opt
         return None;
     }
     let mut reader = Reader {
-        rest: data,
+        rest: &data[1..],
         sanitized,
         ask,
         state: State { fallback: 1, ..State::default() },
-        stack: Vec::with_capacity(16),
+        stack: Vec::new(),
         text: Vec::with_capacity(data.len().min(4096)),
         pieces: Vec::new(),
         paragraph: 0,
@@ -172,14 +173,14 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.rest = rest;
             match b {
                 b'{' | b'}' => {
-                    if b == b'}' && self.stack.len() <= 1 {
+                    if b == b'}' && self.stack.is_empty() {
                         break;
                     }
                     self.flush()?;
                     self.skip = 0;
                     self.optional = false;
                     if b == b'{' {
-                        if self.stack.len() == 256 {
+                        if self.stack.len() + 1 == MOST_GROUPS {
                             return Err(Refused);
                         }
                         self.stack.push(self.state);
@@ -264,7 +265,12 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.skip -= 1;
             return Ok(());
         }
-        if b >= 128 || self.pair {
+        if self.pair {
+            self.pair = false;
+            self.pending.push(b);
+            return Ok(());
+        }
+        if b >= 128 {
             let page = self.page();
             if let Some(units) = page.single_byte_units() {
                 self.append(units[usize::from(b)])?;
@@ -272,7 +278,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     self.more_letters(units)?;
                 }
             } else {
-                self.pair = !self.pair && page.opens_pair(b);
+                self.pair = page.opens_pair(b);
                 self.pending.push(b);
             }
             Ok(())
@@ -485,7 +491,13 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"u" => {
                 if value.is_some() {
                     self.append(v as u16)?;
-                    self.skip = self.state.fallback
+                    self.skip = self.state.fallback;
+                    if self.skip > 0
+                        && let Some(rest) = self.rest.strip_prefix(b"?")
+                    {
+                        self.rest = rest;
+                        self.skip -= 1;
+                    }
                 }
                 return Ok(());
             }
