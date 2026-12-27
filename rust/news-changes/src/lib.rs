@@ -37,6 +37,43 @@ pub fn changes(left: &[Row], right: &[Row], preserves_prepends: bool) -> Changes
         index.entry(row.identity).or_default().last[row.feedback as usize] = Some(i);
     }
 
+    if !left.is_empty() && left.len() == index.len() && left.len() <= right.len() {
+        let start = if left[0].identity == right[0].identity {
+            0
+        } else {
+            right.len() - left.len()
+        };
+        let end = start + left.len();
+        let same = &right[start..end];
+        let extra = if start == 0 {
+            &right[end..]
+        } else {
+            &right[..start]
+        };
+        if left.iter().zip(same).all(|(a, b)| a.identity == b.identity)
+            && extra.iter().all(|row| !index.contains_key(&row.identity))
+        {
+            let mut deleted = Vec::new();
+            let mut inserted: Vec<_> = (0..start).collect();
+            let mut retained = Vec::with_capacity(left.len());
+            for (i, (a, b)) in left.iter().zip(same).enumerate() {
+                if a.feedback == b.feedback {
+                    retained.push((i, start + i));
+                } else {
+                    deleted.push(i);
+                    inserted.push(start + i);
+                }
+            }
+            inserted.extend(end..right.len());
+            return Changes {
+                deleted,
+                inserted,
+                retained,
+                save_visible: preserves_prepends && start != 0,
+            };
+        }
+    }
+
     let mut shared = Vec::new();
     let mut matches: Vec<(usize, usize, Option<usize>)> = Vec::new();
     let mut tails: Vec<usize> = Vec::new();
