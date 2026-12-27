@@ -90,6 +90,35 @@ impl Iterator for Scanner<'_> {
 }
 
 impl Scanner<'_> {
+    #[inline(never)]
+    fn fence(&mut self, start: usize) -> Option<Match> {
+        let text = self.text;
+        if self.fences.is_none() && text.get(start + 3) != Some(&TICK) {
+            let mut last = start + 6;
+            while last < text.len() {
+                if text[last] != TICK {
+                    last += 3;
+                } else if text[last - 1] != TICK {
+                    last += 2;
+                } else if text[last - 2] != TICK {
+                    last += 1;
+                } else {
+                    let mut end = last + 1;
+                    while text.get(end) == Some(&TICK) {
+                        end += 1;
+                    }
+                    return Some(Match { full: start..end, body: start + 3..end - 3, kind: Kind::Pre });
+                }
+            }
+            return None;
+        }
+        let fences = self.fences.get_or_insert_with(|| fences(text));
+        while fences.last().is_some_and(|m| m.full.start < start) {
+            fences.pop();
+        }
+        if fences.last().is_some_and(|m| m.full.start == start) { fences.pop() } else { None }
+    }
+
     fn find_match(&mut self) -> Option<Match> {
         let cursor = self.cursor;
         let text = self.text;
@@ -104,14 +133,12 @@ impl Scanner<'_> {
                 _ => continue,
             };
             let leading = i == cursor || space(text[i - 1]);
-            if unit == TICK && (i == cursor || text[i - 1] != TICK) && text.get(i + 1..i + 3) == Some(&[TICK, TICK]) {
-                let fences = self.fences.get_or_insert_with(|| fences(text));
-                while fences.last().is_some_and(|m| m.full.start < i) {
-                    fences.pop();
-                }
-                if fences.last().is_some_and(|m| m.full.start == i) {
-                    return fences.pop();
-                }
+            if unit == TICK
+                && (i == cursor || text[i - 1] != TICK)
+                && text.get(i + 1..i + 3) == Some(&[TICK, TICK])
+                && let Some(found) = self.fence(i)
+            {
+                return Some(found);
             }
             if !leading || (unit != TICK && text.get(i + 1) != Some(&unit)) {
                 continue;
