@@ -153,6 +153,57 @@ fn gaussian_matches_the_plain_loop_bit_for_bit() {
 }
 
 #[test]
+fn blurred_bytes_match_the_plain_loop() {
+    let sizes = [(1, 1), (5, 3), (9, 140), (64, 48), (131, 67)];
+    for (width, height) in sizes {
+        for (sigma, most) in
+            [(0.4, 1 << 20), (2.5, 1 << 20), (8.0, 1 << 20), (30.0, 1 << 20), (30.0, 20_000), (83.0, 1 << 20)]
+        {
+            let Some(blur) = Gaussian::new(width, height, sigma, 1, |bytes, _| bytes <= most) else { continue };
+            for opaque in [true, false] {
+                let row_bytes = width * 4 + 6;
+                let mut rng = Rng { state: (width * height) as u64 ^ 0x5bd1 };
+                let mut pixels: Vec<u8> = (0..row_bytes * height).map(|_| (rng.next() >> 11) as u8).collect();
+                if opaque {
+                    pixels.chunks_exact_mut(row_bytes).for_each(|line| (0..width).for_each(|x| line[x * 4 + 3] = 255));
+                }
+                let grid = plain_gaussian(&blur, |x, y| {
+                    let x = x.clamp(0, width as isize - 1) as usize;
+                    let y = height - 1 - y.clamp(0, height as isize - 1) as usize;
+                    let at = y * row_bytes + x * 4;
+                    rgba_to_ink(pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3])
+                });
+                let place = |index: usize, count: usize| {
+                    let value = ((index as f64 + 0.5) / blur.step() as f64 + blur.border() as f64 - 0.5).max(0.0);
+                    let low = (value as usize).min(count - 1);
+                    (low, (low + 1).min(count - 1), (value - low as f64) as f32)
+                };
+                let mut expected = pixels.clone();
+                for y in 0..height {
+                    let (top, bottom, down) = place(height - 1 - y, blur.height());
+                    for x in 0..width {
+                        let (left, right, along) = place(x, blur.width());
+                        let mixed = |row: usize, channel: usize| {
+                            let from = grid[row * blur.width() + left][channel];
+                            from + (grid[row * blur.width() + right][channel] - from) * along
+                        };
+                        let ink = std::array::from_fn(|channel| {
+                            let from = mixed(top, channel);
+                            from + (mixed(bottom, channel) - from) * down
+                        });
+                        expected[y * row_bytes + x * 4..][..4].copy_from_slice(&ink_to_rgba(ink));
+                    }
+                }
+                let mut copy = pixels.clone();
+                assert!(blur.blur_rgba_into(&pixels, &mut copy, width, height, row_bytes));
+                assert!(blur.blur_rgba(&mut pixels, width, height, row_bytes));
+                assert!(copy == expected && pixels == expected, "{width}x{height} sigma {sigma} opaque {opaque}");
+            }
+        }
+    }
+}
+
+#[test]
 fn color_cube_matches_the_plain_loop_bit_for_bit() {
     let dimensions = [2usize, 3, 16, 64];
     let special: [Ink; 8] = [
