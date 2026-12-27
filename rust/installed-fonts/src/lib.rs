@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use telegram_characters::{canonical, cluster_end};
+use telegram_characters::{canonical, joins_the_last, joins_the_next};
 
 pub struct Face<'a> {
     pub families: &'a [&'a str],
@@ -51,44 +51,45 @@ pub struct Typeface {
     pub emoji: Option<usize>,
 }
 
-fn contains(text: &str, word: &str) -> bool {
+fn contains_ascii_word(text: &str, word: &str) -> bool {
     if text.is_ascii() {
         return text.contains(word);
     }
-    let mut at = 0;
-    while at < text.len() {
-        if text[at..].starts_with(word) && cluster_end(text, at + word.len() - 1) == at + word.len() {
-            return true;
+    text.match_indices(word)
+        .any(|(at, _)| !text[..at].ends_with(joins_the_next) && !text[at + word.len()..].starts_with(joins_the_last))
+}
+
+fn classify(name: &str) -> (Style, bool) {
+    let (bold, italic) = match name {
+        "Regular" | "Book" | "Roman" | "Normal" => (false, false),
+        "Bold" => (true, false),
+        "Italic" | "Oblique" => (false, true),
+        "Bold Italic" | "Bold Oblique" => (true, true),
+        _ => {
+            let bold = contains_ascii_word(name, "Bold");
+            let italic = contains_ascii_word(name, "Italic") || contains_ascii_word(name, "Oblique");
+            return (Style { bold, italic }, false);
         }
-        at = cluster_end(text, at);
+    };
+    (Style { bold, italic }, true)
+}
+
+fn emoji_name(name: &str) -> bool {
+    if name.is_ascii() {
+        name.as_bytes().windows(5).any(|part| part.eq_ignore_ascii_case(b"emoji"))
+    } else {
+        contains_ascii_word(&name.to_lowercase(), "emoji")
     }
-    false
 }
 
 impl<'a> Catalog<'a> {
     pub fn new(faces: &[Face<'a>]) -> Result<Self, Refusal> {
         let mut catalog = Self::default();
         for (index, face) in faces.iter().enumerate() {
-            let styled =
-                face.styles.iter().any(|name| ["Bold", "Italic", "Oblique"].iter().any(|part| contains(name, part)));
+            let mut styles = face.styles.iter().copied();
+            let (style, plain) = classify(styles.next().unwrap_or("Regular"));
+            let styled = style != Style::default() || styles.any(|name| classify(name).0 != Style::default());
             let printable = if face.true_type && face.has_outlines {
-                let name = face.styles.first().copied().unwrap_or("Regular");
-                let style = Style {
-                    bold: contains(name, "Bold"),
-                    italic: contains(name, "Italic") || contains(name, "Oblique"),
-                };
-                let plain = matches!(
-                    name,
-                    "Regular"
-                        | "Book"
-                        | "Roman"
-                        | "Normal"
-                        | "Bold"
-                        | "Italic"
-                        | "Oblique"
-                        | "Bold Italic"
-                        | "Bold Oblique"
-                );
                 let id = catalog.printable.len();
                 catalog.printable.push(Printable { index, style, plain });
                 Some(id)
@@ -113,7 +114,7 @@ impl<'a> Catalog<'a> {
         let mut emoji: Vec<_> = catalog
             .names
             .iter()
-            .filter(|(name, _)| contains(&name.to_lowercase(), "emoji"))
+            .filter(|(name, _)| emoji_name(name))
             .filter_map(|(name, family)| Some((name.as_ref(), family.regular.or(family.styled)?)))
             .collect();
         if emoji.len() > 1 && emoji.iter().any(|(key, _)| !key.is_ascii()) {
