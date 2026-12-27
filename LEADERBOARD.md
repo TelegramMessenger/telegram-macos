@@ -70,7 +70,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 21 | [@null00x](https://github.com/null00x) | 2423 | Legend | 43 | 20 | 651 |
 | 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
 | 23 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
-| 24 | [@Zebatuq](https://github.com/Zebatuq) | 2267 | Legend | 62 | 10 | 30 |
+| 24 | [@Zebatuq](https://github.com/Zebatuq) | 2342 | Legend | 63 | 11 | 30 |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
 | 26 | [@set-night](https://github.com/set-night) | 2109 | Legend | 73 | 11 | 334 |
 | 27 | [@CBEPX](https://github.com/CBEPX) | 2004 | Legend | 33 | 19 | 12 |
