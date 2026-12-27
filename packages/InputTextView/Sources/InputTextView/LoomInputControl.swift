@@ -401,8 +401,8 @@ public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, Loom
         let style = element.style
         let frame = LoomInputFieldPolicy.frame(CGRect(origin: .zero, size: size), secure: style.secure)
         let shown = style.secure ? style.text : style.prefix + style.text
+        if !style.secretField.isEmpty || !style.secure && hasColorGlyphs(shown.isEmpty ? style.placeholder : shown) { return nil }
         guard style.secure || !shown.isEmpty || !style.placeholder.isEmpty else { return LoomNativePreview(frame: frame, image: nil) }
-        if !style.secure, hasColorGlyphs(shown.isEmpty ? style.placeholder : shown) { return nil }
         let pw = Int((frame.width * scale).rounded(.up)), ph = Int((frame.height * scale).rounded(.up))
         guard pw > 0, ph > 0, let ctx = LoomRasterSpace.context(width: pw, height: ph) else { return nil }
         ctx.translateBy(x: 0, y: CGFloat(ph))
