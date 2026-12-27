@@ -33,6 +33,9 @@ state width = 350
 let unicodeRowHeight = 34
 state height = 450
 state cursor = nil
+state message = ""
+state inserting = false
+state inserted = false
 state hosted = false
 state ready = false
 state query = ""
@@ -558,11 +561,24 @@ on moveCursor(name) {
     ui.revealMinimal("u." + item.id, delta < 0 || name == "home" ? "bottom" : "top")
 }
 
+on messageInput(text, clicked) {
+    if clicked || (text != message && !inserting) {
+        cursor = nil
+        inserted = false
+    }
+    message = text
+    inserting = false
+}
+
 on key(name, modifiers, repeated) {
-    if name != "search" && name != "escape" && count(modifiers ?? []) > 0 {
+    if name != "search" && name != "escape" && (count(modifiers ?? []) > 0 || (message != "" && !inserted && cursor == nil)) {
         ui.pass()
     } else if data.mode == "emoji" && name == "return" && cursor != nil {
-        if !repeated { emit("unicodeTap", cursor.item, "u." + cursor.item.id) }
+        if !repeated {
+            inserting = true
+            inserted = true
+            emit("unicodeTap", cursor.item, "u." + cursor.item.id)
+        }
     } else if data.mode == "emoji" && (contains(["down", "up", "pageDown", "pageUp"], name)
         || (!inSearch() && !searchFieldFocused && ((!hosted && (name == "home" || name == "end"))
             || (cursor != nil && (name == "left" || name == "right"))))) {
