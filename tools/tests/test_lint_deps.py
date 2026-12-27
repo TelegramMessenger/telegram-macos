@@ -15,6 +15,7 @@ sys.path.insert(0, str(TOOLS))
 
 import lint_deps
 from lint_deps_manifest import Call, ManifestError, evaluate, mac_graph
+from checkout_links import checkout_links, source_paths
 
 
 def simple(name, deps=(), products=None, extra_targets="", sources_path=None, settings=""):
@@ -723,6 +724,78 @@ class GitLinkTests(unittest.TestCase):
         code, out = self.repo.run("--fix-unused")
         self.assertEqual(code, 0, out)
         self.assertEqual((self.directory / "Package.swift").read_text(), simple("Feature", ["Lib"]))
+
+    def test_exact_materialized_copy_is_an_ordinary_source(self):
+        source = "packages/Feature/Sources/Shared/A file.swift"
+        self.repo.write(source, "import Lib\nstruct Item {}\n")
+        path = self.checkout_link("../Shared/A file.swift")
+        (self.repo.root / path).write_bytes((self.repo.root / source).read_bytes())
+        # Localization migration still resolves canonical sources only.
+        links = checkout_links(self.repo.root, include_submodules=True)
+        with self.assertRaisesRegex(ValueError, "cannot resolve package source link"):
+            list(source_paths([self.repo.root / path], links))
+        result = self.repo.analyze()
+        target = result["graph"].targets["Feature"]
+        self.assertFalse(target.partial)
+        self.assertEqual(target.imports["Lib"]["file"], path)
+        self.assertEqual(found(result, "unused"), {("Feature", "Other")})
+        size = result["details"][("small_package", "Feature", lint_deps.SMALL_PACKAGE)]
+        self.assertEqual(size["lines"], 3)
+        code, out = self.repo.run("--fix-unused")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.directory / "Package.swift").read_text(), simple("Feature", ["Lib"]))
+
+    def test_copies_and_chain_to_materialized_source(self):
+        source = "packages/Feature/Sources/Shared/A file.swift"
+        self.repo.write(source, "import Lib")
+        # A valid one-line Swift source can also be the name of a real file.
+        self.repo.write("packages/Feature/Sources/Feature/import Lib", "import Other\n")
+        first = self.checkout_link("../Shared/A file.swift", "First.swift")
+        second = self.checkout_link("../Shared/A file.swift", "Second.swift")
+        for path in (first, second):
+            (self.repo.root / path).write_bytes((self.repo.root / source).read_bytes())
+        self.checkout_link("First.swift", "Third.swift")
+        result = self.repo.analyze()
+        self.assertFalse(result["graph"].targets["Feature"].partial)
+        self.assertEqual(found(result, "unused"), {("Feature", "Other")})
+        size = result["details"][("small_package", "Feature", lint_deps.SMALL_PACKAGE)]
+        self.assertEqual(size["lines"], 4)
+
+    def test_copy_of_materialized_link_stays_partial(self):
+        source = "packages/Feature/Sources/Shared/A file.swift"
+        self.repo.write(source, "import Lib\n")
+        first = self.checkout_link("../Shared/A file.swift", "First.swift")
+        second = self.checkout_link("First.swift", "Second.swift")
+        for path in (first, second):
+            (self.repo.root / path).write_bytes((self.repo.root / source).read_bytes())
+        result = self.repo.analyze()
+        self.assertTrue(result["graph"].targets["Feature"].partial)
+        self.assertEqual(result["graph"].targets["Feature"].imports["Lib"]["file"], first)
+
+    def test_stale_copies_and_materialized_external_links_stay_partial(self):
+        source = "packages/Feature/Sources/Shared/A file.swift"
+        self.repo.write(source, "import Lib\n")
+        path = self.checkout_link("../Shared/A file.swift")
+        self.repo.write(path, "import Other\n")
+        result = self.repo.analyze()
+        self.assertTrue(result["graph"].targets["Feature"].partial)
+        self.assertNotIn("Other", result["graph"].targets["Feature"].imports)
+        self.repo.write(path, "import Lib\n")
+        external = "submodules/Shared.swift"
+        self.repo.write(external, "import Lib\n")
+        alias = self.checkout_link("../../../../submodules/Shared.swift", "External.swift")
+        (self.repo.root / alias).write_bytes((self.repo.root / external).read_bytes())
+        result = self.repo.analyze()
+        self.assertTrue(result["graph"].targets["Feature"].partial)
+        self.assertEqual(result["graph"].targets["Feature"].imports["Lib"]["file"], path)
+
+    def test_materialized_copies_do_not_mask_missing_or_cyclic_sources(self):
+        missing = self.checkout_link("../Shared/Missing.swift", "Missing.swift")
+        loop = self.checkout_link("Loop.swift", "Loop.swift")
+        for path in (missing, loop):
+            self.repo.write(path, "import Lib\n")
+        self.assertTrue(self.repo.analyze()["graph"].targets["Feature"].partial)
+        self.assertNotIn("Lib", self.repo.analyze()["graph"].targets["Feature"].imports)
 
     def test_external_link_keeps_the_target_partial(self):
         self.repo.write("submodules/Shared.swift", "import Lib\n")
