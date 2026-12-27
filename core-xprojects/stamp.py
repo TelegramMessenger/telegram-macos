@@ -34,7 +34,6 @@ def contents(path, exclude=LEFT_OUT, *, required=()):
     nested = {os.fsdecode(name) for kind, name in entries if kind.startswith(b"160000")}
     changed = {os.fsdecode(name) for name in git(folder, "ls-files", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude).split(b"\0") if name}
     written = []
-    # A build tool can name inputs that git ls-files --exclude-standard omits.
     changed.update(name for name in required if name not in found)
     for name in sorted(nested | changed):
         place = folder / name
