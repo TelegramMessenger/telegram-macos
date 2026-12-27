@@ -10,7 +10,6 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
-import ThemeSettings
 import WindowChrome
 
 final class StartLock {
@@ -19,9 +18,7 @@ final class StartLock {
     private let quitting: NSObjectProtocol
 
     @discardableResult static func connect(_ window: PortableWindow, isDark: Bool?) -> LoomUIEnvironment {
-        StartTheme.install()
-        let dark = isDark ?? (Platform.current.application.effectiveAppearance == .dark)
-        telegramUpdateTheme(updateTheme(with: .defaultTheme.withUpdatedToDefault(dark: dark)), animated: false)
+        StartTheme.install(isDark: isDark)
         let libraries = StartLibraries.registry { _, _ in nil }
         let environment = LoomUIEnvironment(themeKey: { ObjectIdentifier(theme) }, retheme: { _ in }) { StartLibraries.context(libraries) }
         StartLibraries.connectInterface(libraries, window: window)

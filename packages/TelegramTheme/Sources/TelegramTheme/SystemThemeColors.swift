@@ -113,7 +113,7 @@ func systemThemeColorsSignal(notificationCenter: NotificationCenter, application
 }
 
 public extension AutoNightThemePreferences {
-    func isDark(at now: Date, systemIsDark: Bool, timeZone: TimeZone = .current) -> Bool? {
+    func isDark(at now: Date, systemIsDark: Bool?, timeZone: TimeZone = .current) -> Bool? {
         switch schedule {
         case .sunrise(0, 0, nil)?: return nil
         case let .sunrise(latitude, longitude, _)?:
@@ -131,7 +131,7 @@ public extension AutoNightThemePreferences {
 }
 
 public extension ThemePaletteSettings {
-    func following(_ preference: AutoNightThemePreferences, systemIsDark: Bool) -> ThemePaletteSettings {
+    func following(_ preference: AutoNightThemePreferences, systemIsDark: Bool?) -> ThemePaletteSettings {
         preference.isDark(at: Date(), systemIsDark: systemIsDark).map { applyingNight($0, preference.theme) } ?? self
     }
 
@@ -145,7 +145,7 @@ public extension ThemePaletteSettings {
     }
 }
 
-public func followNightTheme(accountManager: AccountManager<TelegramAccountManagerTypes>, appearanceChanges: Signal<Bool, NoError>, systemIsDark: @escaping () -> Bool) -> Disposable {
+public func followNightTheme(accountManager: AccountManager<TelegramAccountManagerTypes>, appearanceChanges: Signal<Bool, NoError>, systemIsDark: @escaping () -> Bool?) -> Disposable {
     let ticks = Signal<Void, NoError>.single(()) |> delay(60, queue: .mainQueue()) |> restart
     return automaticThemeUpdates(preferences: autoNightSettings(accountManager: accountManager), appearanceChanges: appearanceChanges, ticks: ticks).start(next: { preference in
         let systemIsDark = systemIsDark()

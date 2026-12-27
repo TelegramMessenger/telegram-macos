@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PlatformAttentionRequest: Hashable { case informational, critical }
-public enum PlatformAppearance: Hashable { case light, dark }
+public enum PlatformAppearance: Hashable { case light, dark, unknown }
 public enum PlatformSystemColor: CaseIterable { case red, orange, yellow, green, teal, blue, gray, label, secondaryLabel, placeholder, link, textBackground, selection, inactiveSelection }
 public enum PlatformActivationPolicy { case regular, accessory, prohibited }
 public typealias PlatformDeviceRGBA = (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)
