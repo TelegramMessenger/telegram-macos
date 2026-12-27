@@ -305,6 +305,10 @@ enum L {
         static var expiredVoiceMessage: String { Localization.translate(key: "ServiceMessage.ExpiredVoiceMessage", hash: 0x07ae3bcfff5d6dd9) }
     }
 
+    enum sharedMedia {
+        static func mediaCount(_ p1: Int) -> String { Localization.translate(key: "SharedMedia.MediaCount_other", pluralHashes: .init(zeroHolder: 0x229910fcd7c5345b, zero: 0x67a21fa32cd7890b, one: 0x1aa18d44f09195c0, two: 0x1c6a0694ed38cc30, few: 0x18e683dea6f6b819, many: 0xd45f9fd5d4683355, other: 0xd85957f4d2ddc153), [p1]) }
+    }
+
     enum star {
         static func listItemCount(_ p1: Int) -> String { Localization.translate(key: "Star.List.Item.Count_other", pluralHashes: .init(zeroHolder: 0x563f1baa1ff6ca0b, zero: 0x356a81d55e161954, one: 0x9a33c4f8a275f873, two: 0x2a77301738cc54ea, few: 0xc4b02c38c2d142c5, many: 0xe168436bcde7cda7, other: 0x421702dcfa8bf6fe), [p1]) }
         static var listScreenAboveWithdrawalLimit: String { Localization.translate(key: "Star.ListScreen.AboveWithdrawalLimit", hash: 0xef01db6432db90b4) }
