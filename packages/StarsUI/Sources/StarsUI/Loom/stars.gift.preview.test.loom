@@ -181,3 +181,36 @@ test "fees hide gift comments and leave Premium messages available" {
     set(commentLimit: 120)
     expect(messageLimit(["kind": "starGift"]) == 120 && messageLimit(["kind": "premium"]) == 120)
 }
+
+test "a gift message over its limit shakes and nothing is paid" {
+    set(live: ["kind": "starGift", "stars": 100, "giftStars": 100, "peerTitle": "Alex", "myName": "Mia"], commentLimit: 6)
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0])
+    handle("input", args: ["message", "Hi 🎁🎁", []])
+    handle("primary")
+    handle("submit", args: ["message"])
+    expectCall("ui.shake", args: ["message"], count: 2)
+    expectCall("gifts.send", count: 0)
+    handle("input", args: ["message", "Hi 🎁", []])
+    handle("primary")
+    expectCall("gifts.send", count: 1)
+}
+
+test "a Premium message over its limit shakes before the payment" {
+    set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarAmount": 100, "peerTitle": "Alex"], commentLimit: 3)
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0])
+    handle("input", args: ["message", "Enjoy", []])
+    handle("primary")
+    set(payWithStars: true)
+    handle("primary")
+    expectCall("ui.shake", args: ["message"], count: 2)
+    expectCall("gifts.buyPremium", count: 0)
+    expectCall("ui.confirm", count: 0)
+}
+
+test "a gift that costs a fee has no message field to hold it back" {
+    set(live: ["kind": "starGift", "stars": 100, "giftStars": 100, "peerTitle": "Alex"], fee: 10, commentLimit: 1, messageText: "Hello")
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0])
+    expect(!element("message").exists)
+    handle("primary")
+    expectCall("gifts.send", count: 1)
+}

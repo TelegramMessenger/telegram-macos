@@ -35,6 +35,7 @@ state suggested = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["enabled": false, "loading": false]
 
+func nameTooLong() = utf16(botName) > 64
 func hasDraft() = !submitting && !finished && suggested != nil && suggested != [botName, botUsername]
 func botEndings(config) = unique(filter(map(filter(config ?? [], item => item == str(item)), item => lower(item)), item => item != "" && item != "bot"))
 
@@ -74,7 +75,7 @@ func botReview(candidate, check) {
     return [...candidate, "availability": candidate.local ?? (current ? check.status : "checking"), "suffixLimit": current ? check.limit : nil]
 }
 
-func canCreate() = !finished && !submitting && manager.avatar != nil && manager.avatar != "" && manager.id == managerId && botName != "" && username.text == botUsername && username.premium == premium && username.available
+func canCreate() = !finished && !submitting && manager.avatar != nil && manager.avatar != "" && manager.id == managerId && botName != "" && !nameTooLong() && username.text == botUsername && username.premium == premium && username.available
 func buttonRecord() = ["enabled": submitting || canCreate(), "loading": submitting]
 
 func usernameIssue(check) {
@@ -149,7 +150,9 @@ on submit(id) {
 }
 
 on primary() {
-    if canCreate() {
+    if !submitting && nameTooLong() {
+        ui.shake("bot_name")
+    } else if canCreate() {
         submitting = true
         submittedName = botName
         button = buttonRecord()
