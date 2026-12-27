@@ -17,6 +17,7 @@ import tones from "./notification.tones.loom"
 
 state heading = accountInfoLayout == 1 ? "AccountSettings.Notifications" : ""
 state prefs = ["loaded": false] from notifications.preferences()
+state previousReactionAudience = "contacts"
 state focus = ""
 
 on appear() { if focus != "" { ui.reveal(focus) } }
@@ -61,7 +62,8 @@ func categoryDetail(id, count, value) {
 
 on categoryToggle(id) {
     if id == "reactions" {
-        notifications.setReactions(categoryOn(id) ? "nobody" : "contacts")
+        if categoryOn(id) { previousReactionAudience = prefs.reactionMessages }
+        notifications.setReactions(categoryOn(id) ? "nobody" : previousReactionAudience)
     } else if contains(["privateChats", "groupChats", "channels", "stories"], id) {
         let count = id == "stories" ? storyExceptions() : exceptionCount(id)
         let previous = categoryOn(id)
