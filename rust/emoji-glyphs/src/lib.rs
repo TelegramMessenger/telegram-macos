@@ -1,5 +1,13 @@
 #![forbid(unsafe_code)]
 
+mod panel;
+
+pub use panel::{
+    CATEGORIES, MAXIMUM_EXCLUDED, MAXIMUM_PER_CATEGORY, MAXIMUM_SCALARS, MAXIMUM_TOTAL,
+    OrderingError, category, fingerprint, is_emoji_sequence, is_panel_candidate, key, panel, split,
+    validate,
+};
+
 const JOIN: char = '\u{200d}';
 const SELECTOR: char = '\u{fe0f}';
 

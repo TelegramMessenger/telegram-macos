@@ -387,6 +387,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-emoji-glyphs"
 version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-encodings"
