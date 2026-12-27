@@ -22,8 +22,7 @@ final class RightToLeftCutoutTests: XCTestCase {
     }
 
     private func isMirrored(_ element: Element) -> Bool {
-        var mirrored = false
-        var next: Element? = element
+        var mirrored = false, next: Element? = element
         while let current = next {
             if current.style.flipsForRightToLeft { mirrored.toggle() }
             next = current.parent
@@ -33,12 +32,9 @@ final class RightToLeftCutoutTests: XCTestCase {
 
     private func check(_ source: String, count: Int, file: StaticString = #filePath, line: UInt = #line) throws {
         for rightToLeft in [false, true] {
-            let runtime = try root(source, rightToLeft: rightToLeft), found = cutouts(runtime)
-            XCTAssertEqual(found.count, count, file: file, line: line)
-            for cutout in found { XCTAssertEqual(isMirrored(cutout), rightToLeft, "the hole", file: file, line: line) }
-            runtime.root.forEachDescendant {
-                if $0.children.isEmpty { XCTAssertFalse(isMirrored($0), "the picture", file: file, line: line) }
-            }
+            let runtime = try root(source, rightToLeft: rightToLeft)
+            XCTAssertEqual(cutouts(runtime).map(isMirrored), Array(repeating: rightToLeft, count: count), "the hole", file: file, line: line)
+            runtime.root.forEachDescendant { if $0.children.isEmpty { XCTAssertFalse(isMirrored($0), "the picture", file: file, line: line) } }
         }
     }
 
@@ -46,6 +42,13 @@ final class RightToLeftCutoutTests: XCTestCase {
         try check(#"AvatarStack(images: ["a", "b", "c"], size: 35, step: 15, cut: 15)"#, count: 2)
         try check(#"MenuAvatars(images: ["a", "b", ""])"#, count: 2)
         try check(#"StorySeenAvatars(seen: ["a", "b", "c"])"#, count: 2)
+    }
+
+    func testChatFacesAndTheFoldArrowStayInPlace() throws {
+        try check(#"PollVoterAvatar(e: ["n": "a", "w": 16, "h": 16, "a": 1, "x": 0, "y": 0, "i": "a"])"#, count: 1)
+        try check(#"ReactionChip(chip: ["id": "r", "w": 80, "h": 30, "avatarSize": 20, "avatarY": 5, "iw": 22, "ix": 5, "count": 0, "avatars": [["id": "b", "index": 1, "overlap": true]]], row: ["ov": false], selecting: false)"#, count: 1)
+        let chat = try root(##"MessageText(s: "hi", x: 0, y: 0, f: ["h": true, "ink": "#000000", "w": 100, "h": 40])"##, rightToLeft: true)
+        chat.root.forEachDescendant { if $0.kind == .rect && $0.frame.width == 10 { XCTAssertFalse($0.rightToLeft, "the fold arrow") } }
     }
 
     func testAPendingPaymentKeepsTheHoleAtItsBadge() throws {
@@ -56,17 +59,14 @@ final class RightToLeftCutoutTests: XCTestCase {
     func testNameColorsKeepTheHoleAtTheirNeighbor() throws {
         let color = ##"["main": "#ff0000", "secondary": "#00ff00", "tertiary": "#0000ff"]"##
         for rightToLeft in [false, true] {
-            let found = try cutouts(root("PeerColorsStrip(colors: [\(color), \(color)])", rightToLeft: rightToLeft))
-            XCTAssertEqual(found.map(isMirrored), [rightToLeft])
+            XCTAssertEqual(try cutouts(root("PeerColorsStrip(colors: [\(color), \(color)])", rightToLeft: rightToLeft)).map(isMirrored), [rightToLeft])
         }
         try check(#"OverlappingPeerColor { Rect().frame(width: 24, height: 24) }"#, count: 1)
     }
 
     func testAvatarsInAPartThatStaysLeftToRightKeepTheirHole() throws {
         let runtime = try root(#"ZStack { AvatarStack(images: ["a", "b"], size: 35, step: 15, cut: 15) }.layoutDirection(.leftToRight)"#, rightToLeft: true)
-        let found = cutouts(runtime)
-        XCTAssertEqual(found.count, 1)
-        XCTAssertFalse(isMirrored(found[0]))
+        XCTAssertEqual(cutouts(runtime).map(isMirrored), [false])
     }
 
     func testThePlateOfATopicIsMirroredOnce() throws {
