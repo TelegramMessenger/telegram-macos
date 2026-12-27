@@ -67,8 +67,8 @@ public class GroupCallRoom: LoomPageBackend {
 
     func leave(terminate: Bool) { _ = session.leave(terminateIfPossible: terminate).start() }
     func toggleSpeaker() { session.toggleIsMuted() }
-    func ban(_ peer: PeerId, _ member: PeerId) {
-        _ = session.engine.peers.updateChannelMemberBannedRights(peerId: peer, memberId: member, rights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).start()
+    func ban(_ peer: PeerId, _ member: PeerId) -> Signal<Void, RemovePeerMemberError> {
+        session.engine.peers.removeChannelMember(peerId: peer, memberId: member, rights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)) |> map { _ in }
     }
 
     func peer(_ id: String) -> PeerId? { Int64(id).map { PeerId($0) } }
@@ -112,10 +112,7 @@ public class GroupCallRoom: LoomPageBackend {
     public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         guard case let .roomRemoveParticipant(id) = write.fields else { return false }
         guard let chat = session.peerId, let member = peer(id) else { call.fail("peer"); return true }
-        if chat.namespace == Namespaces.Peer.CloudChannel {
-            ban(chat, member)
-            call.reply()
-        } else { call.complete(session.engine.peers.removePeerMember(peerId: chat, memberId: member)) }
+        call.complete(chat.namespace == Namespaces.Peer.CloudChannel ? ban(chat, member) : session.engine.peers.removePeerMember(peerId: chat, memberId: member))
         return true
     }
 

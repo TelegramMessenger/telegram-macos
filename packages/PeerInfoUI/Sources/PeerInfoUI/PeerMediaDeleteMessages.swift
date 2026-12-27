@@ -44,8 +44,7 @@ enum PeerMediaModeration: CaseIterable {
         switch self {
         case .delete: return [context.engine.messages.deleteMessagesInteractively(messageIds: messageIds, type: .forEveryone)]
         case .ban:
-            let rights = TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max)
-            return members.map { context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: $0, bannedRights: rights) }
+            return [context.setRights(TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max), of: members, in: peerId)]
         case .reportSpam: return [context.engine.peers.reportPeerMessages(messageIds: messageIds, reason: .spam, message: "")]
         case .deleteAll: return members.map { context.engine.messages.clearAuthorHistory(peerId: peerId, memberId: $0) }
         }

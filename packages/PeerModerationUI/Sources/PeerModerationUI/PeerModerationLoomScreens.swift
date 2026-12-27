@@ -119,7 +119,7 @@ final class PeerPermissionsPage: LoomBoundLibrary, LoomPageBackend {
             let rights = TelegramChatBannedRights(flags: .init(rawValue: Int32(clamping: flags)), untilDate: Int32(clamping: until))
             operation = { [weak context] target in
                 let signal = context?.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: target, memberId: member, bannedRights: rights)
-                return (signal ?? .complete()) |> castError(ConvertGroupToSupergroupError.self)
+                return (signal ?? .complete()) |> mapError { _ in .generic }
             }
         case .setSlowMode, .setMemberRights: call.fail("failed"); return true
         default: return false
@@ -262,7 +262,7 @@ final class PeerMembersSession: LoomBoundLibrary, LoomAppDataHost, LoomPageBacke
                     return .single([ContextMenuItem(L.chat.contextPeerOpenInfo, handler: { closeSearch(); openInfo(peer.id) }, itemImage: "menu_open_profile")])
                 }
                 return .single(memberMenuItems(participant, data: data, accountId: context.peerId, beforeAction: closeSearch, openEditTag: openEditTag, removeMember: { memberId in
-                    _ = manager.updateMemberBannedRights(peerId: self.peerId, memberId: memberId, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0)).startStandalone()
+                    _ = context.setRights(TelegramChatBannedRights(flags: [.banReadMessages], untilDate: 0), of: [memberId], in: self.peerId).startStandalone()
                 }, openInfo: openInfo))
             })
             let picker = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSearchMembers, source: source, limit: 1, query: args.first?.text ?? "")

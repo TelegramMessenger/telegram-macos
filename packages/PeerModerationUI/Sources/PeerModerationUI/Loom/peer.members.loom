@@ -101,7 +101,9 @@ on remove(id) {
     let r = row(id)
     if r != nil && isRemovable(r) && !isRemoving(r) {
         removing = removing + [id]
-        try { await peers.setBanned(peerId, id, true) } catch _ {}
+        try { await peers.setBanned(peerId, id, true) } catch err {
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
         removing = filter(removing, x => x != id)
     }
 }
