@@ -72,6 +72,10 @@ struct Link<'a> {
 
 impl Link<'_> {
     fn append(self, out: &mut String, html: bool) {
+        if self.bytes == self.url.len() && (!html || !self.url.contains('&')) {
+            out.push_str(self.url);
+            return;
+        }
         const HEX: &[u8] = b"0123456789ABCDEF";
         for byte in self.url.bytes() {
             if html && byte == b'&' {
