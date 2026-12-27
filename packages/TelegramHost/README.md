@@ -133,7 +133,7 @@ This makes the folder `Telegram-linux-x86_64` and `Telegram-linux-x86_64.tar.gz`
 
 ### For older systems
 
-A package built on Ubuntu 24.04 needs glibc 2.39, which Debian 12 and Ubuntu 22.04 don't have. Build the package that you give to others on Ubuntu 22.04, with the image of [ubuntu-22.04.Dockerfile](../../tools/package-app/ubuntu-22.04.Dockerfile). It has Swift for Ubuntu 22.04, clang 18 from apt.llvm.org, newer CMake and Meson than the system's, and Rust. The package needs glibc 2.35 and `GLIBCXX_3.4.30`, which Ubuntu 22.04 and Debian 12 have.
+A package built on Ubuntu 24.04 needs glibc 2.39, which Debian 12 and Ubuntu 22.04 don't have. Build the package that you give to others on Ubuntu 22.04, with the image of [ubuntu-22.04.Dockerfile](../../tools/package-app/ubuntu-22.04.Dockerfile). It has Swift for Ubuntu 22.04, clang 18 from apt.llvm.org, newer CMake and Meson than the system's, and Rust. The package must not require symbol versions newer than `GLIBC_2.35` from glibc or `GLIBCXX_3.4.30` and `CXXABI_1.3.13` from the system libstdc++. Ubuntu 22.04 and Debian 12 provide these versions.
 
 The PipeWire headers in the image come from Ubuntu 24.04: the call library doesn't compile against those of PipeWire 0.3.48 in 22.04. No PipeWire library goes into the package; the calls load the one of the system when they need it, and every function they ask it for is in 0.3.48.
 
