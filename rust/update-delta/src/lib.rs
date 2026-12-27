@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod ahead;
 mod archive;
 mod bzip2;
 mod limits;
