@@ -77,3 +77,14 @@ test "escape clears a time zone search before the window closes" {
     handle("key", args: ["escape"])
     expectCall("ui.pass", count: 1)
 }
+
+test "the arrows mark a zone and return takes it" {
+    set(data: ["ready": true, "timezones": [
+        ["id": "Europe/London", "title": "London", "utcOffset": 0],
+        ["id": "Asia/Kathmandu", "title": "Kathmandu", "utcOffset": 20700]
+    ], "selected": ["id": "Europe/London", "title": "London", "utcOffset": 0]])
+    key("down")
+    key("down")
+    key("return")
+    expectCall("ui.done", args: [["id": "Asia/Kathmandu", "offset": 20700, "title": "Kathmandu", "utc": "UTC+5.75"]], count: 1)
+}

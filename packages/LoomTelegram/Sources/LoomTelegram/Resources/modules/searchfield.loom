@@ -1,1 +1,23 @@
 func searchContains(p, r, inset) = p[0] >= r[0] - inset && p[1] >= r[1] - inset && p[0] < r[0] + r[2] + inset && p[1] < r[1] + r[3] + inset
+
+export func resultStep(name, editing, height, rowHeight) {
+    let page = max(1, floor(height / rowHeight))
+    return name == "down" || (!editing && name == "home") ? 1
+        : name == "up" || (!editing && name == "end") ? -1
+        : name == "pageDown" ? page : name == "pageUp" ? -page : 0
+}
+
+export func resultIndex(i, delta, n) = clamp((i >= 0 ? i : delta > 0 ? -1 : n) + delta, 0, n - 1)
+
+export func marksResult(mark, query, id) = mark?.id == id && mark?.query == query
+
+export func pressResult(name, modifiers, repeated, ids, mark, query) {
+    let typed = trim(query ?? "") != ""
+    let current = mark?.query == query ? indexOf(ids, mark.id) : -1
+    let delta = resultStep(name, query != "", 480, 48)
+    let taken = count(ids) > 0 && count(modifiers ?? []) == 0 && (delta != 0 || (name == "return" && (typed || current >= 0)))
+    let next = !taken || delta == 0 ? nil : ids[resultIndex(name == "home" || name == "end" ? -1 : current, delta, count(ids))]
+    return !taken ? nil
+        : next != nil ? ["mark": ["id": next, "query": query], "edge": delta > 0 ? "top" : "bottom"]
+        : repeated ? [:] : ["open": ids[max(0, current)]]
+}

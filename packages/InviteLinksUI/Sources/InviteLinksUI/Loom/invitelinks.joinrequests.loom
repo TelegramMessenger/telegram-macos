@@ -7,6 +7,7 @@ meta priority = "medium"
 meta host = "InviteLinksUI.InvitePage"
 requires account, peerId
 
+import searchField from "telegram:searchfield"
 import app
 import navigate
 import peers
@@ -16,6 +17,7 @@ state peerId = ""
 state data = nil from peers.joinRequests(peerId, "")
 state searching = false
 state query = ""
+state mark = nil
 state matches = nil from peers.joinRequests(peerId, searchQuery())
 state reviewed = []
 state bar = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
@@ -79,8 +81,21 @@ on toggleSearch() {
 
 on search(text) { query = text }
 
-on key(name) {
-    if name == "search" && (hasRequests() || searching) { emit("toggleSearch") } else { ui.pass() }
+on key(name, modifiers, repeated) {
+    if name == "search" && (hasRequests() || searching) {
+        emit("toggleSearch")
+    } else {
+        let ids = searching && (searchQuery() == "" || matches?.query == query) ? map(pendingRequests(), "id") : []
+        let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("open", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
+    }
 }
 
 on scrollEnd() {
@@ -140,7 +155,7 @@ FillScreen(bottom: 0) {
                 ListCard(trailing: 0) {
                     List(spacing: 0) {
                         for request in requests key request.id {
-                            RequestRow(request: request)
+                            Surface(role: searchField.marksResult(mark, query, request.id) ? "selection" : "plain") { RequestRow(request: request) }
                         }
                     }.fillWidth()
                 }.frame(maxWidth: 640).alignSelf(.center)

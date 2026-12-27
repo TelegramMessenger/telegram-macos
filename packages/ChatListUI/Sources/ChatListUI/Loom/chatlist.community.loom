@@ -8,6 +8,7 @@ meta barHeight = 0
 meta host = "ChatListUI.CommunityDialogs"
 requires account
 
+import searchField from "telegram:searchfield"
 import chats
 import savedMessages
 import navigate
@@ -28,6 +29,7 @@ state windowControlsInset = 70
 state titleActionWidth = 0
 state searching = false
 state query = ""
+state mark = nil
 state externalPeer = ""
 state tagged = false
 state filter = "chats"
@@ -67,7 +69,7 @@ func peerSearchID(item) = "peer-\(item.id)"
 func messageSearchID(item) = "message-\(item.id)-\(item.namespace)-\(item.message)"
 func senderLabel(chat) = chat.senderIsMe == true ? l10n("ChatList.You") : (chat.sender ?? "")
 func peerMatches() = names.matching(matches.peers, "title", query)
-func hasSearchResults() = count(peerMatches()) > 0 || count(matches.messages) > 0
+func foundIds() = map(peerMatches(), item => peerSearchID(item)) + map(matches.messages, item => messageSearchID(item))
 
 on change(name) {
     if name == "data" { title = data.title ?? "" }
@@ -225,17 +227,24 @@ on scrollEnd() {
     if searching && matches.completed == false && !matches.loading { page += 1 }
 }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "search" && !data.compact {
         searching = true
         ui.focus("search")
     } else if name == "escape" && searching {
         endSearch()
         ui.unfocus()
-    } else if searching && name == "return" && hasSearchResults() {
-        let peer = peerMatches()[0]
-        emit("searchResult", peer != nil ? peerSearchID(peer) : messageSearchID(matches.messages[0]))
-    } else { ui.pass() }
+    } else {
+        let hit = searchField.pressResult(name, modifiers, repeated, searching ? foundIds() : [], mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("searchResult", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
+    }
 }
 
 component CommunityBack() {
@@ -340,6 +349,10 @@ component RequestableChat(chat) {
     }.fillWidth()
 }
 
+component MarkedResult(item, id) {
+    Surface(role: searchField.marksResult(mark, query, id) ? "selection" : "plain") { SearchResult(item: item, id: id) }
+}
+
 component SearchResult(item, id) {
     if item.message != nil {
         let title = savedPeerTitle(item)
@@ -384,7 +397,7 @@ VStack(spacing: 0) {
         }
     }
     ZStack(alignment: .bottom) {
-        if searching && !hasSearchResults() {
+        if searching && count(foundIds()) == 0 {
             FillScreen(bottom: 0) {
                 if matches.loading { LoadingState() } else { SearchEmpty(query: query).id("search-empty") }
             }.fillHeight()
@@ -394,7 +407,7 @@ VStack(spacing: 0) {
                     Spacer().frame(height: 0).id("top")
                     if searching {
                         if count(peerMatches()) > 0 {
-                            for item in peerMatches() key peerSearchID(item) { SearchResult(item: item, id: peerSearchID(item)) }
+                            for item in peerMatches() key peerSearchID(item) { MarkedResult(item: item, id: peerSearchID(item)) }
                         }
                         if count(matches.messages) > 0 {
                             if tagged && (filter == "publicPosts" || filter == "myMessages") {
@@ -405,7 +418,7 @@ VStack(spacing: 0) {
                                 SectionBandPicker(text: upper(l10n("Search.Separator.Messages")), value: l10n("Search.Filter.From", l10n(source.key)))
                                     .id("message-source").onTap { emit("searchSourceMenu") }
                             }
-                            for item in matches.messages key messageSearchID(item) { SearchResult(item: item, id: messageSearchID(item)) }
+                            for item in matches.messages key messageSearchID(item) { MarkedResult(item: item, id: messageSearchID(item)) }
                         }
                         if matches.loading { LoadingRow() }
                     } else {

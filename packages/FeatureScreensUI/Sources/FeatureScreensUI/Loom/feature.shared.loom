@@ -1,3 +1,4 @@
+import searchField from "telegram:searchfield"
 import usernames from "telegram:usernames"
 import keyNames from "telegram:names"
 
@@ -10,17 +11,8 @@ func passcodeInfo(overrides, desktop) {
         : replace(text, "⌘ + L", keyNames.shortcutLabel(key))
 }
 
-func pickerStep(name, editing, height, rowHeight) {
-    let page = max(1, floor(height / rowHeight))
-    return name == "down" || (!editing && name == "home") ? 1
-        : name == "up" || (!editing && name == "end") ? -1
-        : name == "pageDown" ? page : name == "pageUp" ? -page : 0
-}
-
-func pickerIndex(i, delta, n) = clamp((i >= 0 ? i : delta > 0 ? -1 : n) + delta, 0, n - 1)
-
 func pickerKey(name, modifiers, repeated, list, query, highlighted, height) {
-    let step = pickerStep(name, query != "", height, pickerRowHeight)
+    let step = searchField.resultStep(name, query != "", height, pickerRowHeight)
     let current = list.ready && (list.facts.request ?? list.query ?? "") == usernames.searched(query)
     let ids = current ? unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId")) : []
     let i = indexOf(ids, highlighted)
@@ -29,7 +21,7 @@ func pickerKey(name, modifiers, repeated, list, query, highlighted, height) {
         : name == "return" && repeated ? [:]
         : name == "return" && highlighted == "" && query == "" ? ["confirm": true]
         : count(ids) == 0 ? [:]
-        : name != "return" ? ["mark": ids[pickerIndex(name == "home" || name == "end" ? -1 : i, step, count(ids))], "edge": step > 0 ? "top" : "bottom"]
+        : name != "return" ? ["mark": ids[searchField.resultIndex(name == "home" || name == "end" ? -1 : i, step, count(ids))], "edge": step > 0 ? "top" : "bottom"]
         : ["toggle": i >= 0 ? highlighted : highlighted == "" ? ids[0] : nil]
 }
 

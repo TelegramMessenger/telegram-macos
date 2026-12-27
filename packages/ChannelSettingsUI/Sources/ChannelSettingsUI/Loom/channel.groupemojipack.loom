@@ -5,6 +5,7 @@ meta search = "searching"
 meta rightButton = "searchButton"
 meta priority = "medium"
 
+import searchField from "telegram:searchfield"
 import groupPack from "./channel.grouppack.loom"
 import account
 import navigate
@@ -14,6 +15,7 @@ import ui
 state searchButton = ["image": "icon.chatSearch", "label": "VoiceOver.Common.Search"]
 state searching = false
 state query = ""
+state mark = nil
 state input = ""
 state shortName = ""
 state selected = nil
@@ -64,11 +66,20 @@ on rightButton() {
 
 on search(text) { query = text }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "search" {
         emit("rightButton")
     } else {
-        ui.pass()
+        let ids = searchingPacks() && !searchLoading() ? map(results.items, "id") : []
+        let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)
+        if hit == nil {
+            ui.pass()
+        } else if hit.open != nil {
+            emit("open", hit.open)
+        } else if hit.mark != nil {
+            mark = hit.mark
+            ui.revealMinimal(mark.id, hit.edge)
+        }
     }
 }
 
@@ -125,7 +136,9 @@ component PackList(packs) {
                 let isFirst = packCount <= 1 || i == 0
                 let isLast = packCount <= 1 || i == packCount - 1
                 GroupStickerPackRowFrame(grouped: true, roundTop: isFirst, roundBottom: isLast) {
-                    PackRow(pack: pack, id: pack.id, checked: pack.id == listedId, separator: !isLast)
+                    Surface(role: searchField.marksResult(mark, query, pack.id) ? "selection" : "plain") {
+                        PackRow(pack: pack, id: pack.id, checked: pack.id == listedId, separator: !isLast)
+                    }
                 }
             }
         }.frame(height: packCount * 50).padding(h: pageInset).fillWidth()

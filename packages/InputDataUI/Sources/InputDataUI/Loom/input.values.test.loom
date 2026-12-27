@@ -34,3 +34,11 @@ test "return with no search or nothing found chooses no value" {
     expectCall("ui.done", count: 0)
     expectCall("ui.pass", count: 2)
 }
+
+test "the arrows mark a found value and return takes it" {
+    set(values: [["title": "Austria"], ["title": "Brazil"], ["title": "Australia"]], query: "aus")
+    key("down")
+    key("down")
+    key("return")
+    expectCall("ui.done", args: [2], count: 1)
+}
