@@ -10,6 +10,9 @@ xpc = packages / "ImageDecodeXPC/Sources"
 
 stubs = r"""
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 public enum IsolatedFailureCode: UInt32, Error, CaseIterable {
     case malformedInput = 1, unsupportedInput, resourceLimit, cancelled, internalError
