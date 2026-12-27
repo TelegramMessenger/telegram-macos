@@ -141,6 +141,47 @@ class BuildTests(unittest.TestCase):
         build.place_helpers(self.output, self.ready)
         self.assertTrue(os.access(film, os.X_OK))
 
+    @unittest.skipUnless(sys.platform == "linux", "Linux executable in use")
+    def test_a_running_helper_finishes_while_new_launches_get_its_replacement(self):
+        self.helpers()
+        film = self.output / "FilmService"
+        shutil.copy2(shutil.which("cat"), film)
+        shutil.copy2(shutil.which("true"), self.ready / "FilmService/FilmService")
+        with subprocess.Popen([film], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as running:
+            build.place_helpers(self.output, self.ready)
+            self.assertIsNone(running.poll())
+            self.assertEqual(subprocess.check_output([film], input=b"new", timeout=5), b"")
+            self.assertEqual(running.communicate(b"old", timeout=5)[0], b"old")
+            self.assertEqual(running.returncode, 0)
+
+    def test_replacing_a_helper_leaves_other_links_to_the_previous_build_alone(self):
+        self.helpers()
+        film = self.output / "FilmService"
+        previous = self.root / "previous"
+        previous.hardlink_to(film)
+        original = film.read_bytes()
+        (self.ready / "FilmService/FilmService").write_bytes(b"new")
+        build.place_helpers(self.output, self.ready)
+        self.assertEqual(film.read_bytes(), b"new")
+        self.assertEqual(previous.read_bytes(), original)
+
+    def test_a_failed_copy_keeps_the_previous_helper_and_no_partial_files(self):
+        self.helpers()
+        before = set(self.output.iterdir())
+        film = self.output / "FilmService"
+        original = film.read_bytes()
+        (self.ready / "FilmService/FilmService").write_bytes(b"new")
+
+        def interrupt(source, target):
+            shutil.copyfile(source, target)
+            raise OSError("interrupted")
+
+        with patch.object(shutil, "copy2", side_effect=interrupt):
+            with self.assertRaisesRegex(OSError, "interrupted"):
+                build.place_helpers(self.output, self.ready)
+        self.assertEqual(film.read_bytes(), original)
+        self.assertEqual(set(self.output.iterdir()), before)
+
     def test_a_screen_builds_no_helper(self):
         self.helpers()
         self.write("packages/Screens/Sources/Screens/page.loom", "two")
