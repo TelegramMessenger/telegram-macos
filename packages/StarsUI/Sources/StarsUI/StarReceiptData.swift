@@ -89,10 +89,9 @@ extension StarReceipt {
 
     private var receivedGift: Value {
         guard let input = purpose.giftDetails else { return .null }
-        var unique: Value = .null
-        if case let .unique(item) = input.gift {
-            unique = ["issued": .integer(item.availability.issued), "total": .integer(item.availability.total), "attributes": Self.giftTraits(item)]
-        }
+        let unique: Value = if case let .unique(item) = input.gift {
+            ["issued": .integer(item.availability.issued), "total": .integer(item.availability.total), "attributes": Self.giftTraits(item)]
+        } else { .null }
         return ["title": .string(input.giftTitle), "number": .optionalInt(input.number), "convertStars": .optionalInt(input.convertStars),
                 "text": .optionalString(input.text), "entities": LoomInputRichText.displayRecords(input.entities ?? []), "hidden": .bool(input.nameHidden),
                 "saved": .bool(input.savedToProfile), "converted": .bool(input.converted), "fromProfile": .bool(input.fromProfile),
@@ -103,10 +102,8 @@ extension StarReceipt {
 
     static func fields(_ tx: StarsContext.State.Transaction, _ reference: StarGiftReference?, account: PeerId) -> LoomRecord {
         let unique = tx.starGift?.unique
-        let owner: Value
-        if case let .peerId(id) = unique?.owner { owner = .peerKey(id) } else { owner = .null }
-        let channel: Value
-        if case let .peer(id, _) = reference, id.namespace == Namespaces.Peer.CloudChannel { channel = .peerKey(id) } else { channel = .null }
+        let owner: Value = if case let .peerId(id) = unique?.owner { .peerKey(id) } else { .null }
+        let channel: Value = if case let .peer(id, _) = reference, id.namespace == Namespaces.Peer.CloudChannel { .peerKey(id) } else { .null }
         var model: LoomRecord = [
             "accountId": .peerKey(account), "referenceChannel": channel, "hasReference": .bool(reference != nil),
             "flagGift": .bool(tx.flags.contains(.isGift)), "refund": .bool(tx.flags.contains(.isRefund)),

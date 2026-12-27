@@ -38,9 +38,7 @@ final class AffiliatePage: LoomBoundLibrary, LoomPageBackend {
             values = backend.visible(id, Self.program(id, bot: bot, backend))
         case let .starRefProgram(text):
             guard let id = backend.peerId(text) else { return nil }
-            values = backend.visible(id, backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StarRefProgram(id: id)) |> map { program in
-                LoomAppDataUpdate(.record(["program": program.map { .record(["commission": .integer($0.commissionPermille), "months": .optionalInt($0.durationMonths), "endDate": .optionalInt($0.endDate)]) } ?? .null]))
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value }))
+            values = backend.visible(id, backend.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.StarRefProgram(id: id)) |> map { LoomAppDataUpdate(Self.record($0)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value }))
         case .affiliateTargets:
             values = backend.engine.peers.getPossibleStarRefBotTargets() |> map { peers in LoomAppDataUpdate(.list(peers.map(backend.peerRecord)), native: peers.map { $0._asPeer() }) }
         default: return nil
@@ -49,29 +47,42 @@ final class AffiliatePage: LoomBoundLibrary, LoomPageBackend {
     }
 
     func perform(_ action: LoomActionRequest, _: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        let text: String, step: (PeerId) -> Void
         switch action.fields {
-        case let .moreAffiliatePrograms(input, sort): (text, step) = (input, { Self.store($0, backend)?.suggested[sort]?.loadMore() })
-        case let .leaveAffiliateProgram(input, url): (text, step) = (input, { Self.stores[Self.key($0, demo: false, backend)]?.store?.connected?.remove(url: url) })
-        case let .setStarRefProgram(input, commission, months):
-            let program = commission.map { (commissionPermille: Int32(clamping: $0), durationMonths: months.map { Int32(clamping: $0) }) }
-            (text, step) = (input, { _ = backend.engine.peers.updateStarRefProgram(id: $0, program: program).startStandalone() })
+        case let .moreAffiliatePrograms(peer, sort): visible(peer, backend) { Self.store($0, backend)?.suggested[sort]?.loadMore() }
+        case let .leaveAffiliateProgram(peer, url): visible(peer, backend) { Self.stores[Self.key($0, demo: false, backend)]?.store?.connected?.remove(url: url) }
         default: return false
         }
-        if let id = backend.peerId(text) { backend.whenVisible(id) { step(id) } }
         return true
     }
 
     func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
-        guard case let .connectAffiliate(text, botText) = write.fields else { return false }
-        guard let id = backend.peerId(text), let bot = backend.peerId(botText) else { call.fail("invalid"); return true }
-        call.waiveTimeout()
-        backend.whenVisible(id, otherwise: { call.fail("hidden") }) {
-            backend.complete(call, backend.engine.peers.connectStarRefBot(id: id, botId: bot) |> take(1), value: { item in
-                .record(["url": .string(item.url), "participants": .integer(item.participants), "commission": .integer(item.commissionPermille), "months": Self.months(item.durationMonths)])
-            })
+        switch write.fields {
+        case let .connectAffiliate(peer, botText):
+            guard let bot = backend.peerId(botText) else { call.fail("invalid"); return true }
+            visible(peer, backend, call) {
+                backend.complete(call, backend.engine.peers.connectStarRefBot(id: $0, botId: bot) |> take(1), value: { item in
+                    .record(["url": .string(item.url), "participants": .integer(item.participants), "commission": .integer(item.commissionPermille), "months": Self.months(item.durationMonths)])
+                })
+            }
+        case let .setStarRefProgram(peer, commission, months):
+            let program = commission.map { (commissionPermille: Int32(clamping: $0), durationMonths: months.map { Int32(clamping: $0) }) }
+            visible(peer, backend, call) { id in
+                let saved = backend.engine.data.get(TelegramEngine.EngineData.Item.Peer.StarRefProgram(id: id)) |> map(Self.record)
+                _ = (backend.engine.peers.updateStarRefProgram(id: id, program: program) |> map { _ in Value.null } |> then(saved) |> deliverOnMainQueue).startStandalone(next: { call.reply($0) })
+            }
+        default: return false
         }
         return true
+    }
+
+    private func visible(_ peer: String, _ backend: LoomAppDataAccountBackend, _ call: LoomCall? = nil, _ step: @escaping (PeerId) -> Void) {
+        guard let id = backend.peerId(peer) else { call?.fail("invalid"); return }
+        call?.waiveTimeout()
+        backend.whenVisible(id, otherwise: { call?.fail("hidden") }) { step(id) }
+    }
+
+    private static func record(_ program: TelegramStarRefProgram?) -> Value {
+        .record(["program": program.map { .record(["commission": .integer($0.commissionPermille), "months": .optionalInt($0.durationMonths), "endDate": .optionalInt($0.endDate)]) } ?? .null])
     }
 
     private static func months(_ value: Int32?) -> Value { .int(Int(value ?? .max)) }

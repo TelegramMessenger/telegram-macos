@@ -31,13 +31,6 @@ extension LoomAppDataAction: AppDataOperation {
             case .null, .bool, .string: return args
             default: return nil
             }
-        case .setStarRefProgram(let rawId, let rawCommission, let rawMonths):
-            guard let peer = LoomAppData.peerId(rawId) else { return nil }
-            if rawCommission == .null { return [.string(peer), .null, .null] }
-            guard let commission = LoomAppData.integer(rawCommission), (1...999).contains(commission) else { return nil }
-            let months = rawMonths == .null ? nil : LoomAppData.integer(rawMonths)
-            guard rawMonths == .null || months.map({ (1...1200).contains($0) }) == true else { return nil }
-            return [.string(peer), .int(commission), months.map(Value.int) ?? .null]
         case .rewritePoll(let rawDraft):
             guard case let .record(draft) = rawDraft, case .string? = draft["question"],
                   case let .list(options)? = draft["options"], !options.isEmpty,
