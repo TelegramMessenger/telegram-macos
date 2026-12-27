@@ -986,6 +986,10 @@ name = "telegram-table-editing"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-text-dates"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-text-paste"
 version = "0.1.0"
 dependencies = [
