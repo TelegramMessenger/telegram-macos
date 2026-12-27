@@ -1,6 +1,7 @@
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramRust
 
 public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatListFilter]) -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> {
     let rules = filters.compactMap { filter -> ChatListFilterData? in
@@ -31,6 +32,7 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
         }
 
         let additionalPeerIds = listed.union(userIdBySecretChatId.keys).union(userIdBySecretChatId.values)
+        let batch = FolderBadgeBatch(rules, peers: additionalPeerIds, children: secretChatsByUserId, owners: userIdBySecretChatId)
         var unreadCountItems: [EngineRawUnreadMessageCountsItem] = [.totalInGroup(.root)]
         if rules.contains(where: { !$0.excludeArchived }) { unreadCountItems.append(.totalInGroup(Namespaces.PeerGroup.archive)) }
         unreadCountItems += additionalPeerIds.map { .peer(id: $0, handleThreads: true) }
@@ -74,9 +76,9 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                 return (view, badges)
             }
         }
-        |> map { view, badges -> (Int, [(ChatListFilter, Int, Bool)]) in
+        |> mapToSignal { view, badges -> Signal<(Int, [(ChatListFilter, Int, Bool)]), NoError> in
             guard let unreadCounts = view.views[unreadKey] as? EngineRawUnreadMessageCountsView else {
-                return (0, [])
+                return .single((0, []))
             }
 
             let preferences = view.views[globalNotificationsKey] as? EngineRawPreferencesView
@@ -113,7 +115,8 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                 unreadChats[peerId] = ChatListFilterBadgeChat(tag: tag, groupId: groupId, isMuted: isMuted, isUnreadInGroupTotals: badges[peerId] ?? true)
             }
 
-            let totalBadge = 0
+            guard let corrections = batch.corrections(unreadChats, count: rules.count) else { return .complete() }
+            var index = 0
 
             for filter in filters {
                 var count = 0
@@ -128,33 +131,16 @@ public func chatListFilterBadgeCounts(engine: TelegramEngine, filters: [ChatList
                             unmutedUnreadCount += unmuted
                         }
                     }
-                    let correction = chatListFilterBadgeCorrection(data: data, unreadChats: unreadChats, secretChatsByUserId: secretChatsByUserId, userIdBySecretChatId: userIdBySecretChatId)
-                    count += correction.count
-                    unmutedUnreadCount += correction.unmuted
+                    count += Int(corrections[index])
+                    unmutedUnreadCount += Int(corrections[index + 1])
+                    index += 2
                 }
                 result.append((filter, max(0, count), unmutedUnreadCount > 0))
             }
 
-            return (totalBadge, result)
+            return .single((0, result))
         }
     }
-}
-
-
-func chatListFilterBadgePeerIds(_ peerIds: [EnginePeer.Id], secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]]) -> [EnginePeer.Id] {
-    var result: [EnginePeer.Id] = []
-    var seen = Set<EnginePeer.Id>()
-    for peerId in peerIds {
-        if seen.insert(peerId).inserted {
-            result.append(peerId)
-        }
-        for secretChatId in secretChatsByUserId[peerId] ?? [] {
-            if seen.insert(secretChatId).inserted {
-                result.append(secretChatId)
-            }
-        }
-    }
-    return result
 }
 
 struct ChatListFilterBadgeChat: Equatable {
@@ -174,44 +160,55 @@ func chatListFilterBadgeCategoryTags(_ categories: ChatListFilterPeerCategories)
     return tags
 }
 
-func chatListFilterBadgeCorrection(data: ChatListFilterData, unreadChats: [EnginePeer.Id: ChatListFilterBadgeChat], secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]], userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id]) -> (count: Int, unmuted: Int) {
-    let tags = chatListFilterBadgeCategoryTags(data.categories)
-    let pinnedPeerIds = Set(data.includePeers.pinnedPeers)
-    let includePeerIds = Set(data.includePeers.peers).subtracting(pinnedPeerIds)
-    let excludePeerIds = Set(data.excludePeers).subtracting(pinnedPeerIds)
+private let badgeTags = chatListFilterBadgeCategoryTags(.all)
 
-    var count = 0
-    var unmuted = 0
-    for peerId in chatListFilterBadgePeerIds(data.includePeers.peers + data.includePeers.pinnedPeers + data.excludePeers, secretChatsByUserId: secretChatsByUserId) {
-        guard let chat = unreadChats[peerId] else {
-            continue
-        }
-        let isGroupListed: Bool
-        switch chat.groupId {
-        case .root:
-            isGroupListed = true
-        case .group:
-            isGroupListed = chat.groupId == Namespaces.PeerGroup.archive && !data.excludeArchived
-        }
-        let isInCategories = isGroupListed && tags.contains(chat.tag)
-        let hasUnmutedUnread = chat.isUnreadInGroupTotals && !chat.isMuted
-        let isCountedByTotals = isInCategories && chat.isUnreadInGroupTotals && !(chat.isMuted && data.excludeMuted)
-        let isCountedByUnmutedTotals = isInCategories && hasUnmutedUnread
+private struct FolderBadgeBatch {
+    let ids: [EnginePeer.Id]
+    let words: [UInt32]
 
-        let identity = userIdBySecretChatId[peerId] ?? peerId
-        let isShown: Bool
-        if pinnedPeerIds.contains(peerId) {
-            isShown = true
-        } else if !isGroupListed || excludePeerIds.contains(identity) {
-            isShown = false
-        } else if includePeerIds.contains(identity) {
-            isShown = true
-        } else {
-            isShown = isCountedByTotals
+    init(_ rules: [ChatListFilterData], peers: Set<EnginePeer.Id>, children: [EnginePeer.Id: [EnginePeer.Id]], owners: [EnginePeer.Id: EnginePeer.Id]) {
+        ids = Array(peers)
+        let indices = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, UInt32(clamping: $0)) })
+        var input = [UInt32](repeating: 0, count: ids.count)
+        func append(_ list: [EnginePeer.Id]) {
+            input.append(UInt32(clamping: list.count))
+            for id in list { input.append(indices[id] ?? .max) }
         }
-
-        count += (isShown ? 1 : 0) - (isCountedByTotals ? 1 : 0)
-        unmuted += (isShown && hasUnmutedUnread ? 1 : 0) - (isCountedByUnmutedTotals ? 1 : 0)
+        for id in ids {
+            input.append(owners[id].flatMap { indices[$0] } ?? .max)
+            append(children[id] ?? [])
+        }
+        for data in rules {
+            let tags = chatListFilterBadgeCategoryTags(data.categories)
+            var flags: UInt32 = data.excludeMuted ? 32 : 0
+            if data.excludeArchived { flags |= 64 }
+            for (i, tag) in badgeTags.enumerated() where tags.contains(tag) { flags |= 1 << i }
+            input.append(flags)
+            append(data.includePeers.peers)
+            append(data.includePeers.pinnedPeers)
+            append(data.excludePeers)
+        }
+        words = input
     }
-    return (count, unmuted)
+
+    func corrections(_ unread: [EnginePeer.Id: ChatListFilterBadgeChat], count: Int) -> [Int64]? {
+        var input = words, output = [Int64](repeating: 0, count: count * 2)
+        if ids.isEmpty { return output }
+        for (i, id) in ids.enumerated() {
+            guard let chat = unread[id] else { continue }
+            let group = chat.groupId == .root ? 0 : chat.groupId == Namespaces.PeerGroup.archive ? 1 : 2
+            let tag = badgeTags.firstIndex(of: chat.tag) ?? 5
+            input[i] = UInt32(1 + tag + 6 * group) | (chat.isMuted ? 32 : 0) | (chat.isUnreadInGroupTotals ? 64 : 0)
+        }
+        guard telegram_folder_badges(UInt64(ids.count), input, input.count * 4, &output, count * 16) == TELEGRAM_RUST_DONE else { return nil }
+        return output
+    }
+}
+
+func chatListFilterBadgeCorrection(data: ChatListFilterData, unreadChats: [EnginePeer.Id: ChatListFilterBadgeChat], secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]], userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id]) -> (count: Int, unmuted: Int) {
+    let ids = Set(data.includePeers.peers + data.includePeers.pinnedPeers + data.excludePeers)
+        .union(userIdBySecretChatId.keys).union(userIdBySecretChatId.values).union(secretChatsByUserId.values.joined())
+    let batch = FolderBadgeBatch([data], peers: ids, children: secretChatsByUserId, owners: userIdBySecretChatId)
+    guard let values = batch.corrections(unreadChats, count: 1) else { return (0, 0) }
+    return (Int(values[0]), Int(values[1]))
 }

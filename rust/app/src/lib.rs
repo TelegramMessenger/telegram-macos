@@ -16,6 +16,7 @@ mod images;
 mod models;
 mod svg;
 mod webp_writer;
+mod folder_badges;
 mod chat_position;
 mod chat_changes;
 mod photo_editing;
