@@ -50,6 +50,22 @@ test "the zh-Hant code is named and checked as Traditional Chinese" {
     expect(toMenuItems()[2].id == "lang:zh-TW" && toMenuItems()[2].checked)
 }
 
+test "the translation starts on the same line as the original" {
+    set(data: [
+        "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,
+        "hasTranslateEntireChat": false, "isRich": false, "mode": "translate",
+        "copyRestrictionKind": "", "canCopy": true,
+        "fromCode": "en", "text": "Good morning", "entities": [], "fromRichHeight": nil, "fromRevealed": true,
+        "toCode": "es", "toneId": "neutral", "translationStyle": nil,
+        "tones": [], "styles": [], "authors": [:], "styleId": "", "customPrompt": "",
+        "emojify": false, "limitExceeded": false, "isTranslating": false,
+        "translated": "Buenos días", "translatedEntities": [], "translatedRich": 0,
+        "hasAlwaysUse": false, "alwaysUse": false
+    ])
+    expect(element("to_header").frame.x == element("from_header").frame.x)
+    expect(element("translated_text").frame.x == element("original_text").frame.x)
+}
+
 test "from language menu opens with selected language first" {
     set(data: [
         "ready": true, "isInputMode": false, "dismissOnly": true, "hasSend": false,
