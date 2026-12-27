@@ -173,6 +173,7 @@ public final class GalleryPageController: PageStripSource {
     public private(set) var lockedTransition = false {
         didSet {
             guard !lockedTransition else { return }
+            isOpening = false
             _ = enqueueTransitions()
             if !isClosing, let start = afterOpening {
                 afterOpening = nil
@@ -209,6 +210,8 @@ public final class GalleryPageController: PageStripSource {
     private var afterTransaction: (() -> Void)? = nil
     private var currentPage: GMagnifyView?
     private var morph: LoomEmbeddedScreen?
+    private(set) var isOpening = false
+    private var turnBack: ((@escaping () -> Void) -> Void)?
 
     var selectedMagnifyView: GMagnifyView? { controller.selectedPage as? GMagnifyView }
 
@@ -227,7 +230,7 @@ public final class GalleryPageController: PageStripSource {
 
         var dragged: CGPoint?
         window.set(.mouseUp, with: self, priority: .low) { [weak self] event in
-            guard let self, !LoomModals.has(in: self.window) else { return .rejected }
+            guard let self, !self.isFullScreen, !LoomModals.has(in: self.window) else { return .rejected }
             if self.awaitingPress { return .invoked }
             if self.finishLivePhotoHold() { dragged = nil; return .invoked }
             guard let view = self.selectedMagnifyView else { return .rejected }
@@ -320,7 +323,7 @@ public final class GalleryPageController: PageStripSource {
         }
 
         window.set(.rightMouseDown, with: self, priority: .low) { [weak self] event in
-            guard let page = self?.selectedMagnifyView, page.opensMenu(at: event.locationInWindow) else { return .invokeNext }
+            guard let self, !self.isFullScreen, let page = self.selectedMagnifyView, page.opensMenu(at: event.locationInWindow) else { return .invokeNext }
             interactions.showContextMenu(event, page.view)
             return .invoked
         }
@@ -372,7 +375,7 @@ public final class GalleryPageController: PageStripSource {
     }
 
     public var isFullScreen: Bool {
-        selectedMagnifyView?.contentView.hostWindow.map { $0 !== window } ?? false
+        (selectedItem as? MGalleryVideoItem)?.isFullscreen == true
     }
 
     public func toggleFullScreen() { selectedItem?.toggleFullScreen() }
@@ -739,6 +742,7 @@ public final class GalleryPageController: PageStripSource {
         lockedTransition = true
         if !direct, let anchor = from(item.stableId), anchor.isAttached {
             selectedView.view.isHidden = true
+            isOpening = true
             ioDisposabe.set(Self.cover(anchor, in: view, until: item.image.get()) { [weak self, weak selectedView] value, copyView in
                 guard let self else { return }
                 let layout = self.pagerLayout(for: item.sizeValue)
@@ -746,7 +750,7 @@ public final class GalleryPageController: PageStripSource {
                 if let copyView, !layout.presentation.isEmpty {
                     self.animate(oldRect: copyView.frame, newRect: layout.presentation, opening: true, context: item.context, contents: value, copy: copyView, completion: { [weak self, weak selectedView] in
                         self?.revealPage(selectedView)
-                    }, stableId: item.stableId)
+                    })
                 } else {
                     copyView?.removeFromSuperview()
                     self.revealPage(selectedView)
@@ -795,40 +799,46 @@ public final class GalleryPageController: PageStripSource {
         return ([morphRect(source), morphRect(target), .bool(opening)], host.measuredFromBottom(CGRect(origin: source.origin, size: opening ? source.size : target.size)))
     }
 
-    private func animate(oldRect: CGRect, newRect: CGRect, opening: Bool, context: any AccountContextProtocol, contents: GPreviewValue, copy copyView: LoomPlatformView, completion: @escaping () -> Void, stableId: AnyHashable, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
+    private func animate(oldRect: CGRect, newRect: CGRect, opening: Bool, context: any AccountContextProtocol, contents: GPreviewValue, copy copyView: LoomPlatformView, completion: @escaping () -> Void) {
         lockedTransition = true
         let newView = LoomLayerSlot(flipped: false).view
         newView.frame = newRect
         newView.wantsLayer = true
         newView.layer?.contents = contents.image?.cgImage
 
-        addAccesoryOnCopiedView?((stableId, copyView))
         let flight = Self.flight(in: view, from: oldRect, to: newRect, opening: opening)
         copyView.frame = flight.copy
         copyView.wantsLayer = true
         view.addSubview(newView)
         view.addSubview(copyView)
 
-        var finished = false
-        let finish: () -> Void = { [weak self, weak copyView, weak newView] in
-            guard !finished else { return }
-            finished = true
+        var leg = 0
+        let fly: (String, [Value], @escaping () -> Void) -> Void = { [weak self] event, arguments, landed in
+            leg += 1
+            let current = leg
+            let finish: () -> Void = {
+                guard leg == current else { return }
+                leg += 1
+                self?.turnBack = nil
+                landed()
+                self?.lockedTransition = false
+                newView.removeFromSuperview()
+                copyView.removeFromSuperview()
+            }
+            guard let morph = self?.morphScreen(context: context), morph.handle(event, arguments) else { return finish() }
+            morph.view.mirrorKeyframes(of: "galleryMorphPage", onto: newView, holdsLastFrame: true)
+            if !morph.view.mirrorKeyframes(of: "galleryMorphCopy", onto: copyView, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
+            morph.view.forgetKeyframeMirrors()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: finish)
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        if opening { turnBack = { fly("turnBack", [.double(ProcessInfo.processInfo.systemUptime - started)], $0) } }
+        fly("run", flight.run) { [weak self] in
             if !opening || self?.isClosing == false { completion() }
-            self?.lockedTransition = false
-            newView?.removeFromSuperview()
-            copyView?.removeFromSuperview()
         }
-        guard let morph = morphScreen(context: context), morph.handle("run", flight.run) else {
-            finish()
-            return
-        }
-        morph.view.mirrorKeyframes(of: "galleryMorphPage", onto: newView, holdsLastFrame: true)
-        if !morph.view.mirrorKeyframes(of: "galleryMorphCopy", onto: copyView, holdsLastFrame: true, completesWhenCut: true, completion: finish) { finish() }
-        morph.view.forgetKeyframeMirrors()
-        if !finished { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: finish) }
     }
 
-    public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil, addAccesoryOnCopiedView: (((AnyHashable?, LoomHost)) -> Void)? = nil) {
+    public func animateOut(to: @escaping (AnyHashable) -> InteractionContentAnchor?, completion: (((Bool, AnyHashable?)) -> Void)? = nil) {
         lockedTransition = true
         _ = captionPanel?.view.handle("show", [0])
         _ = finishLivePhotoHold()
@@ -842,6 +852,13 @@ public final class GalleryPageController: PageStripSource {
             LoomHostMotion.host.play("fade", [1, 0, 0.2], [.hold("fade", on: view.layer)]) { completion?((false, id)) }
         }
         guard let selectedView = selectedMagnifyView, let item = selectedItem else { return fade(nil) }
+        if isOpening {
+            isOpening = false
+            ioDisposabe.set(nil)
+            _ = to(item.stableId)
+            guard let turnBack else { return fade(item.stableId) }
+            return turnBack { completion?((true, item.stableId)) }
+        }
         item.disappear(for: selectedView.contentView)
         guard let anchor = to(item.stableId), anchor.isAttached else { return fade(item.stableId) }
         ioDisposabe.set((item.image.get() |> take(1) |> timeout(0.1, queue: Queue.mainQueue(), alternate: .single(.image(nil, nil)))).start(next: { [weak self, weak selectedView, weak item] value in
@@ -851,7 +868,7 @@ public final class GalleryPageController: PageStripSource {
             selectedView?.view.isHidden = true
             self.animate(oldRect: oldRect, newRect: copyView.frame, opening: false, context: item.context, contents: value, copy: copyView, completion: { [weak item] in
                 if let item { completion?((true, item.stableId)) }
-            }, stableId: item.stableId, addAccesoryOnCopiedView: addAccesoryOnCopiedView)
+            })
         }))
     }
 

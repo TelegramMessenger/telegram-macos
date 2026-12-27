@@ -2453,6 +2453,13 @@ test "Forward accessory text counts albums once and lists each sender once" {
     expect(forwardAccessoryText(["hidden": false, "messages": [["authorId": "1", "compactAuthor": "Anna", "text": true, "media": true]]]).text == "From: Anna")
 }
 
+test "Hidden captions hide the sender in the header until Show Sender's Name restores both" {
+    set(composition: ["hidden": false, "captionsHidden": true, "messages": [["senderId": "1", "caption": true, "media": true]]])
+    expect(forwardAccessoryText(composition).title == "Forward Message (sender's name hidden)")
+    handle("accessoryPick", args: [forwardAccessoryMenu(composition), "forward.showNames", nil])
+    expectEvent("composerResult", args: [["hidden": false, "captionsHidden": false, "remember": true]])
+}
+
 test "Link and suggested post accessory text follow the preview and offer state" {
     expect(linkAccessoryText(["pending": true, "url": "t.me/x"]) == ["title": "Loading...", "text": "t.me/x", "empty": false])
     expect(linkAccessoryText(["pending": false, "website": "Telegram", "displayUrl": "telegram.org", "text": nil, "pageTitle": "Title"]) == ["title": "Telegram", "text": "Title", "empty": false])

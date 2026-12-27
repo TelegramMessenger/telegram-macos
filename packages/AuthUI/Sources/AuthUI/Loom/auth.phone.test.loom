@@ -57,6 +57,46 @@ test "a code and a number typed with the digits of another keyboard are read" {
     expect(state("country") == nil && state("code") == "+00000")
 }
 
+test "a refreshed list updates an untouched phone suggestion" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "region": "DE", "formatRegion": "US", "entry": nil, "external": "", "countries": [
+        ["id": "US", "name": "United States", "englishName": "United States", "codes": [["code": "1", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(state("country").id == "US" && state("code") == "+1")
+    set(data: [...data, "countries": [
+        data.countries[0], ["id": "DE", "name": "Germany", "englishName": "Germany", "codes": [["code": "49", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(state("country").id == "DE" && state("code") == "+49")
+    set(data: [...data, "entry": ["code": 1, "number": "5551234"], "countries": [data.countries[1], data.countries[0]]])
+    handle("change", args: ["data"])
+    expect(state("country").id == "US" && state("code") == "+1" && state("number") == "5551234")
+}
+
+test "a region change updates the suggestion with the same countries" {
+    set(country: nil, dialing: nil, resolved: false, code: "+")
+    set(data: ["ready": true, "locked": false, "error": "", "region": "US", "formatRegion": "US", "entry": nil, "external": "", "countries": [
+        ["id": "US", "name": "United States", "hidden": false, "codes": [["code": "1", "patterns": [], "prefixes": []]]],
+        ["id": "DE", "name": "Germany", "hidden": false, "codes": [["code": "49", "patterns": [], "prefixes": []]]]
+    ]])
+    handle("change", args: ["data"])
+    expect(state("country").id == "US" && state("code") == "+1")
+    set(data: [...data, "region": "DE"])
+    handle("change", args: ["data"])
+    expect(state("country").id == "DE" && state("code") == "+49")
+    set(data: [...data, "region": "FR"])
+    handle("change", args: ["data"])
+    expect(state("country").id == "US" && state("code") == "+1")
+    set(data: [...data, "formatRegion": "DE"])
+    handle("change", args: ["data"])
+    expect(state("country").id == "DE" && state("code") == "+49")
+    handle("countryPicked", args: ["US"])
+    set(data: [...data, "region": "DE"])
+    handle("change", args: ["data"])
+    expect(state("country").id == "US" && state("code") == "+1")
+}
+
 test "the list of the server takes over without moving the country or the code" {
     set(country: nil, dialing: nil, resolved: false, code: "+")
     set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "appName": "Telegram", "region": "DE", "entry": nil, "external": "", "countries": [

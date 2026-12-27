@@ -21,3 +21,7 @@ test "close dismisses without joining" {
     expect(affiliateDuration(24) == "2 years")
     expect(affiliateDuration(affiliateLifetime()) == "Lifetime")
 }
+
+test "the long name of the revenue goes on in a second line" {
+    expect(element("stats").frame.height == 88)
+}

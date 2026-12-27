@@ -77,7 +77,7 @@ on button(id) { emit("primary") }
 InfoColumn(bottom: 20, blocks: [
     ["kind": "lottie", "source": "lottie:police", "text": l10n("Report.AdditionText"), "color": "text", "hidden": page.kind != "comment"],
     ["kind": "section", "gap": sectionGap, "hidden": page.kind != "comment", "section": ["rows": [
-        ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Report.AdditionText.Placeholder"), "limit": 128, "counter": true]]]],
+        ["kind": "input", "id": "comment", "value": $comment, "placeholder": l10n("Report.AdditionText.Placeholder"), "limit": 128, "counter": true, "multiline": true]]]],
     ["kind": "pill", "id": "send", "title": l10n("Report.Complicated.SendReport"), "gap": sectionGap, "hidden": page.kind != "comment"],
     ["kind": "section", "gap": 10, "hidden": page.kind == "comment", "section": ["id": "options"]]
 ]) {

@@ -46,3 +46,10 @@ test "a typed card counts as unsaved until it is empty again or taken" {
     handle("input", args: ["number", ""])
     expect(!hasDraft())
 }
+
+test "Done with no country chosen shakes the country row" {
+    set(form: ["countries": [], "month": 5, "year": 2026], number: "4242 4242 4242 4242", expiry: "05/30", cvc: "123", hasCountry: true)
+    handle("primary")
+    expectCall("payments.tokenize", count: 0)
+    expectCall("ui.shake", args: ["country"], count: 1)
+}

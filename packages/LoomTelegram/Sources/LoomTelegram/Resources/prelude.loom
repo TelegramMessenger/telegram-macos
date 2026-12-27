@@ -148,7 +148,7 @@ component SegmentRow(title, subtitle, titles, selected, id, enabled = true) {
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth().id(id)
 }
 component StepSliderRow(value, steps, id, markers = []) {
-    StepControl(value: value, steps: steps, markers: markers, variant: .row).onChange { emit("select", id, newValue) }
+    StepControl(value: value, steps: steps, markers: markers, variant: .row, id: id)
 }
 component PreciseSliderRow(value, id, markers = [], showValue = "", valueDetail = "", editable = false, label = "") {
     let header = showValue != "" || count(markers) > 0
@@ -198,7 +198,7 @@ component SelectorRow(title, value, id, arrow = true, enabled = true, pending = 
 component ActionRow(title, id, color = "accent", enabled = true, pending = false) {
     Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled); Spacer(); if pending { RowSpinner() } }.busy(pending)
 }
-type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, event: string?, loading: bool?, pending: bool? }
+type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, multiline: bool?, event: string?, loading: bool?, pending: bool? }
 type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow]?, hidden: bool?, gap: number?, trailing: number?, tight: bool?, table: bool?, inset: number?, error: string?, bold: bool?, footerId: string?, footerColor: string?, plain: bool? }
 func previousSection(sections, index) = last(filter(slice(sections, 0, index), x => x.hidden != true))
 component SettingsPage(sections: [PageSection], ready = true, gap = sectionGap, table = false) {
@@ -265,7 +265,7 @@ component KitRow(r) {
     } else if r.kind == "check" {
         if r.option != nil { KitBoundCheck(title: r.title, value: r.value, option: r.option, id: r.id) } else if r.event == nil { ChoiceRow(id: r.id, title: r.title, on: r.on ?? false, multiple: r.multiple ?? false) } else { ChoiceRow(id: r.id, title: r.title, on: r.on ?? false, multiple: r.multiple ?? false).onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } } }
     } else if r.kind == "input" {
-        InputRow(text: r.value, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0, counter: r.counter ?? false)
+        InputRow(text: r.value, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0, counter: r.counter ?? false, multiline: r.multiline ?? false)
     } else {
         slot row(r) { }
     }
@@ -556,7 +556,7 @@ component LazyRows(items, height, key = "id", inset = 0, token = nil, loading = 
 component ProfileBioField(placeholder, text, remaining) {
     ProfileBioFrame(remaining: remaining) {
         slot input(size) {
-            TextField(placeholder, text: text).font(size: size).background("clear").rich(["entities": [], "transforms": false]).id("about").grow()
+            TextField(placeholder, text: text).font(size: size).background("clear").rich(["entities": [], "transforms": false]).lineLimit(28).id("about").grow()
                 .onChange { emit("input", "about", text) }.onTap { emit("submit", "about") }
         }
     }
@@ -568,13 +568,13 @@ component PromptInput(text, id, label, limit, issue) {
             .onChange { emit("input", id, text) }.onTap { emit("submit", id) }
     }
 }
-component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "") {
+component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false) {
     let nearsLimit = counter && utf16(text) >= floor(limit / 3) * 2
     FieldFrame(counter: nearsLimit && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
         HStack(spacing: 0) {
             TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
                 slot input(fill, hint) {
-                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
+                    TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().accessibility(placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
             }
         }.padding(trailing: nearsLimit ? 20 : 0).fillWidth()
@@ -639,7 +639,7 @@ component RichTextField(placeholder, text, options, id, ink) {
     TextField(placeholder, text: text).rich(options).id(id).fillWidth().color(ink)
 }
 component RichFieldInput(placeholder, value, options, limit, id, fill = "clear") {
-    TextField(placeholder).text(value).rich(options).limit(limit).id(id).background(fill)
+    TextField(placeholder).text(value).rich(options).limit(limit).lineLimit(limit > 32 ? 28 : 0).id(id).background(fill)
 }
 component AllowedInputField(placeholder, text, allow, id) {
     TextField(placeholder, text: text).allow(allow).id(id)
@@ -725,7 +725,7 @@ component RichInputRow(text, id, entities = [], placeholder = "", limit = 0, cou
         TextFieldFrame(focused: focusedField == id, error: counter && limit > 0 && utf16(text) > limit, placeholder: placeholder, filled: text != "", inline: inline, rich: true) {
             slot input(fill, hint) {
                 HStack(spacing: 0, alignment: .top) {
-                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).placeholderLines(placeholderLines).id(id).fillWidth()
+                    TextField(hint, text: text).background(fill).rich(["entities": entities, "transforms": transforms, "linkHosts": linkHosts, "counter": counter, "emoji": emoji, "play": play]).limit(limit).lineLimit(limit > 32 ? 28 : 0).placeholderLines(placeholderLines).id(id).fillWidth()
                         .onChange { emit("input", id, text, newValue.entities ?? entities) }.onTap { emit("submit", id) }
                     content
                 }.fillWidth()
@@ -2432,15 +2432,44 @@ component EdgeFade(width, height, fill = "background", alpha = 0.6, fade = 0, ed
 component NavigationBarSurface(width, height, inset, blur = false) {
     EdgeFade(width: width, height: height, fill: "listBackground", fade: max(1, height * 0.6), blur: blur ? 1 : 0).id("navigation.edge")
 }
+component NavigationBarTitle(bar, ink, space = false) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id(space ? nil : "navigation.title")
+        if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id(space ? nil : "navigation.status") }
+    }.pixelCenter()
+}
+component NavigationBarActionSpace(actions) {
+    HStack(spacing: 0) {
+        for a in actions key a.id {
+            Text(a.title ?? "").font(size: 14, weight: a.style == "plain" ? "regular" : "medium").lineLimit(1).frame(minWidth: a.loading == true ? 20 : nil).priority(1).opacity(0)
+            HStack { Spacer() }.frame(maxWidth: (a.title ?? "") != "" ? 30 : 50)
+        }
+        HStack { Spacer() }.frame(maxWidth: 12)
+    }.accessibility(role: "none")
+}
 component NavigationBarContent(bar, width, height, leading = 0) {
     let actions = filter(bar.actions ?? [], a => a.hidden != true)
     let ink = bar.colored == true ? "white" : "text"
+    let before = leading + 12 + (bar.back != nil ? 50 : 0)
     ZStack(alignment: .topLeading) {
         if bar.title != nil {
-            VStack(spacing: 0, alignment: .center) {
-                Text(bar.title).font(size: 14, weight: "medium").color(ink).lineLimit(1).padding(bottom: 2).accessibility(role: "staticTextValue").id("navigation.title")
-                if (bar.status ?? "") != "" { Text(bar.status).font(size: 13).color(bar.colored == true ? "white@0.7" : "secondary").lineLimit(1).id("navigation.status") }
-            }.pixelCenter().frame(width: width, height: height)
+            HStack(spacing: 0, alignment: .center) {
+                Rect().frame(width: before, height: 0)
+                ZStack(alignment: .leading) {
+                    Rect().frame(width: before, height: 0)
+                    NavigationBarActionSpace(actions: actions)
+                }.margin(leading: -before).priority(-1)
+                ZStack(alignment: .leading) {
+                    HStack(spacing: 0, alignment: .center) {
+                        NavigationBarTitle(bar: bar, ink: ink)
+                        NavigationBarActionSpace(actions: actions).priority(1)
+                    }
+                    HStack(spacing: 0) {
+                        NavigationBarTitle(bar: bar, ink: ink, space: true)
+                        Rect().frame(width: before, height: 0)
+                    }.opacity(0).accessibility(role: "none")
+                }
+            }.justify(.center).pixelCenter().frame(width: width, height: height)
         }
         HStack(spacing: 0, alignment: .center) {
             if bar.back != nil {
@@ -3750,11 +3779,11 @@ component PillLabel(text, variant = "floating") {
             .padding(h: 14, v: 8).glass(radius: 999, interactive: true)
     }
 }
-component StepControl(value, steps, markers = [], variant = "row") {
+component StepControl(value, steps, markers = [], variant = "row", id = "") {
     if variant == "accessible" {
-        StepSlider(value: value, steps: steps, markers: markers).accessibility(role: "slider")
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }.accessibility(role: "slider")
     } else {
-        StepSlider(value: value, steps: steps, markers: markers)
+        StepSlider(value: value, steps: steps, markers: markers).onChange { emit("select", id, newValue) }
             .padding(h: variant == "inline" ? 0 : rowInset, v: variant == "inline" ? 0 : 12).fillWidth()
     }
 }

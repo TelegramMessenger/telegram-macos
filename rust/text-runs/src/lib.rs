@@ -74,24 +74,56 @@ impl Style {
 }
 
 #[derive(Default)]
+struct Field {
+    current: Option<usize>,
+    older: BinaryHeap<usize>,
+}
+
+impl Field {
+    fn start(&mut self, marks: &[Mark], index: usize) {
+        let Some(current) = self.current else {
+            self.current = Some(index);
+            return;
+        };
+        let winner = current.max(index);
+        let other = current.min(index);
+        if marks[other].upper > marks[winner].upper {
+            self.older.push(other);
+        }
+        self.current = Some(winner);
+    }
+
+    fn last(&mut self, marks: &[Mark], lower: i32) -> Style {
+        while let Some(index) = self.current {
+            if marks[index].upper > lower {
+                return marks[index].style;
+            }
+            self.current = self.older.pop();
+        }
+        Style::default()
+    }
+}
+
+#[derive(Default)]
 struct Active {
-    bold: BinaryHeap<usize>,
-    italic: BinaryHeap<usize>,
-    strike: BinaryHeap<usize>,
-    underline: BinaryHeap<usize>,
-    spoiler: BinaryHeap<usize>,
-    face: BinaryHeap<usize>,
-    emoji: BinaryHeap<usize>,
-    ink: BinaryHeap<usize>,
-    quote: BinaryHeap<usize>,
+    bold: Field,
+    italic: Field,
+    strike: Field,
+    underline: Field,
+    spoiler: Field,
+    face: Field,
+    emoji: Field,
+    ink: Field,
+    quote: Field,
 }
 
 impl Active {
-    fn start(&mut self, index: usize, mark: Mark) {
+    fn start(&mut self, index: usize, marks: &[Mark]) {
+        let mark = marks[index];
         let style = mark.style;
-        let add = |heap: &mut BinaryHeap<usize>, set| {
+        let add = |field: &mut Field, set| {
             if mark.reset || set {
-                heap.push(index);
+                field.start(marks, index);
             }
         };
         add(&mut self.bold, style.bold);
@@ -106,16 +138,7 @@ impl Active {
     }
 
     fn style(&mut self, marks: &[Mark], lower: i32) -> Style {
-        let last = |heap: &mut BinaryHeap<usize>| {
-            while let Some(&index) = heap.peek() {
-                let mark = &marks[index];
-                if mark.upper > lower {
-                    return mark.style;
-                }
-                heap.pop();
-            }
-            Style::default()
-        };
+        let last = |field: &mut Field| field.last(marks, lower);
         Style {
             bold: last(&mut self.bold).bold,
             italic: last(&mut self.italic).italic,
@@ -146,7 +169,7 @@ pub fn runs(marks: &[Mark]) -> Vec<Run> {
     while let Some((lower, index)) = borders.next() {
         let Some(&(upper, _)) = borders.peek() else { break };
         if marks[index].lower == lower {
-            active.start(index, marks[index]);
+            active.start(index, marks);
         }
         if lower == upper {
             continue;

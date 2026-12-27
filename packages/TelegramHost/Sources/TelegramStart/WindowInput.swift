@@ -3,6 +3,10 @@ import LoomCore
 import LoomSignalBridge
 import LoomUI
 import PlatformServices
+#if os(Windows)
+import PlatformWindows
+extension WindowInput: DesktopKeyLayoutHost {}
+#endif
 
 public final class WindowInput: DesktopInputHost {
     private static var monitor: LoomEventMonitor?
@@ -21,13 +25,13 @@ public final class WindowInput: DesktopInputHost {
 
     func followButtons(_ kind: LoomEventKind) {
         switch kind {
-        case .primaryDown, .primaryDragged: pressedMouseButtons |= 1
-        case .primaryUp: pressedMouseButtons &= ~1
-        case .secondaryDown, .secondaryDragged: pressedMouseButtons |= 2
-        case .secondaryUp: pressedMouseButtons &= ~2
-        case .otherDown, .otherDragged: pressedMouseButtons |= 4
-        case .otherUp: pressedMouseButtons &= ~4
-        case .moved: pressedMouseButtons = 0
+        case .primaryDown, .primaryDragged: trackedMouseButtons |= 1
+        case .primaryUp: trackedMouseButtons &= ~1
+        case .secondaryDown, .secondaryDragged: trackedMouseButtons |= 2
+        case .secondaryUp: trackedMouseButtons &= ~2
+        case .otherDown, .otherDragged: trackedMouseButtons |= 4
+        case .otherUp: trackedMouseButtons &= ~4
+        case .moved: trackedMouseButtons = 0
         default: break
         }
     }
@@ -41,7 +45,8 @@ public final class WindowInput: DesktopInputHost {
     }
 
     public let keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
-    public private(set) var pressedMouseButtons = 0
+    private var trackedMouseButtons = 0
+    public var pressedMouseButtons: Int { trackedMouseButtons | LoomHostPointerButtons.pressed }
     public let keyboardSelectionDidChange = Notification.Name("WindowInputKeyboardSelectionDidChange")
     public var currentEvent: DesktopInputEvent? { LoomView.input.currentEvent.flatMap(Self.event) }
     public var mouseLocation: CGPoint { LoomView.input.pointer }

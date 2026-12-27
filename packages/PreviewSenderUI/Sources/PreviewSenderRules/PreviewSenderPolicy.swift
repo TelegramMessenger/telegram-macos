@@ -33,9 +33,8 @@ public final class PreviewSenderPolicy {
     }
 
     public func reconciled(_ state: PreviewSenderSendingState, canCollage: @autoclosure () -> Bool, onlyMedia: Bool) -> PreviewSenderSendingState {
-        guard state.isCollage else { return state }
         var result = state
-        result.isCollage = decide("reconcileCollage", .string(state.mode.rawValue), .bool(state.mode != .archive && canCollage()), .bool(onlyMedia)) == .bool(true)
+        result.isCollage = state.wantsCollage && decide("reconcileCollage", .string(state.mode.rawValue), .bool(state.mode != .archive && canCollage()), .bool(onlyMedia)) == .bool(true)
         return result
     }
 

@@ -1,0 +1,9 @@
+# News reader row planning
+
+Stage 1: the pure scheduling and bounded cache-retention decisions from `NewsReaderPreparer`, without changing the Swift caller. Source reference: Telegram macOS Swift source blob `15f43aa395f83e399e46bc6f9285d0a21b2fca17`.
+
+Swift retains the row cache, identity and entry equality, generation cancellation, layout measurements, row creation, signal delivery, and UI. The crate takes one flag byte per input row (ready, no identity, priority) and writes one decision byte per row: ready, create immediately, later or create in the background. A background decision means create and mark its stable identity for the existing payload-release logic. The first window, mode-switch precedence, restore-all behavior, small changes, and stable nearest-row order are preserved. The nearest batch is selected without allocating or sorting a candidate list.
+
+Cache decisions take the original monotonic cache stamps and kept flags, plus the original count of distinct shown/alternate-mode identities (which may exceed the intersection with cached keys). The result is oldest unkept entry indices up to the original excess. Equal timestamps are ordered by input index; the current Swift owner issues unique stamps.
+
+Run `cargo test --locked -p telegram-news-reader-plan` from `rust/`. Use the reference program in the pull request text to regenerate and compare the 26,000 cases. The checked-in Swift golden cases run with the Rust tests. The latter executes 26,000 deterministic cases against a Swift oracle transcribed from the pinned scheduling and eviction blocks with identity/equality reduced to flags, and compares every output byte. The oracle is a test, not an additional application implementation. A subsequent integration PR will replace the old Swift logic only after measuring the actual call site and checking the reader behavior; this crate alone does not change UI or claim an application speedup.

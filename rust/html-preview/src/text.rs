@@ -20,6 +20,11 @@ impl Text {
                 self.push(c);
                 text = &text[c.len_utf8()..];
             }
+            if !self.space && !self.skip_marks {
+                let (plain, rest) = text.split_at(plain_length(text));
+                self.value.push_str(plain);
+                text = rest;
+            }
         }
     }
 
@@ -42,6 +47,29 @@ impl Text {
         }
         self.value.push(c);
     }
+}
+
+fn plain_length(text: &str) -> usize {
+    let bytes = text.as_bytes();
+    let mut length = 0;
+    while let Some(offset) = bytes[length..].iter().position(|&byte| is_special(byte)) {
+        length += offset;
+        if !is_lone_space(bytes, length) {
+            return length;
+        }
+        length += 2;
+    }
+    bytes.len()
+}
+
+fn is_special(byte: u8) -> bool {
+    matches!(byte, b'&' | b' ' | 9..=13 | 0xc2 | 0xe1..=0xe3)
+}
+
+fn is_lone_space(bytes: &[u8], at: usize) -> bool {
+    bytes[at] == b' '
+        && matches!(bytes[..at], [.., 0..=0x7f] | [.., 0xc3..=0xd3, _])
+        && matches!(bytes.get(at + 1), Some(&next) if (next.is_ascii() || matches!(next, 0xd0 | 0xd1)) && !is_special(next))
 }
 
 fn entity(input: &str) -> Option<(char, &str)> {

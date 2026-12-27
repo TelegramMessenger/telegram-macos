@@ -72,11 +72,8 @@ final class DesktopCapturerSessionTests: XCTestCase {
         XCTAssertNil(lists.windows[1].preview(size: CGSize(width: 270, height: 180), framesPerSecond: 24, showsCursor: true))
     }
 
-    func testSettingsPreviewNeedsAKnownCamera() {
-        XCTAssertNil(DesktopCaptureCameraLayer(settingsDeviceID: "missing-\(UUID().uuidString)"))
-    }
-
     func testThePickerShowsTheCameraWhileItsWindowIsVisible() throws {
+        XCTAssertNil(DesktopCaptureCameraLayer(cameraID: "missing-\(UUID().uuidString)", mirrored: true))
         let previous = Platform.current, devices = HeadlessCaptureDevices(), camera = try XCTUnwrap(HeadlessCameraSession(width: 4, height: 2))
         devices.cameras = [TestCamera()]
         Platform.install(Platform.headless(captureDevices: devices, cameraSession: { _, _ in camera }))
@@ -95,6 +92,15 @@ final class DesktopCapturerSessionTests: XCTestCase {
             window.set(isVisible)
             camera.tick(timestampNanoseconds: Int64(time))
             XCTAssertEqual(layer.contents != nil, isVisible)
+        }
+
+        var settings: DesktopCaptureCameraLayer? = try XCTUnwrap(DesktopCaptureCameraLayer(cameraID: "test-camera", mirrored: true))
+        let preview = try XCTUnwrap(settings?.nativeContent as? SimpleLayer)
+        XCTAssertTrue(settings?.playsMedia == true && settings?.playsInBackgroundWindow == true && preview.contentsGravity == .resizeAspectFill)
+        for (step, playable) in ([nil, true, false, true, nil] as [Bool?]).enumerated() {
+            if step == 4 { settings = nil } else if let playable { settings?.setPlayable(playable) }
+            camera.tick(timestampNanoseconds: Int64(step + 3))
+            XCTAssertEqual(preview.contents != nil, playable == true)
         }
     }
 

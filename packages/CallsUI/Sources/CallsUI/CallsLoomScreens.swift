@@ -34,7 +34,7 @@ public enum CallsLoomScreens {
         LoomScreenConfiguration.layerSources["callCamera"] = { element in
             let source = element.style.image
             guard source.hasPrefix("camera:") else { return nil }
-            return DesktopCaptureCameraLayer(settingsDeviceID: String(source.dropFirst("camera:".count)))
+            return DesktopCaptureCameraLayer(cameraID: String(source.dropFirst("camera:".count)), mirrored: true, startDelay: 0.2)
         }
     }
 }

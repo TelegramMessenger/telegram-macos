@@ -16,6 +16,7 @@ public protocol HostProvider: AnyObject {
     func notice(_ content: LoomScreenHost, size: CGSize, key: String?, closable: Bool, fades: Bool, in window: PlatformWindow, disappeared: (() -> Void)?) -> (() -> Void)?
     func focusAnchor(copied: @escaping () -> Void, resigned: @escaping () -> Void) -> LoomFocusTarget
     var controlsInset: CGFloat { get }
+    var flipsScreenY: Bool { get }
     func controlClickHandled()
     func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool)
     func passRightClick(_ event: PlatformInputEvent, after view: LoomView)

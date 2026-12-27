@@ -697,6 +697,7 @@ final class AccountMediaTests: XCTestCase {
         }
         XCTAssertTrue(try sent("missing.mp4", LocalFileVideoMediaResource(randomId: 13, path: "/missing.mp4"), "video/mp4").hasFailed)
         XCTAssertTrue(try sent("missing.zip", LocalFileArchiveMediaResource(randomId: 14, path: "/missing"), "application/zip").hasFailed)
+        XCTAssertTrue(try sent("missing.ogg", LocalFileMediaResource(fileId: 15), "audio/ogg").hasFailed)
     }
 
     func testAReadThatIsCancelledLeavesNothingInTheTemporaryFolder() throws {

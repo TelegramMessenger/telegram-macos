@@ -108,7 +108,7 @@ final class CallCaptionsRoutedEngine: CallCaptionsAudioEngine {
         for (key, audio) in batch.sorted(by: { $0.key < $1.key }) {
             let existing = resamplers[key]?.value
             if existing == nil, resamplers.count == 32 { continue }
-            guard var converter = existing?.inputRate == audio.rate ? existing : CaptionResampler(inputRate: audio.rate) else { continue }
+            guard let converter = existing?.inputRate == audio.rate ? existing : CaptionResampler(inputRate: audio.rate) else { continue }
             let pcm = converter.process(int16: audio.samples)
             resamplers[key] = (converter, time)
             routed.push(speaker: key, pcm: pcm)

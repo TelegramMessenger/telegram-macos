@@ -34,6 +34,9 @@ const DIGIT_ZEROS: [u32; 76] = [
 const NEWER_ZERO: u32 = 0x11DE0;
 
 fn is_digit(letter: char) -> bool {
+    if letter.is_ascii() {
+        return letter.is_ascii_digit();
+    }
     let code = u32::from(letter);
     if cfg!(target_vendor = "apple") && code.wrapping_sub(NEWER_ZERO) < 10 {
         return true;
@@ -52,49 +55,39 @@ impl Formatted {
     }
 }
 
-fn after_number(format: &str, start: usize) -> Option<usize> {
+fn skip_position(format: &str, start: usize) -> usize {
     let rest = &format[start..];
-    let end = rest.find(|letter| !is_digit(letter))?;
-    (end > 0 && rest.as_bytes()[end] == b'$').then_some(start + end + 1)
+    let end = rest.find(|letter| !is_digit(letter)).unwrap_or(0);
+    if end > 0 && rest.as_bytes()[end] == b'$' { start + end + 1 } else { start }
 }
 
 fn placeholder_end(format: &str, start: usize) -> Option<usize> {
     let bytes = format.as_bytes();
-    let is_type = |at: usize| matches!(bytes.get(at), Some(b'@' | b'd' | b'f'));
-    let after = start + 1;
-    let places = [after_number(format, after), Some(after)];
-    for place in places.into_iter().flatten() {
-        if bytes.get(place).is_some_and(u8::is_ascii_digit) && bytes.get(place + 1) == Some(&b'%') {
-            let second = place + 2;
-            for last in [after_number(format, second), Some(second)].into_iter().flatten() {
-                if is_type(last) {
-                    return Some(last + 1);
-                }
-            }
-        }
+    let mut place = skip_position(format, start + 1);
+    if bytes.get(place).is_some_and(u8::is_ascii_digit) && bytes.get(place + 1) == Some(&b'%') {
+        place = skip_position(format, place + 2);
     }
-    places.into_iter().flatten().find(|place| is_type(*place)).map(|place| place + 1)
+    matches!(bytes.get(place), Some(b'@' | b'd' | b'f')).then_some(place + 1)
 }
 
-fn slots(format: &str) -> Vec<Slot> {
-    let bytes = format.as_bytes();
-    let mut slots: Vec<Slot> = Vec::new();
+fn slots(format: &str) -> impl Iterator<Item = Slot> {
     let mut from = 0;
-    while let Some(found) = format[from..].find('%') {
-        let start = from + found;
-        let Some(end) = placeholder_end(format, start) else {
-            from = start + 1;
-            continue;
-        };
-        let written = (end - start >= 4).then(|| &bytes[start + 1..end - 2]);
-        let number = written
-            .filter(|digits| digits.iter().all(u8::is_ascii_digit))
-            .and_then(|digits| std::str::from_utf8(digits).ok()?.parse().ok());
-        let position = number.unwrap_or(slots.len() as i64);
-        slots.push(Slot { range: start..end, position });
-        from = end;
-    }
-    slots
+    let mut index = 0;
+    std::iter::from_fn(move || {
+        while let Some(found) = format[from..].find('%') {
+            let start = from + found;
+            let Some(end) = placeholder_end(format, start) else {
+                from = start + 1;
+                continue;
+            };
+            let written = (end - start >= 4).then(|| &format[start + 1..end - 2]);
+            let position = written.and_then(|digits| digits.parse().ok()).unwrap_or(index);
+            index += 1;
+            from = end;
+            return Some(Slot { range: start..end, position });
+        }
+        None
+    })
 }
 
 fn chosen(slots: &[Slot], count: usize) -> Vec<Option<usize>> {
@@ -130,15 +123,23 @@ fn utf16_length(text: &str) -> usize {
 }
 
 pub fn format(format: &str, arguments: &[&str]) -> Formatted {
-    let slots = slots(format);
-    if slots.is_empty() {
+    let mut remaining = slots(format);
+    let Some(first) = remaining.next() else {
         return Formatted { text: format.to_owned(), inserted: Vec::new() };
-    }
-    let mut text = String::with_capacity(format.len());
+    };
+    let many;
+    let (slots, capacity) = if let Some(second) = remaining.next() {
+        many = [first, second].into_iter().chain(remaining).collect::<Vec<_>>();
+        (many.as_slice(), format.len())
+    } else {
+        let size = format.len() - first.range.len() + arguments.last().map_or(0, |v| v.len());
+        (std::slice::from_ref(&first), size)
+    };
+    let mut text = String::with_capacity(capacity);
     let mut inserted = Vec::with_capacity(slots.len());
     let (mut cursor, mut length) = (0, 0);
     let ordered = arguments.len() >= slots.len() && slots.is_sorted_by_key(|slot| slot.position);
-    let choices = (!ordered).then(|| chosen(&slots, arguments.len()));
+    let choices = (!ordered).then(|| chosen(slots, arguments.len()));
     for (index, slot) in slots.iter().enumerate() {
         let argument = match &choices {
             Some(choices) => choices[index],

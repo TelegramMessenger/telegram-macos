@@ -66,3 +66,8 @@ test "profile music fits the compact pill" {
     expect(result.label == "Track - Artist")
     expect(result.textWidths[0] > 0 && result.textWidths[0] <= 56)
 }
+
+test "music without tags is named as in the player" {
+    handle("musicPill", args: [["title": nil, "performer": nil, "compact": true, "colorful": true, "width": 400]])
+    expect(result.label == "Untitled - Unknown Artist")
+}

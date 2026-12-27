@@ -981,7 +981,6 @@ public class ChatListRowItem: ChatListRow {
             record["kind"] = .string("topic")
             record["unread"] = .bool(isUnread)
             record["sensitive"] = .bool(channel.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings))
-            record["pinMessages"] = .bool(channel.hasPermission(.pinMessages))
             record["pinned"] = .bool(isPinned)
             record["muted"] = .bool(isMuted)
             record["general"] = .bool(threadId == 1)

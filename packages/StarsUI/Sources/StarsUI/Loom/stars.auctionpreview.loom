@@ -109,7 +109,9 @@ on link(target) {
             opening = false
         }
     } else if target == "variants" {
-        try { await navigate.giftAuction(giftId, nil, "variants") } catch err {}
+        try { await navigate.giftAuction(giftId, nil, "variants") } catch err {
+            if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
+        }
     }
 }
 

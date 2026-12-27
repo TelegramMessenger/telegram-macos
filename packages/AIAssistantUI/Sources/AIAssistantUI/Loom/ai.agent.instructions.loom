@@ -34,6 +34,6 @@ on saved(error, agent) {
 
 SettingsPage(sections: [
     ["header": l10n("AIAgent.ProfileController.InstructionsHeader"), "rows": [
-        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.ProfileController.InstructionsPlaceholder"), "limit": 8000]]],
+        ["kind": "input", "id": "instructions", "value": $instructions, "placeholder": l10n("AIAgent.ProfileController.InstructionsPlaceholder"), "limit": 8000, "multiline": true]]],
     ["rows": [["kind": "action", "id": "save", "title": saving ? l10n("AIAgent.ProfileController.Saving") : l10n("AIAgent.ProfileController.Save"), "enabled": !saving, "loading": saving]]]
 ])

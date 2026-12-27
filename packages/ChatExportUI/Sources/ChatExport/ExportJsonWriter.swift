@@ -1,5 +1,6 @@
 import ExportArchive
 import Foundation
+import TelegramRust
 
 package final class ExportJsonWriter {
     private let baseURL: URL
@@ -7,9 +8,8 @@ package final class ExportJsonWriter {
     var handle: FileHandle?
     package private(set) var writeError: Error?
 
-    private var chatsOpen = false
-    private var chatsListNeedsComma = false
-    private var messagesNeedComma = false
+    private var text: ExportTextObject?
+    private var pending = ExportText()
 
     package init(baseURL: URL) {
         self.baseURL = baseURL
@@ -20,94 +20,105 @@ package final class ExportJsonWriter {
         try FileManager.default.createDirectory(at: baseURL, withIntermediateDirectories: true, attributes: nil)
         FileManager.default.createFile(atPath: url.path, contents: nil, attributes: nil)
         handle = try FileHandle.openForWriting(to: url)
-        write("{\n")
-        write("\"about\": \(jsonScalar(about))")
+        text = try ExportText { $0.bytes = Array(about.utf8) }.object(telegram_export_json_open)
+        flush()
     }
 
     package func writeSection(_ key: String, object: Any) {
-        write(",\n\(jsonScalar(key)): \(serialize(object))")
+        append {
+            $0.put(tag: 0)
+            $0.put(key)
+            $0.put(json: object)
+        }
+        flush()
     }
 
     package func beginChats(about: String) {
-        write(",\n\"chats\": {\n\"about\": \(jsonScalar(about)),\n\"list\": [")
-        chatsOpen = true
-        chatsListNeedsComma = false
+        append {
+            $0.put(tag: 1)
+            $0.put(about)
+        }
     }
 
     package func beginChat(name: String, type: String, id: Int64) {
-        write(chatsListNeedsComma ? ",\n" : "\n")
-        chatsListNeedsComma = true
-        write("{\n\"name\": \(jsonScalar(name)),\n\"type\": \(jsonScalar(type)),\n\"id\": \(id),\n\"messages\": [")
-        messagesNeedComma = false
+        append {
+            $0.put(tag: 2)
+            $0.put(name)
+            $0.put(type)
+            $0.put(id)
+        }
     }
 
     package func appendMessage(_ object: [String: Any]) {
-        write(messagesNeedComma ? ",\n" : "\n")
-        messagesNeedComma = true
-        write(serialize(object))
+        append {
+            $0.put(tag: 3)
+            $0.put(json: object)
+        }
     }
 
     package func endChat() {
-        write("]\n}")
+        append { $0.put(tag: 4) }
+        flush()
     }
 
     package func endChats() {
-        if chatsOpen {
-            write("\n]\n}")
-            chatsOpen = false
-        }
+        append { $0.put(tag: 5) }
     }
 
     @discardableResult
     package func finish() -> URL {
-        endChats()
-        write("\n}\n")
+        append { $0.put(tag: 6) }
+        flush()
         handle?.closeFile()
         handle = nil
         return url
     }
 
-    // MARK: - Serialization
-
-    private func serialize(_ object: Any) -> String {
-        if JSONSerialization.isValidJSONObject(object),
-           let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]),
-           let string = String(data: data, encoding: .utf8) {
-            return string
-        }
-        if object is [Any] {
-            return "[]"
-        }
-        if object is [AnyHashable: Any] {
-            return "{}"
-        }
-        return jsonScalar("\(object)")
+    private func append(_ write: (inout ExportText) -> Void) {
+        guard writeError == nil, handle != nil else { return }
+        write(&pending)
+        if pending.bytes.count >= ExportText.batch { flush() }
     }
 
-    private func jsonScalar(_ value: Any) -> String {
-        if let string = value as? String {
-            if let data = try? JSONSerialization.data(withJSONObject: [string], options: []),
-               var string = String(data: data, encoding: .utf8) {
-                string.removeFirst()
-                string.removeLast()
-                return string
-            }
-            return "\"\""
-        }
-        if let bool = value as? Bool {
-            return bool ? "true" : "false"
-        }
-        return "\(value)"
-    }
-
-    private func write(_ string: String) {
-        guard writeError == nil, let handle else {
-            return
-        }
+    private func flush() {
+        guard writeError == nil, let handle, let text else { return }
         do {
-            try handle.writeUTF8(string)
+            try ExportFiles.writeAll(pending.answer(telegram_export_json_write, text.id), to: handle)
         } catch {
             writeError = error
+        }
+        pending.bytes.removeAll(keepingCapacity: true)
+    }
+}
+
+private extension ExportText {
+    mutating func put(json value: Any) {
+        switch value {
+        case let value as String:
+            put(tag: 5)
+            put(value)
+        case let value as Int:
+            put(tag: 3)
+            put(value)
+        case let value as Bool:
+            put(tag: value ? 2 : 1)
+        case let value as [String: Any]:
+            put(tag: 7)
+            put(Int32(value.count))
+            for (key, value) in value {
+                put(tag: 5)
+                put(key)
+                put(json: value)
+            }
+        case let value as [Any]:
+            put(tag: 6)
+            put(value) { $0.put(json: $1) }
+        case let value as Int64:
+            put(tag: 3)
+            put(value)
+        default:
+            put(tag: 4)
+            put(Int64(bitPattern: (value as? Double ?? .nan).bitPattern))
         }
     }
 }
@@ -118,6 +129,6 @@ extension FileHandle {
     }
 
     func writeUTF8(_ string: String) throws {
-        try ExportFiles.writeUTF8(string, to: self)
+        try ExportFiles.writeAll(Array(string.utf8), to: self)
     }
 }

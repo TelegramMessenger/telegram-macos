@@ -3,6 +3,9 @@ import LoomUI
 import LoomCore
 import FoundationUtils; import Colors
 import SwiftSignalKit
+#if os(macOS)
+import AppKit
+#endif
 
 public extension LoomScreenHost {
     var popover: LoomPopoverHandle? { LoomPopovers.open.first { $0.controller === self } }
@@ -119,11 +122,12 @@ public final class LoomPopoverHandle {
             if !isShown { maximumHeight = size.height }
             size.height = min(maximumHeight, CGFloat(height))
         }
+        size.width = min(size.width, max(0, parent.bounds.width - 22))
         var point = source.view.point(source.rect.origin, toHost: parent)
         if edge == .maxX { point.x -= size.width }
         let bottom = (parent.isFlipped ? parent.bounds.height - point.y : point.y) - (edge == .maxY || edge == .minX ? size.height : 0)
         let y = round(min(max(5, bottom + inset.y), parent.bounds.height - size.height - 17)) + 7
-        point = NSPoint(x: round(min(max(5, point.x + inset.x), parent.bounds.width - size.width - 17)) + 7, y: parent.isFlipped ? parent.bounds.height - y - size.height : y)
+        point = NSPoint(x: round(min(max(5, point.x + inset.x), max(5, parent.bounds.width - size.width - 17))) + 7, y: parent.isFlipped ? parent.bounds.height - y - size.height : y)
         let view = controller.view
         let frame = NSRect(origin: point, size: size)
         let corner = min(animation == .bottomRight ? 8 : 18, min(size.width, size.height) / 2)
@@ -151,13 +155,63 @@ public final class LoomPopoverHandle {
         window.set(.Escape, nil, with: self, priority: .modal) { [weak self] _ in if self?.controller?.escapeKeyAction() == .rejected { self?.close() }; return .invoked }
         window.set(responder: { [weak self] in self?.controller?.firstResponder() }, with: self, priority: .high, ignoreKeys: [.Return, .Delete])
         for event in [PlatformEventKind.mouseDown, .mouseUp, .scroll] {
-            window.set(event, with: self, priority: .high) { [weak self] _ in
+            window.set(event, with: self, priority: .high) { [weak self] input in
                 guard let self else { return .invokeNext }
-                if !self.containsPointer() { self.close() } else if event == .mouseDown { return .rejected }
+                if !self.containsPointer() {
+                    if event == .mouseDown { self.swallowRestOfPress(input) }
+                    self.close()
+                    return event == .scroll ? .invokeNext : .invoked
+                }
+                if event == .mouseDown { return .rejected }
                 return .invokeNext
             }
         }
         if !isStatic { window.set(.mouseMoved, with: self, priority: .high) { [weak self] _ in self?.checkExit(); return .invokeNext } }
+    }
+
+    private static var swallowPress: AnyObject?
+
+    private static func clearSwallowPress() {
+#if os(macOS) && !LOOM_PORTABLE
+        if let monitor = swallowPress { NSEvent.removeMonitor(monitor) }
+#else
+        (swallowPress as? LoomEventMonitor)?.cancel()
+#endif
+        swallowPress = nil
+    }
+
+    //TODOLOOM(popover): keep in sync with LoomMenuMonitor.followPress and LoomMenuEventPolicy.outsideClickMonitor
+    private func swallowRestOfPress(_ event: PlatformInputEvent) {
+        Self.clearSwallowPress()
+#if os(macOS) && !LOOM_PORTABLE
+        guard let button = (event as? NSEvent)?.buttonNumber else { return }
+        var monitor: Any?
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp, .rightMouseUp, .otherMouseUp, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { next in
+            let drag = [.leftMouseDragged, .rightMouseDragged, .otherMouseDragged].contains(next.type)
+            let up = [.leftMouseUp, .rightMouseUp, .otherMouseUp].contains(next.type)
+            let same = next.buttonNumber == button
+            let swallows = same && (drag || up)
+            let ends = same && !drag
+            if ends, let monitor { NSEvent.removeMonitor(monitor); Self.swallowPress = nil }
+            return swallows ? nil : next
+        }
+        Self.swallowPress = monitor.map { $0 as AnyObject }
+#else
+        guard let began = event.loomEvent else { return }
+        let kinds: [LoomEventKind: [LoomEventKind]] = [.primaryDown: [.primaryDown, .primaryDragged, .primaryUp], .secondaryDown: [.secondaryDown, .secondaryDragged, .secondaryUp],
+                                                      .otherDown: [.otherDown, .otherDragged, .otherUp]]
+        guard let own = kinds[began.eventKind] else { return }
+        let monitor = LoomPortableInput.shared.monitor(Set(kinds.values.joined())) { next in
+            let same = own.contains(next.eventKind)
+            let drag = [.primaryDragged, .secondaryDragged, .otherDragged].contains(next.eventKind)
+            let up = [.primaryUp, .secondaryUp, .otherUp].contains(next.eventKind)
+            let swallows = same && (drag || up)
+            let ends = same && !drag
+            if ends { Self.swallowPress = nil }
+            return swallows
+        }
+        Self.swallowPress = monitor
+#endif
     }
 
     private func checkExit() {

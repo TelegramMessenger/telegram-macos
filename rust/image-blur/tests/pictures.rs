@@ -55,3 +55,23 @@ fn radii_and_sizes_that_swift_refuses_are_refused() {
     }
     assert_eq!(pixels, [9; 16]);
 }
+
+#[test]
+fn short_rows_and_partial_blocks_match_a_direct_average() {
+    for width in [1usize, 6, 7, 8, 14, 15, 16, 31, 32, 33, 46, 47, 48, 63, 64, 65, 79, 80] {
+        let row = width * 4 + 3;
+        let source: Vec<u8> = (0..row).map(|i| (i * 73 + i / 11) as u8).collect();
+        let mut pixels = source.clone();
+        assert!(Plan::new(15.0, 1).unwrap().apply(&mut pixels, width, 1, row));
+        for x in 0..width {
+            for channel in 0..4 {
+                let sum: u32 = (x..x + 15)
+                    .map(|column| column.saturating_sub(7).min(width - 1))
+                    .map(|column| u32::from(source[column * 4 + channel]))
+                    .sum();
+                assert_eq!(pixels[x * 4 + channel], ((sum + 7) / 15) as u8, "{width} {x} {channel}");
+            }
+        }
+        assert_eq!(pixels[width * 4..], source[width * 4..]);
+    }
+}

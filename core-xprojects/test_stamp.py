@@ -226,12 +226,18 @@ class StampTests(unittest.TestCase):
         def finished(output, known, environment):
             steps.append("link")
             (output / "build/calls").mkdir(parents=True, exist_ok=True)
+            (output / "lib/libcall_media.so").write_text("ok")
+
+        def build(name, folder, *_):
+            steps.append(name)
+            if name == "ffmpeg":
+                (folder / "lib/libavcodec.a").write_text("ok")
 
         def run(libraries, engine):
             steps.clear()
             with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64", "--jobs", "1"]), patch.object(calls, "digests", return_value=(libraries, engine)), \
                     patch.object(calls, "check"), patch.object(calls, "values", return_value={"machine": "x86_64", "target": "x"}), patch.object(calls, "clean_environment"), patch.object(calls, "link_headers"), \
-                    patch.object(calls, "build", side_effect=lambda name, *_: steps.append(name)), patch.object(calls, "prepare"), patch.object(calls, "build_calls", side_effect=finished), contextlib.redirect_stdout(io.StringIO()):
+                    patch.object(calls, "build", side_effect=build), patch.object(calls, "prepare"), patch.object(calls, "build_calls", side_effect=finished), contextlib.redirect_stdout(io.StringIO()):
                 calls.main()
             return list(steps)
 
@@ -240,9 +246,87 @@ class StampTests(unittest.TestCase):
         self.assertEqual(run("one", "a"), [])
         self.assertEqual(run("one", "b"), ["link"])
         self.assertEqual(run("one", "b"), [])
+        (output / "x64/lib/libcall_media.so").unlink()
+        self.assertEqual(run("one", "b"), whole)
+        self.assertTrue((output / "x64/lib/libcall_media.so").is_file())
+        self.assertEqual(run("one", "b"), [])
+        (output / "x64/lib/libavcodec.a").unlink()
+        self.assertEqual(run("one", "c"), whole)
+        self.assertTrue((output / "x64/lib/libavcodec.a").is_file())
+        self.assertEqual(run("one", "c"), [])
         self.assertEqual(run("two", "b"), whole)
         shutil.rmtree(output / "x64/build")
         self.assertEqual(run("two", "c"), whole)
+
+    def test_calls_leaves_an_unmanaged_cache_alone(self):
+        output = self.folder / "unmanaged"
+        folder = output / "x64"
+        library = folder / "lib/libcall_media.so"
+        library.parent.mkdir(parents=True)
+        library.write_text("ok")
+        manifest = folder / "SHA256SUMS"
+        with contextlib.redirect_stdout(io.StringIO()):
+            calls.finish(folder, "x64", 0, ("",))
+        self.assertFalse((folder / stamp.NAME).exists())
+        before = manifest.read_bytes()
+        with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64"]), patch.object(calls, "digests", return_value=("known", "engine")), \
+                patch.object(calls, "check") as check, patch.object(calls, "values", return_value={}), patch.object(calls, "clean_environment"), contextlib.redirect_stdout(io.StringIO()):
+            calls.main()
+            check.assert_not_called()
+            library.unlink()
+            with self.assertRaisesRegex(SystemExit, "is there already"):
+                calls.main()
+            check.assert_called_once()
+        self.assertEqual(manifest.read_bytes(), before)
+        self.assertFalse((folder / stamp.NAME).exists())
+        self.assertFalse((folder / stamp.UNFINISHED).exists())
+
+    def test_unreadable_or_empty_calls_manifest_is_not_ready(self):
+        output = self.folder / "bad-manifest"
+        folder = output / "x64"
+        folder.mkdir(parents=True)
+        manifest = folder / "SHA256SUMS"
+        stamp.finish(folder, "known", "engine")
+        original = Path.read_text
+
+        def unreadable(path, *args, **kwargs):
+            if path == manifest:
+                raise PermissionError("test")
+            return original(path, *args, **kwargs)
+
+        with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64"]), patch.object(calls, "digests", return_value=("known", "engine")), \
+                patch.object(calls, "check", side_effect=SystemExit("preflight")):
+            for data in (b"", b"invalid", b"\xff"):
+                manifest.write_bytes(data)
+                with self.assertRaisesRegex(SystemExit, "preflight"):
+                    calls.main()
+            with patch.object(Path, "read_text", unreadable), self.assertRaisesRegex(SystemExit, "preflight"):
+                calls.main()
+        self.assertEqual(stamp.saved(folder), ["known", "engine"])
+
+    def test_ffmpeg_rebuilds_when_a_finished_cache_loses_a_library(self):
+        output, recipes = self.folder / "ffmpeg", []
+
+        def build(name, folder, *_):
+            recipes.append(name)
+            for path in calls.ARCHIVES[name]:
+                (folder / "lib" / Path(path).name).write_text("ok")
+
+        def run():
+            recipes.clear()
+            with patch.object(calls.sys, "platform", "linux"), patch.object(calls.sys, "argv", ["calls.py", str(output), "--arch", "x64", "--ffmpeg"]), patch.object(calls, "digests", return_value=("known",)), \
+                    patch.object(calls, "check"), patch.object(calls, "values", return_value={"machine": "x86_64", "target": "x"}), patch.object(calls, "clean_environment"), patch.object(calls, "link_headers"), \
+                    patch.object(calls, "build", side_effect=build), contextlib.redirect_stdout(io.StringIO()):
+                calls.main()
+            return list(recipes)
+
+        self.assertEqual(run(), list(calls.FFMPEG))
+        self.assertEqual(run(), [])
+        missing = output / "x64/lib/libavcodec.a"
+        missing.unlink()
+        self.assertEqual(run(), list(calls.FFMPEG))
+        self.assertTrue(missing.is_file())
+        self.assertEqual(run(), [])
 
     def test_a_failed_calls_relink_is_marked_unfinished_and_retries_only_the_link(self):
         for name, module, platform_name, patches in (

@@ -38,6 +38,7 @@ let media: Target = .target(
         "AudioFeatureExtraction",
         "VideoTrimming",
         .product(name: "ChatPermissions", package: "ChatModeTypes"), .product(name: "LockdownDialogs", package: "LockdownMode"),
+        .product(name: "MessageTypes", package: "ChatModeTypes"),
         .product(name: "LoomCore", package: "Loom"),
         .product(name: "LoomUI", package: "Loom"),
     ] + ["ApiCredentials", "DocumentXPC", "FeatureNavigation", "InputDataUI", "LockdownMode", "LottiePlayer", "MediaDecodeXPC", "MediaPlayerCore", "PlatformServices", "SharedCore", "TelegramContext", "TelegramHelpers", "TelegramMediaImages", "TelegramTheme", "TelegramUtils"].map { .product(name: $0, package: $0) } + macMedia,

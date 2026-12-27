@@ -7,4 +7,5 @@ publish = false
 
 [dependencies]
 telegram-characters = { path = "../characters" }
+telegram-emoji-glyphs = { path = "../emoji-glyphs" }
 telegram-encodings = { path = "../encodings" }

@@ -135,7 +135,7 @@ on linkAction(choice) {
         }
         busy = ""
     } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" {
-        let answer = await ui.ask(removals.inviteLink(false))
+        let answer = await ui.ask(removals.inviteLink(false, data.isChannel))
         if answer.ok { emit("revoke", url) }
     }
 }

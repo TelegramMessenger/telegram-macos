@@ -63,3 +63,16 @@ fn damaged_bytes_are_repaired_before_the_limit() {
     assert_eq!(text.len(), 4 << 20);
     assert!(text.starts_with("�x"));
 }
+
+#[test]
+fn plain_runs_keep_the_rules_of_spaces_and_marks() {
+    for (html, text) in [
+        ("one two three", "one two three"),
+        ("раз два  три\nчетыре ", "раз два три четыре"),
+        ("a \u{300}b", "a b"),
+        ("\u{600} two &amp; &x", "\u{600} two & &x"),
+        ("é a\u{a0}b\u{2003}c d", "é a b c d"),
+    ] {
+        assert_eq!(summarize(html.as_bytes()).text, text, "{html:?}");
+    }
+}

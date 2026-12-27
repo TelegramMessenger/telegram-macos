@@ -4,8 +4,8 @@ use crate::walk::Walk;
 use crate::{Shortened, shorten, sorted_marks};
 use std::ops::Range;
 
-const LETTERS: u64 = 0xFE22_797F_9AD1_C562;
-const TEXTS: u64 = 0x06E0_B6C7_B608_695A;
+const LETTERS: u64 = 0xCEE2_40CE_03B0_E8D1;
+const TEXTS: u64 = 0x1E21_4373_9D00_0A98;
 const SIGNS: [u32; 70] = [
     0x61, 0x7A, 0x31, 0x20, 0x0A, 0x00, 0xAD, 0xA9, 0xE9, 0x431, 0x300, 0x315, 0x31B, 0x334, 0x345, 0x34F, 0x5B7,
     0x639, 0x64E, 0x651, 0x600, 0x6DD, 0x903, 0x915, 0x93C, 0x93F, 0x94D, 0x9CD, 0xD4E, 0xE01, 0xE33, 0x102B, 0x1039,
@@ -136,10 +136,70 @@ fn a_letter_keeps_four_marks() {
 }
 
 #[test]
+fn a_mark_after_a_joiner_stays() {
+    for word in [
+        "র\u{200D}্যাব",
+        "র\u{200D}্যালি আজ",
+        "র\u{200C}্যান্ড",
+        "अ\u{200D}ॅप",
+        "અ\u{200D}ૅપ",
+        "କ\u{200D}୍ୟୁବା",
+        "ಕಾರ\u{200D}್ಯ",
+        "ర\u{200D}్య",
+        "ක\u{200D}්ෂ",
+        "ប\u{200D}៉ី",
+        "ស\u{200C}៊ី",
+        "خانه\u{200C}ِ",
+        "ه\u{200D}ُ",
+        "ו\u{200D}ֹ",
+        "a\u{200D}\u{200D}\u{200C}\u{301}",
+    ] {
+        assert_eq!(removed(word, &[]), [], "{word}");
+    }
+    assert_eq!(removed(" \u{200D}\u{301}\u{200C}\u{301}a", &[]), [(2, 3), (4, 5)]);
+}
+
+#[test]
+fn each_written_letter_of_a_joined_one_keeps_four_marks() {
+    for word in
+        ["कॉन्फ़्रेंस", "इन्फ़्रेंट्री", "कार्त्स्न्य॑म्", "वृष्ट्रृँ॒॑", "ကင်္ဘျို့", "লক্ষ্ম্যাঁ", "ശാസ്ത്രീയ", "ශ්\u{200D}ර්\u{200D}ය", "ស្ត្រ៊ីំ", "རྒྱུད", "לַ֖יִם"]
+    {
+        assert_eq!(removed(word, &[]), [], "{word}");
+    }
+    assert_eq!(removed(&"क्".repeat(200), &[]), []);
+    let heap = "क".to_owned() + &"\u{301}".repeat(9) + "्र" + &"\u{323}".repeat(9) + "\u{200D}" + &"\u{301}".repeat(9);
+    assert_eq!(removed(&heap, &[]), [(5, 11), (16, 21), (22, 31)]);
+}
+
+#[test]
+fn a_new_mark_stays_on_its_letter() {
+    for word in ["ب\u{897}ا", "\u{11380}\u{113BB}\u{11384}", "\u{16100}\u{1611E}\u{16103}\u{1612F}"] {
+        assert_eq!(removed(word, &[]), [], "{word}");
+    }
+    assert_eq!(removed("\u{897}ب", &[]), [(0, 1)]);
+}
+
+#[test]
+fn joiners_lead_to_no_more_than_four_marks() {
+    for joiner in ["\u{200C}", "\u{200D}", "\u{200D}\u{200C}"] {
+        for marks in ["\u{301}", "\u{9CD}\u{301}", "\u{897}"] {
+            let row = "র".to_owned() + &(joiner.to_owned() + marks).repeat(300) + "ব";
+            let Shortened { end, removed } = shorten(&row, 1, &[]);
+            let units: usize = removed.iter().map(Range::len).sum();
+            assert_eq!(end, row.encode_utf16().count());
+            assert_eq!(units, 300 * marks.chars().count() - 4, "{row:?}");
+        }
+    }
+}
+
+#[test]
 fn a_custom_emoji_stays_whole_with_its_marks() {
     let text = "ab".to_owned() + &"\u{301}".repeat(8) + "c";
     assert_eq!(removed(&text, &[1..8, 8..10]), [(8, 10)]);
     assert_eq!(removed(&text, &[8..10, 1..8]), [(8, 10)]);
+    let joined = "🤡\u{200D}\u{301}".to_owned() + &"\u{200C}\u{301}".repeat(5);
+    assert_eq!(removed(&joined, &[0..2, 14..16]), [(11, 12), (13, 14)]);
+    assert_eq!(removed(&joined, &[0..14, 14..16]), []);
     let long = "a".repeat(500);
     assert_eq!(shorten(&long, 1, &[390..399, 399..410]).end, 410);
     assert_eq!(shorten(&long, 1, &[399..410, 390..399]).end, 410);
@@ -170,6 +230,8 @@ fn long_rows_take_no_longer_for_each_letter() {
         (row("क्"), 1),
         ("👩".to_owned() + &row("\u{200D}👩"), 1),
         ("a\u{34F}\u{2139}".to_owned() + &row("\u{200C}"), 2),
+        ("a".to_owned() + &row("\u{200C}\u{301}"), count + 1),
+        ("a".to_owned() + &row("\u{200D}\u{301}"), count + 1),
     ] {
         assert_eq!(ends(&text).len(), pieces, "{:?}", &text[..12]);
         assert!(shorten(&text, usize::MAX, &[]).end > 0);

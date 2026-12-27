@@ -136,26 +136,24 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 
-    private var backingScaleFactor: CGFloat { host?.view.backingScaleFactor ?? System.backingScale }
-
     private func blockWidth(_ width: CGFloat) -> CGFloat { directoryId != nil ? width : isProfileIntended ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40)) }
 
     func searchBandFrame(_ strip: NSRect) -> NSRect? {
         guard facts.inContent, showsTabs else { return nil }
-        let width = blockWidth(strip.width)
-        let x = strip.minX + floorToScreenPixels(backingScaleFactor, (strip.width - width) / 2)
-        return NSRect(x: x, y: strip.minY + Self.contentTabsInset, width: width, height: Self.tabsHeight)
+        let block = contentFrame(strip)
+        return NSRect(x: block.minX, y: strip.minY + Self.contentTabsInset, width: block.width, height: Self.tabsHeight)
     }
 
     func contentFrame(_ frame: NSRect) -> NSRect {
         let width = blockWidth(frame.width)
         let top = headerOverflow.map { -$0 } ?? frame.minY
-        return NSRect(x: frame.minX + floorToScreenPixels(backingScaleFactor, (frame.width - width) / 2), y: top, width: width, height: max(0, frame.maxY - top))
+        return NSRect(x: frame.minX + floorToScreenPixels(host?.view.backingScaleFactor ?? System.backingScale, (frame.width - width) / 2), y: top, width: width, height: max(0, frame.maxY - top))
     }
 
     func attach(sections container: LoomView?) {
         sectionsContainer = container
         guard let container else { return updateHeaderEdge() }
+        container.hostHitTest = { [weak self] point, resolve in self?.isHeaderPinned == false && point.y < 0 ? nil : resolve() }
         container.backgroundToken = "clear"
         container.wantsLayer = true
         container.layer?.masksToBounds = true

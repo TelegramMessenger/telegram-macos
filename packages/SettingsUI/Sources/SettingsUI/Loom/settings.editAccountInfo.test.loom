@@ -16,6 +16,17 @@ test "name fields fit the identity card at narrow width" {
     expect(element("last_name").frame.height == 33)
 }
 
+test "the bio grows with its text in both layouts" {
+    set(layout: 0, about: "one")
+    expect(element("about").frame.height < 40)
+    set(about: "one\ntwo\nthree")
+    expect(element("about").frame.height > 40)
+    set(layout: 1, about: "one")
+    expect(element("about").frame.height < 40)
+    set(about: "one\ntwo\nthree")
+    expect(element("about").frame.height > 40)
+}
+
 test "a last name alone becomes the first name and spaces around a name go" {
     set(firstName: " ", lastName: " Kovalenko ")
     handle("done")
@@ -104,6 +115,64 @@ test "Done waits in the bar button, ignores a second tap and closes once saved" 
     expectCall("ui.success", args: [1.5], count: 1)
     expectCall("ui.done", count: 1)
     expect(bar.loading == true)
+}
+
+test "Done cannot close the page and cancel an avatar upload at zero progress" {
+    set(profile: ["firstName": "Ada", "uploadProgress": 0, "uploadStage": "converting"])
+    handle("change", args: ["profile"])
+    handle("done")
+    expectCall("ui.done", count: 0)
+    expect(!bar.enabled)
+    set(profile: ["firstName": "Ada", "uploadProgress": nil])
+    handle("change", args: ["profile"])
+    expect(bar.enabled)
+    handle("done")
+    expectCall("ui.done", count: 1)
+}
+
+test "Return keeps the edited name until the photo upload ends" {
+    set(lastName: "Byron")
+    set(profile: ["firstName": "Ada", "lastName": "Lovelace", "uploadProgress": 0.5])
+    handle("change", args: ["profile"])
+    set(layout: 0)
+    handle("submit", args: ["last_name"])
+    expectCall("account.updateProfile", count: 0)
+    expectCall("ui.done", count: 0)
+    set(profile: ["firstName": "Ada", "lastName": "Lovelace", "uploadProgress": nil])
+    handle("change", args: ["profile"])
+    handle("done")
+    expectCall("account.updateProfile", args: ["Ada", "Byron", nil], count: 1)
+}
+
+test "an avatar upload started during a name save keeps the page open" {
+    scenario("savingName")
+    set(lastName: "Byron")
+    handle("done")
+    set(profile: ["firstName": "Ada", "lastName": "Byron", "uploadProgress": 0.2])
+    handle("change", args: ["profile"])
+    advance(500)
+    expectCall("ui.success", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!bar.enabled && !bar.loading)
+    set(profile: ["firstName": "Ada", "lastName": "Byron", "uploadProgress": nil])
+    handle("change", args: ["profile"])
+    handle("done")
+    expectCall("account.updateProfile", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed name save cannot enable Done while a photo is uploading" {
+    scenario("nameFails")
+    set(lastName: "Byron")
+    handle("done")
+    set(profile: ["firstName": "Ada", "lastName": "Lovelace", "uploadProgress": 0.2])
+    handle("change", args: ["profile"])
+    advance(500)
+    expectCall("ui.alert", count: 1)
+    expect(!bar.enabled && !bar.loading)
+    set(profile: ["firstName": "Ada", "lastName": "Lovelace", "uploadProgress": nil])
+    handle("change", args: ["profile"])
+    expect(bar.enabled && lastName == "Byron")
 }
 
 test "a name changed elsewhere replaces an untouched field and keeps a typed one" {

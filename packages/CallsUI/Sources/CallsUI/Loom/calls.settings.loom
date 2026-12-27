@@ -58,8 +58,10 @@ component DeviceCard(kind, value, active, activeTitle) {
 
 component CameraPreview(id, title) {
     CallClip(shape: "preview") { ZStack {
-        BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
-        Media("camera:\(id)").fillWidth().fillHeight().accessibility(role: "none")
+        if visible {
+            BusyIndicator(variant: .standard, tone: "primary").frame(width: 40, height: 40).id("cameraLoading").accessibility(role: "none")
+            Media("camera:\(id)").fillWidth().fillHeight().id("cameraFeed").accessibility(role: "none")
+        }
     }.frame(height: 220).fillWidth() }.fillWidth().id("cameraPreview").accessibility(title, role: "image")
 }
 

@@ -64,3 +64,63 @@ test "the sheet is titled by the chat's own name, even one that looks like a key
     handle("appear")
     expect(state("heading") == ["text": "Ava Stone"])
 }
+
+test "Done waits for the upload but not for the sound list" {
+    tap("cloud.8")
+    tap("upload")
+    handle("primary")
+    expectCall("notifications.saveException", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(!canSave)
+    advance(500)
+    expect(canSave && selected() == "cloud.9")
+    expectCall("notifications.playTone", args: ["cloud.9"])
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "cloud.9"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "cancelling the file picker lets Done save the earlier choice" {
+    scenario("cancelUpload")
+    tap("cloud.8")
+    tap("upload")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    advance(500)
+    expectCall("ui.info", count: 0)
+    expect(canSave && selected() == "cloud.8")
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "cloud.8"], count: 1)
+}
+
+test "a failed upload keeps the choice and allows a second upload" {
+    scenario("retryUpload")
+    tap("cloud.8")
+    tap("upload")
+    handle("primary")
+    expectCall("notifications.saveException", count: 0)
+    advance(500)
+    expectCall("ui.info", count: 1)
+    expect(canSave && selected() == "cloud.8")
+    tap("upload")
+    expectCall("notifications.uploadTone", count: 2)
+    advance(500)
+    set(settings: ["ready": true, "mute": "unmuted", "cloud": [["id": "cloud.9", "fileName": "Bell.mp3"]]])
+    handle("change", args: ["settings"])
+    expect(!awaitingUpload && selected() == "cloud.9")
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "cloud.9"])
+}
+
+test "Return after a failed upload cannot save a sound deleted during the upload" {
+    scenario("retryUpload")
+    tap("cloud.8")
+    tap("upload")
+    set(settings: ["ready": true, "mute": "unmuted", "cloud": [], "maxSaved": 3])
+    handle("change", args: ["settings"])
+    handle("primary")
+    expectCall("notifications.saveException", count: 0)
+    advance(500)
+    handle("primary")
+    expectCall("notifications.saveException", args: ["1", "privateChats", "", "", "default"])
+}

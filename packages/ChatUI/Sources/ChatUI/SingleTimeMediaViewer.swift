@@ -33,6 +33,7 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
         let allowed = { file.map { lockdownFileRule($0, scope: .extended) != .never } ?? true }
         let player = LoomResourcePlayback(allowed: allowed, start: { resource, publish in
             guard let file else { return {} }
+            let postbox = context.account.postbox, playing = postbox.mediaBox.keepResource(id: file.resource.id).start()
             resources.set(Signal { subscriber in ActionDisposable(action: resource(subscriber.putNext)) })
             let audio = APSingleResourceController(context: context, wrapper: .init(resource: file.resource, name: "", performer: "", duration: file.duration, id: 0), streamable: false)
             audio.start()
@@ -51,6 +52,8 @@ func showSingleTimeMedia(context: any AccountContextProtocol, message: Message) 
                 audio.stop()
                 video?.stop()
                 resources.set(.complete())
+                playing.dispose()
+                _ = postbox.removeExpiredMedia().startStandalone()
             }
         }, dissolve: { origin, id, excluded in
             guard !isLite(.animations), let view = origin as? LoomView, let window = view.hostWindow,

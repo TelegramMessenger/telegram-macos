@@ -43,14 +43,14 @@ impl Digest {
         self.0 = (self.0 ^ number).wrapping_mul(0x100_0000_01b3);
     }
 
-    fn add(&mut self, sound: &[f32]) {
+    fn add(&mut self, sound: &[[u8; 4]]) {
         self.number(sound.len() as u64);
-        sound.iter().for_each(|sample| self.number(sample.to_bits().into()));
+        sound.iter().for_each(|sample| self.number(u32::from_le_bytes(*sample).into()));
     }
 }
 
 fn answers(rounds: u64) -> String {
-    let (mut lines, mut output) = (format!("{rounds}\n"), vec![0.; 16_000]);
+    let (mut lines, mut output) = (format!("{rounds}\n"), vec![[0; 4]; 16_000]);
     for round in 0..rounds {
         let mut noise = Noise(round.wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ 0x1234_5678_9abc_def1);
         let any = 8_000 + noise.pick(184_001);
@@ -98,17 +98,18 @@ fn only_rates_of_swift_are_taken() {
 fn the_size_of_the_pieces_changes_nothing() {
     for rate in [8_000, 16_000, 22_050, 44_100, 48_000, 176_400, 192_000] {
         let sound = Noise(rate).sound(20_000);
-        let mut whole = vec![0.; 50_000];
+        let mut whole = vec![[0; 4]; 50_000];
         let count = Captions::new(rate as i64).unwrap().convert(&sound, &mut whole).unwrap();
         for piece in [1, 7, 480, 1_024, 1_025, 5_000] {
-            let (mut captions, mut output, mut written) = (Captions::new(rate as i64).unwrap(), vec![0.; 50_000], 0);
+            let (mut captions, mut output, mut written) =
+                (Captions::new(rate as i64).unwrap(), vec![[0; 4]; 50_000], 0);
             for sound in sound.chunks(2 * piece) {
                 let room = captions.room(sound);
                 assert_eq!(captions.convert(sound, &mut output[written..written + room]), Some(room));
                 written += room;
             }
             assert_eq!(written, count);
-            assert!(whole.iter().zip(&output).all(|(whole, output)| whole.to_bits() == output.to_bits()));
+            assert_eq!(whole, output);
         }
     }
 }
@@ -118,15 +119,15 @@ fn a_buffer_that_is_too_small_changes_nothing() {
     for rate in [8_000, 16_000, 44_100, 48_000] {
         let sound = Noise(rate).sound(3_000);
         let mut captions = Captions::new(rate as i64).unwrap();
-        captions.convert(&sound[..1_000], &mut [0.; 1_000]).unwrap();
+        captions.convert(&sound[..1_000], &mut [[0; 4]; 1_000]).unwrap();
         let (mut same, room) = (captions.clone(), captions.room(&sound));
-        let mut output = vec![7.; room - 1];
+        let mut output = vec![[7; 4]; room - 1];
         assert_eq!(captions.convert(&sound, &mut output), None);
-        assert!(output.iter().all(|sample| *sample == 7.));
-        let (mut first, mut second) = (vec![7.; room + 1], vec![7.; room + 1]);
+        assert!(output.iter().all(|sample| *sample == [7; 4]));
+        let (mut first, mut second) = (vec![[7; 4]; room + 1], vec![[7; 4]; room + 1]);
         assert_eq!(captions.convert(&sound, &mut first), Some(room));
         assert_eq!(same.convert(&sound, &mut second), Some(room));
         assert_eq!(first, second);
-        assert_eq!(first[room], 7.);
+        assert_eq!(first[room], [7; 4]);
     }
 }

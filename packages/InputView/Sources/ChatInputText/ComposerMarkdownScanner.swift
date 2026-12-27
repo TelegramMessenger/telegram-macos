@@ -13,17 +13,6 @@ package struct ComposerMarkdownMatch {
 package struct ComposerMarkdownScanner {
     private static let backtick: UInt16 = 0x60
 
-    package static func mayContainMarkup(_ text: String) -> Bool {
-        text.utf8.contains { byte in
-            switch byte {
-            case UInt8(ascii: "`"), UInt8(ascii: "*"), UInt8(ascii: "_"), UInt8(ascii: "~"), UInt8(ascii: "|"):
-                return true
-            default:
-                return false
-            }
-        }
-    }
-
     private enum Delimiter: Int, CaseIterable {
         case code, bold, italic, strike, spoiler
 

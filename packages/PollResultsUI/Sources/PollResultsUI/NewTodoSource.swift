@@ -49,15 +49,21 @@ public final class ChecklistScreen: LoomBoundLibrary {
         guard original == nil else { return }
         screen.onPublish = { [weak self, weak screen] value in
             guard let self, let screen else { return }
-            if case let .record(draft) = value { run(draft, screen: screen) } else { cancel() }
+            guard case let .record(draft) = value else { return cancel() }
+            if draft["send"] == true { send(draft, screen) } else { run(draft, screen: screen) }
+        }
+    }
+
+    private func send(_ fields: LoomRecord, _ screen: LoomScreenController) {
+        guard let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
+        interaction.sendPoll(checklist(title, Self.items(tasks, used: [], appends: false), fields), caption: ChatTextInputState()) { [weak screen] in
+            screen?.onPublish = nil
+            screen?.finish(.null)
         }
     }
 
     public func finish(_ result: Value) {
-        guard case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
-        guard let messageId else {
-            return interaction.sendPoll(checklist(title, Self.items(tasks, used: [], appends: false), fields), caption: ChatTextInputState())
-        }
+        guard let messageId, case let .record(fields) = result, let title = fields["title"]?.asString, let tasks = fields["tasks"]?.asList else { return }
         let engine = interaction.interactionContext.engine
         _ = (engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId)) |> deliverOnMainQueue).startStandalone(next: { [self] result in
             guard let message = result?._asMessage(), let current = message.media.compactMap({ $0 as? TelegramMediaTodo }).first else { return }

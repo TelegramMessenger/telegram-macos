@@ -40,9 +40,13 @@ final class PushToTalkKeyLabelTests: XCTestCase {
         let held: PlatformModifierFlags = .control, win: KeyboardShortcut? = KeyboardShortcut(.Q, .command)
         #else
         let held: PlatformModifierFlags = .command, win: KeyboardShortcut? = nil
+        final class French: HeadlessInputHost, DesktopKeyLayoutHost {
+            let keyLayouts = [DesktopKeyLayout { $0 == 0x1e ? "q" : "a" }]
+        }
+        XCTAssertEqual(shortcut([0], [(59, control)], character: DesktopInput(host: French()).latinCharacter), KeyboardShortcut(.Q, held))
         #endif
-        func shortcut(_ keys: [UInt16], _ held: [(UInt16, UInt)] = [], mouse: [Int] = []) -> KeyboardShortcut? {
-            PushToTalkValue(keyCodes: keys, otherMouse: mouse, modifierFlags: held.map { .init(keyCode: $0.0, flag: $0.1) }, string: "").windowShortcut
+        func shortcut(_ keys: [UInt16], _ held: [(UInt16, UInt)] = [], mouse: [Int] = [], character: (UInt16) -> String? = { _ in nil }) -> KeyboardShortcut? {
+            PushToTalkValue(keyCodes: keys, otherMouse: mouse, modifierFlags: held.map { .init(keyCode: $0.0, flag: $0.1) }, string: "").windowShortcut(character: character)
         }
         XCTAssertEqual(shortcut([12], [(59, control)]), KeyboardShortcut(.Q, held))
         XCTAssertEqual(shortcut([12], [(59, control), (56, control | shift)]), KeyboardShortcut(.Q, [held, .shift]))
@@ -70,11 +74,13 @@ final class PushToTalkKeyLabelTests: XCTestCase {
         let value = PushToTalkValue(keyCodes: keys, otherMouse: mouse, modifierFlags: held.map { .init(keyCode: $0.code, flag: $0.flags) }, string: "")
         var names: Value = .null
         let named = expectation(description: "named")
+        named.expectedFulfillmentCount = 2
         let disposable = GroupCallSettingsInput.named(.single(VoiceCallSettings.defaultSettings.with(\.pushToTalk, value))).start(next: {
             names = $0.shortcut
             named.fulfill()
         })
         defer { disposable.dispose() }
+        NotificationCenter.default.post(name: Platform.current.input.keyboardSelectionDidChange, object: nil)
         wait(for: [named], timeout: 10)
 
         let document = try LoomScreenSource.bundled(id: "calls.groupsettings", bundle: .module).bundledDocument()

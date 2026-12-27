@@ -33,6 +33,14 @@ test "the microphone meter keeps its twenty 4 by 12 point bars" {
     expect(!element("input-level-20").exists)
 }
 
+test "covering the page unmounts the camera feed without collapsing its frame and returning restores it" {
+    expect(element("cameraFeed").exists && element("cameraLoading").exists)
+    handle("willDisappear")
+    expect(!element("cameraFeed").exists && !element("cameraLoading").exists && element("cameraPreview").frame.height == 220)
+    handle("willAppear")
+    expect(element("cameraFeed").exists && element("cameraLoading").exists)
+}
+
 test "disconnected microphone uses the default input" {
     scenario("disconnected")
     expect(activeInputDevice() == "mic-default")

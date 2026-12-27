@@ -1,7 +1,7 @@
 import AppAnalytics
 import AppWiring
 import ChatCore
-import ChatHistoryModel
+import ChatHistoryModel; import ChatInputPanel
 import ChatModeTypes
 import InputDataUI
 import OnDeviceSpeech
@@ -11,6 +11,8 @@ import TelegramCore
 import TelegramMedia
 import XCTest
 @testable import MediaRecorder
+
+private final class FinishedRecording: ChatRecordingState { override var data: Signal<[MediaSenderContainer], NoError> { .single([]) } }
 
 final class RecorderWiringTests: WiringTestCase {
     func testARecordingThatCouldNotBeStoredIsToldOnEverySystem() throws {
@@ -25,6 +27,19 @@ final class RecorderWiringTests: WiringTestCase {
         waitUntil("Both warnings are shown") { told.count == 2 }
         XCTAssertFalse(told.contains(""))
         XCTAssertNotEqual(told[0], told[1])
+    }
+
+    func testAScheduledRecordingStaysUntilItsTimeIsChosen() throws {
+        watch("app.date_picker", asModal: true)
+        AppHooks.installMediaRecorder()
+        let context = try account(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .scheduled), recording = FinishedRecording(autohold: true)
+        var times: [Date?] = []
+        chat.sendRecordingMediaWithAnalytics = { times.append($3?.date) }
+        chat.update { $0.withRecordingState(recording) }
+        chat.sendRecording(recording, via: .keyboard)
+        XCTAssertTrue(chat.presentation.recordingState === recording && times.isEmpty)
+        try XCTUnwrap(OpenedScreen.opened.last?.native("selected", as: ((Date, Int32?) -> Void).self))(.distantFuture, nil)
+        waitUntil("The recording is scheduled") { chat.presentation.recordingState == nil && times == [.distantFuture] }
     }
 
     func testARecordingIsKeptUntilItIsUploadedAndQueued() throws {

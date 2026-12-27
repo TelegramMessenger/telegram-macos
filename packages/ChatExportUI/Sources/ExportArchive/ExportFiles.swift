@@ -180,8 +180,8 @@ extension ExportFiles {
         try FileHandle(forWritingTo: URL(fileURLWithPath: nativePath(url.path)))
     }
 
-    package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
-        try handle.write(contentsOf: Data(string.utf8))
+    package static func writeAll(_ bytes: [UInt8], to handle: FileHandle) throws {
+        try handle.write(contentsOf: Data(bytes))
     }
 
     static func makeDirectory(_ path: String, isPrivate: Bool) -> Int32 {
@@ -221,8 +221,8 @@ extension ExportFiles {
         try FileHandle(forWritingTo: url)
     }
 
-    package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
-        var pending = Array(string.utf8)
+    package static func writeAll(_ bytes: [UInt8], to handle: FileHandle) throws {
+        var pending = bytes
         while !pending.isEmpty {
             var written = 0
             while true {

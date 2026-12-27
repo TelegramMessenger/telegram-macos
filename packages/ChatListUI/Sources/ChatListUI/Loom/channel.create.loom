@@ -77,7 +77,7 @@ on revokeConfirmed() {
             let released = await peers.revokePublicName(revoking)
             emit("revokeFinished", released)
         } catch err {
-            emit("revokeFinished", false)
+            emit("revokeFinished", err == "cancelled" ? nil : false)
         }
     }
     revokeTarget = ""
@@ -85,7 +85,7 @@ on revokeConfirmed() {
 
 on revokeFinished(success) {
     revoking = ""
-    if success { revoked = true }
+    if success { revoked = true } else if success == false { ui.alert(l10n("UnknownError")) }
 }
 
 on openPhoto() {
@@ -122,7 +122,7 @@ SettingsPage(ready: options.ready, sections: [
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
     ["header": labeledFields ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
-        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true]]]
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": 255, "counter": true, "multiline": true]]]
 ]) {
     slot row(r) {
         CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("Channel.ChannelNameHolder"), limit: typedName.titleLimit()) {

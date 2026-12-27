@@ -17,7 +17,8 @@ test "a track without a title or file name keeps its performer and original id" 
     tap("demo_preview")
     expectCall("ui.publish", args: ["demo"])
     tap("demo")
-    expectCall("ui.done", args: [["track": "demo"]], count: headed ? 1 : 0)
+    expectCall("ui.publish", args: [["tracks": ["demo"]]], count: headed ? 1 : 0)
+    expectCall("ui.done", count: 0)
     expect(headed || picks == ["demo"])
 }
 
@@ -38,10 +39,10 @@ test "music picker toggles tracks in selection order" {
     expect(toggled(["one"], "two") == ["one", "two"])
     expect(toggled(["one", "two"], "one") == ["two"])
     handle("submitMusic", args: [false])
-    expectCall("ui.done", count: 0)
+    expectCall("ui.publish", count: 0)
     set(picks: ["two", "one"], comment: "mix")
     handle("submitMusic", args: [true])
-    expectCall("ui.done", args: [["tracks": ["two", "one"], "caption": "mix", "silent": true]])
+    expectCall("ui.publish", args: [["tracks": ["two", "one"], "caption": "mix", "silent": true]])
 }
 
 test "a picked track stays picked under its search result id" {

@@ -544,7 +544,7 @@ test "pin moves update the visible order and ignore invalid positions" {
 }
 
 test "a chat menu aligns its opening separator with the pointer only when Open in Window comes first" {
-    handle("rowMenu", args: [["peer": true, "unread": true]])
+    handle("rowMenu", args: [["peer": true, "resolvedSelf": true, "unread": true]])
     expectCall("ui.menu", args: ["rowMenuPick", [
         ["title": "Open In Window", "icon": "menu_open_with", "id": ["openInWindow"]],
         ["separator": true],
