@@ -20,10 +20,10 @@ public extension LoomMenuHost {
 
 public extension TextViewFormattedDateData {
     static let menuDocument = "ui.text.menu"
-    var menuData: [String: Value] { ["kind": .string("date"), "fullDate": .string(fullDate)] }
+    func menuData(remind: Bool = true) -> [String: Value] { ["kind": .string("date"), "fullDate": .string(fullDate), "remind": .bool(remind)] }
 
-    func contextMenuItems() -> [ContextMenuItem] {
-        menuPick.map { LoomMenuHost.textItems("date", facts: ["fullDate": .string(fullDate)], pick: $0) } ?? []
+    func contextMenuItems(remind: Bool = true) -> [ContextMenuItem] {
+        menuPick.map { LoomMenuHost.textItems("date", facts: menuData(remind: remind), pick: $0) } ?? []
     }
 }
 
