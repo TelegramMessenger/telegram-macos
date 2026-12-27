@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod caption;
 pub mod links;
 
 use std::collections::BinaryHeap;
