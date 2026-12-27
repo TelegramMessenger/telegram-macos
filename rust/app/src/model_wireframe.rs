@@ -25,21 +25,13 @@ impl<'a> Words<'a> {
     fn take_u32(&mut self, count: usize) -> Option<Vec<u32>> {
         let (head, tail) = self.rest.split_at_checked(count)?;
         self.rest = tail;
-        let mut out = Vec::with_capacity(count);
-        for &w in head {
-            out.push(u32::from_ne_bytes(w));
-        }
-        Some(out)
+        Some(head.iter().map(|&word| u32::from_ne_bytes(word)).collect())
     }
 
     fn take_f32(&mut self, count: usize) -> Option<Vec<f32>> {
         let (head, tail) = self.rest.split_at_checked(count)?;
         self.rest = tail;
-        let mut out = Vec::with_capacity(count);
-        for &w in head {
-            out.push(f32::from_ne_bytes(w));
-        }
-        Some(out)
+        Some(head.iter().map(|&word| f32::from_ne_bytes(word)).collect())
     }
 }
 
