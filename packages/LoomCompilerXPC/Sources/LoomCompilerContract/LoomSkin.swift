@@ -324,7 +324,7 @@ public struct LoomSkinPackage: Codable {
         "storyStripTitleSize": 9...14, "storyStripExtra": 0...14,
         "chatRowHeight": 48...84, "chatRowForumHeight": 48...120, "chatRowTaggedHeight": 48...100, "forumRailWidth": 64...96, "forumBarHeight": 40...80, "chatTopicRowHeight": 40...84, "chatTopicIcon": 16...48, "chatTopicTextLeading": 28...100, "chatArchiveBarHeight": 24...60, "searchOverlay": 0...1, "searchSectionHeight": 16...40, "searchRowHeight": 40...72, "searchPhoto": 28...56, "searchTopPeersHeight": 60...100, "searchTopPeerPhoto": 32...56, "bubbleRadius": 0...24, "bubbleRadiusSmall": 0...24, "bubbleLinkUnderline": 0...1, "bubblePadding": 4...24,
         "chatHeaderHeight": 40...80, "composerHeight": 40...80, "historyInset": 0...32,
-        "modalCornerRadius": 0...24, "modalHeaderHeight": 40...72, "modalFooterHeight": 44...72, "alertWidth": 280...480, "alertOptionsWidth": 280...560, "chatNameFontSize": 11...18, "metaFontSize": 9...16, "nameFontWeight": 400...700,
+        "modalCornerRadius": 0...24, "modalHeaderHeight": 40...72, "modalFooterHeight": 44...72, "alertWidth": 280...480, "alertOptionsWidth": 280...560, "chatNameFontSize": 11...18, "metaFontSize": 9...16, "nameFontWeight": 400...700, "channelPostName": 0...1,
         "headerTitleLeading": 0...1, "archiveSearch": 0...1, "dockedBars": 0...1, "topicColumnWidth": 56...120,
         "chatListBarHeight": 0...80, "chatListSearchHeight": 24...48, "chatListSearchInset": 0...24, "chatListSearchLead": 30...80, "chatHeaderSearchFirst": 0...1,
         "headerIconOpacity": 0...100, "headerTitleX": 0...40, "headerTitleTop": 0...40, "headerStatusTop": 0...40, "headerMenuOverlap": 0...10, "peerSidebarWidth": 292...392, "pinnedContentInset": 8...40,

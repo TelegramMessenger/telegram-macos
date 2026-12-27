@@ -140,6 +140,7 @@
     "metaFontSize": 13,
     "nameFontWeight": 600,
     "groupNamePalette": 1,
+    "channelPostName": 1,
     "statusViewsGap": 6,
     "statusIconRise": 1,
     "composerHeight": 46,
