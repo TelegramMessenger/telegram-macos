@@ -118,3 +118,61 @@ test "Mini App launch requests skip existing pages" {
     handle("change", args: ["data"])
     expectCall("webApps.launch", args: ["launch"])
 }
+
+test "a narrow 281-point window with one tab gives the title the room in the header" {
+    set(width: 281, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "straight", "title": "Mini App"], "subtitle": "mini app", "pageReady": true]
+    ]])
+    expect(element("tab:t1").frame.width > 110 && element("tab:t1").frame.width <= 281 - 100)
+    set(width: 281, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "straight", "title": "Telegram Mini App With A Very Long Title"], "pageReady": true]
+    ]])
+    expect(element("tab:t1").frame.width > 160 && element("tab:t1").frame.width <= 281 - 100)
+}
+
+test "two tabs at 281 points both fit in the header, and narrow tabs stay readable" {
+    set(width: 281, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "straight", "title": "Telegram Mini App With A Very Long Title"], "pageReady": true],
+        ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Docs"], "pageReady": true]
+    ]])
+    expect(element("tab:t2").frame.width == 40)
+    expect(element("tab:t1").frame.width > 120 && element("tab:t1").frame.width + element("tab:t2").frame.width <= 281 - 100)
+    set(width: 211, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "straight", "title": "Telegram Mini App With A Very Long Title"], "pageReady": true],
+        ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Docs"], "pageReady": true]
+    ]])
+    expect(element("tab:t1").frame.width >= 100 && element("tab:t1").frame.width <= 211 - 100)
+    set(width: 281, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Telegram Mini App With A Very Long Title"]]], "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "pageReady": true],
+        ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Two"], "pageReady": true],
+        ["id": "t3", "selected": false, "origin": ["kind": "straight", "title": "Three"], "pageReady": true]
+    ]])
+    expect(element("tab:t1").frame.width >= 135 && element("tab:t1").frame.width <= 281 - 100)
+}
+
+test "at 400 points the header stays unchanged with several tabs, back button, menu and verification mark" {
+    set(width: 400, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "isBackButton": true, "pageReady": true]
+    ]])
+    expect(element("close").frame.x == 10 && element("close").frame.width == 50)
+    expect(element("more").exists && element("more").frame.width == 50)
+    expect(element("tab:t1").frame.x + 10 == element("close").frame.x + element("close").frame.width)
+    expect(element("tab:t1").frame.width > 165 && element("tab:t1").frame.width < 220)
+    set(width: 400, data: ["fullscreen": false, "tabs": [
+        ["id": "t1", "selected": true, "origin": ["kind": "bot", "peer": ["user": ["firstName": "Example Bot"]]], "subtitle": "mini app", "peer": ["id": "101", "verified": true, "verificationWidth": 16, "statusWidth": 16], "isBackButton": true, "pageReady": true],
+        ["id": "t2", "selected": false, "origin": ["kind": "straight", "title": "Two"], "pageReady": true],
+        ["id": "t3", "selected": false, "origin": ["kind": "straight", "title": "Three"], "pageReady": true],
+        ["id": "t4", "selected": false, "origin": ["kind": "straight", "title": "Four"], "pageReady": true],
+        ["id": "t5", "selected": false, "origin": ["kind": "straight", "title": "Five"], "pageReady": true],
+        ["id": "t6", "selected": false, "origin": ["kind": "straight", "title": "Six"], "pageReady": true]
+    ]])
+    expect(element("tab:t1").frame.width > 165 && element("tab:t1").frame.width < 220)
+    expect(element("tab:t2").frame.width == 40)
+}
+
+test "tab text width sums the parts of the header and keeps a readable floor" {
+    expect(tabMaxTextWidth(281, 0) == 111 && tabMaxTextWidth(281, 1) == 111 && tabMaxTextWidth(281, 2) == 71 && tabMaxTextWidth(281, 3) == 40)
+    expect(tabMaxTextWidth(211, 1) == 41 && tabMaxTextWidth(211, 2) == 40)
+    expect(tabMaxTextWidth(400, 1) == 230 && tabMaxTextWidth(400, 2) == 190 && tabMaxTextWidth(400, 3) == 150 && tabMaxTextWidth(400, 6) == 150)
+    expect(tabMaxTitleWidth(111, ["verificationWidth": 16, "statusWidth": 16]) == 72 && tabMaxTitleWidth(40, ["verificationWidth": 16, "statusWidth": 16]) == 40)
+}
