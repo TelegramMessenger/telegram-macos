@@ -32,3 +32,8 @@ test "a voice call hides the video reasons" {
     handle("primary")
     expectCall("calls.rate", args: ["sample", 2, "", false, true], count: 1)
 }
+
+test "a reason longer than its line goes on in a second line" {
+    scenario("narrow")
+    expect(element("interruptions").frame.height > element("echo").frame.height)
+}
