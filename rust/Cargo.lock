@@ -183,6 +183,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-input-context"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-jpeg-writer"
 version = "0.1.0"
 
