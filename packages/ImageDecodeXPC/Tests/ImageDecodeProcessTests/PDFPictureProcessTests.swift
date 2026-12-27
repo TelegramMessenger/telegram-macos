@@ -89,8 +89,33 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
         return data
     }
 
-    #if os(Windows)
-    func testWindowsPDFPagesProbeScalingAndColorSpace() throws {
+    #if os(Windows) || os(Linux)
+    func testPDFPageCroppedAndTurnedAsViewersShowIt() throws {
+        // the page box is 100 x 80, its crop box the red left half of it, shown a quarter turn clockwise
+        let content = "1 0 0 rg 0 0 50 80 re f 0 0 1 rg 0 0 50 10 re f"
+        let file = Data("""
+        %PDF-1.4
+        1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+        2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+        3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 80] /CropBox [0 0 50 80] /Rotate 90 /Contents 4 0 R >> endobj
+        4 0 obj << /Length \(content.utf8.count) >>
+        stream
+        \(content)
+        endstream
+        endobj
+        trailer << /Root 1 0 R >>
+        %%EOF
+        """.utf8)
+        let result = try XCTUnwrap(decode(makeClient(), file).result)
+        XCTAssertEqual(result.originalSize, CGSize(width: 80, height: 50))
+        let raster = try XCTUnwrap(result.raster)
+        XCTAssertEqual([raster.width, raster.height], [80, 50])
+        assertColor(try pixel(raster, 40, 25), equals: [255, 0, 0, 255])
+        // the blue strip at the bottom of the page stands on the left after the turn
+        assertColor(try pixel(raster, 4, 25), equals: [0, 0, 255, 255])
+    }
+
+    func testPDFPagesProbeScalingAndColorSpace() throws {
         let client = makeClient()
         let single = makePDF(pages: [(40, 20, "1 0 0")])
         let twoPage = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
@@ -165,7 +190,7 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
-    func testWindowsPDFRejectionsBombsAndRecovery() throws {
+    func testPDFRejectionsBombsAndRecovery() throws {
         let client = makeClient()
         let valid = makePDF(pages: [(40, 20, "1 0 0"), (60, 30, "0 0 1")])
         XCTAssertNotNil(decode(client, valid).result?.raster)
@@ -200,7 +225,7 @@ final class PDFPictureProcessTests: ImageDecodeProcessTestCase {
         XCTAssertEqual(backend.launches, 1)
     }
 
-    func testWindowsPDFLockdownPersistsInTheHelper() throws {
+    func testPDFLockdownPersistsInTheHelper() throws {
         let service = Platform.headless(isolatedHelpers: backend).isolatedService(.imageDecode)
         let client = ImageDecodeClient(cachesResults: false) { service }
         let pdf = makePDF(pages: [(40, 20, "1 0 0")])
