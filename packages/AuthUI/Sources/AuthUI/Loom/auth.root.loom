@@ -194,7 +194,7 @@ ZStack {
     let footer = min(75, updateHeight + (showLanguage ? 40 : 0))
     for step in slice(stepKeys(), 0, 1) key step {
         Media("authStep:\(step)").frame(width: 380).fillHeight()
-            .margin(v: step == "token" ? footer : 0).id("step-" + step)
+            .margin(v: step == "token" || step == "phone" ? footer : 0).id("step-" + step)
             .transition("nativeSoftGrow@1.15/0.3|shrink@0.75/0.2/easeOut")
     }
     if showLanguage {

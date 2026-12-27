@@ -209,3 +209,22 @@ test "Next accepts a full international number without a country list" {
     key("return")
     expectCall("auth.submitPhone", args: ["+4930123456"])
 }
+
+test "a short phone page scrolls to the sign-in options and Next" {
+    scenario("short")
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset > 0)
+    expect(element("passkey").frame.y + element("passkey").frame.height <= element("phone-scroll").frame.height)
+    tap("qr")
+    expectCall("auth.useQr")
+    type("phoneNumber", "501234567")
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("next").frame.y + element("next").frame.height <= element("phone-scroll").frame.height)
+    tap("next")
+    expectCall("auth.submitPhone", args: ["+97150 123 4567"])
+}
+
+test "a tall phone page needs no scrolling" {
+    scroll(to: 600, id: "phone-scroll")
+    expect(element("phone-scroll").scrollOffset == 0)
+}

@@ -185,7 +185,7 @@ test "a critical update whose download failed offers to load it again" {
     expect(!element("install-update").exists)
 }
 
-test "short QR host clears language and update controls without moving other sign-in steps" {
+test "short QR and phone pages clear the language and update controls" {
     scenario("shortQr")
     set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
     expect(element("step-token").frame.height == 360)
@@ -208,8 +208,9 @@ test "short QR host clears language and update controls without moving other sig
     expect(element("step-token").frame.y + element("step-token").frame.height <= element("install-update").frame.y)
 
     set(data: ["stage": "phoneEntry", "languageTitle": "Continue in English", "languageCode": "en", "currentLanguage": "de"])
-    expect(element("step-phone").frame.y == 0)
-    expect(element("step-phone").frame.height == 360)
+    expect(element("step-phone").frame.y == 75)
+    expect(element("step-phone").frame.height == 210)
+    expect(element("step-phone").frame.y + element("step-phone").frame.height <= element("language").frame.y)
     expect(element("language").frame.y + element("language").frame.height <= element("install-update").frame.y)
 
     set(data: ["stage": "displayToken", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
@@ -217,6 +218,9 @@ test "short QR host clears language and update controls without moving other sig
     handle("change", args: ["update"])
     expect(element("step-token").frame.y == 0)
     expect(element("step-token").frame.height == 360)
+    set(data: ["stage": "phoneEntry", "languageTitle": "", "languageCode": "", "currentLanguage": "en"])
+    expect(element("step-phone").frame.y == 0)
+    expect(element("step-phone").frame.height == 360)
 }
 
 test "a tall QR host stays centered when a footer appears or disappears" {

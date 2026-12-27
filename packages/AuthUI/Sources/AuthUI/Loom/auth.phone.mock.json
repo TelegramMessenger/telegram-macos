@@ -63,6 +63,9 @@
     }
   },
   "scenarios": {
+    "short": {
+      "height": 360
+    },
     "rtl": {
       "direction": "rtl"
     },
