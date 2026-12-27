@@ -120,6 +120,40 @@ fn json(count: usize, out: &mut fs::File) -> std::io::Result<usize> {
     Ok(written + json.bytes().len())
 }
 
+fn batches(count: usize, out: &mut fs::File) -> std::io::Result<usize> {
+    let messages: Vec<_> = (0..1_000).map(message).collect();
+    let photos: Vec<_> = (0..1_000).map(|index| format!("photos/photo_{index}.jpg")).collect();
+    let nodes: Vec<Vec<Node>> = messages
+        .iter()
+        .zip(&photos)
+        .map(|(message, photo)| {
+            let mut nodes = Vec::new();
+            write_nodes(message, photo, &mut nodes);
+            nodes
+        })
+        .collect();
+    let slices: Vec<&[Node]> = (0..BATCH).map(|index| nodes[index % 1_000].as_slice()).collect();
+    let mut json = JsonText::new("about");
+    let mut written = 0;
+    json.begin_chats("chats");
+    json.begin_chat("Chat", "private_group", 7);
+    let mut left = count;
+    while left > 0 {
+        let take = left.min(BATCH);
+        json.messages(&slices[..take]);
+        left -= take;
+        out.write_all(json.bytes())?;
+        written += json.bytes().len();
+        json.clear();
+    }
+    json.end_chat();
+    json.finish();
+    out.write_all(json.bytes())?;
+    Ok(written + json.bytes().len())
+}
+
+const BATCH: usize = 32_000;
+
 fn main() -> Result<(), Box<dyn Error>> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let [kind, size, rounds, output] = &arguments[..] else {
@@ -185,6 +219,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             "list" => write(&mut file, list_page("Contacts", Some("About"), &entries))?,
             "chats" => write(&mut file, chats_page("Chats", &panes))?,
             "json" => json(size, &mut file)?,
+            "batches" => batches(size, &mut file)?,
             "names" => {
                 let name = |name: &String| ExportName::file(name, "12_", "").component(LengthUnit::DecomposedUtf16, "");
                 names.iter().map(|raw| name(raw).len()).sum()
