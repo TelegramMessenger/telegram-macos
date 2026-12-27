@@ -8,6 +8,7 @@ meta height = compactPlayer == 1 ? 290 : 636
 meta popoverHeightState = "queueHeight"
 meta popoverHoverState = "panelHover"
 meta size = "fixed"
+meta sizeToWindow = "modalSize"
 meta header = false
 meta single = true
 meta background = "card"
@@ -28,6 +29,7 @@ state compact = compactPlayer == 1
 state inlinePanel = false
 state placement = ["x": -7, "y": -5, "animation": "bottomRight"]
 state queueHeight = nil
+state modalSize = nil
 state panelHover = compactPlayer == 1 ? ["margin": 10, "delay": 0.3] : nil
 state palette = nil
 state chatQueue = false
@@ -73,11 +75,14 @@ func repeatLabel(mode) = mode == "circle" ? l10n("VoiceOver.Common.RepeatAll") :
 func band(value, from, to) = clamp((value - from) / (to - from), 0, 1)
 func lerp(from, to, t) = from + (to - from) * t
 func easeOut(t) = 1 - (1 - t) * (1 - t)
-func lift() = compact ? 0 : clamp(scrollY, 0, 344)
-func collapse() = lift() / 344
+func playerHeight() = modalSize == nil ? 636 : modalSize[1]
+func shortBy() = compact ? 0 : max(0, 402 - playerHeight())
+func travel() = 344 - shortBy()
+func lift() = compact ? 0 : clamp(scrollY, 0, travel())
+func collapse() = lift() / travel()
 func collapsed() = collapse() > 0.5
 func coverStep() = easeOut(collapse())
-func coverScale() = lerp(1, 0.2442, coverStep())
+func coverScale() = lerp((172 - shortBy()) / 172, 0.2442, coverStep())
 func coverRadius() = lerp(16, 9, coverStep()) / coverScale()
 func textStep() = collapse()
 func matches(hero, bar, expected) = (hero.width ?? 0) > 0 && (bar.width ?? 0) > 0 && abs(bar.width / hero.width - expected) < 0.06
@@ -86,7 +91,7 @@ func heroOpacity(hero, bar, expected) = textsMatch() ? 1 - band(textStep(), 0.5,
 func barOpacity(hero, bar, expected) = textsMatch() ? band(textStep(), 0.3, 0.55) : band(textStep(), 0.42, 0.58)
 func transportStep() = band(collapse(), 0, 0.92)
 func transportX(from, to) = (to - from) * easeOut(transportStep())
-func transportY() = -300 * transportStep()
+func transportY() = -(300 - shortBy()) * transportStep()
 func edgeWidth() = lerp(1, 1.1176, band(collapse(), 0.55, 1))
 func fadeOut(until) = 1 - band(collapse(), 0, until)
 func midY(box, fallback) = box == nil ? fallback : box.rootY + box.height / 2
@@ -97,8 +102,8 @@ func titleRatio() = ratio(titleBox, barTitleBox, 0.69)
 func artistDX() = (barArtistBox.rootX ?? 108) - (artistBox.rootX ?? 14)
 func artistDY() = midY(barArtistBox, 36.5) - midY(artistBox, 242.5)
 func artistRatio() = ratio(artistBox, barArtistBox, 0.92)
-func overflows(n) = n > 0 && 56 * n + 31 > 234
-func collapseRoom(n) = max(0, 578 - 56 * n - 31)
+func overflows(n) = n > 0 && 56 * n + 31 > max(0, playerHeight() - 402)
+func collapseRoom(n) = max(0, playerHeight() - 58 - 56 * n - 31)
 
 on change(name) {
     if name == "playbackData" {
@@ -132,10 +137,14 @@ on change(name) {
 }
 
 func panelHeight(rows) = rows < 2 ? 0 : min(280, 6 + 49 * rows + 2) + 10
-func playlistOffset(index) = compact ? 49 * index : 377 + 56 * index
+func playlistOffset(index) = compact ? 49 * index : 377 - shortBy() + 56 * index
+
+on windowSize(width, height) {
+    modalSize = compact ? [344, 290] : [380, clamp(height - 40, min(360, height), 636)]
+}
 
 on playlistScrolled(previousOffset, scrollPosition) {
-    let start = compact ? 0 : 344
+    let start = compact ? 0 : travel()
     if tracks.mode == "chat" {
         if !compact && !anchored && scrollPosition >= start {
             anchored = true
@@ -266,10 +275,10 @@ component Transport(view) {
 
 component Player(view) {
     ZStack(alignment: .top) {
-        MusicHairline(palette: shownPalette(palette)).frame(width: 340, height: 1).margin(top: 401).id("playerEdge")
+        MusicHairline(palette: shownPalette(palette)).frame(width: 340, height: 1).margin(top: 401 - shortBy()).id("playerEdge")
             .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
         PlayerTransport(part: "progress", view: view, style: "line", palette: shownPalette(palette))
-            .frame(width: 340, height: 6).margin(top: 398)
+            .frame(width: 340, height: 6).margin(top: 398 - shortBy())
             .layoutDirection(.leftToRight).id("barProgress").accessibility(role: "none")
             .offset(y: -lift()).scale(x: edgeWidth(), y: 1)
             .opacity(band(collapse(), 0.06, 0.3)).hidden(collapse() < 0.06)
@@ -282,7 +291,7 @@ component Player(view) {
                 Spacer()
                 MusicTime(text: playback.remaining ?? playlist.trackLength(first(tracks.items)) ?? "00:00", palette: shownPalette(palette)).id("remaining")
             }
-        }.frame(width: 328).layoutDirection(.leftToRight).margin(top: 261)
+        }.frame(width: 328).layoutDirection(.leftToRight).margin(top: 261 - shortBy())
             .offset(y: -0.75 * lift()).opacity(fadeOut(0.14)).hidden(collapse() >= 0.14)
         HStack(spacing: 10) {
             MusicVolume(volume: playback.volume, palette: shownPalette(palette))
@@ -293,7 +302,7 @@ component Player(view) {
                     .id("saveCurrent")
                     .onTap { audioPlaylist.setSaved(playback.saveId, !isSaved, false) }
             }
-        }.padding(h: 26).frame(height: 38).fillWidth().margin(top: 358)
+        }.padding(h: 26).frame(height: 38).fillWidth().margin(top: 358 - shortBy())
             .offset(y: -lift()).opacity(fadeOut(0.12)).hidden(collapse() >= 0.12)
         HStack {
             VStack(spacing: 1, alignment: .leading) {
@@ -328,7 +337,7 @@ component Player(view) {
                     .offset(x: artistDX() * textStep(), y: artistDY() * textStep()).scale(lerp(1, artistRatio(), textStep()))
                     .opacity(heroOpacity(artistBox, barArtistBox, 0.92))
             }
-        }.padding(h: rowInset).fillWidth().margin(top: 234)
+        }.padding(h: rowInset).fillWidth().margin(top: 234 - shortBy())
         VStack {
             MusicLabel(text: playback.title ?? first(tracks.items).title ?? "", role: "hero", palette: shownPalette(palette), centered: true)
                 .frame(height: 24).lineLimit(1).id("title")
@@ -336,13 +345,13 @@ component Player(view) {
                 .geometry($titleBox).anchor(.leading)
                 .offset(x: titleDX() * textStep(), y: titleDY() * textStep()).scale(lerp(1, titleRatio(), textStep()))
                 .opacity(heroOpacity(titleBox, barTitleBox, 0.69))
-        }.padding(h: rowInset).fillWidth().margin(top: 206)
+        }.padding(h: rowInset).fillWidth().margin(top: 206 - shortBy())
         MusicCover(source: cover(playback, tracks), radius: coverRadius(), palette: shownPalette(palette))
             .margin(top: 21).id("albumCover").accessibility(role: "none")
-            .offset(x: -113 * coverStep(), y: -79 * coverStep()).scale(coverScale())
+            .offset(x: -113 * coverStep(), y: lerp(-shortBy() / 2, -79, coverStep())).scale(coverScale())
             .onTap { if collapsed() { emit("expand") } }
-        Transport(view: view).margin(top: 298)
-    }.frame(height: 402).fillWidth()
+        Transport(view: view).margin(top: 298 - shortBy())
+    }.frame(height: 402 - shortBy()).fillWidth()
 }
 
 Surface(role: "card") {
@@ -392,7 +401,7 @@ ZStack(alignment: .top) {
                     Spacer().frame(height: collapseRoom(count(tracks.items)))
                 }
             }
-        }.contentInsets(top: compact ? 6 : 344, bottom: compact ? 2 : 0).padding(h: compact ? 0 : 16).grow().fillWidth().id("playlist")
+        }.contentInsets(top: compact ? 6 : travel(), bottom: compact ? 2 : 0).padding(h: compact ? 0 : 16).grow().fillWidth().id("playlist")
             .onChange(of: scrollY) { emit("playlistScrolled", oldValue, newValue) }
     }.fillWidth().fillHeight()
     if !compact {
