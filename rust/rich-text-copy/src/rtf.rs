@@ -1,5 +1,4 @@
 use super::{Active, LIMIT, Link};
-use std::fmt::Write;
 
 const WORDS: [&str; 8] = ["", "\\f1", "", "\\b", "\\i", "\\ul", "\\strike", "\\f1"];
 
@@ -79,10 +78,25 @@ impl Rtf {
             ' '..='~' => self.out.push(c),
             _ => {
                 for &unit in c.encode_utf16(&mut [0; 2]).iter() {
-                    let _ = write!(self.out, "\\u{}?", unit as i16);
+                    self.unit(unit as i16);
                 }
             }
         }
+    }
+
+    fn unit(&mut self, unit: i16) {
+        self.out.push_str(if unit < 0 { "\\u-" } else { "\\u" });
+        let value = unit.unsigned_abs();
+        for place in [10000, 1000, 100, 10, 1] {
+            if place == 1 || value >= place {
+                self.out.push((b'0' + (value / place % 10) as u8) as char);
+            }
+        }
+        self.out.push('?');
+    }
+
+    pub fn plain(&mut self, text: &str) {
+        self.out.push_str(text);
     }
 
     pub fn finish(mut self) -> String {

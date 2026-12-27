@@ -1,6 +1,7 @@
 {
   "height": 1150,
   "state": {
+    "features": {"accountWindows": true},
     "data": {"ready": true, "g": 1, "premiumBlocked": false,
       "header": {"user": {"firstName": "Anna", "lastName": "Mills", "phone": "+44 20 7946 0000", "username": "anna"}, "avatar": "avatar", "video": "", "markWidth": 0},
       "accounts": [], "addAccountCount": null, "language": "English"}

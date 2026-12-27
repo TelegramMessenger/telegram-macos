@@ -1,0 +1,130 @@
+use std::fmt::Write;
+use std::io::{BufRead, BufReader};
+use telegram_message_preview::{Item, Mark, Part::*, coalesced, conceal, preview};
+
+fn units(out: &mut String, text: &[u16]) {
+    for (i, u) in text.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        write!(out, "{u}").unwrap();
+    }
+}
+
+fn answer(seed: u32) -> String {
+    let long = "x".repeat(140);
+    let words = [
+        "", " ", "\t", "\u{200b}", "A", "🙂", "é", "a\u{301}", " ✨ ", "𝑓𝑥", "\r\n", "\u{3000}", "\u{a0}", "文", "☐",
+        &long,
+    ];
+    let numbers =
+        [None, Some(""), Some("7"), Some("α"), Some("\u{1f}tg-md-task:checked"), Some("\u{1f}tg-md-task:unchecked")];
+    let mut state = seed;
+    let mut pick = |n: usize| {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        (state >> 8) as usize % n
+    };
+    let [a, b, c] = std::array::from_fn(|_| words[pick(words.len())]);
+    let inner = Concat(&[Emoji(-5, b), Text(c)]);
+    let parts = [Text(a), Spoiler(&inner), Formula];
+    let mixed = Concat(&parts);
+    let nested = [Text(c), Text(a)];
+    let items: Vec<_> = (0..pick(8))
+        .map(|i| Item {
+            number: numbers[pick(6)],
+            checked: [None, Some(true), Some(false)][pick(3)],
+            body: if i % 2 == 1 {
+                Blocks(&nested)
+            } else if i == 0 {
+                Text(a)
+            } else {
+                Emoji(-5, b)
+            },
+        })
+        .collect();
+    let ordered = pick(2) == 1;
+    let list = || List { ordered, items: &items };
+    let cells = [Emoji(-5, b), Text(c)];
+    let table = [Text(a), Blocks(&cells)];
+    let quote = [list(), Emoji(-5, b)];
+    let content = [First(&table), list()];
+    let details = [Text(c), Blocks(&content)];
+    let pull = [Text(a), Emoji(-5, b)];
+    let blocks: Vec<_> = (0..pick(9))
+        .map(|_| match pick(12) {
+            0 => Text(a),
+            1 => Emoji(-5, b),
+            2 => Text(c),
+            3 => Concat(&parts),
+            4 => list(),
+            5 => First(&table),
+            6 => First(&quote),
+            7 => First(&details),
+            8 => First(&pull),
+            9 => Spoiler(&mixed),
+            10 => Formula,
+            _ => Text(""),
+        })
+        .collect();
+    let r = preview(&blocks, pick(2) == 1, pick(2) == 1);
+    let s = format!("{a}{b}{c}😀");
+    let count = s.encode_utf16().count();
+    let mut ranges = vec![];
+    let mut marks = vec![];
+    for i in 0..pick(12) {
+        let start = pick(count + 4);
+        let end = start + pick(8);
+        let k = pick(4);
+        ranges.push(start as i64 - 1..end as i64 - 1);
+        marks.push(Mark { range: start..end, style: if k == 3 { 4 + i as u32 } else { k as u32 }, emoji: k == 3 });
+    }
+    let mut out = format!("{seed}|");
+    units(&mut out, &r.text.encode_utf16().collect::<Vec<_>>());
+    out.push('|');
+    for e in r.emoji {
+        write!(out, "{},{},{};", e.range.start, e.range.end, e.file).unwrap();
+    }
+    out.push('|');
+    units(&mut out, &conceal(&s, &ranges));
+    out.push('|');
+    for m in coalesced(marks) {
+        write!(out, "{},{},{};", m.range.start, m.range.end, m.style).unwrap();
+    }
+    out
+}
+
+#[test]
+fn same_as_swift() {
+    let check = |line: &str| {
+        let seed = line.split_once('|').unwrap().0.parse().unwrap();
+        assert_eq!(answer(seed), line);
+    };
+    for line in include_str!("swift.txt").lines() {
+        check(line);
+    }
+    if let Some(path) = std::env::var_os("PREVIEW_CASES") {
+        for line in BufReader::new(std::fs::File::open(path).unwrap()).lines() {
+            check(&line.unwrap());
+        }
+    }
+}
+
+#[test]
+fn keep_the_whole_crossing_block_without_counting_separators() {
+    let line = "x".repeat(139);
+    let r = preview(&[Text(&line), Text("y"), Emoji(9, "🙂"), Text("later")], false, true);
+    assert_eq!(r.text, format!("{line} y 🙂"));
+    assert_eq!(r.emoji[0].range, 142..144);
+}
+
+#[test]
+fn empty_items_do_not_leave_numbers_or_separators() {
+    let items = [
+        Item { number: Some("12"), checked: None, body: Text("") },
+        Item { number: None, checked: None, body: Text("first") },
+        Item { number: None, checked: Some(false), body: Text("") },
+        Item { number: None, checked: Some(true), body: Text("last") },
+    ];
+    let r = preview(&[List { ordered: true, items: &items }], true, true);
+    assert_eq!(r.text, "first, ☑ last");
+}

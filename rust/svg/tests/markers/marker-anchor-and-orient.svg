@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="90" viewBox="0 0 128 90">
+
+<defs>
+  <marker id="arrow" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="12" refX="right" refY="center"
+          viewBox="-4 -6 17 12" orient="auto-start-reverse" preserveAspectRatio="xMaxYMid meet">
+    <path d="M-3 -4L12 0L-3 4L0 0Z" fill="#de995f"/>
+  </marker>
+  <marker id="note" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="11"
+          refX="center" refY="top" viewBox="0 0 10 10" orient=".125turn">
+     <path d="M1 1H8V8H1Z" fill="#8c5f8e"/>
+  </marker>
+</defs>
+<polyline points="14,67 43,32 77,58 111,32" fill="none" stroke="#2f6883" stroke-width="3"
+          marker-start="url(#arrow)" marker-mid="url(#note)" marker-end="url(#arrow)"/>
+
+</svg>

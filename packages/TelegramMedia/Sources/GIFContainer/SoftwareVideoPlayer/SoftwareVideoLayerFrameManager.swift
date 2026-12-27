@@ -9,7 +9,6 @@ import MediaDecodeXPC
 
 private let applyQueue = Queue()
 private let workers = ThreadPool(threadCount: 3, threadPriority: 0.2)
-private var nextWorker = 0
 
 final class SoftwareVideoLayerFrameManager {
     static var usesHardwareDecoding: Bool = true
@@ -53,7 +52,6 @@ final class SoftwareVideoLayerFrameManager {
             }
         }
         
-        nextWorker += 1
         self.account = account
         self.resource = resource
         self.secondaryResource = secondaryResource

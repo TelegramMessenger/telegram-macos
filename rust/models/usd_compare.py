@@ -391,6 +391,15 @@ lines = [
 ]
 swift_out, swift_err = run(str(swift), lines)
 rust_out, rust_err = run(str(rust), lines)
+for threads in ("1", "3", "8"):
+    os.environ["USD_THREADS"] = threads
+    threaded, _ = run(str(rust), lines)
+    if threaded != rust_out:
+        first = next((index for index, (left, right) in enumerate(zip(rust_out, threaded)) if left != right), min(len(rust_out), len(threaded)))
+        print("DIFFERENT with", threads, "threads at input", first)
+        sys.exit(1)
+    print("the same answers with", threads, "threads:", len(lines))
+os.environ.pop("USD_THREADS")
 if len(swift_out) != len(lines) or len(rust_out) != len(lines):
     print("a program stopped early", len(swift_out), len(rust_out), len(lines))
     print(swift_err[-1500:], rust_err[-1500:])

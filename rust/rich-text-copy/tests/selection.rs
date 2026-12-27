@@ -41,3 +41,18 @@ fn the_last_link_at_the_same_start_wins() {
     assert!(result.html.contains("<a href=\"tg:a\">a</a><a href=\"https:"));
     assert_eq!(result.rtf.matches("HYPERLINK").count(), 2);
 }
+
+#[test]
+fn plain_runs_stop_at_style_changes_and_both_writers_escapes() {
+    let result = copy("abcdefghij0123456789&<>{}\\\"🙂", &[(0..10, Bold), (10..20, Italic)]);
+    assert!(result.html.contains("<b>abcdefghij</b><i>0123456789</i>&amp;&lt;&gt;{}\\&quot;🙂"));
+    assert!(result.rtf.contains(r#"{\b abcdefghij}{\i 0123456789}{&<>\{\}\\"\u-10179?\u-8638?"#));
+}
+
+#[test]
+fn signed_units_and_ampersands_in_a_link() {
+    let result = copy("\u{7fff}\u{8000}\u{ffff}😀", &[(0..5, Link("https://example.org/?a&b"))]);
+    assert!(result.html.contains("href=\"https://example.org/?a&amp;b\""));
+    assert!(result.rtf.contains("HYPERLINK \"https://example.org/?a&b\""));
+    assert!(result.rtf.contains(r"\u32767?\u-32768?\u-1?\u-10179?\u-8704?"));
+}

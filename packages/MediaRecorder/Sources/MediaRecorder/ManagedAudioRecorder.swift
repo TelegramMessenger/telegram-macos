@@ -13,18 +13,6 @@ private extension RecordedAudioData {
     }
 }
 
-private final class RecorderHandoff {
-    private var context: VoiceRecorder?
-
-    init(_ context: VoiceRecorder?) {
-        self.context = context
-    }
-
-    func release() {
-        self.context = nil
-    }
-}
-
 final class ManagedAudioRecorder {
     private let queue = Queue()
     private var context: VoiceRecorder?
@@ -48,37 +36,23 @@ final class ManagedAudioRecorder {
     }
     
     func start() {
-        self.queue.async {
-            if let context = self.context {
-                context.start()
-            }
-        }
+        self.perform { $0.start() }
     }
-    
+
     func stop() {
-        self.queue.async {
-            if let context = self.context {
-                context.stop()
-            }
-        }
+        self.perform { $0.stop() }
     }
-    
+
     private func perform(_ f: @escaping (VoiceRecorder) -> Void) {
         self.queue.async {
-            if let context = self.context {
-                f(context)
-            }
+            _ = self.context.map(f)
         }
     }
 
     private func query<T>(_ fallback: T, _ f: @escaping (VoiceRecorder) -> T) -> Signal<T, NoError> {
         return Signal { subscriber in
             self.queue.async {
-                if let context = self.context {
-                    subscriber.putNext(f(context))
-                } else {
-                    subscriber.putNext(fallback)
-                }
+                subscriber.putNext(self.context.map(f) ?? fallback)
                 subscriber.putCompletion()
             }
             return EmptyDisposable
@@ -122,27 +96,18 @@ final class ManagedAudioRecorder {
     }
     
     func takenRecordedData(notStored: @escaping (_ duration: Double, _ kept: Double) -> Void) -> Signal<RecordedAudioData?, NoError> {
-        return Signal { subscriber in
-            self.queue.async {
-                if let context = self.context {
-                    let voice = context.takeData()
-                    if let duration = context.unstoredDuration { notStored(duration, voice?.duration ?? 0) }
-                    subscriber.putNext(voice.map(RecordedAudioData.init))
-                    subscriber.putCompletion()
-                } else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                }
-            }
-            return EmptyDisposable
+        return self.query(nil) { context in
+            let voice = context.takeData()
+            if let duration = context.unstoredDuration { notStored(duration, voice?.duration ?? 0) }
+            return voice.map(RecordedAudioData.init)
         }
     }
     
     deinit {
-        let handoff = RecorderHandoff(self.context)
+        let context = Atomic(value: self.context)
         self.context = nil
         self.queue.async {
-            handoff.release()
+            _ = context.swap(nil)
         }
     }
 }

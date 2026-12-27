@@ -117,10 +117,32 @@ fn replace_lines(units: &mut [u16]) {
     }
 }
 
-fn literals(source: &[u16], ranges: &mut Vec<Range<usize>>) {
-    let mut units: Vec<_> = source.iter().map(|&u| if u == 0xfffc { 10 } else { u }).collect();
+fn markdown_units(source: &[u16]) -> Vec<u16> {
+    let mut units = Vec::with_capacity(source.len() + 6);
+    units.extend(source.iter().map(|&u| if u == 0xfffc { 10 } else { u }));
     replace_lines(&mut units);
-    for found in scan(&units) {
+    units
+}
+
+pub fn typing_in_code(prefix: &[u16], list_start: Option<usize>) -> Option<bool> {
+    if let Some(start) = list_start {
+        let marker = prefix.get(..=start)?;
+        if marker.contains(&96) && marks::ends_in_code(markdown_units(marker)) {
+            return Some(true);
+        }
+    }
+    if !prefix.contains(&96) {
+        return Some(false);
+    }
+    let mut units = markdown_units(prefix);
+    if list_start.is_some() {
+        units.extend([10, 0x2022]);
+    }
+    Some(marks::ends_in_code(units))
+}
+
+fn literals(source: &[u16], ranges: &mut Vec<Range<usize>>) {
+    for found in scan(&markdown_units(source)) {
         if matches!(found.kind, Kind::Pre | Kind::Code) {
             ranges.push(found.body);
         }

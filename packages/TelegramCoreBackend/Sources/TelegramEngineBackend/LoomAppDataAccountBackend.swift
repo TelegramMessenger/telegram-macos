@@ -192,7 +192,7 @@ public struct LoomAppDataAccountHooks {
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
     package var pendingUpgrade: (Signal<PeerId?, ConvertGroupToSupergroupError>) -> Signal<PeerId?, ConvertGroupToSupergroupError> = { $0 }
     public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
-    package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in Self.unset("openPrivacyLimited", nil) }
+    package var openPrivacyLimited: (PeerId, [(PeerId, AddChannelMemberError)]) -> PeerId? = { _, _ in Self.unset("openPrivacyLimited", nil); return nil }
     public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
@@ -227,7 +227,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var transfers: [String: TransferSource] = [:]
     var linkPreviews: [String: (String) -> AppValueSignal] = [:]
     var storyEditors: [String: StoryEditor] = [:]
-    private var commonGroups: [PeerId: GroupsInCommonContext] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:], requestLists: [PeerId: CommunityPeerLinkRequestsContext] = [:]
     var affiliateStores: [String: LoomAppDataWeakAffiliateStore] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
@@ -844,18 +843,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             engine.loomReadPeerView(id) |> map { LoomAppDataUpdate(LoomAppDataRecords.starRating($0.cachedData as? CachedUserData)) }
             |> distinctUntilChanged(isEqual: { $0.value == $1.value })
         }
-        case .expandedPhoto(let inputId): return visiblePeer(inputId, expandedPhoto) ?? .single(.emptyUpdate)
-        case .avatarVideo(let inputId): return visiblePeer(inputId, avatarVideo) ?? .single(.emptyUpdate)
-        case .onlineCounts(let inputId, let mode):
-            guard !inputId.isEmpty, let id = peerId(inputId), !mode.isEmpty else { return .single(.emptyUpdate) }
-            return visible(id, onlineCounts(id, mode: mode))
-        case .historyVisibility(let inputId): return visiblePeer(inputId) { id in
-            engine.loomProfileView(peerId: id) |> map { view in
-                let data = view.cachedData as? CachedChannelData, channel = peerViewMainPeer(view) as? TelegramChannel
-                return LoomAppDataUpdate(["visible": .bool(data?.flags.contains(.preHistoryEnabled) ?? false), "title": .string(channel?.title ?? ""),
-                    "linked": .bool(Self.discussionPeerId(data) != nil), "canUnlink": .bool(channel?.adminRights != nil && channel?.hasPermission(.pinMessages) == true)])
-            } |> distinctUntilChanged(isEqual: { $0.value == $1.value })
-        }
         case .communities: return communities()
         case .communityRequests(let inputId): return visiblePeer(Value.string(inputId), communityRequests)
         case .channelAdminInfo(let inputPeerId, let inputAdminId):
@@ -928,7 +915,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 return LoomAppDataUpdate(["channels": channels.map { .list($0.map { record($0.peer, $0.subscribers) }) } ?? .null], native: channels?.map { $0.peer._asPeer() })
             }
         }
-        case .groupsInCommon(let inputPeerId): return visiblePeer(Value.string(inputPeerId), groupsInCommon)
         case .pollTimeline(let inputPeerId, let number), .message(let inputPeerId, let number):
             guard let peer = peerId(inputPeerId) else { return nil }
             let id = cloudMessage(peer, number)
@@ -1736,7 +1722,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             host.perform(requestAction, call: call)
         case _ where action.hostKey != nil:
             hooks.host(action.hostKey!, call)?.perform(requestAction, call: call)
-        case .loadCommonGroups(let inputPeerId): if let id = peerId(inputPeerId) { commonGroups[id]?.loadMore() }
         case .createDiscussionGroup(let event, let inputTitle):
             hooks.createSupergroup(inputTitle, call) { call.send(event, [.peerKey($0)]) }
         case .setMembersHidden(let inputId, let inputHidden):
@@ -2301,24 +2286,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .addMembers(_, let inputIds):
             let memberIds = (inputIds).compactMap(peerId)
             guard !memberIds.isEmpty else { return call.fail("invalid") }
-            let openLimited = hooks.openPrivacyLimited
-            let request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: memberIds) ?? .single([])) |> deliverOnMainQueue |> map { failures -> String? in
-                var forbidden: [TelegramForbiddenInvitePeer] = [], privacyLimited: [PeerId] = [], botId: PeerId?
-                for (memberId, error) in failures {
-                    switch error {
-                    case let .restricted(peer): if let peer { forbidden.append(peer) }; privacyLimited.append(memberId)
-                    case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked: privacyLimited.append(memberId)
-                    case let .bot(b): if botId == nil { botId = b }
-                    default: break
-                    }
-                }
-                if !privacyLimited.isEmpty {
-                    openLimited(id, privacyLimited, forbidden)
-                    return nil
-                }
-                return botId.map { String($0.toInt64()) }
-            }
-            complete(call, request, value: { $0.map(Value.string) ?? .null })
+            let request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: memberIds) ?? .single([])) |> deliverOnMainQueue |> map { [hooks] in hooks.openPrivacyLimited(id, $0) }
+            complete(call, request, value: { $0.map { Value.string(String($0.toInt64())) } ?? .null })
         default: call.fail("invalid")
         }
     }
@@ -2329,17 +2298,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         |> deliverOnMainQueue).start(next: { peer, cachedData, limits in
             body(LoomAppDataRecords.chatRules(peer, cachedData: cachedData, limits: limits, accountPeerId: accountPeerId))
         })
-    }
-    private func groupsInCommon(_ id: PeerId) -> AppDataSignal {
-        scoped(\.commonGroups[id], { GroupsInCommonContext(account: $0.engine.account, peerId: id) }) { backend, context in
-            return (combineLatest(context.state, backend.hooks.visibility) |> deliverOnMainQueue) |> map { groups, visibility in
-                let peers = groups.peers.filter { visibility.isVisible($0.peerId) }.compactMap(\.chatMainPeer)
-                var more: Value = .null
-                if case let .ready(canLoadMore) = groups.dataState { more = .bool(canLoadMore) }
-                let rows: [Value] = peers.map { ["id": .peerKey($0.id), "title": .string(LoomTelegramReadHooks.peerDisplayTitle($0))] }
-                return LoomAppDataUpdate(["peers": .list(rows), "hasMore": more], native: peers)
-            }
-        }
     }
     private func pollTimeline(_ id: MessageId) -> AppDataSignal {
         scoped(\.pollStats[id], { PollStatsContext(account: $0.engine.account, messageId: id) }) { _, context in
@@ -2389,7 +2347,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         if fields["stars"] == true { return .stars }
         return nil
     }
-    static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
+    public static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
         guard case let .known(id)? = (data as? CachedChannelData)?.linkedDiscussionPeerId else { return nil }
         return id
     }

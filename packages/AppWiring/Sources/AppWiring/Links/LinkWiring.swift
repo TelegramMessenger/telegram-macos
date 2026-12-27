@@ -37,8 +37,7 @@ public struct AppLinks {
 
     public init(window: @escaping () -> PlatformWindow) { self.window = window }
 
-    public private(set) static var shared: AppLinks! = nil
-    static func install(_ links: AppLinks) { shared = links }
+    public fileprivate(set) static var shared: AppLinks! = nil
 
     var current: (any AppAccountContext)? { accounts().first }
 
@@ -58,7 +57,7 @@ public struct AppLinks {
 }
 
 public func installLinks(_ links: AppLinks) {
-    AppLinks.install(links)
+    AppLinks.shared = links
     LinkHooks.openExternalLink = { execute(inapp: .external(link: $0, $1)) }
     LinkHooks.makeLink = { address, isMarkdown in
         guard isMarkdown else { return inAppLink.external(link: address, false) }
@@ -77,7 +76,11 @@ public func installLinks(_ links: AppLinks) {
 }
 
 private func installLinkActions() {
-    AppHooks.register(.linkOpen, or: ()) { $0.openLink($1.0, confirm: $1.1, openInfo: $1.4, completed: $1.3, analyticsContext: $1.2) }
+    AppHooks.register(.linkOpen, or: ()) { context, input in
+        let (link, window, confirm, analyticsContext, completed, openInfo) = input
+        if let link = link as? inAppLink { execute(inapp: link, window: window, closesWindow: true, afterComplete: completed) }
+        if let url = link as? String { context.openLink(url, window: window, closesWindow: true, confirm: confirm, openInfo: openInfo, completed: completed, analyticsContext: analyticsContext) }
+    }
     AppActions.register(.linkInText) { entityLinkValue($1.0, $1.1, at: $1.2, context: $0, openInfo: $1.3) }
     AppActions.register(.aboutFeatureOpenLink) { context, input in
         let (link, origin) = input
@@ -146,10 +149,10 @@ private func installLinkActions() {
         AppActions.perform(.browserOpenLink, context, (url, window, false, navigatedAway))
     }
     AppHooks.register(.instantPageOpenUrl, or: ()) { context, input in
-        let (url, webpageId, progress, setDisposable) = input
+        let (url, webpageId, confirm, window, progress, setDisposable) = input
         setDisposable(nil)
         progress(0.07)
-        let result = inApp(for: url.nsstring, context: context, openInfo: { $1 ? context.openChat(.peer($0), focus: .init(messageId: $2), action: $3) : context.openProfile($0) }, applyProxy: { applyExternalProxy($0, accountManager: context.sharedContext.accountManager) })
+        let result = inApp(for: url.nsstring, context: context, openInfo: { $1 ? context.openChat(.peer($0), focus: .init(messageId: $2), action: $3) : context.openProfile($0) }, applyProxy: { applyExternalProxy($0, accountManager: context.sharedContext.accountManager) }, confirm: confirm)
         if case let .external(externalUrl, _) = result, let webpageId, LockdownMode.effectiveRule(for: .links) == .allow {
             let anchor = externalUrl.range(of: "#").map { String(externalUrl[$0.upperBound...]) }
             setDisposable((webpagePreviewWithProgress(account: context.account, urls: [externalUrl], webpageId: webpageId) |> deliverOnMainQueue).start(next: { result in
@@ -165,7 +168,7 @@ private func installLinkActions() {
             }))
         } else {
             progress(1.0)
-            execute(inapp: result)
+            execute(inapp: result, window: window)
         }
     }
 }
@@ -180,11 +183,11 @@ public func applyExternalProxy(_ server: ProxyServerSettings, accountManager: Ac
 }
 
 public extension AppAccountContext {
-    func openLink(_ url: String, window: PlatformWindow? = nil, confirm: Bool = false, focuses: Bool = false, openInfo: LinkPeerOpener? = nil, completed: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil) {
+    func openLink(_ url: String, window: PlatformWindow? = nil, closesWindow: Bool = false, confirm: Bool = false, focuses: Bool = false, openInfo: LinkPeerOpener? = nil, completed: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil) {
         execute(inapp: inApp(for: url.nsstring, context: self, openInfo: openInfo ?? { peerId, toChat, messageId, action in
             toChat || messageId != nil || action != nil ? self.pushChat(peerId, focus: .init(messageId: messageId), action: action) : self.openProfile(peerId)
             if focuses { self.window.makeKeyAndOrderFront(nil) }
-        }, confirm: confirm), window: window, afterComplete: completed, analyticsContext: analyticsContext)
+        }, confirm: confirm), window: window, closesWindow: closesWindow, afterComplete: completed, analyticsContext: analyticsContext)
     }
 }
 

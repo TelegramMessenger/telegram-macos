@@ -284,6 +284,13 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertEqual(updates.map(\.1), [new, nil])
     }
 
+    func testTheProfilePagesAreAnsweredThroughTheLibrary() throws {
+        for (id, peer, state) in [("peerinfo.prehistory", Self.channel, "history"), ("profile.groupsincommon", Self.bob, "data")] {
+            let page = try page(id, state: ["peerId": .string(text(peer))])
+            XCTAssertTrue(Self.wait { if case .record? = value(state, in: page) { true } else { false } }, id)
+        }
+    }
+
     func testTheProxyPageListsTheSavedServer() throws {
         let page = try page("proxy.list")
         XCTAssertTrue(Self.wait { if case let .record(known)? = value("known", in: page) { known["saved"]?.asList?.count == 1 } else { false } })

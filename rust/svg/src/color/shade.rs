@@ -1,4 +1,5 @@
 use super::affine::Affine;
+use super::pattern::Pattern;
 use super::pixels::Color;
 use super::tint::Tint;
 use crate::number::{larger, smaller};
@@ -10,6 +11,7 @@ const TINY: f64 = 1e-12;
 pub enum Shade {
     Solid(Color),
     Ramp(Ramp),
+    Pattern(Pattern),
 }
 
 pub fn premultiplied(tint: Tint, opacity: f32) -> Color {
@@ -78,7 +80,19 @@ impl Ramp {
         is_drawn.then_some(Self { stops, spread, opacity, origin, across, down, start, way, square, circle })
     }
 
-    fn color(&self, column: usize, row: usize) -> Color {
+    fn constant_along(&self, delta: Point) -> bool {
+        self.circle.is_none()
+            && (0..2).all(|axis| {
+                delta[axis] == 0.0
+                    || self.way[axis] == 0.0
+                        && (self.origin[axis].abs()
+                            + self.start[axis].abs()
+                            + (self.across[axis].abs() + self.down[axis].abs()) * super::canvas::LONGEST_SIDE)
+                            .is_finite()
+            })
+    }
+
+    fn color(&self, column: usize, row: usize, next: &mut usize) -> Color {
         let point = [0, 1].map(|axis| {
             self.origin[axis] + self.across[axis] * column as f64 + self.down[axis] * row as f64 - self.start[axis]
         });
@@ -97,11 +111,16 @@ impl Ramp {
                 if place > 1.0 { 2.0 - place } else { place }
             }
         };
-        premultiplied(self.tint(place), self.opacity)
+        premultiplied(self.tint(place, next), self.opacity)
     }
 
-    fn tint(&self, place: f64) -> Tint {
-        let next = self.stops.partition_point(|stop| stop.offset <= place);
+    fn tint(&self, place: f64, next: &mut usize) -> Tint {
+        if (*next > 0 && self.stops[*next - 1].offset > place)
+            || (*next < self.stops.len() && self.stops[*next].offset <= place)
+        {
+            *next = self.stops.partition_point(|stop| stop.offset <= place);
+        }
+        let next = *next;
         let after = &self.stops[next.min(self.stops.len() - 1)];
         let before = &self.stops[next.saturating_sub(1)];
         let width = after.offset - before.offset;
@@ -114,6 +133,9 @@ impl Ramp {
     }
 
     fn ring(&self, point: Point, Circle { radius, growth }: Circle) -> f64 {
+        if self.way == [0.0; 2] && radius == 0.0 && growth > 0.0 && self.square <= -TINY {
+            return (-self.square * dot(point, point)).sqrt() / -self.square;
+        }
         let half = dot(point, self.way) + radius * growth;
         let rest = dot(point, point) - radius * radius;
         let fits = |place: f64| radius + place * growth >= 0.0;
@@ -145,14 +167,27 @@ impl Shade {
         match self {
             Self::Solid(_) => 1,
             Self::Ramp(_) => 4,
+            Self::Pattern(pattern) => pattern.cost(),
         }
+    }
+
+    pub fn same_on_each_row(&self) -> bool {
+        matches!(self, Self::Ramp(ramp) if ramp.constant_along(ramp.down))
     }
 
     pub fn colors<'a>(&self, columns: Range<usize>, row: usize, colors: &'a mut Vec<Color>) -> &'a [Color] {
         colors.clear();
         match self {
             Self::Solid(color) => colors.resize(columns.len(), *color),
-            Self::Ramp(ramp) => colors.extend(columns.map(|column| ramp.color(column, row))),
+            Self::Ramp(ramp) => {
+                let mut next = 0;
+                if ramp.constant_along(ramp.across) {
+                    colors.resize(columns.len(), ramp.color(columns.start, row, &mut next));
+                } else {
+                    colors.extend(columns.map(|column| ramp.color(column, row, &mut next)));
+                }
+            }
+            Self::Pattern(pattern) => colors.extend(columns.map(|column| pattern.color(column, row))),
         }
         colors
     }

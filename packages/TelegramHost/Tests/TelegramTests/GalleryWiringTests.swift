@@ -6,15 +6,18 @@ import Foundation
 import InAppSettings
 import InputDataUI
 import IsolatedProcess
+import LockdownMode
 import LoomNavigation
 import LoomSignalBridge
 @_spi(LoomDesktop) import LoomUI
 import PlatformServices
 import Postbox
+import Strings
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramHelpers
+import TelegramLinks
 import TelegramMedia
 import TelegramMediaResources
 @testable import TelegramStart
@@ -34,6 +37,7 @@ final class GalleryWiringTests: XCTestCase {
     private final class Folders: DesktopWorkspace {
         private(set) var shown: [URL] = []
         override func activateFileViewerSelecting(_ urls: [URL]) { shown += urls }
+        override func openURI(_ uri: String) -> Bool { URL(string: uri).map { shown.append($0) } != nil }
     }
 
     private static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("gallery-wiring-" + UUID().uuidString)
@@ -103,23 +107,15 @@ final class GalleryWiringTests: XCTestCase {
         return context
     }
 
-    func testALinkOfACaptionReachesTheAppAndItsAnswerComesBack() {
-        var opened: [String] = [], answers: [Bool] = []
-        GalleryHooks.executeLink(inAppLink.callback("caption") { opened.append($0) }) { answers.append($0) }
-        GalleryHooks.executeLink("caption") { answers.append($0) }
-        XCTAssertEqual(opened, ["caption"])
-        XCTAssertEqual(answers, [true])
-    }
-
     private func webpage(_ picture: TelegramMediaImage, _ article: InstantPage? = nil) -> TelegramMediaWebpage {
         TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 1), content: .Loaded(TelegramMediaWebpageLoadedContent(
             url: "", displayUrl: "", hash: 0, type: nil, websiteName: nil, title: nil, text: nil, embedUrl: nil, embedType: nil, embedSize: nil, duration: nil, author: nil, isMediaLargeByDefault: nil, imageIsVideoCover: false,
             image: picture, file: nil, story: nil, attributes: [], instantPage: article)))
     }
 
-    private func picture(_ id: Int64) -> TelegramMediaImage {
+    private static func picture(_ id: Int64, _ resource: TelegramMediaResource? = nil) -> TelegramMediaImage {
         TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                           representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
+                           representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: resource ?? LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
                            immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
     }
 
@@ -138,7 +134,7 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testTheGalleryShowsThePicturesOfAnArticleInTheirOrder() throws {
-        let pictures = (1 ... 3).map(picture), empty = InstantPageCaption(text: .empty, credit: .empty)
+        let pictures = (1 ... 3).map { Self.picture($0) }, empty = InstantPageCaption(text: .empty, credit: .empty)
         let block = { (picture: TelegramMediaImage) in InstantPageBlock.image(id: picture.imageId, caption: empty, url: nil, webpageId: nil, spoiler: false) }
         let article = InstantPage(blocks: [block(pictures[1]), .paragraph(.plain("Text")), .collage(items: [block(pictures[2]), block(pictures[0])], caption: empty)],
                                   media: Dictionary(uniqueKeysWithValues: pictures.map { ($0.imageId, EngineMedia($0)) }), isComplete: true, rtl: false, url: "", views: nil)
@@ -152,10 +148,8 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testTheMediaKeysReachTheVideoOfTheGallery() throws {
-        let usual = Platform.current, keys = MemoryMediaControls()
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), mediaControls: keys))
-        defer { Platform.install(usual) }
-        try withScreens { _, context in
+        let keys = MemoryMediaControls()
+        try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), mediaControls: keys)) { _, context in
             try context.openGallery(.message(stored(Self.video, in: context)))
             XCTAssertTrue(Self.wait(10) { keys.item?.state == .playing })
             XCTAssertEqual(keys.item?.kind, .video)
@@ -168,24 +162,24 @@ final class GalleryWiringTests: XCTestCase {
 
     private static func photo(_ id: Int64) -> TelegramMediaImage {
         let file = programs.appendingPathComponent("Logo_64.png").resolvingSymlinksInPath()
-        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id),
-                                  representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 64, height: 64), resource: LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)],
-                                  immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return picture(id, LocalFileReferenceMediaResource(localFilePath: file.path, randomId: id))
     }
 
-    private func withScreens(_ check: (ShownWindows, StartContext) throws -> Void) throws {
-        let screens = ShownWindows()
+    private func withScreens(_ platform: PlatformServicing = Platform.current, _ check: (ShownWindows, StartContext) throws -> Void) throws {
+        let screens = ShownWindows(), usual = Platform.current
+        Platform.install(platform)
         LoomPresentedWindow.presenter = screens
         defer {
             closeGalleryViewer(false)
             LoomPresentedWindow.presenter = nil
+            Platform.install(usual)
         }
         try check(screens, openContext())
     }
 
-    private func open(_ media: Media, _ context: StartContext, on screens: ShownWindows) throws -> PortableWindow {
+    private func open(_ media: Media, _ context: StartContext, _ text: String = "", on screens: ShownWindows) throws -> PortableWindow {
         let message = Message(stableId: 1, stableVersion: 0, id: MessageId(peerId: context.peerId, namespace: Namespaces.Message.Cloud, id: 1), globallyUniqueId: nil, groupingKey: nil, groupInfo: nil, threadId: nil, timestamp: 1, flags: [], tags: [], globalTags: [], localTags: [], customTags: [],
-                              forwardInfo: nil, author: nil, text: "", attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
+                              forwardInfo: nil, author: nil, text: text, attributes: [], media: [media], peers: SimpleDictionary(), associatedMessages: SimpleDictionary(), associatedMessageIds: [], associatedMedia: [:], associatedThreadInfo: nil, associatedStories: [:])
         let before = screens.shown.last
         context.openGallery(.media([media], parent: message))
         XCTAssertTrue(Self.wait(10) { screens.shown.last.map { $0 !== before } ?? false }, "the viewer opens")
@@ -208,11 +202,39 @@ final class GalleryWiringTests: XCTestCase {
         }
     }
 
+    func testTheQuestionAboutALinkStandsInTheViewerAndWhatOpensStandsInTheMainWindow() throws {
+        let browser = Folders(base: Platform.current.workspace), address = "https://example.org/", main = PortableWindow(size: CGSize(width: 800, height: 600)), context = try openContext(main)
+        let libraries = StartLibraries(Self.shared, window: main), environment = LoomUIEnvironment { libraries.context() }, presentToast = LoomToast.presentProvider, rule = LockdownMode.rule(for: .links)
+        var notices: [PlatformWindow] = []
+        LoomToast.presentProvider = { notices.append($1); return {} }
+        defer { (LoomToast.presentProvider, LockdownMode.isEnabled) = (presentToast, false); LockdownMode.setRule(rule, for: .links) }
+        LockdownMode.setRule(.never, for: .links)
+        InputDataUIHooks.install(mainWindow: { main }, loomEnvironment: { _ in environment })
+        installLinks(AppLinks(window: { main }))
+        try withScreens(Platform.headless(windows: Self.windows, isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), workspace: browser)) { screens, _ in
+            let caption = { (link: inAppLink) in viewer?.pager.selectedItem?.caption?.sections[0].interactions.processURL(link) }
+            for ask in [{ caption(.external(link: address, true)) }, { viewer?.interactions.openLink(address) }] {
+                let window = try open(Self.photo(1), context, "here", on: screens), before = browser.shown.count
+                for (key, blocks, opened) in [(KeyboardKey.Escape, false, 0), (.Return, true, 0), (.Return, false, 1)] {
+                    LockdownMode.isEnabled = false
+                    ask()
+                    XCTAssertEqual([main, window].map(LoomModals.has), [false, true])
+                    (notices, LockdownMode.isEnabled) = ([], blocks)
+                    window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: key.rawValue, location: .zero))
+                    XCTAssertTrue(Self.wait(5) { !LoomModals.has(in: window) })
+                    XCTAssertEqual([browser.shown.count - before, viewer == nil ? 1 : 0], [opened, opened])
+                    XCTAssertEqual(notices.map { $0 === window }, blocks ? [true] : [])
+                }
+            }
+            _ = try open(Self.photo(1), context, "here", on: screens)
+            caption(.followResolvedName(link: "", username: privateTelegramPeerPrefix, postId: nil, forceProfile: false, context: context, action: nil, callback: { _, _, _, _ in }))
+            XCTAssertNil(viewer)
+            XCTAssertEqual(notices.map { $0 === main }, [true])
+        }
+    }
+
     func testClosingTheFullScreenWindowOfAVideoGivesTheVideoBackToTheViewer() throws {
-        let usual = Platform.current
-        Platform.install(screens(PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1)))
-        defer { Platform.install(usual) }
-        try withScreens { screens, context in
+        try withScreens(screens(PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1200, height: 800), visibleFrame: CGRect(x: 0, y: 0, width: 1200, height: 800), backingScaleFactor: 1))) { screens, context in
             let window = try open(Self.video, context, on: screens)
             window.sendEvent(DesktopInputEvent(typeMask: PlatformEventKind.keyDown.mask, kind: .keyDown, hostWindow: window, clickCount: 1, keyPress: 3, location: .zero))
             let film = try XCTUnwrap(screens.shown.last)
@@ -224,13 +246,10 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     private func withFilm(_ check: (PortableWindow, SVideoView) throws -> Void) throws {
-        let usual = Platform.current
-        Platform.install(screens(
+        try withScreens(screens(
             PlatformScreen(displayID: 1, frame: CGRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: 0, y: 40, width: 1920, height: 1040), backingScaleFactor: 1),
             PlatformScreen(displayID: 2, frame: CGRect(x: 1920, y: 360, width: 1280, height: 720), visibleFrame: CGRect(x: 1920, y: 400, width: 1280, height: 680), backingScaleFactor: 2)
-        ))
-        defer { Platform.install(usual) }
-        try withScreens { screens, context in
+        )) { screens, context in
             _ = try stored(Self.video, in: context)
             let window = try open(Self.video, context, on: screens)
             window.origin = CGPoint(x: 1920, y: 0)
@@ -396,16 +415,14 @@ final class GalleryWiringTests: XCTestCase {
     }
 
     func testTheGalleryShowsAPictureOfAnSVGFileAndTakesItAwayWhenItIsClosed() throws {
-        let usual = Platform.current, folders = Folders(base: usual.workspace)
-        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), workspace: folders))
-        defer { Platform.install(usual) }
+        let folders = Folders(base: Platform.current.workspace)
         let source = Self.folder.appendingPathComponent("plan.svg"), downloads = Self.folder.appendingPathComponent("downloads").path
         try Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="80"><rect x="5" y="10" width="15" height="20" fill="red"/></svg>"#.utf8).write(to: source)
         try FileManager.default.createDirectory(atPath: downloads, withIntermediateDirectories: true)
         let file = TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 2), partialReference: nil, resource: LocalFileReferenceMediaResource(localFilePath: source.path, randomId: 2), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "image/svg+xml", size: nil,
                                      attributes: [.FileName(fileName: "plan.svg")], alternativeRepresentations: [])
         let pictures = { Set((try? FileManager.default.contentsOfDirectory(at: FileManager.default.temporaryDirectory, includingPropertiesForKeys: nil))?.filter { $0.pathExtension == "png" } ?? []) }, before = pictures()
-        try withScreens { _, context in
+        try withScreens(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs), workspace: folders)) { _, context in
             _ = updateMediaDownloadSettingsInteractively(postbox: context.account.postbox) { $0.with(\.downloadFolder, downloads) }.start()
             try context.openGallery(.file(file, stored(file, in: context)))
             defer { QuickLookPreview.current.hide() }

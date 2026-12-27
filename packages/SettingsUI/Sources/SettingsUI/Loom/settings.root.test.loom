@@ -29,6 +29,12 @@ test "keeps profile and account rows hidden without a user or accounts" {
     expect(element("stories").exists)
 }
 
+test "without account windows the menu of another account only removes it" {
+    set(expandedPreferences: true, features: ["accountWindows": false], data: ["ready": true, "g": 1, "accounts": [["id": "2", "user": ["firstName": "Grace"], "avatar": "avatar"]]])
+    menu("account:2")
+    expectCall("ui.menu", args: ["accountMenu", [["id": ["action": "delete", "id": "2"], "title": "Remove Account", "destructive": true, "icon": "menu_delete"]]])
+}
+
 test "preserves the phone fallback and zero add-account count" {
     set(expandedPreferences: true)
     set(data: [

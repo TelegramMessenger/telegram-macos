@@ -495,7 +495,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
 
     @discardableResult
     fileprivate func layoutProfileIdentity() -> Bool {
-        guard let item = profileIdentityItem, item.scrollHost === list else {
+        guard let item = profileIdentityItem, item.scrollHost === list, item.canPinProfileIdentity else {
             _ = page?.loomView?.runtime.handle("clearIdentity", [])
             list.clearPinnedHeaderIdentity()
             return false

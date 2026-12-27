@@ -1,12 +1,13 @@
 use super::budget::{Budget, Hold, Limits, Mode, Outer, PIXELS_PER_WORK};
+use super::pattern::TilePixels;
 use super::pixels::{Color, Covers, byte, cover, lay, share};
 use super::shade::Shade;
 use super::words::Blend;
 use crate::memory::Error;
-use path_raster::{Contours, Coverage, Ink, Part, Rule};
+use path_raster::{Contours, Coverage, Ink, Part, Point, Rule};
 use std::ops::Range;
 
-const LONGEST_SIDE: f64 = 16384.0;
+pub(super) const LONGEST_SIDE: f64 = 16384.0;
 const MOST_PIXELS: f64 = 16_777_216.0;
 const LINES: usize = 16;
 const PIXELS_PER_CLEARING: usize = 1024;
@@ -64,6 +65,7 @@ pub struct Canvas {
     pub budget: Budget,
     width: usize,
     height: usize,
+    room: Point,
     coverage: Coverage<LINES>,
     top: Sheet,
     layers: Vec<Sheet>,
@@ -83,12 +85,35 @@ impl Canvas {
             budget: Budget::new(limits),
             width,
             height,
+            room: size,
             coverage: Coverage::new(width, height),
             top: Sheet::new(width, height, 4, None),
             layers: Vec::new(),
             spare: Vec::new(),
             colors: Vec::new(),
         })
+    }
+
+    pub(super) fn open_tile(&mut self, size: [usize; 2]) -> Option<Self> {
+        let count = size[0].checked_mul(size[1])?;
+        if !self.budget.allows(1 + count / PIXELS_PER_WORK) {
+            return None;
+        }
+        let hold = self.budget.hold(count * 4)?;
+        let mut tile = Self::new(size.map(|side| side as f64), Limits { work: 0, bytes: 0 }).ok()?;
+        tile.top._hold = Some(hold);
+        std::mem::swap(&mut self.budget, &mut tile.budget);
+        Some(tile)
+    }
+
+    pub(super) fn finish_tile(&mut self, mut tile: Self, drawn: bool) -> Option<TilePixels> {
+        std::mem::swap(&mut self.budget, &mut tile.budget);
+        if !drawn || !self.budget.allows(1 + tile.width * tile.height / PIXELS_PER_WORK) {
+            return None;
+        }
+        let room_for_texture = self.budget.hold(tile.top.values.len())?;
+        drop(room_for_texture);
+        Some(TilePixels { size: [tile.width, tile.height], bytes: tile.top.values, _hold: tile.top._hold? })
     }
 
     pub fn image(self) -> Result<Image, Error> {
@@ -110,6 +135,8 @@ impl Canvas {
             return;
         }
         let ink = if let Shade::Solid(color) = shade { Some(Ink::new(*color)) } else { None };
+        let repeat = shade.same_on_each_row();
+        let mut cached = 0..0;
         let mut rows = self.coverage.rows();
         while let Some(row) = rows.next_row() {
             let columns = row.columns();
@@ -124,7 +151,12 @@ impl Canvas {
                 continue;
             }
             let veil = veil.map(|sheet| &sheet.values[start..][..self.width]);
-            let colors = shade.colors(columns.clone(), row.row, &mut self.colors);
+            let colors = if repeat && cached.start <= columns.start && cached.end >= columns.end {
+                &self.colors[columns.start - cached.start..columns.end - cached.start]
+            } else {
+                cached = columns.clone();
+                shade.colors(columns.clone(), row.row, &mut self.colors)
+            };
             let (pixels, _) = pixels.as_chunks_mut::<4>();
             for part in row.parts() {
                 let (range, covers) = match part {
@@ -212,7 +244,20 @@ impl Canvas {
         is_allowed.then_some(if has_room { blend } else { Blend::Normal })
     }
 
-    pub fn end_as_veil(&mut self, veil: Option<&Sheet>) -> Option<Sheet> {
+    pub fn is_covered_by(&self, corners: &[Point; 4]) -> bool {
+        let [width, height] = self.room;
+        let own = [[0.0, 0.0], [width, 0.0], [width, height], [0.0, height]];
+        let mut gaps = (0..4).flat_map(|index| {
+            let [x, y] = corners[index];
+            let [right, bottom] = corners[(index + 1) % 4];
+            let (across, down) = (right - x, bottom - y);
+            let length = (across * across + down * down).sqrt();
+            own.map(move |[column, row]| (across * (row - y) - down * (column - x)) / length)
+        });
+        gaps.clone().all(|gap| gap > -0.01) || gaps.all(|gap| gap < 0.01)
+    }
+
+    pub fn end_as_veil(&mut self, is_alpha: bool, veil: Option<&Sheet>) -> Option<Sheet> {
         if self.budget.is_full() {
             return None;
         }
@@ -226,10 +271,16 @@ impl Canvas {
                 let range = start + sheet.area.columns().start..start + sheet.area.columns().end;
                 let (pixels, _) = sheet.values[range.start * 4..range.end * 4].as_chunks::<4>();
                 let values = result.values[range.clone()].iter_mut().zip(pixels);
-                match veil.map(|veil| &veil.values[range]) {
-                    None => values.for_each(|(value, pixel)| *value = pixel[3]),
-                    Some(veil) => values.zip(veil).for_each(|((value, pixel), &veil)| {
+                let light =
+                    |pixel: &[u8; 4]| share(pixel[2]) * 0.2125 + share(pixel[1]) * 0.7154 + share(pixel[0]) * 0.0721;
+                match (is_alpha, veil.map(|veil| &veil.values[range])) {
+                    (true, None) => values.for_each(|(value, pixel)| *value = pixel[3]),
+                    (true, Some(veil)) => values.zip(veil).for_each(|((value, pixel), &veil)| {
                         *value = byte(share(pixel[3]) * f32::from(veil));
+                    }),
+                    (false, None) => values.for_each(|(value, pixel)| *value = (light(pixel) * 255.0).round() as u8),
+                    (false, Some(veil)) => values.zip(veil).for_each(|((value, pixel), &veil)| {
+                        *value = (light(pixel) * f32::from(veil)).round() as u8;
                     }),
                 }
             }

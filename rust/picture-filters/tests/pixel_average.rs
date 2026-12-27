@@ -99,3 +99,26 @@ fn invalid_dimensions_and_overflows_return_none() {
     assert!(averaged_strided(&[0; 8], (2, 1), 4, (1, 1), 4, false).is_none());
     assert!(averaged_strided(&[0; 8], (1, 1), 8, (1, 1), 2, false).is_none());
 }
+
+#[test]
+fn padded_rows_keep_each_cell_and_leave_padding_alone() {
+    let source = (9, 9);
+    let pixels: Vec<u8> = (0..324).map(|i| (i * 73) as u8).collect();
+    let mut padded = Vec::new();
+    for row in pixels.as_chunks::<36>().0 {
+        padded.extend_from_slice(row);
+        padded.extend([255; 5]);
+    }
+    for target in [(3, 3), (14, 11)] {
+        let stride = target.0 * 4 + 7;
+        for rounded in [false, true] {
+            let mut output = vec![99; stride * target.1];
+            assert!(telegram_picture_filters::averaged_into(&padded, source, 41, &mut output, target, stride, rounded));
+            let expected = naive(&pixels, source, target, rounded);
+            for (row, active) in output.chunks_exact(stride).zip(expected.chunks_exact(target.0 * 4)) {
+                assert_eq!(&row[..active.len()], active);
+                assert_eq!(&row[active.len()..], &[99; 7]);
+            }
+        }
+    }
+}

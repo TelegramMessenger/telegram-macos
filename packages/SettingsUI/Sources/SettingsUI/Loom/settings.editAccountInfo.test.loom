@@ -220,6 +220,17 @@ test "Another account has the same unread badge as in Settings" {
     expect(!contains(element("account:3").text, "0"))
 }
 
+test "the menu of another account opens a window only where accounts have windows" {
+    scenario("hours-only")
+    set(layout: 1, sidebar: ["accountPicker": ["currentId": "1"], "accounts": [["id": "2", "title": "Grace", "unread": 0]]])
+    set(features: ["accountWindows": false])
+    menu("account:2")
+    expectCall("ui.menu", args: ["accountChoice", [["id": ["action": "logout", "id": "2"], "title": "Remove Account", "destructive": true, "icon": "menu_delete"]]])
+    set(features: ["accountWindows": true])
+    menu("account:2")
+    expectCall("ui.menu", args: ["accountChoice", [["id": ["action": "window", "id": "2"], "title": "Open In Window", "icon": "menu_open_profile"], ["separator": true], ["id": ["action": "logout", "id": "2"], "title": "Remove Account", "destructive": true, "icon": "menu_delete"]]])
+}
+
 test "a new name or bio counts as unsaved until it is put back" {
     expect(!hasDraft())
     set(lastName: lastName + "x")

@@ -574,20 +574,14 @@ struct ChatLoomVisualBubble {
         }
 
         if let file, file.isVideo, size.height > accessoryMinHeight, let status {
-            let maxWidth = size.width - 10
             let isStreamable = !parent.flags.contains(.Unsent) && !parent.flags.contains(.Failed) && file.isStreamable && !isHLS
             let isCompact = parent.groupingKey != nil || file.isAnimated || size.width < 200 || isHLS
-            if let player = cell.player {
-                if let playerStatus = store.playerStatus(player.source) {
-                    if case .playing = playerStatus.status { store.tick(key) }
-                    var isBuffering = false
-                    if case .buffering = playerStatus.status, current?.authentic != .Local { isBuffering = true }
-                    cell.accessory = accessory(file: file, parent: parent, status: .Local, width: maxWidth, controls: isStreamable,
-                                               compact: isCompact, player: playerStatus, buffering: isBuffering)
-                }
-            } else {
-                cell.accessory = accessory(file: file, parent: parent, status: status.authentic, width: maxWidth, controls: isStreamable, compact: isCompact)
-            }
+            let playerStatus = cell.player.flatMap { store.playerStatus($0.source) }
+            if case .playing? = playerStatus?.status { store.tick(key) }
+            var isBuffering = false
+            if case .buffering? = playerStatus?.status, current?.authentic != .Local { isBuffering = true }
+            cell.accessory = accessory(file: file, parent: parent, status: status.authentic, width: size.width - 10, controls: isStreamable,
+                                       compact: isCompact, player: playerStatus, buffering: isBuffering)
         }
 
         if isSpoiler, isSensitive {

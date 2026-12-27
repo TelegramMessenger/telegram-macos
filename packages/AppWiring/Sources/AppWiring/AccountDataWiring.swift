@@ -65,8 +65,7 @@ public extension LoomAppDataAccountHooks {
         openMiniApp = { [weak context] peer in guard let context else { return false }; BrowserStateContext.get(context).open(tab: .mainapp(bot: peer, source: .generic)); return true }
         createSupergroup = { [weak context] title, call, created in
             guard let context, let screen = call.ownerScreen else { return }
-            let nav = context.bindings.rootNavigation(), holder = screen.hostObject("peers.createSupergroup") { MetaDisposable() }
-            holder.set((ChatListUI.createSupergroup(with: context, defaultText: title) |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue).start(next: { [weak screen, weak nav] id in if let id, let screen, nav?.previousController === screen { created(id) } }))
+            ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }
         }
         recommendation = PeerRecommendation.record
         textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }

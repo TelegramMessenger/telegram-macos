@@ -42,7 +42,7 @@ final class StartLinksTests: XCTestCase {
         for links in [[], ["tg://resolve?domain=a"]] {
             let arrived = expectation(description: "the hand-over arrives")
             arrives = arrived
-            startAgain(links, isOver: fails { $0 is TelegramStart.LinksHandedOver })
+            startAgain(links, while: { Thread.sleep(forTimeInterval: links.isEmpty ? 3 : 0) }, isOver: fails { $0 is TelegramStart.LinksHandedOver })
             wait(for: [arrived], timeout: 10)
         }
         XCTAssertEqual(opened, [[], ["tg://resolve?domain=a"]])

@@ -79,3 +79,8 @@ test "badge options are inert while the badge is off" {
 test "the box of the Desktop skin takes the name of its Settings row" {
     expect(contains(["", "AccountSettings.Notifications"], state("heading")))
 }
+
+test "a preview override counts only in its message category" {
+    set(prefs: ["exceptions": [["kind": "user", "mute": "default", "sound": "default", "previews": "show", "storyMute": "default", "storyHideSender": "default"]]])
+    expect(exceptionCount("privateChats") == 1 && exceptionCount("groupChats") == 0 && storyExceptions() == 0)
+}

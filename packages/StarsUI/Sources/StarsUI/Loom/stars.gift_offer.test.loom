@@ -1,11 +1,17 @@
-test "a failed offer gives the button back silently, as before" {
+test "a failed offer gives the button back with the unknown error, and leaving stays silent" {
     scenario("error")
     expectCall("ui.confirmTable", count: 1)
     expectCall("gifts.sendOffer", count: 1)
     expect(state("sending") == false)
     expect(state("canClose") == true)
     expect(state("button").loading == false)
-    expectCall("ui.info", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(25)
+    advance(25)
+    expectCall("gifts.sendOffer", count: 2)
+    expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
 

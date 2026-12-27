@@ -1,6 +1,7 @@
 title "ExportData.Title"
 meta presentation = "modal"
 meta button = "ChatExport.Export"
+meta buttonState = "button"
 meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "export.account"
@@ -20,6 +21,7 @@ state sizes = [10, 50, 100, 500, 1024, 2048, -1]
 state format = 0
 state encrypted = true
 state submitting = false
+state button = ["enabled": true]
 
 func accountSections() = [
     ["id": "personal", "title": "ExportData.PersonalInfo", "mask": 1],
@@ -61,11 +63,15 @@ on pickFolder() { ui.pickFolder("folderPicked") }
 on sizePicked(mb) { size = mb }
 on formatPicked(i) { format = i }
 on folderPicked(value) { folder = value }
-on toggleSection(id) { sections = exportToggleId(selectedSections(), id) }
+func setSections(ids) {
+    sections = ids
+    button = ["enabled": count(ids) > 0]
+}
+on toggleSection(id) { setSections(exportToggleId(selectedSections(), id)) }
 on toggleMedia(id) { excluded = exportToggleId(excluded, id) }
 
 on primary() {
-    if !submitting {
+    if !submitting && count(selectedSections()) > 0 {
         if folder == nil || folder.path == "" {
             ui.shake("folder")
         } else {
@@ -89,7 +95,7 @@ on toggleAll(id) {
     if id == "chats" {
         let ids = map(chatSections(), "id")
         let selected = selectedSections()
-        if count(chatsOn()) == 0 { sections = selected + ids } else { sections = filter(selected, s => !contains(ids, s)) }
+        setSections(count(chatsOn()) == 0 ? selected + ids : filter(selected, s => !contains(ids, s)))
     } else {
         excluded = count(exportSelectedMedia(excluded)) == 0 ? [] : map(exportMediaItems(), "id")
     }

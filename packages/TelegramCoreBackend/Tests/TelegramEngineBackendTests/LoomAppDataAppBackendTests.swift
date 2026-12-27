@@ -176,8 +176,8 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         #else
         let isMac: Value = false
         #endif
-        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac],
-                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac]])
+        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac],
+                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac]])
     }
 
     private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {

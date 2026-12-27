@@ -642,7 +642,7 @@ if groups & {"stl", "ply", "obj"}:
         with gzip.open(args.save_inputs, "wt", encoding="ascii") as corpus:
             corpus.writelines(ref_lines)
     ref = run(swift_program, ref_lines)
-    for threads in (0, 3, 7) if "stl" in groups else (0,):
+    for threads in (0, 1, 3, 7):
         new = run(rust_program, new_lines, dict(os.environ, MODELS_THREADS=str(threads)))
         if not (len(ref) == len(new) == len(cases)):
             raise SystemExit(f"incomplete answers: Swift {len(ref)}, Rust {len(new)}, inputs {len(cases)}")
@@ -688,5 +688,5 @@ if groups & {"stl", "ply", "obj"}:
                 lines.append(f"{fmt}\t{policy}\t{data.hex()}\t{packed}\t{answer}")
         args.record.write_text("\n".join(lines) + "\n")
         print(f"recorded {len(lines)} cases")
-    print(f"{len(cases)} inputs, {total} comparisons (Rust runs with 3 and 7 threads too where text is split), {accepted} accepted, {len(cases) - accepted} refused, zero differences")
+    print(f"{len(cases)} inputs, {total} comparisons (Rust also with 1, 3 and 7 threads), {accepted} accepted, {len(cases) - accepted} refused, zero differences")
     print("accepted by format:", ", ".join(f"{name} {count} of {sum(1 for case in cases if case[0] == name)}" for name, count in sorted(by_format.items())))

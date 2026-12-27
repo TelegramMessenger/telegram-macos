@@ -4,6 +4,7 @@ use crate::cursor::ByteCursor;
 use crate::error::Error;
 use crate::math::{IDENTITY, Vec3};
 use crate::numbers::swift_integer;
+use crate::parallel::{parts, share};
 use crate::polygon;
 use crate::source::{ABSENT, Corner, MeshSource};
 
@@ -20,6 +21,15 @@ enum Scalar {
 }
 
 impl Scalar {
+    fn width(self) -> usize {
+        match self {
+            Scalar::Int8 | Scalar::Uint8 => 1,
+            Scalar::Int16 | Scalar::Uint16 => 2,
+            Scalar::Int32 | Scalar::Uint32 | Scalar::Float32 => 4,
+            Scalar::Float64 => 8,
+        }
+    }
+
     fn named(name: &[u8]) -> Option<Scalar> {
         Some(match name {
             b"char" | b"int8" => Scalar::Int8,
@@ -57,6 +67,44 @@ enum Encoding {
 const MAX_ELEMENTS: usize = 16;
 const MAX_PROPERTIES: usize = 64;
 
+fn array<const N: usize>(bytes: &[u8]) -> [u8; N] {
+    let mut raw = [0u8; N];
+    raw.copy_from_slice(&bytes[..N]);
+    raw
+}
+
+#[inline(always)]
+fn scalar(kind: Scalar, big: bool, bytes: &[u8]) -> f64 {
+    match kind {
+        Scalar::Uint8 => f64::from(bytes[0]),
+        Scalar::Int8 => f64::from(bytes[0] as i8),
+        Scalar::Int16 => {
+            let raw = array::<2>(bytes);
+            f64::from(if big { i16::from_be_bytes(raw) } else { i16::from_le_bytes(raw) })
+        }
+        Scalar::Uint16 => {
+            let raw = array::<2>(bytes);
+            f64::from(if big { u16::from_be_bytes(raw) } else { u16::from_le_bytes(raw) })
+        }
+        Scalar::Int32 => {
+            let raw = array::<4>(bytes);
+            f64::from(if big { i32::from_be_bytes(raw) } else { i32::from_le_bytes(raw) })
+        }
+        Scalar::Uint32 => {
+            let raw = array::<4>(bytes);
+            f64::from(if big { u32::from_be_bytes(raw) } else { u32::from_le_bytes(raw) })
+        }
+        Scalar::Float32 => {
+            let raw = array::<4>(bytes);
+            f64::from(if big { f32::from_be_bytes(raw) } else { f32::from_le_bytes(raw) })
+        }
+        Scalar::Float64 => {
+            let raw = array::<8>(bytes);
+            if big { f64::from_be_bytes(raw) } else { f64::from_le_bytes(raw) }
+        }
+    }
+}
+
 struct Body<'a> {
     cursor: ByteCursor<'a>,
     encoding: Encoding,
@@ -65,17 +113,6 @@ struct Body<'a> {
 impl Body<'_> {
     fn remaining(&self) -> usize {
         self.cursor.end.saturating_sub(self.cursor.offset)
-    }
-
-    #[inline(always)]
-    fn take<const N: usize>(&mut self) -> Result<[u8; N], Error> {
-        let start = self.cursor.offset;
-        let bytes =
-            self.cursor.bytes.get(start..start + N).filter(|_| start + N <= self.cursor.end).ok_or(Error::Malformed)?;
-        self.cursor.offset = start + N;
-        let mut out = [0u8; N];
-        out.copy_from_slice(bytes);
-        Ok(out)
     }
 
     #[inline(always)]
@@ -88,34 +125,11 @@ impl Body<'_> {
             Encoding::LittleEndian => false,
             Encoding::BigEndian => true,
         };
-        Ok(match kind {
-            Scalar::Uint8 => f64::from(u8::from_ne_bytes(self.take::<1>()?)),
-            Scalar::Int8 => f64::from(i8::from_ne_bytes(self.take::<1>()?)),
-            Scalar::Int16 => {
-                let raw = self.take::<2>()?;
-                f64::from(if big { i16::from_be_bytes(raw) } else { i16::from_le_bytes(raw) })
-            }
-            Scalar::Uint16 => {
-                let raw = self.take::<2>()?;
-                f64::from(if big { u16::from_be_bytes(raw) } else { u16::from_le_bytes(raw) })
-            }
-            Scalar::Int32 => {
-                let raw = self.take::<4>()?;
-                f64::from(if big { i32::from_be_bytes(raw) } else { i32::from_le_bytes(raw) })
-            }
-            Scalar::Uint32 => {
-                let raw = self.take::<4>()?;
-                f64::from(if big { u32::from_be_bytes(raw) } else { u32::from_le_bytes(raw) })
-            }
-            Scalar::Float32 => {
-                let raw = self.take::<4>()?;
-                f64::from(if big { f32::from_be_bytes(raw) } else { f32::from_le_bytes(raw) })
-            }
-            Scalar::Float64 => {
-                let raw = self.take::<8>()?;
-                if big { f64::from_be_bytes(raw) } else { f64::from_le_bytes(raw) }
-            }
-        })
+        let start = self.cursor.offset;
+        let stop = start + kind.width();
+        let bytes = self.cursor.bytes.get(start..stop).filter(|_| stop <= self.cursor.end).ok_or(Error::Malformed)?;
+        self.cursor.offset = stop;
+        Ok(scalar(kind, big, bytes))
     }
 
     fn list_count(&mut self, kind: Scalar) -> Result<usize, Error> {
@@ -248,8 +262,12 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
             return Err(Error::Malformed);
         }
         match element.name {
-            b"vertex" => vertices(element, &mut body, limits.max_vertices, &mut source)?,
+            b"vertex" => vertices(element, &mut body, limits.max_vertices, assembly.threads(), &mut source)?,
             b"face" => faces(element, &mut body, limits.max_triangles * 3, &mut corners, |indices, corners| {
+                if indices.len() == 3 {
+                    corners.extend(indices.iter().map(|index| corner(*index)));
+                    return;
+                }
                 points.clear();
                 for index in indices {
                     let known = *index >= 0 && (*index as usize) < source.vertex_count();
@@ -284,7 +302,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
         }
     }
     if source.normals.is_empty() {
-        source.normals = crease::generate(&source.positions, &mut corners);
+        source.normals = crease::generate(&source.positions, &mut corners, assembly.threads());
         source.normals_unique = true;
     }
     let material = assembly.default_material()?;
@@ -295,7 +313,13 @@ fn point(source: &MeshSource, index: usize) -> Vec3 {
     [source.positions[index * 3], source.positions[index * 3 + 1], source.positions[index * 3 + 2]]
 }
 
-fn vertices(element: &Element, body: &mut Body, max_vertices: usize, source: &mut MeshSource) -> Result<(), Error> {
+fn vertices(
+    element: &Element,
+    body: &mut Body,
+    max_vertices: usize,
+    threads: usize,
+    source: &mut MeshSource,
+) -> Result<(), Error> {
     if element.count > max_vertices {
         return Err(Error::TooComplex);
     }
@@ -315,6 +339,27 @@ fn vertices(element: &Element, body: &mut Body, max_vertices: usize, source: &mu
         return Err(Error::Malformed);
     }
     let with_normals = present[3] && present[4] && present[5];
+    let fixed =
+        body.encoding != Encoding::Ascii && element.properties.iter().all(|property| property.count_kind.is_none());
+    if fixed {
+        let stride: usize = element.properties.iter().map(|property| property.kind.width()).sum();
+        if let Some(total) = element.count.checked_mul(stride).filter(|total| *total <= body.remaining()) {
+            let start = body.cursor.offset;
+            let data = &body.cursor.bytes[start..start + total];
+            let mut fields = Vec::new();
+            let mut offset = 0;
+            for (property, slot) in element.properties.iter().zip(&slots) {
+                if let Some(slot) = slot {
+                    fields.push((offset, property.kind, *slot));
+                }
+                offset += property.kind.width();
+            }
+            let decoder = Decoder { data, stride, big: body.encoding == Encoding::BigEndian, fields: &fields };
+            decoder.run(element.count, with_normals, threads, source);
+            body.cursor.offset = start + total;
+            return Ok(());
+        }
+    }
     let mut values = [0.0f32; 6];
     source.positions.reserve(element.count * 3);
     if with_normals {
@@ -339,6 +384,74 @@ fn vertices(element: &Element, body: &mut Body, max_vertices: usize, source: &mu
     Ok(())
 }
 
+struct Decoder<'a> {
+    data: &'a [u8],
+    stride: usize,
+    big: bool,
+    fields: &'a [(usize, Scalar, usize)],
+}
+
+impl Decoder<'_> {
+    fn fill(&self, first: usize, positions: &mut [f32], normals: &mut [f32], with_normals: bool) {
+        for (offset, position) in positions.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+            let record = &self.data[(first + offset) * self.stride..];
+            let mut values = [0.0f32; 6];
+            for (at, kind, slot) in self.fields {
+                values[*slot] = scalar(*kind, self.big, &record[*at..]) as f32;
+            }
+            *position = [values[0], values[1], values[2]];
+            if with_normals {
+                normals.as_chunks_mut::<3>().0[offset] = [values[3], values[4], values[5]];
+            }
+        }
+    }
+
+    fn run(&self, count: usize, with_normals: bool, threads: usize, source: &mut MeshSource) {
+        let before = source.positions.len();
+        source.positions.resize(before + count * 3, 0.0);
+        let normals_before = source.normals.len();
+        if with_normals {
+            source.normals.resize(normals_before + count * 3, 0.0);
+        }
+        let positions = &mut source.positions[before..];
+        let normals = &mut source.normals[normals_before..];
+        let parts = parts(threads, count, 1 << 16);
+        if parts <= 1 {
+            self.fill(0, positions, normals, with_normals);
+            return;
+        }
+        let per = count.div_ceil(parts).max(1);
+        std::thread::scope(|scope| {
+            let mut normals = normals;
+            for (index, positions) in positions.chunks_mut(per * 3).enumerate() {
+                let take = if with_normals { positions.len() } else { 0 };
+                let (mine, rest) = std::mem::take(&mut normals).split_at_mut(take);
+                normals = rest;
+                share(scope, move || self.fill(index * per, positions, mine, with_normals));
+            }
+        });
+    }
+}
+
+fn decode_list(kind: Scalar, big: bool, bytes: &[u8], out: &mut Vec<i64>) {
+    match (kind, big) {
+        (Scalar::Int32, false) => {
+            out.extend(bytes.as_chunks::<4>().0.iter().map(|word| i64::from(i32::from_le_bytes(*word))))
+        }
+        (Scalar::Int32, true) => {
+            out.extend(bytes.as_chunks::<4>().0.iter().map(|word| i64::from(i32::from_be_bytes(*word))))
+        }
+        (Scalar::Uint32, false) => {
+            out.extend(bytes.as_chunks::<4>().0.iter().map(|word| i64::from(u32::from_le_bytes(*word))))
+        }
+        (Scalar::Uint32, true) => {
+            out.extend(bytes.as_chunks::<4>().0.iter().map(|word| i64::from(u32::from_be_bytes(*word))))
+        }
+        (Scalar::Uint8, _) => out.extend(bytes.iter().map(|byte| i64::from(*byte))),
+        _ => out.extend(bytes.chunks_exact(kind.width()).map(|chunk| exact_index(scalar(kind, big, chunk)))),
+    }
+}
+
 fn faces(
     element: &Element,
     body: &mut Body,
@@ -359,8 +472,17 @@ fn faces(
                 return Err(Error::TooComplex);
             }
             indices.clear();
-            for _ in 0..count {
-                indices.push(exact_index(body.value(property.kind)?));
+            if body.encoding == Encoding::Ascii {
+                for _ in 0..count {
+                    indices.push(exact_index(body.value(property.kind)?));
+                }
+            } else {
+                let start = body.cursor.offset;
+                let stop = start + count * property.kind.width();
+                let bytes =
+                    body.cursor.bytes.get(start..stop).filter(|_| stop <= body.cursor.end).ok_or(Error::Malformed)?;
+                body.cursor.offset = stop;
+                decode_list(property.kind, body.encoding == Encoding::BigEndian, bytes, &mut indices);
             }
             emit(&indices, corners);
             if corners.len() > limit {

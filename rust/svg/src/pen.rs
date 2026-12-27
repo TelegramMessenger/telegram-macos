@@ -59,7 +59,18 @@ impl Pen {
             *free = value;
             self.count += 1;
         }
-        if self.count < self.needed { Ok(()) } else { self.draw(lines) }
+        if self.count < self.needed {
+            return Ok(());
+        }
+        if !lines.records_joints {
+            return self.draw(lines);
+        }
+        let before = lines.points.len();
+        self.draw(lines)?;
+        if lines.points.len() > before {
+            lines.note_joint()?;
+        }
+        Ok(())
     }
 
     fn draw(&mut self, lines: &mut Lines) -> Result<(), Error> {

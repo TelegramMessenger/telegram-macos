@@ -3,7 +3,7 @@ use crate::lab::{CHUNK, Encoder, Lab, light};
 use crate::profile::{self, Profile};
 use crate::table::{Levels, Table};
 
-pub trait Sample: Copy {
+pub trait Sample: Copy + PartialEq {
     fn index(self) -> usize;
     fn at(index: usize) -> Self;
 }
@@ -233,6 +233,17 @@ impl Painter {
             Colors::Table(table) => {
                 let channels = self.channels;
                 for (output, values) in output.as_chunks_mut().0.chunks_mut(CHUNK).zip(values.chunks(CHUNK * samples)) {
+                    if samples == 4 && channels == 4 {
+                        let pixels = values.as_chunks::<4>().0;
+                        if let Some((first, rest)) = pixels.split_first()
+                            && rest.iter().all(|pixel| pixel == first)
+                        {
+                            output.fill(opaque(table.color(first.map(S::index))));
+                            continue;
+                        }
+                        table.paint(pixels.iter().map(|pixel| pixel.map(S::index)), output);
+                        continue;
+                    }
                     let levels = values.chunks_exact(samples).map(|values| {
                         let mut levels = [0; 4];
                         for (level, value) in levels.iter_mut().zip(&values[..channels]) {

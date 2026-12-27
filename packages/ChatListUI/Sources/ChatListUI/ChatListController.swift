@@ -45,6 +45,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             return
         }
 
+        if selectsAnotherFolder { loomRows?.cancelSelection() }
         let changedPage = selectsAnotherFolder && folderPager?.activate(data.filter) == true
         if selectsAnotherFolder, let loomRows {
             _ = activeLoomPreparation.swap((data.filter.folderSharingId, loomRows.preparation))
@@ -460,7 +461,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 guard let self, let loomRows, let menu, let loomView = loomRows.screen.loomView else { return }
                 let options = self.menuOptions(loomRows, view: loomView, key: key, event: event)
                 loomRows.rowMenu.present(menu, in: loomView, options: options) { record in
-                    _ = loomRows.screen.handle("rowMenu", [record])
+                    _ = loomRows.screen.handle("rowMenu", [record, .string(key)])
                 }
             }))
             return
@@ -711,11 +712,10 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func openShortcut(_ index: Int) {
-        guard let rows = loomRows, let first = rows.order.first else { return }
+        guard let rows = loomRows else { return }
         let keys = rows.order
-        let nextHidden = keys.count > 1 && rows.isChatRow(keys[1]) && rows.isHiddenRow(keys[1])
-        guard let i = commands.decide("shortcut", .int(index), .bool(rows.isChatRow(first)),
-                                      .bool(rows.isHiddenRow(first)), .bool(nextHidden)).asInt, keys.indices.contains(i) else { return }
+        let leading = keys.prefix { !rows.isChatRow($0) || rows.isHiddenRow($0) }.count
+        guard let i = commands.decide("shortcut", .int(index), .int(leading)).asInt, keys.indices.contains(i) else { return }
         if !rows.consumeShortcutForReveal(on: keys[i]) {
             openLoomRow(keys[i])
             if let view = rows.screen.loomView { ChatListKeyboardSelection.reveal(keys[i], in: view, topInset: pane.navigationHeight) }
@@ -774,6 +774,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     public override func escapeKeyAction() -> KeyHandlerResult {
+        if loomRows?.cancelSelection() == true { return .invoked }
         switch commands.decide("escapeList", .string(mode.shellMode), .bool(navigationController != nil),
                                .bool(filterValue.isFirst), .bool(loomRows?.highlightedKey != nil), .bool(context.layout == .minimisize)).text {
         case "back": navigationController?.back()

@@ -99,6 +99,7 @@ fn the_largest_polygon_and_the_longest_text_run_on_a_small_stack() {
         .spawn(move || {
             assert!(read(text.as_bytes(), "obj", Limits::STANDARD, &NoResources).is_ok());
             assert!(read_with_threads(facets.as_bytes(), "stl", Limits::STANDARD, &NoResources, 7).is_ok());
+            assert!(read_with_threads(text.as_bytes(), "obj", Limits::STANDARD, &NoResources, 7).is_ok());
         })
         .expect("thread");
     worker.join().expect("no overflow of the stack");

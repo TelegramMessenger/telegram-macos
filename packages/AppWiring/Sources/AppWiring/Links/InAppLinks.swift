@@ -135,7 +135,7 @@ func linkProgress<T, E>(_ signal: Signal<T, E>, progress: LoomSpinnerBinding?, w
     }
 }
 
-private func confirmExternalLink(window: PlatformWindow, information: String, origin: InAppLinkOrigin, useLoomCaption: Bool, success: @escaping () -> Void, cancel: @escaping () -> Void) {
+private func confirmExternalLink(window: PlatformWindow, information: String, origin: InAppLinkOrigin, success: @escaping () -> Void, cancel: @escaping () -> Void) {
     let decision = AnalyticsDecision(context: origin.context)
     let complete: (Bool) -> Void = { confirmed in
         decision.resolve {
@@ -182,10 +182,10 @@ public func ambientInlineWait(_ window: PlatformWindow, bound: Bool = false) -> 
     }
 }
 
-public func execute(inapp: inAppLink, window: PlatformWindow? = nil, isExternal: Bool = false, afterComplete: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil, progress: LoomSpinnerBinding? = nil) {
+public func execute(inapp: inAppLink, window: PlatformWindow? = nil, closesWindow: Bool = false, isExternal: Bool = false, afterComplete: @escaping (Bool) -> Void = { _ in }, analyticsContext: AnalyticsContext? = nil, progress: LoomSpinnerBinding? = nil) {
     let progress = progress ?? LoomSpinnerBinding.current
     func resolve(_ route: inAppLink) {
-        resolveConfirmedLink(route, window: window, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext, progress: progress)
+        resolveConfirmedLink(route, window: window, closesWindow: closesWindow, isExternal: isExternal, afterComplete: afterComplete, analyticsContext: analyticsContext, progress: progress)
     }
     if LockdownMode.effectiveRule(for: .links) != .allow {
         switch inapp {
@@ -226,14 +226,11 @@ private func resolveLinkPeerSignal(username: String, context: any AppAccountCont
 }
 
 private func showResolvedLinkPeerError(_ error: ResolvedLinkPeerError, window: PlatformWindow) {
-    switch error {
-    case .doesntExists: LoomAppUI.toast(L.alert.userDoesntExists, for: window)
-    case .privateAccess: LoomAppUI.toast(L.alert.privateChannelAccessError, for: window)
-    case .generic: break
-    }
+    guard error != .generic else { return }
+    LoomAppUI.toast(error == .doesntExists ? L.alert.userDoesntExists : L.alert.privateChannelAccessError, for: window)
 }
 
-private func executeExternalLink(_ link: String, needConfirm: Bool, window: PlatformWindow?, isExternal: Bool, analyticsContext: AnalyticsContext?, afterComplete: @escaping (Bool) -> Void) {
+private func executeExternalLink(_ link: String, needConfirm: Bool, window: PlatformWindow?, analyticsContext: AnalyticsContext?, afterComplete: @escaping (Bool) -> Void) {
     if LockdownMode.effectiveRule(for: .links) == .never {
         LoomAppUI.toast(L.lockdown.blockedLinks, for: window ?? AppLinks.shared.window())
         afterComplete(false)
@@ -260,11 +257,6 @@ private func executeExternalLink(_ link: String, needConfirm: Bool, window: Plat
     }
 
     let success: () -> Void = {
-        guard LockdownMode.effectiveRule(for: .links) != .never else {
-            LoomAppUI.toast(L.lockdown.blockedLinks, for: window ?? AppLinks.shared.window())
-            afterComplete(false)
-            return
-        }
         let open = { afterComplete(Platform.current.workspace.open(target.openURL)) }
         analyticsContext?.withPresentation(open) ?? open()
     }
@@ -272,20 +264,20 @@ private func executeExternalLink(_ link: String, needConfirm: Bool, window: Plat
         var information = L.inAppLinks.confirmOpenExternalNew(target.displayURL)
         if let idnWarning { information += "\n\n" + idnWarning }
         if lockdown, let host = url.host { information = L.inAppLinks.destination(host) + information }
-        confirmExternalLink(window: window ?? AppLinks.shared.window(), information: information, origin: origin, useLoomCaption: isExternal, success: success, cancel: { afterComplete(false) })
+        confirmExternalLink(window: window ?? AppLinks.shared.window(), information: information, origin: origin, success: success, cancel: { afterComplete(false) })
     } else {
         success()
     }
 }
 
-private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, isExternal: Bool, afterComplete: @escaping (Bool) -> Void, analyticsContext: AnalyticsContext?, progress: LoomSpinnerBinding?) {
+private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, closesWindow: Bool, isExternal: Bool, afterComplete: @escaping (Bool) -> Void, analyticsContext: AnalyticsContext?, progress: LoomSpinnerBinding?) {
     let target = inapp.target
     let analyticsContext: AnalyticsContext? = target.analytics(inherited: analyticsContext)
     let presentation = analyticsContext?.beginPresentation()
     defer { presentation?.end() }
 
     func resolver(_ context: any AccountContextProtocol) -> LinkResolver {
-        LinkResolver(context: context as! any AppAccountContext, window: window ?? context.window, progress: progress, analyticsContext: analyticsContext)
+        LinkResolver(context: context as! any AppAccountContext, window: closesWindow ? context.window : window ?? context.window, progress: progress, analyticsContext: analyticsContext)
     }
 
     if let linkKind = target.kind {
@@ -294,7 +286,7 @@ private func resolveConfirmedLink(_ inapp: inAppLink, window: PlatformWindow?, i
 
     switch inapp {
     case let .external(link, needConfirm):
-        executeExternalLink(link, needConfirm: needConfirm, window: window, isExternal: isExternal, analyticsContext: analyticsContext, afterComplete: afterComplete)
+        executeExternalLink(link, needConfirm: needConfirm, window: window, analyticsContext: analyticsContext, afterComplete: afterComplete)
         return
     case let .peerInfo(_, peerId, action, openChat, postId, callback):
         callback(peerId, openChat, postId.map { MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0) }, action)

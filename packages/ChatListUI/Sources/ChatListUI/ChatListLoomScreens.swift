@@ -8,6 +8,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramMediaImages
+import TelegramScreenBackend
 import TelegramUtils
 
 final class DialogAvatars: LoomBoundLibrary {
@@ -25,6 +26,7 @@ final class CreationPhoto: LoomBoundLibrary {
     private let loading = MetaDisposable()
     private var selection: (key: String, data: Data)?
     private var picking = false
+    var missing: [(PeerId, AddChannelMemberError)] = []
     private weak var page: LoomScreenController?
 
     init?(_ arguments: LoomScreenArguments) {
@@ -109,6 +111,7 @@ final class CreationPhoto: LoomBoundLibrary {
                     uploadAvatar(selection.data, context: context, peerId: PeerId(raw), channel: complete != nil)
                 }
                 publish?(value)
+                if case let .list(items) = value, let raw = items.first.flatMap({ Int64($0.text) }) { context.openPrivacyLimited(PeerId(raw), missing) }
             }
         }
     }

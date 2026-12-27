@@ -165,7 +165,7 @@ func bench(_ kind: String, _ rounds: Int) {
     let ms: Double
     switch kind {
     case "bitstream_decode":
-        let bitstream = Data((0 ..< 1024 * 1024).map { UInt8(($0 * 131 + 17) & 0xFF) })
+        let bitstream = Data((0 ..< 1024 * 1024).map { UInt8(truncatingIfNeeded: ($0 &* 131) &+ 17) })
         var last = Data()
         let start = DispatchTime.now().uptimeNanoseconds
         for _ in 0 ..< rounds {
@@ -379,6 +379,13 @@ def generate_batch(rng, count, include_edges, include_large_limits):
         add(struct.pack("<BqI", 0, 5, len(oversized_bs)) + oversized_bs)
         oversized_samples = bytes([0x10, 0x00] * (1024 * 1024 * 8 // 5 + 1))
         add(struct.pack("<BiI", 1, 31, len(oversized_samples)) + oversized_samples)
+        for index, n in enumerate((1 << 20, (1 << 20) + 1, 1_500_000, (1 << 21) + 479, 3_000_000)):
+            loud = [rng.uniform(-0.5, 0.5) for _ in range(997)]
+            samples = [loud[i % 997] * (0.0001 if (i // (48_000 * (index + 1))) % 3 == 0 else 1.0) for i in range(n)]
+            if index % 2:
+                for _ in range(5):
+                    samples[rng.randrange(n)] = rng.choice([float("nan"), float("inf")])
+            add(struct.pack("<BI", 5, n) + struct.pack(f"<{n}f", *samples))
 
     for _ in range(count):
         tag = rng.randint(0, 6)

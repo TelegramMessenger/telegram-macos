@@ -1,7 +1,9 @@
 use crate::escape::write_json;
 use crate::number::{write_integer, write_number};
+use crate::parts::{share, threads};
 
 const DEEPEST: usize = 512;
+const NODES_PER_THREAD: usize = 1 << 17;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Node<'a> {
@@ -147,6 +149,7 @@ pub struct JsonText {
     has_open_chats: bool,
     has_chats: bool,
     has_messages: bool,
+    parts: Vec<(Writer, Vec<u8>)>,
 }
 
 impl JsonText {
@@ -157,6 +160,7 @@ impl JsonText {
             has_open_chats: false,
             has_chats: false,
             has_messages: false,
+            parts: Vec::new(),
         };
         text.field("about", about);
         text
@@ -203,6 +207,49 @@ impl JsonText {
         self.writer.write(message, &mut self.out);
     }
 
+    pub fn messages(&mut self, messages: &[&[Node]]) {
+        let nodes: usize = messages.iter().map(|message| message.len()).sum();
+        let count = threads().min(nodes / NODES_PER_THREAD);
+        if count < 2 {
+            for message in messages {
+                self.message(message);
+            }
+            return;
+        }
+        let mut runs = Vec::with_capacity(count);
+        let (mut rest, mut left) = (messages, nodes);
+        for part in (1..=count).rev() {
+            let mut length = 0;
+            let mut taken = 0;
+            while length < rest.len() && (part == 1 || taken < left / part) {
+                taken += rest[length].len();
+                length += 1;
+            }
+            let (run, after) = rest.split_at(length);
+            runs.push(run);
+            (rest, left) = (after, left - taken);
+        }
+        self.parts.resize_with(runs.len().max(self.parts.len()), Default::default);
+        let used = &mut self.parts[..runs.len()];
+        share(runs.into_iter().zip(used), |(run, (writer, out))| {
+            out.clear();
+            for (at, message) in run.iter().enumerate() {
+                if at > 0 {
+                    out.extend_from_slice(b",\n");
+                }
+                writer.write(message, out);
+            }
+        });
+        for (_, part) in self.parts.iter_mut().take(count) {
+            if part.is_empty() {
+                continue;
+            }
+            self.out.extend_from_slice(if self.has_messages { b",\n" } else { b"\n" });
+            self.has_messages = true;
+            self.out.append(part);
+        }
+    }
+
     pub fn end_chat(&mut self) {
         self.put("]\n}");
     }
@@ -225,5 +272,58 @@ impl JsonText {
 
     pub fn clear(&mut self) {
         self.out.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parts::tests::with_threads;
+
+    fn chat(count: usize) -> Vec<Vec<Node<'static>>> {
+        (0..count)
+            .map(|at| match at % 7 {
+                0 => vec![Object(1), Text("id"), Number(f64::NAN)],
+                1 => vec![List(0)],
+                2 => vec![Text("not a message")],
+                3 => vec![Object(2), Text("b"), Null, Text("a"), Integer(at as i64)],
+                _ => vec![Object(2), Text("text"), Text("é \"/\"\n"), Text("id"), Integer(1)],
+            })
+            .collect()
+    }
+
+    use Node::{Integer, List, Null, Number, Object, Text};
+
+    fn written(messages: &[&[Node]], step: usize, together: bool) -> Vec<u8> {
+        let mut json = JsonText::new("");
+        json.begin_chats("");
+        json.begin_chat("", "", 0);
+        for batch in messages.chunks(step.max(1)) {
+            if together {
+                json.messages(batch);
+            } else {
+                for message in batch {
+                    json.message(message);
+                }
+            }
+        }
+        json.end_chat();
+        json.finish();
+        json.bytes().to_vec()
+    }
+
+    #[test]
+    fn many_messages_at_once_give_the_bytes_of_one_after_another_on_any_number_of_threads() {
+        for count in [0, 1, 5, 3000, 100_000] {
+            let chat = chat(count);
+            let messages: Vec<&[Node]> = chat.iter().map(Vec::as_slice).collect();
+            let expected = written(&messages, 1, false);
+            for given in [0, 1, 3, usize::MAX] {
+                for step in [7, 60_000, usize::MAX] {
+                    let found = with_threads(given, || written(&messages, step, true));
+                    assert!(found == expected, "{count} {given} {step}");
+                }
+            }
+        }
     }
 }

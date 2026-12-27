@@ -31,7 +31,7 @@ public struct ChatOpening {
 }
 
 public extension AppAction {
-    static var galleryCaptionLink: AppAction<(Message, MessageTextEntityType, String, () -> Void), Any?> { .init("gallery.captionLink") }
+    static var galleryCaptionLink: AppAction<(Message, MessageTextEntityType, String), Any?> { .init("gallery.captionLink") }
     static var chatOpen: AppAction<ChatOpening, Void> { .init("chat.open") }
     static var chatPush: AppAction<(ChatOpening, (() -> Void)?), Void> { .init("chat.push") }
     static var chatOpenComments: AppAction<(MessageId, (() -> Bool)?), Void> { .init("chat.openComments") }

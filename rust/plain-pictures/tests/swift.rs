@@ -181,3 +181,53 @@ fn thumbnails_use_the_helpers_filter() {
     assert_eq!(picture.premultiplied_bgra(target, &|| false, &shrink).unwrap(), [0, 90, 180, 255, 180, 90, 0, 255]);
     assert!(picture.premultiplied_bgra(target, &|| false, &|_, _, _, _| false).is_none());
 }
+
+#[test]
+fn flat_radiance_rows_are_turned_inside_the_output_band() {
+    let size = Size { width: 1024, height: 1024 };
+    let mut bytes = [RADIANCE, b"+Y 1024 -X 1024\n"].concat();
+    for y in 0..size.height {
+        for x in 0..size.width {
+            bytes.extend_from_slice(&[if x == 0 { 255 } else { 0 }, 0, if y == 0 { 255 } else { 0 }, 130]);
+        }
+    }
+    let picture = RadiancePicture::new(&bytes).unwrap();
+    let output = picture.premultiplied_bgra(size, &|| false, &|_, _, _, _| false).unwrap();
+    for (i, &pixel) in output.as_chunks::<4>().0.iter().enumerate() {
+        let red = if i % size.width == size.width - 1 { 255 } else { 0 };
+        let blue = if i / size.width == size.height - 1 { 255 } else { 0 };
+        assert_eq!(pixel, [blue, 0, red, 255]);
+    }
+}
+
+#[test]
+fn packed_radiance_bands_keep_row_order_and_reject_bad_packets() {
+    let size = Size { width: 1024, height: 1024 };
+    let mut bytes = [RADIANCE, b"+Y 1024 -X 1024\n"].concat();
+    let mut last = 0;
+    for y in 0..size.height {
+        last = bytes.len();
+        bytes.extend([2, 2, 4, 0]);
+        for value in [if y == 0 { 255 } else { 0 }, 0, 0, 130] {
+            bytes.extend([255, value].repeat(8));
+            bytes.extend([136, value]);
+        }
+    }
+    let draw = |data: &[u8]| {
+        let picture = RadiancePicture::new(data)?;
+        picture.premultiplied_bgra(size, &|| false, &|_, _, _, _| false)
+    };
+    let output = draw(&bytes).unwrap();
+    let (black, red) = output.split_at(output.len() - size.width * 4);
+    assert!(black.as_chunks::<4>().0.iter().all(|p| *p == [0, 0, 0, 255]));
+    assert!(red.as_chunks::<4>().0.iter().all(|p| *p == [0, 0, 255, 255]));
+    assert!(draw(&bytes[..bytes.len() - 1]).is_none());
+    for (offset, bad) in [(3, 1), (4, 0), (20, 137)] {
+        let old = std::mem::replace(&mut bytes[last + offset], bad);
+        assert!(draw(&bytes).is_none());
+        bytes[last + offset] = old;
+    }
+    bytes.truncate(last);
+    bytes.extend([0, 0, 0, 130].repeat(size.width));
+    assert_eq!(draw(&bytes).unwrap(), output);
+}

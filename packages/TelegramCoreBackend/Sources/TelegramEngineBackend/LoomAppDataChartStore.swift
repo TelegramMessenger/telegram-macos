@@ -4,6 +4,10 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 
+public struct LoomAppDataAvatarVideo {
+    public let peer: Peer, resource: MediaResource, startTimestamp: Double?, source: String
+    public init(peer: Peer, resource: MediaResource, startTimestamp: Double?, source: String) { (self.peer, self.resource, self.startTimestamp, self.source) = (peer, resource, startTimestamp, source) }
+}
 public struct LoomAppDataImages {
     public let items: [String: ImageMediaReference], webFiles: [String: TelegramMediaWebFile], files: [String: FileMediaReference]
     public let secretItems: [String: ImageMediaReference], secretFiles: [String: FileMediaReference], photos: [String: ImageMediaReference]

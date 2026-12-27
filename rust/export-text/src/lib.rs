@@ -6,6 +6,7 @@ mod json;
 mod name;
 mod number;
 mod pages;
+mod parts;
 mod template;
 
 pub use assets::{Colors, script, style, userpic};

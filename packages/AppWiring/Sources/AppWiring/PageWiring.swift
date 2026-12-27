@@ -43,7 +43,6 @@ public extension AppHooks {
         connectBrowser()
         WebAppLoomScreens.register()
         InstantPageInlineViews.install()
-        connectGallery()
         GalleryHooks.install()
         connectGroupCalls()
         AppActions.register(.featureShowReactionsWindow) { context, input in

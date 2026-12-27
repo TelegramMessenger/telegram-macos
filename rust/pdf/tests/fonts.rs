@@ -83,6 +83,25 @@ fn type_three_procedures_and_matrix() {
 }
 
 #[test]
+fn a_long_text_of_one_code_is_paid_for_every_time() {
+    let map = [b"<01> <01> <".to_vec(), b"0041".repeat(5000), b"> endbfrange".to_vec()].concat();
+    let mut data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<<>>stream\n".to_vec();
+    data.extend(map);
+    data.extend(b"\nendstream endobj");
+    let mut file = File::open(&data).unwrap();
+    let mut face = font(b"<</ToUnicode 2 0 R/Widths[500]/FirstChar 1>>", &mut file, &mut Fonts::new(&())).unwrap();
+    let mut budget = Budget::new(20_000, &|| false);
+    let mut texts = Vec::new();
+    for _ in 0..5 {
+        let letter = face.letter(&[1], &mut 0, &mut budget).unwrap();
+        assert_eq!(letter.advance, 0.5);
+        texts.push(letter.text.map_or(0, |text| text.len()));
+    }
+    assert_eq!(texts, [5000, 5000, 5000, 0, 0]);
+    assert_eq!(budget.left(), 0);
+}
+
+#[test]
 fn failed_fonts_release_memory_and_preserve_cancellation() {
     let mut file = File::open(PDF).unwrap();
     let mut fonts = Fonts::new(&());

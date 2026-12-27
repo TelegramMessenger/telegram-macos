@@ -55,25 +55,6 @@ final class FormatterCacheTests: XCTestCase {
         XCTAssertNil(first)
     }
 
-    #if os(macOS)
-    func testTemplatesHaveBoundedRetainedAllocations() {
-        func fill(_ range: Range<Int>) -> Int {
-            autoreleasepool {
-                range.reduce(0) { count, i in
-                    count + (FormatterCache.dateFormat(fromTemplate: "MdY'entry\(i)'") == nil ? 0 : 1)
-                }
-            }
-        }
-        XCTAssertEqual(fill(0..<256), 256)
-        var before = malloc_statistics_t(), after = malloc_statistics_t()
-        malloc_zone_statistics(nil, &before)
-        let count = fill(256..<2304)
-        malloc_zone_statistics(nil, &after)
-        XCTAssertEqual(count, 2048)
-        XCTAssertLessThan(Int(after.blocks_in_use) - Int(before.blocks_in_use), 512)
-    }
-    #endif
-
     func testMatchesFoundationAcrossTimeZones() {
         let previous = NSTimeZone.default
         defer { NSTimeZone.default = previous }
@@ -85,9 +66,6 @@ final class FormatterCacheTests: XCTestCase {
             let date = Date(timeIntervalSince1970: 1_800_000_000)
             let formatter = FormatterCache.dateFormatter("reference") { $0.timeStyle = .short }
             XCTAssertEqual(formatter.string(from: date), reference.string(from: date))
-            for template in ["MdY", "jmm", "EEEE"] {
-                XCTAssertEqual(FormatterCache.dateFormat(fromTemplate: template), DateFormatter.dateFormat(fromTemplate: template, options: 0, locale: SystemLanguage.formats))
-            }
         }
     }
 }

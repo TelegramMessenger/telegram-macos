@@ -77,11 +77,7 @@ final class RecordingPreviewPlayer {
 
     private func apply(_ status: MediaPlayerStatus) {
         self.status = status
-        switch status.status {
-        case .playing: isPlaying = true
-        case let .buffering(_, whilePlaying): isPlaying = whilePlaying
-        default: isPlaying = false
-        }
+        isPlaying = status.isPlayRequested
         progressAnimator?.isPaused = !isPlaying
         updateProgress()
     }

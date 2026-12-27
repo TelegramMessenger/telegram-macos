@@ -2,6 +2,7 @@ use crate::assembly::Assembly;
 use crate::cursor::{ByteCursor, key};
 use crate::error::Error;
 use crate::math::{self, IDENTITY, Mat3, Vec3};
+use crate::parallel::share;
 use crate::payload::Mesh;
 
 const HEADER: usize = 84;
@@ -250,19 +251,15 @@ fn read_ascii(bytes: &[u8], assembly: &Assembly, threads: usize) -> Result<Mesh,
     };
     let bounds = split(bytes, parts);
     let mut chunks: Vec<Chunk> = if bounds.len() > 2 {
+        let mut chunks: Vec<Option<Chunk>> = Vec::new();
+        chunks.resize_with(bounds.len() - 1, || None);
         std::thread::scope(|scope| {
-            let handles: Vec<_> = bounds
-                .windows(2)
-                .map(|pair| {
-                    let (placement, range) = (&placement, pair[0]..pair[1]);
-                    scope.spawn(move || parse_chunk(bytes, range, cap, placement))
-                })
-                .collect();
-            handles
-                .into_iter()
-                .map(|handle| handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
-                .collect()
-        })
+            for (slot, pair) in chunks.iter_mut().zip(bounds.windows(2)) {
+                let (placement, range) = (&placement, pair[0]..pair[1]);
+                share(scope, move || *slot = Some(parse_chunk(bytes, range, cap, placement)));
+            }
+        });
+        chunks.into_iter().flatten().collect()
     } else {
         vec![parse_chunk(bytes, 0..bytes.len(), cap, &placement)]
     };

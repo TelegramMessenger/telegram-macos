@@ -1,3 +1,4 @@
+use super::bulk::{self, Run};
 use super::layer::{Budget, Layer, MAX_DEPTH, MAX_PRIMS, Specifier, SymMap};
 use super::symbols::{EMPTY, Sym, Symbols};
 use super::value::{Numbers, Reference, Value};
@@ -26,17 +27,17 @@ enum Token {
 
 const LIST_OPERATIONS: [&str; 5] = ["add", "prepend", "append", "delete", "reorder"];
 
-enum Hint {
+pub(super) enum Hint {
     Double,
     Int,
 }
 
-struct Builder {
-    numbers: Numbers,
+pub(super) struct Builder {
+    pub(super) numbers: Numbers,
 }
 
 impl Builder {
-    fn new(hint: &Hint) -> Builder {
+    pub(super) fn new(hint: &Hint) -> Builder {
         Builder {
             numbers: match hint {
                 Hint::Double => Numbers::F64(Vec::new()),
@@ -45,7 +46,7 @@ impl Builder {
         }
     }
 
-    fn truncate(&mut self, length: usize) {
+    pub(super) fn truncate(&mut self, length: usize) {
         match &mut self.numbers {
             Numbers::F32(values) => values.truncate(length),
             Numbers::F64(values) => values.truncate(length),
@@ -53,11 +54,11 @@ impl Builder {
         }
     }
 
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         self.numbers.len()
     }
 
-    fn push(&mut self, value: f64) {
+    pub(super) fn push(&mut self, value: f64) {
         match &mut self.numbers {
             Numbers::F32(values) => values.push(value as f32),
             Numbers::F64(values) => values.push(value),
@@ -93,14 +94,14 @@ const fn breaks() -> [bool; 256] {
 
 static BREAKS: [bool; 256] = breaks();
 
-fn blanks(bytes: &[u8], mut at: usize) -> usize {
+pub(super) fn blanks(bytes: &[u8], mut at: usize) -> usize {
     while at < bytes.len() && is_space(bytes[at]) {
         at += 1;
     }
     at
 }
 
-fn number_at(bytes: &[u8], start: usize) -> Option<(f64, usize)> {
+pub(super) fn number_at(bytes: &[u8], start: usize) -> Option<(f64, usize)> {
     let negative = bytes.get(start) == Some(&b'-');
     let first = start + usize::from(negative);
     let mut end = first;
@@ -174,9 +175,15 @@ struct Parser<'a, 's> {
     layer: Layer,
     budget: Budget,
     symbols: &'s mut Symbols,
+    threads: usize,
+    scanned: usize,
 }
 
 pub fn parse(bytes: &[u8], symbols: &mut Symbols) -> Result<Layer, Error> {
+    parse_with_threads(bytes, symbols, 0)
+}
+
+pub fn parse_with_threads(bytes: &[u8], symbols: &mut Symbols, threads: usize) -> Result<Layer, Error> {
     let mut parser = Parser {
         hint: Hint::Double,
         narrow: Vec::new(),
@@ -186,6 +193,8 @@ pub fn parse(bytes: &[u8], symbols: &mut Symbols) -> Result<Layer, Error> {
         layer: Layer::new(),
         budget: Budget::standard(),
         symbols,
+        threads,
+        scanned: 0,
     };
     parser.parse()?;
     Ok(parser.layer)
@@ -794,89 +803,32 @@ impl<'a> Parser<'a, '_> {
         if self.peeked.is_some() {
             return;
         }
-        let bytes = self.bytes;
-        let mut at = self.offset;
-        let mut remaining = self.budget.values;
-        loop {
-            let mut place = blanks(bytes, at);
-            let Some(&first) = bytes.get(place) else { break };
-            if first == closing {
-                at = place;
-                break;
-            }
-            let before = numbers.len();
-            let mut spent = 1usize;
-            let element;
-            if first == b'(' {
-                place += 1;
-                let mut inside = 0usize;
-                let mut closed = false;
-                loop {
-                    place = blanks(bytes, place);
-                    match bytes.get(place) {
-                        Some(b')') => {
-                            place += 1;
-                            closed = inside > 0;
-                            break;
-                        }
-                        Some(_) => {}
-                        None => break,
-                    }
-                    let Some((value, end)) = number_at(bytes, place) else { break };
-                    if remaining < spent + 1 {
-                        break;
-                    }
-                    spent += 1;
-                    numbers.push(value);
-                    inside += 1;
-                    place = blanks(bytes, end);
-                    match bytes.get(place) {
-                        Some(b',') => place += 1,
-                        Some(b')') => {
-                            place += 1;
-                            closed = true;
-                            break;
-                        }
-                        _ => break,
-                    }
-                }
-                if !closed {
-                    numbers.truncate(before);
-                    break;
-                }
-                element = inside;
-            } else {
-                let Some((value, end)) = number_at(bytes, place) else { break };
-                if remaining < spent {
-                    break;
-                }
-                numbers.push(value);
-                place = end;
-                element = 1;
-            }
-            let after = blanks(bytes, place);
-            match bytes.get(after) {
-                Some(b',') => {
-                    at = after + 1;
-                    remaining -= spent;
-                    *count += 1;
-                    *width = element;
-                }
-                Some(&byte) if byte == closing => {
-                    at = after;
-                    remaining -= spent;
-                    *count += 1;
-                    *width = element;
-                    break;
-                }
-                _ => {
-                    numbers.truncate(before);
-                    break;
+        let border = if self.threads == 0 { bulk::PARALLEL_BYTES } else { 1 };
+        if self.offset >= self.scanned && self.bytes.len() - self.offset >= border {
+            let threads = bulk::threads(self.threads);
+            if threads > 1
+                && let Some(end) = bulk::array_end(self.bytes, self.offset, closing)
+            {
+                self.scanned = end;
+                if end - self.offset >= border {
+                    let run =
+                        bulk::spread(self.bytes, self.offset..end, &self.hint, threads, self.budget.values, numbers);
+                    self.accept(run, width, count);
+                    return;
                 }
             }
         }
-        self.offset = at;
-        self.budget.values = remaining;
+        let run = bulk::run(self.bytes, self.offset, closing, numbers, self.budget.values);
+        self.accept(run, width, count);
+    }
+
+    fn accept(&mut self, run: Run, width: &mut usize, count: &mut usize) {
+        self.offset = run.at;
+        self.budget.values = run.remaining;
+        *count += run.count;
+        if run.count > 0 {
+            *width = run.width;
+        }
     }
 
     fn sequence(&mut self, closing: u8, depth: usize, tuple: bool) -> Result<Value, Error> {

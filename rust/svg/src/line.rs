@@ -9,6 +9,7 @@ const FEWEST_POINTS: usize = 8;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Path {
     pub points: Range<usize>,
+    pub joints: Range<usize>,
     pub is_closed: bool,
 }
 
@@ -16,19 +17,33 @@ pub struct Lines {
     pub memory: Memory,
     pub points: Vec<f32>,
     pub paths: Vec<Path>,
+    pub joints: Vec<usize>,
+    pub records_joints: bool,
+    joint_start: usize,
     start: usize,
     room: usize,
 }
 
 impl Lines {
     pub fn new(memory: Memory) -> Self {
-        Self { memory, points: Vec::new(), paths: Vec::new(), start: 0, room: 0 }
+        Self {
+            memory,
+            points: Vec::new(),
+            paths: Vec::new(),
+            joints: Vec::new(),
+            records_joints: false,
+            joint_start: 0,
+            start: 0,
+            room: 0,
+        }
     }
 
     pub fn restart(&mut self, memory: Memory) {
         self.points.clear();
         self.paths.clear();
-        (self.memory, self.start, self.room) = (memory, 0, 0);
+        self.joints.clear();
+        self.records_joints = false;
+        (self.memory, self.start, self.room, self.joint_start) = (memory, 0, 0, 0);
     }
 
     pub fn first(&self) -> Option<(f32, f32)> {
@@ -77,8 +92,18 @@ impl Lines {
         self.add(curve)
     }
 
+    pub fn note_joint(&mut self) -> Result<(), Error> {
+        let count = self.points.len() - self.start;
+        if count > 2 {
+            self.memory.take(size_of::<usize>())?;
+            self.joints.push(count / 2 - 1);
+        }
+        Ok(())
+    }
+
     pub fn reset(&mut self) {
         self.points.truncate(self.start);
+        self.joints.truncate(self.joint_start);
     }
 
     pub fn end_path(&mut self, matrix: &Matrix, is_closed: bool) -> Result<(), Error> {
@@ -94,8 +119,9 @@ impl Lines {
             (point[0], point[1]) = matrix.point(point[0], point[1]);
         }
         let end = self.points.len();
-        self.paths.push(Path { points: self.start..end, is_closed });
+        self.paths.push(Path { points: self.start..end, joints: self.joint_start..self.joints.len(), is_closed });
         self.start = end;
+        self.joint_start = self.joints.len();
         Ok(())
     }
 }

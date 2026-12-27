@@ -443,6 +443,22 @@ final class DocumentProcessTests: XCTestCase {
         XCTAssertEqual(running().count, 1)
     }
 
+    func testOnlyTextNeedingShapingFallsBackToImportedWordsWhenPDFIsUnavailable() throws {
+        let client = client(service())
+        let cases: [(String, String, String?)] = [
+            ("a.rtf", #"{\rtf1 {\b Test} \u1513?\u1500?\u1493?\u1501?}"#, "Test שלום"),
+            ("b.md", "**Test** مرحبا", "Test مرحبا"),
+            ("c.md", "Test", nil),
+        ]
+        for (name, source, words) in cases {
+            let file = scratch.appendingPathComponent(name)
+            try Data(source.utf8).write(to: file)
+            let preview = answer { DocumentFilePreview.prepareDocument(at: file, client: client, allowPlainText: true, pdf: { _ in nil }, completion: $0) }
+            XCTAssertEqual(preview?.ext, words == nil ? nil : "txt", name)
+            XCTAssertEqual(preview?.data, words.map { Data($0.utf8) }, name)
+        }
+    }
+
     func testRichTextThatIsDamagedOrTooLargeIsRefusedAndTheHelperGoesOn() throws {
         let service = service(), client = client(service), head = "{\\rtf1 "
         XCTAssertEqual(rich(client, Data((head + "first}").utf8))?.text, "first")

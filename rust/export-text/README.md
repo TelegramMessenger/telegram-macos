@@ -24,7 +24,7 @@ let free = name.names(LengthUnit::Bytes).find(|name| !folder.join(name).exists()
 | `escape` | Makes a text safe for a page, an attribute, a string of a script or the address of a local file (`Marks`) |
 | `index_page`, `profile_page`, `list_page`, `stories_page`, `chats_page` | The overview pages, written once into one buffer |
 | `userpic`, `Template::render`, `style`, `script` | The parts that the pages of messages use too |
-| `JsonText` | The JSON file in parts, so that one message at a time is in memory |
+| `JsonText` | The JSON file in parts, so that one message at a time is in memory; `messages` takes many at once and writes them on several threads |
 | `ExportName` | Names for files and folders: `component` for one suffix, `names` for `x`, `x_2`, `x_3` and so on |
 
 ## What the caller can rely on

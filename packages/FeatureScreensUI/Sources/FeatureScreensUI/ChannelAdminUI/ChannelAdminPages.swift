@@ -175,11 +175,6 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
         target.withPresentation { upgraded(peerId) { target.withPresentation(completion) } }
     }
 
-    private func openPrivacyLimited(_ peerId: PeerId, _ forbidden: TelegramForbiddenInvitePeer?) {
-        let state: [String: Value] = ["peerId": .int(Int(peerId.toInt64())), "ids": .list([.int(Int(adminId.toInt64()))])]
-        LoomScreens.open("invite.privacyLimited", context: context, state: state, native: forbidden.map { ["forbidden": [$0]] } ?? [:], presentation: .modal)
-    }
-
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         let peers = context.engine.peers, manager = context.peerChannelMemberCategoriesContextsManager, adminId = adminId
         func chat(_ id: String) -> PeerId { Int64(id).map(PeerId.init) ?? peerId }
@@ -193,11 +188,7 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
                 .start(error: { finish(event, $0.code) }, completed: { changed(value); finish(event) }))
         case .channelAdminAddMember(let id, _, let event):
             edit.set((manager.addMembers(peerId: chat(id), memberIds: [adminId]) |> deliverOnMainQueue).start(next: { _ in finish(event) }, error: { [weak self] error in
-                switch error {
-                case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked: self?.openPrivacyLimited(chat(id), nil)
-                case let .restricted(peer): self?.openPrivacyLimited(chat(id), peer)
-                default: break
-                }
+                self?.context.openPrivacyLimited(chat(id), [(adminId, error)])
                 finish(event, "failed")
             }))
         case .channelAdminJoinRequests(let id, _, let event, let on):

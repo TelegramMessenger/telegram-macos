@@ -72,6 +72,10 @@ struct Link<'a> {
 
 impl Link<'_> {
     fn append(self, out: &mut String, html: bool) {
+        if self.bytes == self.url.len() && (!html || !self.url.contains('&')) {
+            out.push_str(self.url);
+            return;
+        }
         const HEX: &[u8] = b"0123456789ABCDEF";
         for byte in self.url.bytes() {
             if html && byte == b'&' {
@@ -110,7 +114,8 @@ pub fn copy(text: &str, marks: &[Mark<'_>]) -> RichTextCopy {
     let mut changed = true;
     let mut styled = false;
     let mut link = None;
-    for scalar in text.chars() {
+    let mut chars = text.chars();
+    while let Some(scalar) = chars.next() {
         if offset >= boundary {
             let old = active;
             while let Some(entry) = entries.get_mut(next) {
@@ -162,6 +167,22 @@ pub fn copy(text: &str, marks: &[Mark<'_>]) -> RichTextCopy {
         }
         html.push(c);
         rtf.push(c, &active, link);
+        if c.is_ascii_graphic() && boundary - offset >= 8 {
+            let rest = chars.as_str();
+            let limit = rest.len().min((boundary - offset) as usize);
+            let len = rest.as_bytes()[..limit]
+                .iter()
+                .take_while(|&&byte| {
+                    matches!(byte, b' '..=b'~') && !matches!(byte, b'"' | b'&' | b'<' | b'>' | b'\\' | b'{' | b'}')
+                })
+                .count();
+            if len > 0 {
+                html.plain(&rest[..len]);
+                rtf.plain(&rest[..len]);
+                offset += len as isize;
+                chars = rest[len..].chars();
+            }
+        }
     }
     RichTextCopy { html: html.finish(), rtf: rtf.finish(), is_styled: styled }
 }

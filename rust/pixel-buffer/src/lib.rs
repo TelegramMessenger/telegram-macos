@@ -1,5 +1,8 @@
 #![forbid(unsafe_code)]
 
+mod recognition;
+pub use recognition::{GrayPicture, linux_text_picture, windows_text_picture};
+
 use std::borrow::Cow;
 
 const OVERLAY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
@@ -99,4 +102,13 @@ impl Layout {
 
 fn product(x: u8, y: u8) -> u8 {
     ((u16::from(x) * u16::from(y) + 127) / 255) as u8
+}
+
+pub fn mirror_frame_rows(pixels: &mut [u8], width: usize, height: usize, bytes_per_row: usize) {
+    if width <= 1 || height == 0 || width > bytes_per_row / 4 || height > pixels.len() / bytes_per_row {
+        return;
+    }
+    for row in pixels[..height * bytes_per_row].chunks_exact_mut(bytes_per_row) {
+        row[..width * 4].as_chunks_mut::<4>().0.reverse();
+    }
 }

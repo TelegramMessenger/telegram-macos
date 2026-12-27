@@ -8,6 +8,7 @@ meta done = "Navigation.Done"
 meta analytics = "peer_info.history_visibility"
 meta removeAfterDisappear = true
 meta doneState = "bar"
+meta host = "PeerInfoUI.PeerInfoRequests"
 
 state peerId = ""
 state history = nil from peers.historyVisibility(peerId)
@@ -43,9 +44,7 @@ on done() {
                     if answer.ok && history.canUnlink != true { ui.info(l10n("Channel.Error.DontHavePermissions")) }
                     if answer.ok && history.canUnlink == true {
                         bar = ["loading": true]
-                        try { await peers.unlinkDiscussion(peerId) } catch unlinkError {
-                            if unlinkError == "cancelled" { return }
-                        }
+                        await peers.unlinkDiscussion(peerId)
                         await peers.setHistoryVisible(peerId, selection)
                         ui.done()
                     } else {
@@ -61,9 +60,7 @@ on done() {
                     saving = false
                     bar = ["loading": false]
                     if group && err == "tooManyChannels" { ui.open("channel.inactive", ["reason": "Upgrade.ChannelsTooMuch"], "modal") }
-                    else if group {
-                        ui.info(l10n("UnknownError"))
-                    }
+                    else { ui.info(l10n("UnknownError")) }
                 }
             }
         }

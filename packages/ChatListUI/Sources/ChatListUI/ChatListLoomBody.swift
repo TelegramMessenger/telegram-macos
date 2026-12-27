@@ -252,6 +252,7 @@ final class ChatListLoomBody {
         screen.set("liteAnimations", .bool(context.isLite(.animations)))
         if let tokens = LoomSkinHost.chat?.tokens { screen.set("tokens", tokens) }
         screenResources.skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
+            self?.cancelSelection()
             self?.screen.set("tokens", LoomSkinHost.chat?.tokens ?? .record(LoomRecord()))
         }
         screenResources.windowWatch = PlatformWindowWatch([.focus, .scale]) { [weak self, weak context] event in
@@ -318,6 +319,17 @@ final class ChatListLoomBody {
         let miniAppMenu = ChatListMiniAppMenu()
         screen.onEvent = { [weak self] event, args in
             guard let self, let key = args.first?.asString else { return }
+            if event == "applyToChats", let keys = args.last?.asList, !context.isFrozen {
+                let peers = keys.compactMap { value -> PeerId? in
+                    guard let id = value.asString, let item = row(id), case .chat = item.mode,
+                          !item.isAd, key != "archive" || item.canArchive else { return nil }
+                    return item.peerId
+                }
+                guard !peers.isEmpty else { return }
+                if key == "read" { ChatListRowItem.markAsRead(context: context, peerIds: peers) }
+                if key == "archive" { ChatListRowItem.move(context: context, peerIds: peers, to: .archive) }
+                return
+            }
             if event == "copyMiniAppText", let view = self.screen.loomView, let caption = args.last?.asString {
                 miniAppMenu.show(key: key, text: caption, in: view)
                 return
@@ -606,7 +618,15 @@ final class ChatListLoomBody {
         }
     }
 
+    @discardableResult
+    func cancelSelection() -> Bool {
+        guard case .record? = screen.loomView?.runtime.value(of: "marked") else { return false }
+        screen.set("marked", .null)
+        return true
+    }
+
     func select(_ key: String?) {
+        cancelSelection()
         guard selectedKey != key else { return }
         closeIdleReveal()
         selectedKey = key

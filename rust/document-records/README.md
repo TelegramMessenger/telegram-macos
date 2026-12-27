@@ -10,7 +10,11 @@ The messages between the app and the helper process that opens documents, and th
 
 A record is read from bytes that may come from a broken or hostile process. It is checked while it is read, and only a valid one can be made. Texts, pictures and files stay in the message: the record points into it, only a JSON text with escapes is copied. The bytes are the ones Swift writes.
 
-All sizes are in `limits`.
+Sizes that a caller needs are in `limits`. Three of them are stricter than in Swift:
+
+- `cards` takes 256 KB, as `contact` does.
+- The 16 MB for the strings of a prepared text include the hints of its code, counted in every run like links.
+- `crop` gives only a subject that can be sent, so none with a side over 4,096.
 
 ## Tests
 

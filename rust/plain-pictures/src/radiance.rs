@@ -94,15 +94,59 @@ impl<'a> RadiancePicture<'a> {
 
     pub fn premultiplied_bgra(&self, target: Size, is_cancelled: IsCancelled, shrink: Shrink) -> Option<Vec<u8>> {
         let tones = Tones::new(self.inverse_exposure, self.width * self.height);
-        let start = || Reader { rest: &self.bytes[self.offset..], planes: Vec::new(), pixels: Vec::new() };
-        drawn([self.size(), target], false, is_cancelled, shrink, start, |reader, part, row| {
-            let y = if self.is_bottom_up { self.height - 1 - row } else { row };
-            self.draw(reader, part, y, &tones)
+        let data = &self.bytes[self.offset..];
+        let mut flat = None;
+        let mut offsets = Vec::new();
+        let large = self.width * self.height >= 1 << 20;
+        if large && data.first_chunk().is_some_and(|&header| packed(header, self.width)) {
+            let mut rest = data;
+            offsets.reserve_exact(self.height);
+            for _ in 0..self.height {
+                if is_cancelled() {
+                    return None;
+                }
+                let (&header, row) = rest.split_first_chunk()?;
+                if !packed(header, self.width) {
+                    offsets.clear();
+                    break;
+                }
+                offsets.push(data.len() - rest.len());
+                rest = row;
+                for _ in 0..4 {
+                    unpack(&mut rest, self.width, None)?;
+                }
+            }
+        } else if large && let Some(bytes) = data.get(..self.width * self.height * 4) {
+            let pixels = bytes.as_chunks::<4>().0;
+            flat = Some(pixels);
+            for row in pixels.chunks_exact(self.width) {
+                if is_cancelled() {
+                    return None;
+                }
+                if packed(row[0], self.width) || has_repeat(row) {
+                    flat = None;
+                    break;
+                }
+            }
+        }
+        let start = || Reader { rest: data, planes: Vec::new(), pixels: Vec::new() };
+        let parallel = flat.is_some() || !offsets.is_empty();
+        drawn([self.size(), target], parallel, is_cancelled, shrink, start, |reader, part, row| {
+            let other = if self.is_bottom_up { self.height - 1 - row } else { row };
+            if let Some(pixels) = flat {
+                let start = other * self.width;
+                self.draw(Row::Pixels(&pixels[start..start + self.width]), part, row, &tones);
+            } else if let Some(&offset) = offsets.get(other) {
+                reader.rest = &data[offset..];
+                self.draw(reader.read(self.width)?, part, row, &tones);
+            } else {
+                self.draw(reader.read(self.width)?, part, other, &tones);
+            }
+            Some(())
         })
     }
 
-    fn draw(&self, reader: &mut Reader, part: &mut Part, y: usize, tones: &Tones) -> Option<()> {
-        let row = reader.read(self.width)?;
+    fn draw(&self, row: Row<'_>, part: &mut Part, y: usize, tones: &Tones) {
         part.paint(0..self.width, y, |output| {
             let output = output.as_chunks_mut().0;
             match &tones.table {
@@ -113,7 +157,6 @@ impl<'a> RadiancePicture<'a> {
                 output.reverse();
             }
         });
-        Some(())
     }
 }
 
@@ -190,21 +233,21 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn read(&mut self, width: usize) -> Option<Row<'_>> {
-        if let Some(([2, 2, high @ 0..0x80, low], rest)) = self.rest.split_first_chunk()
-            && PACKED_WIDTHS.contains(&width)
+        if let Some((&header, rest)) = self.rest.split_first_chunk()
+            && packed(header, width)
         {
-            if usize::from(u16::from_be_bytes([*high, *low])) != width {
+            if usize::from(u16::from_be_bytes([header[2], header[3]])) != width {
                 return None;
             }
             self.rest = rest;
             self.planes.resize(width * 4, 0);
             for plane in self.planes.chunks_exact_mut(width) {
-                unpack(&mut self.rest, plane)?;
+                unpack(&mut self.rest, width, Some(plane))?;
             }
             return Some(Row::Planes(&self.planes));
         }
         if let Some((row, rest)) = self.rest.split_at_checked(width * 4)
-            && !row.as_chunks().0.iter().fold(false, |has_repeat, pixel| has_repeat | is_repeat(*pixel))
+            && !has_repeat(row.as_chunks().0)
         {
             self.rest = rest;
             return Some(Row::Pixels(row.as_chunks().0));
@@ -215,29 +258,42 @@ impl Reader<'_> {
     }
 }
 
+fn packed(header: [u8; 4], width: usize) -> bool {
+    matches!(header, [2, 2, 0..0x80, _]) && PACKED_WIDTHS.contains(&width)
+}
+
+fn has_repeat(row: &[[u8; 4]]) -> bool {
+    row.iter().fold(false, |found, pixel| found | is_repeat(*pixel))
+}
+
 fn is_repeat(pixel: [u8; 4]) -> bool {
     u32::from_le_bytes(pixel) << 8 == 0x0101_0100
 }
 
-fn unpack(source: &mut &[u8], plane: &mut [u8]) -> Option<()> {
+#[inline]
+fn unpack(source: &mut &[u8], width: usize, mut plane: Option<&mut [u8]>) -> Option<()> {
     let mut x = 0;
-    while x < plane.len() {
-        let (count, rest) = source.split_first()?;
-        let count = usize::from(*count);
+    while x < width {
+        let (&count, rest) = source.split_first()?;
+        let count = usize::from(count);
         if count == 0 {
             return None;
         }
         if count > 128 {
             let (value, rest) = rest.split_first()?;
-            plane.get_mut(x..x + count - 128)?.fill(*value);
+            if let Some(out) = &mut plane {
+                out.get_mut(x..x + count - 128)?.fill(*value);
+            }
             (*source, x) = (rest, x + count - 128);
         } else {
             let (values, rest) = rest.split_at_checked(count)?;
-            plane.get_mut(x..x + count)?.copy_from_slice(values);
+            if let Some(out) = &mut plane {
+                out.get_mut(x..x + count)?.copy_from_slice(values);
+            }
             (*source, x) = (rest, x + count);
         }
     }
-    Some(())
+    (x == width).then_some(())
 }
 
 fn repeated(source: &mut &[u8], pixels: &mut [[u8; 4]]) -> Option<()> {
