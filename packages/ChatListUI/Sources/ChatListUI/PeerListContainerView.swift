@@ -258,6 +258,8 @@ public final class PeerListPane: LoomScreenLibrary {
             if let context = arguments?.context { LoomSkinHost.slot?("chatList.leading", context) }
         case ("activate", "apps"):
             if let context = arguments?.context { AppActions.perform(.featureBringMiniAppsToFront, context) }
+        case ("activate", "lock"):
+            header?.view.handlerWindow?.perform(shortcut: "lock_passcode")
         case ("activate", "proxy"):
             openProxy?()
         case let ("menu", kind?):
