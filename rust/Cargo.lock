@@ -510,6 +510,10 @@ name = "telegram-draft-marks"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-drawn-effects"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-drop-target"
 version = "0.1.0"
 
