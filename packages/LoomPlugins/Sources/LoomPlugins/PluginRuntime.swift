@@ -42,6 +42,8 @@ public final class LoomPluginRuntime {
     public var showNotification: ((String, String) -> Void)? { didSet { refreshReminder() } }
     public var showPanel: ((LoomPluginContribution, LoomPluginContext) -> Void)?
     public var showSurface: ((LoomPluginContribution, LoomPluginContext, LoomPluginGesture) -> Void)?
+    public var panelWindowAction: ((LoomPluginSession, String, [Value]) -> Void)?
+    public var panelWindowState: ((LoomPluginSession) -> Value)?
     public var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     public weak var hostImageProvider: LoomPluginHostImageProvider?
     public var composerBackend: (() -> LoomPluginComposerBackend?)?
@@ -1154,6 +1156,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
     weak var hostChrome: LoomPluginFloatingChrome?
     private(set) var chromeInsets = LoomPluginChromeInsets.none
     private var chromeInsetEmitters: [UUID: (Value) -> Void] = [:]
+    private var windowStateEmitters: [UUID: (Value) -> Void] = [:]
 
     init(owner: LoomPluginRuntime, package: LoomPluginPackage, document: Document, context: LoomPluginContext) {
         self.owner = owner
@@ -1201,6 +1204,14 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         let value = insets.value
         for emit in chromeInsetEmitters.values { emit(value) }
         composerLayoutChanged()
+    }
+
+    func windowStateChanged(_ state: Value) {
+        for emit in windowStateEmitters.values { emit(state) }
+    }
+
+    func windowStateValue() -> Value {
+        owner?.panelWindowState?(self) ?? .null
     }
 
     private func forwardComposerEvent(_ name: String, _ args: [Value] = [], directInput: Bool = false) {
@@ -1570,6 +1581,7 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
         }
         installSource("plugin.currentChat", in: result, emitters: \.currentChatEmitters) { $0.currentChatValue() }
         installSource("plugin.chromeInsets", in: result, emitters: \.chromeInsetEmitters) { $0.chromeInsets.value }
+        installSource("plugin.windowState", in: result, emitters: \.windowStateEmitters) { $0.windowStateValue() }
         installSource("plugin.grants", in: result, emitters: \.grantEmitters) { $0.currentGrantsValue() }
         installSource("plugin.scheduledNotifications", in: result, emitters: \.scheduledNotificationEmitters) { $0.currentScheduledNotificationsValue() }
         result.implementAction("plugin.remember") { [weak self] args, _ in
@@ -1605,6 +1617,20 @@ public final class LoomPluginSession: LoomRuntimeDelegate {
             DispatchQueue.main.async { [weak session, weak owner] in
                 if let session { owner?.panel(session, entryID: entry, payload: payload) }
             }
+        }
+        for name in ["closeWindow", "minimizeWindow", "maximizeWindow", "restoreWindow"] {
+            ownerAction("plugin." + name) { owner, session, args in
+                guard session.context.point == .floatingPanel,
+                      session.liveView?.runtime.isHandlingDirectInput == true,
+                      session.checkCallBudget() else { return }
+                owner.panelWindowAction?(session, name, args)
+            }
+        }
+        ownerAction("plugin.resizeWindow") { owner, session, args in
+            guard session.context.point == .floatingPanel,
+                  session.liveView?.runtime.isHandlingDirectInput == true,
+                  session.checkCallBudget(), args.count >= 2 else { return }
+            owner.panelWindowAction?(session, "resizeWindow", Array(args.prefix(2)))
         }
         for (name, point) in [("plugin.openPage", LoomPluginPoint.page), ("plugin.openModal", .modal)] {
             ownerAction(name) { owner, session, args in
