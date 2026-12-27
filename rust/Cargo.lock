@@ -176,6 +176,13 @@ name = "telegram-image-blur"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-image-wire"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-images"
 version = "0.1.0"
 dependencies = [
