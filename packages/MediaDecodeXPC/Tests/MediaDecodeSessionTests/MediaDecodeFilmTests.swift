@@ -270,16 +270,15 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         XCTAssertEqual(small.sourceSize, upright.sourceSize)
     }
 
-    func testAPictureOfATurnedFilmStandsLikeItsFirstFrame() throws {
+    func testAPictureOfAFilmStandsLikeItsFirstFrameInItsColors() throws {
         let client = client()
-        for matrix in [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0]] as [[Int32]] {
-            let film = Self.turned(Self.tone, matrix), stream = try open(film, in: client)
-            let picture = try XCTUnwrap(try picture(stream)?.image(info: stream.info, maximumSize: CGSize(width: 320, height: 320)))
-            let first = try firstFrame(film, 320, 320, in: client).image
+        for (name, matrix) in [("tone.mp4", [1, 0, 0, 1]), ("tone.mp4", [0, 1, -1, 0]), ("tone.mp4", [-1, 0, 0, -1]), ("tone.mp4", [0, -1, 1, 0]), ("wide-screen.mp4", [1, 0, 0, 1]), ("card-h264.mp4", [1, 0, 0, 1])] as [(String, [Int32])] {
+            let film = Self.turned(try Self.film(name), matrix), stream = try open(film, in: client)
+            let picture = try XCTUnwrap(try picture(stream)?.image(info: stream.info, maximumSize: CGSize(width: 1920, height: 1920)))
+            let first = try firstFrame(film, 1920, 1920, in: client).image
             stream.close()
             XCTAssertEqual([picture.width, picture.height], [first.width, first.height])
-            let pairs = zip(try XCTUnwrap(picture.pixels).premultipliedRGBA, try XCTUnwrap(first.pixels).premultipliedRGBA)
-            XCTAssertLessThan(pairs.reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) } / (picture.width * picture.height * 4), 3, "\(matrix)")
+            XCTAssertEqual(try XCTUnwrap(picture.pixels).premultipliedRGBA, try XCTUnwrap(first.pixels).premultipliedRGBA, "\(name) \(matrix)")
         }
     }
 
