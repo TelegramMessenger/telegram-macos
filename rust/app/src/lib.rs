@@ -69,6 +69,7 @@ mod png_writer;
 mod subject_cutout;
 mod news_avatars;
 mod news_changes;
+mod skin_folder;
 
 pub use loom_bridge;
 
@@ -282,4 +283,9 @@ loom_bridge::border! {
     fill telegram_shared_links_ranges = text_runs::shared_links_ranges;
     fill telegram_agent_markup_encode = agent_markup::encode;
     fill telegram_agent_markup_decode = agent_markup::decode;
+}
+
+loom_bridge::border! {
+    answer telegram_skin_folder_pack = skin_folder::packed;
+    answer telegram_skin_folder_split = skin_folder::parts;
 }
