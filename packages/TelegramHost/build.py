@@ -509,7 +509,7 @@ def inputs(options, engine, scratch):
     with ThreadPoolExecutor(max_workers=2) as pool:
         versions = pool.map(lambda tool: run(tool, "--version", output=subprocess.PIPE), ("swift", "rustc"))
         return unchanged.inputs(sources, excluded, *settings,
-                                compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
+                                compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app", engine / "cache"])
 
 
 def main():

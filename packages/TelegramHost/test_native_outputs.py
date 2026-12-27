@@ -100,6 +100,21 @@ class NativeOutputTests(unittest.TestCase):
                     with patch.dict(versions, {tool: "new"}):
                         self.assertIsNone(unchanged.program(self.record, self.inputs()))
 
+    def test_only_the_engine_cache_directory_date_can_change_when_restaging(self):
+        cache = self.engine / "cache"
+        cache.mkdir()
+        marker = cache / "unfinished"
+        package = self.engine / "Package.swift"
+        package.write_text("one")
+        os.utime(cache, (1, 1))
+        self.record_build(self.inputs())
+        marker.touch()
+        self.assertIsNone(unchanged.program(self.record, self.inputs()))
+        marker.unlink()
+        self.assertEqual(unchanged.program(self.record, self.inputs()), str(self.program))
+        package.write_text("two")
+        self.assertIsNone(unchanged.program(self.record, self.inputs()))
+
     def test_first_native_build_does_not_change_source_fingerprint(self):
         before = self.inputs()
         self.assertIsNotNone(before)
