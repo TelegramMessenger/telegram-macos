@@ -1020,6 +1020,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-widget-render-wire"
+version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
+
+[[package]]
 name = "telegram-widget-wire"
 version = "0.1.0"
 
