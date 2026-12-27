@@ -6,7 +6,8 @@ impl Store {
             return Ok(self.fail(ticket));
         }
         let Some(&key) = self.tickets.get(&ticket) else { return Ok(Update::default()) };
-        if self.delivered.iter().chain(&self.pending).any(|(&k, r)| k != key && r.id == id)
+        if self.key(id).is_some_and(|k| k != key)
+            || self.pending.iter().any(|(&k, r)| k != key && r.id == id)
             || self.earlier.iter().any(|(&k, v)| k != key && v.first().is_some_and(|r| r.id == id))
         {
             return Err(Refusal::ConflictingBanner);
@@ -57,7 +58,7 @@ impl Store {
             && replacement.id == id
             && delivered.is_some_and(|r| r.ticket < ticket)
         {
-            self.delivered.insert(key, replacement);
+            self.insert_delivered(key, replacement);
             update.events.push(Event::Delivered(ticket));
             self.release_older_edits(key, ticket, &mut update);
             return update;
@@ -72,7 +73,7 @@ impl Store {
             if record.ticket >= ticket {
                 return update;
             }
-            self.delivered.remove(&key);
+            self.drop_delivered(key);
         }
         if !was_closed {
             update.commands.push(Command::Close(id));
@@ -113,16 +114,16 @@ impl Store {
             .iter()
             .position(|r| r.id == id && record.ticket <= r.through && record.offers(r.response.action()))
         {
-            self.delivered.remove(&key);
+            self.drop_delivered(key);
             if !closed {
                 update.commands.push(Command::Close(id));
             }
             update.events.push(Event::Response(record.ticket, self.responses.remove(i).response));
         } else if closed {
-            self.delivered.remove(&key);
+            self.drop_delivered(key);
         } else {
             record.id = id;
-            self.delivered.insert(key, record);
+            self.insert_delivered(key, record);
         }
         self.responses.retain(|r| r.id != id);
         update
