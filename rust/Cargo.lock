@@ -198,6 +198,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-map-camera"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-media-checks"
 version = "0.1.0"
 
