@@ -426,7 +426,6 @@ private final class PreviewSenderSession {
     private var sendingState: PreviewSenderSendingState { get { attachments.state } set { attachments.state = newValue } }
     private var senderOptionsCache: (key: [String], value: [PreviewOptions])?
     private var senderOptionsPending = false
-    private var lockInteractiveChanges = false
     private var editedVideos: [URL: Any] = [:]
     private let archiveReadiness = PreviewSenderArchiveReadiness()
     private var cachedArchiveResources: [LocalFileArchiveMediaResource] = []
@@ -1032,9 +1031,7 @@ private final class PreviewSenderSession {
         attachmentEdits.update(_urls)
         prepareSenderOptions(_urls) { [weak self] options in
             guard let self else { return }
-            if !self.lockInteractiveChanges {
-                self.sendingState = self.reconciledCollage(self.sendingState, options: options)
-            }
+            self.sendingState = self.reconciledCollage(self.sendingState, options: options)
             self.submitMediaRequest()
         }
         return isChanged
@@ -1043,7 +1040,7 @@ private final class PreviewSenderSession {
     private func updateInteractiveState(_ update: (inout PreviewSenderSendingState) -> Void) {
         var requested = sendingState
         update(&requested)
-        sendingState = requested.isCollage ? reconciledCollage(requested, options: cachedSenderOptions(_urls)) : requested
+        sendingState = reconciledCollage(requested, options: cachedSenderOptions(_urls))
         if let view = loomView, let scroll = view.firstScroll() {
             view.scroll(scroll, toOffset: 0, animated: true)
         }
@@ -1059,13 +1056,11 @@ private final class PreviewSenderSession {
     }
 
     private func deleteUrl(_ url: URL) {
-        lockInteractiveChanges = true
         if updateAttachments({ $0.remove(url) }) {
             analyticsMediaJourney?.step(.removeMedia)
             analyticsMediaJourney?.selected(count: _urls.count, mode: sendingState.analyticsMode)
         }
         if editedVideos.removeValue(forKey: url) != nil { PendingVideoRenders.shared.cancel(path: url.path) }
-        lockInteractiveChanges = false
     }
 
     func moveAttachment(from: String, to: String) {
@@ -1076,9 +1071,7 @@ private final class PreviewSenderSession {
 
     func reorderIndex(from: Int, to: Int) {
         guard let urls = attachments.moved(from: from, to: to) else { return }
-        lockInteractiveChanges = true
         if updateAttachments({ $0.set(urls) }) { analyticsMediaJourney?.step(.reorderMedia) }
-        lockInteractiveChanges = false
     }
 
     private func canAcceptAdditionalMedia() -> Bool {
@@ -1204,7 +1197,7 @@ private final class PreviewSenderSession {
 
     func setCollage(_ grouped: Bool) {
         if grouped != sendingState.isCollage { analyticsMediaJourney?.step(grouped ? .selectGrouped : .selectUngrouped) }
-        updateInteractiveState { $0.isCollage = grouped }
+        updateInteractiveState { $0.wantsCollage = grouped }
     }
 
     func setSpoiler(_ key: String?, hidden: Bool) {
