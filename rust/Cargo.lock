@@ -1019,6 +1019,7 @@ dependencies = [
  "telegram-webp-writer",
  "telegram-windows-clipboard",
  "telegram-zip-archive",
+ "update-delta",
 ]
 
 [[package]]

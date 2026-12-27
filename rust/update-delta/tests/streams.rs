@@ -128,6 +128,28 @@ fn patch_spanning_chunks() {
 }
 
 #[test]
+fn patch_read_in_any_pieces() {
+    let old = b"0123456789";
+    let input = patch(
+        9,
+        &[[3, 2, 4], [0, 0, 0], [4, 0, 0]],
+        &[0, 0, 1, 0, 0, 0, 0],
+        b"ab",
+    );
+    let expected = apply(&input, old);
+    for size in 1..=9 {
+        let mut patch = BinaryPatch::owned(&input, 9).unwrap();
+        let mut output = [0; 9];
+        for part in output.chunks_mut(size) {
+            patch.read(old, part).unwrap();
+        }
+        assert_eq!(output, expected.as_slice());
+        assert!(patch.read(old, &mut []).is_ok());
+        assert!(patch.read(old, &mut [0]).is_err());
+    }
+}
+
+#[test]
 fn damaged_patches() {
     let zeros = [0; 4096];
     let old = [7; 100];

@@ -5,6 +5,10 @@ public struct DeltaFailure: Error, Equatable {
         message = Array(text.utf8)
     }
 
+    init(_ message: [UInt8]) {
+        self.message = message
+    }
+
     public init(_ before: String, _ path: [UInt8], _ after: String) {
         message = Array(before.utf8) + path + Array(after.utf8)
     }

@@ -82,6 +82,7 @@ mod text_runs;
 mod video_thumbnail;
 mod video_trim;
 mod heif_canvas;
+mod update_delta;
 
 pub use loom_bridge;
 

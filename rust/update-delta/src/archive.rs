@@ -5,7 +5,7 @@ use crate::{
 use std::{
     collections::HashSet,
     io::{self, Write},
-    ops::Range,
+    ops::{Deref, Range},
 };
 
 #[derive(Debug, Eq, PartialEq)]
@@ -39,6 +39,7 @@ const BAD_MODE: &str = "the delta has an unsupported mode";
 const BAD_ENTRY: &str = "the delta has an unsupported entry";
 const BAD_CHECKSUM: &str = "the delta has an unsupported checksum";
 const INCOMPLETE: &str = "the delta has incomplete data";
+const OUT_OF_BOUNDS: &str = "the delta's data is out of bounds";
 const VERSION: &str = "unsupported delta version";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -73,6 +74,14 @@ impl Style {
     }
 }
 
+pub struct Data<'a> {
+    pub range: Range<usize>,
+    pub size: usize,
+    pub encoding: Encoding,
+    pub archived: Option<(Style, &'a [u8])>,
+    pub extracted: (Style, &'a [u8]),
+}
+
 struct Checksum {
     style: Style,
     start: usize,
@@ -104,16 +113,30 @@ impl Metadata {
     }
 }
 
-pub struct DeltaArchive<'a> {
-    heap: &'a [u8],
+pub struct DeltaTable {
+    heap: usize,
     arena: Vec<u8>,
     entries: Vec<(Kind, Metadata)>,
     pub before: [u8; 40],
     pub after: [u8; 40],
 }
 
+pub struct DeltaArchive<'a> {
+    heap: &'a [u8],
+    table: DeltaTable,
+}
+
+impl Deref for DeltaArchive<'_> {
+    type Target = DeltaTable;
+
+    fn deref(&self) -> &DeltaTable {
+        &self.table
+    }
+}
+
 pub struct Entry<'a> {
-    archive: &'a DeltaArchive<'a>,
+    table: &'a DeltaTable,
+    heap: &'a [u8],
     metadata: &'a Metadata,
     pub kind: Kind,
 }
@@ -153,13 +176,25 @@ fn expand_zlib(
     inflate(bytes, size, &mut sink) && !sink.overflow && sink.bytes.len() == size
 }
 
-fn expand_bzip2(bytes: &[u8], size: usize, output: &mut Vec<u8>) -> bool {
+fn with_bzip2(bytes: &[u8], size: usize, read: impl FnOnce(&mut Bzip2Decoder) -> bool) -> bool {
     let threads = ahead::threads(size);
     ahead::with(Some(bytes), threads, threads, |ahead| {
         let Ok(mut decoder) = Bzip2Decoder::new(bytes) else {
             return false;
         };
         decoder.ahead = ahead;
+        read(&mut decoder) && decoder.finish().is_ok()
+    })
+}
+
+pub fn read_bzip2(bytes: &[u8], output: &mut [u8]) -> bool {
+    with_bzip2(bytes, output.len(), |decoder| {
+        decoder.read_exact(output).is_ok()
+    })
+}
+
+fn expand_bzip2(bytes: &[u8], size: usize, output: &mut Vec<u8>) -> bool {
+    with_bzip2(bytes, size, |decoder| {
         while output.len() < size {
             let start = output.len();
             output.resize(size.min(start + (1 << 16)), 0);
@@ -167,16 +202,16 @@ fn expand_bzip2(bytes: &[u8], size: usize, output: &mut Vec<u8>) -> bool {
                 return false;
             }
         }
-        decoder.finish().is_ok()
+        true
     })
 }
 
 impl<'a> Entry<'a> {
     pub fn path(&self) -> &'a [u8] {
-        &self.archive.arena[self.metadata.path.clone()]
+        &self.table.arena[self.metadata.path.clone()]
     }
     pub fn target(&self) -> Option<&'a [u8]> {
-        self.metadata.target.clone().map(|r| &self.archive.arena[r])
+        self.metadata.target.clone().map(|r| &self.table.arena[r])
     }
     pub fn mode(&self) -> Option<u16> {
         self.metadata.mode
@@ -196,6 +231,20 @@ impl<'a> Entry<'a> {
     pub fn only_removes(&self) -> bool {
         self.metadata.only_removes()
     }
+    pub fn data(&self) -> Option<Data<'a>> {
+        let data = self.metadata.contents.as_ref()?;
+        let checksum = |checksum: &Checksum| {
+            let bytes = &self.table.arena[checksum.start..][..checksum.style.size()];
+            (checksum.style, bytes)
+        };
+        Some(Data {
+            range: data.range.clone(),
+            size: data.size,
+            encoding: data.encoding,
+            archived: data.archived.as_ref().map(checksum),
+            extracted: checksum(&data.extracted),
+        })
+    }
     pub fn size(&self) -> Option<usize> {
         self.metadata.contents.as_ref().map(|data| data.size)
     }
@@ -209,16 +258,17 @@ impl<'a> Entry<'a> {
         inflate: impl FnMut(&[u8], usize, &mut dyn Write) -> bool,
         mut hash: impl FnMut(Style, &[u8]) -> D,
     ) -> Result<&'b [u8]> {
-        let Some(data) = &self.metadata.contents else {
+        let Some(data) = self.data() else {
             return Ok(&[]);
         };
-        let mut matches = |checksum: &Checksum, input: &[u8]| {
-            let expected =
-                &self.archive.arena[checksum.start..checksum.start + checksum.style.size()];
-            hash(checksum.style, input).as_ref() == expected
+        let mut matches = |(style, expected): (Style, &[u8]), input: &[u8]| {
+            hash(style, input).as_ref() == expected
         };
-        let packed = &self.archive.heap[data.range.clone()];
-        if let Some(checksum) = &data.archived
+        let packed = self
+            .heap
+            .get(data.range.clone())
+            .ok_or_else(|| DeltaFailure::from(OUT_OF_BOUNDS))?;
+        if let Some(checksum) = data.archived
             && !matches(checksum, packed)
         {
             return Err(failure(
@@ -236,7 +286,7 @@ impl<'a> Entry<'a> {
             Encoding::Bzip2 if expand_bzip2(packed, data.size, scratch) => scratch.as_slice(),
             _ => return Err(failure("can't decompress ", self.path(), "")),
         };
-        if !matches(&data.extracted, output) {
+        if !matches(data.extracted, output) {
             return Err(failure("", self.path(), " doesn't match its checksum"));
         }
         Ok(output)
@@ -378,7 +428,19 @@ impl<'a> DeltaArchive<'a> {
         if !expand_zlib(input, size, &mut xml, inflate) {
             return Err(MALFORMED.into());
         }
-        let table = Table::parse(&xml).ok_or(MALFORMED)?;
+        let table = DeltaTable::read(&xml, heap.len(), limits)?;
+        Ok(Self { heap, table })
+    }
+
+    pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_>> {
+        self.table.list(self.heap)
+    }
+}
+
+impl DeltaTable {
+    pub fn read(xml: &[u8], heap: usize, limits: DeltaLimits) -> Result<Self> {
+        let limits = limits.bounded();
+        let table = Table::parse(xml).ok_or(MALFORMED)?;
         let root = table.root();
         if root.name() != b"xar" {
             return Err(MALFORMED.into());
@@ -389,27 +451,32 @@ impl<'a> DeltaArchive<'a> {
         if lists.next().is_some() {
             return Err(MALFORMED.into());
         }
-        let mut archive = Self {
+        let mut files = Self {
             heap,
             before,
             after,
             entries: Vec::new(),
             arena: Vec::new(),
         };
-        archive.read_files(toc, limits)?;
+        files.read_files(toc, limits)?;
 
-        let mut paths = HashSet::with_capacity(archive.entries.len());
-        for entry in archive.entries() {
+        let mut paths = HashSet::with_capacity(files.entries.len());
+        for entry in files.entries() {
             if !paths.insert(entry.path()) {
                 return Err(failure("the delta lists ", entry.path(), " twice"));
             }
         }
-        Ok(archive)
+        Ok(files)
     }
 
     pub fn entries(&self) -> impl ExactSizeIterator<Item = Entry<'_>> {
-        self.entries.iter().map(|(kind, metadata)| Entry {
-            archive: self,
+        self.list(&[])
+    }
+
+    fn list<'a>(&'a self, heap: &'a [u8]) -> impl ExactSizeIterator<Item = Entry<'a>> {
+        self.entries.iter().map(move |(kind, metadata)| Entry {
+            table: self,
+            heap,
             kind: *kind,
             metadata,
         })
@@ -568,8 +635,8 @@ impl<'a> DeltaArchive<'a> {
         else {
             return Err(INCOMPLETE.into());
         };
-        if offset > self.heap.len() as u64 || length > self.heap.len() as u64 - offset {
-            return Err("the delta's data is out of bounds".into());
+        if offset > self.heap as u64 || length > self.heap as u64 - offset {
+            return Err(OUT_OF_BOUNDS.into());
         }
         if size > limits.file_bytes as u64 {
             return Err("the delta has an entry that is too large".into());

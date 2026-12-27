@@ -10,28 +10,39 @@ pub enum Bzip2Error {
 
 type Result<T> = std::result::Result<T, Bzip2Error>;
 
-struct Bits<'a> {
-    bytes: &'a [u8],
+struct Bits<B> {
+    bytes: B,
+    next: usize,
     buffer: u64,
     available: u32,
 }
 
-impl Bits<'_> {
+impl<B: AsRef<[u8]>> Bits<B> {
+    fn new(bytes: B) -> Self {
+        Self {
+            bytes,
+            next: 0,
+            buffer: 0,
+            available: 0,
+        }
+    }
+
     fn fill(&mut self) {
-        if let Some(word) = self.bytes.first_chunk() {
+        let bytes = &self.bytes.as_ref()[self.next..];
+        if let Some(word) = bytes.first_chunk() {
             self.buffer |= u64::from_be_bytes(*word) >> self.available;
             let count = (64 - self.available) / 8;
             self.available += count * 8;
-            self.bytes = &self.bytes[count as usize..];
+            self.next += count as usize;
             return;
         }
-        while self.available <= 56 {
-            let Some((&byte, rest)) = self.bytes.split_first() else {
+        for &byte in bytes {
+            if self.available > 56 {
                 break;
-            };
+            }
             self.buffer |= u64::from(byte) << (56 - self.available);
             self.available += 8;
-            self.bytes = rest;
+            self.next += 1;
         }
     }
 
@@ -71,7 +82,7 @@ struct Code {
 }
 
 impl Code {
-    fn read(bits: &mut Bits, count: usize) -> Result<Self> {
+    fn read(bits: &mut Bits<impl AsRef<[u8]>>, count: usize) -> Result<Self> {
         let mut lengths = [0; 258];
         let mut length = bits.read(5)? as usize;
         for slot in &mut lengths[..count] {
@@ -121,7 +132,7 @@ impl Code {
         Ok(table)
     }
 
-    fn next(&self, bits: &mut Bits) -> Result<usize> {
+    fn next(&self, bits: &mut Bits<impl AsRef<[u8]>>) -> Result<usize> {
         if bits.available < MAX_BITS as u32 {
             bits.fill()
         }
@@ -161,8 +172,8 @@ fn take_front(order: &mut [u8], index: usize) -> u8 {
     byte
 }
 
-pub struct Bzip2Decoder<'a> {
-    bits: Bits<'a>,
+pub struct Bzip2Decoder<'a, B = &'a [u8]> {
+    bits: Bits<B>,
     capacity: usize,
     walk: Walk,
     block: Vec<u8>,
@@ -177,18 +188,13 @@ pub struct Bzip2Decoder<'a> {
     crc: u32,
     ended: bool,
     failed: bool,
-    all: &'a [u8],
     is_checked: bool,
     pub(crate) ahead: Option<&'a Ahead<'a>>,
 }
 
-impl<'a> Bzip2Decoder<'a> {
-    pub fn new(bytes: &'a [u8]) -> Result<Self> {
-        let mut bits = Bits {
-            bytes,
-            buffer: 0,
-            available: 0,
-        };
+impl<B: AsRef<[u8]>> Bzip2Decoder<'_, B> {
+    pub fn new(bytes: B) -> Result<Self> {
+        let mut bits = Bits::new(bytes);
         if bits.read(24)? != 0x425a68 {
             return Err(Damaged);
         }
@@ -212,7 +218,6 @@ impl<'a> Bzip2Decoder<'a> {
             crc: u32::MAX,
             ended: false,
             failed: false,
-            all: bytes,
             is_checked: false,
             ahead: None,
         })
@@ -308,15 +313,16 @@ impl<'a> Bzip2Decoder<'a> {
     }
 
     fn place(&self) -> usize {
-        (self.all.len() - self.bits.bytes.len()) * 8 - self.bits.available as usize
+        self.bits.next * 8 - self.bits.available as usize
     }
 
     fn seek(&mut self, place: usize) -> Result<()> {
-        self.bits = Bits {
-            bytes: self.all.get(place / 8..).ok_or(Truncated)?,
-            buffer: 0,
-            available: 0,
-        };
+        if place / 8 > self.bits.bytes.as_ref().len() {
+            return Err(Truncated);
+        }
+        self.bits.next = place / 8;
+        self.bits.buffer = 0;
+        self.bits.available = 0;
         self.bits.fill();
         self.bits.skip(place as u32 % 8)
     }

@@ -419,4 +419,12 @@ TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
 
+TELEGRAM_RUST_ANSWER(telegram_update_delta_table);
+TELEGRAM_RUST_ANSWER(telegram_update_delta_patch);
+TELEGRAM_RUST_ANSWER(telegram_update_delta_bzip2_open);
+TELEGRAM_RUST_FILL(telegram_update_delta_patch_read);
+TELEGRAM_RUST_FILL(telegram_update_delta_bzip2);
+TELEGRAM_RUST_FILL(telegram_update_delta_bzip2_read);
+TELEGRAM_RUST_FILL(telegram_update_delta_bzip2_finish);
+
 #endif
