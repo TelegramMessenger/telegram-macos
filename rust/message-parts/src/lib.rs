@@ -209,6 +209,16 @@ pub fn split<'a>(draft: &str, marks: &[Mark], languages: &[&'a str], limit: usiz
         }
         let applied = &messages.text[text_start..];
         let mut keep = trim(applied);
+        if !keep.is_empty()
+            && formatted
+                .iter()
+                .any(|m| m.kind == Kind::Pre && m.start == 0)
+        {
+            keep.start = applied[..keep.start]
+                .iter()
+                .rposition(|&u| newline(u))
+                .map_or(0, |i| i + 1);
+        }
         if let Some(i) = applied[keep.end..]
             .windows(2)
             .rposition(|pair| pair == [13, 10])
