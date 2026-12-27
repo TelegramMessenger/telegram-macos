@@ -154,9 +154,28 @@ impl Parser<'_> {
         Some(Json::Number(number))
     }
 
+    fn integer(&mut self) -> Option<f64> {
+        let bytes = self.text.as_bytes().get(self.at..)?;
+        let negative = bytes.first() == Some(&b'-');
+        let mut value: i64 = 0;
+        let mut end = usize::from(negative);
+        while let Some(digit @ b'0'..=b'9') = bytes.get(end) {
+            value = value.wrapping_mul(10).wrapping_add(i64::from(digit - b'0'));
+            end += 1;
+        }
+        let first = usize::from(negative);
+        let is_padded = end > first + 1 && bytes[first] == b'0';
+        if end == first || end > 17 || is_padded || matches!(bytes.get(end), Some(b'.' | b'e' | b'E')) {
+            return None;
+        }
+        self.at += end;
+        Some(if negative { -value } else { value } as f64)
+    }
+
     fn column(&mut self, depth: usize) -> Option<Json> {
         let id = self.marked_string()?;
         let mut values = Vec::new();
+        let mut is_whole = true;
         self.space();
         while self.take(b',') {
             self.space();
@@ -166,7 +185,12 @@ impl Parser<'_> {
             if matches!(self.peek(), Some(b'[' | b'{')) {
                 return None;
             }
-            values.push(super::number(&self.value(depth)?)?);
+            let whole = if is_whole { self.integer() } else { None };
+            is_whole = whole.is_some();
+            values.push(match whole {
+                Some(value) => value,
+                None => super::number(&self.value(depth)?)?,
+            });
             self.space();
         }
         self.take(b']').then_some(Json::Column(id, values))
