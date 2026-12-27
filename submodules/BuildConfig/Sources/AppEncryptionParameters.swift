@@ -156,11 +156,7 @@ public final class AppEncryptionParameters {
 
     @discardableResult public func remove() -> Bool { change(Self.defaultKey()) }
 
-    @discardableResult public func change(_ passcode: String, credentialUpdate: (String) -> Bool) -> Bool {
-        change(passcode, requestingRotation: false, credentialUpdate: credentialUpdate)
-    }
-
-    @discardableResult public func change(_ passcode: String, requestingRotation: Bool, credentialUpdate: (String) -> Bool) -> Bool {
+    @discardableResult public func change(_ passcode: String, requestingRotation: Bool = false, credentialUpdate: (String) -> Bool) -> Bool {
         locked {
             guard let plain = plain(), !Files.exists(pendingURL), let resolver = Self.transactionResolver, prepareStorage(plain), let source = Files.contents(envelopeURL) else { return false }
             let flags = (Envelope(source)?.flags ?? []).union(requestingRotation ? .rotationRequested : [])
@@ -182,10 +178,7 @@ public final class AppEncryptionParameters {
     public func hasPendingChange() -> Bool { Files.exists(pendingURL) }
 
     @discardableResult public func resolvePendingChange() -> Bool {
-        locked {
-            let state = resolvePending()
-            return state == .none || state == .resolved
-        } ?? false
+        locked { [PendingState.none, .resolved].contains(resolvePending()) } ?? false
     }
 
     public func hasPasscode() -> Bool {
@@ -195,9 +188,7 @@ public final class AppEncryptionParameters {
             guard let current = resolvedEnvelope ?? currentEnvelope() else {
                 return Files.exists(envelopeURL) || Files.exists(legacyURL) || Files.contents(plainURL)?.count != Envelope.plainLength
             }
-            guard let envelope = Envelope(current) else {
-                return DatabaseKeyCrypto.openLegacy(current, digest: DatabaseKeyCrypto.legacyDigest(Self.defaultKey())) == nil
-            }
+            guard let envelope = Envelope(current) else { return Self.passcodeState(current) != .notSet }
             if envelope.isProtected { return true }
             if !envelope.isDeviceBound { return Self.defaultEnvelopeKey(envelope) == nil }
             if usesDefaultPasscode { return open(current) == nil }
@@ -209,10 +200,8 @@ public final class AppEncryptionParameters {
 
     public func passcodeState() -> AppPasscodeState {
         let state: AppPasscodeState
-        if Files.exists(envelopeURL) {
-            state = Self.passcodeState(Files.contents(envelopeURL))
-        } else if Files.exists(legacyURL) {
-            state = Self.passcodeState(Files.contents(legacyURL))
+        if Files.exists(envelopeURL) || Files.exists(legacyURL) {
+            state = Self.passcodeState(currentEnvelope())
         } else if Files.exists(plainURL) {
             state = Files.contents(plainURL)?.count == Envelope.plainLength ? .notSet : .unknown
         } else {
@@ -359,8 +348,8 @@ private extension AppEncryptionParameters {
         let device = Self.ownsDeviceKey || isDeviceBound ? deviceKey(create: !isDeviceBound)?.bytes : nil
         guard device != nil || !isDeviceBound && plain.count == DatabaseKeyEnvelope.plainLength else { return nil }
         let salt = DatabaseKeyCrypto.random(16)
-        let rounds = DatabaseKeyEnvelope.defaultRounds
-        let passcodeKey = isProtected || device == nil ? DatabaseKeyEnvelope.derivedKey(passcode, salt: salt, rounds: rounds) : nil
+        let rounds = DatabaseKeyEnvelope.rounds(isProtected: isProtected)
+        let passcodeKey = isProtected || device == nil ? DatabaseKeyCrypto.derivedKey(passcode, salt: salt, rounds: rounds) : nil
         if let device {
             let kept = flags.intersection(.rotationRequested).union(isProtected ? .protected : [])
             guard let key = DatabaseKeyEnvelope.deviceBoundKey(device, passcodeKey: passcodeKey),
@@ -375,10 +364,13 @@ private extension AppEncryptionParameters {
 
     func upgraded(_ envelope: DatabaseKeyEnvelope, plain: [UInt8]) -> SealedKey? {
         guard Self.ownsDeviceKey, !envelope.isDeviceBound, plain.count == DatabaseKeyEnvelope.plainLength, !Files.exists(pendingURL),
-              let passcodeKey = envelopeKeys[envelope.bytes], envelope.open(passcodeKey) == plain, let device = deviceKey(create: true)?.bytes,
-              let key = DatabaseKeyEnvelope.deviceBoundKey(device, passcodeKey: envelope.isProtected ? passcodeKey : nil),
-              let result = DatabaseKeyEnvelope.sealDeviceBound(plain, flags: envelope.flags.union(.rotationRequested), rounds: envelope.isProtected ? envelope.rounds : 0,
-                                                               deviceKeyCheck: DatabaseKeyEnvelope.check(deviceKey: device), salt: envelope.isProtected ? envelope.salt : DatabaseKeyCrypto.random(16), key: key) else { return nil }
+              let passcodeKey = envelopeKeys[envelope.bytes], envelope.open(passcodeKey) == plain else { return nil }
+        let device = deviceKey(create: true)?.bytes
+        guard envelope.isProtected else {
+            return device == nil && envelope.rounds == DatabaseKeyEnvelope.rounds(isProtected: false) ? nil : seal(plain, passcode: Self.defaultKey(), flags: .rotationRequested)
+        }
+        guard let device, let key = DatabaseKeyEnvelope.deviceBoundKey(device, passcodeKey: passcodeKey),
+              let result = DatabaseKeyEnvelope.sealDeviceBound(plain, flags: envelope.flags.union(.rotationRequested), rounds: envelope.rounds, deviceKeyCheck: DatabaseKeyEnvelope.check(deviceKey: device), salt: envelope.salt, key: key) else { return nil }
         return SealedKey(envelope: result, key: key)
     }
 
@@ -541,8 +533,7 @@ private extension AppEncryptionParameters {
             return current ?? candidate
         case .none, .resolved, .aborted:
             if let resolvedEnvelope { return open(resolvedEnvelope) }
-            if Files.exists(envelopeURL) { return open(Files.contents(envelopeURL)) }
-            if Files.exists(legacyURL) { return open(Files.contents(legacyURL)) }
+            if Files.exists(envelopeURL) || Files.exists(legacyURL) { return open(currentEnvelope()) }
             guard let stored = Files.contents(plainURL), isAuthorizedPlain(stored) else { return nil }
             return stored
         }
@@ -555,9 +546,7 @@ private extension AppEncryptionParameters {
     func statusCandidates(_ state: PendingState) -> [[UInt8]] {
         if state == .undecided { return [currentEnvelope(), undecidedEnvelope].compactMap { $0 } }
         if let resolvedEnvelope { return [resolvedEnvelope] }
-        if Files.exists(envelopeURL) { return [Files.contents(envelopeURL) ?? []] }
-        if Files.exists(legacyURL) { return [Files.contents(legacyURL) ?? []] }
-        return []
+        return Files.exists(envelopeURL) || Files.exists(legacyURL) ? [currentEnvelope() ?? []] : []
     }
 
     func currentStatus() -> AppEncryptionStatus {
