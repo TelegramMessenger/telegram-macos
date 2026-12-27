@@ -22,11 +22,8 @@ extension LoomScreenController {
         var fields: [String: Value] = [:]
         for (slot, field) in overlayContextPaths where !secrets.contains(slot) {
             guard let value = runtime.value(of: slot) else { continue }
-            if let field {
-                if case let .record(record) = value, let item = record[field] { fields[field] = item }
-            } else {
-                fields[slot] = value
-            }
+            if field == nil { fields[slot] = value }
+            else if let field, case let .record(record) = value, let item = record[field] { fields[field] = item }
         }
         return fields.isEmpty ? nil : .record(LoomRecord(fields))
     }

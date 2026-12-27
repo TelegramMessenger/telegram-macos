@@ -37,6 +37,7 @@ final class RunningCallTests: AccountPageTestCase {
         let context = try XCTUnwrap(StartContext.current), shared = context.sharedContext, first = context.account.id
         LoomPresentedWindow.presenter = windows
 
+        (Platform.current.captureDevices as? HeadlessCaptureDevices)?.microphones = [HeadlessMicrophoneInput(uniqueID: "microphone")]
         let starting = ChatNavigationHooks.startPhoneCall(context, AccountMediaTests.friend, false)
         defer { starting.dispose() }
         XCTAssertTrue(Self.wait { shared.hasActiveCall && shown.count == 1 && hasBar })

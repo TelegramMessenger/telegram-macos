@@ -36,6 +36,30 @@ final class WindowColumnsTests: XCTestCase {
         XCTAssertTrue(split.contains(pane: list) && content.empty === empty)
     }
 
+    func testTheFieldWithTheKeyboardHasItAgainAfterANarrowWindow() {
+        #if canImport(AppKit)
+        let window = NSWindow(contentRect: split.view.frame, styleMask: [], backing: .buffered, defer: false)
+        #else
+        let window = LoomPlatformWindow(size: split.view.frame.size)
+        #endif
+        window.contentView?.addSubview(split.view)
+        columns.holdsKeyboard = { [unowned window] in (window.focusTarget as? LoomPlatformView)?.isDescendant(of: $0) == true }
+        start()
+        content.push(LoomScreenHost(frame: .zero))
+        let outside = LoomScreenHost(frame: .zero).view
+        split.view.superview?.addSubview(outside)
+        for (atOnce, later) in [(false, false), (true, false), (false, true)] {
+            window.makeFirstResponder(list.view)
+            for width in [500, 1000] as [CGFloat] {
+                split.setFrameSize(CGSize(width: width, height: 600))
+                if atOnce && width == 500 { window.makeFirstResponder(outside) }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+                if later && width == 500 { window.makeFirstResponder(outside) }
+            }
+            XCTAssertTrue(window.focusTarget === (atOnce || later ? outside : list.view))
+        }
+    }
+
     func testTheDividerSavesAWidthThatLeavesRoomForTheContent() {
         start()
         for (point, expected) in [(420.4, 420), (100, 300), (900, 620)] as [(CGFloat, CGFloat)] {

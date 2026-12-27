@@ -363,6 +363,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var accountPeer: Peer? { header.accountPeer }
     public var restrictionInfo: PeerAccessRestrictionInfo? { header.restrictionInfo }
     public var cachedData: CachedPeerData? { header.cachedData }
+    public var formerGroup: PeerId? { (cachedData as? CachedChannelData)?.migrationReference?.maxMessageId.peerId }
     public var presence: TelegramUserPresence? { header.presence }
     public var notificationSettings: TelegramPeerNotificationSettings? { header.notificationSettings }
     public var mutedByDefault: Bool { header.mutedByDefault }

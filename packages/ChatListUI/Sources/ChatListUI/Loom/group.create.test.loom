@@ -199,11 +199,24 @@ test "timer 2147483647" {
 
 test "the add row asks for members and a member row offers removal" {
     tap("add")
-    expectCall("ui.pickPeers", args: ["added", ["kind": "users", "title": "Select users", "exclude": ["100", "101", "102"]]], count: 1)
+    expectCall("ui.pickPeers", args: ["added", ["kind": "users", "title": "Select users", "exclude": ["100", "101", "102"], "limit": 197]], count: 1)
     tap("101")
     expectCall("ui.menu", count: 1)
     handle("memberMenu", args: ["101"])
     expect(state("peerIds") == ["100", "102"])
+}
+
+test "adding members obeys the group limit in the picker, in the list and on create" {
+    set(options: ["ready": true], limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000], peerIds: ["100"], name: "Team")
+    expect(element("add").exists)
+    tap("add")
+    expectCall("ui.pickPeers", args: ["added", ["kind": "users", "title": "Select users", "exclude": ["100"], "limit": 1]], count: 1)
+    handle("added", args: [["101", "102"]])
+    expect(state("peerIds") == ["100", "101"] && !element("add").exists)
+    handle("open", args: ["add"])
+    expectCall("ui.pickPeers", count: 1)
+    handle("done")
+    expectCall("peers.createGroup", args: ["Team", ["100", "101"], 86400, "", false, false], count: 1)
 }
 
 test "the timer row opens the timer menu" {

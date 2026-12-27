@@ -121,7 +121,6 @@ do {
     }
     start.window.drawsToFile = arguments.contains("--shot")
     let closing = StartClosing(start.window) { program.staysInTray = $0 }
-    registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample, story: story)
         try runPages?(start)
@@ -130,7 +129,7 @@ do {
     } else {
         start.start()
     }
-    registerShare(in: folder)
+    if sample == nil { registerProgram(in: folder) }
     let finished = try withExtendedLifetime(closing) { try program.run(start.window, title: "Telegram", buttons: windowButtons) }
     start.finish(restart: restart)
     exit(finished && start.unopened == nil ? 0 : 1)

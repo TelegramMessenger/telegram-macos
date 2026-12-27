@@ -13,6 +13,7 @@
     "modalCloseTrailing": 1,
     "toastMeasureInWindow": 1,
     "chatStackBack": 1,
+    "alertShowsAppName": 0,
     "messageMenuLayout": 1,
     "compactPlayer": 1,
     "newsInterestLeading": 10,

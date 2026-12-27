@@ -23,7 +23,7 @@ extension ChatHistoryMediaModeTests {
         UITestBootstrap.install()
         installChatHeaderPanelsHooksIfNeeded()
         let context = try makeLoomContext(), bounds = NSRect(x: 0, y: 0, width: 600, height: 480)
-        let container = LoomHostView(frame: bounds), window = UITestBootstrap.window(size: bounds.size); defer { window.close() }
+        let container = LoomHostView(frame: bounds), window = UITestBootstrap.keyWindow(size: bounds.size); defer { window.close() }
         context.playbackWindow = window; window.show(container)
         let viewport = bounds, screen = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: bounds, chatTheme: theme, page: nil))
         let root = screen.view, slots = screen.slots
@@ -93,6 +93,10 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(slots.contains(ObjectIdentifier(results)))
         setSearch(header, .init(main: .none), animated: true)
         XCTAssertTrue(header.searchController == nil && document.view.element(id: "glass.panels") == nil && searchResult.messages.isEmpty && results.superview == nil)
+        window.makeFirstResponder(try openSearch().field.textInput)
+        window.set(.Tab, nil, with: window, priority: .low) { _ in XCTFail("Tab left the search field"); return .invoked }
+        window.sendEvent(UITestBootstrap.key(48, [], characters: "\t", in: window))
+        setSearch(header, .init(main: .none), animated: true)
 
         _ = context.account.postbox.transaction { $0.updatePeersInternal([group, author, self.user(context.peerId, name: "Me")], update: { $1 }); $0.updatePeerCachedData(peerIds: [peerId]) { _, _ in CachedGroupData().withUpdatedParticipants(.init(participants: [.member(id: author.id, invitedBy: author.id, invitedAt: 0, rank: nil)], version: 0)) } }.start()
         let sender = try openSearch(), shown = Set(root.subviews.map(ObjectIdentifier.init)); sender.initToken()

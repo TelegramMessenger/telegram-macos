@@ -279,10 +279,10 @@ public final class ChatInteraction {
         if let token = request.token { request.journey?.failedReplacement(token, reason: reason) }
     }
 
-    public func applyMediaReplacement(_ media: Media, request: ChatMediaReplacementRequest?) {
+    public func applyMediaReplacement(_ media: Media, request: ChatMediaReplacementRequest?, editedData: OpaqueEditedImageData? = nil) {
         guard let request, isCurrentMediaReplacement(request) else { return }
         mediaReplacementId = nil
-        update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(media) } } }
+        update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedMedia(media, editedData: editedData) } } }
         if let token = request.token { request.journey?.appliedReplacement(token) }
     }
 
@@ -411,7 +411,9 @@ public final class ChatInteraction {
         }
     }
     private let modifyDisposable:MetaDisposable = MetaDisposable()
-    private let draftReading = MetaDisposable()
+    private let draftReading = MetaDisposable(), formerDraft = MetaDisposable()
+    private var givenDraft: ChatTextInputState?
+    private weak var heir: ChatInteraction?
     private var drafts = DraftSaves(stored: SavedDraft())
     private let recordingSubmissions = DisposableSet()
     private let startBotDisposable:MetaDisposable = MetaDisposable()
@@ -463,12 +465,6 @@ public final class ChatInteraction {
     public var presentationUpdates: Signal<ChatPresentationUpdate, NoError> {
         publisher.fullSignal |> filter { [weak self] update in
             self?.presentation == update.value
-        }
-    }
-
-    public var selectionUpdates: Signal<ChatPresentationSliceUpdate<ChatInterfaceSelectionState?>, NoError> {
-        return publisher.selectionSignal |> filter { [weak self] update in
-            self?.presentation.selectionState == update.value
         }
     }
 
@@ -891,14 +887,8 @@ public final class ChatInteraction {
     }
     
     public func suggestPost() {
-        self.update({
-            $0.updatedInterfaceState {
-                $0.withUpdatedSuggestPost(.init(amount: nil, date: nil, mode: .new))
-            }
-        })
-        if let data = self.presentation.interfaceState.suggestPost {
-            editPostSuggestion(data)
-        }
+        update { $0.updatedInterfaceState { $0.withUpdatedSuggestPost(.init(amount: nil, date: nil, mode: .new)) } }
+        if let data = presentation.interfaceState.suggestPost { editPostSuggestion(data) }
     }
 
     public func editPostSuggestion(_ data: ChatInterfaceState.ChannelSuggestPost) {
@@ -1095,11 +1085,8 @@ public final class ChatInteraction {
         self.update({$0.withUpdatedEffectiveInputState(ChatTextInputState())})
     }
     public func clearContextQuery() {
-        if case let .contextRequest(addressName, _) = self.presentation.inputContext {
-            let str = "@" + addressName + " "
-            let state = ChatTextInputState(inputText: str, selectionRange: str.length ..< str.length, attributes: [])
-            self.update({$0.withUpdatedEffectiveInputState(state)})
-        }
+        guard case let .contextRequest(addressName, _) = presentation.inputContext else { return }
+        update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "@" + addressName + " ")) }
     }
     
     public func canSendScheduledMessage(_ message: Message) -> Bool {
@@ -1155,10 +1142,7 @@ public final class ChatInteraction {
     }
     
     public func updateInput(with text:String) {
-        if self.presentation.state == .normal {
-            let state = ChatTextInputState(inputText: text, selectionRange: text.length ..< text.length, attributes: [])
-            self.update({$0.withUpdatedEffectiveInputState(state)})
-        }
+        if presentation.state == .normal { update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: text)) } }
     }
 
     @discardableResult public func appendTextObserved(_ text: Updated_ChatTextInputState, selectedRange: Range<Int>? = nil, analyticsContext: AnalyticsContext) -> Range<Int> {
@@ -1195,38 +1179,28 @@ public final class ChatInteraction {
         let analyticsContext = captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
-        let sessionId = mediaEditSessionId
-        if let editState = self.presentation.interfaceState.editState {
-            let oldState = ChatEditState(message: editState.message)
-            if force {
-                self.update({$0.withoutEditMessage().updatedUrlPreview(nil)})
-            } else {
-                switch editState.loadingState {
-                case .loading, .progress:
-                    if userInitiated { mediaEditJourney?.cancelSubmission() }
-                    mediaEditSubmissionId = nil
-                    editDisposable.set(nil)
-                    self.update({$0.updatedInterfaceState({$0.updatedEditState({$0?.withUpdatedLoadingState(.none)})})})
-                    return
-                default:
-                    if oldState.inputState.inputText != editState.inputState.inputText, !editState.inputState.inputText.isEmpty {
-                        let spec = ChatPresentationDocument.actions.record("editCancel")
-                        LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { [weak self] answer in
-                            guard answer.ok else { return }
-                            let presentation = analyticsContext.beginPresentation()
-                            defer { presentation.end() }
-                            guard let self, self.mediaEditSessionId == sessionId else { return }
-                            if userInitiated { self.mediaEditJourney?.cancel() }
-                            self.update({$0.withoutEditMessage().updatedUrlPreview(nil)})
-                        }
-                    } else {
-                        if userInitiated { mediaEditJourney?.cancel() }
-                        self.update({$0.withoutEditMessage().updatedUrlPreview(nil)})
-                    }
-                }
-            }
+        guard let editState = presentation.interfaceState.editState else { return }
+        if !force, editState.loadingState != .none {
+            if userInitiated { mediaEditJourney?.cancelSubmission() }
+            mediaEditSubmissionId = nil
+            editDisposable.set(nil)
+            update { $0.updatedInterfaceState { $0.updatedEditState { $0?.withUpdatedLoadingState(.none) } } }
+            return
         }
-        
+        let sessionId = mediaEditSessionId
+        let discard = { [weak self] in
+            guard let self, self.mediaEditSessionId == sessionId else { return }
+            if !force, userInitiated { self.mediaEditJourney?.cancel() }
+            self.update { $0.withoutEditMessage().updatedUrlPreview(nil) }
+        }
+        guard !force, editState.editMedia != .keep || (!editState.inputState.inputText.isEmpty && editState.hasUnsavedChanges) else { return discard() }
+        let spec = ChatPresentationDocument.actions.record("editCancel")
+        LoomAppUI.ask(spec?["text"]?.asString ?? "", ok: spec?["ok"]?.asString, cancel: spec?["cancel"]?.asString, for: context.window) { answer in
+            guard answer.ok else { return }
+            let presentation = analyticsContext.beginPresentation()
+            defer { presentation.end() }
+            discard()
+        }
     }
     
     public func invokeInitialAction(includeAuto: Bool = false, animated: Bool = true, action: ChatInitialAction? = nil) {
@@ -1564,6 +1538,34 @@ public final class ChatInteraction {
         }))
     }
 
+    public func giveDraft(to next: ChatInteraction) {
+        (heir, next.givenDraft) = (next, storesDraft ? presentation.interfaceState.inputState : nil)
+        setSendWindowText { nil }
+        update(animated: false) { $0.updatedInterfaceState { $0.withUpdatedDraft(.init()).withUpdatedReplyMessageId(nil) } }
+        saveState()
+    }
+
+    private func takeDraft(_ draft: ChatTextInputState) {
+        let own = presentation.interfaceState.inputState, above = draft.textInputState().appending(.init(string: "\n"))
+        guard !draft.inputText.isEmpty, !own.inputText.hasPrefix(draft.inputText) else { return }
+        let joined = own.inputText.isEmpty ? draft : above.appending(own.textInputState()).textInputState()
+        update(animated: false) { $0.updatedInterfaceState { $0.withUpdatedDraft(joined.withUpdatedRange(joined.inputText.length ..< joined.inputText.length)) } }
+        saveState()
+    }
+
+    public func takeDraft() {
+        guard storesDraft else { return }
+        takeDraft(givenDraft ?? .init())
+        givenDraft = nil
+        guard let group = presentation.formerGroup, chatLocation.threadId == nil else { return }
+        let peers = context.engine.peers
+        formerDraft.set((peers.getOpaqueChatInterfaceState(peerId: group, threadId: nil) |> deliverOnMainQueue).start(next: { [weak self] stored in
+            guard let self, let left = stored?.synchronizeableInputState else { return }
+            self.takeDraft(ChatInterfaceState().withUpdatedSynchronizeableInputState(left).inputState)
+            _ = peers.setOpaqueChatInterfaceState(peerId: group, threadId: nil, state: .init(opaqueData: nil, historyScrollMessageIndex: nil, mediaDraftState: nil, synchronizeableInputState: nil)).startStandalone()
+        }))
+    }
+
     private func share(_ state: ChatInterfaceState, previous: SavedDraft) { Self.storedDrafts.putNext((ObjectIdentifier(self), richTextDraftKey, state, drafts.isTaken, previous)) }
 
     private func follow(_ draft: StoredDraft) {
@@ -1586,6 +1588,7 @@ public final class ChatInteraction {
         let field = SavedDraft(presentation.interfaceState), missed = field == drafts.stored || field != SavedDraft(savedInterfaceState) ? missedDraft : nil
         setSendWindowText { nil }
         if let missed { adopt(missed) }
+        heir?.takeDraft(presentation.interfaceState.inputState)
     }
 
     public func setSendWindowText(_ text: @escaping () -> ChatTextInputState?) {
@@ -1659,9 +1662,8 @@ public final class ChatInteraction {
         requestSessionId.dispose()
         editDisposable.dispose()
         draftReading.dispose()
-        update({ _ in
-            return ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode)
-        })
+        formerDraft.dispose()
+        update { _ in ChatPresentationInterfaceState(chatLocation: self.chatLocation, chatMode: self.mode) }
         voiceTranscriptionStorage?.dismiss(animated: false, keepsRecording: false)
         voiceTranscriptionStorage = nil
     }

@@ -127,14 +127,8 @@ public final class LoomEmbeddedScreen {
         let identities = Self.identities(of: appearance)
         if appliedAppearance == appearance, appliedThemeAndLanguage == identities { return nil }
         let refreshesContext = appliedThemeAndLanguage.language != identities.language || appliedAppearance.timeZone != appearance.timeZone
-        appliedAppearance = appearance
-        appliedThemeAndLanguage = identities
-        let base: LoomUIContext
-        if let override = presentationOverride, override !== appearance.presentation, let context = Self.overrideContext(override, language: appearance.language) {
-            base = context
-        } else {
-            base = refreshesContext ? environment.refresh() : environment.refreshTheme()
-        }
+        (appliedAppearance, appliedThemeAndLanguage) = (appearance, identities)
+        let base = overridden(appearance) ?? (refreshesContext ? environment.refresh() : environment.refreshTheme())
         let context = refreshesContext
             ? source.viewContext(base, document: document, origin: origin, libraries: libraries, resolver: environment.resolver)
             : styled(base)
@@ -145,13 +139,11 @@ public final class LoomEmbeddedScreen {
         LoomSkinHost.apply(context, id: source.id, document: document, origin: origin)
     }
 
-    private func applyPresentationOverride() {
-        if let override = presentationOverride, override !== appliedAppearance.presentation, let context = Self.overrideContext(override, language: appliedAppearance.language) {
-            view.update(theme: styled(context))
-        } else {
-            view.update(theme: styled(environment.currentContext))
-        }
+    private func overridden(_ appearance: Appearance) -> LoomUIContext? {
+        presentationOverride.flatMap { $0 === appearance.presentation ? nil : Self.overrideContext($0, language: appearance.language) }
     }
+
+    private func applyPresentationOverride() { view.update(theme: styled(overridden(appliedAppearance) ?? environment.currentContext)) }
 
     private static weak var overridePresentation: TelegramPresentationTheme?
     private static weak var overrideLanguage: AnyObject?
@@ -191,9 +183,7 @@ public final class LoomEmbeddedScreen {
     private func applyOverride(_ document: Document, origin: LoomScreenOrigin, id: String) {
         guard LoomScreenSource.acceptsOverride(origin, id: id) else { return }
         guard document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
-        skinGeneration = LoomSkinHost.generation
-        self.document = document
-        self.origin = origin
+        (skinGeneration, self.document, self.origin) = (LoomSkinHost.generation, document, origin)
         view.trust = trust
         #if DEBUG
         view.applyScreenDefaults(from: document, resetBackground: true)

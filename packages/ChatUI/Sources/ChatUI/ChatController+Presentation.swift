@@ -129,13 +129,13 @@ extension ChatController {
             updateCaptureExclusion(peer.id.isSecretChat)
         }
 
-        if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil,
-           let updatedGroup = value.peer as? TelegramGroup, let upgradedToPeerId = updatedGroup.migrationReference?.peerId,
-           navigationController?.controller === self.page {
-            let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(upgradedToPeerId.toInt64()))]) as! LoomScreenController
+        if let group = oldValue.peer as? TelegramGroup, group.migrationReference == nil, let supergroup = (value.peer as? TelegramGroup)?.migrationReference?.peerId, navigationController?.controller === page {
+            let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(supergroup.toInt64()))]) as! LoomScreenController
+            if let next = ChatController.binding(controller)?.chatInteraction { chatInteraction.giveDraft(to: next) }
             navigationController?.removeAll()
             navigationController?.push(controller, false, style: .none)
         }
+        if value.formerGroup != oldValue.formerGroup, appliedInitialHistory { chatInteraction.takeDraft() }
 
         if value.recordingState != oldValue.recordingState {
             genericView.syncScreenChrome(animated ? "panels" : .null)

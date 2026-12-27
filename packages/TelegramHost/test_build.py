@@ -1178,6 +1178,54 @@ class ResourceStagingTests(unittest.TestCase):
             self.assertEqual((self.output / "en.lproj/Localizable.strings").read_text(), "source")
             self.assertEqual(extra.read_text(), "keep")
 
+    def test_windows_official_skins_discard_only_missing_sidecars_of_copied_archives(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        for name in ("changed", "signed", "retired"):
+            (source / (name + ".tgskin")).write_text("old")
+            (source / (name + ".tgskin.sig")).write_text("old signature")
+        target = self.output / source.name
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            build.place(source, self.output)
+            (source / "changed.tgskin").write_text("new")
+            (source / "changed.tgskin.sig").unlink()
+            (source / "signed.tgskin").write_text("new signed")
+            (source / "signed.tgskin.sig").write_text("new signature")
+            (source / "retired.tgskin").unlink()
+            (source / "retired.tgskin.sig").unlink()
+            (source / "directory.tgskin").write_text("new")
+            (target / "directory.tgskin.sig").mkdir()
+            (target / "directory.tgskin.sig" / "keep").write_text("untouched")
+            (target / "custom.txt").write_text("keep")
+            build.place(source, self.output)
+            self.assertEqual((target / "changed.tgskin").read_text(), "new")
+            self.assertFalse((target / "changed.tgskin.sig").exists())
+            self.assertEqual((target / "signed.tgskin.sig").read_text(), "new signature")
+            self.assertEqual((target / "retired.tgskin.sig").read_text(), "old signature")
+            self.assertEqual((target / "directory.tgskin.sig/keep").read_text(), "untouched")
+            self.assertEqual((target / "custom.txt").read_text(), "keep")
+
+    @unittest.skipIf(sys.platform == "win32", "creating symlinks may require privileges on Windows")
+    def test_windows_official_skin_sidecar_link_is_not_removed(self):
+        source = self.root / "OfficialSkins"
+        source.mkdir()
+        (source / "linked.tgskin").write_text("new")
+        archive = self.root / "outside.tgskin"
+        archive.write_text("external archive")
+        (source / "source-link.tgskin").symlink_to(archive)
+        target = self.output / source.name
+        target.mkdir()
+        outside = self.root / "outside.sig"
+        outside.write_text("untouched")
+        sidecar = target / "linked.tgskin.sig"
+        sidecar.symlink_to(outside)
+        (target / "source-link.tgskin.sig").write_text("keep")
+        with patch.multiple(build, SYSTEM="Windows", OFFICIAL_SKINS=source):
+            build.place(source, self.output)
+        self.assertTrue(sidecar.is_symlink())
+        self.assertEqual(outside.read_text(), "untouched")
+        self.assertEqual((target / "source-link.tgskin.sig").read_text(), "keep")
+
 
 class CallPreflightTests(unittest.TestCase):
     def setUp(self):

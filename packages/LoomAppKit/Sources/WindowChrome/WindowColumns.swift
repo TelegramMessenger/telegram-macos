@@ -20,6 +20,8 @@ public final class WindowColumns: LoomSplitDelegate {
     public var didChange: ((LoomSplitState) -> Void)?
     public var canFold: () -> Bool = { true }
     public var emptyPage: (() -> LoomScreenHost)?
+    public var holdsKeyboard: (LoomPlatformView) -> Bool = { _ in false }
+    private var displaced: (field: LoomFocusTarget, host: LoomPlatformView, holder: LoomFocusTarget?)?
     private let settings: Settings
     private let list: () -> LoomScreenHost
     private let content: LoomNavigationHost
@@ -42,6 +44,7 @@ public final class WindowColumns: LoomSplitDelegate {
         let narrow = state == .minimisize && !split.isAutoMinimisize
         if settings.isNarrow() != narrow { settings.setNarrow(narrow) }
         split.mustMinimisize = narrow
+        keepKeyboard()
         willChange?(state)
         let list = list()
         switch state {
@@ -63,6 +66,22 @@ public final class WindowColumns: LoomSplitDelegate {
         }
         if state == .single, content.empty !== list { content.empty = list }
         didChange?(state)
+        DispatchQueue.main.async { [weak self] in self?.returnKeyboard(narrow: state == .single) }
+    }
+
+    private func keepKeyboard() {
+        var host: LoomPlatformView = split.view
+        guard displaced == nil, let field = host.window?.focusTarget, holdsKeyboard(host) else { return }
+        while let next = host.subviews.first(where: holdsKeyboard) { host = next }
+        displaced = (field, host, nil)
+    }
+
+    private func returnKeyboard(narrow: Bool) {
+        guard let (field, host, holder) = displaced else { return }
+        let taken = split.view.window?.focusTarget
+        if host.window == nil && narrow { return displaced = (field, host, holdsKeyboard(split.view) ? taken : nil) }
+        displaced = nil
+        if !host.isHiddenOrHasHiddenAncestor && (taken == nil || taken === holder) { host.window?.makeFirstResponder(field) }
     }
 
     public func splitViewIsCanMinimisize() -> Bool { canFold() }

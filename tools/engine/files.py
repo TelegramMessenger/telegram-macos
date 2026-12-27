@@ -2,11 +2,13 @@ import io
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 import time
+from collections import deque
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -117,16 +119,18 @@ def mirror(source, target, kept=()):
             remove(target / entry)
     for entry in names.difference(kept):
         old, new = target / entry, source / entry
-        if old.is_symlink() or old.exists() and old.is_dir() != new.is_dir():
+        new_is_dir = new.is_dir()
+        try:
+            info = old.lstat()
+        except FileNotFoundError:
+            info = None
+        if info and (stat.S_ISLNK(info.st_mode) or stat.S_ISDIR(info.st_mode) != new_is_dir):
             remove(old)
-        if new.is_dir():
+            info = None
+        if new_is_dir:
             mirror(new, old, kept)
-        elif (
-            not old.exists()
-            or old.stat().st_size != new.stat().st_size
-            or old.read_bytes() != new.read_bytes()
-        ):
-            if old.exists() and old.stat().st_nlink > 1:
+        elif info is None or info.st_size != new.stat().st_size or old.read_bytes() != new.read_bytes():
+            if info is not None and info.st_nlink > 1:
                 with tempfile.TemporaryDirectory(dir=old.parent) as scratch:
                     pending = Path(scratch) / old.name
                     shutil.copyfile(new, pending)
@@ -141,7 +145,8 @@ def listed(folder):
     found = set()
     for parent, folders, names in os.walk(folder):
         folders[:] = [name for name in folders if name not in BUILT]
-        found.update((Path(parent) / name).relative_to(folder).as_posix() for name in names if name not in BUILT)
+        relative = Path(parent).relative_to(folder)
+        found.update((relative / name).as_posix() for name in names if name not in BUILT)
     return found
 
 
@@ -161,15 +166,15 @@ def sections(patch):
 
 
 def hunks(section):
-    body = lines(section)[2:]
+    body = deque(lines(section)[2:])
     while body:
-        header = HUNK.match(body.pop(0))
+        header = HUNK.match(body.popleft())
         if header is None:
             raise ValueError("a hunk header is missing")
         start, before, after = int(header[1]), int(header[2] or 1), int(header[4] or 1)
         changes = []
         while before > 0 or after > 0 or body and body[0].startswith(b"\\"):
-            line = body.pop(0) if body else b""
+            line = body.popleft() if body else b""
             kind, text = (b" ", line) if line == b"\n" else (line[:1], line[1:])
             if kind == b"\\":
                 changes[-1] = (changes[-1][0], changes[-1][1].removesuffix(b"\n"))

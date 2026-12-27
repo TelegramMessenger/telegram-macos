@@ -4,12 +4,7 @@ import Postbox
 import SwiftSignalKit
 
 public extension TelegramApplicationIcons.Icon {
-    var isPremium: Bool {
-        if let fileName = file.fileName, fileName.contains("Premium") {
-            return true
-        }
-        return false
-    }
+    var isPremium: Bool { file.fileName?.contains("Premium") == true }
 
     static let defaultIconName = "Default.icns"
 }

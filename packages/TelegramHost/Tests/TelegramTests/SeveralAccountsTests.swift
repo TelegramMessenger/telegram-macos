@@ -242,6 +242,7 @@ final class SeveralAccountsTests: OfflineAccountsTestCase {
         installCalls()
         AppHooks.install { nil }
         AppHooks.installChat()
+        (Platform.current.captureDevices as? HeadlessCaptureDevices)?.microphones = [HeadlessMicrophoneInput(uniqueID: "microphone")]
         let calling = ChatNavigationHooks.startPhoneCall(context, person(9), false)
         defer { calling.dispose() }
         let song = folder.appendingPathComponent("song.mp3")

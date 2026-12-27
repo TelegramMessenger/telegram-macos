@@ -409,12 +409,11 @@ private final class LoomStickerFileMedia: LoomMediaContent {
     private func traceMissingStill(_ file: TelegramMediaFile, data: MediaResourceData) {
         #if DEBUG
         let head = MediaBoxContent.read(path: data.storagePath, offset: 0, count: 16).map { $0.map { String(format: "%02x", $0) }.joined() } ?? "unreadable"
-        let route: String
-        if file.mimeType == "image/webp" {
-            route = "inline-layer(webp)"
+        let route: String = if file.mimeType == "image/webp" {
+            "inline-layer(webp)"
         } else if file.isVideoSticker || file.fileName == "webm-preview" {
-            route = "inline-layer(video)"
-        } else { route = "inline-layer(lottie)" }
+            "inline-layer(video)"
+        } else { "inline-layer(lottie)" }
         let dimensions = file.dimensions.map { "\($0.width)x\($0.height)" } ?? "none"
         let line = "sticker still missing: resource=\(file.resource.id.stringRepresentation) mime=\(file.mimeType) fileName=\(file.fileName ?? "none") size=\(file.size.map { String($0) } ?? "none") stored=\(data.size) dimensions=\(dimensions) animated=\(file.isAnimatedSticker) video=\(file.isVideoSticker) route=\(route) head=\(head) attempt=\(retriedStills.contains(file.fileId) ? 2 : 1)"
         if !NewsTraceMonitor.log(line) { NSLog("%@", line) }
@@ -484,15 +483,9 @@ final class LoomAudioObserver: APDelegate {
 
     static func record(_ controller: APController?) -> LoomRecord {
         guard let song = controller?.currentSong else { return ["id": .string(""), "inlineId": .string(""), "playing": .bool(false)] }
-        let id: MessageId?
-        let inlineId: Int64?
-        switch song.stableId {
-        case let .message(message):
-            id = message.id
-            inlineId = nil
-        case let .id(value):
-            id = value.base as? MessageId
-            inlineId = value.base as? Int64
+        let (id, inlineId): (MessageId?, Int64?) = switch song.stableId {
+        case let .message(message): (message.id, nil)
+        case let .id(value): (value.base as? MessageId, value.base as? Int64)
         }
         let phase: String = switch song.state {
         case .waiting: "waiting"

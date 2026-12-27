@@ -317,14 +317,6 @@ final class ControllerWindowTests: XCTestCase {
         controller.viewDidAppear(false)
         return controller
     }
-
-    private func key(_ key: KeyboardKey, in window: Window, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key.rawValue))
-    }
-}
-
-private final class KeyWindow: Window {
-    override var isKeyWindow: Bool { true }
 }
 
 private final class PasteProbeEditor: NSTextView {

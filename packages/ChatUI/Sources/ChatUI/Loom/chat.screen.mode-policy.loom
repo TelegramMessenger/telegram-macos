@@ -59,7 +59,8 @@ func leaveChat(raw) = raw.recording ? ["blocked": true]
     : raw.linkChanged ? ["text": l10n("Chat.Alert.Unsaved"), "ok": l10n("Chat.Alert.Unsaved.Reset")]
     : raw.historyCount == 0 ? emptyReplyPrompt(raw.contents) : nil
 
-func escapeAction(raw) = raw.sidebar ? "sidebar"
+func escapeAction(raw) = raw.textSelected && !raw.selecting && !raw.reporting ? "textSelection"
+    : raw.sidebar ? "sidebar"
     : raw.transcribing ? "transcription"
     : raw.themeEditing ? "theme"
     : raw.botMenu ? "botMenu"

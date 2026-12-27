@@ -183,11 +183,10 @@ private func storyReactionArtwork(account: Account, reaction: MessageReaction.Re
 }
 
 private func makeStoryReactionPicker(context: any AppAccountContext, reaction: EditImageCanvasReaction, select: @escaping (EditImageCanvasReaction) -> Void) -> LoomScreenController? {
-    let selection: EmojiesSectionRowItem.SelectedItem.Source?
-    switch reaction.reaction {
-    case let .builtin(value): selection = .builtin(value)
-    case let .custom(fileId): selection = .custom(fileId)
-    case .stars: selection = nil
+    let selection: EmojiesSectionRowItem.SelectedItem.Source? = switch reaction.reaction {
+    case let .builtin(value): .builtin(value)
+    case let .custom(fileId): .custom(fileId)
+    case .stars: nil
     }
     let panel = EmojiesPanel(selectedItems: selection.map { [.init(source: $0, type: .normal)] } ?? [])
     guard let picker = LoomScreens.controller("entertainment.emojies", context: context, state: ["mode": "reactions"], native: ["panel": panel]) as? LoomScreenController else { return nil }

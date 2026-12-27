@@ -125,9 +125,9 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
         let pages = active.state |> deliverOnMainQueue |> map { [weak self] state -> (EngineStoryViewListContext.State, Bool)? in
             guard let self else { return nil }
             if state.loadMoreToken != nil { self.active?.loadMore() }
-            let pending = state.items.isEmpty && state.loadMoreToken != nil
+            let pending = state.items.isEmpty && (state.loadMoreToken != nil || state.totalCount > 0)
             if !pending || state.totalCount == 0 { lastPage = state; return (state, pending) }
-            return previous.map { ($0, true) }
+            return (previous ?? state, true)
         }
         return (combineLatest(queue: .mainQueue(), pages, HiddenChatsContext.context(for: context.account).visibility) |> mapToSignal { [postbox = context.account.postbox] page, visibility -> Signal<Value, NoError> in
             guard let (state, pending) = page else { return .single(.null) }
