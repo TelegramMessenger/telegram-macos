@@ -111,3 +111,18 @@ test "a pin without an address asks for the address" {
     expectCall("ui.shake", args: ["address"], count: 1)
     expectCall("business.setLocation", count: 0)
 }
+
+test "the page waits for the server and keeps a refused change" {
+    scenario("refused")
+    set(loc: ["enabled": false, "address": "", "lat": nil, "lon": nil], address: "Tashkent")
+    handle("edited")
+    handle("done")
+    handle("done")
+    expect(saving.loading)
+    expectCall("ui.toast", count: 0)
+    advance(400)
+    expect(!saving.loading && changed && address == "Tashkent")
+    expectCall("business.setLocation", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}

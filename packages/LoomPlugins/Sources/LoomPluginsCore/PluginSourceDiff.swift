@@ -2,9 +2,6 @@ import Foundation
 import TelegramRust
 
 public enum LoomPluginSourceDiff {
-    static let contextLines = 3
-    static let maxCells = 1_000_000
-    static let maxOutput = 400_000
 
     enum Edit: Equatable {
         case same(String)

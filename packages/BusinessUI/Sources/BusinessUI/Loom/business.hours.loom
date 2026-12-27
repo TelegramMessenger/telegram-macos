@@ -1,6 +1,7 @@
 title "Business.Hours.Title"
 meta done = "Navigation.Done"
 meta doneEnabled = "changed"
+meta doneState = "saving"
 meta ready = "hours"
 meta analytics = "settings.business.hours"
 meta priority = "medium"
@@ -16,6 +17,7 @@ state hours = ["ready": false, "enabled": false, "timezone": "", "days": [], "sa
 state zones = nil from business.timezones()
 state openDay = -1
 state changed = false
+state saving = nil
 state unsaved = false from ui.unsaved(changed)
 
 func dayTitle(i) = [l10n("Weekday.Monday"), l10n("Weekday.Tuesday"), l10n("Weekday.Wednesday"), l10n("Weekday.Thursday"), l10n("Weekday.Friday"), l10n("Weekday.Saturday"), l10n("Weekday.Sunday")][i]
@@ -75,14 +77,20 @@ on zonePicked(id) {
     emit("edited")
 }
 on done() {
-    if !hours.ready || !changed { return }
+    if !hours.ready || !changed || saving?.loading == true { return }
     let s = schedule()
     if s == "invalid" {
         ui.info(l10n("Business.Hours.IntersectionError"))
     } else {
-        business.setHours(s)
-        ui.toast(l10n("Business.Updated"))
-        ui.done()
+        saving = ["loading": true]
+        try {
+            await business.setHours(s)
+            ui.toast(l10n("Business.Updated"))
+            ui.done()
+        } catch e {
+            if e != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        saving = ["loading": false]
     }
 }
 
@@ -140,4 +148,4 @@ SettingsPage(sections: [
             }
         }
     }
-}
+}.busy(saving?.loading == true)

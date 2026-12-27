@@ -9,6 +9,14 @@
     }
   },
   "scenarios": {
+    "refused": {
+      "libraries": {
+        "business.setLocation": {
+          "error": "refused",
+          "delayMs": 400
+        }
+      }
+    },
     "address": {
       "state": {
         "loc": {

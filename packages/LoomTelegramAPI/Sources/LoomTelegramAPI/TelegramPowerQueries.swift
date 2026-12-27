@@ -245,7 +245,6 @@ private struct MessageSearchReader {
 
 public enum TelegramMessageAnalyticsEngine {
     public static let hardMessageCap = 5_000
-    public static let hardTopWordsCap = 50
     private static let computeQueue = DispatchQueue(
         label: "org.telegram.loom.analytics.compute",
         qos: .userInitiated,
@@ -453,7 +452,6 @@ public struct TelegramSearchDocument {
 }
 
 public enum TelegramRankedSearchEngine {
-    public static let hardScanCap = 10_000
     public static let maxQueryBytes = 1_024
     private static let searchQueue = DispatchQueue(
         label: "org.telegram.loom.search.ranked",

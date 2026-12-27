@@ -5,6 +5,40 @@ extension LoomAppDataWrite: AppDataOperation {
     func canonicalize(_ args: [Value]) -> [Value]? {
         switch validation(args) {
         case .identity: return args
+        case .setChatbot(let rawConfig):
+            if rawConfig == .null { return [.null] }
+            guard case let .record(fields) = rawConfig, let bot = fields["bot"].flatMap(LoomAppData.peerId),
+                  let peers = LoomAppData.peerIds(fields["peers"] ?? .list([]), limit: 500), let excluded = LoomAppData.peerIds(fields["excluded"] ?? .list([]), limit: 500),
+                  let categories = LoomAppData.businessCategories(fields["categories"] ?? .list([])),
+                  let rights = LoomAppData.integer(fields["rights"] ?? .int(0)), (0...Int(Int32.max)).contains(rights) else { return nil }
+            return [.record(["bot": .string(bot), "exclude": .bool(fields["exclude"]?.isTruthy ?? true), "categories": .list(categories.map(Value.string)),
+                             "peers": .list(peers.map(Value.string)), "excluded": .list(excluded.map(Value.string)), "rights": .int(rights)])]
+        case .setBusinessMessage(let rawKind, let rawDraft):
+            guard let kind = LoomAppData.businessMessageKind(rawKind) else { return nil }
+            if rawDraft == .null { return [.string(kind), .null] }
+            guard case let .record(fields) = rawDraft, let shortcutId = fields["shortcutId"].flatMap(LoomAppData.integer), (1...Int(Int32.max)).contains(shortcutId),
+                  let ids = LoomAppData.businessRecipients(fields["ids"] ?? .list([])) else { return nil }
+            var draft: LoomRecord = ["shortcutId": .int(shortcutId), "exclude": .bool(fields["exclude"]?.isTruthy ?? true), "ids": ids]
+            if kind == "away" {
+                guard let schedule = fields["schedule"]?.asString, ["always", "outside", "custom"].contains(schedule) else { return nil }
+                draft["schedule"] = .string(schedule)
+                draft["offline"] = .bool(fields["offline"]?.isTruthy == true)
+                if schedule == "custom" {
+                    guard let start = fields["start"].flatMap(LoomAppData.integer), let end = fields["end"].flatMap(LoomAppData.integer),
+                          (0...Int(Int32.max)).contains(start), (0...Int(Int32.max)).contains(end) else { return nil }
+                    draft["start"] = .int(start)
+                    draft["end"] = .int(end)
+                }
+            } else {
+                guard let period = fields["period"].flatMap(LoomAppData.integer), [7, 14, 21, 28].contains(period) else { return nil }
+                draft["period"] = .int(period)
+            }
+            return [.string(kind), .record(draft)]
+        case .setBusinessLocation(let rawAddress, let rawLat, let rawLon):
+            guard let address = LoomAppData.text(rawAddress, limit: 256) else { return nil }
+            if rawLat == .null && rawLon == .null { return [.string(address), .null, .null] }
+            guard let lat = rawLat.asDouble, let lon = rawLon.asDouble, (-90...90).contains(lat), (-180...180).contains(lon) else { return nil }
+            return [.string(address), .double(lat), .double(lon)]
         case .addContact(let rawPeerId, let rawFirstName, let rawLastName, let rawPhone, let rawNote, let rawSharePhone, let rawNoteEntities):
             guard args.count >= 6, let peer = LoomAppData.peerId(rawPeerId),
                   let firstName = LoomAppData.text(rawFirstName, limit: 256), let lastName = LoomAppData.text(rawLastName, limit: 256),

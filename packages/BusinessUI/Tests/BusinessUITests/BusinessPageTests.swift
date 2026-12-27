@@ -1,5 +1,6 @@
 import LoomCore
 import Postbox
+import SwiftSignalKit
 import TelegramCore
 import XCTest
 @testable import BusinessUI
@@ -40,5 +41,24 @@ final class BusinessPageTests: XCTestCase {
     func testCategoriesAreNamed() {
         XCTAssertEqual(Set(["existingChats", "newChats", "contacts", "nonContacts"].compactMap { BusinessChatPicker.category($0)?.peer.id }).count, 4)
         XCTAssertNil(BusinessChatPicker.category("friends"))
+    }
+
+    func testASettingIsSavedOnlyWhenTheServerKeepsIt() {
+        func save(_ value: String, server: String, cancels: Bool = false) -> (answer: String?, sent: [String], local: String) {
+            var local = "old", sent: [String] = [], answer: String?
+            let token = LoomCallToken { answer = (try? $0.get()) == nil ? "refused" : "saved" }
+            BusinessPage.save(value, over: Signal { $0.putNext(local); $0.putCompletion(); return EmptyDisposable }, refresh: Signal { subscriber in
+                if !cancels { local = server; subscriber.putCompletion() }
+                return EmptyDisposable
+            }, LoomCall(token: token) { _, _ in }) { value in
+                Signal { local = value; sent.append(value); $0.putCompletion(); return EmptyDisposable }
+            }
+            if cancels { token.cancel() }
+            return (answer, sent, local)
+        }
+        XCTAssertEqual(save("new", server: "new").answer, "saved")
+        XCTAssertEqual(save("new ", server: "new").answer, "saved")
+        XCTAssertEqual(save("new", server: "old").answer, "refused")
+        XCTAssert(save("new", server: "new", cancels: true) == (nil, ["new", "old"], "old"))
     }
 }

@@ -181,8 +181,6 @@ package final class MiniAppPayload {
 
 package enum MiniAppBridgeRules {
     package static let maxEventDataBytes = 32 * 1024 * 1024
-    package static let maxSendDataBytes = 4096, maxBiometryTokenBytes = 1024
-    package static let maxPopupTitleLength = 64, maxPopupMessageLength = 256, maxPopupButtonTextLength = 64, maxPopupButtonIdLength = 64, maxPopupButtons = 3
 
     package static func isVerifyAgeBot(botUsername: String?, configuredUsername: String) -> Bool {
         var r = miniAppCall(2) { $0.optStr(botUsername); $0.str(configuredUsername) }; return r?.bool() ?? false
