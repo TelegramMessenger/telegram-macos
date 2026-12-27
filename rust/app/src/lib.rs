@@ -71,6 +71,7 @@ mod menu_icons;
 mod model_wireframe;
 mod news_avatars;
 mod news_changes;
+mod message_preview;
 mod notification_store;
 mod png_pixels;
 mod png_writer;
@@ -219,6 +220,7 @@ loom_bridge::border! {
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
+    answer telegram_message_preview_cut = message_preview::cut;
 }
 
 loom_bridge::border! {

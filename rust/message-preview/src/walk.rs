@@ -3,6 +3,7 @@ use crate::table::*;
 const BLOCK: usize = 32;
 const HELD: [usize; 16] = [2, 3, 4, 4, 4, 4, 4, 2, 2, 2, 2, 4, 0, 0, 0, 0];
 const FARTHEST: usize = 4;
+const NON_JOINER: char = '\u{200C}';
 
 #[derive(Clone, Copy)]
 pub(crate) struct Letter {
@@ -122,6 +123,10 @@ impl<'a> Walk<'a> {
         self.letter(at).filter(|letter| letter.has(bits))
     }
 
+    fn leads_to_mark(&self, letter: Letter) -> bool {
+        letter.value == NON_JOINER && self.next_with(letter.end, COMBINING).is_some()
+    }
+
     fn with_joiner(&self, end: usize) -> usize {
         self.next_with(end, JOINER).map_or(end, |joiner| joiner.end)
     }
@@ -178,7 +183,10 @@ impl<'a> Walk<'a> {
         let Some(mut letter) = self.letter(start) else { return 0 };
         while shown < room && !letter.has(!(LETTER | HIDDEN | KOREAN)) {
             let mut next = self.letter(letter.end);
-            if next.is_some_and(|next| next.has(MARK | JOINER) || letter.joins_korean(next)) {
+            if let Some(next) = next
+                && next.has(MARK | JOINER | COMBINING | KOREAN | HIDDEN)
+                && (next.has(MARK | JOINER | COMBINING) || letter.joins_korean(next) || self.leads_to_mark(next))
+            {
                 break;
             }
             if letter.value.is_ascii() && next.is_some_and(|next| next.value.is_ascii()) {
@@ -319,6 +327,16 @@ impl<'a> Walk<'a> {
             return second.end;
         }
         bound.max(self.scene_end(first).unwrap_or(0))
+    }
+
+    pub fn end_with_mark(&mut self, next: Letter) -> Option<usize> {
+        if !next.has(MARK | JOINER | COMBINING | HIDDEN) {
+            return None;
+        }
+        let last = self.before.as_ref()?.letter;
+        let joined = matches!(last.value, NON_JOINER | '\u{200D}') && next.has(MARK | JOINER);
+        let unknown = next.has(COMBINING) && !next.has(MARK);
+        if joined || unknown || self.leads_to_mark(next) { self.end() } else { None }
     }
 
     pub fn end(&mut self) -> Option<usize> {
