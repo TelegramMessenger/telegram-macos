@@ -193,5 +193,11 @@ final class SystemLanguageTests: XCTestCase {
         XCTAssertNotNil(SystemLanguage.current.locale.regionCode)
         XCTAssertNotEqual(SystemLanguage.current.locale.regionCode, "001")
     }
+
+    func testTheRegionOfPhoneNumbersIsTheCountryOfWindows() {
+        var text = [WCHAR](repeating: 0, count: 10)
+        XCTAssertGreaterThan(GetUserDefaultGeoName(&text, 10), 0)
+        XCTAssertEqual(SystemLanguage.current.phoneRegion, text[2] == 0 ? String(decoding: text.prefix(2), as: UTF16.self) : nil)
+    }
     #endif
 }
