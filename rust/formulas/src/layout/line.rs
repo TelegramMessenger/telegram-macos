@@ -177,6 +177,14 @@ impl Typesetter<'_> {
             Content::Underline(list) => self.underline(list, line),
             Content::Boxed(list) => self.boxed(list, line),
             Content::Accent { mark, list } => self.accent(index, mark, list, line),
+            Content::Brace { list, is_above } => self.brace(list, is_above, line),
+            Content::Phantom { list, has_width, has_height } => self.phantom(list, has_width, has_height, line),
+            Content::Crossed { list, rises, falls } => self.crossed(list, rises, falls, line),
+            Content::Middle(delimiter) => {
+                let middle = self.nodes.empty_list();
+                self.middles.extend(delimiter.character().map(|character| (middle, character)));
+                middle
+            }
             Content::Table(table) => self.table(table, line),
         };
         self.nodes.append(&mut row.chain, base, Point { x: row.x, y: 0.0 });

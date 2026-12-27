@@ -230,7 +230,11 @@ pub enum Content {
     Underline(List),
     Boxed(List),
     Accent { mark: Mark, list: List },
-    Space(i8),
+    Brace { list: List, is_above: bool },
+    Phantom { list: List, has_width: bool, has_height: bool },
+    Crossed { list: List, rises: bool, falls: bool },
+    Middle(Delimiter),
+    Space(i16),
     Style(LineStyle),
     Table(TableId),
 }
@@ -271,6 +275,7 @@ pub struct Table {
     pub rows: u32,
     pub column_spacing: i8,
     pub row_spacing: i8,
+    pub ends_with_rule: bool,
     pub(crate) alignments: Columns,
     pub(crate) first_cell: Option<u32>,
 }
@@ -279,6 +284,7 @@ pub struct Table {
 pub struct Cell {
     pub list: List,
     pub ends_row: bool,
+    pub has_rule_above: bool,
     pub(crate) next: Option<NonZeroU32>,
 }
 

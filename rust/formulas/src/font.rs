@@ -119,6 +119,7 @@ pub struct Font {
     wider: Vec<Entry>,
     variants: Vec<u16>,
     assemblies: Vec<Entry>,
+    wide_assemblies: Vec<Entry>,
     parts: Vec<Part>,
 }
 
@@ -159,6 +160,7 @@ impl Font {
             wider: Vec::new(),
             variants: Vec::new(),
             assemblies: Vec::new(),
+            wide_assemblies: Vec::new(),
             parts: Vec::new(),
         };
         font.read_math(file, table("MATH")?).ok_or(FontError { table: "MATH" })?;
@@ -209,6 +211,10 @@ impl Font {
         Entry::find(&self.assemblies, glyph).map_or(&[], |range| &self.parts[range])
     }
 
+    pub(crate) fn wide_parts(&self, glyph: u16) -> &[Part] {
+        Entry::find(&self.wide_assemblies, glyph).map_or(&[], |range| &self.parts[range])
+    }
+
     fn read_math(&mut self, file: File<'_>, table: usize) -> Option<()> {
         let [constants, glyphs, variants] = [4, 6, 8].map(|at| Some(table + usize::from(file.unsigned(table + at)?)));
         let constants = constants?;
@@ -256,20 +262,22 @@ impl Font {
                 if self.variants.len() > MAXIMUM_VARIANTS {
                     return None;
                 }
+                let assembly = self.read_parts(file, construction, glyph)?;
                 if at == 2 {
                     self.taller.push(entry);
-                    self.read_parts(file, construction, glyph)?;
+                    self.assemblies.extend(assembly);
                 } else {
                     self.wider.push(entry);
+                    self.wide_assemblies.extend(assembly);
                 }
             }
         }
         Some(())
     }
 
-    fn read_parts(&mut self, file: File<'_>, construction: usize, glyph: u16) -> Option<()> {
+    fn read_parts(&mut self, file: File<'_>, construction: usize, glyph: u16) -> Option<Option<Entry>> {
         let assembly = match file.unsigned(construction)? {
-            0 => return Some(()),
+            0 => return Some(None),
             offset => construction + usize::from(offset),
         };
         let count = usize::from(file.unsigned(assembly + 4)?);
@@ -287,8 +295,7 @@ impl Font {
                 repeats: file.unsigned(at + 8)? & 1 != 0,
             });
         }
-        self.assemblies.push(Entry { glyph, start: start as u16, end: self.parts.len() as u16 });
-        Some(())
+        Some(Some(Entry { glyph, start: start as u16, end: self.parts.len() as u16 }))
     }
 }
 

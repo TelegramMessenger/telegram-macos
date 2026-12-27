@@ -94,6 +94,23 @@ impl Typesetter<'_> {
                 self.draw_node(inner, origin, at, shapes);
                 self.draw_node(mark, origin.moved(at, 0.0, 0.0), nodes[mark].at, shapes);
             }
+            Part::Rule { thickness } => {
+                let [thickness] = nodes.kept(thickness);
+                let (from, to) = (origin.moved(at, 0.0, 0.0), origin.moved(at, width, 0.0));
+                shapes.push(Shape::Line { from, to, thickness, has_round_ends: false });
+            }
+            Part::Crossed { inner, rises, falls, thickness } => {
+                let [thickness] = nodes.kept(thickness);
+                self.draw_node(inner, origin, at, shapes);
+                let half = thickness / 2.0;
+                let (left, right, bottom, top) = (half, width - half, half - descent, ascent - half);
+                for (is_drawn, start, end) in [(rises, bottom, top), (falls, top, bottom)] {
+                    if is_drawn {
+                        let (from, to) = (origin.moved(at, left, start), origin.moved(at, right, end));
+                        shapes.push(Shape::Line { from, to, thickness, has_round_ends: true });
+                    }
+                }
+            }
         }
     }
 }

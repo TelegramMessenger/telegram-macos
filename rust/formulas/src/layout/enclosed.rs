@@ -3,22 +3,27 @@ use super::line::Line;
 use super::nodes::{Chain, Id, Node, Part};
 use crate::font::Constant;
 use crate::formula::{Delimiter, DelimiterSize, List};
-use crate::numbers::{Point, most};
+use crate::numbers::{Point, least, most};
 
 impl Typesetter<'_> {
     pub(super) fn inner(&mut self, list: List, sides: [Delimiter; 2], height: DelimiterSize, line: Line) -> Id {
         let size = self.style_size(line);
+        let padding = size / 18.0 * 2.0;
         let (content, height) = match height.ems() {
             Some(ems) => (None, size * ems),
             None => {
+                let first_middle = self.middles.len();
                 let content = self.line_or_empty(list, line);
                 let axis = self.units(Constant::AxisHeight, size);
                 let Node { ascent, descent, .. } = self.nodes[content];
                 let reach = most(ascent - axis, descent + axis);
-                (Some(content), most((reach / 500.0) * 901.0, 2.0 * reach - 5.0))
+                let height = most((reach / 500.0) * 901.0, 2.0 * reach - 5.0);
+                if self.middles.len() > first_middle {
+                    self.place_middles(content, first_middle, height, padding, size);
+                }
+                (Some(content), height)
             }
         };
-        let padding = size / 18.0 * 2.0;
         let [left, right] = sides.map(|side| side.character().map(|side| self.delimiter(side, height, size)));
         let mut chain = Chain::default();
         let mut at = Point::default();
@@ -36,6 +41,75 @@ impl Typesetter<'_> {
             self.nodes.append(&mut chain, right, at);
         }
         self.nodes.list(chain)
+    }
+
+    fn place_middles(&mut self, content: Id, first: usize, height: f64, padding: f64, size: f64) {
+        let Part::List { first: child } = self.nodes[content].part else { return };
+        let mut middles = self.middles.split_off(first).into_iter().peekable();
+        let (mut next, mut shift) = (child, 0.0);
+        while let Some(id) = next {
+            self.nodes[id].at.x += shift;
+            if let Some((_, character)) = middles.next_if(|(middle, _)| *middle == id) {
+                let delimiter = self.delimiter(character, height, size);
+                let Node { ascent, descent, width, .. } = self.nodes[delimiter];
+                let node = &mut self.nodes[id];
+                node.part = Part::List { first: Some(delimiter) };
+                node.at.x += padding;
+                (node.ascent, node.descent, node.width) = (ascent, descent, width);
+                shift += width + 2.0 * padding;
+            }
+            next = self.nodes[id].next;
+        }
+        let [ascent, descent, width] = self.nodes.measured(child);
+        let node = &mut self.nodes[content];
+        (node.ascent, node.descent, node.width) = (ascent, descent, width);
+    }
+
+    pub(super) fn brace(&mut self, list: List, is_above: bool, line: Line) -> Id {
+        let size = self.style_size(line);
+        let inner = self.line_or_empty(list, line);
+        let Node { ascent, descent, width, .. } = self.nodes[inner];
+        let glyph = self.font.glyph_of(if is_above { '\u{23DE}' } else { '\u{23DF}' });
+        let (pieces, length) = self.wide_pieces(glyph, width, size);
+        let (mut bottom, mut top) = (f64::MAX, f64::MIN);
+        for (glyph, _) in &pieces {
+            let bounds = self.metrics(*glyph, size).1;
+            (bottom, top) = (least(bottom, bounds.y), most(top, bounds.top()));
+        }
+        let gap = self.units(Constant::OverbarVerticalGap, size);
+        let y = if is_above { ascent + gap - bottom } else { -(descent + gap) - top };
+        let whole = most(width, length);
+        let mut chain = Chain::default();
+        self.nodes.append(&mut chain, inner, Point { x: (whole - width) / 2.0, y: 0.0 });
+        for (glyph, along) in pieces {
+            let (advance, bounds) = self.metrics(glyph, size);
+            let pieces = self.single_piece(glyph);
+            let piece = self.sign(pieces, size, 0.0, [bounds.top(), -bounds.y, advance]);
+            self.nodes.append(&mut chain, piece, Point { x: (whole - length) / 2.0 + along, y });
+        }
+        self.nodes.list(chain)
+    }
+
+    pub(super) fn phantom(&mut self, list: List, has_width: bool, has_height: bool, line: Line) -> Id {
+        let inner = self.line_or_empty(list, line);
+        let Node { ascent, descent, width, .. } = self.nodes[inner];
+        let kept = |is_kept: bool, length: f64| if is_kept { length } else { 0.0 };
+        let sizes = [kept(has_height, ascent), kept(has_height, descent), kept(has_width, width)];
+        self.nodes.add(Part::List { first: None }, sizes)
+    }
+
+    pub(super) fn crossed(&mut self, list: List, rises: bool, falls: bool, line: Line) -> Id {
+        let size = self.style_size(line);
+        let inner = self.line_or_empty(list, line);
+        let Node { ascent, descent, width, .. } = self.nodes[inner];
+        if width <= 0.0 {
+            return inner;
+        }
+        let thickness = self.units(Constant::UnderbarRuleThickness, size);
+        let margin = 2.0 * thickness;
+        let kept = self.nodes.keep([thickness]);
+        self.nodes
+            .add(Part::Crossed { inner, rises, falls, thickness: kept }, [ascent + margin, descent + margin, width])
     }
 
     pub(super) fn underline(&mut self, list: List, line: Line) -> Id {
