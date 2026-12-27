@@ -47,17 +47,17 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20656 | Legend | 920 | 142 | 3574 |
-| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19806 | Legend | 276 | 142 | 4877 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20694 | Legend | 921 | 142 | 3574 |
+| 2 🥈 | [@lexeler](https://github.com/lexeler) | 19831 | Legend | 277 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
-| 7 | [@idkemty](https://github.com/idkemty) | 5605 | Legend | 398 | 35 | 319 |
+| 7 | [@idkemty](https://github.com/idkemty) | 5615 | Legend | 399 | 35 | 319 |
 | 8 | [@amrual](https://github.com/amrual) | 5419 | Legend | 91 | 20 | 2178 |
 | 9 | [@prorok210](https://github.com/prorok210) | 5035 | Legend | 96 | 49 | 665 |
 | 10 | [@markovvii](https://github.com/markovvii) | 4120 | Legend | 72 | 38 | 410 |
-| 11 | [@shttrkk](https://github.com/shttrkk) | 3997 | Legend | 93 | 33 | 433 |
+| 11 | [@shttrkk](https://github.com/shttrkk) | 4022 | Legend | 94 | 33 | 433 |
 | 12 | [@DanielLetto2020](https://github.com/DanielLetto2020) | 3811 | Legend | 87 | 29 | 2133 |
 | 13 | [@adirov](https://github.com/adirov) | 3793 | Legend | 63 | 33 | 413 |
 | 14 | [@savvax](https://github.com/savvax) | 3732 | Legend | 73 | 33 | 297 |
@@ -80,7 +80,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 31 | [@Alkury](https://github.com/Alkury) | 1878 | Legend | 55 | 12 | 108 |
 | 32 | [@Zhelobov](https://github.com/Zhelobov) | 1793 | Legend | 70 | 42 | 9 |
 | 33 | [@null-nick](https://github.com/null-nick) | 1688 | Legend | 97 | 13 | 6 |
-| 34 | [@waitmyhomie](https://github.com/waitmyhomie) | 1574 | Legend | 39 | 8 | 299 |
+| 34 | [@waitmyhomie](https://github.com/waitmyhomie) | 1599 | Legend | 40 | 8 | 299 |
 | 35 | [@TinyFrontier](https://github.com/TinyFrontier) | 1572 | Legend | 25 | 15 | – |
 | 36 | [@farmneft](https://github.com/farmneft) | 1474 | Legend | 56 | 21 | 346 |
 | 37 | [@4RH1T3CT0R7](https://github.com/4RH1T3CT0R7) | 1471 | Legend | 34 | 12 | 80 |
