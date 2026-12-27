@@ -167,7 +167,7 @@ enum SkinTools {
     static func layerBytes(_ url: URL) throws -> Data {
         let data: Data
         if LoomSkinFolder.isFolder(url) {
-            data = try LoomSkinFolder.data(LoomSkinFolder.package(LoomSkinFolder.read(url, limit: LoomSkinFolder.maximumFolderBytes)))
+            data = try LoomSkinFolder.packed(LoomSkinFolder.read(url, limit: LoomSkinFolder.maximumFolderBytes))
         } else {
             data = try Data(contentsOf: url)
         }

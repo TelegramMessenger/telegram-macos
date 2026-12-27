@@ -62,6 +62,7 @@ let package = Package(
         .package(path: "../NumberPluralization"),
         .package(path: "../PlatformServices"),
         .package(path: "../Strings"),
+        .package(path: "../TelegramRust"),
     ],
     targets: [
         .target(
@@ -71,6 +72,7 @@ let package = Package(
                 .product(name: "LoomCore", package: "Loom"),
                 "NumberPluralization",
                 "PlatformServices",
+                "TelegramRust",
             ],
             resources: [.copy("Resources/prelude.loom"), .copy("Resources/families"), .copy("Resources/prelude.md"), .copy("Resources/design.md"), .copy("Resources/skins.md"), .copy("Resources/contracts.json"), .copy("Resources/TelegramLibraries.json"), .copy("Resources/modules")]),
         .executableTarget(

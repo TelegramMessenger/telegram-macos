@@ -973,6 +973,7 @@ dependencies = [
  "telegram-quote-slices",
  "telegram-rich-text-copy",
  "telegram-selection-copy",
+ "telegram-skin-folder",
  "telegram-sound",
  "telegram-sound-speed",
  "telegram-source-diff",

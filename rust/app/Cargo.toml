@@ -77,3 +77,4 @@ telegram-png-writer = { path = "../png-writer" }
 telegram-subject-cutout = { path = "../subject-cutout" }
 telegram-news-avatars = { path = "../news-avatars" }
 telegram-news-changes = { path = "../news-changes" }
+telegram-skin-folder = { path = "../skin-folder" }
