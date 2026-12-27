@@ -521,9 +521,16 @@ public extension ModalPresentable {
         return nil
     }
     internal func leaveStack(_ close: @escaping () -> Void) {
-        let edited = (self as? LoomNavigationHost)?.stack.last { ($0 as? LoomScreenController)?.hasUnsavedInput == true } as? LoomScreenController
-        if edited?.asksBeforeLeaving(then: close) != true { close() }
+        if (self as? LoomNavigationHost)?.asksBeforeReplacing(then: close) != true { close() }
     }
+}
+
+public extension LoomNavigationHost {
+    var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
+    func asksBeforeReplacing(then replace: @escaping () -> Void) -> Bool {
+        stack.reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
+    }
+    func replacing(_ replace: @escaping () -> Void) { if !asksBeforeReplacing(then: replace) { replace() } }
 }
 
 extension LoomNavigationHost: ModalPresentable {

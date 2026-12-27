@@ -391,7 +391,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem),
               selectionWillChange(item: item, byClick: true) else { return }
         let isNew = loomRows.selectedKey != key
-        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction) {
+        if item is ChatListRowItem || item.stableId == AnyHashable(UIChatListEntryId.auction), !context.bindings.rootNavigation().asksWhenReplaced {
             loomRows.select(key)
         }
         selectionDidChange(row: -1, item: item, isNew: isNew)
@@ -410,7 +410,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 return nil
             }
             let isNew = loomRows.selectedKey != key
-            loomRows.select(key)
+            if !context.bindings.rootNavigation().asksWhenReplaced { loomRows.select(key) }
             return (item, isNew)
         }
         if let selection {
@@ -766,7 +766,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func returnKeyAction() -> KeyHandlerResult {
-        if let loomRows, let key = loomRows.highlightedKey {
+        if let loomRows, let key = loomRows.highlightedKey, commands.decide("returnList", .bool(context.window.hasTextResponder)).isTruthy {
             openLoomRow(key)
             return .invoked
         }
@@ -819,7 +819,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         }
         let key = ChatListLoomRows.key(item.entryId)
         let reselect: () -> Void = { [weak self] in self?.openLoomRow(key) }
-        if AppActions.perform(.chatConfirmDiscardRecording, context, reselect) == false { return false }
+        if (context.bindings.rootNavigation().controller as? LoomScreenController)?.asksBeforeLeaving(isReplaced: false, then: reselect) == true { return false }
 
         if let peer = item.peer, peer.isCommunity {
             if byClick, let controller = LoomScreens.controller("chatlist.community", context: context, state: ["communityId": .string(String(peer.id.toInt64()))]) as? LoomScreenHost {

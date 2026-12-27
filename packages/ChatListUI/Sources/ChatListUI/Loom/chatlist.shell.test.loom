@@ -229,6 +229,13 @@ test "hashtags, cashtags and repeated tab selection" {
     expect(scope(-7).thisChat && scope(-6).mine && scope(-5).public)
 }
 
+test "Return opens the marked chat only while nobody types on a page beside the list" {
+    handle("returnList", args: [false])
+    expect(state("decision") == true)
+    handle("returnList", args: [true])
+    expect(state("decision") == false)
+}
+
 test "chat list page keys move a screen and boundary keys cover every row" {
     handle("highlightStep", args: ["pageDown", 40, 10])
     expect(state("decision") == 10)

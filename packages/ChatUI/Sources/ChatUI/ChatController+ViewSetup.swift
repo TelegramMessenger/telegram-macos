@@ -17,16 +17,7 @@ extension ChatController {
             return self?.genericView.view.window != nil
         }
 
-        page?.ableToNextController = { [weak self] controller, f in
-            let proceed = { f(controller, true) }
-            guard let self else {
-                proceed()
-                return
-            }
-            if self.confirmDiscardRecordingIfNeeded(confirmed: proceed) {
-                proceed()
-            }
-        }
+        page?.leavingQuestion = { [weak self] in self?.leavingQuestion(isReplaced: $0) }
 
         if let contents = mode.customChatContents as? HashtagSearchGlobalChatContents, let hashtag = contents.kind.hashtag {
             contents.hashtagSearchResultsUpdate = { [weak self] result in

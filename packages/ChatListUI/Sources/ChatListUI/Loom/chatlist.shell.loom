@@ -124,6 +124,10 @@ on escapeList(mode, navigation, first, highlighted, mini) {
         !first ? "first" : highlighted && !mini ? "clear" : "search"
 }
 
+on returnList(typing) {
+    decision = !typing
+}
+
 on scrollUp(mode, force, searching, top, later) {
     decision = force ? "scroll" : searching ? "cancel" :
         top && later == false && contains(["archive", "folder", "filter", "forum"], mode) ? "back" :
