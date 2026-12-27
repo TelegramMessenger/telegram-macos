@@ -122,6 +122,26 @@ class ReportTests(unittest.TestCase):
             report.write_text('<testsuites><testsuite><testcase name="a"/><testcase name="b"><skipped/></testcase></testsuite></testsuites>')
             self.assertEqual(tool.executed(report), 1)
 
+    def test_all_runtime_skips_leave_no_executed_tests(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder, "report.xml")
+            report.write_text('<testsuite><testcase classname="AppTests.Host" name="testWindow"/></testsuite>')
+            for name in ("Host.testWindow", "-[AppTests.Host testWindow]"):
+                output = [f"Test Case '{name}' skipped (0.001 seconds).".encode()]
+                self.assertEqual(tool.executed(report, output), 0)
+
+    def test_runtime_skips_match_the_xctest_class_and_method_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder, "report.xml")
+            report.write_text('<testsuite><testcase classname="AppTests.Host" name="testOpen"/>'
+                              '<testcase classname="AppTests.Store" name="testOpen"/>'
+                              '<testcase classname="AppTests.Host" name="testRead"><skipped/></testcase></testsuite>')
+            report.with_name("report-swift-testing.xml").write_text('<testsuite><testcase name="testOpen()"/></testsuite>')
+            skipped = b"Test Case 'Host.testOpen' skipped (0.1 seconds)."
+            output = [skipped, skipped, b"Test Case 'Host.testRead' skipped (0.1 seconds).",
+                      b"Test Case 'Store.testOpen' passed (0.1 seconds).", b"skipped Store.testOpen"]
+            self.assertEqual(tool.executed(report, output), 2)
+
     def test_counts_swift_testing_with_or_without_xctest(self):
         with tempfile.TemporaryDirectory() as folder:
             report = Path(folder, "WidgetEngineCoreTests.xml")

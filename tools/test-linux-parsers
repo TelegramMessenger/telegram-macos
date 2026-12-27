@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import xml.etree.ElementTree as ElementTree
 from contextlib import ExitStack
@@ -299,9 +300,34 @@ def reports(report):
     return report, report.with_name(report.stem + "-swift-testing.xml")
 
 
-def executed(report):
-    return sum(case.find("skipped") is None for path in reports(report) if path.exists()
-               for case in ElementTree.parse(path).iter("testcase"))
+def executed(report, output=()):
+    skipped = set()
+    for line in output:
+        if match := re.match(rb"Test Case '(.+)' skipped \(", line):
+            name = match[1].decode("utf-8", "replace")
+            skipped.add(name.removeprefix("-[").removesuffix("]").replace(" ", "."))
+
+    count = 0
+    for path in reports(report):
+        if not path.exists():
+            continue
+        for case in ElementTree.parse(path).iter("testcase"):
+            if case.find("skipped") is not None:
+                continue
+            suite, method = case.get("classname", ""), case.get("name", "")
+            if path == report and (f"{suite}.{method}" in skipped or f"{suite.split('.')[-1]}.{method}" in skipped):
+                continue
+            count += 1
+    return count
+
+
+def test_output(output, code):
+    output.seek(0)
+    for line in output:
+        if code or line.startswith((b"[", b"Build complete!")) or b": warning:" in line or b"Test run with " in line or b" skipped (" in line:
+            sys.stdout.buffer.write(line)
+        if line.startswith(b"Test Case '"):
+            yield line
 
 
 def sibling_keeping_relative_paths(package, cleanup):
@@ -409,8 +435,12 @@ def run(entry, scratch, prefix):
         if entry.get("app_data"):
             manifest = redirected(manifest, staged_app_data(entry, products, scratch, prefix, cleanup))
         (copy / "Package.swift").write_text(portable_manifest(manifest, targets, products, packages), encoding="utf-8")
-        code = subprocess.run([*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy), "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []), *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report)]).returncode
-    count = executed(report)
+        command = [*prefix, "swift", "test", "--enable-swift-testing", "--package-path", str(copy),
+                   "--scratch-path", str(scratch / entry["suite"]), *(OPTIMIZED if entry.get("optimized", True) else []),
+                   *libraries, *ALLOW_NEWER_VISUAL_STUDIO, *ONE_AT_A_TIME, "--xunit-output", str(report), "--verbose"]
+        with tempfile.TemporaryFile() as output:
+            code = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT).returncode
+            count = executed(report, test_output(output, code))
     result = "failed" if code else "passed" if count else "failed: no tests ran"
     return targets, count, result
 
