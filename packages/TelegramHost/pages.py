@@ -91,17 +91,22 @@ class Code:
 
     def unset(self):
         def setters(sources):
-            found = defaultdict(set)
+            found, assignments = defaultdict(set), set()
             for file, text in sources.items():
                 if "Hooks." not in text:
                     continue
-                for name, value in re.findall(r"\b(\w+Hooks)\.(?:install\w*\(|\w+(?:\.\w+)*\s*=(?!=))([^\n]*)", text):
+                for name, member, value in re.findall(r"\b(\w+Hooks)\.(?:install\w*\(|(\w+(?:\.\w+)*)\s*=(?!=))([^\n]*)", text):
                     found[name].add((file, value))
-            return found
+                    if member:
+                        assignments.add((name, member))
+            return found, assignments
+
         hooks = {name: file for file, text in self.linked.items() for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
-        here, mac = setters(self.linked), setters(self.mac)
+        here, shared_assignments = setters(self.linked)
+        mac, mac_assignments = setters(self.mac)
         actions = {name for text in self.linked.values() for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
         outside = {name for name in hooks if name in mac and not any(file != hooks[name] for file, _ in here[name])}
+        outside.update(f"{name}.{member}" for name, member in mac_assignments - shared_assignments if name in hooks and name not in outside)
         empty = {name for name in hooks if here[name] and all(re.match(r"\.placeholder\)|" + name + r"\(\)\)", value) for _, value in here[name])}
         account = {name: file for file, text in self.linked.items() for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
         idle = {name for name, file in account.items() if not any(re.search(r"(?<![\w\"])" + name + r" = (?!=)|\bself\." + name + r"[,)]", text) for other, text in self.linked.items() if other != file and name in text)}
@@ -408,7 +413,7 @@ def table(pages, sources, runs, facts, code):
     head += ["", "| The program as a whole | |", "|---|---|",
              f"| Said at the start | {cell('; '.join(facts.get('start', [])))} |",
              f"| Actions of `navigate.*` that only show a message | {names(sorted(facts.get('unavailable', [])))} |",
-             f"| Hooks that only the Mac app sets | {names(outside)} |",
+             f"| Hooks and direct assignments found only in the Mac app | {names(outside)} |",
              f"| Hooks set to an empty placeholder | {names(empty)} |",
              f"| Account hooks that nobody sets | {names(idle)} |",
              f"| App actions that nobody registers | {names(sorted(actions - set(facts.get('actions', []))))} |", ""]
