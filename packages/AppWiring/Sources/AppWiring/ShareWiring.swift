@@ -29,7 +29,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
     private let contextChatInteraction: ChatInteraction
     private let inputContextHelper: InputContextHelper
     private let contextQuery = ChatContextQuerySubscription()
-    private var currentCommentState = ChatTextInputState()
+    private var currentCommentState = ChatTextInputState(), suggestions: ChatPresentationInputQueryResult?
 
     init(
         context: any AccountContextProtocol,
@@ -72,6 +72,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
 
         let applyResult: (ChatPresentationInputQueryResult?) -> Void = { [weak self, weak view, weak anchor] result in
             guard let self, let view, let anchor else { return }
+            self.suggestions = result
             self.inputContextHelper.context(with: result, for: view, relativeView: anchor, position: .above, selectIndex: nil, animated: true)
         }
 
@@ -81,11 +82,7 @@ private final class AppShareCommentAssistant: ShareCommentAssistant {
             applyResult(nil)
             return
         }
-        var previous: ChatPresentationInputQueryResult?
-        contextQuery.subscribe(query) { transform in
-            previous = transform(previous)
-            applyResult(previous)
-        }
+        contextQuery.subscribe(query) { [weak self] transform in applyResult(transform(self?.suggestions)) }
     }
 
     func clearMentions(in view: LoomView, anchor: LoomPresentationHost, animated: Bool) {

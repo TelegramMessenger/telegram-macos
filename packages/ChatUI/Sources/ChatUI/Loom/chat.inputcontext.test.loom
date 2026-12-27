@@ -963,3 +963,44 @@ test "A sticker can't be scheduled where the chat takes no scheduled messages" {
     advance(25)
     expectCall("ui.menu", args: [[["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
 }
+
+test "Return and Tab wait for the people of the typed text, a click keeps its row" {
+    handle("update", args: [[["id": "Uma", "kind": "peer", "title": "Uma"], ["id": "Hugo", "kind": "peer", "title": "Hugo"]], "mentions", -1, false, "@"])
+    handle("typed")
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", count: 0)
+    handle("update", args: [[["id": "Kira", "kind": "peer", "title": "Kira"], ["id": "Kirk", "kind": "peer", "title": "Kirk"]], "mentions", -1, false, "@ki"])
+    expectCall("ui.chooseSuggestion", args: ["Kira", false, ""], count: 1)
+    handle("typed")
+    handle("navKey", args: ["tab"])
+    handle("typed")
+    handle("update", args: [[["id": "Kirk", "kind": "peer", "title": "Kirk"], ["id": "Kirsten", "kind": "peer", "title": "Kirsten"]], "mentions", -1, false, "@kir"])
+    expectCall("ui.chooseSuggestion", count: 1)
+    handle("typed")
+    tap("Kirsten")
+    expectCall("ui.chooseSuggestion", args: ["Kirsten", false, ""], count: 1)
+}
+
+test "Without an answer the old suggestions go and Return is free again" {
+    handle("update", args: [[["id": "Uma", "kind": "peer", "title": "Uma"]], "mentions", -1, false, "@"])
+    handle("typed")
+    handle("navKey", args: ["return"])
+    advance(1100)
+    expectCall("ui.chooseSuggestion", count: 0)
+    expectEvent("unanswered", count: 1)
+    handle("navKey", args: ["return"])
+    handle("navKey", args: ["escape", "@kira"])
+    advance(1100)
+    expectEvent("unanswered", count: 1)
+    handle("update", args: [[["id": "Kira", "kind": "peer", "title": "Kira"]], "mentions", -1, false, "@kira"])
+    expectCall("ui.chooseSuggestion", count: 0)
+}
+
+test "The chosen command stays while the next letter leaves the same commands" {
+    handle("update", args: [[["id": "start", "kind": "command", "command": "start", "detail": ""], ["id": "stop", "kind": "command", "command": "stop", "detail": ""]], "commands", -1, false, "/s"])
+    handle("navKey", args: ["down"])
+    handle("typed")
+    handle("navKey", args: ["return"])
+    handle("update", args: [[["id": "start", "kind": "command", "command": "start", "detail": ""], ["id": "stop", "kind": "command", "command": "stop", "detail": ""]], "commands", -1, false, "/st"])
+    expectCall("ui.chooseSuggestion", args: ["stop", false, "/stop "], count: 1)
+}
