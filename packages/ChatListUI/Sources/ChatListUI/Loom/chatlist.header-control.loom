@@ -15,9 +15,9 @@ on composeMenuPick(id) { emit("composeMenuSelection", id) }
 if presentation.kind == "skin" {
     ChatListSkinButton(id: "header-control").onTap { emit("activate") }
 } else if presentsMenu {
-    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina, plain: presentation.kind != "proxy")
+    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina)
         .onTap { emit("menu") }.onMenu { emit("menu") }.onLongPress { emit("menu") }
 } else {
-    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina, plain: presentation.kind != "proxy")
+    ChatListHeaderButton(image: headerButtonImage(presentation), label: headerButtonLabel(presentation), id: "header-control", spinning: headerSpinning(presentation), retina: retina)
         .onTap { emit("activate") }
 }
