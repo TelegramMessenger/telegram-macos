@@ -300,34 +300,25 @@ final class ScreensTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: earlier.path))
     }
 
-    private func withSharedTemporaryFolder(_ body: (URL) throws -> Void) throws {
+    #if !os(Windows)
+    func testTheProgramPutsNothingIntoTheSharedTemporaryFolder() throws {
         let shared = folder.appendingPathComponent("shared")
         try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
-        let earlier = ProcessInfo.processInfo.environment["TMPDIR"]
-        setenv("TMPDIR", shared.path, 1)
-        defer { if let earlier { setenv("TMPDIR", earlier, 1) } else { unsetenv("TMPDIR") } }
-        try body(shared)
-    }
-
-    func testTheProgramPutsNothingIntoTheSharedTemporaryFolder() throws {
-        try withSharedTemporaryFolder { shared in
-            _ = try shown("--open", "settings.general")
-            let left = try FileManager.default.contentsOfDirectory(atPath: shared.path)
-            XCTAssertEqual(left.map { $0.hasPrefix("telegram-session-") }, [true], "\(left)")
-            for url in left.map(shared.appendingPathComponent) + [folder.appendingPathComponent("root")] {
-                XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o700, url.lastPathComponent)
-            }
+        _ = try shown("--open", "settings.general", environment: ["TMPDIR": shared.path])
+        let left = try FileManager.default.contentsOfDirectory(atPath: shared.path)
+        XCTAssertEqual(left.map { $0.hasPrefix("telegram-session-") }, [true], "\(left)")
+        for url in left.map(shared.appendingPathComponent) + [folder.appendingPathComponent("root")] {
+            XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int, 0o700, url.lastPathComponent)
         }
     }
+    #endif
 
     func testAStartThatEndsAtOnceLeavesNoTemporaryFolder() throws {
-        let root = folder.appendingPathComponent("root")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let root = folder.appendingPathComponent("root"), shared = folder.appendingPathComponent("shared")
+        for url in [root, shared] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
         let lock = try XCTUnwrap(PlatformFileLock.hold(root.appendingPathComponent("lock").path))
-        try withSharedTemporaryFolder { shared in
-            XCTAssertNotEqual(try withExtendedLifetime(lock) { try run(["--wait", "1"]) }.status, 0)
-            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: shared.path), [])
-        }
+        XCTAssertNotEqual(try withExtendedLifetime(lock) { try run(["--wait", "1"], environment: ["TMPDIR": shared.path]) }.status, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: shared.path), [])
     }
 
     func testASecondCopyHandsTheLinkOfTheDesktopOverAndEndsWithZero() throws {
