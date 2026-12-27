@@ -52,10 +52,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Build whole packages
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --quiet --depth 1 origin "$BASE_SHA"
-          docker pull --quiet "$SWIFT_IMAGE"
-          tools/test-linux-packages --base "$BASE_SHA" --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD $SWIFT_IMAGE"
+          git -c url.https://github.com/.insteadOf=git@github.com: submodule update --init --depth 1 -- packages/Loom third-party/widget-sandbox
+          docker build --tag swift-packages - <<EOF
+          FROM $SWIFT_IMAGE
+          RUN apt-get update && apt-get install -y --no-install-recommends python3
+          EOF
+          tools/test-linux-packages --base HEAD^ --prefix "docker run --rm --network none --user $(id -u):$(id -g) --env HOME=/tmp --volume $PWD:$PWD --workdir $PWD swift-packages"
