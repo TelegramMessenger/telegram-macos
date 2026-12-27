@@ -115,6 +115,7 @@ final class ChatListFolderDropOverlay {
     init(frame: NSRect, theme: LoomTheme) {
         view = LoomView(document: Self.document, theme: theme, frame: frame, trust: .app, startsSources: false, rendersInitially: false)
         view.images = images
+        view.backgroundToken = "clear"
         view.allowsHitTest = { _ in false }
         view.setAccessibilityElement(false)
         resize(view.bounds)
@@ -159,7 +160,6 @@ final class ChatListFolderDropOverlay {
     }
 
     func flush() {
-        let runtime = view.runtime
         runtime.set("reduced", .bool(Platform.current.accessibility.reduceMotion))
         runtime.set("plates", .list(order.compactMap { plates[$0].map(Value.record) }))
         runtime.set("replicas", .list(order.flatMap { replicas[$0] ?? [] }.map(Value.record)))
