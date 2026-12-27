@@ -443,7 +443,7 @@ on escape() {
 }
 
 func stepStory(back, group) {
-    if closing || (group ? data.inTransition : !back && data.hasPopover) { return }
+    if closing || data.isRecording || (group ? data.inTransition : !back && data.hasPopover) { return }
     if data.hasReactions {
         dropReactions()
     } else if group && data.isInputFocused {
@@ -469,6 +469,8 @@ on advanceStory(back) { stepStory(back, false) }
 on key(name) {
     if data.isNotMainScreen {
         ui.pass()
+    } else if data.isRecording && (name == "left" || name == "right" || name == "up" || name == "down") {
+        return
     } else if name == "left" || name == "right" {
         if data.hasReactions || (data.ready && !data.isInputFocused && !data.inTransition) {
             stepStory((name == "left") != env.rtl, false)
@@ -489,7 +491,7 @@ on stageScroll(dx, dy, phase) {
     let goingBack = swipeX > 0
     let value = min(abs(swipeX / 300), 1)
     if phase == "began" {
-        if !data.inTransition && turn == nil && !closing && data.ready {
+        if !data.inTransition && turn == nil && !closing && data.ready && !data.isRecording {
             if horizontal == 0 {
                 swipeY = dy
                 if dy != 0 {
