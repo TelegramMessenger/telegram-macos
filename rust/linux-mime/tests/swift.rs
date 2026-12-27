@@ -77,3 +77,13 @@ fn final_sigma_lowercases_per_scalar() {
     assert_eq!(db.filename_extension("text/demo"), Some("οσ"));
     assert_eq!(db.filename_extension("text/exact"), Some("ΟΣ"));
 }
+
+#[test]
+fn names_in_capitals_are_found_in_ascii_and_beyond() {
+    let globs = "50:text/x-readme:readme\n50:application/x-compressed-tar:*.TAR.GZ\n50:image/png:*.пнг\n";
+    let database = Database::load(&[Directory { globs: globs.as_bytes(), ..Default::default() }]).unwrap();
+    assert_eq!(database.mime_type("README"), Some("text/x-readme"));
+    assert_eq!(database.mime_type("Backup 2026.Tar.Gz"), Some("application/x-compressed-tar"));
+    assert_eq!(database.mime_type("Отпуск.ПНГ"), Some("image/png"));
+    assert_eq!(database.mime_type("Отпуск.tar.gz"), Some("application/x-compressed-tar"));
+}
