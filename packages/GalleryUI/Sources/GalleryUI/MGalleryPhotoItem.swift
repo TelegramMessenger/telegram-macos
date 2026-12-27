@@ -131,9 +131,7 @@ class MGalleryPhotoItem: MGalleryItem {
             let player = makeLivePhotoPlayer(video)
             self.livePhotoPlayer = player
             self.livePhotoPlayerUsed = false
-            self.isLivePlaybackActive = false
-            self.isLiveAutoplaying = false
-            self.livePlaying.set(false)
+            self.setLive(active: false, autoplaying: false)
             previous?.pause()
             if let current = self.livePhotoPlayerView, let superview = current.superview {
                 let playerView = Self.makeLivePhotoPlayerView(frame: current.frame)
@@ -157,24 +155,22 @@ class MGalleryPhotoItem: MGalleryItem {
 
     func setLivePlayback(_ active: Bool) {
         guard let player = livePhotoPlayer, isLivePlaybackActive != active else { return }
-        guard active else {
-            stopLivePhoto(animated: true)
-            return
-        }
+        guard active else { return stopLivePhoto(animated: true) }
         guard !isRotated else { return }
-        isLivePlaybackActive = true
-        isLiveAutoplaying = false
         livePhotoPlayerUsed = true
-        livePlaying.set(true)
+        setLive(active: true, autoplaying: false)
         player.actionAtEnd = .loop(nil)
         player.playOnceWithSound(playAndRecord: false)
     }
 
+    private func setLive(active: Bool, autoplaying: Bool) {
+        (isLivePlaybackActive, isLiveAutoplaying) = (active, autoplaying)
+        livePlaying.set(isLivePlaying)
+    }
+
     private func stopLivePhoto(animated: Bool) {
         guard let player = livePhotoPlayer, livePhotoPlayerUsed else { return }
-        isLivePlaybackActive = false
-        isLiveAutoplaying = false
-        livePlaying.set(false)
+        setLive(active: false, autoplaying: false)
         player.actionAtEnd = .stop
         player.setSoundEnabled(false)
         player.seek(timestamp: 0, play: false)
@@ -200,14 +196,12 @@ class MGalleryPhotoItem: MGalleryItem {
         livePhotoRetention.appeared()
         if let player = livePhotoPlayer, !didAutoplayLivePhoto, !isRotated {
             didAutoplayLivePhoto = true
-            isLiveAutoplaying = true
             livePhotoPlayerUsed = true
-            livePlaying.set(true)
+            setLive(active: isLivePlaybackActive, autoplaying: true)
             player.actionAtEnd = .action({ [weak self] in
                 Queue.mainQueue().async {
                     guard let self, self.isLiveAutoplaying else { return }
-                    self.isLiveAutoplaying = false
-                    self.livePlaying.set(self.isLivePlaying)
+                    self.setLive(active: self.isLivePlaybackActive, autoplaying: false)
                 }
             })
             player.seek(timestamp: 0, play: true)

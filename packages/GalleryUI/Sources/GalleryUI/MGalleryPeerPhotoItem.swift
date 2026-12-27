@@ -50,16 +50,14 @@ class MGalleryPeerPhotoItem: MGalleryItem {
             }
         } |> distinctUntilChanged(isEqual: ==)
 
-        let result = combineLatest(sizeValue, rotate.get()) |> mapToSignal { [weak self] size, orientation -> Signal<(NSSize, GalleryTurn?), NoError> in
+        let result = combineLatest(sizeValue, rotate.get()) |> mapToSignal { [weak self] size, orientation -> Signal<GPreviewValue, NoError> in
             guard let self else { return .complete() }
             var newSize = self.smallestValue(for: size)
             if orientation?.isQuarterTurn == true { newSize = NSMakeSize(newSize.height, newSize.width) }
-            return .single((newSize, orientation))
-        } |> mapToSignal { [weak self] size, orientation -> Signal<GPreviewValue, NoError> in
-            chatGalleryPhoto(account: context.account, imageReference: entry.reference(for: media), toRepresentationSize: NSMakeSize(1280, 1280), peer: entry.peer, scale: System.backingScale, synchronousLoad: true)
+            return chatGalleryPhoto(account: context.account, imageReference: entry.reference(for: media), toRepresentationSize: NSMakeSize(1280, 1280), peer: entry.peer, scale: System.backingScale, synchronousLoad: true)
                 |> deliverOn(graphicsThreadPool)
                 |> map { [weak self] transform in
-                    let image = transform(TransformImageArguments(corners: LoomImageOptions(), imageSize: size, boundingSize: size))
+                    let image = transform(TransformImageArguments(corners: LoomImageOptions(), imageSize: newSize, boundingSize: newSize))
                     return self?.orientedPreview(image, orientation: orientation, size: nil, preserveNilOrientation: false) ?? .image(nil, nil)
                 }
         }
