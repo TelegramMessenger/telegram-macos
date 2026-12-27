@@ -46,14 +46,10 @@ public struct RichTextCopy {
     }
 
     public func write(to pasteboard: PlatformPasteboard, telegram data: Data?) {
-        let telegram = PlatformPasteboardType("TelegramTextPboardType")
-        pasteboard.declareTypes((isStyled ? [.html, .rtf] : []) + [.string, telegram])
-        if let data { pasteboard.setData(data, forType: telegram) }
-        if isStyled {
-            pasteboard.setString(html, forType: .html)
-            pasteboard.setData(Data(rtf.utf8), forType: .rtf)
-        }
-        pasteboard.setString(text, forType: .string)
+        var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
+        if isStyled { contents = [(.html, Data(html.utf8)), (.rtf, Data(rtf.utf8))] + contents }
+        if let data { contents.append((PlatformPasteboardType("TelegramTextPboardType"), data)) }
+        pasteboard.write(contents)
     }
 
     private static func appendUInt64(_ value: UInt64, to out: inout [UInt8]) {

@@ -188,6 +188,33 @@ final class WindowsPasteboardTests: XCTestCase {
         XCTAssertEqual(transport.read(.excludeFromMonitor), Data())
     }
 
+    func testOneCopyIsOneChangeWithAllItsFormats() {
+        let parts: [(PlatformPasteboardType, Data)] = [(.html, Data("<b>hi</b>".utf8)), (.rtf, Data("rtf".utf8)), (.string, Data("hi".utf8))]
+        let markers: [WindowsClipboardFormat] = [.excludeFromMonitor, .canIncludeInHistory, .canUploadToCloud]
+        for (contents, formats) in [(parts, [.html, .rtf, .unicodeText]), (parts + [(.concealed, Data("hi".utf8))], [.html, .rtf, .unicodeText, .concealedMarker] + markers)] {
+            let count = pasteboard.changeCount
+            XCTAssertTrue(pasteboard.write(contents))
+            XCTAssertEqual(pasteboard.changeCount, count + 1)
+            XCTAssertEqual(transport.availableFormats(), formats)
+            XCTAssertEqual(pasteboard.string(forType: .string), "hi")
+            XCTAssertEqual(pasteboard.string(forType: .html), "<b>hi</b>")
+        }
+        XCTAssertFalse(pasteboard.write([(.url, Data("javascript:alert(1)".utf8)), (.string, Data("text".utf8))]))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        transport.refused = .rtf
+        XCTAssertTrue(pasteboard.write(parts))
+        XCTAssertEqual(transport.availableFormats(), [.unicodeText])
+        XCTAssertEqual(pasteboard.string(forType: .string), "hi")
+        transport.refused = nil
+        let count = pasteboard.changeCount
+        XCTAssertTrue(pasteboard.copy("next"))
+        XCTAssertEqual(pasteboard.changeCount, count + 1)
+        transport.acceptWrites = false
+        XCTAssertFalse(pasteboard.write(parts))
+        XCTAssertEqual(pasteboard.string(forType: .string), "next")
+        XCTAssertFalse(transport.availableFormats().contains(.html))
+    }
+
     func testAPlainCopyAfterAConcealedOneAndAnotherProgramHasNoMarkers() {
         for addsTypes in [false, true] {
             pasteboard.declareTypes([.string, .concealed])
@@ -708,6 +735,7 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
     private var entries: [WindowsClipboardEntry] = []
     private(set) var sequenceNumber: UInt32 = 1
     var acceptWrites = true
+    var refused: WindowsClipboardFormat?
     var duringDiscovery: ((FakeClipboardTransport) -> Void)?
     var duringRead: ((FakeClipboardTransport, WindowsClipboardFormat) -> Void)?
     var beforeWrite: ((FakeClipboardTransport) -> Void)?
@@ -724,7 +752,7 @@ private final class FakeClipboardTransport: WindowsClipboardTransport {
 
     func write(_ entries: [WindowsClipboardEntry], expecting sequence: UInt32?) -> Bool {
         beforeWrite?(self)
-        guard acceptWrites, sequence == nil || sequence == sequenceNumber else { return false }
+        guard acceptWrites, !entries.contains(where: { $0.format == refused }), sequence == nil || sequence == sequenceNumber else { return false }
         self.entries = entries
         sequenceNumber &+= 1
         return true

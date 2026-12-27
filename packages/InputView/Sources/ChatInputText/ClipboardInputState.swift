@@ -3,17 +3,8 @@ import Postbox
 import PlatformServices
 
 public func copyToClipboard(_ input: ChatTextInputState) -> Void {
-    let pb = Platform.current.pasteboard
-    pb.clearContents()
-    pb.declareTypes([PlatformPasteboardType("TelegramTextPboardType"), .string])
-
-    let encoder = AdaptedPostboxEncoder()
-    let encoded = try? encoder.encode(input)
-    
-    if let data = encoded {
-        pb.setData(data, forType: PlatformPasteboardType("TelegramTextPboardType"))
-        pb.setString(input.inputText, forType: .string)
-    }
+    guard let data = try? AdaptedPostboxEncoder().encode(input) else { return }
+    Platform.current.pasteboard.write([(PlatformPasteboardType("TelegramTextPboardType"), data), (.string, Data(input.inputText.utf8))])
 }
 public func copyRichTextToClipboard(_ input: ChatTextInputState) -> Bool {
     let whole = ChatTextInputState(inputText: input.inputText, selectionRange: 0 ..< input.inputText.utf16.count, attributes: input.attributes)
@@ -23,16 +14,11 @@ public func copyRichTextToClipboard(_ input: ChatTextInputState) -> Bool {
 public func copyToClipboard(_ input: ChatTextInputState, rtf text: NSAttributedString) -> Bool {
     guard !text.string.isEmpty else { return false }
     let pb = Platform.current.pasteboard
-    pb.clearContents()
     #if canImport(Darwin)
-    let rtf = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf])
-    pb.declareTypes([.rtf, PlatformPasteboardType("TelegramTextPboardType")])
-    if let data = try? AdaptedPostboxEncoder().encode(input) {
-        pb.setData(data, forType: PlatformPasteboardType("TelegramTextPboardType"))
-    }
-    guard let rtf else { return false }
-    pb.setData(rtf, forType: .rtf)
-    pb.setString(text.string, forType: .string)
+    guard let rtf = try? text.data(from: NSRange(location: 0, length: text.length), documentAttributes: [.documentType: NSAttributedString.DocumentType.rtf]) else { return false }
+    var contents = [(PlatformPasteboardType.rtf, rtf), (.string, Data(text.string.utf8))]
+    if let data = try? AdaptedPostboxEncoder().encode(input) { contents.append((PlatformPasteboardType("TelegramTextPboardType"), data)) }
+    pb.write(contents)
     #else
     RichTextCopy(text.string, styles: input.attributes.compactMap(\.copiedStyle)).write(to: pb, telegram: try? AdaptedPostboxEncoder().encode(input))
     #endif

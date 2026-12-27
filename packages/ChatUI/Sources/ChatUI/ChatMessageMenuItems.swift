@@ -234,21 +234,15 @@ private func copyAttributedText(_ layout: ChatDrawnSelectableText, range: NSRang
 }
 
 private func copyRichTextMessage(_ message: Message, text: String, page: InstantPage, isTranslated: Bool) {
-    Platform.current.pasteboard.copy(text)
-    guard !isTranslated else {
-        return
+    var contents = [(PlatformPasteboardType.string, Data(text.utf8))]
+    if !isTranslated, let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
+        contents.append((PlatformPasteboardType("TelegramRichTextMessagePboardType"), data))
     }
-    if let data = try? JSONEncoder().encode(richTextDocument(from: message)) {
-        Platform.current.pasteboard.addTypes([PlatformPasteboardType("TelegramRichTextMessagePboardType")])
-        Platform.current.pasteboard.setData(data, forType: PlatformPasteboardType("TelegramRichTextMessagePboardType"))
-    }
-    if !page.media.isEmpty {
+    if !isTranslated, !page.media.isEmpty {
         let ref = "\(message.id.peerId.toInt64()):\(message.id.namespace):\(message.id.id)"
-        if let data = ref.data(using: .utf8) {
-            Platform.current.pasteboard.addTypes([PlatformPasteboardType("TelegramRichTextMessageRefPboardType")])
-            Platform.current.pasteboard.setData(data, forType: PlatformPasteboardType("TelegramRichTextMessageRefPboardType"))
-        }
+        contents.append((PlatformPasteboardType("TelegramRichTextMessageRefPboardType"), Data(ref.utf8)))
     }
+    Platform.current.pasteboard.write(contents)
 }
 
 private func messageTranslationAnalyticsContext(_ message: Message, chatInteraction: ChatInteraction, inherited: AnalyticsContext? = nil) -> AnalyticsContext {
