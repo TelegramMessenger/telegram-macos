@@ -1028,6 +1028,17 @@ test "the byline and the repost share the date row and leave the name its width"
     expect(head.date.limit == storyWidth(154, false, true, false, head.repost.w, head.byline.w))
 }
 
+test "texts of the header and the music badge are as high as they were measured" {
+    handle("setHeader", args: [["title": "Anna", "authorName": "Boris", "authorId": "3", "date": "4 minutes ago"], 360, false, [:]])
+    expect(head.date.h < head.title.h)
+    expect(element("date.text").frame.height == head.date.h + 6)
+    expect(element("date.text").frame.y + 3 == element("date").frame.y)
+    expect(element("byline.name").frame.height == head.byline.nameH + 6)
+    handle("setMusic", args: ["Song title", "Artist name", nil])
+    expect(element("music.title").frame.height == music.titleH + 6)
+    expect(element("music.artist").frame.height == music.artistH + 6)
+}
+
 test "music reads title and artist without premeasured host text" {
     handle("setMusic", args: ["Song", "Name", nil])
     expect(music.titleSpans[0].text == "Song" && music.artistSpans[0].text == "Name")
