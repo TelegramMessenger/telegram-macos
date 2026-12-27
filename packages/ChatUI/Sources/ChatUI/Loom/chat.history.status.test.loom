@@ -578,3 +578,11 @@ test "A keyboard starts under everything above it" {
     expect(keyboardOrigin(["box": mediaRect(40, 10, 287, 90), "above": [nil, mediaRect(50, 104, 80, 22)], "gap": 4, "leading": false, "list": false]) == [40, 130])
     expect(keyboardOrigin(["box": mediaRect(59, 26, 200, 40), "above": [mediaRect(59, 73, 90, 32), nil], "gap": 7, "leading": false, "list": true]) == [59, 112])
 }
+
+test "vertical topics reserve the configured rail beside text and media previews" {
+    set(plan: ["m": ["historyInset": 10, "historyWideWidth": 880, "bubblePadding": 11, "bubbleMaxWidth": 430, "serviceTopicInset": 64, "serviceVerticalTopicOffset": 32], "width": 500, "vertical": true, "avatar": 40, "wideAvatar": 0, "buttons": 0, "forward": 0, "after": 0, "webpage": true])
+    expect(textColumn([...state("plan"), "incoming": true]).left == 114)
+    expect(textColumn([...state("plan"), "incoming": false]).available == 302)
+    expect(textColumn([...state("plan"), "incoming": false, "width": 900]).left == 114)
+    expect(textColumn([...state("plan"), "incoming": true, "vertical": false]).left == 50)
+}

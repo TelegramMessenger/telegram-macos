@@ -10,6 +10,7 @@ state previewAuthor = nil
 state retiringPreviewAuthors = []
 state previewAuthorRevision = 0
 state avatar = nil
+state avatarDiameter = 36
 state avatarVideo = nil
 state avatarCanPlayVideo = false
 state avatarRing = false
@@ -298,14 +299,14 @@ if previewDirectRow || previewAuthor != nil || count(retiringPreviewAuthors) > 0
 
 component PreviewAvatar(peer, video, animated, ringEntering) {
     let inset = avatarRing ? 3 : 0
-    let side = 36 - inset * 2
+    let side = avatarDiameter - inset * 2
     ZStack(alignment: .topLeading) {
         if inset > 0 {
             ZStack(alignment: .topLeading) {
                 StoryRing(count: peer.storyCount ?? 1, unseen: peer.storyUnseen ?? 0, active: (peer.storyUnseen ?? 0) > 0,
-                          close: peer.storyClose == true, live: peer.storyLive == true, loading: avatarStoryLoading, size: 36)
-                    .frame(width: 36, height: 36).id("preview-avatar-ring")
-            }.frame(width: 36, height: 36).transition(ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
+                          close: peer.storyClose == true, live: peer.storyLive == true, loading: avatarStoryLoading, size: avatarDiameter)
+                    .frame(width: avatarDiameter, height: avatarDiameter).id("preview-avatar-ring")
+            }.frame(width: avatarDiameter, height: avatarDiameter).transition(ringEntering ? "softGrow/0.2|fade/0.2/easeOut" : "|fade/0.2/easeOut")
                 .accessibility(role: "none").hitThrough()
         }
         Media("preview:avatar").frame(width: side, height: side).margin(leading: inset, top: inset).id("preview-avatar-image")
