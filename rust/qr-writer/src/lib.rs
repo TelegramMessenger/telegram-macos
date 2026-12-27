@@ -1,11 +1,13 @@
 #![forbid(unsafe_code)]
 
+mod background;
 mod blocks;
 mod penalty;
 mod squares;
 mod text;
 mod version;
 
+pub use background::mesh_background;
 use squares::Canvas;
 use version::Version;
 
