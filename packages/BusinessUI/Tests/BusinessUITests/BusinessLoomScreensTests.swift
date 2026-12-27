@@ -39,7 +39,7 @@ final class BusinessLoomScreensTests: XCTestCase {
         var results: [[EngineMessage.Id?]] = []
         var completed = false
         _ = Signal<[EngineMessage.Id?], NoError> { subscriber in
-            AutomaticBusinessMessageSetupChatContents.deliverEnqueued([nil], to: subscriber, startsShortcut: false, track: { _ in XCTFail() })
+            AutomaticBusinessMessageEditor.deliverEnqueued([nil], to: subscriber, startsShortcut: false, track: { _ in XCTFail() })
             return EmptyDisposable
         }.start(next: { results.append($0) }, completed: { completed = true })
         XCTAssertEqual(results, [[nil]])
