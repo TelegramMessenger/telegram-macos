@@ -1049,7 +1049,6 @@ public class ChatListRowItem: ChatListRow {
             record["canArchive"] = .bool(canArchive)
             record["associatedRoot"] = .bool(associatedGroupId == .root)
             record["archived"] = .bool(isArchived)
-            record["resolved"] = .bool(resolvedPeer != nil)
             record["resolvedSelf"] = .bool(resolvedPeer?.id == context.peerId)
             record["muted"] = .bool(isMuted)
             record["secret"] = .bool(isSecret)
@@ -1062,6 +1061,7 @@ public class ChatListRowItem: ChatListRow {
             record["peerKind"] = .string(resolvedPeer is TelegramGroup ? "group" : channel.map { if case .broadcast = $0.info { return "broadcast" } else { return "megagroup" } } ?? "")
             record["geo"] = .bool(channel?.flags.contains(.hasGeo) == true)
             record["publicName"] = .bool(channel?.addressName != nil)
+            record["deleteMessages"] = .bool(resolvedPeer?.clearsHistoryForEveryone == true)
             record["folders"] = .list(folders)
             record["sound"] = .string(ChatListRowMenu.soundId(selectedSound))
             record["cloudSounds"] = .list((savedSounds ?? []).map { sound in

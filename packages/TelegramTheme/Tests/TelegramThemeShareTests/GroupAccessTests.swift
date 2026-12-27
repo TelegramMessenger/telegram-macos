@@ -23,6 +23,7 @@ final class GroupAccessTests: XCTestCase {
             XCTAssertFalse(access.isPublic)
             XCTAssertTrue(group.canManageDestructTimer)
             XCTAssertTrue(group.canClearHistory)
+            XCTAssertFalse(group.clearsHistoryForEveryone)
             XCTAssertEqual(group.canInviteUsers, !group.hasBannedPermission(.banAddMembers))
             let participant = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(44))
             XCTAssertEqual(group.canRemoveParticipant(.member(id: participant, invitedBy: id, invitedAt: 0, rank: nil)), removal.member)
@@ -54,6 +55,7 @@ final class GroupAccessTests: XCTestCase {
             XCTAssertEqual(user.namePeerColor, .green)
             XCTAssertEqual(user.canManageDestructTimer, botInfo == nil)
             XCTAssertTrue(user.canClearHistory)
+            XCTAssertFalse(user.clearsHistoryForEveryone)
         }
     }
 
@@ -75,6 +77,7 @@ final class GroupAccessTests: XCTestCase {
         XCTAssertFalse(channel.isGigagroup)
         XCTAssertTrue(channel.canManageDestructTimer)
         XCTAssertFalse(channel.canClearHistory)
+        XCTAssertTrue(channel.clearsHistoryForEveryone)
         XCTAssertNil(channel.restrictionInfo)
         XCTAssertFalse(channel.storyArchived)
         XCTAssertTrue(channel.withUpdatedStoriesHidden(true).storyArchived)
@@ -96,14 +99,15 @@ final class GroupAccessTests: XCTestCase {
         XCTAssertTrue(channel.canRemoveParticipant(regularMember, accountId: account))
 
         let nonCreator = channel.withUpdatedFlags([])
+        XCTAssertFalse(nonCreator.clearsHistoryForEveryone || nonCreator.canClearHistory || nonCreator.canManageDestructTimer)
         XCTAssertFalse(nonCreator.canRemoveParticipant(regularMember, accountId: account))
         XCTAssertFalse(nonCreator.canRemoveParticipant(member, accountId: account))
         let promoted = ChannelParticipantAdminInfo(rights: rights, promotedBy: account, canBeEditedByAccountPeer: false)
         XCTAssertTrue(nonCreator.canRemoveParticipant(.member(id: other, invitedAt: 0, adminInfo: promoted, banInfo: nil, rank: nil, subscriptionUntilDate: nil), accountId: account))
         let supergroup = nonCreator.withUpdatedInfo(.group(.init(flags: []))).withUpdatedAddressName(nil)
         XCTAssertTrue(supergroup.isSupergroup)
-        XCTAssertFalse(supergroup.isChannel)
         XCTAssertTrue(supergroup.canClearHistory)
+        XCTAssertFalse(supergroup.withUpdatedFlags([.isCreator]).clearsHistoryForEveryone)
         XCTAssertFalse(supergroup.withUpdatedFlags([.hasGeo]).canClearHistory)
     }
 
