@@ -372,9 +372,6 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     private var isAppearing = false
     public var prepareReveal: (() -> Void)?
 
-    private weak var panelView: LoomView?
-    private var frameObserver: NSObjectProtocol?
-
     public static func make(frame: NSRect, context: any AccountContextProtocol, list: [ContextReaction],
                             add: @escaping (MessageReaction.Reaction, Bool, NSRect?) -> Void,
                             addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)? = nil, canSendReactions: @escaping () -> Bool = { true },
@@ -405,7 +402,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     private func stickerFrameSource() -> StickerFrameSource? {
-        guard let panelView else { return nil }
+        guard let panelView = cells.panel else { return nil }
         let rowY = screen.flatMap { screen in screen.view.element(id: "showMore").map { screen.view.rect(of: $0).minY } }
         return StickerFrameSource(view: panelView, rowY: rowY, collect: { [weak self] in self?.collect() ?? [] },
                                   revealDidStart: { [weak self] in self?.revealDidStart() })
@@ -416,7 +413,6 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                  addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)?, canSendReactions: @escaping () -> Bool,
                  revealReactions: ((StickerFrameSource) -> Void)?, prepareReveal: (() -> Void)?, presentation: TelegramPresentationTheme,
                  hasBubble: Bool, aboveText: LoomAttributedText?, message: Message?, parentWindow: PlatformWindow?) {
-        panelView = view
         let frameRect = view.frame
         self.prepareReveal = prepareReveal
         let cells = Cells(context: context, list: list, compact: message != nil && LoomSkinHost.token("messageMenuLayout", screen: "chat.message.menu") == 1)
@@ -454,21 +450,19 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         let view = screen.view
         cells.configure(view)
         panel.addSubview(view)
-        #if os(macOS) && !LOOM_PORTABLE
-        panel.postsFrameChangedNotifications = true
-        #endif
-        frameObserver = NotificationCenter.default.addObserver(forName: LoomView.frameDidChangeNotification, object: panel, queue: nil) { [weak self, weak panel] _ in
-            guard let panel else { return }
-            self?.updateLayout(size: panel.frame.size)
+        panel.onFrameSizeChange = { [weak self, weak view] _, size in
+            guard let self, let view else { return }
+            if !self.isAppearing, view.superview === self.cells.panel {
+                view.frame = size.bounds
+            }
+            view.runtime.set("size", .list([.double(Double(size.width)), .double(Double(size.height))]))
+            view.updateNow()
         }
 
         let getWindow: () -> PlatformWindow = { parentWindow ?? context.window }
         let windowRect: (String) -> NSRect? = { [weak view] key in
             guard let view, let window = view.window, let element = view.element(id: "reaction-" + key) else { return nil }
             return getWindow().convertFromScreen(window.convertToScreen(view.convert(view.rect(of: element), to: nil)))
-        }
-        let reaction: (String) -> ContextReaction? = { key in
-            cells.keys.firstIndex(of: key).map { list[$0] }
         }
         screen.externalScroll = { [weak screen] event in
             guard let screen else { return false }
@@ -479,14 +473,13 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
             guard let self else { return }
             let key = arguments.first?.asString ?? ""
             switch event {
-            case "add":
-                if let value = reaction(key)?.value {
-                    add(value, true, windowRect(key))
-                }
-            case "large":
-                if let value = reaction(key)?.value {
+            case "add", "large":
+                guard let index = cells.keys.firstIndex(of: key) else { return }
+                if event == "add" {
+                    add(list[index].value, true, windowRect(key))
+                } else {
                     Platform.current.haptics.perform(.levelChange, performanceTime: .default)
-                    addLarge?(value, windowRect(key))
+                    addLarge?(list[index].value, windowRect(key))
                     LoomMenuPresenter.closeAll()
                 }
             case "hover", "play", "quick":
@@ -525,10 +518,6 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         ]
     }
 
-    deinit {
-        if let frameObserver { NotificationCenter.default.removeObserver(frameObserver) }
-    }
-
     private static func key(_ value: MessageReaction.Reaction) -> String {
         switch value {
         case let .builtin(emoji): return "b" + emoji
@@ -538,7 +527,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     public func revealDidStart() {
-        guard let screen, let superview = panelView?.superview else { return }
+        guard let screen, let superview = cells.panel?.superview else { return }
         let view = screen.view
         let frame = view.convert(view.bounds, to: superview)
         view.removeFromSuperview()
@@ -560,19 +549,6 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         guard cells.state["compact"]?.isTruthy == true else { return nil }
         screen?.handle("measureMenu", [.double(Double(menuWidth()))])
         return screen?.view.runtime.value(of: "panelWidth")?.asDouble.map { CGFloat($0) }
-    }
-
-    public func updateLayout(size: NSSize) {
-        guard let screen else { return }
-        let view = screen.view
-        if !isAppearing, view.superview === panelView {
-            view.frame = size.bounds
-        }
-        let value: Value = .list([.double(Double(size.width)), .double(Double(size.height))])
-        if view.runtime.value(of: "size") != value {
-            view.runtime.set("size", value)
-            view.updateNow()
-        }
     }
 
     public static func messageEffectsPanel(context: any AccountContextProtocol, effects: [AvailableMessageEffects.MessageEffect], selected: Int64?,
@@ -620,7 +596,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     }
 
     public func appearFromCursor(_ point: NSPoint) {
-        guard usesGlass, let screen, let frame = panelView?.frame else { return }
+        guard usesGlass, let screen, let frame = cells.panel?.frame else { return }
         isAppearing = true
         let view = screen.view
         view.frame = NSMakeRect(0, 0, frame.width, frame.height + LoomMenuPresenter.topPanelOverlap)
