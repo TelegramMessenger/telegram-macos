@@ -64,7 +64,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 15 | [@scarexx](https://github.com/scarexx) | 3697 | Legend | 112 | 36 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3498 | Legend | 90 | 27 | 57 |
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3282 | Legend | 98 | 15 | 154 |
-| 18 | [@null00x](https://github.com/null00x) | 3202 | Legend | 58 | 26 | 651 |
+| 18 | [@null00x](https://github.com/null00x) | 3240 | Legend | 59 | 26 | 651 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 20 | [@Zebatuq](https://github.com/Zebatuq) | 2854 | Legend | 73 | 16 | 30 |
 | 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
