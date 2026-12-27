@@ -276,8 +276,8 @@ public final class PeerChannelMemberCategoriesContextsManager {
         return self.getContext(peerId: peerId, key: .restrictedAndBanned(searchQuery), requestUpdate: true, updated: updated)
     }
     
-    public func updateMemberBannedRights(peerId: PeerId, memberId: PeerId, bannedRights: TelegramChatBannedRights?) -> Signal<Void, NoError> {
-        return engine.peers.updateChannelMemberBannedRights(peerId: peerId, memberId: memberId, rights: bannedRights)
+    public func updateMemberBannedRights(peerId: PeerId, memberId: PeerId, bannedRights: TelegramChatBannedRights?) -> Signal<Void, RemovePeerMemberError> {
+        return engine.peers.removeChannelMember(peerId: peerId, memberId: memberId, rights: bannedRights ?? TelegramChatBannedRights(flags: [], untilDate: 0))
             |> deliverOnMainQueue
             |> beforeNext { [weak self] (previous, updated, isMember) in
                 if let strongSelf = self {
@@ -286,7 +286,7 @@ public final class PeerChannelMemberCategoriesContextsManager {
                     }
                 }
             }
-            |> mapToSignal { _ -> Signal<Void, NoError> in
+            |> mapToSignal { _ -> Signal<Void, RemovePeerMemberError> in
                 return .complete()
         }
     }

@@ -105,9 +105,9 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             guard let id = Int64(inputPeerId).map(PeerId.init) else { return }
             let failed = { call.send(inputFailed, []) }
             let peer = engine.data.get(EngineItem.Peer.Peer(id: id))
-            let request: Signal<Void, NoError> = peerId.namespace == Namespaces.Peer.CloudChannel
+            let request = (peerId.namespace == Namespaces.Peer.CloudChannel
                 ? context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: id, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max))
-                : engine.peers.removePeerMember(peerId: peerId, memberId: id) |> deliverOnMainQueue |> `catch` { _ -> Signal<Void, NoError> in
+                : engine.peers.removePeerMember(peerId: peerId, memberId: id)) |> deliverOnMainQueue |> `catch` { _ -> Signal<Void, NoError> in
                     failed()
                     return .complete()
                 }
@@ -414,9 +414,7 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             native[promote ? "adminId" : "memberId"] = id
             if !promote {
                 native["updated"] = { [context, peerId] (rights: TelegramChatBannedRights) in
-                    _ = target.preservingPresentation(context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(
-                        peerId: peerId, memberId: id, bannedRights: rights
-                    )).start()
+                    _ = target.preservingPresentation(context.setRights(rights, of: [id], in: peerId)).start()
                 }
             }
             if let controller = LoomScreens.modal(promote ? "channel.admin" : "peer.restricted", context: context, native: native) {

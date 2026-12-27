@@ -130,6 +130,16 @@ test "a removal in flight stays pending when another member is removed" {
     expectCall("navigate.peer", args: ["30"])
 }
 
+test "a refused removal is said and the member can be removed again" {
+    scenario("refusedRemoval")
+    handle("remove", args: ["30"])
+    expectCall("ui.info", count: 0)
+    advance(200)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("remove", args: ["30"])
+    expectCall("peers.setBanned", args: ["100", "30", true], count: 2)
+}
+
 test "directory close navigates back and edit toggles the shared bar state" {
     handle("closeDirectory")
     expectCall("navigate.back", count: 1)

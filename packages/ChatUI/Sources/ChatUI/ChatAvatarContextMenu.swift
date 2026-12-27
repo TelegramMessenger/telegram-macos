@@ -174,7 +174,7 @@ enum ChatAvatarContextMenu {
                 actions["restrict"] = {
                     _ = fetchParticipant.start(next: { rendered in
                         let updated: (TelegramChatBannedRights) -> Void = { updatedRights in
-                            _ = context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: authorId, bannedRights: updatedRights).start()
+                            _ = context.setRights(updatedRights, of: [authorId], in: peerId).start()
                         }
                         if let rendered = rendered, let controller = LoomScreens.modal("peer.restricted", context: context, native: [
                             "peerId": peerId,

@@ -150,7 +150,9 @@ public func channelParticipantModerationMenuItems(context: any AccountContextPro
             return Signal { subscriber in
                 let update = context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: member.id, bannedRights: rights)
                 |> then(.single(()))
-                |> mapToSignal { _ in
+                |> map { _ -> Bool in true } |> `catch` { _ -> Signal<Bool, NoError> in .single(false) }
+                |> mapToSignal { accepted -> Signal<ChannelParticipantModerationResult, NoError> in
+                    guard accepted else { return .single(.unauthorized) }
                     return context.engine.peers.fetchChannelParticipant(peerId: peerId, participantId: member.id)
                     |> take(1)
                     |> timeout(10.0, queue: .mainQueue(), alternate: .single(nil))
