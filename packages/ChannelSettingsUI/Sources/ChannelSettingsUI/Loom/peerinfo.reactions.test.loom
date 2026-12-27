@@ -90,3 +90,11 @@ test "group picker syncs builtin and custom reactions and rejects paid items" {
     handle("done")
     expectCall("peers.setReactions", args: ["100", ["allowed": [["custom": "55"]]]], count: 1)
 }
+
+test "saving tells what the page had when it was opened" {
+    set(peer: "100", mode: "group", allowed: ["chat": "some", "ids": ["👍", "👎"]], catalog: [["id": "👍", "isEnabled": true], ["id": "👎", "isEnabled": true]])
+    tap("👎")
+    handle("done")
+    expectCall("ui.request", args: [["opened", [["builtin": "👍"], ["builtin": "👎"]], nil, nil]], count: 1)
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]]]], count: 1)
+}

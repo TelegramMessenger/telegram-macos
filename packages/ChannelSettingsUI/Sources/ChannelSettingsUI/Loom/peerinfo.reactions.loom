@@ -76,7 +76,9 @@ on barButton(id) {
             navigate.back()
         } else {
             setSaving(true)
+            let opened = commitPayload(["chat": allowed.chat, "keys": map(allowed.ids ?? [], id => selectionKey(id))])
             try {
+                await ui.request(["opened", opened.allowed, nil, nil])
                 await peers.setReactions(peer, commitPayload(draft.commit))
                 navigate.back()
             } catch _ {
