@@ -63,6 +63,7 @@ let deps: [(String, String)] = [
     ("InputDataUI", "../InputDataUI"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("InputTextView", "../InputTextView"),
+    ("TelegramRust", "../TelegramRust"),
     ("InstantPageRendering", "../InstantPageRendering"),
     ("LocalAnimations", "../LocalAnimations"),
     ("MediaRecorder", "../MediaRecorder"),

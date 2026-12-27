@@ -1,6 +1,7 @@
 import PlatformServices
 import Foundation
 import InstantPageRendering
+import TelegramRust
 import LoomCore
 import LoomUI
 import ChatModeTypes
@@ -163,89 +164,85 @@ extension ChatLoomDrawnRichTextReveal {
             end(item)
             return Plan(pieces: pieces, keyframes: [:])
         }
-        var times = Set<Double>()
-        for run in runs.values { run.samples.forEach { times.insert($0.time) } }
-        let timeline = times.sorted()
-        guard !timeline.isEmpty else { return nil }
-        func counts(at time: Double) -> (main: Int, draft: [InstantPageV2RevealCostMap.DraftSegmentKey: Int]) {
-            var main = 0
-            var draft: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
-            for (key, run) in runs {
-                let count = run.samples.last(where: { $0.time <= time })?.count ?? run.samples.first?.count ?? 0
-                switch key {
-                case .main: main = count
-                case let .segment(segment): draft[segment] = count
-                }
-            }
-            return (main, draft)
+        guard let first = runs.values.compactMap({ $0.samples.first?.time }).min() else { return nil }
+        let answer = sampledPlan(item.richDocumentLayout, costMap, runs, pieces)
+        func count(_ key: Key, whole: Int) -> Int {
+            guard answer != nil else { return whole }
+            let samples = runs[key]?.samples ?? []
+            return samples.last(where: { $0.time <= first })?.count ?? samples.first?.count ?? 0
         }
-        let layout = item.richDocumentLayout
-        var reveals: [[InstantPageV2ItemReveal]] = []
-        var sizes: [CGSize] = []
-        for time in timeline {
-            let state = counts(at: time)
-            reveals.append(costMap.resolvedReveal(revealedCount: state.main, layout: layout, draftCursors: state.draft))
-            sizes.append(costMap.revealedContentSize(revealedCount: state.main, layout: layout, draftCursors: state.draft))
-        }
-        let current = counts(at: timeline[0])
+        var draft: [InstantPageV2RevealCostMap.DraftSegmentKey: Int] = [:]
+        for group in costMap.draftSegments { draft[group.key] = count(.segment(group.key), whole: group.cost) }
         let previousSize = item.loomRevealedRichContentSize
-        item.loomApplyRevealProgress(cursor: current.main, draftCursors: current.draft)
+        item.loomApplyRevealProgress(cursor: count(.main, whole: costMap.total), draftCursors: draft)
         if previousSize != item.loomRevealedRichContentSize {
             DispatchQueue.main.async { [weak item] in item?.noteHeightOfRow(animated: false) }
         }
-        var change: Double?
-        for index in 1 ..< max(1, timeline.count) where sizes[index] != sizes[0] {
-            change = timeline[index]
-            break
-        }
-        if change == nil, let last = timeline.last, last > 0 { change = last }
-        schedule(item, after: change)
+        schedule(item, after: answer?.delay)
+        return answer?.plan
+    }
 
-        var keyframes: [String: [Keyframe]] = [:]
-        var kept: [ChatLoomDrawnRichTextContent.Piece] = []
-        var textIds: [Int: [String]] = [:]
+    static func sampledPlan(_ layout: InstantPageV2Layout, _ costMap: InstantPageV2RevealCostMap,
+                            _ runs: [Key: (samples: [Keyframe], complete: Bool)],
+                            _ pieces: [ChatLoomDrawnRichTextContent.Piece]) -> (plan: Plan?, delay: Double?)? {
+        var words = [Double(layout.contentSize.width).bitPattern, Double(layout.contentSize.height).bitPattern]
+        words.reserveCapacity(16 * layout.items.count + pieces.count + 128)
+        guard costMap.appendRevealItems(layout, to: &words, minimum: { key in
+            runs[key.map(Key.segment) ?? .main]?.samples.lazy.map(\.count).min() ?? 0
+        }) else { return nil }
+        words.append(UInt64(costMap.draftSegments.count))
+        func append(_ key: Key) {
+            let samples = runs[key]?.samples ?? []
+            words.append(UInt64(samples.count))
+            for s in samples {
+                words.append(s.time.bitPattern)
+                words.append(UInt64(bitPattern: Int64(s.count)))
+            }
+        }
+        if costMap.draftSegments.isEmpty { append(.main) }
+        for group in costMap.draftSegments {
+            words += [UInt64(group.endIndex), group.noAnimate ? 1 : 0]
+            append(.segment(group.key))
+        }
+        words.append(UInt64(pieces.count))
         for piece in pieces {
-            guard let id = pieceId(piece), let top = topIndex(id) else {
-                kept.append(piece)
+            guard let id = pieceId(piece), let top = topIndex(id), layout.items.indices.contains(top) else {
+                words.append(0)
                 continue
             }
-            guard top < reveals[0].count else {
-                kept.append(piece)
-                continue
-            }
-            let first = reveals[0][top]
-            if case .hidden = first { continue }
-            let all = reveals.map { $0[top] }
-            if all.allSatisfy({
-                switch $0 {
-                case .full: return true
-                case let .details(_, _, cursor, _): return cursor >= costMap.total
-                default: return false
-                }
-            }) {
-                kept.append(piece)
-                continue
-            }
-            guard case .text = layout.items[top] else { return nil }
-            if case .text = piece {
-                textIds[top, default: []].append(id)
-            } else if case .element = piece {
-                guard all.allSatisfy({ if case .hidden = $0 { return false }; return true }) else { return nil }
-            } else {
-                return nil
-            }
+            let kind: UInt64 = switch piece { case .text: 1; case .element: 2; case .group: 3; case .anchor: 0 }
+            words.append(UInt64(top) << 2 | kind)
+        }
+        guard let bytes = telegram_reveal_plan_words(words, words.count).bytes else { return nil }
+        var offset = 0
+        func next() -> UInt64? {
+            guard bytes.count - offset >= 8 else { return nil }
+            var value: UInt64 = 0
+            for i in 0..<8 { value |= UInt64(bytes[offset + i]) << (8 * i) }
+            offset += 8
+            return value
+        }
+        guard let first = next() else { return nil }
+        let delay = first == 0 ? nil : Double(bitPattern: first)
+        if bytes.count == 8 && !pieces.isEmpty { return (nil, delay) }
+        var kept: [ChatLoomDrawnRichTextContent.Piece] = [], frames: [String: [Keyframe]] = [:]
+        kept.reserveCapacity(pieces.count)
+        for piece in pieces {
+            guard let count = next() else { return nil }
+            if count == UInt64.max { continue }
             kept.append(piece)
-        }
-        for (top, ids) in textIds {
-            guard ids.count == 1, let id = ids.first else { return nil }
-            var frames: [Keyframe] = []
-            for (index, time) in timeline.enumerated() {
-                guard let count = characters(reveals[index][top]) else { return nil }
-                if frames.last?.count != count { frames.append(Keyframe(time: time, count: count)) }
+            if count == 0 { continue }
+            guard case let .text(_, _, id) = piece, count <= (bytes.count - offset) / 16 else { return nil }
+            var track: [Keyframe] = []
+            track.reserveCapacity(Int(count))
+            for _ in 0..<count {
+                guard let time = next(), let value = next(), let n = Int(exactly: value) else { return nil }
+                track.append(Keyframe(time: Double(bitPattern: time), count: n))
             }
-            keyframes[id] = frames
+            frames[id] = track
         }
-        return Plan(pieces: kept, keyframes: keyframes)
+        guard offset == bytes.count else { return nil }
+        return (Plan(pieces: kept, keyframes: frames), delay)
     }
 
     static func schedule(_ item: ChatCompactTextItem, after delay: Double?) {

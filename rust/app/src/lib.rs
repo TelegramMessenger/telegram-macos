@@ -42,6 +42,7 @@ mod sticker_frames;
 mod theme_filter;
 mod qr_writer;
 
+mod reveal_plan;
 mod rich_text_copy;
 
 mod text_paste;
@@ -168,6 +169,7 @@ loom_bridge::border! {
     answer telegram_open_type_outlines_create = open_type::outlines_create;
     answer telegram_open_type_outlines_outline = open_type::outlines_outline;
 
+    answer telegram_reveal_plan = reveal_plan::reveal;
     answer telegram_rich_text_copy = rich_text_copy::copy;
     answer telegram_zip_store = zip_archive::store;
     answer telegram_zip_directory = zip_archive::directory;
