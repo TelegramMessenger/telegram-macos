@@ -40,7 +40,7 @@ final class WindowEventRoutingTests: XCTestCase {
     func testControlCommandPressStartsTheSystemDragOnlyWhenEnabled() throws {
         let saved = Window.dragsOnControlCommandGesture
         defer { Window.dragsOnControlCommandGesture = saved }
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         window.isMovable = true
 
@@ -59,7 +59,7 @@ final class WindowEventRoutingTests: XCTestCase {
     }
 
     func testOverlayCleanupPreservesUnderlyingKeyAndMouseHandlers() throws {
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         let screen = NSObject()
         let modal = NSObject()
@@ -95,7 +95,7 @@ final class WindowEventRoutingTests: XCTestCase {
         let saved = Window.dragsOnControlCommandGesture
         defer { Window.dragsOnControlCommandGesture = saved }
         Window.dragsOnControlCommandGesture = { true }
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         let owner = NSObject()
         var presses: [PlatformModifierFlags] = []
@@ -111,7 +111,7 @@ final class WindowEventRoutingTests: XCTestCase {
     func testControlCommandGestureSkipsTheAppMouseHandlers() throws {
         let saved = Window.dragsOnControlCommandGesture
         defer { Window.dragsOnControlCommandGesture = saved }
-        let window = makeWindow()
+        let window = makeTitledWindow()
         defer { window.close() }
         let owner = NSObject()
         var seen: [PlatformEventKind] = []
@@ -136,7 +136,7 @@ final class WindowEventRoutingTests: XCTestCase {
         defer { method_setImplementation(firstMouse, original) }
         let image = try XCTUnwrap(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage())
         for (text, focused) in [("plain latin 2026", true), ("hi و 2026", true), ("hi و 2026", false)] {
-            let window = makeWindow()
+            let window = makeTitledWindow()
             defer { window.close() }
             let field = LoomSearchField(frame: CGRect(x: 0, y: 0, width: 200, height: 30), style: .init(background: .white, searchImage: image, clearImage: image, placeholder: "", textColor: .black, placeholderColor: .black))
             window.contentView?.addSubview(field.slot.view)
@@ -235,13 +235,6 @@ final class WindowEventRoutingTests: XCTestCase {
         override func performZoom(_ sender: Any?) { zooms += 1 }
     }
 
-    private func makeWindow() -> Window {
-        _ = NSApplication.shared
-        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        return window
-    }
-
     private func observePointer(in window: Window, with owner: NSObject, _ record: @escaping (PlatformEventKind) -> Void) {
         for type in [PlatformEventKind.mouseDown, .mouseDragged, .mouseUp] {
             window.set(mouseHandler: { record($0.kind); return .invoked }, with: owner, for: type, priority: .supreme)
@@ -249,18 +242,31 @@ final class WindowEventRoutingTests: XCTestCase {
     }
 
     private func makeWindowWithEditor() -> (Window, NSTextView) {
-        let window = makeWindow()
+        let window = makeTitledWindow()
         let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 160, height: 40))
         window.contentView?.addSubview(textView)
         XCTAssertTrue(window.makeFirstResponder(textView))
         return (window, textView)
     }
 
-    private func key(_ key: KeyboardKey, in window: Window, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key.rawValue))
-    }
-
     private func mouse(_ type: NSEvent.EventType, in window: Window, modifiers: NSEvent.ModifierFlags = [], point: NSPoint = NSPoint(x: 60, y: 40), clickCount: Int = 1) throws -> NSEvent {
         try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: clickCount, pressure: type == .leftMouseUp ? 0 : 1))
     }
+}
+
+extension XCTestCase {
+    func makeTitledWindow() -> Window {
+        _ = NSApplication.shared
+        let window = Window(contentRect: NSRect(x: 0, y: 0, width: 200, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    func key(_ key: KeyboardKey, in window: Window, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 1, windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: key.rawValue))
+    }
+}
+
+final class KeyWindow: Window {
+    override var isKeyWindow: Bool { true }
 }

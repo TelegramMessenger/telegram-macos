@@ -169,11 +169,10 @@ func connectBrowser() {
     BrowserHooks.makeSharePreviewMessage = { initialSize, context, message, heightDidChange in
         let interactions = ChatInteraction(chatLocation: .peer(context.peerId), context: context, isLogInteraction: true)
         let entry = ChatHistoryEntry.MessageEntry(message, .init(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, .init())
-        let item: HostedRowItem
-        if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, message.media.first is TelegramMediaWidget {
-            item = ChatMessagePreview.makeWidgetPreviewRow(initialSize, entry: entry, interaction: interactions, presentation: theme, heightDidChange: heightDidChange)
+        let item: HostedRowItem = if LockdownMode.effectiveRule(for: .miniApps, scope: .extended) != .never, message.media.first is TelegramMediaWidget {
+            ChatMessagePreview.makeWidgetPreviewRow(initialSize, entry: entry, interaction: interactions, presentation: theme, heightDidChange: heightDidChange)
         } else {
-            item = ChatMessagePreview.makeRow(initialSize, entry: entry, interaction: interactions, presentation: theme)
+            ChatMessagePreview.makeRow(initialSize, entry: entry, interaction: interactions, presentation: theme)
         }
         return AppBrowserSharePreviewMessage(item, text: message.text)
     }
