@@ -81,3 +81,33 @@ fn answers_as_swift_recorded_them() {
     }
     assert!(count > 100, "{count}");
 }
+
+#[test]
+fn expired_blocks_keep_indices_and_overlapping_parts() {
+    let expired = Part { start: 0.0, end: 32.0, clipped_start: None };
+    for index in [15, 16, 17, 31, 32, 33] {
+        let mut parts = [expired; 64];
+        parts[0].end = f64::NAN;
+        parts[index].end = 35.0;
+        parts[63] = Part { start: 34.0, end: 37.0, clipped_start: None };
+        let selection = playback_parts(&parts, 32.5, true, None);
+        assert_eq!(selection.parts.len(), 2);
+        assert_eq!(selection.parts[0].index, index);
+        assert_eq!(selection.parts[1].index, 63);
+        assert_eq!(selection.parts[1].clipped_start, Some(35.0));
+        assert_eq!(selection.valid_until, 34.5);
+        let buffer = playable_buffer(&parts, 32.5);
+        assert_eq!(buffer.duration, 4.5);
+        assert_eq!(buffer.end, Some(37.0));
+    }
+}
+
+#[test]
+fn a_part_expires_exactly_half_a_second_after_its_end() {
+    let parts = [Part { start: 0.0, end: 1.0, clipped_start: None }; 32];
+    let earlier = 1.5_f64.next_down();
+    assert_eq!(playback_parts(&parts, earlier, false, None).parts[0].index, 0);
+    assert_eq!(playable_buffer(&parts, earlier).end, Some(1.0));
+    assert!(playback_parts(&parts, 1.5, false, None).parts.is_empty());
+    assert_eq!(playable_buffer(&parts, 1.5).end, None);
+}
