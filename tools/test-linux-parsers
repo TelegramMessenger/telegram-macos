@@ -190,6 +190,8 @@ SUITES = [
     {"package": "EntertainmentUI", "suite": "GifPickerStateTests", "submodules": []},
     {"package": "FoundationUtils", "suite": "AppUpdatesTests", "rust_bridge": True, "submodules": []},
     {"package": "FoundationUtils", "suite": "FastBlurTests", "submodules": []},
+    {"package": "BoundedInflate", "suite": "UpdateDeltaTests", "rust_bridge": True, "submodules": []},
+    {"package": "BoundedInflate", "suite": "WalletBackupEnvelopesTests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
