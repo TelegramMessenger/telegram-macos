@@ -19,6 +19,8 @@
       "chat": {"id": "-2001", "autoremoveTimeout": null, "canSetAutoremove": false, "canClearHistory": true, "canClearForEveryone": false}}},
     "loading": {"height": 600, "state": {"chat": null}},
     "pending": {"height": 600, "state": {"pickedTimeout": 604800, "pendingTimeout": 604800, "button": {"loading": true}}},
+    "clearFails": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}, "chats.clearHistory": {"error": "failed"}}},
+    "clearDeclined": {"height": 600, "libraries": {"ui.ask": {"value": {"ok": true, "checked": true}}, "chats.clearHistory": {"error": "denied"}}},
     "saveFails": {"height": 600, "libraries": {"chats.setAutoremove": {"error": "failed"}}}
   }
 }

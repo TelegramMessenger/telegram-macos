@@ -50,6 +50,22 @@ test "clearing for both sides waits for the write and then closes" {
     expectCall("ui.done", count: 1)
 }
 
+test "a history that can't be cleared says so" {
+    scenario("clearFails")
+    tap("clear")
+    expect(!clearing)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a clearing declined in the Lockdown question stays silent" {
+    scenario("clearDeclined")
+    tap("clear")
+    expect(!clearing)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
 test "a group without the both-sides option asks plainly" {
     scenario("notimer")
     expect(!element("timeout").exists)
