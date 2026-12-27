@@ -10430,6 +10430,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 100, caption: \"Balance\", single: true"
     },
+    "MarketplaceGround": {
+      "family": "stars", "version": 1, "protected": false,
+      "summary": "The ground behind the gifts on sale; the gift tiles stand on it.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "MarketplaceHeaderEdge": {
       "family": "stars", "version": 1, "protected": true,
       "summary": "Gradient and optional blur behind the marketplace header.",

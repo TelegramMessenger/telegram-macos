@@ -217,8 +217,10 @@ $(SRCROOT)/skins/tdesktop/components/ListSectionGap.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionHeader.loom
 $(SRCROOT)/skins/tdesktop/components/MainWindowBackdrop.loom
 $(SRCROOT)/skins/tdesktop/components/MarketBalancePill.loom
+$(SRCROOT)/skins/tdesktop/components/MarketFilterLabel.loom
 $(SRCROOT)/skins/tdesktop/components/MarketPurchaseFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MarketRecentsPanel.loom
+$(SRCROOT)/skins/tdesktop/components/MarketplaceGround.loom
 $(SRCROOT)/skins/tdesktop/components/MarketplaceHeaderEdge.loom
 $(SRCROOT)/skins/tdesktop/components/MediaBlur.loom
 $(SRCROOT)/skins/tdesktop/components/MediaMeter.loom

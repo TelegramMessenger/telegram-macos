@@ -1,5 +1,6 @@
 component GiftCard(g, width, height, catalog = false, selected = false, showsToggle = true, bakedPrice = false) {
     let directory = g.directory == true
+    let raised = directory || catalog
     let edge = directory ? 0 : 1
     let radius = directory ? 13 : 12
     let side = directory ? min(width, 88) : catalog ? 80 : 76
@@ -9,7 +10,7 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
         Rect().background(directory ? "card" : g.glass ? (g.tint ?? "chatListHover") : (g.surface == "card" ? "chatListHover" : g.surface))
             .hoverColor(g.glass ? (g.tint ?? "track") : "track")
             .cornerRadius(radius).frame(width: width - edge * 2, height: height - edge * 2).offsetX(edge).offsetY(edge)
-            .shadow(color: "black", radius: directory ? 2 : 0, x: 0, y: directory ? 2 : 0, opacity: directory ? 0.18 : 0)
+            .shadow(color: "black", radius: raised ? 2 : 0, x: 0, y: raised ? 2 : 0, opacity: raised ? 0.18 : 0)
         if g.backdrop != "" {
             if g.patternOnly {
                 Image(g.backdrop).frame(width: width, height: height).cornerRadius(12).clip().accessibility(role: "none")
@@ -81,7 +82,7 @@ component GiftCard(g, width, height, catalog = false, selected = false, showsTog
             Rect().border("accentFill", 2).cornerRadius(12).frame(width: width - 4, height: height - 4).offsetX(2).offsetY(2).transition("fade")
         }
         if showsToggle && g.toggle != nil { Checkbox(selected: g.toggle).padding(leading: 5, top: 5) }
-    }.frame(width: width, height: height).clip(directory ? false : g.clip).pressScale(1).pressOpacity(1).ripple("separator")
+    }.frame(width: width, height: height).clip(raised ? false : g.clip).pressScale(1).pressOpacity(1).ripple("separator")
         .onTap { emit("gift", g.key) }.onMenu { emit("giftMenu", g.key) }
         .accessibility(g.label, role: "button", value: g.value).id(g.id)
 }

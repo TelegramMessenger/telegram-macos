@@ -57,7 +57,7 @@ component SettingsScreen() {
     ScrollView { SettingsColumn(bottom: 20) { content } }.background(.background).fillHeight()
 }
 component FillScreen(bottom = 20, surface = "page") {
-    ScrollView { content; Spacer().frame(height: bottom) }.background(surface == "card" ? .card : .background).fillHeight()
+    ScrollView { content; Spacer().frame(height: bottom) }.background(surface == "card" ? .card : surface == "list" ? .groupedBackground : .background).fillHeight()
 }
 component LoadingState() { EmptyState(loading: true) }
 component LoadingRow(height = 42) { HStack(spacing: 0) { Spinner().padding(leading: 1, top: 1) }.frame(height: height - 1).fillWidth() }
