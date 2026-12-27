@@ -300,7 +300,10 @@ private final class FetchManagerCategoryContext {
                     
                     let entryFinished = self.entryFinished
                     activeContext.disposable?.dispose()
-                    if !ranges.isEmpty {
+                    if ranges.rangeView.first == 0 ..< 2 * 1024 * 1024, ranges.rangeView.count == 2 {
+                        entryFinished(topEntryId, true)
+                    } else if ranges.isEmpty {
+                    } else {
                         activeContext.disposable = (self.fetch(entry, ranges: ranges)
                         |> deliverOnMainQueue).start(next: { _ in
                             entryFinished(topEntryId, true)
