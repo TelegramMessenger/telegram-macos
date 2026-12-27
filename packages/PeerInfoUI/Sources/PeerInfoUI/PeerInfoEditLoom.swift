@@ -215,6 +215,10 @@ final class PeerInfoEditSession {
     init(id: Int) { self.id = id }
     func acceptsInput(savingData: Bool) -> Bool { !hasPendingLoomSubmission && !savingData }
     func finishSubmission() -> Bool { guard hasPendingLoomSubmission else { return false }; hasPendingLoomSubmission = false; return true }
+    static func saving(_ requests: [Signal<Never, UpdateError>]) -> Signal<Never, UpdateError> {
+        combineLatest(requests.map { $0 |> map { _ -> Bool in } |> then(.single(false)) |> `catch` { _ -> Signal<Bool, NoError> in .single(true) } })
+            |> castError(UpdateError.self) |> mapToSignal { $0.contains(true) ? .fail(.generic) : .complete() }
+    }
     func observeCancellation<T, E>(_ signal: Signal<T, E>, cancelled: @escaping () -> Void) -> Signal<T, E> {
         withState(signal |> deliverOnMainQueue, { Atomic(value: false) }, error: { _, done in _ = done.swap(true) }, completed: { _ = $0.swap(true) }, disposed: { done in
             guard !done.swap(true) else { return }

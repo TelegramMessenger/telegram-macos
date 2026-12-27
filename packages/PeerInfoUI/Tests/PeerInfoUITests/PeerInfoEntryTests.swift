@@ -117,7 +117,7 @@ final class PeerInfoEntryTests: XCTestCase {
                 }
                 try read(postbox.transaction { $0.updatePeerCachedData(peerIds: [peerId]) { _, _ in peerId == groupId ? (CachedGroupData().withUpdatedAbout("Previous") as CachedPeerData) : CachedChannelData().withUpdatedAbout("Previous") } })
                 let view = try peerView(postbox, peerId)
-                for (name, about, edited) in [(nil, "", false), ("Title ", "Previous", false), ("Title", "", true), ("New", "Previous", true)] as [(String?, String, Bool)] {
+                for (name, about, edited) in [(nil, "", false), ("Title ", "Previous\n", false), ("Title", "", true), ("New", "Previous", true)] as [(String?, String, Bool)] {
                     let state = PeerInfoManagedState(editingState: name.map { .init(editingName: $0, editingDescriptionText: about) })
                     let arguments: PeerInfoArguments = peerId == groupId ? testGroupArgs(peerId: peerId, state: state) : testChannelArgs(peerId: peerId, state: state)
                     XCTAssertEqual(arguments.hasEdits(view), edited, "\(name ?? "nil") \(about)")

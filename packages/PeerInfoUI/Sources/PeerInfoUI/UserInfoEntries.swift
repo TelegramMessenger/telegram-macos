@@ -51,7 +51,7 @@ struct UserInfoState: PeerInfoState {
 
 enum UserInfoArgumentsSetPhotoType: Int, Equatable { case suggest, set }
 
-private enum UpdateError { case generic }
+enum UpdateError { case generic }
 
 class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Context> {
 
@@ -423,8 +423,6 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let changes = changes(peerView)
         guard changes["invalid"] == .bool(false) else { return false }
         guard changes["changed"] == .bool(true) else { dismissEdition(); return true }
-        let session = ownedLoomEditSession
-        let restore = controller.mountedLoomEditSession(self).map { controller.loomEditSaveFailureHandler(self, session: $0) }
         let first = changes["first"]?.asString
         let last = changes["last"]?.asString
         let engine = context.engine
@@ -436,10 +434,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             requests = contactRequests(first, last, changes["note"] == .bool(true) ? draft.editingNotes : nil)
         }
         updateState { $0.savingData = true }
-        submitEdits(combineLatest(requests), controller: controller, progress: !bot) { [weak self] in
-            self?.updateState { $0.savingData = false }
-            if let restore { restore() } else { _ = session?.finishSubmission() }
-        }
+        submitEdits(requests, controller: controller, progress: !bot) { [weak self] in self?.updateState { $0.savingData = false } }
         return true
     }
 
