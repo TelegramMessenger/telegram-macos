@@ -116,6 +116,10 @@ name = "telegram-picture-filters"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-pixel-buffer"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-png-pixels"
 version = "0.1.0"
 dependencies = [
