@@ -62,6 +62,7 @@ mod mini_app;
 mod message_search;
 
 mod agent_markup;
+mod linux_mime;
 mod canvas_strokes;
 mod currency_format;
 mod duck_wire;
