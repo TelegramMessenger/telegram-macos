@@ -34,7 +34,7 @@ func buttonTitle() =
     folder.mode == "join" ? (!folderExists() ? "SharedFolder.Done.AddFolder" : pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "Modal.OK") :
     folder.mode == "updates" ? (pendingSelection() > 0 ? "SharedFolder.Done.JoinChats" : "SharedFolder.Done.DonNotJoinChats") :
     count(selected) > 0 ? "SharedFolder.Done.RemoveFolderAndChats" : "SharedFolder.Done.RemoveFolder"
-func peerStatus(p) = counts[p.id] != nil ? numbers.grouped(l10n("Peer.Status.Member_other", counts[p.id]), counts[p.id]) :
+func peerStatus(p) = counts[p.id] != nil ? numbers.grouped(l10n(p.isChannel ? "Peer.Status.Subscribers_other" : "Peer.Status.Member_other", counts[p.id]), counts[p.id]) :
     l10n(p.isChannel ? "Peer.Status.channel" : p.isForum ? "Peer.Status.forum" : "Peer.Status.group")
 func addChatsText() = pendingSelection() == 0 ? l10n("SharedFolder.Status.AddChats_ZeroValueHolder") :
     l10n("SharedFolder.Status.AddChats_other", pendingSelection(), folderName())
