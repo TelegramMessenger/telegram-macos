@@ -12,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1627,6 +1628,39 @@ class RecordTests(unittest.TestCase):
                 self.assertEqual(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])), str(product))
                 file.write_text("another")
                 self.assertIsNone(build.unchanged.program(record, build.unchanged.inputs([source.parent], [product.parent])))
+
+    def test_mac_tracks_only_the_services_copied_from_the_other_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            app = root / "Telegram.app"
+            service = app / "Contents/XPCServices/Decode.xpc/Contents/MacOS/Decode"
+            service.parent.mkdir(parents=True)
+            service.write_bytes(b"one")
+            options = SimpleNamespace(services=None, configuration="debug", sample_account=False)
+
+            def inputs():
+                return build.inputs(options, root / "engine", root / "scratch")
+
+            with patch.multiple(build, SYSTEM="Darwin", ROOT=root / "checkout", SYSTEM_HEADERS=root / "headers", run=Mock(return_value="version")):
+                without = inputs()
+                options.services = app
+                before = inputs()
+                self.assertNotEqual(before, without)
+                for name in ("Resources/Icon", "MacOS/Telegram"):
+                    file = app / "Contents" / name
+                    file.parent.mkdir()
+                    file.write_bytes(b"unrelated")
+                self.assertEqual(inputs(), before)
+                service.write_bytes(b"updated")
+                self.assertNotEqual(inputs(), before)
+
+    def test_mac_rejects_missing_services_even_with_a_cached_app(self):
+        with tempfile.TemporaryDirectory() as folder:
+            arguments = ["build.py", "--unchecked", "--engine", folder, "--services", str(Path(folder) / "Missing.app")]
+            with patch.object(sys, "argv", arguments), patch.object(build, "SYSTEM", "Darwin"), \
+                 patch.object(build, "inputs", return_value="same"), patch.object(build.unchanged, "program", return_value="Telegram"), \
+                 self.assertRaisesRegex(SystemExit, "XPCServices"):
+                build.main()
 
 
 class FootprintTests(unittest.TestCase):
