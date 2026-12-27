@@ -222,6 +222,10 @@ name = "telegram-news-changes"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-page-tables"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-particles"
 version = "0.1.0"
 
