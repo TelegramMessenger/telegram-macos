@@ -598,6 +598,10 @@ name = "telegram-poll-rules"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-preview-ranges"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
 
