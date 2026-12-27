@@ -173,6 +173,7 @@ def checkout_problems(root, system, engine_staged, calls_needed, ffmpeg_needed):
     if system in ("Linux", "Windows"):
         needed["submodules/tlottie"] = "submodules/tlottie/Cargo.toml"
         needed["submodules/tinyasr"] = "submodules/tinyasr/Cargo.toml"
+        needed["submodules/libprisma"] = "submodules/libprisma/libprisma/grammars.dat"
     if calls_needed:
         needed |= {"submodules/tg_owt": "submodules/tg_owt/CMakeLists.txt", "submodules/tgcalls": "submodules/tgcalls/tgcalls"}
     missing = [name for name, path in needed.items() if not (root / path).exists()]
