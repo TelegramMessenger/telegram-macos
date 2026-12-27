@@ -38,18 +38,14 @@ impl Painter {
         };
         let encoder = Encoder::new();
         let [reds, greens, blues] = &**lights;
+        let mut places = [[0; 4]; CHUNK];
         for pixels in pixels.chunks_mut(CHUNK) {
-            let mut sums = [[0.0; 4]; CHUNK];
-            for (sums, pixel) in sums.iter_mut().zip(&*pixels) {
+            for (places, pixel) in places.iter_mut().zip(&*pixels) {
                 let (red, green, blue) =
                     (&reds[usize::from(pixel[2])], &greens[usize::from(pixel[1])], &blues[usize::from(pixel[0])]);
-                for (channel, sum) in sums.iter_mut().enumerate() {
-                    *sum = red[channel] + green[channel] + blue[channel];
+                for (channel, at) in places.iter_mut().enumerate() {
+                    *at = place(red[channel] + green[channel] + blue[channel]);
                 }
-            }
-            let mut places = [[0; 4]; CHUNK];
-            for (at, sum) in places.as_flattened_mut().iter_mut().zip(sums.as_flattened()) {
-                *at = place(*sum);
             }
             for (pixel, places) in pixels.iter_mut().zip(&places) {
                 *pixel = [encoder.at(places[0]), encoder.at(places[1]), encoder.at(places[2]), pixel[3]];
