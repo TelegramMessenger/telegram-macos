@@ -32,7 +32,7 @@ class TextAndLabelItem: PeerInfoRowItem {
     private let wholeWordCopyText: String?
     var selectsWholeText: Bool { usesBirthdayTextSystem || !detectsLinks }
     let isTextSelectable:Bool
-    let canCopy: Bool
+    let canCopy: Bool, acts: Bool
     var expanded = false
     let descriptionText: String?
     let copyMenuText: String
@@ -44,7 +44,7 @@ class TextAndLabelItem: PeerInfoRowItem {
     let canTranslate: Bool
     let context: (any AccountContextProtocol)?
     private let added_contextItems: [ContextMenuItem]
-    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback:@escaping ()->Void = {}, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
+    init(_ initialSize:NSSize, stableId:AnyHashable, label:String, copyMenuText: String, text:String, context: (any AccountContextProtocol)?, viewType: PeerInfoViewType = .legacy, profileStyle: Bool = false, profileShowsCopyButton: Bool = true, detectLinks:Bool = false, onlyInApp: Bool = false, isTextSelectable:Bool = true, callback: (()->Void)? = nil, openInfo:((PeerId, Bool, MessageId?, ChatInitialAction?)->Void)? = nil, hashtag:((String)->Void)? = nil, selectFullWord: Bool = false, canCopy: Bool = true, _copyToClipboard:(()->Void)? = nil, textFont: LoomFont = .normal(.title), linkInteractions: TextViewInteractions = LinkHooks.globalLinkExecutor(), contextItems:[ContextMenuItem] = [], gift: (()->Void)? = nil, launchApp:(()->Void)? = nil, launchAppTitle: String? = nil, canTranslate: Bool = false, description: String? = nil, entities: [MessageTextEntity] = [], qrCode: ((LoomPresentationHost)->Void)? = nil, usesBirthdayTextSystem: Bool = false) {
         self.usesBirthdayTextSystem = usesBirthdayTextSystem
         self.detectsLinks = detectLinks
         self.linkInteractions = linkInteractions
@@ -55,7 +55,7 @@ class TextAndLabelItem: PeerInfoRowItem {
         self.launchApp = launchApp
         self.launchAppTitle = launchAppTitle
         self.added_contextItems = contextItems
-        self.isTextSelectable = isTextSelectable
+        (self.isTextSelectable, acts) = (isTextSelectable, callback != nil)
         self.copyMenuText = copyMenuText
         self.canTranslate = canTranslate
         self.context = context
@@ -79,7 +79,7 @@ class TextAndLabelItem: PeerInfoRowItem {
         }
         
         self.descriptionText = description
-        super.init(initialSize,stableId: stableId, viewType: viewType, action: callback)
+        super.init(initialSize,stableId: stableId, viewType: viewType, action: callback ?? {})
     }
 
     override var blockWidth: CGFloat {

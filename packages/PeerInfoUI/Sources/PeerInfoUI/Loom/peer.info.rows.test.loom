@@ -795,6 +795,15 @@ test "Info rows measure their text in the document, fold it after three lines an
     expect(infoCardHeight(data) == element("r0").frame.height + element("r1").frame.height + element("r2").frame.height)
 }
 
+test "An info row answers a press only when it has something to do" {
+    set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
+        ["id": "r0", "index": 0, "info": true, "label": "link", "spans": [["text": "t.me/tester"]], "acts": true, "plain": "t.me/tester", "border": false, "desc": ""]
+    ]])
+    tap("r0")
+    expectCall("ui.request", args: [["rowPress", 0, "row", nil]], count: 1)
+    expect(answersPress(["field": "username"]) && !answersPress(["field": "username", "acts": false]))
+}
+
 test "An expanded or short info row draws no More and a launch row keeps its button below the text" {
     set(data: ["fill": "#ffffffff", "icon": "", "width": 384, "resizeDuration": 0, "rows": [
         ["id": "r0", "index": 0, "info": true, "kind": "about", "label": "about", "spans": [["text": "Bot information"]],
