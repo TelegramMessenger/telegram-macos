@@ -62,6 +62,33 @@ impl ColorPicture {
         Ok(Self { tree, frame, size: Some(size) })
     }
 
+    pub fn measure(&mut self) -> Result<[f32; 2], Error> {
+        if let Some(size) = self.size {
+            return Ok(size);
+        }
+        if self.tree.elements().iter().any(|element| matches!(element.kind, Kind::Image | Kind::Text)) {
+            return Err(Error::LeftOut);
+        }
+        let (frame, size) = self.measured_frame(None)?;
+        self.frame = Some(frame);
+        self.size = Some(size);
+        Ok(size)
+    }
+
+    fn measured_frame(&self, reader: Option<&dyn PictureReader>) -> Result<(Frame, [f32; 2]), Error> {
+        let declared = root_size(&self.tree);
+        let bounds = painter::Painter::picture_extent(&self.tree, declared, reader)?.ok_or(Error::LeftOut)?;
+        let low = [bounds.left, bounds.top];
+        let high = [bounds.right, bounds.bottom];
+        let origin = [0, 1].map(|axis| if declared[axis] > 0.0 { 0.0 } else { low[axis] });
+        let size = [0, 1].map(|axis| if declared[axis] > 0.0 { declared[axis] } else { high[axis] - low[axis] });
+        if !size.iter().all(|side| *side > 0.0 && *side <= 8192.0) {
+            return Err(Error::LeftOut);
+        }
+        let frame = Frame { origin, size };
+        Ok((frame, viewport(declared, Some(frame)).ok_or(Error::LeftOut)?))
+    }
+
     pub fn image(&self, scale: f64) -> Result<Image, Error> {
         self.image_within(scale, Limits::PICTURE)
     }
@@ -81,17 +108,8 @@ impl ColorPicture {
             if !self.tree.elements().iter().any(|element| element.kind == Kind::Image) {
                 return Err(Error::LeftOut);
             }
-            let declared = root_size(&self.tree);
-            let bounds = painter::Painter::picture_extent(&self.tree, declared, reader)?.ok_or(Error::LeftOut)?;
-            let low = [bounds.left, bounds.top];
-            let high = [bounds.right, bounds.bottom];
-            let origin = [0, 1].map(|axis| if declared[axis] > 0.0 { 0.0 } else { low[axis] });
-            let size = [0, 1].map(|axis| if declared[axis] > 0.0 { declared[axis] } else { high[axis] - low[axis] });
-            if !size.iter().all(|side| *side > 0.0 && *side <= 8192.0) {
-                return Err(Error::LeftOut);
-            }
-            let frame = Some(Frame { origin, size });
-            (frame, viewport(declared, frame).ok_or(Error::LeftOut)?)
+            let (frame, size) = self.measured_frame(Some(reader))?;
+            (Some(frame), size)
         };
         Ok(ColorPictureWithReader { tree: &self.tree, frame, size, reader })
     }

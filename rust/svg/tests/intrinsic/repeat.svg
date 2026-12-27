@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs><path id="tile" d="M1 4H9V12H1Z"/></defs>
+  <use href="#tile" x="2" y="8" fill="#116675"/>
+  <use href="#tile" x="14" y="2" fill="#DC9660"/>
+</svg>
