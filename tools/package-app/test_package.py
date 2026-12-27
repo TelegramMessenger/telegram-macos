@@ -246,7 +246,7 @@ def no_whole_file_reads():
 
 
 class OldestSystemTests(unittest.TestCase):
-    OLDEST = {"GLIBC": "2.35", "GLIBCXX": "3.4.30"}
+    OLDEST = {"GLIBC": "2.35", "GLIBCXX": "3.4.30", "CXXABI": "1.3.13"}
 
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -276,7 +276,7 @@ class OldestSystemTests(unittest.TestCase):
         self.assertEqual(list(package.needed_versions(linux_program("$ORIGIN"))), [])
 
     def test_the_promised_versions_and_older_ones_pass(self):
-        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.35", "GLIBC_2.2.5", "GLIBC_PRIVATE"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30", "CXXABI_1.3.15"]))
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.35", "GLIBC_2.2.5", "GLIBC_PRIVATE"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30", "CXXABI_1.3.13", "CXXABI_1.3.9", "CXXABI_TM_1"]))
         self.put("lib/libold.so", ("libc.so.6", ["GLIBC_2.4"]))
         (self.output / "Info.plist").write_text("not a program")
         package.check_versions(self.output, self.OLDEST)
@@ -294,8 +294,20 @@ class OldestSystemTests(unittest.TestCase):
         self.assertEqual(self.refused(), ["Telegram.bin asks for GLIBC_ABI_DT_RELR, and the package promises to start with GLIBC_2.35"])
 
     def test_a_weak_version_does_not_stop_the_loader(self):
-        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.39", "GLIBC_2.34"]), weak=("GLIBC_2.39",))
+        self.put("Telegram.bin", ("libc.so.6", ["GLIBC_2.39", "GLIBC_2.34"]), ("libstdc++.so.6", ["CXXABI_1.3.15"]), weak=("GLIBC_2.39", "CXXABI_1.3.15"))
         package.check_versions(self.output, self.OLDEST)
+
+    def test_newer_cxxabi_alone_stops_the_host_package(self):
+        oldest = json.loads((HOST / "package.json").read_text("utf-8"))["oldest"]
+        for file, version in (("Telegram.bin", "1.3.14"), ("lib/helper.so", "1.3.15")):
+            self.put(file, ("libc.so.6", ["GLIBC_2.34"]), ("libstdc++.so.6", ["GLIBCXX_3.4.30", "CXXABI_" + version]))
+        package.check_versions(self.output, {family: limit for family, limit in oldest.items() if family != "CXXABI"})
+        with self.assertRaises(SystemExit) as stopped:
+            package.check_versions(self.output, oldest)
+        self.assertEqual(str(stopped.exception).splitlines(), [
+            "Telegram.bin asks for CXXABI_1.3.14, and the package promises to start with CXXABI_1.3.13",
+            "lib/helper.so asks for CXXABI_1.3.15, and the package promises to start with CXXABI_1.3.13",
+        ])
 
     def test_the_app_promises_debian_12_and_ubuntu_22_04(self):
         self.assertEqual(json.loads((HOST / "package.json").read_text("utf-8"))["oldest"], self.OLDEST)

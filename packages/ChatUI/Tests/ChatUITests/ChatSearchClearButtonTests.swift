@@ -94,6 +94,11 @@ extension ChatHistoryMediaModeTests {
         setSearch(header, .init(main: .none), animated: true)
         XCTAssertTrue(header.searchController == nil && document.view.element(id: "glass.panels") == nil && searchResult.messages.isEmpty && results.superview == nil)
 
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([group, author, self.user(context.peerId, name: "Me")], update: { $1 }); $0.updatePeerCachedData(peerIds: [peerId]) { _, _ in CachedGroupData().withUpdatedParticipants(.init(participants: [.member(id: author.id, invitedBy: author.id, invitedAt: 0, rank: nil)], version: 0)) } }.start()
+        let sender = try openSearch(), shown = Set(root.subviews.map(ObjectIdentifier.init)); sender.initToken()
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in root.subviews.contains { !shown.contains(ObjectIdentifier($0)) && ($0 as? LoomView)?.element(id: "suggestions-scroll") != nil } }, object: nil)], timeout: 5)
+        setSearch(header, .init(main: .none), animated: true)
+
         let reopened = try openSearch(), reopenedResults = try waitForPopup(in: reopened)
         try reopened.presentationView.pressForScreenReader()
         XCTAssertTrue(reopened.query == "" && searchResult.messages.isEmpty)

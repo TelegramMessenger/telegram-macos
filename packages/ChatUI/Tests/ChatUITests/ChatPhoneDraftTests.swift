@@ -143,10 +143,10 @@ extension ChatHistoryMediaModeTests {
         return chat
     }
 
-    private func openSecond(_ first: OpenChat) -> OpenChat {
+    private func openSecond(_ first: OpenChat, hiddenFloor: Int32? = nil) -> OpenChat {
         let second = OpenChat(first.context)
         addTeardownBlock { second.close(); second.window.close() }
-        second.open(anna)
+        second.open(anna, hiddenFloor: hiddenFloor)
         return second
     }
 
@@ -249,9 +249,13 @@ extension ChatHistoryMediaModeTests {
         chat.click()
         XCTAssertEqual(chat.stored()?.text, "from the phone")
         XCTAssertEqual(chat.state.interfaceState.editState?.inputState.inputText, "message 60")
-        chat.chat.chatInteraction.cancelEditing()
+        chat.chat.chatInteraction.update { $0.withUpdatedEffectiveInputState(ChatTextInputState(inputText: "new words")) }
+        XCTAssertEqual(openSecond(chat).state.interfaceState.editState?.inputState.inputText, "new words")
+        XCTAssertNil(openSecond(chat, hiddenFloor: now).state.interfaceState.editState)
+        chat.chat.chatInteraction.cancelEditing(true)
         undo()
         XCTAssertNil(chat.state.interfaceState.editState)
+        XCTAssertNil(openSecond(chat).state.interfaceState.editState)
         chat.click()
         chat.expectField("from the phone")
     }

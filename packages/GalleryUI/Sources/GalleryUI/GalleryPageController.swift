@@ -373,9 +373,7 @@ public final class GalleryPageController: PageStripSource {
         return enqueueTransitions()
     }
 
-    public var isFullScreen: Bool {
-        (selectedItem as? MGalleryVideoItem)?.isFullscreen == true
-    }
+    public var isFullScreen: Bool { (selectedItem as? MGalleryVideoItem)?.isFullscreen == true }
 
     public func toggleFullScreen() { selectedItem?.toggleFullScreen() }
 
@@ -466,12 +464,7 @@ public final class GalleryPageController: PageStripSource {
         guard let item = selectedItem else { return }
         item.disableAnimations = true
         _ = (item.rotate.get() |> take(1)).start(next: { [weak item] orientation in
-            switch orientation {
-            case nil: item?.rotate.set(.right)
-            case .right?: item?.rotate.set(.down)
-            case .down?: item?.rotate.set(.left)
-            default: item?.rotate.set(nil)
-            }
+            item?.rotate.set(orientation == nil ? .right : orientation == .right ? .down : orientation == .down ? .left : nil)
         })
     }
 

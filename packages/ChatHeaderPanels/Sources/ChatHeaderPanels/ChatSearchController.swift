@@ -105,9 +105,7 @@ final class ChatSearchController {
             guard value != oldValue else { return }
             self?.applySearchInput(value, previous: oldValue, animated: animated)
         }))
-        subscriptions.add((parentInteractions.loadingMessage.get() |> deliverOnMainQueue).start(next: { [weak self] loading in
-            self?.searchView.isLoading = loading
-        }))
+        subscriptions.add((parentInteractions.loadingMessage.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.searchView.isLoading = $0 }))
         if let initialPeer {
             self.chatInteraction.movePeerToInput(initialPeer)
         }
@@ -126,9 +124,7 @@ final class ChatSearchController {
     deinit {
         subscriptions.dispose()
         inputInteraction.update(animated: false) { $0.inputQueryResult = nil }
-        if !isRemoved {
-            parentInteractions.updateSearchRequest(SearchMessagesResultState("", []))
-        }
+        if !isRemoved { parentInteractions.updateSearchRequest(SearchMessagesResultState("", [])) }
         disposable.dispose()
         tokenDisposable.dispose()
         contextQueryState?.1.dispose()
@@ -202,8 +198,7 @@ final class ChatSearchController {
             let previousMessages = previous.messages.0
             let prefixMatches = zip(previousMessages, messages.0).allSatisfy { $0.id == $1.id }
             let result = self.searchView.searchPolicy("page", [.int(previousMessages.count), .int(messages.0.count), .bool(prefixMatches), .int(previous.selectedIndex)])
-            let page: LoomRecord?
-            if case let .record(fields)? = result { page = fields } else { page = nil }
+            let page: LoomRecord? = if case let .record(fields)? = result { fields } else { nil }
             self.inputInteraction.update { state in
                 state.messages = (messages.0, messages.1)
                 state.totalCount = messages.3
@@ -475,7 +470,7 @@ final class ChatSearchController {
                 }))
             }
         case let .from(query, false):
-            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: query, includeRecent: false), currentQuery: contextQueryState?.0, context: context, includeSelf: true) {
+            if let (updatedQuery, updates) = chatContextQueryForSearchMention(chatLocations: [chatInteraction.chatLocation], .mention(query: query, includeRecent: false), currentQuery: nil, context: context, includeSelf: true) {
                 contextQueryState?.1.dispose()
                 var inScope = true
                 var synchronousResult: ((ChatPresentationInputQueryResult?) -> ChatPresentationInputQueryResult?)?
@@ -503,8 +498,7 @@ final class ChatSearchController {
 
     private func applyEditedQuery(_ request: String, token: TokenSearchState) {
         let peer = chatInteraction.presentation.peer
-        let incompleteSender: Bool
-        if case .from(_, false) = token { incompleteSender = true } else { incompleteSender = false }
+        let incompleteSender = if case .from(_, false) = token { true } else { false }
         let facts: LoomRecord = [
             "request": .string(request), "senderKeyword": .string(L.chat.searchFrom),
             "token": .bool(token != .none), "incompleteSender": .bool(incompleteSender),

@@ -109,15 +109,15 @@ public func chatTextInputClearFormattingAttributes(_ state: Updated_ChatTextInpu
 public func chatTextInputAddLinkAttribute(_ state: Updated_ChatTextInputState, selectionRange: Range<Int>, url: String, text: String, inheritedAnalyticsExclusion: Bool = false) -> Updated_ChatTextInputState {
     guard !selectionRange.isEmpty, selectionRange.lowerBound >= 0, selectionRange.upperBound <= state.length else { return state }
     let link = Updated_ChatTextInputState(string: text, attributes: [.url(0 ..< text.utf16.count, url)])
-    var result = chatTextInputReplaceSelectedText(state, selectionRange: selectionRange, text: link, inheritedAnalyticsExclusion: inheritedAnalyticsExclusion)
+    var result = state.fragment(in: selectionRange).string.utf8.elementsEqual(text.utf8)
+        ? [ChatTextInputStyle.mention, .date, .code, .pre].reduce(state) { $0.removing($1, in: selectionRange) }.adding(.url(selectionRange, url))
+        : chatTextInputReplaceSelectedText(state, selectionRange: selectionRange, text: link, inheritedAnalyticsExclusion: inheritedAnalyticsExclusion)
     result.selectionRange = selectionRange.lowerBound ..< selectionRange.lowerBound + link.length
     return result
 }
 
 public func chatTextInputAddQuoteAttribute(_ state: Updated_ChatTextInputState, selectionRange: Range<Int>, collapsed: Bool = false, doNotUpdateSelection: Bool = false) -> Updated_ChatTextInputState {
-    if selectionRange.isEmpty {
-        return state
-    }
+    guard !selectionRange.isEmpty else { return state }
     var result = state.removing(.quote, in: selectionRange).adding(.quote(selectionRange, collapsed))
     result.selectionRange = doNotUpdateSelection ? state.selectionRange : selectionRange
     return result

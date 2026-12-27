@@ -65,3 +65,31 @@ test "a list finds names with accents and a very long one is still searched" {
     expect(count(matching(jsonParse("[" + join(range(500), ",{\"name\":\"Обсуждение, приём и учёт\"},") + "]"), "name", "учет")) == 499)
     expect(count(matching(jsonParse("[" + join(range(1000), ",{\"name\":\"Обсуждение, приём и учёт\"},") + "]"), "name", "учёт")) == 999)
 }
+
+test "search finds both spellings of accents across words" {
+    expect(fits("Café Müller", typed("muller cafe")))
+    expect(fits("Café Müller", typed("Müller Café")))
+    expect(fits("Café Müller", typed("MÜLLER CAFÉ")))
+    expect(fits("Cafe Muller", typed("müller café")))
+    expect(fits("Nguyễn", typed("nguyen")))
+    expect(fits("Lê Thị Huyền", typed("le thi huyen")))
+    expect(!fits("Café Müller", typed("muller oslo")))
+}
+
+test "search ignores the dots on ё and keeps й distinct from и" {
+    expect(fits("Фёдор", typed("федор")))
+    expect(fits("Федор", typed("Фёдор")))
+    expect(fits("Йод", typed("Йод")))
+    expect(fits("Йод", typed("йод")))
+    expect(!fits("Иод", typed("Йод")))
+    expect(!fits("Йод", typed("иод")))
+    expect(!fits("Й", typed("и")))
+    expect(!fits("Б́ор", typed("бор")))
+    expect(!fits("istanbul", typed("İs")))
+}
+
+test "accent folding on names stops above one thousand rows" {
+    expect(count(matching(jsonParse("[" + join(range(999), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 1)
+    expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Résumé.pdf"]], "name", "resume")) == 0)
+    expect(count(matching(jsonParse("[" + join(range(1000), ",") + "]") + [["name": "Resume.pdf"]], "name", "resume")) == 1)
+}

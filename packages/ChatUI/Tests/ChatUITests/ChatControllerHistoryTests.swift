@@ -111,8 +111,9 @@ final class OpenChat {
         }
     }
 
-    func open(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history) {
+    func open(_ peer: Peer, topic: Int64? = nil, mode: ChatMode = .history, hiddenFloor: Int32? = nil) {
         push(peer, topic: topic, mode: mode)
+        chat.chatInteraction.hiddenChatsFloor = hiddenFloor
         XCTAssertTrue(reach { page?.didSetReady == true && !history.isEmpty })
         settle()
     }

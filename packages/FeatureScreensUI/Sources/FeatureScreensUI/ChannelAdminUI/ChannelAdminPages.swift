@@ -202,7 +202,7 @@ final class ChannelAdminPage: LoomAppDataHost, LoomBoundLibrary {
                 finish(event, "failed")
             }))
         case .channelAdminJoinRequests(let id, _, let event, let on):
-            _ = (peers.toggleChannelJoinRequest(peerId: chat(id), enabled: true, guardBotId: on ? adminId : nil) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) })
+            _ = (peers.toggleChannelJoinRequest(peerId: chat(id), enabled: true, guardBotId: on ? adminId : nil, clearGuardBot: !on) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) })
         case .channelAdminAddGroupAdmin(let id, _, let event):
             edit.set((peers.addGroupAdmin(peerId: chat(id), adminId: adminId) |> deliverOnMainQueue).start(error: { _ in finish(event, "failed") }, completed: { finish(event) }))
         case .channelAdminRemoveGroupAdmin(let id, _, let event):
