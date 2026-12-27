@@ -191,6 +191,7 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-27 | 2cc568427 → 5e8cc0d6d | Windows Server 2025 x64, `build.py --unchecked --test` through the first Cargo error (empty native folder) | 0.9036 → 0.1948 s | 0 | 0 | 0 | [Six warm pairs](https://github.com/vezmenov/telegram-macos/actions/runs/52017069447/job/160832490971), ranges 0.8973–1.0005 and 0.1934–0.1994 s. Skipping unused record inputs saved 8400 directory scans and two compiler queries. Ordinary record hit 0.8542 → 0.8613 s. |
 | 2026-12-27 | 0de63653 → d3d00ccc | Windows 11 x64, package.py executable on Telegram Desktop (269 MB) | 104.69 → 0.33 ms | 0 | 0 | 0 | Same 38 imports. Peak traced Python allocations 538 MB → 16 kB. Median of nine warm pairs per row, packaging steps only. |
 | 2026-12-27 | 0de63653 → d3d00ccc | Ubuntu 24.04 x64, check_versions and library_folders on libLLVM.so.20.1 (144 MB) | 112.87 → 0.44 ms | 0 | 0 | 0 | Same version diagnostics and search path. Peak traced Python allocations 144 MB → 14 kB. |
+| 2026-12-27 | 998a2257 → 4d6cefc9 | Ubuntu 24.04 x64, package.py relocate, 128 MiB test program and one library | 181.56 → 0.28 ms | 0 | 0 | 0 | Nine warm pairs, 174.95–217.83 → 0.25–0.48 ms. Bytes written 134,248,816 → 44. Small control (31,064 bytes) 0.21 → 0.15 ms. Identical output, both packages launched after moving. |
 
 ## 5. Next ideas
 

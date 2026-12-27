@@ -917,6 +917,29 @@ class LinuxPackageTests(unittest.TestCase):
         data = program.read_bytes()
         self.assertEqual([struct.unpack_from("<q", data, at)[0] for at, _ in package.search_paths(data)], [package.DT_RPATH])
 
+    def test_relocation_keeps_the_rest_of_a_large_program(self):
+        original = linux_program("/build/temporary/library/path")
+        program = self.put("output/App", original + bytes(1024 * 1024))
+        expected = bytearray(program.read_bytes())
+        (at, start), = package.search_paths(original)
+        struct.pack_into("<q", expected, at, package.DT_RPATH)
+        replacement = package.BESIDE.encode() + b"\0"
+        expected[start:start + len(replacement)] = replacement
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("whole file read")), \
+                patch.object(Path, "write_bytes", side_effect=AssertionError("whole file write")):
+            package.relocate(self.output, ["App"])
+        self.assertEqual(program.read_bytes(), expected)
+
+    def test_relocation_checks_every_path_before_changing_any(self):
+        data = bytearray(linux_program("/long/enough/for/the/new/path\0/x"))
+        (at, start), = package.search_paths(data)
+        # Reuse the final dynamic slot for a second, shorter search path.
+        struct.pack_into("<qQ", data, at + 16, package.DT_RPATH, len(data) - start - 2)
+        program = self.put("output/App", bytes(data))
+        with self.assertRaisesRegex(SystemExit, "App has no room"):
+            package.relocate(self.output, ["App"])
+        self.assertEqual(program.read_bytes(), data)
+
     def test_library_folder_without_room_is_named(self):
         self.put("output/App", linux_program("/short"))
         with self.assertRaisesRegex(SystemExit, "App has no room"):
