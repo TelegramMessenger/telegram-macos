@@ -7,7 +7,7 @@ import LoomCore
 import PlatformServices; import Colors; import FoundationUtils
 import LoomUI
 import TelegramContext
-import TelegramCore
+import TelegramCore; import TelegramLinks
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
@@ -495,8 +495,7 @@ private extension ArticlePreview {
                 let span = line.pointerSpan(link.range, in: item.text)
                 links[key] = link.item
                 return .record(["id": .string(key), "x": .double(span.x), "w": .double(span.width), "url": .string(link.item.url),
-                                "decoded": link.item.url.removingPercentEncoding.map(Value.string) ?? .null, "address": .bool(link.item.tonAddress != nil),
-                                "shown": .string((item.text.string as NSString).substring(with: link.range))])
+                                "decoded": destination(link.item.url), "address": .bool(link.item.tonAddress != nil), "shown": .string((item.text.string as NSString).substring(with: link.range))])
             }
             lines.append(frame.articleFrame(["index": .int(index), "links": .list(runs)]))
             marks += line.markedItems.filter { $0.color.alphaComponent > 0 }.map { $0.frame.offsetBy(dx: frame.minX, dy: 0).articleFrame(["color": $0.color.articleColor]) }
@@ -566,6 +565,8 @@ private extension ArticlePreview {
         ])
     }
 
+    func destination(_ link: String?) -> Value { link.flatMap { ExternalLinkTarget($0, isEmail: LoomText.isValidEmail) }.map { .string($0.displayURL) } ?? .null }
+
     func button(_ id: String, _ attachment: InstantPageInlineButtonAttachment, theme: InstantPageTheme, inline: Bool, frame: CGRect) -> Value {
         buttons[id] = attachment
         let label = attachment.labelString.buttonLabel()
@@ -588,7 +589,7 @@ private extension ArticlePreview {
         return frame.articleFrame([
             "id": .string(id), "style": .string(attachment.button.color.map { "\($0)" } ?? "default"), "link": .bool(attachment.button.isLink),
             "emojiOnly": .bool(attachment.isEmojiOnly), "enabled": .bool(attachment.isEnabled), "label": .string(label.string),
-            "url": url.map(Value.string) ?? .null, "decoded": url?.removingPercentEncoding.map(Value.string) ?? .null,
+            "url": url.map(Value.string) ?? .null, "decoded": destination(url),
             "spans": spans(textID, label.string, layout), "inline": .bool(inline), "plain": .bool(attachment.presentation == .plain),
             "plainInk": attachment.labelString.spans.first?.color?.articleColor ?? .null, "labelWidth": .double(width), "labelHeight": .double(attachment.size.height),
             "labelPad": .double(attachment.horizontalPadding), "ascent": .double(attachment.ascent),
