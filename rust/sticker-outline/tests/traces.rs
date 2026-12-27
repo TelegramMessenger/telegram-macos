@@ -41,3 +41,11 @@ fn the_largest_pictures_are_traced() {
         assert!(trace(&vec![255; side * side * 4], side).is_some());
     }
 }
+
+#[test]
+fn diagonal_squares_at_the_alpha_threshold_keep_the_first_outline() {
+    let alpha = [127, 64, 63, 63, 64, 64, 63, 63, 63, 63, 64, 64, 63, 63, 64, 64];
+    let rgba: Vec<u8> = alpha.into_iter().flat_map(|a| [255, 0, 0, a]).collect();
+    let corners = [(0.5, 0.0), (0.5, 0.5), (0.0, 0.5), (0.0, 0.0)];
+    assert_eq!(trace(&rgba, 4), points(&corners));
+}
