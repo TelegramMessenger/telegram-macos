@@ -31,6 +31,9 @@ impl PositionEngine {
             }
         }
         let fresh = self.ledger.admit(&t.intents);
+        if !fresh.is_empty() || self.is_pinned() || self.offset != self.oldest_edge_offset() {
+            self.short_of_start = 0;
+        }
         if !fresh.is_empty() {
             out.decision.applied_intents = fresh.iter().map(|i| i.id).collect();
         }
@@ -89,6 +92,12 @@ impl PositionEngine {
         };
         if let Some(ch) = change {
             w = self.after_lines(ch, w, out);
+            if self.short_of_start > 0 {
+                w = clamp_i128((w as i128) - (self.short_of_start as i128));
+                self.rebase_mode_anchor(w);
+            }
+            self.short_of_start =
+                if self.is_pinned() { 0 } else { clamp_i128((self.oldest_edge_offset() as i128) - (w as i128)).max(0) };
         }
         if self.tracking.is_none() && !self.navigation.is_some_and(|n| n.is_gliding()) {
             w = self.clamp_and_transition(w, out);
@@ -144,6 +153,7 @@ impl PositionEngine {
         }
         self.offset = old.rescale(self.offset, scale);
         self.slack = old.rescale(self.slack, scale);
+        self.short_of_start = old.rescale(self.short_of_start, scale);
         let rescaled =
             |a: Anchor| Anchor::new(a.key, old.rescale(a.point_px, scale), a.line, old.rescale(a.distance_px, scale));
         if let Mode::Pinned(pin) = self.mode {
