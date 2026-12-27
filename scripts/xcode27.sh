@@ -106,7 +106,7 @@ restore_deployment_target() {
 
 relax_telegram_core_warnings() {
     perl -0pi -e '
-        s/swiftSettings: \[\.unsafeFlags\(\["-warnings-as-errors"\]\)\]/swiftSettings: [\n                .unsafeFlags([\n                    "-warnings-as-errors",\n                    "-Wwarning", "ImplicitStrongCapture"\n                ])\n            ]/
+        s/\.unsafeFlags\(\["-warnings-as-errors"\]\)/.unsafeFlags(["-warnings-as-errors", "-Wwarning", "ImplicitStrongCapture"])/
             unless /ImplicitStrongCapture/;
     ' "$2"
     if ! grep -q ImplicitStrongCapture "$2"; then
@@ -116,7 +116,7 @@ relax_telegram_core_warnings() {
 
 restore_telegram_core_warnings() {
     perl -0pi -e '
-        s/swiftSettings: \[\s*\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)\s*\]/swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]/;
+        s/\.unsafeFlags\(\[\s*"-warnings-as-errors",\s*"-Wwarning",\s*"ImplicitStrongCapture"\s*\]\)/.unsafeFlags(["-warnings-as-errors"])/;
     ' "$2"
     if grep -q ImplicitStrongCapture "$2"; then
         fail "unexpected layout, restore by hand: $1"
@@ -138,7 +138,7 @@ restore_shader_resources() {
         my ($file) = @ARGV;
         local $/;
         my $head = <STDIN>;
-        my ($anchor, $resources) = $head =~ /(path:\s*"[^"]*")$ENV{SHADER_RESOURCES}/ or exit 0;
+        my ($anchor, $resources) = $head =~ /([^\n]+)$ENV{SHADER_RESOURCES}/ or exit 0;
         open my $in, "<", $file or die "$file: $!\n";
         my $text = <$in>;
         close $in;

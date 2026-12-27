@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/xcode27.sh"
 PLAIN = '\t\t%024X /* Debug */ = {\n\t\t\tisa = XCBuildConfiguration;\n\t\t\tbuildSettings = {\n\t\t\t\tMACOSX_DEPLOYMENT_TARGET = %s;\n\t\t\t};\n\t\t\tname = Debug;\n\t\t};\n'
 QUOTED = '\t\t%024X = {\n\t\t\t"isa" = "XCBuildConfiguration";\n\t\t\t"buildSettings" = {\n\t\t\t"MACOSX_DEPLOYMENT_TARGET" = %s;\n\t\t};\n\t\t\t"name" = "Debug";\n\t\t};\n'
-CORE = 'swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]\n'
-SHADERS = 'path: "Sources", resources: [.copy("Shaders.metal")])\n'
+CORE = 'swiftSettings: [\n    .unsafeFlags(["-warnings-as-errors"]),\n    .define("TELEGRAM_AGENT_API"),\n]\n'
+SHADERS = 'path: "Sources",\n    exclude: ["Mac"],\n    resources: [.copy("Shaders.metal")],\n    plugins: [])\n'
 
 
 @unittest.skipUnless(sys.platform == "darwin", "xcode27.sh uses the macOS sed")
