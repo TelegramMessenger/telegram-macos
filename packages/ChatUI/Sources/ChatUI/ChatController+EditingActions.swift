@@ -15,6 +15,7 @@ extension ChatController {
 
     func followRefusedEdits(_ page: LoomScreenController) {
         guard mode != .preview else { return }
+        RefusedEdits.shared.restore(context.peerId, from: context.account.postbox)
         let isFree = combineLatest(page.viewOnStage, chatCoveringModalSignal(context)) |> map { $0 && !$1 }
         let editIsClosed = chatInteraction.presentationUpdates |> map { $0.value.interfaceState.editState == nil } |> distinctUntilChanged
         show(combineLatest(queue: .mainQueue(), isFree, RefusedEdits.shared.changes, editIsClosed)) { chat, update in
@@ -74,6 +75,7 @@ extension ChatController {
             let process:()->Void = { [weak self] in
                 if let message = message {
                     let refused = RefusedEdits.shared.take(message.id, account: context.peerId)
+                    if refused != nil { RefusedEdits.shared.forget(message.id, in: context.account.postbox) }
                     self?.chatInteraction.update({ state in
                         var state = state
                         state = state.withEditMessage(message)
