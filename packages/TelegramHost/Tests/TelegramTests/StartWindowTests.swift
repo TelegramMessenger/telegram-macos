@@ -23,7 +23,7 @@ final class StartWindowTests: XCTestCase {
             program.arguments = ["--root", root.path, "--sample", folder.path]
             program.environment = ProcessInfo.processInfo.environment.merging(["HOME": folder.path, "XDG_CONFIG_HOME": folder.path, "XDG_DATA_HOME": folder.path]) { $1 }
             try program.run()
-            sleep(wait)
+            Thread.sleep(forTimeInterval: Double(wait))
             program.terminate()
             program.waitUntilExit()
             guard let data = try? Data(contentsOf: place), data != before,

@@ -126,8 +126,13 @@ final class AccountMediaTests: XCTestCase {
         usual = Platform.current
         Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: programs), capturePermissions: HeadlessCapturePermissions(statuses: [.audio: .granted]), films: StartFilms.make()))
         MediaBox.migrationDelay = 0
+        #if os(Windows)
+        _putenv_s("TG_OFFLINE_SEED_MESSAGES", "1")
+        defer { _putenv_s("TG_OFFLINE_SEED_MESSAGES", "") }
+        #else
         setenv("TG_OFFLINE_SEED_MESSAGES", "1", 1)
         defer { unsetenv("TG_OFFLINE_SEED_MESSAGES") }
+        #endif
         do {
             let left = [leftFilm, note, leftExport.appendingPathComponent(".lock"), copiesOfACrash.appendingPathComponent("1/opened.txt"), copiesOfARunningProcess.appendingPathComponent("1/opened.txt")]
             for (file, bytes) in left.map({ ($0, Data("left".utf8)) }) + [(earlierPicture, photo), (folder.appendingPathComponent("photo.jpg"), photo)] {
