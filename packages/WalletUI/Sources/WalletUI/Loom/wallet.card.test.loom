@@ -46,6 +46,15 @@ test "stars near the name are hidden, measured from the bottom edge like the nat
     expect(element("star-3").exists)
 }
 
+test "star lighting stays local on first display and follows the pointer in both directions" {
+    set(size: [360, 215])
+    expect(element("starLight-3").frame.width <= 10 && element("starLight-3").frame.height <= 10)
+    expect(element("starLight-3").frame.width >= element("star-3").frame.width)
+    expect(starLight(90, 0) == "#FFFFFFFF" && starLight(0, 0) == "#FFFFFF00")
+    expect(starLight(150, 1) == "#FFFFFFFF" && starLight(30, -1) == "#FFFFFFFF")
+    expect(starLight(270, 0) == starLight(90, 0))
+}
+
 test "the shine square keeps the native side" {
     set(size: [336, 212])
     expect(abs(element("shineMask").frame.width - 349.5) < 0.001)

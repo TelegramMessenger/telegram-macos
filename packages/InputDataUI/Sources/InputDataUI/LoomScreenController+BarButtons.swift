@@ -53,9 +53,4 @@ extension LoomScreenController {
         handleAnchoredAtClickedPoint(single ? "rightButton" : "barButton", single ? [] : [.string(spec.id)])
         return true
     }
-
-    func handleAnchoredAtClickedPoint(_ name: String, _ arguments: [Value]) {
-        guard let event = Platform.current.input.currentEvent, let window = event.hostWindow else { handle(name, arguments); return }
-        handleAnchored(name, arguments, to: window.host(at: event.locationInWindow))
-    }
 }

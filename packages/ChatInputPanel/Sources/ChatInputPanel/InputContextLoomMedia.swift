@@ -429,7 +429,7 @@ private struct InputContextLoomPressPreview: QuickPreviewSource {
 
         func mediaKey(in element: Element) -> String? {
             if element.kind == .media, let key = InputContextLoomMedia.key(element.style.image), view.rect(of: element).contains(location) { return key }
-            return element.children.lazy.compactMap(mediaKey).first
+            return element.children.reduce(nil) { $0 ?? mediaKey(in: $1) }
         }
 
         return mediaKey(in: view.runtime.root).flatMap(session.preview)

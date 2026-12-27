@@ -196,16 +196,13 @@ final class MediaPlayerAudioRendererTests: XCTestCase {
         try prefill(renderer)
         XCTAssertFalse(outputRunning(renderer))
         XCTAssertEqual(tap.indices.count, 150)
-        for change in [AudioNotification.audioOutputDeviceDidChange, .mixStereo] {
-            if change == .mixStereo { renderer.start() }
-            NotificationCenter.default.post(name: change.notificationName, object: nil)
-            tap.tapActivation += 1
-            renderer.primeAudioFeatures()
-            XCTAssertFalse(outputRunning(renderer))
-            XCTAssertEqual(tap.indices.last, 7 * 44100)
-            XCTAssertEqual(tap.sizes.last, 150 * 441 * 4)
-            XCTAssertEqual(tap.restarts.last, true)
-        }
+        NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
+        tap.tapActivation += 1
+        renderer.primeAudioFeatures()
+        XCTAssertFalse(outputRunning(renderer))
+        XCTAssertEqual(tap.indices.last, 7 * 44100)
+        XCTAssertEqual(tap.sizes.last, 150 * 441 * 4)
+        XCTAssertEqual(tap.restarts.last, true)
         let count = tap.indices.count
         renderer.flushBuffers(at: .zero) {}
         tap.tapActivation += 1

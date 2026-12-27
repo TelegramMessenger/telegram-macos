@@ -22,7 +22,6 @@ public protocol HostProvider: AnyObject {
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
     func layOut(_ host: LoomPlatformView)
-    func linkText(at hit: LoomPlatformView?) -> LoomPlatformView?
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool)

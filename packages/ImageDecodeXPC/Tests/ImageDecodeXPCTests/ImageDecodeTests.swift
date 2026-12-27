@@ -292,13 +292,13 @@ final class ImageDecodeTests: ImageDecodeLiveTestCase {
 
     func testStickerAnimatedWebPSVGAndPreparedBounds() throws {
         var stickerOpt = ImageDecodeOptions(maxPixelSize: 64, format: .stickerThumbnail)
-        stickerOpt.foregroundRGBA = [1, 0, 0, 1]; stickerOpt.stickerSide = 64
-        let sticker = Data([10, 138, 199, 50, 213, 50, 199, 10])
-        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(remote(sticker, options: stickerOpt)?.image))
-        XCTAssertEqual(rep.colorAt(x: 20, y: 20)?.redComponent, 1)
-        XCTAssertEqual(rep.colorAt(x: 55, y: 20)?.alphaComponent, 0)
-        stickerOpt.stickerSide = 128
-        XCTAssertEqual(NSBitmapImageRep(cgImage: try XCTUnwrap(remote(sticker, options: stickerOpt)?.image)).colorAt(x: 40, y: 20)?.alphaComponent, 0)
+        stickerOpt.foregroundRGBA = [1, 0, 0, 1]
+        for (side, outside) in [(64.0, 55), (128.0, 40)] {
+            stickerOpt.stickerSide = side
+            let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(remote(Data([10, 138, 199, 50, 213, 50, 199, 10]), options: stickerOpt)?.image))
+            XCTAssertEqual(rep.colorAt(x: 20, y: 20)?.redComponent, 1)
+            XCTAssertEqual(rep.colorAt(x: outside, y: 20)?.alphaComponent, 0)
+        }
         XCTAssertNil(remote(Data(count: 16385), options: stickerOpt))
 
         let webp = try makeAnimatedWebP(canvas: 32, frames: 2, durations: [40, 120], frameImages: [try makeBitmap(width: 32, overlay: true), try makeBitmap(width: 32, red: 0.9, green: 0.7, blue: 0.1)])

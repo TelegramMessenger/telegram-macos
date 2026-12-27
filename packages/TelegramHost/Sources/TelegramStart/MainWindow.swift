@@ -33,7 +33,6 @@ final class MainWindow {
         }
         FeatureNavigationHooks.isEmptyChatController = HiddenChatsCoordinator.isEmptyPage
         window.rootController = pages
-        context.sharedContext.lock.installShortcut(in: context, for: self)
         columns.start()
         columns.split.layout()
         columns.split.view.frame = window.root.bounds

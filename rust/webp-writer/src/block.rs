@@ -1,3 +1,4 @@
+pub mod batch;
 use std::array;
 
 pub type Row = [i32; 4];
@@ -27,6 +28,7 @@ impl Block {
     }
 
     #[inline]
+    #[cfg(test)]
     pub fn distance(self, other: Self) -> i64 {
         let squares = self.zip(other, |a, b| (a - b) * (a - b));
         i64::from(squares.0.into_iter().flatten().sum::<i32>())
@@ -45,6 +47,7 @@ impl Block {
     }
 
     #[inline(always)]
+    #[cfg(test)]
     pub fn residual(self, prediction: Self) -> Self {
         self.zip(prediction, |a, b| a - b)
             .transpose()
@@ -63,6 +66,7 @@ impl Block {
     }
 
     #[inline(always)]
+    #[cfg(test)]
     pub fn reconstruct(self, prediction: Self) -> Self {
         let pass = |block: Self, rounding: i32| {
             block

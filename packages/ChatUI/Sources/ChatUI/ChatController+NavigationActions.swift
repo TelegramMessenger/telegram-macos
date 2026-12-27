@@ -139,12 +139,7 @@ extension ChatController {
             _ = message.start(next: { message in
                 let resetCurrent: () -> Void = {
                     guard reset else { return }
-                    self?.chatInteraction.update({ current in
-                        guard current.interfaceState.replyMessageId == subject else { return current }
-                        return current.updatedInterfaceState({
-                            $0.withUpdatedReplyMessageId(nil)
-                        })
-                    })
+                    self?.chatInteraction.update { $0.updatedInterfaceState { $0.replyMessageId == subject ? $0.withUpdatedReplyMessageId(nil) : $0 } }
                 }
                 if let message = message?._asMessage() {
                     LoomScreens.present("share.modal", context: context, native: ["request": ShareRequest.reply(message, subject, reset: resetCurrent)])

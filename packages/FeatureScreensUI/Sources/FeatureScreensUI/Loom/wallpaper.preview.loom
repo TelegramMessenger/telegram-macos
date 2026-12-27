@@ -44,6 +44,7 @@ state data = [
     "intensity": 80
 ] from wallpaperPreview.state()
 state modalSize = nil
+state area = ["height": 500]
 state selectedColor = nil
 state forBoth = false
 state mode = "normal"
@@ -52,7 +53,7 @@ state hexText = ""
 state hexFor = ""
 
 on measureModal(chatWidth, windowWidth, windowHeight, wallpaperWidth, wallpaperHeight, imageWidth, imageHeight) {
-    let height = min(500, windowHeight - 150)
+    let height = min(500, max(windowHeight - 150, min(windowHeight - 24, 380)))
     let scale = min(chatWidth / wallpaperWidth, height / wallpaperHeight)
     let wide = imageHeight > 0 && imageWidth * wallpaperHeight > imageHeight * wallpaperWidth
     modalSize = wide ? [min(max(chatWidth, windowWidth - 100), floor(imageWidth * height / imageHeight)), height]
@@ -240,6 +241,8 @@ ZStack(alignment: .topLeading) {
     let panelOpen = mode == "color" || mode == "pattern"
     let colors = map(data.argb, c => opaqueHex(c))
     let rotation = data.rotation ?? 0
+    let forBothTitle = data.chatPeerIsUser && data.chatPeerName != nil ? l10n("Channel.Wallpaper.ApplyBoth", data.chatPeerName) : ""
+    let pills = (panelOpen ? 242 : 74) + (forBothTitle == "" ? 0 : 40)
     if data.ready {
         if count(colors) == 0 {
             Surface(role: "card")
@@ -256,13 +259,15 @@ ZStack(alignment: .topLeading) {
         }
 
         VStack(spacing: 0) {
-            Media("wpPreview:\(data.previewKey)", state: previewSample(data))
-                .id("chat-preview")
-                .fillWidth()
-                .accessibility(l10n("VoiceOver.Common.Wallpaper"), role: "group")
+            if area.height - pills - 48 >= 170 {
+                Media("wpPreview:\(data.previewKey)", state: previewSample(data))
+                    .id("chat-preview")
+                    .fillWidth()
+                    .accessibility(l10n("VoiceOver.Common.Wallpaper"), role: "group")
+            }
         }
             .justify(.end)
-            .padding(bottom: panelOpen ? 290 : 122)
+            .padding(bottom: pills + 48)
             .fillWidth()
             .fillHeight()
             .animation(duration: 0.2, curve: "easeInOut")
@@ -302,16 +307,24 @@ ZStack(alignment: .topLeading) {
             if data.wallpaperKind == "photo" {
                 PillToggle(id: "toggle-blur", title: l10n("WallpaperPreview.Blurred"), check: data.isBlurred, checked: data.isBlurred).onTap { emit("toggleBlur") }
             }
-            let forBothTitle = data.chatPeerIsUser && data.chatPeerName != nil ? l10n("Channel.Wallpaper.ApplyBoth", data.chatPeerName) : ""
-            if forBothTitle != "" {
-                PillToggle(id: "toggle-for-both", title: forBothTitle, check: forBoth, checked: forBoth, tint: forBoth ? data.forBothTintSelected : "#292b36", tintAlpha: forBoth ? data.forBothTintSelectedAlpha : 0.3).onTap { emit("toggleForBoth") }
-            }
         }
             .pixelCenter()
             .frame(height: 50)
-            .margin(bottom: panelOpen ? 242 : 74)
+            .margin(bottom: pills)
             .alignSelf(.bottom)
             .animation(duration: 0.2, curve: "easeInOut")
+
+        if forBothTitle != "" {
+            HStack(spacing: 0) {
+                PillToggle(id: "toggle-for-both", title: forBothTitle, check: forBoth, checked: forBoth, tint: forBoth ? data.forBothTintSelected : "#292b36", tintAlpha: forBoth ? data.forBothTintSelectedAlpha : 0.3).onTap { emit("toggleForBoth") }
+            }
+                .pixelCenter()
+                .padding(h: 12)
+                .frame(height: 50)
+                .margin(bottom: panelOpen ? 242 : 74)
+                .alignSelf(.bottom)
+                .animation(duration: 0.2, curve: "easeInOut")
+        }
 
         if mode == "color" {
             WallpaperPanel {
@@ -410,3 +423,4 @@ ZStack(alignment: .topLeading) {
     .fillWidth()
     .fillHeight()
     .clip()
+    .geometry($area)

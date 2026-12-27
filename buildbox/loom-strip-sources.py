@@ -9,8 +9,7 @@ def screen_folders(app):
         directories.sort()
         if os.path.basename(root) != "Loom":
             continue
-        parent = os.path.dirname(root)
-        if os.path.basename(parent) == "Resources" and os.path.basename(os.path.dirname(parent)) == "Contents" and os.path.dirname(os.path.dirname(parent)).endswith(".bundle"):
+        if os.path.dirname(root).removesuffix(os.sep + os.path.join("Contents", "Resources")).endswith(".bundle"):
             yield root
 
 
@@ -42,8 +41,8 @@ def strip(app, check):
 def main(arguments):
     check = "--check" in arguments
     paths = [argument for argument in arguments if argument != "--check"]
-    if len(paths) != 1 or not os.path.isdir(os.path.join(paths[0], "Contents")):
-        raise SystemExit("usage: loom-strip-sources.py [--check] <Telegram.app>")
+    if len(paths) != 1 or not os.path.isdir(paths[0]):
+        raise SystemExit("usage: loom-strip-sources.py [--check] <Telegram.app or the folder with the bundles>")
     strip(paths[0], check)
 
 

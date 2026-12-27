@@ -74,7 +74,9 @@ class Code:
 
     def natives(self, header, source):
         names = [self.bindings.get(name, name) for name in header.get("libraries", [])] + re.findall(r'^\s*meta host = "([^"]+)"', source, re.M)
-        needed = []
+        sample = request({"id": ""} | header, source)
+        supplied = {"peer": sample["state"], "native": {"peer"} if "peer" in sample else set()}
+        needed = set()
         for name in names:
             declaration = "class " + name.split(".")[-1]
             pattern = re.compile(r"^(?:\w+ )*" + re.escape(declaration) + r"\b", re.M)
@@ -86,24 +88,30 @@ class Code:
                 body = re.search(r"\n    (?:\w+ )*init\?\(_ (\w+): LoomScreenArguments\) \{(.*?)\n    \}", host, re.S)
                 if body:
                     guards = " ".join(re.findall(r"guard (.*?) else", body[2], re.S))
-                    needed += re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(?:native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
-        return sorted(set(needed) - set(PEERS) - {"peer"})
+                    inputs = re.findall(r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
+                    needed.update(key for lookup, key in inputs if key not in supplied[lookup])
+        return sorted(needed)
 
     def unset(self):
         def setters(sources):
-            found = defaultdict(set)
+            found, assignments = defaultdict(set), set()
             for file, text in sources.items():
                 if "Hooks." not in text:
                     continue
-                for name, value in re.findall(r"\b(\w+Hooks)\.(?:install\w*\(|\w+(?:\.\w+)*\s*=(?!=))([^\n]*)", text):
+                for name, member, value in re.findall(r"\b(\w+Hooks)\.(?:install\w*\(|(\w+(?:\.\w+)*)\s*=(?!=))([^\n]*)", text):
                     found[name].add((file, value))
-            return found
-        hooks = {name: file for file, text in self.linked.items() for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
-        here, mac = setters(self.linked), setters(self.mac)
-        actions = {name for text in self.linked.values() for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
+                    if member:
+                        assignments.add((name, member))
+            return found, assignments
+
+        hooks = {name: file for file, text in self.linked.items() if "Hooks" in text for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
+        here, shared_assignments = setters(self.linked)
+        mac, mac_assignments = setters(self.mac)
+        actions = {name for text in self.linked.values() if "static var" in text for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
         outside = {name for name in hooks if name in mac and not any(file != hooks[name] for file, _ in here[name])}
+        outside.update(f"{name}.{member}" for name, member in mac_assignments - shared_assignments if name in hooks and name not in outside)
         empty = {name for name in hooks if here[name] and all(re.match(r"\.placeholder\)|" + name + r"\(\)\)", value) for _, value in here[name])}
-        account = {name: file for file, text in self.linked.items() for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
+        account = {name: file for file, text in self.linked.items() if "Self.unset" in text for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
         idle = {name for name, file in account.items() if not any(re.search(r"(?<![\w\"])" + name + r" = (?!=)|\bself\." + name + r"[,)]", text) for other, text in self.linked.items() if other != file and name in text)}
         return sorted(outside), sorted(empty), sorted(idle), actions
 
@@ -335,10 +343,21 @@ def diagnostics(page):
     return page["actions"], page["log"].errors if page["end"] != "crashes" else set()
 
 
+def missing_functions(page):
+    return page.get("previous_missing", set()).union(page.get("missing", ()))
+
+
+def mac_texts(page):
+    return page.get("previous_mac", set()).union(text for text in page.get("texts", ()) if MAC.search(text))
+
+
 def merge_results(results, incoming):
     for name, page in incoming.items():
         if name in results:
-            actions, errors = diagnostics(results[name])
+            previous = results[name]
+            page["previous_missing"] = missing_functions(previous)
+            page["previous_mac"] = mac_texts(previous)
+            actions, errors = diagnostics(previous)
             current_actions, current_errors = diagnostics(page)
             page["diagnostics"] = actions | current_actions, set(sorted(errors | current_errors)[:PageLog.limit])
         results[name] = page
@@ -346,7 +365,7 @@ def merge_results(results, incoming):
 
 def row(page, header, source, code, locate=None):
     actions, errors = diagnostics(page)
-    places = {name: (locate or code.place)(name)[0] for name in page.get("missing", [])}
+    places = {name: (locate or code.place)(name)[0] for name in missing_functions(page)}
     given = sorted(name for name, place in places.items() if place == "caller")
     return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(actions), sorted(errors)
 
@@ -372,7 +391,7 @@ def table(pages, sources, runs, facts, code):
     separate, mac = False, defaultdict(set)
     for name, header in pages.items():
         rows = {theme: row(results[name], header, sources.get(name, ""), code, locate) for theme, results in runs.items()}
-        for text in {text for results in runs.values() for text in results[name].get("texts", []) if MAC.search(text)}:
+        for text in {text for results in runs.values() for text in mac_texts(results[name])}:
             mac[text].add(name)
         same = len({repr(value) for value in rows.values()}) == 1
         separate |= not same
@@ -408,7 +427,7 @@ def table(pages, sources, runs, facts, code):
     head += ["", "| The program as a whole | |", "|---|---|",
              f"| Said at the start | {cell('; '.join(facts.get('start', [])))} |",
              f"| Actions of `navigate.*` that only show a message | {names(sorted(facts.get('unavailable', [])))} |",
-             f"| Hooks that only the Mac app sets | {names(outside)} |",
+             f"| Hooks and direct assignments found only in the Mac app | {names(outside)} |",
              f"| Hooks set to an empty placeholder | {names(empty)} |",
              f"| Account hooks that nobody sets | {names(idle)} |",
              f"| App actions that nobody registers | {names(sorted(actions - set(facts.get('actions', []))))} |", ""]
