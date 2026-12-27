@@ -62,15 +62,24 @@ fn matrixed(conversion: &Conversion, width: usize, planes: &Planes, result: &mut
     let offset = 32768 - conversion.base as i32 * scale;
     let [red, green_red, green_blue, blue] = conversion.factors().map(fixed);
     for ((line, luma), chroma) in lines(width, planes, result) {
-        for ((pixels, luma), pair) in line.chunks_mut(8).zip(luma.chunks(2)).zip(chroma.as_chunks::<2>().0) {
-            let (cb, cr) = (i32::from(pair[0]) - 128, i32::from(pair[1]) - 128);
-            let shifts = [offset + cb * blue, offset - cb * green_blue - cr * green_red, offset + cr * red];
-            for (pixel, &luma) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(luma) {
-                let value = i32::from(luma) * scale;
-                for (byte, shift) in pixel.iter_mut().zip(shifts) {
-                    *byte = ((value + shift) >> 16).clamp(0, 255) as u8;
-                }
-            }
+        let paint = |y: u8, [cb, cr]: [u8; 2]| {
+            let (cb, cr) = (i32::from(cb) - 128, i32::from(cr) - 128);
+            let light = i32::from(y) * scale + offset;
+            let channel = |value: i32| (value >> 16).clamp(0, 255) as u8;
+            [
+                channel(light + cb * blue),
+                channel(light - cb * green_blue - cr * green_red),
+                channel(light + cr * red),
+                255,
+            ]
+        };
+        let (pairs, last) = line.as_chunks_mut::<4>().0.as_chunks_mut::<2>();
+        let chroma = chroma.as_chunks::<2>().0;
+        for ((target, &[a, b]), &uv) in pairs.iter_mut().zip(luma.as_chunks::<2>().0).zip(chroma) {
+            *target = [paint(a, uv), paint(b, uv)];
+        }
+        if let [pixel] = last {
+            *pixel = paint(luma[width - 1], chroma[width / 2]);
         }
     }
 }
