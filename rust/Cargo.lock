@@ -425,6 +425,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-clipboard-links"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-host-names",
+]
+
+[[package]]
 name = "telegram-clipboard-pictures"
 version = "0.1.0"
 

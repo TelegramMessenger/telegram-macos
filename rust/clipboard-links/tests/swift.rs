@@ -1,0 +1,29 @@
+mod common;
+
+fn bytes(hex: &str) -> Vec<u8> {
+    let pair = |place| u8::from_str_radix(&hex[place..place + 2], 16).expect("hex");
+    (0..hex.len()).step_by(2).map(pair).collect()
+}
+
+#[test]
+fn answers_of_swift() {
+    let recorded = include_str!("recorded.txt");
+    assert!(recorded.lines().count() > 90);
+    for line in recorded.lines() {
+        let (input, answer) = line.split_once(' ').expect("an input and an answer");
+        assert_eq!(common::answers(&bytes(input)).expect("framed"), format!("{answer}\n"), "{input}");
+    }
+}
+
+#[test]
+fn long_lines_and_lists() {
+    let marks = "\u{301}".repeat(1_000_000);
+    for start in ["file:///", "http://h.io/", "http://", "http://\u{e9}", "file:///a%2f"] {
+        let line = format!("{start}{marks}");
+        telegram_clipboard_links::links(line.as_bytes(), "text/uri-list");
+    }
+    let list = "file:///a\n".repeat(200_000);
+    let found = telegram_clipboard_links::links(list.as_bytes(), "text/uri-list");
+    assert_eq!(found.files.len(), 200_000);
+    assert_eq!(telegram_clipboard_links::contents(&found).len(), 2);
+}
