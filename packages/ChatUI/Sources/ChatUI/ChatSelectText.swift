@@ -200,8 +200,7 @@ final class SelectManager {
         guard let (selectedText, copy) = renderSelectedText(copying: true) else { return }
         if !selectedText.isEmpty {
             if copy?.write() != true {
-                Platform.current.pasteboard.declareTypes([.string])
-                Platform.current.pasteboard.setString(selectedText, forType: .string)
+                Platform.current.pasteboard.copy(selectedText)
             }
         } else if let chatInteraction {
             if let selectionState = chatInteraction.presentation.selectionState {

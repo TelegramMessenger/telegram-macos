@@ -73,11 +73,7 @@ package final class ExportPasswordBox {
     }
 
     package func copy() {
-        let pasteboard = self.pasteboard
-        pasteboard.clearContents()
-        pasteboard.declareTypes([.string, .concealed])
-        pasteboard.setString(password, forType: .string)
-        pasteboard.setString(password, forType: .concealed)
+        pasteboard.write([.string, .concealed].map { ($0, Data(password.utf8)) })
         _ = copiedState.swap(true)
     }
 }

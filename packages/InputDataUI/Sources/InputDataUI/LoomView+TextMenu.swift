@@ -54,9 +54,6 @@ public extension LoomView {
     }
 
     static func copyPlainText(_ text: String) {
-        let pb = Platform.current.pasteboard
-        pb.clearContents()
-        pb.declareTypes([.string])
-        pb.setString(text, forType: .string)
+        Platform.current.pasteboard.copy(text)
     }
 }

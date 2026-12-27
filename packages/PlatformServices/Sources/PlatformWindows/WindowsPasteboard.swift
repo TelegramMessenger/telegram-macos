@@ -70,15 +70,27 @@ public final class WindowsPasteboard: PlatformPasteboard {
     @discardableResult
     public func declareTypes(_ types: [PlatformPasteboardType]) -> Int {
         let concealed = types.contains(.concealed)
-        let entries = concealed ? Self.privacyEntries() : []
-        let wrote = transport.write(entries, expecting: nil)
-        let sequence = transport.sequenceNumber
+        _ = publish([], isConcealed: concealed)
+        return changeCount
+    }
+
+    @discardableResult
+    public func write(_ contents: [(PlatformPasteboardType, Data)]) -> Bool {
+        let entries = contents.compactMap(Self.entry), text = entries.filter { $0.format == .unicodeText }
+        let isConcealed = contents.contains { $0.0 == .concealed }
+        let wrote = publish(entries, isConcealed: isConcealed) || !text.isEmpty && publish(text, isConcealed: isConcealed)
+        return wrote && entries.count == contents.count
+    }
+
+    private func publish(_ entries: [WindowsClipboardEntry], isConcealed: Bool) -> Bool {
+        let wrote = transport.write(isConcealed ? entries + Self.privacyEntries() : entries, expecting: nil)
+        let sequence = wrote ? transport.sequenceNumber : nil
         lock.lock()
-        ownedSequence = wrote ? sequence : nil
-        staged = []
-        isConcealed = concealed
+        ownedSequence = sequence
+        staged = wrote ? entries : []
+        self.isConcealed = isConcealed
         lock.unlock()
-        return Int(sequence)
+        return wrote
     }
 
     @discardableResult
@@ -107,50 +119,27 @@ public final class WindowsPasteboard: PlatformPasteboard {
     }
 
     @discardableResult
-    public func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
-        guard string.utf8.count <= WindowsClipboardCodec.maxTextBytes else { return false }
-        switch type {
-        case .string, .html, .url, .fileURL: return commitText(string, forType: type)
-        case .concealed: return commit(format: .concealedMarker, data: Data(string.utf8), marksConcealed: true)
-        default: return setData(Data(string.utf8), forType: type)
-        }
-    }
-
-    @discardableResult
     public func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool {
         guard let format = WindowsClipboardFormat(pasteboardType: type) else { return false }
-        guard let data else {
-            return commit(format: format, data: nil, marksConcealed: type == .concealed)
-        }
-        guard data.count <= WindowsClipboardCodec.maxPayloadBytes else { return false }
-        switch type {
-        case .string, .html, .url, .fileURL:
-            guard type == .fileURL || data.count <= WindowsClipboardCodec.maxTextBytes,
-                  let text = String(data: data, encoding: .utf8) else { return false }
-            return commitText(text, forType: type)
-        default:
-            return commit(format: format, data: data, marksConcealed: type == .concealed)
-        }
+        guard let data else { return commit(format: format, data: nil, marksConcealed: type == .concealed) }
+        guard let entry = Self.entry(type, data) else { return false }
+        return commit(format: entry.format, data: entry.data, marksConcealed: type == .concealed)
     }
 
-    private func commitText(_ string: String, forType type: PlatformPasteboardType) -> Bool {
+    private static func entry(_ type: PlatformPasteboardType, _ data: Data) -> WindowsClipboardEntry? {
+        guard let format = WindowsClipboardFormat(pasteboardType: type), data.count <= WindowsClipboardCodec.maxPayloadBytes else { return nil }
+        guard [.string, .html, .url, .fileURL].contains(type) else { return WindowsClipboardEntry(format: format, data: data) }
+        guard type == .fileURL || data.count <= WindowsClipboardCodec.maxTextBytes, let text = String(data: data, encoding: .utf8) else { return nil }
+        let encoded: Data?
         switch type {
-        case .string:
-            return commit(format: .unicodeText, data: WindowsClipboardCodec.encodeUnicodeText(string), marksConcealed: false)
+        case .string: encoded = WindowsClipboardCodec.encodeUnicodeText(text)
         case .html:
-            let encoded = WindowsClipboardCodec.encodeHTML(string)
-            guard !encoded.isEmpty else { return false }
-            return commit(format: .html, data: encoded, marksConcealed: false)
-        case .url:
-            guard let url = WindowsClipboardCodec.validClipboardURL(string),
-                  let encoded = WindowsClipboardCodec.encodeURL(url) else { return false }
-            return commit(format: .url, data: encoded, marksConcealed: false)
-        case .fileURL:
-            guard let url = URL(string: string),
-                  let encoded = WindowsClipboardCodec.encodeDropFiles([url]) else { return false }
-            return commit(format: .dropFiles, data: encoded, marksConcealed: false)
-        default: return false
+            let html = WindowsClipboardCodec.encodeHTML(text)
+            encoded = html.isEmpty ? nil : html
+        case .url: encoded = WindowsClipboardCodec.validClipboardURL(text).flatMap(WindowsClipboardCodec.encodeURL)
+        default: encoded = URL(string: text).flatMap { WindowsClipboardCodec.encodeDropFiles([$0]) }
         }
+        return encoded.map { WindowsClipboardEntry(format: format, data: $0) }
     }
 
     private func firstValue<Value>(_ formats: [WindowsClipboardFormat], decode: (WindowsClipboardFormat, Data) -> Value?) -> Value? {
@@ -232,14 +221,7 @@ public final class WindowsPasteboard: PlatformPasteboard {
             if images.isEmpty { _ = clearContents() }
             return false
         }
-        let wrote = transport.write(entries, expecting: nil)
-        let sequence = wrote ? transport.sequenceNumber : nil
-        lock.lock()
-        ownedSequence = sequence
-        staged = wrote ? entries : []
-        isConcealed = false
-        lock.unlock()
-        return wrote
+        return publish(entries, isConcealed: false)
     }
 
     private func commit(format: WindowsClipboardFormat, data: Data?, marksConcealed: Bool) -> Bool {
