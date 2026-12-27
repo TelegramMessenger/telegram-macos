@@ -146,7 +146,7 @@ public final class GroupCallSettingsInput: LoomScreenLibrary, LoomPageBackend {
     }
 
     static func named(_ settings: Signal<VoiceCallSettings, NoError>, by names: @escaping (PushToTalkValue) -> Value = pushToTalkKeyNames) -> Signal<(settings: VoiceCallSettings, shortcut: Value), NoError> {
-        settings |> deliverOnMainQueue |> map { ($0, $0.pushToTalk.map(names) ?? .null) }
+        withKeyboardLayout(settings) |> map { ($0, $0.pushToTalk.map(names) ?? .null) }
     }
 
     static func record(facts: GroupCallFacts, settings: VoiceCallSettings, shortcut: Value, peer: Peer?, accountPeer: Peer, joinAs: PeerId, list: [FoundPeer]?, permission: Bool?, timeOffset: Int32) -> Value {
