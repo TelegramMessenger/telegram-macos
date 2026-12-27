@@ -48,6 +48,7 @@ state confirming = false
 state button = ["title": "", "enabled": false]
 
 func isSingle() = initData.limit == 1
+func searchAnswered() = (list.facts.request ?? list.query ?? "") == usernames.searched(query)
 func isSelected(peerId) = selectedMap[peerId] == true
 func selectedIds() = map(selected, s => s.peerId)
 func tokenItems() = pickerTokens(selected)
@@ -133,6 +134,7 @@ on togglePeer(peerId) {
     highlighted = ""
     if !initData.ready {
     } else if isSingle() {
+        if !searchAnswered() { return }
         let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
         if item != nil && item.enabled { emit("submit", [peerId]) }
     } else {
@@ -203,7 +205,7 @@ on key(name, modifiers, repeated) {
         if button.enabled { emit("primary") }
         return
     }
-    if !list.ready || (list.facts.request ?? list.query ?? "") != usernames.searched(query) { return }
+    if !list.ready || !searchAnswered() { return }
     let ids = unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId"))
     let i = indexOf(ids, highlighted)
     if count(ids) == 0 { return }
@@ -227,7 +229,9 @@ PickerSurface(fill: "card") { ScrollView {
             RecipientInput(placeholder: l10n("SearchField.Search"), text: $query, tokens: tokenItems())
                 .fillWidth()
         }
-        if list.ready && (count(initialPeerIds) == 0 || initialized) {
+        if initData.ready && isSingle() && !searchAnswered() {
+            LoadingState().id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
+        } else if list.ready && (count(initialPeerIds) == 0 || initialized) {
             PickerEntryList(items: list.items, clock: list, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)
         }
     }.justify(.start).frame(minHeight: 400).fillWidth()
