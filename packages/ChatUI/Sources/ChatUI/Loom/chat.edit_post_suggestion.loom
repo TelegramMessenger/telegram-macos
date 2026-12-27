@@ -28,6 +28,7 @@ state channel = nil from chats.mainPeer(peerId)
 state starFunds = nil from account.stars()
 state tonFunds = nil from account.ton()
 state changedPrice = false
+state fractional = false
 state currency = "XTR"
 state stars = 5
 state starsNanos = 0
@@ -90,6 +91,7 @@ on change(name) {
 }
 
 on refresh() {
+    fractional = false
     amountText = amountLabel(false)
     button = ["title": offerTitle()]
 }
@@ -102,10 +104,11 @@ on select(id, index) {
 }
 
 on input(raw) {
-    let typed = isTon() ? amounts.typedGrams(raw, 2) : text.digits(raw)
-    if isTon() || raw == typed || (typed != "" && !contains(raw, ".")) {
-        let entered = isTon() ? amounts.typedNanotons(typed) : text.number(typed) ?? 0
+    let typed = isTon() ? amounts.typedGrams(raw, 2) : amounts.typedStars(raw)
+    if isTon() || raw == typed || typed != "" {
+        let entered = isTon() ? amounts.typedNanotons(typed) : amounts.wholeStars(typed) ?? 0
         let value = min(entered ?? maximum(), maximum())
+        fractional = !isTon() && amounts.isFraction(typed)
         changedPrice = true
         if isTon() {
             nanotons = value
@@ -113,7 +116,7 @@ on input(raw) {
             stars = value
             starsNanos = 0
         }
-        amountText = typed == "" || (isTon() && entered == value) ? typed : amountLabel(false)
+        amountText = typed == "" || fractional || (entered == value && (isTon() || text.digits(typed) != typed)) ? typed : amountLabel(false)
         button = ["title": offerTitle()]
     } else {
         emit("refresh")
@@ -129,7 +132,9 @@ on open(id) {
 on datePicked(seconds) { date = seconds }
 
 on primary() {
-    if changedPrice && amount() < minimum() {
+    if fractional {
+        ui.shake("price")
+    } else if changedPrice && amount() < minimum() {
         if isTon() {
             nanotons = minimum()
         } else {
@@ -181,7 +186,7 @@ FillScreen(bottom: 0) {
         VStack(spacing: 0) {
             InputCard(variant: .inline) {
                 CurrencyLogo(ton: isTon(), shift: 1)
-                AmountInputField(placeholder: l10n("Fragment.Star.AmountPlaceholder"), text: $amountText, id: "price", over: insufficient())
+                AmountInputField(placeholder: l10n("Fragment.Star.AmountPlaceholder"), text: $amountText, id: "price", over: fractional || insufficient())
                     .onChange { emit("input", newValue) }.onTap { emit("primary") }
                 Label(text: estimate(), role: .note, tone: .secondary).lineLimit(1).priority(1).offset(x: 0, y: 0.5).id("estimate")
             }

@@ -7,13 +7,15 @@ public struct LoomPluginChromeInsets: Equatable {
     public var top: CGFloat
     public var leading: CGFloat
     public var trailing: CGFloat
+    public var bottom: CGFloat
     public var collapsed: Bool
 
-    public static let none = LoomPluginChromeInsets(top: 0, leading: 0, trailing: 0, collapsed: false)
+    public static let tabBarBottom: CGFloat = 64
+    public static let none = LoomPluginChromeInsets(top: 0, leading: 0, trailing: 0, bottom: 0, collapsed: false)
 
     var value: Value {
         .record(["top": .double(Double(top)), "leading": .double(Double(leading)), "trailing": .double(Double(trailing)),
-                 "bottom": .double(0), "collapsed": .bool(collapsed)])
+                 "bottom": .double(Double(bottom)), "collapsed": .bool(collapsed)])
     }
 }
 
@@ -127,7 +129,7 @@ public final class LoomPluginFloatingChrome {
         }
         badge.updateNow()
         for view in buttons.values { view.updateNow() }
-        insets = LoomPluginChromeInsets(top: Self.band, leading: leadingInset, trailing: max(0, width - right + Self.gap),
+        insets = LoomPluginChromeInsets(top: Self.band, leading: leadingInset, trailing: max(0, width - right + Self.gap), bottom: 0,
                                         collapsed: collapsed)
         return insets
     }

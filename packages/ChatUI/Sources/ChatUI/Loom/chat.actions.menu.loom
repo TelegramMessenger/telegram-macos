@@ -38,7 +38,7 @@ func timerRow(selected, value) = ["title": value == 0 ? l10n("AutoremoveMessages
     "id": ["timer", value], "checked": selected == value]
 
 func autoDeleteItem(selected) = ["title": l10n("Chat.Context.AutoDelete"), "icon": selected == 0 ? "menu_secret_chat" : timerIcon(selected),
-    "id": "autoDelete", "items": map(timer.offered(timer.autoDeleteChoices(), selected), value => timerRow(selected, value))]
+    "items": map(timer.offered(timer.autoDeleteChoices(), selected), value => timerRow(selected, value))]
 
 func leaveItem(kind) = kind == "group" ? danger(l10n("ChatList.Context.DeleteAndExit"), "menu_delete", "leave")
     : kind == "channel" ? danger(l10n("ChatList.Context.LeaveChannel"), "menu_leave", "leave")

@@ -12,7 +12,7 @@ test "an hour schedule shows its hours and turns into sunrise" {
     expect(hour(night.schedule.from) == "22:00" && hour(night.schedule.to) == "07:00" && hour(0) == "00:00")
     expect(count(hours()) == 24 && hours()[9] == ["title": "09:00", "id": 9])
     tap("sunrise")
-    expectCall("account.setNightMode", args: ["sunrise"], count: 1)
+    expectCall("account.setNightMode", count: 0)
     expectCall("account.locateNight", count: 1)
     handle("pickFrom", args: [21])
     expectCall("account.setNightHours", args: [21, nil], count: 1)
@@ -83,11 +83,16 @@ test "reselecting Scheduled preserves sunrise and location" {
     expectCall("account.setNightHours", count: 0)
 }
 
-test "enabling sunrise alerts when location lookup fails" {
+test "a failed first location lookup shows the error and keeps the hours" {
     scenario("locateFails")
     tap("sunrise")
-    expectCall("account.setNightMode", args: ["sunrise"], count: 1)
+    expect(locating && sunrise() && !element("from").exists)
+    expectCall("account.setNightMode", count: 0)
     expectCall("account.locateNight", count: 1)
+    advance(500)
     expectCall("ui.alert", count: 1)
-    expect(!locating)
+    expect(!locating && !sunrise() && !element("update").exists)
+    expect(contains(element("from").text, "21:00") && contains(element("to").text, "07:00"))
+    expectCall("account.setNightHours", count: 0)
+    expectCall("account.setNightMode", count: 0)
 }

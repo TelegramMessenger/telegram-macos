@@ -245,7 +245,6 @@ extension ChatController {
         actions["clearHistory"] = {
             clearHistory(context: context, peer: peer, mainPeer: mainPeer, canDeleteForAll: canDeleteForAll)
         }
-        actions["autoDelete"] = actions["clearHistory"]
         actions["discussion"] = discussion.map { id in { [weak self] in self?.chatInteraction.openInfo(id, true, nil, nil) } }
         actions["report"] = { AppActions.perform(.featureReportContent, context, (.peer(peerId), L.report.complicatedPeerTitle(peer.displayTitle))) }
         actions["leave"] = { [weak self] in

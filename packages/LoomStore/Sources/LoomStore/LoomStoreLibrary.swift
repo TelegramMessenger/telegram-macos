@@ -21,15 +21,19 @@ public enum LoomStoreLibrary {
             return .record(LoomRecord(["bytes": .int(u.bytes), "keys": .int(u.keys), "maxBytes": .int(u.maxBytes), "maxKeys": .int(u.maxKeys)]))
         }
         l.implementAction("store.set") { args, call in
-            guard args.count == 2, case let .string(key) = args[0] else { return report(call, .key, nil) }
-            space.apply([.set(key, args[1])]) { report(call, $0, $1) }
+            guard args.count >= 2, args.count <= 3, case let .string(key) = args[0] else { return report(call, .key, nil) }
+            let review = args.count == 3 ? LoomStoreReview(value: args[2]) : nil
+            space.apply([.set(key, args[1])], review: review) { report(call, $0, $1) }
         }
         l.implementAction("store.remove") { args, call in
-            guard case let .string(key)? = args.first else { return report(call, .key, nil) }
-            space.apply([.remove(key)]) { report(call, $0, $1) }
+            guard args.count >= 1, args.count <= 2, case let .string(key) = args[0] else { return report(call, .key, nil) }
+            let review = args.count == 2 ? LoomStoreReview(value: args[1]) : nil
+            space.apply([.remove(key)], review: review) { report(call, $0, $1) }
         }
-        l.implementAction("store.clear") { _, call in
-            space.apply([.clear]) { report(call, $0, $1) }
+        l.implementAction("store.clear") { args, call in
+            guard args.count <= 1 else { return report(call, .key, nil) }
+            let review = args.first.flatMap(LoomStoreReview.init(value:))
+            space.apply([.clear], review: review) { report(call, $0, $1) }
         }
         l.implementAsync("store.flush") { _, call in
             space.flush { ok in

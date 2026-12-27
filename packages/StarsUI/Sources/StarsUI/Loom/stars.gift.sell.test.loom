@@ -129,3 +129,15 @@ test "a price in grams takes the digits of another keyboard" {
     handle("input", args: ["amount", "٢.٥"])
     expect(state("amountText") == "2.5")
 }
+
+test "a price in Stars with a fraction is not listed or converted, and a grouped one is" {
+    handle("input", args: ["amount", "125,5"])
+    expect(state("amountText") == "125,5" && quoteFor("125,5", "stars").amount == nil && quoteFor("125.5", "stars").usd == "")
+    handle("submit", args: ["amount"])
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("gifts.listForSale", count: 0)
+    expect(convertPrice("125.5", "stars") == "")
+    handle("input", args: ["amount", formatUnits(1255, 0)])
+    handle("primary")
+    expectCall("gifts.listForSale", args: [1255, "stars"], count: 1)
+}

@@ -124,13 +124,11 @@ struct ChatListSearchSources {
     private var builder: ChatListSearchPayloadBuilder { ChatListSearchPayloadBuilder(target: target, accountPeerId: context.peerId) }
     private var accountPeerId: Value { .string(String(context.peerId.toInt64())) }
 
-    func raw(_ input: ChatListSearchInput) -> Signal<SearchRawOutput, NoError> {
+    func raw(_ input: ChatListSearchInput, onStage: Signal<Bool, NoError>) -> Signal<(SearchRawOutput, SearchPage, ChatListSearchInput), NoError> {
         let page = SearchPage(input.scope, target: target, options: options, forumIcon: input.forumIcon)
-        return rows(input, on: page) |> map { output in
-            var output = output
-            output.payload.page = page
-            return output
-        }
+        let results = rows(input, on: page) |> map { ($0, page, input) }
+        guard page == .recent || page == .channels || page == .bots else { return results }
+        return onStage |> mapToSignal { $0 ? results : .complete() }
     }
 
     private func rows(_ input: ChatListSearchInput, on page: SearchPage) -> Signal<SearchRawOutput, NoError> {

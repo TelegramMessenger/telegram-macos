@@ -49,6 +49,7 @@ OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
 GRAMMARS = ROOT / "submodules/libprisma/libprisma/grammars.dat"
 SYSTEM_HEADERS = Path("/usr/include")
+XPC_SERVICES = Path("Contents/XPCServices")
 
 
 def run(*command, cwd=PACKAGE, output=None, **environment):
@@ -498,12 +499,17 @@ def native_builds(engine):
 
 
 def inputs(options, engine, scratch):
-    sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
+    settings = [str(scratch), options.configuration, options.sample_account]
+    services = options.services.resolve() if options.services else None
+    if SYSTEM == "Darwin" and services:
+        services = (services / XPC_SERVICES).resolve()
+        settings.append(str(services))
+    sources = [ROOT, engine, *([services] if services else []), SYSTEM_HEADERS]
     excluded = [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")]
     with ThreadPoolExecutor(max_workers=2) as pool:
         versions = pool.map(lambda tool: run(tool, "--version", output=subprocess.PIPE), ("swift", "rustc"))
-        return unchanged.inputs(sources, excluded, str(scratch), options.configuration, options.sample_account,
-                                compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
+        return unchanged.inputs(sources, excluded, *settings,
+                                compilers=versions, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app", engine / "cache"])
 
 
 def main():
@@ -520,6 +526,8 @@ def main():
     options = parser.parse_args()
     if SYSTEM not in ("Linux", "Windows", "Darwin"):
         sys.exit("The window of this app is ready on Linux, Windows and macOS only")
+    if SYSTEM == "Darwin" and options.services and not (options.services / XPC_SERVICES).is_dir():
+        sys.exit(f"--services: missing directory {options.services / XPC_SERVICES}")
     unbuilt_calls = [CALL_ENGINE] if SYSTEM != "Darwin" and not call_library().is_file() else []
     unbuilt_ffmpeg = [FFMPEG] if not ffmpeg_ready() and not (options.only_app and SYSTEM == "Windows") else []
     if not options.unchecked:
@@ -539,6 +547,8 @@ def main():
         sys.exit(f"{GRAMMARS.name} colours the code in messages and is missing: git submodule update --init submodules/libprisma")
     engine, scratch = options.engine.resolve(), options.scratch.resolve()
     helpers, last = scratch / "helpers", scratch / "last-build.json"
+    if SYSTEM == "Darwin":
+        os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     if not options.test:
         before = inputs(options, engine, scratch)
         if (program := unchanged.program(last, before)) and helpers_can_run(helpers, Path(program).parent):
@@ -549,8 +559,6 @@ def main():
         check_helpers(helpers)
         calls = CALL_ENGINE / architecture()
         checked = stamp.saved(calls)
-    if SYSTEM == "Darwin":
-        os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
     window_library(options.jobs)
     if SYSTEM != "Darwin":

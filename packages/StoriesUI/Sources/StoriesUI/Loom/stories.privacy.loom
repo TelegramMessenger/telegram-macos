@@ -21,6 +21,9 @@ state initialSender = ""
 state period = 24
 state caption = ""
 state entities = []
+state openingCaption = ""
+state openingEntities = []
+state unsaved = false from ui.unsaved(captionChanged())
 state batchCaptions = []
 state previewAuthor = nil
 state previewImage = ""
@@ -44,6 +47,7 @@ state button = ["title": "Modal.Done", "enabled": false]
 func preferences(sender) = ["sendAs": sender, "selected": privacy.selected, "audiences": audiences, "screenshots": privacy.screenshots, "pin": privacy.pin]
 func creating() = mode == "create"
 func posting() = mode != "settings"
+func captionChanged() = caption != openingCaption || entities != openingEntities
 func hasPreview() = mode == "share" || mode == "upload"
 func senderId() = any(account.senders, p => p.id == privacy.sendAs) ? privacy.sendAs : account.self
 func dotted(text, limit) = count(text) > limit ? substring(text, 0, limit - 3) + "..." : text
@@ -72,6 +76,8 @@ func captionLimit() = limits.current.storyCaptionLength ?? account.captionLimit
 func captionFits(limit) = utf16(caption) <= limit && all(batchCaptions, (text, index) => index == 0 || utf16(text ?? "") <= limit)
 
 on appear() {
+    openingCaption = caption
+    openingEntities = entities
     header = creating() ? "Story.PrivacyModalController.ShareStory" : (posting() ? "StoryPrivacy.Title.Repost" : "StoryPrivacy.Title.Privacy")
     expanded = !hasPreview()
     emit("initialize")

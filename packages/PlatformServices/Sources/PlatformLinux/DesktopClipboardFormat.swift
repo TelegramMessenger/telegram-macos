@@ -131,10 +131,8 @@ enum DesktopClipboardFormat {
     static func text(_ data: Data, format: String) -> String? {
         if let encoding = charset(format, data: data) {
             if encoding == .isoLatin1 {
-                var value = ""
-                for byte in data { value.unicodeScalars.append(UnicodeScalar(byte)) }
-                while value.last == "\0" { value.removeLast() }
-                return value
+                let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
+                return data[..<end].reduce(into: "") { $0.unicodeScalars.append(UnicodeScalar($1)) }
             }
             guard data.count.isMultiple(of: 2) else { return nil }
             var end = data.endIndex
@@ -156,7 +154,7 @@ enum DesktopClipboardFormat {
         guard ["text/plain", "text/html", "text/uri-list"].contains(base) else { return key }
         let parameters = parts.dropFirst().filter { $0.hasPrefix("charset=") || $0 == "charset" }
         guard let charset = parameters.first else { return base == "text/uri-list" ? base + ";charset=utf-8" : base }
-        guard parameters.count == 1, charset == "charset=utf8" || charset == "charset=utf-8" else { return key }
-        return base + ";charset=utf-8"
+        guard parameters.count == 1, parts.count > 2 || charset == "charset=utf8" || charset == "charset=utf-8" else { return key }
+        return base + ";" + (charset == "charset=utf8" ? "charset=utf-8" : charset)
     }
 }

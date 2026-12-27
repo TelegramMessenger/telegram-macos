@@ -41,6 +41,33 @@ public final class LoomStoreObservation {
     deinit { cancel() }
 }
 
+public struct LoomStoreReview: Equatable {
+    public let title: String?
+    public let action: String?
+    public let preview: String?
+
+    public init(title: String? = nil, action: String? = nil, preview: String? = nil) {
+        self.title = title
+        self.action = action
+        self.preview = preview
+    }
+
+    public init?(value: Value) {
+        guard case let .record(fields) = value else { return nil }
+
+        func text(_ key: String, limit: Int) -> String? {
+            guard case let .string(value)? = fields[key], !value.isEmpty, value.utf8.count <= limit else { return nil }
+            return value
+        }
+
+        let title = text("title", limit: 120)
+        let action = text("action", limit: 80)
+        let preview = text("preview", limit: 4_000)
+        guard title != nil || action != nil || preview != nil else { return nil }
+        self.init(title: title, action: action, preview: preview)
+    }
+}
+
 public protocol LoomStoreSpace: AnyObject {
     var isReady: Bool { get }
     func prepare(_ done: @escaping () -> Void)
@@ -48,8 +75,15 @@ public protocol LoomStoreSpace: AnyObject {
     func keys(prefix: String) -> [String]
     func usage() -> LoomStoreUsage
     func apply(_ ops: [LoomStoreOp], failed: @escaping (LoomStoreError, String?) -> Void)
+    func apply(_ ops: [LoomStoreOp], review: LoomStoreReview?, failed: @escaping (LoomStoreError, String?) -> Void)
     func flush(_ done: @escaping (Bool) -> Void)
     func observe(_ key: String?, _ handler: @escaping (String?) -> Void) -> LoomStoreObservation
+}
+
+public extension LoomStoreSpace {
+    func apply(_ ops: [LoomStoreOp], review: LoomStoreReview?, failed: @escaping (LoomStoreError, String?) -> Void) {
+        apply(ops, failed: failed)
+    }
 }
 
 public final class LoomStore {

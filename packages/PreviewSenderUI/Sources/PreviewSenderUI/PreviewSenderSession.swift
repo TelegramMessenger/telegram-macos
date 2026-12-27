@@ -1643,6 +1643,15 @@ private final class PreviewSenderSession {
                 chat.presentation.sendRefusal(for: item.map { medias[$0] }, cachedData: boosts.flatMap { (cachedData as? CachedChannelData)?.withUpdatedAppliedBoosts($0) })
             })
         if let refusal { return refuse(refusal, event: event, call: call) }
+        let sources = medias.compactMap { media -> URL? in
+            let resource = (media as? TelegramMediaFile)?.resource
+            let path = (resource as? LocalFileReferenceMediaResource)?.localFilePath ?? (resource as? LocalPathMediaResource)?.path
+            // An edited video that is still rendering has no file yet.
+            return path.flatMap { PendingVideoRenders.shared.info(for: $0) == nil ? URL(fileURLWithPath: $0) : nil }
+        }
+        if readableFiles(sources, refused: { [context] in LoomAppUI.infoAbove($0, for: context.window) }).count < sources.count {
+            return refuse(.preparing, event: event, call: call)
+        }
         let additionalMessage = check.sendsTextApart ? input : nil
         if additionalMessage != nil { input = ChatTextInputState() }
 

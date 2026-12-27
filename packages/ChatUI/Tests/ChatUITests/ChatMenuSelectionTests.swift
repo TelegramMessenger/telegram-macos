@@ -162,6 +162,7 @@ extension ChatHistoryMediaModeTests {
         let drag: (CGPoint, CGPoint) throws -> Void
         let click: (CGPoint, Int) -> Void
         let menu: (CGPoint) throws -> [ContextMenuItem]
+        let closeMenu: () -> Void
         let openWindow: (ChatInteraction) -> Void
 
         func point(_ row: Int, _ x: CGFloat, part: Int? = nil) throws -> CGPoint { try place(row, part, x) }
@@ -232,6 +233,7 @@ extension ChatHistoryMediaModeTests {
             window.mouse(type, at: point)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
         }
+        var shown: LoomMenuHost?
         try body(Rows(interaction: interaction, place: { row, part, x in
             let rect = try textRect(row, part)
             return view.convert(CGPoint(x: x < 0 ? rect.maxX + x : rect.minX + x, y: rect.midY), to: nil)
@@ -247,12 +249,12 @@ extension ChatHistoryMediaModeTests {
             for clicks in 1 ... count { [.mouseDown, .mouseUp].forEach { window.mouse($0, at: point, clicks: clicks) } }
         }, menu: { point in
             var opened: [ContextMenuItem]?
-            LoomAppMenuHooks.customPresenter = { menu, _ in opened = menu.items; return true }
+            LoomAppMenuHooks.customPresenter = { menu, _ in (shown, opened) = (menu, menu.items); return true }
             send(.rightMouseDown, point)
             let deadline = Date(timeIntervalSinceNow: 5)
             while opened == nil, Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
             return try XCTUnwrap(opened, "the menu opens")
-        }, openWindow: { secondSelection.initializeHandlers(for: secondWindow, chatInteraction: $0) }))
+        }, closeMenu: { shown?.options.onClose?() }, openWindow: { secondSelection.initializeHandlers(for: secondWindow, chatInteraction: $0) }))
     }
 
     private func copied(_ action: () -> Void) -> MemoryPasteboard {
@@ -295,6 +297,19 @@ extension ChatHistoryMediaModeTests {
                 let copyText = try XCTUnwrap(outside.first { $0.title == "Copy Text" })
                 XCTAssertEqual(copied { copyText.handler?() }.string(forType: .string), "not selected at all")
             }
+        }
+    }
+
+    func testAMenuThatStartedASelectionLeavesTheKeysToIt() throws {
+        try withRows(5191, [Line(text: "first message here"), Line(text: "last message here")]) { rows in
+            var returns = 0
+            rows.interaction.focusInputField = { returns += 1 }
+            for selecting in [false, true] {
+                _ = try rows.menu(rows.point(0, 6))
+                if selecting { rows.interaction.update { $0.withSelectionState() } }
+                rows.closeMenu()
+            }
+            XCTAssertEqual(returns, 1)
         }
     }
 

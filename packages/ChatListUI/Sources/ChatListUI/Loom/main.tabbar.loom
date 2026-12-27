@@ -24,7 +24,9 @@ func fadeTop() = max(0, capsuleTop() - 24)
 func fadeHeight() = viewport.height - fadeTop()
 func fadeSolid() = 1 - min(60, fadeHeight()) / max(1, fadeHeight())
 func fadeAlpha(t) = 0.6 * (1 - t * t * t * (t * (6 * t - 15) + 10))
-func fadeColors() = [color(.background, opacity: 0.6), color(.background, opacity: 0.6)] + map(range(0, 33), step => color(.background, opacity: fadeAlpha(step / 32.0)))
+func fadeColors() = shown() >= 0 && shown() < count(tabs) && tabs[shown()].pluginHeader == true
+    ? map(range(0, 35), step => color(.background, opacity: 0))
+    : [color(.background, opacity: 0.6), color(.background, opacity: 0.6)] + map(range(0, 33), step => color(.background, opacity: fadeAlpha(step / 32.0)))
 func fadeStops() = [0, fadeSolid()] + map(range(0, 33), step => fadeSolid() + (1 - fadeSolid()) * step / 32.0)
 
 func px(v) = floor(v * scale) / scale

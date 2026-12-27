@@ -326,12 +326,15 @@ def check_tools():
 
 
 def stage(output, cache, *, jobs=None):
-    with tempfile.TemporaryDirectory(dir=extended(output), ignore_cleanup_errors=True) as scratch:
+    with tempfile.TemporaryDirectory(dir=extended(cache), ignore_cleanup_errors=True) as scratch:
         base = Path(scratch) / "a"
         base.mkdir()
         build_engine(base, cache, jobs=jobs)
         patch(base, cache / "base")
-        write(output / "Package.swift", manifest())
+        package = extended(output / "Package.swift")
+        content = manifest().encode("utf-8")
+        if not package.is_file() or package.read_bytes() != content:
+            package.write_bytes(content)
         for name in PARTS:
             files.mirror(base / name, output / name, kept=files.BUILT)
         (cache / "unfinished").unlink()

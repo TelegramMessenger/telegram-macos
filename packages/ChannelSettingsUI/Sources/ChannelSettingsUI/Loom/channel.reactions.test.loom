@@ -134,3 +134,18 @@ test "a channel with only paid reactions does not select the other reactions" {
     expect(!state("enabled"))
     expect(selected() == ["10"])
 }
+
+test "saving tells what the page had when it was opened" {
+    set(allowed: [["builtin": "👍"], ["builtin": "👎"]], maximum: 7, paid: true, paidId: "90", available: [
+        ["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true],
+        ["reaction": ["builtin": "👎"], "fileId": "20", "isEnabled": true]
+    ])
+    handle("change", args: ["available"])
+    handle("primary")
+    expectCall("ui.request", args: [["opened", [["builtin": "👍"], ["builtin": "👎"]], 7, true]], count: 1)
+    handle("toggleFallback", args: ["emojies", "20", "👎", false])
+    handle("select", args: ["max_limit", 1])
+    handle("primary")
+    expectCall("ui.request", args: [["opened", [["builtin": "👍"], ["builtin": "👎"]], nil, true]], count: 1)
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 2, "starsAllowed": true]], count: 1)
+}

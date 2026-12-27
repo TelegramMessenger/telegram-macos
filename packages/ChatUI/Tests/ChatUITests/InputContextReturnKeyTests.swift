@@ -2,7 +2,6 @@ import PlatformServices
 import XCTest
 @testable import ChatInputPanel
 
-@MainActor
 final class InputContextReturnKeyTests: XCTestCase {
     func testAListLeavesTheNewLineKeysToTheField() {
         let asks = [PlatformModifierFlags.shift, .option, [.shift, .capsLock], [], .command, .capsLock].map {

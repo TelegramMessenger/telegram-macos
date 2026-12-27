@@ -113,14 +113,14 @@ final class SkinDrawer {
             guard let peer, peer.isPremium, let anchor = drawer?.content.popoverAnchor(id: "status") else { return }
             LoomScreens.popover("premium.status", for: anchor, context: context, state: ["mode": "status"], native: ["peer": peer])
         case "open":
-            drawer?.dismiss()
+            if value == "saved" || value.hasPrefix("news") { drawer?.dismiss() } else { Queue.mainQueue().after(1) { [weak drawer] in drawer?.dismiss() } }
+            defer { if let box = LoomModals.controllers(in: context.window).last { _ = box.modalWhenReady { [weak drawer] in drawer?.dismiss() }; drawer = nil } else { drawer?.dismiss() } }
             switch value {
             case "addAccount":
                 guard LoomSkinHost.official, let picker, picker.canAdd else { return }
                 if picker.requiresPremium { AppActions.perform(.featureShowPremiumLimit, context, (.accounts(picker.accounts.count), nil)) }
                 else { context.sharedContext.beginNewAuth(testingEnvironment: false) }
-            case "profile":
-                context.openProfile(context.peerId, animated: false)
+            case "profile": context.openProfile(context.peerId, animated: false)
             case "wallet":
                 if #available(macOS 10.15, *) {
                     AppActions.perform(.settingsWithWalletAvailability, context, { [weak context] available in

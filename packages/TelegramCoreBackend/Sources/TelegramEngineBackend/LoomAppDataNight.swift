@@ -64,9 +64,10 @@ final class LoomAppDataNight {
 
     func locate(_ call: LoomCall) {
         call.waiveTimeout()
-        let request = (Self.place() |> deliverOnMainQueue).startStandalone(next: { [manager] place in
+        let initial = autoNightSettings(accountManager: manager) |> take(1) |> castError(PlatformLocationError.self)
+        let request = (combineLatest(initial, Self.place()) |> deliverOnMainQueue).startStandalone(next: { [manager] settings, place in
             _ = updateAutoNightSettingsInteractively(accountManager: manager) { current in
-                guard case .sunrise = current.schedule else { return current }
+                guard let schedule = settings.schedule, current.schedule == schedule else { return current }
                 return current.withUpdatedSchedule(place)
             }.startStandalone()
             call.reply()

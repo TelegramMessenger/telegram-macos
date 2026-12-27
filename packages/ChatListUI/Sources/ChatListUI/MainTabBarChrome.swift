@@ -262,6 +262,7 @@ final class MainTabBarModel {
             "key": .string(key),
             "id": .string(container?.identifier(of: tab) ?? ""),
             "title": tab.accessibilityTitle.map(Value.string) ?? .null,
+            "pluginHeader": (tab.controller as? LoomScreenController)?.currentState["pluginTabHeader"] ?? .bool(false),
         ]
         if case let .sticker(sticker) = tab.icon {
             observeAccounts(tab)
