@@ -12,9 +12,12 @@ use crate::{Rect, Size};
 
 const CUTOFF: f32 = NeuralMosaic::CUTOFF;
 const FULL_LIMIT: i64 = 160 * 160;
-const RASTER_STRIP: usize = 32;
+const RASTER_STRIP: usize = 16;
 const PIXELS_PER_THREAD: usize = 131_072;
-const MOST_THREADS: usize = 6;
+const EXCITED_PARALLEL_PIXELS: usize = 100_000;
+const EXCITED_PIXELS_PER_THREAD: usize = 43_200;
+const MORPH_PIXELS_PER_THREAD: usize = 5_120;
+const MOST_THREADS: usize = 8;
 const TONE_CHUNK: usize = 64;
 const NEAR_ROWS: usize = 8;
 const NARROW_BOX: usize = 32;
@@ -1991,9 +1994,15 @@ impl NeuralRaster {
             && self.glints.iter().all(|item| is_weight(item.w) && is_hue(item.hue) && is_place(item.x, item.y, item.limit))
     }
 
-    fn thread_count(rw: usize, rh: usize) -> usize {
+    fn thread_count(rw: usize, rh: usize, morphing: bool, rings: usize, near: bool) -> usize {
         let pixels = rw.saturating_mul(rh);
-        let most = (pixels / PIXELS_PER_THREAD).min(rh / RASTER_STRIP);
+        let most = if morphing || !near {
+            (pixels / MORPH_PIXELS_PER_THREAD).min(rh / RASTER_STRIP)
+        } else if rings >= 4 && pixels >= EXCITED_PARALLEL_PIXELS {
+            (pixels / EXCITED_PIXELS_PER_THREAD).min(rh / RASTER_STRIP)
+        } else {
+            (pixels / PIXELS_PER_THREAD).min(rh / RASTER_STRIP)
+        };
         if most < 2 {
             return 1;
         }
@@ -2363,7 +2372,7 @@ impl NeuralRaster {
             mask,
         };
 
-        let threads = Self::thread_count(rw, rh);
+        let threads = Self::thread_count(rw, rh, morphing, self.rings.len(), near);
         if threads <= 1 {
             render_raster_band(&ctx, &mut self.scratch, area_min_y, area_max_y, out);
         } else {
