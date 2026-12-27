@@ -151,6 +151,24 @@ test "duration choices support a custom expiry and a return to forever" {
     expect(until() == forever)
 }
 
+test "a custom date near a day reopens at the chosen time" {
+    set(durationChoices: true)
+    tap("duration_86400")
+    handle("customUntil", args: [1800108000])
+    expect(element("duration_custom").text == attributionDate(1800108000))
+    tap("duration_custom")
+    expectCall("ui.pickDate", args: ["customUntil", 1800108000, "Duration", "Apply"], count: 1)
+}
+
+test "an exact week picked by date stays custom until a preset is chosen" {
+    set(durationChoices: true)
+    handle("customUntil", args: [1800604800])
+    expect(element("duration_custom").text == attributionDate(1800604800))
+    tap("duration_86400")
+    set(now: 1800003600)
+    expect(selectedInterval() == 86400 && until() == 1800086400)
+}
+
 test "the restriction editor presents exactly one duration control" {
     expect(element("timeout").exists != state("durationChoices"))
     expect(element("duration_custom").exists == state("durationChoices"))
