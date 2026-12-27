@@ -397,10 +397,15 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
     public func updatedEditState(_ f: (ChatEditState?) -> ChatEditState?) -> ChatInterfaceState { updating { $0.editState = f($0.editState) } }
     public func withEditMessage(_ message: Message) -> ChatInterfaceState { updating { $0.editState = ChatEditState(message: message) } }
     public func withoutEditMessage() -> ChatInterfaceState { updating { $0.editState = nil; $0.suggestPost = $0.suggestPost.flatMap { $0.mode == .new ? $0 : nil } } }
-    public func withUpdatedReplyMessageId(_ id: EngineMessageReplySubject?) -> ChatInterfaceState { updating { $0.replyMessageId = id; $0.replyMessage = nil } }
+    public func withUpdatedReplyMessageId(_ id: EngineMessageReplySubject?) -> ChatInterfaceState { updating { $0.replyMessageId = id; $0.replyMessage = $0.replyMessage?.id == id?.messageId ? $0.replyMessage : nil } }
     public func withUpdatedReplyMessage(_ message: Message?) -> ChatInterfaceState { updating { $0.replyMessage = message } }
     public func withUpdatedForwardMessages(_ messages: [Message]) -> ChatInterfaceState { updating { $0.forwardMessages = messages } }
     public func withoutForwardMessages() -> ChatInterfaceState { withUpdatedForwardMessageIds([]) }
+    public var composerMessageIds: [MessageId?] { [replyMessageId?.messageId] + forwardMessageIds }
+    public func withComposerMessages(_ messages: [MessageId: EngineMessage], kept: Set<MessageId>) -> ChatInterfaceState {
+        let forwards = forwardMessageIds.filter(kept.contains), reply = replyMessageId.flatMap { kept.contains($0.messageId) ? $0 : nil }
+        return withUpdatedReplyMessageId(reply).withUpdatedReplyMessage(reply.flatMap { messages[$0.messageId]?._asMessage() }).withUpdatedForwardMessageIds(forwards).withUpdatedForwardMessages(forwards.compactMap { messages[$0]?._asMessage() })
+    }
     public func withUpdatedTimestamp(_ timestamp: Int32) -> ChatInterfaceState { updating { $0.timestamp = timestamp } }
     public func withUpdatedMessageActionsState(_ f: (ChatInterfaceMessageActionsState) -> ChatInterfaceMessageActionsState) -> ChatInterfaceState { updating { $0.messageActionsState = f($0.messageActionsState) } }
     public func withUpdatedHistoryScrollState(_ state: ChatInterfaceHistoryScrollState?) -> ChatInterfaceState { updating { $0.historyScrollState = state } }
