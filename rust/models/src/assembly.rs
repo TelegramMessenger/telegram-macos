@@ -18,6 +18,7 @@ pub struct Assembly<'a> {
     texture_bytes: usize,
     vertices: usize,
     triangles: usize,
+    threads: usize,
 }
 
 impl<'a> Assembly<'a> {
@@ -33,7 +34,16 @@ impl<'a> Assembly<'a> {
             texture_bytes: 0,
             vertices: 0,
             triangles: 0,
+            threads: 0,
         }
+    }
+
+    pub fn set_threads(&mut self, threads: usize) {
+        self.threads = threads;
+    }
+
+    pub fn threads(&self) -> usize {
+        self.threads
     }
 
     pub fn limits(&self) -> &Limits {
