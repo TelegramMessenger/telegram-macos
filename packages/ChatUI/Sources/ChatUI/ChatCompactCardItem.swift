@@ -484,13 +484,12 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             switch parts[1] {
             case "option":
                 guard parts.count >= 3, let identifier = Data(base64Encoded: parts[2]),
-                      let option = card.options.first(where: { $0.source.option.opaqueIdentifier == identifier }) else { return false }
+                      card.options.contains(where: { $0.source.option.opaqueIdentifier == identifier }) else { return false }
                 if parts.count == 3 {
                     ChatPollActions.perform(rules.tap(identifier), message: card.source.message, interaction: chatInteraction)
                     return true
                 }
-                if parts.count == 4, parts[3] == "media" { return card.openOptionMedia(option.source.option.opaqueIdentifier, interaction: chatInteraction) }
-                return parts.count == 4 && parts[3] == "voters"
+                return parts.count == 4 && parts[3] == "media" && card.openOptionMedia(identifier, interaction: chatInteraction)
             case "action", "voters":
                 if let action = card.source.actionText, card.source.actionEnabled,
                    parts[1] == "action" || action != L.chat.pollSubmitVote {

@@ -70,6 +70,9 @@ final class ChatPollRulesTests: XCTestCase {
     }
 
     func testOnlyAPublicPollShowsWhoVoted() {
+        let closed = ChatPollRules(poll(multiple: true, isPublic: true, closed: true))
+        XCTAssertTrue(closed.isButtonEnabled)
+        XCTAssertEqual(closed.button, .results(nil))
         XCTAssertEqual(ChatPollRules(poll(chosen: [1], isPublic: true)).tap(id(0)), .results(id(0)))
         XCTAssertEqual(ChatPollRules(poll(isPublic: true, closed: true)).tap(id(2)), .results(id(2)))
         XCTAssertEqual(ChatPollRules(poll(chosen: [1])).tap(id(0)), .none)
