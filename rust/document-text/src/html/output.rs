@@ -1,5 +1,5 @@
 use super::{
-    Html, Limits, Run,
+    Html, Limits, Run, after_cr,
     style::{HIDDEN, LASTING, PREFORMATTED},
 };
 use crate::{
@@ -80,14 +80,16 @@ impl<'a> Output<'a> {
         }
     }
 
-    pub fn push(&mut self, style: Style, text: &[u8]) -> Result<(), Refused> {
+    pub fn push(&mut self, style: Style, mut text: &[u8], is_reference: bool) -> Result<(), Refused> {
         if style.has(HIDDEN) {
             return Ok(());
         }
-        let mut text = text;
-        if style.has(PREFORMATTED) && text.starts_with(b"\n") {
+        let normalize = style.has(PREFORMATTED) && !is_reference;
+        let starts_cr = normalize && text.starts_with(b"\r");
+        if style.has(PREFORMATTED) && (starts_cr || text.starts_with(b"\n")) {
             if self.space.is_none() && self.soft_end == Some(self.text.len()) {
-                text = &text[1..];
+                let skip = if starts_cr { after_cr(text, 0) } else { 1 };
+                text = &text[skip..];
             }
             self.space = None;
             self.soft_end = None;
@@ -99,8 +101,16 @@ impl<'a> Output<'a> {
                 self.end_run(spaced)?;
             }
         }
+        let start = self.text.len();
+        if normalize {
+            while let Some(cr) = text.iter().position(|&b| b == b'\r') {
+                self.text.extend_from_slice(&text[..cr]);
+                self.text.push(b'\n');
+                text = &text[after_cr(text, cr)..];
+            }
+        }
         self.text.extend_from_slice(text);
-        self.units += utf16_length(text);
+        self.units += utf16_length(&self.text[start..]);
         self.is_started = true;
         self.check()
     }
