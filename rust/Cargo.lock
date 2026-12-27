@@ -577,6 +577,13 @@ name = "telegram-page-tables"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-palette-file"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-particles"
 version = "0.1.0"
 
