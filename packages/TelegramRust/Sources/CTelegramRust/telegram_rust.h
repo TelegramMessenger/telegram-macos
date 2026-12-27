@@ -263,6 +263,14 @@ uint32_t telegram_particles_confirm_advance(uint64_t id, const void *_Nonnull in
 uint32_t telegram_particles_confirm_sprites(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TelegramRustAnswer telegram_particles_gifts(uint64_t id, const void *_Nonnull input, size_t count);
 
+TELEGRAM_RUST_ANSWER(telegram_rain_open);
+uint32_t telegram_rain_draw(uint64_t id, const void *_Nonnull input, size_t count, uint8_t *_Nonnull output, size_t length);
+TELEGRAM_RUST_FILL(telegram_lockdown_track);
+TELEGRAM_RUST_RAW_ANSWER(telegram_lockdown_dust);
+TELEGRAM_RUST_RAW_ANSWER(telegram_lockdown_grains);
+uint32_t telegram_lockdown_grains_place(uint64_t id, const uint8_t *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
+TELEGRAM_RUST_FILL(telegram_lockdown_grains_draw);
+
 TELEGRAM_RUST_ANSWER(telegram_sticker_encode);
 TELEGRAM_RUST_FILL(telegram_sticker_decode);
 TelegramRustAnswer telegram_sticker_encode_stream(uint64_t id, const void *_Nonnull input, size_t count);

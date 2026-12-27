@@ -991,6 +991,7 @@ dependencies = [
  "telegram-document-text",
  "telegram-draft-blocks",
  "telegram-draft-edits",
+ "telegram-drawn-effects",
  "telegram-duck-wire",
  "telegram-emoji-glyphs",
  "telegram-encodings",

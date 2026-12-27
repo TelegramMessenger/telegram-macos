@@ -11,6 +11,7 @@ mod clipboard_pictures;
 mod code_highlight;
 mod document_records;
 mod document_text;
+mod drawn_effects;
 mod encodings;
 mod export_archive;
 mod export_text;

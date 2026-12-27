@@ -50,6 +50,7 @@ telegram-html-preview = { path = "../html-preview" }
 
 telegram-pixel-buffer = { path = "../pixel-buffer" }
 telegram-particles = { path = "../particles" }
+telegram-drawn-effects = { path = "../drawn-effects" }
 telegram-sticker-frames = { path = "../sticker-frames" }
 open-type = { path = "../open-type" }
 
