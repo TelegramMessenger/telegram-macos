@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod reader;
 use std::collections::HashMap;
 use std::ops::Range;
 
