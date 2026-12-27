@@ -26,6 +26,7 @@ telegram-images = { path = "../images" }
 telegram-models = { path = "../models" }
 telegram-svg = { path = "../svg" }
 telegram-webp-writer = { path = "../webp-writer" }
+telegram-folder-badges = { path = "../folder-badges" }
 telegram-chat-position = { path = "../chat-position" }
 telegram-chat-changes = { path = "../chat-changes" }
 telegram-photo-editing = { path = "../photo-editing" }

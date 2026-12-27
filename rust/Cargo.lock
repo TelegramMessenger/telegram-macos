@@ -959,6 +959,7 @@ dependencies = [
  "telegram-emoji-glyphs",
  "telegram-encodings",
  "telegram-export-archive",
+ "telegram-folder-badges",
  "telegram-frame-pixels",
  "telegram-host-names",
  "telegram-html-preview",
