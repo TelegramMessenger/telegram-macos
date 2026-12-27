@@ -530,3 +530,13 @@ test "an added answer over its limit keeps the window open" {
     handle("primary")
     expectCall("messages.addPollOption", count: 1)
 }
+
+test "a quiz offers no Allow Adding Options and switches it off" {
+    handle("toggleAllowAddingOptions")
+    expect(element("allowAddingOptions").exists)
+    handle("toggleQuiz")
+    expect(state("mode") == "quiz" && state("allowAddingOptions") == false)
+    expect(!element("allowAddingOptions").exists)
+    handle("toggleQuiz")
+    expect(element("allowAddingOptions").exists)
+}
