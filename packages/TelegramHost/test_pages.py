@@ -226,6 +226,17 @@ OtherHooks.run = run"""}
         self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "yes")
         self.assertEqual(pages.reason(program.results["b"], {}, "", Code()), "crashes: Fatal error: Hooks.install must be called")
 
+    def test_unterminated_diagnostics_survive_but_screen_text_is_not_a_crash_message(self):
+        for tail, message in (("Fatal error: loading", "Fatal error: loading"),
+                              ('page-shown {"texts":["Fatal error: loading', "no message")):
+            with self.subTest(tail=tail):
+                pipe = Pipe("page-opens a", ends=False)
+                pipe.put(tail)
+                pipe.put(None)
+                program = pages.Program("Telegram", "day", [], 1)
+                self.assertEqual(program.follow(None, pipe, []), 1)
+                self.assertEqual(pages.reason(program.results["a"], {}, "", Code()), "crashes: " + message)
+
     def test_a_batch_resumes_only_unvisited_requests_after_an_interruption_between_pages(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
         for exits in (True, False):
@@ -275,10 +286,10 @@ OtherHooks.run = run"""}
 
                 def receive(timeout):
                     nonlocal now
-                    line = queue.Queue.get(pipe, block=False).strip()
-                    if line == events[-1]:
+                    line = queue.Queue.get(pipe, block=False)
+                    if line.strip() == events[-1]:
                         now += 29
-                    if line == "page-end":
+                    if line.strip() == "page-end":
                         self.assertEqual(timeout, 30)
                     return line
 
