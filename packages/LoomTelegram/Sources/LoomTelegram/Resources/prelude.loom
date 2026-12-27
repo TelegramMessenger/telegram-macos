@@ -1109,10 +1109,7 @@ component OptionItem(image, title, text = "", inset = 40, infoImage = "", links 
 component Slideshow(page, count, dir = "fade", width, height, on = "white", off = "#ffffff80", id = "") {
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) { ZStack(alignment: .topLeading) { content }.frame(width: width, height: height).contentTransition(dir) }.frame(width: width, height: height).clip()
-        HStack(spacing: 0) {
-            Rect().background("clear").frame(width: width / 2, height: height).id(id + "-prev").onTap { emit("prev", id, page) }.accessibility(role: "none")
-            Rect().background("clear").frame(width: width - width / 2, height: height).id(id + "-next").onTap { emit("next", id, page) }.accessibility(role: "none")
-        }
+            .id(id + "-page").onTap { if x < width / 2 { emit("prev", id, page) } else { emit("next", id, page) } }.accessibility(role: "group")
         PageDots(count: count, page: page, width: width, height: height, on: on, off: off, id: id)
     }.frame(width: width, height: height).onSwipe { if direction > 0 { emit("next", id, page) } else { emit("prev", id, page) } }.accessibility(count > 1 ? l10n("VoiceOver.Common.PageOf", page + 1, count) : "", role: "groupWithChildren").accessibilityAction(count > 1 ? [l10n("VoiceOver.Common.Previous"), l10n("VoiceOver.Common.Next")] : []) { if action == 0 { emit("prev", id, page) } else { emit("next", id, page) } }
 }

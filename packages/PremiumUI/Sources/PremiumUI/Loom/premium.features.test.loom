@@ -8,10 +8,9 @@ test "double limits renders all ten rows without host limitColors and navigates 
     ])
     expect(element("double_limits").exists)
     expect(element("limits").exists)
-    expect(element("slides-next").frame.height > element("limits").frame.height)
-    tap("slides-next")
+    tap("slides-page", x: 370, y: 200)
     expect(element("more_upload").exists)
-    handle("prev", args: ["slides", 3])
+    tap("slides-page", x: 10, y: 200)
     expect(element("double_limits").exists)
 }
 
