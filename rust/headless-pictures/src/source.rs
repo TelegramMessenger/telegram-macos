@@ -13,6 +13,7 @@ use crate::space::{CLEAR, Conversion, Space, colored, decoded, mix, times};
 const BATCH: usize = 64;
 const FARTHEST: f64 = 1_099_511_627_776.0;
 const LARGEST_HALF: f32 = 65_504.0;
+const MOST_TILES: usize = 2048;
 
 type Places = [f64; BATCH];
 
@@ -21,11 +22,20 @@ pub struct Work {
     failed: AtomicBool,
     is_rough: AtomicBool,
     pub exact: bool,
+    pub tiles: usize,
+    pub threads: usize,
 }
 
 impl Work {
     pub fn new(samples: usize, exact: bool) -> Self {
-        Self { samples: (samples as i64).into(), failed: false.into(), is_rough: false.into(), exact }
+        Self {
+            samples: (samples as i64).into(),
+            failed: false.into(),
+            is_rough: false.into(),
+            exact,
+            tiles: 0,
+            threads: 1,
+        }
     }
 
     fn take(&self, samples: usize) -> bool {
@@ -48,6 +58,14 @@ impl Work {
     fn reserve_tile(&self, samples: usize) -> bool {
         self.is_rough.store(!self.exact, Ordering::Relaxed);
         self.take(samples)
+    }
+
+    pub fn share(&mut self, threads: usize) {
+        self.threads = if self.exact { 1 } else { threads.min(MOST_TILES / self.tiles.max(1)).max(1) };
+    }
+
+    fn tiles(&self, most: usize) -> usize {
+        most.min(most * MOST_TILES / (self.tiles * self.threads).max(1))
     }
 
     fn fail(&self) {
@@ -350,7 +368,7 @@ pub struct Reduced<'p> {
     pub y: ReductionAxis,
     pub linear: bool,
     pub cost: usize,
-    state: (Tiles, Reduction),
+    state: Option<(Tiles, Reduction)>,
 }
 
 impl<'p> Reduced<'p> {
@@ -361,13 +379,23 @@ impl<'p> Reduced<'p> {
         linear: bool,
         cost: usize,
     ) -> Self {
-        let mut tiles = Tiles::new();
-        let reduction = Reduction::new(x, y, linear, cost, &mut tiles);
-        Self { source, rows, x, y, linear, cost, state: (tiles, reduction) }
+        Self { source, rows, x, y, linear, cost, state: None }
+    }
+
+    pub fn tiles(&self) -> usize {
+        let across = [self.x, self.y].map(|axis| (axis.cells_high >> 6) - (axis.cells_low >> 6) + 1);
+        let line = (across[0] + across[1]) as usize;
+        (line + line / 2 + 4).min(Tiles::LIMIT)
     }
 
     fn points(&mut self, xs: &[f64], ys: &[f64], line: &mut [Ink], work: &Work) {
-        let Self { source, rows, x, y, linear, state: (tiles, reduction), .. } = self;
+        let most = self.tiles();
+        let Self { source, rows, x, y, linear, cost, state } = self;
+        let (tiles, reduction) = state.get_or_insert_with(|| {
+            let mut tiles = Tiles::limited(work.tiles(most));
+            let reduction = Reduction::new(*x, *y, *linear, *cost, &mut tiles);
+            (tiles, reduction)
+        });
         let mut reserve = |samples| work.reserve_tile(samples);
         if let Rows::Points = rows {
             let mut point = |x, y, _: &mut bool| source.point(x, y, work);
@@ -608,4 +636,23 @@ pub fn levels(space: Space, curves: &[Channels]) -> Arc<[f32; 256]> {
         let start = if space.linear { decoded()[level] } else { level as f32 / 255.0 };
         curves.iter().fold(start, |value, curve| curve.value(value))
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_layers_on_all_threads_keep_to_one_limit() {
+        for layers in [&[10; 6][..], &[128; 2], &[128; 17], &[128, 4, 4], &[5; 127], &[128; 127], &[]] {
+            for (threads, exact) in [(1, false), (3, false), (8, false), (8, true)] {
+                let mut work = Work::new(0, exact);
+                work.tiles = layers.iter().sum();
+                work.share(threads);
+                let kept: usize = layers.iter().map(|&most| work.tiles(most)).sum();
+                assert!((1..=threads).contains(&work.threads) && kept * work.threads <= MOST_TILES);
+                assert!(work.tiles > MOST_TILES || kept == work.tiles, "{layers:?} {threads}");
+            }
+        }
+    }
 }

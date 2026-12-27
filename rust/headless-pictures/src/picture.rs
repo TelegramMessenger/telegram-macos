@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::mem::take;
 use std::sync::Arc;
 
 use telegram_picture_filters::{
@@ -10,7 +11,7 @@ use crate::geometry::{Transform, clipped, combined, is_empty, is_unbounded, leas
 use crate::render::{Renderer, Setup};
 use crate::shape::{Fraction, RoundedRect};
 use crate::source::{Batch, Blend, Blurred, Channels, Filter, Reduced, Rows, Source, Tint, is_near, levels};
-use crate::space::{Color, ColorSpace, Image};
+use crate::space::{Color, ColorSpace, Image, threads};
 
 pub const MOST_NODES: usize = 128;
 pub const LONGEST_SIDE: f64 = 16_384.0;
@@ -444,7 +445,9 @@ impl<'a> Picture<'a> {
             None if is_whole => Rows::Source,
             None => Rows::Points,
         };
-        Some(Source::Reduced(Box::new(Reduced::new(source, rows, (x, y), setup.space.linear, self.cost()))))
+        let reduced = Reduced::new(source, rows, (x, y), setup.space.linear, self.cost());
+        setup.work.tiles += reduced.tiles();
+        Some(Source::Reduced(Box::new(reduced)))
     }
 
     #[inline(never)]
@@ -452,7 +455,9 @@ impl<'a> Picture<'a> {
         let area = self.extent().normalized();
         let (width, height) = (area.width.ceil() as usize, area.height.ceil() as usize);
         let kernel = Gaussian::new(width, height, sigma, self.cost(), |bytes, samples| setup.reserve(bytes, samples))?;
+        let tiles = take(&mut setup.work.tiles);
         let source = self.prepare(setup)?;
+        setup.work.threads = if setup.work.exact { 1 } else { threads(usize::MAX, 1) };
         let (right, top) = (area.max_x().next_down(), area.max_y().next_down());
         let column = |x: usize| least(right, area.x + x as f64 + 0.5);
         let row = |y: usize| least(top, area.y + y as f64 + 0.5);
@@ -480,6 +485,7 @@ impl<'a> Picture<'a> {
                 }
             })?
         };
+        setup.work.tiles = tiles;
         Some(Source::Blurred(Blurred {
             pixels: Arc::new(pixels),
             width: kernel.width(),
