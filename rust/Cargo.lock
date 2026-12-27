@@ -64,6 +64,10 @@ name = "telegram-gift-background"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-html-preview"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-image-blur"
 version = "0.1.0"
 
