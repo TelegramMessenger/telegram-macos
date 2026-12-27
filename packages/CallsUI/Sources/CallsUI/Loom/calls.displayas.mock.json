@@ -5,6 +5,23 @@
     "libraries": {
         "app.now": {"value": 1700000000},
         "time.now": {"value": 1699999999},
+        "app.dateMoment": {
+            "byArgument": {
+                "1706659200": {"value": {"start": 1706659200, "today": true, "title": "Today", "hours": 0, "minutes": 0, "seconds": 0}},
+                "1706695200": {"value": {"start": 1706659200, "today": true, "title": "Today", "hours": 10, "minutes": 0, "seconds": 0}},
+                "1706704260": {"value": {"start": 1706659200, "today": true, "title": "Today", "hours": 12, "minutes": 31, "seconds": 0, "time": "12:31"}},
+                "1706704261": {"value": {"start": 1706659200, "today": true, "title": "Today", "hours": 12, "minutes": 31, "seconds": 1}},
+                "1706704320": {"value": {"start": 1706659200, "today": true, "title": "Today", "hours": 12, "minutes": 32, "seconds": 0, "time": "12:32"}},
+                "1706745600": {"value": {"start": 1706745600, "today": false, "title": "Feb 1", "hours": 0, "minutes": 0, "seconds": 0, "time": "00:00"}},
+                "1706745660": {"value": {"start": 1706745600, "today": false, "title": "Feb 1", "hours": 0, "minutes": 1, "seconds": 0, "time": "00:01"}},
+                "1706781600": {"value": {"start": 1706745600, "today": false, "title": "Feb 1", "hours": 10, "minutes": 0, "seconds": 0}},
+                "1706790660": {"value": {"start": 1706745600, "today": false, "title": "Feb 1", "hours": 12, "minutes": 31, "seconds": 0}},
+                "1706790661": {"value": {"start": 1706745600, "today": false, "title": "Feb 1", "hours": 12, "minutes": 31, "seconds": 1}},
+                "1825649995": {"value": {"start": 1825560000, "today": true, "title": "Today", "hours": 23, "minutes": 59, "seconds": 55}},
+                "1825650000": {"value": {"start": 1825650000, "today": false, "title": "Nov 8", "hours": 0, "minutes": 0, "seconds": 0, "time": "00:00"}},
+                "1825650060": {"value": {"start": 1825650000, "today": false, "title": "Nov 8", "hours": 0, "minutes": 1, "seconds": 0, "time": "00:01"}}
+            }
+        },
         "calls.displayAs": {
             "value": {
                 "ready": true,
@@ -29,6 +46,28 @@
                     }
                 }
             ]
+        }
+    },
+    "scenarios": {
+        "tenSeconds": {
+            "state": {"canBeScheduled": true, "scheduleDate": 1706781600},
+            "libraries": {"app.now": {"value": 1706704250}, "time.now": {"value": 1706704250}}
+        },
+        "fiveSeconds": {
+            "state": {"canBeScheduled": true, "isCreator": true, "scheduleDate": 1706781600},
+            "libraries": {"app.now": {"value": 1706704255}, "time.now": {"value": 1706704255}}
+        },
+        "beforeMidnight": {
+            "state": {"canBeScheduled": true, "scheduleDate": 1706781600},
+            "libraries": {"app.now": {"value": 1706745589}, "time.now": {"value": 1706745589}}
+        },
+        "monthEnd": {
+            "state": {"canBeScheduled": true, "isCreator": true, "scheduleDate": 1706781600},
+            "libraries": {"app.now": {"value": 1706745590}, "time.now": {"value": 1706745590}}
+        },
+        "longDay": {
+            "state": {"canBeScheduled": true},
+            "libraries": {"app.now": {"value": 1825649995}, "time.now": {"value": 1825649995}}
         }
     }
 }
