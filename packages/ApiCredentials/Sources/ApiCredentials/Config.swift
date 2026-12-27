@@ -20,6 +20,8 @@ public final class ApiEnvironment {
         try? FileManager.default.createDirectory(at: containerUrl, withIntermediateDirectories: true, attributes: nil)
         return containerUrl
     }
+    public static var logsURL: URL? { (ownFolder ?? legacyContainerURL?.appendingPathComponent(prefix)).map { Self.logsURL(in: $0) } }
+    public static func logsURL(in folder: URL) -> URL { folder.appendingPathComponent("logs") }
     
     public static func migrate() {
         if isolatedTestProfile != nil {
@@ -97,28 +99,16 @@ public final class ApiEnvironment {
     }
     
     public static var prefix: String {
-        var prefix: String = ""
         switch Configuration.value(for: .source) {
-        case "DEBUG":
-            if let profile = isolatedTestProfile {
-                prefix = "debug-" + profile
-            } else {
-                prefix = "debug"
-            }
-        case "STABLE":
-            prefix = "stable"
-        case "APP_STORE":
-            prefix = "appstore"
-        default:
-            prefix = "beta"
+        case "DEBUG": return isolatedTestProfile.map { "debug-" + $0 } ?? "debug"
+        case "STABLE": return "stable"
+        case "APP_STORE": return "appstore"
+        default: return "beta"
         }
-        return prefix
     }
     
     public static var version: String {
-        var suffix: String = ""
-        
-        suffix = Configuration.value(for: .source) ?? "DEBUG"
+        let suffix = Configuration.value(for: .source) ?? "DEBUG"
         let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? ""
         return "\(shortVersion) \(suffix)"
     }

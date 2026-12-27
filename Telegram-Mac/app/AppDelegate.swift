@@ -944,7 +944,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
 
     private func setupLogger(containerPath: String) {
         MTLogSetEnabled(UserDefaults.standard.bool(forKey: "enablelogs"))
-        let logger = Logger(rootPath: containerPath, basePath: containerPath + "/logs")
+        let logger = Logger(rootPath: containerPath, basePath: ApiEnvironment.logsURL(in: URL(fileURLWithPath: containerPath)).path)
         logger.logToConsole = false
         logger.logToFile = UserDefaults.standard.bool(forKey: "enablelogs")
         #if DEBUG
