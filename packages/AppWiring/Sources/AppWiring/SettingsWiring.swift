@@ -36,9 +36,6 @@ func installSettings() {
 
 extension LoomAppDataAccountHooks {
     mutating func connectSettingsPages(_ context: any AppAccountContext) {
-        passkeys = (PasskeysLoomScreens.initial, PasskeysLoomScreens.authorize)
-        privacyRule = (PrivacyRuleDraft.observe, PrivacyRuleDraft.select, PrivacyRuleDraft.exceptions, PrivacyRuleDraft.save)
-        privacy = (AccountPrivacySession.observe, AccountPrivacySession.open, AccountPrivacySession.refresh, AccountPrivacySession.timeout)
         profile = .init(ProfileMedia.observe, ProfileMedia.perform, ProfileMedia.birthday)
         themeCatalog = AppearanceAssets.observe
         themeCommand = AppearanceAssets.perform
@@ -59,7 +56,6 @@ extension LoomAppDataAccountHooks {
             return (nil, palette.toString, preview, { cloud in updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) } })
         }
         choosePalette = AppearanceThemeDraft.choosePalette
-        messagePrivacy = MessageFeeExceptions.commit
         pickAutoremoveChats = { [weak context] timeout, apply in
             guard let context else { return }
             LoomScreens.present("share.modal", context: context, native: ["share": SettingsAutoremoveCallbackObject(context, currentValue: timeout, callback: apply)], window: context.window)
