@@ -403,41 +403,7 @@ public func coreBlocks(fromOutgoing blocks: [RichTextOutgoingBlock]) -> [Block] 
 public func richTextPlainPreview(from page: InstantPage) -> (text: String, entities: [MessageTextEntity]) {
     let (blocks, media) = richTextOutgoing(from: page)
     if case let .plain(text, entities) = composeRichMessage(from: blocks, media: media) { return (text, entities) }
-    var lines: [String] = []
-    var entities: [MessageTextEntity] = []
-    var offset = 0
-    func append(_ line: String, pre: Bool = false) {
-        let len = (line as NSString).length
-        if pre { entities.append(MessageTextEntity(range: offset ..< offset + len, type: .Pre(language: nil))) }
-        lines.append(line)
-        offset += len + 1
-    }
-    func plain(_ runs: [TextRun]) -> String {
-        runs.map { $0.attributes.formula ?? $0.attributes.emoji.map { $0.altText ?? "" } ?? $0.attributes.button.map { plain($0.label) } ?? $0.text }.joined()
-    }
-    func flatten(_ blocks: [RichTextOutgoingBlock]) {
-        for block in blocks {
-            switch block {
-            case let .paragraph(p): append(plain(p.runs))
-            case let .pullQuote(pq):
-                append(plain(pq.runs))
-                if !pq.author.isEmpty { append(plain(pq.author)) }
-            case let .blockQuote(children, _): flatten(children)
-            case let .code(c): append(c.text, pre: true)
-            case let .table(t):
-                for row in t.rows {
-                    append(row.cells.map { cell in
-                        cell.blocks.compactMap { if case let .paragraph(p) = $0 { return plain(p.runs) }; return nil }.joined(separator: " ")
-                    }.joined(separator: "\t"))
-                }
-            case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _):
-                if !caption.isEmpty { append(plain(caption)) }
-            case let .buttonRow(row): append(row.buttons.map { plain($0.label) }.joined(separator: " "))
-            }
-        }
-    }
-    flatten(blocks)
-    return (lines.joined(separator: "\n"), entities)
+    return secretChatRichTextFallback(from: blocks, keepsButtons: true) ?? ("", [])
 }
 
 private func normalizedBlocks(_ blocks: [RichTextOutgoingBlock], media: [String: Media]) -> [RichTextOutgoingBlock] {
@@ -669,20 +635,19 @@ private func cellRichText(_ cell: Cell) -> RichText {
     return .concat(joined)
 }
 
-public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> (text: String, entities: [MessageTextEntity])? {
-    func textRuns(_ runs: [TextRun]) -> [TextRun] {
-        runs.compactMap { run in
-            guard run.attributes.button == nil else { return nil }
-            guard let formula = run.attributes.formula else { return run }
+public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock], keepsButtons: Bool = false) -> (text: String, entities: [MessageTextEntity])? {
+    func textRuns(_ runs: [TextRun], isHidden: Bool = false) -> [TextRun] {
+        runs.flatMap { run -> [TextRun] in
             var updated = run
-            updated.text = formula
-            updated.attributes.formula = nil
-            return updated
+            updated.attributes.spoiler = run.attributes.spoiler || isHidden
+            if let button = run.attributes.button { return keepsButtons ? textRuns(button.label, isHidden: updated.attributes.spoiler) : [] }
+            if let formula = run.attributes.formula { (updated.text, updated.attributes.formula) = (formula, nil) }
+            return [updated]
         }
     }
     func paragraph(_ runs: [TextRun]) -> [RichTextOutgoingBlock] {
         let runs = textRuns(runs)
-        return runs.isEmpty ? [] : [.paragraph(ParagraphBlock(id: .generate(), runs: runs))]
+        return runs.isEmpty && !keepsButtons ? [] : [.paragraph(ParagraphBlock(id: .generate(), runs: runs))]
     }
     func flatten(_ blocks: [RichTextOutgoingBlock], inQuote: Bool = false) -> [RichTextOutgoingBlock] {
         blocks.flatMap { block -> [RichTextOutgoingBlock] in
@@ -692,7 +657,7 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> 
                 let runs = textRuns(value.runs)
                 return runs.isEmpty ? [] : [.code(CodeBlock(id: value.id, language: value.language, runs: runs))]
             case let .pullQuote(value):
-                let body = paragraph(value.runs), author = paragraph(value.author)
+                let body = paragraph(value.runs), author = value.author.isEmpty ? [] : paragraph(value.author)
                 return (inQuote || body.isEmpty) ? body + author : [.blockQuote(children: body, collapsed: false)] + author
             case let .blockQuote(children, collapsed):
                 let body = flatten(children, inQuote: true)
@@ -713,8 +678,8 @@ public func secretChatRichTextFallback(from blocks: [RichTextOutgoingBlock]) -> 
                     }
                     return paragraph(runs)
                 }
-            case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _): return paragraph(caption)
-            case .buttonRow: return []
+            case let .media(_, _, caption, _), let .mediaGroup(_, _, caption, _): return caption.isEmpty ? [] : paragraph(caption)
+            case let .buttonRow(row): return keepsButtons ? paragraph(Array(row.buttons.map(\.label).joined(separator: [TextRun(text: " ")]))) : []
             }
         }
     }
@@ -742,7 +707,7 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
             if let fileId = attrs.emoji.flatMap({ Int64($0.id) }) { attributes.append(.animated(range, "\(UInt32.random(in: .min ... .max))", fileId, nil, nil)) }
             if attrs.bold { attributes.append(.bold(range)) }
             if attrs.italic { attributes.append(.italic(range)) }
-            if attrs.inlineCode { attributes.append(.code(range)) }
+            if attrs.inlineCode, !attrs.spoiler { attributes.append(.code(range)) }
             if attrs.strikethrough { attributes.append(.strikethrough(range)) }
             if attrs.underline { attributes.append(.underline(range)) }
             if attrs.spoiler { attributes.append(.spoiler(range)) }
@@ -770,6 +735,7 @@ private func buildEntityMessage(from blocks: [RichTextOutgoingBlock]) -> (text: 
                 if text.length > start { attributes.append(.quote(start ..< text.length, collapsed)) }
             case let .code(code):
                 nextBlock()
+                if code.runs.contains(where: \.attributes.spoiler) { appendRuns(code.runs); continue }
                 let start = text.length
                 text.append(code.text)
                 if text.length > start { attributes.append(.pre(start ..< text.length, code.language)) }

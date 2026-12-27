@@ -981,7 +981,15 @@
  import SwiftSignalKit
  import ManagedFile
  import RangeSet
-@@ -139,6 +140,30 @@
+@@ -124,6 +125,7 @@
+     let dataSubscribers = Bag<CachedMediaResourceRepresentationSubscriber>()
+     let disposable = MetaDisposable()
+     var initialized = false
++    var isStoring = false
+ }
+ 
+ public enum ResourceDataRequestOption {
+@@ -139,6 +141,30 @@
      }
  }
  
@@ -1012,7 +1020,7 @@
  public final class MediaBox {
      public let basePath: String
      public let isMainProcess: Bool
-@@ -400,7 +425,7 @@
+@@ -400,7 +426,7 @@
              case .shortLived:
                  cacheString = "short-cache"
          }
@@ -1021,7 +1029,7 @@
      }
      
      @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
-@@ -416,7 +441,7 @@
+@@ -416,7 +442,7 @@
              case .shortLived:
                  cacheString = "short-cache"
          }
@@ -1030,7 +1038,7 @@
      }
      
      @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
-@@ -432,7 +457,7 @@
+@@ -432,7 +458,7 @@
          case .shortLived:
              cacheString = "short-cache"
          }
@@ -1039,7 +1047,7 @@
      }
      
      @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
-@@ -448,7 +473,7 @@
+@@ -448,7 +474,7 @@
          case .shortLived:
              cacheString = "short-cache"
          }
@@ -1048,7 +1056,7 @@
      }
      
      @available(macOS, deprecated, message: "The file may be encrypted: read it with MediaBoxContent, or use the StoragePath variant for file management")
-@@ -592,7 +617,7 @@
+@@ -592,7 +618,7 @@
              let directory = basePath + "/" + folder
              MediaBox.enumerateDirectory(directory) { entry in
                  var index = entry.startIndex
@@ -1057,7 +1065,7 @@
                      var owner = String(entry[entry.startIndex ..< colon])
                      if !names.contains(owner) && owner.hasSuffix("_partial") {
                          owner.removeLast("_partial".count)
-@@ -644,7 +669,7 @@
+@@ -644,7 +670,7 @@
                  if let cipher = self.encryption.writeCipher() {
                      let _ = self.encryption.writeEncrypted(data: data, to: paths.complete, cipher: cipher, atomic: true)
                  } else {
@@ -1066,7 +1074,7 @@
                  }
              }
          }
-@@ -1208,7 +1233,7 @@
+@@ -1208,7 +1234,7 @@
              func finishRead(offset: Int64, length: Int64, fileSize: Int64, read: (Int64, Int) -> Data) {
                  let start = min(offset, fileSize)
                  let count = min(length, fileSize - start)
@@ -1075,7 +1083,7 @@
                  subscriber.putNext((data, true))
                  subscriber.putCompletion()
              }
-@@ -1482,7 +1507,7 @@
+@@ -1482,16 +1508,62 @@
          if let cipher = self.encryption.writeCipher() {
              let _ = self.encryption.writeEncrypted(data: data, to: path, cipher: cipher, atomic: false)
          } else {
@@ -1084,7 +1092,76 @@
          }
      }
      
-@@ -1648,6 +1673,7 @@
+-    private func storeRepresentationFile(from temporaryPath: String, to completePath: String) {
+-        if let cipher = self.encryption.writeCipher() {
+-            let _ = self.encryption.encryptFile(from: temporaryPath, to: completePath, cipher: cipher)
+-            posix_unlink(temporaryPath)
++    private func stageRepresentationFile(from temporaryPath: String, to completePath: String) -> String? {
++        guard let cipher = self.encryption.writeCipher() else {
++            return temporaryPath
++        }
++        let stagedPath = completePath + ".\(UInt32.random(in: 0 ... .max)).mbtmp"
++        let encrypted = self.encryption.encryptFile(from: temporaryPath, to: stagedPath, cipher: cipher, flushed: false)
++        posix_unlink(temporaryPath)
++        return encrypted ? stagedPath : nil
++    }
++    
++    /// A made representation gets its name only after its own flush, which runs
++    /// beside the data queue.
++    private func nameRepresentationFile(_ stagedPath: String, at completePath: String, lease: MediaBoxResourceAccess.Lease?, tempFile: TempBoxFile?, completion: @escaping () -> Void) {
++        MediaBoxFlusher.shared.flush(stagedPath) {
++            self.dataQueue.async {
++                self.resourceStorageAccess.perform(lease, recording: completePath) {
++                    if posix_rename(stagedPath, completePath) == 0, let size = fileSize(completePath), let pathData = completePath.data(using: .utf8) {
++                        self.cacheStorageBox.update(id: pathData, size: size)
++                    }
++                }
++                posix_unlink(stagedPath)
++                if let tempFile {
++                    TempBox.shared.dispose(tempFile)
++                }
++                completion()
++            }
++        }
++    }
++    
++    private func publishCachedRepresentation(_ context: CachedMediaResourceRepresentationContext?, key: CachedMediaResourceRepresentationKey, paths: ResourceStorePaths, isDone: Bool) {
++        guard let currentContext = self.cachedRepresentationContexts[key], currentContext === context else {
++            return
++        }
++        if isDone {
++            currentContext.disposable.dispose()
++            self.cachedRepresentationContexts.removeValue(forKey: key)
++        }
++        let path: String
++        let size: Int64
++        if let completeSize = self.encryption.contentSize(paths.complete) {
++            (path, size) = (paths.complete, completeSize)
++        } else if let partialSize = self.encryption.contentSize(paths.partial) {
++            (path, size) = (paths.partial, partialSize)
+         } else {
+-            posix_rename(temporaryPath, completePath)
++            return
++        }
++        let data = MediaResourceData(path: path, offset: 0, size: size, complete: isDone)
++        currentContext.currentData = data
++        for subscriber in currentContext.dataSubscribers.copyItems() {
++            if !subscriber.onlyComplete || isDone {
++                subscriber.update(data)
++            }
+         }
+     }
+     
+@@ -1631,7 +1703,7 @@
+                             self.dataQueue.async {
+                                 if let currentContext = self.cachedRepresentationContexts[key], currentContext === context {
+                                     currentContext.dataSubscribers.remove(index)
+-                                    if currentContext.dataSubscribers.isEmpty {
++                                    if currentContext.dataSubscribers.isEmpty && !currentContext.isStoring {
+                                         currentContext.disposable.dispose()
+                                         self.cachedRepresentationContexts.removeValue(forKey: key)
+                                     }
+@@ -1648,6 +1720,7 @@
                                  return fetch(resource, representation)
                                  |> map(Optional.init)
                              }
@@ -1092,7 +1169,79 @@
                              |> deliverOn(self.dataQueue)
                              context.disposable.set(signal.startStrict(next: { [weak self, weak context] next in
                                  guard let strongSelf = self else {
-@@ -1842,6 +1868,7 @@
+@@ -1656,20 +1729,16 @@
+                                 }
+                                 if let next = next {
+                                     var isDone = false
++                                    var stagedPath: String?
++                                    var stagedTempFile: TempBoxFile?
+                                     let stored = strongSelf.resourceStorageAccess.perform(lease, recording: paths.partial, and: paths.complete) {
+                                         switch next {
+                                         case let .temporaryPath(temporaryPath):
+-                                            strongSelf.storeRepresentationFile(from: temporaryPath, to: paths.complete)
+-                                            if let size = fileSize(paths.complete), let pathData = paths.complete.data(using: .utf8) {
+-                                                cacheStorageBox.update(id: pathData, size: size)
+-                                            }
++                                            stagedPath = strongSelf.stageRepresentationFile(from: temporaryPath, to: paths.complete)
+                                             isDone = true
+                                         case let .tempFile(tempFile):
+-                                            strongSelf.storeRepresentationFile(from: tempFile.path, to: paths.complete)
+-                                            TempBox.shared.dispose(tempFile)
+-                                            if let size = fileSize(paths.complete), let pathData = paths.complete.data(using: .utf8) {
+-                                                cacheStorageBox.update(id: pathData, size: size)
+-                                            }
++                                            stagedPath = strongSelf.stageRepresentationFile(from: tempFile.path, to: paths.complete)
++                                            stagedTempFile = tempFile
+                                             isDone = true
+                                         case .reset:
+                                             let file = ManagedFile(queue: strongSelf.dataQueue, path: paths.partial, mode: .readwrite)
+@@ -1695,28 +1764,16 @@
+                                         MediaBox.discardCachedRepresentationResult(next)
+                                         return
+                                     }
+-                                    if let strongSelf = self, let currentContext = strongSelf.cachedRepresentationContexts[key], currentContext === context {
+-                                        if isDone {
+-                                            currentContext.disposable.dispose()
+-                                            strongSelf.cachedRepresentationContexts.removeValue(forKey: key)
++                                    if let stagedPath {
++                                        context?.isStoring = true
++                                        strongSelf.nameRepresentationFile(stagedPath, at: paths.complete, lease: lease, tempFile: stagedTempFile) { [weak context] in
++                                            strongSelf.publishCachedRepresentation(context, key: key, paths: paths, isDone: true)
+                                         }
+-                                        if let size = strongSelf.encryption.contentSize(paths.complete) {
+-                                            let data = MediaResourceData(path: paths.complete, offset: 0, size: size, complete: isDone)
+-                                            currentContext.currentData = data
+-                                            for subscriber in currentContext.dataSubscribers.copyItems() {
+-                                                if !subscriber.onlyComplete || isDone {
+-                                                    subscriber.update(data)
+-                                                }
+-                                            }
+-                                        } else if let size = strongSelf.encryption.contentSize(paths.partial) {
+-                                            let data = MediaResourceData(path: paths.partial, offset: 0, size: size, complete: isDone)
+-                                            currentContext.currentData = data
+-                                            for subscriber in currentContext.dataSubscribers.copyItems() {
+-                                                if !subscriber.onlyComplete || isDone {
+-                                                    subscriber.update(data)
+-                                                }
+-                                            }
++                                    } else {
++                                        if let stagedTempFile {
++                                            TempBox.shared.dispose(stagedTempFile)
+                                         }
++                                        strongSelf.publishCachedRepresentation(context, key: key, paths: paths, isDone: isDone)
+                                     }
+                                 } else {
+                                     if let strongSelf = self, let context = strongSelf.cachedRepresentationContexts[key] {
+@@ -1830,7 +1887,7 @@
+                             self.dataQueue.async {
+                                 if let currentContext = self.cachedRepresentationContexts[key], currentContext === context {
+                                     currentContext.dataSubscribers.remove(index)
+-                                    if currentContext.dataSubscribers.isEmpty {
++                                    if currentContext.dataSubscribers.isEmpty && !currentContext.isStoring {
+                                         currentContext.disposable.dispose()
+                                         self.cachedRepresentationContexts.removeValue(forKey: key)
+                                     }
+@@ -1842,6 +1899,7 @@
                              context.initialized = true
                              let cacheStorageBox = self.cacheStorageBox
                              let signal = fetch()
@@ -1100,7 +1249,70 @@
                              |> deliverOn(self.dataQueue)
                              context.disposable.set(signal.startStrict(next: { [weak self, weak context] next in
                                  guard let strongSelf = self else {
-@@ -2258,7 +2285,7 @@
+@@ -1849,20 +1907,16 @@
+                                     return
+                                 }
+                                 var isDone = false
++                                var stagedPath: String?
++                                var stagedTempFile: TempBoxFile?
+                                 let stored = strongSelf.resourceStorageAccess.perform(lease, recording: paths.partial, and: paths.complete) {
+                                     switch next {
+                                     case let .temporaryPath(temporaryPath):
+-                                        strongSelf.storeRepresentationFile(from: temporaryPath, to: paths.complete)
+-                                        if let size = fileSize(paths.complete), let pathData = paths.complete.data(using: .utf8) {
+-                                            cacheStorageBox.update(id: pathData, size: size)
+-                                        }
++                                        stagedPath = strongSelf.stageRepresentationFile(from: temporaryPath, to: paths.complete)
+                                         isDone = true
+                                     case let .tempFile(tempFile):
+-                                        strongSelf.storeRepresentationFile(from: tempFile.path, to: paths.complete)
+-                                        TempBox.shared.dispose(tempFile)
+-                                        if let size = fileSize(paths.complete), let pathData = paths.complete.data(using: .utf8) {
+-                                            cacheStorageBox.update(id: pathData, size: size)
+-                                        }
++                                        stagedPath = strongSelf.stageRepresentationFile(from: tempFile.path, to: paths.complete)
++                                        stagedTempFile = tempFile
+                                         isDone = true
+                                     case .reset:
+                                         let file = ManagedFile(queue: strongSelf.dataQueue, path: paths.partial, mode: .readwrite)
+@@ -1888,28 +1942,16 @@
+                                     MediaBox.discardCachedRepresentationResult(next)
+                                     return
+                                 }
+-                                if let strongSelf = self, let currentContext = strongSelf.cachedRepresentationContexts[key], currentContext === context {
+-                                    if isDone {
+-                                        currentContext.disposable.dispose()
+-                                        strongSelf.cachedRepresentationContexts.removeValue(forKey: key)
++                                if let stagedPath {
++                                    context?.isStoring = true
++                                    strongSelf.nameRepresentationFile(stagedPath, at: paths.complete, lease: lease, tempFile: stagedTempFile) { [weak context] in
++                                        strongSelf.publishCachedRepresentation(context, key: key, paths: paths, isDone: true)
+                                     }
+-                                    if let size = strongSelf.encryption.contentSize(paths.complete) {
+-                                        let data = MediaResourceData(path: paths.complete, offset: 0, size: size, complete: isDone)
+-                                        currentContext.currentData = data
+-                                        for subscriber in currentContext.dataSubscribers.copyItems() {
+-                                            if !subscriber.onlyComplete || isDone {
+-                                                subscriber.update(data)
+-                                            }
+-                                        }
+-                                    } else if let size = strongSelf.encryption.contentSize(paths.partial) {
+-                                        let data = MediaResourceData(path: paths.partial, offset: 0, size: size, complete: isDone)
+-                                        currentContext.currentData = data
+-                                        for subscriber in currentContext.dataSubscribers.copyItems() {
+-                                            if !subscriber.onlyComplete || isDone {
+-                                                subscriber.update(data)
+-                                            }
+-                                        }
++                                } else {
++                                    if let stagedTempFile {
++                                        TempBox.shared.dispose(stagedTempFile)
+                                     }
++                                    strongSelf.publishCachedRepresentation(context, key: key, paths: paths, isDone: isDone)
+                                 }
+                             }))
+                         }
+@@ -2258,7 +2300,7 @@
                  if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: self.basePath + "/cache"), includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
                      loop: for url in enumerator {
                          if let url = url as? URL {
@@ -1109,7 +1321,7 @@
                                  continue loop
                              }
                              
-@@ -2274,7 +2301,7 @@
+@@ -2274,7 +2316,7 @@
                      if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: directoryPath), includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
                          loop: for url in enumerator {
                              if let url = url as? URL {
@@ -1118,7 +1330,7 @@
                                      continue loop
                                  }
                                  
-@@ -2294,7 +2321,7 @@
+@@ -2294,7 +2336,7 @@
                  if let enumerator = FileManager.default.enumerator(at: URL(fileURLWithPath: self.basePath + "/short-cache"), includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles, .skipsSubdirectoryDescendants], errorHandler: nil) {
                      loop: for url in enumerator {
                          if let url = url as? URL {
@@ -1127,7 +1339,7 @@
                                  continue loop
                              }
                              
-@@ -2587,7 +2614,7 @@
+@@ -2587,7 +2629,7 @@
      init(path: String) {
          self.path = path
          self.dirHandle = posix_opendir(path)
@@ -1136,7 +1348,7 @@
      }
      
      deinit {
-@@ -2652,7 +2679,7 @@
+@@ -2652,7 +2694,7 @@
      var result = ScanFilesResult()
      
      if let dp = posix_opendir(path) {
@@ -1278,7 +1490,7 @@
  import CommonCrypto
  
  public struct MediaBoxEncryptionKey: Equatable {
-@@ -569,7 +570,7 @@
+@@ -569,14 +570,14 @@
          var result = header
          result.append(content)
          do {
@@ -1287,6 +1499,23 @@
              return true
          } catch {
              return false
+         }
+     }
+ 
+-    public func encryptFile(from sourcePath: String, to destinationPath: String, cipher: MediaBoxFileCipher) -> Bool {
++    public func encryptFile(from sourcePath: String, to destinationPath: String, cipher: MediaBoxFileCipher, flushed: Bool = true) -> Bool {
+         let source = posix_open(sourcePath, POSIX_O_RDONLY)
+         if source < 0 {
+             return false
+@@ -619,7 +620,7 @@
+             }
+             free(buffer)
+         }
+-        if success && posix_fsync(destination) != 0 {
++        if success && flushed && posix_fsync(destination) != 0 {
+             success = false
+         }
+         posix_close(destination)
 @@ -693,18 +694,12 @@
          if self.isEncrypted {
              return EINVAL
@@ -1329,17 +1558,17 @@
                  self.updateRequests()
                  
                  return EmptyDisposable
-@@ -377,6 +378,10 @@
-             for (index, rangeRequest) in self.rangeRequests.copyItemsWithIndices() {
-                 if self.updateRangeRequest(request: rangeRequest) {
-                     self.rangeRequests.remove(index)
-+                    continue
-+                }
-+                
-+                if self.fileMap.contains(rangeRequest.value) != nil {
+@@ -380,6 +381,10 @@
                      continue
                  }
                  
++                if self.fileMap.contains(rangeRequest.value) != nil {
++                    continue
++                }
++                
+                 if rangesByPriority[rangeRequest.priority] == nil {
+                     rangesByPriority[rangeRequest.priority] = RangeSet()
+                 }
 @@ -467,6 +472,7 @@
                  return
              }
@@ -1348,7 +1577,7 @@
              switch result {
              case let .dataPart(resourceOffset, data, dataRange, complete):
                  if !self.processWrite(resourceOffset: resourceOffset, data: data, dataRange: dataRange) {
-@@ -573,17 +579,34 @@
+@@ -573,15 +579,32 @@
          /// served as-is with no map behind it, so the bytes the map vouches for are
          /// flushed to disk first.
          private func linkCompleteFileIfFullyWritten() {
@@ -1367,10 +1596,10 @@
 +            MediaBoxFlusher.shared.flush(self.partialPath) { [weak self] in
 +                queue.async {
 +                    self?.linkFlushedFile(changes: changes)
-                 }
-             }
-         }
-         
++                }
++            }
++        }
++        
 +        private func linkFlushedFile(changes: Int) {
 +            self.isFlushing = false
 +            if !self.isComplete {
@@ -1382,14 +1611,12 @@
 +                    if linkResult != 0 {
 +                        postboxLog("MediaBoxFileContextV2Impl: error while linking \(self.partialPath): \(linkResult)")
 +                    }
-+                }
-+            }
+                 }
+             }
 +            self.updateRequests()
-+        }
-+        
+         }
+         
          /// Writes `dataRange` of `data` at `resourceOffset` and records it in the map.
-         /// Returns false when the bytes are not known to be on disk; the caller decides
-         /// what that means (a fetch fails, a local store is merely logged).
 @@ -876,7 +899,7 @@
              if self.isComplete {
                  request.completed()

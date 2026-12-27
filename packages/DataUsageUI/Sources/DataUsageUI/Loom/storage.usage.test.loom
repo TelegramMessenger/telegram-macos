@@ -132,3 +132,8 @@ test "the Stories menu can restore the two day default" {
     handle("keepPicked", args: [172800])
     expectCall("storageUsageScreen.keepMedia", args: ["stories", 172800], count: 1)
 }
+
+test "a chosen step of the cache size slider is saved in gigabytes" {
+    handle("select", args: ["limit", 1])
+    expectCall("storageUsageScreen.limit", args: [16])
+}

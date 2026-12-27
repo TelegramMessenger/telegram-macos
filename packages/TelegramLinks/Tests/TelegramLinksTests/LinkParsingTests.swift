@@ -265,7 +265,7 @@ final class LinkParsingTests: XCTestCase {
     func testChatActionPayloads() {
         assertPeer("https://t.me/alice?start=hello%20world", username: "alice", action: .start(parameter: "hello world", behavior: .none))
         assertPeer("tg://resolve?domain=alice&text=hello%20world", username: "alice", action: .inputText(text: "hello world", behavior: .automatic))
-        assertPeer("tg://resolve?phone=1112223333&text=hello%20world", username: "1112223333", action: .inputText(text: "hello world", behavior: .automatic))
+        assertPeer("tg://resolve?phone=%2B1112223333&text=hello%20world", username: "1112223333", action: .inputText(text: "hello world", behavior: .automatic))
         for link in ["tg://resolve?domain=alice&", "https://t.me/alice?"] {
             for name in ["voicechat", "videochat", "livestream"] {
                 assertPeer(link + name, username: "alice", action: .joinVoiceChat(nil))
@@ -308,7 +308,7 @@ final class LinkParsingTests: XCTestCase {
     }
 
     func testPhoneLinksOpenTheAttachedBotInBothForms() {
-        for link in ["https://t.me/+1112223333?", "tg://resolve?phone=1112223333&"] {
+        for link in ["https://t.me/+1112223333?", "tg://resolve?phone=+1112223333&"] {
             assertPeer(link + "attach=bot&startattach=x", username: "1112223333", action: .attachBot("bot", "x", ["bot"]))
             assertPeer(link + "text=hi&attach=bot", username: "1112223333", action: .attachBot("bot", nil, ["bot"]))
         }
@@ -381,7 +381,7 @@ final class LinkParsingTests: XCTestCase {
         assertPeer("https://t.me/alice?videochat&x=1", username: "alice", action: .joinVoiceChat(nil))
         assertPeer("https://t.me/alice?videochat&text=hi", username: "alice", action: .inputText(text: "hi", behavior: .automatic))
         assertPeer("https://t.me/alice?direct&x=1", username: "alice", action: .direct)
-        for link in ["https://t.me/alice?boost&x=1", "https://t.me/alice?x&boost"] {
+        for link in ["https://t.me/alice?boost&x=1", "https://t.me/alice?x&boost", "tg://resolve?domain=alice&boost"] {
             guard case .boost(_, "alice") = parse(link) else { return XCTFail("Expected a boost: \(link)") }
         }
         for query in ["?boost&single", "?single&boost", "?x&y&boost"] {

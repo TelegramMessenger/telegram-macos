@@ -89,7 +89,7 @@ final class PlatformPictureDefaultsTests: XCTestCase {
         let source = try picture(2, 1, rgba: { $0 == 0 ? [200, 100, 50, 255] : [0, 0, 0, 0] })
         XCTAssertEqual(platform.averageColor(of: source, in: .sRGB), PlatformColor(red: 100.0 / 255, green: 50.0 / 255, blue: 25.0 / 255))
         let wide = try XCTUnwrap(source.image.pixels?.converted(to: .displayP3)).premultipliedRGBA
-        let expected = (0 ..< 3).map { CGFloat((Int(wide[$0]) + Int(wide[$0 + 4]) + 1) / 2) / 255 } + [1]
+        let expected = (0 ..< 3).map { (at: Int) -> CGFloat in CGFloat((Int(wide[at]) + Int(wide[at + 4]) + 1) / 2) / 255 } + [1]
         XCTAssertEqual(platform.averageColor(of: source, in: .displayP3), PlatformColor(space: .displayP3, components: expected))
         XCTAssertNotEqual(expected, [100.0 / 255, 50.0 / 255, 25.0 / 255, 1])
         XCTAssertNil(platform.averageColor(of: source, in: .named("unknown")))

@@ -192,7 +192,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             }
             var chrome = ChatCompactChrome.Layout(chat: chat, peer: peer, header: nil, avatarInset: 0)
             if chat == .channel {
-                let channel = ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true, profiles: profiles)
+                let channel = ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true, profiles: profiles,
+                                                       showsAuthor: profiles && peer?.id != message.id.peerId)
                 if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
                 chrome.channel = channel
             }

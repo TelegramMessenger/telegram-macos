@@ -134,7 +134,7 @@ public class SVideoView: LoomHostView {
 
         if let context, let playback {
             playback.captionInset = { [weak self] in
-                guard let self, let panel = self.messageCaption?.view, let window = self.window, panel.window === window,
+                guard let self, let panel = self.messageCaption?.view, let window = self.window, !self.isInFullScreen, panel.window === window,
                       !panel.isHidden, panel.alphaValue > 0.01 else { return 0 }
                 let rect = self.convert(panel.bounds, from: panel)
                 return self.bounds.intersects(rect) ? max(0, self.bounds.maxY - rect.minY) : 0
@@ -199,7 +199,10 @@ public class SVideoView: LoomHostView {
     func setPipMode(_ isPipMode: Bool) { videoPlayback?.setPipMode(isPipMode) }
     public func set(isInPictureInPicture: Bool) { videoPlayback?.setStyle(.isPip, enabled: isInPictureInPicture) }
 
+    private var isInFullScreen = false
+
     public func set(isInFullScreen: Bool) {
+        self.isInFullScreen = isInFullScreen
         videoPlayback?.setStyle(.isFullscreen, enabled: isInFullScreen)
         background = isInFullScreen ? .black : .clear
     }

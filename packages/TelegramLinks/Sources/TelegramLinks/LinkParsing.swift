@@ -507,14 +507,14 @@ private func parseTelegramWebLink(_ link: String, urlString: String, options: In
 
 private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>, urlString: String, external: NSString, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
     if let token = vars["free"], !token.isEmpty, options.hasOpenInfo, options.hasContext,
-       let target = vars[keyURLUsername] ?? vars["username"] ?? vars["phone"] {
+       let target = vars[keyURLUsername] ?? vars["username"] ?? vars["phone"].map({ String($0.drop { $0 == "+" }) }) {
         return .noPaidMessagesToken(link: urlString, username: target, token: token)
     }
     guard options.hasOpenInfo else { return nil }
     guard let username = vars[keyURLUsername] else {
         let attach = vars["attach"].map { ParsedChatLinkAction.attachBot($0, vars["startattach"], splitPlusList($0)) }
         let draft = vars["text"].flatMap { $0.isEmpty ? nil : draftAction($0) }
-        return vars["phone"].flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: attach ?? draft) : nil }
+        return vars["phone"].map { String($0.drop { $0 == "+" }) }.flatMap { options.hasContext ? .followResolvedName(link: urlString, username: $0, postId: nil, forceProfile: emptyVars.contains("profile"), action: attach ?? draft) : nil }
     }
 
     let parsed = parseQueryChatAction(vars: vars, emptyVars: emptyVars, username: username, urlString: urlString, options: options, inviteBehavior: .none, isResolve: true)
@@ -541,8 +541,8 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     if username == "oauth", let token = vars["startapp"] { return .oauth(link: urlString, token: token) }
     if username == "addtheme" { return .theme(link: urlString, name: "") }
 
-    let post = vars["post"]?.linkIntValue
-    let comment = vars["comment"]?.linkIntValue
+    if emptyVars.contains("boost") { return .boost(link: urlString, username: username) }
+    let post = vars["post"]?.linkIntValue, comment = vars["comment"]?.linkIntValue
     if let comment, let post { return .comments(link: urlString, username: username, threadId: post, commentId: comment) }
     if let thread = vars["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
     if let topic = vars["topic"]?.linkIntValue, let comment { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }

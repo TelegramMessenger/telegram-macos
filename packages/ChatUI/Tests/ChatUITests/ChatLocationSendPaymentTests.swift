@@ -4,16 +4,9 @@ import XCTest
 
 extension ChatHistoryMediaModeTests {
     func testLocationWithoutPaidMessageSettingsSendsOnce() throws {
-        try cardContext { context, _, interaction in
+        try cardContext { _, _, interaction in
             var sent = 0
-            confirmLocationSendPayment(interaction, presentation: interaction.presentation, context: context, analyticsContext: {
-                XCTFail("An unpaid location send should not present a payment")
-                return Analytics.shared.unresolvedContext()
-            }, showPurchase: { _, _ in
-                XCTFail("An unpaid location send should not offer a Stars purchase")
-            }, invoke: {
-                sent += 1
-            })
+            interaction.confirmLocationSend(analyticsContext: Analytics.shared.unresolvedContext()) { sent += 1 }
             XCTAssertEqual(sent, 1)
         }
     }
