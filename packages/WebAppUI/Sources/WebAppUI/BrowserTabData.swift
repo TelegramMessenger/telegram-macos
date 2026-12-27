@@ -1,5 +1,5 @@
 import BrowserFind
-import Foundation
+import Foundation; import InputDataUI
 import Strings
 import LockdownMode
 import LoomCore
@@ -61,7 +61,12 @@ final class BrowserLinkManager {
     }
 
     public func close(confirm: Bool) {
-        session?.requestCloseTab(unique, checkConfirm: confirm)
+        guard let window, LoomModals.has(in: window) else { session?.requestCloseTab(unique, checkConfirm: confirm); return }
+        var question: NSObjectProtocol?
+        question = NotificationCenter.default.addObserver(forName: LoomModals.stackDidChange, object: nil, queue: nil) { _ in
+            question.map(NotificationCenter.default.removeObserver)
+            DispatchQueue.main.async { self.close(confirm: confirm) }
+        }
     }
 
     func whenShown(_ request: String, _ run: @escaping () -> Void) {

@@ -45,7 +45,7 @@ public final class WebappBrowserController {
         self.context = context; self._window = browserWindow; self.screen = screen; self.session = session
         session.attach(owner: self, screen: screen)
         openInitialTab = initialTab.map { tab in { [session] in session.insertTab(tab, inheritedOrigin: initialOrigin, uniqueId: initialUniqueId) } }
-        browserWindow.closeInterceptor = { [weak session] in session?.closeWindow() ?? false }
+        browserWindow.closeInterceptor = { [weak session] in session?.closeWindow() != nil }
     }
 
     func addConfirmed(_ tab: BrowserTabData.Data, uniqueId: BrowserTabData.Unique? = nil, analyticsContext: AnalyticsContext?) {
@@ -333,35 +333,27 @@ final class WebappBrowserSession {
     func backPressed(id: String) { if let unique = uniqueById[id] { pages[unique]?.backPressed() } }
     func reloadSelected() { if let unique = stateValue.with({ $0.selected?.unique }) { pages[unique]?.reloadPage() } }
 
-    func closeWindow() -> Bool {
+    func closeWindow() {
         if stateValue.with({ $0.tabs.count }) == 1 { requestCloseTab(nil, checkConfirm: true) } else { account.stateContext().hide() }
-        return true
     }
 
     func requestCloseTab(_ unique: BrowserTabData.Unique?, checkConfirm: Bool) {
         let id = unique.flatMap { idByUnique[$0] } ?? ""
-        if screen?.handle("requestClose", [.string(id), .bool(checkConfirm)]) == true { return }
-        performCloseTab(id: id)
+        if screen?.handle("requestClose", [.string(id), .bool(checkConfirm)]) != true { performCloseTab(id: id) }
     }
 
     func performCloseTab(id: String) {
-        let unique = id.isEmpty ? stateValue.with { $0.selected?.unique } : uniqueById[id]
-        let data = stateValue.with { $0.tabs.first(where: { $0.unique == unique }) }
-        guard owner?.markAsDeinit == false, let unique, let data, let entry = pages[unique] else { return }
-        let origin = account.origin(data.data, entry.analyticsOrigin.context)
+        guard owner?.markAsDeinit == false, let tab = stateValue.with({ list in id.isEmpty ? list.selected : list.tabs.first { $0.unique == uniqueById[id] } }), let entry = pages[tab.unique] else { return }
+        let origin = account.origin(tab.data, entry.analyticsOrigin.context)
         defer { origin.end() }
-        origin.perform { [weak self, weak entry] in
-            guard let self, self.owner?.markAsDeinit == false, let entry, self.pages[unique] === entry,
-                  self.stateValue.with({ $0.tabs.contains(where: { $0.unique == unique }) }) else { return }
-            if self.stateValue.with({ $0.tabs.count }) == 1, let window = self.window, !LoomModals.has(in: window) {
-                if window.isFullScreen {
-                    window.toggleFullScreen(nil)
-                } else if self.account.stateContext().browser === self.owner {
-                    self.account.stateContext().hide()
-                }
-            } else {
-                self.drop(entry, unique)
-                self.account.stateContext().cancelJoinChatOperation(uniqueId: unique)
+        origin.perform {
+            if stateValue.with({ $0.tabs.count }) > 1 {
+                drop(entry, tab.unique)
+                account.stateContext().cancelJoinChatOperation(uniqueId: tab.unique)
+            } else if let window, window.isFullScreen {
+                window.toggleFullScreen(nil)
+            } else if account.stateContext().browser === owner {
+                account.stateContext().hide()
             }
         }
     }
