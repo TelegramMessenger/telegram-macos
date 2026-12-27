@@ -122,11 +122,12 @@ public final class LoomPopoverHandle {
             if !isShown { maximumHeight = size.height }
             size.height = min(maximumHeight, CGFloat(height))
         }
+        size.width = min(size.width, max(0, parent.bounds.width - 22))
         var point = source.view.point(source.rect.origin, toHost: parent)
         if edge == .maxX { point.x -= size.width }
         let bottom = (parent.isFlipped ? parent.bounds.height - point.y : point.y) - (edge == .maxY || edge == .minX ? size.height : 0)
         let y = round(min(max(5, bottom + inset.y), parent.bounds.height - size.height - 17)) + 7
-        point = NSPoint(x: round(min(max(5, point.x + inset.x), parent.bounds.width - size.width - 17)) + 7, y: parent.isFlipped ? parent.bounds.height - y - size.height : y)
+        point = NSPoint(x: round(min(max(5, point.x + inset.x), max(5, parent.bounds.width - size.width - 17))) + 7, y: parent.isFlipped ? parent.bounds.height - y - size.height : y)
         let view = controller.view
         let frame = NSRect(origin: point, size: size)
         let corner = min(animation == .bottomRight ? 8 : 18, min(size.width, size.height) / 2)
