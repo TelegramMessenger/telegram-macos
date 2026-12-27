@@ -7389,9 +7389,16 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: 41, topRadius: 26, bottomRadius: 0, clipped: true, press: \"highlight\""
     },
+    "CreatePhotoNameFrame": {
+      "family": "settings", "version": 1, "protected": false,
+      "summary": "The photo and name in New Group and New Channel. The caller supplies the photo picker at the requested size, the name field and its counter.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ChannelPhotoPlaceholder": {
       "family": "settings", "version": 1, "protected": false, "base": "EmptyState", "variant": "photoPlaceholder",
-      "summary": "The empty channel photo picker: a 52 point outlined circle with the camera icon. The caller supplies the tap target, accessibility and the chosen photo.",
+      "summary": "The empty channel photo picker: a circle with the camera icon. The caller supplies the tap target, accessibility and the chosen photo.",
       "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
