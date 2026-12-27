@@ -2,6 +2,7 @@
 
 pub mod caption;
 pub mod links;
+pub mod replacements;
 
 use std::collections::BinaryHeap;
 
