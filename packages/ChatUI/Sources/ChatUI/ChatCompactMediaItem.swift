@@ -225,18 +225,14 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         self.captionMessage = captionMessage
         let reply = list != nil ? list?.reply : ChatCompactReply(parent, entry: entry, interaction: interaction, presentation: presentation,
                                      incoming: incoming, bubbled: true, hasBubble: messages.count == 1 || captionMessage != nil)
-        if let list {
-            date = list.date
-        } else {
-            guard let stamp = ChatHostSelectableText(string, width: .greatestFiniteMagnitude, alignment: .leading, mode: .singleLine, alwaysStaticItems: true) else { return nil }
-            date = stamp
-        }
+        guard let date = list?.date ?? ChatHostSelectableText(
+            string, width: .greatestFiniteMagnitude, alignment: .leading, mode: .singleLine, alwaysStaticItems: true
+        ) else { return nil }
+        self.date = date
         let stampMarks = ChatHistoryStatus.receipts(incoming: incoming, sending: delivery.sending, failed: delivery.failed,
-                                                         log: interaction.isLogInteraction, read: self.isRead)
-        let hasState = stampMarks?.sent == true
-        let hasRead = stampMarks?.read == true
-        let stateIcon = bubbled ? (hasState ? look.icon("stateIcon") : nil) : list?.state
-        let readIcon = bubbled ? (hasRead ? look.icon("readIcon") : nil) : list?.read
+                                                    log: interaction.isLogInteraction, read: self.isRead)
+        let stateIcon = bubbled ? (stampMarks?.sent == true ? look.icon("stateIcon") : nil) : list?.state
+        let readIcon = bubbled ? (stampMarks?.read == true ? look.icon("readIcon") : nil) : list?.read
         self.stateIcon = stateIcon
         self.readIcon = readIcon
         let failedSize = delivery.failed ? look.icon("failedIcon")?.backingSize : nil
@@ -619,7 +615,8 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
     }
 
     static func albumMenuTarget(at point: CGPoint, tileFrames: [CGRect], captionIndex: Int?) -> (index: Int, useGroupIfNeeded: Bool) {
-        if let index = tileFrames.firstIndex(where: { $0.insetBy(dx: -20, dy: 0).contains(point) }) {
+        if let index = tileFrames.firstIndex(where: { $0.contains(point) })
+            ?? tileFrames.firstIndex(where: { $0.insetBy(dx: -20, dy: 0).contains(point) }) {
             return (index, false)
         }
         return (captionIndex ?? 0, true)
