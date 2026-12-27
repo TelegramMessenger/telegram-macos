@@ -1055,6 +1055,80 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(chat.sent.map(\.text), ["abc"])
     }
 
+    func testAMessageSentRightAfterAnotherOneGoesOutToo() throws {
+        let effect = AvailableMessageEffects.MessageEffect(id: 7, isPremium: false, emoticon: "", staticIcon: nil, effectSticker: .init(localTestFile(9, mime: "image/webp", attributes: [])), effectAnimation: nil)
+        for isPressedTwice in [false, true] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.type("abc", replyingTo: MessageId(peerId: anna.id, namespace: cloud, id: 5), in: anna)
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedMessageEffect(.init(effect: effect, fromRect: nil)) } }
+            let send = { interaction.sendMessage(false, nil, chat.state.messageEffect) }
+            send()
+            if isPressedTwice { send() }
+            let field = ChatTextInputState(inputText: chat.text + "next")
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(field) } }
+            send()
+            XCTAssertTrue(chat.reach { chat.sent.count == 2 })
+            chat.settle()
+            let sent = chat.sent.sorted { $0.id.id < $1.id.id }
+            XCTAssertEqual(sent.map(\.text), ["abc", "next"])
+            XCTAssertEqual(sent.map { $0.attributes.contains { $0 is ReplyMessageAttribute } }, [true, false])
+            XCTAssertEqual(sent.map { $0.attributes.contains { $0 is EffectMessageAttribute } }, [true, false])
+            XCTAssertEqual(chat.text, "")
+        }
+    }
+
+    func testANewTextInTheClearedFieldAndItsReplyOutliveTheMessageBeforeThem() throws {
+        for (next, goesOut) in [("next", false), ("next", true), ("ab", false), ("ab", true)] {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction, replies = [5, 6].map { MessageId(peerId: anna.id, namespace: cloud, id: $0) }
+            chat.type("abc", replyingTo: replies[0], in: anna)
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.chat.nextTransaction.with { $0 != nil })
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "")) } }
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: next)).withUpdatedReplyMessageId(.init(messageId: replies[1], quote: nil, innerSubject: nil)) } }
+            if goesOut { interaction.sendMessage(false, nil, nil) }
+            XCTAssertTrue(chat.reach { chat.sent.count == (goesOut ? 2 : 1) })
+            chat.settle()
+            let sent = chat.sent.sorted { $0.id.id < $1.id.id }
+            XCTAssertEqual(sent.map(\.text), goesOut ? ["abc", next] : ["abc"])
+            XCTAssertEqual(sent.map { $0.attributes.lazy.compactMap { ($0 as? ReplyMessageAttribute)?.messageId }.first }, goesOut ? replies : [replies[0]])
+            XCTAssertEqual(chat.text, goesOut ? "" : next)
+            XCTAssertEqual(chat.state.interfaceState.replyMessageId?.messageId, goesOut ? nil : replies[1])
+        }
+    }
+
+    func testATextRightAfterAContactOrAFileGoesOutToo() throws {
+        for (_, send) in try contactAndFileSends() {
+            let chat = try openAnna(30), interaction = chat.chat.chatInteraction
+            chat.context.myPeer = makeChatTestUser(id: chat.context.peerId, firstName: "Me")
+            send(interaction)
+            XCTAssertTrue(chat.reach { chat.sent.count == 1 || chat.chat.nextTransaction.with { $0 != nil } })
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: "abc")) } }
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.sent.count == 2 })
+            chat.settle()
+            XCTAssertEqual(chat.sent.max { $0.id.id < $1.id.id }?.text, "abc")
+            XCTAssertEqual(chat.text, "")
+        }
+    }
+
+    func testASecondMessageWaitsInSlowMode() throws {
+        let chat = try makeChat(), group = channel(62, .group(.init(flags: .slowModeEnabled)))
+        chat.seed([group], (1 ... 30).map { message($0, in: group) })
+        chat.write { $0.updatePeerCachedData(peerIds: [group.id], update: { _, _ in CachedChannelData().withUpdatedSlowModeTimeout(30) }) }
+        chat.open(group)
+        let interaction = chat.chat.chatInteraction
+        XCTAssertNotNil(chat.state.slowMode)
+        chat.type("abc", in: group)
+        for text in ["abc", "abcnext"] {
+            interaction.update { $0.updatedInterfaceState { $0.withUpdatedInputState(ChatTextInputState(inputText: text)) } }
+            interaction.sendMessage(false, nil, nil)
+        }
+        XCTAssertTrue(chat.reach { chat.sent.count == 1 })
+        chat.settle()
+        XCTAssertEqual(chat.sent.map(\.text), ["abc"])
+        XCTAssertEqual(chat.text, "next")
+    }
+
     func testAnEditOpenedRightAfterATextIsClosedByIt() throws {
         let chat = try openAnna(30), interaction = chat.chat.chatInteraction
         let edited = try chat.shownMessage(30)

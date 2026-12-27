@@ -28,7 +28,8 @@ private extension AnalyticsMessageSend {
 
 private extension ChatTextInputState {
     func typed(after sent: String?) -> ChatTextInputState {
-        guard let sent, inputText.hasPrefix(sent) else { return ChatTextInputState() }
+        guard let sent else { return ChatTextInputState() }
+        guard inputText.hasPrefix(sent) else { return self }
         let typed = textInputState().fragment(in: sent.length ..< max(sent.length, inputText.length)).textInputState()
         return typed.withUpdatedRange(typed.inputText.length ..< typed.inputText.length)
     }
@@ -75,7 +76,7 @@ extension ChatController {
             self.context.cancelGlobalSearch.set(true)
         }
 
-        let _afterSentTransition: (Bool, Bool, String?) -> Void = { [weak self] flushInput, sentOffer, sentText in
+        let _afterSentTransition: (Bool, Bool, ChatInterfaceState?) -> Void = { [weak self] flushInput, sentOffer, sent in
             self?.chatInteraction.update({ presentation in
                 let suggestsEdit = presentation.interfaceState.suggestPost.map { $0.mode != .new } == true
                 let keepsEdit = !flushInput && !suggestsEdit && presentation.interfaceState.editState?.inputState.inputText.isEmpty == false
@@ -85,13 +86,13 @@ extension ChatController {
                     var value = current
                     if !keepsInput {
                         value = value
-                            .withUpdatedInputState(current.inputState.typed(after: sentText))
+                            .withUpdatedInputState(current.inputState.typed(after: sent?.inputState.inputText))
                             .withUpdatedEffectiveComposeDisableUrlPreview(nil)
                             .withUpdatedLinkBelowMessage(true)
                             .withUpdatedLargeMedia(nil)
                     }
                     if flushInput { value = value.withUpdatedForwardMessageIds([]) }
-                    value = value.withUpdatedReplyMessageId(nil).withUpdatedMessageEffect(nil)
+                    value = value.withUpdatedReplyMessageId(sent == nil || sent?.replyMessageId == current.replyMessageId ? nil : current.replyMessageId).withUpdatedMessageEffect(nil)
                     if !keepsOffer { value = value.withUpdatedSuggestPost(nil) }
                     if !keepsEdit { value = value.withoutEditMessage() }
                     if let message = presentation.keyboardButtonsMessage, message.replyMarkup?.flags.contains(.setupReply) == true {
@@ -106,7 +107,7 @@ extension ChatController {
             }
         }
 
-        let afterSentTransition: (String?) -> Void = { _afterSentTransition(true, true, $0) }
+        let afterSentTransition: (ChatInterfaceState?) -> Void = { _afterSentTransition(true, true, $0) }
 
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
             guard let `self` = self else {return}
@@ -432,7 +433,7 @@ extension ChatController {
                                     if atDate != nil {
                                         afterSentTransition(nil)
                                     } else {
-                                        _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState.inputState.inputText) }
+                                        _ = controller.nextTransaction.swap { afterSentTransition(presentation.interfaceState) }
                                     }
                                 }
                                 let invokeSignal: Signal<Never, NoError>
@@ -554,17 +555,17 @@ extension ChatController {
         }
 
         chatInteraction.sendMessageWithAnalytics = { [weak self] silent, atDate, messageEffect, submission, part in
-            guard let self else {
-                submission?.discard()
-                return
-            }
+            guard let self else { submission?.discard(); return }
             let interaction = self.chatInteraction
+            let isFree = interaction.presentation.slowMode == nil && !interaction.isPreparingForwardSend && self.forwardsAfterText?.with { $0 == nil } != false
+            let clearSent = isFree ? self.nextTransaction.swap(nil) : nil
+            let messageEffect = clearSent != nil && messageEffect == interaction.presentation.messageEffect ? nil : messageEffect
+            clearSent?()
             let presentation = interaction.presentation
             let draft = presentation.effectiveInput
             if interaction.appliedAIEditorDraft != nil {
                 self.cancelAlwaysUseAIRequest()
-                sendMessage(silent, atDate, messageEffect, submission, part, nil)
-                return
+                return sendMessage(silent, atDate, messageEffect, submission, part, nil)
             }
             guard let settings = self.alwaysUseAISettings, let mode = settings.mode,
                   interaction.alwaysUseAIEditorPeerId != nil, presentation.state == .normal,
@@ -573,8 +574,7 @@ extension ChatController {
                   presentation.interfaceState.forwardMessageIds.isEmpty, interaction.richTextDraft == nil,
                   !draft.inputText.trimmed.isEmpty,
                   self.nextTransaction.with({ $0 == nil }), !interaction.isPreparingForwardSend else {
-                sendMessage(silent, atDate, messageEffect, submission, part, nil)
-                return
+                return sendMessage(silent, atDate, messageEffect, submission, part, nil)
             }
             if self.alwaysUseAIRequestId != nil {
                 submission?.discard()
@@ -583,8 +583,7 @@ extension ChatController {
             if let failed = self.alwaysUseAIFailedDraft {
                 self.alwaysUseAIFailedDraft = nil
                 if failed.inputText == draft.inputText, failed.attributes == draft.attributes {
-                    sendMessage(silent, atDate, messageEffect, submission, part, nil)
-                    return
+                    return sendMessage(silent, atDate, messageEffect, submission, part, nil)
                 }
             }
 
