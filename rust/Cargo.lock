@@ -474,6 +474,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-localized-format"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-media-checks"
 version = "0.1.0"
 
