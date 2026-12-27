@@ -75,4 +75,22 @@ extension ChatHistoryMediaModeTests {
             }
         }
     }
+
+    func testPickingAPersonChangesTheInputOnce() throws {
+        try cardContext { context, peer, _ in
+            let page = LoomScreens.controller("chat.screen", environment: context.chatEnvironment, account: context, state: ["peerId": .int(Int(peer.id.toInt64()))]) as! LoomScreenController
+            let controller = try XCTUnwrap(ChatController<MediaModeTestContext>.binding(page)), chat = controller.chatInteraction
+            controller.installNavigationActions()
+            let typed = ChatTextInputState(inputText: "Hi @re today", selectionRange: 6 ..< 6, attributes: [])
+            chat.update { $0.withUpdatedEffectiveInputState(typed).withSelectionState() }
+            var inputs = [ChatTextInputState]()
+            let updates = chat.effectiveInputUpdates.start(next: { inputs.append($0.value) })
+            defer { withExtendedLifetime(page) { updates.dispose() } }
+            chat.movePeerToInput(peer)
+            XCTAssertEqual(inputs, [typed])
+            chat.update { $0.withoutSelectionState() }
+            chat.movePeerToInput(peer)
+            XCTAssertEqual(inputs, [typed, ChatTextInputState(inputText: "Hi Recipient  today", selectionRange: 13 ..< 13, attributes: [.uid(3 ..< 12, 2)])])
+        }
+    }
 }
