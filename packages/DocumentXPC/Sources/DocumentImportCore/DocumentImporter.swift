@@ -6,26 +6,12 @@ import Foundation
 import PhoneNumbers
 
 public enum DocumentImporter {
-    public static func reply(to data: Data) -> Data {
-        DocumentImportRequest(data).map(reply)?.encode() ?? DocumentImportReply.rejected.encode()
-    }
-
-    public static func reply(to request: DocumentImportRequest) -> DocumentImportReply {
-        guard request.isValid else { return .rejected }
-        switch request {
-        case let .text(data, format, lockdown) where format.isInlineMarkdown:
-            return Self.inlineMarkdown(data, format: format, lockdown: lockdown).map(DocumentImportReply.inlineMarkdown) ?? .rejected
-        case let .text(data, format, _) where format.sourceFormat == .html:
-            return DocumentHTMLParser.importText(data: data, sanitized: format.isSanitized).map(DocumentImportReply.text) ?? .rejected
-        case let .text(data, format, _) where format.sourceFormat == .rtf:
-            return DocumentRTFParser.importText(data: data, sanitized: format.isSanitized).map(DocumentImportReply.text) ?? .rejected
-        case let .text(data, .sanitizedRTFD, _):
-            guard let rtf = try? Self.flatRTFDText(data) else { return .rejected }
-            return DocumentRTFParser.importText(data: rtf, sanitized: true).map(DocumentImportReply.text) ?? .rejected
-        case .text:
-            return .rejected
-        case let .contact(data):
-            return contact(data).map(DocumentImportReply.contact) ?? .rejected
+    public static func text(_ data: Data, format: DocumentTextFormat) -> DocumentAttributedText? {
+        switch format {
+        case .html, .sanitizedHTML: return DocumentHTMLParser.importText(data: data, sanitized: format.isSanitized)
+        case .rtf, .sanitizedRTF: return DocumentRTFParser.importText(data: data, sanitized: format.isSanitized)
+        case .sanitizedRTFD: return (try? flatRTFDText(data)).flatMap { DocumentRTFParser.importText(data: $0, sanitized: true) }
+        default: return nil
         }
     }
 
