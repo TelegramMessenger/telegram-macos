@@ -3134,12 +3134,12 @@ component MainWindowBackdrop(radius) {
 }
 component ShimmerScribble(path, width, area, at) {
     Rect().frame(width: width, height: 14)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.3), color("secondary", 0.95), "clear"], band: 180, duration: 2.0, within: area, at: at)
         .mask { Path(path).border("white", 1.5).frame(width: width, height: 14) }
 }
 component ShimmerDisc(size, area, at) {
     Rect().cornerRadius(size / 2).frame(width: size, height: size)
-        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45)], band: 180, duration: 2.0, within: area, at: at)
+        .gradient(type: "shimmer", colors: [color("secondary", 0.18), color("secondary", 0.45), "clear"], band: 180, duration: 2.0, within: area, at: at)
 }
 component EdgeScrim(top, height, colors, stops) {
     VStack(spacing: 0) {
