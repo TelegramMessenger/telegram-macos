@@ -99,8 +99,11 @@ public struct NotificationComposer {
         var info: [String: Any] = ["accountId": accountId.int64, "timestamp": Int32(Date().timeIntervalSince1970)]
         if let reference = message.sourceReference, message.id.peerId == repliesPeerId { setNotificationMessageId(reference.messageId, for: "source", in: &info) }
         if message.sourceReference != nil || source.threadData != nil { info["is_thread"] = true }
-        let reply = message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute, general = MessageId(peerId: message.id.peerId, namespace: message.id.namespace, id: 1)
-        if let threadId = reply?.threadMessageId ?? (message.threadId == 1 ? general : nil) { setNotificationMessageId(threadId, for: "thread", in: &info) }
+        if let threadId = (message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute)?.threadMessageId {
+            setNotificationMessageId(threadId, for: "thread", in: &info)
+        } else if message.threadId == 1 {
+            setNotificationMessageId(MessageId(peerId: message.id.peerId, namespace: message.id.namespace, id: 1), for: "thread", in: &info)
+        }
         if let threadData = source.threadData, let data = CodableEntry(threadData)?.data { info["thread_data"] = data }
         if source.isUnseenReaction { info["reaction"] = UUID().uuidString }
         setNotificationMessageId(message.id, for: "reply", in: &info)

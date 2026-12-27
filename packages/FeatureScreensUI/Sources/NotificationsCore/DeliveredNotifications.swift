@@ -29,9 +29,10 @@ public enum NotificationOpening: Equatable {
         switch NotificationOpening(userInfo) {
         case let .story(account, peerId)?:
             return (account, .story(peerId))
-        case let .message(account, messageId, source, thread)?:
-            guard let thread else { return (account, .chat(messageId.peerId, necessary: true)) }
+        case let .message(account, _, source, thread?)?:
             return (account, .thread(thread, source, (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }, necessary: true))
+        case let .message(account, messageId, _, nil)?:
+            return (account, .chat(messageId.peerId, necessary: true))
         case .assistant?, nil:
             return nil
         }

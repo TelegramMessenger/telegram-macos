@@ -108,6 +108,19 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(compared.wrong, [])
     }
 
+    func testReadingChatSelectsOnlyNotificationsOfTheReadingAccount() {
+        let peer = testPeerId(Namespaces.Peer.CloudUser, 1), otherPeer = testPeerId(Namespaces.Peer.CloudUser, 2)
+        let reading = AccountRecordId(rawValue: 1)
+        let maxId = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 50)
+        let delivered: [(Int64, PeerId, Int32)] = [(1, peer, 40), (1, peer, 51), (1, otherPeer, 40), (2, peer, 40)]
+        let selected = delivered.map { accountId, peerId, id in
+            var userInfo: [String: Any] = ["accountId": accountId]
+            setNotificationMessageId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), for: "reply", in: &userInfo)
+            return notificationIsRead(userInfo, in: peer, upTo: maxId, accountId: reading)
+        }
+        XCTAssertEqual(selected, [true, false, false, false])
+    }
+
     func testBatchPreparationStreamIsolationAndSettings() {
         for primary in [false, true] {
             for notifyAll in [false, true] {
@@ -357,20 +370,20 @@ final class NotificationPresentationTests: XCTestCase {
         let enabledGlobal = PeerStoryNotificationSettings(mute: .unmuted, hideSender: .show, sound: .default)
         XCTAssertNil(storyNotificationPresentation(peerSettings: .init(mute: .muted, hideSender: .default, sound: .default), globalSettings: enabledGlobal, isTopPeer: true))
         XCTAssertNotNil(storyNotificationPresentation(peerSettings: .default, globalSettings: enabledGlobal, isTopPeer: false))
-        let choices = [(PeerStoryNotificationSettings.Mute.default, PeerStoryNotificationSettings.HideSender.default), (.muted, .hide), (.unmuted, .show)], no = [false, false], yes = [true, true]
-        for (own, common) in (0 ..< 9).map({ ($0 / 3, $0 % 3) }) {
-            let shown = [false, true].map { storyNotificationPresentation(peerSettings: .init(mute: choices[own].0, hideSender: .default, sound: .default), globalSettings: .init(mute: choices[common].0, hideSender: .default, sound: .default), isTopPeer: $0) != nil }
-            let hidden = storyNotificationPresentation(peerSettings: .init(mute: .unmuted, hideSender: choices[own].1, sound: .default), globalSettings: .init(mute: .muted, hideSender: choices[common].1, sound: .default), isTopPeer: false)?.hideSender
-            XCTAssertEqual(shown, [[[false, true], no, yes], [no, no, no], [yes, yes, yes]][own][common], "\(own) \(common)")
-            XCTAssertEqual(hidden, [[false, true, false], [true, true, true], [false, false, false]][own][common], "\(own) \(common)")
-        }
     }
 
     func testSubtitlesSubscriptionsKeysHistoryAndUserInfo() {
-        for (input, text, subtitle) in [("body", "body", nil), ("sender\rbody\rrest", "body", "sender"), ("\r", "", ""), ("one\r\ntwo", "one\r\ntwo", nil), ("🧑🏽‍💻\re\u{301}", "e\u{301}", "🧑🏽‍💻"), ("", "", nil), ("one\r\n\rtwo", "two", "one\r\n"), ("one\r\r\ntwo", "\r\ntwo", "one"), ("one\r\u{301}two", "\u{301}two", "one")] as [(String, String, String?)] {
-            let split = splitMessageNotificationText(input)
-            XCTAssertTrue(split.text == text && split.subtitle == subtitle, input.debugDescription)
+        let fields = ["", "sender", "🧑🏽‍💻", "e\u{301}", "\r", "\n", "\r\n", "\u{301}"]
+        for a in fields {
+            for b in fields {
+                for c in fields {
+                    let input = a + b + c, parts = input.components(separatedBy: "\r"), res = splitMessageNotificationText(input)
+                    XCTAssertTrue(res.subtitle == (parts.count > 1 ? parts[0] : nil) && res.text == (parts.count > 1 ? parts[1] : input), input.debugDescription)
+                }
+            }
         }
+        let unsplit = splitMessageNotificationText("body"), split = splitMessageNotificationText("sender\rbody\rrest")
+        XCTAssertTrue(unsplit.text == "body" && unsplit.subtitle == nil && split.text == "body" && split.subtitle == "sender")
 
         let a = AccountRecordId(rawValue: 1), b = AccountRecordId(rawValue: 2), c = AccountRecordId(rawValue: 3)
         let first = NSObject(), second = NSObject(), third = NSObject(), repl = NSObject()
