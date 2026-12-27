@@ -465,7 +465,7 @@ def build_webkit(output, jobs):
 
 
 def files(engine):
-    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll")] if SYSTEM == "Windows" else [])
+    return resources() + ([LIBRARY / "loom_gpui.dll", *(call_engine() / f"{name}.dll" for name in ("call_engine", "call_media")), *(engine / "native/target/release").glob("*.dll"), ROOT / "core-xprojects/loom-media/build/loom_media.dll"] if SYSTEM == "Windows" else [])
 
 
 def place(file, output):
