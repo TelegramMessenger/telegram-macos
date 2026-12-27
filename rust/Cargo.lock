@@ -233,6 +233,10 @@ name = "telegram-models"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-morph-plan"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-music-beats"
 version = "0.1.0"
 
