@@ -16,19 +16,19 @@ public enum NotificationSource {
         }
     }
     public func sender(of message: Message) -> Peer? {
-        switch self {
-        case let .reaction(_, peer, _, _, _, _): return peer
-        case .messages: return message.author
-        }
+        guard case let .reaction(_, peer, _, _, _, _) = self else { return message.author }
+        return peer
+    }
+    public var isUnseenReaction: Bool {
+        guard case let .reaction(message, _, _, _, _, _) = self else { return false }
+        return message.reactionsAttribute?.hasUnseen == true
     }
     func shouldNotify(_ message: Message, accountPeerId: PeerId) -> Bool {
         return sender(of: message)?.id != accountPeerId || isScheduledDelivery(message)
     }
     public func shouldNotify(_ message: Message, presentation: NotificationPresentation, accountPeerId: PeerId) -> Bool {
         if message.forwardInfo?.flags.contains(.isImported) == true { return false }
-        if presentation.isMuted(topic: threadData?.notificationSettings.muteState) {
-            guard message.attributes.contains(where: { $0 is ConsumablePersonalMentionMessageAttribute }) else { return false }
-        }
+        if presentation.isMuted(topic: threadData?.notificationSettings.muteState), !message.attributes.contains(where: { $0 is ConsumablePersonalMentionMessageAttribute }) { return false }
         return shouldNotify(message, accountPeerId: accountPeerId)
     }
     public func isScheduledDelivery(_ message: Message) -> Bool {
@@ -36,10 +36,7 @@ public enum NotificationSource {
         return message.flags.contains(.WasScheduled) || message.attributes.contains { $0 is OutgoingScheduleInfoMessageAttribute }
     }
     public func key(for message: Message) -> String {
-        switch self {
-        case let .reaction(_, peer, value, timestamp, _, _):
-            return NotificationKey.reaction(message.id, author: peer.id, value: value, timestamp: timestamp)
-        case .messages: return NotificationKey.message(message.id)
-        }
+        guard case let .reaction(_, peer, value, timestamp, _, _) = self else { return NotificationKey.message(message.id) }
+        return NotificationKey.reaction(message.id, author: peer.id, value: value, timestamp: timestamp)
     }
 }

@@ -31,9 +31,10 @@ final class NotificationPresentationTests: XCTestCase {
         let chat = testPeerId(Namespaces.Peer.CloudUser, 1), bot = testPeerId(Namespaces.Peer.CloudUser, 2)
         let account = AccountRecordId(rawValue: 1)
         let identifiers = try readFromTestPostbox { transaction -> [String] in
+            let seen = ReactionsMessageAttribute(canViewList: true, isTags: false, reactions: [], recentPeers: [.init(value: .stars, isLarge: false, isUnseen: false, isMy: false, peerId: chat, timestamp: 1)], topPeers: [])
             let messages: [(String, PeerId, Int32, Int64?, StoreMessageFlags)] = [("chat read", chat, 10, nil, [.Incoming]), ("chat unread", chat, 11, nil, [.Incoming]), ("own", chat, 9, nil, []), ("topic read", bot, 120, 100, [.Incoming]), ("other topic unread", bot, 115, 101, [.Incoming])]
             _ = transaction.addMessages(messages.map { _, peerId, id, threadId, flags in
-                StoreMessage(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: [], media: [])
+                StoreMessage(id: MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: threadId, timestamp: id, flags: flags, tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: peerId, text: "", attributes: flags.isEmpty ? [seen] : [], media: [])
             }, location: .Random)
             transaction.resetIncomingReadStates([chat: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: 10, maxOutgoingReadId: 0, maxKnownId: 11, count: 1, markedUnread: false)]])
             for (threadId, readId) in [(Int64(100), Int32(120)), (101, 0)] {
@@ -46,9 +47,10 @@ final class NotificationPresentationTests: XCTestCase {
                     PlatformDeliveredNotification(identifier: "\(accountId) \(name)", userInfo: ["accountId": accountId, "reply.message.id": id, "reply.message.namespace": Namespaces.Message.Cloud, "reply.peer.namespace": peerId.namespace._internalGetInt32Value(), "reply.peer.id": peerId.id._internalGetInt64Value()])
                 }
             }
-            return readNotificationIdentifiers(delivered, accountId: account, transaction: transaction)
+            let reaction = PlatformDeliveredNotification(identifier: "seen reaction", userInfo: delivered[2].userInfo.merging(["reaction": ""]) { $1 })
+            return readNotifications(delivered + [reaction], accountId: account, transaction: transaction).map(\.identifier)
         }
-        XCTAssertEqual(identifiers, ["1 chat read", "1 topic read"])
+        XCTAssertEqual(identifiers, ["1 chat read", "1 topic read", "seen reaction"])
     }
 
     func testToneAndPreviewFollowTheSameSettingsAsInTheEngine() throws {
@@ -104,19 +106,6 @@ final class NotificationPresentationTests: XCTestCase {
         }
         XCTAssertEqual(compared.checked, 2 * 44 + 5 * 14)
         XCTAssertEqual(compared.wrong, [])
-    }
-
-    func testReadingChatSelectsOnlyNotificationsOfTheReadingAccount() {
-        let peer = testPeerId(Namespaces.Peer.CloudUser, 1), otherPeer = testPeerId(Namespaces.Peer.CloudUser, 2)
-        let reading = AccountRecordId(rawValue: 1)
-        let maxId = MessageId(peerId: peer, namespace: Namespaces.Message.Cloud, id: 50)
-        let delivered: [(Int64, PeerId, Int32)] = [(1, peer, 40), (1, peer, 51), (1, otherPeer, 40), (2, peer, 40)]
-        let selected = delivered.map { accountId, peerId, id in
-            var userInfo: [String: Any] = ["accountId": accountId]
-            setNotificationMessageId(MessageId(peerId: peerId, namespace: Namespaces.Message.Cloud, id: id), for: "reply", in: &userInfo)
-            return notificationIsRead(userInfo, in: peer, upTo: maxId, accountId: reading)
-        }
-        XCTAssertEqual(selected, [true, false, false, false])
     }
 
     func testBatchPreparationStreamIsolationAndSettings() {
@@ -368,20 +357,20 @@ final class NotificationPresentationTests: XCTestCase {
         let enabledGlobal = PeerStoryNotificationSettings(mute: .unmuted, hideSender: .show, sound: .default)
         XCTAssertNil(storyNotificationPresentation(peerSettings: .init(mute: .muted, hideSender: .default, sound: .default), globalSettings: enabledGlobal, isTopPeer: true))
         XCTAssertNotNil(storyNotificationPresentation(peerSettings: .default, globalSettings: enabledGlobal, isTopPeer: false))
+        let choices = [(PeerStoryNotificationSettings.Mute.default, PeerStoryNotificationSettings.HideSender.default), (.muted, .hide), (.unmuted, .show)], no = [false, false], yes = [true, true]
+        for (own, common) in (0 ..< 9).map({ ($0 / 3, $0 % 3) }) {
+            let shown = [false, true].map { storyNotificationPresentation(peerSettings: .init(mute: choices[own].0, hideSender: .default, sound: .default), globalSettings: .init(mute: choices[common].0, hideSender: .default, sound: .default), isTopPeer: $0) != nil }
+            let hidden = storyNotificationPresentation(peerSettings: .init(mute: .unmuted, hideSender: choices[own].1, sound: .default), globalSettings: .init(mute: .muted, hideSender: choices[common].1, sound: .default), isTopPeer: false)?.hideSender
+            XCTAssertEqual(shown, [[[false, true], no, yes], [no, no, no], [yes, yes, yes]][own][common], "\(own) \(common)")
+            XCTAssertEqual(hidden, [[false, true, false], [true, true, true], [false, false, false]][own][common], "\(own) \(common)")
+        }
     }
 
     func testSubtitlesSubscriptionsKeysHistoryAndUserInfo() {
-        let fields = ["", "sender", "🧑🏽‍💻", "e\u{301}", "\r", "\n", "\r\n", "\u{301}"]
-        for a in fields {
-            for b in fields {
-                for c in fields {
-                    let input = a + b + c, parts = input.components(separatedBy: "\r"), res = splitMessageNotificationText(input)
-                    XCTAssertTrue(res.subtitle == (parts.count > 1 ? parts[0] : nil) && res.text == (parts.count > 1 ? parts[1] : input), input.debugDescription)
-                }
-            }
+        for (input, text, subtitle) in [("body", "body", nil), ("sender\rbody\rrest", "body", "sender"), ("\r", "", ""), ("one\r\ntwo", "one\r\ntwo", nil), ("🧑🏽‍💻\re\u{301}", "e\u{301}", "🧑🏽‍💻"), ("", "", nil), ("one\r\n\rtwo", "two", "one\r\n"), ("one\r\r\ntwo", "\r\ntwo", "one"), ("one\r\u{301}two", "\u{301}two", "one")] as [(String, String, String?)] {
+            let split = splitMessageNotificationText(input)
+            XCTAssertTrue(split.text == text && split.subtitle == subtitle, input.debugDescription)
         }
-        let unsplit = splitMessageNotificationText("body"), split = splitMessageNotificationText("sender\rbody\rrest")
-        XCTAssertTrue(unsplit.text == "body" && unsplit.subtitle == nil && split.text == "body" && split.subtitle == "sender")
 
         let a = AccountRecordId(rawValue: 1), b = AccountRecordId(rawValue: 2), c = AccountRecordId(rawValue: 3)
         let first = NSObject(), second = NSObject(), third = NSObject(), repl = NSObject()

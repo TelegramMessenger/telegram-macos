@@ -29,10 +29,9 @@ public enum NotificationOpening: Equatable {
         switch NotificationOpening(userInfo) {
         case let .story(account, peerId)?:
             return (account, .story(peerId))
-        case let .message(account, _, source, thread?)?:
+        case let .message(account, messageId, source, thread)?:
+            guard let thread else { return (account, .chat(messageId.peerId, necessary: true)) }
             return (account, .thread(thread, source, (userInfo["thread_data"] as? Data).flatMap { CodableEntry(data: $0).get(MessageHistoryThreadData.self) }, necessary: true))
-        case let .message(account, messageId, _, nil)?:
-            return (account, .chat(messageId.peerId, necessary: true))
         case .assistant?, nil:
             return nil
         }
@@ -70,14 +69,24 @@ public enum DeliveredNotifications {
         subscriptions.add(account.stateManager.appliedIncomingReadMessages.start(next: { clear($0, accountId: id) }))
         subscriptions.add(account.stateManager.deletedMessages.start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
         subscriptions.add(postbox.combinedView(keys: [.unreadCounts(items: [.total(nil), .totalInGroup(Namespaces.PeerGroup.archive)])]).start(next: { _ in clearRead(accountId: id, postbox: postbox) }))
+        let reactions = DisposableDict<MessageId>(), follow = { (messageId: MessageId) -> Void in
+            let seen = postbox.messageView(messageId) |> filter { $0.message?.reactionsAttribute?.hasUnseen != true } |> take(1)
+            reactions.set(seen.start(next: { _ in clearRead(accountId: id, postbox: postbox) }), forKey: messageId)
+        }
+        subscriptions.add(reactions)
+        subscriptions.add(account.stateManager.reactionNotifications.start(next: { $0.map(\.message.id).forEach(follow) }))
+        queue.async { Platform.current.notifications.delivered { shown in
+            let marked = shown.map(\.userInfo).filter { $0["accountId"] as? Int64 == id.int64 && $0["reaction"] != nil }
+            marked.compactMap { getNotificationMessageId(userInfo: $0, for: "reply") }.forEach(follow)
+        } }
         return subscriptions
     }
 
     private static func clearRead(accountId: AccountRecordId, postbox: Postbox) {
         queue.async {
             Platform.current.notifications.delivered { notifications in
-                let read = postbox.transaction { readNotificationIdentifiers(notifications, accountId: accountId, transaction: $0) }
-                _ = read.start(next: { read in if !read.isEmpty { remove { read.contains($0.identifier) } } })
+                let read = postbox.transaction { readNotifications(notifications, accountId: accountId, transaction: $0) }
+                _ = read.start(next: { read in if !read.isEmpty { remove { shown in read.contains { $0.identifier == shown.identifier && $0.userInfo["reaction"] as? String == shown.userInfo["reaction"] as? String } } } })
             }
         }
     }
