@@ -198,6 +198,7 @@ on primary() {
 on key(name, modifiers, repeated) {
     let next = pickerKey(name, modifiers, repeated, list, query, highlighted, viewportHeight)
     if next.pass == true { ui.pass() }
+    else if next.clear == true { emit("searchChanged", "") }
     else if initialized && !confirming {
         if next.confirm == true && button.enabled { emit("primary") }
         if next.toggle != nil { emit("togglePeer", next.toggle) }

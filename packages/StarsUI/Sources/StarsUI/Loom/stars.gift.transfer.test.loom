@@ -56,3 +56,12 @@ test "a pasted link offers the person in it" {
     tap("search.3")
     expectCall("ui.publish", args: ["3"], count: 1)
 }
+
+test "escape clears the recipient search before the window closes" {
+    set(query: "harbour")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}

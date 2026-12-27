@@ -24,7 +24,8 @@ func pickerKey(name, modifiers, repeated, list, query, highlighted, height) {
     let current = list.ready && (list.facts.request ?? list.query ?? "") == usernames.searched(query)
     let ids = current ? unique(map(filter(list.items, item => item.kind == "peer" && item.enabled), "peerId")) : []
     let i = indexOf(ids, highlighted)
-    return count(modifiers ?? []) > 0 || (name != "return" && step == 0) ? ["pass": true]
+    return name == "escape" && query != "" && count(modifiers ?? []) == 0 ? ["clear": true]
+        : count(modifiers ?? []) > 0 || (name != "return" && step == 0) ? ["pass": true]
         : name == "return" && repeated ? [:]
         : name == "return" && highlighted == "" && query == "" ? ["confirm": true]
         : count(ids) == 0 ? [:]

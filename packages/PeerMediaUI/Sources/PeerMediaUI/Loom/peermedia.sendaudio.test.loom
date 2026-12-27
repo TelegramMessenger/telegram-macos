@@ -125,3 +125,12 @@ test "music search ignores old page requests and bounds the chat section" {
     handle("loadMore", args: ["global"])
     expectCall("messages.loadAudio", args: ["music", true, "global"])
 }
+
+test "escape clears the music search before the window closes" {
+    set(query: "new")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}

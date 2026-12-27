@@ -53,6 +53,13 @@ func collapsedMusic(scope, size) {
 }
 func chatMatches() = clamp(results.chatCount ?? count(results.tracks), 0, count(results.tracks))
 func collapseChats() { expanded = filter(expanded, scope => scope != "chats") }
+on key(name) {
+    if name == "escape" && query != "" {
+        query = ""
+    } else {
+        ui.pass()
+    }
+}
 on loadMore(id) {
     if id == "saved" || id == "shared" {
         if !searching() && (id != "saved" || !collapsedMusic(id, count(browse.saved))) { messages.loadAudio(source, false, id) }

@@ -392,3 +392,13 @@ test "inviting people to a bot asks once, tells why it failed and closes when it
     expectCall("ui.toast", args: ["Invitation sent to at least one selected person."], count: 1)
     expectCall("ui.done", args: [["1"]], count: 1)
 }
+
+test "escape clears the people search before the window closes" {
+    set(initialized: true, query: "Bo", list: ["ready": true, "query": "Bo", "items": []])
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.request", count: 1)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
