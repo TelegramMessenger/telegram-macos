@@ -143,38 +143,6 @@ struct ChatLoomDrawnRowTarget {
         if anchors.contains(where: { $0.id.hasPrefix("markup:") && $0.frame.contains(local) }) || ChatLoomDrawnRichText.buttonAnchor(at: local, in: anchors) != nil { return false }
         return canReplyMessage(message, peerId: item.chatInteraction.peerId, chatLocation: item.chatInteraction.chatLocation, mode: item.chatInteraction.mode)
     }
-
-    init(
-        key: Int,
-        item: ChatHistoryMessageRow,
-        actions: ChatHistoryRowActions,
-        row: CGRect,
-        dx: CGFloat,
-        bubble: CGRect,
-        time: CGRect?,
-        texts: [ChatLoomDrawnRowInteraction.HoverText],
-        body: ChatLoomDrawnRowInteraction.HoverText?,
-        selectables: [ChatLoomDrawnRowInteraction.HoverText],
-        regions: [(region: ChatLoomTextBubble.Region, frame: CGRect)],
-        textRuns: [ChatLoomDrawnTextRun] = [],
-        anchors: [(id: String, frame: CGRect)] = [],
-        rightToLeft: Bool = false
-    ) {
-        self.key = key
-        self.item = item
-        self.actions = actions
-        self.row = row
-        self.dx = dx
-        self.bubble = bubble
-        self.time = time
-        self.texts = texts
-        self.body = body
-        self.selectables = selectables
-        self.regions = regions
-        self.textRuns = textRuns
-        self.anchors = anchors
-        self.rightToLeft = rightToLeft
-    }
 }
 
 func chatTextSelectionDidDrag(from start: NSPoint, to location: NSPoint) -> Bool {

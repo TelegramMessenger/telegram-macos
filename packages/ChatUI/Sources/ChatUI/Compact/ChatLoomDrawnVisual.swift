@@ -205,22 +205,6 @@ struct ChatLoomVisualBubble {
         func hasSameTarget(as other: Self) -> Bool {
             kind == other.kind && frame == other.frame && message == other.message && index == other.index
         }
-
-        init(
-            kind: Kind,
-            frame: CGRect,
-            message: MessageId?,
-            index: Int,
-            usesAuthenticInteractionStatus: Bool = false,
-            visibleMediaFrame: CGRect? = nil
-        ) {
-            self.kind = kind
-            self.frame = frame
-            self.message = message
-            self.index = index
-            self.usesAuthenticInteractionStatus = usesAuthenticInteractionStatus
-            self.visibleMediaFrame = visibleMediaFrame
-        }
     }
 
     static let progressBackground = PlatformColor.blackTransparent
