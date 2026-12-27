@@ -1,8 +1,15 @@
 #![forbid(unsafe_code)]
 
+mod addresses;
 mod index;
+mod properties;
+mod sentences;
 #[cfg(test)]
 mod tests;
+mod words;
+
+pub use sentences::sentences;
+pub use words::{Sample, Script, Word, Words, prepare};
 
 use telegram_characters::canonical;
 
