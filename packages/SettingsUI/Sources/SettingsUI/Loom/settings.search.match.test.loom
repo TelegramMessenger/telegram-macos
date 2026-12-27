@@ -33,7 +33,7 @@ test "language search keeps distinct saved packs first and prefers official pack
 }
 
 test "the catalog lists every settings destination with its stored id and route" {
-    handle("catalog", args: [["canAddAccount": true, "proxyKinds": ["mtp", "socks5"], "languages": [["code": "de", "title": "German", "localized": "Deutsch"]]]])
+    handle("catalog", args: [["canAddAccount": true, "accountCount": 2, "proxyKinds": ["mtp", "socks5"], "languages": [["code": "de", "title": "German", "localized": "Deutsch"]]]])
     expect(count(state("entries")) == 90)
     expect(state("entries")[0] == ["id": "4294967296", "icon": "profile", "title": ["key": "EditAccount.Title"], "alternate": [["key": "SettingsSearch.Synonyms.EditProfile.Title"]], "breadcrumbs": [], "route": ["kind": "account", "focus": ""]])
     expect(state("entries")[2].route == ["kind": "modal", "screen": "settings.phone.intro"])
@@ -43,8 +43,15 @@ test "the catalog lists every settings destination with its stored id and route"
     expect(generalEntries()[0].id == "68719476741" && generalEntries()[0].route == page("settings.general") && generalEntries()[6].route == page("settings.shortcuts") && generalEntries()[7].route == page("calls.settings"))
     expect(generalEntries()[8] == ["id": "68719476744", "icon": "filters", "title": ["key": "AccountSettings.Filters"], "alternate": [], "breadcrumbs": [], "route": ["kind": "screen", "screen": "settings.folders"]])
     expect(last(state("entries")).id == "64424509440" && last(state("entries")).route == ["kind": "faq"])
-    handle("catalog", args: [["canAddAccount": false, "proxyKinds": ["mtp"], "languages": []]])
+    handle("catalog", args: [["canAddAccount": false, "accountCount": 3, "proxyKinds": ["mtp"], "languages": []]])
     expect(count(state("entries")) == 87 && count(proxyEntries([])) == 2 && state("entries")[4].route == ["kind": "modal", "screen": "settings.logout"])
+}
+
+test "All Accounts is searchable only when the notifications switch is visible" {
+    handle("catalog", args: [["canAddAccount": true, "accountCount": 1, "proxyKinds": [], "languages": []]])
+    expect(filterEq(entries, "id", entryId("notifications", 23)) == [])
+    handle("catalog", args: [["canAddAccount": true, "accountCount": 2, "proxyKinds": [], "languages": []]])
+    expect(filterEq(entries, "id", entryId("notifications", 23))[0].route == spot("settings.notifications", "allAccounts"))
 }
 
 test "FAQ questions keep their section and reserve the first id for deleting the account" {
