@@ -1,3 +1,39 @@
+test "replacing a shared key clears both the call and main shortcuts" {
+    set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
+    tap("quick_search")
+    set(pressed: ["key": "cmd+E"])
+    handle("change", args: ["pressed"])
+    expectCall("ui.choose", count: 0)
+    expectCall("ui.confirm", args: ["replaceConfirmed", "Shortcut in Use", keyLabel("⌘E") + " is already used by “Toggle Camera, Global Search”. Use it for “Quick Search” instead?", "Replace", false], count: 1)
+    expectCall("app.setShortcuts", count: 0)
+    handle("replaceConfirmed")
+    expectCall("app.setShortcuts", args: [[["id": "toggle_camera", "key": ""], ["id": "global_search", "key": ""], ["id": "quick_search", "key": "cmd+E"]], []], count: 1)
+}
+
+test "an app-wide custom command replaces every overlapping shortcut and keeps unrelated keys" {
+    set(stored: [
+        "overrides": [],
+        "custom": [
+            ["command": "plugin.media", "key": "cmd+E"],
+            ["command": "plugin.wave", "key": "ctrl+W"],
+            ["command": "show_calls", "key": "ctrl+G"],
+            ["command": "show_settings", "key": "cmd+E"]
+        ],
+        "commands": stored.commands + [
+            ["id": "plugin.media", "section": "plugins", "title": "Media", "scope": "media"],
+            ["id": "plugin.wave", "section": "plugins", "title": "Wave", "scope": "app"]
+        ]
+    ])
+    tap("custom:plugin.wave")
+    set(pressed: ["key": "cmd+E"])
+    handle("change", args: ["pressed"])
+    expectCall("ui.choose", count: 0)
+    expectCall("ui.confirm", count: 1)
+    expectCall("app.setShortcuts", count: 0)
+    handle("replaceConfirmed")
+    expectCall("app.setShortcuts", args: [[["id": "toggle_camera", "key": ""]], [["command": "show_calls", "key": "ctrl+G"], ["command": "plugin.wave", "key": "cmd+E"]]], count: 1)
+}
+
 test "replace without swapping a call shortcut into an app-wide conflict" {
     set(stored: ["overrides": [["id": "global_search", "key": "cmd+E"]], "custom": [], "commands": []])
     tap("toggle_camera")
