@@ -11,7 +11,7 @@ mod parts;
 mod template;
 
 pub use assets::{Colors, script, style, userpic};
-pub use bodies::{BodyFormat, BodyPage, BodyRanges, message_bodies};
+pub use bodies::{BodyFormat, BodyPage, BodyRanges, chat_page, message_bodies};
 pub use escape::{Marks, escape};
 pub use json::{JsonText, Node};
 pub use name::{ExportName, LengthUnit, Names};
