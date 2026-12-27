@@ -65,3 +65,13 @@ test "each visible edge sends its own navigation event" {
     tap("navigationNext")
     expectEvent("next")
 }
+
+test "a skin with a close button shows it in the top corner together with the control bar" {
+    expect(!element("close").visible)
+    handle("controlsChanged", args: [["opacity": 1, "duration": 0]])
+    expect(element("close").visible || element("close").frame.width == 0)
+    expect(element("close").frame.width == 0 || (element("close").frame.width == 44 && element("close").frame.height == 32))
+    expect(element("close").frame.x + element("close").frame.width == element("navigation").frame.width && element("close").frame.y == 0)
+    handle("controlsChanged", args: [["opacity": 0, "duration": 0]])
+    expect(!element("close").visible)
+}

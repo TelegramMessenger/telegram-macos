@@ -8,8 +8,7 @@ import TelegramTheme
 final class GalleryNavigationArrows {
     private let screen: LoomEmbeddedScreen
     var view: LoomView { screen.view }
-    var onPrev: (() -> Void)?
-    var onNext: (() -> Void)?
+    var onEvent: ((String) -> Void)?
 
     init?(context: any AccountContextProtocol, frame: CGRect) {
         let images = GalleryChromeImages([
@@ -23,13 +22,7 @@ final class GalleryNavigationArrows {
         self.screen = screen
         screen.view.passesThroughUnpainted = true
         screen.view.autoresizingMask = [.width, .height]
-        screen.onEvent = { [weak self] event, _ in
-            if event == "prev" {
-                self?.onPrev?()
-            } else if event == "next" {
-                self?.onNext?()
-            }
-        }
+        screen.onEvent = { [weak self] event, _ in self?.onEvent?(event) }
         let prevSize = theme.icons[.galleryPrev].backingSize
         let nextSize = theme.icons[.galleryNext].backingSize
         send("imageSizes", [prevSize.width, prevSize.height, nextSize.width, nextSize.height].map { .double(Double($0)) })
