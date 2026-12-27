@@ -2,6 +2,16 @@ component ShareTargetGrid(cells, highlighted = "") {
     ZStack(alignment: .topLeading) {
         if any(cells, c => c.kind == "topic" || c.kind == "ai") {
             BuiltIn()
+        } else if any(cells, c => c.list == true) {
+            List(spacing: 0) {
+                for cell in cells key cell.id {
+                    Surface(role: cell.id == highlighted && cell.kind != "separator" ? "highlight" : "plain") {
+                        ZStack(alignment: .topLeading) {
+                            slot row(mergeRecord(cell, ["metrics": ["row": 57, "height": 56, "photo": 42, "inset": 16, "gap": 16]])) {}
+                        }.fillWidth()
+                    }.fillWidth()
+                }
+            }.padding(top: 10, bottom: 10).fillWidth()
         } else {
             LazyGrid(columns: 4, spacing: 0, cellHeight: 108) {
                 for cell in filter(cells, c => c.kind != "separator") key cell.id {
