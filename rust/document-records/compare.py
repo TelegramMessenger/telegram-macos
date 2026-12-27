@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import random
+import shutil
 import struct
 import subprocess
 import sys
@@ -14,13 +15,16 @@ sources = "packages/DocumentXPC/Sources/"
 modules = ["DocumentRecords", "DocumentMessages", "DocumentContactCore"]
 suffix = ".exe" if os.name == "nt" else ""
 
-package = """// swift-tools-version:5.5
+package = f"""// swift-tools-version:5.5
 import PackageDescription
 
-let package = Package(name: "Reference", platforms: [.macOS("15.0")], targets: [
-    .target(name: "DocumentRecords"),
+let rust = Target.Dependency.product(name: "TelegramRust", package: "TelegramRust")
+let package = Package(name: "Reference", platforms: [.macOS("15.0")], dependencies: [
+    .package(name: "TelegramRust", path: "{(repository / "packages/TelegramRust").as_posix()}")
+], targets: [
+    .target(name: "DocumentRecords", dependencies: [rust]),
     .target(name: "DocumentMessages", dependencies: ["DocumentRecords"]),
-    .target(name: "DocumentContactCore", dependencies: ["DocumentRecords"]),
+    .target(name: "DocumentContactCore", dependencies: ["DocumentRecords", rust]),
     .executableTarget(name: "Reference", dependencies: ["DocumentRecords", "DocumentMessages", "DocumentContactCore"])
 ])
 """
@@ -502,6 +506,7 @@ def timed_cases():
 
 
 def build_swift(out, revision):
+    subprocess.run(["bash", "rust/app/build.sh"], executable=shutil.which("bash"), cwd=repository, check=True)
     folder = out / "swift"
     for module in modules:
         (folder / "Sources" / module).mkdir(exist_ok=True, parents=True)
@@ -515,8 +520,6 @@ def build_swift(out, revision):
 
 
 def swift_sources(folder, revision):
-    if revision is None:
-        return [(path.name, path.read_text(encoding="utf-8")) for path in (repository / folder).glob("*.swift")]
     git = lambda *command: subprocess.run(["git", *command], cwd=repository, check=True, stdout=subprocess.PIPE).stdout.decode()
     paths = git("ls-tree", "--name-only", revision, folder + "/").split()
     return [(Path(path).name, git("show", f"{revision}:{path}")) for path in paths]
@@ -592,7 +595,7 @@ def print_times(swift, rust, out):
 def main():
     parser = argparse.ArgumentParser(description="Compare the Swift records of documents with the Rust ones")
     parser.add_argument("out", type=Path, help="folder for the programs and the examples")
-    parser.add_argument("--revision", help="commit that still has the Swift records")
+    parser.add_argument("--revision", default="26e9ceb69", help="commit that still has the Swift records (default: %(default)s)")
     parser.add_argument("--seed", type=int, default=2)
     parser.add_argument("--share", type=int, default=2, help="how many times 56,500 examples")
     parser.add_argument("--time", action="store_true", help="measure both")

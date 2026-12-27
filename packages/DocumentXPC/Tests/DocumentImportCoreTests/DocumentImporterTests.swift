@@ -6,34 +6,27 @@ import XCTest
 final class DocumentImporterTests: XCTestCase {
     private let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
 
-    private func send(_ request: DocumentImportRequest) throws -> DocumentImportReply {
-        let data = DocumentImporter.reply(to: try XCTUnwrap(request.encode()))
-        return try XCTUnwrap(DocumentImportReply(data, answering: request))
+    private func text(_ source: Data, _ format: DocumentTextFormat) throws -> DocumentAttributedText? {
+        guard let value = DocumentImporter.text(source, format: format) else { return nil }
+        XCTAssertTrue(value.isSanitized || !format.isSanitized)
+        return try XCTUnwrap(DocumentTextWire.encode(value).flatMap(DocumentTextWire.decode))
     }
 
-    private func text(_ source: String, _ format: DocumentTextFormat = .sanitizedHTML) throws -> DocumentAttributedText? {
-        guard case let .text(value) = try send(.text(Data(source.utf8), format)) else { return nil }
-        return value
-    }
+    private func text(_ source: String, _ format: DocumentTextFormat = .sanitizedHTML) throws -> DocumentAttributedText? { try text(Data(source.utf8), format) }
 
     private func markdown(_ source: String, _ format: DocumentTextFormat = .inlineMarkdown, _ lockdown: DocumentMarkdownLockdown? = nil) throws -> DocumentInlineMarkdown? {
-        guard case let .inlineMarkdown(value) = try send(.text(Data(source.utf8), format, lockdown)) else { return nil }
-        return value
+        guard let value = DocumentImporter.inlineMarkdown(Data(source.utf8), format: format, lockdown: lockdown) else { return nil }
+        XCTAssertTrue(value.isLockedDown || lockdown == nil)
+        return try XCTUnwrap(DocumentInlineMarkdownWire.encode(value).flatMap(DocumentInlineMarkdownWire.decode))
     }
 
     private func contact(_ source: String) throws -> DocumentContact? {
-        guard case let .contact(value) = try send(.contact(Data(source.utf8))) else { return nil }
-        return value
+        try DocumentImporter.contact(Data(source.utf8)).map { try XCTUnwrap(DocumentContactWire.encode($0).flatMap(DocumentContactWire.decode)) }
     }
 
     private func phones(_ values: [String]) throws -> [String]? {
         let lines = values.map { "TEL:\($0)\r\n" }.joined()
         return try contact("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\n\(lines)END:VCARD\r\n")?.fields.map(\.value)
-    }
-
-    private func isRejected(_ request: DocumentImportRequest) throws -> Bool {
-        if case .rejected = try send(request) { return true }
-        return false
     }
 
     func testHTMLTableKeepsCellAndRowBoundaries() throws {
@@ -104,9 +97,9 @@ final class DocumentImporterTests: XCTestCase {
 
     func testInvalidEncodingIsRejected() throws {
         let broken = Data([0xff, 0x00, 0xff])
-        for request in [.text(broken, .sanitizedHTML), .text(broken, .html), .text(broken, .inlineMarkdown), .contact(broken)] as [DocumentImportRequest] {
-            XCTAssertTrue(try isRejected(request), "\(request)")
-        }
+        for format in [DocumentTextFormat.sanitizedHTML, .html] { XCTAssertNil(DocumentImporter.text(broken, format: format), "\(format)") }
+        XCTAssertNil(DocumentImporter.inlineMarkdown(broken, format: .inlineMarkdown))
+        XCTAssertNil(DocumentImporter.contact(broken))
     }
 
     func testExcessiveNestingIsRejected() throws {
@@ -119,7 +112,7 @@ final class DocumentImporterTests: XCTestCase {
         XCTAssertNotNil(try contact(String(repeating: card, count: DocumentContactLimits.maximumCards)))
         XCTAssertNil(try contact(String(repeating: card, count: DocumentContactLimits.maximumCards + 1)))
         XCTAssertNil(try contact("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nORG:" + String(repeating: "x", count: 1025) + "\r\nTEL:1\r\nEND:VCARD\r\n"))
-        XCTAssertNil(DocumentImportRequest.contact(Data(count: DocumentLimits.maximumContactBytes + 1)).encode())
+        XCTAssertNil(try contact(card + String(repeating: "\n", count: DocumentLimits.maximumContactBytes)))
     }
 
     func testRichTextIsReadWithoutAppKit() throws {
@@ -130,7 +123,7 @@ final class DocumentImporterTests: XCTestCase {
             XCTAssertEqual(value.runs.first?.bold, true)
             XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
         }
-        XCTAssertTrue(try isRejected(.text(Data("text".utf8), .sanitizedRTF)))
+        XCTAssertNil(try text("text", .sanitizedRTF))
     }
 
     private func flatRTFD(_ entries: [(String, Data)]) -> Data {
@@ -165,14 +158,13 @@ final class DocumentImporterTests: XCTestCase {
         for metadata in [nil, Data([0, 7, 42])] {
             let main = member(source, attributes: metadata)
             let data = flatRTFD([("photo.tif", attachment), ("TXT.rtf", main), (".", attachment)])
-            guard case let .text(value) = try send(.text(data, .sanitizedRTFD)) else { return XCTFail("No preview") }
+            let value = try XCTUnwrap(text(data, .sanitizedRTFD))
             XCTAssertEqual(value.text, "bold site")
             XCTAssertEqual(value.runs.first?.bold, true)
             XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])
-            XCTAssertTrue(value.isSanitized)
-            XCTAssertTrue(try isRejected(.text(data, .rtfd)))
+            XCTAssertNil(try text(data, .rtfd))
             for end in 1 ..< data.count {
-                XCTAssertTrue(try isRejected(.text(data.prefix(end), .sanitizedRTFD)), "prefix \(end)")
+                XCTAssertNil(try text(data.prefix(end), .sanitizedRTFD), "prefix \(end)")
             }
         }
     }
@@ -183,29 +175,20 @@ final class DocumentImporterTests: XCTestCase {
         let file = flatRTFD([main])
         for data in [flatRTFD([]), flatRTFD([main, main]), flatRTFD([("folder/TXT.rtf", body)]),
                      flatRTFD([("TXT.rtf", member("plain"))]), flatRTFD([("TXT.rtf", file)]), file + Data([0])] {
-            XCTAssertTrue(try isRejected(.text(data, .sanitizedRTFD)))
+            XCTAssertNil(try text(data, .sanitizedRTFD))
         }
         let extended = flatRTFD([("TXT.rtf", member(#"{\rtf1 text}"#, attributes: Data([1])))])
         for field in [0, 4, 8, 12, 16, 27, 31, 35, 39, 43] {
             var broken = extended
             broken.replaceSubrange(field ..< field + 4, with: [255, 255, 255, 255])
-            XCTAssertTrue(try isRejected(.text(broken, .sanitizedRTFD)), "field \(field)")
+            XCTAssertNil(try text(broken, .sanitizedRTFD), "field \(field)")
         }
     }
 
     func testBareRTFIsNotAnRTFDDocument() throws {
         for format in [DocumentTextFormat.rtfd, .sanitizedRTFD] {
-            XCTAssertTrue(try isRejected(.text(Data("{\\rtf1 text}".utf8), format)), "\(format)")
+            XCTAssertNil(try text("{\\rtf1 text}", format), "\(format)")
         }
         XCTAssertNil(DocumentImporter.inlineMarkdown(Data("text".utf8), format: .html))
-    }
-
-    func testMalformedRequestsAreRejected() throws {
-        let rejection = DocumentImportReply.rejected.encode()
-        let request = try XCTUnwrap(DocumentImportRequest.text(Data("**a**".utf8), .inlineMarkdown).encode())
-        XCTAssertNotEqual(DocumentImporter.reply(to: request), rejection)
-        for data in [Data(), Data([1, 2, 3]), request.dropLast(), request + [0]] {
-            XCTAssertEqual(DocumentImporter.reply(to: data), rejection)
-        }
     }
 }
