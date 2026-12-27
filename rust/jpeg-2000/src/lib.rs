@@ -54,7 +54,8 @@ impl<'a> Image<'a> {
     }
 
     pub fn decode(&self, options: Options, limits: &mut impl Limits) -> Option<Picture> {
-        let halvings = options.halvings.min(self.most_halvings());
+        let whole = options.indices || self.container.palette.is_some();
+        let halvings = if whole { 0 } else { options.halvings.min(self.most_halvings()) };
         let planes = self.planes(halvings, limits)?;
         colors::picture(&self.stream, &self.container, halvings, options, planes, limits)
     }

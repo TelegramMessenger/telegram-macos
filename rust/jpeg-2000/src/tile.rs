@@ -11,6 +11,7 @@ use crate::{
 
 const MOST_PRECINCTS: usize = 1 << 20;
 const GROUP: usize = 48;
+const PART: usize = 64;
 
 pub struct Plane {
     pub(crate) area: Area,
@@ -36,14 +37,12 @@ pub(crate) fn threads(samples: usize, each: usize) -> usize {
 }
 
 pub(crate) fn planes(stream: &Codestream<'_>, halvings: usize, limits: &mut impl Limits) -> Option<Vec<Plane>> {
-    let areas: Vec<_> =
-        (0..stream.components.len()).map(|i| stream.component_area(i, stream.area, halvings)).collect();
+    let areas: Vec<_> = (0..stream.components.len()).map(|i| stream.component_area(i, stream.area, halvings)).collect();
     let held = areas.iter().map(Area::count).sum::<usize>().checked_mul(2)?;
     if !limits.hold(held) || !limits.spend(held) {
         return None;
     }
-    let mut planes: Vec<_> =
-        areas.into_iter().map(|area| Plane { area, samples: vec![0; area.count()] }).collect();
+    let mut planes: Vec<_> = areas.into_iter().map(|area| Plane { area, samples: vec![0; area.count()] }).collect();
     for index in 0..stream.tiles.len() {
         if !limits.spend(1) || tile(stream, index, halvings, held, &mut planes, limits).is_err() {
             return None;
@@ -95,12 +94,8 @@ fn tile(
     let modes: Vec<_> = styles.iter().map(|(style, _)| style.modes).collect();
     let kept: Vec<_> = styles.iter().map(|(style, _)| style.levels + 1 - halvings).collect();
     let mut packets = Packets::new(&data, packed, area, held, limits);
-    let whole = Change {
-        order: settings.order,
-        layers: settings.layers,
-        levels: (0, usize::MAX),
-        components: (0, usize::MAX),
-    };
+    let whole =
+        Change { order: settings.order, layers: settings.layers, levels: (0, usize::MAX), components: (0, usize::MAX) };
     let changes = if settings.changes.is_empty() { &[whole][..] } else { &settings.changes };
     for &change in changes {
         let change = Change { layers: change.layers.min(settings.layers), ..change };
@@ -218,9 +213,8 @@ fn component<T: Wave>(
     shift: u32,
     limits: &mut impl Limits,
 ) -> Option<Vec<T>> {
-    let mut bands: Vec<Vec<T>> = (levels.iter().flat_map(|level| &level.bands))
-        .map(|band| vec![T::default(); band.area.count()])
-        .collect();
+    let mut bands: Vec<Vec<T>> =
+        (levels.iter().flat_map(|level| &level.bands)).map(|band| vec![T::default(); band.area.count()]).collect();
     let mut buffers = bands.iter_mut();
     let mut jobs = Vec::new();
     for level in levels {
@@ -311,17 +305,34 @@ fn store<T: Wave, const N: usize>(
         plane.samples.get_mut(first..).unwrap_or_default().chunks_mut(width)
     });
     let width = area.width();
-    let lines: Vec<_> = (0..area.height()).filter_map(|y| {
-        let rows = rows.each_mut().map(|rows| rows.next().and_then(|row| row.get_mut(..width)));
-        rows.iter().all(Option::is_some).then(|| (y * width, rows.map(Option::unwrap_or_default)))
-    }).collect();
-    each(lines.into_iter(), threads, || {}, |(start, rows)| {
-        let sources = values.map(|values| &values[start..][..width]);
-        for x in 0..width {
-            let mixed = mix(sources.map(|source| source[x]));
-            for (channel, value) in mixed.into_iter().enumerate() {
-                rows[channel][x] = value.whole((most[channel] >> 1) + 1, most[channel], extra[channel]);
+    let lines: Vec<_> = (0..area.height())
+        .filter_map(|y| {
+            let rows = rows.each_mut().map(|rows| rows.next().and_then(|row| row.get_mut(..width)));
+            rows.iter().all(Option::is_some).then(|| (y * width, rows.map(Option::unwrap_or_default)))
+        })
+        .collect();
+    each(
+        lines.into_iter(),
+        threads,
+        || {},
+        |(start, mut rows)| {
+            for first in (0..width).step_by(PART) {
+                let size = PART.min(width - first);
+                let mut parts = values.map(|values| {
+                    let mut part = [T::default(); PART];
+                    part[..size].copy_from_slice(&values[start + first..][..size]);
+                    part
+                });
+                for x in 0..PART {
+                    let mixed = mix(parts.each_ref().map(|part| part[x]));
+                    parts.iter_mut().zip(mixed).for_each(|(part, value)| part[x] = value);
+                }
+                for (channel, (row, part)) in rows.iter_mut().zip(&parts).enumerate() {
+                    let (offset, most, extra) = ((most[channel] >> 1) + 1, most[channel], extra[channel]);
+                    let row = &mut row[first..][..size];
+                    row.iter_mut().zip(part).for_each(|(output, value)| *output = value.whole(offset, most, extra));
+                }
             }
-        }
-    });
+        },
+    );
 }

@@ -27,7 +27,7 @@ impl Wave for i32 {
     }
     #[inline(always)]
     fn half(self) -> Self {
-        self >> 1
+        self / 2
     }
     #[inline(always)]
     fn whole(self, offset: i32, most: i32, extra: u32) -> u16 {
@@ -126,9 +126,12 @@ impl<T: Wave> Bands<'_, T> {
         let mut output = vec![T::default(); self.area.count()];
         if !output.is_empty() {
             let width = self.area.width();
-            each(output.chunks_mut(BAND * width).enumerate(), threads, || {}, |(band, output)| {
-                self.rows(self.area.top as usize + band * BAND, output)
-            });
+            each(
+                output.chunks_mut(BAND * width).enumerate(),
+                threads,
+                || {},
+                |(band, output)| self.rows(self.area.top as usize + band * BAND, output),
+            );
         }
         output
     }

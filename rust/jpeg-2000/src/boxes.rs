@@ -73,7 +73,7 @@ impl<'a> Container<'a> {
 
 fn next<'a>(input: &mut Input<'a>) -> Option<([u8; 4], &'a [u8])> {
     let size = input.long()? as usize;
-    let kind = *input.take(4)?.as_array::<4>()?;
+    let kind = input.array::<4>()?;
     let left = input.0.len();
     let size = match size {
         0 => left,

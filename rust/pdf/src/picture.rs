@@ -7,7 +7,9 @@ use crate::{
     jbig2, jpeg,
     work::{bands, threads},
 };
+use path_raster::Point;
 use std::{collections::HashMap, ops::Range};
+use telegram_jpeg_2000::{Colors, Image, Limits, Options};
 use telegram_picture_compression::{FaxReader, Layout, Scheme};
 
 const MOST_PIXELS: usize = 1 << 28;
@@ -41,6 +43,9 @@ pub struct Plate<'a> {
     decode: Vec<f64>,
     key: Option<Vec<i64>>,
     smooth: bool,
+    whole: (usize, usize),
+    opacity: Option<Vec<u8>>,
+    premultiplied: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -368,6 +373,34 @@ fn fax<'a>(bytes: &[u8], dict: &Dict<'a>, file: &mut File<'a>, height: usize) ->
     Some((columns, output))
 }
 
+struct Allowance<'a, 'b> {
+    budget: &'a mut Budget<'b>,
+    hold: Option<Hold>,
+}
+
+impl Limits for Allowance<'_, '_> {
+    fn spend(&mut self, work: usize) -> bool {
+        self.budget.spend(work)
+    }
+    fn hold(&mut self, bytes: usize) -> bool {
+        self.hold = None;
+        self.hold = self.budget.hold(bytes);
+        self.hold.is_some()
+    }
+}
+
+pub(crate) fn steps([wide, tall]: Point, width: i64, height: i64) -> (usize, usize) {
+    fn step(pixels: i64, length: f64) -> usize {
+        ((pixels as f64 / length.max(1.)) as usize).clamp(1, 4096)
+    }
+    (step(width, wide), step(height, tall))
+}
+
+fn halvings(step: usize) -> usize {
+    let most = step.ilog2() as usize;
+    if step >> most.saturating_sub(1) == 3 { most - 1 } else { most }
+}
+
 impl<'a> Plate<'a> {
     pub fn width(&self) -> usize {
         self.width
@@ -384,6 +417,33 @@ impl<'a> Plate<'a> {
     pub fn space(&self) -> &ColorSpace<'a> {
         &self.space
     }
+    pub fn whole(&self) -> (usize, usize) {
+        self.whole
+    }
+    pub fn is_premultiplied(&self) -> bool {
+        self.premultiplied
+    }
+
+    pub fn opacity(&mut self) -> Option<Self> {
+        let bytes = Bytes::owned(self.opacity.take()?);
+        let &mut Self { width, height, whole, smooth, .. } = self;
+        Some(Self {
+            width,
+            height,
+            bits: 8,
+            components: 1,
+            line: width,
+            bytes,
+            space: ColorSpace::Gray,
+            stencil: false,
+            decode: vec![0., 1.],
+            key: None,
+            smooth,
+            whole,
+            opacity: None,
+            premultiplied: false,
+        })
+    }
 
     pub fn read(
         input: Bytes<'a>,
@@ -391,6 +451,7 @@ impl<'a> Plate<'a> {
         resources: &Dict<'a>,
         file: &mut File<'a>,
         gray: bool,
+        size: Point,
     ) -> Option<Self> {
         let get = |long: &str, short: &str| dict.get(long).or_else(|| dict.get(short));
         let mut width = usize::try_from(file.integer(get("Width", "W"))?).ok()?;
@@ -404,6 +465,9 @@ impl<'a> Plate<'a> {
         let mut space =
             if stencil { Some(ColorSpace::Gray) } else { ColorSpace::read(get("ColorSpace", "CS"), resources, file) };
         let mut bytes = decoded.bytes;
+        let mut whole = None;
+        let mut opacity = None;
+        let mut premultiplied = false;
         if let Some(image) = decoded.image {
             let settings = &image.settings;
             match image.kind {
@@ -441,7 +505,40 @@ impl<'a> Plate<'a> {
                     )?);
                     bits = 1;
                 }
-                ImageKind::Jpeg2000 => return None,
+                ImageKind::Jpeg2000 => {
+                    let image = Image::open(&bytes)?;
+                    let (wide, tall) = image.size();
+                    if stencil || product(&[wide, tall], MOST_PIXELS).is_none() {
+                        return None;
+                    }
+                    let (across, down) = steps(size, wide as i64, tall as i64);
+                    let indices = matches!(space, Some(ColorSpace::Indexed(_)));
+                    let keyed = file.numbers(dict.get("Mask")).is_some();
+                    let options = Options {
+                        halvings: if keyed { 0 } else { halvings(across.min(down)) },
+                        indices,
+                        channels: space.as_ref().map(ColorSpace::components),
+                    };
+                    let picture = image.decode(options, &mut Allowance { budget: &mut file.budget, hold: None })?;
+                    let used = file.integer(dict.get("SMaskInData")).unwrap_or_default();
+                    opacity = picture.opacity.filter(|_| used == 1 || used == 2);
+                    premultiplied = used == 2;
+                    if !file.budget.take(picture.samples.len() + opacity.as_ref().map_or(0, Vec::len)) {
+                        return None;
+                    }
+                    whole = Some((wide, tall));
+                    width = picture.width;
+                    height = picture.height;
+                    bytes = Bytes::owned(picture.samples);
+                    bits = 8;
+                    if space.as_ref().map(ColorSpace::components) != Some(picture.channels) {
+                        space = Some(match picture.colors? {
+                            Colors::Gray => ColorSpace::Gray,
+                            Colors::Rgb => ColorSpace::Rgb,
+                            Colors::Cmyk => ColorSpace::Cmyk,
+                        });
+                    }
+                }
             }
         }
         let space = space?;
@@ -451,14 +548,14 @@ impl<'a> Plate<'a> {
         }
         let bits = bits as usize;
         let line = (width * bits * components).div_ceil(8);
-        let whole = product(&[line, height], LARGEST * 4)?;
-        if !file.budget.take(whole.saturating_sub(bytes.len())) {
+        let length = product(&[line, height], LARGEST * 4)?;
+        if !file.budget.take(length.saturating_sub(bytes.len())) {
             return None;
         }
-        if bytes.len() < whole {
-            let mut data = Vec::with_capacity(whole);
+        if bytes.len() < length {
+            let mut data = Vec::with_capacity(length);
             data.extend_from_slice(&bytes);
-            data.resize(whole, if stencil { 255 } else { 0 });
+            data.resize(length, if stencil { 255 } else { 0 });
             bytes = Bytes::owned(data);
         }
         let decode = file
@@ -470,7 +567,23 @@ impl<'a> Plate<'a> {
             .numbers(dict.get("Mask"))
             .filter(|v| v.len() >= components * 2)
             .map(|v| v.into_iter().map(|n| nearest(n, -1, 65536)).collect());
-        Some(Self { width, height, bits, components, line, bytes, space, stencil, decode, key, smooth })
+        let whole = whole.unwrap_or((width, height));
+        Some(Self {
+            width,
+            height,
+            bits,
+            components,
+            line,
+            bytes,
+            space,
+            stencil,
+            decode,
+            key,
+            smooth,
+            whole,
+            opacity,
+            premultiplied,
+        })
     }
 
     fn samples(&self) -> Samples<'_> {

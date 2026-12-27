@@ -7,6 +7,7 @@ use crate::{
 
 const MOST_BLOCKS: usize = 1 << 20;
 const MOST_PASSES: u32 = 120;
+const MOST_PLANES: usize = 100;
 const BLOCK_SIZE: usize = 80;
 const PIECE_SIZE: usize = 24;
 
@@ -49,29 +50,35 @@ pub(crate) struct Grid {
 }
 
 impl Grid {
-    fn new(area: Area, (across, down): (u32, u32)) -> Self {
-        let mut blocks = Vec::new();
-        let columns = area.left >> across..area.right.div_ceil(1 << across).max(area.left >> across);
-        let rows = area.top >> down..area.bottom.div_ceil(1 << down).max(area.top >> down);
-        let wide = columns.len();
-        if area.count() > 0 {
-            blocks.reserve_exact(wide * rows.len());
-            for y in rows.clone() {
-                for x in columns.clone() {
-                    let whole = Area {
-                        left: x << across,
-                        top: y << down,
-                        right: (x + 1) << across,
-                        bottom: (y + 1) << down,
-                    };
-                    let area = whole.within(area);
-                    blocks.push(Block { area, empty: 0, passes: 0, length: 3, pieces: Vec::new() });
-                }
-            }
-        }
-        let high = if blocks.is_empty() { 0 } else { rows.len() };
-        Self { wide, included: Tree::new(wide, high), empty: Tree::new(wide, high), blocks }
+    fn new(area: Area, block: (u32, u32)) -> Self {
+        let places = places(area, block);
+        let (wide, high) = (places.width(), places.height());
+        let blocks = (places.top..places.bottom).flat_map(|y| (places.left..places.right).map(move |x| (x, y)));
+        let blocks = blocks.map(|corner| Block {
+            area: square(corner, block).within(area),
+            empty: 0,
+            passes: 0,
+            length: 3,
+            pieces: Vec::new(),
+        });
+        Self { wide, included: Tree::new(wide, high), empty: Tree::new(wide, high), blocks: blocks.collect() }
     }
+}
+
+fn places(area: Area, (across, down): (u32, u32)) -> Area {
+    if area.count() == 0 {
+        return Area::default();
+    }
+    Area {
+        left: area.left >> across,
+        top: area.top >> down,
+        right: area.right.div_ceil(1 << across),
+        bottom: area.bottom.div_ceil(1 << down),
+    }
+}
+
+fn square((x, y): (u32, u32), (across, down): (u32, u32)) -> Area {
+    Area { left: x << across, top: y << down, right: (x + 1) << across, bottom: (y + 1) << down }
 }
 
 #[derive(Default)]
@@ -105,17 +112,15 @@ impl Level {
 
     fn place(&self, index: usize, tile: Area) -> (u64, u64) {
         let (x, y) = self.corner(index);
-        let place = |n: u32, exponent: u32, scale: u64, least: u32| ((u64::from(n) << exponent) * scale).max(least.into());
+        let place =
+            |n: u32, exponent: u32, scale: u64, least: u32| ((u64::from(n) << exponent) * scale).max(least.into());
         (place(y, self.precinct.1, self.scale.1, tile.top), place(x, self.precinct.0, self.scale.0, tile.left))
     }
 
-    fn grids(&self, index: usize) -> Vec<Grid> {
-        let (x, y) = self.corner(index);
+    fn areas(&self, index: usize) -> impl Iterator<Item = Area> {
         let halved = u32::from(self.bands.len() > 1);
-        let (across, down) = (self.precinct.0 - halved, self.precinct.1 - halved);
-        let whole =
-            Area { left: x << across, top: y << down, right: (x + 1) << across, bottom: (y + 1) << down };
-        self.bands.iter().map(|band| Grid::new(whole.within(band.area), self.block)).collect()
+        let whole = square(self.corner(index), (self.precinct.0 - halved, self.precinct.1 - halved));
+        self.bands.iter().map(move |band| whole.within(band.area))
     }
 }
 
@@ -263,7 +268,7 @@ impl<'a, L: Limits> Packets<'a, L> {
                 }
             }
             _ => {
-                for (_, component, level, index) in places(planes, order, levels, components, self.tile) {
+                for (_, component, level, index) in route(planes, order, levels, components, self.tile) {
                     let place = &mut planes[component][level];
                     for layer in 0..layers {
                         self.spend(1)?;
@@ -292,74 +297,87 @@ impl<'a, L: Limits> Packets<'a, L> {
             Some(packed) => Bits::new(packed, self.head),
             None => Bits::new(self.data, self.at),
         };
-        let mut body = 0;
         let mut added = Vec::new();
-        if bits.bit()? == 1 {
-            if level.precincts[index].grids.is_empty() {
-                let grids = level.grids(index);
-                self.blocks += grids.iter().map(|grid| grid.blocks.len()).sum::<usize>();
-                if self.blocks > MOST_BLOCKS {
+        let size = if bits.bit()? == 1 { self.header(level, index, layer, modes, &mut bits, &mut added)? } else { 0 };
+        *(if self.packed.is_some() { &mut self.head } else { &mut self.at }) = bits.end();
+        if kept {
+            self.pieces += added.len();
+            self.hold()?;
+            for (grid, block, mut piece) in added {
+                piece.at = piece.at.saturating_add(self.at).min(self.data.len());
+                piece.size = piece.size.min((self.data.len() - piece.at) as u32);
+                level.precincts[index].grids[grid].blocks[block].pieces.push(piece);
+            }
+        }
+        self.at = self.at.checked_add(size)?;
+        self.packed.map_or(self.at < self.data.len(), |packed| self.head < packed.len()).then_some(())
+    }
+
+    fn hold(&mut self) -> Option<()> {
+        self.stopped |= !self.limits.hold(self.held + self.blocks * BLOCK_SIZE + self.pieces * PIECE_SIZE);
+        (!self.stopped).then_some(())
+    }
+
+    fn header(
+        &mut self,
+        level: &mut Level,
+        index: usize,
+        layer: usize,
+        modes: u8,
+        bits: &mut Bits<'_>,
+        added: &mut Vec<(usize, usize, Piece)>,
+    ) -> Option<usize> {
+        if level.precincts[index].grids.is_empty() {
+            self.blocks += level.areas(index).map(|area| places(area, level.block).count()).sum::<usize>();
+            if self.blocks > MOST_BLOCKS {
+                return None;
+            }
+            self.hold()?;
+            level.precincts[index].grids = level.areas(index).map(|area| Grid::new(area, level.block)).collect();
+        }
+        let mut body = 0usize;
+        for (at, grid) in level.precincts[index].grids.iter_mut().enumerate() {
+            self.spend(grid.blocks.len())?;
+            for (place, block) in grid.blocks.iter_mut().enumerate() {
+                if block.passes > 0 {
+                    if bits.bit()? == 0 {
+                        continue;
+                    }
+                } else {
+                    let (x, y) = (place % grid.wide, place / grid.wide);
+                    if grid.included.reach(x, y, layer + 1, bits)?.is_none() {
+                        continue;
+                    }
+                    block.empty = grid.empty.reach(x, y, MOST_PLANES, bits)??;
+                }
+                let mut passes = bits.passes()?;
+                if passes + u32::from(block.passes) > MOST_PASSES {
                     return None;
                 }
-                level.precincts[index].grids = grids;
-            }
-            for (at, grid) in level.precincts[index].grids.iter_mut().enumerate() {
-                self.spend(grid.blocks.len())?;
-                for (place, block) in grid.blocks.iter_mut().enumerate() {
-                    let (x, y) = (place % grid.wide, place / grid.wide);
-                    if block.passes > 0 {
-                        if bits.bit()? == 0 {
-                            continue;
-                        }
-                    } else {
-                        if grid.included.reach(x, y, layer + 1, &mut bits)?.is_none() {
-                            continue;
-                        }
-                        block.empty = grid.empty.reach(x, y, 100, &mut bits)??;
-                    }
-                    let mut passes = bits.passes()?;
-                    if passes + u32::from(block.passes) > MOST_PASSES {
+                while bits.bit()? == 1 {
+                    block.length += 1;
+                    if block.length > 32 {
                         return None;
                     }
-                    while bits.bit()? == 1 {
-                        block.length += 1;
-                        if block.length > 32 {
-                            return None;
-                        }
-                    }
-                    while passes > 0 {
-                        let (room, first) = room(modes, block.passes.into());
-                        let count = passes.min(room);
-                        let size = bits.number((u32::from(block.length) + count.ilog2()).min(32))?;
-                        if kept {
-                            added.push((at, place, block.pieces.len()));
-                            block.pieces.push(Piece { at: body, size, passes: count as u8, first });
-                        }
-                        body = body.checked_add(size as usize)?;
-                        block.passes += count as u8;
-                        passes -= count;
-                    }
+                }
+                while passes > 0 {
+                    let (room, first) = room(modes, block.passes.into());
+                    let count = passes.min(room);
+                    let size = bits.number((u32::from(block.length) + count.ilog2()).min(32))?;
+                    added.push((at, place, Piece { at: body, size, passes: count as u8, first }));
+                    body = body.checked_add(size as usize)?;
+                    block.passes += count as u8;
+                    passes -= count;
                 }
             }
         }
-        let end = bits.end();
-        *(if self.packed.is_some() { &mut self.head } else { &mut self.at }) = end;
-        self.pieces += added.len();
-        for (grid, block, piece) in added {
-            let piece = &mut level.precincts[index].grids[grid].blocks[block].pieces[piece];
-            piece.at = piece.at.saturating_add(self.at).min(self.data.len());
-            piece.size = piece.size.min((self.data.len() - piece.at) as u32);
-        }
-        self.at = self.at.checked_add(body)?;
-        self.stopped |= !self.limits.hold(self.held + self.blocks * BLOCK_SIZE + self.pieces * PIECE_SIZE);
-        let more = self.packed.map_or(self.at < self.data.len(), |packed| self.head < packed.len());
-        (!self.stopped && more).then_some(())
+        Some(body)
     }
 }
 
 type Place = ([u64; 4], usize, usize, usize);
 
-fn places(
+fn route(
     planes: &[Vec<Level>],
     order: Order,
     levels: Range<usize>,

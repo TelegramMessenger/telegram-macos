@@ -4,6 +4,7 @@ use crate::{
     codestream::Codestream,
     threads::each,
     tile::{Plane, threads},
+    wavelet::Wave,
 };
 
 const BAND: usize = 32;
@@ -53,13 +54,9 @@ fn scaled(value: usize, depth: u32) -> u8 {
     ((value.min(most) * 255 + most / 2) / most) as u8
 }
 
-fn rgb(pixel: &mut [u8]) {
-    if let [y, u, v] = pixel {
-        let (luma, blue, red) = (f32::from(*y), f32::from(*u) - 128., f32::from(*v) - 128.);
-        *y = (luma + 1.402 * red + 0.5) as u8;
-        *u = (luma - 0.344_136 * blue - 0.714_136 * red + 0.5) as u8;
-        *v = (luma + 1.772 * blue + 0.5) as u8;
-    }
+fn rgb(pixel: &mut [u8; 3]) {
+    let [luma, blue, red] = pixel.map(f32::from);
+    *pixel = f32::mix([luma, blue - 128., red - 128.]).map(|value| (value + 0.5) as u8);
 }
 
 pub(crate) fn picture(
@@ -71,7 +68,7 @@ pub(crate) fn picture(
     limits: &mut impl Limits,
 ) -> Option<Picture> {
     let size = stream.size(halvings);
-    let count = size.0.checked_mul(size.1)?;
+    let count = size.0.checked_mul(size.1).filter(|&count| count > 0)?;
     let palette = container.palette.as_ref().filter(|_| !options.indices && !container.channels.is_empty());
     let channel = |index: usize, column: Option<usize>| {
         let depth = stream.components.get(index)?.depth.min(16);
@@ -127,16 +124,21 @@ pub(crate) fn picture(
         let step = channels.len();
         let mut samples = vec![0; count * step];
         let bands = samples.chunks_mut(size.0 * step * BAND).enumerate();
-        each(bands, threads(count * step, 1 << 18), || {}, |(band, output)| {
-            for (row, output) in output.chunks_exact_mut(size.0 * step).enumerate() {
-                for (x, channel) in channels.iter().enumerate() {
-                    channel.write((x, band * BAND + row), size, output, step);
+        each(
+            bands,
+            threads(count * step, 1 << 18),
+            || {},
+            |(band, output)| {
+                for (row, output) in output.chunks_exact_mut(size.0 * step).enumerate() {
+                    for (x, channel) in channels.iter().enumerate() {
+                        channel.write((x, band * BAND + row), size, output, step);
+                    }
+                    if mixed {
+                        output.as_chunks_mut().0.iter_mut().for_each(rgb);
+                    }
                 }
-                if mixed {
-                    output.chunks_exact_mut(3).for_each(rgb);
-                }
-            }
-        });
+            },
+        );
         samples
     };
     let colors: Vec<_> = colors.into_iter().map(|(_, channel)| channel).collect();

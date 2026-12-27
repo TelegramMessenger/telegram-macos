@@ -11,14 +11,17 @@ impl<'a> Input<'a> {
     pub fn take(&mut self, count: usize) -> Option<&'a [u8]> {
         self.0.split_off(..count)
     }
+    pub fn array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        self.take(N)?.try_into().ok()
+    }
     pub fn byte(&mut self) -> Option<u8> {
         self.take(1).map(|b| b[0])
     }
     pub fn word(&mut self) -> Option<u16> {
-        self.take(2)?.as_array().copied().map(u16::from_be_bytes)
+        self.array().map(u16::from_be_bytes)
     }
     pub fn long(&mut self) -> Option<u32> {
-        self.take(4)?.as_array().copied().map(u32::from_be_bytes)
+        self.array().map(u32::from_be_bytes)
     }
 }
 
@@ -44,7 +47,7 @@ impl Area {
         Self { left: across(self.left), top: down(self.top), right: across(self.right), bottom: down(self.bottom) }
     }
     pub fn halved(&self, times: usize) -> Self {
-        let half = |v: u32| (u64::from(v) + (1 << times) - 1 >> times) as u32;
+        let half = |v: u32| ((u64::from(v) + (1 << times) - 1) >> times) as u32;
         self.map(half, half)
     }
     pub fn within(&self, other: Self) -> Self {
@@ -190,7 +193,7 @@ fn set<Value: Clone>(place: &mut Option<(u8, Value)>, rank: u8, value: &Value) {
 }
 
 fn style(input: &mut Input<'_>, flags: u8) -> Option<Style> {
-    let [levels, width, height, modes, filter] = *input.take(5)?.as_array()?;
+    let [levels, width, height, modes, filter] = input.array()?;
     let (levels, width, height) = (usize::from(levels), u32::from(width) + 2, u32::from(height) + 2);
     if levels > MOST_LEVELS || width > 10 || height > 10 || width + height > 12 || modes & 0xc0 != 0 || filter > 1 {
         return None;
@@ -219,7 +222,7 @@ fn steps(input: &mut Input<'_>) -> Option<Steps> {
 #[derive(Default)]
 pub(crate) struct Tile<'a> {
     pub parts: Vec<&'a [u8]>,
-    pub headers: Vec<(u8, &'a [u8])>,
+    pub headers: Vec<((usize, u8), &'a [u8])>,
     pub packed: Vec<u8>,
     pub markers: Vec<(u8, &'a [u8])>,
 }
@@ -327,7 +330,7 @@ impl<'a> Codestream<'a> {
                 marker if marker >> 8 == 0xff => {
                     let body = segment(&mut input)?;
                     match marker as u8 {
-                        0x61 => tile.headers.push((*body.first()?, &body[1..])),
+                        0x61 => tile.headers.push(((tile.parts.len(), *body.first()?), &body[1..])),
                         marker @ (0x52 | 0x53 | 0x5c..=0x5f) => tile.markers.push((marker, body)),
                         _ => {}
                     }

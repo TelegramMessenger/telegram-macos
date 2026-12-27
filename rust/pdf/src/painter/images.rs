@@ -6,7 +6,7 @@ use crate::{
     color::{Color, ColorSpace},
     function::Function,
     matrix::Matrix,
-    picture::{Picture, Plate, Veil},
+    picture::{Picture, Plate, Veil, steps},
     space,
 };
 use path_raster::{Contours, Point, light};
@@ -116,13 +116,6 @@ fn extent(matrix: Matrix) -> Point {
     [(a * a + b * b).sqrt(), (c * c + d * d).sqrt()]
 }
 
-fn steps([wide, tall]: Point, width: i64, height: i64) -> Steps {
-    fn step(pixels: i64, length: f64) -> usize {
-        ((pixels as f64 / length.max(1.)) as usize).clamp(1, 4096)
-    }
-    (step(width, wide), step(height, tall))
-}
-
 fn frame(matrix: Matrix) -> Contours {
     let mut corners = PageBox { left: 0., bottom: 0., right: 1., top: 1. }.corners().map(|p| matrix.apply(p));
     let [a, b, c, d, ..] = matrix.0;
@@ -196,7 +189,14 @@ impl<'a> Painter<'_, 'a> {
         lexer.at = (end + 2).min(bytes.len());
         if self.hidden == 0
             && !self.text_only
-            && let Some(plate) = Plate::read(bytes.shared_slice(start..end), &dict, resources, self.file, false)
+            && let Some(plate) = Plate::read(
+                bytes.shared_slice(start..end),
+                &dict,
+                resources,
+                self.file,
+                false,
+                extent(self.state.matrix),
+            )
         {
             self.draw_plate(&plate, None, None, None, resources);
         }
@@ -213,12 +213,14 @@ impl<'a> Painter<'_, 'a> {
         if let Some(picture) = reference.and_then(|key| self.pictures.get(key, steps(size, width, height))) {
             return draw(&mut self.canvas, &self.state, picture, &mut self.file.budget);
         }
-        let Some(plate) = Plate::read(self.file.plain(stream), dict, resources, self.file, false) else { return };
+        let Some(mut plate) = Plate::read(self.file.plain(stream), dict, resources, self.file, false, size) else {
+            return;
+        };
         let mut veil = None;
         let mut matte = None;
         if let Some(mask) = self.file.stream(dict.get("SMask")).or_else(|| self.file.stream(dict.get("Mask")))
             && !plate.is_stencil()
-            && let Some(other) = Plate::read(self.file.plain(&mask), &mask.dictionary, resources, self.file, true)
+            && let Some(other) = Plate::read(self.file.plain(&mask), &mask.dictionary, resources, self.file, true, size)
         {
             let (across, down) = steps(size, other.width() as i64, other.height() as i64);
             veil = other.veil(across, down, &mut self.file.budget);
@@ -226,13 +228,16 @@ impl<'a> Painter<'_, 'a> {
                 if let Some(veil) = &mut veil {
                     veil.turn();
                 }
-            } else if other.width() == plate.width()
-                && other.height() == plate.height()
+            } else if other.whole() == plate.whole()
                 && let Some(input) = self.file.numbers(mask.dictionary.get("Matte"))
                 && input.len() == plate.space().components()
             {
                 matte = Some(plate.space().color(&input, &mut self.file.budget).map(|n| n * 255.));
             }
+        } else if let Some(other) = plate.opacity() {
+            let (across, down) = steps(size, other.width() as i64, other.height() as i64);
+            veil = other.veil(across, down, &mut self.file.budget);
+            matte = plate.is_premultiplied().then_some([0.; 4]);
         }
         self.draw_plate(&plate, reference, veil, matte, resources);
     }
@@ -265,7 +270,8 @@ impl<'a> Painter<'_, 'a> {
         let picture = if let Some(key) = reference
             && picture.pixels().len() < MOST_PICTURES / 4
         {
-            self.pictures.insert(key, (across, down), picture)
+            let (width, height) = plate.whole();
+            self.pictures.insert(key, steps(size, width as i64, height as i64), picture)
         } else {
             &picture
         };
@@ -408,7 +414,7 @@ mod tests {
     fn none_separation_leaves_the_background_visible_without_an_explicit_mask() {
         let mut file = file();
         let dict = values(b"/W 1 /H 1 /CS [/Separation /None /DeviceGray <</FunctionType 2 /Domain [0 1] /N 1>>] ID");
-        let plate = Plate::read(Bytes::new(&[42]), &dict, &Dict::default(), &mut file, false).expect("plate");
+        let plate = Plate::read(Bytes::new(&[42]), &dict, &Dict::default(), &mut file, false, [1.; 2]).expect("plate");
         let matrix = Matrix([40., 0., 0., 20., 0., 0.]);
         let back = matrix.inverse().expect("inverse");
         for smooth in [false, true] {
@@ -436,7 +442,7 @@ mod tests {
     fn picture_cache_uses_both_steps_and_releases_evicted_buffers() {
         let mut file = file();
         let dict = values(b"/W 1 /H 1 /CS /G ID");
-        let plate = Plate::read(Bytes::new(&[42]), &dict, &Dict::default(), &mut file, false).expect("plate");
+        let plate = Plate::read(Bytes::new(&[42]), &dict, &Dict::default(), &mut file, false, [1.; 2]).expect("plate");
         let mut pictures = Pictures::default();
         let key = |number| Reference { number, generation: 1 };
         let mut picture = || plate.picture(1, 1, None, None, false, &mut file.budget).expect("picture");

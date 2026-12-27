@@ -29,7 +29,16 @@ const fn zeros(kind: usize) -> [u8; 512] {
     let mut table = [0; 512];
     let mut near = 0;
     while near < 512 {
-        let bit = [near & 1, near >> 1 & 1, near >> 2 & 1, near >> 3 & 1, near >> 5 & 1, near >> 6 & 1, near >> 7 & 1, near >> 8 & 1];
+        let bit = [
+            near & 1,
+            near >> 1 & 1,
+            near >> 2 & 1,
+            near >> 3 & 1,
+            near >> 5 & 1,
+            near >> 6 & 1,
+            near >> 7 & 1,
+            near >> 8 & 1,
+        ];
         let corners = bit[0] + bit[2] + bit[5] + bit[7];
         let (mut across, mut down) = (bit[3] + bit[4], bit[1] + bit[6]);
         if kind == 1 {
