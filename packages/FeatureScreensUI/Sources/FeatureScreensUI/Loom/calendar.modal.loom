@@ -186,7 +186,7 @@ Surface(role: "page") {
         VStack(spacing: 0, alignment: .leading) {
             dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, options: modalOptions, fit: true, gridWidth: 356, backingScale: backingScale, transitionDirection: transitionDirection, bottomPadding: 10) {
                 slot header(grid, title) {
-                    TextButton(title: title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "theme:Icon_GeneralNext:accent", imageRight: true)
+                    TextButton(title: title, size: 15, weight: "medium", color: "text", scale: 1.03, image: "theme:Icon_GeneralNext:accent", imageRight: true, mirrorImage: true)
                         .id("year").onTap { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }.onMenu { ui.menu("yearPicked", dates.years(grid?.today, modalOptions)) }
                 }
                 slot week(week, index, width) {

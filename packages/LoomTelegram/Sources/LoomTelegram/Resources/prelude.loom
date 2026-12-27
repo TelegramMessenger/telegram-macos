@@ -873,9 +873,9 @@ component ImageButton(image, width = 0, height = 0, background = "", hover = "",
         .background(selected && enabled && highlight != "" ? highlight : background).hoverColor(selected ? "" : hover).pressColor(highlight)
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled).cursor(cursor)
 }
-component TextButton(title, size = 13, weight = "regular", color = "accent", background = "", hover = "", highlight = "", radius = 0, width = 0, height = 0, padH = 0, padV = 0, scale = 1, enabled = true, selected = false, image = "", imageRight = false, gap = 6, highlightColor = "", subtitle = "", subtitleColor = "", subtitleSize = 0, textOffsetX = 0, textOffsetY = 0, cursor = "", loading = false) {
+component TextButton(title, size = 13, weight = "regular", color = "accent", background = "", hover = "", highlight = "", radius = 0, width = 0, height = 0, padH = 0, padV = 0, scale = 1, enabled = true, selected = false, image = "", imageRight = false, mirrorImage = false, gap = 6, highlightColor = "", subtitle = "", subtitleColor = "", subtitleSize = 0, textOffsetX = 0, textOffsetY = 0, cursor = "", loading = false) {
     TextButtonFrame(title: title, enabled: enabled, selected: selected, loading: loading) {
-        if image != "" && !imageRight { Image(image) }
+        if image != "" && !imageRight { Image(image).flipsForRightToLeft(mirrorImage) }
         if subtitle != "" {
             VStack(spacing: 1, alignment: image != "" ? .leading : .center) {
                 Text(title).font(size: size, weight: weight).color(selected && highlightColor != "" ? highlightColor : color).pressTint(selected ? "" : highlightColor).lineLimit(1).textAlign(.center).opacity(enabled ? 1 : 0.5)
@@ -889,7 +889,7 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         } else {
             Text(title).font(size: size, weight: weight).color(selected && highlightColor != "" ? highlightColor : color).pressTint(selected ? "" : highlightColor).lineLimit(1).textAlign(.center).frame(maxWidth: image == "" && width > 0 ? "infinity" : nil).opacity(enabled ? 1 : 0.5).offsetX(textOffsetX).offsetY((image != "" && !imageRight ? -1 : 0) + textOffsetY)
         }
-        if image != "" && imageRight { Image(image) }
+        if image != "" && imageRight { Image(image).flipsForRightToLeft(mirrorImage) }
     }.spacing(gap).justify(.center).pixelCenter(image != "" || subtitle != "" ? "round" : false)
         .padding(leading: round(padH / 2), trailing: padH - round(padH / 2), top: floor(padV / 2), bottom: padV - floor(padV / 2))
         .frame(width: width > 0 ? width : nil, height: height > 0 ? height : nil)
@@ -1280,7 +1280,7 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
         }
         if key != "" { Text(keyLabel(key)).font(.body).color("text@0.25").lineLimit(1).opacity(enabled ? 1 : 0.8).smoothFonts().padding(top: 1) }
-        if submenu || arrowSpace { Image("icon.menuMore").opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
+        if submenu || arrowSpace { Image("icon.menuMore").flipsForRightToLeft().opacity(!submenu ? 0 : enabled ? 0.85 : 0.4).padding(leading: 2) }
         if lock != "" && checked { Image(lock).padding(trailing: 4) } else if lock != "" { Image(lock).offset(x: (lockWidth - 9) / 2) }
         if checked { Image(checkImage).frame(width: 9, height: 18).contentMode("center").opacity(enabled ? 1 : 0.4) }
         if badgeSpace {
@@ -3529,7 +3529,7 @@ component ActionButton(title = "", width = 0, height = 0, inset = 0, labelWidth 
     } else if variant == "dialog" {
         TextButton(title: title, size: 14, weight: "semibold", color: enabled ? "accent" : "accent@0.5", hover: "accent@0.08", highlight: "accent@0.14", radius: 4, height: 34, padH: 15, enabled: enabled).accessibility(role: "button")
     } else if variant == "nav" {
-        TextButton(title: title, weight: "medium", color: "text", height: 32, padH: 28, image: image, imageRight: next, gap: 4, textOffsetY: next ? 0 : 1)
+        TextButton(title: title, weight: "medium", color: "text", height: 32, padH: 28, image: image, imageRight: next, mirrorImage: true, gap: 4, textOffsetY: next ? 0 : 1)
             .glass(radius: 20, tintAlpha: 0.4, interactive: true)
     } else if variant == "requirement" {
         Button(title).font(size: 11).color(.secondary).padding(h: 6, v: 2).background(.background).cornerRadius(4)
