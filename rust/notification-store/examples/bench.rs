@@ -19,10 +19,14 @@ fn main() {
         let mut events = 0;
         let start = Instant::now();
         for i in 0..10_000 {
-            let key = Key { account: Some(42), identifier: i % n };
+            let key = Key::new(Some(42), &(i % n).to_string());
             let call = Call::new(black_box(request), caps);
-            events += black_box(store.post(key, call).unwrap()).commands.len();
-            events += black_box(store.acknowledge(i + 1, (i % n + 1) as u32).unwrap()).events.len();
+            events += black_box(
+                store.post(key, &call.actions.iter().map(|(action, _)| *action).collect::<Vec<_>>()).unwrap(),
+            )
+            .commands
+            .len();
+            events += black_box(store.acknowledge(i + 1, (i % n + 1) as u32)).events.len();
         }
         let micros = start.elapsed().as_secs_f64() * 100.;
         assert_eq!(events, 20_000);

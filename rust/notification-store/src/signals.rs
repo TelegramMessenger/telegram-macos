@@ -20,7 +20,9 @@ impl Store {
         if id == 0 {
             return;
         }
-        if let Some(key) = self.key(id).or_else(|| self.pending.iter().find_map(|(&k, r)| (r.id == id).then_some(k))) {
+        if let Some(key) =
+            self.key(id).or_else(|| self.pending.iter().find_map(|(k, r)| (r.id == id).then(|| k.clone())))
+        {
             self.delivered.remove(&key);
             if let Some(p) = self.pending.get_mut(&key).filter(|r| r.id == id) {
                 p.replacement_closed = true;
