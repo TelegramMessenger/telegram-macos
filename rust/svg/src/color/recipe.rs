@@ -185,8 +185,18 @@ impl<'a> Recipe<'a> {
                     child.map_or(Transfer::Identity, |child| transfer(tree, child))
                 })))
             }
-            Kind::Morphology
-            | Kind::Turbulence
+            Kind::Morphology => {
+                let radius = pair(raw(Name::Radius));
+                if radius == [0.0; 2] || radius.iter().any(|&side| side < 0.0) {
+                    Operation::Merge
+                } else {
+                    Operation::Spread {
+                        size: [0, 1].map(|i| radius[i] * scale[i].abs()),
+                        wider: raw(Name::Operator) == b"dilate",
+                    }
+                }
+            }
+            Kind::Turbulence
             | Kind::EffectImage
             | Kind::DisplacementMap
             | Kind::ConvolveMatrix

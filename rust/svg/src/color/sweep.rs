@@ -1,5 +1,6 @@
 use super::budget::Budget;
 use super::film::{Film, PixelBox, allows_pixels, rounded_level};
+use path_raster::Point;
 use std::ops::Range;
 
 type Sample = [i32; 4];
@@ -28,6 +29,17 @@ impl Film {
                 average(line, &mut old, half, half);
             })
         }
+    }
+
+    pub fn spread(&self, size: Point, wider: bool, area: PixelBox, budget: &mut Budget) -> Option<Self> {
+        let reach = size.map(|size| size.round().clamp(0.0, 4096.0) as i32);
+        let (mut ahead, mut behind) = (Vec::new(), Vec::new());
+        let horizontal = self.swept(reach[0], area.axis(0), budget, 8, |line| {
+            extreme(line, &mut ahead, &mut behind, reach[0] as usize, wider);
+        })?;
+        horizontal.swept(reach[1], area.axis(1), budget, 8, |line| {
+            extreme(line, &mut ahead, &mut behind, reach[1] as usize, wider);
+        })
     }
 
     fn swept(
@@ -114,5 +126,43 @@ fn average(line: &mut [Sample], old: &mut Vec<Sample>, before: usize, after: usi
             sum = [0, 1, 2, 3].map(|i| sum[i].wrapping_sub(values[i]));
         }
         *target = sum.map(|value| i32::from(rounded_level(value as f32 * share)));
+    }
+}
+
+fn extreme(line: &mut [Sample], ahead: &mut Vec<Sample>, behind: &mut Vec<Sample>, reach: usize, wider: bool) {
+    if reach == 0 || line.is_empty() {
+        return;
+    }
+    let pick = |first: Sample, second: Sample| {
+        [0, 1, 2, 3].map(|i| if wider { first[i].max(second[i]) } else { first[i].min(second[i]) })
+    };
+    let width = 2 * reach + 1;
+    ahead.clear();
+    ahead.extend_from_slice(line);
+    for index in 1..ahead.len() {
+        if !index.is_multiple_of(width) {
+            ahead[index] = pick(ahead[index], ahead[index - 1]);
+        }
+    }
+    behind.clear();
+    behind.extend_from_slice(line);
+    for index in (0..behind.len() - 1).rev() {
+        if !(index + 1).is_multiple_of(width) {
+            behind[index] = pick(behind[index], behind[index + 1]);
+        }
+    }
+    let last = line.len() - 1;
+    for (index, target) in line.iter_mut().enumerate() {
+        let low = index.saturating_sub(reach);
+        let high = (index + reach).min(last);
+        *target = if !wider && high - low < 2 * reach {
+            [0; 4]
+        } else if low.is_multiple_of(width) {
+            ahead[high]
+        } else if low / width == high / width {
+            behind[low]
+        } else {
+            pick(behind[low], ahead[high])
+        };
     }
 }

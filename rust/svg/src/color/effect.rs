@@ -70,6 +70,7 @@ pub(super) enum Operation {
     Flood(Tint),
     Tint(Tint),
     Blur { size: f64, axis: usize },
+    Spread { size: Point, wider: bool },
     Join(Joint),
     Sum(Color),
     Blend(Blend),
@@ -89,6 +90,7 @@ impl Effect {
         match self.operation {
             Operation::Tile(_) => None,
             Operation::Move(offset) => Some(offset.map(|side| side.abs() + 1.0)),
+            Operation::Spread { size, .. } => Some(size.map(|side| side + 1.0)),
             Operation::Blur { size, axis } => {
                 let mut reach = [0.0; 2];
                 reach[axis] = size * 3.0 + 2.0;
@@ -161,6 +163,7 @@ impl Effect {
             Operation::Tile(tile) => inputs[0].tiled(*tile, area, budget),
             Operation::Move(offset) => inputs[0].moved(*offset, area, budget),
             Operation::Blur { size, axis } => inputs[0].blurred(*size, area.axis(*axis), budget),
+            Operation::Spread { size, wider } => inputs[0].spread(*size, *wider, area, budget),
             Operation::Tint(tint) => {
                 let color = self.light(*tint);
                 inputs[0].mapped(area, self.linear, budget, 2, |light| color.map(|value| value * light[3]))
