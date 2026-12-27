@@ -484,13 +484,15 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     func sendMessage() { self.peerChat(self.effectivePeerId) }
 
+    func locationVenue(_ peer: Peer, _ location: TelegramBusinessLocation) -> Value? {
+        guard let coordinates = location.coordinates else { return nil }
+        return ["latitude": .double(coordinates.latitude), "longitude": .double(coordinates.longitude),
+                "title": .string(peer.displayTitle), "address": .string(location.address)]
+    }
     func openLocation(_ peer: Peer, _ location: TelegramBusinessLocation) {
-        if let coordinates = location.coordinates,
-           let modal = LoomScreens.modal("location.livepreview", context: context, state: [
-               "coordinate": .record(["latitude": .double(coordinates.latitude), "longitude": .double(coordinates.longitude)]),
-               "message": .string(""),
-           ], native: ["peer": peer]) {
-            _ = LoomModalMorphContext.withSource(rowMorphSource(129)) { LoomScreens.present(modal, for: context.window) }
+        guard let venue = locationVenue(peer, location) else { return }
+        _ = LoomModalMorphContext.withSource(rowMorphSource(129)) {
+            LoomScreens.open("location.preview", context: context, state: ["venue": venue], native: ["peer": peer])
         }
     }
     func openHours() { updateState { $0.businessHoursRevealed.toggle() } }

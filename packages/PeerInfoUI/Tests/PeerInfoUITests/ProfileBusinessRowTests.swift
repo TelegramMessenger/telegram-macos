@@ -13,6 +13,13 @@ final class ProfileBusinessRowTests: XCTestCase {
         UITestBootstrap.install()
     }
 
+    func testBusinessMapUsesTheProfileNameAndStreet() {
+        let peer = testUser(firstName: "Workshop"), profile = testUserArgs(peerId: peer.id)
+        let location = TelegramBusinessLocation(address: "Main St", coordinates: .init(latitude: 40.5, longitude: 10.5))
+        XCTAssertEqual(profile.locationVenue(peer, location), ["title": "Workshop", "address": "Main St", "latitude": 40.5, "longitude": 10.5])
+        XCTAssertNil(profile.locationVenue(peer, TelegramBusinessLocation(address: "Main St", coordinates: nil)))
+    }
+
     func testLocationAddressHoursAndCardWidthAlignment() throws {
         let size = CGSize(width: 360, height: 50)
         var opens = 0

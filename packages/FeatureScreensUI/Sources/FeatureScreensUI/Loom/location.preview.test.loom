@@ -18,17 +18,145 @@ test "coordinates stand in for the address only when there is none" {
 
 test "venue and user focus capture the requested map position" {
     scenario("located")
-    expect(mapRequest() == "venue-preview:51.5072,-0.1276,0.05,0")
+    expect(mapRequest() == "location-preview:51.5072,-0.1276,,0")
     handle("rightButton")
-    expect(mapRequest() == "venue-preview:51.5,-0.12,0.005,1")
+    expect(mapRequest() == "location-preview:51.5072,-0.1276,,1:51.5,-0.12,0.005")
     set(userLocation: ["latitude": 52, "longitude": 1])
-    expect(mapRequest() == "venue-preview:51.5,-0.12,0.005,1")
+    expect(mapRequest() == "location-preview:51.5072,-0.1276,,1:51.5,-0.12,0.005")
     handle("open", args: ["map_data"])
-    expect(mapRequest() == "venue-preview:51.5072,-0.1276,0.005,2")
+    expect(mapRequest() == "location-preview:51.5072,-0.1276,,2:51.5072,-0.1276,0.005")
 }
 
 test "the map fills the window behind its controls" {
     expect(element("map").frame.height == 560)
     expect(element("open-maps").frame.y > element("map").frame.height / 2)
     expect(element("open-maps").frame.y + element("open-maps").frame.height < element("map").frame.height)
+}
+
+test "a chat venue keeps its name and address with or without a distance" {
+    set(venue: ["latitude": 51.5072, "longitude": -0.1276, "title": "Lab Building", "address": "1 Sample Street"])
+    expect(placeName() == "Lab Building")
+    expect(details() == "1 Sample Street")
+    expect(element("map_data").text == "Lab Building 1 Sample Street")
+    handle("mapEvent", args: [["latitude": 51.5, "longitude": -0.12]])
+    expect(details() == "1 Sample Street • 958 meters away")
+    expect(element("map_data").text == "Lab Building 1 Sample Street • 958 meters away")
+    handle("mapEvent", args: ["denied"])
+    expect(details() == "1 Sample Street")
+    expect(element("locate").disabled)
+    handle("rightButton")
+    expect(mapRequest() == "location-preview:51.5072,-0.1276,,0")
+}
+
+test "a pin with no name has a localized title and keeps an address if supplied" {
+    scenario("untitled")
+    expect(placeName() == "Location")
+    expect(details() == "51.5072, -0.1276")
+    set(venue: ["latitude": 1, "longitude": 2, "title": "  ", "address": " 12 West Road "])
+    expect(placeName() == "Location")
+    expect(details() == "12 West Road")
+}
+
+test "a name without an address shows coordinates and then distance" {
+    set(venue: ["latitude": 51.5072, "longitude": -0.1276, "title": "Pier", "address": " "])
+    expect(placeName() == "Pier" && details() == "51.5072, -0.1276")
+    handle("mapEvent", args: [["latitude": 51.5, "longitude": -0.12]])
+    expect(details() == "958 meters away")
+}
+
+test "a long right to left name leaves both map buttons reachable" {
+    scenario("narrow")
+    expect(placeName() == venue.title && details() == venue.address)
+    expect(element("map_data").text == "\(venue.title) \(venue.address)")
+    expect(element("map_data").frame.x >= element("close").frame.x + element("close").frame.width)
+    expect(element("map_data").frame.x + element("map_data").frame.width <= element("locate").frame.x)
+    expect(element("map_data").frame.height == 40)
+    tap("map_data")
+    expect(focusRevision == 1)
+    tap("close")
+    expectCall("ui.done")
+}
+
+test "a business address stays attached to the business when locating myself" {
+    scenario("located")
+    set(venue: ["latitude": 40, "longitude": 10, "title": "Workshop", "address": "  Main Street  "])
+    tap("locate")
+    expect(placeName() == "Workshop" && details() == "Main Street • 958 meters away")
+    expect(mapRequest() == "location-preview:40,10,,1:51.5,-0.12,0.005")
+    tap("open-maps")
+    expectCall("navigate.link", args: ["https://maps.google.com/maps?q=40.000000,10.000000"])
+}
+
+test "an embedded pin cannot be replaced by a map from its parent message" {
+    set(venue: ["latitude": 1, "longitude": 2, "title": "Poll option", "address": "North pier"])
+    set(live: ["location": ["latitude": 3, "longitude": 4], "authorId": "9"])
+    handle("change", args: ["live"])
+    expect(placeName() == "Poll option" && details() == "North pier")
+    expect(mapRequest() == "location-preview:1,2,,0")
+    set(venue: ["latitude": 5, "longitude": 6, "title": "Article", "address": "West pier"])
+    handle("change", args: ["live"])
+    expect(placeName() == "Article" && details() == "West pier")
+    tap("open-maps")
+    expectCall("navigate.link", args: ["https://maps.google.com/maps?q=5.000000,6.000000"])
+}
+
+test "the live pin moves after a pan without taking back the camera until pressed" {
+    scenario("live")
+    set(live: ["location": ["latitude": 11, "longitude": 20], "authorId": "42"])
+    handle("change", args: ["live"])
+    expect(mapRequest() == "location-preview:11,20,42,0")
+    handle("mapEvent", args: ["pan"])
+    set(live: ["location": ["latitude": 12, "longitude": 20], "authorId": "42"])
+    handle("change", args: ["live"])
+    expect(mapRequest() == "location-preview:12,20,42,0:11,20,0.05")
+    handle("mapEvent", args: ["pin"])
+    expect(mapRequest() == "location-preview:12,20,42,1")
+    set(live: ["location": ["latitude": 13, "longitude": 20], "authorId": "42"])
+    handle("change", args: ["live"])
+    expect(mapRequest() == "location-preview:13,20,42,1")
+    expect(details() == "13, 20")
+}
+
+test "deleting a live message leaves its last point and author in this window" {
+    scenario("live")
+    set(live: ["location": ["latitude": 7, "longitude": -4], "authorId": "42"])
+    handle("change", args: ["live"])
+    set(live: nil)
+    handle("change", args: ["live"])
+    expect(message == nil)
+    expect(mapRequest() == "location-preview:7,-4,42,0")
+    tap("open-maps")
+    expectCall("navigate.link", args: ["https://maps.google.com/maps?q=7.000000,-4.000000"])
+}
+
+test "when live sharing ends later edits cannot move the last point" {
+    scenario("live")
+    handle("appear")
+    set(live: ["location": ["latitude": 8, "longitude": 9], "authorId": "42"])
+    handle("change", args: ["live"])
+    advance(1900)
+    expect(message != nil)
+    advance(200)
+    expect(message == nil)
+    set(live: ["location": ["latitude": 11, "longitude": 22], "authorId": "42"])
+    handle("change", args: ["live"])
+    expect(mapRequest() == "location-preview:8,9,42,0")
+}
+
+test "an expired message opens at its saved coordinates without following new changes" {
+    set(message: ["peerId": "2", "id": 3, "timestamp": 900, "offset": 0, "timeout": 100])
+    handle("appear")
+    expect(message == nil)
+    expect(mapRequest() == "location-preview:51.5072,-0.1276,,0")
+}
+
+test "long and unlimited broadcasts do not end on the first timer tick" {
+    set(message: ["peerId": "2", "id": 3, "timestamp": 900, "offset": 0, "timeout": 28800])
+    handle("appear")
+    advance(3600000)
+    expect(message.timeout == 28800)
+    set(message: ["peerId": "2", "id": 3, "timestamp": 900, "offset": 0, "timeout": 2147483647])
+    handle("appear")
+    advance(3600000)
+    expect(message.timeout == 2147483647)
 }

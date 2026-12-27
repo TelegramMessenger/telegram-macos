@@ -1,4 +1,6 @@
 requires account, venue
+meta host = "FeatureScreensUI.LocationPreviewPage"
+meta analytics = "chat.location_preview"
 meta presentation = "modal"
 meta background = "card"
 meta modalBackground = "card"
@@ -8,10 +10,14 @@ meta fixedHeight = 560
 meta aboveNativesInScrolls = true
 
 import app
+import messages
 import navigate
 import ui
 
 state venue = ["latitude": 0, "longitude": 0, "title": nil, "address": nil]
+state message = nil
+state live = nil from messages.get(message?.peerId ?? "", message?.id ?? 0)
+state authorId = nil
 state userLocation = nil
 state locateButton = ["image": "icon.locationMapLocated", "label": "VoiceOver.Common.Location"]
 state focus = nil
@@ -19,8 +25,9 @@ state span = 0.05
 state focusRevision = 0
 
 func mapRequest() {
+    let pin = "location-preview:\(venue.latitude),\(venue.longitude),\(authorId ?? ""),\(focusRevision)"
     let center = focus ?? venue
-    return "venue-preview:\(center.latitude),\(center.longitude),\(span),\(focusRevision)"
+    return focus == nil && span == 0.05 ? pin : "\(pin):\(center.latitude),\(center.longitude),\(span)"
 }
 func centerMap(target, delta) {
     focus = target
@@ -30,15 +37,60 @@ func centerMap(target, delta) {
 func radians(degrees) = degrees * 3.141592653589793 / 180
 func metersBetween(from, to) {
     let h = pow(sin(radians(to.latitude - from.latitude) / 2), 2) + cos(radians(from.latitude)) * cos(radians(to.latitude)) * pow(sin(radians(to.longitude - from.longitude) / 2), 2)
-    return 2 * 6371008.8 * atan2(sqrt(h), sqrt(1 - h))
+    return 2 * 6371008.8 * atan2(sqrt(h), sqrt(max(0, 1 - h)))
+}
+func placeName() {
+    let name = trim(venue.title ?? "")
+    return name == "" ? l10n("LocationPreview.Location") : name
 }
 func coordinateText() = "\(venue.latitude), \(venue.longitude)"
 func distanceText() = userLocation == nil ? coordinateText() : l10n("LocationPreview.DistanceAway", app.formatDistance(metersBetween(venue, userLocation)))
-func details() = venue.address == nil ? distanceText() : userLocation == nil ? venue.address : "\(venue.address) \(l10n("bullet")) \(distanceText())"
+func details() {
+    let address = trim(venue.address ?? "")
+    return address == "" ? distanceText() : userLocation == nil ? address : "\(address) \(l10n("bullet")) \(distanceText())"
+}
+
+on appear() {
+    emit("checkExpiry")
+}
+
+on checkExpiry() {
+    if message != nil && message.timeout != 2147483647 {
+        let remaining = message.timestamp + message.timeout - message.offset - app.now()
+        if remaining > 3600 {
+            after(3600) { emit("checkExpiry") }
+        } else if remaining > 0 {
+            after(remaining) { message = nil }
+        } else {
+            message = nil
+        }
+    }
+}
+
+on change(name) {
+    if name == "live" && message != nil {
+        if live?.location != nil {
+            venue = [...venue, ...live.location]
+            authorId = live.authorId ?? ""
+        } else if authorId != nil {
+            message = nil
+        }
+    }
+}
+
+on mapEvent(event) {
+    if event == "pin" {
+        centerMap(nil, 0.05)
+    } else if event == "pan" {
+        focus = focus ?? venue
+    } else {
+        userLocation = event == "denied" ? nil : event
+    }
+}
 
 on open(id) {
     if id == "map_data" {
-        centerMap(venue, 0.005)
+        centerMap(nil, 0.005)
     }
 }
 
@@ -60,9 +112,9 @@ component MapCircleButton(image, label, id) {
 }
 
 component VenuePill() {
-    MapPill(title: venue.title ?? l10n("LocationPreview.Location"), detail: details())
+    MapPill(title: placeName(), detail: details())
         .id("map_data")
-        .accessibility(venue.title ?? l10n("LocationPreview.Location"), role: "button", value: venue.address)
+        .accessibility(placeName(), role: "button", value: details())
         .onTap { emit("open", "map_data") }
 }
 
@@ -70,13 +122,8 @@ LocationPreviewPage {
     ZStack(alignment: .topLeading) {
         Media(mapRequest())
             .fillWidth().fillHeight().id("map")
-            .onChange {
-                if newValue == "pin" {
-                    centerMap(venue, 0.05)
-                } else {
-                    userLocation = newValue
-                }
-            }
+            .accessibility(l10n("LocationPreview.Location"), role: "image")
+            .onChange { emit("mapEvent", newValue) }
         VStack(spacing: 0) {
             HStack(spacing: 10, alignment: .center) {
                 MapCircleButton(image: "icon.modalClose", label: "Navigation.Close", id: "close").onTap { ui.done() }
@@ -84,6 +131,7 @@ LocationPreviewPage {
                 VenuePill().frame(maxWidth: 260)
                 Spacer()
                 MapCircleButton(image: locateButton.image, label: locateButton.label, id: "locate").onTap { emit("rightButton") }
+                    .disabled(userLocation == nil)
                     .opacity(userLocation == nil ? 0.5 : 1)
             }.padding(h: 14, top: 14)
             Spacer()
