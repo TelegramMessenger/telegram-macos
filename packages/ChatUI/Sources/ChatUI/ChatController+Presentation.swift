@@ -95,13 +95,12 @@ extension ChatController {
             genericView.history.notifyScrollHandlers()
         }
 
+        page?.slidesWithTrailingPane = value.monoforumState == nil
         let chrome = chromePresentation(value, previous: oldValue)
         if case let .record(sidebar)? = chrome?["sidebar"] {
             updateForumSidebar(value)
             let restored = genericView.updateMonoforumState(state: value.monoforumState, items: value.monoforumTopics, threadId: value.chatLocation.threadId, sidebarMode: sidebar["mode"]?.isTruthy == true, saved: sidebar["saved"]?.isTruthy == true, wasSaved: sidebar["wasSaved"]?.isTruthy == true, inherited: inheritedSidebarOpen, available: forumSidebarController != nil, animated: animated)
-            if restored {
-                inheritedSidebarOpen = false
-            }
+            if restored { inheritedSidebarOpen = false }
             if let page = self.page { context.bindings.panes?.setTopics(owner: page, page: forumSidebarController, open: genericView.forumSidebarOpen) }
         }
 
