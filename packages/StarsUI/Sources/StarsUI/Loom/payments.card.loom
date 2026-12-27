@@ -31,8 +31,11 @@ state saveInfo = false
 state showCVCError = false
 state pending = false
 state finished = false
+state unsaved = false from ui.unsaved(hasDraft())
 state canClose = true
 state button = ["loading": false]
+
+func hasDraft() = !pending && !finished && any([number, expiry, cvc, holder, zip], value => trim(value) != "")
 
 func prefix(number, length) = text.number(substring(number, 0, length)) ?? 0
 func bin(number, length) = text.number(substring(padEnd(number, length, "0"), 0, length)) ?? 0
