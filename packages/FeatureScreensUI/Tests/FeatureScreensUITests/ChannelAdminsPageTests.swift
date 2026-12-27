@@ -13,6 +13,18 @@ private func words(_ values: Int32...) -> Data { values.withUnsafeBytes { Data($
 private func title(_ text: String) -> Data { Data([3]) + Data(text.utf8) }
 
 final class ChannelAdminsPageTests: OfflinePageTestCase {
+    private final class JoinServer: OfflineServer {
+        let sent = Atomic<[(flags: Int32, request: Data)]>(value: [])
+
+        override func add(_ request: NetworkEngineRequest) -> Disposable {
+            if let found = request.payload.range(of: words(248260120)) {
+                let flags = request.payload[found.upperBound...].prefix(4).reversed().reduce(Int32(0)) { $0 << 8 | Int32($1) }
+                _ = sent.modify { $0 + [(flags, request.payload[found.upperBound...])] }
+            }
+            return EmptyDisposable
+        }
+    }
+
     private final class Server: OfflineServer {
         let answer = Atomic<Data?>(value: nil), saved = Atomic<[Data]>(value: [])
 
@@ -54,6 +66,19 @@ final class ChannelAdminsPageTests: OfflinePageTestCase {
             })
             wait(for: [answered], timeout: 15)
             XCTAssertEqual(server.saved.swap([]), item.saved, item.name)
+        }
+    }
+
+    func testTurningJoinRequestsOffTakesThemFromTheBot() throws {
+        let server = JoinServer(), chat = testChannel(7, accessHash: .genericPublic(1), broadcast: false), bot = testUser(2, accessHash: .personal(1))
+        try open(server) { $0.updatePeersInternal([chat, bot]) { $1 } }
+        let page = try XCTUnwrap(ChannelAdminPage(LoomScreenArguments(account: context, native: ["peerId": chat.id, "adminId": bot.id])))
+        for on in [true, false] {
+            page.perform(try XCTUnwrap(LoomActionRequest(.channelAdminJoinRequests, [.string(String(chat.id.toInt64())), .string(String(bot.id.toInt64())), "", .bool(on)])), call: LoomCall { _, _ in })
+            try wait { !server.sent.with { $0 }.isEmpty }
+            let sent = server.sent.swap([])[0]
+            XCTAssertEqual(sent.flags, 1, "the bot field is sent")
+            XCTAssertEqual(sent.request.range(of: words(-1182234929)) != nil, !on, "the empty bot is sent only to take the requests away")
         }
     }
 

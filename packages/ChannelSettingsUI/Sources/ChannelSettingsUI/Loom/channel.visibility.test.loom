@@ -250,6 +250,21 @@ test "Everyone still turns the approval off when it is saved" {
     expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": "everyone", "approve": false]], count: 1)
 }
 
+test "join settings switched back are not sent again" {
+    set(peerId: "100", data: [
+        "ready": true, "kind": "supergroup", "addressName": "old_group", "prefix": "https://t.me/", "displayPrefix": "t.me/",
+        "isNew": false, "link": nil, "joined": [], "canOpenLink": true,
+        "admined": [], "adminedCount": 0, "isPremium": false, "premiumIsBlocked": false, "freeLimit": 10, "premiumLimit": 20,
+        "usernames": [], "discussion": true, "joinToSend": true, "requestToJoin": false, "copyProtected": false
+    ])
+    handle("open", args: ["everyone"])
+    handle("open", args: ["members"])
+    tap("approve")
+    tap("approve")
+    handle("done")
+    expectCall("peers.setVisibility", args: ["100", ["address": nil, "forwarding": nil, "joinToSend": nil, "approve": nil]], count: 1)
+}
+
 test "one username too many says to hide one first" {
     scenario("toggleFails")
     tap("username_old_loom")
