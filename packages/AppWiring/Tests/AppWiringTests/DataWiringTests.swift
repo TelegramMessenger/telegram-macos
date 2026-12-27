@@ -1,8 +1,9 @@
 @testable import AppWiring
+@testable import ChatExportUI
 import ChatModeTypes
 import ColorPalette
 @testable import DataUsageUI
-import FeatureScreensUI
+@testable import FeatureScreensUI
 import Foundation
 import HiddenChats
 import InAppSettings
@@ -182,6 +183,45 @@ final class DataWiringTests: WiringTestCase {
         waitUntil("It keeps its period") { timeouts() == [604_800] }
         try perform(.removeStorageExceptions, [.list([id])])
         waitUntil("No chat is left") { timeouts() == [] }
+    }
+
+    func testYourOwnChatIsSavedMessagesInFoldersStorageAndExports() throws {
+        let context = try account(), me = context.peerId, postbox = context.account.postbox, call = LoomCall(trust: .app) { _, _ in }, name = LoomPeerAvatars.savedLookNameProvider
+        LoomPeerAvatars.savedLookNameProvider = { $0 == $1 ? "saved" : "peer" }
+        defer { LoomPeerAvatars.savedLookNameProvider = name }
+        let note = StoreMessage(id: MessageId(peerId: me, namespace: Namespaces.Message.Cloud, id: 1), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_000_000,
+                                flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: me, text: "note", attributes: [], media: [])
+        var isStored = false, looks: [String: [Value?]] = [:], included = ChatListFilterIncludePeers()
+        _ = (postbox.transaction { transaction in
+            transaction.updatePeersInternal([wiringUser(me, "Media", "Lab")]) { $1 }
+            transaction.updatePeerChatListInclusion(me, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil))
+            _ = transaction.addMessages([note], location: .UpperHistoryBlock)
+            transaction.closeHistoryRange(peerId: me, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... (Int32.max - 1))
+        } |> deliverOnMainQueue).start(completed: { isStored = true })
+        waitUntil("The chat is stored") { isStored }
+        postbox.mediaBox.storageBox.add(reference: .init(peerId: me.toInt64(), messageNamespace: 0, messageId: 1), to: Data([1]), contentType: 1)
+        postbox.mediaBox.storageBox.update(id: Data([1]), size: 100)
+        included.setPeers([me])
+        let filter = ChatListFilter.filter(id: 2, title: ChatFolderTitle(text: "Work", entities: [], enableAnimations: true), emoticon: nil, data: ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: false, includePeers: included, excludePeers: [me], color: nil))
+        let folder = try XCTUnwrap(FolderSettingsPage(LoomScreenArguments(account: context, native: ["environment": context, "filter": filter]))), storage = try XCTUnwrap(DataStoragePage(LoomScreenArguments(account: context)))
+        let usage = try XCTUnwrap(StorageUsagePage(LoomScreenArguments(account: context, native: ["peerId": me])))
+        func fields(_ value: Value?) -> LoomRecord { if case let .record(fields)? = value { fields } else { [:] } }
+        func show(_ place: String, _ value: Value?) { looks[place] = [fields(value)["title"], fields(value)["avatar"]] }
+        XCTAssertTrue(storage.perform(try XCTUnwrap(LoomActionRequest(.addStorageExceptions, [.list([.string(String(me.toInt64()))])])), call, context.loomAppData))
+        let stops = [folder.observe(try XCTUnwrap(LoomReadRequest(.folderEditorState, [])), call: call) { value in ["includePeers", "excludePeers"].forEach { show($0, fields(value)[$0]?.asList?.first) } },
+                     try XCTUnwrap(storage.observe(try XCTUnwrap(LoomReadRequest(.storageExceptions, [])), call, context.loomAppData) { show("exception", fields($0.value)["items"]?.asList?.first) }),
+                     usage.observe(try XCTUnwrap(LoomReadRequest(.storageUsageScreen, [])), call: call) { show("usage", $0) }]
+        defer { stops.forEach { $0() } }
+        waitUntil("Every page shows the chat with its own name and picture") { looks.count == 4 && looks.values.allSatisfy { $0 == ["Saved Messages", "saved"] } }
+
+        let exports = try self.folder().path
+        func saved(_ file: String) -> String { (try? FileManager.default.subpathsOfDirectory(atPath: exports))?.first { $0.hasSuffix(file) }.flatMap { try? String(contentsOfFile: exports + "/" + $0, encoding: .utf8) } ?? "" }
+        try XCTUnwrap(ChatExportScreen(LoomScreenArguments(account: context, native: ["peer": wiringUser(me, "Media", "Lab")]))).finish(["media": [], "size": 0, "path": .string(exports)])
+        defer { (runningExport.session as? ExportSession)?.cancel() }
+        waitUntil("The chat has its own name, its messages have yours") { ["<title>Saved Messages", "Media Lab"].allSatisfy(saved("messages.html").contains) }
+        let all = exportAllChatsToHtml(context: context, settings: FullExportSettings(sections: .personalChats, mediaTypes: [], sizeLimit: 0, path: exports, format: .json, encrypted: false)).start()
+        defer { all.dispose() }
+        waitUntil("So it is among all chats") { [#""name": "Saved Messages""#, "Media Lab"].allSatisfy(saved("result.json").contains) }
     }
 
     func testTheSessionPagesShowWhatChangedAndRefuseAnUnknownSession() throws {

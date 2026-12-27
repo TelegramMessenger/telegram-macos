@@ -115,6 +115,8 @@ extension Peer {
 
     public var displayTitle: String { PeerDisplayRule.title(self, other: { $0.syntheticDisplayTitle }) }
 
+    public func chatTitle(for accountPeerId: PeerId) -> String { id == accountPeerId ? L.peer.savedMessages : displayTitle }
+
     public var rawDisplayTitle: String { PeerDisplayRule.raw(self) }
 
     public var compactDisplayTitle: String { PeerDisplayRule.compact(self, other: { $0.syntheticDisplayTitle }) }

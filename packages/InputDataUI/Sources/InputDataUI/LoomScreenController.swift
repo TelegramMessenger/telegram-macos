@@ -480,8 +480,6 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     public var pageSession: LoomPageContent?
     private var navigationSession: LoomPageSession? { pageSession as? LoomPageSession }
     public var isTrailingOverlay: Bool { boundState("trailingOverlayState")?.isTruthy == true }
-    public func setTrailingOverlayMode(_ overlay: Bool) { if let slot = meta["trailingOverlayState"]?.asString { set(slot, .bool(overlay)) } }
-    public func dismissTrailingOverlay() { handle("dismissOverlay") }
     open override func readyToDetach() { navigationSession?.readyToDetach() }
     open override var navigationBackTitle: String? { navigationSession?.backTitle }
     open override func nextKeyAction() -> KeyHandlerResult { navigationSession?.arrowKeyAction(forward: true) ?? super.nextKeyAction() }
