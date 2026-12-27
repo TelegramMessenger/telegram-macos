@@ -37,6 +37,13 @@ public protocol PictureInPictureControl {
     func setMode(_ mode: PictureInPictureControlMode, animated: Bool)
 }
 
+func pictureInPictureWindowOrigin(screenFrame: NSRect, contentSize: NSSize) -> NSPoint {
+    NSPoint(
+        x: screenFrame.maxX - contentSize.width - 30,
+        y: screenFrame.maxY - contentSize.height - 50
+    )
+}
+
 
 private final class PictureInPictureContentView: NSView {
     private weak var __window: Window?
@@ -327,7 +334,7 @@ fileprivate class ModernPictureInPictureVideoWindow: NSPanel {
             self.maxSize = self.rect.size.aspectFitted(frame.size)
             
             var rect = saver.rect.size.bounds
-            rect.origin = NSMakePoint(screen.frame.width - convert_s.width - 30, screen.frame.height - convert_s.height - 50)
+            rect.origin = pictureInPictureWindowOrigin(screenFrame: screen.frame, contentSize: convert_s)
 
             self.setFrame(NSMakeRect(rect.minX, rect.minY, convert_s.width, convert_s.height), display: true, animate: true)
            
