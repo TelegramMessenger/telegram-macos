@@ -36,15 +36,10 @@ missing `@available(macOS 10.15, *)`.
 
 Swift 6.4 adds the `ImplicitStrongCapture` warning, and `TelegramCore` treats warnings as errors. In
 `submodules/telegram-ios/submodules/TelegramCore/Package.swift`, replace
-`swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]),` with:
+`.unsafeFlags(["-warnings-as-errors"])` with:
 
 ```swift
-swiftSettings: [
-    .unsafeFlags([
-        "-warnings-as-errors",
-        "-Wwarning", "ImplicitStrongCapture"
-    ])
-]),
+.unsafeFlags(["-warnings-as-errors", "-Wwarning", "ImplicitStrongCapture"])
 ```
 
 ## 3. Let Xcode compile the Metal shaders

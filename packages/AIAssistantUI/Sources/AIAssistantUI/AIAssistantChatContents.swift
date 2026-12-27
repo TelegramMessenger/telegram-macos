@@ -593,7 +593,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
         if let attachment {
             title = attachment.chipLabel
         } else {
-            title = nonEmptyJoined([conversation?.title ?? AIAssistantChatContents.title, conversation?.project, place], " • ")
+            title = Self.nonEmptyJoined([conversation?.title ?? AIAssistantChatContents.title, conversation?.project, place], " • ")
         }
         return .aiAssistant(title: title, status: status)
     }
@@ -4756,7 +4756,7 @@ public final class AIAssistantChatContents: ChatCustomContentsProtocol, ChatCust
                 let caption = delivery.native?.change?.text ?? record.text
                 attributes.append(ChatQueuedMessageAttribute(caption: caption, token: delivery.token, hasFile: delivery.file != nil))
                 media.removeAll()
-                text = nonEmptyJoined([delivery.file?.name, caption], "\n")
+                text = Self.nonEmptyJoined([delivery.file?.name, caption], "\n")
             }
             if hidesWidget { text = AIAssistantLockdown.fallbackText(text) }
             if record.kind == .error {
