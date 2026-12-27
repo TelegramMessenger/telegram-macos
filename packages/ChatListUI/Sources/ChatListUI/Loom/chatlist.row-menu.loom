@@ -66,7 +66,7 @@ func topicMenu(m) = groups([
     filter([
         m.unread ? entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"]) : nil,
         !m.sensitive ? entry(l10n("ChatList.Context.Preview"), "menu_eye", ["preview"]) : nil,
-        m.pinMessages ? pinItem(m.pinned) : nil,
+        m.manageTopics ? pinItem(m.pinned) : nil,
         muteToggle(m.muted),
         m.general && m.manageTopics ? (m.generalHidden ? entry(l10n("ChatList.Context.UnhideGeneral"), "menu_show", ["generalHidden"])
             : entry(l10n("ChatList.Context.HideGeneral"), "menu_hide", ["generalHidden"])) : nil,
