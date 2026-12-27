@@ -22,6 +22,7 @@ class ChatCompactBubbleItem: HostedRowItem {
     let isFailed: Bool
     let compactReply: ChatCompactReply?
     let neighbors: MessageBubbleImageNeighbors
+    var richStatusSubscriptions: [MetaDisposable] = []
 
     init(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme,
                 incoming: Bool, itemType: ChatItemType, look: ChatHistoryStatus.Look, delivery: (sending: Bool, failed: Bool),
@@ -37,6 +38,11 @@ class ChatCompactBubbleItem: HostedRowItem {
         compactReply = reply
         self.neighbors = neighbors
         super.init(size, stableId: entry.stableId)
+    }
+
+    deinit {
+        guard !richStatusSubscriptions.isEmpty else { return }
+        Queue.mainQueue().async { [richStatusSubscriptions] in richStatusSubscriptions.forEach { $0.dispose() } }
     }
 
     final override var backdorColor: PlatformColor { .clear }
