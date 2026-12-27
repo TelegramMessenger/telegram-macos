@@ -9,6 +9,7 @@ use super::shade::Shade;
 use super::words::{Kind, Name};
 use crate::matrix::Matrix;
 use path_raster::Point;
+use std::ops::Range;
 use std::rc::Rc;
 
 const MOST_PIXELS: f64 = 4_194_304.0;
@@ -25,6 +26,10 @@ pub(super) struct TilePixels {
     pub size: [usize; 2],
     pub bytes: Vec<u8>,
     pub _hold: Hold,
+}
+
+fn wrap(value: i64, side: usize) -> usize {
+    if value >= 0 && value < side as i64 { value as usize } else { value.rem_euclid(side as i64) as usize }
 }
 
 pub(super) struct Pattern {
@@ -52,11 +57,49 @@ impl Pattern {
 
     fn pixel(&self, x: i64, y: i64) -> Color {
         let [width, height] = self.pixels.size;
-        let wrap = |value: i64, side: usize| {
-            if value >= 0 && value < side as i64 { value as usize } else { value.rem_euclid(side as i64) as usize }
-        };
         let offset = (wrap(y, height) * width + wrap(x, width)) * 4;
         [0, 1, 2, 3].map(|lane| share(self.pixels.bytes[offset + lane]))
+    }
+
+    pub fn colors(&self, columns: Range<usize>, row: usize, colors: &mut Vec<Color>) {
+        let [width, height] = self.pixels.size;
+        let place = |axis: usize, column: usize| {
+            self.origin[axis] + self.across[axis] * column as f64 + self.down[axis] * row as f64
+        };
+        let y = place(1, columns.start);
+        if self.across[1] != 0.0 || y.is_nan() || y.abs() >= 1e15 {
+            colors.extend(columns.map(|column| self.color(column, row)));
+            return;
+        }
+        let top = y.floor();
+        let fy = (y - top) as f32;
+        let line = |y: i64| self.pixels.bytes[wrap(y, height) * width * 4..][..width * 4].as_chunks::<4>().0;
+        let (upper, lower) = (line(top as i64), line(top as i64 + 1));
+        let mut cell = None;
+        let mut corners = [[0.0; 4]; 4];
+        colors.extend(columns.map(|column| {
+            let x = place(0, column);
+            if x.is_nan() || x.abs() >= 1e15 {
+                return [0.0; 4];
+            }
+            let left = x.floor();
+            if cell != Some(left as i64) {
+                cell = Some(left as i64);
+                let first = wrap(left as i64, width);
+                let second = if first + 1 == width { 0 } else { first + 1 };
+                corners = [upper[first], upper[second], lower[first], lower[second]].map(|pixel| pixel.map(share));
+            }
+            let [upper_left, upper_right, lower_left, lower_right] = corners;
+            if !self.smooth {
+                return upper_left.map(|value| value * self.opacity);
+            }
+            let fx = (x - left) as f32;
+            [0, 1, 2, 3].map(|lane| {
+                let upper = upper_left[lane] * (1.0 - fx) + upper_right[lane] * fx;
+                let lower = lower_left[lane] * (1.0 - fx) + lower_right[lane] * fx;
+                (upper * (1.0 - fy) + lower * fy) * self.opacity
+            })
+        }));
     }
 
     pub fn color(&self, column: usize, row: usize) -> Color {
@@ -155,5 +198,35 @@ impl<'a> Painter<'a> {
         let key = TileKey { owner, size: size_in_pixels, coordinates };
         let pixels = self.tile_pixels(key, content, view, user)?;
         Pattern::new(pixels, scaled(step, tile.low).followed_by(&matrix), opacity).map(Shade::Pattern)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::color::budget::{Budget, Limits};
+
+    #[test]
+    fn a_row_has_the_colours_of_its_pixels() {
+        let size = [7, 5];
+        let bytes: Vec<u8> = (0..size[0] * size[1] * 4).map(|index| (index * 73 % 251) as u8).collect();
+        let _hold = Budget::new(Limits::PICTURE).hold(bytes.len()).unwrap();
+        let pixels = Rc::new(TilePixels { size, bytes, _hold });
+        let matrices = [
+            ([1.0, 0.0], [0.0, 1.0], [0.0, 0.0]),
+            ([0.37, 0.0], [0.0, 2.3], [-41.7, 3.2]),
+            ([-1.9, 0.0], [0.4, 0.8], [12.5, -9.0]),
+            ([0.7, 0.7], [-0.7, 0.7], [0.0, 0.0]),
+            ([3e13, 0.0], [0.0, 1.0], [0.0, 2e15]),
+        ];
+        for (across, down, origin) in matrices {
+            let pattern = Pattern::new(pixels.clone(), Affine { across, down, origin }, 0.6).unwrap();
+            for row in 0..20 {
+                let mut colors = Vec::new();
+                pattern.colors(3..90, row, &mut colors);
+                let expected: Vec<Color> = (3..90).map(|column| pattern.color(column, row)).collect();
+                assert_eq!(colors, expected);
+            }
+        }
     }
 }
