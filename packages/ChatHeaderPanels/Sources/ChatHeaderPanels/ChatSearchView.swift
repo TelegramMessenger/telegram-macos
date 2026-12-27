@@ -99,24 +99,21 @@ final class ChatSearchView {
         removeHandlers()
         handlersWindow = window
         window.set(.Escape, nil, with: field, priority: .modal) { [weak self] _ in self?.escape() == true ? .invoked : .rejected }
-        for key in [KeyboardKey.RightArrow, .LeftArrow] { window.set(key, nil, with: field, priority: .modal) { [weak self] _ in self?.state == .Focus ? .invokeNext : .rejected } }
+        for key in [KeyboardKey.RightArrow, .LeftArrow, .Tab] { window.set(key, nil, with: field, priority: .modal) { [weak self] _ in self?.state != .Focus ? .rejected : key == .Tab ? .invoked : .invokeNext } }
         window.set(responder: { [weak self] in self?.field.textInput }, with: field, priority: .modal, ignoreKeys: [])
     }
 
     private func removeHandlers() {
-        guard let window = handlersWindow else { return }
-        window.removeAllHandlers(for: field)
+        handlersWindow?.removeAllHandlers(for: field)
         handlersWindow = nil
     }
 
     func searchPolicy(_ event: String, _ arguments: [Value]) -> Value? {
-        let shouldReload = {
-            #if DEBUG
-            return true
-            #else
-            return policyRuntime == nil
-            #endif
-        }()
+        #if DEBUG
+        let shouldReload = true
+        #else
+        let shouldReload = policyRuntime == nil
+        #endif
         if shouldReload, let document = try? LoomScreenSource.bundled(id: "chat.header.search-policy", bundle: ChatCoreBundle.bundle).bundledDocument(), policyRuntime?.document != document {
             policyRuntime = LoomRuntime(document: document, libraries: .standard, trust: .app)
         }
