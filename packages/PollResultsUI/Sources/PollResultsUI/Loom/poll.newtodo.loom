@@ -158,7 +158,19 @@ on shakeFields(ids) {
 }
 
 on returnPressed() {
-    if canSave() {
+    emit("submit", focusedField ?? "")
+}
+
+on submit(id) {
+    let at = findIndex(tasks, task => task.id == id)
+    if id == "title" || at >= 0 {
+        let next = find(slice(tasks, at + 1, count(tasks)), task => task.enabled)
+        if next != nil {
+            ui.focus(next.id)
+        } else if at < 0 || trim(tasks[at].text) != "" {
+            emit("addTask")
+        }
+    } else if canSave() {
         emit("primary")
     } else if data.ready {
         let fields = invalidFields()
@@ -170,10 +182,6 @@ on returnPressed() {
             emit("addTask")
         }
     }
-}
-
-on submit(id) {
-    emit("returnPressed")
 }
 
 on fieldKey(name, id, send) {

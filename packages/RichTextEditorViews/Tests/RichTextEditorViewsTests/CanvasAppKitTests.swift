@@ -64,7 +64,7 @@ final class CanvasAppKitTests: AppKitTestCase {
         let viewport = CGRect(x: 0, y: 0, width: 320, height: 240)
         let editor = RichTextEditorView(frame: viewport)
         editor.document = Document(blocks: (0 ..< 30).map { para("p\($0)", "Paragraph \($0) quick brown fox jumps over the lazy dog.") })
-        editor.layoutSubtreeIfNeeded()
+        editor.view.layoutSubtreeIfNeeded()
         let canvas = editor.canvas
         let rep = try XCTUnwrap(canvas.view.bitmapImageRepForCachingDisplay(in: viewport))
         canvas.view.cacheDisplay(in: viewport, to: rep)

@@ -81,11 +81,10 @@ final class ProfileGiftSprite {
         let channel = { (value: CGFloat) in Int((min(max(value, 0), 1) * 255).rounded()) }
         self.tint = String(format: "#%02x%02x%02x", channel(light.redComponent), channel(light.greenComponent), channel(light.blueComponent))
         let kind = look.record(plainSticker ? "plain" : isGlass ? "glass" : "bubble") ?? [:]
-        self.sticker = InlineStickerItemLayer(account: context.account, file: model, size: CGSize(width: kind.number("sticker"), height: kind.number("sticker")), playPolicy: .playCount(1))
+        self.sticker = InlineStickerItemLayer(account: context.account, file: model, size: CGSize(width: kind.number("picture"), height: kind.number("picture")), playPolicy: .playCount(1), fitContents: !plainSticker)
         self.globe = ProfileGiftSparkles(count: Int(kind.number("sparkles")), seed: UInt64(bitPattern: unique.id))
         layer = ProfileGiftHostedLayer(sticker)
         guard isGlass else { return }
-        sticker.contentsGravity = .resizeAspect
         if let pattern {
             let patternSize = kind.number("pattern")
             patternLayer = InlineStickerItemLayer(account: context.account, file: pattern, size: CGSize(width: patternSize, height: patternSize), playPolicy: .framesCount(1), contentDidUpdate: { [weak self] image in

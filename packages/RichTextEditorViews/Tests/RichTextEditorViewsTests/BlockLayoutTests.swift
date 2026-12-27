@@ -69,9 +69,12 @@ final class BlockLayoutTests: AppKitTestCase {
 
     private func referenceVisualLineBoundary(in layout: BlockLayout, atOffset offset: Int, forward: Bool) -> Int {
         let clamped = max(0, min(offset, layout.length))
-        let band = layout.caretRect(atOffset: clamped)
+        func frame(at index: Int) -> CGRect {
+            layout.flow.segments(in: NSRange(location: index, length: 0)).first ?? layout.caretRect(atOffset: index)
+        }
+        let band = frame(at: clamped)
         func onSameLine(_ o: Int) -> Bool {
-            let r = layout.caretRect(atOffset: o)
+            let r = frame(at: o)
             return r.minY < band.maxY - 0.5 && r.maxY > band.minY + 0.5
         }
         if forward {

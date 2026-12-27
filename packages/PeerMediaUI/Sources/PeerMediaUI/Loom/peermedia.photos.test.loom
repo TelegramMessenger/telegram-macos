@@ -157,9 +157,9 @@ test "empty media fills the viewport and the first photo remains selectable" {
 
 test "placeholder and sensitive labels follow the media and account flags" {
     expect(needsPlaceholder(["image": true]))
-    expect(needsPlaceholder(["missingPreview": true]))
+    expect(needsPlaceholder(["seconds": 7]))
     expect(!needsPlaceholder(["image": true, "spoiler": true]))
-    expect(!needsPlaceholder(["missingPreview": true, "secret": true]))
+    expect(!needsPlaceholder(["seconds": 7, "secret": true]))
     expect(sensitiveLabel(["sensitive": true], false) == "18+")
     expect(sensitiveLabel(["sensitive": true], true) == nil)
     expect(sensitiveLabel(["sensitive": false], false) == nil)
@@ -458,4 +458,13 @@ test "the profile bar obscures old rows and leaves a pixel after a smaller reflo
         ["id": "p5", "x": 0, "y": 30, "height": 100]
     ]], width: 276)
     expectCall("scroll.to", args: ["line.p6", "top", false, grid().tile - 129], count: 1)
+}
+
+test "a video tile has the same empty picture as a photo tile until its picture is there" {
+    set(data: ["ready": true, "loading": false, "embedded": false, "selected": nil, "items": [
+        ["id": "p1", "image": true, "timestamp": 100, "month": 1],
+        ["id": "v1", "video": true, "seconds": 7, "timestamp": 99, "month": 1]
+    ]])
+    expect(element("placeholder.p1").exists)
+    expect(element("placeholder.v1").exists)
 }

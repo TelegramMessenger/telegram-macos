@@ -28,7 +28,7 @@ final class SpoilerTests: AppKitTestCase {
             TextRun(text: "\u{FFFC}", attributes: CharacterAttributes(formula: "y")),
         ]
         view.setOutgoingBlocks([.paragraph(ParagraphBlock(id: .generate(), runs: runs))])
-        guard case let .paragraph(paragraph)? = view.outgoingBlocks().first else { return XCTFail("expected paragraph") }
+        guard case let .paragraph(paragraph)? = view.canvas.outgoingBlocks().first else { return XCTFail("expected paragraph") }
         XCTAssertEqual(paragraph.runs.map(\.attributes.spoiler), [true, true, false, false])
         XCTAssertEqual(paragraph.runs.map(\.attributes.formula), [nil, "x", nil, "y"])
     }
@@ -36,10 +36,10 @@ final class SpoilerTests: AppKitTestCase {
     func testToggleSpoilerSetsFlagOnSelection() {
         let view = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
         view.document = Document(blocks: [.paragraph(ParagraphBlock(id: .generate(), runs: [TextRun(text: "secret")]))])
-        view.layoutSubtreeIfNeeded()
+        view.view.layoutSubtreeIfNeeded()
         view.makeEditorFirstResponder()
         view.selectAll()
-        view.toggleSpoiler()
+        view.canvas.toggleSpoiler()
         guard case let .paragraph(p) = view.document.blocks[0] else { return XCTFail("expected paragraph") }
         XCTAssertTrue(p.runs.allSatisfy { $0.attributes.spoiler })
         XCTAssertFalse(p.runs.isEmpty)
@@ -48,7 +48,7 @@ final class SpoilerTests: AppKitTestCase {
     func testHiddenSpoilerSurvivesEditBeforeRunWithoutCorruptingText() {
         let view = RichTextEditorView(frame: NSRect(x: 0, y: 0, width: 400, height: 400))
         view.document = Document(blocks: [.paragraph(ParagraphBlock(id: .generate(), runs: [TextRun(text: "secret text")]))])
-        view.layoutSubtreeIfNeeded()
+        view.view.layoutSubtreeIfNeeded()
         view.makeEditorFirstResponder()
         let canvas = view.canvas
 
@@ -56,10 +56,10 @@ final class SpoilerTests: AppKitTestCase {
         let spoilerStart = start + 7
         let spoilerEnd = start + 11
         canvas.selectedGlobalRange = (spoilerStart, spoilerEnd)
-        view.toggleSpoiler()
+        view.canvas.toggleSpoiler()
 
         canvas.setCaret(global: start)
-        view.layoutSubtreeIfNeeded()
+        view.view.layoutSubtreeIfNeeded()
         canvas.syncSpoilers()
 
         canvas.commitText("X")

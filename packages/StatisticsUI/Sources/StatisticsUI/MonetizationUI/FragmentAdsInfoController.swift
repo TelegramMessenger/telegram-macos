@@ -6,8 +6,8 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 
-public extension AppAction where Input == (Message, any ChatInteractionProtocol), Output == Signal<[ContextMenuItem], NoError> {
-    static var monetizationAdMenuItems: Self { .init("monetization.adMenuItems") }
+public extension AppAction {
+    static var monetizationAdMenuItems: AppAction<(Message, any ChatInteractionProtocol), Signal<[ContextMenuItem], NoError>> { .init("monetization.adMenuItems") }
 }
 
 public final class SponsoredAdMenu: LoomScreenLibrary {

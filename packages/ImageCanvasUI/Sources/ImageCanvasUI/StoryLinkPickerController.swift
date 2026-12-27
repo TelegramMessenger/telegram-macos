@@ -9,8 +9,8 @@ import TelegramContext
 import TelegramCore
 import TelegramMediaImages
 
-public extension AppAction where Input == StoryLinkPreview, Output == (key: String, close: () -> Void)? {
-    static var linkPreview: Self { .init("imageCanvas.linkPreview") }
+public extension AppAction {
+    static var linkPreview: AppAction<StoryLinkPreview, (key: String, close: () -> Void)?> { .init("imageCanvas.linkPreview") }
 }
 
 public final class StoryLinkPreview: LoomScreenLibrary {

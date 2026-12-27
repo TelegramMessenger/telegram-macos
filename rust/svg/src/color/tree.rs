@@ -1,0 +1,419 @@
+use super::sheet::Rules;
+use super::words::{Kind, Name};
+use crate::markup::{Attribute, Visitor, decoded, read};
+use crate::memory::Error;
+use crate::scan::{contains, find_byte, trimmed, words};
+use std::borrow::Cow;
+
+const MOST_BYTES: usize = 1 << 23;
+const MOST_ELEMENTS: usize = 1 << 17;
+const COST_OF_A_DECLARATION: usize = 8;
+const COST_OF_A_CLASS: usize = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Span {
+    start: u32,
+    length: u32,
+}
+
+impl Span {
+    pub fn length(self) -> usize {
+        self.length as usize
+    }
+
+    pub(super) fn new(start: usize, text: &[u8]) -> Self {
+        Self { start: start as u32, length: text.len() as u32 }
+    }
+
+    pub(super) fn part(self, from: usize, text: &[u8]) -> Self {
+        Self::new(self.start as usize + from, text)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Declaration {
+    start: u32,
+    length: [u8; 3],
+    pub name: Name,
+}
+
+impl Declaration {
+    fn new(name: Name, value: Span) -> Self {
+        let [length @ .., _] = value.length.to_le_bytes();
+        Self { start: value.start, length, name }
+    }
+
+    pub fn value(&self) -> Span {
+        let [a, b, c] = self.length;
+        Span { start: self.start, length: u32::from_le_bytes([a, b, c, 0]) }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Declarations {
+    first: u32,
+    urgent: u32,
+    end: u32,
+}
+
+impl Declarations {
+    pub fn read(text: &[u8], place: Span, declarations: &mut Vec<Declaration>) -> Self {
+        let first = declarations.len();
+        let mut urgent = Vec::new();
+        let mut start = 0;
+        for part in text.split(|&byte| byte == b';') {
+            let from = start;
+            start += part.len() + 1;
+            let Some(colon) = find_byte(part, 0, b':') else {
+                continue;
+            };
+            let Some(name) = Name::of(trimmed(&part[..colon]).1).filter(|name| name.is_of_a_look()) else {
+                continue;
+            };
+            let mark = part[colon + 1..].iter().rposition(|&byte| byte == b'!');
+            let end = mark.map_or(part.len(), |mark| colon + 1 + mark);
+            let (skipped, value) = trimmed(&part[colon + 1..end]);
+            let declaration = Declaration::new(name, place.part(from + colon + 1 + skipped, value));
+            if mark.is_some() { urgent.push(declaration) } else { declarations.push(declaration) }
+        }
+        let middle = declarations.len();
+        declarations.append(&mut urgent);
+        Self { first: first as u32, urgent: middle as u32, end: declarations.len() as u32 }
+    }
+
+    pub fn usual<'a>(&self, all: &'a [Declaration]) -> &'a [Declaration] {
+        &all[self.first as usize..self.urgent as usize]
+    }
+
+    pub fn urgent<'a>(&self, all: &'a [Declaration]) -> &'a [Declaration] {
+        &all[self.urgent as usize..self.end as usize]
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Element {
+    pub kind: Kind,
+    pub is_conditional: bool,
+    pub cost: u32,
+    name: Span,
+    first: u32,
+    style: Declarations,
+    parent: u32,
+    end: u32,
+}
+
+impl Element {
+    pub fn parent(&self) -> Option<usize> {
+        (self.parent != u32::MAX).then_some(self.parent as usize)
+    }
+}
+
+pub(super) struct Texts<T> {
+    file: T,
+    more: Vec<u8>,
+}
+
+impl<T: AsRef<[u8]>> Texts<T> {
+    pub fn get(&self, span: Span) -> &[u8] {
+        let (start, length) = (span.start as usize, span.length as usize);
+        let file = self.file.as_ref();
+        match start.checked_sub(file.len()) {
+            None => &file[start..start + length],
+            Some(start) => &self.more[start..start + length],
+        }
+    }
+
+    pub fn add(&mut self, text: &[u8]) -> Span {
+        let start = self.file.as_ref().len() + self.more.len();
+        self.more.extend_from_slice(text);
+        Span::new(start, text)
+    }
+}
+
+impl<'a> Texts<&'a [u8]> {
+    fn place(&self, part: &'a [u8]) -> Span {
+        Span::new(part.as_ptr().addr() - self.file.as_ptr().addr(), part)
+    }
+
+    fn keep(&mut self, part: Cow<'a, [u8]>) -> Span {
+        match part {
+            Cow::Borrowed(part) => self.place(trimmed(part).1),
+            Cow::Owned(part) => self.add(trimmed(&part).1),
+        }
+    }
+}
+
+pub struct Tree {
+    pub has_blends: bool,
+    texts: Texts<Vec<u8>>,
+    elements: Vec<Element>,
+    declarations: Vec<Declaration>,
+    ids: Vec<(Span, u32)>,
+    rules: Rules,
+}
+
+impl Tree {
+    pub fn read(file: Vec<u8>) -> Result<Self, Error> {
+        if file.len() > MOST_BYTES {
+            return Err(Error::Refused);
+        }
+        let mut builder = Builder::new(&file);
+        read(&file, &mut builder)?;
+        let Builder { texts, mut elements, mut declarations, mut ids, mut sheet, mut has_blends, .. } = builder;
+        let more = texts.more;
+        let mut texts = Texts { file, more };
+        if elements.first().is_none_or(|root| root.kind != Kind::Svg) {
+            return Err(Error::Refused);
+        }
+        has_blends |= holds_blends(&sheet);
+        remove_comments(&mut sheet);
+        let sheet = texts.add(&sheet);
+        let rules = Rules::read(&texts, sheet, &mut declarations)?;
+        ids.sort_by_key(|&(id, _)| texts.get(id));
+        ids.dedup_by_key(|(id, _)| texts.get(*id));
+        texts.more.shrink_to_fit();
+        elements.shrink_to_fit();
+        declarations.shrink_to_fit();
+        Ok(Self { has_blends, texts, elements, declarations, ids, rules })
+    }
+
+    pub fn elements(&self) -> &[Element] {
+        &self.elements
+    }
+
+    pub fn text(&self, span: Span) -> &[u8] {
+        self.texts.get(span)
+    }
+
+    pub fn text_of(&self, index: usize) -> &[u8] {
+        self.text(self.elements[index].name)
+    }
+
+    pub fn children(&self, index: usize) -> impl Iterator<Item = usize> {
+        let end = self.elements[index].end as usize;
+        let within = move |index: usize| (index < end).then_some(index);
+        std::iter::successors(within(index + 1), move |&child| within(self.elements[child].end as usize))
+    }
+
+    pub fn attributes(&self, index: usize) -> &[Declaration] {
+        let element = &self.elements[index];
+        &self.declarations[element.first as usize..element.style.first as usize]
+    }
+
+    pub fn attribute(&self, index: usize, name: Name) -> Option<&[u8]> {
+        let attribute = self.attributes(index).iter().find(|attribute| attribute.name == name)?;
+        Some(self.text(attribute.value()))
+    }
+
+    pub fn element(&self, id: &[u8]) -> Option<usize> {
+        let place = self.ids.binary_search_by_key(&id, |&(id, _)| self.text(id)).ok()?;
+        Some(self.ids[place].1 as usize)
+    }
+
+    pub fn link(&self, index: usize) -> Option<usize> {
+        let link = self.attribute(index, Name::Href).or_else(|| self.attribute(index, Name::XlinkHref))?;
+        self.element(link.strip_prefix(b"#")?)
+    }
+
+    pub fn declarations(&self, index: usize, mut allows: impl FnMut(usize) -> bool) -> Option<Cow<'_, [Declaration]>> {
+        let element = &self.elements[index];
+        if !allows(element.cost as usize) {
+            return None;
+        }
+        let all = &self.declarations;
+        let own = &all[element.first as usize..element.style.end as usize];
+        if self.rules.is_empty() {
+            return Some(Cow::Borrowed(own));
+        }
+        let classes: Vec<&[u8]> = words(self.attribute(index, Name::Class).unwrap_or_default()).collect();
+        if !allows(classes.len() * COST_OF_A_CLASS) {
+            return None;
+        }
+        let id = self.attribute(index, Name::Id);
+        let bodies = self.rules.of(&self.texts, self.text_of(index), id, &classes, allows)?;
+        if bodies.is_empty() {
+            return Some(Cow::Borrowed(own));
+        }
+        let mut result = self.attributes(index).to_vec();
+        bodies.iter().for_each(|body| result.extend_from_slice(body.usual(all)));
+        result.extend_from_slice(element.style.usual(all));
+        bodies.iter().for_each(|body| result.extend_from_slice(body.urgent(all)));
+        result.extend_from_slice(element.style.urgent(all));
+        Some(Cow::Owned(result))
+    }
+}
+
+struct Builder<'a> {
+    texts: Texts<&'a [u8]>,
+    elements: Vec<Element>,
+    declarations: Vec<Declaration>,
+    ids: Vec<(Span, u32)>,
+    sheet: Vec<u8>,
+    has_blends: bool,
+    prefix: &'a [u8],
+    open: Vec<u32>,
+    text_depth: usize,
+    pieces: usize,
+}
+
+impl<'a> Builder<'a> {
+    fn new(file: &'a [u8]) -> Self {
+        Self {
+            texts: Texts { file, more: Vec::new() },
+            elements: Vec::new(),
+            declarations: Vec::new(),
+            ids: Vec::new(),
+            sheet: Vec::new(),
+            has_blends: false,
+            prefix: b"",
+            open: Vec::new(),
+            text_depth: 0,
+            pieces: 0,
+        }
+    }
+
+    fn add(&mut self, kind: Kind, name: Span) -> &mut Element {
+        let first = self.declarations.len() as u32;
+        let end = self.elements.len() as u32 + 1;
+        self.elements.push(Element {
+            kind,
+            is_conditional: false,
+            cost: 0,
+            name,
+            first,
+            style: Declarations { first, urgent: first, end: first },
+            parent: self.open.last().copied().unwrap_or(u32::MAX),
+            end,
+        });
+        &mut self.elements[end as usize - 1]
+    }
+
+    fn add_style(&mut self, style: Span) -> Declarations {
+        let mut place = style;
+        let text = self.texts.get(style);
+        self.has_blends |= holds_blends(text);
+        if contains(text, b"/*") {
+            let mut text = text.to_vec();
+            remove_comments(&mut text);
+            place = self.texts.add(&text);
+        }
+        Declarations::read(self.texts.get(place), place, &mut self.declarations)
+    }
+}
+
+impl<'a> Visitor<'a> for Builder<'a> {
+    fn start(&mut self, name: &'a [u8], attributes: &[Attribute<'a>]) -> Result<(), Error> {
+        if self.elements.is_empty() {
+            let colon = find_byte(name, 0, b':').filter(|&colon| colon > 0);
+            self.prefix = colon.map_or(b"", |colon| &name[..=colon]);
+        }
+        let name = name.strip_prefix(self.prefix).filter(|name| !name.contains(&b':')).unwrap_or(&name[..0]);
+        let kind = Kind::of(name).unwrap_or(Kind::Unknown);
+        let index = self.elements.len() as u32;
+        let mut cost = cost(name.len());
+        let mut style = None;
+        let mut is_conditional = false;
+        let name = self.texts.place(name);
+        self.add(kind, name);
+        for attribute in attributes {
+            let known = Name::of(attribute.name);
+            if known.is_some_and(Name::is_shorthand) {
+                continue;
+            }
+            let value = self.texts.keep(attribute.decoded());
+            let text = self.texts.get(value);
+            cost += self::cost(attribute.name.len());
+            if kind != Kind::Image || !text.starts_with(b"data:") {
+                cost += self::cost(text.len());
+            }
+            let Some(name) = known else {
+                continue;
+            };
+            match name {
+                Name::Id => self.ids.push((value, index)),
+                Name::Style => {
+                    cost += cost_of_declarations(text);
+                    style = Some(value);
+                }
+                Name::RequiredExtensions | Name::SystemLanguage => is_conditional = true,
+                _ => {}
+            }
+            self.declarations.push(Declaration::new(name, value));
+        }
+        let end = self.declarations.len() as u32;
+        let style = match style {
+            Some(style) => self.add_style(style),
+            None => Declarations { first: end, urgent: end, end },
+        };
+        let element = &mut self.elements[index as usize];
+        (element.is_conditional, element.cost, element.style) = (is_conditional, cost as u32, style);
+        self.open.push(index);
+        self.text_depth += usize::from(self.text_depth > 0 || kind == Kind::Text);
+        self.check_count()
+    }
+
+    fn text(&mut self, text: &'a [u8], is_escaped: bool) -> Result<(), Error> {
+        let Some(&parent) = self.open.last() else {
+            return Ok(());
+        };
+        let is_sheet = self.elements[parent as usize].kind == Kind::Style;
+        let is_piece = self.text_depth > 0 && self.pieces < MOST_ELEMENTS;
+        if !is_sheet && !is_piece {
+            return Ok(());
+        }
+        let text = decoded(text, is_escaped);
+        if is_sheet {
+            self.sheet.extend_from_slice(&text);
+        }
+        if is_piece {
+            self.pieces += 1;
+            let text = match text {
+                Cow::Borrowed(text) => self.texts.place(text),
+                Cow::Owned(text) => self.texts.add(&text),
+            };
+            self.add(Kind::Characters, text).cost = cost(0) as u32;
+        }
+        self.check_count()
+    }
+
+    fn end(&mut self, _: &'a [u8]) -> Result<(), Error> {
+        let end = self.elements.len() as u32;
+        if let Some(index) = self.open.pop() {
+            self.elements[index as usize].end = end;
+        }
+        self.text_depth = self.text_depth.saturating_sub(1);
+        Ok(())
+    }
+}
+
+impl Builder<'_> {
+    fn check_count(&self) -> Result<(), Error> {
+        if self.elements.len() - self.pieces <= MOST_ELEMENTS { Ok(()) } else { Err(Error::Refused) }
+    }
+}
+
+pub(super) fn cost(length: usize) -> usize {
+    4 + length / 4
+}
+
+pub(super) fn cost_of_declarations(text: &[u8]) -> usize {
+    text.iter().filter(|&&byte| byte == b';').count() * COST_OF_A_DECLARATION
+}
+
+fn holds_blends(text: &[u8]) -> bool {
+    contains(text, b"mix-blend-mode")
+}
+
+fn remove_comments(text: &mut Vec<u8>) {
+    let (mut index, mut end) = (0, 0);
+    while index < text.len() {
+        if text[index..].starts_with(b"/*") {
+            let close = text[index + 2..].windows(2).position(|pair| pair == b"*/");
+            index = close.map_or(text.len(), |close| index + 2 + close + 2);
+        } else {
+            text[end] = text[index];
+            (index, end) = (index + 1, end + 1);
+        }
+    }
+    text.truncate(end);
+}

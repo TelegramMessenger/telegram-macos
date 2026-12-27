@@ -42,17 +42,17 @@ public final class ImageDecodePDFPageMatch<Reader: ImageDecodePDFReader> {
     public static var maximumDepth: Int { 64 }
 
     private let reader: Reader
-    private let inputBytes: Int
+    private var remainingStreamBytes: Int
     private var identities: [UInt: UInt] = [:]
     private var reverseIdentities: [UInt: UInt] = [:]
     private var streams: [UInt: Reader.Content] = [:]
     private var objects = 0
-    private var copiedBytes = 0
+    private var remainingTextBytes = 4 * 1024 * 1024
     private var valid = true
 
     public init(reader: Reader, inputBytes: Int) {
         self.reader = reader
-        self.inputBytes = inputBytes
+        remainingStreamBytes = inputBytes
     }
 
     public func streams(page: Reader.Dictionary, other: Reader.Dictionary) -> [UInt: Reader.Content]? {
@@ -113,7 +113,8 @@ public final class ImageDecodePDFPageMatch<Reader: ImageDecodePDFReader> {
         case let (.stream(stream), .stream(otherStream)):
             return pair(stream, otherStream, depth: depth)
         case let (.name(text), .name(otherText)), let (.string(text), .string(otherText)):
-            guard let bytes = reader.bytes(text) else { return false }
+            guard let bytes = reader.bytes(text), bytes.count <= remainingTextBytes else { return false }
+            remainingTextBytes -= bytes.count
             return bytes == reader.bytes(otherText)
         case let (.integer(number), .integer(otherNumber)):
             return number == otherNumber
@@ -134,8 +135,8 @@ public final class ImageDecodePDFPageMatch<Reader: ImageDecodePDFReader> {
         if visited { return true }
         guard pair(dictionary, otherDictionary, depth: depth + 1, stream: true) else { return false }
         if reader.value(otherDictionary, "Filter") != nil || reader.value(otherDictionary, "F") != nil { return true }
-        guard let raw = reader.rawContent(other), raw.count <= inputBytes - copiedBytes else { return false }
-        copiedBytes += raw.count
+        guard let raw = reader.rawContent(other), raw.count <= remainingStreamBytes else { return false }
+        remainingStreamBytes -= raw.count
         if reader.integer(dictionary, "Length") == raw.count {
             streams[reader.identity(stream)] = raw.content
         }

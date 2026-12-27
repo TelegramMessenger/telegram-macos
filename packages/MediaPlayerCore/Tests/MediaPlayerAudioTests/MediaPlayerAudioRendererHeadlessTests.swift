@@ -429,12 +429,6 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         settle(renderer)
     }
 
-    private func waitUntil(_ line: UInt = #line, _ isDone: () -> Bool) {
-        let limit = Date(timeIntervalSinceNow: 30)
-        while !isDone(), Date() < limit { Thread.sleep(forTimeInterval: 0.02) }
-        XCTAssertTrue(isDone(), line: line)
-    }
-
     private func outputChanged(_ renderer: MediaPlayerAudioRenderer) {
         NotificationCenter.default.post(name: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil)
         settle(renderer)
@@ -792,5 +786,13 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertEqual(ring.dequeue(into: &out, count: 8), 8)
         XCTAssertEqual(out, [5, 6, 7, 8, 9, 10, 11, 12])
         XCTAssertEqual(ring.dequeue(into: &out, count: 8), 0)
+    }
+}
+
+extension XCTestCase {
+    func waitUntil(_ line: UInt = #line, _ isDone: () -> Bool) {
+        let limit = Date(timeIntervalSinceNow: 30)
+        while !isDone(), Date() < limit { Thread.sleep(forTimeInterval: 0.02) }
+        XCTAssertTrue(isDone(), line: line)
     }
 }

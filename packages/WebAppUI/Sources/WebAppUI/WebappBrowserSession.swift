@@ -113,10 +113,10 @@ final class WebappBrowserSession {
 
     let context: any AccountContextProtocol
     let account: WebappBrowserAccount
-    private var siteImages: [String: LoomPixelImage] = [:]
+    private let siteImages = MemoryCache<String, LoomPixelImage>(maximumCount: 64)
     private(set) lazy var images: any LoomPeerAvatarSource = {
         let sites = LoomChainedImageSource(.prefix("browserSite:"), fallback: (context as? LoomUIContextProviding)?.loomImages, forwardsInlineMedia: false) { [weak self] name, _, _, _, update in
-            update(self?.siteImages[name], false)
+            update(self?.siteImages.value(forKey: name), false)
             return nil
         }
         return account.avatars(sites)
@@ -465,8 +465,7 @@ final class WebappBrowserSession {
             let siteIcon: String
             if tab.external?.isSite == true, let image = tab.external?.favicon {
                 siteIcon = "browserSite:\(id):\(tab.selected ? 1 : 0):\(snapshot.themeVersion):\(snapshot.faviconVersion)"
-                if siteImages.count > 64 { siteImages.removeAll(keepingCapacity: true) }
-                siteImages[siteIcon] = image
+                siteImages.insert(image, forKey: siteIcon)
             } else {
                 siteIcon = ""
             }

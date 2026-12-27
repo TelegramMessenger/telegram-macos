@@ -105,9 +105,9 @@ private func storyVenue(_ coordinate: PlatformCoordinate, screen: LoomScreenCont
             publish()
         }
     }))
-    requests.add(((StoriesHooks.reverseGeocodeCityStreet?(coordinate.latitude, coordinate.longitude) ?? .single((nil, nil))) |> deliverOnMainQueue).start(next: { mark in
-        city = mark.city
-        street = mark.street
+    requests.add((reverseGeocodeLocation(latitude: coordinate.latitude, longitude: coordinate.longitude) |> deliverOnMainQueue).start(next: { place in
+        city = place?.city
+        street = place?.street
         publish()
     }))
     return requests

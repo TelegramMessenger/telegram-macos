@@ -77,7 +77,7 @@ let package = Package(
             .linkedFramework("CoreGraphics"),
             .linkedFramework("IOSurface"),
         ]),
-        .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
+        .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "ImageDecodeCoreTests", dependencies: ["ImageDecodeCore", "ImageDecodeValidation", "ImageDecodeWebP"]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: [
@@ -125,7 +125,7 @@ if portableOnly {
         .testTarget(name: "ImageDecodeHEIFTests", dependencies: ["ImageDecodeHEIF"], exclude: ["Samples"]),
         .target(name: "ImageDecodeTransport", dependencies: transportParts),
         .target(name: "ImageDecodeXPC", dependencies: clientParts),
-        .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC"]),
+        .testTarget(name: "ImageDecodeCacheTests", dependencies: ["ImageDecodeXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
         .testTarget(name: "ImageDecodeValidationTests", dependencies: ["ImageDecodeValidation"]),
         .testTarget(name: "ImageDecodeXPCTests", dependencies: ["ImageDecodeTransport", "ImageDecodeXPC", services],
                     sources: ["ClientSupport.swift"] + ["ClientCache", "ClientLifecycle", "File", "MainDelivery", "PortableColorSpace", "Redraw", "Starvation"].map { "ImageDecode\($0)Tests.swift" }),

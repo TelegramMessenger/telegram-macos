@@ -1,3 +1,4 @@
+#include <array>
 #include <cstdlib>
 #include <future>
 #include <iostream>
@@ -5,6 +6,8 @@
 #include "StaticThreads.h"
 #include "api/audio/create_audio_device_module.h"
 #include "api/environment/environment_factory.h"
+#include "api/video/i420_buffer.h"
+#include "call_objects.h"
 #include "modules/video_capture/video_capture_impl.h"
 #include "rtc_base/thread.h"
 #include "v2/InstanceV2CompatImpl.h"
@@ -47,6 +50,40 @@ static bool createAndDestroy(const std::string &version) {
     tgcalls::StaticThreads::getMediaThread()->BlockingCall([] {});
     tgcalls::StaticThreads::getNetworkThread()->BlockingCall([] {});
     return true;
+}
+
+static bool showsColours() {
+    using webrtc::ColorSpace;
+    const auto id = call_engine::makeID();
+    const auto video = std::make_shared<call_engine::Video>(id);
+    call_engine::registry<call_engine::Video>().add(id, video);
+    const auto buffer = webrtc::I420Buffer::Create(5, 3, 8, 4, 4);
+    for (int i = 0; i != 24; ++i) {
+        buffer->MutableDataY()[i] = i % 2 == 0 ? 16 : 235;
+        buffer->MutableDataU()[i % 8] = i % 2 == 0 ? 128 : 240;
+        buffer->MutableDataV()[i % 8] = i % 2 == 0 ? 16 : 128;
+    }
+    const auto shows = [&](std::optional<ColorSpace::RangeID> range, std::array<std::array<uint8_t, 2>, 3> expected) {
+        auto frame = webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).build();
+        if (range) {
+            frame.set_color_space(ColorSpace(ColorSpace::PrimaryID::kUnspecified, ColorSpace::TransferID::kUnspecified, ColorSpace::MatrixID::kUnspecified, *range));
+        }
+        video->OnFrame(frame);
+        CallEngineFrameInfo info;
+        bool isRight = call_engine_next_frame(id, &info) && info.width == 5 && info.height == 3 && info.strideY == 8 && info.strideU == 4;
+        for (int plane = 0; plane != 3; ++plane) {
+            std::array<uint8_t, 24> bytes = {};
+            const size_t count = plane == 0 ? 24 : 8;
+            isRight = isRight && call_engine_copy_plane(id, plane, bytes.data(), bytes.size()) == count;
+            for (size_t i = 0; i != count; ++i) {
+                isRight = isRight && bytes[i] == expected[plane][i % 2];
+            }
+        }
+        return isRight;
+    };
+    const std::array<std::array<uint8_t, 2>, 3> stretched = {{{0, 255}, {128, 255}, {0, 128}}}, same = {{{16, 235}, {128, 240}, {16, 128}}};
+    return shows({}, stretched) && shows(ColorSpace::RangeID::kInvalid, stretched) && shows(ColorSpace::RangeID::kLimited, stretched)
+        && shows(ColorSpace::RangeID::kFull, same) && buffer->DataY()[0] == 16 && buffer->DataY()[23] == 235;
 }
 
 class Camera : public webrtc::videocapturemodule::VideoCaptureImpl, public webrtc::VideoSinkInterface<webrtc::VideoFrame> {
@@ -160,6 +197,10 @@ int main() {
         return 1;
     }
 #endif
+    if (!showsColours()) {
+        std::cerr << "the colours of a call are wrong" << std::endl;
+        return 1;
+    }
     if (!readsPhotos()) {
         std::cerr << "a camera that sends JPEG gives no picture or wrong colours" << std::endl;
         return 1;

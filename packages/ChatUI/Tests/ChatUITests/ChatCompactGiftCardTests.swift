@@ -18,7 +18,6 @@ import TelegramTheme
 import Colors; import FoundationUtils
 import UniqueGiftBackground
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 @testable import InputDataUI
 
@@ -193,7 +192,6 @@ extension ChatHistoryMediaModeTests {
 
     func testCopyProtectedGiftAndSuggestedPostDraw() throws {
         applyMacEnglishStrings()
-        installChatDrawnRowsHooksIfNeeded()
         try cardContext { context, peer, interaction in
             let giftRow = try giftEntry(starGiftAction(), protected: true, in: context)
             let gift = try XCTUnwrap(giftRow.item)

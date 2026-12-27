@@ -43,7 +43,7 @@ extension DocumentEditor {
         }
     }
 
-    func currentParagraphFormatState() -> ParagraphFormatState {
+    public func currentParagraphFormatState() -> ParagraphFormatState {
         var state = ParagraphFormatState()
         var first = true
         forEachSelectedParagraph { paragraph in
@@ -64,7 +64,7 @@ extension DocumentEditor {
         return state
     }
 
-    func setParagraphStyle(_ name: ParagraphStyleName) {
+    public func setParagraphStyle(_ name: ParagraphStyleName) {
         guard !boxes.isEmpty else { return }
         editing {
             forEachSelectedParagraph { p in
@@ -101,7 +101,7 @@ extension DocumentEditor {
         anchor = caret; head = caret
     }
 
-    func makeCodeBlock() {
+    public func makeCodeBlock() {
         guard let range = selectedBoxRange(in: boxes) else { return }
         let single = range.count == 1
         guard boxes[range].allSatisfy({ $0 is BlockBox || $0 is CodeBlockBox }) else { return }
@@ -120,7 +120,7 @@ extension DocumentEditor {
         }
     }
 
-    func isCaretInCodeBlock() -> Bool {
+    public func isCaretInCodeBlock() -> Bool {
         caretCodeBox() != nil
     }
 
@@ -133,11 +133,11 @@ extension DocumentEditor {
         return nil
     }
 
-    func caretCodeBlockLanguage() -> String? {
+    public func caretCodeBlockLanguage() -> String? {
         caretCodeBox()?.currentCode().language
     }
 
-    func setCodeBlockLanguage(_ language: String?) {
+    public func setCodeBlockLanguage(_ language: String?) {
         guard let code = caretCodeBox() else { return }
         let normalized = language?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         editing {
@@ -157,7 +157,7 @@ extension DocumentEditor {
         }
     }
 
-    func wrapInBlockQuote() {
+    public func wrapInBlockQuote() {
         let lo = selFrom, hi = selTo
         guard !isInsideTable(lo), !isInsideTable(hi) else { return }
         let stack = (sameOwningStack(lo, hi) ? activeStack(at: lo)?.stack : nil) ?? root
@@ -216,7 +216,7 @@ extension DocumentEditor {
         return depth
     }
 
-    func makePullQuote() {
+    public func makePullQuote() {
         guard let range = selectedBoxRange(in: boxes),
               boxes[range].allSatisfy({ $0 is BlockBox || $0 is PullQuoteBox }) else { return }
         func runsWithAuthor(_ quote: PullQuote) -> [TextRun] {

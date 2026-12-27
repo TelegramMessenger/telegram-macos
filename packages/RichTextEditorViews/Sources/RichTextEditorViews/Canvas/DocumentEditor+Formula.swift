@@ -5,7 +5,7 @@ import RichTextEditorCore
 extension DocumentEditor {
     static let maxFormulaLength = 1024
 
-    func insertFormula(latex: String) {
+    public func insertFormula(latex: String) {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !boxes.isEmpty, (trimmed as NSString).length <= Self.maxFormulaLength else { return }
         if caretIsInCodeRegion() { return }
@@ -20,7 +20,7 @@ extension DocumentEditor {
         }
     }
 
-    func currentFormula() -> String? {
+    public func currentFormula() -> String? {
         if selFrom != selTo {
             return (selTo - selFrom == 1) ? formulaLatex(atGlobal: selFrom) : nil
         }

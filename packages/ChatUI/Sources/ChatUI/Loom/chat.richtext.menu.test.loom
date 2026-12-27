@@ -19,7 +19,7 @@ test "A selection adds cut and copy first, and a formula, a code block and an in
     handle("editorMenu", args: [["selection": true, "formula": true, "codeBlock": true, "inlineButton": true, "media": nil, "table": nil]])
     expect(count(state("items")) == 11)
     expect(state("items")[0] == ["title": "Cut", "glyph": "menu_cut", "id": "cut"])
-    expect(state("items")[1] == ["title": "Copy", "glyph": "menu_copy", "id": "copy"])
+    expect(state("items")[1] == ["title": "Copy", "icon": "menu_copy", "id": "copy"])
     expect(state("items")[4].title == "Format")
     expect(state("items")[5] == ["separator": true])
     expect(state("items")[6] == ["title": "Edit Formula", "glyph": "Icon_RichEditor_Latex", "id": "editFormula"])
@@ -147,7 +147,7 @@ test "A mixed list selection checks nothing and none is checked outside lists" {
 test "The quote menu offers quote, pull quote and code block, disabled in a table" {
     handle("quoteMenu", args: [["inTable": true]])
     expect(state("items") == [
-        ["title": "Quote", "glyph": "menu_quote", "id": "blockQuote", "enabled": false],
+        ["title": "Quote", "icon": "menu_quote", "id": "blockQuote", "enabled": false],
         ["title": "Pull Quote", "glyph": "menu_pullquote", "id": "pullQuote", "enabled": false],
         ["title": "Code Block", "glyph": "menu_code", "id": "codeBlock", "enabled": false],
     ])

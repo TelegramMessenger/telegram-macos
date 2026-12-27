@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import InstantPageRendering
 import LoomCore
@@ -13,16 +14,8 @@ import TelegramTheme
 import HostedRows
 import Colors
 
-protocol ChatLoomRichRevealHost: ChatDrawnRichDocumentRow {
-    var isStreaming: Bool { get }
-    var richCostMap: InstantPageV2RevealCostMap? { get }
-    var loomRevealedRichContentSize: CGSize { get }
-    func loomApplyRevealProgress(cursor: Int, draftCursors: [InstantPageV2RevealCostMap.DraftSegmentKey: Int])
-    func loomFinishReveal()
-}
-
 extension ChatLoomDrawnRichText {
-    private static let edgeTiles = ChatLoomDrawnCache<String, (image: LoomPixelImage, width: CGFloat)>(limit: 4)
+    private static let edgeTiles = MemoryCache<String, (image: LoomPixelImage, width: CGFloat)>(maximumCount: 4)
 
     private static func edgeTile(_ name: String, scale: CGFloat) -> Value {
         let tile = edgeTiles.value("\(name)@\(scale)") { () -> (image: LoomPixelImage, width: CGFloat)? in
@@ -105,22 +98,22 @@ extension ChatLoomDrawnRichTextReveal {
     }
 
     struct Entry {
-        weak var item: (any ChatLoomRichRevealHost)?
+        weak var item: ChatCompactTextItem?
         var streams: [Key: Stream]
         var drawn: Double
     }
 
-    static func isActive(_ item: any ChatLoomRichRevealHost) -> Bool {
+    static func isActive(_ item: ChatCompactTextItem) -> Bool {
         streams[item.stableId] != nil
     }
 
-    static func end(_ item: any ChatLoomRichRevealHost) {
+    static func end(_ item: ChatCompactTextItem) {
         guard streams.removeValue(forKey: item.stableId) != nil else { return }
         scheduled[item.stableId] = nil
         item.loomFinishReveal()
     }
 
-    static func observe(_ streams: [Key: Stream], item: any ChatLoomRichRevealHost, costMap: InstantPageV2RevealCostMap, now: Double) -> [Key: Stream] {
+    static func observe(_ streams: [Key: Stream], item: ChatCompactTextItem, costMap: InstantPageV2RevealCostMap, now: Double) -> [Key: Stream] {
         func fresh(_ length: Int, noAnimate: Bool) -> Stream {
             Stream(start: now, initialCount: noAnimate ? length : 0, initialLength: length, observations: noAnimate ? [] : [(now, length)],
                    finalized: nil, latest: length, noAnimate: noAnimate)
@@ -154,7 +147,7 @@ extension ChatLoomDrawnRichTextReveal {
         return next
     }
 
-    static func plan(_ item: any ChatLoomRichRevealHost, pieces: [ChatLoomDrawnRichTextContent.Piece]) -> Plan? {
+    static func plan(_ item: ChatCompactTextItem, pieces: [ChatLoomDrawnRichTextContent.Piece]) -> Plan? {
         let costMap = item.richCostMap ?? item.richDocumentLayout.computeRevealCostMap()
         let now = ProcessInfo.processInfo.systemUptime
         let previous = streams[item.stableId]
@@ -255,7 +248,7 @@ extension ChatLoomDrawnRichTextReveal {
         return Plan(pieces: kept, keyframes: keyframes)
     }
 
-    static func schedule(_ item: any ChatLoomRichRevealHost, after delay: Double?) {
+    static func schedule(_ item: ChatCompactTextItem, after delay: Double?) {
         guard let delay, delay > 0 else { return }
         let fire = ProcessInfo.processInfo.systemUptime + delay
         if let existing = scheduled[item.stableId], existing <= fire { return }

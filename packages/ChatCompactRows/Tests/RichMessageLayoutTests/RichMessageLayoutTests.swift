@@ -115,6 +115,7 @@ final class RichMessageLayoutTests: XCTestCase {
         let outer = CGRect(x: 0, y: 0, width: 100, height: 60)
         XCTAssertEqual(Geometry.corners(of: outer, in: outer, radius: 8), RichCorners(8, 8, 8, 8))
         XCTAssertEqual(Geometry.corners(of: CGRect(x: 50, y: 30, width: 50, height: 30), in: outer, radius: 8), RichCorners(0, 0, 0, 8))
+        XCTAssertEqual(Geometry.corners(of: CGRect(x: 0, y: 56.272, width: 160, height: 30), in: CGRect(x: 0, y: 56.272, width: 320, height: 60), radius: 8), RichCorners(8, 0, 0, 0))
         XCTAssertEqual(Geometry.corners(of: CGRect(x: 0, y: 4, width: 50, height: 20), in: outer, radius: 0), RichCorners(0, 0, 0, 0))
         XCTAssertNil(Geometry.corners(of: CGRect(x: 0, y: 4, width: 50, height: 20), in: outer, radius: 8))
         XCTAssertNil(Geometry.corners(of: CGRect(x: 0, y: 0, width: 5, height: 60), in: outer, radius: 8))

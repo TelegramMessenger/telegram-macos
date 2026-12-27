@@ -38,7 +38,7 @@ let package = Package(
                            .product(name: "Strings", package: "Strings", condition: nil),
                            .product(name: "PlatformServices", package: "PlatformServices"),
                            .product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore", condition: nil)]),
-        .testTarget(name: "InAppSettingsTests", dependencies: ["InAppSettings", .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox"), .product(name: "SwiftSignalKit", package: portableOnly ? "TelegramEngine" : "SSignalKit"),
+        .testTarget(name: "InAppSettingsTests", dependencies: ["InAppSettings", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox"), .product(name: "SwiftSignalKit", package: portableOnly ? "TelegramEngine" : "SSignalKit"),
                                                                .product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore")]),
     ]
 )

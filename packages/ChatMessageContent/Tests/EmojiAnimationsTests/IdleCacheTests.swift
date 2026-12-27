@@ -16,19 +16,19 @@ final class IdleCacheTests: XCTestCase {
     func testPayloadsOverTheByteLimitPushOutTheLeastRecentlyUsedOne() {
         let cache = payloads(), quarter = 1024 * 1024
         for key in ["a", "b", "c", "d"] { store(quarter, key, in: cache) }
-        XCTAssertNotNil(cache.cachedValue(forKey: "a"))
+        XCTAssertNotNil(cache.value(forKey: "a"))
         store(quarter, "e", in: cache)
-        XCTAssertEqual(["a", "b", "c", "d", "e"].filter { cache.cachedValue(forKey: $0) != nil }, ["a", "c", "d", "e"])
+        XCTAssertEqual(["a", "b", "c", "d", "e"].filter { cache.value(forKey: $0) != nil }, ["a", "c", "d", "e"])
         store(2 * quarter, "f", in: cache)
-        XCTAssertEqual(["a", "c", "d", "e", "f"].filter { cache.cachedValue(forKey: $0) != nil }, ["d", "e", "f"])
+        XCTAssertEqual(["a", "c", "d", "e", "f"].filter { cache.value(forKey: $0) != nil }, ["d", "e", "f"])
     }
 
     func testTheCacheKeepsAtMost256Payloads() {
         let cache = payloads()
         for index in 0 ..< 256 { store(1, "\(index)", in: cache) }
-        XCTAssertNotNil(cache.cachedValue(forKey: "0"))
+        XCTAssertNotNil(cache.value(forKey: "0"))
         store(1, "256", in: cache)
-        XCTAssertEqual((0 ... 256).filter { cache.cachedValue(forKey: "\($0)") == nil }, [1])
+        XCTAssertEqual((0 ... 256).filter { cache.value(forKey: "\($0)") == nil }, [1])
     }
 
     func testAPayloadOverTheLimitIsDeliveredButNotKept() {
@@ -37,23 +37,23 @@ final class IdleCacheTests: XCTestCase {
         store(limit + 1, "large", in: cache)
         store(0, "empty", in: cache)
         XCTAssertNil(cache.value(forKey: "missing", load: { nil }))
-        XCTAssertNil(cache.cachedValue(forKey: "large"))
-        XCTAssertNil(cache.cachedValue(forKey: "empty"))
-        XCTAssertNotNil(cache.cachedValue(forKey: "small"))
+        XCTAssertNil(cache.value(forKey: "large"))
+        XCTAssertNil(cache.value(forKey: "empty"))
+        XCTAssertNotNil(cache.value(forKey: "small"))
         store(limit, "full", in: cache)
-        XCTAssertNotNil(cache.cachedValue(forKey: "full"))
-        XCTAssertNil(cache.cachedValue(forKey: "small"))
+        XCTAssertNotNil(cache.value(forKey: "full"))
+        XCTAssertNil(cache.value(forKey: "small"))
     }
 
     func testAPayloadLeavesAfterSixtySecondsWithoutAReader() {
         let cache = payloads()
         store(1, "a", in: cache)
         now += 59
-        XCTAssertNotNil(cache.cachedValue(forKey: "a"))
+        XCTAssertNotNil(cache.value(forKey: "a"))
         now += 59
         XCTAssertNotNil(cache.value(forKey: "a", load: { XCTFail("read again"); return nil }))
         now += 60
-        XCTAssertNil(cache.cachedValue(forKey: "a"))
+        XCTAssertNil(cache.value(forKey: "a"))
     }
 
     func testExpiredPayloadsGiveTheirBytesBack() {
@@ -62,15 +62,15 @@ final class IdleCacheTests: XCTestCase {
         now += 60
         XCTAssertEqual(cache.value(forKey: "a") { cache.value(forKey: "a") { Data(count: limit / 2) } }?.count, limit / 2)
         store(limit / 2, "b", in: cache)
-        XCTAssertEqual(["old", "a", "b"].filter { cache.cachedValue(forKey: $0) != nil }, ["a", "b"])
+        XCTAssertEqual(["old", "a", "b"].filter { cache.value(forKey: $0) != nil }, ["a", "b"])
     }
 
     func testAReadThatOverlapsAPurgeIsNotKept() {
         let cache = payloads()
         XCTAssertEqual(cache.value(forKey: "a", load: { cache.removeAll(); return Data([1]) }), Data([1]))
-        XCTAssertNil(cache.cachedValue(forKey: "a"))
+        XCTAssertNil(cache.value(forKey: "a"))
         store(1, "a", in: cache)
-        XCTAssertNotNil(cache.cachedValue(forKey: "a"))
+        XCTAssertNotNil(cache.value(forKey: "a"))
     }
 
     private func items(_ capacity: Int) -> IdleItemCache<Int> {
@@ -99,11 +99,11 @@ final class IdleCacheTests: XCTestCase {
     func testAResultFromBeforeAPurgeIsNotStored() {
         let cache = items(4)
         cache.set(["d:a": 1, "e:a": 2])
-        var generation = cache.currentGeneration
+        var generation = cache.generation
         cache.removeAll(where: { $0.hasPrefix("e:") })
         cache.set(["e:a": 3], ifGeneration: generation)
         XCTAssertEqual(cache.values(forKeys: ["d:a", "e:a"]), ["d:a": 1])
-        generation = cache.currentGeneration
+        generation = cache.generation
         cache.set(["e:a": 3], ifGeneration: generation)
         XCTAssertEqual(cache.values(forKeys: ["d:a", "e:a"]), ["d:a": 1, "e:a": 3])
         cache.removeAll()

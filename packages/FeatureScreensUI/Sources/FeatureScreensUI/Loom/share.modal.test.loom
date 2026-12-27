@@ -29,6 +29,22 @@ test "page and boundary keys move between recipients" {
     expect(highlighted == "peer:100")
 }
 
+test "return in the field with the chips picks the marked recipient or the first one found" {
+    handle("togglePeer", args: ["400", "Bob", false, ""])
+    focus("tokenField")
+    handle("key", args: ["end"])
+    handle("key", args: ["up"])
+    handle("key", args: ["return"])
+    expect(count(tokens) == 2 && tokens[1].id == "300")
+    set(query: "Lab", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:500", "peerId": "500", "title": "Lab Group", "selectable": true]]])
+    handle("key", args: ["return", [], true])
+    expect(count(tokens) == 2)
+    handle("key", args: ["return"])
+    expect(count(tokens) == 3 && tokens[2].id == "500")
+    handle("key", args: ["return"])
+    expectCall("share.submit", count: 0)
+}
+
 test "Select asks for a fresh topic after removing a forum recipient" {
     handle("togglePeer", args: ["200", "Lab Forum", true, "2"])
     handle("removeToken", args: ["200"])
@@ -226,8 +242,29 @@ test "return in the comment sends to the recipient picked with the keyboard" {
     expectCall("share.submit", count: 1)
 }
 
+test "return in the comment sends to the picked chats and adds none of the found ones" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    set(query: "Design", items: ["ready": true, "rows": [["kind": "peer", "id": "peer:400", "peerId": "400", "title": "Design", "selectable": true]]])
+    type("comment", "For the group only")
+    focus("comment")
+    key("return")
+    expect(count(tokens) == 1 && tokens[0].id == "300")
+    expectCall("share.submit", count: 1)
+}
+
 test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
     expectCall("share.items", args: ["@ada", false, 0, "", "", false, true], count: 1)
+}
+
+test "the smiley puts an emoji into the comment at the caret" {
+    handle("togglePeer", args: ["300", "Lab Group", false, ""])
+    tap("emojiButton")
+    expectCall("share.showEmoji", args: ["comment", "emojiButton"])
+}
+
+test "a new search starts at the top of the list" {
+    handle("searchChanged", args: ["a"])
+    expectCall("scroll.to", args: ["listScroll", "top", false], count: 1)
 }

@@ -5,7 +5,6 @@ import Postbox
 import TelegramCore
 import SwiftSignalKit
 import ChatModeTypes
-import ChatCompactRows
 import InputDataUI
 import PlatformServices
 import LoomCompiler

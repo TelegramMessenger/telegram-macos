@@ -1,0 +1,271 @@
+mod common;
+#[path = "common/source.rs"]
+mod source;
+
+use common::{Case, compare};
+use source::{Source, addresses};
+use telegram_document_text::{Address, Span, markdown};
+
+const MARKS: &str = "*¦**¦***¦_¦__¦~¦~~¦`¦``¦```¦[¦]¦(¦)¦<¦>¦!¦![¦^[¦\\¦\\*¦&¦&amp;¦&#65;¦&#x41;¦&#0;¦&nope;¦\"¦'¦|¦:¦=¦-¦--\
+¦---¦+¦#¦$¦$$¦\\(¦\\)¦\\[¦\\]¦/¦//¦.¦,¦;¦?¦@¦%¦%20¦ ¦  ¦\t¦\n¦\n\n¦  \n¦\\\n¦\n> ¦\n- ¦\n1. ¦\n    ¦\n# ¦\n```\n¦\n~~~\n\
+¦\n| a | b |\n|---|:-:|\n| 1 | 2 |\n¦</b>¦<b>¦<br/>¦<div>¦</div>¦<!-- x -->¦<?x?>¦<![CDATA[x]]>¦<!X y>¦<a href=\"x\">\
+¦<a href='x' b=c d>¦<script>¦</script>¦<pre>¦</pre>¦<td>¦<x-y>¦<http://a.b>¦<me@a.b>¦[a]¦[a]: /u 'T'\n¦[a][b]\
+¦[b]: <x y> \"t\n u\"\n¦^[k]: v\n¦^[t][k]¦^[t](x)¦[a](/u)¦[a](<x y> 'T')¦![i](/p \"T\")¦[a](http://x.y)¦\\|";
+const WORDS: &str = "a¦b¦word¦Text¦1¦23¦www.a.com¦http://a.b/c¦https://é.com/x?y=(z)¦ftp://q.w¦me@x.org¦mailto:me@x.org\
+¦xmpp:a@b.c/d¦a_b_c¦x*y¦tg://resolve?domain=x";
+const LETTERS: &str = "\u{301}¦\u{600}¦\u{200d}¦\u{a0}¦\u{200b}¦\u{2028}¦\u{85}¦\r¦\r\n¦\0¦\u{3000}¦\u{202e}¦\u{903}¦\u{ad}¦\u{b}\
+¦\u{c}¦\u{1680}¦\u{110bd}¦é¦e\u{301}¦İ¦ß¦ǅ¦ﬁ¦Å¦\u{212b}¦한¦\u{1112}\u{1161}\u{11ab}¦漢¦½¦٣¦\u{20e3}¦\u{fe0f}¦—¦«¦“¦。¦😀\
+¦\u{fffc}¦\u{ffff}¦𝒳¦\u{e33}";
+const LINES: &str = "# H¦## H ##¦### ¦#H¦Title\n===¦Title\n---¦---¦***¦* a¦- a¦+ b¦- [ ] t¦10) x¦1. a¦2. b¦999999999. x¦1234567890. x\
+¦    code¦\tcode¦ \tcode¦> q¦>q¦>> qq¦> - a¦- > b¦-¦1.¦```swift¦```¦~~~~ a b¦~~~~¦``` a`b¦| a | b |¦|---|---|¦a | b¦--- | :--\
+¦|:-:|¦| 1 | 2 | 3 |¦| x¦|¦$$¦$$x+1$$¦b $$¦\\[¦x^2 \\]¦\\[ y \\]¦$a+b$¦$5 and $6$¦\\(z\\) \\(q¦<div>¦</div>¦<!-- c¦-->¦<pre>\
+¦</pre>¦<script>x</script>¦<b>i</b>¦<?p¦?>¦¦  ¦\t¦[r]: /url \"t\"¦[r]:¦/url2¦'title'¦[R]¦text [r] text¦^[r]: {x}¦^[abc][r]\
+¦lazy¦  indented¦     five¦a  ¦b\\¦<td>x</td>¦&lt;¦# *e* `c`¦a\tb";
+const PREFIXES: &str = "> ¦>¦- ¦  ¦    ¦   ¦\t¦1. ¦ ¦* ¦> > ¦-\t¦  - ";
+const FORMULAS: &str =
+    "$¦$$¦\\¦\\(¦\\)¦\\[¦\\]¦`¦``¦ ¦\n¦\n$$\n¦\n```\n¦a¦1¦9¦0¦x^2¦{¦}¦5\u{301}¦9\u{301}¦\n\n¦    $$¦   \\]\n";
+const HTML: &str = "<p>¦</p>¦<br>¦<b>¦<pre>¦</pre>¦<td>¦</td>¦<th x='>'>¦<script>¦</script>¦<style a=\"¦\">¦</style >¦<!--¦-->¦<?\
+¦?>¦<![CDATA[¦]]>¦<!d>¦<h1>¦<DIV>¦<x-y:z>¦</¦<¦&amp;¦&nbsp;¦&#65;¦&#x1F600;¦&#+66;¦&#x+42;¦&#xD800;¦&#0;¦&#99999999999;¦&\0amp;\
+¦&amp¦&copy;¦&;¦&#;¦&#x;¦&#00000000000000000000000000065;¦&#000000000000000000000000000065;¦&#13;¦&#10;¦&#32;¦&hellip;¦&hellipx;\
+¦ ¦  ¦\n¦\r\n¦\t¦\u{c}¦\u{b}¦a¦text¦\"¦'¦>¦é¦漢¦\0";
+
+fn mixed(source: &mut Source, most: usize, shares: &[(usize, &'static str)]) -> String {
+    let count = 1 + source.random.below(most);
+    let whole = shares.iter().map(|(share, _)| share).sum();
+    (0..count)
+        .map(|_| {
+            let mut place = source.random.below(whole);
+            let list = shares.iter().find(|(share, _)| {
+                let is_here = place < *share;
+                place = place.saturating_sub(*share);
+                is_here
+            });
+            source.pick(list.unwrap().1)
+        })
+        .collect()
+}
+
+fn inline(source: &mut Source, most: usize) -> String {
+    mixed(source, most, &[(11, MARKS), (7, WORDS), (2, LETTERS)])
+}
+
+fn document(source: &mut Source) -> String {
+    let mut text = String::new();
+    for _ in 0..=source.random.below(13) {
+        for _ in 0..source.random.below(8) / 5 {
+            text += source.pick(PREFIXES);
+        }
+        text += &match source.random.below(3) {
+            0 => inline(source, 7),
+            _ => source.pick(LINES).to_owned(),
+        };
+        text += source.pick("\n¦\n¦\n¦\n¦\r\n¦\n\n¦\r");
+    }
+    text
+}
+
+fn case(mode: &str, input: impl Into<Vec<u8>>) -> Case {
+    (mode.to_owned(), input.into())
+}
+
+fn random_cases() -> Vec<Case> {
+    let mut source = Source::new(4495);
+    let mut cases = Vec::new();
+    for (start, end) in [("", ""), ("> ", ""), ("- ", "  ")] {
+        for line in ["===", " ===", "b", "    b", "|-|", "[b]: /b\n===\nb"] {
+            let text = format!("{start}[a]:\n{end} /u\n{end}{line}\n{end} [a]\n{end}c");
+            cases.push(case("document", text));
+        }
+    }
+    for _ in 0..1200 {
+        cases.push(case("document", document(&mut source)));
+        cases.push(case("md", document(&mut source)));
+        cases.push(case("md", inline(&mut source, 14)));
+        cases.push(case("prepare", mixed(&mut source, 18, &[(9, FORMULAS), (1, LETTERS)])));
+    }
+    for _ in 0..600 {
+        cases.push(case("blocks", mixed(&mut source, 15, &[(1, HTML)])));
+        let document = document(&mut source);
+        cases.push(case("document", source.damaged(document)));
+    }
+    for index in 0..60 {
+        let units = document(&mut source);
+        let units = std::iter::once(0xfeff).chain(units.encode_utf16());
+        let bytes: Vec<u8> = match index % 2 {
+            0 => units.flat_map(u16::to_le_bytes).collect(),
+            _ => units.flat_map(u16::to_be_bytes).collect(),
+        };
+        let end = bytes.len() - index % 5;
+        cases.push(case("document", &bytes[..end]));
+    }
+    for _ in 0..8 {
+        let mut bytes = document(&mut source).into_bytes();
+        bytes.truncate(120);
+        for end in 0..=bytes.len() {
+            cases.push(case("document", &bytes[..end]));
+        }
+    }
+    cases
+}
+
+fn limit_cases() -> Vec<Case> {
+    let mut cases = Vec::new();
+    let mut add = |mode: &str, limit: usize, input: &dyn Fn(usize) -> String| {
+        for count in [limit - 1, limit, limit + 1] {
+            cases.push(case(mode, input(count)));
+        }
+    };
+    let lines = |count: usize, line: &str| format!("{line}\n").repeat(count);
+    add("prepare", 2_097_152, &|count| lines(count / 64, &"a".repeat(63)) + &"b".repeat(count % 64));
+    add("prepare", 32_768, &|count| "я".repeat(count) + "\nend");
+    add("prepare", 32_766, &|count| "a".repeat(count) + "😀");
+    add("prepare", 65, &|count| ">".repeat(count) + "\u{301}");
+    add("prepare", 65, &|count| "> ".repeat(count) + "x");
+    add("prepare", 96, &|count| " ".repeat(count) + "x");
+    add("prepare", 97, &|count| " ".repeat(count) + "\u{301}x");
+    add("prepare", 24, &|count| "\t".repeat(count) + "x");
+    add("prepare", 8_000, &|count| lines(count / 2, "<b></b>") + &"<br>".repeat(count % 2));
+    add("prepare", 64, &|count| "<b>".repeat(count) + &"<br><x/>".repeat(9));
+    add("prepare", 200, &|count| lines(count, "$x$ \\(y"));
+    add("prepare", 256, &|count| format!("${}$ $${0}$$", "é".repeat(count)));
+    add("prepare", 4_096, &|count| format!("$$\n{}\n\n  \n$$\n", "x".repeat(count)));
+    add("prepare", 4_090, &|count| format!("$$\n {}\n abcd  \n$$\n", "x".repeat(count)));
+    add("prepare", 4_000, &|count| lines(5, &format!("$${}$$", "x".repeat(count))));
+    add("prepare", 40_000, &|count| "```\n".to_owned() + &lines(count, "") + "~~~");
+    add("md", 128, &|count| "> ".repeat(count) + "x");
+    add("md", 63, &|count| "- ".repeat(count) + "x");
+    add("md", 10_000, &|count| lines(count, "a\n"));
+    add("md", 99_999, &|count| lines(count, "-"));
+    add("md", 2, &|count| lines(count, "999999999. x"));
+    add("blocks", 64, &|count| format!("x<{}>y", "b".repeat(count)));
+    add("md", 5_000, &|count| lines(count, "a\n\n<p>b\n"));
+    add("md", 20_000, &|count| "*a*b".repeat(count / 2) + &"`c`".repeat(count % 2));
+    add("md", 400_000, &|count| "a".repeat(count - 2) + "😀");
+    add("md", 400_000, &|count| lines(1, "```") + &"é".repeat(count - 1));
+    add("md", 32_768, &|count| format!("~~~{}\nx", "h".repeat(count)));
+    add("md", 32, &|count| format!("{}\n{}\n", "|a".repeat(count), "|-".repeat(count)));
+    add("md", 1_010, &|count| format!("[{0}]: /u\n\n[{0}] [x][{0}]", "l".repeat(count)));
+    add("md", 32, &|count| format!("[a]({}x{})", "(".repeat(count), ")".repeat(count)));
+    add("md", 80, &|count| format!("{0}a{0} {0}b{0}", "`".repeat(count)));
+    add("md", 10, &|count| format!("http://a_b{}.c_d", ".x".repeat(count)));
+    add("md", 33, &|count| format!("<{}:x>", "s".repeat(count)));
+    add("md", 63, &|count| format!("<a@{}.b>", "s".repeat(count)));
+    add("md", 9, &|count| format!("{}. a", "9".repeat(count)));
+    add("md", 5, &|count| format!("{0} a\n<{0}", "#".repeat(count)));
+    add("md", 1_000, &|count| format!("[r]: /{}\n\n{}", "u".repeat(98), "[r]".repeat(count)));
+    add("md", 260, &|count| "*a _b ".repeat(count) + &"c* d_ ".repeat(count));
+    add("md", 8_180, &|count| format!("[a](https://x.y/{0}) [b](tg:{0})", "p".repeat(count)));
+    add("md", 1_300, &|count| "<a b=\"".repeat(count));
+    add("md", 1_400, &|count| "\\[x](y ".repeat(count) + &"[x](y ".repeat(count));
+    cases
+}
+
+struct Answer(Vec<u8>);
+
+impl Answer {
+    fn number(&mut self, value: usize) {
+        self.0.extend(format!("{value} ").bytes());
+    }
+
+    fn text(&mut self, text: Option<&[u8]>) {
+        match text {
+            Some(text) => {
+                self.number(text.len());
+                self.0.extend_from_slice(text);
+            }
+            None => self.0.push(b'-'),
+        }
+        self.0.push(b' ');
+    }
+
+    fn prepared(&mut self, data: &[u8]) -> Option<Vec<u8>> {
+        let Some(prepared) = markdown::prepare(data) else {
+            self.0.push(b'-');
+            return None;
+        };
+        self.text(Some(&prepared.text));
+        for (index, formula) in prepared.formulas.iter().enumerate() {
+            self.0.push(b'\n');
+            self.text(Some(format!("TGMDMATH{index}TGMD").as_bytes()));
+            self.number(formula.is_block.into());
+            self.text(Some(&formula.latex));
+        }
+        Some(prepared.text.into_owned())
+    }
+
+    fn markdown(&mut self, source: &[u8], ask: impl FnMut(&[u8]) -> Option<Address>) {
+        let (markdown, steps) = markdown::read(source, ask);
+        self.number(steps);
+        let Some(markdown) = markdown else {
+            self.0.push(b'-');
+            return;
+        };
+        let string = |span: Span| &markdown.strings[span.range()];
+        self.text(Some(&markdown.text));
+        for run in &markdown.runs {
+            self.0.push(b'\n');
+            self.number(run.location as usize);
+            self.number(run.length as usize);
+            self.number(run.style.into());
+            self.text(run.link.map(string));
+            self.text(None);
+            self.text(run.title.map(string));
+            let mut id = run.component as usize;
+            while id > 0 {
+                let component = &markdown.components[id - 1];
+                self.0.push(b'/');
+                self.number(id);
+                self.number(component.kind as usize);
+                self.number(component.value as usize);
+                self.text(component.hint.map(string));
+                for &column in &markdown.columns[component.columns.range()] {
+                    self.number(column.into());
+                }
+                id = component.parent as usize;
+            }
+        }
+    }
+}
+
+fn compare_with_swift(name: &str, cases: &[Case]) {
+    let addresses = addresses("addresses");
+    let ask = |address: &[u8]| match addresses[address].split_last()? {
+        (_, b"") => None,
+        (safe, text) => Some(Address { text: text.to_vec(), is_safe: *safe == b'1' }),
+    };
+    compare(name, cases, |mode, input| {
+        let mut answer = Answer(Vec::new());
+        match mode {
+            "prepare" => drop(answer.prepared(input)),
+            "md" => answer.markdown(String::from_utf8_lossy(input).as_bytes(), ask),
+            "document" => {
+                if let Some(text) = answer.prepared(input) {
+                    answer.markdown(&text, ask);
+                }
+            }
+            _ => markdown::html_blocks(String::from_utf8_lossy(input).as_bytes(), |text, is_code| {
+                answer.0.push(is_code.into());
+                answer.0.extend_from_slice(text);
+                answer.0.push(0);
+            }),
+        }
+        answer.0
+    });
+}
+
+#[test]
+fn random_documents_match_swift() {
+    compare_with_swift("markdown", &random_cases());
+}
+
+#[test]
+fn limits_match_swift() {
+    compare_with_swift("markdown-limits", &limit_cases());
+}
+
+#[test]
+fn a_mark_at_the_start_goes_except_on_apple() {
+    let prepared = markdown::prepare(b"\xef\xbb\xbf# a").unwrap();
+    let kept = if cfg!(target_vendor = "apple") { "\u{feff}# a" } else { "# a" };
+    assert_eq!(prepared.text, kept.as_bytes());
+}

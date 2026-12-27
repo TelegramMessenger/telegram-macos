@@ -764,6 +764,10 @@ class TgdocsImplementationTests(unittest.TestCase):
 
 
 class TgdocsCommandTests(unittest.TestCase):
+    def test_typed_action_keys(self):
+        swift = 'static var open: Self { .init("old.open") }\nstatic var get: AppAction<(Bool) -> Void, Signal<Int64?, NoError>> { .init("new.get") }'
+        self.assertEqual(tgdocs_modules.APP_ACTION.findall(swift), [("open", "old.open"), ("get", "new.get")])
+
     def run_json(self, *args):
         result = subprocess.run([sys.executable, "-X", "utf8", str(TGDOCS), *args, "--json"], cwd=str(ROOT / "docs"), stdout=subprocess.PIPE, check=True)
         return json.loads(result.stdout)

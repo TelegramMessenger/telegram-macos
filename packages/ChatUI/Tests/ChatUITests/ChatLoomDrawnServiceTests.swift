@@ -5,7 +5,6 @@ import InlineStickerLayer
 import InputView
 import LoomCore; import LoomUI
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnServiceTests: ChatUITestCase {

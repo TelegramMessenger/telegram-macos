@@ -36,7 +36,7 @@ test "an unmatched collectible preset stays custom without a selection" {
 test "one of each trait uses the same indexes in random and custom mode" {
     scenario("one")
     expect(element("headerTitle").text == "Single")
-    expect(element("filterInfo").text == "This collection features 1 unique models.")
+    expect(element("filterInfo").text == "This collection features 1 unique model.")
     expect(mode == "random" && selectedModel == 0 && selectedBackdrop == 0 && selectedSymbol == 0 && rng == 4)
     expect(element("attr.0.0").text == "Amber <0.1%")
     expect(backdropRows[0].trait.tint == "#AB4444")

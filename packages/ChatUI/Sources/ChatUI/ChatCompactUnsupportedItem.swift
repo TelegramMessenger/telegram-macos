@@ -1,4 +1,4 @@
-import ChatCore; import ChatCompactRows
+import ChatCore
 import LoomCore
 import LoomUI
 import ChatHistoryModel
@@ -137,7 +137,7 @@ final class ChatCompactUnsupportedItem: HostedRowItem, ChatHistoryMessageRow {
     }
 }
 
-extension ChatCompactUnsupportedItem: HostedRowPreviewItem, ChatDrawnUnsupportedWarningArtwork {
+extension ChatCompactUnsupportedItem: HostedRowPreviewItem {
     var drawnUpdateAction: PlatformAccessibilityAction {
         PlatformAccessibilityAction(layout.action, perform: { [weak self] in
             self?.updateApp()

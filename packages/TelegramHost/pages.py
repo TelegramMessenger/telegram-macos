@@ -100,7 +100,7 @@ class Code:
             return found
         hooks = {name: file for file, text in self.linked.items() for name in re.findall(r"(?:struct|class|enum) (\w+Hooks)\b", text)}
         here, mac = setters(self.linked), setters(self.mac)
-        actions = {name for text in self.linked.values() for name in re.findall(r"static var \w+: Self \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
+        actions = {name for text in self.linked.values() for name in re.findall(r"static var \w+: (?:Self|AppAction<[^\n{}]+>) \{ (?:Self)?\.init\(\"([^\"]+)\"\)", text)}
         outside = {name for name in hooks if name in mac and not any(file != hooks[name] for file, _ in here[name])}
         empty = {name for name in hooks if here[name] and all(re.match(r"\.placeholder\)|" + name + r"\(\)\)", value) for _, value in here[name])}
         account = {name: file for file, text in self.linked.items() for name in re.findall(r'\bSelf\.unset\("(\w+)"', text)}
@@ -132,6 +132,8 @@ def clean(line):
 
 
 class PageLog:
+    limit = 4
+
     def __init__(self, lines=()):
         self.fatal = self.binding = self.error = None
         self.errors = set()
@@ -149,7 +151,7 @@ class PageLog:
             self.error = line
         if "is bound to" not in line and not re.search(r"Fatal error|\*\*\* ", line):
             self.errors.add(line)
-            if len(self.errors) > 4:
+            if len(self.errors) > self.limit:
                 self.errors.remove(max(self.errors))
 
 
@@ -327,11 +329,26 @@ def differs(day, night):
     return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
 
 
+def diagnostics(page):
+    if "diagnostics" in page:
+        return page["diagnostics"]
+    return page["actions"], page["log"].errors if page["end"] != "crashes" else set()
+
+
+def merge_results(results, incoming):
+    for name, page in incoming.items():
+        if name in results:
+            actions, errors = diagnostics(results[name])
+            current_actions, current_errors = diagnostics(page)
+            page["diagnostics"] = actions | current_actions, set(sorted(errors | current_errors)[:PageLog.limit])
+        results[name] = page
+
+
 def row(page, header, source, code, locate=None):
-    errors = sorted(page["log"].errors) if page["end"] != "crashes" else []
+    actions, errors = diagnostics(page)
     places = {name: (locate or code.place)(name)[0] for name in page.get("missing", [])}
     given = sorted(name for name, place in places.items() if place == "caller")
-    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(page["actions"]), errors
+    return reason(page, header, source, code), shows(page), sorted(set(places) - set(given)), given, sorted(actions), sorted(errors)
 
 
 def cell(text):
@@ -488,7 +505,7 @@ def main():
             for theme, parts in started.items():
                 for part in parts:
                     run = part.result()
-                    runs[theme].update(run.results)
+                    merge_results(runs[theme], run.results)
                     merge_facts(facts, run.facts)
             wanted = [page for page in wanted if differs(*(results[page["id"]] for results in runs.values()))]
             if not wanted:

@@ -1,12 +1,12 @@
+import FeatureNavigation
 import ApiCredentials
 import AppAnalytics
 @testable import AppWiring
 import AvatarEditorUI
 import ChatCore
-import ChatCompactRows
 @testable import ChatListUI
 import ChatModeTypes
-import ChatUI
+@testable import ChatUI
 import ColorPalette
 @testable import FeatureNavigation
 @testable import FeatureScreensUI
@@ -19,6 +19,7 @@ import IsolatedProcess
 import Localization
 import LockdownMode
 import LoomAssetHelperServer
+import LoomCompiler
 import LoomCompilerServer
 import LoomCompilerXPC
 import LoomCore
@@ -886,7 +887,7 @@ final class AccountMediaTests: XCTestCase {
         defer { VideoRecorderModal.open = usual }
         VideoRecorderModal.open = { _, native, onResult in
             (values, finish) = (native, onResult)
-            opened.append(LoomScreens.controller("sessions.renamedevice", environment: environment, account: self) as! LoomScreenModal)
+            opened.append(LoomScreens.controller("sessions.renamedevice", environment: environment, account: context) as! LoomScreenModal)
             return opened.last
         }
         XCTAssertNil(VideoRecorderModal.current)
@@ -960,24 +961,24 @@ final class AccountMediaTests: XCTestCase {
         let (context, window) = profilePhotoContext()
         defer { LoomDocumentModal.presented.forEach { $0.close() } }
         XCTAssertFalse(LoomModals.has(in: window))
-        XCTAssertNotNil(AppActions.perform(.settingsShowAvatarConstructor, context, (window, { _ in })))
+        XCTAssertNotNil(AppActions.perform(.featureShowAvatarConstructor, context, (window, { _ in }, { _ in })))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) })
     }
 
     func testAFilmForTheProfilePhotoIsCutInAnEditorAndAMissingOneEndsWithAnError() throws {
         let (context, window) = profilePhotoContext()
         defer { LoomDocumentModal.presented.forEach { $0.close() } }
-        var states: [SettingsAvatarVideoState] = [], subscriptions = DisposableSet()
+        var states: [VideoAvatarState] = [], subscriptions = DisposableSet()
         defer { subscriptions.dispose() }
-        let listen: (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void = { subscriptions.add($0.start(next: { states.append($0.0) })) }
+        let listen: (Signal<VideoAvatarState, NoError>) -> Void = { subscriptions.add($0.start(next: { states.append($0) })) }
 
-        XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.folder.appendingPathComponent("missing.mp4").path, "", listen)))
+        XCTAssertNotNil(AppActions.perform(.featureSelectVideoAvatar, context, (Self.folder.appendingPathComponent("missing.mp4").path, "", listen, nil)))
         XCTAssertTrue(Self.wait(10) { states == [.error] }, "\(states)")
         XCTAssertFalse(LoomModals.has(in: window))
 
         try useFilms()
         states = []
-        XCTAssertNotNil(AppActions.perform(.settingsSelectVideoAvatar, context, (Self.film.path, "", listen)))
+        XCTAssertNotNil(AppActions.perform(.featureSelectVideoAvatar, context, (Self.film.path, "", listen, nil)))
         XCTAssertTrue(Self.wait(10) { LoomModals.has(in: window) }, "\(states)")
         XCTAssertEqual(states, [])
     }
@@ -1371,7 +1372,7 @@ final class AccountMediaTests: XCTestCase {
         let context = started()
         var opening: ChatOpening?
         AppActions.register(.chatOpen) { _, chat in opening = chat }
-        LoomScreenIndex.added["media.preview_sender"] = LoomScreenEntry(source: .source("meta host = \"TelegramTests.RequestedSendWindow\"\nRect()"), header: LoomScreenHeader(id: "media.preview_sender"))
+        LoomScreenIndex.added["media.preview_sender"] = LoomScreenEntry(source: .binary(try LoomCompiler.compile("meta host = \"TelegramTests.RequestedSendWindow\"\nRect()", trust: .app).encoded()), header: LoomScreenHeader(id: "media.preview_sender"))
         defer { LoomScreenIndex.added["media.preview_sender"] = nil; RequestedSendWindow.chat = nil; ChatLoomScreens.register() }
         try nameTheCrashBot(Self.friend)
         _ = try crash(context)
@@ -1380,8 +1381,7 @@ final class AccountMediaTests: XCTestCase {
         XCTAssertTrue(Self.wait { opening != nil })
         XCTAssertEqual(opening?.location, .peer(Self.friend))
         XCTAssertNil(RequestedSendWindow.chat)
-
-        let page = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: context.loomUI, account: self) as? LoomScreenModal).screen, chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context)
+        let page = try XCTUnwrap(LoomScreens.controller("sessions.renamedevice", environment: context.loomUI, account: context) as? LoomScreenModal).screen, chat = ChatInteraction(chatLocation: .peer(Self.friend), context: context)
         opening?.opened(page)
         XCTAssertNil(RequestedSendWindow.chat)
         page.pageSession = OpenedChat(chat)

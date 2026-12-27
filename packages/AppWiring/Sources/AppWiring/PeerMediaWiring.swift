@@ -15,14 +15,13 @@ import TelegramTheme
 
 func connectPeerMedia() {
     PeerMediaUIHooks.makeChatRowsHost = { PeerMediaChatRowsHostAdapter(context: $0, chatLocation: $1, mode: $2, isPeerSavedMessages: $3, origin: $4) }
-    PeerMediaUIHooks.profileColors = peerMediaProfileColors
 }
 
 private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
     private let context: any AccountContextProtocol
     private let interaction: ChatInteraction
     private let rows: LoomChatRows
-    private var selectText: ChatSelectText?
+    private var endSelecting: (() -> Void)?
 
     init(context: any AccountContextProtocol, chatLocation: ChatLocation, mode: ChatMode, isPeerSavedMessages: Bool, origin: AnalyticsContext) {
         self.context = context
@@ -63,17 +62,15 @@ private final class PeerMediaChatRowsHostAdapter: PeerMediaChatRowsHost {
         revealMedia: @escaping (Message) -> Void
     ) {
         rows.setActive(true)
-        let selectText = ChatSelectText(source: rows)
-        if let window = window as? HandlerWindow { selectText.initializeHandlers(for: window, chatInteraction: interaction) }
-        self.selectText = selectText
+        endSelecting = (window as? HandlerWindow).map(rows.selectText)
         interaction.vote = vote
         interaction.closePoll = closePoll
         interaction.revealMedia = revealMedia
     }
 
     func detach(window: PlatformWindow?) {
-        if let window = window as? HandlerWindow { selectText?.removeHandlers(for: window) }
-        selectText = nil
+        endSelecting?()
+        endSelecting = nil
         interaction.vote = { _, _, _ in }
         interaction.closePoll = { _ in }
         interaction.revealMedia = { _ in }

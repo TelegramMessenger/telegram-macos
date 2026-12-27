@@ -11,7 +11,7 @@ final class ChatListFolderLoomSurface {
 
     private(set) weak var view: LoomView?
     private(set) var targetFrame: CGRect = .zero
-    private weak var element: Element?
+    fileprivate private(set) weak var element: Element?
     private let backing: LoomElementBacking
     private let ancestry: [Ancestor]
 
@@ -19,13 +19,9 @@ final class ChatListFolderLoomSurface {
         self.view = view
         self.element = element
         backing = LoomElementBacking(element, in: view)
-        var ancestry: [Ancestor] = []
-        var current: Element? = element
-        while let ancestor = current {
-            ancestry.append(Ancestor(element: ancestor, id: ancestor.style.id, key: ancestor.key))
-            current = ancestor.parent
+        ancestry = sequence(first: element, next: \.parent).map {
+            Ancestor(element: $0, id: $0.style.id, key: $0.key)
         }
-        self.ancestry = ancestry
         guard isCurrent else { return nil }
     }
 
@@ -94,24 +90,13 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         let isPresenting: () -> Bool
     }
 
-    private struct Press {
-        let event: PlatformInputEvent
-        let point: CGPoint
-        let candidate: Candidate
-        let action: Int32?
-        weak var target: Element?
-        let targetSurface: ChatListFolderLoomSurface
-    }
-
     var candidate: ((CGPoint) -> Candidate?)?
-    private var press: Press?
-    private var active: Candidate?
-    private var session: Session?
+    var scheduleHold: (Double, DispatchWorkItem) -> Void = { DispatchQueue.main.asyncAfter(deadline: .now() + $0, execute: $1) }
+    private var press: (event: PlatformInputEvent, point: CGPoint, candidate: Candidate, target: ChatListFolderLoomSurface, tap: Int32?, hold: DispatchWorkItem?)?
+    private var drag: (candidate: Candidate, session: Session)?
     private var consumed = false
 
-    static func register() {
-        _ = registration
-    }
+    static func register() { _ = registration }
 
     private static let registration: Void = {
         LoomPlugins.register { _, document in
@@ -125,30 +110,42 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
         guard let event = event.platformEvent, event.clickCount == 1, event.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
               !view.isRevealActive, !view.isReordering, let candidate = candidate?(point), candidate.eligible(),
               candidate.avatar.visibleFrame?.contains(point) == true,
-              let target = view.interactiveElement(at: point), let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
-        press = Press(event: event, point: point, candidate: candidate, action: target.style.onTap, target: target, targetSurface: targetSurface)
+              let target = view.interactiveElement(at: point),
+              let targetSurface = ChatListFolderLoomSurface(view: view, element: target) else { return false }
+        press = (event, point, candidate, targetSurface, target.style.onTap, nil)
+        if let action = target.style.onLongPress, let delay = LoomPointerPress.holdDelay(of: target) {
+            let hold = DispatchWorkItem { [weak self, weak view, weak targetSurface] in
+                guard let self, let view, let targetSurface, self.press?.target === targetSurface else { return }
+                self.validate(view)
+                guard self.press != nil, let target = targetSurface.element, target.style.onLongPress == action, !target.style.disabled else { return }
+                (self.press, self.consumed) = (nil, true)
+                view.runtime.perform(action: action, on: target, directInput: true)
+            }
+            press?.hold = hold
+            scheduleHold(delay, hold)
+        }
         return true
     }
 
     func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool {
         guard !consumed else { return true }
         guard let press else { return false }
-        guard hypot(point.x - press.point.x, point.y - press.point.y) >= 5 else { return true }
-        self.press = nil
-        consumed = true
-        guard press.candidate.eligible(), press.candidate.avatar.visibleFrame != nil, !view.isRevealActive, !view.isReordering else { return true }
-        active = press.candidate
-        session = press.candidate.begin(press.event, press.candidate)
-        if session == nil { active = nil }
+        if !LoomPressTravel.isStill(point, from: press.point) { press.hold?.cancel() }
+        guard LoomPressTravel.reaches(point, from: press.point, threshold: 5) else { return true }
+        validate(view)
+        guard self.press != nil else { return true }
+        (self.press, consumed) = (nil, true)
+        if let session = press.candidate.begin(press.event, press.candidate) { drag = (press.candidate, session) }
         return true
     }
 
     func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool {
         if consumed { return true }
         guard let press else { return false }
+        validate(view)
+        guard self.press != nil else { return true }
         self.press = nil
-        guard !view.isRevealActive, !view.isReordering, press.candidate.eligible(), press.candidate.avatar.visibleFrame != nil,
-              press.targetSurface.isCurrent, let target = press.target, let action = press.action,
+        guard let target = press.target.element, let action = press.tap,
               target.style.onTap == action, view.interactiveElement(at: point) === target else { return true }
         view.runtime.perform(action: action, on: target, directInput: true)
         return true
@@ -161,25 +158,23 @@ final class ChatListFolderLoomPointer: LoomViewPlugin {
 
     func didRender(_ view: LoomView) { validate(view) }
     func didScroll(_ view: LoomView, _ scroll: Element) { validate(view) }
-    var blocksScrollFastPath: Bool { press != nil || active != nil }
+    var blocksScrollFastPath: Bool { press != nil || drag != nil }
     func detach(_ view: LoomView) { invalidate() }
 
     private func validate(_ view: LoomView) {
-        if let press, !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil || !press.targetSurface.isCurrent || view.isRevealActive || view.isReordering {
-            self.press = nil
-            consumed = true
+        let interrupted = view.window == nil || view.isRevealActive || view.isReordering
+        if let press, interrupted || !press.candidate.eligible() || press.candidate.avatar.visibleFrame == nil || !press.target.isCurrent {
+            (self.press, consumed) = (nil, true)
         }
-        if let active, session?.isPresenting() != true || !active.eligible() || active.avatar.visibleFrame == nil || view.window == nil || view.isRevealActive || view.isReordering {
+        if let drag, interrupted || !drag.session.isPresenting() || !drag.candidate.eligible() || drag.candidate.avatar.visibleFrame == nil {
             invalidate()
             consumed = true
         }
     }
 
     func invalidate() {
-        press = nil
-        active = nil
-        let cancel = session?.cancel
-        session = nil
+        let cancel = drag?.session.cancel
+        (press, drag) = (nil, nil)
         cancel?()
     }
 
@@ -200,7 +195,8 @@ final class ChatListFolderLoomTargets {
 
     func update(_ targets: [(String, [String])]) {
         guard let view else { clear(); return }
-        var retained = Set<String>()
+        var updated: [String: Entry] = [:]
+        updated.reserveCapacity(targets.count)
         for (id, ids) in targets {
             guard let element = view.element(id: id) else { continue }
             let visibleIds = ids.lazy.filter { !$0.isEmpty }
@@ -209,20 +205,18 @@ final class ChatListFolderLoomTargets {
                    guard let element = view.element(id: contentId) else { return false }
                    return content.refresh(element)
                }) {
-                retained.insert(id)
+                updated[id] = entry
                 continue
             }
-            entries[id] = nil
             guard let row = ChatListFolderLoomSurface(view: view, element: element), row.refresh(element) else { continue }
             let contents: [ChatListFolderLoomSurface] = visibleIds.compactMap { id in
                 guard let element = view.element(id: id), let surface = ChatListFolderLoomSurface(view: view, element: element), surface.refresh(element) else { return nil }
                 return surface
             }
             guard contents.count == visibleIds.count else { continue }
-            entries[id] = Entry(row: row, contents: contents, contentIds: ids)
-            retained.insert(id)
+            updated[id] = Entry(row: row, contents: contents, contentIds: ids)
         }
-        for id in Array(entries.keys) where !retained.contains(id) { entries[id] = nil }
+        entries = updated
     }
 
     func row(_ id: String) -> ChatListFolderLoomSurface? { entries[id]?.row }

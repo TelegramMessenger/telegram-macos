@@ -10,7 +10,7 @@ pub fn is_blank(scalar: char) -> bool {
     scalar.is_whitespace() || scalar == '\u{200B}'
 }
 
-pub fn is_digit(byte: u8) -> bool {
+pub const fn is_digit(byte: u8) -> bool {
     byte.is_ascii_digit()
 }
 
@@ -27,6 +27,7 @@ pub fn starts_in_any_case(text: &[u8], index: usize, word: &[u8]) -> bool {
 }
 
 const EACH: u64 = 0x0101_0101_0101_0101;
+const BLOCK: usize = 64;
 const MARKS: u64 = 0x8080_8080_8080_8080;
 
 pub fn equal(word: u64, byte: u8) -> u64 {
@@ -39,18 +40,31 @@ pub fn below(word: u64, byte: u8) -> u64 {
 }
 
 pub fn find(text: &[u8], from: usize, marks: impl Fn(u64) -> u64) -> Option<usize> {
-    let (words, rest) = text.get(from..)?.as_chunks::<8>();
-    let first = |word| marks(u64::from_le_bytes(word)).trailing_zeros() as usize / 8;
-    for (index, &word) in words.iter().enumerate() {
-        let place = first(word);
-        if place < 8 {
-            return Some(from + index * 8 + place);
+    let marks = |word| marks(u64::from_le_bytes(word));
+    let is_marked = |block: &[u8; BLOCK]| block.as_chunks().0.iter().fold(0, |all, &word| all | marks(word)) != 0;
+    let mut place = from;
+    let mut rest = text.get(from..)?;
+    loop {
+        for &word in rest.as_chunks().0.iter().take(BLOCK / 8) {
+            let found = marks(word);
+            if found != 0 {
+                return Some(place + found.trailing_zeros() as usize / 8);
+            }
+            place += 8;
         }
+        if rest.len() < BLOCK {
+            break;
+        }
+        rest = &rest[BLOCK..];
+        let blocks = rest.as_chunks().0;
+        let count = blocks.iter().position(is_marked).unwrap_or(blocks.len());
+        rest = &rest[count * BLOCK..];
+        place += count * BLOCK;
     }
-    let mut last = [0; 8];
-    last[..rest.len()].copy_from_slice(rest);
-    let place = first(last);
-    (place < rest.len()).then(|| from + words.len() * 8 + place)
+    let last = &text[place..];
+    let word = last.iter().rfold(0, |word, &byte| word << 8 | u64::from(byte));
+    let index = marks(word.to_le_bytes()).trailing_zeros() as usize / 8;
+    (index < last.len()).then_some(place + index)
 }
 
 pub fn find_byte(text: &[u8], from: usize, byte: u8) -> Option<usize> {
@@ -114,6 +128,15 @@ pub fn skip_back(text: &[u8], start: usize, mut end: usize, passes: impl Fn(u8) 
         end -= 1;
     }
     end
+}
+
+pub fn trimmed(text: &[u8]) -> (usize, &[u8]) {
+    let start = skip_spaces(text, 0);
+    (start, &text[start..skip_back(text, start, text.len(), is_space)])
+}
+
+pub fn words(text: &[u8]) -> impl Iterator<Item = &[u8]> {
+    text.split(|&byte| is_space(byte)).filter(|word| !word.is_empty())
 }
 
 pub fn prefix(text: &[u8], most: usize) -> &[u8] {

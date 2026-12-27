@@ -110,7 +110,7 @@ extension DocumentEditor {
         }
     }
 
-    func replaceGroupMedia(groupID: String, index: Int, newMediaID: String) {
+    public func replaceGroupMedia(groupID: String, index: Int, newMediaID: String) {
         guard let box = boxes.first(where: { $0.id == BlockID(groupID) }) as? MediaGroupBlockBox,
               box.mediaIDs.indices.contains(index) else { return }
         editing { box.mediaIDs[index] = newMediaID }
@@ -118,7 +118,7 @@ extension DocumentEditor {
         needsLayout = true
     }
 
-    func replaceMedia(blockID: String, newMediaID: String) {
+    public func replaceMedia(blockID: String, newMediaID: String) {
         guard let box = boxes.first(where: { $0.id == BlockID(blockID) }) else { return }
         guard let media = box as? MediaBlockBox else { return }
         editing { media.mediaID = newMediaID }

@@ -1,3 +1,4 @@
+import FeatureNavigation
 import Foundation
 import LoomCore
 import InputDataUI
@@ -9,22 +10,6 @@ import TelegramMedia
 
 import TelegramTheme
 import TelegramUtils
-
-public struct StoryMediaColors: Equatable {
-    public let text: String
-    public let grayText: String
-    public let accent: String
-    public let background: String
-    public let selectedImage: LoomPixelImage
-
-    public init(text: String, grayText: String, accent: String, background: String, selectedImage: LoomPixelImage) {
-        self.text = text
-        self.grayText = grayText
-        self.accent = accent
-        self.background = background
-        self.selectedImage = selectedImage
-    }
-}
 
 final class StoryGridImages {
     let tiles: StoryTileImages
@@ -43,7 +28,7 @@ final class StoryGridImages {
         menuImages = StoryTiles.TileThumbnails(previews, kind: .album)
     }
 
-    func selection(_ theme: StoryMediaColors?) -> String? {
+    func selection(_ theme: ProfileColors?) -> String? {
         if selectedImageName.flatMap(selectionImages.image) !== theme?.selectedImage {
             selectedImageName = theme.map { selectionImages.add($0.selectedImage) }
         }

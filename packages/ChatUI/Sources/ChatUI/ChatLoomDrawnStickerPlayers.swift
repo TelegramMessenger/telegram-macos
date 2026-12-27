@@ -1,4 +1,3 @@
-import ChatCompactRows
 import ChatCore; import FeatureNavigation
 import ChatMessageContent
 import CurrencyFormat
@@ -49,7 +48,7 @@ enum ChatLoomDrawnDicePlay: Equatable {
     }
 }
 
-final class ChatLoomDrawnStickerPlayer: ChatDrawnStickerPlayer, LoomLayerProvider {
+final class ChatLoomDrawnStickerPlayer: LoomLayerProvider {
     let nativeContent: LoomHostLayer = SimpleLayer()
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
@@ -519,7 +518,7 @@ enum ChatLoomDrawnStickerActions {
         return true
     }
 
-    static func player(for item: ChatCompactStickerItem) -> (any ChatDrawnStickerPlayer)? {
+    static func player(for item: ChatCompactStickerItem) -> ChatLoomDrawnStickerPlayer? {
         list(for: item)?.drawnStickerPlayer(for: item)
     }
 

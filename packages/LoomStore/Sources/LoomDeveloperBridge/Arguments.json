@@ -23,6 +23,17 @@
       "screen"
     ]
   },
+  "check": {
+    "optional": [
+      "project",
+      "screen",
+      "app",
+      "skin",
+      "fix",
+      "dry_run"
+    ],
+    "required": []
+  },
   "component": {
     "optional": [],
     "required": [

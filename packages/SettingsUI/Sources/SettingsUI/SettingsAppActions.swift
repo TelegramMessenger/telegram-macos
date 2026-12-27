@@ -14,23 +14,6 @@ public extension AppAction {
     static var settingsShowWallet: AppAction<(PlatformWindow, (() -> LoomHost?)?), Void> { .init("settings.showWallet") }
     static var settingsWalletBalance: AppAction<Void, Signal<Int64?, NoError>> { .init("settings.walletBalance") }
     static var settingsDictatorStatus: AppAction<Void, Signal<Value?, NoError>> { .init("settings.dictatorStatus") }
-    static var settingsSelectVideoAvatar: AppAction<(String, String, (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void), Void> { .init("settings.selectVideoAvatar") }
-    static var settingsShowAvatarConstructor: AppAction<(PlatformWindow, (SettingsAvatarConstructorSelection) -> Void), Void> { .init("settings.showAvatarConstructor") }
-}
-
-public enum SettingsAvatarVideoState: Equatable {
-    case start(thumb: String)
-    case progress(Float)
-    case complete(thumb: String, video: String, keyFrame: Double?)
-    case error
-}
-
-public struct SettingsAvatarConstructorSelection {
-    public let apply: (@escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void) -> Void
-
-    public init(apply: @escaping (@escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<(SettingsAvatarVideoState, LoomPixelImage?), NoError>) -> Void) -> Void) {
-        self.apply = apply
-    }
 }
 
 enum SettingsAppActions {

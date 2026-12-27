@@ -8,12 +8,12 @@ public enum DeveloperCLI {
             field.hasSuffix("?") ? "[\(field.dropLast())]" : "<\(field)>"
         }
         return (["loom dev", command] + fields).joined(separator: " ")
-    } + ["Source, edits and base64 take file paths. Add --dry-run to check an edit, --json for JSON and --name to select a paired tool.", "loom mcp [--name <name>]"]).joined(separator: "\n")
+    } + ["Source, edits and base64 take file paths. Add --dry-run to check an edit, --fix to check for the certain repairs, --json for JSON and --name to select a paired tool.", "loom mcp [--name <name>]"]).joined(separator: "\n")
 
     public static func run(_ arguments: [String]) -> Int32 {
         let json = arguments.contains("--json")
-        let dryRun = arguments.contains("--dry-run")
-        var args = arguments.filter { $0 != "--json" && $0 != "--dry-run" }
+        let flags = arguments.filter { $0 == "--dry-run" || $0 == "--fix" }
+        var args = arguments.filter { $0 != "--json" && !flags.contains($0) }
         do {
             let client = DeveloperClient()
             if let index = args.firstIndex(of: "--name") {
@@ -24,7 +24,7 @@ public enum DeveloperCLI {
             let result: Any
             if args == ["pair"], let name = client.name { result = try client.pair(name) }
             else if args.isEmpty || args == ["--help"] || args == ["help"] { result = usage }
-            else { result = try execute(args, client, dryRun: dryRun) }
+            else { result = try execute(args, client, flags: flags) }
             if !json, let string = result as? String {
                 print(string)
             } else {
@@ -43,9 +43,9 @@ public enum DeveloperCLI {
 
     private static var usageError: DeveloperBridgeError { DeveloperBridgeError("usage", usage) }
 
-    static func arguments(_ args: [String], dryRun: Bool) throws -> (DeveloperMethod, [String: String]) {
+    static func arguments(_ args: [String], flags: [String]) throws -> (DeveloperMethod, [String: String]) {
         guard let first = args.first else { throw usageError }
-        let head = first == "screen" || first == "components" && args.count > 1 ? 2 : 1
+        let head = args.count > 1 && commands[args.prefix(2).joined(separator: " ")] != nil ? 2 : 1
         guard first.allSatisfy({ !$0.isWhitespace }), let spec = commands[args.prefix(head).joined(separator: " ")] else { throw usageError }
         let words = spec.split(separator: " ").map(String.init)
         let fields = words.dropFirst(), values = args.dropFirst(head)
@@ -66,9 +66,10 @@ public enum DeveloperCLI {
             default: params[key] = value
             }
         }
-        if dryRun {
-            guard method.optional.contains("dry_run") else { throw usageError }
-            params["dry_run"] = "true"
+        for flag in flags {
+            let key = flag == "--fix" ? "fix" : "dry_run"
+            guard method.optional.contains(key) else { throw usageError }
+            params[key] = "true"
         }
         return (method, params)
     }
@@ -79,8 +80,8 @@ public enum DeveloperCLI {
         return png
     }
 
-    private static func execute(_ args: [String], _ client: DeveloperClient, dryRun: Bool) throws -> Any {
-        let (method, params) = try arguments(args, dryRun: dryRun)
+    private static func execute(_ args: [String], _ client: DeveloperClient, flags: [String]) throws -> Any {
+        let (method, params) = try arguments(args, flags: flags)
         let result = try client.call(method, params: params)
         if method == .design_review { return try savedReview(result, id: args[2], folder: args.count == 4 ? args[3] : nil) }
         if method == .screenshot {

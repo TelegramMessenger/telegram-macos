@@ -34,6 +34,7 @@ final class PlatformImageDefaultTests: XCTestCase {
         let names = try documentNames(#""(menu_(?!animations")\w*[a-z0-9])""#)
         XCTAssertGreaterThan(names.count, 50)
         XCTAssertEqual(names.filter { TelegramVectorIcons.table?.contains($0) != true && !animations.contains("\"name\": \"\($0)\"") && !desktop.contains("\"\($0)\": ") }.sorted(), [])
+        XCTAssertEqual(try documentNames(#"(?:glyph(?:Entry|Danger)|check|listItem)\([^\n]*?"(\w+_\w*[A-Za-z0-9])""#).filter { TelegramThemeImage(rawValue: $0) == nil }.sorted(), [])
     }
 
     private var repository: URL { (0..<5).reduce(URL(fileURLWithPath: #filePath)) { url, _ in url.deletingLastPathComponent() } }

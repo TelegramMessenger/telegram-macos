@@ -77,6 +77,7 @@ let screens: [Target] = [
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
+            .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "UITestSupport", package: "TelegramUtils"),
         ] + macTests + sharedInTests,
         path: "Tests/FeatureScreensUITests",

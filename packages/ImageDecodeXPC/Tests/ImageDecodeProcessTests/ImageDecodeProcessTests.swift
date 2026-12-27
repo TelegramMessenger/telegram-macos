@@ -96,6 +96,14 @@ final class ImageDecodeProcessTests: ImageDecodeProcessTestCase {
         try XCTUnwrap(PlatformPNG.encode(width: side, height: side, premultipliedRGBA: Array(repeatElement(color, count: side * side).joined())))
     }
 
+    func testEvenStripesStayEvenInASmallerPicture() throws {
+        let stripes = (0 ..< 300).map { $0 % 2 == 0 ? Self.white : Self.black }.joined()
+        let picture = try XCTUnwrap(PlatformPNG.encode(width: 300, height: 300, premultipliedRGBA: Array(repeatElement(stripes, count: 300).joined())))
+        let raster = try XCTUnwrap(decode(makeClient(), picture, ImageDecodeOptions(maxPixelSize: 200)).result?.raster)
+        XCTAssertEqual([raster.width, raster.height], [200, 200])
+        for x in 20 ..< 180 { XCTAssertEqual(Int(try pixel(raster, x, 100)[0]), 128, accuracy: 2) }
+    }
+
     func testPicturesComeThroughTheClient() throws {
         let client = makeClient()
         for (name, data, type) in [("cmyk", PictureSample.cmykJPEG, "public.jpeg"), ("jpeg", PictureSample.jpeg, "public.jpeg"), ("progressive", PictureSample.progressiveJPEG, "public.jpeg"), ("png", PictureSample.png, "public.png"),

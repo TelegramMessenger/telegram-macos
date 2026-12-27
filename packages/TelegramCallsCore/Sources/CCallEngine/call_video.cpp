@@ -1,3 +1,4 @@
+#include "call_colors.h"
 #include "call_session.h"
 
 #include "StaticThreads.h"
@@ -145,8 +146,10 @@ bool Video::next(CallEngineFrameInfo &info) {
     info.strideY = planes->StrideY();
     info.strideU = planes->StrideU();
     info.strideV = planes->StrideV();
+    const auto &color = frame->color_space();
     std::lock_guard<std::mutex> lock(_mutex);
     _planes = planes;
+    _isFullRange = color && color->range() == webrtc::ColorSpace::RangeID::kFull;
     return true;
 }
 
@@ -169,10 +172,13 @@ Video::Plane Video::plane(int32_t index) {
     const size_t luma = static_cast<size_t>(_planes->height());
     const size_t chroma = static_cast<size_t>(_planes->ChromaHeight());
     switch (index) {
-        case 0: result = {_planes, _planes->DataY(), static_cast<size_t>(_planes->StrideY()) * luma}; break;
-        case 1: result = {_planes, _planes->DataU(), static_cast<size_t>(_planes->StrideU()) * chroma}; break;
-        case 2: result = {_planes, _planes->DataV(), static_cast<size_t>(_planes->StrideV()) * chroma}; break;
+        case 0: result = {_planes, _planes->DataY(), static_cast<size_t>(_planes->StrideY()) * luma, stretchLuma}; break;
+        case 1: result = {_planes, _planes->DataU(), static_cast<size_t>(_planes->StrideU()) * chroma, stretchChroma}; break;
+        case 2: result = {_planes, _planes->DataV(), static_cast<size_t>(_planes->StrideV()) * chroma, stretchChroma}; break;
         default: break;
+    }
+    if (_isFullRange) {
+        result.stretch = nullptr;
     }
     return result;
 }
@@ -228,7 +234,9 @@ size_t call_engine_copy_plane(CallEngineID video, int32_t plane, uint8_t *bytes,
     if (source.count > capacity) {
         return 0;
     }
-    if (source.count != 0) {
+    if (source.stretch) {
+        source.stretch(source.bytes, bytes, source.count);
+    } else if (source.count != 0) {
         memcpy(bytes, source.bytes, source.count);
     }
     return source.count;
@@ -242,6 +250,15 @@ CFDataRef call_engine_plane(CallEngineID video, int32_t plane) {
     if (!source || source->count == 0) {
         delete source;
         return nullptr;
+    }
+    if (source->stretch) {
+        CFMutableDataRef data = CFDataCreateMutable(kCFAllocatorDefault, static_cast<CFIndex>(source->count));
+        if (data) {
+            CFDataSetLength(data, static_cast<CFIndex>(source->count));
+            source->stretch(source->bytes, CFDataGetMutableBytePtr(data), source->count);
+        }
+        delete source;
+        return data;
     }
     CFAllocatorContext context = {};
     context.info = source;

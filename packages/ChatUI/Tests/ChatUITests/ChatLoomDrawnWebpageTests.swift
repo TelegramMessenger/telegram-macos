@@ -6,7 +6,6 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramMedia; import OnDeviceSpeech
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import FoundationUtils; import Colors
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnWebpageTests: ChatUITestCase {

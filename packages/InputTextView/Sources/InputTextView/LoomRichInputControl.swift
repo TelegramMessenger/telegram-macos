@@ -396,6 +396,8 @@ public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, Loom
 
     public func insert(_ string: Updated_ChatTextInputState, at location: Int? = nil) {
         guard textView.interactions.canMutateContent else { return }
+        let replaced = location == nil ? textView.selectedRange.length : 0
+        guard limit == 0 || textView.string().utf16.count - replaced + string.length <= limit else { return textView.scrollView.shake() }
         textView.makeFirstResponder()
         textView.insertText(string, range: location.map { $0 ..< $0 })
     }

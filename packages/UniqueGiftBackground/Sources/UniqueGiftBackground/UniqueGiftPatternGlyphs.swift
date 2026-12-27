@@ -17,7 +17,7 @@ public final class UniqueGiftPatternGlyphs {
 
     public func cachedGlyph(fileId: Int64) -> UniqueGiftGlyph? {
         assert(Thread.isMainThread)
-        return self.glyphs.glyph(for: fileId)
+        return self.glyphs.value(forKey: fileId)
     }
 
     public func glyph(context: any AccountContextProtocol, pattern: UniqueGiftBackgroundContent.Pattern) -> Signal<UniqueGiftGlyph, NoError> {
@@ -30,7 +30,7 @@ public final class UniqueGiftPatternGlyphs {
             guard let self = self else {
                 return EmptyDisposable
             }
-            if let glyph = self.glyphs.glyph(for: fileId) {
+            if let glyph = self.glyphs.value(forKey: fileId) {
                 subscriber.putNext(glyph)
                 subscriber.putCompletion()
                 return EmptyDisposable
@@ -69,7 +69,7 @@ public final class UniqueGiftPatternGlyphs {
     }
 
     private func complete(fileId: Int64, glyph: UniqueGiftGlyph?) {
-        if let glyph { self.glyphs.set(glyph, for: fileId) }
+        if let glyph { self.glyphs.insert(glyph, forKey: fileId) }
         guard let loading = self.loading.removeValue(forKey: fileId) else {
             return
         }

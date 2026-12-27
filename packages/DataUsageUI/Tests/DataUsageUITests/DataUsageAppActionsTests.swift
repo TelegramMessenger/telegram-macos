@@ -1,23 +1,16 @@
 import XCTest
-import MessageTypes
 import InputDataUI
 import Postbox
-import SwiftSignalKit
-import Foundation; import LoomCore; import LoomUI; import PlatformServices; import Colors
 import TelegramContext
-import TelegramCore
 @testable import DataUsageUI
 
 final class DataUsageAppActionsTests: XCTestCase {
-    private func check<Input, Output>(_ action: AppAction<Input, Output>, _ name: String, handler: @escaping (any AccountContextProtocol, Input) -> Output) {
-        XCTAssertEqual(action.name, name)
-        AppActions.register(action, handler)
-        defer { AppActions.unregister(action) }
-        XCTAssertTrue(AppActions.isRegistered(action), name)
-    }
-
     func testDataUsageScreensAndAppActionsRegister() {
         XCTAssertNotNil(LoomScreenRegistry.entry("storage.usage"))
-        check(AppAction<PeerId?, Void>.dataUsageClearWidgetStorage, "dataUsage.clearWidgetStorage") { _, _ in }
+        let action = AppAction<PeerId?, Void>.dataUsageClearWidgetStorage
+        XCTAssertEqual(action.name, "dataUsage.clearWidgetStorage")
+        AppActions.register(action) { _, _ in }
+        defer { AppActions.unregister(action) }
+        XCTAssertTrue(AppActions.isRegistered(action))
     }
 }

@@ -254,13 +254,7 @@ final class StoryInputComposer {
 
     private func configure(wide: Bool, editable: Bool) {
         let editor = field.textView
-        if wide {
-            (editor.layout.lineLimit, editor.layout.truncatesTail) = (0, false)
-            editor.isSelectable = true
-        } else {
-            (editor.layout.lineLimit, editor.layout.truncatesTail) = (1, true)
-            editor.isSelectable = false
-        }
+        (editor.layout.lineLimit, editor.layout.truncatesTail) = wide ? (0, false) : (1, true)
         editor.isEditable = editable
     }
 

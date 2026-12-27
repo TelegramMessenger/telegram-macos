@@ -7,7 +7,7 @@ Run `tools/loom/loom` from the checkout. Add `$PWD/tools/loom` to `PATH` to use 
 | Command | What it runs |
 |---|---|
 | `loom new screen demo.send` | Writes a document, test and mock JSON in the current directory, or in the folder of a path (`screens/demo.send`, creating missing folders). `component` includes a reusable component and preview. `plugin` includes a Swift `LoomViewPlugin` skeleton with an `install` property for the host to access during startup. |
-| `loom check [screen\|file\|dir]` | Compiles sources, reports compiler lint warnings, checks literal localization keys against the English strings, and validates sidecars. With no path it checks all shipped screens. |
+| `loom check [screen\|file\|dir]` | Compiles sources, reports compiler lint warnings, checks literal localization keys against the English strings, and validates sidecars. With no path it checks all shipped screens. `--fix` writes the repairs a check is certain about, `--fix --dry-run` shows them. |
 | `loom test <screen\|file\|dir> [--filter text] [--scenario name]` | Runs matching cases in isolated views. A directory is recursive. A file can be the test fixture or its screen. A filter is a case-insensitive substring of the test name. |
 | `loom shot <screen> [--scenario name] [--dark] [--rtl] out.png` | Renders the view at 2× and writes the PNG; `--rtl` lays it out right to left. The report contains the path, dimensions, theme and layer count. |
 | `loom shot <screen> --all <dir>` | Renders the default and every scenario of the mock file in light and dark themes into `<dir>`. |

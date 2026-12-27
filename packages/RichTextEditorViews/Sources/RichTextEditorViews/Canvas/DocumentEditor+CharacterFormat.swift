@@ -68,19 +68,19 @@ extension DocumentEditor {
         }
     }
 
-    func toggleBold() { toggle(.bold) }
-    func toggleItalic() { toggle(.italic) }
-    func toggleStrikethrough() { toggle(.strikethrough) }
-    func toggleUnderline() { toggle(.underline) }
-    func toggleSpoiler() { toggle(.spoiler) }
-    func toggleInlineCode() { toggle(.inlineCode) }
+    public func toggleBold() { toggle(.bold) }
+    public func toggleItalic() { toggle(.italic) }
+    public func toggleStrikethrough() { toggle(.strikethrough) }
+    public func toggleUnderline() { toggle(.underline) }
+    public func toggleSpoiler() { toggle(.spoiler) }
+    public func toggleInlineCode() { toggle(.inlineCode) }
 
     func applyPendingFormat(to dict: [NSAttributedString.Key: Any]) -> [NSAttributedString.Key: Any] {
         guard !pendingFormatToggles.isEmpty else { return dict }
         return mapper.applying(pendingFormatToggles, to: dict)
     }
 
-    func currentCharacterFormatState() -> CharacterFormatState {
+    public func currentCharacterFormatState() -> CharacterFormatState {
         let typing = isCollapsedTextCaret ? typingAttributesAtGlobal(head) : nil
         let targets = typing == nil ? characterFormatTargets() : []
         func enabled(_ format: PendingFormatToggle) -> Bool {

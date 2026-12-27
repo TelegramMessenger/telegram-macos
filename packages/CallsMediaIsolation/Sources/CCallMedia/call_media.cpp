@@ -68,6 +68,8 @@ public:
         head.height = uint32_t(height);
         head.timestamp = frame->rtp_timestamp();
         head.hasPicture = 1;
+        const auto &color = frame->color_space();
+        head.isFullRange = color && color->range() == webrtc::ColorSpace::RangeID::kFull;
         const size_t luma = size_t(width) * height, chroma = size_t(chromaWidth) * chromaHeight;
         const auto y = write(answer, head, luma + 2 * chroma);
         libyuv::I420Copy(planes.DataY(), planes.StrideY(), planes.DataU(), planes.StrideU(), planes.DataV(), planes.StrideV(), y, width, y + luma, chromaWidth, y + luma + chroma, chromaWidth, width, height);

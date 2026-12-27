@@ -296,6 +296,11 @@ final class AccountPagesTests: AccountPageTestCase {
         XCTAssertTrue(binding.saved == nil && binding.deleted)
     }
 
+    func testTheProxyPageListsTheSavedServer() throws {
+        let page = try page("proxy.list")
+        XCTAssertTrue(Self.wait { if case let .record(known)? = value("known", in: page) { known["saved"]?.asList?.count == 1 } else { false } })
+    }
+
     func testTheMenuOfTheSettingsTabTurnsDarkModeOn() throws {
         let context = try context, manager = context.sharedContext.accountManager, shell = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController()))
         finish(updateAutoNightSettingsInteractively(accountManager: manager) { $0.withUpdatedSystemBased(false).withUpdatedSchedule(nil) })
@@ -359,6 +364,22 @@ final class AccountPagesTests: AccountPageTestCase {
             XCTAssertEqual(shell.chatList.loomRows?.highlightedKey != nil, isShown)
         }
         XCTAssertEqual([contacts, shell.chatPage].map { Self.shown[ObjectIdentifier($0)] }, [0, 1])
+    }
+
+    func testAFileDroppedOnARowBehindAnOpenWindowGoesNowhereAndANoticeIsNotInItsWay() throws {
+        let context = try context, window = Self.start.window, file = Self.folder.appendingPathComponent("plan.txt"), row = "cp" + text(Self.group) + "."
+        let rows = try XCTUnwrap(MainShellCore<StartContext>.owner(of: context.bindings.mainController())?.chatList.loomRows)
+        try Data("plan".utf8).write(to: file)
+        XCTAssertTrue(Self.start.open("chat.screen", state: ["peerId": .string(text(Self.alice))]))
+        XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == Self.alice && rows.entries.keys.contains { $0.hasPrefix(row) } })
+        for isOpen in [true, false] {
+            if isOpen { LoomScreens.present("boost.giveaway", context: context, native: ["peerId": Self.channel, "isGroup": false]) } else { LoomAppUI.toast("Notice", for: window) }
+            XCTAssertTrue(Self.wait { LoomModals.has(in: window) })
+            rows.onDrop?(try XCTUnwrap(rows.entries.keys.first { $0.hasPrefix(row) }), [file.path], "dropped")
+            if isOpen { RunLoop.main.run(until: Date(timeIntervalSinceNow: 1)) }
+            XCTAssertTrue(Self.wait { context.globalLocationId?.peerId == (isOpen ? Self.alice : Self.group) })
+            LoomModals.closeAll(in: window)
+        }
     }
 
     func testTheFormForAGiveawayOpensWithItsChannel() throws {

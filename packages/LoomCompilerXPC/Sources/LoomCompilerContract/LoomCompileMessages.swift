@@ -40,7 +40,7 @@ public struct LoomCompileRequest {
     public var prelude: Data?
     public var sourceID: String?
     public var includesTelegramReads = false
-    public var diagnoses = false
+    public var checks = false
     public var modules: [Import: Module]?
 
     public init(_ source: Data, profile: LoomCompileProfile = .screen, trust: LoomTrust? = nil) {
@@ -52,11 +52,11 @@ public struct LoomCompileRequest {
     public init?(_ payload: Data) {
         let decoded: LoomCompileRequest? = IsolatedReader.read(payload) { reader in
             let profile: LoomCompileProfile = try reader.raw(), trust: LoomTrust = try reader.raw()
-            let flags = (reads: try reader.bool(), diagnoses: try reader.bool())
+            let flags = (reads: try reader.bool(), checks: try reader.bool())
             let maximumSource = profile == .widget ? LoomWidgetProfile.maximumSourceBytes : LoomCompilerXPCInterface.maximumSourceBytes
             var request = LoomCompileRequest(try reader.slice(maximum: maximumSource), profile: profile, trust: trust)
             request.includesTelegramReads = flags.reads
-            request.diagnoses = flags.diagnoses
+            request.checks = flags.checks
             request.prelude = try reader.optional { try $0.slice(maximum: LoomCompilerXPCInterface.maximumPreludeBytes) }
             request.sourceID = try reader.optional { try $0.string(maximum: Self.maximumPathBytes) }
             let entries = try reader.optional { try $0.array(maximum: Self.maximumImports, Self.readModule) }
@@ -73,7 +73,7 @@ public struct LoomCompileRequest {
         writer.put(profile.rawValue)
         writer.put(trust.rawValue)
         writer.put(includesTelegramReads)
-        writer.put(diagnoses)
+        writer.put(checks)
         writer.put(source)
         writer.put(prelude) { $0.put($1) }
         writer.put(sourceID) { $0.put($1) }
@@ -128,20 +128,40 @@ public struct LoomCompileDiagnostic: Equatable {
     public let line: Int
     public let column: Int
     public let message: String
+    public let fix: LoomSourceFix?
 
-    public init(isError: Bool, file: String, line: Int, column: Int, message: String) {
+    static let maximumEdits = 64
+    static let maximumEditBytes = 16 << 10
+
+    public init(isError: Bool, file: String, line: Int, column: Int, message: String, fix: LoomSourceFix? = nil) {
         self.isError = isError
         self.file = file
         self.line = min(max(0, line), LoomCompilerXPCInterface.maximumModuleBytes)
         self.column = min(max(0, column), LoomCompilerXPCInterface.maximumModuleBytes)
         self.message = LoomCompilerXPCInterface.boundedDiagnostic(message)
+        self.fix = fix.flatMap { fix in
+            fix.edits.count <= Self.maximumEdits && fix.edits.reduce(0) { $0 + $1.old.utf8.count + $1.new.utf8.count } <= Self.maximumEditBytes ? fix : nil
+        }
+    }
+
+    public static func located(_ rows: [LoomCompileDiagnostic], in source: String, file: String) -> [LoomCompileDiagnostic] {
+        guard !rows.isEmpty else { return [] }
+        let lines = source.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
+        return rows.filter { row in
+            guard row.line > 0, row.column > 0 else { return row.line == row.column }
+            return row.file != file || row.line <= lines.count && row.column <= lines[row.line - 1].count + 1
+        }
     }
 
     fileprivate init(_ reader: inout IsolatedReader) throws {
         let positions = 0 ... UInt32(LoomCompilerXPCInterface.maximumModuleBytes)
         self.init(isError: try reader.bool(), file: try reader.string(maximum: LoomCompileRequest.maximumPathBytes),
                   line: Int(try reader.integer(in: positions)), column: Int(try reader.integer(in: positions)),
-                  message: try reader.string(maximum: LoomCompilerXPCInterface.maximumDiagnosticBytes))
+                  message: try reader.string(maximum: LoomCompilerXPCInterface.maximumDiagnosticBytes),
+                  fix: try reader.optional { LoomSourceFix(try $0.array(maximum: Self.maximumEdits) { reader in
+                      .init(offset: Int(try reader.integer(in: 0 ... UInt32(LoomCompilerXPCInterface.maximumSourceBytes))),
+                            old: try reader.string(maximum: Self.maximumEditBytes), new: try reader.string(maximum: Self.maximumEditBytes))
+                  }) })
     }
 
     fileprivate func write(to writer: inout IsolatedWriter) {
@@ -150,14 +170,20 @@ public struct LoomCompileDiagnostic: Equatable {
         writer.put(UInt32(line))
         writer.put(UInt32(column))
         writer.put(message)
+        writer.put(fix?.edits) { writer, edits in
+            writer.put(edits) { writer, edit in
+                writer.put(UInt32(clamping: edit.offset))
+                writer.put(edit.old)
+                writer.put(edit.new)
+            }
+        }
     }
 }
 
 public enum LoomCompileReply: Equatable {
-    case compiled(document: Data, sourceMap: Data, warnings: Data?)
+    case compiled(document: Data, sourceMap: Data, warnings: [LoomCompileDiagnostic])
     case failed(LoomCompileDiagnostic)
     case imports([LoomCompileRequest.Import])
-    case diagnosed([LoomCompileDiagnostic])
 
     static let maximumMapBytes = 12 << 20
     static let maximumBytes = LoomCompilerXPCInterface.maximumDocumentBytes + maximumMapBytes + (1 << 20)
@@ -166,21 +192,16 @@ public enum LoomCompileReply: Equatable {
         let decoded: LoomCompileReply? = IsolatedReader.read(payload) { reader in
             switch try reader.integer(UInt8.self) {
             case 1:
-                try reader.check(!request.diagnoses)
                 let maximum = request.profile == .widget ? LoomWidgetProfile.maximumDocumentBytes : LoomCompilerXPCInterface.maximumDocumentBytes
                 return .compiled(document: try reader.bytes(maximum: maximum), sourceMap: try reader.bytes(maximum: Self.maximumMapBytes),
-                                 warnings: try reader.optional { try $0.bytes(maximum: LoomCompilerXPCInterface.maximumWarningBytes) })
+                                 warnings: try reader.array(maximum: LoomCompilerXPCInterface.maximumWarnings) { try LoomCompileDiagnostic(&$0) })
             case 2:
-                try reader.check(!request.diagnoses)
                 return .failed(try LoomCompileDiagnostic(&reader))
             case 3:
                 let imports = try reader.array(maximum: LoomCompileRequest.maximumImports) { try LoomCompileRequest.Import(&$0) }
                 try reader.check(!imports.isEmpty && Set(imports).count == imports.count && imports.allSatisfy(request.mayImport)
                     && imports.count + (request.modules?.count ?? 0) <= LoomCompileRequest.maximumImports)
                 return .imports(imports)
-            case 4:
-                try reader.check(request.diagnoses)
-                return .diagnosed(try reader.array(maximum: LoomCompilerXPCInterface.maximumWarnings + 1) { try LoomCompileDiagnostic(&$0) })
             default: throw IsolatedFailureCode.malformedInput
             }
         }
@@ -195,16 +216,13 @@ public enum LoomCompileReply: Equatable {
             writer.put(UInt8(1))
             writer.put(document)
             writer.put(sourceMap)
-            writer.put(warnings) { $0.put($1) }
+            writer.put(warnings) { $1.write(to: &$0) }
         case let .failed(diagnostic):
             writer.put(UInt8(2))
             diagnostic.write(to: &writer)
         case let .imports(imports):
             writer.put(UInt8(3))
             writer.put(imports) { $1.write(to: &$0) }
-        case let .diagnosed(diagnostics):
-            writer.put(UInt8(4))
-            writer.put(diagnostics) { $1.write(to: &$0) }
         }
         return writer.data
     }

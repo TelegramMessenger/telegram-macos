@@ -6,7 +6,6 @@ import ChatModeTypes; import TelegramContext; import TelegramCore
 import TelegramTheme
 import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 extension ChatHistoryMediaModeTests {

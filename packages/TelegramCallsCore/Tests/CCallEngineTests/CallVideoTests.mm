@@ -27,7 +27,25 @@ static CallEngineID lastWoken = 0;
 }
 
 - (webrtc::VideoFrame)frame:(webrtc::scoped_refptr<webrtc::VideoFrameBuffer>)buffer rotation:(webrtc::VideoRotation)rotation {
-    return webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_rotation(rotation).build();
+    const webrtc::ColorSpace color(webrtc::ColorSpace::PrimaryID::kUnspecified, webrtc::ColorSpace::TransferID::kUnspecified, webrtc::ColorSpace::MatrixID::kUnspecified, webrtc::ColorSpace::RangeID::kFull);
+    return webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_rotation(rotation).set_color_space(color).build();
+}
+
+- (void)testFramesWithoutAMarkGetTheFullRange {
+    auto buffer = webrtc::I420Buffer::Create(2, 2);
+    memset(buffer->MutableDataY(), 235, 4);
+    memset(buffer->MutableDataU(), 128, 1);
+    memset(buffer->MutableDataV(), 16, 1);
+    _video->OnFrame(webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).build());
+    CallEngineFrameInfo info;
+    XCTAssertTrue(call_engine_next_frame(_id, &info));
+    const uint8_t expected[] = {255, 128, 0};
+    for (int plane = 0; plane < 3; plane++) {
+        NSData *bytes = CFBridgingRelease(call_engine_plane(_id, plane));
+        XCTAssertEqual(bytes.length, plane == 0 ? 4ul : 1ul);
+        XCTAssertEqual(((const uint8_t *)bytes.bytes)[0], expected[plane]);
+    }
+    XCTAssertEqual(buffer->DataY()[0], 235);
 }
 
 - (void)testDecodedFramesGiveTheirPlanesOnceAndOutliveTheNextFrame {

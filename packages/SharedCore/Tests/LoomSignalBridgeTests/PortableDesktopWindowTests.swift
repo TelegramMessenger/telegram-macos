@@ -36,7 +36,7 @@ final class PortableDesktopWindowTests: XCTestCase {
     func testAGalleryWindowHasItsSizeAndTitleAndWaitsToBeShown() {
         let window = Hosts.current.galleryWindow(CGRect(x: 0, y: 0, width: 1280, height: 720), title: "Gallery", on: second)
         XCTAssertEqual(window.frame, second.frame)
-        XCTAssertEqual((window as? LoomPresentedWindow).map { [$0.title, "\($0.isShownFullScreen)"] }, ["Gallery", "true"])
+        XCTAssertEqual((window as? LoomPresentedWindow).map { [$0.title, "\($0.isShownFullScreen)", "\($0.isBorderless)"] }, ["Gallery", "true", "true"])
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
         var shown: [Bool] = []
         let watching = window.exposure.start(next: { shown.append($0) })
@@ -84,7 +84,7 @@ final class PortableDesktopWindowTests: XCTestCase {
         window.apply(appearance: .dark, background: color, titlebar: PlatformColor(0xffffff))
         XCTAssertEqual(window.root.background, color.cgColor)
         let picture = try XCTUnwrap(Hosts.current.windowImage(of: window))
-        XCTAssertEqual([picture.width, picture.height], [80, 60])
+        XCTAssertEqual([picture.width, picture.height], [40, 30])
         XCTAssertEqual(Array(picture.pixels.prefix(4)), [0x33, 0x22, 0x11, 0xff])
         window.drawsToFile = true
         XCTAssertNil(Hosts.current.windowImage(of: window))

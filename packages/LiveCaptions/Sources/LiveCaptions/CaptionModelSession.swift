@@ -1,9 +1,6 @@
 import Foundation
 import LiveCaptionsContract
 import PlatformServices
-#if os(Windows)
-import WinSDK
-#endif
 
 public enum LiveCaptionsClientError: Error, Equatable {
     case serviceMissing
@@ -17,43 +14,18 @@ struct CaptionModel {
 
         func open() throws -> (FileHandle, FileHandle) {
             switch self {
-            case let .paths(recognizer, voiceDetector): return try (FileHandle(forReadingFrom: recognizer), FileHandle(forReadingFrom: voiceDetector))
+            case let .paths(recognizer, voiceDetector):
+                let files = Platform.current.regularFiles
+                guard let first = files.openReadOnly(recognizer.path, maximumBytes: .max, followLinks: true),
+                      let second = files.openReadOnly(voiceDetector.path, maximumBytes: .max, followLinks: true) else { throw CocoaError(.fileReadNoSuchFile) }
+                return (first, second)
             case let .handles(recognizer, voiceDetector): return (recognizer, voiceDetector)
             }
         }
     }
 
-    private static let reading = NSLock()
-
     let files: Files
     let threads: Int
-
-    static func size(of file: FileHandle) -> Int {
-        reading.withLock {
-            guard #available(macOS 10.15.4, *) else { return Int(clamping: file.seekToEndOfFile()) }
-            return (try? file.seekToEnd()).map { Int(clamping: $0) } ?? 0
-        }
-    }
-
-    static func isRegular(_ file: FileHandle) -> Bool {
-        #if os(Windows)
-        return GetFileType(file._handle) == FILE_TYPE_DISK
-        #else
-        var info = stat()
-        return fstat(file.fileDescriptor, &info) == 0 && info.st_mode & S_IFMT == S_IFREG
-        #endif
-    }
-
-    static func read(_ file: FileHandle, at offset: Int, count: Int) -> Data {
-        reading.withLock {
-            guard #available(macOS 10.15.4, *) else {
-                file.seek(toFileOffset: UInt64(offset))
-                return file.readData(ofLength: count)
-            }
-            guard (try? file.seek(toOffset: UInt64(offset))) != nil else { return Data() }
-            return (try? file.read(upToCount: count)) ?? Data()
-        }
-    }
 }
 
 final class CaptionModelSession {
@@ -106,21 +78,21 @@ final class CaptionModelSession {
     private func upload(_ model: CaptionModel) -> Result<[String], LiveCaptionsClientError> {
         do {
             guard let (recognizer, voiceDetector) = try? model.files.open() else { throw LiveCaptionsClientError.loadFailed("the model file can't be opened") }
-            guard CaptionModel.isRegular(recognizer), CaptionModel.isRegular(voiceDetector) else { throw LiveCaptionsClientError.loadFailed("the model file can't be read") }
-            let parts: [(CaptionRequest.ModelPart, FileHandle, Int)] = [(.recognizer, recognizer, CaptionModel.size(of: recognizer)),
-                                                                        (.voiceDetector, voiceDetector, CaptionModel.size(of: voiceDetector))]
+            let files = Platform.current.regularFiles
+            guard let recognizerSize = files.readOnlySize(recognizer, maximumBytes: .max), let voiceDetectorSize = files.readOnlySize(voiceDetector, maximumBytes: .max) else { throw LiveCaptionsClientError.loadFailed("the model file can't be read") }
+            let parts: [(CaptionRequest.ModelPart, FileHandle, Int)] = [(.recognizer, recognizer, Int(clamping: recognizerSize)), (.voiceDetector, voiceDetector, Int(clamping: voiceDetectorSize))]
             let threads = Int32(min(max(1, model.threads), Int(LiveCaptionsXPCInterface.maximumThreads)))
             let begin = CaptionRequest.beginLoad(recognizerBytes: parts[0].2, voiceDetectorBytes: parts[1].2, threads: threads)
             guard begin.isValid else { throw LiveCaptionsClientError.loadFailed("the model file can't be read") }
             lock.withLock { isHeld = true }
             try exchange(begin)
+            var buffer = [UInt8](repeating: 0, count: min(CaptionRequest.maximumPartBytes, max(parts[0].2, parts[1].2)))
             for (part, file, size) in parts {
                 var offset = 0
                 while offset < size {
-                    let bytes = CaptionModel.read(file, at: offset, count: min(CaptionRequest.maximumPartBytes, size - offset))
-                    guard !bytes.isEmpty else { throw LiveCaptionsClientError.loadFailed("the model file can't be read") }
-                    try exchange(.modelPart(part, offset: offset, bytes: bytes))
-                    offset += bytes.count
+                    guard let count = files.readChunk(file, at: Int64(offset), count: min(buffer.count, size - offset), into: &buffer), count > 0 else { throw LiveCaptionsClientError.loadFailed("the model file can't be read") }
+                    try exchange(.modelPart(part, offset: offset, bytes: Data(buffer.prefix(count))))
+                    offset += count
                 }
             }
             guard case let .languages(languages) = try exchange(.finishLoad) else { throw LiveCaptionsClientError.loadFailed("the model didn't load") }

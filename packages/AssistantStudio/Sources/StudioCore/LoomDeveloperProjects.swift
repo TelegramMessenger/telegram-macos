@@ -38,15 +38,9 @@ public struct LoomDeveloperDiagnostic: Equatable, Encodable {
     }
 
     package init(error: Error, file: String, usesCompilerFile: Bool) {
-        switch error {
-        case let error as CompileError:
-            self.init(file: (usesCompilerFile ? error.file : nil) ?? file,
-                      line: error.line, column: error.column, message: error.message)
-        case let error as LoomCompilation.Failure:
-            self.init(file: file, line: error.line, column: error.column, message: error.message)
-        default:
-            self.init(file: file, line: 0, column: 0, message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
-        }
+        let failure = (error as? CompileError)?.failure ?? error as? LoomCompilation.Failure
+            ?? LoomCompilation.Failure(message: (error as? LocalizedError)?.errorDescription ?? "\(error)")
+        self.init(file: (usesCompilerFile ? failure.file : nil) ?? file, line: failure.line, column: failure.column, message: failure.message)
     }
 }
 

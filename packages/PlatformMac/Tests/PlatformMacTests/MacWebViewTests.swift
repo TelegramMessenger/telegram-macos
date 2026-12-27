@@ -232,19 +232,37 @@ final class MacWebViewTests: XCTestCase {
         XCTAssertTrue(MacPlatform().webViews is MacWebViews)
     }
 
+    func testAStoreNeverOpenedIsRemovedToo() throws {
+        guard #available(macOS 14.0, *) else { throw XCTSkip("Separate stores need macOS 14") }
+        var removed: Bool?
+        MacWebViews().removeData(from: .profile(UUID())) { removed = $0 }
+        wait { removed != nil }
+        XCTAssertEqual(removed, true)
+    }
+
     func testAnAccountKeepsItsOwnStore() throws {
         guard #available(macOS 14.0, *) else { throw XCTSkip("Separate stores need macOS 14") }
         let id = UUID()
-        autoreleasepool { XCTAssertEqual(Page(store: .profile(id)).native.configuration.websiteDataStore.identifier, id) }
-        var isRemoved = false
-        func remove() {
-            WKWebsiteDataStore.remove(forIdentifier: id) { error in
-                isRemoved = error == nil
-                if error != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: remove) }
+        var existed: Bool?, removed: Bool?
+        defer {
+            if removed != true {
+                WKWebsiteDataStore.remove(forIdentifier: id) { removed = $0 == nil }
+                wait { removed == true }
             }
         }
-        remove()
-        wait { isRemoved }
+        autoreleasepool {
+            let page = Page(store: .profile(id))
+            XCTAssertEqual(page.native.configuration.websiteDataStore.identifier, id)
+            WKWebsiteDataStore.fetchAllDataStoreIdentifiers { existed = $0.contains(id) }
+            wait { existed != nil }
+            XCTAssertEqual(existed, true)
+            MacWebViews().removeData(from: .profile(id)) { success in
+                XCTAssertTrue(success)
+                WKWebsiteDataStore.fetchAllDataStoreIdentifiers { removed = !$0.contains(id) }
+            }
+        }
+        wait { removed != nil }
+        XCTAssertEqual(removed, true)
     }
 
     func testQuestionsAPageDoesNotTakeGetTheAnswerWebKitGivesWithoutADelegate() {

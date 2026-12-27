@@ -8,7 +8,7 @@
 
 namespace calls::channel {
 
-constexpr uint32_t messagesVersion = 1;
+constexpr uint32_t messagesVersion = 2;
 
 struct Opening {
     uint32_t version = messagesVersion;
@@ -48,6 +48,7 @@ struct PictureAnswer {
     uint32_t height = 0;
     uint32_t timestamp = 0;
     uint32_t hasPicture = 0;
+    uint32_t isFullRange = 0;
 };
 
 template <typename Head>

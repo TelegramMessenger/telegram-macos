@@ -48,7 +48,7 @@ final class StartApp {
     private let screenSigner: LoomOverrideSigner
     private var memory: MemoryPressureMonitor?
     private var presence: AccountPresence?
-    private let spotlights = SpotlightAccounts()
+    private lazy var spotlights = SpotlightAccounts(isLocked: { [shared] in shared.lock.refusesChanges })
     private lazy var searchRequests = SpotlightRequests(context: { [weak self] in self?.context })
     private var signIn: SignIn?
     private var isSaved = false
@@ -195,6 +195,7 @@ final class StartApp {
         var lock = AppLock.Host(windows: { [weak self, chats] in chats.contexts + (self?.session.map { [$0] } ?? []) }, hideContent: { [weak self] in self?.hideContent($0) }, erase: folder.erase)
         lock.didChange = { [weak self] in
             self?.presence?.update()
+            self?.spotlights.update()
             self?.shared.refreshTray()
         }
         shared.lock.start(lock)

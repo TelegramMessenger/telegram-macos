@@ -1,3 +1,4 @@
+import CaptureExclusion
 import ImageDecodeXPC; import PlatformServices
 import Foundation
 import LockdownDialogs
@@ -239,7 +240,7 @@ public class GalleryViewer {
     public let interactions = GalleryInteractions()
     public let contentInteractions: (any GalleryContentInteractions)?
     public var cachedPeerData: CachedPeerData?
-    private var captureExclusionRemover: (() -> Void)?
+    private var captureToken: CaptureExclusionManager.Token?
     fileprivate var firstStableId: AnyHashable? = nil
     public let type: GalleryAppearType
     public let chatMode: ChatMode?
@@ -1122,19 +1123,16 @@ public class GalleryViewer {
             Analytics.shared.screens.showStandalone(.mediaViewer, owner: self, context: analyticsOrigin.context)
         }
         if pager.selectedItem.map(isItemProtected) == true {
-            if captureExclusionRemover == nil {
-                captureExclusionRemover = GalleryHooks.addCaptureExclusion(context, window, pager.view)
-            } else {
-                GalleryHooks.reapplyCaptureExclusion(context, window)
-            }
+            let manager = accountCaptureExclusionManager(for: context)
+            if captureToken == nil { captureToken = manager?.addExclusion(for: window, view: pager.view) } else { manager?.forceReapply(for: window) }
         } else {
             removeCaptureExclusion()
         }
     }
 
     private func removeCaptureExclusion() {
-        captureExclusionRemover?()
-        captureExclusionRemover = nil
+        if let captureToken { accountCaptureExclusionManager(for: context)?.removeExclusion(captureToken, for: window) }
+        captureToken = nil
     }
 }
 

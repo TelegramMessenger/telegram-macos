@@ -782,7 +782,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
             }
         }
         func picker(confirmation: @escaping PeerInfoAvatarConfirmation) -> () -> Void {
-            let uploadVideo: (Signal<PeerInfoVideoAvatarState, NoError>) -> Void = { signal in
+            let uploadVideo: (Signal<VideoAvatarState, NoError>) -> Void = { signal in
                 self.uploadContactAvatar(.video(signal), type: type)
             }
             return peerInfoAvatarFilePicker(context: context, photo: photoEditor(confirmation: confirmation),
@@ -805,7 +805,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
 
     enum AvatarUpload {
         case photo(String)
-        case video(Signal<PeerInfoVideoAvatarState, NoError>)
+        case video(Signal<VideoAvatarState, NoError>)
 
         var isVideo: Bool {
             if case .video = self { return true }

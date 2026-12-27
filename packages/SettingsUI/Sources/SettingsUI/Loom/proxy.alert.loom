@@ -8,6 +8,7 @@ meta closeButton = false
 meta headerContentInset = 56
 meta ready = "theme"
 meta analytics = "app.alert"
+meta host = "SettingsUI.ProxyOffer"
 
 import app
 import proxy

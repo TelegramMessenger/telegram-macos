@@ -98,6 +98,17 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
         }
     }
 
+    public func logFindings(_ key: String) {
+        guard let files = try? projects.files(key) else { return }
+        Self.detached { [weak self, compile] in
+            let warnings = LoomProjectCheck(files, compile: compile).warnings
+            DispatchQueue.main.async {
+                warnings.forEach { self?.append($0, project: key) }
+                self?.onChange?()
+            }
+        }
+    }
+
     static func detached(_ body: @escaping () -> Void) {
         let thread = Thread(block: body)
         thread.stackSize = 8 << 20
@@ -335,9 +346,11 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
 
     private func build(_ key: String, files: [String: Data], access: LoomDeveloperAccess, compile: @escaping LoomPluginPackage.Compile,
                        registry: LoomPluginRegistry, host: LoomDeveloperRunHost, ticket: Int, opening: Bool, reason: String?) {
-        Self.build(files, trust: access.trust, compile: compile) { [weak self] result, diagnostics in
+        Self.build(files, trust: access.trust, compile: compile) { [weak self] result, check in
             guard let self, self.generation == ticket, self.runningKey == key else { return }
+            let diagnostics = check.errors
             self.diagnostics = diagnostics
+            check.warnings.forEach { self.append($0) }
             switch result {
             case let .failure(error):
                 self.fail(diagnostics.first.map { "\($0.location): \($0.message)" } ?? Self.describe(error))
@@ -387,23 +400,23 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     }
 
     static func build(_ files: [String: Data], trust: LoomTrust, compile: @escaping LoomPluginPackage.Compile,
-                      completion: @escaping (Result<LoomPluginPackage, Error>, [LoomDeveloperDiagnostic]) -> Void) {
+                      completion: @escaping (Result<LoomPluginPackage, Error>, LoomProjectCheck) -> Void) {
         let compiler = trust == .app ? LoomPluginPackage.compileAppInProcess : compile
-        var diagnostics: [LoomDeveloperDiagnostic] = []
+        var check = LoomProjectCheck()
         retryMetadata(run: { finish in
             detached {
-                let found = LoomDeveloperProjects.diagnose(files, compile: compiler)
-                let result: Result<LoomPluginPackage, Error> = found.isEmpty ? Result {
+                let found = LoomProjectCheck(files, compile: compiler)
+                let result: Result<LoomPluginPackage, Error> = found.errors.isEmpty ? Result {
                     let packageFiles = try LoomDeveloperProjects.packageFiles(files)
                     return trust == .app ? try LoomPluginPackage(developmentFiles: packageFiles, trust: .app)
                         : try LoomPluginPackage(files: packageFiles, development: true, compile: compiler)
                 } : .failure(StudioError("The project has errors"))
                 DispatchQueue.main.async {
-                    diagnostics = found
+                    check = found
                     finish(result)
                 }
             }
-        }) { completion($0, diagnostics) }
+        }) { completion($0, check) }
     }
 
     private func startWatching() {

@@ -13,7 +13,6 @@ import TelegramUtils
 import HostedRows
 import Foundation; import FoundationUtils; import Colors
 import ChatCore
-import ChatCompactRows
 import Strings
 
 public enum ChatMessagePreview {
@@ -523,7 +522,6 @@ private final class ChatPreviewRowContent {
             replySurface = nil
             return
         }
-        installChatDrawnRowsHooksIfNeeded()
         var palette: LoomTheme = item.presentation.colors.isDark ? .dark : .light
         let bounds = CGRect(origin: .zero, size: model.size)
         let surface = replySurface ?? ChatLoomReplySurface(context: model.context, document: document, bounds: bounds, theme: palette)

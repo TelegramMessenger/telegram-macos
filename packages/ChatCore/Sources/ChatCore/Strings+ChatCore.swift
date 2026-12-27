@@ -39,7 +39,6 @@ enum L {
         static var secretChatPreviewNO: String { Localization.translate(key: "Chat.SecretChat.Preview.NO", hash: 0x0eb11c0cf5c9bf72) }
         static var secretChatPreviewOK: String { Localization.translate(key: "Chat.SecretChat.Preview.OK", hash: 0x8c69de4eea5e2632) }
         static var secretChatPreviewText: String { Localization.translate(key: "Chat.SecretChat.Preview.Text", hash: 0x685a543282d04049) }
-        static var sendReactionRestricted: String { Localization.translate(key: "Chat.SendReactionRestricted", hash: 0x648e771b47f76083) }
         static var serviceItemEncryptedComment: String { Localization.translate(key: "Chat.ServiceItem.EncryptedComment", hash: 0x3db98e73ca1ac9ac) }
         static var serviceSuggestPostHeaderLabelPrice: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Label.Price", hash: 0x9f19bc8dd77f669d) }
         static var serviceSuggestPostHeaderLabelTime: String { Localization.translate(key: "Chat.Service.SuggestPost.Header.Label.Time", hash: 0x9a3e58e78bbc15c4) }

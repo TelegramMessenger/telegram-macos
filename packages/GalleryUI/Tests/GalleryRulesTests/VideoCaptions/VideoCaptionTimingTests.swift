@@ -17,11 +17,8 @@ final class VideoCaptionTimingTests: XCTestCase {
             CaptionWord(text: "closely.", start: 1.4, end: 1.8),
             CaptionWord(text: "Again.", start: 4, end: 4.6)
         ])
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.01, repeats: true) { _ in
-            timing.render(at: 1.5, width: 640)
-        }
+        timing.render(at: 1.5, width: 640)
         wait(for: [first], timeout: 3)
-        timer.invalidate()
         XCTAssertEqual(updates.last??.text, "Watch closely.")
         XCTAssertEqual(updates.last??.x, 60)
         XCTAssertEqual(updates.last??.wordWidth, 70)

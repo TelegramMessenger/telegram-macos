@@ -1,6 +1,7 @@
 import "./monetization.transactions.loom"
 title "Stats.Monetization"
 requires account
+meta host = "StatisticsUI.StatisticsPage"
 meta title = onlyTon ? l10n("Stats.Ton") : nil
 meta analytics = amountEntry ? "peer_info.stars_balance.withdraw" : "peer_info.monetization"
 meta presentation = amountEntry ? "modal" : "push"

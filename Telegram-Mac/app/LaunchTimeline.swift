@@ -3,34 +3,13 @@ import Cocoa
 import TelegramCore
 import SwiftSignalKit
 import ApiCredentials
+#endif
 
 enum LaunchTimeline {
-    static let markNotification = Notification.Name("LaunchTimeline.mark")
-
-    @inline(__always)
-    static func start() {
-        #if DEBUG
-        LaunchTimelineRecorder.shared.start()
-        #endif
-    }
-
     @inline(__always)
     static func mark(_ name: StaticString) {
         #if DEBUG
         LaunchTimelineRecorder.shared.mark("\(name)")
-        #endif
-    }
-
-    static func observeNetwork(_ status: Signal<ConnectionStatus, NoError>) {
-        #if DEBUG
-        LaunchTimelineRecorder.shared.observeNetwork(status)
-        #endif
-    }
-
-    @inline(__always)
-    static func observe(window: NSWindow) {
-        #if DEBUG
-        LaunchTimelineRecorder.shared.observe(window: window)
         #endif
     }
 }
@@ -79,7 +58,7 @@ final class LaunchTimelineRecorder {
 
     func start() {
         mark("main.entry")
-        tokens.append(NotificationCenter.default.addObserver(forName: LaunchTimeline.markNotification, object: nil, queue: nil, using: { [weak self] notification in
+        tokens.append(NotificationCenter.default.addObserver(forName: Notification.Name("LaunchTimeline.mark"), object: nil, queue: nil, using: { [weak self] notification in
             guard let self, let name = notification.object as? String else {
                 return
             }
@@ -134,9 +113,7 @@ final class LaunchTimelineRecorder {
         let main = Thread.isMainThread
         lock.lock()
         defer { lock.unlock() }
-        guard !finished, !entries.contains(where: { $0.name == name }) else {
-            return
-        }
+        guard !finished, !entries.contains(where: { $0.name == name }) else { return }
         entries.append(Entry(name: name, ms: ms, main: main))
     }
 
@@ -173,10 +150,7 @@ final class LaunchTimelineRecorder {
         }
         tokens.removeAll()
 
-        var lines: [String] = []
-        for entry in entries {
-            lines.append(String(format: "%@ %.1f %@", entry.name, entry.ms, entry.main ? "main" : "bg"))
-        }
+        let lines = entries.map { String(format: "%@ %.1f %@", $0.name, $0.ms, $0.main ? "main" : "bg") }
         if LaunchTimelineRecorder.loggerReady {
             for line in lines {
                 Logger.shared.log("LaunchTimeline", line)
@@ -202,5 +176,4 @@ final class LaunchTimelineRecorder {
         }
     }
 }
-#endif
 #endif

@@ -1,4 +1,5 @@
 import LoomCore
+import LottiePlayer
 import Postbox
 import SwiftSignalKit
 import TelegramCore
@@ -21,10 +22,12 @@ final class FetchCachedRepresentationsTests: XCTestCase {
         XCTAssertEqual(scaledImageRepresentationSourceData(MediaResourceData(path: url.path, offset: 0, size: 3, complete: true)), Data([0xff, 0xd8, 0xff]))
 
         var factoryCalls = 0
-        MediaRenderHooks.makeLottieRendererFromData = { _, _, _ in factoryCalls += 1; return nil }
-        XCTAssertNil(makeLottieImage(from: Data([1]), size: .zero, scale: 2))
-        XCTAssertNil(makeLottieImage(from: Data([1]), size: NSMakeSize(32, 32), scale: 0))
+        let renderer: (Data, Int) -> (any LottieRendererBridge)? = { _, _ in factoryCalls += 1; return nil }
+        XCTAssertNil(lottieRaster(from: Data([1]), size: .zero, scale: 2, renderer: renderer))
+        XCTAssertNil(lottieRaster(from: Data([1]), size: NSMakeSize(32, 32), scale: 0, renderer: renderer))
         XCTAssertEqual(factoryCalls, 0)
+        XCTAssertNil(lottieRaster(from: Data([1]), size: NSMakeSize(32, 32), scale: 1, renderer: renderer))
+        XCTAssertEqual(factoryCalls, 1)
     }
 
     func testFetchMovMediaResourceErrorsWhenPendingRenderEndsEarly() {

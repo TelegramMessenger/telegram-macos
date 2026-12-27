@@ -11,6 +11,10 @@ bool loom_picture_read(const uint8_t *bytes, size_t count, uint8_t *rgba, size_t
     return isRead;
 }
 
+bool loom_picture_shrink(const uint8_t *rgba, size_t count, uint32_t width, uint32_t height, uint8_t *out, size_t capacity, uint32_t columns, uint32_t rows) {
+    return loom_media_shrink((LoomMediaBytes){ rgba, count }, width, height, (LoomMediaBuffer){ out, capacity }, columns, rows);
+}
+
 uint64_t loom_animation_open(const uint8_t *bytes, size_t count, uint32_t *frames) {
     LoomMedia animation = loom_media_open_bytes((LoomMediaBytes){ bytes, count });
     *frames = loom_media_frame_count(animation);

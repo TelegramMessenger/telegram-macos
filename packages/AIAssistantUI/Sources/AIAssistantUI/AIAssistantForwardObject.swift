@@ -19,8 +19,8 @@ public struct AIAssistantForwardSending {
     }
 }
 
-public extension AppAction where Input == (PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?, MessageId?, [MessageAttribute]), Output == Signal<[MessageId?], NoError> {
-    static var aiAssistantForwardFile: Self { .init("aiAssistant.forwardFile") }
+public extension AppAction {
+    static var aiAssistantForwardFile: AppAction<(PeerId, String, LocalAgentFile.Kind, String, [MessageTextEntity], Int64?, MessageId?, [MessageAttribute]), Signal<[MessageId?], NoError>> { .init("aiAssistant.forwardFile") }
 }
 
 final class AIAssistantForwardObject: ShareObject {

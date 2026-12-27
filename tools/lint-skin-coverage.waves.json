@@ -9,7 +9,7 @@
     {"id": "chatlist", "title": "Chat list, sidebar and empty-chat widgets", "done": true,
      "match": ["ChatListUI/", "FeatureScreensUI/(sidebar|widget)\\."]},
     {"id": "chat", "title": "Chat: history, header, composer, entertainment panel", "done": true,
-     "match": ["ChatUI/", "ChatCompactRows/", "PreviewSenderUI/", "PollResultsUI/", "EntertainmentUI/(?!premium\\.)"]},
+     "match": ["ChatUI/", "PreviewSenderUI/", "PollResultsUI/", "EntertainmentUI/(?!premium\\.)"]},
     {"id": "profile", "title": "Profile and shared media", "done": true,
      "match": ["PeerInfoUI/", "PeerMediaUI/", "AvatarEditorUI/"]},
     {"id": "calls", "title": "Calls and group calls", "done": true,

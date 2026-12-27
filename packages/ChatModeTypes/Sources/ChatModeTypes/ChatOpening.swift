@@ -30,32 +30,14 @@ public struct ChatOpening {
     public var opened: (LoomScreenHost) -> Void = { _ in }
 }
 
-public extension AppAction where Input == (Message, MessageTextEntityType, String, () -> Void), Output == Any? {
-    static var galleryCaptionLink: Self { .init("gallery.captionLink") }
-}
-
-public extension AppAction where Input == ChatOpening, Output == Void {
-    static var chatOpen: Self { .init("chat.open") }
-}
-
-public extension AppAction where Input == (ChatOpening, (() -> Void)?), Output == Void {
-    static var chatPush: Self { .init("chat.push") }
-}
-
-public extension AppAction where Input == (MessageId, (() -> Bool)?), Output == Void {
-    static var chatOpenComments: Self { .init("chat.openComments") }
-}
-
-public extension AppAction where Input == (PeerId, Int64, ChatInitialAction?), Output == Void {
-    static var chatOpenTopic: Self { .init("chat.openTopic") }
-}
-
-public extension AppAction where Input == (MessageId, StarGiftOnchainOfferDecision), Output == Void {
-    static var starsResolveOnchainGiftOffer: Self { .init("stars.resolveOnchainGiftOffer") }
-}
-
-public extension AppAction where Input == PeerId, Output == any ChatCustomContentsProtocol {
-    static var chatWelcomeContents: Self { .init("chat.welcomeContents") }
+public extension AppAction {
+    static var galleryCaptionLink: AppAction<(Message, MessageTextEntityType, String, () -> Void), Any?> { .init("gallery.captionLink") }
+    static var chatOpen: AppAction<ChatOpening, Void> { .init("chat.open") }
+    static var chatPush: AppAction<(ChatOpening, (() -> Void)?), Void> { .init("chat.push") }
+    static var chatOpenComments: AppAction<(MessageId, (() -> Bool)?), Void> { .init("chat.openComments") }
+    static var chatOpenTopic: AppAction<(PeerId, Int64, ChatInitialAction?), Void> { .init("chat.openTopic") }
+    static var starsResolveOnchainGiftOffer: AppAction<(MessageId, StarGiftOnchainOfferDecision), Void> { .init("stars.resolveOnchainGiftOffer") }
+    static var chatWelcomeContents: AppAction<PeerId, any ChatCustomContentsProtocol> { .init("chat.welcomeContents") }
 }
 
 public extension AccountContextProtocol {

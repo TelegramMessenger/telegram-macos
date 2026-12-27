@@ -6,7 +6,7 @@ import Strings
 import TelegramTheme
 import ThemeSettings
 import TelegramUtils
-import ChatUI
+@testable import ChatUI
 
 final class ChatReactionsChipContrastTests: ChatUITestCase {
     private func luminance(_ color: PlatformColor) -> CGFloat {

@@ -192,8 +192,8 @@ final class LoginWidgetPage: LoomScreenLibrary, LoomAppDataHost {
     }
 }
 
-public extension AppAction where Input == Set<String>, Output == Signal<[String: StickerPackItem], NoError> {
-    static var featureAnimatedEmojies: Self { AppAction("feature.animatedEmojies") }
+public extension AppAction {
+    static var featureAnimatedEmojies: AppAction<Set<String>, Signal<[String: StickerPackItem], NoError>> { .init("feature.animatedEmojies") }
 }
 
 public enum LoginWidgetResult {

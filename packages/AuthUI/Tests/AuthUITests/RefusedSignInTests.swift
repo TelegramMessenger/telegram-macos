@@ -74,6 +74,15 @@ final class RefusedSignInTests: XCTestCase {
 
     private func refuse(_ error: String) { _ = server.error.swap(error) }
 
+    func testSignInGoesOnWhenItsScreenIsLoadedAgain() throws {
+        try observe("state", LoomReadRequest(.authState, []))
+        stops.remove(at: stops.count - 2)()
+        try openCode(.sms(length: 5))
+        stops.removeLast()()
+        try observe("state", LoomReadRequest(.authState, []))
+        try open("password", .passwordEntry(hint: "", number: nil, code: nil, suggestReset: false, syncContacts: false))
+    }
+
     func testAnExpiredCodeIsNamedOnThePhonePage() throws {
         try openCode(.sms(length: 5))
         refuse("PHONE_CODE_EXPIRED")

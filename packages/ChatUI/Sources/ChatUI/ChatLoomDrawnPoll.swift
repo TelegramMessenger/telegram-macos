@@ -1,5 +1,5 @@
+import PlatformServices
 import ChatCore
-import ChatCompactRows
 import TelegramMedia
 import ColorPalette
 import FoundationUtils
@@ -59,9 +59,9 @@ extension ChatLoomDrawnPoll {
         let size: NSSize
     }
 
-    private static let addOptionIcons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 16)
-    private static let addOptionLabels = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
-    private static let actionLayouts = ChatLoomDrawnCache<String, TelegramTextLayout>(limit: 32)
+    private static let addOptionIcons = MemoryCache<String, LoomPixelImage>(maximumCount: 16)
+    private static let addOptionLabels = MemoryCache<String, TelegramTextLayout>(maximumCount: 32)
+    private static let actionLayouts = MemoryCache<String, TelegramTextLayout>(maximumCount: 32)
 
     static func addOptionIcon(_ color: PlatformColor) -> LoomPixelImage {
         addOptionIcons.value("\(color.argb)|\(System.backingScale)") { themeImage(.menuAdd).precomposed(color) }
@@ -483,7 +483,7 @@ extension ChatLoomDrawnPoll {
         return isIncoming ? icons[.chat_quiz_explanation_bubble_incoming] : icons[.chat_quiz_explanation_bubble_outgoing]
     }
 
-    private static let explanationCloseIcons = ChatLoomDrawnCache<String, LoomPixelImage>(limit: 16)
+    private static let explanationCloseIcons = MemoryCache<String, LoomPixelImage>(maximumCount: 16)
 
     static func explanationCloseIcon(_ color: PlatformColor) -> LoomPixelImage {
         explanationCloseIcons.value("\(color.argb)|\(System.backingScale)") { themeImage(.iconBrowserCloseTab).precomposed(color) }

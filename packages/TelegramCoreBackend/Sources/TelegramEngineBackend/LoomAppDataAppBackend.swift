@@ -85,22 +85,7 @@ public struct LoomAppDataAppHooks {
     public let theme: Signal<LoomAppTheme, NoError>, locale: Signal<LoomAppLocale, NoError>, info: () -> LoomAppInfo
     public let copy: (String, String, LoomCall) -> Void, liteModeChanged: () -> Void, update: Signal<LoomAppUpdate, NoError>
     public let updateAction: (LoomAppDataAction) -> Void, features: Signal<[String: Bool], NoError>, sendKeyChanged: (String) -> Void
-    public struct Proxy {
-        let observe: (LoomCall, Signal<ProxySettings, NoError>, Bool, @escaping (Value) -> Void) -> () -> Void
-        let preview: (LoomCall, LoomProxyFields, @escaping (Value) -> Void) -> () -> Void
-        let resolve: (LoomCall, String) -> ProxyServerSettings?, edit: (LoomCall, ProxyServerSettings?, Bool) -> Void
-        let check: (LoomCall, LoomProxyFields) -> Value?, clear: (LoomCall) -> Void, link: (LoomCall, LoomProxyFields) -> String?
-        let draft: (LoomCall, LoomProxyFields) -> (original: ProxyServerSettings?, server: ProxyServerSettings)?, parse: (String) -> (ProxyServerSettings?, Bool)
-        public init(_ observe: @escaping (LoomCall, Signal<ProxySettings, NoError>, Bool, @escaping (Value) -> Void) -> () -> Void,
-                    _ preview: @escaping (LoomCall, LoomProxyFields, @escaping (Value) -> Void) -> () -> Void,
-                    _ resolve: @escaping (LoomCall, String) -> ProxyServerSettings?, _ edit: @escaping (LoomCall, ProxyServerSettings?, Bool) -> Void,
-                    _ check: @escaping (LoomCall, LoomProxyFields) -> Value?, _ clear: @escaping (LoomCall) -> Void, _ link: @escaping (LoomCall, LoomProxyFields) -> String?,
-                    _ draft: @escaping (LoomCall, LoomProxyFields) -> (original: ProxyServerSettings?, server: ProxyServerSettings)?, _ parse: @escaping (String) -> (ProxyServerSettings?, Bool)) {
-            (self.observe, self.preview, self.resolve, self.edit, self.check) = (observe, preview, resolve, edit, check)
-            (self.clear, self.link, self.draft, self.parse) = (clear, link, draft, parse)
-        }
-    }
-    public let proxy: Proxy?, systemProxy: SystemProxyFollower?
+    public let systemProxy: SystemProxyFollower?
     public typealias SkinCatalog = (@escaping (Value) -> Void) -> () -> Void
     public let skins: (catalog: SkinCatalog, choose: (String) -> Void, manage: (LoomCall, String, String, String) -> Void), shortcuts: Shortcuts
     public let speech: Signal<LoomAppSpeech, NoError>, speechCommand: (LoomAppSpeechCommand) -> Void
@@ -113,7 +98,7 @@ public struct LoomAppDataAppHooks {
                 copy: @escaping (String, String, LoomCall) -> Void, liteModeChanged: @escaping () -> Void,
                 update: Signal<LoomAppUpdate, NoError> = .never(), updateAction: @escaping (LoomAppDataAction) -> Void = { _ in },
                 features: Signal<[String: Bool], NoError> = .single([:]), sendKeyChanged: @escaping (String) -> Void = { _ in }, shortcuts: Shortcuts = .shared,
-                proxy: @autoclosure () -> Proxy? = nil, systemProxy: SystemProxyFollower? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
+                systemProxy: SystemProxyFollower? = nil, skins: (SkinCatalog, (String) -> Void, (LoomCall, String, String, String) -> Void) = ({ _ in {} }, { _ in }, { _, _, _, _ in }),
                 speech: Signal<LoomAppSpeech, NoError> = .never(), speechCommand: @escaping (LoomAppSpeechCommand) -> Void = { _ in },
                 passlocked: Signal<Bool, NoError> = .single(false),
                 lockdown: Lockdown = (.never(), {}, { _, _, _, _ in }, { _, _ in }),
@@ -124,7 +109,7 @@ public struct LoomAppDataAppHooks {
         (self.features, self.sendKeyChanged, self.shortcuts) = (features, sendKeyChanged, shortcuts)
         (self.speech, self.speechCommand) = (speech, speechCommand)
         (self.passlocked, self.systemProxy) = (passlocked, systemProxy)
-        (self.proxy, self.skins, self.lockdown, self.confirmSlider, self.modelViewer) = (proxy().map { $0 }, skins, lockdown, confirmSlider, modelViewer)
+        (self.skins, self.lockdown, self.confirmSlider, self.modelViewer) = (skins, lockdown, confirmSlider, modelViewer)
     }
 }
 
@@ -152,15 +137,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
             guard case let .playbackState(key) = requestRead.fields, let slot = hostObject("playback." + key, call) as? any LoomPlaybackSlot else { emit(.null); return {} }
             return slot.observePlayback(emit)
         }
-        if let key = read.hostKey {
-            return (hostObject(key, call) as? any LoomAppDataHost)?.observe(requestRead, call: call, update: emit) ?? {}
-        }
-        guard let proxy = hooks.proxy else { return {} }
-        if case let .proxyPreview(kind, host, port, user, password, _) = requestRead.fields { return proxy.preview(call, LoomProxyFields(kind, host, port, user, password), emit) }
-        let settings = accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map {
-            $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings
-        }
-        return proxy.observe(call, settings, read == .proxyServers, emit)
+        return read.hostKey.flatMap { hostObject($0, call) as? any LoomAppDataHost }?.observe(requestRead, call: call, update: emit) ?? {}
     }
     public func start(_ requestRead: LoomReadRequest, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> () -> Void {
         let signal: AppValueSignal
@@ -209,66 +186,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
     }
     public func perform(_ requestAction: LoomActionRequest, _ call: LoomCall) {
         switch requestAction.fields {
-        case let .checkProxy(inputEvent, kind, host, port, user, password): if let result = hooks.proxy?.check(call, LoomProxyFields(kind, host, port, user, password)) { call.send(inputEvent, [result]) }
-        case .clearProxySecrets: hooks.proxy?.clear(call)
-        case let .copyProxyLink(kind, host, port, user, password): if let link = hooks.proxy?.link(call, LoomProxyFields(kind, host, port, user, password)), !link.isEmpty { hooks.copy(link, "", call) }
-        case .importProxyClipboard:
-            guard let proxy = hooks.proxy, hostObject("proxy.connections", call) != nil else { return }
-            guard let text = Platform.current.pasteboard.string(forType: .string), let input = ProxyClipboardInput(text) else {
-                call.send("proxyImportFailed", []); return
-            }
-            let server: ProxyServerSettings
-            switch input {
-            case let .telegram(link):
-                guard let parsed = proxy.parse(link).0, !parsed.host.isEmpty, (1...65535).contains(parsed.port) else {
-                    call.send("proxyImportFailed", []); return
-                }
-                server = parsed
-            case let .socks5(host, port, user, password):
-                server = ProxyServerSettings(host: host, port: port, connection: .socks5(username: user, password: password))
-            }
-            proxy.edit(call, server, true)
-        case .editProxy(let inputId):
-            let id = inputId, server = hooks.proxy?.resolve(call, id)
-            if id.isEmpty || server != nil { hooks.proxy?.edit(call, server, false) }
         case .useSystemProxy(let on): hooks.systemProxy?.setEnabled(on)
-        case .enableProxy, .disableProxy, .proxyForCalls, .connectProxy, .removeProxy, .saveProxy:
-            let selected: ProxyServerSettings? = switch requestAction.fields {
-            case .connectProxy(let key), .removeProxy(let key): hooks.proxy?.resolve(call, key)
-            default: nil
-            }
-            let draft: (original: ProxyServerSettings?, server: ProxyServerSettings)? = if case let .saveProxy(kind, host, port, user, password) = requestAction.fields {
-                hooks.proxy?.draft(call, LoomProxyFields(kind, host, port, user, password))
-            } else { nil }
-            let request = updateProxySettingsInteractively(accountManager: accountManager) { current in
-                var servers = current.servers, active = current.activeServer, enabled = current.enabled, calls = current.useForCalls
-                switch requestAction.fields {
-                case .enableProxy:
-                    guard let first = active ?? servers.first else { return current }
-                    (active, enabled) = (first, true)
-                case .disableProxy: enabled = false
-                case .proxyForCalls(let flag): calls = flag
-                case .connectProxy:
-                    guard let selected else { return current }
-                    (active, enabled) = (selected, true)
-                case .removeProxy:
-                    guard let selected else { return current }
-                    if let index = servers.firstIndex(of: selected) { servers.remove(at: index) }
-                    if active == selected { active = nil; enabled = false }
-                case .saveProxy:
-                    guard let draft else { return current }
-                    if let original = draft.original {
-                        if let index = servers.firstIndex(of: original) { servers[index] = draft.server } else { servers.append(draft.server) }
-                        if active == original { active = draft.server }
-                    } else {
-                        if !servers.contains(draft.server) { servers.append(draft.server) }
-                        (active, enabled) = (draft.server, true)
-                    }
-                default: return current
-                }
-                return ProxySettings(enabled: enabled, servers: servers, activeServer: active, useForCalls: calls)
-            }
-            _ = (request |> deliverOnMainQueue).startStandalone(next: { _ in if draft != nil { call.send("saved", []) } })
         case .chooseSkin(let inputId): hooks.skins.choose(inputId)
         case .importSkin: hooks.skins.manage(call, "import", "", "")
         case .manageSkin(let inputAction, let inputId, let inputName): hooks.skins.manage(call, inputAction, inputId, inputName)
