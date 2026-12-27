@@ -6,6 +6,7 @@ mod gather;
 mod levels;
 mod message;
 mod pages;
+mod period;
 mod rate;
 mod recode;
 mod story;
