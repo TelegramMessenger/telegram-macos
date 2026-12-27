@@ -23,7 +23,7 @@ mod unpack;
 mod ycbcr;
 
 pub use bitmap::WindowsBitmap;
-pub use canvas::Size;
+pub use canvas::{Part, Plan, Size};
 pub use host::Host;
 pub use photoshop::PhotoshopPicture;
 pub use profile::Profile;
