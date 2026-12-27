@@ -9,13 +9,15 @@ pub(crate) use image::{PictureBrush, Stencil};
 
 use crate::{
     MAX_PIXELS,
-    budget::{Budget, Hold},
+    budget::{Budget, Hold, PAGE_WORK},
     color::Color,
     matrix::Matrix,
+    work::{bands, threads},
 };
-use blend::Fill;
+use blend::{Buffers, Fill, Ink};
+use image::Straight;
 use path_raster::{Bend, Blend, Contours, Coverage, Lines, Part, Point, Rule};
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
 pub(crate) const TOLERANCE: f64 = 0.08;
 pub(crate) const MOST_POINTS: usize = 1 << 22;
@@ -116,6 +118,14 @@ pub(crate) trait Brush {
     fn opaque_row(&self, _x: usize, _y: usize, _out: &mut [[u8; 4]]) -> bool {
         false
     }
+
+    fn straight(&self, _columns: Range<usize>) -> Option<Straight<'_>> {
+        None
+    }
+
+    fn apart(&self) -> Option<Box<dyn Brush + Sync + '_>> {
+        None
+    }
 }
 
 impl Brush for Color {
@@ -135,8 +145,7 @@ pub(crate) struct Canvas {
     hold: Rc<Hold>,
     layers: Vec<(Vec<u8>, Rc<Hold>)>,
     raster: Raster,
-    colors: Vec<Color>,
-    shares: Vec<f32>,
+    buffers: Buffers,
 }
 
 impl Canvas {
@@ -156,8 +165,7 @@ impl Canvas {
             hold: Rc::new(hold),
             layers: Vec::new(),
             raster: Raster::default(),
-            colors: Vec::new(),
-            shares: Vec::new(),
+            buffers: Buffers::default(),
         })
     }
 
@@ -222,17 +230,47 @@ impl Canvas {
         let Some(area) = bounds(polygons, clip) else { return };
         let solid = brush.solid();
         let cost = if blend == Blend::Normal { 1 } else { 4 } + if solid.is_none() { 8 } else { 0 };
+        let mask = mask.map(Sheet::values);
+        let straight = brush.straight(area.left..area.right);
+        if let Some([right, bottom]) = integer_box(polygons, area)
+            && let Some(brush) = brush.apart()
+        {
+            let Area { left, top, .. } = area;
+            if !budget.charge((bottom - top + 1) * 2, 96) {
+                return;
+            }
+            let (width, len, straight) = (self.width, right - left, straight.as_ref());
+            let pixels = &mut self.pixels.as_chunks_mut::<4>().0[top * width..bottom * width];
+            let allowed = |mut rows: Range<usize>| {
+                let count = rows.len();
+                rows.position(|_| !budget.charge(area.right - left, cost)).unwrap_or(count)
+            };
+            bands(pixels, width, threads(len * (bottom - top)), allowed, |first, pixels| {
+                let top = top + first;
+                let rows = top..top + pixels.len() / width;
+                let mut buffers = Buffers::default();
+                let (brush, buffers) = (&*brush, &mut buffers);
+                let mut fill =
+                    Fill { pixels, top, width, buffers, brush, straight, solid: None, blend, alpha, clip, mask };
+                let mut budget = Budget::new(PAGE_WORK, &|| false);
+                for y in rows {
+                    fill.paint(Span { x: left, y, len, covers: Covers::Uniform(1.0) }, &mut budget);
+                }
+            });
+            return;
+        }
         let mut fill = Fill {
             pixels: self.pixels.as_chunks_mut::<4>().0,
+            top: 0,
             width: self.width,
-            colors: &mut self.colors,
-            shares: &mut self.shares,
+            buffers: &mut self.buffers,
             brush,
-            solid,
+            straight: straight.as_ref(),
+            solid: solid.map(Ink::new),
             blend,
             alpha,
             clip,
-            mask: mask.map(Sheet::values),
+            mask,
         };
         self.raster.scan(polygons, even_odd, area, cost, budget, |span, budget| fill.paint(span, budget));
     }

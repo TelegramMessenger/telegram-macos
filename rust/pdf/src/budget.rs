@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering::Relaxed},
+};
 
 pub const PAGE_WORK: usize = 1 << 31;
 pub const MOST_HELD: usize = 512 << 20;
@@ -30,23 +33,23 @@ pub struct Budget<'a> {
     next: usize,
     data: usize,
     stopped: bool,
-    held: Rc<Cell<usize>>,
+    held: Arc<AtomicUsize>,
 }
 
 pub struct Hold {
-    held: Rc<Cell<usize>>,
+    held: Arc<AtomicUsize>,
     count: usize,
 }
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        self.held.set(self.held.get() - self.count);
+        self.held.fetch_sub(self.count, Relaxed);
     }
 }
 
 impl<'a> Budget<'a> {
     pub fn new(work: usize, cancelled: &'a dyn Fn() -> bool) -> Self {
-        Self { cancelled, left: work, next: work, data: MOST_HELD, stopped: false, held: Rc::default() }
+        Self { cancelled, left: work, next: work, data: MOST_HELD, stopped: false, held: Arc::default() }
     }
 
     pub fn left(&self) -> usize {
@@ -84,11 +87,10 @@ impl<'a> Budget<'a> {
     }
 
     pub fn hold(&self, count: usize) -> Option<Hold> {
-        let held = self.held.get();
-        if count > MOST_HELD - held {
+        if count > MOST_HELD - self.held.load(Relaxed) {
             return None;
         }
-        self.held.set(held + count);
+        self.held.fetch_add(count, Relaxed);
         Some(Hold { held: self.held.clone(), count })
     }
 }

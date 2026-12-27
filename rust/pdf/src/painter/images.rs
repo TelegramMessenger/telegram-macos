@@ -252,7 +252,7 @@ impl<'a> Painter<'_, 'a> {
                 && let Some(paint) = self.paint(&self.state.fill.clone(), resources)
                 && let Some(shares) = plate.veil(across, down, &mut self.file.budget)
             {
-                let brush = Stencil::new(&paint, &shares, back);
+                let brush = Stencil::new(paint, &shares, back);
                 fill(&mut self.canvas, &self.state, &brush, &mut self.file.budget);
             }
             return;
