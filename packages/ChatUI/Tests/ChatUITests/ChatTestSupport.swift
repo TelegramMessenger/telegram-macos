@@ -10,6 +10,7 @@ import LoomTelegram
 import Postbox
 import SwiftSignalKit
 import TelegramCore
+import TelegramEngineBackend
 import XCTest
 @testable import ChatUI
 
@@ -71,8 +72,10 @@ final class AssistantContents: ChatCustomContentsProtocol {
     func loadMore() {}
 }
 
-final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding {
-    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
+final class LoomMediaTestContext: MediaModeTestContext, LoomUIContextProviding, LoomAppDataAccountProviding {
+    let loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, mediaContentSettings = ValuePromise(ContentSettingsConfiguration.default)
+    private(set) lazy var loomAppData = LoomAppDataAccountBackend(engine: engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
+    var storiesBlockedPeersContext: BlockedPeersContext { blockedPeersContext }
 }
 
 extension ChatHistoryMediaModeTests {
