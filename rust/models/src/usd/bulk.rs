@@ -1,6 +1,7 @@
 use super::usda::{Builder, Hint, blanks, number_at};
 use super::value::Numbers;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 pub(super) const PARALLEL_BYTES: usize = 256 * 1024;
 
@@ -96,8 +97,9 @@ pub(super) fn run(bytes: &[u8], from: usize, closing: u8, numbers: &mut Builder,
 }
 
 pub(super) fn threads(asked: usize) -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
     match asked {
-        0 => std::thread::available_parallelism().map_or(1, |count| count.get()).min(8),
+        0 => *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, |count| count.get()).min(8)),
         count => count.min(8),
     }
 }
