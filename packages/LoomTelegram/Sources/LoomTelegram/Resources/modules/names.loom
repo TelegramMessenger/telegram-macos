@@ -9,9 +9,20 @@ func plainLetter(letter) {
     return at < 0 ? letter : substring(plainLetters, at, at + 1)
 }
 
-func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё]", 4096) ?? []
+func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й", 4096) ?? []
 
-func plain(text, accents) = reduce(unique(accents), text, (plain, letter) => replace(plain, letter, plainLetter(letter)))
+func plainBase(base, letter) {
+    let plain = plainLetter(base)
+    return plain != base || contains(plainLetters, base) ? plain : letter
+}
+
+func plainAccent(letter) {
+    let points = codepoints(letter)
+    return letter == "й" ? "й" : letter == "i̇" ? letter :
+        count(points) == 1 ? plainLetter(letter) : plainBase(fromCodepoints([points[0]]), letter)
+}
+
+func plain(text, accents) = reduce(unique(accents), text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
 
 func latinKey(key) {
     let at = indexOf(russianKeys, key)
