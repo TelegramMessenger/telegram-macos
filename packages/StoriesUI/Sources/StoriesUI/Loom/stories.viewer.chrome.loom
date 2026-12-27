@@ -150,7 +150,7 @@ func repostLayout(r, w) {
 
 on setCaption(f, w) {
     let h = f.on ? min(f.textH + 20, 228) : 0
-    cap = [...f, "h": h, "repost": f.repost == nil ? ["on": false] : repostLayout(f.repost, w)]
+    cap = [...f, "appear": f.appear == true && f.spoken != cap.spoken, "h": h, "repost": f.repost == nil ? ["on": false] : repostLayout(f.repost, w)]
 }
 
 func captionRevealable() = cap.overflows && !cap.revealed
@@ -680,6 +680,7 @@ component Caption() {
             CaptionScroll()
                 .frame(width: width, height: cap.h)
                 .margin(top: captionY())
+                .clip()
                 .animation(duration: cap.animated ? 0.2 : 0, curve: "easeOut")
             if cap.repost.on {
                 CaptionRepost()

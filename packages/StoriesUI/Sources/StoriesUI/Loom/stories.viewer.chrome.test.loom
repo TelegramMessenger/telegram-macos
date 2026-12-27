@@ -1055,6 +1055,17 @@ test "a long author keeps to one line, and a repost or a live story stands witho
     expect(head.live.on && !head.byline.on && !head.date.press && !contains(head.author.value, l10n("bullet")))
 }
 
+test "a caption keeps its lines while it unfolds and folds, and fades only into other words" {
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 1, "appear": true, "textW": 336, "textH": 34, "text": [["text": "One two"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "One two three"], 360])
+    expect(cap.appear)
+    handle("setCaption", args: [["on": true, "revealed": true, "animated": true, "overflows": true, "serial": 2, "appear": true, "textW": 336, "textH": 136, "text": [["text": "One two three"]], "headers": [], "more": nil, "spoken": "One two three"], 360])
+    expect(!cap.appear && cap.animated && cap.h == 156 && element("captionText").text == "One two three")
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 3, "appear": true, "textW": 336, "textH": 34, "text": [["text": "One two"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "One two three"], 360])
+    expect(!cap.appear && cap.animated && cap.h == 54 && element("captionMore").exists)
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": true, "overflows": true, "serial": 4, "appear": true, "textW": 336, "textH": 34, "text": [["text": "Four five"]], "headers": [], "more": ["w": 60, "h": 17, "text": [["text": "Show more"]]], "spoken": "Four five six"], 360])
+    expect(cap.appear)
+}
+
 test "music reads title and artist without premeasured host text" {
     handle("setMusic", args: ["Song", "Name", nil])
     expect(music.titleSpans[0].text == "Song" && music.artistSpans[0].text == "Name")
