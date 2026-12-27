@@ -1,8 +1,10 @@
 use crate::colors::Colors;
+use crate::cut::Links;
 use crate::patches::Patches;
 use crate::picture::Picture;
 use crate::saliency::{Saliency, threshold};
 use crate::{Stop, cut, work};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 const PATCHES: [usize; 3] = [180, 280, 420];
 const FEWEST_PATCHES: usize = 8;
@@ -21,48 +23,70 @@ struct Limits {
 const ANYWHERE: Limits = Limits { contact: 0.6, confidence: 0.95 };
 const AT_POINT: Limits = Limits { contact: 0.1, confidence: 0.6 };
 
-pub fn objects(picture: &Picture, place: Option<usize>, stop: Stop) -> Option<Vec<u32>> {
-    let nothing = || vec![0; picture.grid.count()];
-    let mut layers: [Option<Option<Saliency>>; 3] = [None, None, None];
-    work::each(layers.iter_mut().zip(PATCHES), |(layer, wanted)| {
-        if stop() {
-            return;
+pub struct Search {
+    layers: Vec<Saliency>,
+    links: Vec<Links>,
+    labels: Vec<u32>,
+}
+
+impl Search {
+    pub fn new(picture: &Picture, has_points: bool, stop: Stop) -> Option<Self> {
+        let mut layers: [Option<Option<Saliency>>; 3] = [None, None, None];
+        work::each(layers.iter_mut().zip(PATCHES), |(layer, wanted)| {
+            if stop() {
+                return;
+            }
+            let patches = Patches::new(picture, wanted);
+            *layer = if patches.count() < FEWEST_PATCHES {
+                Some(None)
+            } else {
+                Saliency::new(patches, &picture.is_clear, stop).map(Some)
+            };
+        });
+        let layers = layers.into_iter().collect::<Option<Option<Vec<_>>>>()?;
+        let mut search = Self { layers: Vec::new(), links: Vec::new(), labels: vec![0; picture.grid.count()] };
+        let Some(layers) = layers else { return Some(search) };
+        let hint = mean(&layers, |layer| layer.values(None));
+        if has_points {
+            search.layers = layers;
         }
-        let patches = Patches::new(picture, wanted);
-        *layer = if patches.count() < FEWEST_PATCHES {
-            Some(None)
-        } else {
-            Saliency::new(patches, &picture.is_clear, stop).map(Some)
+        search.links = cut::links(picture);
+        let labels = regions(picture, &search.links, &hint, ANYWHERE.contact, stop)?;
+        if confidence(picture, &labels, &hint) >= ANYWHERE.confidence {
+            search.labels = labels;
+        }
+        Some(search)
+    }
+
+    pub fn labels(&self, picture: &Picture, place: Option<usize>, stop: Stop) -> Option<Vec<u32>> {
+        let mut labels = self.labels.clone();
+        let Some(place) = place.filter(|&place| labels[place] == 0 && !self.layers.is_empty()) else {
+            return Some(labels);
         };
-    });
-    let mut whole = Vec::with_capacity(layers.len());
-    for layer in layers {
-        match layer? {
-            Some(layer) => whole.push(layer),
-            None => return Some(nothing()),
-        }
-    }
-    let hint = mean(&whole, |layer| layer.values(None));
-    if place.is_none() {
-        whole.clear();
-    }
-    let mut labels = regions(picture, &hint, ANYWHERE.contact, stop)?;
-    if confidence(picture, &labels, &hint) < ANYWHERE.confidence {
-        labels = nothing();
-    }
-    let Some(place) = place.filter(|&place| labels[place] == 0) else { return Some(labels) };
-    for is_near in [false, true] {
-        let hint = mean(&whole, |layer| if is_near { layer.near(place) } else { layer.values(Some(place)) });
-        let nearby = regions(picture, &hint, AT_POINT.contact, stop)?;
-        if nearby[place] > 0 && confidence(picture, &nearby, &hint) >= AT_POINT.confidence {
+        let is_found = AtomicBool::new(false);
+        let mut tries = [None, None];
+        work::each(tries.iter_mut().zip([false, true]), |(answer, is_near)| {
+            let stop = || stop() || is_near && is_found.load(Ordering::Relaxed);
+            let hint = mean(&self.layers, |layer| if is_near { layer.near(place) } else { layer.values(Some(place)) });
+            *answer = regions(picture, &self.links, &hint, AT_POINT.contact, &stop).map(|nearby| {
+                let is_good = nearby[place] > 0 && confidence(picture, &nearby, &hint) >= AT_POINT.confidence;
+                is_found.fetch_or(is_good, Ordering::Relaxed);
+                is_good.then_some(nearby)
+            });
+        });
+        let [at, near] = tries;
+        let nearby = match at? {
+            Some(nearby) => Some(nearby),
+            None => near?,
+        };
+        if let Some(nearby) = nearby {
             let label = labels.iter().max().map_or(0, |&last| last) + 1;
             for (own, _) in labels.iter_mut().zip(&nearby).filter(|(_, near)| **near == nearby[place]) {
                 *own = label;
             }
-            break;
         }
+        Some(labels)
     }
-    Some(labels)
 }
 
 fn mean(layers: &[Saliency], values: impl Fn(&Saliency) -> Vec<f32> + Sync) -> Vec<f32> {
@@ -92,8 +116,15 @@ fn confidence(picture: &Picture, labels: &[u32], hint: &[f32]) -> f32 {
     }
     let share = both as f32 / either.max(1) as f32;
     let inside = picture.samples(|index| labels[index] > 0);
-    let outside = picture.samples(|index| labels[index] == 0 && !picture.is_clear[index]);
-    let (Some(front), Some(behind)) = (Colors::new(&inside), Colors::new(&outside)) else { return share + 1.0 };
+    let (mut front, mut behind) = (None, None);
+    work::each([(&mut front, true), (&mut behind, false)], |(colors, is_front)| {
+        *colors = if is_front {
+            Colors::new(&inside)
+        } else {
+            Colors::new(&picture.samples(|index| labels[index] == 0 && !picture.is_clear[index]))
+        };
+    });
+    let (Some(front), Some(behind)) = (front, behind) else { return share + 1.0 };
     let costs =
         inside.blocks().flat_map(|(block, count)| behind.costs(block).into_iter().zip(front.costs(block)).take(count));
     share
@@ -102,11 +133,11 @@ fn confidence(picture: &Picture, labels: &[u32], hint: &[f32]) -> f32 {
             / 8.0
 }
 
-fn regions(picture: &Picture, hint: &[f32], largest_contact: f64, stop: Stop) -> Option<Vec<u32>> {
+fn regions(picture: &Picture, links: &[Links], hint: &[f32], largest_contact: f64, stop: Stop) -> Option<Vec<u32>> {
     let grid = picture.grid;
     let plane = hint.iter().map(|&value| [value]).collect();
     let smooth: Vec<f32> = grid.smoothed(plane, 2).into_iter().map(|[value]| value).collect();
-    let cut = cut::mask(picture, &smooth, stop)?;
+    let cut = cut::mask(picture, links, &smooth, stop)?;
     let mask = filled(&grid.closed(&cut, (grid.width.max(grid.height) / 100).max(1)), picture);
     let regions = grid.regions(&picture.open, &mask);
     let kept: Vec<&[u32]> = (regions.iter().enumerate())

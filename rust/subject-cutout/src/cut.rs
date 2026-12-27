@@ -12,9 +12,10 @@ const TRUST: f32 = 1.2;
 const CERTAIN: f32 = 1e6;
 const PIECE: usize = 4096;
 
-pub fn mask(picture: &Picture, hint: &[f32], stop: Stop) -> Option<Vec<bool>> {
+pub type Links = [f32; HALF];
+
+pub fn mask(picture: &Picture, links: &[Links], hint: &[f32], stop: Stop) -> Option<Vec<bool>> {
     let threshold = threshold(hint).clamp(0.25, 0.7);
-    let links = links(picture);
     let trusts: Vec<f32> = (hint.iter())
         .map(|&value| {
             let above = 0.5 + (value - threshold) / (1.0 - threshold) / 2.0;
@@ -49,7 +50,7 @@ pub fn mask(picture: &Picture, hint: &[f32], stop: Stop) -> Option<Vec<bool>> {
                 }
             }
         });
-        let next = flow.cut(&terminals, &links, stop)?;
+        let next = flow.cut(&terminals, links, stop)?;
         if next == mask {
             break;
         }
@@ -58,7 +59,7 @@ pub fn mask(picture: &Picture, hint: &[f32], stop: Stop) -> Option<Vec<bool>> {
     Some(mask)
 }
 
-fn links(picture: &Picture) -> Vec<[f32; HALF]> {
+pub fn links(picture: &Picture) -> Vec<Links> {
     let offsets = picture.grid.offsets();
     let mut links = vec![[0.0_f32; HALF]; picture.grid.count()];
     let (mut total, mut count) = (0.0_f32, 0.0_f32);

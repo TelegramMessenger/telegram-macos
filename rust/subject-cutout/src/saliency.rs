@@ -16,13 +16,13 @@ const PARTS: usize = 4;
 
 pub struct Saliency {
     patches: Patches,
-    colors: Vec<f32>,
     distances: Vec<f32>,
     spread: f32,
     is_hidden: Vec<bool>,
-    edges: Vec<u32>,
     background: Vec<f32>,
     contrast: Vec<f32>,
+    links: Vec<(u32, f32)>,
+    ends: Vec<usize>,
 }
 
 impl Saliency {
@@ -46,7 +46,8 @@ impl Saliency {
         let is_hidden: Vec<bool> = hidden.iter().zip(&patches.sizes).map(|(hidden, size)| hidden * 2 > *size).collect();
         let background = background(&patches, &distances, spread, &is_hidden);
         let contrast = contrast(&patches, &colors, &background);
-        Some(Self { patches, colors, distances, spread, is_hidden, edges, background, contrast })
+        let (links, ends) = links(&patches, &colors, &edges, spread);
+        Some(Self { patches, distances, spread, is_hidden, background, contrast, links, ends })
     }
 
     pub fn labels(&self) -> &[u32] {
@@ -89,32 +90,18 @@ impl Saliency {
     }
 
     fn solved(&self, foreground: Vec<f32>) -> Vec<f32> {
-        let count = self.patches.count();
-        let (mut links, mut ends, mut bottoms) = (Vec::new(), Vec::with_capacity(count), Vec::with_capacity(count));
-        let mut reach = vec![usize::MAX; count];
-        for patch in 0..count {
-            let near = &self.patches.neighbors[patch];
-            for &other in near.iter().chain(near.iter().flat_map(|&near| &self.patches.neighbors[near as usize])) {
-                reach[other as usize] = patch;
-            }
-            if self.patches.is_edge[patch] {
-                self.edges.iter().for_each(|&other| reach[other as usize] = patch);
-            }
-            reach[patch] = usize::MAX;
-            let mut bottom = foreground[patch] + self.background[patch] * BACKGROUND_WEIGHT;
-            for (other, _) in reach.iter().enumerate().filter(|(_, reach)| **reach == patch) {
-                let weight = falloff(self.colors[patch * count + other], self.spread) + 0.1;
-                links.push((other as u32, weight));
-                bottom += weight;
-            }
-            ends.push(links.len());
-            bottoms.push(bottom);
-        }
+        let mut start = 0;
+        let bottoms: Vec<f32> = (foreground.iter().zip(&self.background).zip(&self.ends))
+            .map(|((foreground, background), &end)| {
+                let near = &self.links[std::mem::replace(&mut start, end)..end];
+                near.iter().fold(foreground + background * BACKGROUND_WEIGHT, |bottom, (_, weight)| bottom + weight)
+            })
+            .collect();
         let mut values = foreground.clone();
         for _ in 0..ROUNDS {
             let (mut start, mut is_same) = (0, true);
-            for (patch, (&end, &bottom)) in ends.iter().zip(&bottoms).enumerate() {
-                let near = links[start..end].iter();
+            for (patch, (&end, &bottom)) in self.ends.iter().zip(&bottoms).enumerate() {
+                let near = self.links[start..end].iter();
                 let top = near.fold(foreground[patch], |top, &(other, weight)| top + weight * values[other as usize]);
                 start = end;
                 if bottom > 0.0 {
@@ -130,6 +117,26 @@ impl Saliency {
         spread_out(&mut values);
         values
     }
+}
+
+fn links(patches: &Patches, colors: &[f32], edges: &[u32], spread: f32) -> (Vec<(u32, f32)>, Vec<usize>) {
+    let count = patches.count();
+    let (mut links, mut ends) = (Vec::new(), Vec::with_capacity(count));
+    let mut reach = vec![usize::MAX; count];
+    for (patch, near) in patches.neighbors.iter().enumerate() {
+        for &other in near.iter().chain(near.iter().flat_map(|&near| &patches.neighbors[near as usize])) {
+            reach[other as usize] = patch;
+        }
+        if patches.is_edge[patch] {
+            edges.iter().for_each(|&other| reach[other as usize] = patch);
+        }
+        reach[patch] = usize::MAX;
+        for (other, _) in reach.iter().enumerate().filter(|(_, reach)| **reach == patch) {
+            links.push((other as u32, falloff(colors[patch * count + other], spread) + 0.1));
+        }
+        ends.push(links.len());
+    }
+    (links, ends)
 }
 
 fn falloff(distance: f32, spread: f32) -> f32 {

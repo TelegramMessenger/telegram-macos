@@ -36,6 +36,31 @@ fn main() -> Result<(), Box<dyn Error>> {
     let before = peak();
     let (mut finds, mut cuts, mut result) = (Vec::new(), Vec::new(), 0);
     let spent = |since: Instant| since.elapsed().as_secs_f64() * 1000.0;
+    if kind == "clicks" {
+        let photo = Photo::new(&scene.pixels, scene.width, scene.height, scene.row_bytes, scene.is_bgra)
+            .map_err(|_| "layout")?;
+        let search = photo.search(|| false).map_err(|_| "cancelled")?.ok_or("too small")?;
+        println!("kept {} MiB over the picture", (peak() - before) / 1024);
+        for (x, y) in [(0.1, 0.1), (0.3, 0.2), (0.5, 0.5), (0.7, 0.6), (0.4, 0.8), (0.9, 0.9)] {
+            let mut fresh = Vec::new();
+            let mut next = Vec::new();
+            for _ in 0..rounds {
+                let start = Instant::now();
+                let first = photo.subjects(Some((x, y)), || false).map_err(|_| "cancelled")?;
+                fresh.push(spent(start));
+                let start = Instant::now();
+                let second = search.subjects(Some((x, y)), || false).map_err(|_| "cancelled")?;
+                next.push(spent(start));
+                if first.map(|found| found.labels().to_vec()) != second.map(|found| found.labels().to_vec()) {
+                    return Err("the answers differ".into());
+                }
+            }
+            fresh.sort_by(f64::total_cmp);
+            next.sort_by(f64::total_cmp);
+            println!("{x} {y}: a new search {:.1} ms, the next click {:.1} ms", fresh[rounds / 2], next[rounds / 2]);
+        }
+        return Ok(());
+    }
     for _ in 0..rounds {
         let start = Instant::now();
         let photo = Photo::new(&scene.pixels, scene.width, scene.height, scene.row_bytes, scene.is_bgra)
