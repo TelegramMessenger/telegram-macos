@@ -1121,6 +1121,21 @@ extension ChatHistoryMediaModeTests {
         XCTAssertLessThan(layouts, 14)
     }
 
+    func testAnUpdateOfTheScreenThatChangesNothingDoesNotLayOutTheChatAgain() throws {
+        let chat = try openAnna(30), view = chat.chat.genericView
+        chat.settle()
+        var layouts = 0
+        view.screenHost.onEvent = { name, _ in layouts += name == "anchor" ? 1 : 0 }
+        view.view.needsLayout = true
+        view.view.updateNow()
+        XCTAssertEqual(layouts, 0)
+        view.movePanels(animated: false)
+        XCTAssertEqual(layouts, 1)
+        view.view.setFrameSize(NSSize(width: view.frame.width - 40, height: view.frame.height))
+        view.view.updateNow()
+        XCTAssertGreaterThan(layouts, 1)
+    }
+
     func testTheNewestMessageStaysAboveAFieldThatANarrowWindowMakesTaller() throws {
         let chat = try openAnna(30), view = chat.chat.genericView
         func inset(width: CGFloat) -> CGFloat {

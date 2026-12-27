@@ -40,6 +40,8 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         didSet { if needsLayout { view.needsLayout = true } }
     }
 
+    public var awaitsLayout: Bool { needsLayout }
+
     private func windowChanged() {
         if lastBarLayoutScale != backingScaleFactor || lastBarLayoutLeftInset != leftSideInset {
             needsLayout = true
