@@ -1,10 +1,13 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
+use std::array::{from_mut, from_ref};
 use std::sync::Mutex;
 use telegram_picture_filters::{
     AdjustmentFilter, ColorCube, Curve, Enhancement, Gaussian, HighlightsAndShadows, Ink,
     PictureAdjustments, Rect, Reduction, ReductionAxis, Tiles, VignetteAndGrain, WhiteBalance,
-    averaged_into, srgb_decode, srgb_encode,
+    averaged_into, srgb_decode, srgb_decode_all, srgb_encode, srgb_encode_all,
 };
+
+const RUN: usize = 16;
 
 struct Placed<T> {
     filter: T,
@@ -179,11 +182,52 @@ fn to_p3(c: Ink) -> Ink {
     ]
 }
 
-fn tone_channel(curve: &Curve, c: f32) -> f32 {
-    let v = curve.value(srgb_encode(c));
-    let raised = if v > 0.0 { v } else { 0.0 };
-    let clamped = if raised < 1.0 { raised } else { 1.0 };
-    srgb_decode(clamped)
+fn tone_row(curve: &Flagged<Curve>, input: &[u8], output: &mut [u8]) -> bool {
+    if input.len() != output.len() {
+        return false;
+    }
+    let (src, []) = input.as_chunks::<16>() else {
+        return false;
+    };
+    let (dst, []) = output.as_chunks_mut::<16>() else {
+        return false;
+    };
+    let ((src, src_rest), (dst, dst_rest)) = (src.as_chunks::<RUN>(), dst.as_chunks_mut::<RUN>());
+    for (s, d) in src.iter().zip(dst) {
+        tone(curve, s, d);
+    }
+    for (s, d) in src_rest.iter().zip(dst_rest) {
+        tone(curve, from_ref(s), from_mut(d));
+    }
+    true
+}
+
+fn tone<const N: usize>(curve: &Flagged<Curve>, src: &[[u8; 16]; N], dst: &mut [[u8; 16]; N]) {
+    let pixels = src.each_ref().map(read_ink);
+    let mut channels = [[0.0; N]; 3];
+    for (lane, px) in pixels.iter().enumerate().filter(|(_, px)| px[3] > 0.0) {
+        let c = px.map(|c| c / px[3]);
+        let c = if curve.convert_p3 { to_srgb(c) } else { c };
+        for (channel, value) in channels.iter_mut().zip(c) {
+            channel[lane] = value;
+        }
+    }
+    for channel in &mut channels {
+        srgb_encode_all(channel);
+        for c in channel.iter_mut() {
+            let v = curve.filter.value(*c);
+            let raised = if v > 0.0 { v } else { 0.0 };
+            *c = if raised < 1.0 { raised } else { 1.0 };
+        }
+        srgb_decode_all(channel);
+    }
+    let [r, g, b] = channels;
+    for (lane, (px, d)) in pixels.iter().zip(dst).enumerate() {
+        let c = [r[lane], g[lane], b[lane], 1.0];
+        let c = if curve.convert_p3 { to_p3(c) } else { c };
+        let c = if px[3] > 0.0 { c.map(|c| c * px[3]) } else { [0.0; 4] };
+        write_ink(c, d);
+    }
 }
 
 pub fn averaged(key: u64, input: &[u8], output: &mut [u8]) -> bool {
@@ -430,19 +474,7 @@ pub fn filter_row(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                 }
             })
         }),
-        RowFilter::Curve(curve) => map_inks(input, output, |_, px| {
-            colored(px, |c| {
-                let apply = |k: Ink| {
-                    [
-                        tone_channel(&curve.filter, k[0]),
-                        tone_channel(&curve.filter, k[1]),
-                        tone_channel(&curve.filter, k[2]),
-                        1.0,
-                    ]
-                };
-                if curve.convert_p3 { to_p3(apply(to_srgb(c))) } else { apply(c) }
-            })
-        }),
+        RowFilter::Curve(curve) => tone_row(curve, input, output),
     }
 }
 
@@ -751,5 +783,42 @@ mod tests {
         assert!(filter_rgba(wb, &src, &mut rgba));
         assert!(!filter_rgba(wb, &src, &mut [0u8; 4]));
         assert!(!filter_rgba(wb, &[0u8; 5], &mut [0u8; 5]));
+    }
+
+    #[test]
+    fn a_tone_curve_changes_a_row_as_it_changes_every_pixel_alone() {
+        let points = [0.0f32, 0.2, 0.55, 0.8, 1.0];
+        let input: Vec<u8> = points.iter().flat_map(|p| p.to_ne_bytes()).collect();
+        let curve = Curve::new(points[0], points[1], points[2], points[3], points[4]);
+        let tone = |c: f32| srgb_decode(curve.value(srgb_encode(c)).clamp(0.0, 1.0));
+        let pixels: Vec<Ink> = (0..1000)
+            .map(|i| {
+                let a = [1.0, 1.0, 0.4, 0.0][i % 4];
+                let [r, g, b] = [0.0, 0.31, 0.73].map(|start| (i as f32 * 0.0037 + start) % 1.1 - 0.05);
+                [r * a, g * a, b * a, a]
+            })
+            .collect();
+        for flags in 0..4 {
+            let id = id(curve_open(flags, &input)).unwrap();
+            let expected: Vec<u8> = pixels
+                .iter()
+                .flat_map(|&px| {
+                    colored(px, |c| {
+                        let c = if flags & 2 != 0 { to_srgb(c) } else { c };
+                        let c = [tone(c[0]), tone(c[1]), tone(c[2]), 1.0];
+                        if flags & 2 != 0 { to_p3(c) } else { c }
+                    })
+                })
+                .flat_map(f32::to_ne_bytes)
+                .collect();
+            let row: Vec<u8> = pixels.iter().flatten().flat_map(|v| v.to_ne_bytes()).collect();
+            for count in (0..40).chain([1000]) {
+                let mut output = vec![7; count * 16];
+                assert!(filter_row(id, &row[..count * 16], &mut output));
+                assert_eq!(output, expected[..count * 16], "{flags} {count}");
+            }
+            assert!(!filter_row(id, &row[..32], &mut [0; 16]));
+            assert!(!filter_row(id, &row[..20], &mut [0; 20]));
+        }
     }
 }
