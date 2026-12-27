@@ -629,6 +629,9 @@ class SchemeTests(FolderTests):
         self.assertNotIn("--jobs", self.commands[-1])
         (self.root / ("SwiftTL.exe" if sys.platform == "win32" else "SwiftTL")).unlink()
         self.commands.clear()
+        self.assertEqual((self.generate(jobs=2) / "Api.swift").read_bytes(), b"api")
+        self.assertEqual(self.commands, [])
+        self.put("sources/TelegramApi/swift_scheme.tl", b"b = B;\n")
         self.generate(jobs=2)
         self.assertEqual(len(self.commands), 2)
         for command in self.commands:
