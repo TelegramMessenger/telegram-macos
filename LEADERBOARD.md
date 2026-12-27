@@ -47,7 +47,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20495 | Legend | 915 | 141 | 3574 |
+| 1 🥇 | [@kremnyi](https://github.com/kremnyi) | 20543 | Legend | 917 | 141 | 3574 |
 | 2 🥈 | [@lexeler](https://github.com/lexeler) | 19806 | Legend | 276 | 142 | 4877 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10842 | Legend | 171 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
@@ -67,8 +67,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 18 | [@vezmenov](https://github.com/vezmenov) | 3302 | Legend | 100 | 15 | 154 |
 | 19 | [@Zebatuq](https://github.com/Zebatuq) | 3007 | Legend | 77 | 17 | 30 |
 | 20 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
-| 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
-| 22 | [@Ampermetorka](https://github.com/Ampermetorka) | 2773 | Legend | 68 | 23 | 76 |
+| 21 | [@Ampermetorka](https://github.com/Ampermetorka) | 2889 | Legend | 72 | 23 | 76 |
+| 22 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 23 | [@korolevpavel](https://github.com/korolevpavel) | 2499 | Legend | 127 | 6 | 214 |
 | 24 | [@Stognushenko12](https://github.com/Stognushenko12) | 2347 | Legend | 72 | 26 | – |
 | 25 | [@Radomir-Aksenenko](https://github.com/Radomir-Aksenenko) | 2201 | Legend | 86 | 12 | 329 |
