@@ -44,14 +44,14 @@ def version(program):
     return next(iter(re.findall(r"version ([^\s,)]+)", found)), None)
 
 
-def compiled_flatc(folder):
+def compiled_flatc(folder, *, jobs=None):
     compiler = shutil.which("clang++") or shutil.which("c++")
     if compiler is None:
         sys.exit(f"flatc {FLATC} is compiled from its sources on this machine and needs clang++ or c++: put one on PATH")
     root = next(folder.glob("flatbuffers-*"))
     sources = [path for path in root.glob("src/*.cpp") if path.name != "flathash.cpp"] + [*root.glob("grpc/src/compiler/*.cc"), root / "include/codegen/python.cc"]
     options = ["-std=c++17", "-O1", *(f"-I{root / name}" for name in ("include", "grpc", "."))]
-    with ThreadPoolExecutor(os.cpu_count()) as pool:
+    with ThreadPoolExecutor(jobs if jobs is not None else os.cpu_count()) as pool:
         codes = list(pool.map(lambda path: subprocess.run([compiler, *options, "-c", str(path), "-o", f"{path}.o"]).returncode, sources))
     program = folder / "program/flatc"
     program.parent.mkdir()
@@ -60,7 +60,7 @@ def compiled_flatc(folder):
     return program.parent
 
 
-def download(name, folder):
+def download(name, folder, *, jobs=None):
     system = platform.system()
     host = system if system == "Windows" else f"{system}-{platform.machine()}"
     if host not in DOWNLOADS[name]:
@@ -83,10 +83,10 @@ def download(name, folder):
         with zipfile.ZipFile(archive) as contents:
             contents.extractall(Path(scratch) / "files", [entry for entry in contents.namelist() if not entry.endswith(".a")])
         unpacked = Path(scratch) / "files"
-        rename(compiled_flatc(unpacked) if any(unpacked.glob("flatbuffers-*")) else unpacked, folder / f"{name}-{VERSIONS[name]}")
+        rename(compiled_flatc(unpacked, jobs=jobs) if any(unpacked.glob("flatbuffers-*")) else unpacked, folder / f"{name}-{VERSIONS[name]}")
 
 
-def tool(name, cache):
+def tool(name, cache, *, jobs=None):
     candidates = [shutil.which(name)]
     if name == "lean":
         candidates = [Path(folder) / "bin" / f"lean{EXE}" for folder in (os.environ.get("LEAN_TOOLCHAIN"), Path.home() / f".elan/toolchains/leanprover--lean4---v{LEAN}") if folder] + candidates
@@ -95,7 +95,7 @@ def tool(name, cache):
             return Path(program)
     folder = cache / f"{name}-{VERSIONS[name]}"
     if not folder.exists():
-        download(name, cache)
+        download(name, cache, jobs=jobs)
     program = next(path for path in folder.rglob(name + EXE) if path.is_file())
     program.chmod(0o755)
     if version(program) != VERSIONS[name]:
@@ -103,8 +103,8 @@ def tool(name, cache):
     return program
 
 
-def flat_serialization(models, cache, output):
-    run = subprocess.run([str(tool("flatc", cache)), "--require-explicit-ids", "--swift", "-o", str(output), *map(str, sorted(models.glob("*.fbs")))])
+def flat_serialization(models, cache, output, *, jobs=None):
+    run = subprocess.run([str(tool("flatc", cache, jobs=jobs)), "--require-explicit-ids", "--swift", "-o", str(output), *map(str, sorted(models.glob("*.fbs")))])
     made = {path.name for path in output.glob("*.swift")}
     if run.returncode or not made or made != {f"{model.stem}_generated.swift" for model in models.glob("*.fbs")}:
         sys.exit("flatc did not generate the FlatSerialization sources")
@@ -118,7 +118,8 @@ def modules(build, target):
 
 
 class SyncCore:
-    def __init__(self, sources, cache, work):
+    def __init__(self, sources, cache, work, *, jobs=None):
+        self.jobs = jobs
         self.package = sources / "submodules/TelegramCore/SyncCore"
         self.exports = sources / "third-party/lean-runtime/runtime_lean_exports.txt"
         self.driver = sources / "build-system/lean/lean_build.py"
@@ -169,7 +170,7 @@ class SyncCore:
         self.bind("SyncCore")
         self.compile(self.package / "Bindings", "IndexSpec")
         self.bind("SyncIndex", "--spec-module", "IndexSpec", "--spec", "Bindings.indexSpec")
-        with ThreadPoolExecutor(os.cpu_count()) as pool:
+        with ThreadPoolExecutor(self.jobs if self.jobs is not None else os.cpu_count()) as pool:
             list(pool.map(self.standard, library))
         made = self.work / "gen"
         self.run(self.lean, "--run", self.package / "Tools/Shaker.lean", "--sysroot", self.sysroot, "--modules", ",".join([*(path.replace("/", ".") for path in core), "SyncCoreExport", "SyncIndexExport"]),
@@ -202,7 +203,7 @@ def source_stamp(inputs, output):
     return digest.hexdigest()
 
 
-def generated_sources(sources, cache):
+def generated_sources(sources, cache, *, jobs=None):
     core = sources / "submodules/TelegramCore"
     models = core / "FlatSerialization/Models"
     output, stamp = cache / "generated", cache / "generated.stamp"
@@ -214,8 +215,8 @@ def generated_sources(sources, cache):
         made, work = Path(scratch) / "made", Path(scratch) / "work"
         for folder in (made / "FlatSerialization", work):
             folder.mkdir(parents=True)
-        flat_serialization(models, cache, made / "FlatSerialization")
-        SyncCore(sources, cache, work).generate(made)
+        flat_serialization(models, cache, made / "FlatSerialization", jobs=jobs)
+        SyncCore(sources, cache, work, jobs=jobs).generate(made)
         mirror(made, output)
     stamp.write_text(source_stamp(inputs, output))
     return output
