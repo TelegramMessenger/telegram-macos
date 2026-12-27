@@ -9,6 +9,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramCore
 import TelegramTheme
+import UITestSupport
 import XCTest
 @testable import PeerInfoHeaderActions
 @testable import PeerInfoUI
@@ -292,6 +293,39 @@ final class PeerInfoEntryTests: XCTestCase {
         entries.compactMap { entry -> String? in
             entry.rows.isEmpty && entry.editField == nil && !["info", "header", "gap", "media", "widget"].contains(entry.placement.key) ? "\(entry.placement.key):\(entry.stableId)" : nil
         }
+    }
+
+    func testAnOpenPhotoKeepsTheNameOverItThroughLaterLayoutPasses() throws {
+        UITestBootstrap.install()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let context = OpenPhotoContext(try OfflineAccount.open(at: folder.path).account), size = NSMakeSize(600, 700)
+        let photo = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 640, height: 640), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+        let user = testUser(id: 7, firstName: "Alice").withUpdatedPhoto([photo])
+        try read(context.account.postbox.transaction { $0.updatePeersInternal([user]) { _, u in u } })
+        let arguments = UserInfoArguments<OpenPhotoContext>(context: context, peerId: user.id, state: UserInfoState(), pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+        let view = PeerInfoEntryHeader(view: try peerView(context.account.postbox, user.id), matchesSingleMissingPeer: false)
+        let header = try XCTUnwrap(PeerInfoEntry(placement: .init(section: 1, position: card, order: 1000), content: .header(arguments, view, thread: nil, threadId: nil)).item(size) as? PeerInfoProfileHeader<OpenPhotoContext>)
+        guard case let .bundled(_, bundle) = PeerInfoLoomPage.source else { return XCTFail() }
+        let surface = PeerInfoView<OpenPhotoContext>(frame: size.bounds), root = try LoomScreenController(.bundled(id: "peerinfo.root", bundle: bundle), environment: testLightEnvironment())
+        root.loadViewIfNeeded()
+        surface.page = root
+        surface.list.attach(environment: testLightEnvironment(), account: NSObject())
+        surface.list.peerInfoMerge(peerInfoInsert([header]))
+        surface.updateProfileIdentity(header)
+        arguments.isAvatarExpanded = true
+        _ = header.makeSize(size.width, oldWidth: 0)
+        surface.list.placeInlineHeaderIdentity(header, top: 0, centerX: 300, nameTop: 400, visible: true)
+        for _ in 0 ..< 2 { surface.refreshProfileIdentity(for: header) }
+        XCTAssertFalse(surface.updateProfileIdentity(header))
+        XCTAssertNotEqual(surface.list.screen?.loomView?.runtime.value(of: "inlineHeaderIdentity"), .null)
+    }
+
+    private final class OpenPhotoContext: TestAccountContext {
+        private let stored: Account
+        init(_ account: Account) { stored = account; super.init() }
+        override var account: Account { stored }
+        override var engine: TelegramEngine { TelegramEngine(account: stored) }
     }
 
     private func withPostbox(_ body: (Postbox) throws -> Void) throws {
