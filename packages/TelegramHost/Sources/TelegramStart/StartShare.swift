@@ -90,8 +90,6 @@ extension TelegramStart {
         return files
     }
 
-    public static func handOver(files: [String], to folder: URL) throws -> Bool { try StartLinks.handOver(files: files, to: folder) }
-
     public static func sharedFiles(_ arguments: [String], in folder: String = FileManager.default.currentDirectoryPath) throws -> (paths: [String], problems: [String]) {
         var paths: [String] = [], problems: [String] = []
         for argument in PlatformShareMessage.resolve(arguments, in: folder) {

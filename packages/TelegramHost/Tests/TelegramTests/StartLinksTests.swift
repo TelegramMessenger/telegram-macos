@@ -122,6 +122,14 @@ final class StartLinksTests: XCTestCase {
         XCTAssertEqual(TelegramStart.restartArguments(options + [link], links: [link]), options)
     }
 
+    func testTryAgainKeepsTheRequestSeparateFromTheOptions() {
+        let options = ["--root", "/own"], link = "tg://settings", file = "/home/a b.txt"
+        XCTAssertEqual(TelegramStart.retryArguments(options, links: [link], files: []), options + ["--", link])
+        XCTAssertEqual(TelegramStart.retryArguments(options, links: [], files: [file]), options + ["--share", file])
+        XCTAssertEqual(TelegramStart.retryArguments(options + ["--size", "1200x800"], links: [link], files: [file]), [link] + options + ["--size", "1200x800", "--share", file])
+        XCTAssertEqual(TelegramStart.retryArguments(options, links: [], files: []), options)
+    }
+
     func testNothingBehindTheMarkOfTheWindowsCommandIsAnOption() {
         func take(_ arguments: String...) -> [[String]] { self.take(arguments, TelegramStart.takeMarkedLinks) }
         XCTAssertEqual(take("--", "tg://resolve?domain=a"), [["tg://resolve?domain=a"], []])

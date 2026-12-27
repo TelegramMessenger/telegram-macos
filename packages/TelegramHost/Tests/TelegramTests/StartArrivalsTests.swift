@@ -21,7 +21,7 @@ final class StartArrivalsTests: OfflineAccountsTestCase {
 
     private func link(_ bot: String, _ parameter: String) -> String { "tg://resolve?domain=\(bot)&start=\(parameter)" }
 
-    private func start(_ links: [String], passcode: String? = nil) throws -> TelegramStart {
+    private func start(_ links: [String], files: [String] = [], passcode: String? = nil) throws -> TelegramStart {
         Platform.install(Platform.headless())
         LoomPictureBackends.current = BlankInkBackend()
         if let passcode {
@@ -29,7 +29,7 @@ final class StartArrivalsTests: OfflineAccountsTestCase {
             Self.loggers.append(.shared)
             try updateDatabasePasscode(rootPath: folder.path, current: nil, code: passcode)
         }
-        let start = try TelegramStart(folder: folder, size: TelegramStart.size, links: links) { [weak self] in self?.warnings.append($0) }
+        let start = try TelegramStart(folder: folder, size: TelegramStart.size, links: links, files: files) { [weak self] in self?.warnings.append($0) }
         Self.started = start
         Self.loggers.append(.shared)
         return start
@@ -85,8 +85,7 @@ final class StartArrivalsTests: OfflineAccountsTestCase {
 
     func testALinkAndFilesFromBeforeThePasscodeOpenWithTheAccountAndTheBotWaitsForTheButton() throws {
         guard ProcessInfo.processInfo.environment["TELEGRAM_TEST_ALONE"] != nil else { return try runAlone("testALinkAndFilesFromBeforeThePasscodeOpenWithTheAccountAndTheBotWaitsForTheButton") }
-        let start = try start([link("first_bot", "waited")], passcode: "1234")
-        start.share([file, file + ".gone"])
+        let start = try start([link("first_bot", "waited")], files: [file, file + ".gone"], passcode: "1234")
         XCTAssertTrue(wait { warnings.contains { $0.hasPrefix("Not shared") } })
         try enterPasscode(in: start.window)
         XCTAssertTrue(wait { start.app != nil })
