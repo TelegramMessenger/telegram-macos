@@ -128,6 +128,7 @@ impl<'a> Dict<'a> {
 pub struct Stream<'a> {
     pub dictionary: Dict<'a>,
     pub bytes: Bytes<'a>,
+    pub offset: usize,
     pub reference: Reference,
 }
 

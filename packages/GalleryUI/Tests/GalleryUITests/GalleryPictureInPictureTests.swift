@@ -27,14 +27,8 @@ final class GalleryPictureInPictureTests: XCTestCase {
     }
 
     #if os(macOS)
-    private final class FilmContext: TestAccountContext, LoomUIContextProviding {
-        let chats = try! PrivateChats(), loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-        override var account: Account { chats.engine.account }
-        override var engine: TelegramEngine { chats.engine }
-    }
-
     func testTheSmallWindowStartsWhereTheFilmWasAndTakesTheCorner() throws {
-        let context = FilmContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
+        let context = ViewerContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
         defer { closeGalleryViewer(false); chats.close() }
         openGallery(context: context, .photos(context.peerId, stableId: 1), from: nil, nil)
         let gallery = try XCTUnwrap(viewer), panel = try XCTUnwrap(Platform.current.application.makeAuxiliaryWindow(.media, contentRect: .zero, title: ""))
@@ -59,7 +53,7 @@ final class GalleryPictureInPictureTests: XCTestCase {
     }
 
     private func returnFilm(from another: Bool, active: Bool = false) throws {
-        let context = FilmContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
+        let context = ViewerContext(window: TestWindow.make(CGSize(width: 400, height: 300))), chats = context.chats
         addTeardownBlock {
             closeGalleryViewer(false)
             chats.close()
@@ -137,6 +131,27 @@ final class GalleryPictureInPictureTests: XCTestCase {
             changeDesktop(arriving: true)
             waitForExpectations(timeout: 1.5)
             XCTAssertEqual(steps, isCalled ? ["vanish", "call", "leave"] : ["vanish", "leave"])
+        }
+    }
+    #else
+    func testAFilmInFullScreenStaysInTheWindowOfItsViewer() throws {
+        let previous = Platform.current, bounds = CGRect(x: 0, y: 0, width: 1280, height: 720), place = CGRect(x: 40, y: 30, width: 320, height: 180)
+        let screens = [PlatformScreen(displayID: nil, frame: bounds, visibleFrame: bounds, backingScaleFactor: 1)]
+        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        defer { Platform.install(previous) }
+        GalleryHooks.install()
+        let viewer = Hosts.current.galleryWindow(bounds, title: "", on: screens[0]), page = LoomHostView(frame: place)
+        defer { viewer.orderOut(nil) }
+        let content = try XCTUnwrap(viewer.contentHost), video = SVideoController(context: ViewerContext(), reference: .standalone(media: film), message: nil)
+        content.attachSlot(page, below: nil)
+        page.addSubview(video.view)
+        video.view.frame = place
+        for isFullscreen in [true, false, true, false] {
+            video.toggleFullScreen()
+            XCTAssertEqual(video.isFullscreen, isFullscreen)
+            XCTAssertTrue(video.view.hostWindow === viewer)
+            XCTAssertTrue(video.view.parentHost === (isFullscreen ? content : page))
+            XCTAssertEqual(video.view.frame, isFullscreen ? content.bounds : place)
         }
     }
     #endif

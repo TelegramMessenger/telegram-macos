@@ -1,11 +1,12 @@
+use super::bytes::Bytes;
 use crate::Error;
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 const MAX_ENTRIES: usize = 4096;
 
-pub struct Archive {
-    bytes: Vec<u8>,
+pub struct Archive<'a> {
+    bytes: Bytes<'a>,
     entries: HashMap<String, Range<usize>>,
     root: String,
 }
@@ -161,9 +162,9 @@ fn payload_range(entry: &Entry, bytes: &[u8]) -> Result<Range<usize>, Error> {
     Ok(start as usize..start as usize + entry.compressed)
 }
 
-impl Archive {
-    pub fn new(bytes: &[u8]) -> Result<Archive, Error> {
-        let entries_list = match directory(bytes) {
+impl<'a> Archive<'a> {
+    pub fn new(bytes: Bytes<'a>) -> Result<Archive<'a>, Error> {
+        let entries_list = match directory(&bytes) {
             Ok(list) => list,
             Err(Failure::Unsupported) => return Err(Error::UnsupportedFormat),
             Err(Failure::Other) => return Err(Error::Malformed),
@@ -171,7 +172,7 @@ impl Archive {
         let mut entries = HashMap::new();
         let mut root = String::new();
         for entry in &entries_list {
-            let range = payload_range(entry, bytes)?;
+            let range = payload_range(entry, &bytes)?;
             if entry.name.ends_with('/') {
                 continue;
             }
@@ -183,14 +184,14 @@ impl Archive {
         if root.is_empty() {
             return Err(Error::EmptyModel);
         }
-        Ok(Archive { bytes: bytes.to_vec(), entries, root })
+        Ok(Archive { bytes, entries, root })
     }
 
     pub fn root_name(&self) -> &str {
         &self.root
     }
 
-    pub fn file(&self, name: &str) -> Option<Vec<u8>> {
-        self.entries.get(name).map(|range| self.bytes[range.clone()].to_vec())
+    pub fn file(&self, name: &str) -> Option<Bytes<'a>> {
+        self.entries.get(name).map(|range| self.bytes.part(range.clone()))
     }
 }

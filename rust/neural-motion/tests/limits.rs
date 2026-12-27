@@ -76,3 +76,15 @@ fn extreme_frame_and_cloud_inputs_never_panic() {
     let _ = mosaic.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(10.0, 10.0), 0.0);
     let _ = mosaic.render(&wild, &[[0.0, 0.0]], 1.0, 1.0, [8.0, 8.0], 6.0, 2.0, Size::new(10.0, 10.0), f64::NAN);
 }
+
+#[test]
+fn a_disk_far_from_the_light_never_panics() {
+    let mut raster = NeuralRaster::new();
+    let mut frame = ChatNeuralFrame::new();
+    frame.disk = [50.0, 50.0, 20.0, 1.0];
+    for core_x in [-400.0, 50.0, 400.0, 1e6] {
+        frame.core = [core_x, 50.0, 10.0, 1.0];
+        let picture = raster.render(&frame, [1.0; 4], [1.0; 4], Size::new(100.0, 100.0), 1.0, None);
+        assert!(picture.pixels.is_some(), "{core_x}");
+    }
+}

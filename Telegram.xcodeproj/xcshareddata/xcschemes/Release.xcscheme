@@ -5,6 +5,24 @@
    <BuildAction
       parallelizeBuildables = "YES"
       buildImplicitDependencies = "YES">
+      <PreActions>
+         <ExecutionAction
+            ActionType = "Xcode.IDEStandardExecutionActionsCore.ExecutionActionType.ShellScriptAction">
+            <ActionContent
+               title = "Build Rust Library"
+               scriptText = "if [ &quot;$ONLY_ACTIVE_ARCH&quot; = YES ]; then ARCHS=&quot;$(uname -m)&quot;; fi&#10;ARCHS=&quot;$ARCHS&quot; &quot;$PROJECT_DIR/rust/app/build.sh&quot;&#10;">
+               <EnvironmentBuildable>
+                  <BuildableReference
+                     BuildableIdentifier = "primary"
+                     BlueprintIdentifier = "D098C7141D7E175A007784E4"
+                     BuildableName = "Telegram.app"
+                     BlueprintName = "Telegram"
+                     ReferencedContainer = "container:Telegram.xcodeproj">
+                  </BuildableReference>
+               </EnvironmentBuildable>
+            </ActionContent>
+         </ExecutionAction>
+      </PreActions>
       <BuildActionEntries>
          <BuildActionEntry
             buildForTesting = "YES"

@@ -227,3 +227,16 @@ fn a_second_mark_at_the_start_goes_except_on_apple() {
     let kept = if cfg!(target_vendor = "apple") { "\u{feff}a" } else { "a" };
     assert_eq!(html.text, kept.as_bytes());
 }
+
+#[test]
+fn raw_line_endings_are_joined_before_decoding_references() {
+    let source = b"<pre>\r\nx\ry\r\nz&#13;w</pre><a href='a\r\nb&#13;c'>link</a>";
+    let html = html::read(source, false, |_| false).unwrap();
+    assert_eq!(html.text, b"x\ny\nz\rw\nlink");
+    assert_eq!(html.links, b"a\nb\rc");
+    let value = "\r\n".repeat(8192);
+    for (tail, expected) in [("", b"ok".as_slice()), ("x", b"")] {
+        let input = format!("<a title='{value}{tail}' href='ok'>x</a>");
+        assert_eq!(html::read(input.as_bytes(), false, |_| false).unwrap().links, expected);
+    }
+}

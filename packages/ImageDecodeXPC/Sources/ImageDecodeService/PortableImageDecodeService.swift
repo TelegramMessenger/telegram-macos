@@ -15,17 +15,6 @@ import Svg
 
 extension ImageDecodeTransport.ImageDecodeOptions: ImageDecodeCore.ImageDecodeSessionOptions {}
 
-private protocol PortableRasterPicture {
-    static var type: String { get }
-    var width: Int { get }
-    var height: Int { get }
-    init?(_ data: Data)
-    func decode(maximum requested: Int, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> PlatformImage?
-}
-
-extension NetpbmPicture: PortableRasterPicture {}
-extension RadiancePicture: PortableRasterPicture {}
-
 enum PortableImageDecodeService {
     private static let pool = ImageDecodeSessionPool(memory: ImageDecodeWorkingSet.sharedBudget, maximumBytes: 384 * 1024 * 1024, expiryQueue: DispatchQueue(label: "ImageDecode.session-expiry", qos: .utility))
     private static let sessions = ImageDecodeSourceSessions { ImageDecodeSourceSession<AnimatedPicture, ImageDecodeOptions>(pool: pool, clock: { ProcessInfo.processInfo.systemUptime }) { data, _ in try AnimatedPicture(data) } }
@@ -76,11 +65,10 @@ enum PortableImageDecodeService {
             }
             if WindowsBitmap.matches(request.source) { return try bitmap(request, workingSet: workingSet, isCancelled: isCancelled) }
             if PhotoshopPicture.matches(request.source) { return try photoshop(request, workingSet: workingSet, isCancelled: isCancelled) }
-            #if os(Windows)
+            #if os(Windows) || os(Linux)
             if request.source.starts(with: "%PDF-".utf8) { return try pdf(request, workingSet: workingSet, isCancelled: isCancelled) }
             #endif
-            if NetpbmPicture.hasHeader(request.source) { return try decode(NetpbmPicture.self, request, workingSet: workingSet, isCancelled: isCancelled) }
-            if RadiancePicture.hasHeader(request.source) { return try decode(RadiancePicture.self, request, workingSet: workingSet, isCancelled: isCancelled) }
+            if PlainPicture.matches(request.source) { return try plainPicture(request, workingSet: workingSet, isCancelled: isCancelled) }
             if request.options.format == .automatic, TIFFPicture.matches(request.source) { return try tiff(request, workingSet: workingSet, isCancelled: isCancelled) }
             if request.options.format == .automatic, HEIFPicture.hasHeader(request.source) { return try heif(request, workingSet: workingSet, isCancelled: isCancelled) }
             guard let header = ImageDecodeFileHeader(request.source) else {
@@ -167,13 +155,22 @@ enum PortableImageDecodeService {
         return reply.withPixels(ImageDecodeReply.swapRedAndBlue(rgba), width: picture.width, height: picture.height, opaque: opaque, preserveSourceColorSpace: options.preserveSourceColorSpace)
     }
 
-    private static func decode<Picture: PortableRasterPicture>(_ kind: Picture.Type, _ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
+    private static func plainPicture(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         guard let options = allowedPortableOptions(request) else { return nil }
         try workingSet.reserve(65536)
-        guard let picture = Picture(request.source) else { return nil }
-        let reply = ImageDecodeReply.described(type: Picture.type, width: picture.width, height: picture.height)
+        guard let picture = PlainPicture(request.source) else { return nil }
+        let reply = ImageDecodeReply.described(type: picture.type, width: picture.width, height: picture.height)
         if options.probeOnly { return reply }
-        return try picture.decode(maximum: options.maxPixelSize, workingSet: workingSet, isCancelled: isCancelled).flatMap { raster($0, reply: reply, opaque: true, options: options) }
+        guard !isCancelled(),
+              let maximum = ImageDecodeLimits.thumbnailMaximum(width: picture.width, height: picture.height, requested: options.maxPixelSize) else { return nil }
+        let side = max(picture.width, picture.height)
+        let width = max(1, Int(Int64(picture.width) * Int64(maximum) / Int64(side)))
+        let height = max(1, Int(Int64(picture.height) * Int64(maximum) / Int64(side)))
+        guard ImageDecodeLimits.validOutput(width: width, height: height),
+              let needed = picture.neededBytes(width: width, height: height) else { return nil }
+        try workingSet.reserve(needed)
+        guard !isCancelled(), let pixels = picture.premultipliedBGRA(width: width, height: height), !isCancelled() else { return nil }
+        return reply.withPixels(Data(pixels), width: width, height: height, opaque: true, preserveSourceColorSpace: options.preserveSourceColorSpace)
     }
 
     static func allowedPortableOptions(_ request: ImageDecodeRequest, anyFrame: Bool = false) -> ImageDecodeOptions? {

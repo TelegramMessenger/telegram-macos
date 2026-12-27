@@ -3,6 +3,19 @@ use crate::edits::{Edit, Kind};
 use crate::output::Output;
 
 pub fn write(edits: &[Edit], output: &mut Output) -> bool {
+    write_with(edits, |parts| output.line(parts))
+}
+
+pub fn lines(edits: &[Edit]) -> Vec<String> {
+    let mut out = Vec::new();
+    write_with(edits, |parts| {
+        out.push(parts.concat());
+        true
+    });
+    out
+}
+
+fn write_with(edits: &[Edit], mut emit: impl FnMut(&[&str]) -> bool) -> bool {
     let mut changed = edits.iter().enumerate().filter(|(_, edit)| edit.0 != Kind::Same).map(|(index, _)| index);
     let Some(mut first) = changed.next() else { return true };
     let mut line = Lines { old: 1, new: 1, at: 0 };
@@ -18,7 +31,7 @@ pub fn write(edits: &[Edit], output: &mut Output) -> bool {
         let start = first.saturating_sub(CONTEXT_LINES);
         let end = edits.len().min(last + CONTEXT_LINES + 1);
         line.skip_to(edits, start);
-        if !hunk(&edits[start..end], &line, output) {
+        if !hunk(&edits[start..end], &line, &mut emit) {
             return false;
         }
         match next {
@@ -44,16 +57,16 @@ impl Lines {
     }
 }
 
-fn hunk(edits: &[Edit], line: &Lines, output: &mut Output) -> bool {
+fn hunk(edits: &[Edit], line: &Lines, emit: &mut impl FnMut(&[&str]) -> bool) -> bool {
     let old = edits.iter().filter(|edit| edit.0 != Kind::Added).count();
     let new = edits.iter().filter(|edit| edit.0 != Kind::Removed).count();
-    output.line(&[&format!("@@ -{},{old} +{},{new} @@", line.old, line.new)])
+    emit(&[&format!("@@ -{},{old} +{},{new} @@", line.old, line.new)])
         && edits.iter().all(|&(kind, text)| {
             let mark = match kind {
                 Kind::Same => " ",
                 Kind::Removed => "-",
                 Kind::Added => "+",
             };
-            output.line(&[mark, text])
+            emit(&[mark, text])
         })
 }

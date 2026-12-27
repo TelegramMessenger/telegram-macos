@@ -1,0 +1,3 @@
+component ChatIconTarget() {
+    ZStack { content }.cornerRadius(20).ripple("highlight")
+}

@@ -67,7 +67,8 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(gReply.compactReply != nil && gReply.geometry?.drawable == true && (gReply.geometry?.height ?? 0) > 0)
 
             let emojiTodo = TelegramMediaTodo(flags: [], text: "\u{1F600}\u{1F600} plan", textEntities: [.init(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 9_001))],
-                                              items: [.init(text: "\u{1F600} Book", entities: [.init(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 9_002))], id: 1)], completions: [])
+                                              items: [.init(text: "\u{1F600} Book", entities: [.init(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 9_002))], id: 1),
+                                                      .init(text: "\u{1F600}\u{1F600}", entities: [.init(range: 1 ..< 3, type: .CustomEmoji(stickerPack: nil, fileId: 9_003))], id: 2)], completions: [])
             let emojiCard = try XCTUnwrap(ChatCompactTodoCard.make(try XCTUnwrap(ChatCompactTodoCard.source(cardMessage(chat: peer, media: [emojiTodo]), context: context, presentation: theme, isIncoming: false)), blockWidth: 320))
             XCTAssertTrue((emojiCard.title as? TelegramTextLayout)?.embeddedItems.count == 1 && (emojiCard.options[0].name as? TelegramTextLayout)?.embeddedItems.count == 1)
             let groupTodo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Trip", textEntities: [], items: [.init(text: "Book", entities: [], id: 1), .init(text: "Pack", entities: [], id: 2)],

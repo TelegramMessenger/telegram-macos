@@ -44,8 +44,6 @@ public final class MenuPanelWindow: Window {
 }
 
 public extension Window {
-    func raise(by offset: CGFloat, display: Bool) { setFrame(frame.offsetBy(dx: 0, dy: offset), display: display, animate: false) }
-
     func setTyping(_ typing: Bool, over main: PlatformWindow) {
         guard let main = main as? Window else { return }
         _canBecomeKey = typing

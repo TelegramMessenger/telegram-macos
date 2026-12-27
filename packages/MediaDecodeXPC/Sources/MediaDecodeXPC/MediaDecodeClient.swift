@@ -134,7 +134,7 @@ public final class MediaDecodeClient {
         var attempt: UInt64 = 0
         var isRequesting = false
         var isFetching = false
-        var isBlamed = false
+        var blame: IsolatedServiceError?
         var isRecovering = false
         var isClosing = false
         var failure: MediaDecodeError?
@@ -285,7 +285,7 @@ public final class MediaDecodeClient {
             let epoch = worker.epoch
             guard self.entries[entry.token] === entry, entry.attempt == attempt else { return }
             switch result {
-            case .failure(.crashed), .failure(.timeLimitExceeded): entry.isBlamed = true
+            case let .failure(error) where error.isBlame: entry.blame = error
             case .failure(.connectionLost): break
             case .failure(.unavailable): self.lost(worker, epoch: epoch, error: .unavailable)
             case let .failure(error):
@@ -329,10 +329,9 @@ public final class MediaDecodeClient {
         let interrupted = Array(entries.values)
         for entry in interrupted {
             entry.forgetHelper()
-            if entry.isBlamed {
+            if let blame = entry.blame {
                 poisoned += 1
-                attribute(key: entry.key)
-                if let key = entry.resourceKey { attribute(key: key) }
+                for key in [entry.key, entry.resourceKey] { key.map { attribute(blame, key: $0) } }
                 end(entry, .poisoned)
             } else if entry.isClosing {
                 remove(entry)
@@ -353,14 +352,14 @@ public final class MediaDecodeClient {
         if active !== worker { hold(worker) }
     }
 
-    private func attribute(key: String, file: MediaDecodeFile? = nil) {
-        policy.record(key: key)
+    private func attribute(_ error: IsolatedServiceError, key: String, file: MediaDecodeFile? = nil) {
+        policy.record(key: key, isLate: error == .timeLimitExceeded)
         guard let file, fingerprintsBeingAttributed.insert(file.fingerprint).inserted else { return }
         hashQueue.async {
             let digest = file.digest
             self.queue.async {
                 self.fingerprintsBeingAttributed.remove(file.fingerprint)
-                if let digest { self.policy.record(fingerprint: file.fingerprint, digest: digest) }
+                if let digest { self.policy.record(fingerprint: file.fingerprint, digest: digest, isLate: error == .timeLimitExceeded) }
             }
         }
     }
@@ -783,7 +782,7 @@ public final class MediaDecodeClient {
                 switch result {
                 case let .failure(error):
                     switch error {
-                    case .crashed, .timeLimitExceeded: self.attribute(key: probe.file.key, file: probe.file)
+                    case .crashed, .timeLimitExceeded: self.attribute(error, key: probe.file.key, file: probe.file)
                     case .cancelled, .deadlineExceeded: return probe.abort(.interrupted)
                     case .overloaded, .invalidRequest, .unsupportedOperation, .rejected:
                         if kind == .supply { return probe.abort(MediaDecodeError(error)) }
@@ -826,7 +825,7 @@ public final class MediaDecodeClient {
                 guard let reply = MediaDecodeFrames(message)?.reply else { return completion(.failure(.invalidReply)) }
                 completion(reply.status == .facts || reply.status == .artwork ? .success(reply) : .failure(.rejected))
             case let .failure(error):
-                if error.isBlame { self.attribute(key: file.key, file: file) }
+                if error.isBlame { self.attribute(error, key: file.key, file: file) }
                 completion(.failure(MediaDecodeError(error)))
             }
         }
@@ -910,8 +909,7 @@ public final class MediaDecodeClient {
             let entry = waitingPictures.removeFirst()
             guard case let .picture(completion)? = entry.operation, let maximumSize = entry.pictureSize else { continue }
             let keys = [entry.key] + (entry.resourceKey.map { [$0] } ?? [])
-            guard !keys.contains(where: { policy.contains($0) }) else {
-                keys.forEach { policy.record(key: $0) }
+            guard !policy.refuses(keys) else {
                 admissions.release()
                 completion(.failure(.poisoned))
                 continue

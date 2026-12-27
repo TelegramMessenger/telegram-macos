@@ -16,7 +16,7 @@ final class MacWebEmbedTests: XCTestCase {
     }
 
     private func make(_ log: Log, url: String? = nil, html: String?, scrolls: Bool = true, ephemeral: Bool = true) throws -> InstantPageWebView {
-        let embed = PlatformWebEmbed(url: url, html: html, scrolls: scrolls, restrict: {
+        let embed = PlatformWebEmbed(url: url, html: html, site: "", scrolls: scrolls, restrict: {
             $0.enableLockdown(ephemeral: ephemeral)
             log.restricted += 1
         }, decide: { navigation, answer in

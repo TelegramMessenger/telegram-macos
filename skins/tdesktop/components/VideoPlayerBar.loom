@@ -1,0 +1,100 @@
+component VideoPlayerBar(width, position, elapsed, remaining, volume, ranges = [], playback = nil, playing = false, enabled = true, pip = false, fullscreen = false, compact = false, limited = false, speed = "", quality = "") {
+    ZStack(alignment: .bottom) {
+        if compact || limited {
+            MediaPlayerBar { content }.fillWidth().fillHeight()
+        } else {
+            let bar = min(480, width)
+            let played = startsWith(elapsed, "0") ? substring(elapsed, 1) : elapsed
+            let left = remaining == "--:--" ? remaining : "−" + (startsWith(remaining, "0") ? substring(remaining, 1) : remaining)
+            ZStack(alignment: .topLeading) {
+                ZStack {
+                    ImageButton(image: volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1, animated: false)
+                    .onTap { emit("videoControl", "mute") }
+                    .accessibility(l10n(volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
+                    .id("volumeToggle")
+                }.frame(width: 32, height: 32).margin(leading: 6, top: 6)
+                Slider(volume, min: 0, max: 1, lineWidth: 3)
+                .linear(["align": "center", "round": true, "scrubber": "icon.videoPlayerScrubber", "live": true])
+                .tint("#c7c7c7").background("#252525")
+                .onScrub { emit("sliderScrub", "volumeSlider", phase, value) }
+                .onChange { emit("sliderChange", "volumeSlider", newValue) }
+                .id("volumeSlider")
+                .frame(width: 75, height: 12)
+                .accessibility(l10n("VoiceOver.Common.Volume"), role: "slider", value: "\(round(volume * 100))%")
+                .margin(leading: 41, top: 16)
+                ZStack {
+                    ImageButton(image: playing ? "icon.videoPlayerPause" : "icon.videoPlayerPlay", scale: 1, enabled: enabled, animated: false)
+                    .onTap { emit("videoControl", "playOrPause") }
+                    .accessibility(l10n(playing ? "VoiceOver.Media.PlaybackPause" : "VoiceOver.Media.PlaybackPlay"), role: "button")
+                    .id("playOrPause")
+                }.frame(width: 40, height: 40).margin(leading: floor((bar - 40) / 2), top: 2)
+                HStack(spacing: pip ? 4 : 0, alignment: .center) {
+                    Spacer()
+                    if !pip {
+                        ZStack {
+                            ImageButton(image: fullscreen ? "icon.videoPlayerExitFullScreen" : "icon.videoPlayerEnterFullScreen", scale: 1, animated: false)
+                            .onTap { emit("videoControl", "toggleFullscreen") }
+                            .accessibility(l10n(fullscreen ? "VoiceOver.Common.ExitFullscreen" : "VoiceOver.Common.Fullscreen"), role: "button")
+                            .id("toggleFullscreen")
+                        }.frame(width: 40, height: 32)
+                    }
+                    ZStack {
+                        ImageButton(image: pip ? "icon.videoPlayerPIPOut" : "icon.videoPlayerPIPIn", scale: 1, animated: false)
+                        .onTap { emit("videoControl", "togglePip") }
+                        .accessibility(l10n("VoiceOver.Common.PictureInPicture"), role: "button")
+                        .id("togglePip")
+                    }.frame(width: 32, height: 32)
+                    if pip {
+                        ZStack {
+                            ImageButton(image: "icon.videoPlayerClose", scale: 1, animated: false)
+                            .onTap { emit("videoControl", "closePip") }
+                            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+                            .id("toggleFullscreen")
+                        }.frame(width: 32, height: 32)
+                    } else {
+                        ZStack {
+                            Icon(name: "theme:Icon_VideoSettings:white", size: 24)
+                            if speed != "" {
+                                ZStack(alignment: .topLeading) { VideoSettingsBadge(label: speed, badgeId: "videoSpeedBadge") }.frame(width: 40, height: 34)
+                            }
+                            if quality != "" {
+                                ZStack(alignment: .bottomTrailing) { VideoSettingsBadge(label: quality, badgeId: "videoQualityBadge") }.frame(width: 40, height: 34)
+                            }
+                        }.frame(width: 40, height: 34)
+                        .onTap { emit("videoControl", "options") }
+                        .accessibility(l10n("VoiceOver.Common.Options"), role: "button")
+                        .id("options")
+                    }
+                }
+                .padding(trailing: pip ? 8 : 4)
+                .frame(width: bar)
+                .margin(top: pip ? 6 : 5)
+                HStack(spacing: 10, alignment: .center) {
+                    Text(played).font(size: 12).fontWeight(.semibold).color("#ffffffc7").lineLimit(1)
+                    .frame(height: 16).id("currentTime")
+                    Slider(position, min: 0, max: 1, lineWidth: 3)
+                    .linear(["align": "center", "round": true, "fetchingColor": "#c7c7c766", "ranges": ranges, "scrubber": "icon.videoPlayerScrubber", "live": false, "scrubUsesControlWidth": true])
+                    .playback(playback)
+                    .tint("#c7c7c7").background("#252525")
+                    .onScrub { emit("sliderScrub", "progress", phase, value) }
+                    .onChange { emit("sliderChange", "progress", newValue) }
+                    .id("progress")
+                    .fillWidth()
+                    .frame(height: 12)
+                    .disabled(!enabled)
+                    .accessibility(l10n("VoiceOver.Common.PlaybackPosition"), role: "slider", value: "\(played) / \(left)")
+                    Text(left).font(size: 12).fontWeight(.semibold).color("#ffffffc7").lineLimit(1)
+                    .frame(height: 16).id("durationText")
+                }
+                .padding(h: 14)
+                .frame(width: bar, height: 16)
+                .margin(top: 47)
+            }
+            .frame(width: bar, height: 72)
+            .background("#2c3033e5")
+            .cornerRadius(9)
+            .layoutDirection(.leftToRight)
+            .margin(top: 22)
+        }
+    }
+}

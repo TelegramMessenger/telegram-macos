@@ -1,5 +1,6 @@
 title "AffiliateSetup.TitleJoin"
 meta analytics = onlyDemo ? "affiliate.programs.existing" : "affiliate.programs"
+meta host = "StarsUI.AffiliatePage"
 meta priority = "medium"
 meta navigationTitleState = "barTitle"
 requires account
@@ -14,7 +15,7 @@ state peerId = ""
 state onlyDemo = false
 state barTitle = ""
 state source = nil from peers.affiliatePrograms(peerId, onlyDemo)
-state programs = ["connected": [], "suggested": [:]]
+state programs = ["connected": [], "suggested": [:], "more": nil]
 state sort = "profitability"
 state leaving = ""
 
@@ -24,7 +25,7 @@ func connectedURL(botId) = (first(source.connected, c => c.bot.id == botId) ?? [
 func programRow(p, url, id) = ["id": id, "peerId": p.bot.id, "title": affiliateBotTitle(p.bot), "avatar": p.bot.avatar, "commission": p.commission, "bonus": 0, "months": p.months, "linkURL": url, "participants": p.participants ?? 0]
 func suggestedRows(list) = map(list ?? [], p => programRow(p, connectedURL(p.bot.id), p.bot.id))
 func derived() = ["connected": map(source.connected, c => programRow(c, c.url, linkId(c.url))),
-    "suggested": ["date": suggestedRows(source.suggested.date), "profitability": suggestedRows(source.suggested.profitability), "revenue": suggestedRows(source.suggested.revenue)]]
+    "suggested": ["date": suggestedRows(source.suggested.date), "profitability": suggestedRows(source.suggested.profitability), "revenue": suggestedRows(source.suggested.revenue)], "more": source.more]
 func knows(id) = any(programs.connected, p => p.peerId == id) || any(["date", "profitability", "revenue"], key => any(programs.suggested[key] ?? [], p => p.peerId == id))
 func linked(id) = first(programs.connected, p => linkId(p.linkURL) == id)
 func menuItem(action, title, icon, peerId, linkId) = ["id": ["action": action, "peerId": peerId, "linkId": linkId], "title": l10n(title), "icon": icon, "destructive": action == "leave"]
@@ -134,8 +135,10 @@ Screen {
             let suggested = programs.suggested[sort] ?? []
             Card(trailing: 0) {
                 if count(suggested) == 0 {
-                    VStack { Label(text: l10n("AffiliatePrograms.Empty"), role: .secondary) }
-                        .fillWidth().pixelCenter("round").padding(h: rowInset, v: 12).id("empty")
+                    let loading = programs.more == nil || programs.more[sort] == true
+                    VStack {
+                        if loading { RowSpinner() } else { Label(text: l10n("AffiliatePrograms.Empty"), role: .secondary) }
+                    }.fillWidth().pixelCenter("round").padding(h: rowInset, v: 12).id(loading ? "loading" : "empty")
                 } else {
                     List(spacing: 0) {
                         for program, i in suggested key program.id {

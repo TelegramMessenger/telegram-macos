@@ -461,6 +461,18 @@ mod tests {
     }
 
     #[test]
+    fn chains_of_names_count_no_less_in_the_fast_way() {
+        let mut engine = Grammars::new(support::grammars()).map(Engine::new).unwrap();
+        let text = "<?php namespace App\\Http; $request = Symfony\\Request::create($uri) | Flags::ALL; \\strlen($text);\n".repeat(20);
+        let (grammar, fixed) = engine.resolve(b"php").unwrap();
+        let left = [false, true].map(|is_exact| {
+            engine.matcher.is_exact = is_exact;
+            engine.attempt(text.as_bytes(), grammar, fixed).map(|_| engine.matcher.budget).ok().unwrap()
+        });
+        assert!(left[0] <= left[1], "{left:?}");
+    }
+
+    #[test]
     fn fast_way_never_counts_less_work() {
         let grammars = support::grammars();
         support::in_parts(&recorded(&crate::SUPPORTED, &grammars), |group| {

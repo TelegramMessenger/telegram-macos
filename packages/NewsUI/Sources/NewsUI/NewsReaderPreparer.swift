@@ -284,7 +284,7 @@ final class NewsReaderPreparer {
         }
 
         let left = shown
-        let diff = newsStableDiff(left: left, right: result, id: { $0.entry.stableId })
+        let (diff, scroll) = newsChanges(left: left, right: result, scroll: feedChanged && !priority.restoresAll ? .top : .keep, preservesPrepends: true) { $0.entry.changeRow }
         var created = 0
         var reused = 0
         var aborted = false
@@ -337,12 +337,6 @@ final class NewsReaderPreparer {
         guard !aborted else { return nil }
         let updated = makeChanges(diff.updated)
         guard !aborted else { return nil }
-        let scroll: NewsFeedScroll
-        if feedChanged, !priority.restoresAll {
-            scroll = .top
-        } else {
-            scroll = newsFeedScroll(.keep, leftIds: left.map { newsBaseIdentity($0.entry.stableId) }, rightIds: result.map { newsBaseIdentity($0.entry.stableId) }, preservesPrepends: true)
-        }
         shown = result
         shownFeed = feed
         shownMode = result.lazy.compactMap { NewsReaderPreparer.displayMode($0.entry) }.first ?? shownMode

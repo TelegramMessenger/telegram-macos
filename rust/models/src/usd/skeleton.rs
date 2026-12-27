@@ -16,54 +16,68 @@ pub struct Skeleton {
     indices: HashMap<Sym, usize>,
 }
 
-struct Channel<'a> {
+struct Channel<'a, const WIDTH: usize> {
     times: Vec<f64>,
     values: Vec<NumberView<'a>>,
-    width: usize,
 }
 
-impl Channel<'_> {
-    fn element(&self, index: usize, joint: usize) -> Option<Vec<f32>> {
-        let start = joint * self.width;
-        let row = &self.values[index];
-        if start + self.width > row.len() {
-            return None;
+struct Moment {
+    row: usize,
+    amount: Option<f32>,
+}
+
+impl<const WIDTH: usize> Channel<'_, WIDTH> {
+    fn moments(&self, times: &[f64]) -> Vec<Moment> {
+        if self.values.is_empty() {
+            return Vec::new();
         }
-        Some((start..start + self.width).map(|at| row.get_f32(at)).collect())
+        let moment = |&time: &f64| {
+            let mut high = self.values.len() - 1;
+            let mut low = 0;
+            while low < high {
+                let middle = (low + high) / 2;
+                if self.times[middle] < time {
+                    low = middle + 1;
+                } else {
+                    high = middle;
+                }
+            }
+            if low == 0 || self.times[low] <= time {
+                return Moment { row: low, amount: None };
+            }
+            let span = self.times[low] - self.times[low - 1];
+            let amount = if span > 0.0 { ((time - self.times[low - 1]) / span) as f32 } else { 0.0 };
+            Moment { row: low, amount: Some(amount) }
+        };
+        times.iter().map(moment).collect()
     }
 
-    fn sample(&self, time: f64, joint: usize) -> Option<Vec<f32>> {
-        if self.values.is_empty() {
-            return None;
+    fn sample(
+        &self,
+        moment: &Moment,
+        joint: usize,
+        mix: impl Fn([f32; WIDTH], [f32; WIDTH], f32) -> [f32; WIDTH],
+    ) -> [f32; WIDTH] {
+        let next = self.values[moment.row].part(joint * WIDTH);
+        match moment.amount {
+            Some(amount) => mix(self.values[moment.row - 1].part(joint * WIDTH), next, amount),
+            None => next,
         }
-        let mut high = self.values.len() - 1;
-        let mut low = 0;
-        while low < high {
-            let middle = (low + high) / 2;
-            if self.times[middle] < time {
-                low = middle + 1;
-            } else {
-                high = middle;
-            }
-        }
-        let next = self.element(low, joint)?;
-        if low == 0 || self.times[low] <= time {
-            return Some(next);
-        }
-        let Some(previous) = self.element(low - 1, joint) else { return Some(next) };
-        let span = self.times[low] - self.times[low - 1];
-        let amount = if span > 0.0 { ((time - self.times[low - 1]) / span) as f32 } else { 0.0 };
-        if self.width != 4 {
-            return Some(previous.iter().zip(&next).map(|(from, to)| from + (to - from) * amount).collect());
-        }
-        let from = [previous[1], previous[2], previous[3], previous[0]];
-        let mut to = [next[1], next[2], next[3], next[0]];
-        if from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0.0 {
-            to = [-to[0], -to[1], -to[2], -to[3]];
-        }
-        let result = math::slerp(from, to, amount);
-        Some(vec![result[3], result[0], result[1], result[2]])
     }
+}
+
+fn mixed(from: [f32; 3], to: [f32; 3], amount: f32) -> [f32; 3] {
+    std::array::from_fn(|axis| from[axis] + (to[axis] - from[axis]) * amount)
+}
+
+fn turned(previous: [f32; 4], next: [f32; 4], amount: f32) -> [f32; 4] {
+    let from = [previous[1], previous[2], previous[3], previous[0]];
+    let mut to = [next[1], next[2], next[3], next[0]];
+    if from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0.0 {
+        to = to.map(|part| -part);
+    }
+    let [x, y, z, w] = math::slerp(from, to, amount);
+    [w, x, y, z]
 }
 
 fn usable(matrix: &Mat4) -> bool {
@@ -158,38 +172,15 @@ impl Skeleton {
         if paths.is_empty() || paths.len() > limits.max_joints {
             return Ok(None);
         }
-        let channel = |name: Sym, width: usize| -> Result<Channel<'_>, Error> {
-            let mut channel = Channel { times: Vec::new(), values: Vec::new(), width };
-            let Some(attribute) = stage.attribute(node, name) else { return Ok(channel) };
-            if attribute.samples.len() > limits.max_keyframes_per_track {
-                return Err(Error::TooComplex);
-            }
-            for sample in attribute.samples {
-                if let Some(values) = sample.1.number_values()
-                    && values.len() == paths.len() * width
-                {
-                    channel.times.push(sample.0);
-                    channel.values.push(values);
-                }
-            }
-            if channel.values.is_empty()
-                && let Some(values) = attribute.value.and_then(|value| value.number_values())
-                && values.len() == paths.len() * width
-            {
-                channel.times = vec![0.0];
-                channel.values = vec![values];
-            }
-            Ok(channel)
-        };
-        let translations = channel(known.translations, 3)?;
-        let rotations = channel(known.rotations, 4)?;
-        let scales = channel(known.scales, 3)?;
-        let channels = [&translations, &rotations, &scales];
-        let animated = channels.iter().any(|channel| channel.times.len() > 1);
+        let translations = channel::<3>(stage, node, known.translations, paths.len(), limits)?;
+        let rotations = channel::<4>(stage, node, known.rotations, paths.len(), limits)?;
+        let scales = channel::<3>(stage, node, known.scales, paths.len(), limits)?;
+        let channels = [&translations.times, &rotations.times, &scales.times];
+        let animated = channels.iter().any(|times| times.len() > 1);
         let mut times: Vec<f64> = channels
             .iter()
-            .filter(|channel| !animated || channel.times.len() > 1)
-            .flat_map(|channel| channel.times.iter().copied())
+            .filter(|times| !animated || times.len() > 1)
+            .flat_map(|times| times.iter().copied())
             .collect();
         times.sort_by(|left, right| left.partial_cmp(right).unwrap_or(std::cmp::Ordering::Equal));
         times.dedup();
@@ -206,6 +197,9 @@ impl Skeleton {
         let duration = swift_min(limits.max_animation_duration, ((last - first) / rate) as f32);
         let shifted: Vec<f32> =
             times.iter().map(|&time| swift_min(duration, swift_max(0.0, ((time - first) / rate) as f32))).collect();
+        let moved_at = translations.moments(&times);
+        let turned_at = rotations.moments(&times);
+        let scaled_at = scales.moments(&times);
         let mut seen: HashSet<usize> = HashSet::new();
         let mut tracks: Vec<Track> = Vec::new();
         for (local, path) in paths.iter().enumerate() {
@@ -223,33 +217,29 @@ impl Skeleton {
             let mut track = Track {
                 joint: index as u32,
                 times: shifted.clone(),
-                translations: Vec::new(),
-                rotations: Vec::new(),
-                scales: Vec::new(),
+                translations: Vec::with_capacity(moved_at.len() * 3),
+                rotations: Vec::with_capacity(turned_at.len() * 4),
+                scales: Vec::with_capacity(scaled_at.len() * 3),
             };
-            for &time in &times {
-                if !translations.values.is_empty() {
-                    let value = translations.sample(time, local).unwrap_or_else(|| vec![0.0; 3]);
-                    let point = math::mul_vec4(&root, [value[0], value[1], value[2], 1.0]);
-                    let xyz = [point[0], point[1], point[2]];
-                    track.translations.extend(if math::is_finite(xyz) { xyz } else { joint.translation });
+            for moment in &moved_at {
+                let [x, y, z] = translations.sample(moment, local, mixed);
+                let point = math::mul_vec4(&root, [x, y, z, 1.0]);
+                let xyz = [point[0], point[1], point[2]];
+                track.translations.extend(if math::is_finite(xyz) { xyz } else { joint.translation });
+            }
+            for moment in &turned_at {
+                let [w, x, y, z] = rotations.sample(moment, local, turned);
+                let mut value = math::real_first_quaternion(w, x, y, z);
+                if joint.parent < 0 {
+                    value = math::quaternion(math::quaternion_multiply(moved.1, value));
                 }
-                if !rotations.values.is_empty() {
-                    let mut value = joint.rotation;
-                    if let Some(sample) = rotations.sample(time, local) {
-                        value = math::real_first_quaternion(sample[0], sample[1], sample[2], sample[3]);
-                        if joint.parent < 0 {
-                            value = math::quaternion(math::quaternion_multiply(moved.1, value));
-                        }
-                    }
-                    track.rotations.extend(value);
-                }
-                if !scales.values.is_empty() {
-                    let value = scales.sample(time, local).unwrap_or_else(|| vec![1.0; 3]);
-                    let factor = if joint.parent < 0 { moved.2 } else { [1.0; 3] };
-                    let safe = [value[0] * factor[0], value[1] * factor[1], value[2] * factor[2]];
-                    track.scales.extend(if math::is_finite(safe) { safe } else { joint.scale });
-                }
+                track.rotations.extend(value);
+            }
+            let factor = if joint.parent < 0 { moved.2 } else { [1.0; 3] };
+            for moment in &scaled_at {
+                let value = scales.sample(moment, local, mixed);
+                let safe = [value[0] * factor[0], value[1] * factor[1], value[2] * factor[2]];
+                track.scales.extend(if math::is_finite(safe) { safe } else { joint.scale });
             }
             tracks.push(track);
         }
@@ -260,6 +250,36 @@ impl Skeleton {
         let name = names::unique(stage.text(stage.nodes[node as usize].name), used, limits.max_name_bytes)?;
         Ok(Some(Clip { name, duration, tracks }))
     }
+}
+
+fn channel<'a, const WIDTH: usize>(
+    stage: &'a Stage,
+    node: u32,
+    name: Sym,
+    joints: usize,
+    limits: &Limits,
+) -> Result<Channel<'a, WIDTH>, Error> {
+    let mut channel = Channel { times: Vec::new(), values: Vec::new() };
+    let Some(attribute) = stage.attribute(node, name) else { return Ok(channel) };
+    if attribute.samples.len() > limits.max_keyframes_per_track {
+        return Err(Error::TooComplex);
+    }
+    for sample in attribute.samples {
+        if let Some(values) = sample.1.number_values()
+            && values.len() == joints * WIDTH
+        {
+            channel.times.push(sample.0);
+            channel.values.push(values);
+        }
+    }
+    if channel.values.is_empty()
+        && let Some(values) = attribute.value.and_then(|value| value.number_values())
+        && values.len() == joints * WIDTH
+    {
+        channel.times = vec![0.0];
+        channel.values = vec![values];
+    }
+    Ok(channel)
 }
 
 fn swift_min(left: f32, right: f32) -> f32 {

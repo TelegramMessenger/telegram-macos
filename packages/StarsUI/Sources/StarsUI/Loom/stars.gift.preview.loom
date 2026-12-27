@@ -51,6 +51,7 @@ state payWithStars = false
 state count = 1
 state messageText = ""
 state messageEntities = []
+state unsaved = false from ui.unsaved(hasDraft())
 state auctionClosed = false
 state previewing = false
 state sweepTick = 0 from time.tick(100, 1, previewing, previewing)
@@ -92,6 +93,7 @@ func isLimited(s) = s.availability != nil && !s.isAuction
 func canMultiBuy(s) = isLimited(s) && !s.requiresPremium
 func canUpgrade(s) = s.upgradeStars != nil && !isSelf(s) && !s.disallowsUnique
 func canComment(s) = s.kind == "premium" || fee == nil
+func hasDraft() = trim(messageText) != "" && !sending && !buyingPremium
 func messageLimit(s) = commentLimit ?? (s.kind == "premium" ? 256 : 200)
 func countingDown(s) = s.auction.phase == "ongoing" && s.auction.totalRounds > s.auction.currentRound
 func makeCountButton(s, qty) = ["title": str(qty) + "x", "hidden": !canMultiBuy(s)]
@@ -303,22 +305,21 @@ Screen {
         }.fillWidth().id("preview")
 
         if canComment(live) {
-            ZStack(alignment: .topTrailing) {
-                RichInputRow(
-                    text: $messageText,
-                    id: "message",
-                    entities: messageEntities,
-                    placeholder: live.kind == "starGift" ? l10n("StarGift.Preview.WishPlaceholder") : l10n("Stars.GiftPreview.MessagePlaceholder"),
-                    limit: messageLimit(live),
-                    counter: messageLimit(live) > 5,
-                    transforms: false
-                ).padding(trailing: 24)
-                ImageButton(image: live.appearanceRev == nil ? "" : "theme:Icon_CustomEmoji_Small:grayIcon", scale: 1.03)
-                    .padding(top: 9, trailing: 14)
+            RichInputRow(
+                text: $messageText,
+                id: "message",
+                entities: messageEntities,
+                placeholder: live.kind == "starGift" ? l10n("StarGift.Preview.WishPlaceholder") : l10n("Stars.GiftPreview.MessagePlaceholder"),
+                limit: messageLimit(live),
+                counter: messageLimit(live) > 5,
+                transforms: false
+            ) {
+                ImageButton(image: live.appearanceRev == nil ? "" : "theme:Icon_CustomEmoji_Small:grayIcon", width: 48, height: 52, scale: 1.03)
                     .accessibility(l10n("VoiceOver.Common.Emoji"))
                     .id("emojiButton")
                     .onTap { ui.insertEmoji("message", "emojiButton") }
-            }.fillWidth()
+                    .margin(top: -12, bottom: -12, trailing: -rowInset)
+            }
         }
     }
 
@@ -420,7 +421,12 @@ on link(url) {
     if url == "previewUpgrade" {
         if !previewing {
             previewing = true
-            try { await gifts.previewUpgrade() } catch err { }
+            try {
+                let shown = await gifts.previewUpgrade()
+                if shown == false { ui.info(l10n("UnknownError")) }
+            } catch err {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
             previewing = false
         }
     } else if url == "auctionInfo" {

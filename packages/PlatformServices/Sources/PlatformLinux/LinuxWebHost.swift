@@ -40,7 +40,7 @@ public protocol LinuxWebPageClient: AnyObject {
 
 public protocol LinuxWebPage: DesktopWebPage {
     var history: (back: [PlatformWebHistoryItem], forward: [PlatformWebHistoryItem]) { get }
-    func load(_ url: URL, prefersCache: Bool)
+    func load(_ request: PlatformWebRequest)
     func go(to item: PlatformWebHistoryItem)
     func run(_ script: String, completion: @escaping (Any?) -> Void)
     func call(_ function: String, arguments: [String: Any], isolated: Bool, completion: @escaping (Result<Any?, PlatformWebScriptError>) -> Void)

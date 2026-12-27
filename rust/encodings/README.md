@@ -8,6 +8,8 @@ Turns the bytes of old documents and contact cards into text.
 
 Both read Shift JIS, GB 18030, Big5 and EUC-KR from the same four tables in `src/tables`. Where the two differ, the difference is a line in `src/charsets.rs`: GB 18030 has newer letters in 101 places and codes of four bytes, EUC-KR has only the part from A1 to FE, and all charsets are read alike on every system, while a code page follows Windows there.
 
+Shift JIS is read as on a Mac on every system, in page 932 and EUC-JP too. Only there Swift knows 223 letters in rows 85, 86, 87, 88 and EB, such as ☎, and only Swift on Linux mixes up the control characters 1A, 1C and 7F beside a letter. The 41 codes in these rows that stand for several letters are unknown, as on a Mac.
+
 ## Tests
 
 `cargo test --release` compares with recorded answers of Swift.

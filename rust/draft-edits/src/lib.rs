@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 
 use telegram_draft_marks as marks;
+mod replacement;
 mod shortcuts;
 
 pub use marks::{Kind, Mark};
-pub use shortcuts::{Shortcuts, expand_shortcuts, typing_in_code};
+pub use replacement::{Replacement, replace_selection};
+pub use shortcuts::{Shortcuts, expand_shortcuts, literal_ranges, typing_in_code};
 use std::ops::Range;
 use telegram_characters::cluster_end;
 
@@ -103,7 +105,26 @@ impl Edits {
     }
 }
 
+fn utf16_len(text: &str) -> usize {
+    let units = |byte: u8| u8::from(byte & 0xc0 != 0x80) + u8::from(byte >= 0xf0);
+    let chunks = text.as_bytes().chunks(128);
+    chunks.map(|chunk| usize::from(chunk.iter().fold(0, |sum, &byte| sum + units(byte)))).sum()
+}
+
+fn without_blocks(text: &str, marks: &[Mark]) -> Draft {
+    let length = utf16_len(text);
+    let marks = marks::normalize(marks, length, marks::Priority::Input, |a, b| a == b);
+    let mut kept = Vec::with_capacity(marks.len());
+    for mark in marks.into_iter().filter(|mark| mark.start < mark.end) {
+        marks::append(&mut kept, mark, |a, b| a == b);
+    }
+    Draft { text: text.to_owned(), marks: kept, selection: length..length }
+}
+
 pub fn fence_blocks(text: &str, marks: &[Mark], languages: &[&str]) -> Draft {
+    if marks.iter().all(|mark| mark.kind != Kind::Pre) {
+        return without_blocks(text, marks);
+    }
     let source: Vec<_> = text.encode_utf16().collect();
     let marks = marks::normalize(marks, source.len(), marks::Priority::Input, |a, b| a == b);
     let mut edits = Edits::default();

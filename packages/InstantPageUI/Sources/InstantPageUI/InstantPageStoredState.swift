@@ -1,16 +1,15 @@
+import LoomCore
 
-public final class InstantPageStoredDetailsState: Codable {
-    public let index: Int32
-    public let expanded: Bool
-    public let details: [InstantPageStoredDetailsState]
-}
-
-public final class InstantPageStoredState: Codable {
-    public let contentOffset: Double
-    public let details: [InstantPageStoredDetailsState]
-
-    private enum CodingKeys: String, CodingKey {
-        case contentOffset = "offset"
-        case details
+struct InstantPageStoredState: Codable {
+    struct Details: Codable {
+        let index: Int32
+        let expanded: Bool
+        let details: [Details]
     }
+
+    let block: Int32?
+    let offset: Double
+    let details: [Details]
+
+    var position: Value? { block.map { .record(["block": .int(Int($0)), "offset": .double(offset)]) } }
 }

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <linearGradient id="pigment" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#da714e"/><stop offset=".48" stop-color="#d8b86e"/><stop offset="1" stop-color="#428895"/>
+      </linearGradient>
+      <filter id="print" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="linearRGB">
+        <feColorMatrix in="SourceGraphic" type="saturate" values=".7" result="tone"/>
+        <feComponentTransfer in="tone">
+          <feFuncR type="gamma" amplitude=".93" exponent="1.12" offset=".04"/>
+          <feFuncG type="linear" slope=".85" intercept=".05"/>
+          <feFuncB type="table" tableValues=".12 .48 .83"/>
+          <feFuncA type="linear" slope=".9"/>
+        </feComponentTransfer>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#f1e5cc"/>
+    <g filter="url(#print)">
+      <rect x="30" y="29" width="324" height="198" rx="18" fill="url(#pigment)"/>
+      <path d="M47 207L126 100L185 156L239 73L339 207Z" fill="#305c70" opacity=".86"/>
+      <circle cx="265" cy="80" r="27" fill="#f9df9d" opacity=".74"/>
+      <path d="M48 208Q180 174 336 208" fill="none" stroke="#f7e4b5" stroke-width="7"/>
+    </g>
+</svg>

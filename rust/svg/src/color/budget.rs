@@ -26,6 +26,10 @@ impl Hold {
         room.set(room.get().checked_sub(bytes)?);
         Some(Self { room: Rc::clone(room), bytes })
     }
+
+    pub fn share_a_room(first: &Option<Self>, second: &Option<Self>) -> bool {
+        matches!((first, second), (Some(first), Some(second)) if Rc::ptr_eq(&first.room, &second.room))
+    }
 }
 
 impl Drop for Hold {
@@ -34,7 +38,7 @@ impl Drop for Hold {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Mode {
     Plain,
     Aside,
@@ -51,8 +55,17 @@ pub struct Budget {
     mode: Mode,
     is_short: bool,
     leaves_out: bool,
+    refusals: usize,
     plain_room: Rc<Cell<usize>>,
     room: Rc<Cell<usize>>,
+}
+
+#[derive(Clone, Copy)]
+pub struct State {
+    used: [u128; 3],
+    refusals: usize,
+    is_short: bool,
+    leaves_out: bool,
 }
 
 pub struct Outer {
@@ -68,6 +81,7 @@ impl Budget {
             mode: Mode::Plain,
             is_short: false,
             leaves_out: false,
+            refusals: 0,
             plain_room: Rc::new(Cell::new(PLAIN_BYTES)),
             room: Rc::new(Cell::new(limits.bytes)),
         }
@@ -99,6 +113,7 @@ impl Budget {
     }
 
     pub fn refuse(&mut self) {
+        self.refusals += 1;
         if self.is_effect() {
             self.is_short = true;
         } else {
@@ -113,6 +128,45 @@ impl Budget {
         }
         self.account().used += more as u128;
         !self.is_full()
+    }
+
+    pub fn state(&self) -> State {
+        State {
+            used: self.accounts.each_ref().map(|account| account.used),
+            refusals: self.refusals,
+            is_short: self.is_short,
+            leaves_out: self.leaves_out,
+        }
+    }
+
+    pub fn undo(&mut self, before: State) -> bool {
+        let is_whole = self.spent_since(before).is_some() && !self.is_full();
+        self.accounts.iter_mut().zip(before.used).for_each(|(account, used)| account.used = used);
+        self.refusals = before.refusals;
+        (self.is_short, self.leaves_out) = (before.is_short, before.leaves_out);
+        is_whole
+    }
+
+    pub fn spent_since(&self, before: State) -> Option<[u128; 3]> {
+        let State { used, refusals, .. } = self.state();
+        let is_whole = refusals == before.refusals && !self.leaves_out && self.fits([0; 3]);
+        is_whole.then(|| [0, 1, 2].map(|account| used[account] - before.used[account]))
+    }
+
+    fn fits(&self, more: [u128; 3]) -> bool {
+        self.accounts.iter().zip(more).all(|(account, more)| account.used + more <= account.most)
+    }
+
+    pub fn spend_again(&mut self, spent: [u128; 3]) -> bool {
+        let fits = !self.is_full() && self.fits(spent);
+        if fits {
+            self.accounts.iter_mut().zip(spent).for_each(|(account, more)| account.used += more);
+        }
+        fits
+    }
+
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
     pub fn allows_lines(&mut self, count: usize) -> bool {

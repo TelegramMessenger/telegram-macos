@@ -266,6 +266,23 @@ class RuleTests(unittest.TestCase):
             'deps.map { .product(name: $0.0, package: $0.0, condition: nil) } + [.product(name: "TelegramCore", package: "TelegramCore")]')
         repo.package("SharedCore", manifest, repo.swift("SharedCore", "Foundation"))
 
+    def test_local_plugin_name_and_external_plugin_keep_package_checks(self):
+        self.repo.package("Bridge", '''let package = Package(name: "Bridge",
+    dependencies: [.package(path: "../Tools"), .package(path: "../BuildRust")],
+    targets: [
+        .plugin(name: "BuildRust", capability: .buildTool()),
+        .target(name: "Bridge", plugins: ["BuildRust", .plugin(name: "Plans", package: "Tools")])
+    ])
+''')
+        result = self.repo.analyze()
+        self.assertEqual(result["graph"].errors, [])
+        self.assertIn(("Bridge (package)", "BuildRust"), found(result, "unused"))
+        self.assertNotIn(("Bridge (package)", "Tools"), found(result, "unused"))
+
+    def test_a_nonliteral_plugin_is_still_reported(self):
+        self.repo.package("Bridge", simple("Bridge", settings=", plugins: [unknown]"))
+        self.assertIn("plugin of Bridge", " ".join(self.repo.analyze()["graph"].errors))
+
     def test_unused_declared_dependency(self):
         repo = self.repo
         repo.package("Lib", simple("Lib"), repo.swift("Lib"))
@@ -375,6 +392,15 @@ import Other
         repo.package("Strings", simple("Strings"), repo.swift("Strings"))
         repo.package("TelegramUtils", simple("TelegramUtils", ["Feature", "Strings"]), repo.swift("TelegramUtils", "Feature", "Strings"))
         self.assertEqual(found(repo.analyze(), "hub_feature"), {("TelegramUtils", "Feature")})
+
+    def test_telegram_rust_is_a_foundation_dependency_of_hubs(self):
+        repo = self.repo
+        repo.package("InputDataUI", simple("InputDataUI"))
+        repo.package("TelegramRust", simple("TelegramRust", ["InputDataUI"]), repo.swift("TelegramRust", "InputDataUI"))
+        repo.package("InAppSettings", simple("InAppSettings", ["TelegramRust"]), repo.swift("InAppSettings", "TelegramRust"))
+        result = repo.analyze()
+        self.assertEqual(found(result, "hub_feature"), set())
+        self.assertEqual(found(result, "foundation_ui"), {("TelegramRust", "InputDataUI")})
 
     def test_foundation_and_xpc_packages_must_not_pull_in_ui(self):
         self.core(("LoomAppKit",))

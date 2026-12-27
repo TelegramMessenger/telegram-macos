@@ -23,6 +23,13 @@ test "tapping a picked slot again clears it" {
     expectCall("boosts.apply", count: 0)
 }
 
+test "two boosts of one channel are not called channels" {
+    tap("boost.1")
+    tap("boost.4")
+    handle("primary")
+    expectCall("ui.toast", args: ["2 boosts are reassigned from 1 other channel."])
+}
+
 test "a failed reassign reports an error" {
     scenario("failed")
     tap("boost.1")

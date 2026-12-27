@@ -45,6 +45,8 @@ func minStars() = details.minOfferStars ?? minStarsConfig ?? 125
 func maxStars() = maxStarsConfig ?? 100000
 func minTon() = minTonConfig ?? 10000000
 func maxTon() = maxTonConfig ?? 1000000000000000
+func known(funds) = funds != nil && funds.available != false
+func balancesKnown() = known(stars) && (currency != "TON" || known(ton))
 func starBalance() = stars.balance ?? 0
 func tonBalance() = ton.balance ?? 0
 func amount(raw, code) = code == "TON" ? amounts.typedNanotons(raw) : text.number(raw)
@@ -135,6 +137,8 @@ on primary() {
         let value = amount(amountText, currency)
         if !validAmount(value) {
             ui.shake("amount")
+        } else if !balancesKnown() {
+            return
         } else if currency == "TON" && value > tonBalance() {
             navigate.addTon(value - tonBalance())
         } else if currency == "XTR" && value > starBalance() {

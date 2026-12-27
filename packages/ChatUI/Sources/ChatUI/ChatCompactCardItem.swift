@@ -379,12 +379,12 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return .init(peer: peer, message: firstMessage, frame: ChatRowGeometry.avatarFrame(leftInset: leftInset, rowHeight: height - bubbleGapDelta, isBubbled: true))
     }
 
-    func drawnBubble(width: CGFloat, textOffset: CGFloat, backingScale: CGFloat) -> ChatLoomTextBubble? {
+    func drawnBubble(width: CGFloat, textOffset _: CGFloat, backingScale: CGFloat) -> ChatLoomTextBubble? {
         guard let geometry, geometry.drawable, geometry.rowWidth == width, oldWidth == width else { return nil }
         if case let .gift(gift) = card {
             return ChatLoomDrawnGiveaway.drawGift(gift, geometry: geometry, row: self, width: width)
         }
-        guard var chrome = ChatLoomDrawnChrome.compact(row: self, textOffset: textOffset, mask: isBubbled ? bubbleMask : nil, geometry: geometry, date: date,
+        guard var chrome = ChatLoomDrawnChrome.compact(row: self, mask: isBubbled ? bubbleMask : nil, geometry: geometry, date: date,
                                                        state: isBubbled ? (isIncoming || sending || isFailed ? nil : statusLook.icon("stateIcon")) : listChrome?.state,
                                                        read: isBubbled ? (!isIncoming && isRead && !sending && !isFailed ? statusLook.icon("readIcon") : nil) : listChrome?.read,
                                                        family: family, share: isBubbled ? share(geometry) : nil,

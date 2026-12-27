@@ -136,6 +136,30 @@ impl Marker {
 }
 
 impl<'a> Painter<'a> {
+    pub(super) fn marker_reach(&mut self, user: &Spot<'a>) -> Option<f64> {
+        if !has_corners(self.kind_at(user)) || user.look.markers.iter().all(Option::is_none) {
+            return Some(0.0);
+        }
+        let mut reach = 0.0_f64;
+        for slot in 0..3 {
+            let Some(marker) = self.marker(slot, user) else {
+                continue;
+            };
+            let mut spot = Spot::new(marker.look.clone(), marker.transform([0.0; 2], 0.0), user.view);
+            spot.depth = user.depth;
+            let Some(spot) = self.enter(marker.target, &spot) else {
+                continue;
+            };
+            if spot.look.own.overflows || spot.look.own.filter.is_some() {
+                return None;
+            }
+            for [x, y] in spot.window.into_iter().flatten() {
+                reach = reach.max((x * x + y * y).sqrt());
+            }
+        }
+        Some(reach)
+    }
+
     fn marker(&mut self, slot: usize, user: &Spot<'a>) -> Option<Marker> {
         let target = self.target(user.look.markers[slot], Kind::Marker)?;
         if self.path_contains(user, target) || user.depth >= DEPTH - 2 {

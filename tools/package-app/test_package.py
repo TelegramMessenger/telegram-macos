@@ -12,7 +12,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package
@@ -328,6 +328,29 @@ class LicenceTests(unittest.TestCase):
         self.assertEqual({path.relative_to(self.output / "licenses").as_posix(): path.read_text() for path in (self.output / "licenses").rglob("*") if path.is_file()},
                          {"libthing1.txt": (self.root / "doc/libthing1/copyright").read_text(), "Swift.txt": "Apache", "common-licenses/LGPL-2.1": "the LGPL"})
 
+    def test_one_search_matches_owners_by_path_and_prefers_the_resolved_name(self):
+        first, second = self.root / "libfirst.so", self.root / "libsecond.so"
+        files = {"first": "first notice", "second": "second notice"}
+        for owner, text in files.items():
+            source = self.root / "doc" / owner / "copyright"
+            source.parent.mkdir()
+            source.write_text(text)
+        alias = self.root / "subdir" / ".." / first.name
+        other = self.root / "subdir" / ".." / second.name
+        owners = {str(second): "second:amd64", str(alias): "other", str(first): "first:amd64"}
+
+        def dpkg(command, **options):
+            names = command[2:]
+            lines = [f"{owner}: {path}" for path, owner in owners.items() if path in names]
+            return subprocess.CompletedProcess(command, int(len(lines) != len(names)), "\n".join(lines))
+
+        with patch.object(package, "DOCUMENTS", self.root / "doc"), patch("shutil.which", return_value="dpkg"), \
+                patch("subprocess.run", side_effect=dpkg) as search:
+            package.library_licences(self.output, {"first": str(alias), "second": str(other)}, {})
+        search.assert_called_once()
+        for owner, text in files.items():
+            self.assertEqual((self.output / "licenses" / f"{owner}.txt").read_text(), text)
+
     def test_a_library_without_a_licence_stops_the_packaging(self):
         with self.assertRaisesRegex(SystemExit, "no licence for libstranger.so from /opt/libstranger.so"):
             self.add({"libstranger.so": "/opt/libstranger.so"}, {})
@@ -541,6 +564,23 @@ class DescriptionTests(unittest.TestCase):
         self.assertEqual(self.app("Linux", CALLS_LIBRARY="/calls"), (["App", "Helper", "PartsService"], ["libwindow.so", "libcalls.so", "libparts.so"]))
         self.assertEqual(self.app("Windows", CALLS_LIBRARY="C:/calls"), (["App.exe", "Helper.exe"], ["window.dll", "calls.dll"]))
 
+    def test_direct_builds_only_pass_a_job_count_when_requested(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            tree = Path(scratch)
+            (tree / "package.json").write_text(json.dumps(self.DESCRIPTION))
+            for jobs in (None, 8):
+                with self.subTest(jobs=jobs), patch.object(package, "SYSTEM", "Linux"), patch.object(package, "LINK", "-soname,"), \
+                        patch.dict(os.environ, {}, clear=True), \
+                        patch.object(package, "run", return_value=subprocess.CompletedProcess([], 0, scratch)) as run:
+                    package.App(tree, jobs=jobs).build()
+                    crates, window, app, helper, products = [call.args for call in run.call_args_list]
+                expected = () if jobs is None else ("--jobs", jobs)
+                for command in (crates, window[:window.index("--")], app, helper):
+                    flags = command[command.index("--jobs"):command.index("--jobs") + 2] if "--jobs" in command else ()
+                    self.assertEqual(flags, expected, command)
+                self.assertNotIn("--jobs", window[window.index("--") + 1:])
+                self.assertNotIn("--jobs", products)
+
 
 class TelegramPackageTests(unittest.TestCase):
     def test_english_fallback_is_ready_for_binary_lookup(self):
@@ -601,6 +641,36 @@ class TelegramPackageTests(unittest.TestCase):
                 clients = [source for source in (root / "Sources").rglob("*.swift") if source.parent.name != name and f'"{name}"' in source.read_text("utf-8")]
                 self.assertIn(f'"{name}"', manifest, f"{folder} builds no program {name}")
                 self.assertTrue(clients, f"nothing in {folder} starts a program called {name}")
+
+    def test_packing_uses_the_current_helper_files_without_building_again(self):
+        app = package.App(HOST)
+        build = package.load(app.script)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            bundles = root / ".build/helpers/bundles"
+            fonts = bundles / "Fonts_Fonts.resources"
+            shared = bundles / "Shared.bundle"
+            retired = root / ".build/helpers-build/release/Retired.bundle"
+            for path in (fonts, shared, retired):
+                path.mkdir(parents=True)
+            (retired / "old").touch()
+            (fonts / "math.otf").write_bytes(b"font")
+            (shared / "helper").write_bytes(b"page")
+            grammars = root / "grammars.dat"
+            with patch.object(package, "load", return_value=build), patch.object(build, "PACKAGE", root), \
+                    patch.object(build, "GRAMMARS", grammars), patch.object(build, "build_helpers") as rebuild:
+                for name in ("first", "next"):
+                    grammars.write_text(name)
+                    output = root / name
+                    (output / shared.name).mkdir(parents=True)
+                    (output / shared.name / "app").touch()
+                    app.copy_helper_files(output)
+                    rebuild.assert_not_called()
+                    expected = {"Shared.bundle/app": b"", "Shared.bundle/helper": b"page", "grammars.dat": name.encode()}
+                    if name == "first":
+                        expected["Fonts_Fonts.resources/math.otf"] = b"font"
+                        shutil.rmtree(fonts)
+                    self.assertEqual({file.relative_to(output).as_posix(): file.read_bytes() for file in output.rglob("*") if file.is_file()}, expected)
 
     def test_every_file_the_description_names_is_there(self):
         app = package.App(HOST)
@@ -702,6 +772,7 @@ class TelegramPackageTests(unittest.TestCase):
                         with patch.dict(os.environ, environment, clear=True), patch.object(sys, "argv", ["build.py", "--engine", str(engine), "--scratch", scratch, "--jobs", "1", "--unchecked"]), \
                                 patch.object(build, "SYSTEM", system), patch.object(build, "run", side_effect=run), \
                                 patch.object(build, "inputs", return_value=None), patch.object(build, "GRAMMARS", grammars), patch.object(build, "rust_library"), \
+                                patch.object(build, "bash") as bash, \
                                 patch.object(build, "call_engine", return_value=engine / "calls/lib"), patch.object(build, "app_information", return_value={"SOURCE": "DEBUG"}), \
                                 patch.object(build, "windows_resource", return_value=engine / "Telegram.res"), \
                                 patch.object(build, "short_folder", return_value=contextlib.nullcontext([])), patch.object(build.shutil, "copyfile") as copy, \
@@ -710,8 +781,11 @@ class TelegramPackageTests(unittest.TestCase):
                         self.assertEqual(outputs, {engine / "native": engine / "native/target/release", build.WINDOW: build.LIBRARY})
                         self.assertEqual(Path(variables["TELEGRAM_ENGINE"]), engine)
                         self.assertEqual(Path(variables["LOOM_HOST_LIBRARY"]), build.LIBRARY)
+                        self.assertEqual(bash.call_args_list, [call("../rust/app/build.sh")] if system == "Darwin" else [])
+                        expected = [call(build.WINDOW / "Cargo.lock", build.WINDOW_WITH_APP.with_name("Cargo.lock"))]
                         if system == "Windows":
-                            copy.assert_called_once_with(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib")
+                            expected.append(call(build.LIBRARY / "loom_gpui.dll.lib", build.LIBRARY / "loom_gpui.lib"))
+                        self.assertEqual(copy.call_args_list, expected)
 
 
 class WindowsPackageTests(unittest.TestCase):
@@ -747,16 +821,24 @@ def build_helpers(output, jobs):
     (output / "Fonts_Fonts.resources").mkdir()
     (output / "Fonts_Fonts.resources/math.otf").write_bytes(b"x")
     (output / "vcruntime140_1.dll").write_bytes(b"the Swift runtime for arm64 brings the one for x64")
+    (output / "helper-jobs.txt").write_text(str(jobs))
 """)
-            output = root / "output"
-            output.mkdir()
-            with patch.object(package, "SYSTEM", "Windows"), patch.object(package, "PROGRAM", "{}.exe".format), patch.object(package, "run"), \
-                    patch.dict(os.environ, {"TELEGRAM_ENGINE": str(root / "engine")}):
-                app = package.App(root / "app")
-                app.collect(output, *app.build("release"))
-            self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
-                             {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
-                              "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf"})
+            for jobs, cpus, helper_jobs in ((None, 12, 12), (None, None, 1), (8, 12, 8)):
+                with self.subTest(jobs=jobs, cpus=cpus), patch.object(package, "SYSTEM", "Windows"), patch.object(package, "PROGRAM", "{}.exe".format), \
+                        patch.object(package, "run") as run, patch.object(os, "cpu_count", return_value=cpus), \
+                        patch.dict(os.environ, {"TELEGRAM_ENGINE": str(root / "engine")}):
+                    output = root / f"output-{jobs}-{cpus}"
+                    output.mkdir()
+                    app = package.App(root / "app", jobs=jobs)
+                    app.collect(output, *app.build("release"))
+                    stage, build = (call.args for call in run.call_args_list[:2])
+                self.assertEqual(stage, (sys.executable, "-B", app.engine, root / "engine"))
+                self.assertEqual(build, (sys.executable, "-B", app.script, "--configuration", "release", "--engine", root / "engine",
+                                         *(("--jobs", jobs) if jobs is not None else ())))
+                self.assertEqual((output / "helper-jobs.txt").read_text(), str(helper_jobs))
+                self.assertEqual({path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
+                                 {"Telegram.exe", "Helper.exe", "engine.dll", "LICENSE.txt", "duck.tgs", "en.lproj/Localizable.strings", "de.lproj/Localizable.strings",
+                                  "Some_Some.resources/screen.loomb", "Fonts_Fonts.resources/math.otf", "helper-jobs.txt"})
 
 
 def packing_run(output, stop, *arguments):
@@ -814,6 +896,15 @@ class WholePackageTests(unittest.TestCase):
 
     def published(self):
         return [name for name in ("new", "new-symbols", "new.tar.gz", "new.zip", "new-setup.exe") if (self.root / name).exists()]
+
+    def test_invalid_job_counts_are_rejected_before_packaging(self):
+        script = str(Path(package.__file__).resolve())
+        for value, error in (("0", "positive integer"), ("-1", "positive integer"), ("many", "invalid int value")):
+            with self.subTest(value=value):
+                result = subprocess.run([sys.executable, "-B", script, "new", "--jobs", value], cwd=self.root, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(error, result.stderr)
+                self.assertEqual(list(self.root.iterdir()), [])
 
     def test_a_killed_run_puts_nothing_under_the_names_of_a_package(self):
         for stop in ("collect", "archive", "smoke"):
@@ -1169,6 +1260,22 @@ class LinuxPackageTests(unittest.TestCase):
                 self.assertEqual(self.script("uninstall").stderr, "")
                 self.assertEqual(own.exists(), bool(owner))
                 own.unlink(missing_ok=True)
+
+    @unittest.skipUnless(sys.platform == "linux", "a script for Linux")
+    def test_uninstall_takes_the_start_with_the_computer_entry_of_this_folder_and_no_other(self):
+        for folder in ("Telegram for Linux", "100% done"):
+            for owner in (None, "/opt/Telegram"):
+                with self.subTest(folder=folder, owner=owner):
+                    self.installed(folder)
+                    own = self.put(f"config/autostart/{package.AUTOSTART_ENTRY}.desktop", f"[Desktop Entry]\nTryExec={owner or self.output}/Telegram\nExec=\"{owner or self.output}/Telegram\" --hidden\n")
+                    other = self.put("config/autostart/telegramdesktop.desktop", "[Desktop Entry]\nTryExec=telegram-desktop\nExec=telegram-desktop -autostart\n")
+                    self.assertEqual(self.script("uninstall").stderr, "")
+                    self.assertEqual((own.exists(), other.exists()), (bool(owner), True))
+                    own.unlink(missing_ok=True)
+
+    def test_the_start_entry_the_app_writes_is_the_one_uninstall_removes(self):
+        source = (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux/DesktopAutostart.swift").read_text("utf-8")
+        self.assertEqual(re.search(r'static let name = "([^"]+)"', source).group(1), package.AUTOSTART_ENTRY)
 
     def test_the_list_of_entries_to_remove_holds_every_entry_the_app_writes(self):
         sources = "".join(path.read_text() for path in (REPOSITORY / "packages/PlatformServices/Sources/PlatformLinux").glob("*.swift"))

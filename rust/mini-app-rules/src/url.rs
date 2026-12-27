@@ -55,11 +55,19 @@ fn encode_all(text: &str, extra: &[u8], out: &mut String) {
 }
 
 fn component(text: &str, extra: &[u8], out: &mut String) {
-    if is_valid(text, extra) {
-        out.push_str(text);
-    } else {
-        encode_all(text, extra, out);
+    let mut start = 0;
+    let mut at = 0;
+    while at < text.len() {
+        if escape_at(text.as_bytes(), at).is_some() {
+            encode_all(&text[start..at], extra, out);
+            out.push_str(&text[at..at + 3]);
+            at += 3;
+            start = at;
+        } else {
+            at += 1;
+        }
     }
+    encode_all(&text[start..], extra, out);
 }
 
 fn decoded(text: &str) -> Option<String> {
@@ -67,7 +75,7 @@ fn decoded(text: &str) -> Option<String> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {
-        match escape_at(bytes, at) {
+        match escape_at(bytes, at).filter(|&value| value != 0) {
             Some(value) => {
                 out.push(value);
                 at += 3;

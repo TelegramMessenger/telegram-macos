@@ -1,16 +1,10 @@
 import Foundation
+import TelegramRust
 
 struct SvgPath: Equatable {
     private(set) var points: [Float]
     let isClosed: Bool
     var joints: [Int32] = []
-
-    mutating func move(by offset: (x: Float, y: Float), scale: (x: Float, y: Float)) {
-        for index in stride(from: 0, to: points.count, by: 2) {
-            points[index] = (points[index] + offset.x) * scale.x
-            points[index + 1] = (points[index + 1] + offset.y) * scale.y
-        }
-    }
 
     func mapped(_ move: (Float, Float) -> (Float, Float)) -> SvgPath {
         var result = self
@@ -21,11 +15,6 @@ struct SvgPath: Equatable {
 
 struct SvgBounds {
     private(set) var left: Float = 0, top: Float = 0, right: Float = 0, bottom: Float = 0
-
-    init(_ shapes: [SvgShape]) {
-        guard let first = shapes.first.map({ Self(paths: $0.paths) }) else { return }
-        self = shapes.dropFirst().reduce(first) { $0.union(Self(paths: $1.paths)) }
-    }
 
     init(paths: [SvgPath]) {
         guard let first = paths.first.map({ Self(points: $0.points) }) else { return }
@@ -111,251 +100,59 @@ struct SvgMemory {
 }
 
 struct SvgDocument {
-    private enum Size {
-        static let reader = 40_056, path = 40, shape = 184, gradient = 224, stop = 8, paint = 40
-    }
-
-    private enum Paint: Equatable {
-        case none, color, gradient(SvgText)
-    }
-
-    private struct Style {
-        var matrix = SvgMatrix.identity
-        var fill = Paint.color, stroke = Paint.none
-        var opacity: Float = 1, strokeWidth: Float = 1, miterLimit: Float = 4, fontSize: Float = 0
-        var cap: UInt8 = 0, join: UInt8 = 0
-        var isEvenOdd = false, isVisible = true
-    }
-
-    private struct Gradient {
-        var id = SvgText(), reference: SvgText? = SvgText()
-        var stops = 0
-    }
-
     private typealias Attribute = (name: String, value: SvgText)
 
-    private static let depth = 127, attributes = 127, references = 64, kappa: Float = 0.5522847493
+    private static let readerBytes = 40_056, pathBytes = 40, kappa: Float = 0.5522847493
 
     private(set) var width: Float = 0, height: Float = 0
-    private(set) var shapes: [SvgShape] = []
     private(set) var memory: SvgMemory
 
-    private var styles = [Style()]
-    private var gradients: [Gradient] = []
-    private var gradientIndex: [SvgText: Int] = [:]
-    private var isInDefinitions = false, isStrict = false
+    private var fontSize: Float = 0
     private var points: [Float] = [], capacity = 0, joints: [Int32] = []
     private var paths: [SvgPath] = []
-    private var view = (x: Float(0), y: Float(0), width: Float(0), height: Float(0))
-    private var align = (x: 0, y: 0, isUniform: false, fills: false)
+    private var view = (width: Float(0), height: Float(0))
 
     init(_ text: [UInt8], limit: Int? = nil) {
         memory = SvgMemory(limit: limit)
-        guard memory.take(Size.reader) else { return }
-        let end = text.firstIndex(of: 0) ?? text.count
-        var mark = 0, isTag = false
-        for index in 0 ..< end where text[index] == (isTag ? UInt8(ascii: ">") : UInt8(ascii: "<")) {
-            if isTag { element(text[mark ..< index]) }
-            if memory.isExceeded { return }
-            mark = index + 1
-            isTag.toggle()
+        var output = [UInt8](repeating: 0, count: 12)
+        let cap = UInt64(max(0, limit ?? 0))
+        if telegram_svg_document_size(cap, text, text.count, &output, output.count) == TELEGRAM_RUST_DONE {
+            width = SvgBytes.f32(output, 0)
+            height = SvgBytes.f32(output, 4)
+            if SvgBytes.u32(output, 8) != 0 { _ = memory.take(Int.max) }
         }
-        fitToView()
+    }
+
+    private init(limit: Int, view: SIMD2<Float>, fontSize: Float) {
+        memory = SvgMemory(limit: limit)
+        self.view = (view.x, view.y)
+        self.fontSize = fontSize
+        _ = memory.take(Self.readerBytes)
     }
 
     static func paths(of name: String, _ attributes: [(name: String, value: SvgText)], view: SIMD2<Float>, fontSize: Float, limit: Int) -> [SvgPath]? {
-        var document = SvgDocument([], limit: limit)
-        document.view = (0, 0, view.x, view.y)
-        document.style.fontSize = fontSize
-        document.isStrict = true
-        document.open(name, attributes)
-        return document.memory.isExceeded ? nil : document.shapes.last?.paths ?? []
-    }
-
-    private var style: Style {
-        get { styles[styles.count - 1] }
-        _modify { yield &styles[styles.count - 1] }
-    }
-
-    private mutating func element(_ text: SvgText) {
-        var index = text.startIndex
-        text.skippingSpaces(&index)
-        let isEnd = text.byte(index) == UInt8(ascii: "/")
-        if isEnd { index += 1 }
-        guard index < text.endIndex, text[index] != UInt8(ascii: "?"), text[index] != UInt8(ascii: "!") else { return }
-        func word(until stop: UInt8 = 32) -> String {
-            let start = index
-            while index < text.endIndex, !svgIsSpace(text[index]), text[index] != stop { index += 1 }
-            return String(decoding: text[start ..< index], as: UTF8.self)
-        }
-        let name = word()
-        index += 1
-        if isEnd { return close(name) }
-        var attributes: [Attribute] = [], closes = false
-        while index < text.endIndex, attributes.count < Self.attributes {
-            text.skippingSpaces(&index)
-            guard index < text.endIndex else { break }
-            if text[index] == UInt8(ascii: "/") {
-                closes = true
-                break
-            }
-            let name = word(until: UInt8(ascii: "="))
-            index += 1
-            while index < text.endIndex, text[index] != UInt8(ascii: "\""), text[index] != UInt8(ascii: "'") { index += 1 }
-            guard index < text.endIndex else { break }
-            let quote = text[index], start = index + 1
-            index = text[start...].firstIndex(of: quote) ?? text.endIndex
-            attributes.append((name, text[start ..< index]))
-            index += 1
-        }
-        open(name, attributes)
-        if closes { close(name) }
-    }
-
-    private mutating func open(_ name: String, _ attributes: [Attribute]) {
+        var document = SvgDocument(limit: limit, view: view, fontSize: fontSize)
+        guard !document.memory.isExceeded else { return nil }
         switch name {
-        case "linearGradient", "radialGradient": return gradient(attributes)
-        case "stop": return stop(attributes)
-        case _ where isInDefinitions: return
-        case "defs": isInDefinitions = true
-        case "svg": return canvas(attributes)
-        case "g":
-            push()
-            attributes.forEach { apply($0) }
-        case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
-            push()
-            attributes.forEach { apply($0) }
-            switch name {
-            case "path": path(attributes)
-            case "rect": rect(attributes)
-            case "circle", "ellipse": ellipse(attributes, circle: name == "circle")
-            case "line": line(attributes)
-            default: polygon(attributes, isClosed: name == "polygon")
-            }
-            if styles.count > 1 { styles.removeLast() }
-        default: return
+        case "path": document.path(attributes)
+        case "rect": document.rect(attributes)
+        case "circle", "ellipse": document.ellipse(attributes, circle: name == "circle")
+        case "line": document.line(attributes)
+        case "polyline", "polygon": document.polygon(attributes, isClosed: name == "polygon")
+        default: return []
         }
+        return document.memory.isExceeded ? nil : document.paths.reversed()
     }
 
-    private mutating func close(_ name: String) {
-        if name == "g", styles.count > 1 { styles.removeLast() }
-        if name == "defs" { isInDefinitions = false }
+    private func pixels(_ text: SvgText, of length: Float = 0) -> Float {
+        text.pixels(fontSize: fontSize, from: 0, of: length)
     }
-
-    private mutating func push() {
-        if styles.count <= Self.depth { styles.append(style) }
-    }
-}
-
-extension SvgDocument {
-    private func pixels(_ text: SvgText, from origin: Float = 0, of length: Float = 0) -> Float {
-        text.pixels(fontSize: style.fontSize, from: origin, of: length)
-    }
-
-    private func radius(_ text: SvgText, of length: Float) -> Float { isStrict ? pixels(text, of: length) : abs(pixels(text, of: length)) }
 
     private var diagonal: Float { (view.width * view.width + view.height * view.height).squareRoot() / Float(2).squareRoot() }
 
-    private static func paint(_ value: SvgText) -> Paint {
-        if value.elementsEqual("none".utf8) { return .none }
-        guard value.starts(Array("url(".utf8), at: value.startIndex) else { return .color }
-        var start = value.startIndex + 4
-        if value.byte(start) == UInt8(ascii: "#") { start += 1 }
-        return .gradient(value[start...].prefix { $0 != UInt8(ascii: ")") }.prefix(63))
-    }
-
-    private static func choice(_ value: SvgText, _ names: String...) -> UInt8 {
-        UInt8(names.firstIndex { value.elementsEqual($0.utf8) } ?? 0)
-    }
-
-    private mutating func apply(_ attribute: Attribute) {
-        let value = attribute.value
-        switch attribute.name {
-        case "style": declarations(value)
-        case "display": if value.elementsEqual("none".utf8) { style.isVisible = false }
-        case "fill": style.fill = Self.paint(value)
-        case "stroke": style.stroke = Self.paint(value)
-        case "opacity": style.opacity = Self.clamped(Float(value.number), 1)
-        case "stroke-width": style.strokeWidth = pixels(value, of: diagonal)
-        case "stroke-linecap": style.cap = Self.choice(value, "butt", "round", "square")
-        case "stroke-linejoin": style.join = Self.choice(value, "miter", "round", "bevel")
-        case "stroke-miterlimit": style.miterLimit = Self.clamped(Float(value.number), .infinity)
-        case "fill-rule": style.isEvenOdd = Self.choice(value, "nonzero", "evenodd") == 1
-        case "font-size": style.fontSize = pixels(value, of: diagonal)
-        case "transform": style.matrix = SvgMatrix(value).followed(by: style.matrix)
-        default: break
-        }
-    }
-
-    private static func clamped(_ value: Float, _ top: Float) -> Float { value < 0 ? 0 : value > top ? top : value }
-
-    private mutating func declarations(_ text: SvgText) {
-        var index = text.startIndex
-        while index < text.endIndex {
-            text.skippingSpaces(&index)
-            let start = index
-            index = text[index...].firstIndex(of: UInt8(ascii: ";")) ?? text.endIndex
-            var end = index
-            while end > start, svgIsSpace(text[end - 1]) { end -= 1 }
-            defer { index += 1 }
-            let colon = text[start ..< end].firstIndex(of: UInt8(ascii: ":")) ?? end
-            if colon == end, text.byte(end) == UInt8(ascii: ";") { continue }
-            var last = colon
-            while last > start, svgIsSpace(text[last - 1]) || text[last - 1] == UInt8(ascii: ":") { last -= 1 }
-            var value = colon
-            while value < end, svgIsSpace(text[value]) || text[value] == UInt8(ascii: ":") { value += 1 }
-            apply((String(decoding: text[start ..< last].prefix(511), as: UTF8.self), text[value ..< end].prefix(511)))
-        }
-    }
-}
-
-extension SvgDocument {
-    private mutating func gradient(_ attributes: [Attribute]) {
-        guard memory.take(Size.gradient) else { return }
-        var gradient = Gradient()
-        for attribute in attributes {
-            switch attribute.name {
-            case "id": gradient.id = attribute.value.prefix(63)
-            case "xlink:href": gradient.reference = attribute.value.isEmpty ? nil : attribute.value.dropFirst().prefix(62)
-            default: apply(attribute)
-            }
-        }
-        gradientIndex[gradient.id] = gradients.count
-        gradients.append(gradient)
-    }
-
-    private mutating func stop(_ attributes: [Attribute]) {
-        attributes.forEach { apply($0) }
-        guard let last = gradients.indices.last, memory.take(Size.stop * (gradients[last].stops + 1)) else { return }
-        gradients[last].stops += 1
-    }
-
-    private mutating func isVisible(_ paint: Paint) -> Bool {
-        guard case var .gradient(id) = paint else { return paint == .color }
-        for _ in 0 ..< Self.references {
-            guard let gradient = gradientIndex[id].map({ gradients[$0] }) else { return false }
-            if gradient.stops > 0 { return memory.take(Size.paint + Size.stop * gradient.stops) }
-            guard let reference = gradient.reference else { return false }
-            id = reference
-        }
-        return false
-    }
-
-    private mutating func addShape() {
-        guard !paths.isEmpty else { return }
-        defer { paths = [] }
-        guard memory.take(Size.shape) else { return }
-        let style = style, hasFill = isVisible(style.fill), hasStroke = isVisible(style.stroke)
-        shapes.append(SvgShape(paths: paths.reversed(), opacity: style.opacity, hasFill: hasFill && style.isVisible, hasStroke: hasStroke && style.isVisible, isEvenOdd: style.isEvenOdd,
-                               strokeWidth: style.strokeWidth * style.matrix.averageScale, miterLimit: style.miterLimit, cap: style.cap, join: style.join))
-    }
-
     private mutating func addPath(isClosed: Bool) {
-        guard points.count >= 8, (points.count / 2 - 1) % 3 == 0, memory.take(Size.path), memory.take(points.count * 4) else { return }
-        let matrix = style.matrix
-        var placed = points
-        for index in stride(from: 0, to: placed.count, by: 2) { (placed[index], placed[index + 1]) = matrix.point(points[index], points[index + 1]) }
-        paths.append(SvgPath(points: placed, isClosed: isClosed, joints: joints))
+        guard points.count >= 8, (points.count / 2 - 1) % 3 == 0, memory.take(Self.pathBytes), memory.take(points.count * 4) else { return }
+        paths.append(SvgPath(points: points, isClosed: isClosed, joints: joints))
     }
 
     private mutating func add(_ x: Float, _ y: Float) {
@@ -392,43 +189,40 @@ extension SvgDocument {
     }
 
     private mutating func path(_ attributes: [Attribute]) {
-        for attribute in attributes where attribute.name != "d" { apply(attribute) }
-        if let data = attributes.last(where: { $0.name == "d" })?.value {
-            var pen = SvgPen(isStrict: isStrict), isClosed = false
-            reset()
-            var index = data.startIndex
-            while index < data.endIndex, !memory.isExceeded {
-                data.skippingSpaces(&index, and: UInt8(ascii: ","))
-                if pen.expectsFlag, svgIsDigit(data.byte(index)) {
-                    draw(pen.take(data[index] == UInt8(ascii: "0") ? 0 : 1))
-                    index += 1
-                    continue
-                }
-                if data.startsNumber(at: index) {
-                    draw(pen.take(Float(data.nextValue(&index))))
-                    continue
-                }
-                let item = data.nextPathItem(&index)
-                guard let first = item.first else { break }
-                if first | 32 == UInt8(ascii: "e") {
-                    draw(pen.take(Float(item.number)))
-                    continue
-                }
-                let isEnd = first | 32 == UInt8(ascii: "z")
-                pen.start(first)
-                guard isEnd || first | 32 == UInt8(ascii: "m") else { continue }
-                if isEnd { isClosed = true }
-                if points.count >= 2 {
-                    if isEnd { pen.jump(to: (points[0], points[1])) }
-                    addPath(isClosed: isClosed)
-                }
-                reset()
-                if isEnd { move(pen.x, pen.y) }
-                isClosed = false
+        guard let data = attributes.last(where: { $0.name == "d" })?.value else { return }
+        var pen = SvgPen(isStrict: true), isClosed = false
+        reset()
+        var index = data.startIndex
+        while index < data.endIndex, !memory.isExceeded {
+            data.skippingSpaces(&index, and: UInt8(ascii: ","))
+            if pen.expectsFlag, svgIsDigit(data.byte(index)) {
+                draw(pen.take(data[index] == UInt8(ascii: "0") ? 0 : 1))
+                index += 1
+                continue
             }
-            if !points.isEmpty { addPath(isClosed: isClosed) }
+            if data.startsNumber(at: index) {
+                draw(pen.take(Float(data.nextValue(&index))))
+                continue
+            }
+            let item = data.nextPathItem(&index)
+            guard let first = item.first else { break }
+            if first | 32 == UInt8(ascii: "e") {
+                draw(pen.take(Float(item.number)))
+                continue
+            }
+            let isEnd = first | 32 == UInt8(ascii: "z")
+            pen.start(first)
+            guard isEnd || first | 32 == UInt8(ascii: "m") else { continue }
+            if isEnd { isClosed = true }
+            if points.count >= 2 {
+                if isEnd { pen.jump(to: (points[0], points[1])) }
+                addPath(isClosed: isClosed)
+            }
+            reset()
+            if isEnd { move(pen.x, pen.y) }
+            isClosed = false
         }
-        addShape()
+        if !points.isEmpty { addPath(isClosed: isClosed) }
     }
 
     private mutating func draw(_ step: SvgPen.Step) {
@@ -438,20 +232,19 @@ extension SvgDocument {
         case let .line(x, y): line(to: x, y)
         case let .curves(values): for i in stride(from: 0, to: values.count, by: 6) { curve(values[i], values[i + 1], values[i + 2], values[i + 3], values[i + 4], values[i + 5]) }
         }
-        if isStrict, points.count > 2 { joints.append(Int32(points.count / 2 - 1)) }
+        if points.count > 2 { joints.append(Int32(points.count / 2 - 1)) }
     }
 
     private mutating func rect(_ attributes: [Attribute]) {
         var x: Float = 0, y: Float = 0, w: Float = 0, h: Float = 0, rx: Float = -1, ry: Float = -1
         for attribute in attributes {
-            apply(attribute)
             switch attribute.name {
-            case "x": x = pixels(attribute.value, from: view.x, of: view.width)
-            case "y": y = pixels(attribute.value, from: view.y, of: view.height)
+            case "x": x = pixels(attribute.value, of: view.width)
+            case "y": y = pixels(attribute.value, of: view.height)
             case "width": w = pixels(attribute.value, of: view.width)
             case "height": h = pixels(attribute.value, of: view.height)
-            case "rx": rx = radius(attribute.value, of: view.width)
-            case "ry": ry = radius(attribute.value, of: view.height)
+            case "rx": rx = pixels(attribute.value, of: view.width)
+            case "ry": ry = pixels(attribute.value, of: view.height)
             default: break
             }
         }
@@ -461,7 +254,7 @@ extension SvgDocument {
         if ry < 0 { ry = 0 }
         if rx > w / 2 { rx = w / 2 }
         if ry > h / 2 { ry = h / 2 }
-        guard w != 0, h != 0, !isStrict || w > 0 && h > 0 else { return }
+        guard w > 0, h > 0 else { return }
         reset()
         if rx < 0.00001 || ry < 0.0001 {
             move(x, y)
@@ -481,30 +274,25 @@ extension SvgDocument {
             curve(x, y + ry * k, x + rx * k, y, x + rx, y)
         }
         addPath(isClosed: true)
-        addShape()
     }
 
     private mutating func ellipse(_ attributes: [Attribute], circle: Bool) {
         var x: Float = 0, y: Float = 0, rx: Float = -1, ry: Float = -1
         for attribute in attributes {
-            apply(attribute)
             switch attribute.name {
-            case "cx": x = pixels(attribute.value, from: view.x, of: view.width)
-            case "cy": y = pixels(attribute.value, from: view.y, of: view.height)
+            case "cx": x = pixels(attribute.value, of: view.width)
+            case "cy": y = pixels(attribute.value, of: view.height)
             case "r" where circle:
-                rx = radius(attribute.value, of: diagonal)
+                rx = pixels(attribute.value, of: diagonal)
                 ry = rx
-            case "rx" where !circle: rx = radius(attribute.value, of: view.width)
-            case "ry" where !circle: ry = radius(attribute.value, of: view.height)
+            case "rx" where !circle: rx = pixels(attribute.value, of: view.width)
+            case "ry" where !circle: ry = pixels(attribute.value, of: view.height)
             default: break
             }
         }
-        if !circle, isStrict, rx < 0 { rx = ry }
-        if !circle, isStrict, ry < 0 { ry = rx }
-        if rx > 0, ry > 0 { oval(x, y, rx, ry) }
-    }
-
-    private mutating func oval(_ x: Float, _ y: Float, _ rx: Float, _ ry: Float) {
+        if !circle, rx < 0 { rx = ry }
+        if !circle, ry < 0 { ry = rx }
+        guard rx > 0, ry > 0 else { return }
         let k = Self.kappa
         reset()
         move(x + rx, y)
@@ -513,18 +301,16 @@ extension SvgDocument {
         curve(x - rx, y - ry * k, x - rx * k, y - ry, x, y - ry)
         curve(x + rx * k, y - ry, x + rx, y - ry * k, x + rx, y)
         addPath(isClosed: true)
-        addShape()
     }
 
     private mutating func line(_ attributes: [Attribute]) {
         var x1: Float = 0, y1: Float = 0, x2: Float = 0, y2: Float = 0
         for attribute in attributes {
-            apply(attribute)
             switch attribute.name {
-            case "x1": x1 = pixels(attribute.value, from: view.x, of: view.width)
-            case "y1": y1 = pixels(attribute.value, from: view.y, of: view.height)
-            case "x2": x2 = pixels(attribute.value, from: view.x, of: view.width)
-            case "y2": y2 = pixels(attribute.value, from: view.y, of: view.height)
+            case "x1": x1 = pixels(attribute.value, of: view.width)
+            case "y1": y1 = pixels(attribute.value, of: view.height)
+            case "x2": x2 = pixels(attribute.value, of: view.width)
+            case "y2": y2 = pixels(attribute.value, of: view.height)
             default: break
             }
         }
@@ -532,15 +318,12 @@ extension SvgDocument {
         move(x1, y1)
         line(to: x2, y2)
         addPath(isClosed: false)
-        addShape()
     }
 
     private mutating func polygon(_ attributes: [Attribute], isClosed: Bool) {
         var isEmpty = true
         reset()
-        for attribute in attributes {
-            apply(attribute)
-            guard attribute.name == "points" else { continue }
+        for attribute in attributes where attribute.name == "points" {
             var index = attribute.value.startIndex, x: Float?
             while index < attribute.value.endIndex, !memory.isExceeded {
                 let value = Float(attribute.value.nextPathItem(&index).number)
@@ -553,62 +336,5 @@ extension SvgDocument {
             }
         }
         addPath(isClosed: isClosed)
-        addShape()
-    }
-
-    private mutating func canvas(_ attributes: [Attribute]) {
-        for (name, value) in attributes {
-            apply((name, value))
-            switch name {
-            case "width": width = pixels(value)
-            case "height": height = pixels(value)
-            case "viewBox":
-                var index = value.startIndex
-                func next() -> Float? {
-                    while index < value.endIndex, svgIsSpace(value[index]) || value[index] == UInt8(ascii: "%") || value[index] == UInt8(ascii: ",") { index += 1 }
-                    return index == value.endIndex ? nil : Float(value.nextNumber(&index).number)
-                }
-                view.x = Float(value.nextNumber(&index).number)
-                guard let y = next() else { return }
-                view.y = y
-                guard let width = next() else { return }
-                view.width = width
-                guard let height = next() else { return }
-                view.height = height
-            case "preserveAspectRatio":
-                align.isUniform = !value.contains("none")
-                guard align.isUniform else { continue }
-                align.x = ["xMin", "xMid", "xMax"].firstIndex(where: value.contains) ?? align.x
-                align.y = ["yMin", "yMid", "yMax"].firstIndex(where: value.contains) ?? align.y
-                align.fills = value.contains("slice")
-            default: break
-            }
-        }
-    }
-
-    private mutating func fitToView() {
-        let isWide = view.width == 0 && !(width > 0), isHigh = view.height == 0 && !(height > 0)
-        if isWide || isHigh {
-            let bounds = SvgBounds(shapes)
-            if isWide { (view.x, view.width) = (bounds.left, bounds.right - bounds.left) }
-            if isHigh { (view.y, view.height) = (bounds.top, bounds.bottom - bounds.top) }
-        }
-        if view.width == 0, !isWide { view.width = width }
-        if view.height == 0, !isHigh { view.height = height }
-        if width == 0 { width = view.width }
-        if height == 0 { height = view.height }
-        var x = -view.x, y = -view.y, sx = view.width > 0 ? width / view.width : 0, sy = view.height > 0 ? height / view.height : 0
-        if align.isUniform {
-            sx = align.fills ? (sx > sy ? sx : sy) : (sx < sy ? sx : sy)
-            sy = sx
-            func gap(_ content: Float, _ container: Float, _ side: Int) -> Float { side == 0 ? 0 : side == 2 ? container - content : (container - content) * 0.5 }
-            x += gap(view.width * sx, width, align.x) / sx
-            y += gap(view.height * sy, height, align.y) / sy
-        }
-        let average = (sx + sy) / 2
-        for shape in shapes.indices {
-            for path in shapes[shape].paths.indices { shapes[shape].paths[path].move(by: (x, y), scale: (sx, sy)) }
-            shapes[shape].strokeWidth *= average
-        }
     }
 }

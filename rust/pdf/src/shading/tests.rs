@@ -13,7 +13,7 @@ fn shade(file: &mut File<'static>, header: &'static [u8], data: Option<&'static 
     let mut object = Lexer::new(header, true).next()?;
     if let Some(data) = data {
         let Object::Dictionary(dictionary) = object else { return None };
-        object = Object::Stream(Rc::new(Stream {
+        object = Object::Stream(Rc::new(Stream { offset: 0,
             bytes: Bytes::new(data),
             dictionary,
             reference: Reference { number: 1, generation: 0 },
@@ -97,4 +97,37 @@ fn lattice_requires_two_columns_and_ignores_short_last_row() {
     let mut row = [[0.; 4]; 4];
     shade.row(0, 2, &mut row, &mut file.budget);
     assert_eq!(row, [[1.; 4]; 4]);
+}
+
+#[test]
+fn a_gradient_used_again_costs_the_same_and_follows_its_matrix() {
+    let mut file = file();
+    let header = b"<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 4 0]/Function/Identity>>";
+    let object = Lexer::new(header, true).next();
+    let resources = Dict::default();
+    let row = |file: &mut File<'static>, matrix| {
+        let (left, data) = (file.budget.left(), file.budget.data());
+        let shading = Shading::read(object.as_ref(), &resources, file, matrix, 4, 4).expect("line");
+        let cost = (left - file.budget.left(), data - file.budget.data());
+        let mut pixels = [[0.; 4]; 4];
+        shading.row(0, 0, &mut pixels, &mut file.budget);
+        (cost, pixels)
+    };
+    let near = Matrix::default();
+    let far = Matrix([2., 0., 0., 2., -1., 0.]);
+    let first = row(&mut file, near);
+    let second = row(&mut file, far);
+    assert_eq!(file.gradients.0.len(), 1);
+    assert_eq!(first.0, second.0);
+    assert_ne!(first.1, second.1);
+    file.clear_cache();
+    assert!(file.gradients.0.is_empty());
+    assert_eq!(row(&mut file, far), second);
+    let other = Dict::new(vec![(Bytes::new(b"A"), Object::Null)]);
+    Shading::read(object.as_ref(), &other, &mut file, near, 4, 4).expect("line");
+    assert_eq!(file.gradients.0.len(), 2);
+    for _ in 0..MOST_KNOWN {
+        shade(&mut file, header, None).expect("line");
+    }
+    assert_eq!(file.gradients.0.len(), MOST_KNOWN);
 }

@@ -29,10 +29,7 @@ public struct SubmittedEdit {
 
     func isOf(_ message: MessageId, _ account: PeerId) -> Bool { edit.message.id == message && place.account == account }
 
-    public func reopened(in state: ChatInterfaceState) -> ChatInterfaceState {
-        let state = state.updatedEditState { _ in edit }.withUpdatedLinkBelowMessage(composer.linkBelowMessage)
-        return composer.largeMedia.map(state.withUpdatedLargeMedia) ?? state
-    }
+    public func reopened(in state: ChatInterfaceState) -> ChatInterfaceState { state.updatedEditState { _ in edit } }
 }
 
 private struct UnsentEdits: Codable {
@@ -42,11 +39,6 @@ private struct UnsentEdits: Codable {
 
 private struct UnsentEdit: Codable {
     let message: MessageId, thread: Int64?, text: ChatTextInputState, hidesLinkOf: String?, isLinkBelow: Bool, isMediaLarge: Bool?
-
-    var composer: ChatInterfaceState {
-        let state = ChatInterfaceState().withUpdatedLinkBelowMessage(isLinkBelow)
-        return isMediaLarge.map(state.withUpdatedLargeMedia) ?? state
-    }
 
     func isShown(by message: Message) -> Bool {
         let shown = ChatEditState(message: message).inputState
@@ -91,8 +83,8 @@ public final class RefusedEdits {
 
     public func keep(_ submitted: SubmittedEdit, in postbox: Postbox) {
         guard submitted.place.mode == .history else { return }
-        let edit = submitted.edit, composer = submitted.composer
-        let unsent = UnsentEdit(message: edit.message.id, thread: submitted.place.thread, text: edit.inputState, hidesLinkOf: edit.disableUrlPreview, isLinkBelow: composer.linkBelowMessage, isMediaLarge: composer.largeMedia)
+        let edit = submitted.edit
+        let unsent = UnsentEdit(message: edit.message.id, thread: submitted.place.thread, text: edit.inputState, hidesLinkOf: edit.disableUrlPreview, isLinkBelow: edit.linkBelowMessage, isMediaLarge: edit.largeMedia)
         change(in: postbox) { ($0.filter { $0.message != unsent.message } + [unsent]).suffix(UnsentEdits.limit) }
     }
 
@@ -117,8 +109,8 @@ public final class RefusedEdits {
         _ = (found |> deliverOnMainQueue).startStandalone(next: { [self] found in
             for (unsent, message) in found where newest[Key(account: account, message: message.id)] == nil {
                 let place = SubmittedEdit.Place(account: account, peer: message.id.peerId, thread: unsent.thread)
-                let edit = ChatEditState(message: message, state: unsent.text, disableUrlPreview: unsent.hidesLinkOf)
-                waiting.append(submit(edit, in: place, over: unsent.composer))
+                let edit = ChatEditState(message: message, state: unsent.text, disableUrlPreview: unsent.hidesLinkOf, linkBelowMessage: unsent.isLinkBelow, largeMedia: unsent.isMediaLarge)
+                waiting.append(submit(edit, in: place, over: ChatInterfaceState()))
             }
             count.set(waiting.count)
         })

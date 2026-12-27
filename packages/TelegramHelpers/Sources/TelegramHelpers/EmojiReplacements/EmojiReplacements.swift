@@ -1,5 +1,6 @@
 import Foundation
 import Strings
+import TelegramRust
 
 let emojiReplacements:[String:String] = {
     var dictionary:[String:String] = [:]
@@ -1196,45 +1197,35 @@ let emojiReplacements:[String:String] = {
     return dictionary
 }()
 
-private let emojiShortcutStarts: [Bool] = {
-    var starts = Array(repeating: false, count: 128)
-    for key in emojiReplacements.keys {
-        if let byte = key.utf8.first, byte < 128 {
-            starts[Int(byte)] = true
-        }
-    }
-    return starts
-}()
+private func putU64(_ value: UInt64, _ out: inout [UInt8]) { for s in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> s)) } }
+private func putStr(_ value: String, _ out: inout [UInt8]) { putU64(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
 
-private func emojiReplacementRanges(in string: String, skipping literalRanges: [NSRange]) -> [(NSRange, String)] {
-    let text = string as NSString
-    let separators = CharacterSet.whitespacesAndNewlines
-    var matches: [(NSRange, String)] = []
-    var start = 0
-    var offset = 0
-    func checkToken() {
-        guard offset - start >= 2 else { return }
-        let first = Int(text.character(at: start))
-        guard first >= emojiShortcutStarts.count || emojiShortcutStarts[first] else { return }
-        let range = NSRange(location: start, length: offset - start)
-        guard let emoji = emojiReplacements[text.substring(with: range)],
-              !literalRanges.contains(where: { NSIntersectionRange($0, range).length > 0 }) else { return }
-        matches.append((range, emoji))
-    }
-    for scalar in string.unicodeScalars {
-        let isSeparator = scalar.isASCII ? scalar.value == 32 || (9 ... 13).contains(scalar.value) : separators.contains(scalar)
-        if isSeparator {
-            checkToken()
-            start = offset + scalar.utf16.count
-        }
-        offset += scalar.utf16.count
-    }
-    checkToken()
-    return matches
-}
+public let emojiShortcutsHandle: UInt64 = {
+    var input: [UInt8] = []
+    input.reserveCapacity(emojiReplacements.count * 32)
+    putU64(UInt64(emojiReplacements.count), &input)
+    for (alias, emoji) in emojiReplacements { putStr(alias, &input); putStr(emoji, &input) }
+    return telegram_draft_shortcuts(0, input, input.count).object ?? 0
+}()
 
 public extension String {
     func emojiShortcutReplacements(skipping literalRanges: [NSRange]) -> [(range: NSRange, emoji: String)] {
-        emojiReplacementRanges(in: self, skipping: literalRanges).map { (range: $0.0, emoji: $0.1) }
+        var input: [UInt8] = []
+        input.reserveCapacity(16 + utf8.count + literalRanges.count * 16)
+        putStr(self, &input); putU64(UInt64(literalRanges.count), &input)
+        for range in literalRanges { putU64(UInt64(max(0, range.location)), &input); putU64(UInt64(max(0, NSMaxRange(range))), &input) }
+        guard let bytes = telegram_draft_find_shortcuts(emojiShortcutsHandle, input, input.count).bytes else { return [] }
+        var i = 0
+        func nextInt() -> Int? {
+            guard bytes.count - i >= 8 else { return nil }
+            let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[i + $1]) << ($1 * 8) }; i += 8; return Int(exactly: v)
+        }
+        guard let count = nextInt() else { return [] }
+        var result: [(range: NSRange, emoji: String)] = []; result.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let lo = nextInt(), let hi = nextInt(), let len = nextInt(), len >= 0, len <= bytes.count - i else { return [] }
+            result.append((NSRange(location: lo, length: max(0, hi - lo)), String(decoding: bytes[i ..< i + len], as: UTF8.self))); i += len
+        }
+        return i == bytes.count ? result : []
     }
 }

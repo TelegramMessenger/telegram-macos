@@ -26,9 +26,16 @@ func quarterHourOffset(text) = replace(replace(text, ".75", ":45"), ".25", ":15"
 
 func result(zone) = ["id": zone.id, "title": zone.title, "offset": zone.utcOffset, "utc": utc(zone, l10n("Business.Hours.UTC"), false)]
 
+func found() {
+    let typed = names.typed(quarterHourOffset(halfHourOffset(query)))
+    let prefix = l10n("Business.Hours.UTC")
+    return filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true), typed))
+}
+
 on key(name) {
     if name == "return" {
-        if data.ready && data.selected != nil { ui.done(result(data.selected)) }
+        let zone = (trim(query) == "" ? nil : found()[0]) ?? data.selected
+        if data.ready && zone != nil { ui.done(result(zone)) }
     } else {
         ui.pass()
     }
@@ -53,9 +60,7 @@ component TimezoneRow(zone, checked) {
 
 FillScreen(surface: "card") {
     if data.ready {
-        let typed = names.typed(quarterHourOffset(halfHourOffset(query)))
-        let prefix = l10n("Business.Hours.UTC")
-        let matches = filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true), typed))
+        let matches = found()
         InputCard(variant: .searchBar) {
             SearchInput(text: $query).id("search").fillWidth()
         }

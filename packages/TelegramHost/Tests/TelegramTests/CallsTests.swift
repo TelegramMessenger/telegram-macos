@@ -4,7 +4,8 @@ import ChatCore
 import HiddenChats
 import InputDataUI
 import LoomCore
-@_spi(LoomTools) import LoomUI
+import LoomNavigation
+@_spi(LoomDesktop) @_spi(LoomTools) import LoomUI
 import PlatformServices
 import Postbox
 import SwiftSignalKit
@@ -214,6 +215,28 @@ extension AccountMediaTests {
             XCTAssertTrue(call.isScreenCapture)
             call.toggleScreenCapture()
             XCTAssertFalse(call.isScreenCapture)
+        }
+        press {
+            final class Covered: LoomWindowSystem {
+                func isOccluded(_ window: LoomViewWindow) -> Bool? { true }
+                func visibleScreenFrame(of window: LoomViewWindow) -> CGRect? { nil }
+                func setCaptureExclusion(_ rect: CGRect?, of window: LoomViewWindow) -> Bool { false }
+                func isFullScreen(_ window: LoomViewWindow) -> Bool? { nil }
+                func titleChanged(of window: LoomViewWindow) {}
+                func hasSheetOrMenu(_ window: LoomViewWindow) -> Bool { false }
+            }
+            guard let window = picker as? PortableWindow else { return XCTFail("Missing picker window") }
+            let cover = Covered()
+            var exposed: [Bool] = []
+            let watch = window.exposure.start(next: { exposed.append($0) })
+            window.system = cover
+            window.system = nil
+            window.isMiniaturized = true
+            window.isMiniaturized = false
+            stage.withdraw(window)
+            window.closedBySystem()
+            watch.dispose()
+            XCTAssertEqual(exposed, [true, false, true, false, true, false])
         }
         press { picker?.close() }
         press { end(call) }

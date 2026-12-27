@@ -1,4 +1,5 @@
-use crate::text::{self, lower, normalized, snippet, words};
+use crate::letters::{Needle, words};
+use crate::text::{Body, lower, normalized, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -71,6 +72,9 @@ impl<'a> Batch<'a> {
         let mut matches = Vec::new();
         let mut candidates = Vec::new();
         let mut total_length = 0;
+        let mut buffer = String::new();
+        let needles: Vec<_> = terms.iter().map(|&(term, _)| Needle::new(term)).collect();
+        let phrase = Needle::new(&query);
         for (index, message) in self.messages.iter().enumerate() {
             let text = self.body(message);
             if !search.dates.contains(&message.timestamp)
@@ -86,20 +90,26 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let lowercase = lower(text);
-            let body = normalized(&lowercase);
-            let mut hits = terms
+            let body = Body::new(text, &mut buffer);
+            let mut hits = needles
                 .iter()
                 .enumerate()
-                .filter_map(|(i, &(term, _))| text::position(&body, term).map(|offset| (i, offset)))
+                .filter_map(|(i, needle)| body.position(needle).map(|offset| (i, offset)))
                 .peekable();
             let Some(&(_, position)) = hits.peek() else { continue };
             let mut length = 0;
             frequencies.fill(0);
-            for word in words(&body) {
-                length += 1;
-                if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
-                    frequencies[i] += 1;
+            if let [(key, _)] = terms.as_slice() {
+                for word in words(&body.text) {
+                    length += 1;
+                    frequencies[0] += usize::from(word == *key);
+                }
+            } else {
+                for word in words(&body.text) {
+                    length += 1;
+                    if let Ok(i) = terms.binary_search_by_key(&word, |&(key, _)| key) {
+                        frequencies[i] += 1;
+                    }
                 }
             }
             let start = matches.len();
@@ -107,7 +117,7 @@ impl<'a> Batch<'a> {
                 matches.push((i, frequencies[i].max(1)));
                 counts[i] += 1;
             }
-            let phrase = terms.len() == 1 && terms[0].0 == query || text::position(&body, &query).is_some();
+            let phrase = terms.len() == 1 && terms[0].0 == query || body.position(&phrase).is_some();
             total_length += length;
             candidates.push(Candidate { index, length, matches: start..matches.len(), position, phrase, score: 0.0 });
         }
@@ -134,8 +144,7 @@ impl<'a> Batch<'a> {
                 score += 1.5;
             }
             if last_title != Some(message.title) {
-                let title = lower(message.title);
-                title_match = text::position(&normalized(&title), &query).is_some();
+                title_match = Body::new(message.title, &mut buffer).position(&phrase).is_some();
                 last_title = Some(message.title);
             }
             if title_match {
@@ -145,17 +154,30 @@ impl<'a> Batch<'a> {
             score += 0.5 / (1.0 + days / 30.0);
             candidate.score = (score * 1000.0).round() / 1000.0;
         }
-        candidates.sort_by(|a, b| {
+        let rank = |a: &Candidate, b: &Candidate| {
             let (left, right) = (&self.messages[a.index], &self.messages[b.index]);
             b.score
                 .total_cmp(&a.score)
                 .then_with(|| right.timestamp.cmp(&left.timestamp))
                 .then_with(|| normalized(right.id).cmp(&normalized(left.id)))
-        });
+                .then_with(|| a.index.cmp(&b.index))
+        };
         let start = (search.offset.clamp(0, candidates.len() as i64)) as usize;
         let end = (start + search.count.clamp(1, 200) as usize).min(candidates.len());
         page.next_offset = (end < candidates.len()).then_some(end);
         page.terms = terms.iter().map(|&(_, word)| word.to_owned()).collect();
+        if start == end {
+            return page;
+        }
+        if !candidates.is_sorted_by(|a, b| rank(a, b).is_le()) {
+            if end < candidates.len() {
+                candidates.select_nth_unstable_by(end, rank);
+            }
+            if start > 0 {
+                candidates[..end].select_nth_unstable_by(start - 1, rank);
+            }
+            candidates[start..end].sort_unstable_by(rank);
+        }
         page.hits = candidates[start..end]
             .iter()
             .map(|c| Hit {

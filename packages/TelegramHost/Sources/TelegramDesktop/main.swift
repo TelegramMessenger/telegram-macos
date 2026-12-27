@@ -32,6 +32,7 @@ do { temporary = try PlatformFiles.usePrivateTemporaryDirectory() } catch { repo
 var arguments = given
 let shareArguments = TelegramStart.takeShare(from: &arguments)
 let markedLinks = TelegramStart.takeMarkedLinks(from: &arguments)
+let options = arguments
 
 func take(_ name: String) -> String? {
     guard let index = arguments.firstIndex(of: name), arguments.indices.contains(index + 1) else { return nil }
@@ -56,7 +57,7 @@ let production = takeFlag("--production") || TelegramStart.hasOwnFolder && sampl
 let removesData = takeFlag("--remove-data")
 let isDark = takeFlag("--night") ? true : takeFlag("--day") ? false : nil
 let links = markedLinks + TelegramStart.takeLinks(from: &arguments)
-let restart = TelegramStart.restartArguments(given, links: links + (shareArguments ?? []))
+let restart = TelegramStart.restartArguments(options, links: links)
 var windowButtons: CGPoint?
 
 func end(_ status: Int32) -> Never {
@@ -65,18 +66,10 @@ func end(_ status: Int32) -> Never {
     exit(status)
 }
 
-let sharedFiles: [String]
 do {
     let files = try shareArguments.map { try TelegramStart.sharedFiles($0) }
     files?.problems.forEach { report("Not shared: \($0)") }
-    sharedFiles = files?.paths ?? []
-    if !sharedFiles.isEmpty, try TelegramStart.handOver(files: sharedFiles, to: folder) { end(0) }
-} catch {
-    report("\(error)")
-    end(1)
-}
-
-do {
+    let sharedFiles = files?.paths ?? []
     #if os(macOS)
     Platform.install(MacPlatform(input: WindowInput.start(), portableWindows: true))
     windowButtons = CGPoint(x: 19, y: 19)
@@ -101,7 +94,6 @@ do {
     }
     #endif
     let program = try LoomHostProgram(TelegramStart.windowArguments(arguments, keptIn: folder), size: TelegramStart.size, identity: HostIdentity(id: StartIdentity.id, name: StartIdentity.name, program: Bundle.main.executablePath ?? CommandLine.arguments[0], earlierID: StartIdentity.earlierID, icon: Bundle.main.path(forResource: "Logo_64", ofType: "png")))
-    program.staysInTray = true
     #if os(Windows)
     WindowsTimeZone.repairCurrent()
     Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
@@ -110,25 +102,25 @@ do {
     LoomHostProgram.filmEncoders = StartServices.filmEncoders()
     #endif
     Platform.current.application.restartArguments = restart
+    registerAutostart()
     if removesData {
         try TelegramStart.removeData(in: folder, warn: report)
         end(0)
     }
     let start: TelegramStart
     do {
-        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, warn: report)
+        start = try TelegramStart(folder: folder, size: program.size, isDark: isDark, usesTestServers: !production, mapTiles: mapTiles, links: links, files: sharedFiles, warn: report)
     } catch let error where !(error is TelegramStart.LinksHandedOver) {
         let failure = StartFailure(error), message = StartFailureWindow(failure, size: program.size, isDark: isDark)
         report(failure.text)
         _ = try program.run(message.window, title: "Telegram")
         guard message.triesAgain else { end(1) }
-        do { try Platform.current.application.relaunchAfterExit() } catch {
-            report("\(error)")
-            end(1)
-        }
+        Platform.current.application.restartArguments = TelegramStart.retryArguments(restart, links: links, files: sharedFiles)
+        try Platform.current.application.relaunchAfterExit()
         exit(0)
     }
     start.window.drawsToFile = arguments.contains("--shot")
+    let closing = StartClosing(start.window) { program.staysInTray = $0 }
     registerLinks()
     if let sample {
         start.start(first: screen, state: peer.map { ["peerId": .int($0)] } ?? [:], sample: sample, story: story)
@@ -138,9 +130,8 @@ do {
     } else {
         start.start()
     }
-    start.share(sharedFiles)
     registerShare(in: folder)
-    let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
+    let finished = try withExtendedLifetime(closing) { try program.run(start.window, title: "Telegram", buttons: windowButtons) }
     start.finish(restart: restart)
     exit(finished && start.unopened == nil ? 0 : 1)
 } catch is TelegramStart.LinksHandedOver {

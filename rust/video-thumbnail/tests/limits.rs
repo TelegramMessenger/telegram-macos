@@ -52,3 +52,39 @@ fn half_size_keeps_the_last_pixel_and_uses_the_displayed_row_order() {
     assert_eq!((picture.width, picture.height), (3, 2));
     assert_eq!(picture.bgra, [42, 42, 42, 1, 101, 255].map(|y| [y, y, y, 255]).as_flattened());
 }
+
+#[test]
+fn every_pixel_is_the_mean_of_its_square_in_all_directions() {
+    const COLUMNS: usize = 45;
+    const ROWS: usize = 36;
+    let place = |direction: usize, x: usize, y: usize| match direction {
+        0 => (x, y),
+        1 => (y, ROWS - 1 - x),
+        2 => (COLUMNS - 1 - y, x),
+        _ => (COLUMNS - 1 - x, y),
+    };
+    for side in 1..=20 {
+        let (width, height) = (COLUMNS * side, ROWS * side);
+        let mut bytes: Vec<u8> =
+            (0..width * height).map(|at| (at as u32).wrapping_mul(2_654_435_761).to_be_bytes()[0]).collect();
+        let mean = |(x, y): (usize, usize)| {
+            let rows = bytes.chunks(width).skip(y * side).take(side);
+            let sum: usize = rows.flat_map(|row| &row[x * side..][..side]).map(|&byte| usize::from(byte)).sum();
+            ((sum + side * side / 2) / (side * side)) as u8
+        };
+        let means: Vec<u8> = (0..COLUMNS * ROWS).map(|at| mean((at % COLUMNS, at / COLUMNS))).collect();
+        bytes.resize(Format::FullRange.byte_count(width, height).unwrap(), 128);
+        let frame = Frame::new(Format::FullRange, width, height, &bytes, Color::default()).unwrap();
+        let matrices = [UPRIGHT, TURNED, [0.0, -1.0, 1.0, 0.0], [-1.0, 0.0, 0.0, 1.0]];
+        for (direction, matrix) in matrices.into_iter().enumerate() {
+            let shown = Shown { width, height, sample_aspect_ratio: 1.0, matrix: Some(matrix) };
+            let picture = thumbnail(&frame, &shown, COLUMNS as f64, COLUMNS as f64).unwrap();
+            assert_eq!(picture.width * picture.height, COLUMNS * ROWS);
+            for (at, pixel) in picture.bgra.as_chunks::<4>().0.iter().enumerate() {
+                let (x, y) = place(direction, at % picture.width, at / picture.width);
+                let gray = means[y * COLUMNS + x];
+                assert_eq!(*pixel, [gray, gray, gray, 255], "{side} {matrix:?} {at}");
+            }
+        }
+    }
+}

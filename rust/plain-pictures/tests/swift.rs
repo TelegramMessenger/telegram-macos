@@ -132,6 +132,25 @@ fn only_smaller_pictures_of_at_most_8192_a_side_are_drawn() {
 }
 
 #[test]
+fn text_rows_can_start_inside_one_long_line() {
+    let (width, height) = (1025, 1024);
+    let mut bytes = format!("P3 {width} {height} 255\n").into_bytes();
+    for y in 0..height {
+        let pixel = format!("{} 1 207 ", y % 256);
+        bytes.extend(pixel.as_bytes().repeat(width));
+    }
+    let paint = |bytes| {
+        let picture = Picture::new(bytes)?;
+        picture.pixels(picture.size(), &|| false)
+    };
+    let pixels = paint(&bytes).unwrap();
+    for (y, row) in pixels.chunks_exact(width * 4).enumerate() {
+        assert!(row.as_chunks::<4>().0.iter().all(|p| *p == [207, 1, y as u8, 255]));
+    }
+    assert!(paint(&bytes[..bytes.len() - 4]).is_none());
+}
+
+#[test]
 fn every_check_for_a_stop_ends_the_work() {
     let files = [
         [b"P2 9 40 255\n".as_slice(), &b"7 ".repeat(360)].concat(),
@@ -230,4 +249,27 @@ fn packed_radiance_bands_keep_row_order_and_reject_bad_packets() {
     bytes.truncate(last);
     bytes.extend([0, 0, 0, 130].repeat(size.width));
     assert_eq!(draw(&bytes).unwrap(), output);
+}
+
+#[test]
+fn full_range_netpbm_rounds_every_level_and_keeps_channel_order() {
+    let size = Size { width: 256, height: 256 };
+    let mut gray = b"P5 256 256 65535\n".to_vec();
+    let mut rgb = b"P6 256 256 65535\n".to_vec();
+    let mut expected = Vec::new();
+    for sample in 0..=u16::MAX {
+        gray.extend(sample.to_be_bytes());
+        rgb.extend(sample.to_be_bytes());
+        rgb.extend([0, 0, 255, 255]);
+        expected.push(((u32::from(sample) * 255 + 32767) / 65535) as u8);
+    }
+    for (bytes, is_gray) in [(gray, true), (rgb, false)] {
+        let picture = NetpbmPicture::new(&bytes).unwrap();
+        let pixels = picture.premultiplied_bgra(size, &|| false, &|_, _, _, _| false).unwrap();
+        assert_eq!(pixels.len(), expected.len() * 4);
+        for (pixel, &v) in pixels.as_chunks::<4>().0.iter().zip(&expected) {
+            assert_eq!(*pixel, if is_gray { [v, v, v, 255] } else { [255, 0, v, 255] });
+        }
+        assert!(NetpbmPicture::new(&bytes[..bytes.len() - 1]).is_none());
+    }
 }

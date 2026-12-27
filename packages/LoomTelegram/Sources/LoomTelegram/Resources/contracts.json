@@ -466,6 +466,14 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "color: \"#F1F1F1\""
     },
+    "ListSectionBand": {
+      "family": "list", "version": 1, "protected": true,
+      "summary": "The surface around a section break or its note. A break after a visible footer may join that footer. Keep the first gap clear.",
+      "parameters": ["part"],
+      "allowedValues": {"part": ["first", "divider", "afterFooter", "footer", "flatFooter"]},
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "part: \"divider\""
+    },
     "ListSectionBreak": {
       "family": "list", "version": 1, "protected": false,
       "summary": "The break above a page-kit section that has a positive gap: the gap in points, and whether no visible section precedes it. The previous section's footer stays a Footer above the break.",
@@ -1983,11 +1991,18 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "ChatIconTarget": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "Hit area of a header or composer icon button. The skin can draw its press feedback under the icon.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ScrollToBottom": {
       "family": "chat", "version": 2, "protected": false,
       "summary": "The round glass button over the chat history that scrolls down or jumps to the next mention, reaction or poll vote, with its icon and unread badge.",
       "parameters": ["kind", "count = 0"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"tap": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"scroller\", count: 3"
     },
     "VoiceMessage": {
@@ -2991,7 +3006,7 @@
     },
     "GalleryControlsBar": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\"), tools says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
+      "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\"), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
       "parameters": ["author", "tools", "hover = \"\""],
       "events": {"galleryDismiss": [0], "galleryClose": [0], "galleryAuthor": [0], "galleryDate": [0], "galleryHover": [2], "galleryTool": [1]}, "ids": ["background", "close", "photo", "name", "date", "zoomOut", "zoomIn", "rotate", "fastSave", "share", "more"], "roles": ["button"], "sizes": {},
       "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\"], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
@@ -3167,6 +3182,13 @@
       "allowedValues": {"kind": ["seek", "volume", "compactSeek", "compactVolume"]},
       "events": {"sliderScrub": [3], "sliderChange": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"progress\", position: 0.4, kind: \"seek\""
+    },
+    "VideoPlayerBar": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
+      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\""],
+      "events": {"sliderScrub": [3], "sliderChange": [2], "videoControl": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 510, position: 0.4, elapsed: \"00:01\", remaining: \"00:02\", volume: 0.8"
     },
     "MediaPlayerBar": {
       "family": "media", "version": 1, "protected": false,
@@ -5080,10 +5102,10 @@
     },
     "BrowserFrame": {
       "family": "webapp", "version": 1, "protected": false,
-      "summary": "The in-app browser window: its shadowed rounded panel and the clipped area that holds the tab bar, the find bar and the page.",
-      "parameters": [],
+      "summary": "The in-app browser window: its shadowed rounded panel and the clipped area that holds the tab bar, the find bar and the page. In a window that the system frames, the area fills the window.",
+      "parameters": ["framed = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": ""
+      "sample": "framed: false"
     },
     "BrowserTabIcon": {
       "family": "webapp", "version": 1, "protected": false,
@@ -7389,9 +7411,16 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: 41, topRadius: 26, bottomRadius: 0, clipped: true, press: \"highlight\""
     },
+    "CreatePhotoNameFrame": {
+      "family": "settings", "version": 1, "protected": false,
+      "summary": "The photo and name in New Group and New Channel. The caller supplies the photo picker at the requested size, the name field and its counter.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ChannelPhotoPlaceholder": {
       "family": "settings", "version": 1, "protected": false, "base": "EmptyState", "variant": "photoPlaceholder",
-      "summary": "The empty channel photo picker: a 52 point outlined circle with the camera icon. The caller supplies the tap target, accessibility and the chosen photo.",
+      "summary": "The empty channel photo picker: a circle with the camera icon. The caller supplies the tap target, accessibility and the chosen photo.",
       "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
@@ -7547,9 +7576,9 @@
     "SharePanel": {
       "family": "picker", "version": 1, "protected": true,
       "summary": "Share picker layout and optional footer actions. The body slot keeps recipient and comment inputs in the host.",
-      "parameters": ["caption", "destination", "selected", "link"],
+      "parameters": ["caption", "destination", "selected", "link", "heading = \"\""],
       "events": {"dismissTapped": [0], "primary": [0], "shareMenu": [1], "shareSendOptions": [0]}, "ids": [], "roles": [], "sizes": {},
-      "variants": ["caption: true, destination: false, selected: false, link: true"],
+      "variants": ["caption: true, destination: false, selected: false, link: true", "caption: false, destination: false, selected: false, link: false, heading: \"Forward to...\""],
       "sample": "caption: true, destination: false, selected: true, link: false"
     },
     "AuctionRaiseBidPill": {
@@ -7638,7 +7667,7 @@
     },
     "ShareTargetGrid": {
       "family": "list", "version": 1, "protected": false,
-      "summary": "The recipients of the share and forward sheet. cells are records with id, kind (peer, secret, ai, topic or separator), avatar, title (resolved for display), picked and row; the caller fills slot row(cell) with its list row. The built-in shows the rows as a list with the keyboard highlight; a skin may lay peers out as a grid and emit open(id) on a tap and menu(id) on a secondary click.",
+      "summary": "The recipients of the share and forward sheet. cells are records with id, kind (peer, secret, ai, topic or separator), avatar, title (resolved for display), picked, list (a forward, which Telegram Desktop shows as a list) and row; the caller fills slot row(cell) with its list row, sized by cell.metrics when the skin adds one. The built-in shows the rows as a list with the keyboard highlight; a skin may lay peers out as a grid and emit open(id) on a tap and menu(id) on a secondary click.",
       "parameters": ["cells", "highlighted = \"\""],
       "events": {"open": [1], "menu": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "cells: [[\"id\": \"p1\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Alex\", \"picked\": true, \"row\": [:]], [\"id\": \"p2\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Sam\", \"picked\": false, \"row\": [:]]], highlighted: \"p2\""
@@ -8299,7 +8328,7 @@
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The round glass scroll-to-top button over the chat list",
       "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"activate": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
     "SearchFieldOutline": {
@@ -9475,8 +9504,8 @@
     },
     "NewsFeedClip": {
       "family": "news", "version": 1, "protected": false,
-      "summary": "Clips the News feed pages under the header to rounded top corners: 20 points with the modern window chrome, 8 otherwise. The caller sizes it.",
-      "parameters": ["modern = false"],
+      "summary": "Clips the News feed pages under the header to rounded top corners: 20 points with the modern window chrome, 8 otherwise, none when square. The caller sizes it.",
+      "parameters": ["modern = false", "square = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "modern: true"
     },
@@ -10223,10 +10252,10 @@
     },
     "StepControl": {
       "family": "control", "version": 1, "protected": false,
-      "summary": "Discrete choices in a row, an inline control or a quota picker.",
-      "parameters": ["value", "steps", "markers = []", "variant = \"row\""],
+      "summary": "Discrete choices in a row, an inline control or a quota picker. Choosing a step emits select(id, index).",
+      "parameters": ["value", "steps", "markers = []", "variant = \"row\"", "id = \"\""],
       "allowedValues": {"variant": ["row", "inline", "quota", "accessible"]},
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"select": [2]}, "ids": [], "roles": [], "sizes": {},
       "sample": "value: 1, steps: [\"A\", \"B\"]"
     },
     "DesktopRadio": {
@@ -10436,6 +10465,13 @@
       "parameters": ["width", "caption", "single"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 100, caption: \"Balance\", single: true"
+    },
+    "MarketplaceGround": {
+      "family": "stars", "version": 1, "protected": false,
+      "summary": "The ground behind the gifts on sale; the gift tiles stand on it.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
     },
     "MarketplaceHeaderEdge": {
       "family": "stars", "version": 1, "protected": true,

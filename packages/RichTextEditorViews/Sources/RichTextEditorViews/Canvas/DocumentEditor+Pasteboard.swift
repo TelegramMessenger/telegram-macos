@@ -81,9 +81,8 @@ extension DocumentEditor {
     }
 
     private func plainTextWithTableBoundaries(in boxes: [CanvasBlock], from lo: Int, to hi: Int) -> String {
-        boxes.map { box -> String in
-            let a = max(lo, box.nodeStart), b = min(hi, box.nodeStart + box.nodeSize)
-            guard a < b else { return "" }
+        boxes.compactMap { box -> String? in
+            guard box.nodeStart <= hi, lo < box.nodeStart + box.nodeSize else { return nil }
             if let table = box as? TableBlockBox {
                 return table.cells.compactMap { row -> String? in
                     let cells = row.compactMap { selectedCellPlainText($0, from: lo, to: hi) }
@@ -93,8 +92,9 @@ extension DocumentEditor {
             if let quote = box as? BlockQuoteBox, !quote.collapsed {
                 return plainTextWithTableBoundaries(in: quote.children.boxes, from: lo, to: hi)
             }
-            return plainTextWithQuoteBoundaries(in: box.leafRegions(), from: lo, to: hi)
-        }.joined()
+            let texts = box.leafRegions().compactMap { region in region.localRange(from: lo, to: hi).map { region.text(in: $0) } }
+            return texts.isEmpty && !(box is BlockBox) ? nil : texts.joined(separator: "\n")
+        }.joined(separator: "\n")
     }
 
     private func structuralTablePlainText() -> String? {
@@ -107,20 +107,6 @@ extension DocumentEditor {
             }
             return selectedCells.joined(separator: "\t")
         }.joined(separator: "\n")
-    }
-
-    private func plainTextWithQuoteBoundaries(in regions: [LeafTextRegion], from lo: Int, to hi: Int) -> String {
-        var result = ""
-        var previous: TextNodeRef?
-        for region in regions {
-            guard let range = region.localRange(from: lo, to: hi) else { continue }
-            if case let .quoteAuthor(id) = region.ref, previous == .pullQuote(id) {
-                result += "\n"
-            }
-            result += region.text(in: range)
-            previous = region.ref
-        }
-        return result
     }
 
     public func copySelectionToPasteboard() {

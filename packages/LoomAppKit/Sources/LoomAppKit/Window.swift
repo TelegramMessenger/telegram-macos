@@ -54,8 +54,6 @@ open class Window: NSWindow, PlatformNamedWindow {
     public override var undoManager: UndoManager? { undoHistory ?? super.undoManager }
     public var onToggleFullScreen:((Bool)->Void)? = nil
 
-    public var isPushToTalkEquaivalent:((NSEvent)->Bool)?
-
     private let visibleObserver: ValuePromise<Bool> = ValuePromise(true, ignoreRepeated: true)
 
     public static var lastHandledControlClickTimestamp: CFTimeInterval?
@@ -292,7 +290,7 @@ open class Window: NSWindow, PlatformNamedWindow {
     open override func keyUp(with event: NSEvent) {}
     open override func flagsChanged(with event: NSEvent) {}
 
-    open override func performKeyEquivalent(with event: NSEvent) -> Bool { isPushToTalkEquaivalent?(event) ?? super.performKeyEquivalent(with: event) }
+    open override func performKeyEquivalent(with event: NSEvent) -> Bool { shortcuts.belongsToCall(event) || super.performKeyEquivalent(with: event) }
 
     open override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         if let responder, responder.responds(to: NSSelectorFromString("window")), responder.value(forKey: "window") as? NSWindow != self { return false }

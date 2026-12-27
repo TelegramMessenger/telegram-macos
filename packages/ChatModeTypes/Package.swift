@@ -34,6 +34,7 @@ package = Package(
         .package(path: "../TelegramMediaImages"), .package(path: "../InlineStickerLayer"),
         .package(path: "../OnDeviceSpeech"),
         .package(name: "InputView", path: "../InputView"),
+        .package(path: "../TelegramRust"),
     ] + (portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
     targets: [
         .target(name: "PreviewRanges"),
@@ -52,6 +53,7 @@ package = Package(
             .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
             .product(name: "ChatInputText", package: "InputView"), .product(name: "InlineText", package: "InlineStickerLayer"),
+            "TelegramRust",
         ] + (portableOnly ? [] : [.product(name: "PlatformTextMac", package: "PlatformMac", condition: .when(platforms: [.macOS]))]), exclude: portableOnly ? [] : ["Portable"]),
         .testTarget(name: "ChatModeTypesTests", dependencies: ["ChatModeTypes", "OnDeviceSpeech", "SharedCore", "TelegramTheme", "TelegramUtils"],
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),

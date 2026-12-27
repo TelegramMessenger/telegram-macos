@@ -62,8 +62,10 @@ impl AIFloatingPhysics {
     pub fn drag(&mut self, point: Point, dt: f64) {
         if dt > 0.0 {
             let instant = Vector::new((point.x - self.position.x) / dt, (point.y - self.position.y) / dt);
-            self.velocity =
-                Vector::new(self.velocity.dx * 0.35 + instant.dx * 0.65, self.velocity.dy * 0.35 + instant.dy * 0.65);
+            self.velocity = Vector::new(
+                self.velocity.dx * 0.35 + instant.dx * 0.65,
+                self.velocity.dy * 0.35 + instant.dy * 0.65,
+            );
         }
         self.position = point;
     }
@@ -71,8 +73,10 @@ impl AIFloatingPhysics {
     #[inline]
     pub fn release(&mut self, bounds: Rect, size: Size, margin: f64) {
         self.is_dragging = false;
-        let projected =
-            Point::new(self.position.x + self.velocity.dx * MOMENTUM, self.position.y + self.velocity.dy * MOMENTUM);
+        let projected = Point::new(
+            self.position.x + self.velocity.dx * MOMENTUM,
+            self.position.y + self.velocity.dy * MOMENTUM,
+        );
         self.target = Some(Self::clamp(projected, bounds, size, margin));
     }
 
@@ -97,9 +101,16 @@ impl AIFloatingPhysics {
         let max_x = (bounds.x + bounds.width) - margin - size.width / 2.0;
         let min_y = bounds.y + margin + size.height / 2.0;
         let max_y = (bounds.y + bounds.height) - margin - size.height / 2.0;
-        let x = if max_x < min_x { bounds.x + bounds.width / 2.0 } else { swift_min(swift_max(point.x, min_x), max_x) };
-        let y =
-            if max_y < min_y { bounds.y + bounds.height / 2.0 } else { swift_min(swift_max(point.y, min_y), max_y) };
+        let x = if max_x < min_x {
+            bounds.x + bounds.width / 2.0
+        } else {
+            swift_min(swift_max(point.x, min_x), max_x)
+        };
+        let y = if max_y < min_y {
+            bounds.y + bounds.height / 2.0
+        } else {
+            swift_min(swift_max(point.y, min_y), max_y)
+        };
         Point::new(x, y)
     }
 
@@ -170,6 +181,10 @@ impl AIFloatingPhysics {
             return Deformation { angle: 0.0, along: 1.0, across: 1.0 };
         }
         let along = 1.0 + amount;
-        Deformation { angle: self.stretch.dy.atan2(self.stretch.dx), along, across: 1.0 / along.sqrt() }
+        Deformation {
+            angle: self.stretch.dy.atan2(self.stretch.dx),
+            along,
+            across: 1.0 / along.sqrt(),
+        }
     }
 }

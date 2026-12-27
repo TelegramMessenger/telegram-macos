@@ -135,6 +135,15 @@ test "the affiliate reason reads its markdown link in the document" {
     expect(state("tx").rows[0].rightSpans == [["text": "Affiliate Program", "weight": "medium", "color": "accent", "link": "affiliate"]])
 }
 
+test "a gift of Stars from an unknown user names it with a link to Fragment" {
+    set(model: ["purpose": "payment", "flagGift": true, "value": 50, "date": 1786000000, "txId": ""])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[0].rightSpans == [["text": "Unknown User", "weight": "medium", "color": "accent", "link": "https://fragment.com/stars"]])
+    set(model: ["purpose": "payment", "value": 50, "date": 1786000000, "txId": "", "serviceId": "7", "accountId": "1", "peer": ["id": "7", "user": true, "compact": "Telegram"]])
+    handle("change", args: ["model"])
+    expect(state("tx").rows[0].rightSpans == [["text": "Unknown User", "weight": "medium", "color": "accent", "link": "https://fragment.com/stars"]])
+}
+
 test "an outgoing gift description inserts the name as plain text" {
     set(model: ["purpose": "starGift", "txId": "", "value": -10, "transactionPeer": ["id": "9", "name": "**Ann** [x](y)"], "gift": ["convertStars": 5, "saved": true]])
     handle("change", args: ["model"])
@@ -248,4 +257,15 @@ test "a gift attribute is named or given as a percentage, with its color" {
     expect(attributeRow(["kind": "model", "index": 0, "name": "M", "rarity": "legendary"]).badgeText == "legendary")
     expect(rarityInk(15) == "accent")
     expect(rarityInk("epic") == "#af52deff")
+}
+
+test "a preview that did not load keeps the receipt open and says so" {
+    scenario("previewFailed")
+    set(tx: [...tx, "buttonAction": "upgrade"])
+    handle("action")
+    advance(25)
+    expectCall("gifts.previewUpgrade", count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(!upgrading)
 }

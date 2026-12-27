@@ -1,7 +1,9 @@
+use crate::canvas::Preview;
 use crate::color_table::ColorTable;
 use crate::lab::{CHUNK, Encoder, Lab, light};
 use crate::profile::{self, Profile};
 use crate::table::{Levels, Table};
+use crate::unpack::Kind;
 
 pub trait Sample: Copy + PartialEq {
     fn index(self) -> usize;
@@ -120,6 +122,36 @@ fn product(value: u8, scale: u8) -> u8 {
 }
 
 impl Painter {
+    pub(crate) fn preview(&self, mut preview: Preview<'_>, row: &[u8], kind: Kind) {
+        if let Colors::Gray { is_inverted } = self.colors {
+            let mask = if is_inverted { 255 } else { 0 };
+            preview.add(row.iter().map(|value| value ^ mask));
+            return preview.finish::<1>(|[gray]| [gray, gray, gray, 255]);
+        }
+        if self.samples == 4 {
+            for (sum, &[r, g, b, a]) in preview.sums.as_chunks_mut::<4>().0.iter_mut().zip(row.as_chunks::<4>().0) {
+                let channel = |v| u16::from(product(v, a));
+                sum[0] += channel(b);
+                sum[1] += channel(g);
+                sum[2] += channel(r);
+                sum[3] += u16::from(a);
+            }
+            return preview.finish::<4>(|pixel| pixel);
+        }
+        if let Kind::Words { is_little_endian } = kind {
+            let words = row.as_chunks::<2>().0;
+            let level = |v: u16| ((u32::from(v) + 128) / 257) as u8;
+            if is_little_endian {
+                preview.add(words.iter().map(|word| level(u16::from_le_bytes(*word))));
+            } else {
+                preview.add(words.iter().map(|word| level(u16::from_be_bytes(*word))));
+            }
+        } else {
+            preview.add(row.iter().copied());
+        }
+        preview.finish(opaque);
+    }
+
     pub fn tones(&self) -> Vec<[u8; 4]> {
         match &self.colors {
             Colors::Tones(tones) => (0..self.levels).map(|level| tones.at(level)).collect(),
@@ -157,6 +189,19 @@ impl Painter {
         scale: impl Fn(S) -> u8 + Copy,
     ) {
         let samples = self.samples;
+        if samples == 2
+            && matches!(self.colors, Colors::Gray { is_inverted: false })
+            && matches!(self.blend, Blend::Associated | Blend::Unassociated)
+        {
+            let pairs = values.as_chunks::<2>().0;
+            let pixels = output.as_chunks_mut::<4>().0;
+            for (pixel, &[gray, alpha]) in pixels.iter_mut().zip(pairs) {
+                let (gray, alpha) = (scale(gray), scale(alpha));
+                let gray = if self.blend == Blend::Associated { gray.min(alpha) } else { product(gray, alpha) };
+                *pixel = [gray, gray, gray, alpha];
+            }
+            return;
+        }
         let blend = if self.is_managed && self.blend == Blend::Associated {
             self.lift(values, lifted);
             self.paint_colors(lifted, output, scale);

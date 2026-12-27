@@ -5,7 +5,7 @@ use crate::{
     Order, Span,
     address::is_safe,
     letters::{is_blank, utf16_length},
-    utf8, utf16,
+    utf16,
 };
 pub use lockdown::Labels;
 pub use page::wants_page;
@@ -61,12 +61,15 @@ pub fn read(
     let bytes = match data {
         [0xff, 0xfe, tail @ ..] => Cow::Owned(utf16(tail, Order::Little)?),
         [0xfe, 0xff, tail @ ..] => Cow::Owned(utf16(tail, Order::Big)?),
-        _ => Cow::Borrowed(utf8(data)?),
+        _ => Cow::Borrowed(data),
     };
-    if utf16_length(&bytes) > LIMIT {
+    let input = match bytes {
+        Cow::Borrowed(data) => std::str::from_utf8(utf8_body(data)).ok()?,
+        Cow::Owned(ref converted) => std::str::from_utf8(converted).ok()?,
+    };
+    if input.len() > LIMIT && utf16_length(input.as_bytes()) > LIMIT {
         return None;
     }
-    let input = std::str::from_utf8(&bytes).ok()?;
     let input = match labels {
         Some(labels) => lockdown::sanitize(input, labels, links)?,
         None => Cow::Borrowed(input),
@@ -153,6 +156,13 @@ impl Inline {
         self.strings.push_str(value);
         (start..self.strings.len()).into()
     }
+}
+
+fn utf8_body(data: &[u8]) -> &[u8] {
+    if cfg!(target_vendor = "apple") {
+        return data;
+    }
+    data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data)
 }
 
 fn starts_line(before: &str) -> bool {
@@ -344,8 +354,12 @@ fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Opt
     let mut in_link = false;
     while i < b.len() {
         let start = i;
+        let mut wide = false;
         while i < b.len() && !matches!(b[i], b'`' | b'#' | b'[' | b'>' | b'*' | b'_' | b'~' | b'|') {
-            if b[i] <= 32 || b[i] >= 128 {
+            if b[i] >= 128 {
+                wide = true;
+                in_link = false
+            } else if b[i] <= 32 {
                 in_link = false
             } else if b[i] == b':' && b[i..].starts_with(b"://") {
                 in_link = true
@@ -354,7 +368,7 @@ fn scan(s: &str, display: bool, links: &mut impl Links, out: &mut Inline) -> Opt
         }
         if i > start {
             out.text.push_str(&s[start..i]);
-            units += utf16_length(&b[start..i]);
+            units += if wide { utf16_length(&b[start..i]) } else { i - start };
             line = b[i - 1] == 10;
             continue;
         }

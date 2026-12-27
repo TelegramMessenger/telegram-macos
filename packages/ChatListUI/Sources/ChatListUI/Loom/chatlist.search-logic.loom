@@ -312,7 +312,7 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
     let rawRemoteLocalRows = count(rawRemoteLocalPeers) == 0 ? [] :
         (target == "savedMessages"
             ? map(rawRemoteLocalPeers, p => makeLocalPeerRow(p, accountPeerId, false, false, addLabel, miniAppLabel))
-            : map(rawRemoteLocalPeers, p => makeLocalPeerRow(p, accountPeerId, true, true, addLabel, miniAppLabel)))
+            : map(rawRemoteLocalPeers, p => makeLocalPeerRow(p, accountPeerId, true, listType == "", addLabel, miniAppLabel)))
 
     let seenAfterRemoteLocal = count(inRemoteGlobal) == 0 ? [] :
         (count(rawRemoteLocalPeers) == 0 ? localSeenIds : concatLists(localSeenIds, map(rawRemoteLocalPeers, p => p.id)))
@@ -359,9 +359,11 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
 
 func buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniAppLabel) {
     let skip = startsWith(query, "#") ? true : (startsWith(query, "$") ? true : (!(raw.includeChats ?? true) ? true : (raw.hasTags ?? false)))
-    let savedRow = !skip ? (raw.accountPeer != nil ? (isSavedMessagesQuery(query) ? [makeSavedMessagesRow(raw.accountPeer, accountPeerId)] : []) : []) : []
+    let savedRow = !skip && raw.accountPeer != nil && isSavedMessagesQuery(query) && matchesListType(raw.accountPeer, listType)
+        ? [makeSavedMessagesRow(raw.accountPeer, accountPeerId)] : []
     let hasSaved = count(savedRow) > 0
-    let linkRow = !skip ? (raw.inLinkPeer != nil ? ((!hasSaved || raw.inLinkPeer.id != accountPeerId) ? [makeLocalPeerRow(raw.inLinkPeer, accountPeerId, true, false, addLabel, miniAppLabel)] : []) : []) : []
+    let linkRow = !skip && raw.inLinkPeer != nil && (!hasSaved || raw.inLinkPeer.id != accountPeerId) && matchesListType(raw.inLinkPeer, listType)
+        ? [makeLocalPeerRow(raw.inLinkPeer, accountPeerId, true, false, addLabel, miniAppLabel)] : []
     let hasLink = count(linkRow) > 0
     let linkId = hasLink ? raw.inLinkPeer.id : ""
     let localInput = skip ? [] : dedupPeers(raw.localPeers ?? [])
@@ -369,7 +371,7 @@ func buildCommonLocalRows(raw, query, listType, accountPeerId, addLabel, miniApp
     let filteredLocal = needsFilter
         ? filter(localInput, p => (!hasSaved || p.id != accountPeerId) && (!hasLink || p.id != linkId) && (p.hasMainPeer ?? true) && matchesListType(p, listType))
         : localInput
-    let localRows = map(filteredLocal, p => makeLocalPeerRow(p, accountPeerId, true, true, addLabel, miniAppLabel))
+    let localRows = map(filteredLocal, p => makeLocalPeerRow(p, accountPeerId, true, listType == "", addLabel, miniAppLabel))
     return hasSaved ? (hasLink ? savedRow + linkRow + localRows : savedRow + localRows) : (hasLink ? linkRow + localRows : localRows)
 }
 

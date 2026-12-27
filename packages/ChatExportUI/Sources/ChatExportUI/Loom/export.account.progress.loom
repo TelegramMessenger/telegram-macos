@@ -21,7 +21,7 @@ func chat(id) = first(filterEq(chats, "id", id))
 
 func preparationLine(data) {
     let stage = isEmpty(data.stage) ? l10n("ExportData.Preparing") : stageTitle(data.stage)
-    return data.phase == "encrypting" ? encryptionLine(data) : (data.total > 0 ? "\(stage) — \(data.processed) of \(data.total)" : stage)
+    return data.phase == "encrypting" ? encryptionLine(data) : (data.total > 0 ? "\(stage) — \(l10n("VoiceOver.Common.ItemOf", data.processed, data.total))" : stage)
 }
 func preparationPercent(data) = data.phase == "encrypting" ? encryptionPercent(data, 99) : (data.total > 0 ? countPercent(data.processed, data.total, 100) : countPercent(data.chatIndex, data.chatCount, 100))
 func messageLine(data) = data.total > 0 ? messagesWithTotal(data) : (data.processed > 0 ? messagesWithoutTotal(data) : l10n("ChatExport.WaitingMedia"))

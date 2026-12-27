@@ -303,3 +303,24 @@ fn testSupersessionDedupReaimDeleteAndRenameDuringGlide() {
     renamed.assert_ended(jump_id(&renamed, 0), true, "C71 glide");
     assert_eq!(renamed.result.highlight_starts.iter().map(|h| h.key).collect::<Vec<_>>(), vec![RowKey(88_150)]);
 }
+
+#[test]
+fn testAReplyAfterAJumpNearTheEndKeepsTheNewestRowInView() {
+    let reply = run_checked(
+        Scenario::new("reply", ScenarioStart::Pinned, 40)
+            .at(2, ScenarioEvent::Jump(RowRef::R(298), JumpSpec::default()))
+            .at(
+                8,
+                ScenarioEvent::Insets {
+                    top_pt: None,
+                    bottom_pt: Some(660.0),
+                    curve: Some(MotionCurve::EaseOut { duration: 0.25 }),
+                },
+            ),
+        PositionConfiguration::new(),
+        None,
+        &[InvariantId::Presence, InvariantId::Rest],
+    );
+    let newest = reply.result.row(key(299), 39).unwrap();
+    assert_approx(newest.presented_bottom_pt(), 660.0 - Viewport::default().rest_gap_pt, 0.5, "reply");
+}

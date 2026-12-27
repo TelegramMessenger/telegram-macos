@@ -1,4 +1,5 @@
 use crate::aes::Aes256;
+use crate::base64;
 use crate::sha256::{Digest, Mac};
 use crate::wipe::wipe;
 
@@ -55,6 +56,70 @@ pub fn header(export_id: &[u8; EXPORT_ID], file_id: [u8; FILE_ID], index: u32, i
 
 pub fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+pub fn derive_key_bytes(password: &str, salt: &[u8], iterations: u32) -> Option<(Digest, Digest)> {
+    if password.is_empty() || salt.is_empty() || iterations == 0 {
+        return None;
+    }
+    let mut master = Mac::new(password.as_bytes()).stretch(salt, iterations);
+    let mac = Mac::new(&master);
+    let encryption = mac.authenticate(b"TGX1 encryption key\x01");
+    let authentication = mac.authenticate(b"TGX1 authentication key\x01");
+    wipe(&mut master);
+    Some((encryption, authentication))
+}
+
+pub fn hmac_sha256(key: &[u8], data: &[u8]) -> Digest {
+    Mac::new(key).authenticate(data)
+}
+
+pub fn ctr_apply(key: &Digest, iv: &[u8; 16], data: &mut [u8]) -> bool {
+    let nonce = [iv[0], iv[1], iv[2], iv[3], iv[4], iv[5], iv[6], iv[7]];
+    let block = u64::from_be_bytes([iv[8], iv[9], iv[10], iv[11], iv[12], iv[13], iv[14], iv[15]]);
+    let Some(offset) = block.checked_mul(16) else { return false };
+    Aes256::new(key).apply(nonce, offset, data);
+    true
+}
+
+pub fn password_check_bytes(auth_key: &Digest, export_id: &[u8; EXPORT_ID]) -> Digest {
+    let mut input = [0u8; 19 + EXPORT_ID];
+    input[..19].copy_from_slice(b"TGX1 password check");
+    input[19..].copy_from_slice(export_id);
+    Mac::new(auth_key).authenticate(&input)
+}
+
+pub fn seal_chunk(
+    plaintext: &[u8],
+    enc_key: &Digest,
+    auth_key: &Digest,
+    export_id: &[u8; EXPORT_ID],
+    file_id: [u8; FILE_ID],
+    index: u32,
+    is_last: bool,
+    nonce: [u8; NONCE],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(16 + plaintext.len() + TAG);
+    out.extend_from_slice(&nonce);
+    out.extend_from_slice(&[0; 8]);
+    let start = out.len();
+    out.extend_from_slice(plaintext);
+    Aes256::new(enc_key).apply(nonce, 0, &mut out[start..]);
+    let head = header(export_id, file_id, index, is_last);
+    let mac = Mac::new(auth_key);
+    let mut full = Vec::with_capacity(HEADER + out.len());
+    full.extend_from_slice(&head);
+    full.extend_from_slice(&out);
+    let tag = mac.authenticate(&full);
+    out.extend_from_slice(&tag);
+    out
+}
+
+pub fn chunk_script(file_id: &str, index: u32, sealed: &[u8]) -> Vec<u8> {
+    let mut script = format!("tgx(\"{file_id}\",{index},\"").into_bytes();
+    base64::encode(sealed, &mut script);
+    script.extend_from_slice(b"\");\n");
+    script
 }
 
 #[cfg(test)]

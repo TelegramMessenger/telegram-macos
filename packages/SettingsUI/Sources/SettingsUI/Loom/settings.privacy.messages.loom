@@ -68,7 +68,7 @@ on appear() { emit("change", "initial") }
 on change(name) {
     if name == "initial" && initial != nil && selection == nil {
         selection = initial.selection
-        if groupedCharges && initial.selection.mode == "paid" { chargeDraft = initial.selection }
+        if initial.selection.mode == "paid" { chargeDraft = initial.selection }
         exceptionCount = sum(initial.exceptionCounts)
     }
 }
@@ -114,7 +114,7 @@ on manualPrice(price) {
 on priceEdited(price) {
     if selection.mode == "paid" && price >= 1 && price <= maximumPrice() && price != selection.price {
         selection = ["mode": "paid", "price": price, "nanos": 0]
-        if groupedCharges { chargeDraft = selection }
+        chargeDraft = selection
     }
 }
 
@@ -227,8 +227,11 @@ if groupedCharges {
         VStack(spacing: 0) {
             ZStack { MessageOptions() }.fillWidth().grow()
             if selection != nil {
-                let canEdit = contactsAvailable()
-                AlertActions(ok: l10n(canEdit ? "Modal.Save" : "Modal.Done"), confirm: canEdit ? ["text": l10n("Modal.Cancel"), "isThird": false] : nil)
+                if contactsAvailable() {
+                    inline for cancel in [l10n("Modal.Cancel")] { AlertActions(ok: l10n("Modal.Save"), confirm: ["text": cancel, "isThird": false]) }
+                } else {
+                    inline for done in [l10n("Modal.Done")] { AlertActions(ok: done) }
+                }
             }
         }.fillHeight().fillWidth()
     }

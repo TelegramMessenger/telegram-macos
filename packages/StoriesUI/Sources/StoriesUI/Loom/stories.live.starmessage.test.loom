@@ -46,3 +46,12 @@ test "a pin shorter than a minute is shown in seconds" {
     set(amount: 10)
     expect(element("period").text == "1m pin in chat")
 }
+
+test "a tap before the balance is known does not ask for a top-up" {
+    set(amount: 50, wallet: ["available": false, "ready": false, "balance": 0, "nanos": 0])
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    set(wallet: ["available": true, "ready": true, "balance": 500, "nanos": 0])
+    handle("primary")
+    expectCall("ui.done", args: [["amount": 50, "topUp": false]], count: 1)
+}

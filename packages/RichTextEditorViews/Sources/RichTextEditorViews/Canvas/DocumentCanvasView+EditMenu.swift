@@ -144,6 +144,10 @@ extension DocumentCanvasSession {
     public func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
 
     func performCommand(_ name: String, sender: Any?) -> Bool {
+        let isVertical = name.contains("Up") || name.contains("Down")
+        if isVertical { layoutSubtreeIfNeeded() }
+        let goal = isVertical ? verticalGoal ?? caretRect(forGlobal: head).midX : nil
+        defer { verticalGoal = goal }
         switch name {
         case "cancelOperation:":
             guard hasMarkedText() else { return false }
@@ -157,38 +161,52 @@ extension DocumentCanvasSession {
         case "toggleBoldface:": toggleBold()
         case "toggleItalics:": toggleItalic()
         case "toggleUnderline:": toggleUnderline()
-        case "moveLeft:": setCaret(global: selFrom == selTo ? prevTextPosition(before: head) : selFrom)
-        case "moveRight:": setCaret(global: selFrom == selTo ? nextTextPosition(after: head) : selTo)
         case "moveUp:": moveVertically(down: false)
         case "moveDown:": moveVertically(down: true)
-        case "moveLeftAndModifySelection:": setSelectionHead(global: prevTextPosition(before: head))
-        case "moveRightAndModifySelection:": setSelectionHead(global: nextTextPosition(after: head))
-        case "moveUpAndModifySelection:": setSelectionHead(global: verticalPosition(from: head, down: false))
-        case "moveDownAndModifySelection:": setSelectionHead(global: verticalPosition(from: head, down: true))
-        case "moveWordLeft:": setCaret(global: tokenizer.wordBoundary(fromGlobal: head, forward: false))
-        case "moveWordRight:": setCaret(global: tokenizer.wordBoundary(fromGlobal: head, forward: true))
-        case "moveWordLeftAndModifySelection:": setSelectionHead(global: tokenizer.wordBoundary(fromGlobal: head, forward: false))
-        case "moveWordRightAndModifySelection:": setSelectionHead(global: tokenizer.wordBoundary(fromGlobal: head, forward: true))
-        case "moveToLeftEndOfLine:", "moveToBeginningOfLine:":
-            setCaret(global: tokenizer.lineBoundary(fromGlobal: head, forward: false))
-        case "moveToRightEndOfLine:", "moveToEndOfLine:":
-            setCaret(global: tokenizer.lineBoundary(fromGlobal: head, forward: true))
-        case "moveToLeftEndOfLineAndModifySelection:", "moveToBeginningOfLineAndModifySelection:":
-            setSelectionHead(global: tokenizer.lineBoundary(fromGlobal: head, forward: false))
-        case "moveToRightEndOfLineAndModifySelection:", "moveToEndOfLineAndModifySelection:":
-            setSelectionHead(global: tokenizer.lineBoundary(fromGlobal: head, forward: true))
-        case "moveToBeginningOfDocument:": setCaret(global: firstRenderableGlobal())
-        case "moveToEndOfDocument:": setCaret(global: lastRenderableGlobal())
-        case "moveToBeginningOfDocumentAndModifySelection:": setSelectionHead(global: firstRenderableGlobal())
-        case "moveToEndOfDocumentAndModifySelection:": setSelectionHead(global: lastRenderableGlobal())
         case "insertNewline:": insertNewline(sender)
         case "deleteBackward:": deleteBackward(sender)
         case "deleteForward:": deleteForward(sender)
-        case "deleteWordBackward:": deleteWordBackward(sender)
         case "insertTab:": insertTab(sender)
         case "insertBacktab:": insertBacktab(sender)
-        default: return false
+        default:
+            let movement = name.replacingOccurrences(of: "AndModifySelection:", with: ":").replacingOccurrences(of: "delete", with: "move")
+            guard let target = self.target(of: movement, extending: name.hasSuffix("AndModifySelection:")) else { return false }
+            if name.hasPrefix("delete") { delete(to: target, forward: name.hasSuffix("Forward:") || name.hasPrefix("deleteToEnd")) }
+            else if name.hasSuffix("AndModifySelection:") { setSelectionHead(global: target) }
+            else { setCaret(global: target) }
         }
         return true
+    }
+
+    private func target(of movement: String, extending: Bool) -> Int? {
+        let collapses = !extending && selFrom != selTo
+        switch movement {
+        case "moveLeft:": return collapses ? selFrom : prevTextPosition(before: head)
+        case "moveRight:": return collapses ? selTo : nextTextPosition(after: head)
+        case "moveUp:", "moveDown:": return verticalPosition(from: head, down: movement == "moveDown:")
+        case "pageUp:", "pageDown:": return pagePosition(down: movement == "pageDown:")
+        case "moveWordLeft:", "moveWordBackward:": return tokenizer.wordBoundary(fromGlobal: head, forward: false)
+        case "moveWordRight:", "moveWordForward:": return tokenizer.wordBoundary(fromGlobal: head, forward: true)
+        case "moveToLeftEndOfLine:", "moveToBeginningOfLine:": return tokenizer.lineBoundary(fromGlobal: head, forward: false)
+        case "moveToRightEndOfLine:", "moveToEndOfLine:": return tokenizer.lineBoundary(fromGlobal: head, forward: true)
+        case "moveParagraphBackward:":
+            guard let region = allLeafRegions().last(where: { $0.globalStart < head }) else { return firstRenderableGlobal() }
+            return region.globalStart + region.line(at: head - region.globalStart - 1).start
+        case "moveToNextParagraph:":
+            if let (region, local) = leafRegion(containingGlobal: head), case let line = region.line(at: local), line.next > line.end {
+                return region.globalStart + line.next
+            }
+            return allLeafRegions().first { $0.globalStart > head }?.globalStart ?? lastRenderableGlobal()
+        case "moveToBeginningOfDocument:": return firstRenderableGlobal()
+        case "moveToEndOfDocument:": return lastRenderableGlobal()
+        default: return nil
+        }
+    }
+
+    private func pagePosition(down: Bool) -> Int {
+        let caret = caretRect(forGlobal: head), distance = max(caret.height, visibleRect.height - caret.height)
+        let y = caret.midY + (down ? distance : -distance)
+        guard (0..<documentHeight).contains(y) else { return down ? lastRenderableGlobal() : firstRenderableGlobal() }
+        return closestGlobalPosition(to: CGPoint(x: verticalGoal ?? caret.midX, y: y))
     }
 }

@@ -11,7 +11,7 @@ mod scan;
 
 use std::ops::Range;
 
-pub use address::Address;
+pub use address::{Address, encoded};
 pub use telegram_encodings::{CodePage, Order, utf8, utf16};
 
 struct Refused;

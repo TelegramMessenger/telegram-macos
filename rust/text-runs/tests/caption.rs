@@ -74,3 +74,14 @@ fn checked_caption_length() {
     assert!(segments(&[span, span], &[]).is_none());
     assert_eq!(segments(&[span], &[]).unwrap().runs[0].upper, i32::MAX);
 }
+
+#[test]
+fn runs_keep_the_first_span_across_empty_spans_and_format_cuts() {
+    let empty = Span { length: i32::MIN, font: None, ink: None };
+    let first = Span { length: 3, ..empty };
+    let tail = Span { length: i32::MAX - 3, ..empty };
+    let link = Format { lower: 1, upper: i32::MAX - 1, kind: Link, value: 0 };
+    let caption = segments(&[empty, first, empty, tail, empty], &[link]).unwrap();
+    let runs: Vec<_> = caption.runs.iter().map(|r| (r.lower, r.upper, r.span)).collect();
+    assert_eq!(runs, [(0, 1, 1), (1, i32::MAX - 1, 1), (i32::MAX - 1, i32::MAX, 3)]);
+}

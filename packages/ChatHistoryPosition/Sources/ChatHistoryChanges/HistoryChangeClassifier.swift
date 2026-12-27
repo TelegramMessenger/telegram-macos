@@ -1,357 +1,331 @@
+import TelegramRust
+
+public final class HistoryChangeSession<ID: Hashable> {
+    @usableFromInline let id: UInt64
+    @usableFromInline var input: [UInt64] = []
+    @usableFromInline var output = [UInt64](repeating: 0, count: 128)
+    @usableFromInline var idToCode: [ID: UInt64] = [:]
+    @usableFromInline var extraIds: [ID] = []
+    @usableFromInline var prevCodes: [UInt64] = []
+
+    public init() {
+        let none: [UInt8] = []
+        id = telegram_chat_changes_open(0, none, 0).object ?? 0
+    }
+
+    deinit {
+        if id != 0 { _ = loom_bridge_free(id) }
+    }
+
+    @inlinable
+    public func classify(previous: [HistoryChangeRow<ID>], next: [HistoryChangeRow<ID>], viewport: HistoryChangeViewport<ID>) -> HistoryChanges<ID> {
+        ChangesCodec.classify(sessionId: id, previous: previous, next: next, viewport: viewport,
+                              input: &input, output: &output, idToCode: &idToCode, extraIds: &extraIds, prevCodes: &prevCodes)
+    }
+
+    @inlinable
+    public func plan(_ changes: HistoryChanges<ID>, viewport: HistoryChangeViewport<ID>, context: HistoryMotionContext<ID>) -> HistoryMotionPlan<ID> {
+        ChangesCodec.plan(sessionId: id, changes: changes, viewport: viewport, context: context,
+                          input: &input, output: &output, idToCode: &idToCode, codeToId: &extraIds)
+    }
+}
+
 public enum HistoryChangeClassifier {
     public static let heightTolerance: Double = 0.5
 
     @inlinable
     public static func classify<ID: Hashable>(previous: [HistoryChangeRow<ID>], next: [HistoryChangeRow<ID>],
                                               viewport: HistoryChangeViewport<ID>) -> HistoryChanges<ID> {
+        var input: [UInt64] = []
+        var output = [UInt64](repeating: 0, count: 128)
+        var idToCode: [ID: UInt64] = [:]
+        var extraIds: [ID] = []
+        var prevCodes: [UInt64] = []
+        return ChangesCodec.classify(sessionId: 0, previous: previous, next: next, viewport: viewport,
+                                     input: &input, output: &output, idToCode: &idToCode, extraIds: &extraIds, prevCodes: &prevCodes)
+    }
+}
+
+@usableFromInline
+enum ChangesCodec {
+    @inlinable
+    static func appendRow<ID: Hashable>(_ row: HistoryChangeRow<ID>, code: UInt64, replaces: UInt64?, to w: inout [UInt64]) {
+        w.append(code)
+        var packed = UInt64(row.kind.rawValue) | (UInt64(row.direction.rawValue) << 8) | (UInt64(row.delivery.rawValue) << 16)
+        if row.groupKey != nil { packed |= 1 << 24 }
+        if replaces != nil { packed |= 1 << 25 }
+        w.append(packed)
+        w.append(UInt64(bitPattern: row.groupKey ?? 0))
+        w.append(UInt64(bitPattern: row.contentRevision))
+        w.append(UInt64(bitPattern: row.attributeRevision))
+        w.append(row.height.bitPattern)
+        if let replaces { w.append(replaces) }
+    }
+
+    @usableFromInline
+    static func runCall(sessionId: UInt64, isPlan: Bool, input: [UInt64], output: inout [UInt64]) -> ([UInt64], Int)? {
+        let status = isPlan
+            ? telegram_chat_changes_plan(sessionId, input, input.count * 8, &output, output.count * 8)
+            : telegram_chat_changes_classify(sessionId, input, input.count * 8, &output, output.count * 8)
+        guard status == TELEGRAM_RUST_DONE else { return nil }
+        let needed = Int(output[0])
+        if needed <= output.count - 1 { return (output, 1) }
+        if sessionId != 0 {
+            var full = [UInt64](repeating: 0, count: needed)
+            let none: [UInt8] = []
+            guard telegram_chat_changes_take(sessionId, none, 0, &full, full.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+            return (full, 0)
+        }
+        var grown = [UInt64](repeating: 0, count: needed + 1)
+        let retry = isPlan
+            ? telegram_chat_changes_plan(0, input, input.count * 8, &grown, grown.count * 8)
+            : telegram_chat_changes_classify(0, input, input.count * 8, &grown, grown.count * 8)
+        guard retry == TELEGRAM_RUST_DONE else { return nil }
+        return (grown, 1)
+    }
+
+    @inlinable
+    static func classify<ID: Hashable>(sessionId: UInt64, previous: [HistoryChangeRow<ID>], next: [HistoryChangeRow<ID>],
+                                       viewport: HistoryChangeViewport<ID>, input: inout [UInt64], output: inout [UInt64],
+                                       idToCode: inout [ID: UInt64], extraIds: inout [ID], prevCodes: inout [UInt64]) -> HistoryChanges<ID> {
         if previous.isEmpty || next.isEmpty {
             if previous.isEmpty && next.isEmpty { return HistoryChanges() }
             return HistoryChanges(events: [.windowReplaced(removed: previous.count, inserted: next.count)])
         }
-        var builder = Builder(previous: previous, next: next, viewport: viewport)
-        return builder.run()
+        let prevCount = previous.count
+        idToCode.removeAll(keepingCapacity: true)
+        extraIds.removeAll(keepingCapacity: true)
+        prevCodes.removeAll(keepingCapacity: true)
+        idToCode.reserveCapacity(prevCount + 16)
+        var allUnique = true
+        for i in 0..<prevCount {
+            let id = previous[i].id
+            let code = UInt64(i)
+            if let old = idToCode.updateValue(code, forKey: id) {
+                if allUnique {
+                    prevCodes.reserveCapacity(prevCount)
+                    for j in 0..<i { prevCodes.append(UInt64(j)) }
+                    allUnique = false
+                }
+                idToCode[id] = old
+                prevCodes.append(old)
+            } else if !allUnique {
+                prevCodes.append(code)
+            }
+        }
+        let anchorCode = viewport.anchor.flatMap { idToCode[$0] }
+        input.removeAll(keepingCapacity: true)
+        input.reserveCapacity(5 + viewport.visible.count + (prevCount + next.count) * 6 + 16)
+        let flags: UInt64 = (viewport.following ? 1 : 0) | (viewport.containsNewest ? 2 : 0) | (anchorCode != nil ? 4 : 0)
+        input.append(flags)
+        input.append(anchorCode ?? 0)
+        input.append(UInt64(prevCount))
+        input.append(UInt64(next.count))
+        let visCountPos = input.count
+        input.append(0)
+        var visCount: UInt64 = 0
+        for id in viewport.visible {
+            if let code = idToCode[id] {
+                input.append(code)
+                visCount += 1
+            }
+        }
+        input[visCountPos] = visCount
+
+        @inline(__always)
+        func internExtra(_ id: ID) -> UInt64 {
+            let nextCode = UInt64(prevCount + extraIds.count)
+            if let old = idToCode.updateValue(nextCode, forKey: id) {
+                idToCode[id] = old
+                return old
+            }
+            extraIds.append(id)
+            return nextCode
+        }
+
+        for i in 0..<prevCount {
+            let row = previous[i]
+            let code = allUnique ? UInt64(i) : prevCodes[i]
+            let rep = row.replaces.map(internExtra)
+            appendRow(row, code: code, replaces: rep, to: &input)
+        }
+        var matchIndex = 0
+        for i in 0..<next.count {
+            let row = next[i]
+            let code: UInt64
+            if matchIndex < prevCount, previous[matchIndex].id == row.id {
+                code = allUnique ? UInt64(matchIndex) : prevCodes[matchIndex]
+                matchIndex += 1
+            } else {
+                let nextCode = UInt64(prevCount + extraIds.count)
+                if let existing = idToCode.updateValue(nextCode, forKey: row.id) {
+                    idToCode[row.id] = existing
+                    code = existing
+                    let idx = Int(existing)
+                    if idx < prevCount, previous[idx].id == row.id { matchIndex = idx + 1 }
+                } else {
+                    code = nextCode
+                    extraIds.append(row.id)
+                }
+            }
+            let rep = row.replaces.map(internExtra)
+            appendRow(row, code: code, replaces: rep, to: &input)
+        }
+        guard let (words, start) = runCall(sessionId: sessionId, isPlan: false, input: input, output: &output) else {
+            return HistoryChanges()
+        }
+        @inline(__always)
+        func resolve(_ raw: UInt64) -> ID {
+            let idx = Int(raw)
+            return idx < prevCount ? previous[idx].id : extraIds[idx - prevCount]
+        }
+        var c = start
+        let commonCount = Int(words[c]); let arrivalsCount = Int(words[c + 1]); let eventsCount = Int(words[c + 2]); c += 3
+        var arrivals: [ID] = []
+        if arrivalsCount > 0 {
+            arrivals.reserveCapacity(arrivalsCount)
+            for _ in 0..<arrivalsCount { arrivals.append(resolve(words[c])); c += 1 }
+        }
+        func readIds() -> [ID] {
+            let n = Int(words[c]); c += 1
+            guard n > 0 else { return [] }
+            var out: [ID] = []
+            out.reserveCapacity(n)
+            for _ in 0..<n { out.append(resolve(words[c])); c += 1 }
+            return out
+        }
+        func loc(_ raw: UInt64) -> HistoryChangeLocation {
+            HistoryChangeLocation(rawValue: UInt8(truncatingIfNeeded: raw)) ?? .visible
+        }
+        var events: [HistoryChangeEvent<ID>] = []
+        events.reserveCapacity(eventsCount)
+        for _ in 0..<eventsCount {
+            let header = words[c]; c += 1
+            let sub = (header >> 8) & 0xFF
+            switch header & 0xFF {
+            case 0: events.append(.appendedAtBottom(readIds(), HistoryRowDirection(rawValue: UInt8(sub)) ?? .none))
+            case 1: events.append(.ownSendStarted(readIds()))
+            case 2: events.append(.ownSendCompleted(readIds()))
+            case 3: events.append(.ownSendFailed(readIds()))
+            case 4: events.append(.insertedAbove(readIds()))
+            case 5: events.append(.insertedBelow(readIds()))
+            case 6: events.append(.inserted(readIds(), loc(sub)))
+            case 7: events.append(.deleted(readIds(), loc(sub)))
+            case 8: events.append(.edited(resolve(words[c]), loc(sub))); c += 1
+            case 9: events.append(.resized(resolve(words[c]), loc(sub))); c += 1
+            case 10: events.append(.attributesChanged(resolve(words[c]), loc(sub))); c += 1
+            case 11: events.append(.regrouped(removed: readIds(), inserted: readIds(), loc(sub)))
+            case 12: events.append(.dateHeaderChanged(removed: readIds(), inserted: readIds()))
+            case 13: events.append(.replaced(old: resolve(words[c]), new: resolve(words[c + 1]), loc(sub))); c += 2
+            case 14: events.append(.moved(readIds()))
+            default: events.append(.windowReplaced(removed: Int(words[c]), inserted: Int(words[c + 1]))); c += 2
+            }
+        }
+        return HistoryChanges(events: events, arrivals: arrivals, commonCount: commonCount)
     }
 
-    @usableFromInline
-    struct Builder<ID: Hashable> {
-        @usableFromInline typealias Row = HistoryChangeRow<ID>
-
-        @usableFromInline let previous: [Row]
-        @usableFromInline let next: [Row]
-        @usableFromInline let viewport: HistoryChangeViewport<ID>
-        @usableFromInline var previousIndex: [ID: Int] = [:]
-        @usableFromInline var previousUnique = true
-        @usableFromInline var matchedPrevious: [Bool]
-        @usableFromInline var nextPrevious: [Int]
-        @usableFromInline var replacements: [Bool] = []
-        @usableFromInline var newestVisible = Int.max
-        @usableFromInline var oldestVisible = Int.min
-        @usableFromInline var anchorIndex: Int?
-        @usableFromInline var changes = HistoryChanges<ID>()
-
-        @inlinable
-        init(previous: [Row], next: [Row], viewport: HistoryChangeViewport<ID>) {
-            self.previous = previous
-            self.next = next
-            self.viewport = viewport
-            self.matchedPrevious = [Bool](repeating: false, count: previous.count)
-            self.nextPrevious = [Int](repeating: -1, count: next.count)
+    @inlinable
+    static func plan<ID: Hashable>(sessionId: UInt64, changes: HistoryChanges<ID>, viewport: HistoryChangeViewport<ID>,
+                                   context: HistoryMotionContext<ID>, input: inout [UInt64], output: inout [UInt64],
+                                   idToCode: inout [ID: UInt64], codeToId: inout [ID]) -> HistoryMotionPlan<ID> {
+        guard !changes.events.isEmpty else { return HistoryMotionPlan() }
+        idToCode.removeAll(keepingCapacity: true)
+        codeToId.removeAll(keepingCapacity: true)
+        @inline(__always)
+        func intern(_ id: ID) -> UInt64 {
+            let nextCode = UInt64(codeToId.count)
+            if let old = idToCode.updateValue(nextCode, forKey: id) {
+                idToCode[id] = old
+                return old
+            }
+            codeToId.append(id)
+            return nextCode
         }
-
-        @inlinable
-        mutating func run() -> HistoryChanges<ID> {
-            previousIndex.reserveCapacity(previous.count)
-            for index in previous.indices {
-                previousIndex[previous[index].id] = index
-            }
-            previousUnique = previousIndex.count == previous.count
-            for id in viewport.visible {
-                guard let index = previousIndex[id] else { continue }
-                newestVisible = min(newestVisible, index)
-                oldestVisible = max(oldestVisible, index)
-            }
-            anchorIndex = viewport.anchor.flatMap { previousIndex[$0] }
-            matchDirect()
-            matchReplacements()
-            if changes.commonCount == 0 {
-                return HistoryChanges(events: [.windowReplaced(removed: previous.count, inserted: next.count)])
-            }
-            var replaced: [HistoryChangeEvent<ID>] = []
-            var completed: [ID] = []
-            var failed: [ID] = []
-            var updates: [HistoryChangeEvent<ID>] = []
-            var moved: [ID] = []
-            var highestPrevious = -1
-            let hasReplacements = !replacements.isEmpty
-            for index in next.indices {
-                let p = nextPrevious[index]
-                guard p >= 0 else { continue }
-                let oldDelivery = previous[p].delivery
-                let newDelivery = next[index].delivery
-                let isReplacement = hasReplacements && replacements[index]
-                if !isReplacement {
-                    if p < highestPrevious {
-                        moved.append(next[index].id)
-                    } else {
-                        highestPrevious = p
-                    }
-                }
-                if oldDelivery == .sending, newDelivery != .sending {
-                    if newDelivery == .failed {
-                        failed.append(next[index].id)
-                    } else if isReplacement || newDelivery == .sent {
-                        completed.append(next[index].id)
-                    }
-                } else if isReplacement {
-                    replaced.append(.replaced(old: previous[p].id, new: next[index].id, location(previous: p)))
-                    continue
-                }
-                if let update = update(previousIndex: p, nextIndex: index) {
-                    updates.append(update)
-                }
-            }
-            let insertions = classifyRuns(into: &replaced)
-            let deletions = classifyDeletions()
-            var events: [HistoryChangeEvent<ID>] = []
-            events.reserveCapacity(insertions.count + deletions.count + updates.count + replaced.count + 4)
-            events.append(contentsOf: insertions.live)
-            appendEvent(completed, to: &events, as: HistoryChangeEvent.ownSendCompleted)
-            appendEvent(failed, to: &events, as: HistoryChangeEvent.ownSendFailed)
-            events.append(contentsOf: insertions.pages)
-            events.append(contentsOf: insertions.middle)
-            events.append(contentsOf: replaced)
-            events.append(contentsOf: deletions.events)
-            let headersRemoved = deletions.headers
-            let headersInserted = insertions.headers
-            if !headersRemoved.isEmpty || !headersInserted.isEmpty {
-                events.append(.dateHeaderChanged(removed: headersRemoved, inserted: headersInserted))
-            }
-            events.append(contentsOf: updates)
-            appendEvent(moved, to: &events, as: HistoryChangeEvent.moved)
-            changes.events = events
-            return changes
+        var encodedEvents: [UInt64] = []
+        encodedEvents.reserveCapacity(changes.events.count * 4)
+        func appendIds(_ ids: [ID]) {
+            encodedEvents.append(UInt64(ids.count))
+            for id in ids { encodedEvents.append(intern(id)) }
         }
-
-        @inlinable
-        mutating func matchDirect() {
-            let unique = previousUnique
-            var expected = unique ? 0 : previous.count
-            for index in next.indices {
-                let p: Int
-                if unique, expected < previous.count, previous[expected].id == next[index].id {
-                    p = expected
-                } else if let found = previousIndex[next[index].id] {
-                    p = found
-                } else {
-                    expected = previous.count
-                    continue
-                }
-                guard !matchedPrevious[p] else { continue }
-                expected = p + 1
-                matchedPrevious[p] = true
-                nextPrevious[index] = p
-                changes.commonCount += 1
+        for event in changes.events {
+            switch event {
+            case let .appendedAtBottom(ids, dir): encodedEvents.append(UInt64(dir.rawValue) << 8); appendIds(ids)
+            case let .ownSendStarted(ids): encodedEvents.append(1); appendIds(ids)
+            case let .ownSendCompleted(ids): encodedEvents.append(2); appendIds(ids)
+            case let .ownSendFailed(ids): encodedEvents.append(3); appendIds(ids)
+            case let .insertedAbove(ids): encodedEvents.append(4); appendIds(ids)
+            case let .insertedBelow(ids): encodedEvents.append(5); appendIds(ids)
+            case let .inserted(ids, loc): encodedEvents.append(6 | (UInt64(loc.rawValue) << 8)); appendIds(ids)
+            case let .deleted(ids, loc): encodedEvents.append(7 | (UInt64(loc.rawValue) << 8)); appendIds(ids)
+            case let .edited(id, loc): encodedEvents.append(8 | (UInt64(loc.rawValue) << 8)); encodedEvents.append(intern(id))
+            case let .resized(id, loc): encodedEvents.append(9 | (UInt64(loc.rawValue) << 8)); encodedEvents.append(intern(id))
+            case let .attributesChanged(id, loc): encodedEvents.append(10 | (UInt64(loc.rawValue) << 8)); encodedEvents.append(intern(id))
+            case let .regrouped(removed, inserted, loc): encodedEvents.append(11 | (UInt64(loc.rawValue) << 8)); appendIds(removed); appendIds(inserted)
+            case let .dateHeaderChanged(removed, inserted): encodedEvents.append(12); appendIds(removed); appendIds(inserted)
+            case let .replaced(old, new, loc):
+                encodedEvents.append(13 | (UInt64(loc.rawValue) << 8))
+                encodedEvents.append(intern(old))
+                encodedEvents.append(intern(new))
+            case let .moved(ids): encodedEvents.append(14); appendIds(ids)
+            case let .windowReplaced(removed, inserted): encodedEvents.append(15); encodedEvents.append(UInt64(removed)); encodedEvents.append(UInt64(inserted))
             }
         }
-
-        @inlinable
-        mutating func matchReplacements() {
-            guard changes.commonCount < next.count else { return }
-            for index in next.indices where nextPrevious[index] < 0 {
-                guard let replaces = next[index].replaces, let p = previousIndex[replaces], !matchedPrevious[p] else { continue }
-                matchedPrevious[p] = true
-                nextPrevious[index] = p
-                if replacements.isEmpty { replacements = [Bool](repeating: false, count: next.count) }
-                replacements[index] = true
-                changes.commonCount += 1
+        input.removeAll(keepingCapacity: true)
+        input.reserveCapacity(4 + codeToId.count * 2 + encodedEvents.count)
+        let flags = UInt64(context.suppression.rawValue)
+            | (context.engineFollows ? (1 << 8) : 0)
+            | (context.animatesChanges ? (1 << 9) : 0)
+            | (viewport.following ? (1 << 10) : 0)
+            | (viewport.containsNewest ? (1 << 11) : 0)
+        input.append(flags)
+        input.append(context.composerGap.bitPattern)
+        input.append(UInt64(codeToId.count))
+        input.append(UInt64(changes.events.count))
+        for id in codeToId {
+            input.append((context.visibleAfter(id) ? 1 : 0) | (viewport.visible.contains(id) ? 2 : 0))
+            input.append(context.height(id).bitPattern)
+        }
+        input.append(contentsOf: encodedEvents)
+        guard let (words, start) = runCall(sessionId: sessionId, isPlan: true, input: input, output: &output) else {
+            return HistoryMotionPlan()
+        }
+        var c = start
+        let pf = words[c]
+        let stylesCount = Int(words[c + 1]); let enterCount = Int(words[c + 2])
+        let exitCount = Int(words[c + 3]); let reshapedCount = Int(words[c + 4]); let hiddenCount = Int(words[c + 5])
+        c += 6
+        var plan = HistoryMotionPlan<ID>()
+        plan.slides = (pf & 1) != 0
+        plan.resizes = (pf & 2) != 0
+        plan.follows = (pf & 4) != 0
+        plan.policies.reserveCapacity(stylesCount)
+        for i in 0..<stylesCount {
+            let style = HistoryMotionStyle(rawValue: UInt8(truncatingIfNeeded: words[c])) ?? .none
+            c += 1
+            plan.policies.append(HistoryMotionPolicy(event: changes.events[i], style: style))
+        }
+        if enterCount > 0 {
+            plan.enter.reserveCapacity(enterCount)
+            for _ in 0..<enterCount {
+                let id = codeToId[Int(words[c])]
+                let kind = words[c + 1]
+                let value = Double(bitPattern: words[c + 2])
+                c += 3
+                plan.enter[id] = kind == 0 ? .slide(value) : (kind == 1 ? .rise(value) : .fade)
             }
         }
-
-        @inlinable
-        func location(previous p: Int) -> HistoryChangeLocation {
-            if !previousUnique && viewport.visible.contains(previous[p].id) {
-                return .visible
-            }
-            if newestVisible <= oldestVisible {
-                if p < newestVisible { return .below }
-                if p > oldestVisible { return .above }
-                return .visible
-            }
-            if let anchorIndex {
-                return p < anchorIndex ? .below : .above
-            }
-            return .above
+        if exitCount > 0 {
+            plan.exit.reserveCapacity(exitCount)
+            for _ in 0..<exitCount { plan.exit.insert(codeToId[Int(words[c])]); c += 1 }
         }
-
-        @inlinable
-        func update(previousIndex p: Int, nextIndex n: Int) -> HistoryChangeEvent<ID>? {
-            if previous[p].groupKey != next[n].groupKey {
-                return .regrouped(removed: [], inserted: [next[n].id], location(previous: p))
-            }
-            if previous[p].contentRevision != next[n].contentRevision {
-                return .edited(next[n].id, location(previous: p))
-            }
-            if abs(previous[p].height - next[n].height) > HistoryChangeClassifier.heightTolerance {
-                return .resized(next[n].id, location(previous: p))
-            }
-            if previous[p].attributeRevision != next[n].attributeRevision {
-                return .attributesChanged(next[n].id, location(previous: p))
-            }
-            return nil
+        if reshapedCount > 0 {
+            plan.reshaped.reserveCapacity(reshapedCount)
+            for _ in 0..<reshapedCount { plan.reshaped.insert(codeToId[Int(words[c])]); c += 1 }
         }
-
-        @usableFromInline
-        struct Insertions {
-            @usableFromInline var live: [HistoryChangeEvent<ID>] = []
-            @usableFromInline var pages: [HistoryChangeEvent<ID>] = []
-            @usableFromInline var middle: [HistoryChangeEvent<ID>] = []
-            @usableFromInline var headers: [ID] = []
-
-            @inlinable init() {}
-
-            @inlinable var count: Int { live.count + pages.count + middle.count + 1 }
+        if hiddenCount > 0 {
+            plan.hiddenArrivals.reserveCapacity(hiddenCount)
+            for _ in 0..<hiddenCount { plan.hiddenArrivals.append(codeToId[Int(words[c])]); c += 1 }
         }
-
-        @usableFromInline
-        struct Deletions {
-            @usableFromInline var events: [HistoryChangeEvent<ID>] = []
-            @usableFromInline var headers: [ID] = []
-
-            @inlinable init() {}
-
-            @inlinable var count: Int { events.count + 1 }
-        }
-
-        @inlinable
-        mutating func classifyRuns(into replaced: inout [HistoryChangeEvent<ID>]) -> Insertions {
-            var result = Insertions()
-            guard changes.commonCount < next.count else { return result }
-            func isMatched(_ index: Int) -> Bool { nextPrevious[index] >= 0 }
-            let contentStart = next.indices.first { isMatched($0) && next[$0].isContent }
-            let newestContent = contentStart ?? next.indices.first(where: isMatched) ?? Int.max
-            let oldestContent = next.indices.reversed().first { isMatched($0) && (contentStart == nil || next[$0].isContent) } ?? Int.min
-            var consumedNext: [Bool] = []
-            var incoming: [ID] = []
-            var outgoing: [ID] = []
-            var sending: [ID] = []
-            var below: [ID] = []
-            var above: [ID] = []
-            var cursor = 0
-            while cursor < next.count {
-                guard !isMatched(cursor) else {
-                    cursor += 1
-                    continue
-                }
-                let start = cursor
-                while cursor < next.count, !isMatched(cursor) {
-                    cursor += 1
-                }
-                let end = cursor - 1
-                let newer = start > 0 ? nextPrevious[start - 1] : -1
-                let older = cursor < next.count ? nextPrevious[cursor] : previous.count
-                swapPlaceholders(start: start, end: end, newer: newer, older: older, consumedNext: &consumedNext, into: &replaced)
-                let hasConsumed = !consumedNext.isEmpty
-                let atLiveEdge = start < newestContent && viewport.containsNewest
-                var ids: [ID] = []
-                for index in start ... end where !hasConsumed || !consumedNext[index] {
-                    let row = next[index]
-                    if row.kind == .dateHeader {
-                        result.headers.append(row.id)
-                    } else if !atLiveEdge || row.kind == .separator {
-                        ids.append(row.id)
-                    } else if row.direction == .outgoing {
-                        if row.delivery == .sending { sending.append(row.id) } else { outgoing.append(row.id) }
-                    } else {
-                        incoming.append(row.id)
-                    }
-                }
-                guard !ids.isEmpty else { continue }
-                if start < newestContent && !atLiveEdge {
-                    below.append(contentsOf: ids)
-                } else if end > oldestContent {
-                    above.append(contentsOf: ids)
-                } else {
-                    result.middle.append(.inserted(ids, runLocation(newer: newer, older: older)))
-                }
-            }
-            appendEvent(sending, to: &result.live, as: HistoryChangeEvent.ownSendStarted)
-            appendEvent(outgoing, to: &result.live) { .appendedAtBottom($0, .outgoing) }
-            appendEvent(incoming, to: &result.live) { .appendedAtBottom($0, .incoming) }
-            appendEvent(below, to: &result.pages, as: HistoryChangeEvent.insertedBelow)
-            appendEvent(above, to: &result.pages, as: HistoryChangeEvent.insertedAbove)
-            changes.arrivals = sending + outgoing + incoming
-            return result
-        }
-
-        @inlinable
-        func appendEvent(_ ids: [ID], to events: inout [HistoryChangeEvent<ID>], as makeEvent: ([ID]) -> HistoryChangeEvent<ID>) {
-            if !ids.isEmpty { events.append(makeEvent(ids)) }
-        }
-
-        @inlinable
-        func runLocation(newer: Int, older: Int) -> HistoryChangeLocation {
-            let newerLocation = newer >= 0 && newer < previous.count ? location(previous: newer) : nil
-            let olderLocation = older >= 0 && older < previous.count ? location(previous: older) : nil
-            if newerLocation == .visible || olderLocation == .visible {
-                return .visible
-            }
-            if newerLocation == .above || olderLocation == .above {
-                return .above
-            }
-            if newerLocation == .below || olderLocation == .below {
-                return .below
-            }
-            return .visible
-        }
-
-        @inlinable
-        mutating func swapPlaceholders(start: Int, end: Int, newer: Int, older: Int, consumedNext: inout [Bool], into replaced: inout [HistoryChangeEvent<ID>]) {
-            guard newer >= -1, older <= previous.count, newer + 1 < older else { return }
-            var removedGroup: [ID] = []
-            var insertedGroup: [ID] = []
-            var matchedGroups: [Int64: Bool] = [:]
-            var groupLocation: HistoryChangeLocation?
-            lazy var rowsByGroup = Dictionary(grouping: start...end) { next[$0].groupKey }
-            var candidate = start
-            for p in (newer + 1)..<older where !matchedPrevious[p] {
-                if previous[p].kind == .placeholder {
-                    while candidate <= end, (!consumedNext.isEmpty && consumedNext[candidate]) || next[candidate].kind == .dateHeader {
-                        candidate += 1
-                    }
-                    guard candidate <= end else { continue }
-                    matchedPrevious[p] = true
-                    if consumedNext.isEmpty { consumedNext = [Bool](repeating: false, count: next.count) }
-                    consumedNext[candidate] = true
-                    replaced.append(.replaced(old: previous[p].id, new: next[candidate].id, location(previous: p)))
-                    candidate += 1
-                    continue
-                }
-                guard let key = previous[p].groupKey else { continue }
-                if matchedGroups[key] == nil {
-                    let indexed = end - start + 1 >= 64 && matchedGroups.count >= 8, before = insertedGroup.count
-                    let positions = indexed ? (rowsByGroup[key] ?? []) : []
-                    for offset in indexed ? positions.indices : start..<(end + 1) {
-                        let index = indexed ? positions[offset] : offset
-                        guard (consumedNext.isEmpty || !consumedNext[index]) && (indexed || next[index].groupKey == key) else { continue }
-                        if consumedNext.isEmpty { consumedNext = [Bool](repeating: false, count: next.count) }
-                        consumedNext[index] = true
-                        insertedGroup.append(next[index].id)
-                    }
-                    matchedGroups[key] = insertedGroup.count != before
-                }
-                guard matchedGroups[key] == true else { continue }
-                matchedPrevious[p] = true
-                removedGroup.append(previous[p].id)
-                groupLocation = groupLocation ?? location(previous: p)
-            }
-            if let groupLocation { replaced.append(.regrouped(removed: removedGroup, inserted: insertedGroup, groupLocation)) }
-        }
-
-        @inlinable
-        mutating func classifyDeletions() -> Deletions {
-            var result = Deletions()
-            guard changes.commonCount < previous.count else { return result }
-            var visible: [ID] = []
-            var above: [ID] = []
-            var below: [ID] = []
-            for p in previous.indices where !matchedPrevious[p] {
-                if previous[p].kind == .dateHeader {
-                    result.headers.append(previous[p].id)
-                    continue
-                }
-                switch location(previous: p) {
-                case .visible:
-                    visible.append(previous[p].id)
-                case .above:
-                    above.append(previous[p].id)
-                case .below:
-                    below.append(previous[p].id)
-                }
-            }
-            appendEvent(visible, to: &result.events) { .deleted($0, .visible) }
-            appendEvent(below, to: &result.events) { .deleted($0, .below) }
-            appendEvent(above, to: &result.events) { .deleted($0, .above) }
-            return result
-        }
+        return plan
     }
 }

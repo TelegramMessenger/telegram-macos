@@ -19,7 +19,7 @@ extension DocumentEditor {
     func characterFormatTargets() -> [CharacterFormatTarget] {
         var targets: [CharacterFormatTarget] = []
         func append(_ region: LeafTextRegion, _ range: Range<Int>) {
-            targets.append((region.layout.flow.text, NSRange(range), region.ref))
+            if !Self.regionIsCode(region.ref) { targets.append((region.layout.flow.text, NSRange(range), region.ref)) }
         }
         if let regions = tableStructuralSelectionRegions() {
             for region in regions where region.length > 0 { append(region, 0..<region.length) }
@@ -27,15 +27,6 @@ extension DocumentEditor {
             forEachTextRange(from: selFrom, to: selTo, append)
         }
         return targets
-    }
-
-    func selectionIsEntirelyInCodeLanguageRegion() -> Bool {
-        let targets = characterFormatTargets()
-        guard !targets.isEmpty else { return isCollapsedTextCaret && isCodeLanguagePosition(head) }
-        return targets.allSatisfy { target in
-            if case .codeLanguage = target.ref { return true }
-            return false
-        }
     }
 
     private func selectionHas(_ format: PendingFormatToggle, in targets: [CharacterFormatTarget]) -> Bool {
@@ -51,7 +42,7 @@ extension DocumentEditor {
     }
 
     private func toggle(_ format: PendingFormatToggle) {
-        guard !selectionIsEntirelyInCodeLanguageRegion() else { return }
+        if isCollapsedTextCaret, caretIsInCodeRegion() { return }
         if isCollapsedTextCaret {
             pendingFormatToggles.formSymmetricDifference([format])
             needsDisplay = true

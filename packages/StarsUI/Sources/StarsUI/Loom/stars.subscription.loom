@@ -59,7 +59,13 @@ on primary() {
         } else {
             finished = true
             if subscription.refulfil {
-                stars.fulfilSubscription(subscription.id)
+                button = [...button, "enabled": false, "loading": true]
+                try { await stars.fulfilSubscription(subscription.id) } catch err {
+                    finished = false
+                    button = [...button, "enabled": true, "loading": false]
+                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                    return
+                }
             } else if subscription.status == "cancelled" {
                 stars.setSubscriptionCancelled(subscription.id, false)
             }

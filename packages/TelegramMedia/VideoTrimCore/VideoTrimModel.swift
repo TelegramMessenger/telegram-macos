@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct VideoTrimModel: Equatable {
     public static let height: CGFloat = 48
@@ -79,6 +80,12 @@ public struct VideoTrimModel: Equatable {
         }
     }
 
+    public struct MappedRun: Equatable {
+        public let start: Double
+        public let end: Double
+        public let delay: Double
+    }
+
     public var width: CGFloat = 1
     public var height: CGFloat = VideoTrimModel.height
     public private(set) var duration: Double = 0
@@ -102,68 +109,34 @@ public struct VideoTrimModel: Equatable {
 
     public init() {}
 
-    public var stripWidth: CGFloat {
-        return max(1, width)
-    }
-
-    package func thumbnailRequest(displaySize: CGSize, scale: CGFloat) -> (size: CGSize, pixels: CGSize, count: Int)? {
-        let width = stripWidth
-        let limit: CGFloat = 64
-        guard width.isFinite, width > 1, displaySize.width.isFinite, displaySize.height.isFinite,
-              displaySize.width > 0, displaySize.height > 0 else { return nil }
-        let aspect = max(0.5, displaySize.width / displaySize.height)
-        let size = CGSize(width: ceil(max(Self.stripHeight * aspect, width / limit)), height: Self.stripHeight)
-        let pixels = CGSize(width: size.width * scale, height: size.height * scale)
-        guard pixels.width > 0, pixels.width <= 4096, pixels.height > 0, pixels.height <= 4096,
-              let count = Int(exactly: ceil(width / size.width)), count > 0, count <= Int(limit) else { return nil }
-        return (size, pixels, count)
-    }
+    public var stripWidth: CGFloat { max(1, width) }
 
     public var stripRect: CGRect {
-        let stripHeight = isCollapsedTrack ? max(0, height - VideoTrimModel.collapsedInset) : VideoTrimModel.stripHeight
+        let stripHeight = isCollapsedTrack ? max(0, height - Self.collapsedInset) : Self.stripHeight
         return NSMakeRect(0, floor((height - stripHeight) / 2), stripWidth, stripHeight)
     }
 
     public var timelineRect: CGRect {
         let strip = stripRect
-        let handle = VideoTrimModel.handleWidth
-        return NSMakeRect(handle, NSMinY(strip), max(0, NSWidth(strip) - handle * 2), NSHeight(strip))
+        return NSMakeRect(Self.handleWidth, NSMinY(strip), max(0, NSWidth(strip) - Self.handleWidth * 2), NSHeight(strip))
     }
 
     public var leftHandleRect: CGRect {
-        return NSMakeRect(x(for: trimStart) - VideoTrimModel.handleWidth, NSMinY(stripRect), VideoTrimModel.handleWidth, NSHeight(stripRect))
+        NSMakeRect(x(for: trimStart) - Self.handleWidth, NSMinY(stripRect), Self.handleWidth, NSHeight(stripRect))
     }
 
     public var rightHandleRect: CGRect {
-        return NSMakeRect(x(for: trimEnd), NSMinY(stripRect), VideoTrimModel.handleWidth, NSHeight(stripRect))
-    }
-
-    public func x(for value: Double) -> CGFloat {
-        let rect = timelineRect
-        guard duration > 0 else {
-            return NSMinX(rect)
-        }
-        return NSMinX(rect) + NSWidth(rect) * CGFloat(min(1, max(0, value / duration)))
-    }
-
-    public func value(for x: CGFloat) -> Double {
-        let rect = timelineRect
-        guard NSWidth(rect) > 0 else {
-            return 0
-        }
-        return Double(min(1, max(0, (x - NSMinX(rect)) / NSWidth(rect)))) * duration
+        NSMakeRect(x(for: trimEnd), NSMinY(stripRect), Self.handleWidth, NSHeight(stripRect))
     }
 
     public var isTrimmed: Bool {
-        return duration > 0 && (trimStart > 0.01 || trimEnd < duration - 0.01)
+        duration > 0 && (trimStart > 0.01 || trimEnd < duration - 0.01)
     }
 
     public var color: String {
         let active = drag?.isTrimming == true
-        if usesStoryTrimming {
-            return active ? VideoTrimModel.storyTrimmingColor : VideoTrimModel.defaultColor
-        }
-        return (active || isTrimmed) ? VideoTrimModel.trimmingColor : VideoTrimModel.defaultColor
+        if usesStoryTrimming { return active ? Self.storyTrimmingColor : Self.defaultColor }
+        return (active || isTrimmed) ? Self.trimmingColor : Self.defaultColor
     }
 
     public mutating func update(duration: Double, trimStart: Double, trimEnd: Double, position: Double) {
@@ -179,255 +152,187 @@ public struct VideoTrimModel: Equatable {
         self.position = position
     }
 
-    public func playhead(adjoining: CGRect? = nil) -> Playhead {
-        return playhead(at: position, adjoining: adjoining)
-    }
-
-    public func playhead(at time: Double, adjoining: CGRect? = nil) -> Playhead {
-        let rect = timelineRect
-        let clamped = min(trimEnd, max(trimStart, time))
-        let px = min(x(for: trimEnd), max(x(for: trimStart), x(for: clamped)))
-        var top: CGFloat = 0, bottom = height
-        if let adjoining, px >= NSMinX(adjoining), px <= NSMaxX(adjoining) {
-            (top, bottom) = (min(top, NSMinY(adjoining)), max(bottom, NSMaxY(adjoining)))
-        }
-        let hidden = isCollapsedTrack || drag?.isTrimming == true || NSWidth(rect) <= 1
-        return Playhead(frame: NSMakeRect(floor(px - 1), top, 2, bottom - top), isHidden: hidden)
-    }
-
-    public var layout: Layout {
-        let strip = stripRect
-        let startX = x(for: trimStart)
-        let endX = x(for: trimEnd)
-        let handle = VideoTrimModel.handleWidth
-        let frame = NSMakeRect(startX - handle, NSMinY(strip), endX - startX + handle * 2, NSHeight(strip))
-        let gripX = (handle - 1 - VideoTrimModel.gripSize.width) / 2
-        return Layout(
-            strip: strip,
-            frame: frame,
-            showsFrame: !isCollapsedTrack && isTrimmingEnabled,
-            curtainLeftWidth: max(0, startX - 1),
-            curtainRightX: endX + 1,
-            curtainRightWidth: max(0, NSWidth(strip) - endX - 1),
-            leftGripX: gripX,
-            rightGripX: NSWidth(frame) - gripX - VideoTrimModel.gripSize.width,
-            gripY: floor((NSHeight(strip) - VideoTrimModel.gripSize.height) / 2),
-            framePath: VideoTrimModel.framePath(width: NSWidth(frame), height: NSHeight(frame)),
-            color: color,
-            leftHandle: NSInsetRect(leftHandleRect, -VideoTrimModel.hitSlop / 2, 0),
-            rightHandle: NSInsetRect(rightHandleRect, -VideoTrimModel.hitSlop / 2, 0)
+    package func thumbnailRequest(displaySize: CGSize, scale: CGFloat) -> (size: CGSize, pixels: CGSize, count: Int)? {
+        let input = stateWords + [Double(displaySize.width).bitPattern, Double(displaySize.height).bitPattern, Double(scale).bitPattern]
+        var out = [UInt64](repeating: 0, count: 5)
+        guard telegram_video_trim_query(2, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return nil }
+        return (
+            CGSize(width: Double(bitPattern: out[0]), height: Double(bitPattern: out[1])),
+            CGSize(width: Double(bitPattern: out[2]), height: Double(bitPattern: out[3])),
+            Int(out[4])
         )
     }
 
-    public struct MappedRun: Equatable {
-        public let start: Double
-        public let end: Double
-        public let delay: Double
+    public func x(for value: Double) -> CGFloat {
+        let input = stateWords + [value.bitPattern]
+        var out: [UInt64] = [0]
+        _ = telegram_video_trim_query(0, input, input.count * 8, &out, 8)
+        return CGFloat(Double(bitPattern: out[0]))
+    }
+
+    public func value(for x: CGFloat) -> Double {
+        let input = stateWords + [Double(x).bitPattern]
+        var out: [UInt64] = [0]
+        _ = telegram_video_trim_query(1, input, input.count * 8, &out, 8)
+        return Double(bitPattern: out[0])
+    }
+
+    public func playhead(adjoining: CGRect? = nil) -> Playhead {
+        playhead(at: position, adjoining: adjoining)
+    }
+
+    public func playhead(at time: Double, adjoining: CGRect? = nil) -> Playhead {
+        let input = stateWords + [
+            time.bitPattern,
+            adjoining == nil ? 0 : 1,
+            Double(adjoining?.origin.x ?? 0).bitPattern,
+            Double(adjoining?.origin.y ?? 0).bitPattern,
+            Double(adjoining?.size.width ?? 0).bitPattern,
+            Double(adjoining?.size.height ?? 0).bitPattern,
+        ]
+        var out = [UInt64](repeating: 0, count: 5)
+        _ = telegram_video_trim_query(3, input, input.count * 8, &out, out.count * 8)
+        return Playhead(
+            frame: NSMakeRect(Double(bitPattern: out[0]), Double(bitPattern: out[1]), Double(bitPattern: out[2]), Double(bitPattern: out[3])),
+            isHidden: out[4] != 0
+        )
+    }
+
+    public var layout: Layout {
+        let input = stateWords
+        guard let bytes = telegram_video_trim_layout(0, input, input.count * 8).bytes, bytes.count >= 23 * 8 else {
+            return Layout(strip: NSZeroRect, frame: NSZeroRect, showsFrame: false, curtainLeftWidth: 0, curtainRightX: 0, curtainRightWidth: 0, leftGripX: 0, rightGripX: 0, gripY: 0, framePath: "", color: Self.defaultColor, leftHandle: NSZeroRect, rightHandle: NSZeroRect)
+        }
+        func word(_ index: Int) -> UInt64 {
+            let base = index * 8
+            var result: UInt64 = 0
+            for shift in 0 ..< 8 { result |= UInt64(bytes[base + shift]) << (shift * 8) }
+            return result
+        }
+        func dbl(_ index: Int) -> CGFloat { CGFloat(Double(bitPattern: word(index))) }
+        func rect(_ index: Int) -> CGRect { NSMakeRect(dbl(index), dbl(index + 1), dbl(index + 2), dbl(index + 3)) }
+        let flags = word(22)
+        let color = (flags >> 1) == 2 ? Self.storyTrimmingColor : ((flags >> 1) == 1 ? Self.trimmingColor : Self.defaultColor)
+        return Layout(
+            strip: rect(0),
+            frame: rect(4),
+            showsFrame: flags & 1 != 0,
+            curtainLeftWidth: dbl(16),
+            curtainRightX: dbl(17),
+            curtainRightWidth: dbl(18),
+            leftGripX: dbl(19),
+            rightGripX: dbl(20),
+            gripY: dbl(21),
+            framePath: String(decoding: bytes[(23 * 8)...], as: UTF8.self),
+            color: color,
+            leftHandle: rect(8),
+            rightHandle: rect(12)
+        )
     }
 
     public static func mappedRun(at time: Double, until end: Double, offset: Double, trim: ClosedRange<Double>) -> MappedRun {
-        let start = min(trim.upperBound, max(trim.lowerBound, time - offset + trim.lowerBound))
-        let finish = min(trim.upperBound, max(trim.lowerBound, end - offset + trim.lowerBound))
-        return MappedRun(start: start, end: finish, delay: max(0, offset - time))
+        let input = [time.bitPattern, end.bitPattern, offset.bitPattern, trim.lowerBound.bitPattern, trim.upperBound.bitPattern]
+        var out: [UInt64] = [0, 0, 0]
+        _ = telegram_video_trim_query(4, input, input.count * 8, &out, out.count * 8)
+        return MappedRun(start: Double(bitPattern: out[0]), end: Double(bitPattern: out[1]), delay: Double(bitPattern: out[2]))
     }
 
     public static func framePath(width: CGFloat, height: CGFloat) -> String {
-        let radius = VideoTrimModel.radius
-        guard width.isFinite, height.isFinite, width >= radius * 2, height >= radius * 2 else {
-            return ""
-        }
-        var path = roundedRectPath(NSMakeRect(0, 0, width, height), radius: radius)
-        let sideInset = VideoTrimModel.handleWidth - 1
-        let innerWidth = width - sideInset * 2
-        let innerHeight = height - VideoTrimModel.frameLineWidth * 2
-        if innerWidth >= 4, innerHeight >= 4 {
-            path += " " + roundedRectPath(NSMakeRect(sideInset, VideoTrimModel.frameLineWidth, innerWidth, innerHeight), radius: 2)
-        }
-        return path
-    }
-
-    private static func roundedRectPath(_ rect: CGRect, radius: CGFloat) -> String {
-        let r = min(radius, NSWidth(rect) / 2, NSHeight(rect) / 2)
-        let k = r * 0.5522847498
-        let minX = NSMinX(rect)
-        let minY = NSMinY(rect)
-        let maxX = NSMaxX(rect)
-        let maxY = NSMaxY(rect)
-        var parts: [String] = []
-        parts.append("M\(number(minX + r)) \(number(minY))")
-        parts.append("H\(number(maxX - r))")
-        parts.append("C\(number(maxX - r + k)) \(number(minY)) \(number(maxX)) \(number(minY + r - k)) \(number(maxX)) \(number(minY + r))")
-        parts.append("V\(number(maxY - r))")
-        parts.append("C\(number(maxX)) \(number(maxY - r + k)) \(number(maxX - r + k)) \(number(maxY)) \(number(maxX - r)) \(number(maxY))")
-        parts.append("H\(number(minX + r))")
-        parts.append("C\(number(minX + r - k)) \(number(maxY)) \(number(minX)) \(number(maxY - r + k)) \(number(minX)) \(number(maxY - r))")
-        parts.append("V\(number(minY + r))")
-        parts.append("C\(number(minX)) \(number(minY + r - k)) \(number(minX + r - k)) \(number(minY)) \(number(minX + r)) \(number(minY))")
-        parts.append("Z")
-        return parts.joined(separator: " ")
-    }
-
-    private static func number(_ value: CGFloat) -> String {
-        var text = String(format: "%.3f", Double(value))
-        while text.contains("."), text.hasSuffix("0") {
-            text.removeLast()
-        }
-        if text.hasSuffix(".") {
-            text.removeLast()
-        }
-        return text == "-0" ? "0" : text
+        let input = [Double(width).bitPattern, Double(height).bitPattern]
+        guard let bytes = telegram_video_trim_frame_path(0, input, input.count * 8).bytes else { return "" }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     public mutating func press(x pointX: CGFloat) -> [Effect] {
-        if isCollapsedTrack {
-            guard isEnabled else {
-                return []
-            }
-            if canMoveCollapsedTrack {
-                drag = .pendingTrack
-                return []
-            }
-            return [.selectTrack]
-        }
-        guard isEnabled, duration > 0, NSWidth(timelineRect) > 0 else {
-            return []
-        }
-        let slop = VideoTrimModel.hitSlop
-        let left = leftHandleRect
-        let right = rightHandleRect
-        let startX = x(for: trimStart)
-        let endX = x(for: trimEnd)
-        let inRange = pointX >= startX - 2 && pointX <= endX + 2
-        let onPlayhead = usesStoryTrimming && inRange && abs(pointX - x(for: position)) <= 3
-        let inLeft = isTrimmingEnabled && !onPlayhead && pointX >= NSMinX(left) - slop && pointX < NSMaxX(left) + slop
-        let inRight = isTrimmingEnabled && !onPlayhead && pointX >= NSMinX(right) - slop && pointX < NSMaxX(right) + slop
-        if inLeft && (!inRight || abs(pointX - NSMidX(left)) <= abs(pointX - NSMidX(right))) {
-            drag = .left(value: trimStart)
-            return [.beginTrimming]
-        } else if inRight {
-            drag = .right(value: trimEnd)
-            return [.beginTrimming]
-        } else if inRange {
-            if usesStoryTrimming, isTrimmingEnabled, abs(pointX - x(for: position)) > VideoTrimModel.playheadHitWidth {
-                drag = .pendingRange(start: trimStart, end: trimEnd)
-                return []
-            }
-            drag = .seek(originX: pointX)
-            return [.beginSeeking] + seek(at: pointX)
-        }
-        return []
+        runStep(0, Double(pointX).bitPattern)
     }
 
     public mutating func move(dx: CGFloat) -> [Effect] {
-        guard isEnabled, let drag else {
-            return []
-        }
-        let width = NSWidth(timelineRect)
-        guard isCollapsedTrack || (duration > 0 && width > 0) else {
-            return []
-        }
-        let perPoint = width > 0 ? duration / Double(width) : 0
-        let minimum = min(duration, minimumDuration)
-        let maximum = min(duration, max(minimum, maximumDuration ?? duration))
-        let shift = Double(dx) * perPoint
-        switch drag {
-        case let .left(value):
-            let earliest = usesStoryTrimming ? 0 : max(0, trimEnd - maximum)
-            trimStart = min(max(0, trimEnd - minimum), max(earliest, value + shift))
-            if usesStoryTrimming {
-                trimEnd = min(trimEnd, trimStart + maximum)
-            }
-            return [.trim(start: trimStart, end: trimEnd, isRight: false)]
-        case let .right(value):
-            let latest = usesStoryTrimming ? duration : min(duration, trimStart + maximum)
-            trimEnd = max(min(duration, trimStart + minimum), min(latest, value + shift))
-            if usesStoryTrimming {
-                trimStart = max(trimStart, trimEnd - maximum)
-            }
-            return [.trim(start: trimStart, end: trimEnd, isRight: true)]
-        case let .pendingRange(start, end):
-            guard abs(dx) >= VideoTrimModel.rangeDragThreshold else {
-                return []
-            }
-            self.drag = .range(start: start, end: end)
-            return [.beginTrimming] + moveRange(start: start, end: end, by: shift)
-        case let .range(start, end):
-            return moveRange(start: start, end: end, by: shift)
-        case let .seek(originX):
-            return seek(at: originX + dx)
-        case .pendingTrack:
-            guard abs(dx) >= VideoTrimModel.rangeDragThreshold else {
-                return []
-            }
-            self.drag = .track(lastDx: dx)
-            return [.beginTrimming, .moveCollapsedTrack(dx)]
-        case let .track(lastDx):
-            self.drag = .track(lastDx: dx)
-            return [.moveCollapsedTrack(dx - lastDx)]
-        }
+        runStep(1, Double(dx).bitPattern)
     }
 
     public mutating func release(x pointX: CGFloat) -> [Effect] {
-        guard let drag else {
-            return []
-        }
-        self.drag = nil
-        switch drag {
-        case .left:
-            var effects: [Effect] = []
-            if trimEnd <= maximumDuration ?? duration, x(for: trimStart) - NSMinX(timelineRect) <= VideoTrimModel.snapDistance {
-                trimStart = 0
-                effects.append(.trim(start: trimStart, end: trimEnd, isRight: false))
-            }
-            effects.append(.endTrimming)
-            return effects
-        case .right:
-            var effects: [Effect] = []
-            if duration - trimStart <= maximumDuration ?? duration, NSMaxX(timelineRect) - x(for: trimEnd) <= VideoTrimModel.snapDistance {
-                trimEnd = duration
-                effects.append(.trim(start: trimStart, end: trimEnd, isRight: true))
-            }
-            effects.append(.endTrimming)
-            return effects
-        case .range, .track:
-            return [.endTrimming]
-        case .pendingTrack:
-            return [.selectTrack]
-        case .pendingRange:
-            return [.beginSeeking] + seek(at: pointX) + [.endSeeking]
-        case .seek:
-            return [.endSeeking]
-        }
+        runStep(2, Double(pointX).bitPattern)
     }
 
     public mutating func step(forward: Bool) -> [Effect] {
-        guard isEnabled, !isCollapsedTrack, duration > 0 else {
-            return []
-        }
-        let delta = forward ? VideoTrimModel.keyboardStep : -VideoTrimModel.keyboardStep
-        return [.beginSeeking] + seek(to: position + delta) + [.endSeeking]
+        runStep(3, forward ? 1 : 0)
     }
 
     public func activation() -> [Effect] {
-        guard isEnabled, isCollapsedTrack else {
-            return []
+        var copy = self
+        return copy.runStep(4, 0)
+    }
+
+    private var stateWords: [UInt64] {
+        let encodedDrag: (UInt64, UInt64, UInt64)
+        switch drag {
+        case nil: encodedDrag = (0, 0, 0)
+        case let .left(value)?: encodedDrag = (1, value.bitPattern, 0)
+        case let .right(value)?: encodedDrag = (2, value.bitPattern, 0)
+        case let .seek(originX)?: encodedDrag = (3, Double(originX).bitPattern, 0)
+        case let .pendingRange(start, end)?: encodedDrag = (4, start.bitPattern, end.bitPattern)
+        case let .range(start, end)?: encodedDrag = (5, start.bitPattern, end.bitPattern)
+        case .pendingTrack?: encodedDrag = (6, 0, 0)
+        case let .track(lastDx)?: encodedDrag = (7, Double(lastDx).bitPattern, 0)
         }
-        return [.selectTrack]
+        let flags: UInt64 = (isCollapsedTrack ? 1 : 0)
+            | (usesStoryTrimming ? 2 : 0)
+            | (isTrimmingEnabled ? 4 : 0)
+            | (canMoveCollapsedTrack ? 8 : 0)
+            | (isEnabled ? 16 : 0)
+            | (maximumDuration != nil ? 32 : 0)
+            | (encodedDrag.0 << 8)
+        return [
+            Double(width).bitPattern,
+            Double(height).bitPattern,
+            duration.bitPattern,
+            trimStart.bitPattern,
+            trimEnd.bitPattern,
+            position.bitPattern,
+            minimumDuration.bitPattern,
+            (maximumDuration ?? 0).bitPattern,
+            flags,
+            encodedDrag.1,
+            encodedDrag.2,
+        ]
     }
 
-    private mutating func moveRange(start: Double, end: Double, by delta: Double) -> [Effect] {
-        let length = end - start
-        trimStart = min(max(0, duration - length), max(0, start + delta))
-        trimEnd = min(duration, trimStart + length)
-        return [.trim(start: trimStart, end: trimEnd, isRight: false)]
-    }
-
-    private mutating func seek(at pointX: CGFloat) -> [Effect] {
-        return seek(to: value(for: pointX))
-    }
-
-    private mutating func seek(to time: Double) -> [Effect] {
-        position = min(trimEnd, max(trimStart, time))
-        return [.seek(position)]
+    private mutating func runStep(_ op: UInt64, _ arg: UInt64) -> [Effect] {
+        let input = stateWords + [op, arg]
+        var out = [UInt64](repeating: 0, count: 16)
+        guard telegram_video_trim_step(0, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return [] }
+        trimStart = Double(bitPattern: out[0])
+        trimEnd = Double(bitPattern: out[1])
+        position = Double(bitPattern: out[2])
+        switch out[3] {
+        case 1: drag = .left(value: Double(bitPattern: out[4]))
+        case 2: drag = .right(value: Double(bitPattern: out[4]))
+        case 3: drag = .seek(originX: CGFloat(Double(bitPattern: out[4])))
+        case 4: drag = .pendingRange(start: Double(bitPattern: out[4]), end: Double(bitPattern: out[5]))
+        case 5: drag = .range(start: Double(bitPattern: out[4]), end: Double(bitPattern: out[5]))
+        case 6: drag = .pendingTrack
+        case 7: drag = .track(lastDx: CGFloat(Double(bitPattern: out[4])))
+        default: drag = nil
+        }
+        let count = min(3, Int(out[6]))
+        var effects: [Effect] = []
+        effects.reserveCapacity(count)
+        for index in 0 ..< count {
+            let base = 7 + index * 3
+            switch out[base] {
+            case 0: effects.append(.beginTrimming)
+            case 1: effects.append(.trim(start: Double(bitPattern: out[base + 1]), end: Double(bitPattern: out[base + 2]), isRight: false))
+            case 2: effects.append(.trim(start: Double(bitPattern: out[base + 1]), end: Double(bitPattern: out[base + 2]), isRight: true))
+            case 3: effects.append(.endTrimming)
+            case 4: effects.append(.beginSeeking)
+            case 5: effects.append(.seek(Double(bitPattern: out[base + 1])))
+            case 6: effects.append(.endSeeking)
+            case 7: effects.append(.selectTrack)
+            case 8: effects.append(.moveCollapsedTrack(CGFloat(Double(bitPattern: out[base + 1]))))
+            default: break
+            }
+        }
+        return effects
     }
 }

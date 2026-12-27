@@ -35,9 +35,7 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
         block.setAccessibilityHost(nil)
         block.currentMainPage = nil
         block.mainTable?.pageExternalScroll = nil
-        if block.isProfileBlockVisible {
-            block.setProfileBlockVisible(false)
-        }
+        block.setProfileBlockVisible(false)
     }
 
     func update(_ element: Element, theme: LoomTheme, animated: Bool) {
@@ -80,16 +78,10 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
 
     private func attachPage(_ table: LoomScreenController?, animated: Bool, updated: Bool) {
         table?.scrollElasticity = .none
-        if animated {
-            if isPinned {
-                if !updated {
-                    table?.pageScrollToTop(animated: true, completion: { _ in })
-                }
-            } else if updated {
-                DispatchQueue.main.async { [weak self] in
-                    self?.pin(animated: true)
-                }
-            }
+        if animated, !updated, isPinned {
+            table?.pageScrollToTop(animated: true, completion: { _ in })
+        } else if animated, updated, !isPinned {
+            DispatchQueue.main.async { [weak self] in self?.pin(animated: true) }
         }
         table?.pageExternalScroll = { [weak self, weak table] in self?.handsOver($0, table, to: .outer) == true }
         page?.screen?.pageExternalScroll = { [weak self, weak table] in self?.handsOver($0, table, to: .inner) == true }

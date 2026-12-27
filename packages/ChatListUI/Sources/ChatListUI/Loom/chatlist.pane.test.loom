@@ -124,6 +124,15 @@ test "search covers the mounted rows before its skin or first animation frame" {
     expect(element("next").exists && !element("viewport").visible)
 }
 
+test "contacts follow a skin that is changed while the app runs" {
+    set(width: 364, height: 540, list: "rows", contacts: true)
+    expect(element("list.rows").frame.y == 90)
+    handle("skinChanged", args: [["searchOverlay": 1], true])
+    expect(element("list.rows").frame.y == 92)
+    handle("skinChanged", args: [["searchOverlay": 0], false])
+    expect(element("list.rows").frame.y == 90)
+}
+
 test "contacts in a box start right under the search row and the box buttons close it and add a contact" {
     set(width: 364, height: 540, list: "rows", contacts: true, boxed: true)
     expect(element("list.rows").frame.y == 92)

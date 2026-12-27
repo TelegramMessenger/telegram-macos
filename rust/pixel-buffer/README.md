@@ -18,6 +18,12 @@ keeps dimensions, scale, colour space and native image identity.
 - The 64 MiB output ceiling applies to overlays. Plain conversion follows the
   validated layout without imposing that extra ceiling.
 
+`Layout::wallpaper_rgb_sums` takes the BGRA8 rows of a wallpaper as in
+the portable branch of `themeAverageColor`. It sums the stored red, green
+and blue bytes in that order, ignoring alpha and row padding. Divide each
+total by `width * height * 255` in floating point. Other formats, invalid rows
+and a divisor that would overflow Swift's `Int` return `None`.
+
 Run `cargo test --locked --offline -p telegram-pixel-buffer` in `rust/`.
 Each line of `tests/swift.txt` contains the format, width, height, row stride,
 offset, opaque flag, opacity, input bytes and three Swift answers (plain, dim,

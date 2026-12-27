@@ -245,7 +245,7 @@ component ModalBox(w, h) {
                         EdgeFade(width: w, height: footerEdgeH, fill: footer.layout == "single" ? "listBackground" : "background", fade: max(1, footerEdgeH * 0.6), edge: "top").aboveNatives().id("modal.footerEdge")
                     }.padding(bottom: footer.flowsBehind ? 0 : footer.height).frame(width: w, height: h).accessibility(role: "none")
                 }
-                if footer != nil {
+                if footer != nil && (footer.height > 0 || !footer.hasCancel) {
                     ZStack(alignment: .bottomLeading) {
                         ModalChromeFooter(f: mergeRecord(footer, ["corner": corner, "hasClose": hasClose()]), width: w, cancel: cancelTitle).aboveNatives()
                     }.frame(width: w, height: h)

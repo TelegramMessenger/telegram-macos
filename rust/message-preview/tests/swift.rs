@@ -128,3 +128,39 @@ fn empty_items_do_not_leave_numbers_or_separators() {
     let r = preview(&[List { ordered: true, items: &items }], true, true);
     assert_eq!(r.text, "first, ☑ last");
 }
+
+#[test]
+fn trim_the_single_paragraph_by_scalar_value() {
+    let text = "\u{200b}\u{3000}\u{10020}🧑‍💻\u{202f}";
+    let r = preview(&[Text(text)], true, true);
+    assert_eq!(r.text, "\u{10020}🧑‍💻");
+    assert!(r.emoji.is_empty());
+}
+
+#[test]
+fn hidden_emoji_keep_both_units_and_leave_later_ranges_visible() {
+    let hidden = Spoiler(&Spoiler(&Emoji(41, "🙂")));
+    let parts = [Text("\u{200b}"), Text("字"), hidden, Text("α"), Emoji(42, "🧑‍💻"), Text("\u{3000}")];
+    let blocks = [Text("語"), Concat(&parts)];
+    let masked = preview(&blocks, true, true);
+    assert_eq!(masked.text, "語 字⣄⢗α🧑‍💻");
+    assert_eq!(masked.emoji.len(), 1);
+    assert_eq!(masked.emoji[0].range, 6..11);
+    assert_eq!(masked.emoji[0].file, 42);
+    let shown = preview(&blocks, false, true);
+    assert_eq!(shown.text, "語 字🙂α🧑‍💻");
+    assert_eq!(shown.emoji[0].range, 3..5);
+    assert_eq!(shown.emoji[1..], masked.emoji);
+}
+
+#[test]
+fn empty_list_item_rolls_back_utf8_and_utf16_together() {
+    let items = [
+        Item { number: Some("α"), checked: None, body: Text("文") },
+        Item { number: Some("😀"), checked: None, body: Text("") },
+        Item { number: Some("Ⅱ"), checked: None, body: Emoji(7, "🎁") },
+    ];
+    let r = preview(&[List { ordered: true, items: &items }], true, true);
+    assert_eq!(r.text, "α. 文, Ⅱ. 🎁");
+    assert_eq!(r.emoji[0].range, 9..11);
+}

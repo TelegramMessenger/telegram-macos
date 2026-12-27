@@ -113,17 +113,24 @@ pub fn switch_inline_query(payload: Option<&Json>, bot_username: Option<&str>) -
     Some(SwitchInline { input_text: format!("@{username} {query}"), chat_types })
 }
 
-pub fn send_data(raw_data: Option<&str>, is_simple: bool) -> Option<String> {
+pub fn send_data_payload(payload: Option<&Json>, is_simple: bool) -> Option<String> {
     if !is_simple {
         return None;
     }
-    let payload = json::object(raw_data?.as_bytes())?;
-    let encoded = match payload.get("data")? {
+    let encoded = match payload?.get("data")? {
         Json::String(value) => value.clone(),
         value if value.is_container() => value.written(),
         _ => return None,
     };
     (!encoded.is_empty() && encoded.len() <= MAX_SEND_DATA_BYTES).then_some(encoded)
+}
+
+pub fn send_data(raw_data: Option<&str>, is_simple: bool) -> Option<String> {
+    if !is_simple {
+        return None;
+    }
+    let payload = json::object(raw_data?.as_bytes())?;
+    send_data_payload(Some(&payload), true)
 }
 
 #[derive(Debug, PartialEq, Eq)]

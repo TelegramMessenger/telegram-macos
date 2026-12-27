@@ -106,12 +106,17 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
             }
         },
     );
-    visit(
-        message.runs,
-        &mut frames,
-        |run| run_route(run, &emoji_destinations),
-        |frame, _, _, _, _| frame.counts[RUN] += 1,
-    );
+    let ordered = message.emojis.is_empty() && ordered_runs(message.runs);
+    if ordered {
+        project_ordered_runs(message.runs, &mut frames, None);
+    } else {
+        visit(
+            message.runs,
+            &mut frames,
+            |run| run_route(run, &emoji_destinations),
+            |frame, _, _, _, _| frame.counts[RUN] += 1,
+        );
+    }
     visit(
         message.links,
         &mut frames,
@@ -141,18 +146,22 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
             );
         }
     }
-    visit(
-        message.runs,
-        &mut frames,
-        |run| run_route(run, &emoji_destinations),
-        |frame, _, source, clip, local_emoji| {
-            frame.write(
-                &mut words,
-                RUN,
-                [source as u32, clip.start, clip.length, local_emoji],
-            );
-        },
-    );
+    if ordered {
+        project_ordered_runs(message.runs, &mut frames, Some(&mut words));
+    } else {
+        visit(
+            message.runs,
+            &mut frames,
+            |run| run_route(run, &emoji_destinations),
+            |frame, _, source, clip, local_emoji| {
+                frame.write(
+                    &mut words,
+                    RUN,
+                    [source as u32, clip.start, clip.length, local_emoji],
+                );
+            },
+        );
+    }
     visit(
         message.links,
         &mut frames,
@@ -170,6 +179,58 @@ pub fn project(message: Message<'_>) -> Result<Vec<u32>, ProjectionError> {
         },
     );
     Ok(words)
+}
+
+fn ordered_runs(runs: &[[u32; 3]]) -> bool {
+    let mut end = 0;
+    for chunk in runs.chunks(64) {
+        let mut valid = true;
+        for &[start, length, emoji] in chunk {
+            valid &= (start >= end) & (length != 0) & (emoji == 0);
+            end = start.saturating_add(length);
+        }
+        if !valid {
+            return false;
+        }
+    }
+    true
+}
+
+fn project_ordered_runs(runs: &[[u32; 3]], frames: &mut [Frame], mut words: Option<&mut [u32]>) {
+    let mut first = 0;
+    for frame in frames {
+        while first < runs.len()
+            && runs[first][0].saturating_add(runs[first][1]) <= frame.range.start
+        {
+            first += 1;
+        }
+        let mut next = first;
+        if let Some(out) = words.as_deref_mut() {
+            let count = frame.counts[RUN] as usize;
+            next += count;
+            let begin = frame.next[RUN];
+            let (slots, _) = out[begin..begin + count * 4].as_chunks_mut::<4>();
+            for (slot, source) in slots.iter_mut().zip(first..next) {
+                let [start, length, _] = runs[source];
+                let left = start.max(frame.range.start);
+                let right = start.saturating_add(length).min(frame.range.end);
+                *slot = [source as u32, left - frame.range.start, right - left, 0];
+            }
+        } else {
+            const GROUP: usize = 16;
+            while runs
+                .get(next + GROUP - 1)
+                .is_some_and(|run| run[0] < frame.range.end)
+            {
+                next += GROUP;
+            }
+            while next < runs.len() && runs[next][0] < frame.range.end {
+                next += 1;
+            }
+            frame.counts[RUN] = (next - first) as u32;
+        }
+        first = next.saturating_sub(1);
+    }
 }
 
 struct Frame {
@@ -477,6 +538,74 @@ mod tests {
         assert_eq!(slices[1].marks, [[0, 0, 3], [1, 0, 3]]);
         assert_eq!(slices[2].runs, [[1, 0, 1, 0]]);
         assert_eq!(slices[2].links, [[0, 0, 1], [2, 0, 1]]);
+    }
+
+    #[test]
+    fn ordered_runs_cross_blocks_and_skip_trimmed_line_feeds() {
+        let result = project(Message {
+            utf16_length: 18,
+            starts_with_line_feed: true,
+            runs: &[
+                [0, 1, 0],
+                [1, 8, 0],
+                [9, 1, 0],
+                [11, 1, 0],
+                [14, 1, 0],
+                [15, u32::MAX, 0],
+            ],
+            marks: &[[3, 3, 2], [8, 1, 2], [12, 2, 1]],
+            links: &[],
+            emojis: &[],
+        })
+        .unwrap();
+        let slices = unpack(&result);
+        assert_eq!(slices.len(), 7);
+        assert_eq!(slices[0].runs, [[1, 0, 2, 0]]);
+        assert_eq!(slices[1].runs, [[1, 0, 3, 0]]);
+        assert_eq!(slices[2].runs, [[1, 0, 1, 0]]);
+        assert_eq!(slices[3].runs, [[1, 0, 1, 0]]);
+        assert_eq!(slices[4].runs, [[3, 1, 1, 0]]);
+        assert!(slices[5].runs.is_empty());
+        assert_eq!(slices[6].runs, [[4, 0, 1, 0], [5, 1, 3, 0]]);
+    }
+
+    #[test]
+    fn runs_starting_at_the_slice_end_stay_in_the_next_slice() {
+        let runs: Vec<_> = (0..96).map(|i| [3 * i, 3, 0]).collect();
+        for boundary in [15, 16, 17, 31, 32, 33, 63, 64, 65] {
+            let at = boundary * 3;
+            let words = project(Message {
+                utf16_length: 288,
+                starts_with_line_feed: false,
+                runs: &runs,
+                marks: &[[at, 4, 1]],
+                links: &[],
+                emojis: &[],
+            })
+            .unwrap();
+            let slices = unpack(&words);
+            assert_eq!(slices[0].runs.len(), boundary as usize);
+            assert_eq!(
+                slices[1].runs,
+                [[boundary, 0, 3, 0], [boundary + 1, 3, 1, 0]]
+            );
+            assert_eq!(slices[2].runs[0], [boundary + 1, 0, 2, 0]);
+            assert_eq!(slices[2].runs.len(), 95 - boundary as usize);
+        }
+    }
+
+    #[test]
+    fn run_validation_keeps_the_previous_end_between_chunks() {
+        let mut runs: Vec<_> = (0..300).map(|i| [3 * i, 3, 0]).collect();
+        assert!(ordered_runs(&runs));
+        for index in [0, 63, 64, 127, 128, 255, 256, 299] {
+            let original = runs[index];
+            for invalid in [[0, 0, 0], [original[0], 3, 1], [1, 4, 0]] {
+                runs[index] = invalid;
+                assert!(!ordered_runs(&runs));
+            }
+            runs[index] = original;
+        }
     }
 
     #[test]

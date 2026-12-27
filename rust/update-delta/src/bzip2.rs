@@ -1,4 +1,5 @@
 use crate::ahead::Ahead;
+use crate::walk::Walk;
 use Bzip2Error::{Damaged, Truncated};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,6 +18,13 @@ struct Bits<'a> {
 
 impl Bits<'_> {
     fn fill(&mut self) {
+        if let Some(word) = self.bytes.first_chunk() {
+            self.buffer |= u64::from_be_bytes(*word) >> self.available;
+            let count = (64 - self.available) / 8;
+            self.available += count * 8;
+            self.bytes = &self.bytes[count as usize..];
+            return;
+        }
         while self.available <= 56 {
             let Some((&byte, rest)) = self.bytes.split_first() else {
                 break;
@@ -49,9 +57,11 @@ pub(crate) struct Block {
     pub(crate) end: usize,
 }
 
-const FAST_BITS: usize = 11;
+const FAST_BITS: usize = 10;
 const MAX_BITS: usize = 20;
 const MAX_SELECTORS: usize = 18002;
+const FRONT: usize = 16;
+const STEP: usize = 32;
 
 struct Code {
     fast: [u16; 1 << FAST_BITS],
@@ -138,6 +148,14 @@ impl Code {
 
 fn take_front(order: &mut [u8], index: usize) -> u8 {
     let byte = order[index];
+    if index < FRONT
+        && let Some(front) = order.first_chunk_mut::<FRONT>()
+    {
+        let moved = u128::MAX >> (8 * (FRONT - 1 - index));
+        let old = u128::from_le_bytes(*front);
+        *front = (((old << 8) | u128::from(byte)) & moved | old & !moved).to_le_bytes();
+        return byte;
+    }
     order.copy_within(..index, 1);
     order[0] = byte;
     byte
@@ -146,13 +164,13 @@ fn take_front(order: &mut [u8], index: usize) -> u8 {
 pub struct Bzip2Decoder<'a> {
     bits: Bits<'a>,
     capacity: usize,
-    links: Vec<u32>,
+    walk: Walk,
+    block: Vec<u8>,
     codes: Vec<Code>,
     selectors: Vec<u8>,
     position: usize,
-    remaining: usize,
+    run_end: usize,
     last: u8,
-    same: u8,
     pending: usize,
     expected: u32,
     stream_crc: u32,
@@ -160,8 +178,7 @@ pub struct Bzip2Decoder<'a> {
     ended: bool,
     failed: bool,
     all: &'a [u8],
-    plain: Vec<u8>,
-    is_plain: bool,
+    is_checked: bool,
     pub(crate) ahead: Option<&'a Ahead<'a>>,
 }
 
@@ -182,13 +199,13 @@ impl<'a> Bzip2Decoder<'a> {
         Ok(Self {
             bits,
             capacity: usize::from(level - b'0') * 100_000,
-            links: Vec::new(),
+            walk: Walk::default(),
+            block: Vec::new(),
             codes: Vec::new(),
             selectors: Vec::new(),
             position: 0,
-            remaining: 0,
+            run_end: 0,
             last: 0,
-            same: 0,
             pending: 0,
             expected: 0,
             stream_crc: 0,
@@ -196,8 +213,7 @@ impl<'a> Bzip2Decoder<'a> {
             ended: false,
             failed: false,
             all: bytes,
-            plain: Vec::new(),
-            is_plain: false,
+            is_checked: false,
             ahead: None,
         })
     }
@@ -206,25 +222,29 @@ impl<'a> Bzip2Decoder<'a> {
         self.ended
     }
 
+    fn block_is_read(&self) -> bool {
+        self.position == self.block.len() && self.pending == 0
+    }
+
     pub fn read_exact(&mut self, mut output: &mut [u8]) -> Result<()> {
         if self.failed {
             return Err(Damaged);
         }
         self.failed = true;
         while !output.is_empty() {
-            if self.remaining == 0 && self.pending == 0 && !self.ended {
+            if self.block_is_read() && !self.ended {
                 self.open_block()?;
             }
             if self.ended {
                 return Err(Truncated);
             }
             let n = self.expand(output);
-            if !self.is_plain {
+            if !self.is_checked {
                 self.crc = update_crc(self.crc, &output[..n]);
             }
             output = &mut output[n..];
-            if self.remaining == 0 && self.pending == 0 {
-                if !self.is_plain && !self.crc != self.expected {
+            if self.block_is_read() {
+                if !self.is_checked && !self.crc != self.expected {
                     return Err(Damaged);
                 }
                 self.stream_crc = self.stream_crc.rotate_left(1) ^ self.expected;
@@ -236,7 +256,7 @@ impl<'a> Bzip2Decoder<'a> {
     }
 
     pub fn finish(mut self) -> Result<()> {
-        if self.failed || self.remaining != 0 || self.pending != 0 {
+        if self.failed || !self.block_is_read() {
             return Err(Damaged);
         }
         if !self.ended {
@@ -245,54 +265,46 @@ impl<'a> Bzip2Decoder<'a> {
         if self.ended { Ok(()) } else { Err(Damaged) }
     }
 
-    fn expand(&mut self, output: &mut [u8]) -> usize {
-        if self.is_plain {
-            let plain = std::mem::take(&mut self.plain);
-            let written = self.expand_from(output, |place| (plain[place], place + 1));
-            self.plain = plain;
-            written
-        } else {
-            let links = std::mem::take(&mut self.links);
-            let written = self.expand_from(output, |place| {
-                let link = links[place];
-                (link as u8, (link >> 8) as usize)
-            });
-            self.links = links;
-            written
-        }
+    fn find_run(&mut self) {
+        let block = &self.block[self.position..];
+        let blocks = block.windows(STEP + 3).step_by(STEP);
+        let has_run = |bytes: &[u8]| {
+            let pairs = bytes
+                .iter()
+                .zip(&bytes[1..])
+                .zip(bytes[2..].iter().zip(&bytes[3..]));
+            pairs.fold(false, |found, ((a, b), (c, d))| {
+                found | ((a == b) & (b == c) & (c == d))
+            })
+        };
+        let start = blocks.take_while(|bytes| !has_run(bytes)).count() * STEP;
+        let run = block[start..].windows(4).position(|bytes| {
+            let word = u32::from_ne_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+            word == word.rotate_left(8)
+        });
+        self.run_end = run.map_or(self.block.len(), |run| self.position + start + run + 4);
     }
 
-    #[inline(always)]
-    fn expand_from(&mut self, output: &mut [u8], at: impl Fn(usize) -> (u8, usize)) -> usize {
-        let mut offset = self.pending.min(output.len());
-        output[..offset].fill(self.last);
-        self.pending -= offset;
-        while offset < output.len() && self.remaining != 0 {
-            let (byte, next) = at(self.position);
-            self.position = next;
-            self.remaining -= 1;
-            if self.same == 4 {
-                self.same = 0;
-                let count = usize::from(byte).min(output.len() - offset);
-                output[offset..offset + count].fill(self.last);
-                offset += count;
-                self.pending = usize::from(byte) - count;
-            } else {
-                self.same = if byte == self.last { self.same + 1 } else { 1 };
-                self.last = byte;
-                output[offset] = byte;
-                offset += 1;
+    fn expand(&mut self, output: &mut [u8]) -> usize {
+        let mut offset = 0;
+        loop {
+            let count = self.pending.min(output.len() - offset);
+            output[offset..offset + count].fill(self.last);
+            self.pending -= count;
+            offset += count;
+            let count = (self.run_end - self.position).min(output.len() - offset);
+            output[offset..offset + count]
+                .copy_from_slice(&self.block[self.position..self.position + count]);
+            self.position += count;
+            offset += count;
+            if self.position != self.run_end || self.position == self.block.len() {
+                return offset;
             }
+            self.last = self.block[self.position - 1];
+            self.pending = usize::from(self.block[self.position]);
+            self.position += 1;
+            self.find_run();
         }
-        if self.remaining != 0 && self.same == 4 {
-            let (byte, next) = at(self.position);
-            if byte == 0 {
-                self.position = next;
-                self.remaining -= 1;
-                self.same = 0;
-            }
-        }
-        offset
     }
 
     fn place(&self) -> usize {
@@ -317,45 +329,32 @@ impl<'a> Bzip2Decoder<'a> {
             return None;
         }
         let end = self.place();
-        let mut plain = Vec::with_capacity(self.links.len());
-        let mut place = self.position;
-        for _ in 0..self.links.len() {
-            let link = self.links[place];
-            plain.push(link as u8);
-            place = (link >> 8) as usize;
+        let mut output = [0; 1 << 14];
+        while !self.block_is_read() {
+            let written = self.expand(&mut output);
+            self.crc = update_crc(self.crc, &output[..written]);
         }
-        let mut block = Block {
-            plain,
+        (!self.crc == self.expected).then(|| Block {
+            plain: self.block.clone(),
             checksum: self.expected,
             end,
-        };
-        self.load(&mut block).ok()?;
-        let mut checksum = u32::MAX;
-        let mut output = [0; 1 << 14];
-        while self.remaining != 0 || self.pending != 0 {
-            let written = self.expand(&mut output);
-            checksum = update_crc(checksum, &output[..written]);
-        }
-        std::mem::swap(&mut block.plain, &mut self.plain);
-        self.is_plain = false;
-        (!checksum == block.checksum).then_some(block)
+        })
     }
 
-    fn load(&mut self, block: &mut Block) -> Result<()> {
-        std::mem::swap(&mut self.plain, &mut block.plain);
-        self.is_plain = true;
+    fn load(&mut self, block: Block) -> Result<()> {
+        self.block = block.plain;
+        self.is_checked = true;
         self.expected = block.checksum;
         self.position = 0;
-        self.remaining = self.plain.len();
-        self.same = 0;
+        self.find_run();
         self.seek(block.end)
     }
 
     fn open_block(&mut self) -> Result<()> {
-        if let Some(mut block) = self.ahead.and_then(|ahead| ahead.take(self.place())) {
-            return self.load(&mut block);
+        if let Some(block) = self.ahead.and_then(|ahead| ahead.take(self.place())) {
+            return self.load(block);
         }
-        self.is_plain = false;
+        self.is_checked = false;
         let magic = (u64::from(self.bits.read(24)?) << 24) | u64::from(self.bits.read(24)?);
         self.expected = self.bits.read(32)?;
         if magic == 0x177245385090 {
@@ -389,7 +388,7 @@ impl<'a> Bzip2Decoder<'a> {
         }
         self.read_codes(count + 2)?;
         let mut starts = self.decode_symbols(&mut symbols[..count])?;
-        if origin >= self.links.len() {
+        if origin >= self.block.len() {
             return Err(Damaged);
         }
         let mut start = 0;
@@ -398,15 +397,9 @@ impl<'a> Bzip2Decoder<'a> {
             *item = start;
             start += frequency;
         }
-        for index in 0..self.links.len() {
-            let byte = self.links[index] as u8;
-            let dest = &mut starts[byte as usize];
-            self.links[*dest] |= (index as u32) << 8;
-            *dest += 1;
-        }
-        self.position = (self.links[origin] >> 8) as usize;
-        self.remaining = self.links.len();
-        self.same = 0;
+        self.walk.restore(&mut self.block, starts, origin);
+        self.position = 0;
+        self.find_run();
         self.crc = u32::MAX;
         Ok(())
     }
@@ -443,14 +436,14 @@ impl<'a> Bzip2Decoder<'a> {
         let mut counts = [0; 256];
         let mut run = 0;
         let mut weight = 1;
-        self.links.clear();
+        self.block.clear();
         for &selector in &self.selectors {
             let code = &self.codes[selector as usize];
             for _ in 0..50 {
                 let symbol = code.next(&mut self.bits)?;
                 if symbol < 2 {
                     run += weight << symbol;
-                    if run > self.capacity - self.links.len() {
+                    if run > self.capacity - self.block.len() {
                         return Err(Damaged);
                     }
                     weight <<= 1;
@@ -459,32 +452,32 @@ impl<'a> Bzip2Decoder<'a> {
                 if run > 0 {
                     let byte = order[0];
                     counts[byte as usize] += run;
-                    self.links.resize(self.links.len() + run, u32::from(byte));
+                    self.block.resize(self.block.len() + run, byte);
                     run = 0;
                     weight = 1;
                 }
                 if symbol == order.len() + 1 {
                     return Ok(counts);
                 }
-                if self.links.len() == self.capacity {
+                if self.block.len() == self.capacity {
                     return Err(Damaged);
                 }
                 let byte = take_front(order, symbol - 1);
                 counts[byte as usize] += 1;
-                self.links.push(u32::from(byte));
+                self.block.push(byte);
             }
         }
         Err(Damaged)
     }
 }
 
-static CRC: [[u32; 256]; 8] = {
-    let mut tables = [[0; 256]; 8];
+static CRC: [[u32; 256]; 16] = {
+    let mut tables = [[0; 256]; 16];
     let mut i = 0;
     while i < 256 {
         let mut v = (i as u32) << 24;
         let mut step = 0;
-        while step < 64 {
+        while step < 128 {
             v = (v << 1) ^ if v >> 31 != 0 { 0x04c11db7 } else { 0 };
             if step % 8 == 7 {
                 tables[step / 8][i] = v;
@@ -497,17 +490,13 @@ static CRC: [[u32; 256]; 8] = {
 };
 
 fn update_crc(mut state: u32, bytes: &[u8]) -> u32 {
-    let (words, rest) = bytes.as_chunks::<8>();
-    for &[a, b, c, d, e, f, g, h] in words {
-        let [a, b, c, d] = (state ^ u32::from_be_bytes([a, b, c, d])).to_be_bytes();
-        state = CRC[7][a as usize]
-            ^ CRC[6][b as usize]
-            ^ CRC[5][c as usize]
-            ^ CRC[4][d as usize]
-            ^ CRC[3][e as usize]
-            ^ CRC[2][f as usize]
-            ^ CRC[1][g as usize]
-            ^ CRC[0][h as usize];
+    let (blocks, rest) = bytes.as_chunks::<16>();
+    for &[a, b, c, d, ref tail @ ..] in blocks {
+        let head = (state ^ u32::from_be_bytes([a, b, c, d])).to_be_bytes();
+        state = 0;
+        for (byte, table) in head.iter().chain(tail).zip(CRC.iter().rev()) {
+            state ^= table[usize::from(*byte)];
+        }
     }
     for &byte in rest {
         state = (state << 8) ^ CRC[0][((state >> 24) as u8 ^ byte) as usize];
@@ -559,6 +548,62 @@ mod tests {
             assert_eq!(decoder.read_exact(&mut [0]), Err(Truncated));
             assert_eq!(decoder.read_exact(&mut [0]), Err(Damaged));
             assert_eq!(decoder.finish(), Err(Damaged));
+        }
+    }
+
+    #[test]
+    fn runs_are_the_same_in_any_pieces() {
+        let mut seed = 1u32;
+        let mut below = |limit: u32| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (seed >> 16) % limit
+        };
+        for round in 0..3000_usize {
+            let kinds = [1, 2, 3, 6][round % 4];
+            let size = 1 + below(if round % 8 > 5 { 300 } else { 60 });
+            let block: Vec<u8> = (0..size).map(|_| below(kinds) as u8).collect();
+            let mut expected: Vec<u8> = Vec::new();
+            let mut same = 0;
+            for &byte in &block {
+                let last = expected.last().copied();
+                if same == 4 {
+                    expected.extend(vec![last.unwrap(); usize::from(byte)]);
+                    same = 0;
+                } else {
+                    same = if same > 0 && last == Some(byte) {
+                        same + 1
+                    } else {
+                        1
+                    };
+                    expected.push(byte);
+                }
+            }
+            let mut decoder = Bzip2Decoder::new(b"BZh1").unwrap();
+            decoder.block = block;
+            decoder.find_run();
+            let mut output: Vec<u8> = Vec::new();
+            while !decoder.block_is_read() {
+                let mut piece = vec![0; 1 + below(7) as usize];
+                let count = decoder.expand(&mut piece);
+                output.extend(&piece[..count]);
+                assert!(count == piece.len() || decoder.block_is_read());
+            }
+            assert_eq!(output, expected);
+        }
+    }
+
+    #[test]
+    fn checksum_of_every_length() {
+        let bytes: Vec<u8> = (0..100).map(|i| (i * i) as u8).collect();
+        for start in 0..20 {
+            for end in start..bytes.len() {
+                let plain = bytes[start..end].iter().fold(u32::MAX, |state, &byte| {
+                    (0..8).fold(state ^ (u32::from(byte) << 24), |v, _| {
+                        (v << 1) ^ if v >> 31 != 0 { 0x04c11db7 } else { 0 }
+                    })
+                });
+                assert_eq!(update_crc(u32::MAX, &bytes[start..end]), plain);
+            }
         }
     }
 }

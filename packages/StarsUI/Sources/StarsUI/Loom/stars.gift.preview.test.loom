@@ -145,6 +145,13 @@ test "auction info receives the current sticker and round size" {
     expectCall("ui.modal", args: ["stars.auction.info", ["gift": "sticker:19", "roundSize": 42], "", ["stickers": ["sticker:19"]]], count: 1)
 }
 
+test "the message ends before the smiley, which answers on all its sides" {
+    set(live: ["kind": "premium", "premiumMonths": 12, "premiumCurrency": "USD", "premiumAmount": 4000, "myName": "Mia"])
+    expect(element("message").frame.x + element("message").frame.width <= element("emojiButton").frame.x)
+    expect(element("emojiButton").frame.width == 48 && element("emojiButton").frame.height == 52)
+    expect(element("emojiButton").frame.y + 26 == element("message").frame.y + element("message").frame.height / 2)
+}
+
 test "the smiley puts an emoji into the message at the caret" {
     tap("emojiButton")
     expectCall("ui.insertEmoji", args: ["message", "emojiButton"], count: 1)
@@ -213,4 +220,26 @@ test "a gift that costs a fee has no message field to hold it back" {
     expect(!element("message").exists)
     handle("primary")
     expectCall("gifts.send", count: 1)
+}
+
+test "a typed message counts as unsaved until the gift is on its way" {
+    expect(!hasDraft())
+    handle("input", args: ["message", "Happy birthday", []])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(sending: true)
+    expect(!hasDraft())
+    set(sending: false, buyingPremium: true)
+    expect(!hasDraft())
+    set(buyingPremium: false)
+    handle("input", args: ["message", "", []])
+    expect(!hasDraft())
+}
+
+test "Learn More says when the upgrade preview did not load" {
+    scenario("previewFailed")
+    handle("link", args: ["previewUpgrade"])
+    advance(25)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expect(state("previewing") == false)
 }

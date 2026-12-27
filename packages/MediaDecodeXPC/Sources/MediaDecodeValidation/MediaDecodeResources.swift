@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public final class MediaDecodeStreamBudget {
     private let lock = NSLock()
@@ -27,90 +28,66 @@ public final class MediaDecodeStreamBudget {
 
 public final class MediaDecodeSurfaceBudget {
     private let maximumBytes: Int
-    private let maximumResidentBytes: Int
     private let residentBytes: () -> Int
-    private let maximumSurfaceBytes: Int
-    private let maximumSurfacesPerOwner: Int
     private let lock = NSCondition()
-    private var reservations: [UUID: [UInt32: (bytes: Int, leases: Int)]] = [:]
-    private var working: [UUID: Int] = [:]
-    private var headroom: [UUID: Int] = [:]
-    private var output: [UUID: Int] = [:]
-    private var pendingWorking: [UUID: Int] = [:]
-    private var pendingSurfaces: [UUID: Int] = [:]
-    private var pendingBytes = 0
-    private var bytes = 0
-    private var residentOverhead: Int
-    public var reservedBytes: Int { lock.withLock { bytes } }
+    private let id: UInt64
+
+    public var reservedBytes: Int {
+        lock.withLock {
+            var op: UInt64 = 0
+            var result: Int64 = 0
+            _ = telegram_media_surface_budget_op(id, &op, 8, &result, 8)
+            return Int(result)
+        }
+    }
 
     public init(maximumBytes: Int, maximumSurfaceBytes: Int, maximumSurfacesPerOwner: Int = 64, maximumResidentBytes: Int = Int.max, residentBytes: @escaping () -> Int = { 0 }) {
         self.maximumBytes = max(0, maximumBytes)
-        self.maximumResidentBytes = max(0, maximumResidentBytes)
         self.residentBytes = residentBytes
-        self.residentOverhead = max(0, residentBytes())
-        self.maximumSurfaceBytes = max(0, maximumSurfaceBytes)
-        self.maximumSurfacesPerOwner = max(0, maximumSurfacesPerOwner)
+        var args = SIMD8<Int64>(Int64(maximumBytes), Int64(maximumSurfaceBytes), Int64(maximumSurfacesPerOwner), Int64(maximumResidentBytes), Int64(residentBytes()), 0, 0, 0)
+        self.id = telegram_media_surface_budget_open(0, &args, 40).object ?? 0
     }
 
-    private func fitsResidentMemory(_ additionalBytes: Int) -> Bool {
-        let resident = max(0, residentBytes())
-        residentOverhead = min(residentOverhead, resident)
-        let available = max(0, maximumResidentBytes - residentOverhead)
-        let residentAvailable = max(0, maximumResidentBytes - resident)
-        return additionalBytes <= max(0, available - bytes) && additionalBytes <= max(0, residentAvailable - pendingBytes)
+    deinit { _ = loom_bridge_free(id) }
+
+    private static func ownerBits(_ owner: UUID) -> (Int64, Int64) {
+        let u = owner.uuid
+        let lo = UInt64(u.0) | UInt64(u.1) << 8 | UInt64(u.2) << 16 | UInt64(u.3) << 24
+            | UInt64(u.4) << 32 | UInt64(u.5) << 40 | UInt64(u.6) << 48 | UInt64(u.7) << 56
+        let hi = UInt64(u.8) | UInt64(u.9) << 8 | UInt64(u.10) << 16 | UInt64(u.11) << 24
+            | UInt64(u.12) << 32 | UInt64(u.13) << 40 | UInt64(u.14) << 48 | UInt64(u.15) << 56
+        return (Int64(bitPattern: lo), Int64(bitPattern: hi))
     }
 
-    private func outputCharge(_ owner: UUID, output: Int? = nil, headroom: Int? = nil) -> (charged: Int, unused: Int) {
-        let output = output ?? self.output[owner] ?? 0
-        let headroom = headroom ?? self.headroom[owner] ?? 0
-        return (max(output, headroom), max(0, headroom - output))
-    }
-
-    private func outputGrowth(_ owner: UUID, output: Int? = nil, headroom: Int? = nil) -> Int {
-        outputCharge(owner, output: output, headroom: headroom).charged - outputCharge(owner).charged
-    }
-
-    private func updateOutput(_ owner: UUID, output: Int? = nil, headroom: Int? = nil) {
-        let previous = outputCharge(owner)
-        let next = outputCharge(owner, output: output, headroom: headroom)
-        if let output { self.output[owner] = output > 0 ? output : nil }
-        if let headroom { self.headroom[owner] = headroom > 0 ? headroom : nil }
-        bytes += next.charged - previous.charged
-        pendingBytes += next.unused - previous.unused
-        if next.charged < previous.charged { lock.broadcast() }
-    }
-
-    private func applyWorking(owner: UUID, previous: Int, bytes: Int, outputHeadroom: Int?) -> Bool {
-        let growth = bytes - previous + outputGrowth(owner, headroom: outputHeadroom)
-        guard growth <= maximumBytes - self.bytes, fitsResidentMemory(max(0, growth)) else { return false }
-        let pending = pendingWorking[owner] ?? 0
-        let updated = min(bytes, pending + max(0, bytes - previous))
-        pendingBytes += updated - pending
-        pendingWorking[owner] = updated
-        working[owner] = bytes
-        self.bytes += bytes - previous
-        if let outputHeadroom { updateOutput(owner, headroom: outputHeadroom) }
-        if growth < 0 { lock.broadcast() }
-        return true
+    private func run(_ args: SIMD8<Int64>, count: Int) -> Bool {
+        var input = args
+        var result: UInt64 = 0
+        guard telegram_media_surface_budget_op(id, &input, count, &result, 8) == TELEGRAM_RUST_DONE else { return false }
+        if result & 2 != 0 { lock.broadcast() }
+        return result & 1 != 0
     }
 
     public func reserveWorking(owner: UUID, bytes: Int, outputHeadroom: Int = 0) -> Bool {
-        lock.withLock { bytes > 0 && outputHeadroom >= 0 && working[owner] == nil && applyWorking(owner: owner, previous: 0, bytes: bytes, outputHeadroom: outputHeadroom) }
+        lock.withLock {
+            let (lo, hi) = Self.ownerBits(owner)
+            return run(SIMD8(1, lo, hi, Int64(bytes), Int64(outputHeadroom), Int64(residentBytes()), 0, 0), count: 56)
+        }
     }
 
     public func resizeWorking(owner: UUID, bytes: Int, outputHeadroom: Int? = nil) -> Bool {
         lock.withLock {
-            guard bytes > 0, outputHeadroom.map({ $0 >= 0 }) ?? true, let previous = working[owner] else { return false }
-            return applyWorking(owner: owner, previous: previous, bytes: bytes, outputHeadroom: outputHeadroom)
+            let (lo, hi) = Self.ownerBits(owner)
+            return run(SIMD8(2, lo, hi, Int64(bytes), outputHeadroom == nil ? 0 : 1, Int64(outputHeadroom ?? 0), Int64(residentBytes()), 0), count: 64)
         }
     }
 
     public func waitForWorking(owner: UUID, bytes: Int, cancelled: () -> Bool) -> Bool {
         lock.withLock {
             guard bytes > 0, bytes <= maximumBytes else { return false }
+            let (lo, hi) = Self.ownerBits(owner)
             let deadline = Date(timeIntervalSinceNow: 0.05)
             while !cancelled() {
-                if applyWorking(owner: owner, previous: working[owner] ?? 0, bytes: bytes, outputHeadroom: nil) { return true }
+                if run(SIMD8(3, lo, hi, Int64(bytes), Int64(residentBytes()), 0, 0, 0), count: 48) { return true }
                 guard Date() < deadline else { return false }
                 _ = lock.wait(until: min(deadline, Date(timeIntervalSinceNow: 0.005)))
             }
@@ -119,80 +96,51 @@ public final class MediaDecodeSurfaceBudget {
     }
 
     public func materializeWorking(owner: UUID) {
-        lock.withLock { pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0; lock.broadcast() }
+        lock.withLock {
+            let (lo, hi) = Self.ownerBits(owner)
+            _ = run(SIMD8(4, lo, hi, 0, 0, 0, 0, 0), count: 24)
+        }
     }
 
     public func releaseWorking(owner: UUID) {
         lock.withLock {
-            if headroom[owner] != nil { updateOutput(owner, headroom: 0) }
-            guard let bytes = working.removeValue(forKey: owner) else { return }
-            self.bytes -= bytes
-            pendingBytes -= pendingWorking.removeValue(forKey: owner) ?? 0
-            lock.broadcast()
+            let (lo, hi) = Self.ownerBits(owner)
+            _ = run(SIMD8(5, lo, hi, 0, 0, 0, 0, 0), count: 24)
         }
     }
 
     public func reserveAllocation(owner: UUID, bytes: Int) -> Bool {
         lock.withLock {
-            guard bytes > 0, bytes <= maximumSurfaceBytes, pendingSurfaces[owner] == nil else { return false }
-            let current = output[owner] ?? 0, growth = outputGrowth(owner, output: current + bytes)
-            guard growth <= maximumBytes - self.bytes, fitsResidentMemory(growth) else { return false }
-            pendingSurfaces[owner] = bytes
-            pendingBytes += bytes
-            updateOutput(owner, output: current + bytes)
-            return true
+            let (lo, hi) = Self.ownerBits(owner)
+            return run(SIMD8(6, lo, hi, Int64(bytes), Int64(residentBytes()), 0, 0, 0), count: 48)
         }
     }
 
-    private func removeAllocation(owner: UUID) -> Int? {
-        guard let bytes = pendingSurfaces.removeValue(forKey: owner) else { return nil }
-        pendingBytes -= bytes
-        updateOutput(owner, output: (output[owner] ?? 0) - bytes)
-        lock.broadcast()
-        return bytes
+    public func releaseAllocation(owner: UUID) {
+        lock.withLock {
+            let (lo, hi) = Self.ownerBits(owner)
+            _ = run(SIMD8(7, lo, hi, 0, 0, 0, 0, 0), count: 24)
+        }
     }
-
-    public func releaseAllocation(owner: UUID) { lock.withLock { _ = removeAllocation(owner: owner) } }
 
     public func reserve(owner: UUID, surface: UInt32, bytes: Int) -> Bool {
         lock.withLock {
-            guard surface != 0, bytes > 0, bytes <= maximumSurfaceBytes else { return false }
-            let allocation = removeAllocation(owner: owner)
-            if let allocation, bytes > allocation { return false }
-            if let previous = reservations[owner]?[surface] {
-                guard previous.bytes == bytes else { return false }
-                reservations[owner]?[surface] = (bytes, previous.leases + 1)
-                return true
-            }
-            let current = output[owner] ?? 0, growth = outputGrowth(owner, output: current + bytes)
-            guard (reservations[owner]?.count ?? 0) < maximumSurfacesPerOwner,
-                  growth <= maximumBytes - self.bytes, allocation != nil || fitsResidentMemory(growth) else { return false }
-            reservations[owner, default: [:]][surface] = (bytes, 1)
-            updateOutput(owner, output: current + bytes)
-            return true
+            let (lo, hi) = Self.ownerBits(owner)
+            return run(SIMD8(8, lo, hi, Int64(surface), Int64(bytes), Int64(residentBytes()), 0, 0), count: 56)
         }
     }
 
     public func release(owner: UUID, surface: UInt32) {
         lock.withLock {
-            guard let previous = reservations[owner]?[surface] else { return }
-            if previous.leases > 1 {
-                reservations[owner]?[surface] = (previous.bytes, previous.leases - 1)
-            } else {
-                reservations[owner]?.removeValue(forKey: surface)
-                if reservations[owner]?.isEmpty == true { reservations.removeValue(forKey: owner) }
-                updateOutput(owner, output: (output[owner] ?? 0) - previous.bytes)
-                lock.broadcast()
-            }
+            let (lo, hi) = Self.ownerBits(owner)
+            _ = run(SIMD8(9, lo, hi, Int64(surface), 0, 0, 0, 0), count: 32)
         }
     }
 
     public func release(owner: UUID) {
         lock.withLock {
-            _ = removeAllocation(owner: owner)
-            guard let surfaces = reservations.removeValue(forKey: owner) else { return }
-            updateOutput(owner, output: (output[owner] ?? 0) - surfaces.values.reduce(0) { $0 + $1.bytes })
-            lock.broadcast()
+            let (lo, hi) = Self.ownerBits(owner)
+            _ = run(SIMD8(10, lo, hi, 0, 0, 0, 0, 0), count: 24)
         }
     }
 }

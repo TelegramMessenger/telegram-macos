@@ -99,3 +99,18 @@ fn apple_counts_the_digits_of_a_long_number_and_the_others_its_length() {
     assert_eq!(bits(true), (-4.016085139410451e-84f64).to_bits());
     assert_eq!(bits(false), bits(true) + 5);
 }
+
+#[test]
+fn a_zero_byte_ends_a_number_only_on_apple_systems() {
+    let text = chart(r#""1\u0000""#, r#"{"y0":"a"}"#);
+    assert!(read_as(&text, false).is_none());
+    assert!(read_as(&text, true).is_some());
+}
+
+#[test]
+fn a_capital_x_is_not_a_number() {
+    let text = chart(r#""0X1.8p1""#, r#"{"y0":"a"}"#);
+    for apple in [false, true] {
+        assert!(read_as(&text, apple).is_none());
+    }
+}

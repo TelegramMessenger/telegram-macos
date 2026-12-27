@@ -47,6 +47,10 @@ component AdminRow(admin) {
 on change(name) {
     if name == "data" || name == "editing" { bar = doneBar(editing, data.creator) }
     if name == "data" && !antispamBusy { localAntispam = nil }
+    if name == "data" && data.signed == localSign && data.showProfile == localShow {
+        localSign = nil
+        localShow = nil
+    }
 }
 on done() {
     if data.creator || editing {

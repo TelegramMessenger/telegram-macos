@@ -88,6 +88,14 @@ impl FileHeader {
         }
     }
 
+    pub fn exif_blocks(&self) -> &[usize] {
+        &self.exif_blocks
+    }
+
+    pub fn profile_blocks(&self) -> &[usize] {
+        &self.profile_blocks
+    }
+
     fn jpeg(mut bytes: Bytes) -> Option<Self> {
         let mut header = Self::new(Kind::Jpeg);
         if !bytes.skip(2) {
@@ -217,6 +225,9 @@ impl FileHeader {
                         }
                     }
                     if kind == 0x4558_4946 && length > 0 {
+                        if header.exif_blocks.is_empty() {
+                            header.orientation = orientation(chunk);
+                        }
                         header.exif_blocks.push(chunk.position());
                     }
                     bytes.skip((length & 1) as usize);

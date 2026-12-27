@@ -30,7 +30,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
             var ephemeral: [Bool] = []
             func enableLockdown(ephemeral: Bool) { self.ephemeral.append(ephemeral) }
         }
-        let request = InstantPageHostedEmbed(url: "https://example.com", html: nil, enableScrolling: false).request { _ in }
+        let request = InstantPageHostedEmbed(url: "https://example.com", html: nil, site: "", enableScrolling: false).request { _ in }
         func answers(isLink: Bool) -> [Bool] {
             var answers: [Bool] = []
             request.decide(PlatformWebNavigation(url: URL(string: "https://example.com/next"), isLink: isLink, window: nil)) { answers.append($0) }
@@ -54,7 +54,7 @@ final class InstantPageWebEmbedLockdownTests: XCTestCase {
 
     func testOnlyAWholeHeightResizesTheEmbed() {
         var heights: [Value] = []
-        let request = InstantPageHostedEmbed(url: nil, html: "", enableScrolling: false).request { heights.append($0) }
+        let request = InstantPageHostedEmbed(url: nil, html: "", site: "", enableScrolling: false).request { heights.append($0) }
         for (event, data) in [("resize_frame", "{\"height\": 120}"), ("resize_frame", "{\"height\": \"120\"}"), ("resize_frame", "{\"height\": 1.5}"),
                               ("resize_frame", "[120]"), ("resize_frame", "{"), ("other", "{\"height\": 90}")] { request.receive(event, data) }
         XCTAssertEqual(heights, [120.0])

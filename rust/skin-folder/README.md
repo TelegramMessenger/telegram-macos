@@ -18,3 +18,9 @@ The caller keeps file access, path checks, the 4,096-file and byte limits, and c
 `cargo run --release --example folder_speed -- DIR pack 10` checks the result and prints nanoseconds per conversion. Use `split` for the other direction. The Swift recorder in the pull request prepares `DIR` with `input/`, `output/`, `versions` and the packed `skin`.
 
 Use a repeat count of zero to compare once without timing.
+
+## Component reference
+
+`components::reference(source, docs)` takes the expanded, bundled Telegram source and the text of `prelude.md`. It returns components in source order with one-based lines, borrowed definitions, parameters and summaries, plus the constants and their roles. `Reference::markdown` writes the complete components topic. The caller retains the two input strings. If a character beside `content` needs a Unicode word classification that the scanner cannot decide, the caller must keep both inputs and use Swift for the whole reference.
+
+`tests/components.rs` checks the output of `LoomPreludeComponents.parse`, `parseConstants` and `markdown` from `PreludeComponents.swift`.

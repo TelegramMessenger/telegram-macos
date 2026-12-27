@@ -30,7 +30,7 @@ enum APPlaylistSource {
         let updated: Bool
     }
 
-    func snapshots(account: Account, filter: ((Message) -> Bool)?) -> Signal<Snapshot, NoError> {
+    func snapshots(account: Account, filter: ((Message) -> Bool)?, original: MessageIndex? = nil) -> Signal<Snapshot, NoError> {
         typealias Entries = ([APEntry], ProfileSavedMusicContext.State?)
         let input: Signal<Entries, NoError>
         let matches: (APEntry) -> Bool
@@ -53,15 +53,12 @@ enum APPlaylistSource {
                 input = .single((messages.map(APEntry.song), nil))
                 break
             }
-            let anchor = index.map(MessageHistoryAnchorIndex.message) ?? .upperBound
-            let history = Signal<Void, NoError>.single(()) |> delay(0.1, queue: .mainQueue())
-            |> mapToSignal { _ -> Signal<(MessageHistoryView, ViewUpdateType, InitialMessageHistoryData?), NoError> in
-                if isScheduled {
-                    return account.viewTracker.scheduledMessagesViewForLocation(location, additionalData: [])
-                }
-                return account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: 100, fixedCombinedReadStates: nil, tag: .tag(voice ? .voiceOrInstantVideo : .music), orderStatistics: [], additionalData: [])
-            }
-            input = history |> map { view, _, _ in
+            let anchor = (original ?? index).map(MessageHistoryAnchorIndex.message) ?? .upperBound
+            let history = isScheduled
+                ? account.viewTracker.scheduledMessagesViewForLocation(location, additionalData: [])
+                : account.viewTracker.aroundMessageHistoryViewForLocation(location, index: anchor, anchorIndex: anchor, count: 100, fixedCombinedReadStates: nil, tag: .tag(voice ? .voiceOrInstantVideo : .music), orderStatistics: [], additionalData: [], keepingMessageIdsUnderHoles: original.map { [$0.id] } ?? [])
+            let window = original == nil ? (history |> delay(0.1, queue: .mainQueue())) : history
+            input = window |> map { view, _, _ in
                 let messages = view.entries.map(\.message).filter { filter?($0) ?? true }
                 let entries = (voice ? messages : expandSharedMusicMessages(messages)).compactMap { message -> APEntry? in
                     guard let file = message.anyMedia as? TelegramMediaFile, Self.queues(file, voice: voice),

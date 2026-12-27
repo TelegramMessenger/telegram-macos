@@ -76,3 +76,17 @@ test "a session in the list goes after a yes" {
     handle("revoke", args: ["2"])
     expectCall("session.terminate", count: groupedDevices ? 1 : 0)
 }
+
+test "a lone sign-in attempt has no empty list of active sessions under it" {
+    scenario("only-incomplete")
+    expect(element("3").exists)
+    expect(element("terminateOthers").exists)
+    expect(element("ttl").exists == !groupedDevices)
+    expect(groupedDevices || element("ttl").frame.y - element("3").frame.y - element("3").frame.height < 95)
+}
+
+test "without other sessions there is nothing to terminate" {
+    scenario("only-current")
+    expect(element("1").exists)
+    expect(!element("terminateOthers").exists)
+}

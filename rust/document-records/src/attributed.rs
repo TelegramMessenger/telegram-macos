@@ -14,6 +14,11 @@ const FILE_NAME_BYTES: usize = 1024;
 const STYLES: u32 = 8191;
 const PLACE_OF_A_FILE: &str = "\u{FFFC}";
 
+fn may_hold_a_place(text: &str) -> bool {
+    let lead = PLACE_OF_A_FILE.as_bytes()[0];
+    text.as_bytes().chunks(64).any(|block| block.iter().fold(false, |found, &byte| found | (byte == lead)))
+}
+
 mod flag {
     pub(super) const FONT_NAME: u32 = 1;
     pub(super) const FONT_SIZE: u32 = 2;
@@ -31,7 +36,10 @@ mod flag {
 }
 
 fn has_a_file(text: &str) -> bool {
-    text.match_indices(PLACE_OF_A_FILE).any(|(start, place)| !text[start + place.len()..].starts_with(extends_the_last))
+    may_hold_a_place(text)
+        && text
+            .match_indices(PLACE_OF_A_FILE)
+            .any(|(start, place)| !text[start + place.len()..].starts_with(extends_the_last))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

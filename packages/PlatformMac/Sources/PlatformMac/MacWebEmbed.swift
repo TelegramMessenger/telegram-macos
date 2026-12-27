@@ -40,7 +40,7 @@ struct InstantPageWebEmbed {
             webView.loadHTMLString(html, baseURL: nil)
         } else if let url = embed.url.flatMap(URL.init(string:)) {
             var request = URLRequest(url: url)
-            if let scheme = url.scheme, let host = url.host { request.setValue("\(scheme)://\(host)", forHTTPHeaderField: "Referer") }
+            embed.referrer.map { request.setValue($0, forHTTPHeaderField: "Referer") }
             webView.load(request)
         }
     }

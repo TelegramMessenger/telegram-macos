@@ -4,6 +4,8 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap};
 use std::ops::Range;
 
+pub mod outgoing;
+
 const LF: u16 = 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -80,7 +82,13 @@ impl Run {
 }
 
 impl Spans {
-    fn split(&mut self, text: &[u16], range: Range<usize>, mut emit: impl FnMut(Range<usize>, Option<usize>)) {
+    fn split(
+        &mut self,
+        text: &[u16],
+        range: Range<usize>,
+        content: Range<usize>,
+        mut emit: impl FnMut(Range<usize>, Option<usize>),
+    ) {
         let mut cursor = range.start;
         let mut gap = |end: usize, block: Option<(usize, usize)>| {
             let mut rest = cursor..end;
@@ -100,14 +108,7 @@ impl Spans {
                 cursor = stop;
             }
         };
-        let mut first = range.start;
-        let mut last = range.end;
-        while first < last && text[first] == LF {
-            first += 1;
-        }
-        while first < last && text[last - 1] == LF {
-            last -= 1;
-        }
+        let Range { start: first, end: last } = content;
         if first < last {
             while let Some(&(start, index, end)) = self.pending.last() {
                 if start > first {
@@ -219,37 +220,59 @@ impl Styles {
     }
 }
 
+fn trim_newlines(text: &[u16], mut range: Range<usize>) -> Range<usize> {
+    while !range.is_empty() && text[range.start] == LF {
+        range.start += 1;
+    }
+    while !range.is_empty() && text[range.end - 1] == LF {
+        range.end -= 1;
+    }
+    range
+}
+
+fn newline_runs(text: &[u16]) -> Vec<Range<usize>> {
+    let mut runs = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        if text[i] == LF {
+            let start = i;
+            while i < text.len() && text[i] == LF {
+                i += 1;
+            }
+            runs.push(start..i);
+        } else {
+            i += 1;
+        }
+    }
+    runs
+}
+
 pub fn convert(text: &[u16], marks: &[Mark]) -> Draft {
     let mut quotes = Spans::default();
     let mut code = Spans::default();
     let mut styles = Styles::default();
-    let mut newlines = Vec::new();
-    if marks.iter().any(|m| matches!(m.format, Format::Quote | Format::Pre)) {
-        let mut i = 0;
-        while i < text.len() {
-            if text[i] == LF {
-                let start = i;
-                while i < text.len() && text[i] == LF {
-                    i += 1;
-                }
-                newlines.push(start..i);
-            } else {
-                i += 1;
-            }
-        }
-    }
+    let content = trim_newlines(text, 0..text.len());
+    let mut trim_budget = content.len();
+    let mut newlines = None;
     for (index, mark) in marks.iter().enumerate() {
-        let mut r = mark.clipped(&(0..text.len()));
-        if r.is_empty() {
-            continue;
-        }
         match mark.format {
             Format::Quote | Format::Pre => {
-                if text[r.start] == LF {
-                    r.start = newlines[newlines.partition_point(|n| n.end <= r.start)].end;
+                let mut r = mark.clipped(&content);
+                if r.is_empty() {
+                    continue;
                 }
-                if text[r.end - 1] == LF {
-                    r.end = newlines[newlines.partition_point(|n| n.end < r.end)].start;
+                if trim_budget > 0 {
+                    let trimmed = trim_newlines(text, r.clone());
+                    trim_budget = trim_budget.saturating_sub(r.len() - trimmed.len());
+                    r = trimmed;
+                } else {
+                    let runs = newlines.get_or_insert_with(|| newline_runs(text));
+                    if text[r.start] == LF {
+                        r.start = runs[runs.partition_point(|n| n.end <= r.start)].end;
+                    }
+                    if text[r.end - 1] == LF {
+                        r.end = runs[runs.partition_point(|n| n.end < r.end)].start;
+                    }
                 }
                 if !r.is_empty() {
                     let spans = if mark.format == Format::Quote { &mut quotes } else { &mut code };
@@ -258,8 +281,11 @@ pub fn convert(text: &[u16], marks: &[Mark]) -> Draft {
             }
             Format::Ignored => (),
             _ => {
-                styles.changes.push((r.start, index, true));
-                styles.changes.push((r.end, index, false));
+                let r = mark.clipped(&(0..text.len()));
+                if !r.is_empty() {
+                    styles.changes.push((r.start, index, true));
+                    styles.changes.push((r.end, index, false));
+                }
             }
         }
     }
@@ -267,12 +293,13 @@ pub fn convert(text: &[u16], marks: &[Mark]) -> Draft {
     code.pending.sort_unstable_by(|a, b| b.cmp(a));
     styles.changes.sort_unstable_by(|a, b| b.cmp(a));
     let mut draft = Draft::default();
-    quotes.split(text, 0..text.len(), |range, quote| {
+    quotes.split(text, 0..text.len(), content, |range, quote| {
         let parent = draft.blocks.len();
         if let Some(mark) = quote {
             draft.blocks.push(Block::Quote { text: range.clone(), mark, children: 0..0 });
         }
-        code.split(text, range, |text_range, pre| {
+        let content = trim_newlines(text, range.clone());
+        code.split(text, range, content, |text_range, pre| {
             if let Some(mark) = pre {
                 draft.blocks.push(Block::Code { text: text_range, mark });
             } else {

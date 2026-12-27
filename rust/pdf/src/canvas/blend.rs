@@ -127,7 +127,7 @@ fn masked_solid(pixels: &mut [Pixel], color: Color, covers: Covers<'_>, opacity:
 pub(super) struct Buffers {
     colors: Vec<Color>,
     shares: Vec<f32>,
-    kept: Kept,
+    pub kept: Kept,
 }
 
 pub(super) struct Fill<'a, B: ?Sized> {

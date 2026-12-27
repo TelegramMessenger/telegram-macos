@@ -63,7 +63,7 @@ final class ProfileDataFormatTests: XCTestCase {
         try FileManager.default.removeItem(atPath: marker)
         let target = (directory as NSString).appendingPathComponent("elsewhere")
         try Data("999999\n".utf8).write(to: URL(fileURLWithPath: target))
-        try FileManager.default.createSymbolicLink(atPath: marker, withDestinationPath: target)
+        guard (try? FileManager.default.createSymbolicLink(atPath: marker, withDestinationPath: target)) != nil else { throw XCTSkip("No symbolic links here") }
         XCTAssertNil(readProfileDataFormat(rootPath: directory))
         XCTAssertEqual(profileDataAccess(rootPath: directory), .allowed)
         XCTAssertTrue(recordProfileDataFormat(rootPath: directory))

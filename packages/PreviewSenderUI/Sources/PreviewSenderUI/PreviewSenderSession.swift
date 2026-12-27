@@ -108,10 +108,14 @@ private struct PreviewSenderPreparedMedia: Comparable {
     func makeOriginal() -> Media? {
         let url = URL(fileURLWithPath: container.path)
         guard !container.isFile, let size = senderPictureSize(url), PreviewSenderPlaceholder.isPhoto(size), PreviewSenderPlaceholder.isPhoto(mime: MIMEType(container.path)) else { return nil }
-        let path = url.resolvingSymlinksInPath().path, id = Int64.random(in: .min ... .max)
-        let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
-        return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
+        return originalPicture(url, size: size)
     }
+}
+
+func originalPicture(_ url: URL, size: CGSize) -> TelegramMediaImage {
+    let path = url.followingLinks.path, id = Int64.random(in: .min ... .max)
+    let resource = LocalFileReferenceMediaResource(localFilePath: path, randomId: Int64.random(in: .min ... .max), isUniquelyReferencedTemporaryFile: false, size: fileSize(path))
+    return TelegramMediaImage(imageId: MediaId(namespace: Namespaces.Media.LocalImage, id: id), representations: [TelegramMediaImageRepresentation(dimensions: PixelDimensions(size), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
 }
 
 func previewArchive(id: UInt32, files: [URL]) -> ArchiverSenderContainer {
@@ -446,7 +450,7 @@ private final class PreviewSenderSession {
     private var rowEntries: [PreviewSenderRowEntry] = []
     private var rowPlan: PreviewSenderPolicy.Rows?
     private var rowItemsByKey: [String: any PreviewSenderItem] = [:]
-    private var rowControls: [String: WeakBox<PreviewSenderRowControl>] = [:]
+    private var rowControls: [String: Weak<PreviewSenderRowControl>] = [:]
     private var effectOverlay: LoomEmbeddedScreen?
     private(set) weak var loomView: LoomView?
     private weak var registeredWindow: HandlerWindow?
@@ -476,11 +480,6 @@ private final class PreviewSenderSession {
     }
 
     private var stateUpdate: ((Value) -> Void)?
-
-    private final class WeakBox<T: AnyObject> {
-        weak var value: T?
-        init(_ value: T) { self.value = value }
-    }
 
     var analyticsMediaJourney: AnalyticsMediaJourney? {
         get {
@@ -590,7 +589,7 @@ private final class PreviewSenderSession {
     }
 
     func registerRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
-        rowControls[key] = WeakBox(control)
+        rowControls[key] = Weak(control)
     }
 
     func unregisterRowControl(_ control: PreviewSenderRowControl, forKey key: String) {
@@ -1608,13 +1607,17 @@ private final class PreviewSenderSession {
         executeSend(event: event, silent: silent, atDate: atDate, asSpoiler: asSpoiler, via: via, call: call)
     }
 
+    private func preparedInput(_ state: Updated_ChatTextInputState) -> ChatTextInputState {
+        let input = state.textInputState().subInputState(from: NSMakeRange(0, state.length))
+        return input.attributes.isEmpty ? ChatTextInputState(inputText: input.inputText.trimmed) : input
+    }
+
     private func executeSend(event: String, silent: Bool, atDate: ChatInteraction.Schedule?, asSpoiler: Bool?, via: AnalyticsMediaJourney.Spec.SubmitVia, call: LoomCall) {
         guard !pendingActions.isClosed, !sent, !senderOptionsPending else { return }
         guard validateSendSource() else { return call.send(event, PreviewSenderSendCheck.Refusal.preparing.answer) }
 
         let inputState = textView.interactions.presentation
-        var input = inputState.textInputState().subInputState(from: NSMakeRange(0, inputState.length))
-        if input.attributes.isEmpty { input = ChatTextInputState(inputText: input.inputText.trimmed) }
+        var input = preparedInput(inputState)
         if let appFile {
             let caption: ChatTextInputState? = input.inputText.isEmpty ? nil : input
             sent = true
@@ -1675,7 +1678,8 @@ private final class PreviewSenderSession {
             call.send(event, [.string("sent"), .string("")])
         }
 
-        guard peer != nil, let payStars = chat.presentation.sendPaidMessageStars, let payment = check.payment(price: payStars.value, balance: chat.presentation.starsState?.balance.value) else { return invoke(nil) }
+        guard peer != nil, let payStars = chat.presentation.sendPaidMessageStars,
+              let payment = check.payment(price: payStars.value, balance: chat.presentation.starsState?.balance.value, commentParts: additionalMessage.map(chatPaidMessageTextCount) ?? 0) else { return invoke(nil) }
         let pay: (Bool?) -> Void = { [context] alwaysPaidMessage in
             if payment.isCovered { return invoke(alwaysPaidMessage) }
             guard submissionAction() else { return }
@@ -2185,21 +2189,6 @@ private final class PreviewSenderSession {
         stateUpdate?(stateValueRecord())
     }
 
-    private var sendMode: String {
-        switch chat.mode {
-        case .scheduled: return "scheduled"
-        case .history, .thread, .customChatContents: return "normal"
-        case .pinned, .customLink, .preview: return "disabled"
-        }
-    }
-
-    private var isHistoryOrThread: Bool {
-        switch chat.mode {
-        case .history, .thread: return true
-        default: return false
-        }
-    }
-
     private func stateValueRecord() -> Value {
         let isAppFile = appFile != nil
         let mediaState = stateValue.with { $0 }
@@ -2227,11 +2216,20 @@ private final class PreviewSenderSession {
         snapshot.captionDirty = initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0)
         (snapshot.composerHeight, snapshot.hasEmojiPicker, snapshot.peerTitle) = (Double(composerHeight), emoji != nil, peer?.displayTitle ?? "")
         snapshot.paidMessageStarsPerItem = Int(chat.presentation.sendPaidMessageStars?.value ?? 0)
+        if snapshot.paidMessageStarsPerItem > 0 && textView.interactions.presentation.length > 4096 {
+            snapshot.paidCommentParts = chatPaidMessageTextCount(preparedInput(textView.interactions.presentation))
+        }
         snapshot.effectOrigin = messageEffect?.fromRect != nil
         snapshot.effectId = messageEffect.map { String($0.effect.effectSticker.fileId.id) } ?? ""
-        (snapshot.sendMode, snapshot.slowModeLocked, snapshot.slowModeActive) = (sendMode, chat.presentation.slowMode?.hasLocked == true, chat.presentation.slowMode != nil)
+        switch chat.mode {
+        case .scheduled: snapshot.sendMode = "scheduled"
+        case .history, .thread: snapshot.historyOrThread = true
+        case .customChatContents: break
+        case .pinned, .customLink, .preview: snapshot.sendMode = "disabled"
+        }
+        (snapshot.slowModeLocked, snapshot.slowModeActive) = (chat.presentation.slowMode?.hasLocked == true, chat.presentation.slowMode != nil)
         (snapshot.isNormalState, snapshot.isSelfChat) = (chat.presentation.state == .normal, peer?.id == context.peerId)
-        (snapshot.canScheduleWhenOnline, snapshot.historyOrThread) = (chat.presentation.canScheduleWhenOnline, isHistoryOrThread)
+        snapshot.canScheduleWhenOnline = chat.presentation.canScheduleWhenOnline
         snapshot.rows = rowEntries.map { entry in
             if let album = entry.item as? MediaGroupPreviewRowItem { return PreviewSenderRow(entry.key, albumHeight: album.height, photoSide: album.photoSide) }
             let single = entry.item as? MediaPreviewRowItem
@@ -2279,10 +2277,6 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         return session.bindSendSourceValidation(isCurrent)
     }
 
-    public static func isPreviewSenderModal(_ controller: AnyObject) -> Bool {
-        (controller as? LoomScreenModal)?.screen.screenId == "media.preview_sender"
-    }
-
     public static func hasPreviewSenderModal(above modal: ModalPresentable?) -> Bool {
         let modals = LoomModals.controllers(in: modal?.modal?.window ?? InputDataUIHooks.mainWindow())
         let candidates: ArraySlice<ModalPresentable>
@@ -2291,7 +2285,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
         } else {
             candidates = modals[...]
         }
-        return candidates.contains { isPreviewSenderModal($0) }
+        return candidates.contains { ($0 as? LoomScreenModal)?.screen.screenId == "media.preview_sender" }
     }
 
     private static func session(for controller: AnyObject) -> PreviewSenderSession? {

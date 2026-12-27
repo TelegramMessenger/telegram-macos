@@ -9,16 +9,10 @@ public enum InstantPageThemeType: Int32 {
     case gray = 3
 }
 
-public struct IVReadState : Codable, Equatable {
-    public let blockId:Int32
-    public let blockOffset: Int32
-}
-
 public struct InstantViewAppearance: Codable, SettingsRecord, Equatable {
     public var fontSerif: Bool
-    public var state:[MediaId: IVReadState]
     public static var defaultSettings: InstantViewAppearance {
-        return InstantViewAppearance(fontSerif: false, state: [:])
+        return InstantViewAppearance(fontSerif: false)
     }
 }
 

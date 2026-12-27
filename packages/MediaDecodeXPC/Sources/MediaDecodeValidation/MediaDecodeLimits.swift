@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public struct MediaDecodePlane {
     public let width: Int
@@ -52,17 +53,15 @@ public enum MediaDecodeLimits {
     }
 
     public static func validPlanes(_ planes: [MediaDecodePlane], width: Int, height: Int, alpha: Bool, bytesPerSample: Int, allocationSize: Int) -> Bool {
-        guard validDimensions(width: width, height: height), bytesPerSample == 1 || bytesPerSample == 2, planes.count == (alpha ? 3 : 2) else { return false }
-        var ranges: [Range<Int>] = []
-        for (index, plane) in planes.enumerated() {
-            let chroma = index == 1
-            guard plane.width == (chroma ? (width + 1) / 2 : width), plane.height == (chroma ? (height + 1) / 2 : height),
-                  plane.bytesPerElement == (chroma ? bytesPerSample * 2 : bytesPerSample),
-                  validPlane(width: plane.width, height: plane.height, bytesPerRow: plane.bytesPerRow, bytesPerElement: plane.bytesPerElement, offset: plane.offset, allocationSize: allocationSize) else { return false }
-            let range = plane.offset ..< plane.offset + plane.bytesPerRow * plane.height
-            guard ranges.allSatisfy({ !$0.overlaps(range) }) else { return false }
-            ranges.append(range)
+        let expected = alpha ? 3 : 2
+        guard planes.count == expected else { return false }
+        var args = SIMD32<Int64>()
+        args[0] = Int64(width); args[1] = Int64(height); args[2] = alpha ? 1 : 0; args[3] = Int64(bytesPerSample); args[4] = Int64(allocationSize)
+        for index in 0 ..< expected {
+            let base = 5 + index * 5, p = planes[index]
+            args[base] = Int64(p.width); args[base + 1] = Int64(p.height); args[base + 2] = Int64(p.bytesPerRow); args[base + 3] = Int64(p.bytesPerElement); args[base + 4] = Int64(p.offset)
         }
-        return true
+        var ok: UInt8 = 0
+        return telegram_media_valid_planes(UInt64(expected), &args, (5 + expected * 5) * 8, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 }

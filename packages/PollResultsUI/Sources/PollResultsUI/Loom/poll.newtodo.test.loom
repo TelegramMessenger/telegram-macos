@@ -121,7 +121,9 @@ test "creation returns a validated draft to the chat" {
     handle("input", args: ["task.1", "Pack", []])
     handle("primary")
     handle("rewriteFinished", args: [nil])
-    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", args: [["title": "Trip", "titleEntities": [], "tasks": [["text": "Pack", "entities": [], "taskId": nil]], "othersCanComplete": true, "othersCanAdd": true, "send": true]], count: 1)
+    expectCall("ui.done", count: 0)
+    expect(canSave() && !saving)
 }
 
 test "append ignores the length of the read-only checklist title" {
@@ -228,11 +230,11 @@ test "a pending rewrite cannot send a checklist with changed switches" {
     handle("primary")
     tap("othersCanComplete")
     handle("rewriteFinished", args: [nil])
-    expectCall("ui.done", count: 0)
+    expectCall("ui.publish", count: 1)
     expect(!state("othersCanComplete"))
     handle("primary")
     handle("rewriteFinished", args: [nil])
-    expectCall("ui.done", count: 1)
+    expectCall("ui.publish", count: 3)
 }
 
 test "Return walks the fields of a new checklist and sends nothing" {

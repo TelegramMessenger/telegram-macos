@@ -6,7 +6,7 @@ let geometry: Target.Dependency = .product(name: "LoomGeometry", package: "Loom"
 let simulations: [Target] = [
     .target(name: "SceneSimulation", dependencies: [geometry], path: "Simulation"),
     .target(name: "RadialDust", dependencies: ["SceneSimulation", geometry], path: "Sources/DustLayer/RadialDust"),
-    .target(name: "SceneEffectsCore", dependencies: [geometry]),
+    .target(name: "SceneEffectsCore", dependencies: [geometry, .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "SceneEffectsCoreTests", dependencies: ["SceneEffectsCore", "SceneSimulation", "RadialDust"]),
 ]
 let models: [Target.Dependency] = ["RadialDust", "SceneSimulation", "SceneEffectsCore"]
@@ -40,6 +40,7 @@ let package = Package(
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
         .package(name: "InputDataUI", path: "../InputDataUI"),
         .package(name: "Loom", path: "../Loom"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: simulations + [
@@ -83,6 +84,6 @@ if portableOnly && hasEngine {
     package.targets.first { $0.name == "SceneEffects" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
 } else if portableOnly {
     package.products = []
-    package.dependencies = [.package(name: "Loom", path: "../Loom")]
+    package.dependencies = [.package(name: "Loom", path: "../Loom"), .package(name: "TelegramRust", path: "../TelegramRust")]
     package.targets = simulations
 }

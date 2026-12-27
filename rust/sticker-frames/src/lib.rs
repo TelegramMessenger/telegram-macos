@@ -31,3 +31,16 @@ pub fn decode(stored: &[u8], frame: &mut [u8]) -> bool {
     let (pixels, rest) = frame.as_chunks_mut::<4>();
     rest.is_empty() && decoder::decode(stored, pixels).is_some()
 }
+
+pub fn encode_stream(frame: &[u8]) -> Option<Vec<u8>> {
+    let (pixels, rest) = frame.as_chunks::<4>();
+    if !rest.is_empty() || frame.len() > LARGEST_PACKED_FRAME {
+        return None;
+    }
+    Some(encoder::encode_all(pixels))
+}
+
+pub fn decode_stream(stored: &[u8], frame: &mut [u8]) -> bool {
+    let (pixels, rest) = frame.as_chunks_mut::<4>();
+    !pixels.is_empty() && rest.is_empty() && decoder::decode(stored, pixels).is_some()
+}

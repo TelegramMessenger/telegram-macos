@@ -14,7 +14,7 @@ import TelegramContext
 import TelegramUtils
 import AppAnalytics
 import LoomCore
-import LoomTelegram; import PlatformServices
+import LoomTelegram; import LoomTelegramAPI; import PlatformServices; import TelegramEngineBackend
 
 private func settingsPeerColorsLabelColors(peer: Peer?, context: any AccountContextProtocol, isDark: Bool) -> [PeerNameColors.Colors] {
     var colors:[PeerNameColors.Colors] = []
@@ -143,7 +143,7 @@ enum AccentTint {
     }
 }
 
-public final class AppearanceThemeDraft: LoomBoundLibrary {
+public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol
     private let cloud: TelegramTheme
     private let original: TelegramPresentationTheme?
@@ -183,41 +183,60 @@ public final class AppearanceThemeDraft: LoomBoundLibrary {
         }
     }
 
-    public static func observe(_ call: LoomCall, emit: @escaping (Value) -> Void) -> () -> Void {
-        guard let draft: AppearanceThemeDraft = call.ownerScreen?.hostObject("theme.draft") else { return {} }
-        if draft.original != nil {
-            let subscription = draft.revisions.get().start(next: { [weak draft] revision in
-                guard let draft, let value = draft.prepared else { return }
-                emit(["ready": true, "title": .string(draft.cloud.title), "slug": .string(draft.cloud.slug), "linkPrefix": .string(draft.context.meUrlPrefix),
-                      "hasFile": .bool(draft.cloud.file != nil), "revision": .int(revision), "dark": .bool(value.colors.isDark)])
+    public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == .themePreview else { return nil }
+        if original != nil {
+            let subscription = revisions.get().start(next: { [weak self] revision in
+                guard let self, let value = self.prepared else { return }
+                emit(LoomAppDataUpdate(["ready": true, "title": .string(self.cloud.title), "slug": .string(self.cloud.slug), "linkPrefix": .string(self.context.meUrlPrefix),
+                                        "hasFile": .bool(self.cloud.file != nil), "revision": .int(revision), "dark": .bool(value.colors.isDark)]))
             })
             return { subscription.dispose() }
         }
-        emit(draft.record(draft.prepared == nil ? "loading" : "ready"))
-        guard draft.prepared == nil else { return {} }
-        let load = cloudThemePresentation(draft.context, draft.cloud, editing: false)
+        emit(LoomAppDataUpdate(record(prepared == nil ? "loading" : "ready")))
+        guard prepared == nil else { return {} }
+        let load = cloudThemePresentation(context, cloud, editing: false)
         |> deliverOn(Queue(name: "ThemePreview.Preparation"))
-        |> map { value in
-            _ = value?.backgroundMode
-            return value
-        } |> deliverOnMainQueue
-        let subscription = load.start(next: { [weak draft] value in
-            guard let draft else { return }
-            draft.prepared = value
-            emit(draft.record(value == nil ? "failed" : "ready"))
+        |> map { value in _ = value?.backgroundMode; return value } |> deliverOnMainQueue
+        let subscription = load.start(next: { [weak self] value in
+            guard let self else { return }
+            self.prepared = value
+            emit(LoomAppDataUpdate(self.record(value == nil ? "failed" : "ready")))
         })
         return { subscription.dispose() }
     }
 
-    public static func apply(_ call: LoomCall, bubbled: Bool) {
-        guard let draft: AppearanceThemeDraft = call.ownerScreen?.hostObject("theme.draft"), draft.original == nil, let value = draft.prepared else { return }
+    public func perform(_ action: LoomActionRequest, _: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+        guard case let .applyThemePreview(bubbled) = action.fields else { return false }
+        guard original == nil, let value = prepared else { return true }
         let associated = value.wallpaper.associated ?? AssociatedWallpaper(cloud: nil, wallpaper: value.wallpaper.wallpaper)
-        _ = updateThemeInteractivetly(accountManager: draft.context.sharedContext.accountManager) { [cloud = draft.cloud] settings in
+        _ = updateThemeInteractivetly(accountManager: context.sharedContext.accountManager) { [cloud] settings in
             settings.selectingCloudTheme(cloud, palette: value.colors, wallpaper: associated)
                 .updateWallpaper { _ in value.wallpaper }.withUpdatedBubbled(bubbled)
                 .saveDefaultAccent(color: PaletteAccentColor(value.colors.accent, value.colors.bubbleBackground_outgoing))
                 .saveDefaultWallpaper().withSavedAssociatedTheme()
         }.startStandalone()
+        return true
+    }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        switch write.fields {
+        case .chooseThemePalette: choosePalette(call)
+        case let .updateTheme(title, slug):
+            guard let original, let value = prepared else { call.fail("failed"); return true }
+            let changed = cloud.file == nil || original.colors != value.colors || original.wallpaper != value.wallpaper
+            let palette = changed ? value.colors.withUpdatedName(title).toString : nil
+            let image = changed ? SettingsHooks.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
+            saveCloudTheme(backend: backend, accountManager: context.sharedContext.accountManager, name: title, slug: slug, cloud: cloud, palette: palette, preview: image, call: call) { [cloud, manager = context.sharedContext.accountManager] updated in
+                updateThemeInteractivetly(accountManager: manager) { settings in
+                    guard settings.cloudTheme?.id == cloud.id else { return settings }
+                    let associated = AssociatedWallpaper(cloud: value.wallpaper.associated?.cloud, wallpaper: value.wallpaper.wallpaper)
+                    return settings.selectingCloudTheme(updated, palette: value.colors, wallpaper: associated, isDark: original.colors.isDark)
+                }
+            }
+        default: return false
+        }
+        return true
     }
 
     private func record(_ status: String) -> Value {
@@ -268,18 +287,18 @@ extension AppearanceThemeDraft {
         }
     }
 
-    public static func choosePalette(_ call: LoomCall) {
-        guard let draft: AppearanceThemeDraft = call.ownerScreen?.hostObject("theme.draft"), draft.original != nil else { return call.fail("failed") }
+    private func choosePalette(_ call: LoomCall) {
+        guard original != nil else { return call.fail("failed") }
         call.waiveTimeout()
-        FeatureFilePanelsHooks.filePanel(with: ["palette"], allowMultiple: false, for: draft.context.window) { [weak draft] paths in
-            guard let draft, !call.isCancelled, let presentation = draft.prepared else { return }
+        FeatureFilePanelsHooks.filePanel(with: ["palette"], allowMultiple: false, for: context.window) { [weak self] paths in
+            guard let self, !call.isCancelled, let presentation = self.prepared else { return }
             guard let path = paths?.first else { return call.reply() }
             guard let palette = importPalette(path) else { return call.fail("failed") }
             let updated = presentation.withUpdatedColors(palette)
             func apply(_ value: TelegramPresentationTheme) {
-                draft.prepared = value
-                draft.revision += 1
-                draft.revisions.set(draft.revision)
+                self.prepared = value
+                self.revision += 1
+                self.revisions.set(self.revision)
             }
             if palette.wallpaper == presentation.colors.wallpaper {
                 apply(updated)
@@ -290,7 +309,7 @@ extension AppearanceThemeDraft {
                 apply(updated.withUpdatedWallpaper(ThemeWallpaper(wallpaper: wallpaper, associated: AssociatedWallpaper(cloud: nil, wallpaper: wallpaper))))
                 return call.reply()
             }
-            guard let source = themeWallpaper(context: draft.context, link: url) else { return call.fail("failed") }
+            guard let source = themeWallpaper(context: self.context, link: url) else { return call.fail("failed") }
             let load = source
             |> map { ThemeWallpaper(wallpaper: $0.0, associated: AssociatedWallpaper(cloud: $0.1, wallpaper: $0.0)) }
             |> `catch` { _ -> Signal<ThemeWallpaper, NoError> in .single(ThemeWallpaper(wallpaper: .none, associated: AssociatedWallpaper(cloud: nil, wallpaper: .none))) }
@@ -300,22 +319,55 @@ extension AppearanceThemeDraft {
             })
         }
     }
+}
 
-    public static func upload(_ call: LoomCall, title: String) -> (TelegramTheme?, String?, Data?, (TelegramTheme) -> Signal<Void, NoError>)? {
-        guard let draft: AppearanceThemeDraft = call.ownerScreen?.hostObject("theme.draft"), let original = draft.original, let value = draft.prepared else { return nil }
-        let cloud = draft.cloud
-        let manager = draft.context.sharedContext.accountManager
-        let changed = cloud.file == nil || original.colors != value.colors || original.wallpaper != value.wallpaper
-        let palette = changed ? value.colors.withUpdatedName(title).toString : nil
-        let image = changed ? SettingsHooks.themePreviewPNG(value.colors, value.wallpaper.wallpaper, value.backgroundMode) : nil
-        return (cloud, palette, image, { updated in
-            updateThemeInteractivetly(accountManager: manager) { settings in
-                guard settings.cloudTheme?.id == cloud.id else { return settings }
-                let associated = AssociatedWallpaper(cloud: value.wallpaper.associated?.cloud, wallpaper: value.wallpaper.wallpaper)
-                return settings.selectingCloudTheme(updated, palette: value.colors, wallpaper: associated, isDark: original.colors.isDark)
-            }
-        })
+public final class NewThemePage: LoomBoundLibrary, LoomPageBackend {
+    private let context: any AccountContextProtocol
+    public init?(_ arguments: LoomScreenArguments) {
+        guard let context = arguments.context else { return nil }
+        self.context = context
     }
+
+    public func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard case let .createTheme(title) = write.fields else { return false }
+        let manager = context.sharedContext.accountManager
+        let palette = theme.colors.withUpdatedWallpaper(theme.wallpaper.paletteWallpaper)
+        let preview = SettingsHooks.themePreviewPNG(palette, theme.wallpaper.wallpaper, theme.backgroundMode)
+        saveCloudTheme(backend: backend, accountManager: manager, name: title, slug: nil, cloud: nil, palette: palette.toString, preview: preview, call: call) { cloud in
+            updateThemeInteractivetly(accountManager: manager) { $0.withUpdatedCloudTheme(cloud) }
+        }
+        return true
+    }
+}
+
+private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: AccountManager<TelegramAccountManagerTypes>, name: String, slug: String?,
+                            cloud: TelegramTheme?, palette: String?, preview: Data?, call: LoomCall, applied: @escaping (TelegramTheme) -> Signal<Void, NoError>) {
+    var resource: MediaResource?, temporary: URL?
+    if let palette {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("palette")
+        let data = Data(palette.utf8)
+        guard (try? data.write(to: file, options: .atomic)) != nil else { return call.fail("failed") }
+        resource = LocalFileReferenceMediaResource(localFilePath: file.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true, size: Int64(data.count))
+        temporary = file
+    }
+    let request: Signal<CreateThemeResult, CreateThemeError>
+    if let slug, let cloud {
+        request = updateTheme(account: backend.engine.account, accountManager: accountManager, theme: cloud, title: name, slug: slug, resource: resource, thumbnailData: preview, settings: nil)
+    } else {
+        request = TelegramCore.createTheme(account: backend.engine.account, title: name, resource: resource, thumbnailData: preview, settings: nil)
+    }
+    let signal = request |> mapToSignal { result -> Signal<Void, CreateThemeError> in
+        guard case let .result(updated) = result else { return .complete() }
+        return applied(updated) |> castError(CreateThemeError.self)
+    } |> take(1) |> then(.fail(.generic)) |> afterDisposed { [temporary] in if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+    backend.complete(call, signal, value: { _ in slug == nil ? .null : true }, error: { error in
+        guard slug != nil else { return "failed" }
+        switch error {
+        case .slugOccupied: return "taken"
+        case .slugInvalid: return "invalid"
+        case .generic: return "failed"
+        }
+    })
 }
 
 final class AppearancePreviewRows {

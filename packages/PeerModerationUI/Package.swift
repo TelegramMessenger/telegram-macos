@@ -49,6 +49,7 @@ package = Package(
         .target(
             name: "PeerModerationUI",
             dependencies: [
+                .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 "ModerationRules",
                 .product(name: "LoomCore", package: "Loom"),

@@ -88,3 +88,40 @@ fn recorded_selections() {
         assert_eq!(actual, expected, "{line}");
     }
 }
+
+#[test]
+fn link_payloads_outside_the_window() {
+    let source = [97, 98];
+    let mut link = Mark {
+        kind: Link,
+        range: 0..1,
+        payload: 1,
+    };
+    let selected = |m| copy(&source, 1, &source[1..], &[m], &["a"], &[]);
+    assert_eq!(selected(link.clone()), None);
+    link.range = 0..0;
+    assert_eq!(selected(link.clone()).unwrap().text, "b");
+    link.range = 0..3;
+    assert_eq!(selected(link).unwrap().text, "b");
+}
+
+#[test]
+fn canonically_equal_link_text() {
+    let link = Mark {
+        kind: Link,
+        range: 0..1,
+        payload: 0,
+    };
+    for (unit, url) in [(0x212a, "K"), (0x4b, "K")] {
+        let selection = copy(
+            &[unit],
+            0,
+            &[unit],
+            std::slice::from_ref(&link),
+            &[url],
+            &[],
+        )
+        .unwrap();
+        assert!(selection.attributes.is_empty());
+    }
+}

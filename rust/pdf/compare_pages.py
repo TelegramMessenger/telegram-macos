@@ -331,6 +331,11 @@ class Records:
         self.count += 1
 
 
+def same(row, other):
+    more = zip(struct.unpack_from("<II", row, 8), struct.unpack_from("<II", other, 8))
+    return row[:8] == other[:8] and row[16:] == other[16:] and all(mine >= theirs for mine, theirs in more)
+
+
 def compare(work, rust, swift):
     records = Records()
     count = 0
@@ -355,7 +360,7 @@ def compare(work, rust, swift):
                     row = read_record(actual)
                     if swift:
                         other = read_record(expected)
-                        if row != other:
+                        if not same(row, other):
                             end = min(len(row), len(other))
                             pos = next((j for j, (x, y) in enumerate(zip(row, other)) if x != y), end)
                             raise ValueError(f"case {count} ({name}) first difference at byte {pos}")

@@ -393,6 +393,11 @@ impl<'a> Reader<'a> {
         self.read_list(Until::One).map(|list| list.first)
     }
 
+    fn read_optional_list(&mut self) -> Fallible<Option<List>> {
+        self.skip_whitespace();
+        if self.takes(b'[') { Ok(Some(self.read_list(Until::Bracket)?.first)) } else { Ok(None) }
+    }
+
     fn read_list(&mut self, until: Until) -> Fallible<Draft> {
         if self.depth == MAXIMUM_DEPTH {
             let message = "Formula nesting exceeds maximum depth of 64.";
@@ -481,8 +486,8 @@ impl<'a> Reader<'a> {
                             continue;
                         }
                         Command::Right => {
-                            if let Inner::Closed = self.inner {
-                                return Err(error(ErrorCode::MissingLeft, "Missing \\left"));
+                            if matches!(until, Until::Brace | Until::Bracket) || matches!(self.inner, Inner::Closed) {
+                                return Err(error(ErrorCode::MissingLeft, "Missing matching \\left"));
                             }
                             self.inner = Inner::Open(Some(self.read_delimiter("right", false)?));
                             return Ok(list);
@@ -670,18 +675,13 @@ impl<'a> Reader<'a> {
         Atom::new(Kind::LargeOperator, Content::Stack { base: base.first, spacing, limits: true })
     }
 
-    fn read_continued_alignment(&mut self) -> Alignment {
-        self.skip_spaces();
-        let mut alignment = Alignment::Center;
-        if self.takes(b'[') {
-            match self.take() {
-                Some(Sign::Ascii(b'l')) => alignment = Alignment::Left,
-                Some(Sign::Ascii(b'r')) => alignment = Alignment::Right,
-                _ => {}
-            }
-            self.takes(b']');
+    fn read_continued_alignment(&mut self) -> Fallible<Alignment> {
+        self.skip_whitespace();
+        if !self.next_is(b'[') {
+            return Ok(Alignment::Center);
         }
-        alignment
+        self.read_column_letter()
+            .ok_or_else(|| error(ErrorCode::InvalidCommand, "Invalid continued fraction alignment"))
     }
 
     fn read_operator_name(&mut self, limits: bool) -> Fallible<Atom> {
@@ -747,7 +747,7 @@ impl<'a> Reader<'a> {
             }
             Command::Fraction(style) => self.fraction(style, plain(true, Brackets::None, None))?,
             Command::ContinuedFraction => {
-                let alignment = self.read_continued_alignment();
+                let alignment = self.read_continued_alignment()?;
                 self.fraction(None, plain(true, Brackets::None, Some(alignment)))?
             }
             Command::Binomial => self.fraction(None, plain(false, Brackets::Round, None))?,
@@ -763,8 +763,7 @@ impl<'a> Reader<'a> {
             }
             Command::OperatorName { limits } => self.read_operator_name(limits)?,
             Command::Root => {
-                self.skip_whitespace();
-                let degree = if self.takes(b'[') { Some(self.read_list(Until::Bracket)?.first) } else { None };
+                let degree = self.read_optional_list()?;
                 let radicand = self.read()?;
                 Atom::new(Kind::Radical, Content::Radical { radicand, degree })
             }
@@ -801,7 +800,7 @@ impl<'a> Reader<'a> {
                 let arrow = self.sign(Kind::Relation, arrow);
                 let base = self.single(arrow);
                 let stack = self.stack(base, Kind::Relation.operator_spacing());
-                let subscript = if self.takes(b'[') { Some(self.read_list(Until::Bracket)?.first) } else { None };
+                let subscript = self.read_optional_list()?;
                 Atom { subscript, superscript: Some(self.read()?), ..stack }
             }
             Command::BinaryMod => {
@@ -816,7 +815,7 @@ impl<'a> Reader<'a> {
                 inner(list.first, Delimiter::new('('), Delimiter::new(')'))
             }
             Command::Not => {
-                self.skip_spaces();
+                self.skip_whitespace();
                 let start = self.at;
                 let relation = match self.take() {
                     Some(Sign::Ascii(b'\\')) => self.read_command(),
@@ -842,7 +841,12 @@ impl<'a> Reader<'a> {
     fn read_begin(&mut self) -> Fallible<Atom> {
         let name = self.read_environment()?;
         if name != "array" {
-            let alignment = if name.ends_with("matrix*") { self.read_column_letter() } else { None };
+            let alignment = if name.ends_with("matrix*") {
+                self.skip_whitespace();
+                self.read_column_letter()
+            } else {
+                None
+            };
             return self.read_table(Some(name), alignment, None, false);
         }
         self.expects(b'{', "Missing {")?;
@@ -936,6 +940,9 @@ impl<'a> Reader<'a> {
         self.environment = outer;
 
         let Some(name) = name else {
+            if !has_ended && first.is_none() {
+                return Err(error(ErrorCode::MismatchedBraces, "Missing closing brace"));
+            }
             return Ok(self.table(Table { row_spacing: 1, alignments: Columns::All(Alignment::Left), ..table }));
         };
         if !has_ended {

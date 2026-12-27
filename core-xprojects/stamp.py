@@ -26,11 +26,12 @@ def link_bytes(path):
     return os.fsencode(target)
 
 
-def contents(path, exclude=LEFT_OUT, *, required=()):
+def contents(path, exclude=LEFT_OUT, *, required=(), resource=False):
     path = Path(path)
     folder, chosen = (path, ".") if path.is_dir() and not path.is_symlink() else (path.parent, f":(literal){path.name}")
     found, nested, changed, links = {}, set(), set(), set()
-    listing = git(folder, "ls-files", "-t", "-s", "-c", "-m", "-o", "--exclude-standard", "-z", "--", chosen, *exclude)
+    exclude_ignored = () if resource else ("--exclude-standard",)
+    listing = git(folder, "ls-files", "-t", "-s", "-c", "-m", "-o", *exclude_ignored, "-z", "--", chosen, *exclude)
     for entry in listing.split(b"\0"):
         if not entry:
             continue
@@ -45,7 +46,7 @@ def contents(path, exclude=LEFT_OUT, *, required=()):
             nested.add(name)
         if mode == b"120000" and name in required:
             links.add(name)
-        if tag == b"C":
+        if resource or tag == b"C":
             changed.add(name)
     written = []
     changed.update(name for name in required if name not in found)
@@ -60,6 +61,12 @@ def contents(path, exclude=LEFT_OUT, *, required=()):
                 found[name] = contents(place, exclude)
         elif not place.is_file():
             found.pop(name, None)
+        elif resource:
+            digest = hashlib.sha256()
+            with place.open("rb") as file:
+                while block := file.read(256 * 1024):
+                    digest.update(block)
+            found[name] = digest.hexdigest()
         elif name in changed:
             written.append(name)
     if written:

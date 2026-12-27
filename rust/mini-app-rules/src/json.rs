@@ -47,7 +47,15 @@ impl Json {
         matches!(self, Self::Array(_) | Self::Object(_))
     }
 
-    fn is_finite(&self) -> bool {
+    pub fn from_i64(value: i64) -> Self {
+        Self::Number(Number::Signed(value))
+    }
+
+    pub fn from_f64(value: f64) -> Self {
+        Self::Number(Number::Double(value))
+    }
+
+    pub fn is_finite(&self) -> bool {
         match self {
             Self::Number(value) => value.double().is_finite(),
             Self::Array(items) => items.iter().all(Self::is_finite),

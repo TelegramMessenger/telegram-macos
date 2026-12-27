@@ -212,7 +212,7 @@
     "menuHeightDuration": 90,
     "menuOpacityDuration": 30,
     "menuFadeBand": 20,
-    "menuIconGap": 22,
+    "menuIconGap": 19,
     "menuRim": 0,
     "menuConsumeOutsideClick": 1,
     "menuAtPointer": 1,
@@ -250,6 +250,21 @@
   "presentations": {
     "*": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "settings.root": {"kind": "layer", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "premium.boarding": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "sessions.websites": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.appearance": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.blocked": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.editAccountInfo": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.folders": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.network_usage": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.notificationcategory": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.notifications": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.passcode_settings": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.privacy": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.reactionnotifications": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.sessions": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "settings.twostep": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
+    "storage.usage": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
     "peerinfo.root": {"kind": "layer", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
     "audio.profileplayer": {"kind": "modal", "width": 344, "height": 290, "animation": "fade", "dim": "#00000000"},
     "settings.privacy.messages": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
@@ -291,8 +306,8 @@
     "settings.logout": {"kind": "modal", "width": 364, "dim": "#0000007F"},
     "settings.personalchannel": {"kind": "modal", "width": 364, "dim": "#0000007F"},
     "webapp.sharemessage": {"kind": "modal", "width": 320, "dim": "#0000007F"},
-    "group.create": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
-    "channel.create": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
+    "group.create": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
+    "channel.create": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "contacts.list": {"kind": "modal", "width": 364, "height": 594, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
     "calls.recent": {"kind": "modal", "width": 364, "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"}
   },
@@ -320,11 +335,15 @@
   "menu": {
     "radius": 8,
     "padding": 5,
-    "itemHeight": 37,
+    "itemHeight": 34,
     "day": {"background": "#FFFFFF", "separator": "#F1F1F1", "text": "#000000", "icon": "#222222"},
     "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"}
   },
   "scrollbar": {"width": 4, "radius": 2, "inset": 3, "top": 3, "bottom": 3, "hoverWidth": 4, "hold": 1000, "fade": 150, "day": "#00000053", "night": "#FFFFFF53"},
+  "accents": {
+    "day": ["#40A7E3", "#45BCE7", "#52B440", "#D46C99", "#DF8A49", "#9978C8", "#C55245", "#687B98", "#DEA922"],
+    "night": ["#5288C1", "#58BFE8", "#466F42", "#AA6084", "#A46D3C", "#917BBD", "#AB5149", "#697B97", "#9B834B"]
+  },
   "wallpaper": {
     "day": {
       "colors": ["#DBDDBB", "#6BA587", "#D5D88D", "#88B884"],

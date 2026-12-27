@@ -56,12 +56,9 @@ public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextE
     result += source.substring(with: NSRange(location: cursor, length: sourceLength - cursor))
 
     let replacementCount = replacements.count
-    var replacementByEntity: [Int] = []
-    if replacementCount > 1 {
-        replacementByEntity = [Int](repeating: -1, count: entities.count)
-        for (replacementIndex, replacement) in replacements.enumerated() {
-            replacementByEntity[replacement.entityIndex] = replacementIndex
-        }
+    var replacementByEntity = [Int](repeating: -1, count: entities.count)
+    for (replacementIndex, replacement) in replacements.enumerated() {
+        replacementByEntity[replacement.entityIndex] = replacementIndex
     }
 
     func mapOffset(_ offset: Int, isUpperBound: Bool) -> Int {
@@ -111,21 +108,11 @@ public func resolveFormattedDateEntities(_ text: String, entities: [MessageTextE
     var mapped: [MessageTextEntity] = []
     mapped.reserveCapacity(entities.count)
     for (index, entity) in entities.enumerated() {
-        if case .FormattedDate(.some, _) = entity.type {
-            if replacementCount == 1 {
-                let replacement = replacements[0]
-                if replacement.entityIndex == index {
-                    mapped.append(MessageTextEntity(range: replacement.newStart ..< (replacement.newStart + replacement.newLength), type: entity.type))
-                    continue
-                }
-            } else {
-                let replacementIndex = replacementByEntity[index]
-                if replacementIndex >= 0 {
-                    let replacement = replacements[replacementIndex]
-                    mapped.append(MessageTextEntity(range: replacement.newStart ..< (replacement.newStart + replacement.newLength), type: entity.type))
-                    continue
-                }
-            }
+        let replacementIndex = replacementByEntity[index]
+        if replacementIndex >= 0 {
+            let replacement = replacements[replacementIndex]
+            mapped.append(MessageTextEntity(range: replacement.newStart ..< (replacement.newStart + replacement.newLength), type: entity.type))
+            continue
         }
         let lower = mapOffset(entity.range.lowerBound, isUpperBound: false)
         let upper = mapOffset(entity.range.upperBound, isUpperBound: true)

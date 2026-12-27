@@ -1,0 +1,132 @@
+use crate::properties::{ALPHABETIC, DECIMAL, LOWER, UPPER, flags, has_case};
+use crate::words::Script;
+use std::ops::Range;
+use telegram_characters::cluster_end;
+
+fn changes(a: char, b: char) -> bool {
+    if flags(a) & ALPHABETIC == 0 || flags(b) & ALPHABETIC == 0 {
+        return false;
+    }
+    let (Some(left), Some(right)) = (Script::of(a), Script::of(b)) else { return false };
+    use Script::*;
+    left != right && !matches!((left, right), (Han, Kana | Bopomofo) | (Kana | Bopomofo, Han))
+}
+
+fn address(text: &str) -> bool {
+    let mut previous = false;
+    let mut dot = false;
+    let mut start = 0;
+    while start < text.len() {
+        let c = text[start..].chars().next().unwrap();
+        if "@#:/\\＠＃：／＼".contains(c) {
+            return true;
+        }
+        let part = flags(c) & (ALPHABETIC | DECIMAL) != 0;
+        if dot && part {
+            return true;
+        }
+        dot = previous && ".．。｡".contains(c);
+        previous = part;
+        start = cluster_end(text, start);
+    }
+    false
+}
+
+fn spaced(c: char) -> bool {
+    matches!(c, '.' | '!' | '?' | '…')
+}
+fn mark(c: char) -> bool {
+    spaced(c) || (!c.is_ascii() && "。！？؟۔।॥։።፧။។៕།".contains(c))
+}
+fn line(c: char) -> bool {
+    matches!(c, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}
+
+pub fn sentences(text: &str) -> Vec<Range<usize>> {
+    let mut places = Vec::new();
+    let ascii = text.is_ascii() && !text.contains('\r');
+    if !ascii {
+        places.reserve(text.chars().count() + 1);
+        let mut i = 0;
+        while i < text.len() {
+            places.push(i);
+            i = cluster_end(text, i);
+        }
+        places.push(text.len());
+    }
+    let count = if ascii { text.len() } else { places.len() - 1 };
+    let pos = |i: usize| if ascii { i } else { places[i] };
+    let first = |i: usize| if ascii { text.as_bytes()[i] as char } else { text[pos(i)..].chars().next().unwrap() };
+    let single = |i: usize| {
+        let c = first(i);
+        if ascii || pos(i + 1) - pos(i) == c.len_utf8() || line(c) { c } else { '\0' }
+    };
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut token_end = 0;
+    let mut in_address = false;
+    let mut i = 0;
+    while i < count && first(i).is_whitespace() {
+        i += 1;
+    }
+    if i == count {
+        return out;
+    }
+    while i < count {
+        let at = i;
+        let c = single(i);
+        i += 1;
+        if !line(c) {
+            if !mark(c) {
+                continue;
+            }
+            while i < count {
+                let next = single(i);
+                if !mark(next) && !"\"')]}»”’」』）".contains(next) {
+                    break;
+                }
+                i += 1;
+            }
+        }
+        let end = i;
+        let mut newline = false;
+        while i < count && first(i).is_whitespace() {
+            newline |= line(first(i));
+            i += 1;
+        }
+        if spaced(c) && i < count && !newline {
+            if end == i {
+                if at == 0 || !matches!(c, '!' | '?') || !changes(first(at - 1), first(i)) {
+                    continue;
+                }
+                if at >= token_end {
+                    let mut begin = at;
+                    while begin > 0 && !first(begin - 1).is_whitespace() {
+                        begin -= 1;
+                    }
+                    token_end = i;
+                    while token_end < count && !first(token_end).is_whitespace() {
+                        token_end += 1;
+                    }
+                    in_address = address(&text[pos(begin)..pos(token_end)]);
+                }
+                if in_address {
+                    continue;
+                }
+            } else if matches!(c, '.' | '…') && has_case(&text[pos(i)..pos(i + 1)], LOWER)
+                || c == '.'
+                    && at > 0
+                    && has_case(&text[pos(at - 1)..pos(at)], UPPER)
+                    && (at == 1 || flags(first(at - 2)) & ALPHABETIC == 0)
+            {
+                continue;
+            }
+        }
+        out.push(start..pos(i));
+        start = pos(i);
+    }
+    if start < text.len() {
+        out.push(start..text.len());
+    }
+    out
+}

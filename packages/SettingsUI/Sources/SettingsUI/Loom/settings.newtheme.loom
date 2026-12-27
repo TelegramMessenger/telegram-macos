@@ -6,6 +6,7 @@ meta closeButton = true
 meta headerContentInset = 56
 meta returnKey = "primary"
 meta analytics = "settings.appearance.theme_creation"
+meta host = "SettingsUI.NewThemePage"
 
 import app
 import themes

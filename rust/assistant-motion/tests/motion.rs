@@ -3,8 +3,7 @@
 
 use std::f64::consts::PI;
 use telegram_assistant_motion::{
-    AIDuckBubblePhysics, AIFloatingPhysics, MAX_DEFORMATION, MAX_SUBSTEPS, NODE_COUNT, Point, Rect, SUBSTEP, Size,
-    Vector,
+    AIDuckBubblePhysics, AIFloatingPhysics, MAX_DEFORMATION, MAX_SUBSTEPS, NODE_COUNT, Point, Rect, SUBSTEP, Size, Vector,
 };
 
 const BUBBLE_BOUNDS: Rect = Rect::new(0.0, 0.0, 1512.0, 945.0);

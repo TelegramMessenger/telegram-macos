@@ -208,9 +208,18 @@ test "only the days belong to the month that slides, title and arrows stay" {
     expect(element("month.1769904000").frame.y >= element("previous").frame.y + element("previous").frame.height)
     tap("previous")
     expect(displayMonth == 1 && transitionDirection == "pushFromLeft")
-    expect(element("month.1767225600").exists && !element("month.1769904000").exists)
+    expect(month < 1769904000 && element("month." + str(month)).exists && !element("month.1769904000").exists)
     tap("next")
     expect(displayMonth == 2 && transitionDirection == "pushFromRight")
+}
+
+test "the calendar keeps its height, and the arrows their place, in months of four, five and six weeks" {
+    set(showHeader: true, month: 1796083200, displayYear: 2026, displayMonth: 12, now: 1797206400)
+    expect(element("month.1796083200").frame.height == 264)
+    tap("previous")
+    expect(displayMonth == 11 && element("month." + str(month)).frame.height == 264)
+    set(month: 1612137600, displayYear: 2021, displayMonth: 2)
+    expect(element("month.1612137600").frame.height == 264)
 }
 
 test "opening the calendar on a date doesn't slide" {

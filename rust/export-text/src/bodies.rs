@@ -1,6 +1,7 @@
-use crate::{Marks, Node, escape, json::Writer};
+pub mod rich;
+
+use crate::{Marks, Node, escape, escape::write_json, number::write_integer};
 use std::borrow::Cow;
-use std::collections::BTreeSet;
 use std::ops::Range;
 use telegram_characters::cluster_end;
 
@@ -74,6 +75,8 @@ enum Kind<'a> {
 struct Mark<'a> {
     range: Range<i32>,
     kind: Kind<'a>,
+    place: Range<usize>,
+    units: usize,
 }
 
 impl<'a> Input<'a> {
@@ -103,35 +106,98 @@ impl<'a> Input<'a> {
             18 => Plain,
             _ => return None,
         };
-        Some(Mark { range: start..end, kind })
+        Some(Mark { range: start..end, kind, place: 0..0, units: 0 })
     }
 }
 
 pub fn message_bodies(page: &[u8], format: BodyFormat) -> Option<BodyPage> {
+    let mut bytes = Vec::new();
+    let mut scratch = Scratch::default();
+    let messages = records(page, |record| {
+        let start = bytes.len();
+        let ranges = message(record, format, &mut bytes, &mut scratch);
+        if ranges.is_none() {
+            bytes.truncate(start);
+        }
+        ranges
+    })?;
+    Some(BodyPage { bytes, messages })
+}
+
+fn records<'a, T>(page: &'a [u8], mut render: impl FnMut(&'a [u8]) -> Option<T>) -> Option<Vec<Option<T>>> {
     if page.len() > MAX_PAGE {
         return None;
     }
     let mut input = Input(page);
-    let mut result = BodyPage::default();
-    let mut writer = Writer::default();
+    let mut messages = Vec::new();
     while !input.0.is_empty() {
-        if result.messages.len() == 5000 {
+        if messages.len() == 5000 {
             return None;
         }
         let record = input.record()?;
-        let start = result.bytes.len();
-        let ranges = message(record, format, &mut result.bytes, &mut writer);
-        if ranges.is_none() {
-            result.bytes.truncate(start);
-        }
-        result.messages.push(ranges);
+        messages.push(if record.len() > MAX_MESSAGE { None } else { render(record) });
     }
-    Some(result)
+    Some(messages)
+}
+
+#[derive(Default)]
+struct Scratch<'a> {
+    marks: Vec<Mark<'a>>,
+    edges: Vec<(usize, bool, usize)>,
+    places: Vec<usize>,
+    active: Vec<usize>,
+    runs: Vec<Run<'a>>,
+    closes: Vec<&'static [u8]>,
 }
 
 struct Text<'a> {
     text: &'a str,
     units: Vec<u16>,
+}
+
+fn width(byte: u8) -> u8 {
+    u8::from((byte as i8) >= -64) + u8::from(byte >= 0xf0)
+}
+
+fn units(bytes: &[u8]) -> usize {
+    bytes.chunks(127).map(|part| usize::from(part.iter().fold(0, |sum, &byte| sum + width(byte)))).sum()
+}
+
+#[derive(Default)]
+struct Cursor {
+    byte: usize,
+    unit: usize,
+}
+
+impl Cursor {
+    fn seek(&mut self, text: &str, unit: usize) -> Option<usize> {
+        let bytes = text.as_bytes();
+        while let Some(block) = bytes.get(self.byte..self.byte + 32) {
+            let next = self.unit + units(block);
+            if next > unit {
+                break;
+            }
+            self.byte += 32;
+            self.unit = next;
+        }
+        while self.unit < unit {
+            self.unit += usize::from(width(*bytes.get(self.byte)?));
+            self.byte += 1;
+        }
+        while !text.is_char_boundary(self.byte) {
+            self.byte += 1;
+        }
+        (self.unit == unit).then_some(self.byte)
+    }
+}
+
+fn find_places(text: &str, edges: &[(usize, bool, usize)], places: &mut Vec<usize>) -> Option<()> {
+    let mut cursor = Cursor::default();
+    places.clear();
+    for &(unit, ..) in edges {
+        places.push(cursor.seek(text, unit)?);
+    }
+    Some(())
 }
 
 impl<'a> Text<'a> {
@@ -148,45 +214,93 @@ impl<'a> Text<'a> {
     }
 }
 
-fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Writer) -> Option<BodyRanges> {
-    if record.len() > MAX_MESSAGE || out.len() >= MAX_PAGE {
+fn message<'a>(
+    record: &'a [u8],
+    format: BodyFormat,
+    out: &mut Vec<u8>,
+    scratch: &mut Scratch<'a>,
+) -> Option<BodyRanges> {
+    let start = out.len();
+    let runs = segments(record, format, out, scratch)?.runs;
+    let split = out.len();
+    if let Some(runs) = runs {
+        out.push(b'[');
+        for (index, run) in runs.iter().enumerate() {
+            out.extend_from_slice(if index == 0 { b"\n  {" } else { b",\n  {" });
+            run.write(out);
+            out.extend_from_slice(b"\n  }");
+        }
+        out.extend_from_slice(if runs.is_empty() { b"\n\n]" } else { b"\n]" });
+    }
+    (out.len() <= MAX_PAGE).then_some(BodyRanges { html: start..split, json: split..out.len() })
+}
+
+struct Segments<'a, 's> {
+    text: &'a str,
+    runs: Option<&'s [Run<'a>]>,
+}
+
+fn segments<'a, 's>(
+    record: &'a [u8],
+    format: BodyFormat,
+    out: &mut Vec<u8>,
+    scratch: &'s mut Scratch<'a>,
+) -> Option<Segments<'a, 's>> {
+    if out.len() >= MAX_PAGE {
         return None;
     }
     let mut input = Input(record);
     let text = input.text()?;
-    let source = Text { text, units: if text.is_ascii() { Vec::new() } else { text.encode_utf16().collect() } };
-    let mut marks = Vec::new();
-    let mut edges = Vec::new();
+    let mut source = Text { text, units: Vec::new() };
+    let ascii = text.is_ascii();
+    let length = if ascii { text.len() } else { units(text.as_bytes()) };
+    let Scratch { marks, edges, places, active, runs, closes } = scratch;
+    marks.clear();
+    edges.clear();
+    active.clear();
+    runs.clear();
     while !input.0.is_empty() {
         if marks.len() == MAX_MARKS {
             return None;
         }
         let mut mark = input.mark()?;
-        let from = (mark.range.start.max(0) as usize).min(source.len());
-        let to = (mark.range.end.max(0) as usize).min(source.len());
+        let from = (mark.range.start.max(0) as usize).min(length);
+        let to = (mark.range.end.max(0) as usize).min(length);
         if from < to {
-            if format != BodyFormat::Html
-                && [from, to].iter().any(|&i| source.units.get(i).is_some_and(|u| (0xdc00..=0xdfff).contains(u)))
-            {
-                return None;
-            }
-            if let Kind::Hashtag(cash) = &mut mark.kind {
-                *cash = if source.units.is_empty() { text.as_bytes()[from] == b'$' } else { source.units[from] == 36 };
-            }
+            mark.units = to - from;
             edges.push((from, true, marks.len()));
             edges.push((to, false, marks.len()));
         }
         marks.push(mark);
     }
     edges.sort_unstable();
+    if !ascii {
+        match find_places(text, edges, places) {
+            Some(()) => {
+                for (edge, place) in edges.iter_mut().zip(places) {
+                    edge.0 = *place;
+                }
+            }
+            None if format == BodyFormat::Html => source.units = text.encode_utf16().collect(),
+            None => return None,
+        }
+    }
+    for &(at, open, index) in &*edges {
+        let mark = &mut marks[index];
+        if !open {
+            mark.place.end = at;
+            continue;
+        }
+        mark.place.start = at;
+        if let Kind::Hashtag(cash) = &mut mark.kind {
+            *cash = if source.units.is_empty() { text.as_bytes()[at] == b'$' } else { source.units[at] == 36 };
+        }
+    }
     edges.push((source.len(), false, marks.len()));
-    let start = out.len();
     let mut position = 0;
-    let mut active = BTreeSet::<usize>::new();
     let mut quote = None;
-    let mut runs = Vec::new();
     let mut budget = 4 * MAX_MESSAGE;
-    for (at, open, index) in edges {
+    for &(at, open, index) in &*edges {
         if at > position {
             let piece = source.piece(position..at);
             budget = budget.checked_sub(active.len())?;
@@ -202,7 +316,7 @@ fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Wr
                     }
                     quote = next;
                 }
-                html(&source, &piece, current.clone(), out, &mut budget)?;
+                html(&source, &piece, current.clone(), out, closes, &mut budget)?;
                 if out.len() > MAX_PAGE {
                     return None;
                 }
@@ -212,24 +326,17 @@ fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Wr
             }
             position = at;
         }
+        let place = active.partition_point(|&other| other < index);
         if open {
-            active.insert(index);
-        } else {
-            active.remove(&index);
+            active.insert(place, index);
+        } else if place < active.len() {
+            active.remove(place);
         }
     }
     if quote.is_some() {
         out.extend_from_slice(b"</blockquote>");
     }
-    let split = out.len();
-    if format != BodyFormat::Html && !marks.is_empty() {
-        let mut nodes = vec![Node::List(runs.len())];
-        for run in &runs {
-            run.nodes(&mut nodes);
-        }
-        writer.write(&nodes, out);
-    }
-    (out.len() <= MAX_PAGE).then_some(BodyRanges { html: start..split, json: split..out.len() })
+    Some(Segments { text, runs: (format != BodyFormat::Html && !marks.is_empty()).then_some(runs) })
 }
 
 struct Run<'a> {
@@ -250,6 +357,32 @@ impl Run<'_> {
             nodes.extend([Text(key), value]);
         }
         nodes.extend([Text("text"), Text(&self.piece), Text("type"), Text(self.name)]);
+    }
+
+    fn write(&self, out: &mut Vec<u8>) {
+        if let Some(id) = self.emoji {
+            out.extend_from_slice(b"\n    \"document_id\" : ");
+            write_integer(id, out);
+            out.push(b',');
+        }
+        if let Some((key, Node::Text(value))) = self.extra {
+            out.extend_from_slice(b"\n    \"");
+            out.extend_from_slice(key.as_bytes());
+            out.extend_from_slice(b"\" : ");
+            write_json(value, out);
+            out.push(b',');
+        }
+        out.extend_from_slice(b"\n    \"text\" : ");
+        write_json(&self.piece, out);
+        out.extend_from_slice(b",\n    \"type\" : \"");
+        out.extend_from_slice(self.name.as_bytes());
+        out.push(b'"');
+        if let Some((key, Node::Integer(id))) = self.extra {
+            out.extend_from_slice(b",\n    \"");
+            out.extend_from_slice(key.as_bytes());
+            out.extend_from_slice(b"\" : ");
+            write_integer(id, out);
+        }
     }
 }
 
@@ -318,7 +451,7 @@ where
     Some(Run { piece, name, extra, emoji })
 }
 
-fn allowed(url: &str) -> bool {
+pub(crate) fn allowed(url: &str) -> bool {
     let mut scheme = [0u8; 7];
     let mut len = 0;
     for byte in url.bytes().filter(|&b| b > 32 && b != 127) {
@@ -341,16 +474,16 @@ fn allowed(url: &str) -> bool {
     true
 }
 
-fn normalized(url: &str) -> Cow<'_, str> {
+fn has_scheme(url: &str) -> bool {
     let scheme = url.split_once("://").is_some_and(|(s, _)| {
         s.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
             && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
     });
-    if scheme || url.starts_with("mailto:") || url.starts_with("tel:") {
-        Cow::Borrowed(url)
-    } else {
-        Cow::Owned(format!("http://{url}"))
-    }
+    scheme || url.starts_with("mailto:") || url.starts_with("tel:")
+}
+
+fn normalized(url: &str) -> Cow<'_, str> {
+    if has_scheme(url) { Cow::Borrowed(url) } else { Cow::Owned(format!("http://{url}")) }
 }
 
 fn prefix(text: &str, c: char) -> bool {
@@ -362,21 +495,20 @@ fn html<'a, 'b>(
     piece: &str,
     marks: impl Iterator<Item = &'b Mark<'a>>,
     out: &mut Vec<u8>,
+    closes: &mut Vec<&'static [u8]>,
     budget: &mut usize,
 ) -> Option<()>
 where
     'a: 'b,
 {
     use Kind::*;
-    let mut closes = Vec::new();
+    closes.clear();
     let mut pre = None;
     let mut code = false;
     for mark in marks {
         let whole = |budget: &mut usize| {
-            let from = mark.range.start.max(0) as usize;
-            let to = (mark.range.end as usize).min(source.len());
-            *budget = budget.checked_sub(to - from)?;
-            Some(source.piece(from..to))
+            *budget = budget.checked_sub(mark.units)?;
+            Some(source.piece(mark.place.clone()))
         };
         let (open, close): (&[u8], &[u8]) = match mark.kind {
             Bold => (b"<strong>", b"</strong>"),
@@ -386,25 +518,29 @@ where
             Spoiler => (br#"<span class="spoiler hidden" onclick="ShowSpoiler(this)"><span>"#, b"</span></span>"),
             User(_) => (br##"<a onclick="return ShowMentionName()" href="#">"##, b"</a>"),
             Link(_) | Url | Email | Phone | Mention => {
-                let target = match mark.kind {
+                let (start, target) = match mark.kind {
                     Link(href) => {
                         *budget = budget.checked_sub(href.len())?;
-                        Cow::Borrowed(href)
+                        ("", Cow::Borrowed(href))
                     }
-                    Url => Cow::Owned(normalized(&whole(budget)?).into_owned()),
-                    Email => Cow::Owned(format!("mailto:{}", whole(budget)?)),
-                    Phone => Cow::Owned(format!("tel:{}", whole(budget)?.replace(' ', ""))),
-                    _ => {
-                        let s = whole(budget)?;
-                        let label = if prefix(&s, '@') { &s[1..] } else { &s };
-                        Cow::Owned(format!("https://t.me/{label}"))
+                    Url => {
+                        let url = whole(budget)?;
+                        (if has_scheme(&url) { "" } else { "http://" }, url)
                     }
+                    Email => ("mailto:", whole(budget)?),
+                    Phone => ("tel:", whole(budget)?),
+                    _ => ("https://t.me/", whole(budget)?),
                 };
-                if !allowed(&target) {
+                if start.is_empty() && !allowed(&target) {
                     continue;
                 }
                 out.extend_from_slice(b"<a href=\"");
-                Marks::Attribute.write(&target, out);
+                out.extend_from_slice(start.as_bytes());
+                match mark.kind {
+                    Phone => target.split(' ').for_each(|part| Marks::Attribute.write(part, out)),
+                    Mention if prefix(&target, '@') => Marks::Attribute.write(&target[1..], out),
+                    _ => Marks::Attribute.write(&target, out),
+                }
                 (b"\">", b"</a>")
             }
             Hashtag(_) | Command => {
@@ -451,8 +587,11 @@ where
         closes.push(b"</code>");
     }
     if pre.is_some() || code { Marks::Page } else { Marks::Lines }.write(piece, out);
-    for close in closes.into_iter().rev() {
+    while let Some(close) = closes.pop() {
         out.extend_from_slice(close);
     }
     Some(())
 }
+
+mod chat;
+pub use chat::{chat_json, chat_page};

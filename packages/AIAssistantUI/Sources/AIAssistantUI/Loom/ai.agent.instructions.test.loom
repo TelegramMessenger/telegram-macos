@@ -15,3 +15,18 @@ test "save sends the trimmed instructions once" {
     tap("save")
     expectCall("ai.saveAgent", count: 1)
 }
+
+test "changed instructions count as unsaved until they are put back or saved" {
+    handle("appear")
+    expect(!hasDraft())
+    type("instructions", "Be brief.")
+    handle("appear")
+    expect(hasDraft())
+    set(instructions: "Find sources and summarise them.")
+    expect(!hasDraft())
+    set(instructions: "Be brief.")
+    tap("save")
+    expect(!hasDraft())
+    handle("saved", args: [["kind": "stopped"], nil])
+    expect(hasDraft())
+}

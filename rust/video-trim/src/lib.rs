@@ -4,7 +4,7 @@ mod layout;
 pub use layout::*;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Drag {
+pub enum Drag {
     Left(f64),
     Right(f64),
     Seek(f64),
@@ -80,6 +80,14 @@ impl Timeline {
         if !enabled {
             self.drag = None;
         }
+    }
+
+    pub fn drag(&self) -> Option<Drag> {
+        self.drag
+    }
+
+    pub fn set_drag(&mut self, drag: Option<Drag>) {
+        self.drag = drag;
     }
 
     fn trim(&self, right: bool) -> Effect {

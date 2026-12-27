@@ -22,7 +22,7 @@ final class LinuxWebView: DesktopWebView, LinuxWebPageClient {
         open(request.url, schedule: deliver) { load in
             (self.request, approved) = ((load, request.url), nil)
             move(to: request.url)
-            if isOpen { page?.load(request.url, prefersCache: request.prefersCache) }
+            if isOpen { page?.load(request) }
             cancelQuestions()
         }
     }

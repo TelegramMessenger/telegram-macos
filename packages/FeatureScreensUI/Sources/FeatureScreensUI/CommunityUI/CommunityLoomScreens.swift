@@ -92,7 +92,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
             values = combineLatest(queue: .mainQueue(), communityViewSnapshot(context: context, communityId: id, refresh: true, editing: true), upload.state.get(), limit)
                 |> map { [weak self] in self?.settings($0, $1, limit: $2) ?? .emptyUpdate }
         case .communities: return (communities(backend) |> deliverOnMainQueue).start(next: emit).dispose
-        case .communityRequests: values = joinRequests(backend)
+        case .communityRequests: values = deferred { [weak self] in self?.joinRequests(backend) ?? .never() }
         case let .admins(_, limit):
             values = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), context.peerChannelMemberCategoriesContextsManager.members(id, .admins, limit), backend.hooks.visibility)
                 |> map { LoomAppDataUpdate(Self.admins($0, $1, limit, $2.isVisible, backend)) } |> distinctUntilChanged(isEqual: { $0.value == $1.value })

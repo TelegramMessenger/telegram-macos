@@ -198,9 +198,9 @@ on action() {
             if tx.buttonAction == "upgrade" || tx.prepaidUpgradeHash != "" {
                 upgrading = true
                 try {
-                    await gifts.previewUpgrade(tx.buttonAction == "upgrade" ? "" : tx.prepaidUpgradeHash)
+                    let shown = await gifts.previewUpgrade(tx.buttonAction == "upgrade" ? "" : tx.prepaidUpgradeHash)
                     upgrading = false
-                    ui.done()
+                    if shown == false { ui.info(l10n("UnknownError")) } else { ui.done() }
                 } catch err {
                     upgrading = false
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }

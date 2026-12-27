@@ -119,12 +119,31 @@ final class WindowsNotificationCenterTests: XCTestCase {
     func testAlertsOfAnEarlierRunAreClearedAndCannotAnswer() {
         post("m1")
         let arguments = toasts.arguments("m1")
+        var second: WindowsNotificationCenter? = makeCenter()
+        XCTAssertEqual(second?.isSupported, true)
+        second = nil
+        XCTAssertEqual(toasts.titles, ["m1"])
         center = makeCenter()
+        center.setCategories([])
         XCTAssertEqual(toasts.titles, [])
         post("m2")
         toasts.emit(arguments)
         XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m2/1"])
         XCTAssertEqual(delivered(), ["m2/1"])
+    }
+
+    func testQuittingTakesTheAlertsAwayAndNoneComesLater() {
+        post("m1")
+        post("m2", account: 2)
+        let arguments = toasts.arguments("m1")
+        NotificationCenter.default.post(name: Platform.current.application.notification(.willTerminate), object: nil)
+        XCTAssertEqual(toasts.titles, [])
+        XCTAssertEqual(delivered(), [])
+        toasts.emit(arguments)
+        post("m3")
+        XCTAssertEqual(toasts.titles, [])
+        XCTAssertEqual(delegate.log, ["delivered m1/1", "delivered m2/2"])
+        XCTAssertEqual(results, ["m1 ok", "m2 ok", "m3 cancelled"])
     }
 
     func testARefusedPostLeavesTheEarlierAlertAlone() {

@@ -87,3 +87,42 @@ test "an existing shortcut is titled for editing" {
     handle("appear")
     expect(heading == "AIShortcut.EditorController.EditShortcut")
 }
+
+test "a changed shortcut counts as unsaved until it is put back" {
+    handle("appear")
+    expect(!hasDraft())
+    type("describe", "Add the weather")
+    handle("appear")
+    expect(hasDraft())
+    set(describe: "", script: "ask: Summarise this month")
+    expect(hasDraft())
+    set(script: "ask: Summarise this week\nsay: {{result}}")
+    expect(!hasDraft())
+    handle("emoji", args: ["🦆", 88])
+    expect(hasDraft())
+    set(icon: "📰", iconFileId: nil)
+    handle("toggle", args: ["chat"])
+    expect(hasDraft())
+    handle("toggle", args: ["chat"])
+    expect(!hasDraft())
+}
+
+test "steps changed while the AI writes are kept and can be sent again" {
+    type("describe", "Add the weather")
+    tap("generate")
+    type("script", "\nsay: Done")
+    handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather"]])
+    expect(script == "ask: Summarise this week\nsay: {{result}}\nsay: Done" && describe == "Add the weather")
+    tap("generate")
+    expectCall("ai.writeShortcut", args: ["written", "Add the weather", "ask: Summarise this week\nsay: {{result}}\nsay: Done"], count: 1)
+    handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather"]])
+    expect(script == "ask: Weather" && describe == "")
+}
+
+test "a description typed while the AI writes stays for the next request" {
+    type("describe", "Add the weather")
+    tap("generate")
+    type("describe", " and the news")
+    handle("written", args: ["", ["title": "Weather", "icon": "🌦", "script": "ask: Weather"]])
+    expect(script == "ask: Weather" && describe == "Add the weather and the news")
+}

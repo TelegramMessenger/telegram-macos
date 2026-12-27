@@ -20,6 +20,7 @@ $(SRCROOT)/skins/desktop-base/components/GiftNftGiftTableRow.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftHeaderAuthor.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftLayout.loom
 $(SRCROOT)/skins/desktop-base/components/GiftNftTableFrame.loom
+$(SRCROOT)/skins/desktop-base/components/ListSectionBand.loom
 $(SRCROOT)/skins/desktop-base/components/LiveTextCodeOutline.loom
 $(SRCROOT)/skins/desktop-base/components/LiveTextSelectedPath.loom
 $(SRCROOT)/skins/desktop-base/components/MediaPreviewBitmap.loom
@@ -57,6 +58,7 @@ $(SRCROOT)/skins/tdesktop/components/AppearanceThumbnail.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveGuide.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveRowPortrait.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveSummary.loom
+$(SRCROOT)/skins/tdesktop/components/AudioDurationPill.loom
 $(SRCROOT)/skins/tdesktop/components/AudioTrackCover.loom
 $(SRCROOT)/skins/tdesktop/components/AuthButton.loom
 $(SRCROOT)/skins/tdesktop/components/AuthHeader.loom
@@ -118,6 +120,7 @@ $(SRCROOT)/skins/tdesktop/components/ChatListText.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListTopicChip.loom
 $(SRCROOT)/skins/tdesktop/components/ChatListTypeGlyph.loom
 $(SRCROOT)/skins/tdesktop/components/ChatMutedGlyph.loom
+$(SRCROOT)/skins/tdesktop/components/ChatIconTarget.loom
 $(SRCROOT)/skins/tdesktop/components/ChatNavigationTarget.loom
 $(SRCROOT)/skins/tdesktop/components/ChatPinnedGlyph.loom
 $(SRCROOT)/skins/tdesktop/components/ChatScreenBadge.loom
@@ -142,6 +145,7 @@ $(SRCROOT)/skins/tdesktop/components/ContentCard.loom
 $(SRCROOT)/skins/tdesktop/components/ContentPill.loom
 $(SRCROOT)/skins/tdesktop/components/ContentTile.loom
 $(SRCROOT)/skins/tdesktop/components/Counter.loom
+$(SRCROOT)/skins/tdesktop/components/CreatePhotoNameFrame.loom
 $(SRCROOT)/skins/tdesktop/components/CustomColorSwatch.loom
 $(SRCROOT)/skins/tdesktop/components/DateBand.loom
 $(SRCROOT)/skins/tdesktop/components/DatePill.loom
@@ -212,14 +216,17 @@ $(SRCROOT)/skins/tdesktop/components/ListHighlight.loom
 $(SRCROOT)/skins/tdesktop/components/ListRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ListRowTitle.loom
 $(SRCROOT)/skins/tdesktop/components/ListRowTitleDesc.loom
+$(SRCROOT)/skins/tdesktop/components/ListSectionBand.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionBreak.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionCaption.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionGap.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionHeader.loom
 $(SRCROOT)/skins/tdesktop/components/MainWindowBackdrop.loom
 $(SRCROOT)/skins/tdesktop/components/MarketBalancePill.loom
+$(SRCROOT)/skins/tdesktop/components/MarketFilterLabel.loom
 $(SRCROOT)/skins/tdesktop/components/MarketPurchaseFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MarketRecentsPanel.loom
+$(SRCROOT)/skins/tdesktop/components/MarketplaceGround.loom
 $(SRCROOT)/skins/tdesktop/components/MarketplaceHeaderEdge.loom
 $(SRCROOT)/skins/tdesktop/components/MediaBlur.loom
 $(SRCROOT)/skins/tdesktop/components/MediaMeter.loom
@@ -231,9 +238,10 @@ $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSpeedRow.loom
+$(SRCROOT)/skins/tdesktop/components/MessageMetaText.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSelectionCheck.loom
-$(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/MessageShareButton.loom
+$(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/MessageVisibilityBadge.loom
 $(SRCROOT)/skins/tdesktop/components/MiniAppPill.loom
 $(SRCROOT)/skins/tdesktop/components/ModalChromeBadge.loom
@@ -409,6 +417,7 @@ $(SRCROOT)/skins/tdesktop/components/TokenFieldTokens.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipBubble.loom
 $(SRCROOT)/skins/tdesktop/components/TooltipText.loom
 $(SRCROOT)/skins/tdesktop/components/TopicIconMedia.loom
+$(SRCROOT)/skins/tdesktop/components/VideoPlayerBar.loom
 $(SRCROOT)/skins/tdesktop/components/TopicPill.loom
 $(SRCROOT)/skins/tdesktop/components/TranscribeButton.loom
 $(SRCROOT)/skins/tdesktop/components/TypingDots.loom
@@ -560,6 +569,8 @@ $(SRCROOT)/skins/tdesktop/icons/td_composer_input_silent_on.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_smile_face.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_video.svg
 $(SRCROOT)/skins/tdesktop/icons/td_composer_input_voice.svg
+$(SRCROOT)/skins/tdesktop/icons/td_contacts_alphabet.svg
+$(SRCROOT)/skins/tdesktop/icons/td_contacts_online.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_desktop_mac.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_desktop_win.svg
 $(SRCROOT)/skins/tdesktop/icons/td_device_linux.svg
@@ -628,7 +639,10 @@ $(SRCROOT)/skins/tdesktop/icons/td_menu_mute_for_plain.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_name_hide.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_name_show.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_new_window.svg
+$(SRCROOT)/skins/tdesktop/icons/td_menu_palette.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_payment_address.svg
+$(SRCROOT)/skins/tdesktop/icons/td_menu_payment_email.svg
+$(SRCROOT)/skins/tdesktop/icons/td_menu_permissions.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_phone.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_photo_set.svg
 $(SRCROOT)/skins/tdesktop/icons/td_menu_photo_suggest.svg

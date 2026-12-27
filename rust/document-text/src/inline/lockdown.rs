@@ -129,12 +129,16 @@ fn target(s: &str) -> Option<(usize, usize, &str)> {
     None
 }
 
+fn lowercased(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).collect()
+}
+
 fn has_host(label: &str, host: &str) -> bool {
     if host.is_empty() {
         return false;
     }
-    let name = label.to_lowercase();
-    let host = host.to_lowercase();
+    let name = lowercased(label);
+    let host = lowercased(host);
     let name = canonical(&name);
     let host = canonical(&host);
     contains(name.as_bytes(), host.as_bytes())

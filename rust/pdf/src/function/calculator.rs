@@ -1,3 +1,4 @@
+use super::plan::{LANES, Lanes};
 use crate::{Lexer, Object, budget::Budget};
 use std::f64::consts::PI;
 
@@ -6,9 +7,39 @@ const STEPS: i32 = 1 << 14;
 const STACK_LIMIT: usize = 256;
 const MAX_COPY: usize = 128;
 
-pub(super) struct Program(Box<[Step]>);
+pub(super) struct Program(pub(super) Box<[Step]>);
 
-enum Step {
+pub(super) trait Unary: Sync {
+    fn one(&self, value: f64) -> f64;
+    fn lanes(&self, values: &Lanes, output: &mut Lanes);
+}
+
+impl<F: Fn(f64) -> f64 + Sync> Unary for F {
+    fn one(&self, value: f64) -> f64 {
+        self(value)
+    }
+    fn lanes(&self, values: &Lanes, output: &mut Lanes) {
+        *output = values.map(self);
+    }
+}
+
+pub(super) trait Binary: Sync {
+    fn one(&self, left: f64, right: f64) -> f64;
+    fn lanes(&self, left: &Lanes, right: &Lanes, output: &mut Lanes);
+}
+
+impl<F: Fn(f64, f64) -> f64 + Sync> Binary for F {
+    fn one(&self, left: f64, right: f64) -> f64 {
+        self(left, right)
+    }
+    fn lanes(&self, left: &Lanes, right: &Lanes, output: &mut Lanes) {
+        for i in 0..LANES {
+            output[i] = self(left[i], right[i]);
+        }
+    }
+}
+
+pub(super) enum Step {
     Push(f64),
     Pop,
     Dup,
@@ -16,12 +47,12 @@ enum Step {
     Copy,
     Index,
     Roll,
-    Unary(fn(f64) -> f64),
-    Binary(fn(f64, f64) -> f64),
+    Unary(&'static dyn Unary),
+    Binary(&'static dyn Binary),
     Branch(Box<(Program, Option<Program>)>),
 }
 
-fn whole(x: f64) -> i32 {
+pub(super) fn whole(x: f64) -> i32 {
     if x.is_finite() { x as i32 } else { 0 }
 }
 
@@ -39,19 +70,19 @@ impl Step {
             "copy" => Copy,
             "index" => Index,
             "roll" => Roll,
-            "abs" => Unary(f64::abs),
-            "neg" => Unary(|x| -x),
-            "ceiling" => Unary(f64::ceil),
-            "floor" => Unary(f64::floor),
-            "round" => Unary(|x| (x + 0.5).floor()),
-            "truncate" | "cvi" => Unary(f64::trunc),
-            "sqrt" => Unary(|x| if x >= 0.0 { x.sqrt() } else { 0.0 }),
-            "sin" => Unary(|x| (x * PI / 180.0).sin()),
-            "cos" => Unary(|x| (x * PI / 180.0).cos()),
-            "ln" => Unary(f64::ln),
-            "log" => Unary(f64::log10),
-            "cvr" => Unary(|x| x),
-            "not" => Unary(|x| {
+            "abs" => Unary(&f64::abs),
+            "neg" => Unary(&|x: f64| -x),
+            "ceiling" => Unary(&f64::ceil),
+            "floor" => Unary(&f64::floor),
+            "round" => Unary(&|x: f64| (x + 0.5).floor()),
+            "truncate" | "cvi" => Unary(&f64::trunc),
+            "sqrt" => Unary(&|x: f64| if x >= 0.0 { x.sqrt() } else { 0.0 }),
+            "sin" => Unary(&|x: f64| (x * PI / 180.0).sin()),
+            "cos" => Unary(&|x: f64| (x * PI / 180.0).cos()),
+            "ln" => Unary(&f64::ln),
+            "log" => Unary(&f64::log10),
+            "cvr" => Unary(&|x: f64| x),
+            "not" => Unary(&|x: f64| {
                 if x == 0.0 {
                     1.0
                 } else if x == 1.0 {
@@ -60,27 +91,27 @@ impl Step {
                     -x - 1.0
                 }
             }),
-            "add" => Binary(|x, y| x + y),
-            "sub" => Binary(|x, y| x - y),
-            "mul" => Binary(|x, y| x * y),
-            "div" => Binary(ratio),
-            "idiv" => Binary(|x, y| ratio(x, y).trunc()),
-            "mod" => Binary(|x, y| if y == 0.0 { 0.0 } else { x % y }),
-            "exp" => Binary(f64::powf),
-            "atan" => Binary(|x, y| {
+            "add" => Binary(&|x: f64, y: f64| x + y),
+            "sub" => Binary(&|x: f64, y: f64| x - y),
+            "mul" => Binary(&|x: f64, y: f64| x * y),
+            "div" => Binary(&ratio),
+            "idiv" => Binary(&|x: f64, y: f64| ratio(x, y).trunc()),
+            "mod" => Binary(&|x: f64, y: f64| if y == 0.0 { 0.0 } else { x % y }),
+            "exp" => Binary(&f64::powf),
+            "atan" => Binary(&|x: f64, y: f64| {
                 let angle = x.atan2(y) * 180.0 / PI;
                 if angle < 0.0 { angle + 360.0 } else { angle }
             }),
-            "eq" => Binary(|x, y| f64::from(x == y)),
-            "ne" => Binary(|x, y| f64::from(x != y)),
-            "gt" => Binary(|x, y| f64::from(x > y)),
-            "ge" => Binary(|x, y| f64::from(x >= y)),
-            "lt" => Binary(|x, y| f64::from(x < y)),
-            "le" => Binary(|x, y| f64::from(x <= y)),
-            "and" => Binary(|x, y| f64::from(whole(x) & whole(y))),
-            "or" => Binary(|x, y| f64::from(whole(x) | whole(y))),
-            "xor" => Binary(|x, y| f64::from(whole(x) ^ whole(y))),
-            "bitshift" => Binary(|x, y| {
+            "eq" => Binary(&|x: f64, y: f64| f64::from(x == y)),
+            "ne" => Binary(&|x: f64, y: f64| f64::from(x != y)),
+            "gt" => Binary(&|x: f64, y: f64| f64::from(x > y)),
+            "ge" => Binary(&|x: f64, y: f64| f64::from(x >= y)),
+            "lt" => Binary(&|x: f64, y: f64| f64::from(x < y)),
+            "le" => Binary(&|x: f64, y: f64| f64::from(x <= y)),
+            "and" => Binary(&|x: f64, y: f64| f64::from(whole(x) & whole(y))),
+            "or" => Binary(&|x: f64, y: f64| f64::from(whole(x) | whole(y))),
+            "xor" => Binary(&|x: f64, y: f64| f64::from(whole(x) ^ whole(y))),
+            "bitshift" => Binary(&|x: f64, y: f64| {
                 let shift = whole(y).clamp(-31, 31);
                 f64::from(if shift >= 0 { whole(x) << shift } else { whole(x) >> -shift })
             }),
@@ -221,12 +252,12 @@ impl Stack {
                 }
                 Step::Unary(op) => {
                     let value = self.pop()?;
-                    self.push(op(value));
+                    self.push(op.one(value));
                 }
                 Step::Binary(op) => {
                     let right = self.pop()?;
                     let left = self.pop()?;
-                    self.push(op(left, right));
+                    self.push(op.one(left, right));
                 }
             }
         }

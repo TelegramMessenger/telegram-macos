@@ -64,6 +64,19 @@ pub(crate) fn first_characters(text: &str, count: usize) -> &str {
     text.get(..end).unwrap_or(text)
 }
 
-pub(crate) fn lowercase(text: &str) -> String {
-    text.chars().flat_map(char::to_lowercase).collect()
+pub(crate) fn lowercase(mut text: String) -> String {
+    if text.is_ascii() {
+        text.make_ascii_lowercase();
+        text
+    } else {
+        let mut result = String::with_capacity(text.len());
+        for ch in text.chars() {
+            if ch.is_ascii() {
+                result.push(ch.to_ascii_lowercase());
+            } else {
+                result.extend(ch.to_lowercase());
+            }
+        }
+        result
+    }
 }

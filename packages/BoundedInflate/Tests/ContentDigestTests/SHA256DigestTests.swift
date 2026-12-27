@@ -59,6 +59,11 @@ final class SHA256DigestTests: XCTestCase {
             XCTAssertEqual(SHA256Digest.hexadecimal(SHA256Digest.hash(bytes)), digest, "\(count) bytes")
             XCTAssertEqual(SHA256Digest.hexadecimal(SHA256Digest.hash(Data(bytes))), digest, "\(count) bytes of data")
         }
+        for count in 0...64 {
+            var digest = SHA256Digest()
+            digest.update(Data(pattern(count)))
+            XCTAssertEqual(digest.finalize(), SHA256Digest.hash(pattern(count)), "\(count) bytes of data in an update")
+        }
     }
 
     func testDataSliceKeepsItsOwnIndices() {

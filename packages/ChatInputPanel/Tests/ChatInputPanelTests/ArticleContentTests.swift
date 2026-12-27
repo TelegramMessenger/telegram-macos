@@ -102,6 +102,35 @@ final class ArticleContentTests: XCTestCase {
         ])).text
         XCTAssertEqual(text, "Area 🧪\nS = r^2\nKnow thyself\nSocrates\nOpen 🧪x\nOpen 🧪x Open 🧪x")
     }
+
+    func testAnArticleSentWithoutItsLayoutKeepsEveryMark() {
+        let secret = RichText.concat([.textCustomEmoji(fileId: 7, alt: "🧪"), .plain(" is "), .textSpoiler(text: .bold(.plain("48213")))])
+        let link = RichText.textSpoiler(text: .url(text: .plain("door"), url: "https://telegram.org", webpageId: nil))
+        let code = InstantPageBlock.preformatted(text: .concat([.plain("🧪 "), .textSpoiler(text: .plain("48213"))]), language: nil)
+        XCTAssertEqual(richTextPlainPreview(from: page([code])).entities, [MessageTextEntity(range: 3 ..< 8, type: .Spoiler)])
+        let cells = [RichText.plain("🧪"), secret, .textSpoiler(text: .fixed(.plain("77")))].map {
+            InstantPageTableCell(text: $0, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
+        }
+        let plain = richTextPlainPreview(from: page([
+            .heading(text: .italic(.plain("Area 👩‍🚀")), level: 2),
+            .list(items: [.text(secret, nil, nil), .blocks([.paragraph(link), .list(items: [.text(secret, nil, true)], ordered: true)], nil, nil)], ordered: false),
+            .paragraph(.empty),
+            .blockQuote(blocks: [.paragraph(.plain("👩‍🚀")), .paragraph(link)], caption: .empty, collapsed: false),
+            code,
+            .table(title: .empty, rows: [InstantPageTableRow(cells: cells)], bordered: true, striped: false, compact: false),
+        ]))
+        XCTAssertEqual(plain.text, "Area 👩‍🚀\n🧪 is 48213\ndoor\n🧪 is 48213\n\n👩‍🚀\ndoor\n🧪 48213\n🧪\t🧪 is 48213\t77")
+        func words(_ type: MessageTextEntityType) -> [String] {
+            plain.entities.filter { $0.type == type }.sorted { $0.range.lowerBound < $1.range.lowerBound }.map { (plain.text as NSString).substring(with: NSRange($0.range)) }
+        }
+        XCTAssertEqual(words(.Spoiler), ["48213", "door", "48213", "door", "48213", "48213", "77"])
+        XCTAssertEqual(words(.Bold), ["48213", "48213", "48213"])
+        XCTAssertEqual(words(.Italic), ["Area 👩‍🚀"])
+        XCTAssertEqual(words(.TextUrl(url: "https://telegram.org")), ["door", "door"])
+        XCTAssertEqual(words(.BlockQuote(isCollapsed: false)), ["👩‍🚀\ndoor"])
+        XCTAssertEqual(words(.CustomEmoji(stickerPack: nil, fileId: 7)), ["🧪", "🧪", "🧪"])
+        XCTAssertEqual(words(.Code) + words(.Pre(language: nil)), [])
+    }
 }
 
 private extension Document {

@@ -396,7 +396,7 @@ VStack(spacing: 0, alignment: .center) {
 ### 5.13 Lists stop scrolling over a slideshow or tap area
 
 - **Cause:** a transparent full-size tap target above a `ScrollView` takes its wheel events.
-- **Fix:** keep tap areas outside the scroll's frame (`Slideshow(tapTop:)`).
+- **Fix:** put the tap on the view that holds the scroll view, as `Slideshow` does with its slide, or keep the tap area outside the scroll's frame.
 
 ### 5.14 Glass where it doesn't belong
 

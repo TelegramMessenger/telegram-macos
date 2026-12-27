@@ -1,3 +1,4 @@
+use crate::share;
 use std::array;
 use std::sync::LazyLock;
 
@@ -40,7 +41,7 @@ fn luma([r, g, b, _]: [u32; 4]) -> u8 {
 }
 
 impl Planes {
-    pub fn new(width: usize, height: usize, rgba: &[u8]) -> Self {
+    pub fn new(width: usize, height: usize, rgba: &[u8], workers: usize) -> Self {
         let cw = width.div_ceil(2);
         let mut planes = Self {
             width,
@@ -51,23 +52,25 @@ impl Planes {
         };
         let pixels = rgba.as_chunks::<4>().0;
         if pixels.iter().all(|p| p[3] == 255) {
-            planes.convert::<true>(pixels);
+            planes.convert::<true>(pixels, workers);
         } else {
             planes.alpha = pixels.iter().map(|p| p[3]).collect();
-            planes.convert::<false>(pixels);
+            planes.convert::<false>(pixels, workers);
             planes.flatten()
         }
         planes
     }
 
-    fn convert<const OPAQUE: bool>(&mut self, rgba: &[[u8; 4]]) {
+    fn convert<const OPAQUE: bool>(&mut self, rgba: &[[u8; 4]], workers: usize) {
         let width = self.width;
         let cw = width.div_ceil(2);
         let linear = &*LINEAR;
         let gamma = &*GAMMA;
         let [u, v] = &mut self.chroma;
+        let workers = workers.min(rgba.len() >> 17).max(1);
         let rows = rgba.chunks(2 * width).zip(self.luma.chunks_mut(2 * width));
-        for ((src, luma_rows), (u, v)) in rows.zip(u.chunks_exact_mut(cw).zip(v.chunks_exact_mut(cw))) {
+        let rows = rows.zip(u.chunks_exact_mut(cw).zip(v.chunks_exact_mut(cw)));
+        share::each(workers, rows, |((src, luma_rows), (u, v))| {
             let (top, bottom) = src.split_at(width);
             let bottom = if bottom.is_empty() { top } else { bottom };
             let (y0, y1) = luma_rows.split_at_mut(width);
@@ -105,7 +108,7 @@ impl Planes {
                 *u = chroma(-9719 * r - 19081 * g + 28800 * b);
                 *v = chroma(28800 * r - 24116 * g - 4684 * b);
             }
-        }
+        });
     }
 
     fn flatten(&mut self) {

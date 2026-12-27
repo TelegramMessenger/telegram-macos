@@ -1,33 +1,28 @@
 import Foundation
+import TelegramRust
 
 #if !os(Windows)
 private let closeFile: (Int32) -> Int32 = close
 #endif
 
 public struct VideoExportTrackFormat {
-    enum Media {
-        case video(width: Int, height: Int)
-        case audio(channels: Int, bitRate: Int)
+    let isVideo: Bool
+    let timescale: Int
+    let description: [Int]
+
+    private init?(isVideo: Bool, timescale: Int, numbers: [Int], configuration: Data) {
+        (self.isVideo, self.timescale) = (isVideo, timescale)
+        description = [isVideo ? 1 : 0] + numbers + configuration.map { Int($0) }
+        var none: [UInt8] = []
+        guard telegram_movie_is_format(0, description, description.count * 8, &none, 0) == TELEGRAM_RUST_DONE else { return nil }
     }
 
-    let media: Media
-    let timescale: Int
-    let configuration: [UInt8]
-
     public static func h264(width: Int, height: Int, timescale: Int, configuration: Data) -> VideoExportTrackFormat? {
-        let sides = 1 ... Int(UInt16.max)
-        guard sides.contains(width), sides.contains(height), (1 ... 1_000_000).contains(timescale), configuration.first == 1 else { return nil }
-        return VideoExportTrackFormat(media: .video(width: width, height: height), timescale: timescale, configuration: [UInt8](configuration))
+        VideoExportTrackFormat(isVideo: true, timescale: timescale, numbers: [width, height, timescale], configuration: configuration)
     }
 
     public static func aac(sampleRate: Int, channels: Int, bitRate: Int, configuration: Data) -> VideoExportTrackFormat? {
-        guard (1 ... Int(UInt16.max)).contains(sampleRate), (1 ... 2).contains(channels), bitRate >= 0, !configuration.isEmpty else { return nil }
-        return VideoExportTrackFormat(media: .audio(channels: channels, bitRate: bitRate), timescale: sampleRate, configuration: [UInt8](configuration))
-    }
-
-    var isVideo: Bool {
-        if case .video = media { return true }
-        return false
+        VideoExportTrackFormat(isVideo: false, timescale: sampleRate, numbers: [sampleRate, channels, bitRate], configuration: configuration)
     }
 }
 
@@ -63,7 +58,7 @@ public final class VideoExportFile {
     private let reservedStart: Int64
     private let reservedSize: Int
     private let allowsHeaderAtEnd: Bool
-    private var tracks: [VideoExportTrack]
+    private let tracks: [VideoExportTrack]
     private var waiting: [[VideoExportPacket]]
     private var lastDecodeTimes: [Int64?]
     private var chunkEnd = VideoExportFile.chunkDuration
@@ -108,7 +103,7 @@ public final class VideoExportFile {
         guard isOpen, writeChunks(isLast: true), flush() else { return fail() }
         let movie = VideoExportBoxes.movie(tracks: tracks)
         let fits = movie.count + 8 <= reservedSize
-        guard fits || allowsHeaderAtEnd && reservedSize >= 8, tracks.allSatisfy({ (0 ... Int64(UInt32.max)).contains($0.endMilliseconds) }) else { return fail() }
+        guard !movie.isEmpty, fits || allowsHeaderAtEnd && reservedSize >= 8 else { return fail() }
         isOpen = false
         return output.write(VideoExportBoxes.mediaPrefix(byteCount: writtenSize - headerSize), at: reservedStart + Int64(reservedSize))
             && output.write(VideoExportBoxes.freeSpace(size: reservedSize - (fits ? movie.count : 0)), at: reservedStart + Int64(fits ? movie.count : 0))
@@ -179,7 +174,7 @@ private final class VideoExportOutput {
     }
 
     func write(_ bytes: [UInt8], at offset: Int64) -> Bool {
-        (try? handle.seek(toOffset: UInt64(offset))) != nil && (try? handle.write(contentsOf: Data(bytes))) != nil
+        !bytes.isEmpty && (try? handle.seek(toOffset: UInt64(offset))) != nil && (try? handle.write(contentsOf: Data(bytes))) != nil
     }
 
     func close() -> Bool {
@@ -199,6 +194,7 @@ private final class VideoExportOutput {
     }
 
     func write(_ bytes: [UInt8], at offset: Int64) -> Bool {
+        guard !bytes.isEmpty else { return false }
         var written = 0
         while written < bytes.count {
             let rest = written == 0 ? bytes : Array(bytes[written...])

@@ -1,5 +1,6 @@
 use crate::characters::CharMap;
 use path_raster::{STANDARD_NAMES, cff, uint};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
@@ -119,7 +120,7 @@ fn read_offset(bytes: &[u8], at: usize, size: usize) -> usize {
 
 #[derive(Clone, Debug)]
 pub struct FormulaFont<'a> {
-    bytes: &'a [u8],
+    bytes: Cow<'a, [u8]>,
     units_per_em: usize,
     glyph_count: usize,
     metrics: usize,
@@ -144,37 +145,46 @@ impl<'a> FormulaFont<'a> {
     }
 
     pub fn new(bytes: &'a [u8]) -> Option<Self> {
-        let tables = read_tables(bytes)?;
+        Self::from_cow(Cow::Borrowed(bytes))
+    }
+
+    pub fn from_owned(bytes: Vec<u8>) -> Option<FormulaFont<'static>> {
+        FormulaFont::from_cow(Cow::Owned(bytes))
+    }
+
+    fn from_cow(bytes: Cow<'a, [u8]>) -> Option<Self> {
+        let raw: &[u8] = &bytes;
+        let tables = read_tables(raw)?;
         let head = table_offset(&tables, b"head")?;
         let hhea = table_offset(&tables, b"hhea")?;
         let hmtx = table_offset(&tables, b"hmtx")?;
         let maxp = table_offset(&tables, b"maxp")?;
         let cmap = table_offset(&tables, b"cmap")?;
         let cff_start = table_offset(&tables, b"CFF ")?;
-        let units_per_em = head.checked_add(18).and_then(|at| uint(bytes, at, 2)).filter(|&u| u > 0)?;
-        let count = maxp.checked_add(4).and_then(|at| uint(bytes, at, 2)).filter(|&c| c > 0)?;
-        let metrics = hhea.checked_add(34).and_then(|at| uint(bytes, at, 2)).filter(|&m| m > 0)?;
-        let characters = CharMap::parse_format12(bytes, cmap, count)?;
+        let units_per_em = head.checked_add(18).and_then(|at| uint(raw, at, 2)).filter(|&u| u > 0)?;
+        let count = maxp.checked_add(4).and_then(|at| uint(raw, at, 2)).filter(|&c| c > 0)?;
+        let metrics = hhea.checked_add(34).and_then(|at| uint(raw, at, 2)).filter(|&m| m > 0)?;
+        let characters = CharMap::parse_format12(raw, cmap, count)?;
         let ParsedCff { charstrings, subroutines, name_ids, strings, lossy_strings } =
-            parse_cff(bytes, cff_start, count)?;
+            parse_cff(raw, cff_start, count)?;
         let last_metric = (count - 1).min(metrics - 1);
         let last_hmtx = hmtx.checked_add(last_metric.checked_mul(4)?)?;
-        uint(bytes, last_hmtx, 2)?;
+        uint(raw, last_hmtx, 2)?;
         let mut steps = 0usize;
         let mut boxes = Vec::with_capacity(count);
         let mut stack = [0i32; 48];
         let mut pen = BoxPen { bounds: Rect::MISSING, x: 0, y: 0 };
         let bias = cff::bias(subroutines.len());
         let cs_size = usize::from(charstrings.off_size);
-        let mut cs_from = read_offset(bytes, charstrings.offsets_start, cs_size);
+        let mut cs_from = read_offset(raw, charstrings.offsets_start, cs_size);
         for glyph in 0..count {
-            let cs_to = read_offset(bytes, charstrings.offsets_start + (glyph + 1) * cs_size, cs_size);
+            let cs_to = read_offset(raw, charstrings.offsets_start + (glyph + 1) * cs_size, cs_size);
             let charstring = charstrings.data_base + cs_from..charstrings.data_base + cs_to;
             cs_from = cs_to;
             pen.bounds = Rect::MISSING;
             pen.x = 0;
             pen.y = 0;
-            if !run_charstring(bytes, subroutines, bias, charstring, &mut stack, &mut pen, &mut steps) {
+            if !run_charstring(raw, subroutines, bias, charstring, &mut stack, &mut pen, &mut steps) {
                 return None;
             }
             boxes.push(pen.bounds);
@@ -188,7 +198,7 @@ impl<'a> FormulaFont<'a> {
             if std::mem::replace(&mut is_known[name_ids[glyph] as usize], true) {
                 continue;
             }
-            let name = resolve_name_bytes(bytes, strings, &lossy_strings, name_ids[glyph]);
+            let name = resolve_name_bytes(raw, strings, &lossy_strings, name_ids[glyph]);
             let mut slot = name_hash.hash_one(name) as usize & mask;
             loop {
                 let entry = name_table[slot];
@@ -196,7 +206,7 @@ impl<'a> FormulaFont<'a> {
                     name_table[slot] = (glyph + 1) as u16;
                     break;
                 }
-                if resolve_name_bytes(bytes, strings, &lossy_strings, name_ids[usize::from(entry - 1)]) == name {
+                if resolve_name_bytes(raw, strings, &lossy_strings, name_ids[usize::from(entry - 1)]) == name {
                     break;
                 }
                 slot = (slot + 1) & mask;
@@ -238,7 +248,7 @@ impl<'a> FormulaFont<'a> {
                 return 0;
             }
             let glyph = entry - 1;
-            if resolve_name_bytes(self.bytes, self.strings, &self.lossy_strings, self.name_ids[usize::from(glyph)])
+            if resolve_name_bytes(&self.bytes, self.strings, &self.lossy_strings, self.name_ids[usize::from(glyph)])
                 == target
             {
                 return glyph;
@@ -249,7 +259,7 @@ impl<'a> FormulaFont<'a> {
 
     pub fn name(&self, glyph: u16) -> &str {
         let Some(&id) = self.name_ids.get(usize::from(glyph)) else { return "" };
-        resolve_name(self.bytes, self.strings, &self.lossy_strings, id)
+        resolve_name(&self.bytes, self.strings, &self.lossy_strings, id)
     }
 
     pub fn glyph_index(&self, scalar: char) -> u16 {
@@ -278,17 +288,17 @@ impl<'a> FormulaFont<'a> {
             return None;
         }
         let slot = index.min(self.metrics - 1);
-        uint(self.bytes, self.hmtx + slot * 4, 2)
+        uint(&self.bytes, self.hmtx + slot * 4, 2)
     }
 
     pub fn outline_into(&self, glyph: u16, steps: &mut usize, out: &mut Vec<FormulaOutlineElement>) -> bool {
         out.clear();
-        let Some(charstring) = self.charstrings.get(self.bytes, usize::from(glyph)) else { return false };
+        let Some(charstring) = self.charstrings.get(&self.bytes, usize::from(glyph)) else { return false };
         let mut used = 0usize;
         let mut stack = [0i32; 48];
         let mut pen = ElementPen { elements: std::mem::take(out), x: 0, y: 0 };
         let bias = cff::bias(self.subroutines.len());
-        let ok = run_charstring(self.bytes, self.subroutines, bias, charstring, &mut stack, &mut pen, &mut used);
+        let ok = run_charstring(&self.bytes, self.subroutines, bias, charstring, &mut stack, &mut pen, &mut used);
         *out = pen.elements;
         if !ok {
             out.clear();
@@ -337,7 +347,7 @@ impl<'a> FormulaFont<'a> {
                 bounds = bounds.combined_finite(shifted);
             }
             let slot = index.min(self.metrics - 1);
-            let step = uint(self.bytes, self.hmtx + slot * 4, 2).unwrap_or(0) as i64;
+            let step = uint(&self.bytes, self.hmtx + slot * 4, 2).unwrap_or(0) as i64;
             advance = advance.saturating_add(step);
         }
         let rect = if bounds.is_missing() {

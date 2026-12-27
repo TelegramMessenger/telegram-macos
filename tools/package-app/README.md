@@ -6,6 +6,8 @@
 python3 -B tools/package-app/package.py --tree <package> <new folder>
 ```
 
+Use `--jobs N` with a positive integer to set the parallel job count for the app and helper builds. When omitted, each build step uses its usual default.
+
 - **Windows** makes `<new folder>.zip` with the Swift and Visual C++ runtimes inside. It checks that every program and library is built for the machine's processor and that each DLL they import is in the package or part of Windows, and names the one that is missing.
 - **Linux** makes `<new folder>.tar.gz`, started with `Telegram`. The third-party libraries are in `lib`; the machine provides glibc and a Vulkan driver. `Telegram` uses the machine's ALSA library, which knows its sound server, and the bundled one only when there is none. Embedded pages use the packaged `loom-webkit` helper with the system WebKitGTK 4.1 (2.40 or newer), bubblewrap and xdg-dbus-proxy. On Ubuntu install `libwebkit2gtk-4.1-0 bubblewrap xdg-dbus-proxy`. Telegram starts without them, but embedded pages cannot open. The other programs and libraries look for libraries only in the package: `package.py` rewrites the folders that the linker wrote into them. A link, or a library that would come from outside, stops the packaging. With `--oldest-system` it also stops when a program or library of the package needs a newer glibc or libstdc++ than the app promises in `package.json`, and names the file and the version. A package needs what its build machine has, so build one for older systems on an older system, as [the app of TelegramHost](../../packages/TelegramHost/README.md#for-older-systems) does with [ubuntu-22.04.Dockerfile](ubuntu-22.04.Dockerfile).
 
@@ -30,7 +32,7 @@ A `package.json` in `--tree` names what goes in:
 | Key | What it is |
 |---|---|
 | `programs` | The products to build. The first one is the app, the others are its helpers |
-| `script` | For an app with its own build script, instead of `crates`, `window`, `assembled`, `rust` and `resources`: the script takes `--configuration` and `--engine`, and its `HELPERS`, the products of each package, are the helpers, packed with the resources of their packages. What its `build_helpers(folder, jobs)` puts into a folder beside them, such as their data files, is packed too. On Linux the links it leaves beside the app to files of the repository are packed as those files. On Windows its `files(engine)` names the files and libraries that belong beside the app, and `products(configuration, **variables(engine))` the folder with the programs |
+| `script` | For an app with its own build script, instead of `crates`, `window`, `assembled`, `rust` and `resources`: the script takes `--configuration` and `--engine`, and receives `--jobs N` when supplied to `package.py`. Its `HELPERS`, the products of each package, are packed with the resources of their packages. Its optional `helper_files()` lists the bundles and data files of the completed build. Without it, the packager takes them from `build_helpers(folder, jobs)`. On Linux the links it leaves beside the app to files of the repository are packed as those files. On Windows its `files(engine)` names the files and libraries that belong beside the app, and `products(configuration, **variables(engine))` the folder with the programs |
 | `engine` | With `script`: the script that stages the engine, in `.build/engine` of `--tree` or in the folder that `TELEGRAM_ENGINE` names |
 | `data` | More files and folders, as patterns relative to `--tree`. A file of a `.lproj` folder keeps that folder |
 | `desktop` | The `.desktop` file and the icon. The package gets `add-to-menu`, which writes the menu entry for the place where the folder lies. With `--moved`, as the start of the app calls it, it corrects only an entry whose program is gone. `uninstall` removes the files that `package-files` lists, never others in the folder, and with `--remove-data` it first starts the app with that option. Linux only |
@@ -40,7 +42,7 @@ A `package.json` in `--tree` names what goes in:
 | `rust` | The `Cargo.toml` whose `rust-version` the toolchain on Windows has to reach |
 | `resources` | The folder with the screens. The app compiles them with `--compile <folder>` |
 | `licenses` | Files to add: the name in the package and the source, which may hold `*`. `file#marker` takes the first comment after the marker of a source file |
-| `libraries` | Linux. With this key each library that goes into `lib` needs a licence, or the packaging stops: the files of `licenses` named here for the app's own libraries, the Debian copyright file of its package for one of the system, and the toolchain's licence for Swift's. They are copied to `licenses/` |
+| `libraries` | Linux. With this key each library that goes into `lib` needs a licence, or the packaging stops: the files of `licenses` named here for the app's own libraries, the Debian copyright file or the installed Arch package notices for a system library, and the toolchain's licence for Swift's. They are copied to `licenses/` |
 | `rustCrates` | With `libraries`: the Cargo folders whose crates are linked into the app, `engine:` for one of the staged engine. The licence files of those crates go to `licenses/rust` with the list `CRATES.txt` |
 | `prebuilt` | Libraries that come along when their variable names a folder, and under `linux` the ones and the programs only Linux has |
 | `setup` | The Inno Setup script for `--setup`. It gets `Version`, `Architecture`, `Folder`, `Name`, `Package` and `Icon`. Windows only |
@@ -57,6 +59,6 @@ The app has to understand `--compile <folder>`, `--root <folder>` and `--shot <f
 python3 -B tools/package-app/release.py Telegram-windows-x86_64.zip Telegram-linux-x86_64.tar.gz --key <private key> --address https://<folder of the packages> --notes notes.txt
 ```
 
-It signs with `buildbox/ed25519-sign.swift`, like the Mac build, so it runs on a Mac. The packages have to be made with `--feed`. It stops before it signs anything when their build, version, feed or public key differ, when two are for the same system, or when the private key is not the one that the packages expect. It uploads nothing: upload the packages first and `versions.xml` last.
+It signs with `buildbox/ed25519-sign.swift`, like the Mac build, so it runs on a Mac. The packages have to be made with `--feed`. It stops before it signs anything when their build, version, feed or public key differ, when two are for the same system, when two archive names would give the same download URL (even from different local folders), or when the private key is not the one that the packages expect. It uploads nothing: upload the packages first and `versions.xml` last.
 
 Tests: `python3 -B tools/package-app/test_package.py`, `python3 -B tools/package-app/test_symbolicate.py` and `python3 -B tools/package-app/test_release.py`. The last one signs with a new key on a Mac and with a stand-in elsewhere.

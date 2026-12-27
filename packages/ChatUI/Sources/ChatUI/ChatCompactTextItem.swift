@@ -192,7 +192,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             }
             var chrome = ChatCompactChrome.Layout(chat: chat, peer: peer, header: nil, avatarInset: 0)
             if chat == .channel {
-                let channel = ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true, profiles: profiles)
+                let channel = ChatCompactChrome.channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, isList: true, profiles: profiles,
+                                                       showsAuthor: profiles && peer?.id != message.id.peerId)
                 if channel == nil, message.attributes.contains(where: { $0 is ViewCountMessageAttribute }) { return nil }
                 chrome.channel = channel
             }
@@ -1332,7 +1333,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         } else if richPage != nil {
             guard let richLayout, let richTheme, let message else { return nil }
             let richOrigin = CGPoint(x: content.minX, y: content.minY + (richStreaming ? 2 : 0))
-            var drawn = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
+            var drawn = ChatLoomDrawnChrome(rowItem: self, rowContext: context, backdrop: backdrop, content: content, stamp: stamp,
                                             time: nil, state: nil, read: nil, fillMode: fillMode, families: .richDocument)
             var rich = ChatLoomDrawnRichTextContent(theme: richTheme, item: self,
                                                     photo: .init(message: message, account: context.account, copyProtected: message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)),
@@ -1476,7 +1477,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             guard addOriginal(original, frame: rect, families: &families, extras: &extras, chrome: &chrome) else { return nil }
         }
         if let webpageLayout, let message, let rect = webpageFrame(content: content) {
-            let empty = ChatLoomDrawnChrome(rowItem: self, rowContext: context, width: width, textOffset: textOffset, backdrop: backdrop, content: content, stamp: stamp,
+            let empty = ChatLoomDrawnChrome(rowItem: self, rowContext: context, backdrop: backdrop, content: content, stamp: stamp,
                                             time: nil, state: nil, read: nil, fillMode: fillMode, families: [])
             var drawn = empty
             if !ChatLoomDrawnWebpage.add(webpageLayout, frame: rect, message: message, host: self, to: &drawn) {

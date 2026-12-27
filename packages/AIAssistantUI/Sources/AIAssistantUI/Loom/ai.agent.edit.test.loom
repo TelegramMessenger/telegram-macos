@@ -35,3 +35,21 @@ test "save sends the changed avatar" {
     expectCall("ai.saveAgent", args: ["saved", 7, "Researcher", "Find sources and summarise them.", ["emoji": "📚", "palette": 3, "shape": 1]], count: 1)
     expect(element("save").disabled)
 }
+
+test "a changed name, instructions or avatar counts as unsaved until it is put back or saved" {
+    handle("appear")
+    expect(!hasDraft())
+    type("instructions", "Find sources and check them.")
+    handle("appear")
+    expect(hasDraft())
+    set(instructions: "Find sources and summarise them.")
+    expect(!hasDraft())
+    set(emoji: "📚")
+    expect(hasDraft())
+    set(emoji: "🔎", name: "Scout")
+    expect(hasDraft())
+    tap("save")
+    expect(!hasDraft())
+    handle("saved", args: [["kind": "stopped"], nil])
+    expect(hasDraft())
+}

@@ -102,6 +102,15 @@ public struct ApplicationSpecificItemCacheCollectionId {
     public static let richTextComposerDraft = applicationSpecificItemCacheCollectionId(ApplicationSpecificItemCacheCollectionIdValues.richTextComposerDraft.rawValue)
 
 }
+
+public extension ItemCacheEntryId {
+    static func key(_ id: Int64) -> ValueBoxKey {
+        let key = ValueBoxKey(length: 8)
+        key.setInt64(0, value: id)
+        return key
+    }
+}
+
 private enum ApplicationSpecificOrderedItemListCollectionIdValues: Int32 {
     case settingsSearchRecentItems = 0
 }

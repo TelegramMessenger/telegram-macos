@@ -1,5 +1,6 @@
 import ApiCredentials
 import CallsUI
+import ChatExportUI
 import FeatureScreensUI
 import GalleryUI
 import GroupCallScreenUI
@@ -91,6 +92,7 @@ open class AppShared: SharedAccountCore, SharedAudioPlayer {
     public func showRunning(in context: any AppAccountContext) {
         for call in [getCrossAccountCallSession(), getCrossAccountGroupCall()] as [Any?] { if let call { showNavigationCall(call, in: context) } }
         getCrossInlinePlayer()?.show(in: context.bindings.rootNavigation())
+        showExportBanner(in: context)
     }
 
     public func joinConference(_ context: any AccountContextProtocol, _ info: GroupCallInfo, _ reference: InternalGroupCallReference) -> Signal<any GroupCallContextProtocol, NoError> {

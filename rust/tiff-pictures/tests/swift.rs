@@ -232,6 +232,43 @@ fn tiff(entries: Vec<Entry>, cells: &[Vec<u8>], pages: usize) -> Vec<u8> {
     file
 }
 
+fn preview(side: usize, bits: usize, samples: usize, bytes: Vec<u8>) -> Vec<u8> {
+    let model = if samples == 1 { 1 } else { 2 };
+    let entries = [(256, side), (257, side), (258, bits), (259, 32773), (262, model), (277, samples)];
+    let mut strip = vec![bytes.len() as u8 - 1];
+    strip.extend(bytes);
+    let file = tiff(entries.map(|(tag, value)| Entry(tag, 4, vec![value as u32])).into(), &[strip], 1);
+    TiffPicture::new(&file, 0)
+        .unwrap()
+        .premultiplied_bgra(Size { width: 1, height: 1 }, false, &Fake::new(0..0))
+        .unwrap()
+}
+
+#[test]
+fn half_size_rgb_includes_a_short_last_row() {
+    assert_eq!(preview(2, 8, 3, vec![8, 4, 12, 4, 8, 16, 16]), [7, 3, 7, 255]);
+}
+
+#[test]
+fn third_size_gray_averages_before_repeating_the_channel() {
+    assert_eq!(preview(3, 8, 1, vec![0, 0, 255, 0, 0, 255, 0, 0, 254]), [84, 84, 84, 255]);
+}
+
+#[test]
+fn quarter_size_rgba_premultiplies_before_averaging() {
+    let bytes = [200, 0, 0, 128, 0, 255, 255, 0].repeat(8);
+    assert_eq!(preview(4, 8, 4, bytes), [0, 0, 50, 64]);
+}
+
+#[test]
+fn rgb_words_are_rounded_before_averaging() {
+    let bytes = [128u16, 129, 65535, 128, 129, 65535, 128, 129, 65535, 132, 129, 65535]
+        .into_iter()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    assert_eq!(preview(2, 16, 3, bytes), [255, 1, 0, 255]);
+}
+
 fn picture(width: usize, height: usize, rows: usize, run: usize) -> Vec<u8> {
     let mut state = 11;
     let cells: Vec<Vec<u8>> = (0..height.div_ceil(rows))
@@ -316,6 +353,28 @@ fn turned_pictures_include_the_partial_tiles_on_both_edges() {
                 _ => (y, size.width - 1 - x),
             };
             assert_eq!(turned.as_chunks::<4>().0[row * size.height + column], *pixel);
+        }
+    }
+}
+
+#[test]
+fn gray_and_alpha_match_swift_at_rounding_boundaries() {
+    let words: [u16; 18] = [
+        65535, 0, 65535, 128, 129, 65535, 65535, 129, 32767, 32768, 32768, 32768, 65535, 32767, 12345, 45678, 65535,
+        65535,
+    ];
+    let bytes = vec![255, 0, 255, 0, 1, 255, 255, 1, 127, 128, 128, 128, 255, 127, 48, 178, 255, 255];
+    let alpha = [0, 0, 255, 1, 128, 128, 127, 178, 255];
+    let size = Size { width: 9, height: 1 };
+    for (bits, strip) in [(8, bytes), (16, words.into_iter().flat_map(u16::to_le_bytes).collect())] {
+        for (extra, gray) in [(1, [0, 0, 1, 1, 127, 128, 127, 48, 255]), (2, [0, 0, 1, 1, 64, 64, 127, 34, 255])] {
+            let entries = [(256, 9), (257, 1), (258, bits), (262, 1), (277, 2), (278, 1), (338, extra)];
+            let entries = entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into();
+            let file = tiff(entries, std::slice::from_ref(&strip), 1);
+            let image = TiffPicture::new(&file, 0).unwrap();
+            let pixels = image.premultiplied_bgra(size, false, &Fake::new(0..0)).unwrap();
+            let expected: Vec<_> = gray.into_iter().zip(alpha).flat_map(|(g, a)| [g, g, g, a]).collect();
+            assert_eq!(pixels, expected, "{bits} bits, extra sample {extra}");
         }
     }
 }

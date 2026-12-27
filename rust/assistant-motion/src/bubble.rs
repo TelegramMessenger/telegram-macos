@@ -109,7 +109,11 @@ impl Layout {
 
     pub fn make(count: usize, core: bool) -> Self {
         let n = count.max(1);
-        let k = if n <= PACKING.len() { PACKING[n - 1] } else { 3.2 + 0.25 * ((n - PACKING.len()) as f64) };
+        let k = if n <= PACKING.len() {
+            PACKING[n - 1]
+        } else {
+            3.2 + 0.25 * ((n - PACKING.len()) as f64)
+        };
         let idle = swift_min(9.4, IDLE_RADIUS / k);
         if !core {
             return Self { bubble: IDLE_RADIUS, avatar: idle, core: 0.0 };
@@ -312,16 +316,27 @@ impl AIDuckBubblePhysics {
         let layout = self.layout;
         let level = swift_min(1.0, layout.core / CORE_RADIUS);
         let inner = (layout.core + layout.avatar + 1.0) * level;
-        let spread = if count > 1 { layout.avatar / (PI / (count as f64)).sin() + 0.4 } else { 0.0 };
+        let spread = if count > 1 {
+            layout.avatar / (PI / (count as f64)).sin() + 0.4
+        } else {
+            0.0
+        };
         let outer = layout.bubble * WALL - layout.avatar;
-        let ring = if count == 1 { inner } else { swift_min(swift_max(inner, spread), swift_max(inner, outer)) };
+        let ring = if count == 1 {
+            inner
+        } else {
+            swift_min(swift_max(inner, spread), swift_max(inner, outer))
+        };
         let turn = self.time * (0.18 + 0.5 * self.core_level);
         (ring, turn)
     }
 
     pub fn home(&self, index: usize) -> Point {
         let count = self.count();
-        let active_index = self.avatars[..index.min(self.avatars.len())].iter().filter(|a| !a.leaving).count();
+        let active_index = self.avatars[..index.min(self.avatars.len())]
+            .iter()
+            .filter(|a| !a.leaving)
+            .count();
         let (ring, turn) = self.home_ring(count);
         if !(ring > 0.01) {
             return Point::ZERO;
@@ -330,10 +345,20 @@ impl AIDuckBubblePhysics {
         Point::new(ring * angle.cos(), ring * angle.sin())
     }
 
+    #[inline(always)]
+    pub fn avatar_screen_position(&self, avatar: &Avatar) -> Point {
+        let center = self.projected();
+        let s = self.scale();
+        Point::new(center.x + avatar.position.x * s, center.y + avatar.position.y * s)
+    }
+
     pub fn avatar_screen_positions(&self) -> Vec<Point> {
         let center = self.projected();
         let s = self.scale();
-        self.avatars.iter().map(|a| Point::new(center.x + a.position.x * s, center.y + a.position.y * s)).collect()
+        self.avatars
+            .iter()
+            .map(|a| Point::new(center.x + a.position.x * s, center.y + a.position.y * s))
+            .collect()
     }
 
     pub fn shape(&self, angle: f64) -> f64 {
@@ -412,7 +437,11 @@ impl AIDuckBubblePhysics {
     }
 
     pub fn advance(&mut self, elapsed: f64) {
-        let elapsed = if elapsed.is_nan() { 0.0 } else { swift_min(swift_max(elapsed, 0.0), 0.1) };
+        let elapsed = if elapsed.is_nan() {
+            0.0
+        } else {
+            swift_min(swift_max(elapsed, 0.0), 0.1)
+        };
         let target = self.duck_center;
         let mut from = self.last_duck.unwrap_or(target);
         let jump = Vector::new(target.x - from.x, target.y - from.y);
@@ -434,7 +463,11 @@ impl AIDuckBubblePhysics {
         if !(raw_steps >= 1.0) {
             return;
         }
-        let acc_steps = if raw_steps.is_finite() { raw_steps.min(1e15) as usize } else { MAX_SUBSTEPS };
+        let acc_steps = if raw_steps.is_finite() {
+            raw_steps.min(1e15) as usize
+        } else {
+            MAX_SUBSTEPS
+        };
         if acc_steps == 0 {
             return;
         }
@@ -753,7 +786,11 @@ impl AIDuckBubblePhysics {
             0.0
         };
         let min_wall = if min_membrane > 0.0 { min_membrane * WALL - r } else { f64::NEG_INFINITY };
-        let min_limit = if min_membrane > 0.0 { swift_max(0.0, min_membrane * 0.985 - r) } else { f64::NEG_INFINITY };
+        let min_limit = if min_membrane > 0.0 {
+            swift_max(0.0, min_membrane * 0.985 - r)
+        } else {
+            f64::NEG_INFINITY
+        };
         let flow_r = swift_max(1.0, layout.bubble);
         let flow_r2 = flow_r * flow_r;
         let flow_k = PI / flow_r;
@@ -889,8 +926,10 @@ impl AIDuckBubblePhysics {
             }
             let distance = (avatar.position.x * avatar.position.x + avatar.position.y * avatar.position.y).sqrt();
             if distance > min_limit && distance > 0.001 {
-                let limit =
-                    swift_max(0.0, self.membrane_radius(avatar.position.y.atan2(avatar.position.x)) * 0.985 - r);
+                let limit = swift_max(
+                    0.0,
+                    self.membrane_radius(avatar.position.y.atan2(avatar.position.x)) * 0.985 - r,
+                );
                 if distance > limit {
                     avatar.position.x *= limit / distance;
                     avatar.position.y *= limit / distance;

@@ -16,24 +16,18 @@ public extension String {
             converted /= base
             factor += 1
         }
-        if factor < tokens.count - 1, Double(String(format: "%.\(afterDot)f", converted)) ?? 0 >= base {
+        let format = "%.\(afterDot)f"
+        var number = String(format: format, converted)
+        if factor < tokens.count - 1, Double(number) ?? 0 >= base {
             converted /= base
             factor += 1
+            number = String(format: format, converted)
         }
-
-        if ceil(converted) - converted != 0.0 || removeToken || (forceDecimal && factor > 0) {
-            if removeToken {
-                return String(format: "%.\(afterDot)f", converted)
-            } else {
-                return String(format: "%.\(afterDot)f %@", converted, tokens[factor])
-            }
-        } else {
-            if removeToken {
-                return String(format: "%.0f", converted)
-            } else {
-                return String(format: "%.0f %@", converted, tokens[factor])
-            }
+        if removeToken { return number }
+        if converted.rounded() == converted && !(forceDecimal && factor > 0) {
+            number = String(format: "%.0f", converted)
         }
+        return number + " " + tokens[factor]
     }
 
     var trimmed: String {

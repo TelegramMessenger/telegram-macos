@@ -467,3 +467,41 @@ test "an encoded anchor opens the nested details around it once the page has it"
     expect(state("expanded") == ["0": true, "1": true])
     expectCall("ui.publish", count: 0)
 }
+
+test "the article opens once where it was left" {
+    set(expanded: [:], initialized: false)
+    set(doc: ["ready": true, "isComplete": false, "scale": 2, "colors": [:], "fonts": [:], "lists": [], "links": [:], "anchors": ["end": ["block": "block_1", "empty": false]],
+        "storedDetails": ["0": true], "anchor": "", "read": ["block": 2, "offset": 30.5],
+        "blocks": [["id": "block_1", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400]]])
+    handle("change", args: ["doc"])
+    expect(state("expanded") == ["0": true])
+    expectCall("scroll.to", count: 0)
+    set(doc: ["ready": true, "isComplete": true, "scale": 2, "colors": [:], "fonts": [:], "lists": [], "links": [:], "anchors": ["end": ["block": "block_1", "empty": false]],
+        "storedDetails": ["0": true], "anchor": "", "read": ["block": 2, "offset": 30.5],
+        "blocks": [["id": "block_1", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400], ["id": "block_2", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400]]])
+    handle("change", args: ["doc"])
+    expectCall("scroll.to", args: ["block_2", "top", false, 30.5], count: 1)
+    set(doc: ["ready": true, "isComplete": true, "scale": 2, "colors": [:], "fonts": [:], "lists": [], "links": [:], "anchors": ["end": ["block": "block_1", "empty": false]],
+        "storedDetails": ["0": true], "anchor": "", "read": ["block": 2, "offset": 30.5],
+        "blocks": [["id": "block_1", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400], ["id": "block_2", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400], ["id": "block_3", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400]]])
+    handle("change", args: ["doc"])
+    expectCall("scroll.to", count: 1)
+}
+
+test "a link to a part of the article wins over the place where it was left" {
+    set(expanded: [:], initialized: false)
+    set(doc: ["ready": true, "isComplete": true, "scale": 2, "colors": [:], "fonts": [:], "lists": [], "links": [:], "anchors": ["end": ["block": "block_1", "empty": false]],
+        "storedDetails": [:], "anchor": "end", "read": ["block": 2, "offset": 30.5],
+        "blocks": [["id": "block_1", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400], ["id": "block_2", "kind": "divider", "path": [], "embedDepth": 0, "topSpacing": 0, "bottomSpacing": 400]]])
+    handle("change", args: ["doc"])
+    expectCall("scroll.to", args: ["block_1", "top", false, -5], count: 1)
+    expectCall("scroll.to", count: 1)
+}
+
+test "an article that closes tells which details are open" {
+    set(expanded: ["0": true])
+    handle("toggleDetails", args: [1, false])
+    handle("willDisappear")
+    expect(state("visible") == false)
+    expectCall("ui.publish", args: [["leave", ["0": true, "1": true]]], count: 1)
+}

@@ -100,42 +100,46 @@ impl<'a> Face<'a> {
 
     pub fn names(&self) -> Names {
         let Some(file) = self.table(b"name") else { return Names::default() };
-        let (Some(count), Some(storage)) = (uint(file, 2, 2), uint(file, 4, 2)) else { return Names::default() };
-        let mut budget = MAXIMUM_NAME_BYTES;
-        let mut names = Names::default();
-        for record in 0..count {
-            let at = 6 + record * 12;
-            let Some(encoding) = uint(file, at, 4) else { continue };
-            if !(encoding < 0x1_0000 || matches!(encoding, 0x1_0000 | 0x3_0000 | 0x3_0001 | 0x3_000A)) {
-                continue;
-            }
-            let Some(id) = uint(file, at + 6, 2) else { continue };
-            if !matches!(id, 1 | 2 | 6) {
-                continue;
-            }
-            let Some(size) = uint(file, at + 8, 2) else { continue };
-            if size > budget {
-                continue;
-            }
-            let Some(offset) = uint(file, at + 10, 2) else { continue };
-            let Some(start) = storage.checked_add(offset) else { continue };
-            let Some(end) = start.checked_add(size) else { continue };
-            let Some(raw) = file.get(start..end) else { continue };
-            budget -= size;
-            let text = if encoding == 0x1_0000 {
-                String::from_utf8_lossy(raw).into_owned()
-            } else {
-                char::decode_utf16(raw.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])))
-                    .map(|result| result.unwrap_or(char::REPLACEMENT_CHARACTER))
-                    .collect()
-            };
-            match id {
-                1 => names.family.push(text),
-                2 => names.style.push(text),
-                6 => names.post_script.push(text),
-                _ => {}
-            }
-        }
-        names
+        parse_names(file)
     }
+}
+
+pub fn parse_names(file: &[u8]) -> Names {
+    let (Some(count), Some(storage)) = (uint(file, 2, 2), uint(file, 4, 2)) else { return Names::default() };
+    let mut budget = MAXIMUM_NAME_BYTES;
+    let mut names = Names::default();
+    for record in 0..count {
+        let at = 6 + record * 12;
+        let Some(encoding) = uint(file, at, 4) else { continue };
+        if !(encoding < 0x1_0000 || matches!(encoding, 0x1_0000 | 0x3_0000 | 0x3_0001 | 0x3_000A)) {
+            continue;
+        }
+        let Some(id) = uint(file, at + 6, 2) else { continue };
+        if !matches!(id, 1 | 2 | 6) {
+            continue;
+        }
+        let Some(size) = uint(file, at + 8, 2) else { continue };
+        if size > budget {
+            continue;
+        }
+        let Some(offset) = uint(file, at + 10, 2) else { continue };
+        let Some(start) = storage.checked_add(offset) else { continue };
+        let Some(end) = start.checked_add(size) else { continue };
+        let Some(raw) = file.get(start..end) else { continue };
+        budget -= size;
+        let text = if encoding == 0x1_0000 {
+            String::from_utf8_lossy(raw).into_owned()
+        } else {
+            char::decode_utf16(raw.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])))
+                .map(|result| result.unwrap_or(char::REPLACEMENT_CHARACTER))
+                .collect()
+        };
+        match id {
+            1 => names.family.push(text),
+            2 => names.style.push(text),
+            6 => names.post_script.push(text),
+            _ => {}
+        }
+    }
+    names
 }

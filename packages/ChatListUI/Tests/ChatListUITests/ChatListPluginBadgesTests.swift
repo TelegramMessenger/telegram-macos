@@ -13,39 +13,8 @@ final class ChatListPluginBadgesTests: XCTestCase {
     }
 
     func testBadgesMountAtDrawnRowFramesAndRecycleOnScroll() throws {
-        let keys = (1...30).map { "chat-\($0)" }
-        let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.list", withExtension: "loomb", subdirectory: "Loom"))
-        let document = try Document(data: try LoomScreenBuild.binary(at: url, profile: .telegram))
-        let rows: [Value] = keys.enumerated().map { index, key in
-            .record([
-                "id": .string(key),
-                "kind": .string("chat"),
-                "title": .string(key),
-                "next": .string(index + 1 < keys.count ? keys[index + 1] : ""),
-                "swipe": .null,
-            ])
-        }
-        let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("chats.dialogRows") { _, _, update in
-            update(.record([
-                "head": .list([.record(["id": .string("space"), "kind": .string("space")])]),
-                "pinned": .list(Array(rows.prefix(2))),
-                "rest": .list(Array(rows.dropFirst(2))),
-            ]))
-            return {}
-        }
-        var context = LoomUIContext(theme: .light, localize: { $0 })
-        context.libraries = libraries
-        let view = LoomView(
-            document: document,
-            context: context,
-            initialState: ["selected": .string("chat-1"), "spaceHeight": .double(0)],
-            frame: CGRect(x: 0, y: 0, width: 380, height: 280),
-            trust: .app
-        )
-        view.hostedViewsFollowScroll = true
-        view.updateNow()
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let list = try KeyboardList(selected: 1, height: 280)
+        let view = list.view, scroll = list.scroll
 
         let badgeDocument = try LoomCompiler.compile(#"Text("Tag")"#)
         let targets: Set<String> = ["chat-2", "chat-3", "chat-10"]

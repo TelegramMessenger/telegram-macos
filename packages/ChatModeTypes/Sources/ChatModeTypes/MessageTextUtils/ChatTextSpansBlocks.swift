@@ -4,6 +4,7 @@ import LoomCore
 import PlatformServices
 import LoomUI
 import TelegramCore
+import TelegramRust
 
 extension ChatTextSpans {
     public struct Blocks {
@@ -223,31 +224,74 @@ extension ChatTextSpans {
         return (string, remapped, syntax.compactMap { item in mapped(item.range).map { ($0, item.color) } })
     }
 
+    private func projectedQuoteWords(withAnnotations: Bool) -> [UInt8]? {
+        let text = string as NSString, length = text.length
+        let sourceRuns = withAnnotations ? spans.rich.runs : [], sourceLinks = withAnnotations ? links : [], sourceEmojis = withAnnotations ? emojis : []
+        var words: [UInt32] = [UInt32(length), length > 0 && text.character(at: 0) == 0x0A ? 1 : 0, UInt32(sourceRuns.count), UInt32(marks.count), UInt32(sourceLinks.count), UInt32(sourceEmojis.count)]
+        words.reserveCapacity(6 + sourceRuns.count * 3 + marks.count * 3 + sourceLinks.count * 2 + sourceEmojis.count * 2)
+        func startWord(_ value: Int) -> UInt32 { value < 0 ? UInt32.max : UInt32(clamping: value) }
+        func lenWord(_ value: Int) -> UInt32 { value <= 0 ? 0 : UInt32(clamping: value) }
+        for run in sourceRuns {
+            words.append(startWord(run.location)); words.append(lenWord(run.length))
+            words.append(run.emoji.map { Int($0).flatMap { $0 >= 0 && $0 < Int(UInt32.max - 1) ? UInt32($0 + 1) : nil } ?? UInt32.max } ?? 0)
+        }
+        for (range, mark) in marks {
+            words.append(startWord(range.location)); words.append(lenWord(range.length))
+            switch mark {
+            case .quote, .pre:
+                let s = range.location >= 0 && range.location < length && text.character(at: range.location) == 0x0A ? UInt32(2) : 0
+                let end = NSMaxRange(range)
+                let e = end >= 0 && end < length && text.character(at: end) == 0x0A ? UInt32(1) : 0
+                words.append(1 + s + e)
+            default: words.append(0)
+            }
+        }
+        for link in sourceLinks { words.append(startWord(link.range.location)); words.append(lenWord(link.range.length)) }
+        for emoji in sourceEmojis { words.append(startWord(emoji.range.location)); words.append(lenWord(emoji.range.length)) }
+        return telegram_quote_slices(0, words, words.count * 4).bytes
+    }
+
     public var quoteSplitRanges: [NSRange] {
-        let length = (string as NSString).length
-        var runs: [(range: NSRange, isQuote: Bool)] = []
-        var cursor = 0
-        for block in blocks where block.range.location >= cursor && NSMaxRange(block.range) <= length {
-            if block.range.location > cursor { runs.append((NSRange(location: cursor, length: block.range.location - cursor), false)) }
-            runs.append((block.range, true))
-            cursor = NSMaxRange(block.range)
+        guard let bytes = projectedQuoteWords(withAnnotations: false), bytes.count >= 4, bytes.count.isMultiple(of: 4) else { return [] }
+        var c = 0
+        func next() -> Int { let v = UInt32(bytes[c]) | (UInt32(bytes[c + 1]) << 8) | (UInt32(bytes[c + 2]) << 16) | (UInt32(bytes[c + 3]) << 24); c += 4; return Int(v) }
+        let count = next()
+        var ranges: [NSRange] = []; ranges.reserveCapacity(count)
+        for _ in 0 ..< count {
+            ranges.append(NSRange(location: next(), length: next()))
+            c += next() * 12; c += next() * 16; c += next() * 12; c += next() * 12
         }
-        if cursor < length { runs.append((NSRange(location: cursor, length: length - cursor), false)) }
-        let text = string as NSString
-        var results: [NSRange] = []
-        var rangeStart = 0
-        var inside = false
-        func append(until end: Int, trimLeadingNewline: Bool) {
-            if trimLeadingNewline, rangeStart < end, text.character(at: rangeStart) == 0x0A { rangeStart += 1 }
-            if rangeStart < end { results.append(NSRange(location: rangeStart, length: end - rangeStart)) }
-            rangeStart = end
+        return ranges
+    }
+
+    public var quoteSlices: [(range: NSRange, spans: ChatTextSpans)] {
+        guard let bytes = projectedQuoteWords(withAnnotations: true), bytes.count >= 4, bytes.count.isMultiple(of: 4) else { return [] }
+        let text = string as NSString, sourceRuns = spans.rich.runs
+        var c = 0
+        func next() -> Int { let v = UInt32(bytes[c]) | (UInt32(bytes[c + 1]) << 8) | (UInt32(bytes[c + 2]) << 16) | (UInt32(bytes[c + 3]) << 24); c += 4; return Int(v) }
+        let count = next()
+        var slices: [(range: NSRange, spans: ChatTextSpans)] = []; slices.reserveCapacity(count)
+        for _ in 0 ..< count {
+            let range = NSRange(location: next(), length: next())
+            let ec = next(); var kept: [Emoji] = []; kept.reserveCapacity(ec)
+            for _ in 0 ..< ec { kept.append(emojis[next()].moved(to: NSRange(location: next(), length: next()))) }
+            let rc = next(); var runs: [LoomRun] = []; runs.reserveCapacity(rc)
+            for _ in 0 ..< rc {
+                var copy = sourceRuns[next()]; copy.location = next(); copy.length = next()
+                let emoji = next(); if emoji > 0 { copy.emoji = "\(emoji - 1)" }
+                runs.append(copy)
+            }
+            let lc = next(); var slicedLinks: [Link] = []; slicedLinks.reserveCapacity(lc)
+            for _ in 0 ..< lc { let src = links[next()]; slicedLinks.append(Link(range: NSRange(location: next(), length: next()), value: src.value)) }
+            let mc = next(); var slicedMarks: [(range: NSRange, mark: Mark)] = []; slicedMarks.reserveCapacity(mc)
+            for _ in 0 ..< mc { let src = marks[next()]; slicedMarks.append((NSRange(location: next(), length: next()), src.mark)) }
+            var result = self
+            let substring = text.substring(with: range)
+            result.spans = runs.isEmpty ? LoomParsedSpans(plain: substring) : LoomParsedSpans(LoomRichText(string: substring, runs: runs))
+            result.links = slicedLinks; result.marks = slicedMarks; result.emojis = kept
+            slices.append((range, result))
         }
-        for run in runs where run.isQuote != inside {
-            append(until: run.range.location, trimLeadingNewline: !inside)
-            inside = run.isQuote
-        }
-        append(until: length, trimLeadingNewline: true)
-        return results
+        return slices
     }
 
     public func slice(_ range: NSRange) -> ChatTextSpans {

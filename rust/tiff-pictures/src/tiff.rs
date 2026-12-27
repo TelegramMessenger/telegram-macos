@@ -315,10 +315,27 @@ impl<'a> TiffPicture<'a> {
         Some((width * scale, stretched * scale))
     }
 
+    pub fn cell_size(&self) -> Size {
+        self.cell
+    }
+
+    pub fn needs_decoder(&self) -> bool {
+        matches!(self.compression, Compression::Jpeg | Compression::Deflate)
+    }
+
     pub fn buffer_bytes(&self) -> usize {
+        self.buffer_bytes_with_lzw_copies(1)
+    }
+
+    pub fn reserved_bytes(&self) -> usize {
+        self.buffer_bytes_with_lzw_copies(2)
+    }
+
+    fn buffer_bytes_with_lzw_copies(&self, lzw_copies: usize) -> usize {
         let copies = match self.compression {
             Compression::None => usize::from(self.is_reversed()),
-            Compression::Lzw | Compression::PackBits => 1,
+            Compression::Lzw => lzw_copies,
+            Compression::PackBits => 1,
             Compression::Jpeg => 5,
             _ => 3,
         };
@@ -655,10 +672,21 @@ impl<'a> Worker<'a> {
             None => painter.paint(row, lifted, output),
         };
         self.line.resize(picture.row_bytes(), 0);
-        if is_direct && picture.predictor == 1 {
+        let preview = if !picture.is_planar && count == picture.width && picture.predictor == 1 {
+            match (&painter.colors, picture.bits, picture.samples, picture.blend) {
+                (Colors::Gray { .. }, 8, 1, _) | (Colors::Rgb, 8, 3, _) | (Colors::Rgb, 8, 4, Blend::Unassociated) => {
+                    part.preview(y, picture.samples)
+                }
+                (Colors::Rgb, 16, 3, _) if matches!(picture.kind, Kind::Words { .. }) => part.preview(y, 3),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        if (is_direct && picture.predictor == 1) || preview.is_some() {
             let row = self.cells[0].read(&mut self.line);
             let filled = row.len();
-            if filled == 0 {
+            if filled == 0 && preview.is_none() {
                 return self.paint_blank(part, places, y);
             }
             if filled < picture.row_bytes() {
@@ -667,6 +695,9 @@ impl<'a> Worker<'a> {
                 self.scratch.resize(picture.row_bytes(), 0);
             }
             let row = if filled < picture.row_bytes() { &self.scratch } else { row };
+            if let Some(preview) = preview {
+                return painter.preview(preview, row, picture.kind);
+            }
             return part.paint(places, y, |output| paint(row, output));
         }
         let mut is_blank = true;

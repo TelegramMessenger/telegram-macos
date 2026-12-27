@@ -18,7 +18,7 @@ open class HostedTextEditor {
         view.backgroundToken = "clear"
         text.textContainerTracksViewWidth = false
         text.alignsParagraphsByWritingDirection = true
-        for (key, path) in Self.checkingOptions { text[keyPath: path] = UserDefaults.settings.bool(forKey: key + "TGGrowingTextView") }
+        readCheckingOptions()
         installSharedHooks()
     }
 
@@ -40,6 +40,16 @@ open class HostedTextEditor {
         ("AutomaticDataDetectionEnabled", \.isAutomaticDataDetectionEnabled)
     ]
 
+    private func readCheckingOptions() {
+        let save = text.onTextCheckingSettingsChange
+        text.onTextCheckingSettingsChange = nil
+        for (key, path) in Self.checkingOptions {
+            let isOn = UserDefaults.settings.bool(forKey: key + "TGGrowingTextView")
+            if text[keyPath: path] != isOn { text[keyPath: path] = isOn }
+        }
+        text.onTextCheckingSettingsChange = save
+    }
+
     private func installSharedHooks() {
         text.shouldChangeText = { [weak self] in self?.host?.allowsEditorChange(in: $0, replacement: $1.string) ?? true }
         text.selectionFilter = { [weak self] in self?.host?.filterEditorSelection($0, from: $1) ?? $0 }
@@ -51,6 +61,7 @@ open class HostedTextEditor {
         text.onFocusChange = { [weak self] focused in
             guard let self else { return }
             host?.editorWillChangeResponder()
+            if focused, text.onTextCheckingSettingsChange != nil { readCheckingOptions() }
             if !focused, hasBegunEditing {
                 hasBegunEditing = false
                 host?.editorDidFinishEditing()

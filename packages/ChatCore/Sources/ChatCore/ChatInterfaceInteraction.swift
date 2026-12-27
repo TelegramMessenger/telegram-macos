@@ -42,7 +42,7 @@ struct SavedDraft: Equatable {
 
 extension SavedDraft {
     init(_ state: ChatInterfaceState) {
-        self.init(input: state.inputState, reply: state.replyMessageId, post: state.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
+        self.init(input: state.inputState, reply: state.replyMessageId, post: state.draftOffer)
     }
 }
 
@@ -698,6 +698,19 @@ public final class ChatInteraction {
             presentPreviewSender(urls, asMedia, caption, origin)
         }
     }
+    public func showSelectedFiles(_ result: [String], asMedia: Bool, analyticsContext: AnalyticsContext, journey: AnalyticsMediaJourney?) {
+        guard !result.isEmpty else { journey?.fail(.emptySelection); return }
+        var rejectedSize: Int64?
+        let paths = sendableFiles(readableFiles(result.map { URL(fileURLWithPath: $0) }) { [context] in LoomAppUI.infoAbove($0, for: context.window) }, context: context) { rejectedSize = $0 }.map(\.path)
+        let blocker: AnalyticsMediaJourney.Spec.LastBlocker = rejectedSize == nil ? .fileUnavailable : .sizeLimit
+        if paths.isEmpty {
+            journey?.fail(blocker)
+            if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
+            return
+        }
+        if paths.count < result.count { journey?.blocked(blocker) }
+        showPreviewSender(paths.map { URL(fileURLWithPath: $0) }, asMedia, nil, analyticsContext: analyticsContext, journey: journey)
+    }
     public var setChatMessageAutoremoveTimeout:(Int32?)->Void = {_ in}
     public var toggleNotifications:(Bool?)->Void = { _ in }
     public var removeAndCloseChat:()->Void = {}
@@ -1284,17 +1297,15 @@ public final class ChatInteraction {
             clearInitialAction()
         case let .inputText(text, behavior):
             guard !includeAuto || behavior == .automatic else { return }
-            update { $0.withUpdatedEffectiveInputState(text) }
+            update { $0.updatedInterfaceState { $0.withUpdatedDraft(text) } }
             clearInitialAction()
         case let .files(list, behavior):
             guard !includeAuto || behavior == .automatic else { return }
             showPreviewSender(list.map { URL(fileURLWithPath: $0) }, true, nil)
             clearInitialAction()
-        case let .forward(messageIds, inputState, _):
+        case let .forward(messageIds, options, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState {
-                    $0.withUpdatedForwardMessageIds(messageIds).withUpdatedInputState(inputState ?? $0.inputState)
-                }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds, options: options).withUpdatedDraft(comment) }.withoutInitialAction()
             }
         case let .reply(subject, _):
             update(animated: animated) {
@@ -1596,7 +1607,7 @@ public final class ChatInteraction {
             guard let self, self.storesDraft, self.chatLocation.threadId == threadId, isFree(), !self.isPreparingForwardSend else { return }
             let state = self.presentation.interfaceState, field = SavedDraft(state), input = stored?.synchronizeableInputState
             if input == nil, !self.drafts.isTaken, !self.savedInterfaceState.inputState.inputText.isEmpty { return self.saveState(scrollState: scrollState) }
-            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
+            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil || state.synchronizeableInputState != nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
             let taken = state.withUpdatedSynchronizeableInputState(input)
             let own = stored?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }
             guard SavedDraft(taken) != field else { return }
@@ -1810,4 +1821,13 @@ public func sendMessageMenuFacts(chatInteraction: ChatInteraction, analyticsCont
         },
     ]
     return ChatSendMenuFacts(facts: facts, actions: actions)
+}
+
+public func sendableFiles(_ urls: [URL], context: any AccountContextProtocol, tooLarge: (Int64) -> Void) -> [URL] {
+    urls.filter { url in
+        guard let size = fileSize(url.path) else { return false }
+        let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
+        if !accepted { tooLarge(size) }
+        return accepted
+    }
 }

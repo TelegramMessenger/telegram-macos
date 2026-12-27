@@ -1,10 +1,13 @@
 import TelegramMedia
 import TelegramMediaImages
 import TelegramContext
+import TelegramEngineBackend
 import TelegramUtils
 import ChatHistoryModel
 import ChatModeTypes
 import InputDataUI
+import LoomCore
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -78,15 +81,10 @@ private extension Message {
     }
 }
 
-private final class DownloadPermissionSource: MessagePermissionSource {
-    let permissionContext: any AccountContextProtocol
-    let permissionMode: ChatMode = .history
-    let permissionCachedData: CachedPeerData? = nil
-    init(context: any AccountContextProtocol) { permissionContext = context }
-}
-
-public final class DownloadResources: LoomBoundLibrary {
+public final class DownloadResources: LoomBoundLibrary, LoomPageBackend, MessagePermissionSource {
     public let permissionContext: any AccountContextProtocol
+    public let permissionMode: ChatMode = .history
+    public let permissionCachedData: CachedPeerData? = nil
     public let query: Signal<String, NoError>
     private let images: LoomMediaImages
     private var messages: [String: Message] = [:]
@@ -112,7 +110,68 @@ public final class DownloadResources: LoomBoundLibrary {
         fetches.values.forEach { $0.dispose() }
     }
 
-    public var entries: Signal<([Message], [Message]), NoError> {
+    public func observe(_ request: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard request.operation == .downloadItems else { return nil }
+        let entries = combineLatest(queue: .mainQueue(), downloadEntries, backend.visibility) |> mapToSignal { [self] lists, visibility -> Signal<([Value], [Value]), NoError> in
+            var messages: [String: Message] = [:], rows: [Signal<Value, NoError>] = []
+            func append(_ message: Message, active: Bool) {
+                guard visibility.isVisible(message), let file = message.file else { return }
+                let key = LoomMediaImages.key(message.id), id = (active ? "d" : "r") + key
+                messages[id] = message
+                let fields: [String: Value] = [
+                    "id": .string(id), "fileName": file.fileName.map(Value.string) ?? .null, "size": .int(Int(file.size ?? 0)),
+                    "timestamp": .int(Int(message.timestamp) - Int(permissionContext.timeDifference)), "thumb": .string(LoomMediaImages.name(key)),
+                    "previewCount": .int(file.previewRepresentations.count), "copyProtected": .bool(message.isCopyProtected()),
+                    "canForward": .bool(canForwardMessage(message, chatInteraction: self)), "canResume": .bool(lockdownFileRule(file) == .allow)
+                ]
+                let statuses = Signal<MediaResourceStatus?, NoError>.single(nil) |> then(chatMessageFileStatus(context: permissionContext, message: message, file: file) |> map(Optional.some))
+                rows.append(statuses |> map { status -> Value in
+                    let (name, progress): (String, Value) = switch status {
+                    case .Local?: ("local", 0)
+                    case .Remote?: ("remote", 0)
+                    case .Paused?: ("paused", 0)
+                    case let .Fetching(_, progress)?: ("fetching", .double(Double(progress)))
+                    case nil: ("", 0)
+                    }
+                    return .record(fields.merging(["status": .string(name), "progress": progress]) { _, new in new })
+                })
+            }
+            for message in lists.0 { append(message, active: true) }
+            let active = rows.count
+            for message in lists.1 { append(message, active: false) }
+            bind(messages)
+            return rows.isEmpty ? .single(([], [])) : combineLatest(rows) |> map { (Array($0.prefix(active)), Array($0.dropFirst(active))) }
+        }
+        return combineLatest(queue: .mainQueue(), entries, query).start(next: { list, query in
+            emit(LoomAppDataUpdate(["ready": true, "active": .list(list.0), "recent": .list(list.1), "query": .string(query)]))
+        }).dispose
+    }
+
+    public func perform(_ request: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        let context = permissionContext
+        switch request.fields {
+        case .clearDownloads:
+            _ = context.engine.clearRecentDownloads().start()
+        case .deleteDownload(let id):
+            if let message = messages[id] { _ = context.engine.removeDownloadedFile(messageId: message.id).start() }
+        case .controlDownload(let id, let command):
+            guard let message = messages[id], let file = message.file else { return true }
+            switch command {
+            case "pause", "resume":
+                guard command == "pause" || lockdownFileRule(file) == .allow else { return true }
+                toggleInteractiveFetchPaused(context: context, file: file, isPaused: command == "pause")
+            case "start":
+                fetches[id]?.dispose()
+                fetches[id] = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: true).start()
+            default: break
+            }
+        default:
+            return false
+        }
+        return true
+    }
+
+    private var downloadEntries: Signal<([Message], [Message]), NoError> {
         let engine = permissionContext.engine
         guard let manager = accountFetchManager(for: permissionContext) as? FetchManagerImpl else { return .single(([], [])) }
         return combineLatest(manager.entriesSummary |> mapToSignal(engine.activeDownloadMessages), engine.recentDownloadMessages())
@@ -121,7 +180,7 @@ public final class DownloadResources: LoomBoundLibrary {
             }
     }
 
-    public func bind(_ messages: [String: Message]) {
+    private func bind(_ messages: [String: Message]) {
         self.messages = messages
         var thumbs: [String: LoomMediaImages.Item] = [:]
         for message in messages.values {
@@ -131,35 +190,6 @@ public final class DownloadResources: LoomBoundLibrary {
         }
         images.update(thumbs)
         _ = permissionContext.engine.markRecentDownloadsSeen().start()
-    }
-
-    public func attributes(_ message: Message, _ file: TelegramMediaFile) -> (String, String, Bool, Bool, Bool) {
-        let key = LoomMediaImages.key(message.id)
-        return (key, LoomMediaImages.name(key), message.isCopyProtected(), canForwardMessage(message, chatInteraction: DownloadPermissionSource(context: permissionContext)), lockdownFileRule(file) == .allow)
-    }
-
-    public func status(_ message: Message, _ file: TelegramMediaFile) -> Signal<MediaResourceStatus, NoError> {
-        chatMessageFileStatus(context: permissionContext, message: message, file: file)
-    }
-
-    public func perform(_ command: String, id: String) {
-        let context = permissionContext
-        if command == "clear" {
-            _ = context.engine.clearRecentDownloads().start()
-            return
-        }
-        guard let message = messages[id], let file = message.file else { return }
-        switch command {
-        case "delete":
-            _ = context.engine.removeDownloadedFile(messageId: message.id).start()
-        case "pause", "resume":
-            guard command == "pause" || lockdownFileRule(file) == .allow else { return }
-            toggleInteractiveFetchPaused(context: context, file: file, isPaused: command == "pause")
-        case "start":
-            fetches[id]?.dispose()
-            fetches[id] = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: .init(message), file: file, userInitiated: true).start()
-        default: break
-        }
     }
 
     func present(_ command: String, id: String, screen: LoomScreenController) {

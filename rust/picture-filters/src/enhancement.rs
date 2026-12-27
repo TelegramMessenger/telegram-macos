@@ -1,6 +1,6 @@
-use crate::parts::share;
 use crate::{
-    BYTE_TO_F32, Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_min_f32, thread_count, valid_rgba_layout,
+    BYTE_TO_F32, Ink, byte, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_min_f32, thread_count,
+    valid_rgba_layout,
 };
 
 #[derive(Clone, Debug)]
@@ -8,6 +8,18 @@ pub struct Enhancement {
     curve: [f32; Self::RESOLUTION + 1],
     shadows: f32,
     vibrance: f32,
+}
+
+const LANES: usize = 8;
+
+#[inline(always)]
+fn toned(r: f32, g: f32, b: f32, shadows: f32, vibrance: f32) -> [f32; 3] {
+    let peak = swift_max_f32(swift_max_f32(r, g), b);
+    let trough = swift_min_f32(swift_min_f32(r, g), b);
+    let gain = 1.0 + (shadows * (1.0 - peak)) / (0.5 + peak);
+    let gray = (0.2126 * r + 0.7152 * g) + 0.0722 * b;
+    let amount = vibrance * ((1.0 - peak) + trough);
+    [r, g, b].map(|v| swift_min_f32(1.0, swift_max_f32(0.0, gain * (v + (v - gray) * amount))))
 }
 
 impl Enhancement {
@@ -141,13 +153,8 @@ impl Enhancement {
         let r = self.tone(color[0]);
         let g = self.tone(color[1]);
         let b = self.tone(color[2]);
-        let peak = swift_max_f32(swift_max_f32(r, g), b);
-        let trough = swift_min_f32(swift_min_f32(r, g), b);
-        let gain = 1.0 + (self.shadows * (1.0 - peak)) / (0.5 + peak);
-        let gray = (0.2126 * r + 0.7152 * g) + 0.0722 * b;
-        let amount = self.vibrance * ((1.0 - peak) + trough);
-        let channel = |v: f32| swift_min_f32(1.0, swift_max_f32(0.0, gain * (v + (v - gray) * amount)));
-        [channel(r), channel(g), channel(b), 1.0]
+        let [r, g, b] = toned(r, g, b, self.shadows, self.vibrance);
+        [r, g, b, 1.0]
     }
 
     pub fn apply_row(&self, line: &mut [Ink]) {
@@ -168,42 +175,60 @@ impl Enhancement {
         let vibrance = self.vibrance;
         let threads = thread_count(width * height, height);
         let rows = &mut pixels[..height * row_bytes];
+        let paint = |px: &mut [u8; 4]| {
+            let a = px[3];
+            if a == 255 {
+                let [r, g, b] = [0, 1, 2].map(|channel| tone_lut[usize::from(px[channel])]);
+                let color = toned(r, g, b, shadows, vibrance);
+                for (byte_out, color) in px.iter_mut().zip(color) {
+                    *byte_out = byte(color * 255.0);
+                }
+            } else if a == 0 {
+                *px = [0; 4];
+            } else {
+                let ink = rgba_to_ink(px[0], px[1], px[2], a);
+                *px = ink_to_rgba(colored(ink, |c| self.apply(c)));
+            }
+        };
         let process_chunk = |chunk: &mut [u8]| {
             for row in chunk.chunks_exact_mut(row_bytes) {
-                for px in row[..width * 4].chunks_exact_mut(4) {
-                    let a = px[3];
-                    if a == 255 {
-                        let r = tone_lut[px[0] as usize];
-                        let g = tone_lut[px[1] as usize];
-                        let b = tone_lut[px[2] as usize];
-                        let peak = swift_max_f32(swift_max_f32(r, g), b);
-                        let trough = swift_min_f32(swift_min_f32(r, g), b);
-                        let gain = 1.0 + (shadows * (1.0 - peak)) / (0.5 + peak);
-                        let gray = (0.2126 * r + 0.7152 * g) + 0.0722 * b;
-                        let amount = vibrance * ((1.0 - peak) + trough);
-                        let ch = |v: f32| -> u8 {
-                            let c = swift_min_f32(1.0, swift_max_f32(0.0, gain * (v + (v - gray) * amount)));
-                            (c * 255.0).round() as u8
-                        };
-                        px[0] = ch(r);
-                        px[1] = ch(g);
-                        px[2] = ch(b);
-                    } else if a == 0 {
-                        px[0] = 0;
-                        px[1] = 0;
-                        px[2] = 0;
+                let (blocks, rest) = row[..width * 4].as_chunks_mut::<4>().0.as_chunks_mut::<LANES>();
+                for block in blocks {
+                    if block.iter().all(|px| px[3] == 255) {
+                        let mut levels = [[0.0_f32; LANES]; 3];
+                        for (lane, px) in block.iter().enumerate() {
+                            for (levels, &byte) in levels.iter_mut().zip(px) {
+                                levels[lane] = tone_lut[usize::from(byte)];
+                            }
+                        }
+                        let [red, green, blue] = levels;
+                        let mut colors = [[0.0_f32; LANES]; 3];
+                        for lane in 0..LANES {
+                            let (r, g, b) = (red[lane], green[lane], blue[lane]);
+                            let [r, g, b] = toned(r, g, b, shadows, vibrance);
+                            (colors[0][lane], colors[1][lane], colors[2][lane]) = (r, g, b);
+                        }
+                        for (lane, px) in block.iter_mut().enumerate() {
+                            for (byte_out, color) in px.iter_mut().zip(&colors) {
+                                *byte_out = byte(color[lane] * 255.0);
+                            }
+                        }
                     } else {
-                        let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                        px.copy_from_slice(&ink_to_rgba(colored(ink, |c| self.apply(c))));
+                        block.iter_mut().for_each(&paint);
                     }
                 }
+                rest.iter_mut().for_each(&paint);
             }
         };
         if threads <= 1 {
             process_chunk(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), process_chunk);
+            std::thread::scope(|scope| {
+                for chunk in rows.chunks_mut(chunk_bytes) {
+                    scope.spawn(move || process_chunk(chunk));
+                }
+            });
         }
         true
     }

@@ -6,7 +6,7 @@ component MessageMetaText(spans, x, y, motion, selected = false, out = false) {
                 .background(ink).mask { Text(spans: spans).accessibility(role: "none") }
                 .accessibility(label: join(map(spans, s => s.text), ""), role: "staticText")
         } else {
-            Text(spans: spans)
+            Text(spans: spans).animation(motion).contentTransition("textMorph")
         }
-    }.offset(x: x, y: y).animation(motion).contentTransition("textMorph")
+    }.offset(x: x, y: y).animation(motion).contentTransition("fade")
 }

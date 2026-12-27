@@ -140,10 +140,17 @@ def view(source, system):
     return re.sub(r"\bos\((\w+)\)", lambda match: "true" if match.group(1) == system else "false", source)
 
 
+def native_swift(tool: str) -> str | None:
+    if sys.platform.startswith("linux") and (toolchain := os.environ.get("LINUX_SWIFT_TOOLCHAIN")):
+        return os.path.join(toolchain, "usr/bin", tool)
+    return shutil.which(tool)
+
+
 def dump(folder, linux, cache, engine=None):
     with open(os.path.join(folder, "Package.swift"), encoding="utf-8") as handle:
         source = view(handle.read(), "Linux" if linux else "macOS")
-    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform, engine]).encode()).hexdigest()
+    swift = native_swift("swift") or "swift"
+    key = hashlib.sha256(json.dumps([CACHE_FORMAT, folder, linux, source, sys.platform, engine, swift]).encode()).hexdigest()
     stored = os.path.join(cache, "manifests", key + ".json")
     if os.path.isfile(stored):
         with open(stored, encoding="utf-8") as handle:
@@ -153,7 +160,7 @@ def dump(folder, linux, cache, engine=None):
         os.makedirs(place)
         with open(os.path.join(place, "Package.swift"), "w", encoding="utf-8") as handle:
             handle.write(source)
-        done = subprocess.run(["swift", "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": "1" if folder.endswith("/Loom/Devkit/desktop") else "", "TELEGRAM_ENGINE": engine or ""})
+        done = subprocess.run([swift, "package", "--package-path", place, "dump-package"], capture_output=True, text=True, env={**os.environ, "LOOM_PORTABLE": "1" if folder.endswith("/Loom/Devkit/desktop") else "", "TELEGRAM_ENGINE": engine or ""})
         if done.returncode:
             raise RuntimeError(f"cannot read {os.path.join(folder, 'Package.swift')}: {done.stderr.strip()[-600:]}")
         manifest = json.loads(done.stdout.replace(json.dumps(os.path.realpath(scratch))[1:-1], "").replace(json.dumps(scratch)[1:-1], ""))
@@ -284,7 +291,10 @@ class Toolchain:
     def __init__(self, architecture):
         self.flags, self.clang_flags = [], []
         if sys.platform.startswith("linux"):
-            self.swiftc = os.path.join(os.environ["LINUX_SWIFT_TOOLCHAIN"], "usr/bin/swiftc") if os.environ.get("LINUX_SWIFT_TOOLCHAIN") else shutil.which("swiftc")
+            host_architecture = platform.machine()
+            if architecture != host_architecture:
+                raise RuntimeError(f"Cannot check {architecture} with the native {host_architecture} Linux toolchain")
+            self.swiftc = native_swift("swiftc")
             if not self.swiftc:
                 raise RuntimeError(MISSING)
             self.clang = os.path.join(os.path.dirname(os.path.realpath(self.swiftc)), "clang")
@@ -458,7 +468,7 @@ class Checker:
                    *module.settings("swift"), *includes, "-emit-module", "-emit-module-path", product, *files, *generated]
         arguments = os.path.join(output, "arguments")
         with open(arguments, "w", encoding="utf-8") as handle:
-            handle.write("\n".join(json.dumps(argument) for argument in command[1:]))
+            handle.write("\n".join(json.dumps(argument, ensure_ascii=False) for argument in command[1:]))
         done = subprocess.run([command[0], "@" + arguments], capture_output=True, text=True, errors="replace")
         if done.returncode:
             return {"state": "failed", "errors": self.errors(done.stderr + done.stdout, module)}
@@ -594,7 +604,8 @@ def main(argv):
     parser.add_argument("--update-baseline", action="store_true", help="record the modules that pass now; never drops one that fails")
     parser.add_argument("--engine", default=os.environ.get("LINUX_ENGINE_TREE"),
                         help="folder staged by tools/engine/stage.py; its TelegramCore, Postbox and other engine modules stand in for the submodules (or LINUX_ENGINE_TREE)")
-    parser.add_argument("--arch", default="x86_64" if platform.machine() == "x86_64" else "aarch64", choices=["x86_64", "aarch64"], help="Linux processor (default: this machine's)")
+    parser.add_argument("--arch", default="x86_64" if platform.machine() == "x86_64" else "aarch64", choices=["x86_64", "aarch64"],
+                        help="Linux target architecture (native only on Linux; default: this machine's)")
     parser.add_argument("--jobs", type=int, default=max(2, (os.cpu_count() or 4) // 3), help="modules compiled at once")
     parser.add_argument("--cache", default=os.path.expanduser("~/Library/Caches/telegram-lint-linux" if sys.platform == "darwin" else "~/.cache/telegram-lint-linux"))
     args = parser.parse_args(argv)

@@ -57,7 +57,7 @@ extension ChatHistoryMediaModeTests {
         }
         var jumps: [(id: MessageId, usesSearchScroll: Bool)] = []
         let interactions = ChatSearchInteractions(
-            jump: { jumps.append(($0.id, $1 == nil)) }, calendarAction: { _ in },
+            jump: { jumps.append(($0.id, $1 == nil)) },
             cancel: { [weak header] in if let header { setSearch(header, .init(main: .none), animated: true) } },
             searchRequest: { req, _, _, _ in req == query ? .single(([message], nil, 1)) : .single(([], nil, 0)) }
         )

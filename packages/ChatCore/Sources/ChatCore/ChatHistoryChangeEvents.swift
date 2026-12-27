@@ -109,7 +109,7 @@ enum ChatHistoryChangeEvents {
 
 final class ChatHistoryChangeCache {
     private(set) var rows: [ChatHistoryChangeRow] = []
-    private var objects: [ObjectIdentifier] = []
+    private var objects: [ObjectIdentifier] = []; let session = HistoryChangeSession<AnyHashable>()
     var containsNewest = true
 
     func sync(_ list: [HostedRowItem]) -> [ChatHistoryChangeRow] {

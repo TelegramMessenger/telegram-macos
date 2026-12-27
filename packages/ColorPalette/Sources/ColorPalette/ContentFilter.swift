@@ -1,6 +1,7 @@
 import Foundation
 import Colors
 import PlatformServices
+import TelegramRust
 
 public struct ContentFilter: Hashable, Codable {
     public let saturation: Double
@@ -104,148 +105,21 @@ public struct ContentFilter: Hashable, Codable {
         guard !rowLength.overflow, !lastRowStart.overflow, bytesPerRow >= rowLength.partialValue else { return }
         let end = lastRowStart.partialValue.addingReportingOverflow(rowLength.partialValue)
         guard !end.overflow, end.partialValue <= pixels.count else { return }
-        let (m00, m01, m02, m10, m11, m12, m20, m21, m22) = scalarMatrix()
-        let divisor = Double(PlatformColorMatrix.divisor)
-        let wBB = UInt64(Int16((m22 * divisor).rounded()))
-        let wBG = UInt64(Int16((m12 * divisor).rounded()))
-        let wBR = UInt64(Int16((m02 * divisor).rounded()))
-        let wGB = UInt64(Int16((m21 * divisor).rounded()))
-        let wGG = UInt64(Int16((m11 * divisor).rounded()))
-        let wGR = UInt64(Int16((m01 * divisor).rounded()))
-        let wRB = UInt64(Int16((m20 * divisor).rounded()))
-        let wRG = UInt64(Int16((m10 * divisor).rounded()))
-        let wRR = UInt64(Int16((m00 * divisor).rounded()))
-        let packed = bytesPerRow == rowLength.partialValue
-        let rowCount = packed ? 1 : height
-        let rowWidth = packed ? width * height : width
-        let first = wBB | (wBG << 21) | (wBR << 42)
-        let second = wGB | (wGG << 21) | (wGR << 42)
-        let third = wRB | (wRG << 21) | (wRR << 42)
-        let halves: UInt64 = 512 | (512 << 21) | (512 << 42)
-        #if compiler(>=6.4) && _endian(little)
-        if #available(macOS 26.0, *) {
-            var span = pixels.mutableSpan
-            if bytesPerRow & 3 == 0 && span.count & 3 == 0 {
-                let isMono = wBB == wBG && wBG == wBR && wGB == wGG && wGG == wGR && wRB == wRG && wRG == wRR
-                let isDiag = !isMono && wBG == 0 && wBR == 0 && wGB == 0 && wGR == 0 && wRB == 0 && wRG == 0
-                var bytes = span.mutableBytes
-                var words = MutableSpan<UInt32>(mutating: &bytes)
-                let rowWords = bytesPerRow >> 2
-                let half = SIMD4<UInt32>(repeating: 512)
-                if isMono {
-                    let wB = UInt32(wBB), wG = UInt32(wGB), wR = UInt32(wRB)
-                    let mB = SIMD4<UInt32>(repeating: wB), mG = SIMD4<UInt32>(repeating: wG), mR = SIMD4<UInt32>(repeating: wR)
-                    Self.applyAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords, simd: { b, g, r in
-                        let y = (b &* mB &+ g &* mG &+ r &* mR &+ half) &>> 10
-                        return y | (y &<< 8) | (y &<< 16)
-                    }, scalar: { b, g, r in
-                        let y = (b &* wB &+ g &* wG &+ r &* wR &+ 512) &>> 10
-                        return y | (y &<< 8) | (y &<< 16)
-                    })
-                } else if isDiag {
-                    let wB = UInt32(wBB), wG = UInt32(wGG), wR = UInt32(wRR)
-                    let mB = SIMD4<UInt32>(repeating: wB), mG = SIMD4<UInt32>(repeating: wG), mR = SIMD4<UInt32>(repeating: wR)
-                    Self.applyAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords, simd: { b, g, r in
-                        ((b &* mB &+ half) &>> 10) | (((g &* mG &+ half) &>> 10) &<< 8) | (((r &* mR &+ half) &>> 10) &<< 16)
-                    }, scalar: { b, g, r in
-                        ((b &* wB &+ 512) &>> 10) | (((g &* wG &+ 512) &>> 10) &<< 8) | (((r &* wR &+ 512) &>> 10) &<< 16)
-                    })
-                } else {
-                    let uBB = UInt32(wBB), uBG = UInt32(wBG), uBR = UInt32(wBR)
-                    let uGB = UInt32(wGB), uGG = UInt32(wGG), uGR = UInt32(wGR)
-                    let uRB = UInt32(wRB), uRG = UInt32(wRG), uRR = UInt32(wRR)
-                    let mBB = SIMD4<UInt32>(repeating: uBB), mBG = SIMD4<UInt32>(repeating: uBG), mBR = SIMD4<UInt32>(repeating: uBR)
-                    let mGB = SIMD4<UInt32>(repeating: uGB), mGG = SIMD4<UInt32>(repeating: uGG), mGR = SIMD4<UInt32>(repeating: uGR)
-                    let mRB = SIMD4<UInt32>(repeating: uRB), mRG = SIMD4<UInt32>(repeating: uRG), mRR = SIMD4<UInt32>(repeating: uRR)
-                    Self.applyAligned(&words, rowCount: rowCount, rowWidth: rowWidth, rowWords: rowWords, simd: { b, g, r in
-                        let ob = (b &* mBB &+ g &* mGB &+ r &* mRB &+ half) &>> 10
-                        let og = (b &* mBG &+ g &* mGG &+ r &* mRG &+ half) &>> 10
-                        let or = (b &* mBR &+ g &* mGR &+ r &* mRR &+ half) &>> 10
-                        return ob | (og &<< 8) | (or &<< 16)
-                    }, scalar: { b, g, r in
-                        let ob = (b &* uBB &+ g &* uGB &+ r &* uRB &+ 512) &>> 10
-                        let og = (b &* uBG &+ g &* uGG &+ r &* uRG &+ 512) &>> 10
-                        let or = (b &* uBR &+ g &* uGR &+ r &* uRR &+ 512) &>> 10
-                        return ob | (og &<< 8) | (or &<< 16)
-                    })
-                }
-            } else {
-                Self.applyPackedSpan(&span, rowCount: rowCount, rowWidth: rowWidth, bytesPerRow: bytesPerRow,
-                                     first: first, second: second, third: third, halves: halves)
-            }
-            return
-        }
-        #endif
-        Self.applyPackedBytes(&pixels, rowCount: rowCount, rowWidth: rowWidth, bytesPerRow: bytesPerRow,
-                              first: first, second: second, third: third, halves: halves)
-    }
-
-    #if compiler(>=6.4) && _endian(little)
-    @available(macOS 26.0, *)
-    @inline(__always)
-    private static func applyAligned(_ words: inout MutableSpan<UInt32>, rowCount: Int, rowWidth: Int, rowWords: Int,
-                                     simd: (SIMD4<UInt32>, SIMD4<UInt32>, SIMD4<UInt32>) -> SIMD4<UInt32>,
-                                     scalar: (UInt32, UInt32, UInt32) -> UInt32) {
-        let maskFF = SIMD4<UInt32>(repeating: 0xff)
-        let maskA = SIMD4<UInt32>(repeating: 0xff00_0000)
-        let fastEnd = rowWidth & ~3
-        for row in 0 ..< rowCount {
-            let base = row &* rowWords
-            var col = 0
-            while col < fastEnd {
-                let i = base &+ col
-                let p0 = words[i], p1 = words[i &+ 1], p2 = words[i &+ 2], p3 = words[i &+ 3]
-                if ((p0 | p1 | p2 | p3) & 0x00ff_ffff) != 0 {
-                    let p = SIMD4<UInt32>(p0, p1, p2, p3)
-                    let out = (p & maskA) | simd(p & maskFF, (p &>> 8) & maskFF, (p &>> 16) & maskFF)
-                    words[i] = out[0]; words[i &+ 1] = out[1]; words[i &+ 2] = out[2]; words[i &+ 3] = out[3]
-                }
-                col &+= 4
-            }
-            while col < rowWidth {
-                let i = base &+ col
-                let p = words[i]
-                words[i] = (p & 0xff00_0000) | scalar(p & 0xff, (p &>> 8) & 0xff, (p &>> 16) & 0xff)
-                col &+= 1
-            }
-        }
-    }
-
-    @available(macOS 26.0, *)
-    private static func applyPackedSpan(_ span: inout MutableSpan<UInt8>, rowCount: Int, rowWidth: Int, bytesPerRow: Int,
-                                        first: UInt64, second: UInt64, third: UInt64, halves: UInt64) {
-        for row in 0 ..< rowCount {
-            var i = row &* bytesPerRow
-            let rowEnd = i &+ rowWidth &* 4
-            while i < rowEnd {
-                let b = span[i], g = span[i &+ 1], r = span[i &+ 2]
-                if (b | g | r) != 0 {
-                    let s = first &* UInt64(b) &+ second &* UInt64(g) &+ third &* UInt64(r) &+ halves
-                    span[i] = UInt8(truncatingIfNeeded: s &>> 10)
-                    span[i &+ 1] = UInt8(truncatingIfNeeded: s &>> 31)
-                    span[i &+ 2] = UInt8(truncatingIfNeeded: s &>> 52)
-                }
-                i &+= 4
-            }
-        }
-    }
-    #endif
-
-    private static func applyPackedBytes(_ pixels: inout [UInt8], rowCount: Int, rowWidth: Int, bytesPerRow: Int,
-                                         first: UInt64, second: UInt64, third: UInt64, halves: UInt64) {
-        for row in 0 ..< rowCount {
-            var i = row &* bytesPerRow
-            let rowEnd = i &+ rowWidth &* 4
-            while i < rowEnd {
-                let b = pixels[i], g = pixels[i &+ 1], r = pixels[i &+ 2]
-                if (b | g | r) != 0 {
-                    let s = first &* UInt64(b) &+ second &* UInt64(g) &+ third &* UInt64(r) &+ halves
-                    pixels[i] = UInt8(truncatingIfNeeded: s &>> 10)
-                    pixels[i &+ 1] = UInt8(truncatingIfNeeded: s &>> 31)
-                    pixels[i &+ 2] = UInt8(truncatingIfNeeded: s &>> 52)
-                }
-                i &+= 4
-            }
+        var args = SIMD8<UInt64>(
+            saturation.bitPattern,
+            tint == nil ? 0 : 1,
+            UInt64(tint ?? 0),
+            UInt64(width),
+            UInt64(height),
+            UInt64(bytesPerRow),
+            0,
+            0
+        )
+        guard let req = telegram_theme_filter_open(0, &args, 48).object else { return }
+        defer { _ = loom_bridge_free(req) }
+        var output = [UInt8](repeating: 0, count: pixels.count)
+        if telegram_theme_filter_bgra(req, pixels, pixels.count, &output, output.count) == TELEGRAM_RUST_DONE {
+            pixels = output
         }
     }
 }

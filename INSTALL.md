@@ -31,7 +31,8 @@ package dependencies, so once the submodules are checked out the build is offlin
   in the app share one standard library.
   The widget JavaScript engine (Nova, `submodules/nova`) is the exception: it is built
   with its own pinned toolchain and keeps its standard library private (only its
-  `nova_*` functions are exported).
+  `nova_*` functions are exported). The app's own crates in `rust/` are built with `rust/rust-toolchain.toml`
+  into one shared library, `libloom_bridge.dylib`, by the first build step of the target `Telegram`.
   ```
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
   ```

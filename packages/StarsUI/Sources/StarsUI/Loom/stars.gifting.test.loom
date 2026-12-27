@@ -226,3 +226,8 @@ test "a bid changed to myself prepares the selected gift only after confirmation
     expectCall("navigate.giftItem", args: ["preparedAuction", "gold"], count: 1)
     expect(checking == "" && pendingAuction == "")
 }
+
+test "the text under Send a Gift wraps before the edges of the window" {
+    set(catalog: ["ready": true, "gifts": [], "collectibles": [], "products": [], "peerName": "Alexandra Montgomery Alexandra Montgomery Ale"])
+    expect(element("stars-heading").frame.height > 60)
+}

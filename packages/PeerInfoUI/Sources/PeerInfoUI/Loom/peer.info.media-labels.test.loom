@@ -1,0 +1,6 @@
+test "Profile rows count in the words the language already has" {
+    expect(profileMediaLabel(10, 5, false) == "5 фото" && profileMediaLabel(11, 5, false) == "5 видео")
+    expect(profileMediaLabel(-6, 5, false) == "5 публикаций" && profileMediaLabel(-5, 5, false) == "5 подарков")
+    expect(profileMediaLabel(1, 5, false) == "5 файлов" && profileMediaLabel(4, 5, false) == "5 голосовых сообщений")
+    expect(profileMediaLabel(5, 5, false) == "5 GIF" && profileMediaLabel(6, 5, false) == "5 общих групп")
+}

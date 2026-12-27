@@ -149,7 +149,9 @@ public enum LoomModals {
     public static let stackDidChange = Notification.Name("ModalStackDidChange")
     fileprivate static let backdrop = ValuePipe<(HandlerWindow, NSPoint)>()
     public static var backdropDismissals: Signal<(HandlerWindow, NSPoint), NoError> { backdrop.signal() }
-    public static func has(in window: PlatformWindow? = nil) -> Bool { LoomDocumentModal.presented.contains { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
+    private static func presented(in window: PlatformWindow?) -> [LoomDocumentModal] { LoomDocumentModal.presented.filter { modal in window.map { ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false } ?? true } }
+    private static func closable(in window: PlatformWindow?) -> [LoomDocumentModal] { presented(in: window).filter { ($0.content as? ModalPresentable)?.closable == true } }
+    public static func has(in window: PlatformWindow? = nil) -> Bool { !presented(in: window).isEmpty }
     public static func blocksContent(in window: PlatformWindow, of page: LoomScreenHost? = nil) -> Bool {
         guard let window = window as? HandlerWindow, let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return false }
         return page.map { page in top.content.map { !page.view.isDescendant(of: $0.view) } ?? true } ?? true
@@ -166,23 +168,17 @@ public enum LoomModals {
         LoomDocumentModal.presented.filter { $0.presentingWindow === window }.compactMap { $0.content as? ModalPresentable }
     }
     public static func find<T: AnyObject>(_ type: T.Type, above controller: AnyObject? = nil) -> T? {
-        let stack = LoomDocumentModal.presented
-        var eligible = controller == nil || !stack.contains { $0.content === controller }
-        for modal in stack {
-            guard let content = modal.content else { continue }
-            if eligible, ObjectIdentifier(Swift.type(of: content)) == ObjectIdentifier(type) { return content as? T }
-            if content === controller { eligible = true }
-        }
-        return nil
+        let stack = LoomDocumentModal.presented.compactMap(\.content), first = stack.firstIndex { $0 === controller }.map { $0 + 1 } ?? 0
+        return stack[first...].first { ObjectIdentifier(Swift.type(of: $0)) == ObjectIdentifier(type) } as? T
     }
-    public static func closeAll(in window: PlatformWindow? = nil) {
-        for modal in LoomDocumentModal.presented where (modal.content as? ModalPresentable)?.closable == true {
-            if window.map({ ($0 as? HandlerWindow).map { modal.isPresented(in: $0.native()) } ?? false }) ?? true { modal.close() }
-        }
-    }
+    public static func keep(_ page: AnyObject, in window: PlatformWindow) { controllers(in: window).forEach { ($0 as? LoomScreenModal)?.keptPages.append(page) } }
+    public static func closeAll(in window: PlatformWindow? = nil) { closable(in: window).forEach { $0.close() } }
+    public static func dismissAll(in window: PlatformWindow) { closable(in: window).forEach { ($0.content as? ModalPresentable)?.modalBackgroundClick() } }
+    public static func putAway(in window: PlatformWindow) { closable(in: window).forEach { if $0.overlayPresentation == nil, ($0.content as? ModalPresentable)?.holdsInput == true { $0.rootView.view.isHidden = true } else { $0.close() } } }
+    public static func bringBack() { LoomDocumentModal.presented.forEach { $0.rootView.view.isHidden = false } }
 }
 
-struct ModalHeaderBadge: Equatable {
+public struct ModalHeaderBadge: Equatable {
     let text: String
     let background, foreground: PlatformColor
 }
@@ -195,11 +191,8 @@ public struct ModalHeaderData {
     public let accessibilityLabel: String?
     let badge: ModalHeaderBadge?
     let letter: Value
-    init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil, badge: ModalHeaderBadge? = nil, letter: Value = .null) {
+    public init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil, badge: ModalHeaderBadge? = nil, letter: Value = .null) {
         (self.title, self.subtitle, self.image, self.handler, self.isCloseButton, self.accessibilityLabel, self.badge, self.letter) = (title, subtitle, image, handler, isCloseButton, accessibilityLabel, badge, letter)
-    }
-    public init(title: String? = nil, subtitle: String? = nil, image: LoomPixelImage? = nil, handler: (() -> Void)? = nil, isCloseButton: Bool = true, accessibilityLabel: String? = nil) {
-        self.init(title: title, subtitle: subtitle, image: image, handler: handler, isCloseButton: isCloseButton, accessibilityLabel: accessibilityLabel, badge: nil, letter: .null)
     }
 }
 
@@ -245,7 +238,7 @@ public protocol ModalPresentable: LoomDocumentModalContent, LoomPresentable {
     func modalBackgroundClick()
 }
 
-public extension ModalPresentable {
+public extension LoomPresentable {
     func adoptAnalyticsPresentation(_ context: AnalyticsContext, presentation existing: AnalyticsPresentation? = nil, onDeinit finish: (() -> Void)? = nil) {
         analyticsContext = context
         (self as? LoomScreenModal)?.screen.analyticsContext = context
@@ -317,11 +310,9 @@ public class ModalInteractions {
         (self.inset, self.alignCancelLeft, self.singleButton, self.customTheme, self.footerView, self.extraAction) = (inset, alignCancelLeft, singleButton, customTheme, footerView, extraAction)
     }
     func updateFooter(_ f: (inout ModalFooterState) -> Void) {
-        var state = footerState
-        f(&state)
-        guard state != footerState else { return }
-        footerState = state
-        changed?()
+        let previous = footerState
+        f(&footerState)
+        if footerState != previous { changed?() }
     }
 }
 
@@ -456,6 +447,7 @@ public extension ModalPresentable {
     var modalCornerRadius: CGFloat { cornerRadius }
     var modalBackgroundColor: LoomColor? { containerBackground.cgColor }
     func modalDidResize(_ size: NSSize, animated: Bool) {}
+    var holdsInput: Bool { ((self as? LoomNavigationHost)?.stack ?? (self as? LoomScreenModal).map { [$0.screen] + $0.pages } ?? []).contains { ($0 as? LoomScreenController).map { $0.hasUnsavedInput || $0.meta["holdsInput"]?.isTruthy == true } == true } }
     func close() { close(animationType: .common) }
     func close(animationType: ModalAnimationCloseBehaviour) { modal?.close(animationType: animationType) }
     func modalBackgroundClick() { _ = modal?.route("defaultBackground") }
@@ -477,7 +469,7 @@ public extension ModalPresentable {
         traits.visualEffect = isVisualEffectBackground
         traits.accepts = interactions?.accept != nil
         traits.cancels = interactions?.cancel != nil
-        traits.focus = self is LoomNavigationHost ? nil : becomeFirstResponder()
+        traits.focus = (self as? LoomNavigationHost).map { $0.controller.becomeFirstResponder() } ?? becomeFirstResponder()
         return traits
     }
     func modalChrome(bounds: NSSize) -> LoomDocumentModal.Chrome {
@@ -527,10 +519,12 @@ public extension ModalPresentable {
 
 public extension LoomNavigationHost {
     var asksWhenReplaced: Bool { stack.contains { ($0 as? LoomScreenController)?.asksWhenReplaced == true } }
-    func asksBeforeReplacing(then replace: @escaping () -> Void) -> Bool {
-        stack.reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
+    func asksBeforeReplacing(keeping count: Int = 0, then replace: @escaping () -> Void) -> Bool {
+        stack.dropFirst(count).reversed().contains { ($0 as? LoomScreenController)?.asksBeforeLeaving(then: replace) == true }
     }
-    func replacing(_ replace: @escaping () -> Void) { if !asksBeforeReplacing(then: replace) { replace() } }
+    func replacing(keeping count: Int = 0, _ replace: @escaping () -> Void) {
+        if !asksBeforeReplacing(keeping: count, then: replace) { replace() }
+    }
 }
 
 extension LoomNavigationHost: ModalPresentable {
@@ -565,7 +559,7 @@ extension LoomNavigationHost: ModalPresentable {
     public func modalWillAppear() { viewWillAppear(true); dimWindowControls(true) }
     public func modalDidAppear(_ animated: Bool) { viewDidAppear(animated) }
     public func modalWillDisappear() { viewWillDisappear(true); dimWindowControls(false) }
-    public func modalDidDisappear() { viewDidDisappear(true) }
+    public func modalDidDisappear() { viewDidDisappear(true); stack.reversed().forEach { $0.didRemovedFromStack() } }
     public func modalMeasure(_ size: NSSize) { if dynamicSize { modal?.resize(to: size, animated: false) } }
     public func modalFirstResponder() -> LoomFocusTarget? { controller.firstResponder() }
     public func modalLayout(_ frame: NSRect, duration: Double?, curve: String) {
@@ -651,6 +645,7 @@ extension LoomModals {
             guard let window = window as? HandlerWindow else { return }
             let priority = (content as? LoomScreenModal)?.responderPriority ?? .modal
             window.set(.mouseDown, with: owner, priority: priority) { [weak modal = owner as? LoomDocumentModal] in modal?.waits(at: $0) == true ? .invoked : .rejected }
+            if bindings.responder != nil { window.set(responder: { nil }, with: owner, priority: priority) }
             if let responder = bindings.responder { window.set(responder: responder, with: owner, priority: priority, ignoreKeys: [.Home, .End, .PageUp, .PageDown]) }
             if let any = bindings.any { window.set(.All, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(any()) } }
             if let escape = bindings.escape { window.set(.Escape, nil, with: owner, priority: priority) { _ in ModalChromeState.handlerResult(escape()) } }

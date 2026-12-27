@@ -1,5 +1,6 @@
 import Colors
 import LoomUI
+import MessageTypes
 import TelegramCore
 import XCTest
 @testable import ChatModeTypes
@@ -34,6 +35,14 @@ final class ExactTextEditsTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testAMarkOnAPartOfACharacterKeepsTheText() {
+        let part = 1 ..< 3
+        let date = resolveFormattedDateEntities("😀😀", entities: [.init(range: part, type: .FormattedDate(format: .relative, date: 0))])
+        XCTAssertTrue(date.text.hasPrefix("\u{FFFD}") && date.text.hasSuffix("\u{FFFD}"))
+        let emoji = ChatTextSpans(message: "😀😀", entities: [.init(range: part, type: .CustomEmoji(stickerPack: nil, fileId: 1))], fontSize: 13, color: color, emoji: .embedded([:]))
+        XCTAssertEqual(emoji?.string, "\u{FFFD}🤡\u{FFFD}")
     }
 
     func testABoldMarkerLeavesTheNameBesideIt() {

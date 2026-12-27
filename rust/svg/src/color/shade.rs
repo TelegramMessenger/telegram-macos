@@ -1,17 +1,18 @@
 use super::affine::Affine;
-use super::pattern::Pattern;
 use super::pixels::Color;
+use super::texture::Texture;
 use super::tint::Tint;
 use crate::number::{larger, smaller};
 use path_raster::Point;
 use std::ops::Range;
+use std::rc::Rc;
 
 const TINY: f64 = 1e-12;
 
 pub enum Shade {
     Solid(Color),
     Ramp(Ramp),
-    Pattern(Pattern),
+    Texture(Texture),
 }
 
 pub fn premultiplied(tint: Tint, opacity: f32) -> Color {
@@ -39,7 +40,7 @@ pub enum Form {
 }
 
 pub struct Ramp {
-    stops: Vec<Stop>,
+    stops: Rc<[Stop]>,
     spread: Spread,
     opacity: f32,
     origin: Point,
@@ -66,7 +67,7 @@ fn step(from: Point, to: Point) -> Point {
 }
 
 impl Ramp {
-    pub fn new(form: Form, stops: Vec<Stop>, spread: Spread, opacity: f32, matrix: &Affine) -> Option<Self> {
+    pub fn new(form: Form, stops: Rc<[Stop]>, spread: Spread, opacity: f32, matrix: &Affine) -> Option<Self> {
         let Affine { across, down, origin } = matrix.inverse()?;
         let origin = [0, 1].map(|axis| origin[axis] + (across[axis] + down[axis]) / 2.0);
         let (start, way, circle) = match form {
@@ -167,7 +168,7 @@ impl Shade {
         match self {
             Self::Solid(_) => 1,
             Self::Ramp(_) => 4,
-            Self::Pattern(pattern) => pattern.cost(),
+            Self::Texture(texture) => texture.cost(),
         }
     }
 
@@ -187,7 +188,7 @@ impl Shade {
                     colors.extend(columns.map(|column| ramp.color(column, row, &mut next)));
                 }
             }
-            Self::Pattern(pattern) => colors.extend(columns.map(|column| pattern.color(column, row))),
+            Self::Texture(texture) => texture.colors(columns, row, colors),
         }
         colors
     }

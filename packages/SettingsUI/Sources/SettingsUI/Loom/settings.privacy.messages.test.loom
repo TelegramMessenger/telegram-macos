@@ -95,3 +95,22 @@ test "message fees advance by one, ten and one hundred and preserve an existing 
     expect(chargePrice(114, 10000, 115, 255) == 250 && chargePrice(115, 10000, 115, 255) == 255 && chargePrice(116, 10000, 115, 255) == 260)
     expect(chargePrice(chargePosition(9999, 115), 9999, 115, 255) == 9999)
 }
+
+test "the fee is still there after another choice was tried" {
+    scenario("paid")
+    handle("appear")
+    tap("contacts")
+    tap("charge")
+    expect(selection.mode == "paid" && selection.price == 250)
+    handle("finishPrivacy", args: [false])
+    expectCall("account.setMessagePrivacy", count: 0)
+}
+
+test "a fee chosen here is still there after another choice was tried" {
+    handle("appear")
+    tap("charge")
+    handle("priceEdited", args: [400])
+    tap("everyone")
+    tap("charge")
+    expect(selection.mode == "paid" && selection.price == 400)
+}

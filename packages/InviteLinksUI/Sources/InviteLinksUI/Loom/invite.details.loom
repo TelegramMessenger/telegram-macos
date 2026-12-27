@@ -75,7 +75,7 @@ on linkAction(id) {
             "expires": details.expiresAt, "limit": details.usageLimit, "joined": details.usedCount, "price": details.pricing]], "edited")
     }
     else if id == "revoke" && !details.revoked && !details.admin.bot && !revoking {
-        let answer = await ui.ask(removals.inviteLink(false))
+        let answer = await ui.ask(removals.inviteLink(false, isChannel))
         if answer.ok { emit("revoke") }
     }
 }

@@ -44,19 +44,18 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         let scroll = ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 500), relativeOffset: 12.5)
         let actions = ChatInterfaceMessageActionsState(closedButtonKeyboardMessageId: m2, processedSetupReplyMessageId: m3)
         let reply = EngineMessageReplySubject(messageId: m1, quote: nil, innerSubject: nil)
-        let state = ChatInterfaceState(
-            timestamp: 900,
-            inputState: ChatTextInputState(inputText: "draft"),
-            replyMessageId: reply,
-            forwardMessageIds: [m1, m2],
-            messageActionsState: actions,
-            dismissedPinnedMessageId: [m3],
-            composeDisableUrlPreview: "https://t.me",
-            historyScrollState: scroll,
-            dismissedForceReplyId: m2,
-            hideSendersName: true,
-            hideCaptions: true
-        )
+        let state = ChatInterfaceState()
+            .withUpdatedTimestamp(900)
+            .withUpdatedInputState(ChatTextInputState(inputText: "draft"))
+            .withUpdatedReplyMessageId(reply)
+            .withUpdatedForwardMessageIds([m1, m2])
+            .withUpdatedMessageActionsState { _ in actions }
+            .withAddedDismissedPinnedIds([m3])
+            .withUpdatedEffectiveComposeDisableUrlPreview("https://t.me")
+            .withUpdatedHistoryScrollState(scroll)
+            .withUpdatedDismissedForceReplyId(m2)
+            .withUpdatedHideSendersName(true, saveTempValue: false)
+            .withUpdatedHideCaption(true)
         let data = try JSONEncoder().encode(state)
         let decoded = try JSONDecoder().decode(ChatInterfaceState.self, from: data)
         XCTAssertEqual(decoded.timestamp, 900)
@@ -70,6 +69,8 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(decoded.dismissedForceReplyId, m2)
         XCTAssertTrue(decoded.hideSendersName && decoded.hideCaptions)
         XCTAssertEqual(decoded, state)
+        let moved = state.withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(false)
+        XCTAssertEqual(try JSONDecoder().decode(ChatInterfaceState.self, from: JSONEncoder().encode(moved)), moved)
 
         let emptyJson = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(ChatInterfaceState())) as? [String: Any])
         for key in ["as", "dup", "hss"] {
@@ -85,10 +86,13 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
             .withEditMessage(message)
             .withUpdatedInputState(ChatTextInputState(inputText: "edited"))
             .withUpdatedEffectiveComposeDisableUrlPreview("https://example.com")
+            .withUpdatedLinkBelowMessage(false)
         XCTAssertEqual(editing.inputState.inputText, "draft")
         XCTAssertEqual(editing.editState?.inputState.inputText, "edited")
         XCTAssertEqual(editing.effectiveComposeDisableUrlPreview, "https://example.com")
         XCTAssertEqual(editing.composeDisableUrlPreview, "https://t.me")
+        XCTAssertFalse(editing.effectiveLinkBelowMessage)
+        XCTAssertTrue(editing.linkBelowMessage)
 
         let exited = editing.withoutEditMessage()
         XCTAssertNil(exited.editState)
@@ -110,6 +114,7 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertTrue(updated.revealedSpoilers.contains(m2))
         XCTAssertFalse(updated.linkBelowMessage)
         XCTAssertEqual(updated.largeMedia, true)
+        XCTAssertNil(updated.withEditMessage(message).effectiveLargeMedia)
         XCTAssertNil(updated.messageActionsState.closedButtonKeyboardMessageId)
 
         let editState = ChatEditState(message: message)
@@ -123,6 +128,9 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
         XCTAssertEqual(withMedia.editedData?.unwrap(as: Int.self), 7)
         XCTAssertTrue(withMedia.invertMedia)
         XCTAssertNotEqual(editState, withMedia)
+        let input = ChatTextInputState(inputText: "Wednesday", selectionRange: 3 ..< 6, attributes: [.bold(0 ..< 9)])
+        let typed = editState.withUpdated(state: input).withUpdatedDisableUrlPreview("https://example.com").withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true)
+        XCTAssertEqual(typed.withUpdatedMedia(image).withoutAddedMedia(), typed)
         XCTAssertEqual(ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5),
                        ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5))
         XCTAssertNotEqual(ChatInterfaceHistoryScrollState(messageIndex: MessageIndex(id: m1, timestamp: 1), relativeOffset: 1.5),
@@ -131,9 +139,11 @@ final class ChatHistoryModelCompactionTests: XCTestCase {
 
     func testSynchronizeableInputStateUpdatesTimestamp() {
         let initial = ChatInterfaceState().withUpdatedTimestamp(100)
-        let sync = SynchronizeableChatInputState(replySubject: nil, text: "draft", entities: [], timestamp: 999, textSelection: nil, messageEffectId: nil, suggestedPost: nil)
+        let sync = SynchronizeableChatInputState(replySubject: nil, text: "draft", entities: [], timestamp: 999, textSelection: nil, messageEffectId: nil, suggestedPost: .init(price: .init(amount: .init(value: 500, nanos: 0), currency: .stars), timestamp: 100))
         let updated = initial.withUpdatedSynchronizeableInputState(sync)
         XCTAssertEqual(updated.timestamp, 999)
+        XCTAssertEqual(updated.synchronizeableInputState?.suggestedPost, sync.suggestedPost)
+        XCTAssertNil(updated.withUpdatedSynchronizeableInputState(nil).suggestPost)
     }
 
     func testChatHistoryEntryAccessors() {

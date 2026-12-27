@@ -350,8 +350,8 @@ enum ChatListLoomRows {
             let chipMark = LoomView.interfaceRightToLeft ? "\u{200F}" : ""
             more.append(chipMark)
             for topic in remaining {
-                if let emoji = topicEmojiID(topic, message: message, avatarDecrease: 5, cache: cache) { more.append(clown, emoji: emoji) }
-                more.append(topic.effectiveTitle, color: topic.isUnread ? primary : nil)
+                let icon: Void? = topicEmojiID(topic, message: message, avatarDecrease: 5, cache: cache).map { more.append(clown, emoji: $0) }
+                more.append((icon == nil ? "" : " ") + topic.effectiveTitle, color: topic.isUnread ? primary : nil)
                 more.append(chipMark + " ", color: .rgba(0x000000ff))
             }
             result.more = (more.value(), more.value(selected: true), Double(width - 15 - firstLine.width),
@@ -887,7 +887,7 @@ enum ChatListLoomRows {
             .bool(item.readCounters?.isMuted == true),
             .bool(channel?.flags.contains(.hasActiveVoiceChat) == true),
             .bool(peer.canSendMessage(false, threadData: thread?.data)),
-            .bool(!isTopic || channel?.hasPermission(.pinMessages) == true),
+            .bool(!isTopic || channel?.hasPermission(.manageTopics) == true),
             .bool(canPreview),
             .string(chatType),
             .bool(closed),

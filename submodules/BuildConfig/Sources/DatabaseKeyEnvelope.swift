@@ -1,5 +1,8 @@
 #if canImport(CommonCrypto)
 import CommonCrypto
+private let openRounds: UInt32 = 600_000
+#else
+private let openRounds: UInt32 = 1
 #endif
 import ContentDigest
 import Foundation
@@ -8,7 +11,6 @@ struct DatabaseKeyEnvelope {
     static let keyLength = 32
     static let plainLength = 48
     static let rotatingPlainLength = 96
-    static let defaultRounds: UInt32 = 600_000
 
     private static let maximumRounds: UInt32 = 3_000_000
     private static let passcodeMagic = [UInt8]("TGKEY002".utf8)
@@ -38,7 +40,7 @@ struct DatabaseKeyEnvelope {
         if bytes.count == Self.passcodeLength, bytes.starts(with: Self.passcodeMagic), flags.isSubset(of: .protected) {
             isDeviceBound = false
         } else if Self.deviceBoundLengths.contains(bytes.count), bytes.starts(with: Self.deviceBoundMagic), flags.isSubset(of: [.protected, .rotationRequested]),
-                  flags.contains(.protected) ? Self.accepts(rounds) : rounds == 0 {
+                  flags.contains(.protected) ? Self.accepts(rounds, isProtected: true) : rounds == 0 {
             isDeviceBound = true
         } else {
             return nil
@@ -60,8 +62,8 @@ struct DatabaseKeyEnvelope {
     }
 
     func passcodeKey(_ passcode: String) -> [UInt8]? {
-        guard isProtected || !isDeviceBound else { return nil }
-        return Self.derivedKey(passcode, salt: salt, rounds: rounds)
+        guard isProtected || !isDeviceBound, Self.accepts(rounds, isProtected: isProtected) else { return nil }
+        return DatabaseKeyCrypto.derivedKey(passcode, salt: salt, rounds: rounds)
     }
 
     func open(_ key: [UInt8]?) -> [UInt8]? {
@@ -82,15 +84,14 @@ struct DatabaseKeyEnvelope {
 
     static func seal(_ plain: [UInt8], protected: Bool, salt: [UInt8], key: [UInt8]) -> DatabaseKeyEnvelope? {
         guard plain.count == plainLength else { return nil }
-        let head = passcodeMagic + bigEndian(defaultRounds) + [protected ? Flags.protected.rawValue : 0] + salt
+        let head = passcodeMagic + bigEndian(rounds(isProtected: protected)) + [protected ? Flags.protected.rawValue : 0] + salt
         return seal(plain, head: head, key: key)
     }
 
     static func sealDeviceBound(_ plain: [UInt8], flags: Flags, rounds: UInt32, deviceKeyCheck: [UInt8], salt: [UInt8], key: [UInt8]) -> DatabaseKeyEnvelope? {
         guard plain.count == plainLength || plain.count == rotatingPlainLength, deviceKeyCheck.count == checkLength, salt.count == 16, key.count == keyLength else { return nil }
         let head = deviceBoundMagic + bigEndian(rounds) + [flags.rawValue] + deviceKeyCheck + salt
-        guard let envelope = seal(plain, head: head, key: key), envelope.isDeviceBound else { return nil }
-        return envelope
+        return seal(plain, head: head, key: key)
     }
 
     private static func seal(_ plain: [UInt8], head: [UInt8], key: [UInt8]) -> DatabaseKeyEnvelope? {
@@ -99,11 +100,6 @@ struct DatabaseKeyEnvelope {
         let body = head + vector + cipher(key).encrypt(padded, vector: vector)
         guard let envelope = DatabaseKeyEnvelope(body + mac(body, key: key)), envelope.open(key) == plain else { return nil }
         return envelope
-    }
-
-    static func derivedKey(_ passcode: String, salt: [UInt8], rounds: UInt32) -> [UInt8]? {
-        guard accepts(rounds), salt.count == 16 else { return nil }
-        return DatabaseKeyCrypto.derivedKey(passcode, salt: salt, rounds: rounds)
     }
 
     static func deviceBoundKey(_ deviceKey: [UInt8], passcodeKey: [UInt8]?) -> [UInt8]? {
@@ -115,9 +111,9 @@ struct DatabaseKeyEnvelope {
         Array(DatabaseKeyCrypto.authenticate("telegram.database.device-key-check.v3", key: deviceKey).prefix(checkLength))
     }
 
-    private static func accepts(_ rounds: UInt32) -> Bool {
-        rounds >= defaultRounds && rounds <= maximumRounds
-    }
+    static func rounds(isProtected: Bool) -> UInt32 { isProtected ? 600_000 : openRounds }
+
+    private static func accepts(_ rounds: UInt32, isProtected: Bool) -> Bool { rounds >= Self.rounds(isProtected: isProtected) && rounds <= maximumRounds }
 
     private static func bigEndian(_ value: UInt32) -> [UInt8] {
         [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }

@@ -24,7 +24,7 @@ public final class WebappBrowserController {
     private let screen: LoomScreenController
     let session: WebappBrowserSession
     private var visibilityGeneration: UInt64 = 0
-    private(set) var isHidden = true
+    private(set) var isHidden = true { didSet { _window?.staysHidden = isHidden } }
     private var pendingDismiss: (() -> Void)?, openInitialTab: (() -> Void)?
 
     public var window: PageWindow? { _window }
@@ -54,7 +54,7 @@ public final class WebappBrowserController {
 
     public func makeKeyAndOrderFront() {
         guard !markAsDeinit, let browser = _window else { return }
-        if isHidden { show() } else { browser.makeKeyAndOrderFront(nil) }
+        if isHidden { session.account.stateContext().show(self) } else { browser.makeKeyAndOrderFront(nil) }
     }
 
     public func closeTab() { session.requestCloseTab(nil, checkConfirm: false) }
@@ -74,6 +74,7 @@ public final class WebappBrowserController {
         browser.makeKeyAndOrderFront(nil)
         if wasHidden { screen.viewDidAppear(true) }
         browser.onToggleFullScreen = { [weak self] in self?.session.setFullscreen($0) }
+        session.runWaiting()
     }
 
     public func hide(_ completion: @escaping () -> Void, close: Bool = true) {
@@ -133,6 +134,7 @@ final class WebappBrowserSession {
     private var started = false
 
     private var pages: [BrowserTabData.Unique: WebappBrowserPageEntry] = [:]
+    private var waiting: [(page: BrowserTabData.Unique, request: String, run: () -> Void)] = []
     let pageFind = BrowserPageFind()
     private let findResult = ValuePromise<Value>(.record(["status": .string("idle")]), ignoreRepeated: true)
     private var uniqueById: [String: BrowserTabData.Unique] = [:]
@@ -220,6 +222,14 @@ final class WebappBrowserSession {
         pages.values.forEach { $0.dispose() }
         pages.removeAll()
     }
+
+    func whenShown(_ page: BrowserTabData.Unique, _ request: String, _ run: @escaping () -> Void) {
+        guard owner?.isHidden == true else { return run() }
+        waiting = (waiting.filter { ($0.page, $0.request) != (page, request) } + [(page, request, run)]).suffix(32)
+    }
+
+    func dropWaiting(_ page: BrowserTabData.Unique) { waiting.removeAll { $0.page == page } }
+    func runWaiting() { while owner?.isHidden == false, !waiting.isEmpty { waiting.removeFirst().run() } }
 
     func cancelAllPendingPageActions() {
         Array(pages.values).forEach { $0.cancelPendingPageActions() }
@@ -366,6 +376,7 @@ final class WebappBrowserSession {
 
     private func drop(_ entry: WebappBrowserPageEntry, _ unique: BrowserTabData.Unique) {
         entry.cancelPendingPageActions()
+        dropWaiting(unique)
         updateState { $0.close(unique, id: idByUnique[unique] ?? "") }
         pages.removeValue(forKey: unique)
     }
@@ -491,7 +502,7 @@ final class WebappBrowserSession {
                 "backgroundColor": page?.backgroundColor.map(Value.string) ?? .null,
             ])
         }
-        return .record(["fullscreen": .bool(snapshot.fullscreen), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues)])
+        return .record(["fullscreen": .bool(snapshot.fullscreen), "framed": .bool(window?.modalInset == 0), "blocksPages": .bool(LockdownMode.blocksWebPages), "shakeId": .string(snapshot.shakeId), "shakeSeq": .int(snapshot.shakeSeq), "tabs": .list(tabValues)])
     }
 
     private static func originRecord(_ data: BrowserTabData.Data) -> Value {

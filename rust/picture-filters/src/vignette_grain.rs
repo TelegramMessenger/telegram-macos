@@ -1,6 +1,5 @@
-use crate::parts::share;
 use crate::{
-    BYTE_TO_F32, Ink, Rect, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
+    BYTE_TO_F32, Ink, Rect, byte, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
     thread_count, valid_rgba_layout,
 };
 
@@ -257,9 +256,9 @@ impl VignetteAndGrain {
                                 u,
                                 v,
                             );
-                            px[0] = (out[0] * 255.0).round() as u8;
-                            px[1] = (out[1] * 255.0).round() as u8;
-                            px[2] = (out[2] * 255.0).round() as u8;
+                            px[0] = byte(out[0] * 255.0);
+                            px[1] = byte(out[1] * 255.0);
+                            px[2] = byte(out[2] * 255.0);
                         } else {
                             let ink = rgba_to_ink(px[0], px[1], px[2], a);
                             let w = ink[3];
@@ -276,7 +275,12 @@ impl VignetteAndGrain {
         } else {
             let chunk_rows = height.div_ceil(threads);
             let chunk_bytes = chunk_rows * row_bytes;
-            share(rows.chunks_mut(chunk_bytes).enumerate(), |(index, chunk)| process_chunk(index * chunk_rows, chunk));
+            std::thread::scope(|scope| {
+                for (index, chunk) in rows.chunks_mut(chunk_bytes).enumerate() {
+                    let start_row = index * chunk_rows;
+                    scope.spawn(move || process_chunk(start_row, chunk));
+                }
+            });
         }
         true
     }

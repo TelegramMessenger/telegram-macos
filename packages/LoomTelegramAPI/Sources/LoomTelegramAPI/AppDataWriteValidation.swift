@@ -148,6 +148,13 @@ extension LoomAppDataWrite: AppDataOperation {
                 spec["approve"] = .bool(value)
             }
             return [.string(id), .record(LoomRecord(spec))]
+        case .setStarRefProgram(let rawId, let rawCommission, let rawMonths):
+            guard let peer = LoomAppData.peerId(rawId) else { return nil }
+            if rawCommission == .null { return [.string(peer), .null, .null] }
+            guard let commission = LoomAppData.integer(rawCommission), (1...999).contains(commission) else { return nil }
+            let months = rawMonths == .null ? nil : LoomAppData.integer(rawMonths)
+            guard rawMonths == .null || months.map({ (1...1200).contains($0) }) == true else { return nil }
+            return [.string(peer), .int(commission), months.map(Value.int) ?? .null]
         case .buyPremium:
             guard let months = LoomAppDataRead.auction.normalized(Array(args.prefix(1))) else { return nil }
             if args.count == 1 { return months }

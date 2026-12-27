@@ -178,7 +178,7 @@ enum ChatLoomDrawnRichActions {
         } else if #available(macOS 12.0, *), isMarkdown {
             let file = FileMediaReference.message(message: MessageReference(parent), media: media)
             markdown.set((markdownWebpage(context: context, file: file) |> deliverOnMainQueue).start(next: { result in
-                guard let (webPage, fileURL) = result else { return }
+                guard let (webPage, fileURL) = result else { return preview() }
                 ChatNavigationHooks.openBrowserTab(context, .instantView(url: fileURL.absoluteString, webPage: webPage, anchor: nil), nil)
             }))
         } else {

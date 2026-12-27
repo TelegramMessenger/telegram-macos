@@ -7,13 +7,33 @@ use crate::math::{
     swift_max_f64, swift_min_f32, swift_min_f64,
 };
 use crate::mosaic::{NeuralMosaic, NeuralPixels};
+use crate::near::{Exact, Exponent, LANES, Near, near_pixel, near_power};
 use crate::{Rect, Size};
 
 const CUTOFF: f32 = NeuralMosaic::CUTOFF;
 const FULL_LIMIT: i64 = 160 * 160;
-const RASTER_STRIP: usize = 32;
+const RASTER_STRIP: usize = 16;
 const PIXELS_PER_THREAD: usize = 131_072;
-const MOST_THREADS: usize = 6;
+const EXCITED_PARALLEL_PIXELS: usize = 100_000;
+const EXCITED_PIXELS_PER_THREAD: usize = 43_200;
+const MORPH_PIXELS_PER_THREAD: usize = 5_120;
+const MOST_THREADS: usize = 8;
+const TONE_CHUNK: usize = 64;
+const NEAR_ROWS: usize = 8;
+const NARROW_BOX: usize = 32;
+const MOST_NEAR_WEIGHT: f32 = 100.0;
+const MOST_NEAR_ITEMS: usize = 512;
+const MOST_NEAR_PIXELS: i64 = 100_000;
+const MOST_NEAR_STAR: f32 = 4.0;
+const MOST_NEAR_ELAPSED: f32 = 8.0;
+const SUM_ERROR: f32 = f32::EPSILON;
+const TERM_ERROR: f32 = 5e-6;
+const WAVE_ERROR: f32 = 1e-5;
+const PATCH_ERROR: f32 = 1.5e-5;
+const LIGHT_SLOPE: f32 = 300.0;
+const PRISM_SLOPE: f32 = 650.0;
+const TONE_MARGIN: f32 = 5e-4;
+const TONE_RATE: f32 = 1.05 * Near::UNIT;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatNeuralMask {
@@ -121,15 +141,28 @@ impl ChatNeuralMask {
         MaskRow { y0: fy as i64, ty: v - fy, valid: true }
     }
 
+    fn inked_columns(&self, y0: i64) -> Range<i64> {
+        let mut inked = self.width as i64..0;
+        for y in [y0, y0.saturating_add(1)] {
+            if y >= 0 && y < self.height as i64 {
+                let row = &self.bytes[y as usize * self.width..][..self.width];
+                if let Some(first) = row.iter().position(|&byte| byte != 0) {
+                    let last = row.iter().rposition(|&byte| byte != 0).unwrap_or(first);
+                    inked = inked.start.min(first as i64)..inked.end.max(last as i64 + 1);
+                }
+            }
+        }
+        inked
+    }
+
     #[inline(always)]
     fn sample_at(&self, x: f32, y0: i64, ty: f32) -> f32 {
         let u = x - 0.5;
         if !(u >= -1.0 && u < self.width as f32) {
             return 0.0;
         }
-        let fx = u.floor();
-        let tx = u - fx;
-        let x0 = fx as i64;
+        let x0 = floor_i64(u);
+        let tx = u - x0 as f32;
         let w = self.width as i64;
         let h = self.height as i64;
         if x0 >= 0 && y0 >= 0 && x0 + 1 < w && y0 + 1 < h {
@@ -330,143 +363,72 @@ impl Wave {
     }
 
     #[inline(always)]
-    fn eval_radial1(&self, sq: f32) -> f32 {
-        let distance = sq.sqrt() - self.radius;
-        let p = -distance * distance * self.far;
-        if !(p > self.min_power) {
-            return 0.0;
-        }
-        let wide = p.exp();
-        let wide2 = wide * wide;
+    fn glow<E: Exponent>(&self, distance: f32, shape: f32) -> f32 {
+        let power = -distance * distance * (self.far * E::UNIT);
+        let is_seen = E::IS_NEAR || power > self.min_power;
+        let wide = if is_seen { E::power(power) } else { 0.0 };
+        let thin = if E::IS_NEAR && power < -8.0 { 0.0 } else { wide };
+        let wide2 = thin * thin;
         let wide4 = wide2 * wide2;
         let wide8 = wide4 * wide4;
-        self.strength * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
+        let glow = self.strength * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide);
+        if is_seen { glow } else { 0.0 }
     }
 
     #[inline(always)]
-    fn eval_contrib_lane(&self, vx: f32, vy: f32, sq: f32) -> f32 {
-        let length = sq.sqrt();
-        let (c1, s1) = if sq == 0.0 { (1.0, 0.0) } else { (vx / length, vy / length) };
-        let c2 = c1 * c1 - s1 * s1;
-        let s2 = 2.0 * c1 * s1;
-        let c3 = c2 * c1 - s2 * s1;
-        let s3 = c2 * s1 + s2 * c1;
-        let c5 = c3 * c2 - s3 * s2;
-        let s5 = c3 * s2 + s3 * c2;
-        let c7 = c5 * c2 - s5 * s2;
-        let s7 = c5 * s2 + s5 * c2;
-        let c9 = c7 * c2 - s7 * s2;
-        let s9 = c7 * s2 + s7 * c2;
-        let slow = 0.08 * (s5 * self.cos[1] + c5 * self.sin[1]);
-        let quick = 0.05 * (s9 * self.cos[3] + c9 * self.sin[3]);
-        let wobble = (slow + quick) * self.calm;
-        let distance = length - self.radius * (1.0 + wobble);
-        let power = -distance * distance * self.far;
-        if !(power > self.min_power) {
-            return 0.0;
+    fn add_round<E: Exponent>(&self, vy2: f32, places: &[f32], light: &mut [f32]) {
+        for (slot, &place) in light.iter_mut().zip(places) {
+            let vx = place - self.cx;
+            let sq = vx * vx + vy2;
+            let glow = self.glow::<E>(sq.sqrt() - self.radius, 1.0);
+            *slot += if sq >= self.inner && sq <= self.outer { glow } else { 0.0 };
         }
-        let wide = power.exp();
-        let wide2 = wide * wide;
-        let wide4 = wide2 * wide2;
-        let wide8 = wide4 * wide4;
-        let shape = if self.has_arcs {
-            let arcs = (s3 * self.cos[0] + c3 * self.sin[0]) * 0.6 + (s7 * self.cos[2] + c7 * self.sin[2]) * 0.4;
-            let t = ((arcs + 0.3) / 1.2).max(0.0).min(1.0);
-            0.25 + 0.75 * (t * t * (3.0 - 2.0 * t))
-        } else {
-            1.0
-        };
-        self.strength * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide)
     }
 
     #[inline(always)]
-    fn eval_contrib8(&self, x: [f32; 8], vy: f32, vy2: f32) -> ([f32; 8], [bool; 8]) {
-        let mut sq = [0.0_f32; 8];
-        let mut mask = [false; 8];
-        let mut any_mask = false;
-        for i in 0..8 {
-            sq[i] = x[i] * x[i] + vy2;
-            mask[i] = sq[i] >= self.inner && sq[i] <= self.outer;
-            any_mask |= mask[i];
-        }
-        if !any_mask {
-            return ([0.0; 8], mask);
-        }
-        let mut length = [0.0_f32; 8];
-        let mut c1 = [0.0_f32; 8];
-        let mut s1 = [0.0_f32; 8];
-        for i in 0..8 {
-            length[i] = sq[i].sqrt();
-            c1[i] = x[i] / length[i];
-            s1[i] = vy / length[i];
-        }
-        if vy == 0.0 {
-            for i in 0..8 {
-                if sq[i] == 0.0 {
-                    c1[i] = 1.0;
-                    s1[i] = 0.0;
-                }
-            }
-        }
-        let mut power = [0.0_f32; 8];
-        let mut active = [false; 8];
-        let mut any_active = false;
-        let mut c3_a = [0.0_f32; 8];
-        let mut s3_a = [0.0_f32; 8];
-        let mut c7_a = [0.0_f32; 8];
-        let mut s7_a = [0.0_f32; 8];
-        for i in 0..8 {
-            let c2 = c1[i] * c1[i] - s1[i] * s1[i];
-            let s2 = 2.0 * c1[i] * s1[i];
-            let c3 = c2 * c1[i] - s2 * s1[i];
-            let s3 = c2 * s1[i] + s2 * c1[i];
+    fn add_wavy<E: Exponent, const ARCS: bool>(&self, vy: f32, places: &[f32], light: &mut [f32]) {
+        let vy2 = vy * vy;
+        for (slot, &place) in light.iter_mut().zip(places) {
+            let vx = place - self.cx;
+            let sq = vx * vx + vy2;
+            let length = sq.sqrt();
+            let is_center = !E::IS_NEAR && sq == 0.0;
+            let c1 = if is_center { 1.0 } else { vx / length };
+            let s1 = if is_center { 0.0 } else { vy / length };
+            let c2 = c1 * c1 - s1 * s1;
+            let s2 = 2.0 * c1 * s1;
+            let c3 = c2 * c1 - s2 * s1;
+            let s3 = c2 * s1 + s2 * c1;
             let c5 = c3 * c2 - s3 * s2;
             let s5 = c3 * s2 + s3 * c2;
             let c7 = c5 * c2 - s5 * s2;
             let s7 = c5 * s2 + s5 * c2;
             let c9 = c7 * c2 - s7 * s2;
             let s9 = c7 * s2 + s7 * c2;
-            c3_a[i] = c3;
-            s3_a[i] = s3;
-            c7_a[i] = c7;
-            s7_a[i] = s7;
             let slow = 0.08 * (s5 * self.cos[1] + c5 * self.sin[1]);
             let quick = 0.05 * (s9 * self.cos[3] + c9 * self.sin[3]);
             let wobble = (slow + quick) * self.calm;
-            let distance = length[i] - self.radius * (1.0 + wobble);
-            power[i] = -distance * distance * self.far;
-            active[i] = mask[i] && power[i] > self.min_power;
-            any_active |= active[i];
+            let shape = if ARCS {
+                let arcs = (s3 * self.cos[0] + c3 * self.sin[0]) * 0.6 + (s7 * self.cos[2] + c7 * self.sin[2]) * 0.4;
+                let t = swift_min_f32(1.0, swift_max_f32(0.0, (arcs + 0.3) / 1.2));
+                0.25 + 0.75 * (t * t * (3.0 - 2.0 * t))
+            } else {
+                1.0
+            };
+            let glow = self.glow::<E>(length - self.radius * (1.0 + wobble), shape);
+            *slot += if sq >= self.inner && sq <= self.outer { glow } else { 0.0 };
         }
-        if !any_active {
-            return ([0.0; 8], [false; 8]);
-        }
-        let mut wide = [0.0_f32; 8];
-        for i in 0..8 {
-            if active[i] {
-                wide[i] = power[i].exp();
-            }
-        }
-        let mut out = [0.0_f32; 8];
+    }
+
+    #[inline(always)]
+    fn add<E: Exponent>(&self, vy: f32, places: &[f32], light: &mut [f32]) {
         if self.has_arcs {
-            for i in 0..8 {
-                let wide2 = wide[i] * wide[i];
-                let wide4 = wide2 * wide2;
-                let wide8 = wide4 * wide4;
-                let arcs = (s3_a[i] * self.cos[0] + c3_a[i] * self.sin[0]) * 0.6 + (s7_a[i] * self.cos[2] + c7_a[i] * self.sin[2]) * 0.4;
-                let t = ((arcs + 0.3) / 1.2).max(0.0).min(1.0);
-                let shape = 0.25 + 0.75 * (t * t * (3.0 - 2.0 * t));
-                out[i] = self.strength * shape * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide[i]);
-            }
+            self.add_wavy::<E, true>(vy, places, light);
+        } else if self.calm != 0.0 {
+            self.add_wavy::<E, false>(vy, places, light);
         } else {
-            for i in 0..8 {
-                let wide2 = wide[i] * wide[i];
-                let wide4 = wide2 * wide2;
-                let wide8 = wide4 * wide4;
-                out[i] = self.strength * (wide8 * wide4 * wide2 * 0.7 + 0.35 * wide[i]);
-            }
+            self.add_round::<E>(vy * vy, places, light);
         }
-        (out, active)
     }
 }
 
@@ -514,16 +476,20 @@ struct ActiveSprite {
 }
 
 #[derive(Clone, Copy)]
-struct MorphRow {
+struct RowSpan {
+    y: usize,
     to_core_y2: f32,
-    ey: f32,
     ey2: f32,
-    vy: f32,
-    vy2: f32,
     lo: usize,
     hi: usize,
     edge_inner_lo: usize,
     edge_inner_hi: usize,
+}
+
+#[derive(Clone, Copy)]
+struct MorphRow {
+    vy: f32,
+    vy2: f32,
     act_lo: usize,
     act_hi: usize,
     solid_lo: usize,
@@ -535,16 +501,71 @@ struct MorphRow {
 
 #[derive(Default)]
 struct RasterScratch {
+    particles: Vec<ActiveParticle>,
     light: Vec<f32>,
-    prism: Vec<[f32; 3]>,
+    prism: [Vec<f32>; 3],
 }
 
 impl RasterScratch {
-    fn prepare_prism(&mut self, count: usize) {
-        if self.prism.len() < count {
-            self.prism.resize(count, [0.0; 3]);
+    fn prepare(&mut self, count: usize, spectral: bool) {
+        self.light.resize(count, 0.0);
+        for channel in &mut self.prism {
+            channel.resize(if spectral { count } else { 0 }, 0.0);
         }
-        self.prism[..count].fill([0.0; 3]);
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Margin {
+    light: f32,
+    halo: f32,
+    prism: f32,
+}
+
+struct Light<'a> {
+    particles: &'a [ActiveParticle],
+    columns: Range<usize>,
+    light: &'a mut [f32],
+    prism: [&'a mut [f32]; 3],
+}
+
+impl Light<'_> {
+    #[inline(always)]
+    fn at(&self, x: usize) -> (f32, [f32; 3]) {
+        let index = x - self.columns.start;
+        (self.light[index], self.prism.each_ref().map(|channel| channel.get(index).copied().unwrap_or(0.0)))
+    }
+
+    #[inline(always)]
+    fn local<E: Exponent>(&self, range: Range<usize>) -> Range<usize> {
+        let start = range.start.clamp(self.columns.start, self.columns.end) - self.columns.start;
+        let end = range.end.clamp(self.columns.start, self.columns.end) - self.columns.start;
+        let count = end.saturating_sub(start);
+        start..start + if E::IS_NEAR { count.next_multiple_of(LANES) } else { count }
+    }
+
+    #[inline(always)]
+    fn add(&mut self, columns: Range<usize>, places: &[f32], hue: Option<[f32; 3]>, energy: impl Fn(f32) -> (bool, f32)) {
+        let light = &mut self.light[columns.clone()];
+        let places = &places[columns.clone()];
+        if let Some(hue) = hue {
+            let [red, green, blue] = &mut self.prism;
+            let red = &mut red[columns.clone()];
+            let green = &mut green[columns.clone()];
+            let blue = &mut blue[columns];
+            for ((((slot, red), green), blue), &place) in light.iter_mut().zip(red).zip(green).zip(blue).zip(places) {
+                let (is_inside, energy) = energy(place);
+                *slot += if is_inside { energy } else { 0.0 };
+                *red += if is_inside { energy * hue[0] } else { 0.0 };
+                *green += if is_inside { energy * hue[1] } else { 0.0 };
+                *blue += if is_inside { energy * hue[2] } else { 0.0 };
+            }
+        } else {
+            for (slot, &place) in light.iter_mut().zip(places) {
+                let (is_inside, energy) = energy(place);
+                *slot += if is_inside { energy } else { 0.0 };
+            }
+        }
     }
 }
 
@@ -552,6 +573,7 @@ struct RasterContext<'a> {
     grid: Grid,
     rw: usize,
     area_min_x: usize,
+    places: &'a [f32],
     s: f32,
     px: f32,
     px_aa: f32,
@@ -577,6 +599,7 @@ struct RasterContext<'a> {
     solid_pixel: [u8; 4],
     morphing: bool,
     spectral: bool,
+    near: bool,
     disk: [f32; 4],
     mark: [f32; 4],
     flare: [f32; 4],
@@ -590,6 +613,7 @@ struct RasterContext<'a> {
     halo_denom: f32,
     phi1: f32,
     phi2: f32,
+    turns: [(f32, f32); 4],
     halo_limit_pow: f32,
     has_halo: bool,
     max_halo_factor: f32,
@@ -603,780 +627,828 @@ struct RasterContext<'a> {
     mask: Option<&'a ChatNeuralMask>,
 }
 
+impl RasterContext<'_> {
+    #[inline(always)]
+    fn light_row<E: Exponent>(&self, y: usize, light: &mut Light<'_>) -> Margin {
+        light.light.fill(0.0);
+        for channel in &mut light.prism {
+            channel.fill(0.0);
+        }
+        let within = light.columns.clone();
+        let grid = &self.grid;
+        let places = &self.places[within.start - self.area_min_x..][..light.light.len()];
+        let py = grid.place(y);
+        let touches =
+            |min_y: usize, max_y: usize, min_x: usize, max_x: usize| min_y <= y && y < max_y && min_x < within.end && within.start < max_x;
+        let mut count = 1;
+        let mut hues = 0;
+
+        if let Some(ct) = self.core_target
+            && touches(ct.min_y as usize, ct.max_y as usize, ct.min_x as usize, ct.max_x as usize)
+        {
+            let dy = py - self.core[1];
+            let weight = self.core[3] * (-dy * dy * self.core_inverse).exp();
+            if weight != 0.0 {
+                let min_x = ct.min_x as usize;
+                let columns = light.local::<Exact>(min_x..ct.max_x as usize);
+                let first = within.start + columns.start - min_x;
+                let values = &self.core_cols[first..first + columns.len()];
+                for (slot, &value) in light.light[columns].iter_mut().zip(values) {
+                    *slot += weight * value;
+                }
+            }
+        }
+
+        for p in light.particles {
+            if !touches(p.min_y, p.max_y, p.min_x, p.max_x) {
+                continue;
+            }
+            let dy = py - p.y;
+            let dy2 = dy * dy;
+            let columns = light.local::<E>(self.circle_columns::<E>(p.x, dy2, p.limit, p.min_x..p.max_x));
+            count += 1;
+            let rate = -p.inverse * E::UNIT;
+            if dy2 >= p.high_sq {
+                light.add(columns, places, None, |place| {
+                    let dx = place - p.x;
+                    let sq = dx * dx + dy2;
+                    (!E::IS_NEAR || sq <= p.limit, p.w * (E::power(sq * rate) * 0.3))
+                });
+            } else {
+                light.add(columns, places, None, |place| {
+                    let dx = place - p.x;
+                    let sq = dx * dx + dy2;
+                    let cover = covered_square(sq, p.low, p.high, p.low_sq, p.high_sq);
+                    (!E::IS_NEAR || sq <= p.limit, p.w * (cover + E::power(sq * rate) * 0.3))
+                });
+            }
+        }
+
+        for seg in self.segments {
+            if !touches(seg.min_y, seg.max_y, seg.min_x, seg.max_x) {
+                continue;
+            }
+            let dy = py - seg.sy;
+            let range = segment_row_range(dy, seg.ax, seg.ay, seg.seg_len, seg.radius, seg.limit, seg.sx, self.s, seg.min_x, seg.max_x);
+            let columns = light.local::<E>(range);
+            count += 1;
+            hues += usize::from(seg.hue.is_some());
+            let py_ay = dy * seg.ay;
+            let rate = -seg.inverse * E::UNIT;
+            light.add(columns, places, seg.hue, |place| {
+                let pxv = place - seg.sx;
+                let t = swift_min_f32(1.0, swift_max_f32(0.0, (pxv * seg.ax + py_ay) * seg.length_inverse));
+                let dx = pxv - seg.ax * t;
+                let dy = dy - seg.ay * t;
+                let sq = dx * dx + dy * dy;
+                let cover = covered_square(sq, seg.low, seg.high, seg.low_sq, seg.high_sq);
+                (sq <= seg.limit, seg.info_x * (cover * 1.6 + E::power(sq * rate) * 0.55))
+            });
+        }
+
+        for wave in self.rings {
+            if !touches(wave.min_y, wave.max_y, wave.min_x, wave.max_x) {
+                continue;
+            }
+            let vy = py - wave.cy;
+            count += 1;
+            let (left, right) = NeuralRaster::annulus_segments(wave.cx, vy * vy, wave.inner, wave.outer, grid, wave.min_x, wave.max_x);
+            let is_narrow = E::IS_NEAR && right.start < left.end + LANES;
+            for range in if is_narrow { [left.start..right.end, 0..0] } else { [left, right] } {
+                let columns = light.local::<E>(range);
+                wave.add::<E>(vy, &places[columns.clone()], &mut light.light[columns]);
+            }
+        }
+
+        for gl in self.glints {
+            if !touches(gl.min_y, gl.max_y, gl.min_x, gl.max_x) {
+                continue;
+            }
+            let dy = py - gl.y;
+            let dy2 = dy * dy;
+            let columns = light.local::<E>(self.circle_columns::<E>(gl.x, dy2, gl.limit, gl.min_x..gl.max_x));
+            count += 1;
+            hues += usize::from(gl.hue.is_some());
+            let rate = -gl.glow * E::UNIT;
+            if dy2 >= gl.inner_sq {
+                light.add(columns, places, gl.hue, |place| {
+                    let dx = place - gl.x;
+                    let square = dx * dx + dy2;
+                    (!E::IS_NEAR || square <= gl.limit, gl.w * (E::power(square * rate) * 0.45))
+                });
+            } else {
+                light.add(columns, places, gl.hue, |place| {
+                    let dx = place - gl.x;
+                    let square = dx * dx + dy2;
+                    (!E::IS_NEAR || square <= gl.limit, NeuralRaster::glint_energy::<E>(gl, dx, dy, square, self.px))
+                });
+            }
+        }
+
+        let sum = count as f32 * SUM_ERROR;
+        let own = if self.rings.is_empty() { TERM_ERROR } else { WAVE_ERROR };
+        Margin {
+            light: (own + sum) * LIGHT_SLOPE,
+            halo: (self.max_halo_factor * (TERM_ERROR + sum) + self.flare[2] * PATCH_ERROR) * LIGHT_SLOPE,
+            prism: if self.spectral { (hues as f32 * SUM_ERROR + TERM_ERROR + self.flare[2] * PATCH_ERROR) * PRISM_SLOPE } else { 0.0 },
+        }
+    }
+
+    #[inline(always)]
+    fn circle_columns<E: Exponent>(&self, center_x: f32, dy2: f32, limit: f32, columns: Range<usize>) -> Range<usize> {
+        if E::IS_NEAR && columns.len() <= NARROW_BOX {
+            return columns;
+        }
+        NeuralRaster::trimmed_circle_range(center_x, dy2, limit, &self.grid, columns.start, columns.end)
+    }
+
+    #[inline(always)]
+    fn exact_light(&self, particles: &[ActiveParticle], y: usize, x: usize) -> (f32, [f32; 3]) {
+        let mut light = [0.0];
+        let mut prism = [[0.0]; 3];
+        let prism = prism.each_mut().map(|channel| if self.spectral { channel.as_mut_slice() } else { &mut [] });
+        let mut light = Light { particles, columns: x..x + 1, light: &mut light, prism };
+        self.light_row::<Exact>(y, &mut light);
+        light.at(x)
+    }
+}
+
+impl RasterContext<'_> {
+    fn draw_lit(&self, row: &RowSpan, range: Range<usize>, light: &Light<'_>, margin: Margin, out: &mut [[u8; 4]]) {
+        if !self.near {
+            for (x, dst) in range.zip(out) {
+                let (lit, prism) = light.at(x);
+                if let Some(pixel) = self.lit_pixel(row, x, lit, prism) {
+                    *dst = pixel;
+                }
+            }
+            return;
+        }
+        let mut start = range.start;
+        for part in out.chunks_mut(TONE_CHUNK) {
+            let end = start + part.len();
+            let edge = start < row.edge_inner_lo || end > row.edge_inner_hi || self.bound > 0.0;
+            let lights = &light.light[start - light.columns.start..end - light.columns.start];
+            if lights.iter().fold(true, |is_dark, &lit| is_dark & (lit <= self.faint * 0.99)) {
+                start = end;
+                continue;
+            }
+            let mut doubts = [0u32; TONE_CHUNK];
+            let is_doubtful = match (self.spectral, edge) {
+                (false, false) => self.near_lit::<false, false>(row, start, light, margin, part, &mut doubts),
+                (false, true) => self.near_lit::<false, true>(row, start, light, margin, part, &mut doubts),
+                (true, _) => self.near_lit::<true, true>(row, start, light, margin, part, &mut doubts),
+            };
+            if is_doubtful {
+                for ((x, dst), &doubt) in (start..end).zip(part).zip(&doubts) {
+                    if doubt != 0 {
+                        let (lit, prism) = self.exact_light(light.particles, row.y, x);
+                        *dst = self.lit_pixel(row, x, lit, prism).unwrap_or([0; 4]);
+                    }
+                }
+            }
+            start = end;
+        }
+    }
+
+    #[inline(always)]
+    fn near_lit<const SPECTRAL: bool, const EDGE: bool>(
+        &self,
+        row: &RowSpan,
+        start: usize,
+        light: &Light<'_>,
+        margin: Margin,
+        out: &mut [[u8; 4]],
+        doubts: &mut [u32; TONE_CHUNK],
+    ) -> bool {
+        let count = out.len().next_multiple_of(LANES).min(TONE_CHUNK);
+        let mut pixels = [0; TONE_CHUNK];
+        let places = &self.places[start - self.area_min_x..][..count];
+        let local = start - light.columns.start;
+        let lights = &light.light[local..][..count];
+        let [r, g, b] = light.prism.each_ref().map(|channel| if SPECTRAL { &channel[local..][..count] } else { &[] });
+        let [cx, cy, cz, cw] = self.color;
+        let mut any = 0;
+        for i in 0..count {
+            let lit = lights[i];
+            let keep = near_power(-lit * TONE_RATE);
+            let mut alpha = 1.0 - keep;
+            let mut inside = true;
+            if EDGE {
+                let to_core_x = places[i] - self.core[0];
+                let ex = to_core_x / self.reach[0];
+                let spread = ex * ex + row.ey2;
+                let fade = 1.0 - smoothstep(0.78, 1.0, spread.sqrt());
+                alpha *= if spread > 0.6084 { fade } else { 1.0 };
+                inside = (to_core_x * to_core_x + row.to_core_y2 <= self.farthest) & (spread < 1.0);
+            }
+            alpha *= cw;
+            let mut gap = margin.light * lit * keep + TONE_MARGIN;
+            let (mut red, mut green, mut blue) = (cx, cy, cz);
+            if SPECTRAL {
+                NeuralRaster::mix_prism(&mut red, &mut green, &mut blue, r[i], g[i], b[i], 1.0);
+                gap += margin.prism * alpha + TONE_MARGIN;
+            }
+            let (pixel, doubt) = near_pixel(red * alpha, green * alpha, blue * alpha, alpha, gap);
+            pixels[i] = if inside { pixel } else { 0 };
+            doubts[i] = if inside { doubt } else { 0 };
+            any |= doubts[i];
+        }
+        for (dst, pixel) in out.iter_mut().zip(pixels) {
+            *dst = pixel.to_le_bytes();
+        }
+        any != 0
+    }
+
+    #[inline(always)]
+    fn lit_pixel(&self, row: &RowSpan, x: usize, lit: f32, prism: [f32; 3]) -> Option<[u8; 4]> {
+        let [mut red, mut green, mut blue, opacity] = self.color;
+        if (!self.morphing || self.non_neg_color) && !(lit > self.faint) {
+            return None;
+        }
+        let to_core_x = self.grid.place(x) - self.core[0];
+        if self.bound > 0.0 && to_core_x * to_core_x + row.to_core_y2 > self.farthest {
+            return None;
+        }
+        let mut fade = 1.0;
+        if x < row.edge_inner_lo || x >= row.edge_inner_hi {
+            let ex = to_core_x / self.reach[0];
+            let spread = ex * ex + row.ey2;
+            if if self.morphing { !(spread <= 0.6084) } else { spread > 0.6084 } {
+                if !self.morphing && spread >= 1.0 {
+                    return None;
+                }
+                fade = 1.0 - smoothstep(0.78, 1.0, spread.sqrt());
+            }
+        }
+        let alpha = (1.0 - (-lit * 1.05).exp()) * fade * opacity;
+        if !self.morphing {
+            return Some(if self.unit_color {
+                [quantize_unit(blue * alpha), quantize_unit(green * alpha), quantize_unit(red * alpha), quantize_unit(alpha)]
+            } else {
+                NeuralRaster::put(red, green, blue, alpha)
+            });
+        }
+        if self.non_neg_color && !(alpha > 0.0) {
+            return None;
+        }
+        NeuralRaster::apply_prism(&mut red, &mut green, &mut blue, prism[0], prism[1], prism[2], 1.0);
+        Some(NeuralRaster::put(red, green, blue, alpha))
+    }
+
+    #[inline(always)]
+    fn is_mask_seen(&self, row: &MorphRow) -> bool {
+        self.mask.is_some() && row.mask_row.valid && (row.row_needs_fbm || row.row_reveal != 0.0)
+    }
+
+    #[inline(always)]
+    fn cut(&self, row: &MorphRow, x: usize) -> f32 {
+        let Some(mask) = self.mask.filter(|_| self.is_mask_seen(row)) else {
+            return 1.0;
+        };
+        let ink = mask.sample_at(
+            self.center_pixel_x + ((x as f32 + 0.5) - self.center_pixel_x) * self.mark_scale,
+            row.mask_row.y0,
+            row.mask_row.ty,
+        );
+        if ink == 0.0 {
+            return 1.0;
+        }
+        let reveal = if row.row_needs_fbm {
+            let vx = self.grid.place(x) - self.disk[0];
+            let grain = NeuralRaster::fbm(vx / self.radius * 6.0, row.vy / self.radius * 6.0 + self.elapsed * 0.12);
+            let front = self.mark[0] * 1.6 - 0.8 + row.vy / self.radius + (grain - 0.5) * 0.36;
+            smoothstep(-0.22, 0.22, front) * self.reveal_gate
+        } else {
+            row.row_reveal
+        };
+        1.0 - ink * reveal
+    }
+
+    fn draw_rim(&self, span: &RowSpan, row: &MorphRow, range: Range<usize>, light: &Light<'_>, margin: Margin, out: &mut [[u8; 4]]) {
+        if !self.near {
+            for (x, dst) in range.zip(out) {
+                let (lit, prism) = light.at(x);
+                if let Some(pixel) = self.rim_pixel(span, row, x, lit, prism) {
+                    *dst = pixel;
+                }
+            }
+            return;
+        }
+        let mut start = range.start;
+        for part in out.chunks_mut(TONE_CHUNK) {
+            let end = start + part.len();
+            let lights = &light.light[start - light.columns.start..end - light.columns.start];
+            if !self.has_halo && lights.iter().all(|&lit| lit == 0.0) {
+                for (x, dst) in (start..end).zip(part) {
+                    *dst = self.rim_pixel(span, row, x, 0.0, [0.0; 3]).unwrap_or([0; 4]);
+                }
+                start = end;
+                continue;
+            }
+            let mut doubts = [0u32; TONE_CHUNK];
+            let edge = start < span.edge_inner_lo || end > span.edge_inner_hi || self.bound > 0.0;
+            let is_doubtful = match (self.spectral, edge, self.has_star) {
+                (false, false, false) => self.near_rim::<false, false, false>(span, row, start, light, margin, part, &mut doubts),
+                (false, true, false) => self.near_rim::<false, true, false>(span, row, start, light, margin, part, &mut doubts),
+                (true, false, false) => self.near_rim::<true, false, false>(span, row, start, light, margin, part, &mut doubts),
+                (true, true, false) => self.near_rim::<true, true, false>(span, row, start, light, margin, part, &mut doubts),
+                (false, _, true) => self.near_rim::<false, true, true>(span, row, start, light, margin, part, &mut doubts),
+                (true, _, true) => self.near_rim::<true, true, true>(span, row, start, light, margin, part, &mut doubts),
+            };
+            if is_doubtful {
+                for ((x, dst), &doubt) in (start..end).zip(part).zip(&doubts) {
+                    if doubt != 0 {
+                        let (lit, prism) = self.exact_light(light.particles, span.y, x);
+                        *dst = self.rim_pixel(span, row, x, lit, prism).unwrap_or([0; 4]);
+                    }
+                }
+            }
+            start = end;
+        }
+    }
+
+    #[inline(always)]
+    fn outline(&self, angle: f32) -> f32 {
+        self.radius * (1.0 + NeuralRaster::star(angle) * self.flare[1])
+    }
+
+    #[inline(always)]
+    fn near_rim<const SPECTRAL: bool, const EDGE: bool, const STAR: bool>(
+        &self,
+        span: &RowSpan,
+        row: &MorphRow,
+        start: usize,
+        light: &Light<'_>,
+        margin: Margin,
+        out: &mut [[u8; 4]],
+        doubts: &mut [u32; TONE_CHUNK],
+    ) -> bool {
+        let count = out.len().next_multiple_of(LANES).min(TONE_CHUNK);
+        let local = start - light.columns.start;
+        let places = &self.places[start - self.area_min_x..][..count];
+        let lights = &light.light[local..][..count];
+        let [r, g, b] = light.prism.each_ref().map(|channel| if SPECTRAL { &channel[local..][..count] } else { &[] });
+        let mut prism = [[0.0_f32; TONE_CHUNK]; 3];
+        let mut pixels = [0; TONE_CHUNK];
+        let mut alphas = [0.0_f32; TONE_CHUNK];
+        let mut fills = [0.0_f32; TONE_CHUNK];
+        let mut cuts = [1.0_f32; TONE_CHUNK];
+        let mut gaps = [0.0_f32; TONE_CHUNK];
+        let [(sin5, cos5), (sin9, cos9), (sin_green, cos_green), (sin_blue, cos_blue)] = self.turns;
+        let mut outlines = [self.radius; TONE_CHUNK];
+        if STAR {
+            for (outline, &place) in outlines.iter_mut().zip(&places[..out.len()]) {
+                let vx = place - self.disk[0];
+                let dist_sq = vx * vx + row.vy2;
+                if dist_sq <= self.disk_outer_sq || self.has_halo && dist_sq >= self.halo_inner_sq && dist_sq <= self.active_outer_sq {
+                    *outline = self.outline(row.vy.atan2(vx));
+                }
+            }
+        }
+        let mut filled = 0;
+        for i in 0..count {
+            let vx = places[i] - self.disk[0];
+            let dist_sq = vx * vx + row.vy2;
+            let around = dist_sq.sqrt();
+            let mut edge = 1.0;
+            if EDGE {
+                let to_core_x = places[i] - self.core[0];
+                let ex = to_core_x / self.reach[0];
+                let spread = ex * ex + span.ey2;
+                let fade = 1.0 - smoothstep(0.78, 1.0, spread.sqrt());
+                edge = if spread <= 0.6084 { 1.0 } else { fade };
+                edge = if (to_core_x * to_core_x + span.to_core_y2 <= self.farthest) & (spread < 1.0) { edge } else { 0.0 };
+            }
+            let outline = if STAR { outlines[i] } else { self.radius };
+            let low = outline - self.px_half;
+            let high = outline + self.px_half;
+            let rim = around - outline;
+            let power = -rim * rim / self.halo_denom;
+            let in_halo =
+                self.has_halo & (dist_sq >= self.halo_inner_sq) & (dist_sq <= self.active_outer_sq) & (power > -self.halo_limit_pow);
+            let halo = if in_halo { near_power(power * Near::UNIT) } else { 0.0 };
+            let c1 = if dist_sq == 0.0 { 1.0 } else { vx / around };
+            let s1 = if dist_sq == 0.0 { 0.0 } else { row.vy / around };
+            let c2 = c1 * c1 - s1 * s1;
+            let s2 = 2.0 * c1 * s1;
+            let c4 = c2 * c2 - s2 * s2;
+            let s4 = 2.0 * c2 * s2;
+            let c5 = c4 * c1 - s4 * s1;
+            let s5 = c4 * s1 + s4 * c1;
+            let c9 = c5 * c4 - s5 * s4;
+            let s9 = c5 * s4 + s5 * c4;
+            let wave = 0.5 + 0.5 * (s5 * cos5 + c5 * sin5) * (s9 * cos9 + c9 * sin9);
+            let patches = wave * wave * wave;
+            let total = lights[i] + halo * (self.flare[0] * 1.8 + self.flare[2] * (0.08 + patches * 0.34));
+            if SPECTRAL {
+                let tint = halo * patches * self.flare[2] * 0.3;
+                prism[0][i] = r[i] + tint * (0.5 + 0.5 * c2);
+                prism[1][i] = g[i] + tint * (0.5 + 0.5 * (c2 * cos_green - s2 * sin_green));
+                prism[2][i] = b[i] + tint * (0.5 + 0.5 * (c2 * cos_blue - s2 * sin_blue));
+            }
+            let keep = near_power(-total * TONE_RATE);
+            alphas[i] = (1.0 - keep) * edge;
+            gaps[i] = (margin.light * lights[i] + margin.halo * halo) * keep;
+            let fill = if around <= low { 1.0 } else { 1.0 - smoothstep(low, high, around) };
+            let fill = if around >= high { 0.0 } else { fill };
+            fills[i] = if dist_sq <= self.disk_outer_sq { fill * self.disk[3] * edge } else { 0.0 };
+            filled |= u32::from(fills[i] > 0.0);
+        }
+        if filled != 0 && self.is_mask_seen(row) {
+            for i in 0..out.len() {
+                if fills[i] > 0.0 {
+                    cuts[i] = self.cut(row, start + i);
+                }
+            }
+        }
+        let [cx, cy, cz, cw] = self.color;
+        let mut any = 0;
+        for i in 0..count {
+            let alpha = (alphas[i] * (1.0 - fills[i]) + fills[i] * cuts[i]) * cw;
+            let mut gap = gaps[i] + TONE_MARGIN;
+            let (mut red, mut green, mut blue) = (cx, cy, cz);
+            if SPECTRAL {
+                NeuralRaster::mix_prism(&mut red, &mut green, &mut blue, prism[0][i], prism[1][i], prism[2][i], 1.0 - fills[i]);
+                gap += margin.prism * alpha + TONE_MARGIN;
+            }
+            let (pixel, doubt) = near_pixel(red * alpha, green * alpha, blue * alpha, alpha, gap);
+            pixels[i] = pixel;
+            doubts[i] = doubt;
+            any |= doubt;
+        }
+        for (dst, pixel) in out.iter_mut().zip(pixels) {
+            *dst = pixel.to_le_bytes();
+        }
+        any != 0
+    }
+
+    #[inline(always)]
+    fn rim_pixel(&self, span: &RowSpan, row: &MorphRow, x: usize, lit: f32, prism: [f32; 3]) -> Option<[u8; 4]> {
+        let place = self.grid.place(x);
+        let vx = place - self.disk[0];
+        let dist_sq = vx * vx + row.vy2;
+        let in_disk = dist_sq <= self.disk_outer_sq;
+        let in_halo = self.has_halo && dist_sq >= self.halo_inner_sq && dist_sq <= self.active_outer_sq;
+        if !in_disk && !in_halo && lit <= self.faint && self.non_neg_color {
+            return None;
+        }
+        let to_core_x = place - self.core[0];
+        if self.bound > 0.0 && to_core_x * to_core_x + span.to_core_y2 > self.farthest {
+            return None;
+        }
+        let e = if x >= span.edge_inner_lo && x < span.edge_inner_hi {
+            1.0
+        } else {
+            let ex = to_core_x / self.reach[0];
+            let spread = ex * ex + span.ey2;
+            if spread >= 1.0 {
+                return None;
+            }
+            if spread <= 0.6084 { 1.0 } else { 1.0 - smoothstep(0.78, 1.0, spread.sqrt()) }
+        };
+        let [mut red, mut green, mut blue, opacity] = self.color;
+        let mut total = lit;
+        let [mut pr, mut pg, mut pb] = prism;
+        let mut fill = 0.0_f32;
+        if in_disk || in_halo {
+            let around = dist_sq.sqrt();
+            let (angle, outline) = if self.has_star {
+                let a = row.vy.atan2(vx);
+                (a, self.outline(a))
+            } else {
+                (0.0, self.radius)
+            };
+            if in_disk && self.disk[3] != 0.0 {
+                fill = NeuralRaster::covered(around, outline - self.px_half, outline + self.px_half) * self.disk[3];
+            }
+            if in_halo {
+                let rim = around - outline;
+                let rim_pow = -rim * rim / self.halo_denom;
+                let is_plain = fill == 0.0 && self.non_neg_color;
+                if is_plain && self.positive_halo && lit <= self.faint * 0.5 && rim_pow <= self.halo_half_faint_pow {
+                    return None;
+                }
+                if rim_pow > -self.halo_limit_pow {
+                    let halo = rim_pow.exp();
+                    if is_plain && self.positive_halo && lit + halo * self.max_halo_factor <= self.faint {
+                        return None;
+                    }
+                    if self.flare[2] == 0.0 {
+                        total += halo * (self.flare[0] * 1.8);
+                    } else {
+                        let ang = if self.has_star { angle } else { row.vy.atan2(vx) };
+                        let wave = 0.5 + 0.5 * (ang * 5.0 + self.phi1).sin() * (ang * 9.0 + self.phi2).sin();
+                        let patches = wave * wave * wave;
+                        total += halo * (self.flare[0] * 1.8 + self.flare[2] * (0.08 + patches * 0.34));
+                        if self.spectral {
+                            let tint = halo * patches * self.flare[2] * 0.3;
+                            if tint != 0.0 {
+                                let a2 = ang * 2.0;
+                                pr += tint * (0.5 + 0.5 * a2.cos());
+                                pg += tint * (0.5 + 0.5 * (a2 + 2.094).cos());
+                                pb += tint * (0.5 + 0.5 * (a2 + 4.189).cos());
+                            }
+                        }
+                    }
+                } else if is_plain && lit <= self.faint {
+                    return None;
+                }
+            }
+        }
+        let mut alpha = if total != 0.0 { 1.0 - (-total * 1.05).exp() } else { 0.0 } * e;
+        fill *= e;
+        if fill > 0.0 {
+            alpha = alpha * (1.0 - fill) + fill * self.cut(row, x);
+        }
+        let out_alpha = alpha * opacity;
+        if out_alpha <= 0.0 && self.non_neg_color {
+            return None;
+        }
+        if self.spectral {
+            NeuralRaster::apply_prism(&mut red, &mut green, &mut blue, pr, pg, pb, 1.0 - fill);
+        }
+        Some(NeuralRaster::put(red, green, blue, out_alpha))
+    }
+
+    #[inline(always)]
+    fn first_column(columns: Range<usize>, is_reached: impl Fn(usize) -> bool) -> usize {
+        let Range { mut start, mut end } = columns;
+        while start < end {
+            let middle = start + (end - start) / 2;
+            if is_reached(middle) {
+                end = middle;
+            } else {
+                start = middle + 1;
+            }
+        }
+        start
+    }
+
+    fn draw_solid(&self, row: &MorphRow, out: &mut [[u8; 4]]) {
+        let Some(mask) = self.mask.filter(|_| self.is_mask_seen(row)) else {
+            out.fill(self.solid_pixel);
+            return;
+        };
+        let [red, green, blue, opacity] = self.color;
+        let ink_at = |x: usize| {
+            mask.sample_at(
+                self.center_pixel_x + ((x as f32 + 0.5) - self.center_pixel_x) * self.mark_scale,
+                row.mask_row.y0,
+                row.mask_row.ty,
+            )
+        };
+        let inked = mask.inked_columns(row.mask_row.y0);
+        let column_at = |x: usize| floor_i64(self.center_pixel_x + ((x as f32 + 0.5) - self.center_pixel_x) * self.mark_scale - 0.5);
+        let first = Self::first_column(row.solid_lo..row.solid_hi, |x| column_at(x).saturating_add(1) >= inked.start);
+        let last = Self::first_column(first..row.solid_hi, |x| column_at(x) >= inked.end);
+        let vy_term = row.vy / self.radius;
+        let vy_fbm = [vy_term * 6.0 + self.elapsed * 0.12; 4];
+        for (start, part) in (row.solid_lo..row.solid_hi).step_by(4).zip(out.chunks_mut(4)) {
+            if start + part.len() <= first || start >= last {
+                part.fill(self.solid_pixel);
+                continue;
+            }
+            if part.len() < 4 {
+                for (x, dst) in (start..row.solid_hi).zip(part) {
+                    let alpha = self.cut(row, x) * opacity;
+                    if !self.non_neg_color || alpha > 0.0 {
+                        *dst = NeuralRaster::put(red, green, blue, alpha);
+                    }
+                }
+                break;
+            }
+            let inks = [ink_at(start), ink_at(start + 1), ink_at(start + 2), ink_at(start + 3)];
+            if inks == [0.0; 4] {
+                part.fill(self.solid_pixel);
+                continue;
+            }
+            let reveals = if row.row_needs_fbm {
+                let vx_fbm = std::array::from_fn(|k| (((start + k) as f32 + 0.5) * self.px - self.disk[0]) / self.radius * 6.0);
+                let grain = NeuralRaster::fbm4(vx_fbm, vy_fbm);
+                let front = std::array::from_fn(|k| self.mark[0] * 1.6 - 0.8 + vy_term + (grain[k] - 0.5) * 0.36);
+                NeuralRaster::smoothstep4(-0.22, 0.22, front).map(|reveal| reveal * self.reveal_gate)
+            } else {
+                [row.row_reveal; 4]
+            };
+            for ((dst, ink), reveal) in part.iter_mut().zip(inks).zip(reveals) {
+                if ink == 0.0 {
+                    *dst = self.solid_pixel;
+                } else {
+                    let alpha = (1.0 - ink * reveal) * opacity;
+                    if !self.non_neg_color || alpha > 0.0 {
+                        *dst = NeuralRaster::put(red, green, blue, alpha);
+                    }
+                }
+            }
+        }
+    }
+
+    fn draw_row(&self, y: usize, scratch: &mut RasterScratch, out: &mut [[u8; 4]]) {
+        let Some(span) = self.plan_row(y) else {
+            return;
+        };
+        let morph = if self.morphing { Some(self.plan_morph_row(&span)) } else { None };
+        let (act_lo, act_hi, solid_lo, solid_hi) =
+            morph.map_or((span.hi, span.hi, span.hi, span.hi), |row| (row.act_lo, row.act_hi, row.solid_lo, row.solid_hi));
+        for (lo, hi) in [(span.lo, solid_lo), (solid_hi, span.hi)] {
+            if lo >= hi {
+                continue;
+            }
+            let count = hi - lo + if self.near { LANES } else { 0 };
+            let prism = scratch.prism.each_mut().map(|channel| if self.spectral { &mut channel[..count] } else { &mut [] });
+            let mut light = Light { particles: &scratch.particles, columns: lo..hi, light: &mut scratch.light[..count], prism };
+            let margin = if self.near { self.light_row::<Near>(y, &mut light) } else { self.light_row::<Exact>(y, &mut light) };
+            let mut draw = |range: Range<usize>, is_rim: bool| {
+                if range.is_empty() {
+                    return;
+                }
+                let part = &mut out[range.start - self.area_min_x..range.end - self.area_min_x];
+                match morph.filter(|_| is_rim) {
+                    Some(row) => self.draw_rim(&span, &row, range, &light, margin, part),
+                    None => self.draw_lit(&span, range, &light, margin, part),
+                }
+            };
+            draw(lo..hi.min(act_lo), false);
+            draw(lo.max(act_lo)..hi.min(act_hi), true);
+            draw(lo.max(act_hi)..hi, false);
+        }
+        if let Some(row) = morph
+            && solid_lo < solid_hi
+        {
+            self.draw_solid(&row, &mut out[solid_lo - self.area_min_x..solid_hi - self.area_min_x]);
+        }
+    }
+
+    fn plan_row(&self, y: usize) -> Option<RowSpan> {
+        let to_core_y = self.grid.place(y) - self.core[1];
+        let to_core_y2 = to_core_y * to_core_y;
+        if !(to_core_y2 <= self.farthest) {
+            return None;
+        }
+        let ey = to_core_y / self.reach[1];
+        let ey2 = ey * ey;
+        if !(ey2 < 1.0) {
+            return None;
+        }
+        let (lo, hi, edge_inner_lo, edge_inner_hi) =
+            NeuralRaster::row_active_bounds(self.core[0], to_core_y2, ey2, self.bound, self.farthest, self.reach[0], &self.grid);
+        if lo >= hi {
+            return None;
+        }
+        Some(RowSpan { y, to_core_y2, ey2, lo, hi, edge_inner_lo, edge_inner_hi })
+    }
+
+    fn plan_morph_row(&self, span: &RowSpan) -> MorphRow {
+        let vy = self.grid.place(span.y) - self.disk[1];
+        let vy2 = vy * vy;
+        let my = self.center_pixel_y + ((span.y as f32 + 0.5) - self.center_pixel_y) * self.mark_scale;
+        let mask_row = self.mask.map_or(MaskRow { y0: 0, ty: 0.0, valid: false }, |m| m.sample_row(my));
+        let (row_needs_fbm, row_reveal) = if self.mask.is_none() || !mask_row.valid {
+            (false, 0.0)
+        } else if !self.has_flare {
+            (false, self.mark[0])
+        } else if self.mark[0] >= 1.0 {
+            (false, 1.0)
+        } else if self.reveal_gate == 0.0 {
+            (false, 0.0)
+        } else {
+            let base_front = self.mark[0] * 1.6 - 0.8 + vy / self.radius;
+            if base_front >= 0.4001 {
+                (false, self.reveal_gate)
+            } else if base_front <= -0.4001 {
+                (false, 0.0)
+            } else {
+                (true, 0.0)
+            }
+        };
+        let (act_lo, act_hi) = if vy2 <= self.active_outer_sq {
+            let r = NeuralRaster::circle_row_range(self.disk[0], vy2, self.active_outer_sq, self.grid.scale, span.lo, span.hi);
+            (r.start, r.end)
+        } else {
+            (span.hi, span.hi)
+        };
+        let mut solid_lo = act_hi;
+        let mut solid_hi = act_hi;
+        if self.solid_disk_sq >= 0.0 && vy2 < self.solid_disk_sq && span.edge_inner_lo < span.edge_inner_hi {
+            let s_span = (self.solid_disk_sq - vy2).sqrt();
+            let lo_f = (self.disk[0] - s_span) * self.grid.scale;
+            let hi_f = (self.disk[0] + s_span) * self.grid.scale;
+            let bound_lo = act_lo.max(span.edge_inner_lo);
+            let bound_hi = act_hi.min(span.edge_inner_hi);
+            if bound_lo < bound_hi && lo_f.is_finite() && hi_f.is_finite() {
+                let mut s_lo = ceil_i64(lo_f).clamp(bound_lo as i64, bound_hi as i64) as usize;
+                let mut s_hi = floor_i64(hi_f).clamp(bound_lo as i64, bound_hi as i64) as usize;
+                if self.bound > 0.0 && s_lo < s_hi {
+                    let f_span = (self.farthest - span.to_core_y2).sqrt();
+                    let flo_f = (self.core[0] - f_span) * self.grid.scale;
+                    let fhi_f = (self.core[0] + f_span) * self.grid.scale;
+                    if flo_f.is_finite() && fhi_f.is_finite() {
+                        s_lo = ceil_i64(flo_f).clamp(s_lo as i64, s_hi as i64) as usize;
+                        s_hi = floor_i64(fhi_f).clamp(s_lo as i64, s_hi as i64) as usize;
+                    }
+                }
+                while s_lo < s_hi {
+                    let pxv = self.grid.place(s_lo);
+                    let dx = pxv - self.disk[0];
+                    let cx = pxv - self.core[0];
+                    if dx * dx + vy2 <= self.solid_disk_sq && (self.bound <= 0.0 || cx * cx + span.to_core_y2 <= self.farthest) {
+                        break;
+                    }
+                    s_lo += 1;
+                }
+                while s_hi > s_lo {
+                    let pxv = self.grid.place(s_hi - 1);
+                    let dx = pxv - self.disk[0];
+                    let cx = pxv - self.core[0];
+                    if dx * dx + vy2 <= self.solid_disk_sq && (self.bound <= 0.0 || cx * cx + span.to_core_y2 <= self.farthest) {
+                        break;
+                    }
+                    s_hi -= 1;
+                }
+                if s_lo < s_hi {
+                    solid_lo = s_lo;
+                    solid_hi = s_hi;
+                }
+            }
+        }
+        MorphRow { vy, vy2, act_lo, act_hi, solid_lo, solid_hi, row_needs_fbm, row_reveal, mask_row }
+    }
+}
+
 fn render_raster_band(ctx: &RasterContext<'_>, scratch: &mut RasterScratch, band_y0: usize, band_y1: usize, band_out: &mut [u8]) {
     let rw = ctx.rw;
-    let grid = &ctx.grid;
     let area_min_x = ctx.area_min_x;
     let s = ctx.s;
     let px = ctx.px;
     let px_aa = ctx.px_aa;
     let color = ctx.color;
-    let max_strip_count = rw * RASTER_STRIP.min(band_y1 - band_y0);
-    if scratch.light.len() < max_strip_count {
-        scratch.light.resize(max_strip_count, 0.0);
+    scratch.prepare(rw + LANES, ctx.spectral);
+    let (pixels, _) = band_out.as_chunks_mut::<4>();
+    for (start, rows) in (band_y0..band_y1).step_by(NEAR_ROWS).zip(pixels.chunks_mut(rw * NEAR_ROWS)) {
+        scratch.particles.clear();
+        scratch.particles.extend(ctx.particles.iter().filter(|p| p.min_y < start + NEAR_ROWS && start < p.max_y));
+        for (y, row) in (start..).zip(rows.chunks_mut(rw)) {
+            ctx.draw_row(y, scratch, row);
+        }
     }
-
-    let mut strip_y0 = band_y0;
-    while strip_y0 < band_y1 {
-        let strip_y1 = (strip_y0 + RASTER_STRIP).min(band_y1);
-        let strip_h = strip_y1 - strip_y0;
-        let strip_count = strip_h * rw;
-        scratch.light[..strip_count].fill(0.0);
-        let mut strip_has_prism = false;
-
-        if let Some(ct) = ctx.core_target {
-            let y0 = (ct.min_y as usize).max(strip_y0);
-            let y1 = (ct.max_y as usize).min(strip_y1);
-            if y0 < y1 {
-                let x0 = ct.min_x as usize - area_min_x;
-                let cw = (ct.max_x - ct.min_x) as usize;
-                let cols = &ctx.core_cols[..cw];
-                for y in y0..y1 {
-                    let dy = grid.place(y) - ctx.core[1];
-                    let weight = ctx.core[3] * (-dy * dy * ctx.core_inverse).exp();
-                    if weight == 0.0 {
-                        continue;
-                    }
-                    let dst = &mut scratch.light[(y - strip_y0) * rw + x0..][..cw];
-                    for (d, &c) in dst.iter_mut().zip(cols) {
-                        *d += weight * c;
-                    }
-                }
-            }
+    for sp in ctx.sprites {
+        if sp.max_y <= band_y0 || sp.min_y >= band_y1 {
+            continue;
         }
-
-        for p in ctx.particles {
-            let y0 = p.min_y.max(strip_y0);
-            let y1 = p.max_y.min(strip_y1);
-            if y0 >= y1 {
+        let y0 = sp.min_y.max(band_y0);
+        let y1 = sp.max_y.min(band_y1);
+        for y in y0..y1 {
+            let py = (y as f32 + 0.5) * px;
+            let qy = py - sp.y;
+            let range = NeuralRaster::rotated_row_range(qy, sp.ux, sp.uy, sp.limit_x, sp.limit_y, sp.x, s, sp.min_x, sp.max_x);
+            if range.is_empty() {
                 continue;
             }
-            let neg_inv = -p.inverse;
-            for y in y0..y1 {
-                let dy = grid.place(y) - p.y;
-                let dy2 = dy * dy;
-                let range = NeuralRaster::trimmed_circle_range(p.x, dy2, p.limit, grid, p.min_x, p.max_x);
-                if range.is_empty() {
+            let gap_y = swift_min_f32(py, ctx.view_height - py);
+            let uy_qy = sp.uy * qy;
+            let ux_qy = sp.ux * qy;
+            let dst_row = &mut pixels[(y - band_y0) * rw..][..rw];
+            let dst_seg = &mut dst_row[range.start - area_min_x..range.end - area_min_x];
+            for (x, dst) in (range.start..range.end).zip(dst_seg) {
+                let pxv = (x as f32 + 0.5) * px;
+                let qx = pxv - sp.x;
+                let local_x = sp.ux * qx + uy_qy;
+                let local_y = -sp.uy * qx + ux_qy;
+                if !(local_x.abs() <= sp.limit_x && local_y.abs() <= sp.limit_y) {
                     continue;
                 }
-                let row = &mut scratch.light[(y - strip_y0) * rw..][..rw];
-                let dst = &mut row[range.start - area_min_x..range.end - area_min_x];
-                if dy2 >= p.high_sq {
-                    for (x, slot) in (range.start..range.end).zip(dst) {
-                        let dx = grid.place(x) - p.x;
-                        *slot += p.w * (((dx * dx + dy2) * neg_inv).exp() * 0.3);
-                    }
-                } else {
-                    for (x, slot) in (range.start..range.end).zip(dst) {
-                        let dx = grid.place(x) - p.x;
-                        let sq = dx * dx + dy2;
-                        *slot += p.w * (covered_square(sq, p.low, p.high, p.low_sq, p.high_sq) + (sq * neg_inv).exp() * 0.3);
-                    }
+                let cover = NeuralRaster::sprite_cover(sp, local_x, local_y, px_aa);
+                if !(cover > 0.0) {
+                    continue;
                 }
+                let gap = swift_min_f32(swift_min_f32(pxv, ctx.view_width - pxv), gap_y);
+                let edge = if gap >= 26.0 { 1.0 } else { smoothstep(0.0, 26.0, gap) };
+                let alpha = swift_min_f32(1.0, swift_max_f32(0.0, cover * sp.w * edge)) * color[3];
+                if !(alpha > 0.0) {
+                    continue;
+                }
+                let keep = 1.0 - alpha;
+                dst[0] = quantize_clamped(color[2] * alpha + f32::from(dst[0]) / 255.0 * keep);
+                dst[1] = quantize_clamped(color[1] * alpha + f32::from(dst[1]) / 255.0 * keep);
+                dst[2] = quantize_clamped(color[0] * alpha + f32::from(dst[2]) / 255.0 * keep);
+                dst[3] = quantize_clamped(alpha + f32::from(dst[3]) / 255.0 * keep);
             }
         }
-
-        for seg in ctx.segments {
-            let y0 = seg.min_y.max(strip_y0);
-            let y1 = seg.max_y.min(strip_y1);
-            if y0 >= y1 {
-                continue;
-            }
-            if seg.hue.is_some() && !strip_has_prism {
-                scratch.prepare_prism(strip_count);
-                strip_has_prism = true;
-            }
-            for y in y0..y1 {
-                let py = grid.place(y) - seg.sy;
-                let range = segment_row_range(py, seg.ax, seg.ay, seg.seg_len, seg.radius, seg.limit, seg.sx, s, seg.min_x, seg.max_x);
-                if range.is_empty() {
-                    continue;
-                }
-                let row_off = (y - strip_y0) * rw;
-                let py_ay = py * seg.ay;
-                let lo_local = range.start - area_min_x;
-                let hi_local = range.end - area_min_x;
-                if let Some(hue) = seg.hue {
-                    for (i, x) in (range.start..range.end).enumerate() {
-                        let pxv = grid.place(x) - seg.sx;
-                        let t = swift_min_f32(1.0, swift_max_f32(0.0, (pxv * seg.ax + py_ay) * seg.length_inverse));
-                        let dx = pxv - seg.ax * t;
-                        let dy = py - seg.ay * t;
-                        let sq = dx * dx + dy * dy;
-                        if sq <= seg.limit {
-                            let energy = seg.info_x
-                                * (covered_square(sq, seg.low, seg.high, seg.low_sq, seg.high_sq) * 1.6 + (-sq * seg.inverse).exp() * 0.55);
-                            let idx = row_off + lo_local + i;
-                            scratch.light[idx] += energy;
-                            let pr = &mut scratch.prism[idx];
-                            pr[0] += energy * hue[0];
-                            pr[1] += energy * hue[1];
-                            pr[2] += energy * hue[2];
-                        }
-                    }
-                } else {
-                    let dst = &mut scratch.light[row_off + lo_local..row_off + hi_local];
-                    for (x, slot) in (range.start..range.end).zip(dst) {
-                        let pxv = grid.place(x) - seg.sx;
-                        let t = swift_min_f32(1.0, swift_max_f32(0.0, (pxv * seg.ax + py_ay) * seg.length_inverse));
-                        let dx = pxv - seg.ax * t;
-                        let dy = py - seg.ay * t;
-                        let sq = dx * dx + dy * dy;
-                        if sq <= seg.limit {
-                            *slot += seg.info_x
-                                * (covered_square(sq, seg.low, seg.high, seg.low_sq, seg.high_sq) * 1.6 + (-sq * seg.inverse).exp() * 0.55);
-                        }
-                    }
-                }
-            }
-        }
-
-        for wave in ctx.rings {
-            let y0 = wave.min_y.max(strip_y0);
-            let y1 = wave.max_y.min(strip_y1);
-            if y0 >= y1 {
-                continue;
-            }
-            if wave.calm == 0.0 && !wave.has_arcs {
-                for y in y0..y1 {
-                    let vy = grid.place(y) - wave.cy;
-                    let vy2 = vy * vy;
-                    let (seg1, seg2) = NeuralRaster::annulus_segments(wave.cx, vy2, wave.inner, wave.outer, grid, wave.min_x, wave.max_x);
-                    let row = &mut scratch.light[(y - strip_y0) * rw..][..rw];
-                    for seg in [seg1, seg2] {
-                        if seg.is_empty() {
-                            continue;
-                        }
-                        let dst = &mut row[seg.start - area_min_x..seg.end - area_min_x];
-                        for (x, slot) in (seg.start..seg.end).zip(dst) {
-                            let vx = grid.place(x) - wave.cx;
-                            let sq = vx * vx + vy2;
-                            if sq >= wave.inner && sq <= wave.outer {
-                                *slot += wave.eval_radial1(sq);
-                            }
-                        }
-                    }
-                }
-            } else {
-                for y in y0..y1 {
-                    let vy = grid.place(y) - wave.cy;
-                    let vy2 = vy * vy;
-                    let (seg1, seg2) = NeuralRaster::annulus_segments(wave.cx, vy2, wave.inner, wave.outer, grid, wave.min_x, wave.max_x);
-                    let row = &mut scratch.light[(y - strip_y0) * rw..][..rw];
-                    for seg in [seg1, seg2] {
-                        if seg.is_empty() {
-                            continue;
-                        }
-                        let mut x = seg.start;
-                        while x + 8 <= seg.end {
-                            let vx: [f32; 8] = std::array::from_fn(|k| ((x + k) as f32 + 0.5) * px - wave.cx);
-                            let (contrib, active) = wave.eval_contrib8(vx, vy, vy2);
-                            let base = x - area_min_x;
-                            for k in 0..8 {
-                                if active[k] {
-                                    row[base + k] += contrib[k];
-                                }
-                            }
-                            x += 8;
-                        }
-                        while x < seg.end {
-                            let vx = grid.place(x) - wave.cx;
-                            let sq = vx * vx + vy2;
-                            if sq >= wave.inner && sq <= wave.outer {
-                                row[x - area_min_x] += wave.eval_contrib_lane(vx, vy, sq);
-                            }
-                            x += 1;
-                        }
-                    }
-                }
-            }
-        }
-
-        for gl in ctx.glints {
-            let y0 = gl.min_y.max(strip_y0);
-            let y1 = gl.max_y.min(strip_y1);
-            if y0 >= y1 {
-                continue;
-            }
-            if gl.hue.is_some() && !strip_has_prism {
-                scratch.prepare_prism(strip_count);
-                strip_has_prism = true;
-            }
-            for y in y0..y1 {
-                let dy = grid.place(y) - gl.y;
-                let dy2 = dy * dy;
-                let range = NeuralRaster::trimmed_circle_range(gl.x, dy2, gl.limit, grid, gl.min_x, gl.max_x);
-                if range.is_empty() {
-                    continue;
-                }
-                let row_off = (y - strip_y0) * rw;
-                let lo_local = range.start - area_min_x;
-                if dy2 >= gl.inner_sq {
-                    if let Some(hue) = gl.hue {
-                        for (i, x) in (range.start..range.end).enumerate() {
-                            let dx = grid.place(x) - gl.x;
-                            let energy = gl.w * ((-(dx * dx + dy2) * gl.glow).exp() * 0.45);
-                            let idx = row_off + lo_local + i;
-                            scratch.light[idx] += energy;
-                            let pr = &mut scratch.prism[idx];
-                            pr[0] += energy * hue[0];
-                            pr[1] += energy * hue[1];
-                            pr[2] += energy * hue[2];
-                        }
-                    } else {
-                        let dst = &mut scratch.light[row_off + lo_local..row_off + range.end - area_min_x];
-                        for (x, slot) in (range.start..range.end).zip(dst) {
-                            let dx = grid.place(x) - gl.x;
-                            *slot += gl.w * ((-(dx * dx + dy2) * gl.glow).exp() * 0.45);
-                        }
-                    }
-                } else if let Some(hue) = gl.hue {
-                    for (i, x) in (range.start..range.end).enumerate() {
-                        let dx = grid.place(x) - gl.x;
-                        let energy = NeuralRaster::glint_energy(
-                            dx,
-                            dy,
-                            dx * dx + dy2,
-                            gl.r,
-                            px,
-                            gl.turn,
-                            gl.w,
-                            gl.hot,
-                            gl.glow,
-                            gl.rays_end_sq,
-                            gl.hot_end,
-                        );
-                        let idx = row_off + lo_local + i;
-                        scratch.light[idx] += energy;
-                        let pr = &mut scratch.prism[idx];
-                        pr[0] += energy * hue[0];
-                        pr[1] += energy * hue[1];
-                        pr[2] += energy * hue[2];
-                    }
-                } else {
-                    let dst = &mut scratch.light[row_off + lo_local..row_off + range.end - area_min_x];
-                    for (x, slot) in (range.start..range.end).zip(dst) {
-                        let dx = grid.place(x) - gl.x;
-                        *slot += NeuralRaster::glint_energy(
-                            dx,
-                            dy,
-                            dx * dx + dy2,
-                            gl.r,
-                            px,
-                            gl.turn,
-                            gl.w,
-                            gl.hot,
-                            gl.glow,
-                            gl.rays_end_sq,
-                            gl.hot_end,
-                        );
-                    }
-                }
-            }
-        }
-
-        let strip_out_start = (strip_y0 - band_y0) * rw * 4;
-        let strip_out_end = (strip_y1 - band_y0) * rw * 4;
-        let (strip_pixels, _) = band_out[strip_out_start..strip_out_end].as_chunks_mut::<4>();
-
-        if !ctx.morphing {
-            let cx = color[0];
-            let cy = color[1];
-            let cz = color[2];
-            let cw = color[3];
-            let faint = ctx.faint;
-            for y in strip_y0..strip_y1 {
-                let to_core_y = grid.place(y) - ctx.core[1];
-                let to_core_y2 = to_core_y * to_core_y;
-                if !(to_core_y2 <= ctx.farthest) {
-                    continue;
-                }
-                let ey = to_core_y / ctx.reach[1];
-                let ey2 = ey * ey;
-                if !(ey2 < 1.0) {
-                    continue;
-                }
-                let (lo, hi, inner_lo, inner_hi) =
-                    NeuralRaster::row_active_bounds(ctx.core[0], to_core_y2, ey2, ctx.bound, ctx.farthest, ctx.reach[0], grid);
-                if lo >= hi {
-                    continue;
-                }
-                let local_y = y - strip_y0;
-                let src_row = &scratch.light[local_y * rw..][..rw];
-                let dst_row = &mut strip_pixels[local_y * rw..][..rw];
-                let draw_seg = |r0: usize, r1: usize, interior: bool, dst_row: &mut [[u8; 4]]| {
-                    let s0 = r0 - area_min_x;
-                    let s1 = r1 - area_min_x;
-                    let src_seg = &src_row[s0..s1];
-                    let dst_seg = &mut dst_row[s0..s1];
-                    if interior && ctx.bound <= 0.0 && ctx.unit_color {
-                        let (src_chunks, src_tail) = src_seg.as_chunks::<4>();
-                        let (dst_chunks, dst_tail) = dst_seg.as_chunks_mut::<4>();
-                        for (sc, dc) in src_chunks.iter().zip(dst_chunks.iter_mut()) {
-                            if sc[0] > faint || sc[1] > faint || sc[2] > faint || sc[3] > faint {
-                                for k in 0..4 {
-                                    let lit = sc[k];
-                                    if lit > faint {
-                                        let a = (1.0 - (-lit * 1.05).exp()) * cw;
-                                        dc[k] = [quantize_unit(cz * a), quantize_unit(cy * a), quantize_unit(cx * a), quantize_unit(a)];
-                                    }
-                                }
-                            }
-                        }
-                        for (&lit, dst) in src_tail.iter().zip(dst_tail.iter_mut()) {
-                            if lit > faint {
-                                let a = (1.0 - (-lit * 1.05).exp()) * cw;
-                                *dst = [quantize_unit(cz * a), quantize_unit(cy * a), quantize_unit(cx * a), quantize_unit(a)];
-                            }
-                        }
-                        return;
-                    }
-                    let emit = |xi: usize, lit: f32, dst: &mut [u8; 4]| {
-                        let to_core_x = (xi as f32 + 0.5) * px - ctx.core[0];
-                        if ctx.bound > 0.0 && to_core_x * to_core_x + to_core_y2 > ctx.farthest {
-                            return;
-                        }
-                        let mut a = 1.0 - (-lit * 1.05).exp();
-                        if !interior {
-                            let ex = to_core_x / ctx.reach[0];
-                            let spread = ex * ex + ey2;
-                            if spread > 0.6084 {
-                                if spread >= 1.0 {
-                                    return;
-                                }
-                                a *= 1.0 - smoothstep(0.78, 1.0, spread.sqrt());
-                            }
-                        }
-                        a *= cw;
-                        *dst = if ctx.unit_color {
-                            [quantize_unit(cz * a), quantize_unit(cy * a), quantize_unit(cx * a), quantize_unit(a)]
-                        } else {
-                            [quantize_clamped(cz * a), quantize_clamped(cy * a), quantize_clamped(cx * a), quantize_clamped(a)]
-                        };
-                    };
-                    let (src_chunks, src_tail) = src_seg.as_chunks::<4>();
-                    let (dst_chunks, dst_tail) = dst_seg.as_chunks_mut::<4>();
-                    for (ci, (sc, dc)) in src_chunks.iter().zip(dst_chunks.iter_mut()).enumerate() {
-                        if sc[0] > faint || sc[1] > faint || sc[2] > faint || sc[3] > faint {
-                            let base_x = r0 + ci * 4;
-                            for k in 0..4 {
-                                if sc[k] > faint {
-                                    emit(base_x + k, sc[k], &mut dc[k]);
-                                }
-                            }
-                        }
-                    }
-                    let tail_x = r0 + src_chunks.len() * 4;
-                    for (i, (&lit, dst)) in src_tail.iter().zip(dst_tail.iter_mut()).enumerate() {
-                        if lit > faint {
-                            emit(tail_x + i, lit, dst);
-                        }
-                    }
-                };
-                if inner_lo < inner_hi {
-                    if lo < inner_lo {
-                        draw_seg(lo, inner_lo, false, dst_row);
-                    }
-                    draw_seg(inner_lo, inner_hi, true, dst_row);
-                    if inner_hi < hi {
-                        draw_seg(inner_hi, hi, false, dst_row);
-                    }
-                } else {
-                    draw_seg(lo, hi, false, dst_row);
-                }
-            }
-        } else {
-            let faint = ctx.faint;
-            let eval_morph_pixel = |x: usize, row: &MorphRow, lit: f32, p_r: f32, p_g: f32, p_b: f32| -> Option<[u8; 4]> {
-                let pxv = grid.place(x);
-                let vx = pxv - ctx.disk[0];
-                let dist_sq = vx * vx + row.vy2;
-                let in_disk = dist_sq <= ctx.disk_outer_sq;
-                let in_halo = ctx.has_halo && dist_sq >= ctx.halo_inner_sq && dist_sq <= ctx.active_outer_sq;
-                if !in_disk && !in_halo && lit <= faint && ctx.non_neg_color {
-                    return None;
-                }
-                let to_core_x = pxv - ctx.core[0];
-                if ctx.bound > 0.0 && to_core_x * to_core_x + row.to_core_y2 > ctx.farthest {
-                    return None;
-                }
-                let e = if x >= row.edge_inner_lo && x < row.edge_inner_hi {
-                    1.0
-                } else {
-                    let ex = to_core_x / ctx.reach[0];
-                    let spread = ex * ex + row.ey2;
-                    if spread >= 1.0 {
-                        return None;
-                    }
-                    if spread <= 0.6084 { 1.0 } else { 1.0 - smoothstep(0.78, 1.0, spread.sqrt()) }
-                };
-                let mut red = color[0];
-                let mut green = color[1];
-                let mut blue = color[2];
-                let mut total = lit;
-                let mut pr = p_r;
-                let mut pg = p_g;
-                let mut pb = p_b;
-                let mut fill = 0.0_f32;
-                if in_disk || in_halo {
-                    let around = dist_sq.sqrt();
-                    let (angle, outline) = if ctx.has_star {
-                        let a = row.vy.atan2(vx);
-                        (a, ctx.radius * (1.0 + NeuralRaster::star(a) * ctx.flare[1]))
-                    } else {
-                        (0.0, ctx.radius)
-                    };
-                    if in_disk && ctx.disk[3] != 0.0 {
-                        fill = NeuralRaster::covered(around, outline - ctx.px_half, outline + ctx.px_half) * ctx.disk[3];
-                    }
-                    if in_halo {
-                        let rim = around - outline;
-                        let rim_pow = -rim * rim / ctx.halo_denom;
-                        if fill == 0.0 && ctx.non_neg_color && ctx.positive_halo && lit <= faint * 0.5 && rim_pow <= ctx.halo_half_faint_pow
-                        {
-                            return None;
-                        }
-                        if rim_pow > -ctx.halo_limit_pow {
-                            let halo = rim_pow.exp();
-                            if fill == 0.0 && ctx.non_neg_color && ctx.positive_halo && lit + halo * ctx.max_halo_factor <= faint {
-                                return None;
-                            }
-                            if ctx.flare[2] == 0.0 {
-                                total += halo * (ctx.flare[0] * 1.8);
-                            } else {
-                                let ang = if ctx.has_star { angle } else { row.vy.atan2(vx) };
-                                let wave = 0.5 + 0.5 * (ang * 5.0 + ctx.phi1).sin() * (ang * 9.0 + ctx.phi2).sin();
-                                let patches = wave * wave * wave;
-                                total += halo * (ctx.flare[0] * 1.8 + ctx.flare[2] * (0.08 + patches * 0.34));
-                                if ctx.spectral {
-                                    let tint = halo * patches * ctx.flare[2] * 0.3;
-                                    if tint != 0.0 {
-                                        let a2 = ang * 2.0;
-                                        pr += tint * (0.5 + 0.5 * a2.cos());
-                                        pg += tint * (0.5 + 0.5 * (a2 + 2.094).cos());
-                                        pb += tint * (0.5 + 0.5 * (a2 + 4.189).cos());
-                                    }
-                                }
-                            }
-                        } else if fill == 0.0 && ctx.non_neg_color && lit <= faint {
-                            return None;
-                        }
-                    }
-                }
-                let mut alpha = if total != 0.0 { 1.0 - (-total * 1.05).exp() } else { 0.0 } * e;
-                fill *= e;
-                if fill > 0.0 {
-                    let ink = if let Some(mask) = ctx.mask
-                        && row.mask_row.valid
-                        && (row.row_needs_fbm || row.row_reveal != 0.0)
-                    {
-                        mask.sample_at(
-                            ctx.center_pixel_x + ((x as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                            row.mask_row.y0,
-                            row.mask_row.ty,
-                        )
-                    } else {
-                        0.0
-                    };
-                    if ink != 0.0 {
-                        let reveal = if row.row_needs_fbm {
-                            let grain = NeuralRaster::fbm(vx / ctx.radius * 6.0, row.vy / ctx.radius * 6.0 + ctx.elapsed * 0.12);
-                            let front = ctx.mark[0] * 1.6 - 0.8 + row.vy / ctx.radius + (grain - 0.5) * 0.36;
-                            smoothstep(-0.22, 0.22, front) * ctx.reveal_gate
-                        } else {
-                            row.row_reveal
-                        };
-                        alpha = alpha * (1.0 - fill) + fill * (1.0 - ink * reveal);
-                    } else {
-                        alpha = alpha * (1.0 - fill) + fill;
-                    }
-                }
-                let out_alpha = alpha * color[3];
-                if out_alpha <= 0.0 && ctx.non_neg_color {
-                    return None;
-                }
-                if ctx.spectral {
-                    NeuralRaster::apply_prism(&mut red, &mut green, &mut blue, pr, pg, pb, 1.0 - fill);
-                }
-                Some(NeuralRaster::put(red, green, blue, out_alpha))
-            };
-
-            for y in strip_y0..strip_y1 {
-                let Some(row) = NeuralRaster::plan_morph_row(
-                    y,
-                    ctx.core,
-                    ctx.bound,
-                    ctx.farthest,
-                    ctx.reach,
-                    ctx.disk,
-                    ctx.mark,
-                    ctx.radius,
-                    ctx.has_flare,
-                    ctx.reveal_gate,
-                    ctx.active_outer_sq,
-                    ctx.solid_disk_sq,
-                    ctx.center_pixel_y,
-                    ctx.mark_scale,
-                    ctx.mask,
-                    grid,
-                ) else {
-                    continue;
-                };
-                let local_y = y - strip_y0;
-                let row_off = local_y * rw;
-                let light_row = &scratch.light[row_off..][..rw];
-                let dst_row = &mut strip_pixels[row_off..][..rw];
-                let ext_ranges =
-                    if row.act_lo < row.act_hi { [row.lo..row.act_lo, row.act_hi..row.hi] } else { [row.lo..row.hi, row.hi..row.hi] };
-                for seg in ext_ranges {
-                    if seg.is_empty() {
-                        continue;
-                    }
-                    let s0 = seg.start - area_min_x;
-                    let s1 = seg.end - area_min_x;
-                    let src_seg = &light_row[s0..s1];
-                    let dst_seg = &mut dst_row[s0..s1];
-                    let (src_chunks, src_tail) = src_seg.as_chunks::<4>();
-                    let (dst_chunks, dst_tail) = dst_seg.as_chunks_mut::<4>();
-                    for (ci, (sc, dc)) in src_chunks.iter().zip(dst_chunks.iter_mut()).enumerate() {
-                        if !ctx.non_neg_color || sc[0] > faint || sc[1] > faint || sc[2] > faint || sc[3] > faint {
-                            let base_x = seg.start + ci * 4;
-                            let base_local = s0 + ci * 4;
-                            for k in 0..4 {
-                                let lit = sc[k];
-                                if ctx.non_neg_color && !(lit > faint) {
-                                    continue;
-                                }
-                                let xi = base_x + k;
-                                let to_core_x = grid.place(xi) - ctx.core[0];
-                                if ctx.bound > 0.0 && to_core_x * to_core_x + row.to_core_y2 > ctx.farthest {
-                                    continue;
-                                }
-                                let e = if xi >= row.edge_inner_lo && xi < row.edge_inner_hi {
-                                    1.0
-                                } else {
-                                    NeuralRaster::edge(to_core_x / ctx.reach[0], row.ey)
-                                };
-                                let a = (1.0 - (-lit * 1.05).exp()) * e * color[3];
-                                if ctx.non_neg_color && !(a > 0.0) {
-                                    continue;
-                                }
-                                let mut red = color[0];
-                                let mut green = color[1];
-                                let mut blue = color[2];
-                                if strip_has_prism {
-                                    let p = scratch.prism[row_off + base_local + k];
-                                    NeuralRaster::apply_prism(&mut red, &mut green, &mut blue, p[0], p[1], p[2], 1.0);
-                                }
-                                dc[k] = NeuralRaster::put(red, green, blue, a);
-                            }
-                        }
-                    }
-                    let tail_x = seg.start + src_chunks.len() * 4;
-                    let tail_local = s0 + src_chunks.len() * 4;
-                    for (i, (&lit, dst)) in src_tail.iter().zip(dst_tail.iter_mut()).enumerate() {
-                        if ctx.non_neg_color && !(lit > faint) {
-                            continue;
-                        }
-                        let xi = tail_x + i;
-                        let to_core_x = grid.place(xi) - ctx.core[0];
-                        if ctx.bound > 0.0 && to_core_x * to_core_x + row.to_core_y2 > ctx.farthest {
-                            continue;
-                        }
-                        let e = if xi >= row.edge_inner_lo && xi < row.edge_inner_hi {
-                            1.0
-                        } else {
-                            NeuralRaster::edge(to_core_x / ctx.reach[0], row.ey)
-                        };
-                        let a = (1.0 - (-lit * 1.05).exp()) * e * color[3];
-                        if ctx.non_neg_color && !(a > 0.0) {
-                            continue;
-                        }
-                        let mut red = color[0];
-                        let mut green = color[1];
-                        let mut blue = color[2];
-                        if strip_has_prism {
-                            let p = scratch.prism[row_off + tail_local + i];
-                            NeuralRaster::apply_prism(&mut red, &mut green, &mut blue, p[0], p[1], p[2], 1.0);
-                        }
-                        *dst = NeuralRaster::put(red, green, blue, a);
-                    }
-                }
-                if row.act_lo < row.act_hi {
-                    let ring_ranges = if row.solid_lo < row.solid_hi {
-                        [row.act_lo..row.solid_lo, row.solid_hi..row.act_hi]
-                    } else {
-                        [row.act_lo..row.act_hi, row.act_hi..row.act_hi]
-                    };
-                    for seg in ring_ranges {
-                        for x in seg {
-                            let local_x = x - area_min_x;
-                            let p = if strip_has_prism { scratch.prism[row_off + local_x] } else { [0.0; 3] };
-                            if let Some(pix) = eval_morph_pixel(x, &row, light_row[local_x], p[0], p[1], p[2]) {
-                                dst_row[local_x] = pix;
-                            }
-                        }
-                    }
-                }
-                if row.solid_lo < row.solid_hi {
-                    let s0 = row.solid_lo - area_min_x;
-                    let s1 = row.solid_hi - area_min_x;
-                    if !row.row_needs_fbm {
-                        if let Some(mask) = ctx.mask
-                            && row.mask_row.valid
-                            && row.row_reveal != 0.0
-                        {
-                            for (x, dst) in (row.solid_lo..row.solid_hi).zip(&mut dst_row[s0..s1]) {
-                                let ink = mask.sample_at(
-                                    ctx.center_pixel_x + ((x as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                                    row.mask_row.y0,
-                                    row.mask_row.ty,
-                                );
-                                if ink == 0.0 {
-                                    *dst = ctx.solid_pixel;
-                                } else {
-                                    let a = (1.0 - ink * row.row_reveal) * color[3];
-                                    if !ctx.non_neg_color || a > 0.0 {
-                                        *dst = NeuralRaster::put(color[0], color[1], color[2], a);
-                                    }
-                                }
-                            }
-                        } else {
-                            dst_row[s0..s1].fill(ctx.solid_pixel);
-                        }
-                    } else if let Some(mask) = ctx.mask {
-                        let vy_term = row.vy / ctx.radius;
-                        let vy_fbm = [vy_term * 6.0 + ctx.elapsed * 0.12; 4];
-                        let mut x = row.solid_lo;
-                        while x + 4 <= row.solid_hi {
-                            let inks = [
-                                mask.sample_at(
-                                    ctx.center_pixel_x + ((x as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                                    row.mask_row.y0,
-                                    row.mask_row.ty,
-                                ),
-                                mask.sample_at(
-                                    ctx.center_pixel_x + (((x + 1) as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                                    row.mask_row.y0,
-                                    row.mask_row.ty,
-                                ),
-                                mask.sample_at(
-                                    ctx.center_pixel_x + (((x + 2) as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                                    row.mask_row.y0,
-                                    row.mask_row.ty,
-                                ),
-                                mask.sample_at(
-                                    ctx.center_pixel_x + (((x + 3) as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                                    row.mask_row.y0,
-                                    row.mask_row.ty,
-                                ),
-                            ];
-                            let base = x - area_min_x;
-                            if inks[0] == 0.0 && inks[1] == 0.0 && inks[2] == 0.0 && inks[3] == 0.0 {
-                                dst_row[base..base + 4].fill(ctx.solid_pixel);
-                            } else {
-                                let vx_arg = std::array::from_fn(|k| (((x + k) as f32 + 0.5) * px - ctx.disk[0]) / ctx.radius * 6.0);
-                                let grain = NeuralRaster::fbm4(vx_arg, vy_fbm);
-                                let front = std::array::from_fn(|k| ctx.mark[0] * 1.6 - 0.8 + vy_term + (grain[k] - 0.5) * 0.36);
-                                let rev = NeuralRaster::smoothstep4(-0.22, 0.22, front);
-                                for k in 0..4 {
-                                    let ink = inks[k];
-                                    let r = rev[k] * ctx.reveal_gate;
-                                    if ink == 0.0 || r == 0.0 {
-                                        dst_row[base + k] = ctx.solid_pixel;
-                                    } else {
-                                        let a = (1.0 - ink * r) * color[3];
-                                        if !ctx.non_neg_color || a > 0.0 {
-                                            dst_row[base + k] = NeuralRaster::put(color[0], color[1], color[2], a);
-                                        }
-                                    }
-                                }
-                            }
-                            x += 4;
-                        }
-                        while x < row.solid_hi {
-                            let ink = mask.sample_at(
-                                ctx.center_pixel_x + ((x as f32 + 0.5) - ctx.center_pixel_x) * ctx.mark_scale,
-                                row.mask_row.y0,
-                                row.mask_row.ty,
-                            );
-                            let local_x = x - area_min_x;
-                            if ink == 0.0 {
-                                dst_row[local_x] = ctx.solid_pixel;
-                            } else {
-                                let vx = grid.place(x) - ctx.disk[0];
-                                let grain = NeuralRaster::fbm(vx / ctx.radius * 6.0, vy_term * 6.0 + ctx.elapsed * 0.12);
-                                let r = smoothstep(-0.22, 0.22, ctx.mark[0] * 1.6 - 0.8 + vy_term + (grain - 0.5) * 0.36) * ctx.reveal_gate;
-                                let a = (1.0 - ink * r) * color[3];
-                                if !ctx.non_neg_color || a > 0.0 {
-                                    dst_row[local_x] = NeuralRaster::put(color[0], color[1], color[2], a);
-                                }
-                            }
-                            x += 1;
-                        }
-                    }
-                }
-            }
-        }
-
-        for sp in ctx.sprites {
-            if sp.max_y <= strip_y0 || sp.min_y >= strip_y1 {
-                continue;
-            }
-            let y0 = sp.min_y.max(strip_y0);
-            let y1 = sp.max_y.min(strip_y1);
-            for y in y0..y1 {
-                let py = (y as f32 + 0.5) * px;
-                let qy = py - sp.y;
-                let range = NeuralRaster::rotated_row_range(qy, sp.ux, sp.uy, sp.limit_x, sp.limit_y, sp.x, s, sp.min_x, sp.max_x);
-                if range.is_empty() {
-                    continue;
-                }
-                let gap_y = swift_min_f32(py, ctx.view_height - py);
-                let uy_qy = sp.uy * qy;
-                let ux_qy = sp.ux * qy;
-                let dst_row = &mut strip_pixels[(y - strip_y0) * rw..][..rw];
-                let dst_seg = &mut dst_row[range.start - area_min_x..range.end - area_min_x];
-                for (x, dst) in (range.start..range.end).zip(dst_seg) {
-                    let pxv = (x as f32 + 0.5) * px;
-                    let qx = pxv - sp.x;
-                    let local_x = sp.ux * qx + uy_qy;
-                    let local_y = -sp.uy * qx + ux_qy;
-                    if !(local_x.abs() <= sp.limit_x && local_y.abs() <= sp.limit_y) {
-                        continue;
-                    }
-                    let cover = NeuralRaster::sprite_cover(sp, local_x, local_y, px_aa);
-                    if !(cover > 0.0) {
-                        continue;
-                    }
-                    let gap = swift_min_f32(swift_min_f32(pxv, ctx.view_width - pxv), gap_y);
-                    let edge = if gap >= 26.0 { 1.0 } else { smoothstep(0.0, 26.0, gap) };
-                    let alpha = swift_min_f32(1.0, swift_max_f32(0.0, cover * sp.w * edge)) * color[3];
-                    if !(alpha > 0.0) {
-                        continue;
-                    }
-                    let keep = 1.0 - alpha;
-                    dst[0] = quantize_clamped(color[2] * alpha + f32::from(dst[0]) / 255.0 * keep);
-                    dst[1] = quantize_clamped(color[1] * alpha + f32::from(dst[1]) / 255.0 * keep);
-                    dst[2] = quantize_clamped(color[0] * alpha + f32::from(dst[2]) / 255.0 * keep);
-                    dst[3] = quantize_clamped(alpha + f32::from(dst[3]) / 255.0 * keep);
-                }
-            }
-        }
-
-        strip_y0 = strip_y1;
     }
 }
 
 pub struct NeuralRaster {
     scratch: RasterScratch,
     worker_scratches: Vec<RasterScratch>,
+    places: Vec<f32>,
     core_cols: Vec<f32>,
     particles: Vec<ActiveParticle>,
     segments: Vec<ActiveSegment>,
     rings: Vec<Wave>,
     glints: Vec<ActiveGlint>,
     sprites: Vec<ActiveSprite>,
+    always_exact: bool,
 }
 
 impl Default for NeuralRaster {
@@ -1390,12 +1462,14 @@ impl NeuralRaster {
         Self {
             scratch: RasterScratch::default(),
             worker_scratches: Vec::new(),
+            places: Vec::new(),
             core_cols: Vec::new(),
             particles: Vec::new(),
             segments: Vec::new(),
             rings: Vec::new(),
             glints: Vec::new(),
             sprites: Vec::new(),
+            always_exact: false,
         }
     }
 
@@ -1666,31 +1740,19 @@ impl NeuralRaster {
     }
 
     #[inline(always)]
-    fn glint_energy(
-        dx: f32,
-        dy: f32,
-        square: f32,
-        r: f32,
-        px: f32,
-        turn: f32,
-        weight: f32,
-        hot: f32,
-        glow: f32,
-        rays_end_sq: f32,
-        hot_end: f32,
-    ) -> f32 {
+    fn glint_energy<E: Exponent>(gl: &ActiveGlint, dx: f32, dy: f32, square: f32, px: f32) -> f32 {
         let mut shine = 0.0_f32;
-        if square < rays_end_sq {
+        if square < gl.rays_end_sq {
             let distance = square.sqrt();
-            let base = 0.5 + 0.5 * ((dy.atan2(dx) + turn) * 6.0).cos();
+            let base = 0.5 + 0.5 * ((dy.atan2(dx) + gl.turn) * 6.0).cos();
             let rays = base * base * base * base * base;
-            let outline = r * (0.4 + rays * 0.9);
+            let outline = gl.r * (0.4 + rays * 0.9);
             shine = Self::covered(distance, outline - px * 0.5, outline + px * 0.5) * 1.5;
         }
-        if square < hot_end {
-            shine += (-square * hot).exp() * 1.8;
+        if square < gl.hot_end {
+            shine += E::power(-square * (gl.hot * E::UNIT)) * 1.8;
         }
-        weight * (shine + (-square * glow).exp() * 0.45)
+        gl.w * (shine + E::power(-square * (gl.glow * E::UNIT)) * 0.45)
     }
 
     #[inline(always)]
@@ -1751,12 +1813,6 @@ impl NeuralRaster {
     }
 
     #[inline(always)]
-    fn edge(x: f32, y: f32) -> f32 {
-        let spread = x * x + y * y;
-        if spread <= 0.6084 { 1.0 } else { 1.0 - smoothstep(0.78, 1.0, spread.sqrt()) }
-    }
-
-    #[inline(always)]
     fn put(red: f32, green: f32, blue: f32, alpha: f32) -> [u8; 4] {
         [quantize_clamped(blue * alpha), quantize_clamped(green * alpha), quantize_clamped(red * alpha), quantize_clamped(alpha)]
     }
@@ -1776,6 +1832,11 @@ impl NeuralRaster {
         if p_r == 0.0 && p_g == 0.0 && p_b == 0.0 {
             return;
         }
+        Self::mix_prism(red, green, blue, p_r, p_g, p_b, weight);
+    }
+
+    #[inline(always)]
+    fn mix_prism(red: &mut f32, green: &mut f32, blue: &mut f32, p_r: f32, p_g: f32, p_b: f32, weight: f32) {
         let top = swift_max_f32(1.0, swift_max_f32(p_r, swift_max_f32(p_g, p_b)));
         let amount = swift_min_f32(0.72, (p_r * p_r + p_g * p_g + p_b * p_b).sqrt() * 0.48) * weight;
         *red += (0.4 + p_r / top * 0.6 - *red) * amount;
@@ -1913,134 +1974,35 @@ impl NeuralRaster {
         ix0..ix1
     }
 
-    fn plan_morph_row(
-        y: usize,
-        core: [f32; 4],
-        bound: f32,
-        farthest: f32,
-        reach: [f32; 2],
-        disk: [f32; 4],
-        mark: [f32; 4],
-        radius: f32,
-        has_flare: bool,
-        reveal_gate: f32,
-        active_outer_sq: f32,
-        solid_disk_sq: f32,
-        center_pixel_y: f32,
-        mark_scale: f32,
-        mask: Option<&ChatNeuralMask>,
-        grid: &Grid,
-    ) -> Option<MorphRow> {
-        let py = grid.place(y);
-        let to_core_y = py - core[1];
-        let to_core_y2 = to_core_y * to_core_y;
-        if !(to_core_y2 <= farthest) {
-            return None;
-        }
-        let ey = to_core_y / reach[1];
-        let ey2 = ey * ey;
-        if !(ey2 < 1.0) {
-            return None;
-        }
-        let (lo, hi, edge_inner_lo, edge_inner_hi) = Self::row_active_bounds(core[0], to_core_y2, ey2, bound, farthest, reach[0], grid);
-        if lo >= hi {
-            return None;
-        }
-        let vy = py - disk[1];
-        let vy2 = vy * vy;
-        let my = center_pixel_y + ((y as f32 + 0.5) - center_pixel_y) * mark_scale;
-        let mask_row = mask.map_or(MaskRow { y0: 0, ty: 0.0, valid: false }, |m| m.sample_row(my));
-        let (row_needs_fbm, row_reveal) = if mask.is_none() || !mask_row.valid {
-            (false, 0.0)
-        } else if !has_flare {
-            (false, mark[0])
-        } else if mark[0] >= 1.0 {
-            (false, 1.0)
-        } else if reveal_gate == 0.0 {
-            (false, 0.0)
-        } else {
-            let base_front = mark[0] * 1.6 - 0.8 + vy / radius;
-            if base_front >= 0.4001 {
-                (false, reveal_gate)
-            } else if base_front <= -0.4001 {
-                (false, 0.0)
-            } else {
-                (true, 0.0)
-            }
+    fn is_near(&self, scale: f32, area: PixelBox, core: [f32; 4], disk: [f32; 3]) -> bool {
+        let is_weight = |weight: f32| (0.0..=MOST_NEAR_WEIGHT).contains(&weight);
+        let is_hue = |hue: Option<[f32; 3]>| hue.is_none_or(|hue| hue.iter().all(|part| (0.0..=1.0).contains(part)));
+        let is_place = |x: f32, y: f32, square: f32| {
+            let farthest = MOST_NEAR_PIXELS as f32 / scale;
+            x.abs() <= farthest && y.abs() <= farthest && square <= farthest * farthest
         };
-        let (act_lo, act_hi) = if vy2 <= active_outer_sq {
-            let r = Self::circle_row_range(disk[0], vy2, active_outer_sq, grid.scale, lo, hi);
-            (r.start, r.end)
-        } else {
-            (hi, hi)
-        };
-        let mut solid_lo = act_hi;
-        let mut solid_hi = act_hi;
-        if solid_disk_sq >= 0.0 && vy2 < solid_disk_sq && edge_inner_lo < edge_inner_hi {
-            let s_span = (solid_disk_sq - vy2).sqrt();
-            let lo_f = (disk[0] - s_span) * grid.scale;
-            let hi_f = (disk[0] + s_span) * grid.scale;
-            if lo_f.is_finite() && hi_f.is_finite() {
-                let bound_lo = act_lo.max(edge_inner_lo);
-                let bound_hi = act_hi.min(edge_inner_hi);
-                let mut s_lo = ceil_i64(lo_f).clamp(bound_lo as i64, bound_hi as i64) as usize;
-                let mut s_hi = floor_i64(hi_f).clamp(bound_lo as i64, bound_hi as i64) as usize;
-                if bound > 0.0 && s_lo < s_hi {
-                    let f_span = (farthest - to_core_y2).sqrt();
-                    let flo_f = (core[0] - f_span) * grid.scale;
-                    let fhi_f = (core[0] + f_span) * grid.scale;
-                    if flo_f.is_finite() && fhi_f.is_finite() {
-                        s_lo = ceil_i64(flo_f).clamp(s_lo as i64, s_hi as i64) as usize;
-                        s_hi = floor_i64(fhi_f).clamp(s_lo as i64, s_hi as i64) as usize;
-                    }
-                }
-                while s_lo < s_hi {
-                    let pxv = grid.place(s_lo);
-                    let dx = pxv - disk[0];
-                    let cx = pxv - core[0];
-                    if dx * dx + vy2 <= solid_disk_sq && (bound <= 0.0 || cx * cx + to_core_y2 <= farthest) {
-                        break;
-                    }
-                    s_lo += 1;
-                }
-                while s_hi > s_lo {
-                    let pxv = grid.place(s_hi - 1);
-                    let dx = pxv - disk[0];
-                    let cx = pxv - core[0];
-                    if dx * dx + vy2 <= solid_disk_sq && (bound <= 0.0 || cx * cx + to_core_y2 <= farthest) {
-                        break;
-                    }
-                    s_hi -= 1;
-                }
-                if s_lo < s_hi {
-                    solid_lo = s_lo;
-                    solid_hi = s_hi;
-                }
-            }
-        }
-        Some(MorphRow {
-            to_core_y2,
-            ey,
-            ey2,
-            vy,
-            vy2,
-            lo,
-            hi,
-            edge_inner_lo,
-            edge_inner_hi,
-            act_lo,
-            act_hi,
-            solid_lo,
-            solid_hi,
-            row_needs_fbm,
-            row_reveal,
-            mask_row,
-        })
+        area.max_x.max(area.max_y) <= MOST_NEAR_PIXELS
+            && self.particles.len() + self.segments.len() + self.rings.len() + self.glints.len() <= MOST_NEAR_ITEMS
+            && is_weight(core[3])
+            && is_place(core[0], core[1], 0.0)
+            && is_place(disk[0], disk[1], disk[2] * disk[2])
+            && self.particles.iter().all(|item| is_weight(item.w) && is_place(item.x, item.y, item.limit))
+            && self.segments.iter().all(|item| {
+                is_weight(item.info_x) && is_hue(item.hue) && is_place(item.sx, item.sy, item.limit) && is_place(item.ax, item.ay, 0.0)
+            })
+            && self.rings.iter().all(|item| is_weight(item.strength) && is_place(item.cx, item.cy, item.outer))
+            && self.glints.iter().all(|item| is_weight(item.w) && is_hue(item.hue) && is_place(item.x, item.y, item.limit))
     }
 
-    fn thread_count(rw: usize, rh: usize) -> usize {
+    fn thread_count(rw: usize, rh: usize, morphing: bool, rings: usize, near: bool) -> usize {
         let pixels = rw.saturating_mul(rh);
-        let most = (pixels / PIXELS_PER_THREAD).min(rh / RASTER_STRIP);
+        let most = if morphing || !near {
+            (pixels / MORPH_PIXELS_PER_THREAD).min(rh / RASTER_STRIP)
+        } else if rings >= 4 && pixels >= EXCITED_PARALLEL_PIXELS {
+            (pixels / EXCITED_PIXELS_PER_THREAD).min(rh / RASTER_STRIP)
+        } else {
+            (pixels / PIXELS_PER_THREAD).min(rh / RASTER_STRIP)
+        };
         if most < 2 {
             return 1;
         }
@@ -2101,6 +2063,8 @@ impl NeuralRaster {
         let spectral = frame.flare[3] > 0.0 && luminance > 0.5;
         let color = if spectral { srgb } else { components };
         let grid = Grid { area, scale: s, px };
+        self.places.clear();
+        self.places.extend((area.min_x as usize..area.max_x as usize + LANES).map(|x| grid.place(x)));
 
         let core = frame.core;
         let core_target = Self::core_box(frame, s).map(|b| b.intersection(area)).filter(|b| !b.is_empty());
@@ -2336,10 +2300,20 @@ impl NeuralRaster {
         let reveal_gate = if has_flare { if mark[0] >= 1.0 { 1.0 } else { smoothstep(0.0, 0.14, mark[0]) } } else { mark[0] };
         let non_neg_color = color[0] >= 0.0 && color[1] >= 0.0 && color[2] >= 0.0 && color[3] >= 0.0;
 
+        let near = !self.always_exact
+            && unit_color
+            && self.is_near(s, area, core, [disk[0], disk[1], radius])
+            && (!morphing
+                || flare[1].abs() <= MOST_NEAR_STAR
+                    && (!has_halo || positive_halo && max_halo_factor <= MOST_NEAR_WEIGHT)
+                    && elapsed.abs() <= MOST_NEAR_ELAPSED
+                    && (0.0..=1.0).contains(&disk[3]));
+
         let ctx = RasterContext {
             grid,
             rw,
             area_min_x,
+            places: &self.places,
             s,
             px,
             px_aa,
@@ -2370,6 +2344,7 @@ impl NeuralRaster {
             ],
             morphing,
             spectral,
+            near,
             disk,
             mark,
             flare,
@@ -2383,6 +2358,7 @@ impl NeuralRaster {
             halo_denom,
             phi1: elapsed * 1.7,
             phi2: -elapsed * 1.1,
+            turns: [elapsed * 1.7, -elapsed * 1.1, 2.094, 4.189].map(f32::sin_cos),
             halo_limit_pow,
             has_halo,
             max_halo_factor,
@@ -2396,7 +2372,7 @@ impl NeuralRaster {
             mask,
         };
 
-        let threads = Self::thread_count(rw, rh);
+        let threads = Self::thread_count(rw, rh, morphing, self.rings.len(), near);
         if threads <= 1 {
             render_raster_band(&ctx, &mut self.scratch, area_min_y, area_max_y, out);
         } else {
@@ -2436,5 +2412,134 @@ impl NeuralRaster {
 
         let rect = Rect::new(area.min_x as f64 / scale, area.min_y as f64 / scale, rw as f64 / scale, rh as f64 / scale);
         (Some((rw, rh)), rect, spectral)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cloud::ChatNeuralCloud;
+
+    const ODD: [f32; 12] =
+        [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.0, 1e-30, 1e30, -1e30, -1.0, f32::MIN_POSITIVE / 8.0, 3e7, 1e4, 101.0];
+
+    struct Random(u64);
+
+    impl Random {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+        }
+
+        fn below(&mut self, count: usize) -> usize {
+            (self.next() >> 33) as usize % count
+        }
+
+        fn between(&mut self, low: f32, high: f32) -> f32 {
+            low + (high - low) * ((self.next() >> 40) as f32 / 16_777_216.0)
+        }
+    }
+
+    struct Pair {
+        near: NeuralRaster,
+        exact: NeuralRaster,
+        pictures: [Vec<u8>; 2],
+        lit: usize,
+    }
+
+    impl Pair {
+        fn new() -> Self {
+            let exact = NeuralRaster { always_exact: true, ..NeuralRaster::new() };
+            Self { near: NeuralRaster::new(), exact, pictures: [Vec::new(), Vec::new()], lit: 0 }
+        }
+
+        fn check(&mut self, frame: &ChatNeuralFrame, colors: [[f32; 4]; 2], size: Size, scale: f64, mask: Option<&ChatNeuralMask>) {
+            let [near, exact] = &mut self.pictures;
+            let [components, srgb] = colors;
+            let (near_dims, ..) = self.near.render_into(frame, components, srgb, size, scale, mask, near);
+            let (exact_dims, ..) = self.exact.render_into(frame, components, srgb, size, scale, mask, exact);
+            assert_eq!(near_dims, exact_dims);
+            assert_eq!(near.len(), exact.len());
+            for (index, (near, exact)) in near.chunks(4).zip(exact.chunks(4)).enumerate() {
+                assert_eq!(near, exact, "pixel {index} of {near_dims:?} at {scale}");
+                self.lit += usize::from(exact[3] != 0);
+            }
+        }
+    }
+
+    fn random_mask(random: &mut Random, size: Size, scale: f64) -> Option<ChatNeuralMask> {
+        let width = canvas_dim(size.width, scale)?;
+        let height = canvas_dim(size.height, scale)?;
+        let step = random.below(200) + 1;
+        ChatNeuralMask::new(width, height, (0..width * height).map(|index| (index * step / 7) as u8 & 0xfc).collect())
+    }
+
+    fn damage(frame: &mut ChatNeuralFrame, random: &mut Random) {
+        let value = if random.below(2) == 0 { ODD[random.below(ODD.len())] } else { f32::from_bits(random.next() as u32) };
+        let part = random.below(4);
+        let lists = [
+            &mut frame.particles,
+            &mut frame.segments,
+            &mut frame.segment_info,
+            &mut frame.rings,
+            &mut frame.ring_info,
+            &mut frame.glints,
+            &mut frame.glint_info,
+            &mut frame.sprites,
+        ];
+        let place = random.below(12);
+        if let Some(list) = lists.into_iter().nth(place) {
+            if !list.is_empty() {
+                let index = random.below(list.len());
+                list[index][part] = value;
+            }
+            return;
+        }
+        match place {
+            8 => frame.core[part] = value,
+            9 => frame.mark[part] = value,
+            10 => frame.flare[part] = value,
+            _ => frame.bound = value,
+        }
+    }
+
+    #[test]
+    fn near_pictures_are_the_exact_ones() {
+        let mut random = Random(0x5bd1_e995_9d1c_4f37);
+        let mut pair = Pair::new();
+        for turn in 0..60 {
+            let side = if turn % 20 == 0 { random.between(250.0, 400.0) } else { random.between(12.0, 70.0) }.floor();
+            let size = Size::new(f64::from(side), f64::from(side));
+            let scale = [1.0, 2.0, 3.0, 1.25][random.below(4)];
+            let mut cloud = ChatNeuralCloud::new(random.next());
+            cloud.quiet = turn % 4 == 0;
+            let mut time = f64::from(random.between(0.0, 3.0));
+            for _ in 0..60 {
+                cloud.step(time, size);
+                time += 1.0 / 60.0;
+            }
+            match turn % 3 {
+                0 => cloud.begin_morph(time, side * random.between(0.1, 0.4)),
+                1 => cloud.excite(time),
+                _ => {}
+            }
+            for shot in 0..8 {
+                for _ in 0..random.below(24) + 1 {
+                    cloud.step(time, size);
+                    time += 1.0 / 60.0;
+                }
+                let mut frame = cloud.frame(time, size);
+                if shot % 4 == 3 {
+                    damage(&mut frame, &mut random);
+                }
+                let light = [random.between(0.0, 1.0), random.between(0.0, 1.0), random.between(0.0, 1.0), 1.0];
+                let srgb = if shot % 2 == 0 { light } else { [0.9, 0.95, 1.0, 1.0] };
+                let mask = random_mask(&mut random, size, scale).filter(|_| shot % 3 != 0);
+                pair.check(&frame, [light, srgb], size, scale, mask.as_ref());
+            }
+        }
+        assert!(pair.lit > 1_000_000);
     }
 }

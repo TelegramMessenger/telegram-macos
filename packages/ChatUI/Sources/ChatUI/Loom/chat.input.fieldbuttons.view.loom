@@ -122,7 +122,7 @@ func fieldButtonPopoverPlacement(v, t) = [
 ]
 
 component ChatInputFieldButtonIcon(idp, b, canHover) {
-    ZStack {
+    ChatIconTarget() {
         if b.timerText {
             ZStack {
                 TintedLabel(text: b.timerText, font: 15, ink: "darkGrayText").lineLimit(1).offsetY(1).accessibility(role: "none")

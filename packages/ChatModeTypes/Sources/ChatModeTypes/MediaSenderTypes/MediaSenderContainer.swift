@@ -39,7 +39,7 @@ public func resolvedMIMEType(for container: MediaSenderContainer) -> String {
 public func possibleSendingRights(forFile path: String) -> [TelegramChatBannedRightsFlags] {
     let mimeType = MIMEType(path)
     if mimeType.hasPrefix("audio/") { return [.banSendMusic] }
-    if mimeType == "image/webp" || mimeType == "application/x-tgsticker" { return [.banSendStickers, .banSendFiles] }
+    if mimeType == "application/x-tgsticker" { return [.banSendStickers, .banSendFiles] }
     if mimeType == "image/gif" { return [.banSendGifs, .banSendFiles] }
     if mimeType.hasPrefix("image/") { return [.banSendPhotos, .banSendFiles] }
     if mimeType.hasPrefix("video/") { return [.banSendVideos, .banSendGifs, .banSendFiles] }

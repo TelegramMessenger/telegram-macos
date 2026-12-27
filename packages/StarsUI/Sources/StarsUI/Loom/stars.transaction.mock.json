@@ -13,6 +13,7 @@
     "done": {
       "state": {}
     },
+    "previewFailed": {"libraries": {"gifts.previewUpgrade": {"value": false}}},
     "dated": {
       "libraries": {
         "app.fullDate": {

@@ -7,9 +7,9 @@ pub enum Cell<'a> {
     Plain(&'a [u8]),
     Reversed(&'a [u8]),
     Whole { bytes: Vec<u8>, place: usize },
-    Lzw(LzwReader<'a, Stop<'a>>),
+    Lzw(LzwReader<&'a [u8], Stop<'a>>),
     PackBits(PackBitsReader<'a>),
-    Fax(FaxReader<'a, Stop<'a>>),
+    Fax(FaxReader<&'a [u8], Stop<'a>>),
 }
 
 impl Cell<'_> {

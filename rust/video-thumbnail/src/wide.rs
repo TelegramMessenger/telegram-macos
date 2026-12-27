@@ -1,33 +1,31 @@
 use crate::average::Planes;
-use crate::color::{Conversion, lines};
-use std::array::from_fn;
+use crate::color::{Conversion, Mixer, Pixel, Sums, fixed};
 use std::sync::LazyLock;
 
 const WHITE: f64 = 203.0;
 
-static ENCODED: LazyLock<Vec<u8>> = LazyLock::new(|| (0..1u32 << 17).map(encode).collect());
+const ENCODED_COUNT: usize = 1 << 17;
+static ENCODED: LazyLock<Box<[u8; ENCODED_COUNT]>> = LazyLock::new(|| table(encode));
 static STANDARD: LazyLock<Tables> = LazyLock::new(|| Tables::new(0.0, standard_light, |_| 1.0));
 static HYBRID_LOG_GAMMA: LazyLock<Tables> = LazyLock::new(|| Tables::new(0.0, hybrid_light, hybrid_gain));
 static PERCEPTUAL_QUANTIZER: LazyLock<Tables> =
     LazyLock::new(|| Tables::new(1.0, |code| nits(code) / WHITE, |light| roll_off(light, 1000.0)));
 
 struct Tables {
-    inputs: [Vec<[f32; 4]>; 3],
-    peaks: Vec<f32>,
-    gains: Vec<f32>,
+    inputs: [Box<[[f32; 4]; 1024]>; 3],
+    peaks: Box<[f32; 1024]>,
+    gains: Box<[f32; 1 << 16]>,
 }
 
 impl Tables {
     fn new(peak_share: f64, light: impl Fn(f64) -> f64, gain: impl Fn(f64) -> f64) -> Self {
         let lights: Vec<f64> = (0..=1023).map(|code| light(f64::from(code) / 1023.0)).collect();
         let column = |[red, green, blue, luminance]: [f64; 4]| {
-            lights
-                .iter()
-                .map(|&light| {
-                    let level = luminance * (1.0 - peak_share) * light;
-                    [(red * light) as f32, (green * light) as f32, (blue * light) as f32, level as f32]
-                })
-                .collect()
+            table(|code| {
+                let light = lights[code as usize];
+                let level = luminance * (1.0 - peak_share) * light;
+                [(red * light) as f32, (green * light) as f32, (blue * light) as f32, level as f32]
+            })
         };
         Self {
             inputs: [
@@ -35,12 +33,15 @@ impl Tables {
                 column([-0.587641, 1.1329, -0.100579, 0.678]),
                 column([-0.07285, -0.008349, 1.11873, 0.0593]),
             ],
-            peaks: lights.iter().map(|&light| (light * peak_share) as f32).collect(),
-            gains: (0..1u32 << 16)
-                .map(|high| gain(f64::from(f32::from_bits((high.max(111 << 7) << 16) + (1 << 15)))) as f32)
-                .collect(),
+            peaks: table(|code| (lights[code as usize] * peak_share) as f32),
+            gains: table(|high| gain(f64::from(f32::from_bits((high.max(111 << 7) << 16) + (1 << 15)))) as f32),
         }
     }
+}
+
+fn table<T, const COUNT: usize>(value: impl Fn(u32) -> T) -> Box<[T; COUNT]> {
+    let values: Vec<T> = (0..COUNT as u32).map(value).collect();
+    values.try_into().unwrap_or_else(|_| unreachable!())
 }
 
 fn standard_light(code: f64) -> f64 {
@@ -83,29 +84,47 @@ pub fn convert(conversion: &Conversion, transfer: i64, width: usize, planes: &Pl
         4 => &HYBRID_LOG_GAMMA,
         _ => &STANDARD,
     };
-    let encoded: &[u8] = &ENCODED;
-    let fixed = |value: f64| (value * 65536.0 * 1023.0 / 255.0).round() as i64;
-    let scale = fixed(conversion.luma_gain);
-    let offset = 32768 - fixed(conversion.luma_gain * conversion.base);
-    let [red, green_red, green_blue, blue] = conversion.factors().map(fixed);
-    let code = |value: i64| (value >> 16).clamp(0, 1023) as usize;
-    for ((line, luma), chroma) in lines(width, planes, result) {
-        for ((pixels, luma), pair) in line.chunks_mut(8).zip(luma.chunks(2)).zip(chroma.as_chunks::<2>().0) {
-            let (cb, cr) = (i64::from(pair[0]) - 128, i64::from(pair[1]) - 128);
-            let shifts = [offset + cr * red, offset - cb * green_blue - cr * green_red, offset + cb * blue];
-            for (pixel, &luma) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(luma) {
-                let codes = shifts.map(|shift| code(i64::from(luma) * scale + shift));
-                let [first, second, third] = from_fn(|channel| tables.inputs[channel][codes[channel]]);
-                let mut light: [f32; 4] = from_fn(|at| first[at] + second[at] + third[at]);
-                let level = light[3] + tables.peaks[codes[0].max(codes[1]).max(codes[2])];
-                let gain = tables.gains[(level.to_bits() >> 16) as usize];
-                for value in &mut light {
-                    *value *= gain;
-                }
-                for (byte, value) in pixel.iter_mut().zip([light[2], light[1], light[0]]) {
-                    *byte = encoded[(value.to_bits() >> 15) as usize];
-                }
-            }
+    let encoded: &[u8; ENCODED_COUNT] = &ENCODED;
+    let mixer = Mixer::new(conversion, 1023.0, fixed(conversion.luma_gain * conversion.base, 1023.0));
+    mixer.paint(width, planes, result, |sums, pixels| tables.paint(sums, encoded, pixels));
+}
+
+impl Tables {
+    #[inline(always)]
+    fn paint(&self, sums: &[Sums; 4], encoded: &[u8; ENCODED_COUNT], pixels: &mut [Pixel; 4]) {
+        let places = self.places(&codes(sums));
+        for (pixel, [red, green, blue, _]) in pixels.iter_mut().zip(places) {
+            let [blue, green, red] = [blue, green, red].map(|place| encoded[place as usize % ENCODED_COUNT]);
+            *pixel = [blue, green, red, 255];
         }
     }
+
+    fn places(&self, codes: &[[u16; 4]; 4]) -> [[u32; 4]; 4] {
+        let mut places = [[0; 4]; 4];
+        for (places, code) in places.iter_mut().zip(codes) {
+            let [blue, green, red, _] = code.map(|code| usize::from(code) % 1024);
+            let [first, second, third] = [&self.inputs[0][red], &self.inputs[1][green], &self.inputs[2][blue]];
+            let mut light = *first;
+            for at in 0..4 {
+                light[at] += second[at];
+            }
+            for at in 0..4 {
+                light[at] += third[at];
+            }
+            let level = light[3] + self.peaks[red.max(green).max(blue)];
+            let gain = self.gains[(level.to_bits() >> 16) as usize];
+            for at in 0..4 {
+                places[at] = (light[at] * gain).to_bits() >> 15;
+            }
+        }
+        places
+    }
+}
+
+fn codes(sums: &[Sums; 4]) -> [[u16; 4]; 4] {
+    let mut codes = [[0; 4]; 4];
+    for (code, sum) in codes.as_flattened_mut().iter_mut().zip(sums.as_flattened()) {
+        *code = (sum >> 16).clamp(0, 1023) as u16;
+    }
+    codes
 }

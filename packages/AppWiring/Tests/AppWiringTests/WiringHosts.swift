@@ -82,48 +82,6 @@ final class PictureSource: LoomImageSource {
     func deliver(_ image: LoomPixelImage?, final: Bool) { update?(image, final) }
 }
 
-final class WiredPanels: PlatformFilePanels {
-    final class Panel: PlatformPanel { func cancel() {} }
-    var answer: URL?
-    var willSave: () -> Void = {}
-    private(set) var opened: [PlatformOpenPanelRequest] = [], saved: [String] = []
-
-    func open(_ request: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-        opened.append(request)
-        completion(answer.map { .chosen([$0]) } ?? .cancelled)
-        return Panel()
-    }
-
-    func save(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel {
-        saved.append(request.nameFieldStringValue)
-        willSave()
-        completion(answer.map { .chosen($0) } ?? .cancelled)
-        return Panel()
-    }
-}
-
-final class WiredPasteboard: PlatformPasteboard {
-    private let memory = MemoryPasteboard()
-    private(set) var pictures: [PlatformImage] = []
-    var filePaths: [String]? { memory.filePaths }
-    var pasteboardItems: [PlatformPasteboardItem] { memory.pasteboardItems }
-    var canReadImage: Bool { !pictures.isEmpty }
-    var changeCount: Int { memory.changeCount }
-    var types: [PlatformPasteboardType] { memory.types }
-    var hasString: Bool { memory.hasString }
-    func string(forType type: PlatformPasteboardType) -> String? { memory.string(forType: type) }
-    func data(forType type: PlatformPasteboardType) -> Data? { memory.data(forType: type) }
-    func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? { memory.availableType(from: types) }
-    func declareTypes(_ types: [PlatformPasteboardType]) -> Int { memory.declareTypes(types) }
-    func addTypes(_ types: [PlatformPasteboardType]) -> Int { memory.addTypes(types) }
-    func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool { memory.setData(data, forType: type) }
-    func writeFileURLs(_ urls: [URL]) -> Bool { memory.writeFileURLs(urls) }
-    func write(fileURLs: [URL], images: [PlatformImage]) -> Bool {
-        pictures += images
-        return !images.isEmpty
-    }
-}
-
 func wiringUser(_ id: PeerId, _ firstName: String, _ lastName: String? = nil) -> TelegramUser {
     TelegramUser(id: id, accessHash: nil, firstName: firstName, lastName: lastName, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil,
                  nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
@@ -138,7 +96,7 @@ private let englishTexts: Void = {
 }()
 
 class WiringTestCase: XCTestCase {
-    let window = PortableWindow(size: CGSize(width: 900, height: 640)), panels = WiredPanels(), pasteboard = WiredPasteboard()
+    let window = PortableWindow(size: CGSize(width: 900, height: 640)), panels = StandInPanels(), pasteboard = StandInPasteboard()
     private(set) lazy var navigation = LoomNavigationHost(LoomScreenHost(frame: CGRect(x: 0, y: 0, width: 520, height: 640)), window)
     private(set) lazy var environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
     private(set) lazy var libraries: LoomLibraries = {

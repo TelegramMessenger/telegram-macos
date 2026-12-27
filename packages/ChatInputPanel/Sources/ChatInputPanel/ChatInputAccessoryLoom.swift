@@ -131,8 +131,8 @@ final class ChatInputAccessoryResolution {
             let defaultLarge: Bool?
             if case let .Loaded(content) = page.content { defaultLarge = content.isMediaLargeByDefault }
             else { defaultLarge = nil }
-            menu = ["kind": "link", "below": .bool(interface.linkBelowMessage),
-                    "sizeOverride": interface.largeMedia.map(Value.bool) ?? .null, "defaultLarge": defaultLarge.map(Value.bool) ?? .null]
+            menu = ["kind": "link", "below": .bool(interface.effectiveLinkBelowMessage),
+                    "sizeOverride": interface.effectiveLargeMedia.map(Value.bool) ?? .null, "defaultLarge": defaultLarge.map(Value.bool) ?? .null]
             pick = { id in
                 switch id {
                 case "link.above", "link.below": update { $0.withUpdatedLinkBelowMessage(id == "link.below") }
@@ -146,17 +146,13 @@ final class ChatInputAccessoryResolution {
             model = ChatInputAccessoryPreview(.edit(edit.message), context: context)
             editLoading = edit.loadingState
             dismiss = { [weak chatInteraction] in chatInteraction?.cancelEditing(userInitiated: true) }
-            let hasMedia = !edit.message.media.isEmpty
-            menu = ["kind": "edit", "media": .bool(hasMedia), "inverted": .bool(edit.invertMedia), "added": .bool(edit.addedMedia)]
-            pick = { id in
-                guard hasMedia else { return }
-                switch id {
-                case "edit.invert": update { $0.updatedEditState { $0?.withUpdatedInvertMedia(!edit.invertMedia) } }
-                case "edit.removeMedia" where edit.addedMedia:
-                    update { $0.updatedEditState { value in
-                        value.map { .init(message: $0.message.withUpdatedMedia([]), disableUrlPreview: $0.disableUrlPreview) }
-                    } }
-                default: break
+            menu = ["kind": "edit", "media": .bool(!edit.message.media.isEmpty), "inverted": .bool(edit.invertMedia), "added": .bool(edit.addedMedia)]
+            pick = { [menu] id in
+                let change = ChatInputRootPlanner.shared.resolve("accessoryPick", [menu, .string(id), .null], document: nil)
+                if change["media"] == .bool(false) {
+                    update { $0.updatedEditState { $0?.withoutAddedMedia() } }
+                } else if case let .bool(inverted)? = change["inverted"] {
+                    update { $0.updatedEditState { $0?.withUpdatedInvertMedia(inverted) } }
                 }
             }
         } else if panel == "forward" {
@@ -172,27 +168,22 @@ final class ChatInputAccessoryResolution {
             menu = preview.menu
             let clear = { update { $0.withoutForwardMessages() } }
             dismiss = clear
-            pick = { [weak chatInteraction] id in
+            pick = { [weak chatInteraction, menu] id in
                 guard let chatInteraction else { return }
-                switch id {
-                case "forward.hideNames" where locked:
+                if id == "forward.another", another {
+                    let context = chatInteraction.interactionContext
+                    let ids = interface.forwardMessageIds, options = chatInteraction.presentation.interfaceState.forwardOptions
+                    let forwarded: (Bool) -> Void = { taken in update { taken ? $0.withoutForwardMessages() : $0.withUpdatedForwardMessageIds(ids, options: options) } }
+                    LoomScreens.present("share.modal", context: context, native: ["forward": interface.forwardMessages, "forwardOptions": options, "forwarded": forwarded])
+                } else if id == "forward.hideNames" && locked {
                     LoomAppUI.toast(L.chatInputAccessory.hideSenderPremium, for: context.window, callback: { _ in
                         context.showPremium(.ai_compose, features: true)
                     })
-                case "forward.showNames", "forward.hideNames":
-                    update { $0.withUpdatedHideSendersName(id == "forward.hideNames", saveTempValue: true) }
-                case "forward.hideCaptions", "forward.showCaptions":
-                    guard case let .record(facts) = preview.menu, (facts["captions"]?.asInt ?? 0) > 0 else { return }
-                    let hide = id == "forward.hideCaptions"
-                    update {
-                        let current = $0.withUpdatedHideCaption(hide)
-                        return current.tempSenderName == nil ? current.withUpdatedHideSendersName(hide, saveTempValue: false) : current
-                    }
-                case "forward.another" where another:
-                    let context = chatInteraction.interactionContext
-                    LoomScreens.present("share.modal", context: context, state: ["emptyOnClose": true], native: ["forward": interface.forwardMessages])
-                    delay(0.15, closure: clear)
-                default: break
+                } else {
+                    let preferred = chatInteraction.presentation.interfaceState.tempSenderName.map(Value.bool) ?? .null
+                    let change = ChatInputRootPlanner.shared.resolve("accessoryPick", [menu, .string(id), preferred], document: nil)
+                    guard case let .bool(hidden)? = change["hidden"], case let .bool(captions)? = change["captionsHidden"] else { return }
+                    update { $0.withUpdatedHideSendersName(hidden, saveTempValue: change["remember"] == .bool(true)).withUpdatedHideCaption(captions) }
                 }
             }
         } else if panel == "reply", let replyMessageId = interface.replyMessageId {

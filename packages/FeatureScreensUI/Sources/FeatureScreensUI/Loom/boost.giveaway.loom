@@ -40,7 +40,7 @@ state showWinners = false
 state additionalPrizes = false
 state prize = ""
 state buying = false
-state canSubmit = true
+state canSubmit = false
 state closable = true
 state button = ["loading": false]
 
@@ -94,6 +94,7 @@ on change(slot) {
         }
         if starWinner() == nil { selectedWinners = defaultWinner(starOption()).users ?? 0 }
     }
+    canSubmit = !buying && (mode == "prepaid" || count(mode == "stars" ? stars : premium.options) > 0)
 }
 
 on open(id) {
@@ -410,7 +411,7 @@ Screen {
                     ZStack(alignment: .topLeading) {
                         HStack(spacing: 0) {
                             Spacer().frame(width: 32)
-                            PlainTextInput(text: $prize, placeholder: l10n("BoostGift.AdditionalPrizesPlaceholder")).limit(128).id("prize").fillWidth()
+                            PlainTextInput(text: $prize, placeholder: l10n("BoostGift.AdditionalPrizesPlaceholder")).limit(128).lineLimit(128).id("prize").fillWidth()
                                 .onChange { emit("input", "prize", prize) }.onTap { emit("submit", "prize") }
                         }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()
                         Label(text: str(prizeCount()), role: .primary).lineLimit(1).padding(leading: 14, top: 12).accessibility(role: "none")

@@ -1,13 +1,26 @@
 import Foundation
+import LoomCore
 import PlatformServices
 import SwiftSignalKit
 import InAppSettings
 import Strings
 import TelegramCallsCore
 
-private extension PushToTalkValue {
-    var portableBinding: PushToTalkBinding {
+extension PushToTalkValue {
+    fileprivate var portableBinding: PushToTalkBinding {
         PushToTalkBinding(keyCodes: keyCodes, otherMouse: otherMouse, modifierFlags: modifierFlags.map { .init(keyCode: $0.keyCode, flag: $0.flag) }, string: string)
+    }
+
+    func windowShortcut(character: (UInt16) -> String? = Platform.current.input.latinCharacter(forKeyCode:)) -> KeyboardShortcut? {
+        var held = PlatformModifierFlags(rawValue: modifierFlags.reduce(0) { $0 | $1.flag }).intersection(KeyboardShortcut.modifierMask)
+        guard keyCodes.count == 1, otherMouse.isEmpty, held.rawValue.nonzeroBitCount == modifierFlags.count, let key = KeyboardKey(rawValue: keyCodes[0]) else { return nil }
+        #if !os(macOS)
+        guard held.remove(.command) == nil else { return nil }
+        if held.remove(.control) != nil { held.insert(.command) }
+        if KeyboardShortcut(key).menuKeyEquivalent != nil, let name = character(key.rawValue),
+           let code = LoomKeyNames.code(of: name), let mapped = KeyboardKey(rawValue: code) { return KeyboardShortcut(mapped, held) }
+        #endif
+        return KeyboardShortcut(key, held)
     }
 }
 
@@ -26,18 +39,14 @@ final class KeyboardGlobalHandler {
     }
 
     private var monitors: [PlatformObservation?] = []
-    private var observers: [NSObjectProtocol] = []
 
     private var binding: PushToTalkBinding?
     private var handler: ((PushToTalkHold.Change) -> Void)?
     private var hold = PushToTalkHold()
 
     static func getPermission() -> Signal<Bool, NoError> {
-        Signal { subscriber in
-            subscriber.putNext(KeyboardGlobalHandler.hasPermission(askPermission: false))
-            subscriber.putCompletion()
-            return EmptyDisposable
-        } |> runOn(.concurrentDefaultQueue()) |> deliverOnMainQueue
+        deferred { .single(hasPermission(askPermission: false)) }
+            |> runOn(.concurrentDefaultQueue()) |> deliverOnMainQueue
     }
 
     private let disposable = MetaDisposable()
@@ -72,16 +81,14 @@ final class KeyboardGlobalHandler {
         }
         monitors.append(input.monitorLocalShortcuts { [weak self] in self?.process($0, windowNumber: $1) })
         let application = Platform.current.application
-        let center = NotificationCenter.default
-        observers.append(center.addObserver(forName: application.notification(.didResignActive), object: nil, queue: .main) { _ in interrupt() })
+        monitors.append(NotificationCenter.default.observe([application.notification(.didResignActive)], interrupt))
         if let window {
-            observers.append(center.addObserver(forName: application.notification(.windowDidResignKey), object: window, queue: .main) { _ in interrupt() })
+            monitors.append(NotificationCenter.default.observe([application.notification(.windowDidResignKey)], object: window, interrupt))
         }
     }
 
     deinit {
         monitors.forEach { $0?.cancel() }
-        observers.forEach(NotificationCenter.default.removeObserver)
         disposable.dispose()
     }
 
@@ -90,9 +97,7 @@ final class KeyboardGlobalHandler {
     }
 
     private func apply(_ input: PlatformShortcutEvent, acceptsPresses: Bool = true) {
-        if let change = hold.apply(input, binding: binding, acceptsPresses: acceptsPresses) {
-            handler?(change)
-        }
+        hold.apply(input, binding: binding, acceptsPresses: acceptsPresses).map { handler?($0) }
     }
 
     func recordShortcut(_ completion: @escaping (PushToTalkValue?) -> Void) {
@@ -109,6 +114,15 @@ final class KeyboardGlobalHandler {
     }
 }
 
+func withKeyboardLayout(_ settings: Signal<VoiceCallSettings, NoError>) -> Signal<VoiceCallSettings, NoError> {
+    let changes = Signal<Void, NoError> { subscriber in
+        let observation = NotificationCenter.default.observe([Platform.current.input.keyboardSelectionDidChange]) { subscriber.putNext(()) }
+        subscriber.putNext(())
+        return ActionDisposable(action: observation.cancel)
+    }
+    return combineLatest(settings, changes) |> map { $0.0 } |> deliverOnMainQueue
+}
+
 final class PushToTalk {
     var update: (PushToTalkEvent) -> Void = { _ in }
 
@@ -119,13 +133,17 @@ final class PushToTalk {
     private let spaceEvent = PushToTalkValue(keyCodes: [KeyboardKey.Space.rawValue], otherMouse: [], modifierFlags: [], string: "⎵")
     private var coordinator = PushToTalkCoordinator()
     private var isSpeaking = false
+    private var shortcut: KeyboardShortcut?
 
     init(settings: Signal<VoiceCallSettings, NoError>, monitor: KeyboardGlobalHandler, spaceMonitor: KeyboardGlobalHandler) {
         self.monitor = monitor
         self.spaceMonitor = spaceMonitor
-        disposable.set((settings |> distinctUntilChanged(isEqual: { $0.mode == $1.mode && $0.pushToTalk == $1.pushToTalk }) |> deliverOnMainQueue).start(next: { [weak self] in
-            self?.updateSettings($0)
+        let bindings = settings |> distinctUntilChanged(isEqual: { $0.mode == $1.mode && $0.pushToTalk == $1.pushToTalk })
+            |> deliverOnMainQueue |> afterNext { [weak self] in self?.updateSettings($0) }
+        disposable.set(withKeyboardLayout(bindings).start(next: { [weak self] in
+            self?.shortcut = $0.mode == .none ? nil : $0.pushToTalk?.windowShortcut()
         }))
+        Shortcuts.shared.callKey = { [weak self] in self?.shortcut }
     }
 
     private enum HoldSource: Int {
@@ -135,16 +153,12 @@ final class PushToTalk {
 
     private func configure(_ handler: KeyboardGlobalHandler, mode: VoiceChatInputMode, event: PushToTalkValue?, source: HoldSource) {
         guard let event, mode != .none else { return handler.setHandler(nil, nil) }
-        handler.setHandler(event) { [weak self] change in
-            self?.receive(change, mode: mode, source: source)
-        }
+        handler.setHandler(event) { [weak self] in self?.receive($0, mode: mode, source: source) }
     }
 
     private func receive(_ change: PushToTalkHold.Change, mode: VoiceChatInputMode, source: HoldSource) {
         if mode == .pushToTalk {
-            if let change = coordinator.apply(change, from: source.rawValue) {
-                process(change)
-            }
+            coordinator.apply(change, from: source.rawValue).map(process)
         } else if coordinator.shouldToggle(change, from: source.rawValue) {
             update(.toggle)
         }
@@ -166,9 +180,7 @@ final class PushToTalk {
         case .ended(_, isCancelled: true):
             stopSpeaking()
         case .ended:
-            actionDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.15, queue: .mainQueue())).start(completed: { [weak self] in
-                self?.stopSpeaking()
-            }))
+            actionDisposable.set((Signal<NoValue, NoError>.complete() |> delay(0.15, queue: .mainQueue())).start(completed: { [weak self] in self?.stopSpeaking() }))
         }
     }
 

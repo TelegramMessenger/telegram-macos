@@ -9,6 +9,7 @@ pub const MAXIMUM_FONT_BYTES: usize = 1 << 20;
 const MAXIMUM_STEPS: usize = 1 << 20;
 const MAXIMUM_VARIANTS: usize = 1 << 14;
 const MAXIMUM_PARTS: usize = 16;
+const MAXIMUM_STACK: usize = 48;
 const PAGE: usize = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -407,9 +408,9 @@ impl<'a> Outlines<'a> {
     fn boxes(&self, count: usize) -> Option<Vec<Bounds>> {
         let mut steps = 0;
         let boxes = self.letters.iter().map(|letter| {
-            let mut pen = Pen::default();
+            let mut pen = Pen { stack: [0; MAXIMUM_STACK], count: 0, path: Path::default() };
             self.run(letter.clone(), &mut pen, 0, &mut steps)?;
-            Some(pen.bounds)
+            Some(pen.path.bounds)
         });
         boxes.collect::<Option<Vec<_>>>().filter(|boxes| boxes.len() == count)
     }
@@ -418,23 +419,27 @@ impl<'a> Outlines<'a> {
         if depth > 10 {
             return None;
         }
-        let mut at = range.start;
-        while at < range.end {
+        let mut bytes = self.bytes[range].iter();
+        while let Some(&command) = bytes.next() {
             *steps += 1;
             if *steps > MAXIMUM_STEPS {
                 return None;
             }
-            let command = self.bytes[at];
-            at += 1;
             match command {
                 28 | 32..=254 => {
-                    if pen.stack.len() == 48 {
-                        return None;
-                    }
-                    pen.stack.push(cff::integer(self.bytes, command, &mut at, None)?);
+                    let first = i32::from(command);
+                    let mut next = || bytes.next().map(|byte| i32::from(*byte));
+                    *pen.stack.get_mut(pen.count)? = match command {
+                        28 => i32::from(next()? as i8) << 8 | next()?,
+                        29..=246 => first - 139,
+                        247..=250 => (first - 247) * 256 + 108 + next()?,
+                        _ => (251 - first) * 256 - 108 - next()?,
+                    };
+                    pen.count += 1;
                 }
                 10 => {
-                    let number = pen.stack.pop()?.checked_add(cff::bias(self.subroutines.len()))?;
+                    pen.count = pen.count.checked_sub(1)?;
+                    let number = pen.stack[pen.count].checked_add(cff::bias(self.subroutines.len()))?;
                     let subroutine = self.subroutines.get(usize::try_from(number).ok()?)?;
                     self.run(subroutine.clone(), pen, depth + 1, steps)?;
                 }
@@ -446,33 +451,39 @@ impl<'a> Outlines<'a> {
     }
 }
 
-#[derive(Default)]
 struct Pen {
-    stack: Vec<i32>,
+    stack: [i32; MAXIMUM_STACK],
+    count: usize,
+    path: Path,
+}
+
+impl Pen {
+    fn draw(&mut self, command: u8) -> Option<()> {
+        let (stack, path) = (self.stack.get(..self.count)?, &mut self.path);
+        let count = stack.len();
+        match (command, stack) {
+            (4, [.., dy]) => path.move_by(0, *dy),
+            (21, [.., dx, dy]) => path.move_by(*dx, *dy),
+            (22, [.., dx]) => path.move_by(*dx, 0),
+            (5, _) if count.is_multiple_of(2) => cff::lines(command, stack, |step| path.line(step)),
+            (6 | 7, _) => cff::lines(command, stack, |step| path.line(step)),
+            (8, _) if count.is_multiple_of(6) => stack.as_chunks().0.iter().for_each(|steps| path.curve(*steps)),
+            (30 | 31, _) if count % 4 < 2 => cff::alternating_curves(command, stack, |steps| path.curve(steps)),
+            _ => return None,
+        }
+        self.count = 0;
+        Some(())
+    }
+}
+
+#[derive(Default)]
+struct Path {
     bounds: Bounds,
     x: i64,
     y: i64,
 }
 
-impl Pen {
-    fn draw(&mut self, command: u8) -> Option<()> {
-        let stack = std::mem::take(&mut self.stack);
-        let count = stack.len();
-        match (command, &stack[..]) {
-            (4, [.., dy]) => self.move_by(0, *dy),
-            (21, [.., dx, dy]) => self.move_by(*dx, *dy),
-            (22, [.., dx]) => self.move_by(*dx, 0),
-            (5, _) if count.is_multiple_of(2) => cff::lines(command, &stack, |step| self.line(step)),
-            (6 | 7, _) => cff::lines(command, &stack, |step| self.line(step)),
-            (8, _) if count.is_multiple_of(6) => stack.as_chunks().0.iter().for_each(|steps| self.curve(*steps)),
-            (30 | 31, _) if count % 4 < 2 => cff::alternating_curves(command, &stack, |steps| self.curve(steps)),
-            _ => return None,
-        }
-        self.stack = stack;
-        self.stack.clear();
-        Some(())
-    }
-
+impl Path {
     fn move_by(&mut self, dx: i32, dy: i32) {
         self.x += i64::from(dx);
         self.y += i64::from(dy);
@@ -500,6 +511,14 @@ impl Pen {
 }
 
 fn span(start: i64, first: i64, second: i64, third: i64) -> (f64, f64) {
+    if ((first | second | third) >= 0) | ((-first | -second | -third) >= 0) {
+        let last = first + second + third;
+        return ((start + last.min(0)) as f64, (start + last.max(0)) as f64);
+    }
+    turning_span(start, first, second, third)
+}
+
+fn turning_span(start: i64, first: i64, second: i64, third: i64) -> (f64, f64) {
     let a = (first - 2 * second + third) as f64;
     let b = (first - second) as f64;
     let c = first as f64;
@@ -520,4 +539,58 @@ fn span(start: i64, first: i64, second: i64, third: i64) -> (f64, f64) {
         turn((b - root) / a);
     }
     (start as f64 + low, start as f64 + high)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_curve_in_one_direction_needs_no_root() {
+        let bits = |(low, high): (f64, f64)| (low.to_bits(), high.to_bits());
+        let same = |start, first, second, third| {
+            let steps = (start, first, second, third);
+            assert_eq!(
+                bits(span(start, first, second, third)),
+                bits(turning_span(start, first, second, third)),
+                "{steps:?}"
+            );
+        };
+        for steps in 0..29_791 {
+            let [first, second, third] = [steps % 31, steps / 31 % 31, steps / 961].map(|step| step - 15);
+            same(steps % 7 - 3, first, second, third);
+        }
+        let mut state = 1u64;
+        let mut below = |limit: u64| {
+            state = state.wrapping_mul(0x5851_F42D_4C95_7F2D).wrapping_add(0x1405_7B7E_F767_814F);
+            ((state >> 33) % limit) as i64
+        };
+        for _ in 0..200_000 {
+            let mut step = || {
+                let limit = 1 << below(16);
+                [below(limit), 0, 1, 32_768][below(16).min(3) as usize]
+            };
+            let (first, second, third) = (step(), step(), step());
+            same(0, first, second, third);
+            same(1 << 40, -first, -second, -third);
+            same(-7, first, -second, third);
+        }
+    }
+
+    #[test]
+    fn numbers_are_the_ones_of_the_shared_reader() {
+        for first in (32..=254).chain([28]) {
+            for next in 0..=255 {
+                let bytes = [first, next, 7, 22, 14];
+                let mut at = 1;
+                let number = cff::integer(&bytes, first, &mut at, None).unwrap();
+                let bytes = [&bytes[..at], &bytes[3..]].concat();
+                let outlines = Outlines { bytes: &bytes, letters: Vec::new(), subroutines: Vec::new() };
+                let mut pen = Pen { stack: [0; MAXIMUM_STACK], count: 0, path: Path::default() };
+                assert_eq!(outlines.run(0..bytes.len(), &mut pen, 0, &mut 0), Some(()));
+                assert_eq!(pen.path.x, i64::from(number));
+                assert_eq!(outlines.run(0..at - 1, &mut pen, 0, &mut 0), None);
+            }
+        }
+    }
 }

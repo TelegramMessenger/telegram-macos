@@ -693,7 +693,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
     private let revenueContext: StarsRevenueStatsContext?
     private let tonRevenueContext: StarsRevenueStatsContext?
     
-    private let starGiftsProfile: ProfileGiftsContext
+    private let starGiftsProfile: ProfileGiftsContext?
     private let savedMuicProfile: ProfileSavedMusicContext?
 
     public let threadInfo: ThreadInfo?
@@ -884,7 +884,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         self.threadInfo = threadInfo
         self.mediaMode = mediaMode
         self.initialState = initialState
-        self.starGiftsProfile = starGiftsProfile ?? ProfileGiftsContext(account: context.account, peerId: peerId)
+        self.starGiftsProfile = starGiftsProfile ?? (peerId.namespace == Namespaces.Peer.CloudGroup && linkedBotChannelId == nil ? nil : ProfileGiftsContext(account: context.account, peerId: peerId))
         self.stories = (peerId.namespace == Namespaces.Peer.CloudUser || peerId.namespace == Namespaces.Peer.CloudChannel) ? (stories ?? .init(account: context.account, peerId: peerId)) : nil
 
         let revenue = peerInfoRevenueAccess(peer)

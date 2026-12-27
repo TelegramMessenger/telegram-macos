@@ -21,7 +21,7 @@ state changed = false
 state unsaved = false from ui.unsaved(changed)
 state themeKey = 0 from theme.key()
 
-func mapped(text, point) = text == nil || text == "" ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
+func mapped(text, point) = (text ?? "") == "" && point.lat == nil ? nil : ["address": text, "lat": point.lat, "lon": point.lon]
 func savedAddress() = loc != nil && loc.enabled ? loc.address : nil
 func currentPoint() = editedPoint ?? loc ?? ["lat": nil, "lon": nil]
 func onMap() {
@@ -91,7 +91,7 @@ on open(id) {
 
 SettingsPage(sections: [
     ["id": "header"],
-    ["rows": [["kind": "input", "id": "address", "value": $address, "placeholder": l10n("Business.Location.EnterAddress"), "limit": 96]]],
+    ["rows": [["kind": "input", "id": "address", "value": $address, "placeholder": l10n("Business.Location.EnterAddress"), "limit": 96, "multiline": true]]],
     ["trailing": onMap() ? 0 : 1, "rows": [
         ["kind": "switch", "id": "map", "title": l10n("Business.Location.SetOnMap"), "on": onMap(), "controlled": true],
         ["kind": "map", "id": "preview", "hidden": !onMap()]]],

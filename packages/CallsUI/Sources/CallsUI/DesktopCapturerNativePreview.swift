@@ -8,42 +8,35 @@ import TelegramCallsCore
 import TelegramMediaResources
 
 final class DesktopCaptureCameraLayer: LoomLayerProvider {
-    private let preview: PlatformCameraPreview
-    private let gate: DesktopCaptureGate?
+    private let gate: DesktopCaptureGate
     let nativeContent: LoomHostLayer
-    var playsMedia: Bool { gate != nil }
-    var playsInBackgroundWindow: Bool { gate != nil }
+    let playsMedia = true, playsInBackgroundWindow = true
 
-    init?(settingsDeviceID: String) {
-        guard let preview = Platform.current.captureDevices.cameraPreview(uniqueID: settingsDeviceID, mirrored: true, fills: true),
+    init?(cameraID: String, mirrored: Bool? = nil, fills: Bool = true, visibility: Signal<Bool, NoError> = .single(true), startDelay: Double = 0) {
+        guard let preview = Platform.current.captureDevices.cameraPreview(uniqueID: cameraID, mirrored: mirrored, fills: fills),
               let layer = preview.layer as? LoomHostLayer else { return nil }
-        (self.preview, nativeContent, gate) = (preview, layer, nil)
-        preview.setRunning(true)
-    }
-
-    init?(cameraID: String, fills: Bool, visibility: Signal<Bool, NoError>, startDelay: Double) {
-        guard let preview = Platform.current.captureDevices.cameraPreview(uniqueID: cameraID, mirrored: nil, fills: fills),
-              let layer = preview.layer as? LoomHostLayer else { return nil }
-        (self.preview, nativeContent) = (preview, layer)
-        gate = DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
+        (nativeContent, gate) = (layer, DesktopCaptureGate(window: visibility, startDelay: startDelay, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) }))
     }
 
     func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {}
-    func setPlayable(_ playable: Bool) { gate?.setPlayable(playable) }
+    func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
 }
 
 final class DesktopCapturerNativePreview: LoomHostProvider, LoomNativePlaybackControl {
     let nativeHost: LoomHost
     private let gate: DesktopCaptureGate
     var hitPolicy: LoomNativeHitPolicy { .none }
-    var followsAncestorOpacity: Bool { true }
+    let clipsToScrollViewport: Bool
+    var followsAncestorOpacity: Bool { !clipsToScrollViewport }
     var playsInBackgroundWindow: Bool { true }
 
-    init?(source: DesktopCaptureSource, size: CGSize, visibility: Signal<Bool, NoError>) {
-        guard let preview = source.preview(size: CGSize(width: size.width * 2.5, height: size.height * 2.5), framesPerSecond: 24, showsCursor: true),
+    init?(source: DesktopCaptureSource, size: CGSize, tile: Bool, visibility: Signal<Bool, NoError>) {
+        let pixels = tile ? size : CGSize(width: size.width * 2.5, height: size.height * 2.5)
+        guard let preview = source.preview(size: pixels, framesPerSecond: tile ? 0.5 : 24, showsCursor: !tile),
               let host = preview.content as? LoomHost else { return nil }
         nativeHost = host
-        gate = DesktopCaptureGate(window: visibility, startDelay: 0, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
+        clipsToScrollViewport = tile
+        gate = DesktopCaptureGate(window: visibility, startDelay: tile ? 0.03 : 0, start: { preview.setRunning(true) }, stop: { preview.setRunning(false) })
     }
 
     func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }

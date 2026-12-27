@@ -1,3 +1,5 @@
+const SAMPLE_STEP: usize = 4;
+
 const RECIPROCALS: [u64; 256] = {
     let mut table = [0; 256];
     let mut i = 1;
@@ -26,7 +28,8 @@ pub fn rows(bytes: &[u8], stride: usize, compressed: bool, mut write: impl FnMut
     let mut current = Vec::new();
     let mut previous_input: &[u8] = &[];
     let mut filtered = Vec::new();
-    for input in bytes.chunks_exact(stride) {
+    let mut inputs = bytes.chunks_exact(stride).peekable();
+    while let Some(input) = inputs.next() {
         let solid = opaque(input);
         let row = if solid {
             input
@@ -46,6 +49,20 @@ pub fn rows(bytes: &[u8], stride: usize, compressed: bool, mut write: impl FnMut
             write(&filtered)?;
         }
         if compressed {
+            if inputs.peek() == Some(&input) {
+                let plain = row.chunks(4 * SAMPLE_STEP).all(|sample| sample[..3] == [0; 3]);
+                let repeated = if plain {
+                    row
+                } else {
+                    filtered.clear();
+                    filtered.resize(stride, 0);
+                    &filtered
+                };
+                while inputs.next_if_eq(&input).is_some() {
+                    write(&[if plain { 0 } else { 2 }])?;
+                    write(repeated)?;
+                }
+            }
             if solid {
                 previous_input = input;
             } else {
@@ -101,7 +118,7 @@ fn best(row: &[u8], above: &[u8]) -> u8 {
     let rows = row.as_chunks::<4>().0;
     let above = above.as_chunks::<4>().0;
     let first = above.is_empty();
-    for i in (0..rows.len()).step_by(4) {
+    for i in (0..rows.len()).step_by(SAMPLE_STEP) {
         let current = rows[i];
         let a = if i == 0 { [0; 4] } else { rows[i - 1] };
         let b = if first { [0; 4] } else { above[i] };
@@ -130,6 +147,24 @@ fn best(row: &[u8], above: &[u8]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeated_rows_keep_the_plain_filter_on_a_tie() {
+        let black = [0, 0, 0, 128, 10, 20, 30, 255];
+        let red = [128, 0, 0, 128, 10, 20, 30, 255];
+        let input = [black, black, red, red, red, black].concat();
+        let mut bytes = Vec::new();
+        rows(&input, 8, true, |part| {
+            bytes.extend_from_slice(part);
+            Some(())
+        })
+        .unwrap();
+        let lines = bytes.as_chunks::<9>().0;
+        assert_eq!(lines[1], [0, 0, 0, 0, 128, 10, 20, 30, 255]);
+        assert_eq!(lines[3], [2, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(lines[4], lines[3]);
+        assert_eq!(lines[5], lines[1]);
+    }
 
     #[test]
     fn directional_filters() {

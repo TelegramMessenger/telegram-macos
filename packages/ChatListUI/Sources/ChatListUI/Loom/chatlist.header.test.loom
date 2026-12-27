@@ -173,6 +173,32 @@ test "An open mini app keeps the one-row header and puts its button inside the s
     expect(element("header-search").frame.width == 119)
 }
 
+test "With a passcode the one-row header has a lock at the end of the search field" {
+    set(metrics: ["width": 328, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(stories: ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0])
+    handle("configure", args: [["mode": "plain", "skin": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(!element("header-lock").exists && element("header-search").frame.width == 255)
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false, "passcode": true])
+    expect(element("header-lock").frame.x == 284 && element("header-lock").frame.y == 11 && element("header-search").frame.width == 219)
+    tap("header-lock")
+    expectEvent("activate", args: ["lock"], count: 1)
+    handle("lockMenuPick", args: ["passcode"])
+    expectCall("navigate.passcode", count: 1)
+    set(stories: ["shown": true, "count": 3, "progress": 0, "height": 30, "offset": 0])
+    expect(element("header-stories").frame.x == 251 && element("header-lock").frame.x == 218)
+    set(stories: ["shown": true, "count": 3, "progress": 1, "height": 66, "offset": 75])
+    expect(element("header-lock").frame.x == 284)
+    handle("configure", args: [["mode": "plain", "skin": true, "search": true, "tokens": ["chatListBarHeight": 54, "chatListSearchHeight": 35, "chatListSearchInset": 11, "chatListSearchLead": 54]]])
+    expect(!element("header-lock").exists)
+}
+
+test "The built-in header has no lock, its tab bar has one" {
+    set(metrics: ["width": 320, "height": 700, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2])
+    set(facts: ["connecting": false, "proxy": false, "retina": true, "forum": false, "folders": false, "passcode": true])
+    handle("configure", args: [["mode": "plain", "servers": true]])
+    expect(element("header-proxy").exists && !element("header-lock").exists)
+}
+
 test "buttons report what they do" {
     handle("configure", args: [["mode": "plain", "skin": true, "apps": true, "servers": true]])
     set(metrics: ["width": 320, "height": 700, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2])

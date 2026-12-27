@@ -429,6 +429,20 @@ test "the caption limit follows the Premium status" {
     expect(sessionCaptionLimit() == 4096)
 }
 
+test "the same long text is limited as an album caption but sent as a separate comment" {
+    set(limits: ["premium": false, "current": ["captionLength": 1024]])
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "mediaCount": 2, "isCollage": true, "captionLength": 1100, "sendMode": "normal", "rows": []])
+    tap("sendButton")
+    handle("sendResult", args: ["ready", ""])
+    expectCall("ui.choose", count: 1)
+    expectCall("messages.sendAttachments", count: 0)
+    set(session: [...session, "isCollage": false])
+    tap("sendButton")
+    handle("sendResult", args: ["ready", ""])
+    expectCall("ui.choose", count: 1)
+    expectCall("messages.sendAttachments", args: ["sendResult", false, "", nil, "sendControl"])
+}
+
 test "a paid send asks for confirmation with text the document writes" {
     set(session: ["ready": true, "mode": "media", "totalCount": 2, "rows": [], "peerTitle": "Group"])
     handle("sendResult", args: ["confirmPayment", ["messages": 2, "stars": 50]])
@@ -449,6 +463,13 @@ test "the send price counts the messages that will be sent" {
     expect(sessionPaidMessageStars() == 500)
     set(session: [...session, "mode": "archive", "isCollage": false, "mediaCount": 1, "firstCanHaveCaption": true])
     expect(sessionPaidMessageStars() == 100)
+}
+
+test "the send price counts each message in a long separate comment" {
+    set(session: ["mode": "media", "totalCount": 2, "mediaCount": 2, "isCollage": false, "captionLength": 4097, "paidMessageStarsPerItem": 5, "paidCommentParts": 2, "rows": []])
+    expect(sessionPaidMessageStars() == 20)
+    set(session: [...session, "isCollage": true])
+    expect(sessionPaidMessageStars() == 10)
 }
 
 test "growing the caption reduces the media viewport without moving the first attachment" {
@@ -533,6 +554,16 @@ test "album grouping updates the open draft and the preference for later drafts"
     expectCall("settings.set", args: ["media.group_attachments", true])
 }
 
+test "the options menu offers placement for an album caption and keeps pricing for separate comments" {
+    set(session: ["mode": "media", "hasPeer": true, "isChannel": true, "paidMediaAllowed": true, "totalCount": 2, "mediaCount": 2, "isCollage": false, "captionLength": 4, "rows": []])
+    expect(count(filterEq(optionMenuItems(), "id", "sort")) == 0)
+    expect(count(filterEq(optionMenuItems(), "id", "paid")) == 1)
+    set(session: [...session, "isCollage": true])
+    expect(count(filterEq(optionMenuItems(), "id", "sort")) == 1)
+    set(session: [...session, "captionLength": 0])
+    expect(count(filterEq(optionMenuItems(), "id", "sort")) == 1)
+}
+
 test "mixed selections hide all and individual changes keep the item key" {
     set(session: ["mode": "media", "captionAbove": false, "spoilerAttachments": [["id": "one", "spoiler": true], ["id": "two", "spoiler": false]]])
     handle("optionPicked", args: ["spoiler"])
@@ -593,12 +624,13 @@ test "single photo reserves its entire non-scrolling chrome only in the expanded
     expect(!includeDialogChrome || element("captionInput").frame.x == element("captionHint").frame.x)
     expect(!includeDialogChrome || element("captionInput").frame.x == 28)
     expect(!includeDialogChrome || element("row.p").frame.width == 308)
+    tap(includeDialogChrome ? "pedit" : "row.p")
     handle("optionPicked", args: ["file"])
     expectCall("app.setAttachmentMode", args: ["file"])
     handle("optionPicked", args: ["media"])
     expectCall("app.setAttachmentMode", args: ["media"])
     handle("editPicked", args: [["key": "p", "action": "edit"]])
-    expectCall("app.editAttachment", args: ["p"])
+    expectCall("app.editAttachment", args: ["p"], count: 2)
 }
 
 test "document mode keeps a prepared photo thumbnail and restores the interactive preview" {
@@ -681,4 +713,15 @@ test "A press on Send counts while the photo is still being made" {
     expect(pendingSend != nil && !sent)
     handle("sendResult", args: ["resend", ""])
     expectCall("messages.prepareAttachments", count: 2)
+}
+
+test "priced media cannot be turned into files or an archive" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "canMedia": true, "isChannel": true, "paidMediaAllowed": true, "hasPeer": true, "payAmount": 50, "composerHeight": 40, "rows": []])
+    expect(!element("sendAsDocument").exists)
+    expect(count(where(optionMenuItems(), "id", "file")) + count(where(optionMenuItems(), "id", "archive")) == 0)
+    expect(count(where(dialogMenuItems(true), "id", "archive")) == 0)
+    set(session: ["ready": true, "mode": "media", "totalCount": 2, "canMedia": true, "isChannel": true, "paidMediaAllowed": true, "hasPeer": true, "composerHeight": 40, "rows": []])
+    expect(element("sendAsDocument").exists == includeDialogChrome)
+    expect(count(where(optionMenuItems(), "id", "file")) + count(where(optionMenuItems(), "id", "archive")) == 2)
+    expect(count(where(dialogMenuItems(true), "id", "archive")) == 1)
 }

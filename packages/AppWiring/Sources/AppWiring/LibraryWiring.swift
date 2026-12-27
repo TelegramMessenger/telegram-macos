@@ -173,9 +173,8 @@ public enum AppLibrary {
                 return
             }
             let limit = min(max(options["limit"]?.asInt ?? 100, 1), 500)
-            BusinessChatPicker.pick(context: context, options: .init(categories: strings("categories"), selected: strings("selected"), limit: limit,
-                                                                     categoriesTitle: options["categoriesTitle"]?.text ?? "", chatsTitle: options["chatsTitle"]?.text ?? "",
-                                                                     limitText: options["limitText"]?.text ?? "")) { picked in
+            BusinessChatPicker.pick(context: context, categories: strings("categories"), selected: strings("selected"), limit: limit, categoriesTitle: options["categoriesTitle"]?.text ?? "",
+                                    chatsTitle: options["chatsTitle"]?.text ?? "", limitText: options["limitText"]?.text ?? "") { picked in
                 call.send(event, [.list(picked.map(Value.string))])
             }
         }
@@ -597,9 +596,9 @@ public enum AppLibrary {
                 }
             call.complete(opened, error: { .string($0) })
         }
-        accountAction("navigate.craftModels") { _, _, call in (call.ownerScreen?.hostObject("giftCraft") as GiftCraftMedia?)?.models(call) }
+        accountAction("navigate.craftModels") { _, _, call in (call.ownerScreen?.hostObject("page") as GiftCraftMedia?)?.models(call) }
         accountAction("navigate.craftPicker") { _, args, call in
-            guard let slot = args[0].asInt, let ids = args[1].asList, ids.count <= 4, let media: GiftCraftMedia = call.ownerScreen?.hostObject("giftCraft") else { return }
+            guard let slot = args[0].asInt, let ids = args[1].asList, ids.count <= 4, let media: GiftCraftMedia = call.ownerScreen?.hostObject("page") else { return }
             media.pick(slot, ids.map(\.text), args[2].isTruthy, call)
         }
         accountAction("navigate.giftItem") { _, args, call in

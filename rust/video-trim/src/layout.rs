@@ -193,6 +193,34 @@ pub fn frame_path(width: f64, height: f64) -> String {
     path
 }
 
+fn coordinate(path: &mut String, value: f64) {
+    let scaled = value * 1000.;
+    let integer = scaled.round_ties_even();
+    if value.is_sign_negative()
+        || !(0.0..=f64::from(u32::MAX)).contains(&integer)
+        || (integer - scaled).abs() == 0.5
+    {
+        let _ = write!(path, "{value:.3}");
+        while path.ends_with('0') {
+            path.pop();
+        }
+        if path.ends_with('.') {
+            path.pop();
+        }
+        return;
+    }
+    let thousandths = integer as u32;
+    let _ = write!(path, "{}", thousandths / 1000);
+    let mut fraction = thousandths % 1000;
+    if fraction != 0 {
+        path.push('.');
+        while fraction != 0 {
+            path.push(char::from(b'0' + (fraction / 100) as u8));
+            fraction = fraction % 100 * 10;
+        }
+    }
+}
+
 fn rounded(path: &mut String, x: f64, y: f64, width: f64, height: f64, r: f64) {
     let k = r * 0.5522847498;
     let right = x + width;
@@ -203,13 +231,7 @@ fn rounded(path: &mut String, x: f64, y: f64, width: f64, height: f64, r: f64) {
             if i > 0 {
                 path.push(' ');
             }
-            let _ = write!(path, "{v:.3}");
-            while path.ends_with('0') {
-                path.pop();
-            }
-            if path.ends_with('.') {
-                path.pop();
-            }
+            coordinate(path, *v);
         }
         path.push(' ');
     };
@@ -233,4 +255,28 @@ fn rounded(path: &mut String, x: f64, y: f64, width: f64, height: f64, r: f64) {
     command('V', &[y + r]);
     command('C', &[x, y + r - k, x + r - k, y, x + r, y]);
     path.push('Z');
+}
+
+#[test]
+fn path_coordinates_keep_three_decimal_rounding() {
+    for (value, expected) in [
+        (-12.005, "-12.005"),
+        (-0.0001, "-0"),
+        (-0., "-0"),
+        (0., "0"),
+        (18.1, "18.1"),
+        (18.02, "18.02"),
+        (18.003, "18.003"),
+        (18.9995, "19"),
+        (19.0625, "19.062"),
+        (19.1875, "19.188"),
+        (22.1235, "22.123"),
+        (22.1245, "22.125"),
+        (4294967.295, "4294967.295"),
+        (4294967.296, "4294967.296"),
+    ] {
+        let mut path = String::from("H");
+        coordinate(&mut path, value);
+        assert_eq!(path, format!("H{expected}"));
+    }
 }

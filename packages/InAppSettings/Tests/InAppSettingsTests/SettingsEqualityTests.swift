@@ -1,9 +1,24 @@
+import Foundation
 import Postbox
 import SwiftSignalKit
 import XCTest
 @testable import InAppSettings
 
 final class SettingsEqualityTests: XCTestCase {
+    func testCallSettingsKeepTheirStoredForm() throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let key = PushToTalkValue(keyCodes: [12], otherMouse: [3], modifierFlags: [.init(keyCode: 59, flag: 1 << 18)], string: "Ctrl+Q")
+        let changed = VoiceCallSettings.defaultSettings.with(\.audioInputDeviceId, "in").with(\.mode, .pushToTalk).with(\.pushToTalk, key).with(\.noiseSuppression, false)
+        for (settings, stored) in [
+            (.defaultSettings, #"{"ai":null,"ao":null,"ci":null,"m2":0,"ns":true,"ptt4":null,"se":false,"tt":[0]}"#),
+            (changed, #"{"ai":"in","ao":null,"ci":null,"m2":2,"ns":false,"ptt4":{"kc":[12],"mf":[{"f":262144,"kc":59}],"om":[3],"s":"Ctrl+Q"},"se":false,"tt":[0]}"#),
+        ] as [(VoiceCallSettings, String)] {
+            XCTAssertEqual(String(decoding: try encoder.encode(settings), as: UTF8.self), stored)
+            XCTAssertEqual(try JSONDecoder().decode(VoiceCallSettings.self, from: Data(stored.utf8)), settings)
+        }
+    }
+
     func testObservedSettingsKeepDefaultsKeysAndUpdates() throws {
         let key = ApplicationSpecificPreferencesKeys.stickerSettings, unrelated = ApplicationSpecificPreferencesKeys.autoplayMedia
         let initial = StickerSettings.defaultSettings, updated = initial.with(\.dynamicPackOrder, false)
@@ -65,10 +80,8 @@ final class SettingsEqualityTests: XCTestCase {
     }
 
     func testInstantViewAppearance() {
-        let id = MediaId(namespace: 0, id: 1)
-        let appearance = InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 2)])
-        XCTAssertEqual(appearance, InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 2)]))
+        let appearance = InstantViewAppearance(fontSerif: false)
+        XCTAssertEqual(appearance, .defaultSettings)
         XCTAssertNotEqual(appearance, appearance.with(\.fontSerif, true))
-        XCTAssertNotEqual(appearance, InstantViewAppearance(fontSerif: false, state: [id: IVReadState(blockId: 1, blockOffset: 3)]))
     }
 }

@@ -206,7 +206,6 @@ enum Page {
 struct WidePage {
     singles: &'static [(u8, u8, u16)],
     pairs: [u16; LEADS * TRAILS],
-    turns_controls: bool,
 }
 
 impl CodePage {
@@ -269,7 +268,6 @@ impl CodePage {
                 *text = target.finish();
             }
             Page::Wide(page) => {
-                let start = text.len();
                 let mut target = Text::with_room(take(text), bytes.len() * 3);
                 let mut rest = bytes;
                 while let [first, after @ ..] = rest {
@@ -284,27 +282,8 @@ impl CodePage {
                     }));
                 }
                 *text = target.finish();
-                if page.turns_controls {
-                    turn_controls(&mut text[start..]);
-                }
             }
         }
-    }
-}
-
-fn turn_controls(text: &mut [u8]) {
-    let is_control = |byte: u8| (byte == 0x1a) | (byte == 0x1c) | (byte == 0x7f);
-    let has_control = text.iter().fold(0, |any, &byte| any | u8::from(is_control(byte))) > 0;
-    if !has_control || text.is_ascii() || text.windows(3).any(|letter| letter == b"\xef\xbf\xbd") {
-        return;
-    }
-    for byte in text {
-        *byte = match *byte {
-            0x1a => 0x1c,
-            0x1c => 0x7f,
-            0x7f => 0x1a,
-            other => other,
-        };
     }
 }
 
@@ -367,19 +346,16 @@ const fn wide(singles: &'static [(u8, u8, u16)], text: &str) -> WidePage {
             place += 1;
         }
     }
-    WidePage { singles, pairs, turns_controls: false }
+    WidePage { singles, pairs }
 }
 
 const HALF_WIDTH: (u8, u8, u16) = (0xa1, 0xdf, 0xff61);
 const NEVER_OPENS: (u8, u8, u16) = (0xa0, 0xa0, UNKNOWN);
 
-static PAGE_932: WidePage = WidePage {
-    turns_controls: !cfg!(windows),
-    ..wide(
-        if cfg!(windows) { &[HALF_WIDTH, NEVER_OPENS, (0x80, 0x80, 0x80)] } else { &[HALF_WIDTH, NEVER_OPENS] },
-        include_str!("tables/932.txt"),
-    )
-};
+static PAGE_932: WidePage = wide(
+    if cfg!(windows) { &[HALF_WIDTH, NEVER_OPENS, (0x80, 0x80, 0x80)] } else { &[HALF_WIDTH, NEVER_OPENS] },
+    include_str!("tables/932.txt"),
+);
 static PAGE_936: WidePage = wide(
     if cfg!(windows) { &[(0x80, 0x80, 0x20ac)] } else { &[(0x80, 0x80, 0x20ac), (0xff, 0xff, 0xf8f5)] },
     include_str!("tables/936.txt"),

@@ -79,7 +79,8 @@ func monthTitle(stamp, now) {
 
 func dayTitle(stamp, now) = formatDate(stamp, showYear(stamp, now) ? "yMMMMd" : "MMMMd", appLocale.language)
 
-let monthHeight = 33
+let mediaTop = 6
+let monthHeight = 30
 
 func gridRows() = mediaGridRows(data, mediaColumns(width), hint)
 func grid() = mediaGrid(width, profileMonths())
@@ -123,7 +124,7 @@ on liveScroll(phase, y, id, t) {
                 dateRows = gridRows()
                 dateSections = sectionOffsets(dateRows, grid.line)
             }
-            let stamp = topPhoto(dateRows, dateSections, grid.line, max(0, y - 7))
+            let stamp = topPhoto(dateRows, dateSections, grid.line, max(0, y - mediaTop))
             if stamp != scrollStamp { scrollStamp = stamp }
             if dateShown != (stamp != nil) { dateShown = stamp != nil }
             debounce("scrollDate", 1) { dateShown = false }
@@ -325,7 +326,7 @@ component SkeletonGrid() {
                 }
             }.justify(.start).align(.top).padding(leading: grid.left).frame(height: grid.line).fillWidth()
         }
-    }.padding(top: profileMonths() ? 7 + monthHeight : 0).fillWidth().id("skeleton")
+    }.padding(top: profileMonths() ? mediaTop + monthHeight : 0).fillWidth().id("skeleton")
 }
 
 ZStack {
@@ -348,7 +349,7 @@ ZStack {
             let labels = ["gif": l10n("Chat.List.GIF"), "video": l10n("VoiceOver.Common.Video"), "photo": l10n("VoiceOver.Common.Photo")]
             let months = profileMonths()
             List(spacing: 0) {
-                if months { Spacer().frame(height: 7).id("media.top") }
+                if months { Spacer().frame(height: mediaTop).id("media.top") }
                 for row in monthRows(gridRows(), months) key row.id {
                     if row.timestamp != nil {
                         MediaMonthHeader(text: months ? monthTitle(row.timestamp, floor(app.now())) : formatDate(row.timestamp, "yMMMM", appLocale.language), ink: mediaSection(data),

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 use telegram_characters::canonical;
@@ -36,6 +37,15 @@ pub struct Selection {
     pub attributes: Vec<Mark>,
 }
 
+fn url_span(range: Range<usize>, payload: usize) -> Span {
+    Span {
+        start: range.start as isize,
+        end: range.end as isize,
+        kind: Style::Url,
+        payload,
+    }
+}
+
 fn links(
     source: &[u16],
     cuts: &[usize],
@@ -43,25 +53,64 @@ fn links(
     urls: &[&str],
     out: &mut Vec<Span>,
 ) -> Option<()> {
+    let start = *cuts.first()?;
+    let end = *cuts.last()?;
     let mut events = Vec::new();
     for (i, m) in marks.iter().enumerate() {
         if m.kind == Kind::Link && m.range.end <= source.len() && m.range.start < m.range.end {
             urls.get(m.payload)?;
-            events.push((m.range.start, i, true));
-            events.push((m.range.end, i, false));
+            if m.range.start.max(start) >= m.range.end.min(end) {
+                continue;
+            }
+            events.push((m.range.start, true, i));
+            events.push((m.range.end, false, i));
         }
     }
     if events.is_empty() {
         return Some(());
     }
     events.sort_unstable();
+    let keys: Vec<_> = urls.iter().map(|_| OnceCell::new()).collect();
+    let key = |i: usize| keys[i].get_or_init(|| canonical(urls[i])).as_ref();
+    let matches = |shown: &[u16], payload: usize| {
+        if let Some(&first) = urls[payload].as_bytes().first()
+            && first.is_ascii()
+            && shown[0] < 128
+            && u16::from(first) != shown[0]
+        {
+            return false;
+        }
+        let url = key(payload);
+        if shown.iter().all(|&u| u < 128) {
+            return shown.len() == url.len()
+                && shown.iter().copied().eq(url.bytes().map(u16::from));
+        }
+        canonical(&String::from_utf16_lossy(shown)) == url
+    };
+    let (intervals, _) = events.as_chunks::<2>();
+    if intervals.iter().all(|[open, close]| open.2 == close.2) {
+        let mut pairs = cuts.windows(2).peekable();
+        for [(_, _, index), _] in intervals {
+            let m = &marks[*index];
+            while let Some(pair) = pairs.next_if(|p| p[0] < m.range.end) {
+                if pair[0] < m.range.start {
+                    continue;
+                }
+                let range = pair[0]..pair[1];
+                if !matches(&source[range.clone()], m.payload) {
+                    out.push(url_span(range, m.payload));
+                }
+            }
+        }
+        return Some(());
+    }
+
     let mut events = events.into_iter().peekable();
-    let keys: Vec<_> = urls.iter().map(|url| canonical(url)).collect();
     let mut active = BTreeMap::<&str, BTreeSet<usize>>::new();
     let mut latest = BTreeSet::new();
     for pair in cuts.windows(2) {
-        while let Some((_, i, start)) = events.next_if(|e| e.0 <= pair[0]) {
-            let group = active.entry(&keys[marks[i].payload]).or_default();
+        while let Some((_, start, i)) = events.next_if(|e| e.0 <= pair[0]) {
+            let group = active.entry(key(marks[i].payload)).or_default();
             if let Some(old) = group.last() {
                 latest.remove(old);
             }
@@ -75,20 +124,10 @@ fn links(
             }
         }
         let range = pair[0]..pair[1];
-        if latest.is_empty() {
-            continue;
-        }
-        let shown = String::from_utf16_lossy(&source[range.clone()]);
-        let key = canonical(&shown);
         for &i in latest.iter().rev() {
             let payload = marks[i].payload;
-            if keys[payload] != key {
-                out.push(Span {
-                    start: range.start as isize,
-                    end: range.end as isize,
-                    kind: Style::Url,
-                    payload,
-                });
+            if !matches(&source[range.clone()], payload) {
+                out.push(url_span(range, payload));
                 break;
             }
         }
@@ -120,18 +159,12 @@ pub fn copy(
     use Kind::*;
     let end = start.checked_add(fragment.len())?;
     source.get(start..end)?;
-    let mut cuts = vec![start, end];
     let mut styles = Vec::new();
     let mut emojis = Vec::new();
+    let mut has_links = false;
     for m in marks {
+        has_links |= m.kind == Link;
         let block = matches!(m.kind, Pre | Quote);
-        if !block {
-            for at in [m.range.start, m.range.end] {
-                if start < at && at < end {
-                    cuts.push(at);
-                }
-            }
-        }
         let range = m.range.start.max(start)..m.range.end.min(end);
         if range.is_empty() || (block && m.range.end > source.len()) {
             continue;
@@ -158,18 +191,33 @@ pub fn copy(
             }),
         }
     }
-    cuts.sort_unstable();
-    cuts.dedup();
+    let mut cuts = Vec::new();
+    if has_links || emojis.iter().any(|m| m.range.len() > 1) {
+        cuts.extend([start, end]);
+        for m in marks.iter().filter(|m| !matches!(m.kind, Pre | Quote)) {
+            for at in [m.range.start, m.range.end] {
+                if start < at && at < end {
+                    cuts.push(at);
+                }
+            }
+        }
+        cuts.sort_unstable();
+        cuts.dedup();
+    }
     let mut edits = Vec::new();
     for m in &emojis {
-        if cuts.get(cuts.partition_point(|&p| p <= m.range.start)) != Some(&m.range.end) {
+        if m.range.len() > 1
+            && cuts.get(cuts.partition_point(|&p| p <= m.range.start)) != Some(&m.range.end)
+        {
             return None;
         }
         if m.kind == Replacement {
             edits.push((m.range.clone(), *replacements.get(m.payload)?, 0usize));
         }
     }
-    links(source, &cuts, marks, urls, &mut styles)?;
+    if has_links {
+        links(source, &cuts, marks, urls, &mut styles)?;
+    }
     let normalized = normalize(&styles, end, Priority::Input, |a, b| a == b);
     let mut attributes = Vec::with_capacity(normalized.len() + emojis.len());
     for (kind, style) in STYLES {
@@ -221,12 +269,19 @@ fn restore(
         removed = removed.checked_add(range.len())?;
         *after = range.end.checked_add(size)?.checked_sub(removed)?;
     }
-    let moved = |p: usize| {
-        let n = edits.partition_point(|e| e.0.end <= p);
-        if n == 0 {
+    let mut applied = 0;
+    let mut moved = |p: usize| {
+        let finished = |i: usize| edits.get(i).is_some_and(|e| e.0.end <= p);
+        if finished(applied) {
+            applied += 1;
+        }
+        if (applied > 0 && !finished(applied - 1)) || finished(applied) {
+            applied = edits.partition_point(|e| e.0.end <= p);
+        }
+        if applied == 0 {
             Some(p - start)
         } else {
-            let (r, _, after) = &edits[n - 1];
+            let (r, _, after) = &edits[applied - 1];
             after.checked_add(p - r.end)
         }
     };

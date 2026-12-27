@@ -140,8 +140,11 @@ public final class ChatInputTextView: PlatformTextEditorHost {
     private var hasTokenTemporaryAttributes = false
     private var spoilerLayoutOrigin: CGPoint?
 
-    private let settingsKey = "TGGrowingTextView"
-    
+    @TypingChoice(key: "AutomaticBulletListEnabled", isOnAtFirst: true) var isAutomaticBulletListEnabled
+    @TypingChoice(key: "AutomaticNumberedListEnabled", isOnAtFirst: true) var isAutomaticNumberedListEnabled
+    @TypingChoice(key: "AutomaticDashConversionEnabled", isOnAtFirst: true) var isAutomaticDashConversionEnabled
+    @TypingChoice(key: "AutomaticDateDetectionEnabled1", isOnAtFirst: false) var isAutomaticDateDetectionEnabled
+
     private var placeholder: EditablePlaceholderLabel?
     public var placeholderMaxLines: Int32 = 1 {
         didSet {
@@ -1147,56 +1150,15 @@ extension ChatInputTextView {
             self?.delegate?.inputViewResponderDidUpdate()
         }
     }
+}
 
-    var isAutomaticBulletListEnabled: Bool {
-        get {
-            let key = "AutomaticBulletListEnabled\(settingsKey)"
-            if UserDefaults.settings.object(forKey: key) == nil {
-                return true
-            }
-            return UserDefaults.settings.bool(forKey: key)
-        }
-        set {
-            UserDefaults.settings.set(newValue, forKey: "AutomaticBulletListEnabled\(settingsKey)")
-        }
-    }
+@propertyWrapper
+struct TypingChoice {
+    let key: String
+    let isOnAtFirst: Bool
 
-    var isAutomaticNumberedListEnabled: Bool {
-        get {
-            let key = "AutomaticNumberedListEnabled\(settingsKey)"
-            if UserDefaults.settings.object(forKey: key) == nil {
-                return true
-            }
-            return UserDefaults.settings.bool(forKey: key)
-        }
-        set {
-            UserDefaults.settings.set(newValue, forKey: "AutomaticNumberedListEnabled\(settingsKey)")
-        }
-    }
-
-    var isAutomaticDashConversionEnabled: Bool {
-        get {
-            let key = "AutomaticDashConversionEnabled\(settingsKey)"
-            if UserDefaults.settings.object(forKey: key) == nil {
-                return true
-            }
-            return UserDefaults.settings.bool(forKey: key)
-        }
-        set {
-            UserDefaults.settings.set(newValue, forKey: "AutomaticDashConversionEnabled\(settingsKey)")
-        }
-    }
-
-    var isAutomaticDateDetectionEnabled: Bool {
-        get {
-            let key = "AutomaticDateDetectionEnabled1\(settingsKey)"
-            if UserDefaults.settings.object(forKey: key) == nil {
-                return false
-            }
-            return UserDefaults.settings.bool(forKey: key)
-        }
-        set {
-            UserDefaults.settings.set(newValue, forKey: "AutomaticDateDetectionEnabled1\(settingsKey)")
-        }
+    var wrappedValue: Bool {
+        get { UserDefaults.settings.object(forKey: key + "TGGrowingTextView") == nil ? isOnAtFirst : UserDefaults.settings.bool(forKey: key + "TGGrowingTextView") }
+        nonmutating set { UserDefaults.settings.set(newValue, forKey: key + "TGGrowingTextView") }
     }
 }

@@ -810,7 +810,7 @@ impl<'a> Parser<'a, '_> {
                 && let Some(end) = bulk::array_end(self.bytes, self.offset, closing)
             {
                 self.scanned = end;
-                if end - self.offset >= border {
+                if end < self.bytes.len() && end - self.offset >= border {
                     let run =
                         bulk::spread(self.bytes, self.offset..end, &self.hint, threads, self.budget.values, numbers);
                     self.accept(run, width, count);

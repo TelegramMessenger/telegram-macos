@@ -81,6 +81,37 @@ impl Text<'_> {
         Some(&values[..count])
     }
 
+    pub fn row_offsets(&self, width: usize, height: usize, is_cancelled: crate::IsCancelled) -> Option<Vec<usize>> {
+        let mut offsets = Vec::with_capacity(height);
+        offsets.push(self.place);
+        let mut left = width;
+        let mut previous = 0;
+        for (i, bytes) in self.bytes[self.place..].as_chunks::<BLOCK>().0.iter().enumerate() {
+            if i % 1024 == 0 && is_cancelled() {
+                return None;
+            }
+            if bytes.contains(&b'#') {
+                break;
+            }
+            let digits = mask(&bytes.map(|byte| u8::from(byte.is_ascii_digit())));
+            let mut ends = !digits & (digits << 1 | previous);
+            previous = digits >> 63;
+            while ends.count_ones() as usize >= left {
+                for _ in 1..left {
+                    ends &= ends - 1;
+                }
+                offsets.push(self.place + i * BLOCK + ends.trailing_zeros() as usize);
+                if offsets.len() == height {
+                    return Some(offsets);
+                }
+                ends &= ends - 1;
+                left = width;
+            }
+            left -= ends.count_ones() as usize;
+        }
+        Some(Vec::new())
+    }
+
     fn bit(&mut self) -> Option<u16> {
         let byte = self.skip_spaces()?;
         self.place += 1;

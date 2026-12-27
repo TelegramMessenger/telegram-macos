@@ -6,20 +6,19 @@ import LoomTelegram
 final class FormCapabilityTests: XCTestCase {
     func testDateAndTimeMatchTheLegacyDateFormatters() {
         let f = LoomLibraries.standard
-        let legacyDateTime = DateFormatter()
+        func legacy(_ date: DateFormatter.Style, _ time: DateFormatter.Style) -> DateFormatter {
+            let formatter = DateFormatter()
+            (formatter.locale, formatter.dateStyle, formatter.timeStyle) = (SystemLocale.dates, date, time)
+            return formatter
+        }
+        let legacyDateTime = legacy(.medium, .short)
         legacyDateTime.doesRelativeDateFormatting = true
-        legacyDateTime.dateStyle = .medium
-        legacyDateTime.timeStyle = .short
-        let legacyTime = DateFormatter()
-        legacyTime.dateStyle = .none
-        legacyTime.timeStyle = .short
+        let legacyTime = legacy(.none, .short)
         let now = Date().timeIntervalSince1970.rounded()
         #if os(macOS)
         func dateTime(_ date: Date) -> String { legacyDateTime.string(from: date) }
         #else
-        let day = DateFormatter()
-        day.dateStyle = .medium
-        day.timeStyle = .none
+        let day = legacy(.medium, .none)
         let nearDays = [now: "Today", now + 86400: "Tomorrow", now - 86400: "Yesterday"]
         func dateTime(_ date: Date) -> String {
             let text = legacyDateTime.string(from: date)

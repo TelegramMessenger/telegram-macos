@@ -4,14 +4,18 @@ mod tests;
 
 use crate::{
     Dict, File, Object, PageBox,
-    budget::Budget,
+    budget::{Bill, Budget},
     canvas::Brush,
     color::{Color, ColorSpace},
-    function::Function,
+    function::{Function, LANES, Row},
     matrix::Matrix,
 };
 use mesh::{Mesh, Sheet};
 use path_raster::Point;
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+
+const MOST_KNOWN: usize = 64;
+const LEAST_ROW: usize = 4;
 
 pub(crate) struct Shading<'a> {
     pub(crate) bounds: Option<PageBox>,
@@ -20,10 +24,35 @@ pub(crate) struct Shading<'a> {
     kind: Kind<'a>,
 }
 
+struct Known<'a> {
+    values: Dict<'a>,
+    resources: Dict<'a>,
+    shading: Shading<'a>,
+    bill: Bill,
+}
+
+impl<'a> Known<'a> {
+    fn is_for(&self, values: &Dict<'a>, resources: &Dict<'a>) -> bool {
+        Rc::ptr_eq(&self.values.0, &values.0) && Rc::ptr_eq(&self.resources.0, &resources.0)
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Gradients<'a>(VecDeque<Known<'a>>);
+
+impl<'a> Gradients<'a> {
+    fn insert(&mut self, known: Known<'a>) {
+        if self.0.len() == MOST_KNOWN {
+            self.0.pop_front();
+        }
+        self.0.push_back(known);
+    }
+}
+
 enum Kind<'a> {
-    Plain { place: Matrix, domain: [f64; 4], source: Box<Source<'a>> },
-    Line(Gradient, f64),
-    Rings(Gradient, Circles),
+    Plain { place: Matrix, domain: [f64; 4], source: Box<Source<'a>>, row: Option<RefCell<Row>> },
+    Line(Rc<Gradient>, f64),
+    Rings(Rc<Gradient>, Circles),
     Mesh(Sheet),
 }
 
@@ -53,6 +82,7 @@ struct Gradient {
     pixels: Box<[[u8; 4]; BACKGROUND + 1]>,
 }
 
+#[derive(Clone, Copy)]
 struct Circles {
     first: f64,
     grow: f64,
@@ -111,6 +141,40 @@ impl<'a> Shading<'a> {
         height: usize,
     ) -> Option<Self> {
         let values = file.dictionary(object)?;
+        if let Some(back) = matrix.inverse()
+            && let Some(known) = file.gradients.0.iter().find(|known| known.is_for(&values, resources))
+            && file.budget.repeat(&known.bill)
+        {
+            return known.shading.gradient().map(|shading| Self { back, ..shading });
+        }
+        let (shading, bill) =
+            Budget::record(file, |file| Self::build(object, &values, resources, file, matrix, [width, height]));
+        let shading = shading?;
+        if let Some(copy) = shading.gradient()
+            && let Some(bill) = bill.filter(Bill::is_small)
+        {
+            file.gradients.insert(Known { values, resources: resources.clone(), shading: copy, bill });
+        }
+        Some(shading)
+    }
+
+    fn gradient(&self) -> Option<Self> {
+        let kind = match &self.kind {
+            Kind::Line(gradient, size) => Kind::Line(gradient.clone(), *size),
+            Kind::Rings(gradient, circles) => Kind::Rings(gradient.clone(), *circles),
+            _ => return None,
+        };
+        Some(Self { kind, ..*self })
+    }
+
+    fn build(
+        object: Option<&Object<'a>>,
+        values: &Dict<'a>,
+        resources: &Dict<'a>,
+        file: &mut File<'a>,
+        matrix: Matrix,
+        [width, height]: [usize; 2],
+    ) -> Option<Self> {
         let space = ColorSpace::read(values.get("ColorSpace"), resources, file)?;
         if space.components() == 0 {
             return None;
@@ -136,7 +200,8 @@ impl<'a> Shading<'a> {
             1 if source.function.is_some() => {
                 let place = Matrix(file.matrix(values.get("Matrix"))).inverse()?;
                 let domain = domain.first_chunk().copied().unwrap_or([0., 1., 0., 1.]);
-                Kind::Plain { place, domain, source: Box::new(source) }
+                let row = source.function.as_ref().and_then(|function| function.row(2)).map(RefCell::new);
+                Kind::Plain { place, domain, source: Box::new(source), row }
             }
             ty @ (2 | 3) if source.function.is_some() && places.len() >= ty as usize * 2 && domain.len() >= 2 => {
                 back?;
@@ -151,7 +216,7 @@ impl<'a> Shading<'a> {
                 let way = [places[ty as usize] - start[0], places[ty as usize + 1] - start[1]];
                 let size = way[0] * way[0] + way[1] * way[1];
                 let pixels = Box::new(std::array::from_fn(|i| colors[i].map(|v| (v * 255.0 + 0.5) as u8)));
-                let gradient = Gradient { start, way, extend, colors, pixels };
+                let gradient = Rc::new(Gradient { start, way, extend, colors, pixels });
                 if ty == 2 {
                     Kind::Line(gradient, size)
                 } else {
@@ -163,7 +228,7 @@ impl<'a> Shading<'a> {
             ty @ 4..=7 => {
                 let stream = file.stream(object)?;
                 let bytes = file.data(&stream)?;
-                let mesh = Mesh::read(ty, &bytes, &values, file, &source)?;
+                let mesh = Mesh::read(ty, &bytes, values, file, &source)?;
                 back?;
                 Kind::Mesh(mesh.paint(matrix, width, height, clear, &mut file.budget)?)
             }
@@ -182,16 +247,37 @@ impl Brush for Shading<'_> {
         let left = x as f64 + 0.5;
         let center = y as f64 + 0.5;
         match &self.kind {
-            Kind::Plain { place, domain, source } => {
-                for (i, pixel) in colors.iter_mut().enumerate() {
+            Kind::Plain { place, domain, source, row } => {
+                let place = |i: usize| {
                     let point = self.back.apply([left + i as f64, center]);
-                    if !self.contains(point) {
-                        *pixel = [0.; 4];
-                        continue;
-                    }
                     let [u, v] = place.apply(point);
-                    *pixel = if u >= domain[0] && u <= domain[1] && v >= domain[2] && v <= domain[3] {
-                        source.color(&[u, v], budget)
+                    let inside = u >= domain[0] && u <= domain[1] && v >= domain[2] && v <= domain[3];
+                    (self.contains(point), inside, [u, v])
+                };
+                if let (Some(row), Some(function), true) = (row, &source.function, colors.len() >= LEAST_ROW) {
+                    let row = &mut *row.borrow_mut();
+                    for (part, pixels) in colors.chunks_mut(LANES).enumerate() {
+                        let places: [_; LANES] = std::array::from_fn(|i| place(part * LANES + i));
+                        function.prepare(row, &[places.map(|(.., [u, _])| u), places.map(|(.., [_, v])| v)]);
+                        for (i, (pixel, (seen, inside, _))) in pixels.iter_mut().zip(places).enumerate() {
+                            *pixel = if !seen {
+                                [0.; 4]
+                            } else if inside {
+                                let mut output = [0.; 32];
+                                source.space.color(function.take(row, i, &mut output, budget), budget)
+                            } else {
+                                self.clear
+                            };
+                        }
+                    }
+                    return;
+                }
+                for (i, pixel) in colors.iter_mut().enumerate() {
+                    let (seen, inside, point) = place(i);
+                    *pixel = if !seen {
+                        [0.; 4]
+                    } else if inside {
+                        source.color(&point, budget)
                     } else {
                         self.clear
                     };

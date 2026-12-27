@@ -71,26 +71,11 @@ final class AvatarVideoFiles {
 }
 
 func avatarMediaResourcePath(context: any AccountContextProtocol, fileReference: FileMediaReference) -> Signal<String, AvatarMediaPreparationError> {
-    let mediaBox = context.account.postbox.mediaBox
-    let resource = fileReference.media.resource
-    let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: fileReference.userLocation, userContentType: fileReference.userContentType, reference: fileReference.resourceReference(resource), statsCategory: fileReference.media.isVideo ? .video : .file)
-    let completedFetch = Signal<Void, AvatarMediaPreparationError> { subscriber in
-        fetch.start(error: { _ in
-            subscriber.putError(.generic)
-        }, completed: {
-            subscriber.putNext(())
-            subscriber.putCompletion()
-        })
-    }
-    return completedFetch |> mapToSignal { _ in
-        mediaBox.resourceData(resource) |> filter { $0.complete } |> map { data -> String? in
-            return MediaBoxContent.temporaryCopy(path: data.storagePath, fileName: fileReference.media.isVideo ? "avatar.mp4" : "avatar.jpg")
-        } |> castError(AvatarMediaPreparationError.self) |> mapToSignal { path -> Signal<String, AvatarMediaPreparationError> in
-            if let path = path {
-                return .single(path)
-            } else {
-                return .fail(.generic)
-            }
-        } |> then(.fail(.generic)) |> take(1)
-    }
+    let name = fileReference.media.isVideo ? "avatar.mp4" : "avatar.jpg"
+    return MediaExport(fileReference, from: context.account.postbox, for: context.window).download()
+        |> deliverOn(Queue())
+        |> mapError { _ in .generic }
+        |> mapToSignal { MediaBoxContent.temporaryCopy(path: $0.storagePath, fileName: name).map { .single($0) } ?? .complete() }
+        |> then(.fail(.generic))
+        |> take(1)
 }

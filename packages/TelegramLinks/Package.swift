@@ -8,10 +8,12 @@ let package = Package(
     products: [.library(name: "TelegramLinks", targets: ["TelegramLinks"])],
     dependencies: [
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(name: "TelegramLinks", dependencies: [
             .product(name: "SharedCore", package: "SharedCore"),
+            .product(name: "TelegramRust", package: "TelegramRust"),
         ]),
         .testTarget(name: "TelegramLinksTests", dependencies: ["TelegramLinks"]),
     ]

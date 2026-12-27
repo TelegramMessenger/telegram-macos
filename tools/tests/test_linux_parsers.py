@@ -3,6 +3,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -192,6 +193,43 @@ class SuiteTests(unittest.TestCase):
                 self.assertFalse(sibling.exists())
                 self.assertFalse(other.exists())
 
+    def test_windows_uses_the_built_bridge_and_keeps_other_environment_settings(self):
+        with tempfile.TemporaryDirectory(prefix="source tree ") as folder:
+            root = Path(folder).resolve()
+            package = root / "packages/Demo"
+            package.mkdir(parents=True)
+            (package / "Package.swift").write_text("let package = 1")
+            prefix = ["container", "run"]
+            for platform in ("linux", "windows"):
+                for bridge in (False, True):
+                    for widget in (False, True):
+                        for override in (None, "caller library"):
+                            entry = {"package": "Demo", "suite": "DemoTests", "rust_bridge": bridge}
+                            manifest = {"name": "Demo", "targets": [
+                                target("DemoTests", *([{"product": ["WidgetSandbox", "WidgetSandbox", None, None]}] if widget else []), kind="test"),
+                            ]}
+                            with self.subTest(platform=platform, bridge=bridge, widget=widget, override=override), \
+                                    mock.patch.multiple(tool, ROOT=root, PLATFORM=platform), \
+                                    mock.patch.dict(tool.os.environ, {"KEEP": "present", "WIDGET_SANDBOX_DEBUG_UNOPTIMIZED": "original"}), \
+                                    mock.patch.object(tool, "described", return_value=manifest), mock.patch.object(tool.subprocess, "run") as run:
+                                tool.os.environ.pop("LOOM_PORTABLE_WEBP", None)
+                                tool.os.environ.pop("LOOM_RUST_LIBRARY", None)
+                                if override is not None:
+                                    tool.os.environ["LOOM_RUST_LIBRARY"] = override
+                                expected = dict(tool.os.environ)
+                                run.return_value.returncode = 1
+                                self.assertEqual(tool.run(entry, root, prefix)[2], "failed")
+                                self.assertEqual(run.call_args.args[0][:3], [*prefix, "swift"])
+                                self.assertEqual(dict(tool.os.environ), expected)
+                                if platform == "windows" and (bridge or widget):
+                                    if bridge:
+                                        expected.setdefault("LOOM_RUST_LIBRARY", str(root / "rust/app/build"))
+                                    if widget:
+                                        expected["WIDGET_SANDBOX_DEBUG_UNOPTIMIZED"] = "1"
+                                    self.assertEqual(run.call_args.kwargs["env"], expected)
+                                else:
+                                    self.assertIsNone(run.call_args.kwargs["env"])
+
     def test_listed_suites_and_submodules_exist(self):
         modules = (tool.ROOT / ".gitmodules").read_text()
         for entry in tool.SUITES:
@@ -201,6 +239,66 @@ class SuiteTests(unittest.TestCase):
 
 
 class SubmoduleTests(unittest.TestCase):
+    def test_bridge_sources_follow_selected_suite_and_shard_without_a_toolchain(self):
+        cases = [(["BoundedInflateTests"], True), (["HiddenSpaceTests"], True), (["LoomAudioPayloadTests"], True),
+                 (["BoundedMemoryTests"], False), (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "1"], False),
+                 (["ContentDigestTests", "BoundedInflateTests", "--shards", "2", "--shard", "2"], True)]
+        with mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
+            for args, needs in cases:
+                with self.subTest(args=args), mock.patch("sys.argv", ["test-linux-parsers", "--submodules", *args]), mock.patch("builtins.print") as output:
+                    self.assertEqual(tool.main(), 0)
+                    self.assertEqual(output.call_args_list, [mock.call("packages/Loom")] if needs else [])
+
+    def test_bridge_runs_once_on_host_before_link_and_propagates_failure(self):
+        args = ["test-linux-parsers", "--prefix", "container", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]
+        with tempfile.TemporaryDirectory(prefix="source tree ") as folder, mock.patch("sys.argv", args), mock.patch("builtins.print"):
+            root = Path(folder)
+            crate = root / "packages/Loom/rust/bridge/Cargo.toml"
+            crate.parent.mkdir(parents=True)
+            with mock.patch.multiple(tool, ROOT=root), mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("ran a command")):
+                with self.assertRaisesRegex(SystemExit, "git submodule update --init -- packages/Loom"):
+                    tool.main()
+            crate.touch()
+            script = root / "rust/app/build.sh"
+            cases = [(args, False, ["ContentDigestTests", "bridge", "BoundedInflateTests", "PictureCompressionTests"]),
+                     (args, True, ["ContentDigestTests", "bridge"]),
+                     ([*args[:3], "QrStudioModelTests"], False, ["QrStudioModelTests"]),
+                     ([*args[:3], "LoomAudioPayloadTests"], False, ["bridge", "LoomAudioPayloadTests"])]
+            for selected, fail, expected in cases:
+                events = []
+
+                def command(argv, **kwargs):
+                    if argv[0] == "host-bash":
+                        self.assertEqual(argv, ["host-bash", str(script)])
+                        self.assertTrue(kwargs["check"])
+                        events.append("bridge")
+                        if fail:
+                            raise subprocess.CalledProcessError(1, argv)
+                    else:
+                        self.assertEqual((argv[0], argv[-1]), ("container", "--version"))
+                    return subprocess.CompletedProcess(argv, 0, stdout="version\n")
+
+                def suite(entry, scratch, prefix):
+                    self.assertEqual(prefix, ["container"])
+                    events.append(entry["suite"])
+                    return [], 1, "passed"
+
+                with self.subTest(args=selected, fail=fail), mock.patch("sys.argv", selected), mock.patch.multiple(tool, ROOT=root, run=suite, sandbox=lambda: {}), \
+                        mock.patch.object(tool.shutil, "which", return_value="host-bash"), mock.patch.object(tool.subprocess, "run", side_effect=command), \
+                        mock.patch.dict(tool.os.environ, {"GITHUB_STEP_SUMMARY": ""}):
+                    if fail:
+                        with self.assertRaises(subprocess.CalledProcessError):
+                            tool.main()
+                    else:
+                        self.assertEqual(tool.main(), 0)
+                    self.assertEqual(events, expected)
+
+    def test_suites_using_strings_request_loom_when_run_alone(self):
+        for suite in ("ColorPaletteTests", "SettingsUIAccountResetTests", "BrowserShortcutTests"):
+            with self.subTest(suite=suite):
+                command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "--submodules", suite]
+                self.assertIn("packages/Loom", subprocess.check_output(command, text=True).splitlines())
+
     def test_missing_submodule_is_named_before_anything_runs(self):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "packages/Loom").mkdir(parents=True)

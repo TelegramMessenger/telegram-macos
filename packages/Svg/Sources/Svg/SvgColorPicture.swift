@@ -1,14 +1,40 @@
 import Foundation
 import PathRaster
+import TelegramRust
+
+private final class SvgRustColorHandle {
+    let id: UInt64
+
+    init(_ id: UInt64) { self.id = id }
+
+    deinit { _ = loom_bridge_free(id) }
+}
 
 public struct SvgColorPicture {
     private static let mostBytes = 1 << 23, mostSide: Float = 8192
 
     public let size: CGSize
-    private let tree: SvgTree, frame: SvgFrame?, fonts: SvgFonts, reader: SvgPictureReader?
+    private let rust: SvgRustColorHandle?, data: [UInt8]
+    private let tree: SvgTree?, frame: SvgFrame?, fonts: SvgFonts, reader: SvgPictureReader?
 
     public init?(_ data: Data, fonts: @escaping SvgFonts = { _ in [] }, reader: SvgPictureReader? = nil) {
-        guard data.count <= Self.mostBytes, let tree = SvgTree([UInt8](data)) else { return nil }
+        guard data.count <= Self.mostBytes else { return nil }
+        let bytes = [UInt8](data)
+        let opened = telegram_svg_color_open(0, bytes, bytes.count)
+        guard let object = opened.object else { return nil }
+        if opened.length != 0 {
+            var dims = [UInt8](repeating: 0, count: 8)
+            guard telegram_svg_color_size(object, [], 0, &dims, dims.count) == TELEGRAM_RUST_DONE else {
+                _ = loom_bridge_free(object)
+                return nil
+            }
+            let width = SvgBytes.f32(dims, 0), height = SvgBytes.f32(dims, 4)
+            (self.rust, self.data, self.tree, self.frame, self.fonts, self.reader) = (SvgRustColorHandle(object), bytes, nil, nil, fonts, reader)
+            size = CGSize(width: CGFloat(width), height: CGFloat(height))
+            return
+        }
+        _ = loom_bridge_free(object)
+        guard let tree = SvgTree(bytes) else { return nil }
         let root = tree.elements[0]
         func side(_ name: String) -> Float? {
             guard let value = root[name], value.startsNumber(at: value.startIndex), value.last != UInt8(ascii: "%") else { return nil }
@@ -33,12 +59,31 @@ public struct SvgColorPicture {
             if size.y <= 0 { size.y = size.x / ratio }
         }
         guard size.x > 0, size.y > 0, size.x.isFinite, size.y.isFinite else { return nil }
-        (self.tree, self.frame, self.fonts, self.reader, self.size) = (tree, frame, fonts, reader, CGSize(width: CGFloat(size.x), height: CGFloat(size.y)))
+        (self.rust, self.data, self.tree, self.frame, self.fonts, self.reader, self.size) = (nil, bytes, tree, frame, fonts, reader, CGSize(width: CGFloat(size.x), height: CGFloat(size.y)))
     }
 
-    public func image(scale: CGFloat) -> SvgRasterImage? { SvgRasterCanvas(size: size, scale: scale).flatMap { image(on: $0, scale: scale) } }
+    public func image(scale: CGFloat) -> SvgRasterImage? {
+        if let rust {
+            var input = [UInt8]()
+            input.reserveCapacity(24)
+            SvgBytes.appendU64(&input, Double(scale).bitPattern)
+            SvgBytes.appendU64(&input, UInt64(1 << 24))
+            SvgBytes.appendU64(&input, UInt64(1 << 28))
+            guard let raw = telegram_svg_color_image(rust.id, input, input.count).bytes, let tag = raw.first else { return nil }
+            if tag == 1, raw.count >= 9 {
+                let width = Int(SvgBytes.u32(raw, 1)), height = Int(SvgBytes.u32(raw, 5))
+                let pixels = Array(raw.dropFirst(9))
+                guard pixels.count == width * height * 4 else { return nil }
+                return SvgRasterImage(width: width, height: height, bytesPerRow: width * 4, pixels: pixels)
+            }
+            if tag != 3 { return nil }
+        }
+        return SvgRasterCanvas(size: size, scale: scale).flatMap { image(on: $0, scale: scale) }
+    }
 
     func image(on canvas: SvgRasterCanvas, scale: CGFloat) -> SvgRasterImage? {
+        guard let tree = tree ?? SvgTree(data) else { return nil }
+        let frame = self.frame ?? SvgFrame(tree.elements[0]["viewBox"])
         canvas.store.reader = reader
         SvgPainter(tree, canvas, fonts).paint(SIMD2(Float(size.width), Float(size.height)), frame, scale: scale)
         return canvas.image()

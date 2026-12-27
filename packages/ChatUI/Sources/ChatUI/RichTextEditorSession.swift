@@ -614,7 +614,8 @@ final class EditorSession: LoomDraftSession, LoomScreenLibrary {
             deliver(text: fallback.text, attributes: attributes, silent: snapshot.silent, schedule: nil)
         case "stripFormatting":
             guard case let .rich(instantPage) = snapshot.composed else { return }
-            let (text, entities) = richTextPlainPreview(from: instantPage)
+            let (text, marks) = richTextPlainPreview(from: instantPage)
+            let entities = marks.filter { if case .CustomEmoji = $0.type { return false } else { return true } }
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
             deliver(text: text, attributes: entities.isEmpty ? [] : [TextEntitiesMessageAttribute(entities: entities)], silent: snapshot.silent, schedule: snapshot.schedule)
         case "direct":

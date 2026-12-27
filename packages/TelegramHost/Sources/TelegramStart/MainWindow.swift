@@ -4,7 +4,9 @@ import FeatureNavigation
 import Foundation
 import InputDataUI
 import LoomUI
+import SwiftSignalKit
 import TelegramContext
+import TelegramUtils
 import WebAppUI
 
 final class MainWindow {
@@ -14,6 +16,7 @@ final class MainWindow {
     private let panes: MainPanes<StartContext>
     private let ordinaryEmpty: LoomScreenHost
     private var empty: LoomScreenHost
+    private let title = MetaDisposable()
 
     init(_ context: StartContext, window: PortableWindow, first: LaunchNavigation?) {
         let empty = HiddenChatsCoordinator.emptyPage(context, isPrivate: false)
@@ -44,6 +47,7 @@ final class MainWindow {
         context.sharedContext.showRunning(in: context)
         BrowserStateContext.focus([context.account.id])
         appearance.applyTheme()
+        title.set(mainWindowTitle(context).start(next: { [weak window] in window?.setTitle($0) }))
         DispatchQueue.main.async { shell.preloadNews() }
     }
 
@@ -58,6 +62,8 @@ final class MainWindow {
     func saveChat(until deadline: DispatchTime) { ChatController<StartContext>.binding(pages.controller)?.saveBeforeLeaving(until: deadline) }
 
     func close() {
+        title.dispose()
+        shell.context.window.setTitle(appName)
         panes.columns.split.view.removeFromSuperview()
         BrowserStateContext.focus([])
     }

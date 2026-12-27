@@ -1,10 +1,10 @@
 component DatePill(row, f, counter, motion, glass) {
     ZStack(alignment: .topLeading) {
         if row.mediaDate {
-            Text(row.title).font(size: 14, weight: .semibold).color("serviceText").lineLimit(1)
-                .padding(h: 13).frame(height: 28).background("#00000056").cornerRadius(14)
+            Text(row.title).font(size: 13, weight: .semibold).color("serviceText").lineLimit(1)
+                .padding(h: 12).frame(height: 25).background("#00000056").cornerRadius(12.5)
                 .opacity(row.shown ? 1 : 0).animation(duration: motion, curve: "linear")
-                .margin(top: 11).hitThrough().accessibility(role: "none")
+                .margin(top: 10).hitThrough().accessibility(role: "none")
         } else {
             ZStack(alignment: .topLeading) {
                 if glass {

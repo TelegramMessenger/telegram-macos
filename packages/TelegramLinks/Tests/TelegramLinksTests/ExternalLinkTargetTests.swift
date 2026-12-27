@@ -105,6 +105,7 @@ final class ExternalLinkTargetTests: XCTestCase {
             let target = try XCTUnwrap(ExternalLinkTarget(input, isEmail: { _ in false }))
             XCTAssertEqual(target.idnASCIIHost, "xn--bcher-kva.example", input)
         }
+        XCTAssertEqual(try XCTUnwrap(ExternalLinkTarget("https://%CD%B8.example", isEmail: { _ in false })).idnASCIIHost, "\u{378}.example")
         let target = try XCTUnwrap(ExternalLinkTarget("https://example.org", isEmail: { _ in false }))
         XCTAssertNil(target.idnASCIIHost)
     }

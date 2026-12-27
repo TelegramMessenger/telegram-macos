@@ -478,6 +478,7 @@ def recorded():
             lines += [f"reject {x} {p}", f"rejectScript {x} {p} 0 1 {h('https://a.example')}"]
         lines += [f"sensitive {x}", f"response {x} - 0 {h('https://a.example')}", f"accepts {x} 0 1 0 - -", f"permits {x} 0 0 -"]
     lines += ["proxy event", "proxy login"]
+    lines += [f"originUrl {h('https://%00.com/a')}", f"tgLink {h('/a%20[b]?c=%20d%')} {h('https://t.me/')}"]
     letters = [(0xdf, 0xf6), (0xf8, 0x131), (0x134, 0x13e), (0x141, 0x148), (0x14a, 0x17e), (0x3ac, 0x3ce), (0x430, 0x45f), (0x491, 0x491),
                (0x3041, 0x3096), (0x30a1, 0x30fa), (0x30fc, 0x30fe), (0x3400, 0x4dbf), (0x4e00, 0x9fff), (0xac00, 0xd7a3)]
     for first, last in letters:
@@ -556,7 +557,7 @@ fixed = len(lines)
 lines += [line(kind) for kind in ALL for _ in range(200)]
 lines += [line(rng.choice(OFTEN) if rng.random() < 0.7 else rng.choice(ALL)) for _ in range(args.count)]
 different = []
-apart = {"key order": [], "host refused only by Rust": []}
+apart = {"key order": [], "host refused only by Rust": [], "address read by one side, refused by both": []}
 crashed = {"swift": 0, "rust": 0}
 kinds = {}
 for start in range(0, len(lines), 5000):
@@ -576,6 +577,8 @@ for start in range(0, len(lines), 5000):
             apart["key order"].append((text_, x, y))
         elif x != y and stricter(text_, x, y):
             apart["host refused only by Rust"].append((text_, x, y))
+        elif name == "www" and {x, y} == {"0", "none"}:
+            apart["address read by one side, refused by both"].append((text_, x, y))
         elif x != y:
             count[2] += 1
             different.append((text_, x, y))

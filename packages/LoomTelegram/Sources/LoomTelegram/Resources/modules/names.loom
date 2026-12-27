@@ -1,6 +1,18 @@
 let russianKeys = "йцукенгшщзфывапролдячсмить"
 let latinKeys = "qwertyuiopasdfghjklzxcvbnm"
 
+let accentedLetters = "àáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặḃḅḇçćĉċčḉďḋḍḏḑḓèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệḟĝğġģǧǵḡĥȟḣḥḧḩḫẖìíîïĩīĭįǐȉȋḭḯỉịĵǰķǩḱḳḵĺļľḷḹḻḽḿṁṃñńņňǹṅṇṉṋòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợṕṗŕŗřȑȓṙṛṝṟśŝşšșṡṣṥṧṩţťțṫṭṯṱẗùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữựṽṿŵẁẃẅẇẉẘẋẍýÿŷȳẏẙỳỵỷỹźżžẑẓẕё"
+let plainLetters = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbccccccddddddeeeeeeeeeeeeeeeeeeeeeeeeefggggggghhhhhhhhiiiiiiiiiiiiiiijjkkkkklllllllmmmnnnnnnnnnoooooooooooooooooooooooooooooooooopprrrrrrrrrssssssssssttttttttuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuvvwwwwwwwxxyyyyyyyyyyzzzzzzе"
+
+func plainLetter(letter) {
+    let at = indexOf(accentedLetters, letter)
+    return at < 0 ? letter : substring(plainLetters, at, at + 1)
+}
+
+func accents(text) = regexFindAll(text, "[à-ɏḁ-ỹё]", 4096) ?? []
+
+func plain(text, accents) = reduce(unique(accents), text, (plain, letter) => replace(plain, letter, plainLetter(letter)))
+
 func latinKey(key) {
     let at = indexOf(russianKeys, key)
     return at < 0 ? key : substring(latinKeys, at, at + 1)
@@ -10,15 +22,21 @@ func onLatinKeys(text) = join(map(range(count(text)), i => latinKey(substring(te
 
 export func typed(query) {
     let text = lower(query ?? "")
-    return unique(map([text, onLatinKeys(text)], text => splitWhitespace(text)))
+    let texts = [text, onLatinKeys(text)]
+    return unique(map(texts + map(texts, text => plain(text, accents(text))), text => splitWhitespace(text)))
 }
+
+func holds(text, typed) = any(typed, words => all(words, word => contains(text, word)))
+
+func fitsPlain(text, accents, typed) = !isEmpty(accents) && holds(plain(text, accents), typed)
 
 export func fits(name, typed) {
     let text = lower(name ?? "")
-    return any(typed, words => all(words, word => contains(text, word)))
+    return holds(text, typed) || fitsPlain(text, accents(text), typed)
 }
 
 export func matching(items, field, query) {
     let words = typed(query)
-    return filter(items ?? [], item => fits(item[field], words))
+    let rows = items ?? []
+    return count(rows) > 1000 ? filter(rows, item => holds(lower(item[field] ?? ""), words)) : filter(rows, item => fits(item[field], words))
 }

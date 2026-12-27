@@ -145,6 +145,15 @@ fn checked_end(bytes: &[u8]) -> Option<i64> {
     (!inside).then_some(end)
 }
 
+pub fn packets(bytes: &[u8]) -> Option<(Vec<Vec<u8>>, i64)> {
+    let end = checked_end(bytes)?;
+    let (mut walk, mut list) = (Walk::default(), Vec::new());
+    while let Some(packet) = walk.packet(bytes) {
+        list.push(packet.to_vec());
+    }
+    Some((list, end))
+}
+
 pub fn stored_samples(bytes: &[u8]) -> i64 {
     if bytes.len() <= 47 || !bytes[28..].starts_with(b"OpusHead") {
         return 0;

@@ -239,7 +239,10 @@ impl PositionEngine {
             out.lines_move_content = true;
             return clamp_i128((hit.top_px() as i128) - (lines.top_px as i128));
         }
-        if hold.allows_bottom_slack || hit.height_px() > lines.readable_px() {
+        if hold.allows_bottom_slack
+            || matches!(hold.reason, HoldReason::Opening(_, OpeningKind::Saved))
+            || hit.height_px() > lines.readable_px()
+        {
             return w;
         }
         let old_bottom_shifted =

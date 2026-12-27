@@ -130,8 +130,21 @@ fn same_language(languages: &[Cow<str>], a: usize, b: usize) -> bool {
     a == b || telegram_characters::is_same(name(a), name(b))
 }
 
+fn may_format(text: &[u8]) -> bool {
+    text.windows(2).fold(false, |found, pair| {
+        found
+            | (pair[0] == b'`')
+            | ((pair[0] == pair[1]) & matches!(pair[0], b'*' | b'_' | b'|' | b'~'))
+    })
+}
+
 pub fn split<'a>(draft: &str, marks: &[Mark], languages: &[&'a str], limit: usize) -> Messages<'a> {
-    let mut units: Vec<_> = draft.encode_utf16().collect();
+    let ascii = draft.is_ascii();
+    let mut units: Vec<_> = if ascii {
+        draft.bytes().map(u16::from).collect()
+    } else {
+        draft.encode_utf16().collect()
+    };
     let mut messages = Messages {
         languages: languages.iter().copied().map(Cow::Borrowed).collect(),
         ..Messages::default()
@@ -154,7 +167,11 @@ pub fn split<'a>(draft: &str, marks: &[Mark], languages: &[&'a str], limit: usiz
     let mut formatted = Vec::new();
     loop {
         let end = cut(draft, &units, start, limit, &mut clusters);
-        let retained = fragment(&mut units[start..end], !marks.is_empty());
+        let retained = if ascii {
+            trim(&units[start..end])
+        } else {
+            fragment(&mut units[start..end], !marks.is_empty())
+        };
         let range = start + retained.start..start + retained.end;
         let mut excluded = false;
         local.clear();
@@ -179,13 +196,17 @@ pub fn split<'a>(draft: &str, marks: &[Mark], languages: &[&'a str], limit: usiz
         let text_start = messages.text.len();
         let mark_start = messages.marks.len();
         formatted.clear();
-        markdown::apply(
-            &units[range],
-            &local,
-            &mut messages.text,
-            &mut messages.languages,
-            &mut formatted,
-        );
+        if ascii && local.is_empty() && !may_format(&draft.as_bytes()[range.clone()]) {
+            messages.text.extend_from_slice(&units[range]);
+        } else {
+            markdown::apply(
+                &units[range],
+                &local,
+                &mut messages.text,
+                &mut messages.languages,
+                &mut formatted,
+            );
+        }
         let applied = &messages.text[text_start..];
         let mut keep = trim(applied);
         if let Some(i) = applied[keep.end..]

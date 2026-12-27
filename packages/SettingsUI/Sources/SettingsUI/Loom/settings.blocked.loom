@@ -5,19 +5,24 @@ meta swipeBackUsesDistanceThreshold = true
 meta analytics = "settings.privacy.blocked"
 meta host = "SettingsUI.BlockedPeople"
 
+import account
 import navigate
 import blockedPeers
 import peers
 import ui
 import "./settings.peer-title.shared.loom"
 
+let grouped = accountInfoLayout == 1
 state data = ["ids": []] from blockedPeers.state()
 state list = [] from peers.get(data.ids)
+state me = nil from account.me()
 state removing = []
 state editing = false
 state bar = [["id": "edit", "title": "Navigation.Edit", "hidden": true]]
 
 func ready() = data.loading != nil
+// The account itself and the Telegram, Replies and Verification Codes chats, as in Telegram Desktop.
+func unblockable() = [me?.id ?? "", "777000", "1271266957", "489000"]
 func editBar() = [["id": "edit", "title": editing ? "Navigation.Done" : "Navigation.Edit", "hidden": count(data.ids) == 0]]
 
 on change(name) {
@@ -36,6 +41,8 @@ on barButton(id) {
     }
 }
 on open(id) { navigate.peer(id) }
+on block() { ui.pickPeer("picked", l10n("PrivacySettings.Desktop.BlockTitle"), ["contacts", "bots", "remote"], data.ids + filter(unblockable(), id => id != "")) }
+on picked(id) { if !contains(data.ids + unblockable(), id) { peers.block(id, true) } }
 func unblock(id) {
     if contains(removing, id) || !contains(data.ids, id) { return }
     removing = removing + [id]
@@ -56,7 +63,25 @@ on loadMore(id) { blockedPeers.loadMore() }
 
 let peerHeight = 46
 
-if ready() && count(data.ids) == 0 {
+component BlockUser() {
+    Spacer().frame(height: sectionGap)
+    Card {
+        Row(id: "block") { RowIcon(name: "icon.privacy.block"); RowTitle(text: l10n("PeerInfo.ContactActions.Block"), color: "accent"); Spacer() }.onTap { emit("block") }
+    }
+    Footer(text: l10n("BlockedPeers.EmptyDescrpition"))
+}
+
+if grouped && ready() && count(data.ids) == 0 {
+    SettingsScreen {
+        BlockUser()
+        Spacer().frame(height: sectionGap)
+        Card {
+            VStack(spacing: 0) {
+                EmptyState(header: l10n("PrivacySettings.Desktop.BlockedEmpty"), text: l10n("PrivacySettings.Desktop.BlockedEmptyText"), loading: data.loading)
+            }.frame(height: 200).fillWidth()
+        }
+    }
+} else if ready() && count(data.ids) == 0 {
     FillScreen(bottom: 0) {
         EmptyState(text: l10n("BlockedPeers.EmptyDescrpition"), loading: data.loading)
     }
@@ -66,7 +91,9 @@ if ready() && count(data.ids) == 0 {
             let rows = data.peers ?? list
             let byId = groupBy(list, "id")
             let size = count(rows)
+            if grouped { BlockUser() }
             Spacer().frame(height: sectionGap)
+            if grouped && (data.total ?? 0) > 0 { Header(text: l10nPlural("PrivacySettings.Desktop.BlockedCount", data.total)) }
             Card(trailing: 0) {
                 List(spacing: 0) {
                     for row, i in rows key row.id {

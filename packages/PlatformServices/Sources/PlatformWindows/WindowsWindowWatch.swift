@@ -25,8 +25,6 @@ public extension WindowsWindowWatchHost {
 }
 
 extension DesktopWindowStateSnapshot where Scale == UInt32 {
-    var dpi: UInt32 { scale }
-
     init(foreground: Bool, shown: Bool, minimized: Bool = false, occluded: Bool = false, dpi: UInt32 = 96) {
         self.init(focused: foreground, shown: shown, minimized: minimized, occluded: occluded, scale: dpi)
     }
@@ -166,7 +164,7 @@ private extension DesktopWindowStateSnapshot where Scale == UInt32 {
 
     private static func isOccluded(_ window: HWND, checkCover: Bool) -> Bool {
         guard MonitorFromWindow(window, DWORD(MONITOR_DEFAULTTONULL)) != nil, !isCloaked(window) else { return true }
-        if let dc = GetDCEx(window, nil, DWORD(DCX_WINDOW | DCX_CACHE | DCX_CLIPSIBLINGS)) {
+        if GetWindowLongW(window, GWL_EXSTYLE) & WS_EX_NOREDIRECTIONBITMAP == 0, let dc = GetDCEx(window, nil, DWORD(DCX_WINDOW | DCX_CACHE | DCX_CLIPSIBLINGS)) {
             defer { ReleaseDC(window, dc) }
             var clip = RECT()
             if GetClipBox(dc, &clip) == NULLREGION { return true }

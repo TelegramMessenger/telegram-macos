@@ -34,6 +34,7 @@ state data = [
     "themeTextColor": nil,
     "collections": [],
     "wornGiftId": nil,
+    "filter": nil,
     "gifts": []
 ] from gifts.inventory(peerId)
 state width = 0
@@ -72,6 +73,7 @@ func directoryGiftTile(g) {
 func stripHeight() = giftDirectory() ? 38 : 40
 func perRow(w) = w == 0 ? 3 : (max(380, w) >= 411 ? 3 : 2)
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
+func filtersGifts() = data.filter != nil && any(keys(data.filter), kind => data.filter[kind] != true)
 func findGift(key) = first(data.gifts, g => g.key == key)
 func findCollection(id) = first(data.collections, c => c.id == id)
 func collectionMenuItems() = [
@@ -119,6 +121,10 @@ on inventoryMenu(item) {
 
 on scrollEnd() {
     gifts.loadInventory()
+}
+
+on clearFilters() {
+    gifts.filterInventory(["unlimited": true, "limitedUpgradable": true, "limitedNonUpgradable": true, "unique": true, "displayed": true, "hidden": true])
 }
 
 on gift(key) {
@@ -258,6 +264,14 @@ component CollectionStrip() {
         .id("collections")
 }
 
+component EmptyFilters() {
+    VStack(spacing: 5) {
+        TintedLabel(text: l10n("Gift.Marketplace.EmptyFilters"), font: "row", ink: profileTextColor()).textAlign(.center).id("empty-filters")
+        TintedLabel(text: l10n("Gift.Marketplace.EmptyFilters.Clear"), font: "row", ink: colorToken(data.profileLabelColor, "accent")).textAlign(.center)
+            .accessibility(l10n("Gift.Marketplace.EmptyFilters.Clear"), role: "button").id("clear-filters").onTap { emit("clearFilters") }
+    }.padding(h: 30, v: 40).fillWidth()
+}
+
 component EmptyCollection() {
     let buttonWidth = width > 0 ? min(260, max(0, width - 40)) : 260
     VStack(spacing: 0) {
@@ -328,6 +342,8 @@ ZStack(alignment: .bottom) {
                         }.frame(width: gridW, height: tileH)
                     }
                 }.frame(width: gridW).margin(leading: leading).id("gifts-skeleton")
+            } else if filtersGifts() && data.selectedCollection != 2147483647 {
+                EmptyFilters()
             } else if hasAccess() && data.selectedCollection != -1 {
                 EmptyCollection().padding(top: 2)
             }

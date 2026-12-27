@@ -137,8 +137,13 @@ fn replay(data: &[u8]) -> Vec<u8> {
                 for _ in 0..mcount {
                     members.push(r.i64());
                 }
-                let mut p =
-                    AIDuckBubblePhysics::new(Point::new(dcx, dcy), dr, &members, Rect::new(bx, by, bw, bh), busy);
+                let mut p = AIDuckBubblePhysics::new(
+                    Point::new(dcx, dcy),
+                    dr,
+                    &members,
+                    Rect::new(bx, by, bw, bh),
+                    busy,
+                );
                 let ops = r.u32();
                 for _ in 0..ops {
                     match r.u8() {

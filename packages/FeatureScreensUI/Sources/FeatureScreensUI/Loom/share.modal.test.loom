@@ -329,3 +329,47 @@ test "in a short window the picker leaves room for Done" {
     handle("windowSize", args: [640, 400])
     expect(state("modalSize") == [360, 340])
 }
+
+test "formatting a supplied comment asks before closing until the formatting is removed" {
+    set(comment: "Read this")
+    handle("appear")
+    handle("commentChanged", args: ["Read this", [["type": "bold", "offset": 0, "length": 4]]])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    handle("commentChanged", args: ["Read this", []])
+    handle("close")
+    expectCall("ui.done", args: [false], count: 1)
+}
+
+test "a forward sends to the chat that is tapped, and Select starts a choice of several with a comment" {
+    set(isForward: true, multipleSelection: false)
+    expect(!element("heading").exists || element("peer:400").frame.height == 56)
+    tap("peer:400")
+    expectCall("share.selectRecipient", count: 1)
+    set(submitting: false)
+    handle("rowMenu", args: ["peer:400"])
+    expect(multipleSelection && count(tokens) == 1 && tokens[0].id == "400")
+    expect(element("comment").exists && element("sendButton").exists)
+}
+
+test "sharing keeps its own recipients and adds no forward heading" {
+    expect(!element("heading").exists)
+    expect(count(where(shareCells(), "list", true)) == 0)
+}
+
+test "a choice with a secret chat can't be scheduled" {
+    set(multipleSelection: true, items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
+        ["id": "400", "peerId": "400", "kind": "peer", "title": "Bob", "tokenTitle": "Bob", "selectable": true, "countsTowardLimit": false],
+        ["id": "500", "peerId": "500", "kind": "secret", "title": "Ann", "tokenTitle": "Ann", "selectable": true, "countsTowardLimit": false]
+    ]])
+    handle("open", args: ["400"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 1)
+    handle("open", args: ["500"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"]]], count: 1)
+    handle("open", args: ["500"])
+    handle("shareSendOptions")
+    expectCall("ui.menu", args: ["sendMenu", [["title": "Send Without Sound", "id": "silent", "icon": "menu_mute"], ["title": "Schedule Message", "id": "schedule", "icon": "menu_schedule_message"]]], count: 2)
+}

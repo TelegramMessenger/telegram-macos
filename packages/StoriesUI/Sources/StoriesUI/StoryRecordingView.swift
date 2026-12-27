@@ -32,7 +32,6 @@ final class StoryRecorderOverlayWindowController {
         LoomHostedControl(hud.view, motion: true) { [weak self] element in self?.resize(element.frame.size) }
     }
     private var hudSize: CGSize
-    private var onLeft: (() -> Void)?
     private let statusDisposable = MetaDisposable()
     private var visible = false
     private(set) var removing = false
@@ -82,7 +81,7 @@ final class StoryRecorderOverlayWindowController {
         overlay?.onEvent = { [weak self] name, _ in
             switch name {
             case "send": self?.stopAndSend()
-            case "cancel": self?.cancel()
+            case "cancel": self?.arguments.interaction.cancelRecording()
             case "confirmCancel": self?.confirmCancel()
             default: break
             }
@@ -91,9 +90,6 @@ final class StoryRecorderOverlayWindowController {
         lock?.view.layer?.masksToBounds = false
         publishOverlay()
         hud?.view.layer?.masksToBounds = true
-        hud?.onEvent = { [weak self] name, _ in
-            if name == "left" { self?.onLeft?() }
-        }
         statusDisposable.set(combineLatest(recorder.status |> deliverOnMainQueue, recorder.holdpromise.get() |> deliverOnMainQueue).start(next: { [weak self] state, hold in
             if case let .recording(duration) = state {
                 if duration > 0, (recorder is ChatRecordingAudioState) {
@@ -113,43 +109,28 @@ final class StoryRecorderOverlayWindowController {
     }
 
     private func stopAndSend() {
-        if let recorder = arguments.interaction.presentation.inputRecording?.session {
+        if let recorder = arguments.interaction.presentation.inputRecording {
             let analyticsContext = recorder.analyticsContext ?? Analytics.shared.unresolvedContext()
             let request = recorder.analyticsRecordingJourney?.prepareSubmission(via: .release)
+            let send = arguments.recordingSender(analyticsContext)
             recorder.stop()
             let data = request?.observingPreparation(recorder.contextBoundData) ?? recorder.contextBoundData
-            _ = data.start(next: { [weak chatSession = arguments.chatSession] medias in
-                guard let chatSession else {
-                    request?.end()
-                    return
-                }
-                chatSession.sendRecordingMediaObserved(medias, analyticsContext: analyticsContext, request: request)
-            })
-            recorder.closeRecorderModal()
-        }
-        arguments.interaction.resetRecording()
-    }
-
-    private func cancel() {
-        if let recorder = arguments.interaction.presentation.inputRecording?.session {
-            recorder.analyticsRecordingJourney?.cancel()
-            recorder.stop()
-            recorder.dispose()
+            _ = data.start(next: { send($0, request) })
             recorder.closeRecorderModal()
         }
         arguments.interaction.resetRecording()
     }
 
     private func confirmCancel() {
-        let recorder = arguments.interaction.presentation.inputRecording?.session
+        let recorder = arguments.interaction.presentation.inputRecording
         recorder?.analyticsRecordingJourney?.step(.openConfirmation)
         let presentation = (recorder?.analyticsContext ?? Analytics.shared.unresolvedContext()).beginPresentation()
         LoomAppUI.ask(L.chat.recordingCancel, ok: L.alert.discard, cancel: L.alert.no, for: parent) { [weak self] answer in
             defer { presentation.end() }
             if answer.ok {
-                self?.cancel()
+                self?.arguments.interaction.cancelRecording()
             } else {
-                self?.arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.step(.cancelConfirmation)
+                self?.arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.step(.cancelConfirmation)
             }
         }
     }
@@ -176,8 +157,8 @@ final class StoryRecorderOverlayWindowController {
     }
 
     private func hold() {
-        arguments.interaction.presentation.inputRecording?.session.holdpromise.set(true)
-        arguments.interaction.presentation.inputRecording?.session.analyticsRecordingJourney?.lock()
+        arguments.interaction.presentation.inputRecording?.holdpromise.set(true)
+        arguments.interaction.presentation.inputRecording?.analyticsRecordingJourney?.lock()
         
         let defaultY = restingOrigin.y
         
@@ -213,7 +194,7 @@ final class StoryRecorderOverlayWindowController {
         window.setFrameOrigin(restingOrigin)
         lockWindow.setFrameOrigin(NSMakePoint(window.frame.midX - 12.5, window.frame.minY + 160))
 
-        guard let recorder = arguments.interaction.presentation.inputRecording?.session else { return }
+        guard let recorder = arguments.interaction.presentation.inputRecording else { return }
 
         parent.attach(lockWindow)
         parent.attach(window)
@@ -279,14 +260,16 @@ final class StoryRecorderOverlayWindowController {
 
     func remove(animated: Bool, completion: @escaping () -> Void) {
         removing = true
-        let finish = { [self] in
-            statusDisposable.dispose()
-            setAttached(false)
-            completion()
+        if animated, let hud {
+            hud.onEvent = { [weak self] name, _ in
+                if name == "left" { self?.remove(animated: false, completion: completion) }
+            }
+            hud.handle("leave", [true])
+            return
         }
-        guard animated, let hud else { return finish() }
-        onLeft = finish
-        hud.handle("leave", [true])
+        statusDisposable.dispose()
+        setAttached(false)
+        completion()
     }
 
     private func resize(_ size: CGSize) {

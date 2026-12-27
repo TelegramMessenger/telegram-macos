@@ -1,11 +1,11 @@
-test "a new listing is confirmed, then a failure gives the button back silently, as before" {
+test "a new listing is confirmed, then a failure gives the button back with the unknown error" {
     scenario("error")
     expectCall("ui.confirmGiftSale", args: ["save", 500, "stars"], count: 1)
     expectCall("gifts.listForSale", args: [500, "stars"], count: 1)
     expect(state("submitted") == false)
     expect(state("canClose") == true)
     expect(state("button").loading == false)
-    expectCall("ui.info", count: 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
 }
 

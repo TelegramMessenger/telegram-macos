@@ -55,6 +55,7 @@ state jumpLock = false
 state width = 0
 state height = 0
 state modernChrome = false
+state fillsScreen = false
 state searchTop = 90
 state page = 0
 state pos = 0
@@ -708,7 +709,7 @@ on searchClosed() {
     }
 }
 
-func newsRunText(c, a, current, ordinal) = current && c.total > 1 ? l10n("News.Channels.PostOf", "\(a + ordinal - c.first)", "\(c.total)") : (c.total <= 1 ? l10nPlural("News.Channels.Posts", 1) : l10n("News.Channels.PostOf", c.count > 1 ? "\(a)–\(a + c.count - 1)" : "\(a)", "\(c.total)"))
+func newsRunText(c, a, current, ordinal) = current && c.total > 1 ? l10n("News.Channels.PostOf", "\(a + ordinal - c.first)", "\(c.total)") : (c.total <= 1 ? l10n("SharedMedia.StoryCount_other", 1) : l10n("News.Channels.PostOf", c.count > 1 ? "\(a)–\(a + c.count - 1)" : "\(a)", "\(c.total)"))
 
 component NewsChannelRow(c, ordinal, unread, now = 0, w = -1) {
     let current = ordinal >= c.first && ordinal <= c.last
@@ -954,7 +955,7 @@ ZStack(alignment: .topLeading) {
             }.fillWidth()
         }
     }.fillWidth().zIndex(1).aboveNatives().id("header")
-    NewsFeedClip(modern: modernChrome) {
+    NewsFeedClip(modern: modernChrome, square: fillsScreen) {
         if deferred < 3 && !wideList() {
         Pager(selection: page) {
             HomeFeedPage(tab: 0, rows: rows0, avatars: avatars0, chrome: chrome0, edge: edge0, refresh: refresh0, pill: pill0)

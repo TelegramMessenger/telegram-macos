@@ -60,9 +60,25 @@ impl<T> Index<T> {
     }
 }
 
+fn may_contain_header(block: &[u8; 33]) -> bool {
+    let mut found = false;
+    for i in 0..32 {
+        let before = block[i];
+        let byte = block[i + 1];
+        found |= ((before <= 32) | (before == b'j') | (before == b'>')) & (byte.is_ascii_digit() | (byte == b't'));
+    }
+    found
+}
+
 impl<'a> File<'a> {
     fn add(&mut self, number: usize, entry: Entry) {
-        if self.entries.len() < MOST_OBJECTS && self.entries.get(number).is_none() {
+        if self.entries.len() >= MOST_OBJECTS {
+            return;
+        }
+        if number == self.entries.dense.len() && self.entries.sparse.is_empty() {
+            self.entries.dense.push(Some(entry));
+            self.entries.count += 1;
+        } else if self.entries.get(number).is_none() {
             self.entries.insert(number, entry)
         }
     }
@@ -124,11 +140,7 @@ impl<'a> File<'a> {
             let mut first = lexer.integer()?;
             let count = lexer.integer().filter(|&count| count <= MOST_OBJECTS)?;
             for index in 0..count {
-                let offset = lexer.integer()?;
-                let generation = lexer.integer()?;
-                lexer.skip_space();
-                let used = *self.bytes.get(lexer.at)? == b'n';
-                lexer.at += 1;
+                let (offset, generation, used) = self.classic_entry(lexer)?;
                 if index == 0 && !used && first == 1 && offset == 0 && generation == 65535 {
                     first = 0
                 }
@@ -140,6 +152,24 @@ impl<'a> File<'a> {
         }
         lexer.at += 7;
         if let Object::Dictionary(dict) = lexer.next()? { Some(dict) } else { None }
+    }
+
+    fn classic_entry(&self, lexer: &mut Lexer<'a>) -> Option<(usize, usize, bool)> {
+        lexer.skip_space();
+        if let Some(row) = self.bytes[lexer.at..].first_chunk::<18>()
+            && &row[10..] == b" 00000 n"
+            && row[..10].iter().all(u8::is_ascii_digit)
+        {
+            let offset = row[..10].iter().fold(0, |value, byte| value * 10 + usize::from(byte - b'0'));
+            lexer.at += 18;
+            return Some((offset, 0, true));
+        }
+        let offset = lexer.integer()?;
+        let generation = lexer.integer()?;
+        lexer.skip_space();
+        let used = *self.bytes.get(lexer.at)? == b'n';
+        lexer.at += 1;
+        Some((offset, generation, used))
     }
 
     fn table_stream(&mut self, place: usize) -> Option<Dict<'a>> {
@@ -197,7 +227,17 @@ impl<'a> File<'a> {
         self.budget.spend(bytes.len());
         let mut packed = Vec::new();
         let mut at = 0;
+        let mut next = 1;
         while at < bytes.len() && self.entries.len() < MOST_OBJECTS && self.budget.left() != 0 {
+            if at >= next
+                && let Some(block) = bytes[at - 1..].first_chunk()
+            {
+                next = at + 32;
+                if !may_contain_header(block) {
+                    at = next;
+                    continue;
+                }
+            }
             let start = at == 0 || space(bytes[at - 1]) || matches!(bytes[at - 1], b'j' | b'>');
             if start && bytes[at].is_ascii_digit() {
                 let mut lexer = Lexer::at(bytes, at, false);
@@ -233,8 +273,10 @@ impl<'a> File<'a> {
             }
         }
         if self.cipher.is_some() || !self.trailer.contains_key("Encrypt") {
+            let mut seen = HashSet::new();
             for number in packed {
-                if self.pack(number)
+                if seen.insert(number)
+                    && self.pack(number)
                     && let Some(objects) = self.packs.get(&number)
                 {
                     for id in objects.numbers() {

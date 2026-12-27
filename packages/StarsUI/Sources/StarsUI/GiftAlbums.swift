@@ -104,29 +104,22 @@ final class GiftAlbums {
             "ready": true, "loading": .bool(loading), "ownProfile": .bool(mine), "creator": .bool(page.creator(peer)),
             "addressName": .optionalString(peer?.addressName), "selectedCollection": .integer(selected),
             "count": .integer(root.count ?? 0), "collectionsLimit": .integer(page.limit), "allGiftCount": .int(root.gifts.count),
-            "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards)
+            "collections": .list(collections), "wornGiftId": worn, "gifts": .list(cards), "filter": .record(LoomRecord(filter))
         ]))))
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall) -> Bool {
         switch action.fields {
         case .loadInventory, .sortInventory, .filterInventory: LoomAppDataAccountBackend.arrange(active, action)
-        case .selectCollection(let number):
-            let id = Int32(clamping: number)
-            select(id)
+        case .selectCollection(let number): select(Int32(clamping: number))
         case .createCollection(let key, let inputGiftKey):
-            let gift = inputGiftKey.flatMap { shown[$0] }
-            jobs.add((albums.createCollection(title: key, starGifts: gift.map { [$0] } ?? []) |> deliverOnMainQueue).start(next: { [weak self] created in
+            jobs.add((albums.createCollection(title: key, starGifts: inputGiftKey.flatMap { shown[$0] }.map { [$0] } ?? []) |> deliverOnMainQueue).start(next: { [weak self] created in
                 guard let self, let id = created?.id else { return }
                 page.album = id
                 publish()
             }))
-        case .renameCollection(let number, let inputTitle):
-            let id = Int32(clamping: number)
-            jobs.add(albums.renameCollection(id: id, title: inputTitle).start())
-        case .deleteCollection(let number):
-            let id = Int32(clamping: number)
-            jobs.add(albums.deleteCollection(id: id).start())
+        case .renameCollection(let number, let title): jobs.add(albums.renameCollection(id: Int32(clamping: number), title: title).start())
+        case .deleteCollection(let number): jobs.add(albums.deleteCollection(id: Int32(clamping: number)).start())
         case .reorderCollections(let inputOrder):
             let order = (inputOrder).compactMap { $0.asInt.flatMap(Int32.init(exactly:)) }
             guard Set(order) == Set(folders.keys), order.count == folders.count else { break }
@@ -143,8 +136,7 @@ final class GiftAlbums {
         case .toggleMembership(let number, let inputGiftKey):
             let id = Int32(clamping: number)
             guard let gift = shown[inputGiftKey], let ref = gift.reference else { break }
-            if gift.collectionIds?.contains(id) == true { jobs.add(albums.removeGifts(id: id, gifts: [ref]).start()) }
-            else { jobs.add(albums.addGifts(id: id, gifts: [gift]).start()) }
+            jobs.add(gift.collectionIds?.contains(id) == true ? albums.removeGifts(id: id, gifts: [ref]).start() : albums.addGifts(id: id, gifts: [gift]).start())
         case .setNotifications(let enabled):
             guard let peer else { break }
             _ = engine.payments.toggleStarGiftsNotifications(peerId: peer.id, enabled: enabled).startStandalone()

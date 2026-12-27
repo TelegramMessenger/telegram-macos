@@ -1,0 +1,12 @@
+scenario "default" {
+    strings([
+        "Stars.Transfer.Photos_other": "%d фото",
+        "Stars.Transfer.Videos_other": "%d видео",
+        "SharedMedia.StoryCount_other": "%d публикаций",
+        "SharedMedia.StarGifts_other": "%d подарков",
+        "SharedMedia.FileCount_other": "%d файлов",
+        "SharedMedia.VoiceCount_other": "%d голосовых сообщений",
+        "SharedMedia.GifCount_other": "%d GIF",
+        "SharedMedia.CommonGroupsCount_other": "%d общих групп"
+    ])
+}

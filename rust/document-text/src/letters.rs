@@ -13,7 +13,7 @@ macro_rules! numbers {
 static PUNCTUATION: &[u32] = numbers!("punctuation");
 static SILENT: &[u32] = numbers!("silent");
 static WORD: &[u32] = numbers!("word");
-static NUMBER: &[u32] = numbers!("number");
+static DECIMAL: &[u32] = numbers!("decimal");
 static ATTACHED: &[u32] = numbers!("attached");
 static FOLD: [[u32; 4]; 1560] = rows(include_bytes!("tables/fold.txt"));
 
@@ -100,8 +100,8 @@ pub(crate) fn is_word(letter: char) -> bool {
     is_within(WORD, letter)
 }
 
-pub(crate) fn is_number(letter: char) -> bool {
-    is_within(NUMBER, letter)
+pub(crate) fn is_decimal(letter: char) -> bool {
+    if letter.is_ascii() { letter.is_ascii_digit() } else { is_within(DECIMAL, letter) }
 }
 
 pub(crate) fn letter_at(text: &[u8], index: usize) -> Option<char> {

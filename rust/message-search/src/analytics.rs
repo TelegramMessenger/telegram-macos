@@ -1,6 +1,6 @@
 use crate::Batch;
-use crate::text::{count, long_enough, lower, normalized, words};
-use std::borrow::Cow;
+use crate::letters::{Lowered, lowered, words};
+use crate::text::{count, long_enough, lower, normalized};
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
@@ -36,6 +36,7 @@ impl<'a> Batch<'a> {
         let mut senders = HashMap::new();
         let mut frequencies = HashMap::new();
         let mut chars = 0;
+        let mut buffer = String::new();
         for message in self.messages.iter().filter(|m| dates.contains(&m.timestamp)) {
             if stats.scanned == max_messages.clamp(1, 5000) as usize {
                 stats.truncated = true;
@@ -52,11 +53,12 @@ impl<'a> Batch<'a> {
             sender.0 += 1;
 
             let text = self.body(message);
-            chars += count(text);
-            let lowercase = lower(text);
+            let lowered = lowered(text, &mut buffer);
+            let stand_alone = lowered.as_ref().is_some_and(|lowered| lowered.stand_alone);
+            chars += if stand_alone { text.chars().count() } else { count(text) };
             let mut add_word = |key: &str, word: &str| {
                 stats.total_words += 1;
-                if !long_enough(key) || stop_word(key) {
+                if !long_enough(key, stand_alone) || stop_word(key) {
                     return;
                 }
                 if let Some((n, _)) = frequencies.get_mut(key) {
@@ -65,12 +67,13 @@ impl<'a> Batch<'a> {
                     frequencies.insert(key.to_owned(), (1, word.to_owned()));
                 }
             };
-            match normalized(&lowercase) {
-                Cow::Borrowed(keys) => words(keys).for_each(|word| add_word(word, word)),
-                Cow::Owned(keys) => {
-                    for (key, word) in words(&keys).zip(words(&lowercase)) {
-                        add_word(key, word);
-                    }
+            if let Some(Lowered { text, .. }) = lowered {
+                words(text).for_each(|word| add_word(word, word));
+            } else {
+                let lowercase = lower(text);
+                let keys = normalized(&lowercase);
+                for (key, word) in words(&keys).zip(words(&lowercase)) {
+                    add_word(key, word);
                 }
             }
 

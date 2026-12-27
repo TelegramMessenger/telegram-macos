@@ -278,6 +278,6 @@ public final class VoiceRecorder {
     }
 
     private func waveform(buckets: Int) -> VoiceWaveform? {
-        return recorderDisplayWaveform(self.waveformMeter.samples, buckets: buckets).map { VoiceWaveform(samples: $0.samples, peak: $0.peak) }
+        return self.waveformMeter.waveform(buckets: buckets).map { VoiceWaveform(samples: $0.samples, peak: $0.peak) }
     }
 }

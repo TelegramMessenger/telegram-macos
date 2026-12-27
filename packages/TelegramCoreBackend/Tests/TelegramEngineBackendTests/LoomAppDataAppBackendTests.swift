@@ -62,15 +62,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(field(shown, "more"), true); XCTAssertEqual(field(field(shown, "members")?.asList?.first, "bannedBy"), records.peer(author, presence: nil))
     }
 
-    func testNetworkUsageRecordKeepsTheCategoryOrder() {
-        let record = LoomAppDataRecords.networkUsage(since: 1_700_000_000, wifi: [
-            ("messages", NetworkUsageStatsDirectionsEntry(incoming: 10, outgoing: 20)), ("photos", NetworkUsageStatsDirectionsEntry(incoming: 3_000_000_000, outgoing: 0)),
-        ])
-        XCTAssertEqual(record, ["ready": true, "since": 1_700_000_000, "items": [
-            ["id": "messages", "incoming": 10, "outgoing": 20], ["id": "photos", "incoming": 3_000_000_000, "outgoing": 0],
-        ]])
-    }
-
     func testInstalledPackRowsCarryThePackFields() {
         let id = ItemCollectionId(namespace: 2, id: 19)
         let info = StickerPackCollectionInfo(id: id, flags: [], accessHash: 42, title: "Ava", shortName: "ava", thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 5)
@@ -97,14 +88,9 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     private let features = ValuePromise<[String: Bool]>(["assistantTab": false, "plugins": true, "loomDeveloper": true], ignoreRepeated: true)
     private var sendKeys: [String] = []
     private let shortcuts = Shortcuts()
-    private let speech = ValuePromise<LoomAppSpeech>(LoomAppSpeech(available: true, autoDetect: false, enabledLanguages: ["en", "uz"], variants: ["uz": "uz-Latn"], liveText: true,
-                                                                   localTranscriptionPremium: nil, localTranscriptionFree: false,
-                                                                   languages: [LoomAppSpeechLanguage(language: "uz", bytes: 1024, state: .downloading(0.25), modelDownloading: true, downloadGivenUp: false, variants: ["uz-Latn", "uz-Cyrl"])],
-                                                                   hasDownloads: true), ignoreRepeated: true)
-    private var speechCommands: [LoomAppSpeechCommand] = []
 
     static let documentedKeys = [
-        "app.calls_tab", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
+        "app.autostart", "app.calls_tab", "app.close_action", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
         "app.show_ids", "app.sidebar", "app.translate_bar", "emoji.large", "emoji.replace", "emoji.suggest", "emoji.suggest_custom", "input.auto_correct", "input.channel_hashtag_used", "input.grammar_check",
         "input.send_with", "input.smart_quotes", "input.spell_check", "media.group_attachments", "media.high_quality_stories", "media.send_large_photos", "power.keys", "power.liquid_glass", "power.low_battery", "power.saving",
     ]
@@ -128,7 +114,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         super.tearDown()
     }
 
-    private func backend(systemProxy: SystemProxyFollower? = nil, hostObject: @escaping (String, LoomCall) -> AnyObject? = { _, _ in nil }) -> LoomAppDataAppBackend {
+    private func backend(systemProxy: SystemProxyFollower? = nil, autostart: (isOn: () -> Bool, set: (Bool) -> Void)? = nil, hostObject: @escaping (String, LoomCall) -> AnyObject? = { _, _ in nil }) -> LoomAppDataAppBackend {
         let manager = OfflineAccount.manager(at: root.path)
         let opened = expectation(description: "Account manager opened")
         let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
@@ -140,8 +126,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             copy: { [unowned self] text, toast, _ in copies.append(text + "|" + toast) },
             liteModeChanged: { [unowned self] in liteModeChanges += 1 },
             update: update.get(), updateAction: { [unowned self] in updateActions.append($0) }, features: features.get(),
-            sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts, systemProxy: systemProxy,
-            speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) }
+            sendKeyChanged: { [unowned self] in sendKeys.append($0) }, autostart: autostart, shortcuts: shortcuts, systemProxy: systemProxy,
         ), hostObject: hostObject)
     }
 
@@ -176,8 +161,8 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         #else
         let isMac: Value = false
         #endif
-        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac],
-                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac]])
+        XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac, "autostart": false],
+                                ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac, "accountWindows": isMac, "autostart": false]])
     }
 
     private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
@@ -227,26 +212,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         stop()
     }
 
-    func testSpeechRecordAndCommands() throws {
-        let backend = backend()
-        let values = read(backend, .speech)
-        XCTAssertEqual(values.first, [
-            "ready": true, "available": true, "autoDetect": false, "enabledLanguages": ["en", "uz"], "picked": ["uz": "uz-Latn"], "liveText": true,
-            "localTranscriptionPremium": .null, "localTranscriptionFree": false, "hasDownloads": true,
-            "languages": [["language": "uz", "bytes": 1024, "state": "downloading", "progress": 0.25, "modelDownloading": true, "downloadGivenUp": false, "variants": ["uz-Latn", "uz-Cyrl"]]],
-        ])
-        let call = LoomCall { _, _ in }
-        backend.perform(try XCTUnwrap(LoomActionRequest(.refreshSpeech, [])), call)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.setSpeechSelection, [false, ["en"]])), call)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.setSpeechVariant, ["uz", "uz-Cyrl"])), call)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.setSpeechLiveText, [false])), call)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.setSpeechLocalTranscription, [true, true])), call)
-        for action in [LoomAppDataAction.downloadSpeechModel, .pauseSpeechModel] { backend.perform(try XCTUnwrap(LoomActionRequest(action, ["uz"])), call) }
-        backend.perform(try XCTUnwrap(LoomActionRequest(.deleteSpeechModels, [])), call)
-        XCTAssertEqual(speechCommands, [.refresh, .select(autoDetect: false, languages: ["en"]), .variant(language: "uz", code: "uz-Cyrl"), .liveText(false),
-                                        .localTranscription(onDevice: true, isPremium: true), .download("uz"), .pause("uz"), .deleteModels])
-    }
-
     func testSendKeyReportsOnlyAChange() throws {
         let saved = FastSettings.sendingType
         defer { FastSettings.changeSendingType(saved) }
@@ -257,6 +222,24 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         sendWith.write(.string("cmd_enter"))
         XCTAssertEqual(sendKeys, ["cmd_enter"])
         XCTAssertEqual(FastSettings.sendingType, .cmdEnter)
+    }
+
+    func testTheStartSwitchShowsWhatTheSystemHasAndTheCloseChoiceIsSaved() throws {
+        var isOn = false
+        let saved = PlatformCloseAction.current
+        defer { PlatformCloseAction.current = saved }
+        let backend = backend(autostart: ({ isOn }, { isOn = $0 })), on = try XCTUnwrap(backend.setting("app.autostart")), close = try XCTUnwrap(backend.setting("app.close_action"))
+        on.write(.bool(true))
+        XCTAssertTrue(isOn)
+        let seen = observe(on) { _ in true }
+        isOn = false
+        XCTAssertEqual(seen.values().first, .bool(true))
+        XCTAssertEqual(observe(on) { _ in true }.values().first, .bool(false), "an entry taken away by hand reads as off")
+        seen.stop()
+        close.write(.string("quit"))
+        XCTAssertEqual(PlatformCloseAction.current, .quit)
+        close.write(.string("nonsense"))
+        XCTAssertEqual(PlatformCloseAction.current, .tray)
     }
 
     func testScaleStepsFromAutoAndClampsAtManualLimits() {

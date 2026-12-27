@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod article;
 mod clusters;
 mod commands;
 mod font;
@@ -9,6 +10,7 @@ mod letters;
 mod numbers;
 mod reader;
 
+pub use article::{ArticleFormula, article_formulas};
 pub use font::{Font, FontError, MAXIMUM_FONT_BYTES};
 pub use formula::*;
 pub use layout::*;

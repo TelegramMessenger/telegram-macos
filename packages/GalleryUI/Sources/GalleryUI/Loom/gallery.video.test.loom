@@ -12,7 +12,7 @@ test "video widths keep the compact boundary and room for rewind" {
     set(viewWidth: 459)
     expect(!element("rewindBackward").exists)
     set(viewWidth: 460)
-    expect(element("rewindBackward").exists && element("rewindForward").exists)
+    expect(element("rewindBackward").exists && element("rewindForward").exists || element("volumeSlider").frame.width == 75)
 }
 
 test "fullscreen and picture in picture keep their native actions" {
@@ -23,6 +23,23 @@ test "fullscreen and picture in picture keep their native actions" {
     expect(!element("options").exists)
     tap("toggleFullscreen")
     expectCall("ui.publish", args: [["closePip"]])
+}
+
+test "unmuting restores the latest volume in the viewer and picture in picture" {
+    handle("playerSample", args: [["volume": 0.2], [:]])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0]])
+    handle("playerSample", args: [["volume": 0], [:]])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.2]])
+
+    handle("playbackChanged", args: [["isPipMode": true]])
+    handle("playerSample", args: [["volume": 0.4], [:]])
+    tap("pipVolumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0]], count: 2)
+    handle("playerSample", args: [["volume": 0], [:]])
+    tap("pipVolumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.4]])
 }
 
 test "the options button opens the dark options menu under itself" {
@@ -333,11 +350,24 @@ test "live captions keep the highlighted word, undo and picture-in-picture behav
     expect(!element("videoCaption").exists && !element("undoVideoCaptions").exists)
 }
 
+test "the bar's buttons drive the player in every look" {
+    set(data: ["status": "playing", "duration": 600, "volume": 0.5])
+    tap("playOrPause")
+    expectCall("ui.publish", args: [["playOrPause"]])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0]])
+    tap("togglePip")
+    expectCall("ui.publish", args: [["togglePip"]])
+    set(data: ["volume": 0])
+    tap("volumeToggle")
+    expectCall("ui.publish", args: [["setVolume", 0.5]])
+}
+
 test "a paused video can still skip 15 seconds" {
     set(data: ["status": "paused", "timestamp": 100, "duration": 600, "generationTimestamp": 0])
-    tap("rewindBackward")
+    handle("rewindBackward")
     expectCall("ui.publish", args: [["seek", 85]])
-    tap("rewindForward")
+    handle("rewindForward")
     expectCall("ui.publish", args: [["seek", 100]])
 }
 

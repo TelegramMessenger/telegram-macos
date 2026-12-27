@@ -12,10 +12,7 @@ import XCTest
 final class PeerInfoAvatarUploadTests: XCTestCase {
     func testGroupAndChannelVideoPreparationProgressAndCancellation() {
         let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
-        let group = testGroupArgs(peerId: peer)
-        let channel = testChannelArgs(peerId: peer)
-        checkVideoProgress(arguments: group, upload: group.updateVideo) { ($0 as? PeerInfoManagedState)?.updatingPhotoState }
-        checkVideoProgress(arguments: channel, upload: channel.updateVideo) { ($0 as? PeerInfoManagedState)?.updatingPhotoState }
+        for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(peerId: peer), testChannelArgs(peerId: peer)] { checkVideoProgress(arguments) }
     }
 
     func testUserVideoPreparationSeparatesSuggestionAndUploadState() {
@@ -55,7 +52,7 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         XCTAssertNotNil((arguments.state as? UserInfoState)?.suggestingPhotoState)
     }
 
-    private func checkVideoProgress(arguments: PeerInfoArguments<EntryTestContext>, upload: (Signal<VideoAvatarState, NoError>) -> Void, state: @escaping (PeerInfoState) -> PeerInfoUpdatingPhotoState?) {
+    private func checkVideoProgress(_ arguments: PeerInfoManagedArguments<EntryTestContext>) {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
         let source = ValuePipe<VideoAvatarState>()
         let started = expectation(description: "started"); started.assertForOverFulfill = false
@@ -63,24 +60,24 @@ final class PeerInfoAvatarUploadTests: XCTestCase {
         var analyticsEvents = 0
         arguments.manageStep = { if case .changePhoto = $0 { analyticsEvents += 1 } }
         let watch = (arguments.statePromise |> deliverOnMainQueue).start(next: { value in
-            guard let value = state(value) else { return }
+            guard let value = (value as? PeerInfoManagedState)?.updatingPhotoState else { return }
             if value.progress == 0 { started.fulfill() }
             if value.progress == 0.1 { progressed.fulfill() }
         })
         defer { watch.dispose() }
         let disposed = expectation(description: "cancelled")
-        upload(Signal { subscriber in
+        arguments.updateVideo(Signal { subscriber in
             let request = source.signal().start(next: { subscriber.putNext($0) })
             return ActionDisposable { request.dispose(); disposed.fulfill() }
         })
         source.putNext(.start(thumb: path)); wait(for: [started], timeout: 5)
         source.putNext(.progress(0.5)); wait(for: [progressed], timeout: 5)
         XCTAssertEqual(analyticsEvents, 1)
-        let preview = state(arguments.state)
+        let preview = (arguments.state as? PeerInfoManagedState)?.updatingPhotoState
         XCTAssertEqual(preview?.progress, 0.1)
         preview?.cancel()
         wait(for: [disposed], timeout: 5)
-        XCTAssertNil(state(arguments.state))
+        XCTAssertNil((arguments.state as? PeerInfoManagedState)?.updatingPhotoState)
         arguments.manageStep = nil
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import ChatCore
 import InputTextView
 import ChatPermissions
@@ -18,14 +19,7 @@ import InputDataUI
 public enum InputPasteboardParser {
     public static func richText(_ pasteboard: PlatformPasteboard) -> Signal<RichTextPaste, NoError>? {
         let formats: [(PlatformPasteboardType, DocumentTextFormat)] = [(.rtfd, .rtfd), (.rtf, .rtf), (.html, .html)]
-        var selected: (Data, DocumentTextFormat)?
-        for (type, format) in formats {
-            if let data = pasteboard.data(forType: type) {
-                selected = (data, format)
-                break
-            }
-        }
-        guard let input = selected else { return nil }
+        guard let input = formats.lazy.compactMap({ type, format in pasteboard.data(forType: type).map { ($0, format) } }).first(where: { _ in true }) else { return nil }
         let fallback = pasteboard.string(forType: .string).map { String(decoding: $0.utf16.prefix(400_000), as: UTF16.self) }
         return Signal { subscriber in
             let request = DocumentClient.fast.importSanitizedText(data: input.0, format: input.1) { value in
@@ -42,19 +36,13 @@ public enum InputPasteboardParser {
         }
     }
 
-
-
-    
     public static func getPasteboardUrls(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Signal<[URL], NoError> {
         let items = pasteboard.pasteboardItems
         guard !items.isEmpty else { return .single([]) }
         let urls = items.compactMap(\.fileURL)
         let imageContent = urls.isEmpty ? isolatedImagePasteboardData(pasteboard) : nil
-        let files = acceptedFiles(urls, context: context)
-        if !files.isEmpty {
-            return .single(files)
-        }
-        guard let imageContent else { return .single([]) }
+        let files = sendableFiles(readableFiles(urls) { LoomAppUI.infoAbove($0, for: bestWindow(context, nil)) }, context: context) { _ in }
+        guard files.isEmpty, let imageContent else { return .single(files) }
         return importImage(imageData: imageContent.data, compress: false, typeIdentifier: imageContent.type == .pdf ? nil : imageContent.type.rawValue) |> map { path in
             guard let path else {
                 LoomAppUI.info(L.unscoped.unknownError, for: bestWindow(context, nil))
@@ -64,66 +52,62 @@ public enum InputPasteboardParser {
         }
     }
 
+    private static func prefersText(_ pasteboard: PlatformPasteboard) -> Bool {
+        #if canImport(AppKit)
+        return false
+        #else
+        guard pasteboard.pasteboardItems.compactMap(\.fileURL).isEmpty, let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return false }
+        if let html = pasteboard.string(forType: .html).map({ String($0.prefix(1_000_000)) })?.replacingOccurrences(of: "(?is)<(head|style)\\b.*?(?:</\\1>|\\z)", with: "", options: .regularExpression), html.range(of: "(^|>)\\s*[^<\\s]", options: .regularExpression) == nil { return false }
+        return text.contains(where: \.isWhitespace) || !(text.contains("://") || text.hasPrefix("data:"))
+        #endif
+    }
+
     public static func canProccessPasteboard(_ pasteboard: PlatformPasteboard, context: any AccountContextProtocol) -> Bool {
         let items = pasteboard.pasteboardItems
         guard let first = items.first else { return true }
         let urls = items.compactMap(\.fileURL)
-        let hasImage = urls.isEmpty && isolatedImagePasteboardHasImage(pasteboard)
-        if first.types.contains(PlatformPasteboardType(rawValue: "com.apple.traditional-mac-plain-text")) {
-            return true
-        }
-        let files = acceptedFiles(urls, context: context)
-        if files.isEmpty && !urls.isEmpty {
-            return false
-        }
-        return files.isEmpty && !hasImage
+        return first.types.contains(PlatformPasteboardType(rawValue: "com.apple.traditional-mac-plain-text")) || prefersText(pasteboard) || urls.isEmpty && !isolatedImagePasteboardHasImage(pasteboard)
     }
 
     public static func proccess(pasteboard:PlatformPasteboard, chatInteraction:ChatInteraction, window: PlatformWindow) -> Bool {
         let analyticsContext = chatInteraction.captureAnalyticsContext()
         let analyticsPresentation = analyticsContext.beginPresentation()
         defer { analyticsPresentation.end() }
+        if prefersText(pasteboard) { return true }
         let items = pasteboard.pasteboardItems
         if let first = items.first, !first.types.contains(PlatformPasteboardType("com.microsoft.appbundleid")) {
             var files = items.compactMap(\.fileURL)
-            var imageData: Data?
-            var imageType: String?
-            if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
+            let editing = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true
+            var image: Signal<String?, NoError>?
+            if files.isEmpty, first.types == [.png], let convert = pasteboard.deferredPNG() {
+                let action = chatInteraction.captureDocumentPasteAction()
+                image = deferred {
+                    convert().map { importImage(imageData: $0, compress: editing, typeIdentifier: PlatformPasteboardType.png.rawValue) } ?? .single(nil)
+                } |> runOn(resourcesQueue) |> deliverOnMainQueue |> filter { _ in action.takeIfCurrent() }
+            } else if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
                 if content.type == .pdf {
                     let url = URL(fileURLWithPath: NSTemporaryDirectory() + "ios_scan_\(UInt32.random(in: .min ... .max)).pdf")
                     try? content.data.write(to: url)
                     files.append(url)
                 } else {
-                    imageData = content.data
-                    imageType = content.type.rawValue
+                    image = importImage(imageData: content.data, compress: editing, typeIdentifier: content.type.rawValue)
                 }
             }
-
             let previous = files.count
             var rejectedForSize = false
-            let isMediaReplacement = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true && (files.count == 1 || imageData != nil)
-            let journey = previous > 0 || imageData != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
-
-            
-            
-            files = acceptedFiles(files, context: chatInteraction.interactionContext) {
-                rejectedForSize = true
-            }
-
-            let afterSizeCheck = files.count
-            
-            if afterSizeCheck == 0 && previous != afterSizeCheck {
+            let isMediaReplacement = editing && (files.count == 1 || image != nil)
+            let journey = previous > 0 || image != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
+            files = sendableFiles(readableFiles(files) { LoomAppUI.infoAbove($0, for: window) }, context: chatInteraction.interactionContext) { _ in rejectedForSize = true }
+            if files.isEmpty && previous > 0 {
                 if isMediaReplacement {
                     chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: rejectedForSize ? .sizeLimit : .fileUnavailable)
                 }
                 journey?.fail(rejectedForSize ? .sizeLimit : .fileUnavailable)
-                AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, nil)
+                if rejectedForSize { AppActions.perform(.featureShowFileLimit, chatInteraction.interactionContext, nil) }
                 return false
             }
-            if afterSizeCheck < previous {
-                journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable)
-            }
-            let rights = imageData == nil ? files.flatMap { possibleSendingRights(forFile: $0.path) } : [.banSendPhotos, .banSendFiles]
+            if files.count < previous { journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable) }
+            let rights = image == nil ? files.flatMap { possibleSendingRights(forFile: $0.path) } : [.banSendPhotos, .banSendFiles]
             if let permissionText = chatInteraction.presentation.restrictionText(ifAllBanned: rights) {
                 if isMediaReplacement {
                     chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
@@ -132,16 +116,10 @@ public enum InputPasteboardParser {
                 LoomAppUI.info(permissionText, for: window)
                 return false
             }
-            
-            if files.count == 1, let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia {
+            if editing && (files.count == 1 || image != nil) {
                 let replacement = chatInteraction.beginMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext)
-                _ = analyticsContext.preservingPresentation(Sender.generateMedia(for: MediaSenderContainer(path: files[0].path, isFile: false), account: chatInteraction.interactionContext.account, isSecretRelated: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat) |> deliverOnMainQueue).start(next: { [weak chatInteraction] media, _ in
-                    chatInteraction?.applyMediaReplacement(media, request: replacement)
-                })
-                return false
-            } else if let imageData = imageData, let editState = chatInteraction.presentation.interfaceState.editState, editState.canEditMedia {
-                let replacement = chatInteraction.beginMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext)
-                _ = analyticsContext.preservingPresentation(importImage(imageData: imageData, typeIdentifier: imageType) |> mapToSignal { path -> Signal<(Media, String), NoError> in
+                let source = image ?? .single(files.first?.path)
+                _ = analyticsContext.preservingPresentation(source |> mapToSignal { path -> Signal<(Media, String), NoError> in
                     guard let path else {
                         chatInteraction.failMediaReplacement(replacement, reason: .preparation)
                         LoomAppUI.info(L.unscoped.unknownError, for: window)
@@ -153,13 +131,12 @@ public enum InputPasteboardParser {
                 })
                 return false
             }
-            
             if !files.isEmpty {
                 chatInteraction.showPreviewSender(files, true, nil, analyticsContext: analyticsContext, journey: journey)
                 return false
-            } else if let imageData = imageData {
+            } else if let image {
                 journey?.preparing()
-                _ = importImage(imageData: imageData, compress: false, typeIdentifier: imageType).start(next: { [weak chatInteraction] path in
+                _ = image.start(next: { [weak chatInteraction] path in
                     guard let path else {
                         journey?.fail(.preparation)
                         LoomAppUI.info(L.unscoped.unknownError, for: window)
@@ -169,20 +146,8 @@ public enum InputPasteboardParser {
                 })
                 return false
             }
-   
         }
-        
-        
         return true
-    }
-    
-    private static func acceptedFiles(_ urls: [URL], context: any AccountContextProtocol, onSizeRejection: () -> Void = {}) -> [URL] {
-        urls.filter { url in
-            guard let size = fileSize(url.path) else { return false }
-            let accepted = AppActions.perform(.featureFileSizeLimitExceed, context, size) ?? true
-            if !accepted { onSizeRejection() }
-            return accepted
-        }
     }
 
     private static func importImage(imageData: Data, compress: Bool = true, typeIdentifier: String? = nil) -> Signal<String?, NoError> {
@@ -199,12 +164,7 @@ public enum InputPasteboardParser {
                 return putToTemp(image: image, compress: compress) |> map { Optional($0) } |> then(.single(nil)) |> take(1)
             } |> deliverOnMainQueue
         }
-        return putToTemp(imageData: imageData, compress: compress, typeIdentifier: typeIdentifier)
-        |> map { Optional($0) }
-        |> then(.single(nil))
-        |> take(1)
-        |> deliverOnMainQueue
+        return putToTemp(imageData: imageData, compress: compress, typeIdentifier: typeIdentifier) |> map { Optional($0) } |> then(.single(nil)) |> take(1) |> deliverOnMainQueue
     }
-
 }
 

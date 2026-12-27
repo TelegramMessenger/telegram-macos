@@ -27,14 +27,16 @@ func personRow(id, left, name, link, icon) {
         "color": link == "" ? "text" : "accentIcon", "span": link == "" ? span : [...span, "link": link]]
 }
 
+func unknownUser() = first(markdown.links(l10n("Star.Transaction.UnknwonUser")))
+
 func transactionPeerRow(m) {
     let p = m.peer
     let label = peerLabel(m, m.value)
     let displayLabel = m.value == 0 ? peerLabel(m, signedComponent(m)) : label
     let anonymous = m.giveawayId == nil && p.id == m.serviceId
-    let name = anonymous ? l10n("Star.Transaction.UnknwonUser") : p.compact
+    let name = anonymous ? unknownUser().text : p.compact
     let link = m.giveawayId != nil ? m.urlPrefix + "c/" + p.internalId + "/" + str(m.giveawayId)
-        : anonymous ? "" : peerLink(p.id)
+        : anonymous ? unknownUser().link ?? "" : peerLink(p.id)
     let row = personRow("peer", displayLabel, name, link, peerIcon(m, p))
     let send = label == l10n("Star.Transaction.From") && m.hasStarGift && p.id != m.accountId
         && m.ownerPeer != nil && !m.ownerPeer.channel && p.id != m.serviceId
@@ -61,7 +63,7 @@ func peerRows(m) {
         ? [personRow("starrefPeer", l10n("Star.Transaction.MiniApp"), p.compact, peerLink(p.id), "peer:" + p.id)]
             + (m.commission == nil ? [] : [plainRow("commission", l10n("Star.Transaction.Commission"), commission)]) : []
     return m.peer != nil ? reason + [transactionPeerRow(m)] + resale + referral + (m.messageId != nil && m.paidPeer != nil ? [messageRow(m)] : [])
-        : m.flagGift && m.purpose != "unavailableGift" ? [personRow("anonymous", l10n("Star.Transaction.From"), l10n("Star.Transaction.UnknwonUser"), "", "theme:Icon_StarTransaction_Anonymous")] : []
+        : m.flagGift && m.purpose != "unavailableGift" ? [personRow("anonymous", l10n("Star.Transaction.From"), unknownUser().text, unknownUser().link ?? "", "theme:Icon_StarTransaction_Anonymous")] : []
 }
 
 func identifierRows(m) {

@@ -123,6 +123,29 @@ fn flattened_open_and_closed_contours_charge_per_point() {
 }
 
 #[test]
+fn one_part_bends_keep_the_same_points_and_flags_as_curves() {
+    let start = [1.125, 0.5];
+    let end = [4.125, 0.5];
+    for height in [0.5, 0.53125, 0.625, 2.5] {
+        let first = [2.125, height];
+        let second = [3.125, height];
+        let bend = Bend::new(start, first, second, end, TOLERANCE);
+        let mut expected = Lines::new();
+        expected.start(start);
+        expected.curve(&bend);
+        expected.close();
+        let points = [start, first, second, end];
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let actual = lines([(&points[..], true)], Matrix::default(), TOLERANCE, &mut budget);
+        assert_eq!(actual.contours(), expected.contours());
+        let line = actual.iter().next().unwrap();
+        assert!(line.is_closed);
+        assert_eq!(line.inside_curve, expected.iter().next().unwrap().inside_curve);
+        assert_eq!(budget.left(), PAGE_WORK - (1 + bend.parts()) * 64);
+    }
+}
+
+#[test]
 fn opaque_picture_rows_match_individual_samples() {
     let pixels: Vec<_> = (0..7 * 3 * 3).map(|i| (i * 139) as u8).collect();
     let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
@@ -200,4 +223,23 @@ fn large_pictures_stop_after_the_same_row_as_single_samples() {
         assert!(canvas.pixels == expected, "{rows}");
         assert_eq!(budget.left(), usize::from(rows == 690));
     }
+}
+
+#[test]
+fn a_picture_takes_no_rows_from_the_picture_before() {
+    let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
+    let Some(Object::Dictionary(dict)) = Lexer::new(b"<</W 2/H 1/CS/RGB>>", true).next() else { panic!() };
+    let mut draw = |canvas: &mut Canvas, pixels: &'static [u8; 6], right: f64| {
+        let plate = Plate::read(Bytes::new(pixels), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
+        let picture = plate.picture(1, 1, None, None, true, &mut file.budget).unwrap();
+        let brush = PictureBrush::new(&picture, Matrix([1. / right, 0., 0., -1. / 9., 0., 1.]));
+        let shape = polygon([[0.5, 0.5], [right, 0.5], [right, 8.5], [0.5, 8.5]]);
+        canvas.fill(&shape, false, &brush, 1., Blend::Normal, &canvas.whole(), None, &mut file.budget);
+        canvas.pixels.as_chunks::<4>().0[4 * canvas.width + 50]
+    };
+    let mut budget = Budget::new(PAGE_WORK, &|| false);
+    let mut canvas = Canvas::new(400, 10, &mut budget).unwrap();
+    assert_eq!(draw(&mut canvas, &[200; 6], 120.5), [200, 200, 200, 255]);
+    assert_eq!(draw(&mut canvas, &[60; 6], 120.5), [60, 60, 60, 255]);
+    assert_eq!(draw(&mut canvas, &[90; 6], 390.5), [90, 90, 90, 255]);
 }

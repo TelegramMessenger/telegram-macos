@@ -1,3 +1,4 @@
+import LoomUI
 import XCTest
 @testable import ChatListUI
 
@@ -5,6 +6,20 @@ final class MainTabOrderTests: XCTestCase {
     private var defaults: UserDefaults!, suite: String!
     override func setUp() { super.setUp(); suite = "MainTabOrderTests.\(UUID().uuidString)"; defaults = UserDefaults(suiteName: suite) }
     override func tearDown() { defaults.removePersistentDomain(forName: suite); super.tearDown() }
+
+    func testDeferredSelectionKeepsTheCurrentTabUntilConfirmed() throws {
+        TestTheme.scaledOnce
+        let tabs = MainTabContainerHost(context: nil)
+        tabs.add(tab: TabAnimatedItem(.symbol("settings"), controller: LoomScreenHost()))
+        tabs.add(tab: TabAnimatedItem(.symbol("chats"), controller: LoomScreenHost()))
+        tabs.select(index: 0)
+        var confirm: (() -> Void)?
+        tabs.requestSelection = { _, select in confirm = select }
+        tabs.selectTab(at: 1)
+        XCTAssertTrue(tabs.selectedTabIndex == 0 && tabs.current === tabs.tab(at: 0).controller)
+        try XCTUnwrap(confirm)()
+        XCTAssertTrue(tabs.selectedTabIndex == 1 && tabs.current === tabs.tab(at: 1).controller)
+    }
 
     func testDefaultsMigrationInsertionAndPersistence() {
         var order = MainTabOrder(defaults: defaults)

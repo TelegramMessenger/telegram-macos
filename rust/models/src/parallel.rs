@@ -44,7 +44,7 @@ mod tests {
         pub static REFUSED: Cell<bool> = const { Cell::new(false) };
     }
 
-    fn models() -> [(&'static str, Vec<u8>); 3] {
+    fn models() -> [(&'static str, Vec<u8>); 4] {
         const SIDE: usize = 30;
         let height = |at: usize| (at * 7919 % 101) as f32 / 40.0;
         let place = |at: usize| [(at % SIDE) as f32, (at / SIDE) as f32, height(at)];
@@ -64,19 +64,26 @@ mod tests {
             place(at).iter().for_each(|value| ply.extend_from_slice(&value.to_le_bytes()));
             writeln!(obj, "v {x} {y} {z}").unwrap();
         }
+        let mut binary = vec![0; 80];
+        binary.extend_from_slice(&(faces.len() as u32).to_le_bytes());
         for face in &faces {
+            binary.extend_from_slice(&[0; 12]);
             ply.push(3);
             face.iter().for_each(|at| ply.extend_from_slice(&(*at as i32).to_le_bytes()));
             writeln!(obj, "f {} {} {}", face[0] + 1, face[1] + 1, face[2] + 1).unwrap();
             stl.push_str("facet normal 0 0 1\nouter loop\n");
             for at in face {
                 let [x, y, z] = place(*at);
+                for value in [x, y, z] {
+                    binary.extend_from_slice(&value.to_le_bytes());
+                }
                 writeln!(stl, "vertex {x} {y} {z}").unwrap();
             }
+            binary.extend_from_slice(&[0; 2]);
             stl.push_str("endloop\nendfacet\n");
         }
         stl.push_str("endsolid s\n");
-        [("ply", ply), ("obj", obj.into_bytes()), ("stl", stl.into_bytes())]
+        [("ply", ply), ("obj", obj.into_bytes()), ("stl", stl.into_bytes()), ("stl", binary)]
     }
 
     #[test]

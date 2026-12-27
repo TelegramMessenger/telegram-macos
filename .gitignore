@@ -31,6 +31,8 @@ core-xprojects/tinyasr/build
 core-xprojects/litehtml-parser/build
 core-xprojects/loom-media/build
 core-xprojects/speech-native/build
+rust/app/build
+rust/window/Cargo.lock
 
 # SwiftPM build output and Xcode-generated package metadata
 .build/

@@ -13,7 +13,7 @@
     "time.now": {"value": 1765800000},
     "format.duration": "1:00:00"
   },
-  "width": 380,
+  "width": 420,
   "height": 420,
   "scenarios": {
     "picked": {"actions": [{"tap": "boost.1"}, {"tap": "boost.4"}]},

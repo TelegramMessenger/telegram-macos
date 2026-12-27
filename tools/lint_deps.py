@@ -14,7 +14,7 @@ from lint_deps_manifest import Call, ManifestError, SList, evaluate
 from xcode_project import OpenStepPlistError, loads
 
 HUBS = ("TelegramTheme", "TelegramContext", "Localization", "TelegramUtils", "InAppSettings", "InputDataUI", "SharedCore")
-FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings")
+FOUNDATION = ("ApiCredentials", "FoundationUtils", "PlatformMac", "PlatformServices", "Strings", "TelegramRust")
 UMBRELLAS = ("SharedCore",)
 STANDALONE = ("LoomTelegram",)
 SHARED_COMPONENTS = ("InputView", "InlineStickerLayer")
@@ -179,12 +179,10 @@ class Package:
                 raise ManifestError(f"{self.rel}/Package.swift: a target isn't a literal .target(name: ...)")
             target = Target(self, elem.value)
             self._require_literal(elem.value, ("dependencies", "plugins", "sources", "exclude"), target.name)
-            for dep in _elems_values(elem.value.arg("dependencies")):
-                if not isinstance(dep, (str, Call)):
-                    raise ManifestError(f"{self.rel}/Package.swift: a dependency of {target.name} isn't a literal entry")
-            for plugin in _elems_values(elem.value.arg("plugins")):
-                if not isinstance(plugin, Call):
-                    raise ManifestError(f"{self.rel}/Package.swift: a plugin of {target.name} isn't a literal .plugin(...)")
+            for label, kind in (("dependencies", "dependency"), ("plugins", "plugin")):
+                for entry in _elems_values(elem.value.arg(label)):
+                    if not isinstance(entry, (str, Call)):
+                        raise ManifestError(f"{self.rel}/Package.swift: a {kind} of {target.name} isn't a literal entry")
             self.targets[target.name] = target
 
     def _require_literal(self, call, labels, owner):

@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 pub struct Edge {
     top: f64,
     x: f64,
-    slope: f64,
+    pub slope: f64,
     first: u32,
     pub last: u32,
 }

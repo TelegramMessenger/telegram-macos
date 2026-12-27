@@ -56,8 +56,27 @@ test "fields keep the imported contact while saving" {
     expect(phone == "+44 20 7946 0958" && note == "")
 }
 
+test "a failed import says so and gives Create back" {
+    scenario("error")
+    expect(state("button").loading == false && phoneError == "")
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
 test "fields accept edits after a failed import" {
     scenario("error")
     type("firstName", "Again")
     expect(firstName == "AdaAgain")
+}
+
+test "the desktop layout shows a person and a phone beside the fields" {
+    set(layout: 1)
+    expect(element("firstName").frame.x - element("nameIcon").frame.x == 73)
+    expect(element("phoneIcon").frame.x == element("nameIcon").frame.x)
+    expect(element("lastName").frame.x == element("firstName").frame.x && element("phone").frame.x == element("firstName").frame.x)
+}
+
+test "the usual layout has bare fields" {
+    set(layout: 0)
+    expect(!element("nameIcon").exists && !element("phoneIcon").exists)
 }

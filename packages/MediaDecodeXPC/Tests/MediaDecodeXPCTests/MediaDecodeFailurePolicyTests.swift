@@ -49,6 +49,23 @@ final class MediaDecodeFailurePolicyTests: XCTestCase {
         XCTAssertTrue(MediaDecodeFailurePolicy(poisonFile: file, build: "2").contains("other"))
     }
 
+    func testAFileThatWasLateIsTriedAgainAfterARestart() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("journal"), policy = MediaDecodeFailurePolicy(poisonFile: file)
+        policy.record(key: "late", isLate: true)
+        policy.record(fingerprint: "start", digest: "whole", isLate: true)
+        policy.record(key: "crashed")
+        XCTAssertTrue(policy.refuses(["late", "late copy"]) && policy.refuses(["crashed", "crashed copy"]))
+        XCTAssertFalse(policy.refuses(["fine", "fine copy"]))
+        for key in ["late", "late copy", "crashed", "crashed copy"] { XCTAssertTrue(policy.contains(key), key) }
+        XCTAssertTrue(policy.contains(fingerprint: "start") && policy.contains(fingerprint: "start", digest: "whole"))
+        let restarted = MediaDecodeFailurePolicy(poisonFile: file)
+        XCTAssertTrue(restarted.contains("crashed") && restarted.contains("crashed copy"))
+        for key in ["late", "late copy", "fine", "fine copy"] { XCTAssertFalse(restarted.contains(key), key) }
+        XCTAssertFalse(restarted.contains(fingerprint: "start") || restarted.contains(fingerprint: "start", digest: "whole"))
+    }
+
     func testASharedFingerprintStaysUntilItsLastFileLeaves() {
         let policy = MediaDecodeFailurePolicy(maximumCount: 4)
         for digest in ["b", "c", "b"] { policy.record(fingerprint: "a", digest: digest) }

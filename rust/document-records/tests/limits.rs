@@ -181,6 +181,8 @@ fn shared_text_has_no_files_and_only_safe_links() {
     };
     assert!(is_sanitized("x", None) && is_sanitized("x", Some("https://example.org")));
     assert!(!is_sanitized("x", Some("javascript:alert(1)")) && !is_sanitized("x\u{FFFC}", None));
+    let far = "漢".repeat(100);
+    assert!(is_sanitized(&format!("{far}\u{FF01}"), None) && !is_sanitized(&format!("{far}\u{FFFC}"), None));
     let longest = "a".repeat(SHARED_TEXT_UNITS);
     assert!(is_sanitized(&longest, None) && !is_sanitized(&(longest + "a"), None));
 }

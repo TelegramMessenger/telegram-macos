@@ -20,6 +20,12 @@ struct LeafTextRegion {
         (layout.attributedString.string as NSString).substring(with: NSRange(localRange))
     }
 
+    func line(at local: Int) -> (start: Int, end: Int, next: Int) {
+        let text = layout.attributedString.string as NSString
+        let range = text.paragraphRange(for: NSRange(location: min(local, text.length), length: 0)), next = NSMaxRange(range)
+        return (range.location, text.substring(with: range).hasSuffix("\n") ? next - 1 : next, next)
+    }
+
     func characterRange(at globalOffset: Int) -> NSRange {
         let text = layout.attributedString.string as NSString
         let range = text.rangeOfComposedCharacterSequence(at: globalOffset - globalStart)

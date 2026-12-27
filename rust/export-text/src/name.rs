@@ -79,7 +79,7 @@ fn windows_name(name: &str) -> String {
     result
 }
 
-fn is_device(name: &str) -> bool {
+pub fn is_device(name: &str) -> bool {
     let stem = name.split('.').next().unwrap_or_default().trim_end_matches(' ');
     if stem.chars().nth(7).is_some() {
         return false;

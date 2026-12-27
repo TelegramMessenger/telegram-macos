@@ -27,6 +27,8 @@ Keep one `Pcm` per request. It retains a partial downsampling group across conse
 
 The 44.1 kHz integral-origin path uses the rational grid 441/160 only in a bounded region. In that region the floating-point product cannot cross a non-tie boundary. At a half-sample boundary the positive representation error in 44100 / 16000 moves away from zero, in the same direction as Swift's rounding. Fractional origins and other non-integral rates use the original floating-point grid.
 
+Outputs whose whole group lies in one block are computed in parts of 256 input frames. Their boundaries come from a fixed-point grid with 23 fractional bits. A boundary close to a half is taken from the grids above, so every group has the same frames as in Swift.
+
 ```sh
 cargo test --locked -p video-captions
 cargo run --locked --release -p video-captions --example compare -- pcm 0 4096

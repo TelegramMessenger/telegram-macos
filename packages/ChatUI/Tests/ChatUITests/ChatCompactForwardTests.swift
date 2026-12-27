@@ -49,7 +49,7 @@ final class ChatCompactForwardPhotoTests: XCTestCase {
         XCTAssertTrue(emptyRowChrome.avatars.isEmpty && !emptyRowChrome.families.contains(.avatars))
 
         func makeDrawnChrome() throws -> ChatLoomDrawnChrome {
-            .init(rowItem: nil, rowContext: nil, width: 300, textOffset: 0, backdrop: try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 300, height: 80)),
+            .init(rowItem: nil, rowContext: nil, backdrop: try XCTUnwrap(ChatLoomBubbleBackdrop.list(width: 300, height: 80)),
                   content: CGRect(x: 10, y: 10, width: 200, height: 40), stamp: CGRect(x: 250, y: 60, width: 40, height: 14),
                   time: nil, state: nil, read: nil, fillMode: ChatLoomTextBubble.stretchFill, families: [])
         }

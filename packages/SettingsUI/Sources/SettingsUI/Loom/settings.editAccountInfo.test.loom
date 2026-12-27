@@ -16,6 +16,17 @@ test "name fields fit the identity card at narrow width" {
     expect(element("last_name").frame.height == 33)
 }
 
+test "the bio grows with its text in both layouts" {
+    set(layout: 0, about: "one")
+    expect(element("about").frame.height < 40)
+    set(about: "one\ntwo\nthree")
+    expect(element("about").frame.height > 40)
+    set(layout: 1, about: "one")
+    expect(element("about").frame.height < 40)
+    set(about: "one\ntwo\nthree")
+    expect(element("about").frame.height > 40)
+}
+
 test "a last name alone becomes the first name and spaces around a name go" {
     set(firstName: " ", lastName: " Kovalenko ")
     handle("done")

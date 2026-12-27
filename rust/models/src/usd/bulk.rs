@@ -1,6 +1,7 @@
 use super::usda::{Builder, Hint, blanks, number_at};
 use super::value::Numbers;
 use std::ops::Range;
+use std::sync::OnceLock;
 
 pub(super) const PARALLEL_BYTES: usize = 256 * 1024;
 
@@ -96,8 +97,9 @@ pub(super) fn run(bytes: &[u8], from: usize, closing: u8, numbers: &mut Builder,
 }
 
 pub(super) fn threads(asked: usize) -> usize {
+    static CORES: OnceLock<usize> = OnceLock::new();
     match asked {
-        0 => std::thread::available_parallelism().map_or(1, |count| count.get()).min(8),
+        0 => *CORES.get_or_init(|| std::thread::available_parallelism().map_or(1, |count| count.get()).min(8)),
         count => count.min(8),
     }
 }
@@ -111,7 +113,7 @@ pub(super) fn array_end(bytes: &[u8], from: usize, closing: u8) -> Option<usize>
     if !bytes.get(inside).is_some_and(|&byte| byte == b'-' || byte.is_ascii_digit()) {
         return None;
     }
-    find(&bytes[from..], closing).map(|length| from + length)
+    Some(find(&bytes[from..], closing).map_or(bytes.len(), |length| from + length))
 }
 
 fn find(bytes: &[u8], wanted: u8) -> Option<usize> {
@@ -264,6 +266,14 @@ mod tests {
             _ => run(bytes, 0, b']', &mut numbers, budget),
         };
         (done.at, done.remaining, done.count, done.width, numbers.numbers)
+    }
+
+    #[test]
+    fn an_array_without_its_end_is_searched_once() {
+        assert_eq!(array_end(b"1, 2]", 0, b']'), Some(4));
+        assert_eq!(array_end(b"1, 2", 0, b']'), Some(4));
+        assert_eq!(array_end(b"1,#\n1,", 0, b']'), Some(6));
+        assert_eq!(array_end(b"x, 2]", 0, b']'), None);
     }
 
     #[test]

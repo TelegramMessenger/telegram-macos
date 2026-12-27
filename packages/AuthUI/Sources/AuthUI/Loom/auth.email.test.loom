@@ -16,6 +16,16 @@ test "nextLastError fixtures 1" {
     expect(nextLastError("xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", nil) == "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
 }
 
+test "a refused recovery code is cleared so that the next one can be typed" {
+    set(data: ["ready": true, "locked": true, "error": nil, "errorRevision": 0, "pattern": "a***@example.com"])
+    handle("change", args: ["data"])
+    expectCall("auth.clearSecret", count: 0)
+    set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "pattern": "a***@example.com"])
+    handle("change", args: ["data"])
+    expectCall("auth.clearSecret", args: ["email"], count: 1)
+    expectCall("ui.focus", args: ["code"])
+}
+
 test "error retains last error while fading and shakes on each revision" {
     set(data: ["ready": true, "locked": false, "error": "invalidCode", "errorRevision": 1, "pattern": "a***@example.com"])
     handle("change", args: ["data"])

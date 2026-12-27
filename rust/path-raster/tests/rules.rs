@@ -26,6 +26,14 @@ fn covers(contours: &Contours, width: usize, height: usize, rule: Rule) -> Vec<f
     covers
 }
 
+#[test]
+fn repeated_rows_stop_at_turns_and_partial_edges() {
+    let mut shape = polygon(&[[0.0, 0.5], [2.0, 0.5], [2.0, 3.0], [1.0, 3.0], [1.0, 7.5], [0.0, 7.5]]);
+    shape.push([[0.0, 4.5], [1.0, 4.5], [1.0, 6.0], [0.0, 6.0]]);
+    let rows = [[0.5, 0.5], [1.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.5, 0.0], [0.0, 0.0], [1.0, 0.0], [0.5, 0.0]];
+    assert_eq!(covers(&shape, 2, 8, Rule::EvenOdd), rows.as_flattened());
+}
+
 fn words(values: &[i32]) -> Vec<u8> {
     values.iter().flat_map(|value| (*value as u16).to_be_bytes()).collect()
 }

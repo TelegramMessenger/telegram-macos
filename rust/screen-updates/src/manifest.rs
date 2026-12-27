@@ -75,7 +75,7 @@ impl FileList {
         if !is_valid_screen_id(&id) || !has_digest_length(&sha256) || !(1..=self.max_size).contains(&size) {
             return Err(Error::new(format!("{manifest} lists an invalid {noun}")));
         }
-        Ok(File { id, sha256: lowercase(&sha256), size, is_added: self.allows_added && flag(added) })
+        Ok(File { id, sha256: lowercase(sha256), size, is_added: self.allows_added && flag(added) })
     }
 }
 
@@ -127,7 +127,8 @@ fn distinct_texts(value: Value) -> Option<BTreeMap<String, String>> {
             continue;
         }
         let text = value.text()?;
-        if names.insert(canonical(&key).into_owned()) {
+        let name = if key.is_ascii() { key.clone() } else { canonical(&key).into_owned().into() };
+        if names.insert(name) {
             if texts.len() == MAX_STRINGS {
                 return None;
             }

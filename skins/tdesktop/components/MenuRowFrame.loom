@@ -29,9 +29,21 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                  "menu_disable_sharing": "share_off", "menu_enable_sharing": "share_on", "menu_folder": "add_to_folder", "menu_folder_add": "add_to_folder",
                  "menu_restrict": "block", "menu_unblock": "unblock", "menu_delete": "delete", "menu_add_story": "add_story",
                  "menu_settings": "manage"]
+    let walletIcon = key == "menu_message" && contains([l10n("Wallet.SendController.AddComment"), l10n("Wallet.SendController.EditComment")], title) ? "chat_bubble"
+        : key == "menu_globe" && startsWith(title, l10n("Wallet.Controller.Currency") + ": ") ? "ip_address"
+        : key == "menu_cloud" && title == l10n("Wallet.Controller.KeysAndBackup") ? "permissions"
+        : key == "menu_apps" && title == l10n("Wallet.Controller.ConnectedApps") ? "link"
+        : key == "menu_show_info" && contains([l10n("Wallet.Controller.HowItWorks"), l10n("Wallet.TransactionController.WhatIsGram")], title) ? "faq"
+        : key == "menu_atsign" && title == l10n("Wallet.Username.UseAsAddress") ? "payment_email"
+        : key == "menu_transfer" && title == l10n("Gift.Context.Transfer") ? "input_replace"
+        : key == "menu_open_with" && contains([l10n("Wallet.TransactionController.ViewInExplorer"), l10n("Wallet.CollectibleDetailsController.ViewInExplorer")], title) ? "search"
+        : key == "menu_change_colors" && contains([l10n("Wallet.Collectables.ApplyColor"), l10n("Wallet.Collectables.RemoveColor")], title) ? "palette"
+        : key == "menu_add" && title == l10n("Wallet.Collectables.AddToCard") ? "stickers"
+        : key == "menu_hide" && title == l10n("Wallet.Collectables.RemoveFromCard") ? "stickers" : nil
     let orderIcon = key != "menu_music" ? nil : title == l10n("AudioPlayer.ReverseOrder") ? "td_audio_player_order" : title == l10n("VoiceOver.Common.Shuffle") ? "td_audio_player_shuffle" : nil
     let speed = key == "menu_speed" && plain.sliderPreset != nil
-    let icon = speed ? "speed_" + str(round(plain.sliderPreset * 10))
+    let icon = walletIcon != nil ? walletIcon
+        : speed ? "speed_" + str(round(plain.sliderPreset * 10))
         : key == "menu_edit" && contains([l10n("Star.Nft.Price.Edit"), l10n("StarGift.Nft.Controller.ChangePrice"), l10n("StarGift.Nft.Controller.ChangeFragmentPrice")], title) ? "tag_sell"
         : key == "menu_add_member" && title == l10n("AccountSettings.AddAccount") ? "add_account"
         : key != "menu_plus" ? icons[key]
@@ -60,21 +72,22 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
     let ink = !enabled ? "#CCCCCC|#3D4E5C" : orderIcon != nil && plain.checked ? "accent" : plain.destructive ? "red" : plain.ink ?? "text"
     let iconInk = plain.destructive ? ink : plain.iconInk ?? "text"
     let hover = "#F1F1F1|#232E3C"
+    let rowHeight = orderIcon != nil ? 39 : height
     Button {
         if simple {
             if folder || check {
                 ZStack {
                     if check || plain.checked == true {
-                        TintedIcon(name: "td_menu_player_check", ink: "#40A7E3|#5288C1", size: 35)
+                        TintedIcon(name: "td_menu_player_check", ink: "#40A7E3|#5288C1", size: 32)
                     }
-                }.frame(width: 35, height: 35)
-                Spacer().frame(width: 12)
+                }.frame(width: 32, height: 32)
+                Spacer().frame(width: 11)
             } else if muteDuration != "" {
                 ZStack(alignment: .topLeading) {
-                    TintedIcon(name: "td_menu_mute_for_plain", ink: iconInk, size: 35)
-                    Text(muteDuration).font(size: 9, weight: "semibold").color(iconInk).lineLimit(1).margin(leading: 20, top: 5)
-                }.frame(width: 35, height: 35)
-                Spacer().frame(width: 12)
+                    TintedIcon(name: "td_menu_mute_for_plain", ink: iconInk, size: 32)
+                    Text(muteDuration).font(size: 8, weight: "semibold").color(iconInk).lineLimit(1).margin(leading: 18, top: 4.5)
+                }.frame(width: 32, height: 32)
+                Spacer().frame(width: 11)
             } else if orderIcon != nil {
                 TintedIcon(name: orderIcon, ink: ink, size: 24)
                 Spacer().frame(width: 12)
@@ -82,13 +95,13 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
                 TintedIcon(name: "td_menu_" + icon, ink: plain.checked ? "accentFill" : iconInk, size: 24)
                 Spacer().frame(width: 13)
             } else if icon != nil {
-                TintedIcon(name: (contains(["gift_premium", "channel", "stories_archive", "create_poll", "bot"], icon) ? "td_profile_row_" : "td_menu_") + icon, ink: iconInk, size: 35)
-                Spacer().frame(width: 12)
-            } else if plain.column == true { Spacer().frame(width: 47) }
+                TintedIcon(name: (contains(["gift_premium", "channel", "stories_archive", "create_poll", "bot"], icon) ? "td_profile_row_" : "td_menu_") + icon, ink: iconInk, size: 32)
+                Spacer().frame(width: 11)
+            } else if plain.column == true { Spacer().frame(width: 43) }
             if label != nil {
-                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: 14).color(ink).lineLimit(1)
+                Text(spans: enabled ? label : map(label, run => [...run, "color": ink])).font(size: orderIcon != nil ? 14 : 13).color(ink).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
             } else {
-                Text(title).font(size: 14).color(ink).lineLimit(1)
+                Text(title).font(size: orderIcon != nil ? 14 : 13).color(ink).lineLimit(1).offset(y: orderIcon != nil ? 0 : 2)
             }
             Spacer()
             if folder {
@@ -108,13 +121,13 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
             } else if plain.checked == true && !check && orderIcon == nil {
                 Path("M0 5 L4 9 L13 0").border(enabled ? "accent" : "secondary", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9).margin(leading: 12)
             }
-            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 14).color("secondary").lineLimit(1).padding(leading: 10) }
+            if (plain.shortcut ?? "") != "" { Text(plain.shortcut).font(size: 13).color("secondary").lineLimit(1).offset(y: 2).padding(leading: 10) }
             if plain.submenu == true {
-                Spacer().frame(width: 15)
-                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 35)
+                Spacer().frame(width: 13)
+                TintedIcon(name: "td_menu_submenu_arrow", ink: iconInk, size: 32)
             }
         } else { content }
-    }.spacing(0).padding(leading: orderIcon != nil ? 13 : speed ? 17 : simple && (folder || plain.column) ? 12 : 19, trailing: orderIcon != nil ? 17 : speed ? 13 : simple && plain.submenu == true ? 2 : 19).frame(height: wrap > 0 ? nil : height, minWidth: contains(["menu_reply", "menu_select_messages", "menu_copy", "menu_copy_media"], key) ? 178 : 172, minHeight: height).fillWidth()
+    }.spacing(0).padding(leading: orderIcon != nil ? 13 : speed ? 17 : simple && (folder || plain.column) ? 11 : 17, trailing: speed ? 13 : simple && plain.submenu == true ? 2 : 17, top: wrap > 0 ? 8 : 0, bottom: wrap > 0 ? 8 : 0).frame(height: wrap > 0 ? nil : rowHeight, minWidth: contains(["menu_reply", "menu_select_messages", "menu_copy", "menu_copy_media"], key) ? 162 : 156, minHeight: rowHeight).fillWidth()
         .background(selected ? hover : "clear").hoverColor(enabled ? hover : "").ripple("track")
         .pressScale(1).pressOpacity(1).disabled(!enabled)
         .onTap { if pick >= 0 { emit("menuPick", pick) } }

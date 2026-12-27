@@ -82,7 +82,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
     private var bridge: LoomDeveloperBridgeLibrary!
 
     override func setUpWithError() throws {
-        let root = URL(fileURLWithPath: FileManager.default.fileExists(atPath: "/private/tmp") ? "/private/tmp" : "/tmp").appendingPathComponent(UUID().uuidString)
+        let root = (FileManager.default.fileExists(atPath: "/private/tmp") ? URL(fileURLWithPath: "/private/tmp") : FileManager.default.temporaryDirectory).appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         endpoint = root.appendingPathComponent("bridge/s")
         LoomPluginMetadata.installDeveloperFixtureParser { try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
@@ -499,10 +499,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         return result
     }
 
-    private var socketExists: Bool {
-        var info = stat()
-        return lstat(endpoint.path, &info) == 0
-    }
+    private var socketExists: Bool { (try? FileManager.default.attributesOfItem(atPath: endpoint.path)) != nil }
 
     func testOpeningTheEditorWithARememberedSkinToolDoesNotStartAListenerWhenDisabled() throws {
         _ = try pair("Designer")

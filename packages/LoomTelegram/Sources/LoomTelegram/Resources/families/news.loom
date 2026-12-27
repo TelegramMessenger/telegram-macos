@@ -330,8 +330,9 @@ component NewsInterestRipple(width, opacity, widths, heights, duration, at) {
     Rect().frame(width: width, height: 28).cornerRadius(14).border(.accent, 1.5).anchor(x: 0.5, y: 0.5).opacity(0)
         .keyframes(opacity: opacity, width: widths, height: heights, duration: duration, delay: 0.02, since: at, curve: "linear")
 }
-component NewsFeedClip(modern = false) {
-    ZStack(alignment: .topLeading) { content }.cornerRadius(topLeading: modern ? 20 : 8, topTrailing: modern ? 20 : 8).clip()
+component NewsFeedClip(modern = false, square = false) {
+    let radius = square ? 0 : modern ? 20 : 8
+    ZStack(alignment: .topLeading) { content }.cornerRadius(topLeading: radius, topTrailing: radius).clip()
 }
 component NewsReaderTabs(titles, selected, position) {
     Segments(titles: titles, selected: selected, position: position)

@@ -17,6 +17,14 @@ func waitUntil(timeout: Double = 5, _ condition: () -> Bool) -> Bool {
     return condition()
 }
 
+func read<T>(_ signal: Signal<T, NoError>) throws -> T {
+    var value: T?
+    let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
+    defer { request.dispose() }
+    XCTAssertTrue(waitUntil { value != nil })
+    return try XCTUnwrap(value)
+}
+
 func makeTestFile(id: Int64 = 1, namespace: Int32 = 0, mimeType: String = "application/octet-stream", size: Int64? = 1024, preview: [TelegramMediaImageRepresentation] = [], attributes: [TelegramMediaFileAttribute] = [], alternatives: [TelegramMediaFile] = []) -> TelegramMediaFile {
     TelegramMediaFile(fileId: MediaId(namespace: namespace, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: preview, videoThumbnails: [], immediateThumbnailData: nil, mimeType: mimeType, size: size, attributes: attributes, alternativeRepresentations: alternatives)
 }

@@ -1,20 +1,19 @@
 #![forbid(unsafe_code)]
 
 mod adjustments;
-mod blur;
 mod enhancement;
 mod filters;
-mod parts;
 mod pixel_average;
+mod power;
 mod reduction;
 mod vignette_grain;
 
 pub use adjustments::{AdjustmentFilter, PictureAdjustments};
-pub use blur::Gaussian;
 pub use enhancement::Enhancement;
-pub use filters::{ColorCube, Curve, HighlightsAndShadows, WhiteBalance};
+pub use filters::{ColorCube, Curve, Gaussian, HighlightsAndShadows, WhiteBalance};
 pub use pixel_average::{averaged, averaged_into, averaged_strided};
-pub use reduction::{Reduction, ReductionAxis, TileKey, Tiles};
+pub use power::{srgb_decode_all, srgb_encode_all};
+pub use reduction::{Reduction, ReductionAxis, TileKey, TilePlan, Tiles};
 pub use vignette_grain::VignetteAndGrain;
 
 pub type Ink = [f32; 4];
@@ -140,12 +139,18 @@ pub fn rgba_to_ink(r: u8, g: u8, b: u8, a: u8) -> Ink {
 }
 
 #[inline(always)]
+pub(crate) fn byte(value: f32) -> u8 {
+    let whole = value as u8;
+    whole.saturating_add(u8::from(value - f32::from(whole) >= 0.5))
+}
+
+#[inline(always)]
 pub fn ink_to_rgba(pixel: Ink) -> [u8; 4] {
     [
-        swift_min_f32(255.0, swift_max_f32(0.0, pixel[0] * 255.0)).round() as u8,
-        swift_min_f32(255.0, swift_max_f32(0.0, pixel[1] * 255.0)).round() as u8,
-        swift_min_f32(255.0, swift_max_f32(0.0, pixel[2] * 255.0)).round() as u8,
-        swift_min_f32(255.0, swift_max_f32(0.0, pixel[3] * 255.0)).round() as u8,
+        byte(swift_min_f32(255.0, swift_max_f32(0.0, pixel[0] * 255.0))),
+        byte(swift_min_f32(255.0, swift_max_f32(0.0, pixel[1] * 255.0))),
+        byte(swift_min_f32(255.0, swift_max_f32(0.0, pixel[2] * 255.0))),
+        byte(swift_min_f32(255.0, swift_max_f32(0.0, pixel[3] * 255.0))),
     ]
 }
 
@@ -174,4 +179,21 @@ pub(crate) fn thread_count_with(pixels: usize, rows: usize, per_thread: usize) -
 
 pub(crate) fn valid_rgba_layout(len: usize, width: usize, height: usize, row_bytes: usize) -> bool {
     width > 0 && height > 0 && width <= row_bytes / 4 && height <= len / row_bytes
+}
+
+#[cfg(test)]
+mod byte_tests {
+    #[test]
+    fn a_byte_is_the_rounded_value() {
+        let near = (0..=256_u32).flat_map(|step| {
+            let half = (step as f32 + 0.5).to_bits();
+            [(step as f32).to_bits(), half - 1, half, half + 1]
+        });
+        let odd = [0.0, -0.0, -0.4, -0.5, -0.6, -300.0, 300.0, f32::MAX, f32::INFINITY, f32::NEG_INFINITY, f32::NAN];
+        let spread = (0..=u32::MAX).step_by(65_521);
+        for bits in near.chain(odd.map(f32::to_bits)).chain(spread) {
+            let value = f32::from_bits(bits);
+            assert_eq!(super::byte(value), value.round() as u8, "{value:e}");
+        }
+    }
 }

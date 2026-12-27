@@ -1,6 +1,7 @@
 use std::borrow::Cow;
 
 use super::{
+    after_cr,
     css::Css,
     element::{Element, HIDDEN, IN_HEAD, Look, Name, kind},
     is_name_byte, is_space,
@@ -10,7 +11,7 @@ use crate::{
     address::is_safe,
     letters::count_letters,
     names::{Place, reference},
-    scan::{find, find_byte},
+    scan::{find, find_byte, has_any},
 };
 
 const LONGEST_NAME: usize = 64;
@@ -219,33 +220,37 @@ fn name(bytes: &[u8], start: usize) -> Option<&[u8]> {
 }
 
 fn is_short_value(value: &[u8]) -> bool {
-    value.len() <= LONGEST_VALUE || value.len() <= LONGEST_VALUE * 4 && count_letters(value) <= LONGEST_VALUE
+    if value.len() <= LONGEST_VALUE {
+        return true;
+    }
+    if value.len() > LONGEST_VALUE * 4 {
+        return false;
+    }
+    let pairs = value.windows(2).filter(|pair| *pair == b"\r\n").count();
+    count_letters(value) - pairs <= LONGEST_VALUE
 }
 
 fn decoded(value: &[u8]) -> Cow<'_, [u8]> {
-    let Some(mut mark) = find_byte(value, 0, b'&') else {
+    if !has_any(value, *b"&\r") {
         return Cow::Borrowed(value);
-    };
+    }
     let mut output = Vec::with_capacity(value.len());
     let mut start = 0;
-    loop {
+    while let Some(mark) = find(value, start, |byte| matches!(byte, b'&' | b'\r')) {
         output.extend_from_slice(&value[start..mark]);
-        start = match reference(value, mark, Place::Attribute) {
-            Some((letter, end)) => {
-                output.extend_from_slice(letter.encode_utf8(&mut [0; 4]).as_bytes());
-                end
-            }
-            None => {
-                output.push(b'&');
-                mark + 1
-            }
+        start = if value[mark] == b'\r' {
+            output.push(b'\n');
+            after_cr(value, mark)
+        } else if let Some((letter, end)) = reference(value, mark, Place::Attribute) {
+            output.extend_from_slice(letter.encode_utf8(&mut [0; 4]).as_bytes());
+            end
+        } else {
+            output.push(b'&');
+            mark + 1
         };
-        let Some(next) = find_byte(value, start, b'&') else {
-            output.extend_from_slice(&value[start..]);
-            return Cow::Owned(output);
-        };
-        mark = next;
     }
+    output.extend_from_slice(&value[start..]);
+    Cow::Owned(output)
 }
 
 fn comment_end(bytes: &[u8], start: usize) -> usize {

@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="100" height="72" viewBox="0 0 100 72">
+
+<defs>
+  <clipPath id="round"><circle cx="50" cy="36" r="31"/></clipPath>
+  <clipPath id="tilted" clip-path="url(#round)"><path d="M8 22L70 3 96 52 31 70z"/></clipPath>
+  <mask id="shade" maskUnits="userSpaceOnUse" x="6" y="4" width="83" height="61">
+    <rect width="100" height="72" fill="#b4b4b4"/>
+    <circle cx="61" cy="30" r="17" fill="white" clip-path="url(#round)"/>
+  </mask>
+  <linearGradient id="warm" gradientUnits="userSpaceOnUse" x1="10" x2="90" y1="0" y2="20">
+    <stop offset="0" stop-color="#f2b134"/>
+    <stop offset=".4" stop-color="#ed553b" stop-opacity=".8"/>
+    <stop offset="1" stop-color="#173f5f"/>
+  </linearGradient>
+</defs>
+<rect x="4" y="9" width="37" height="25" fill="url(#warm)" clip-path="url(#round)"/>
+<rect x="30" y="17" width="37" height="25" fill="#20639b" clip-path="url(#round)"/>
+<rect x="52" y="26" width="37" height="29" fill="url(#warm)" clip-path="url(#round)"/>
+<path d="M12 60L48 11 88 60z" fill="#3caea3" clip-path="url(#tilted)"/>
+<circle cx="37" cy="48" r="19" fill="url(#warm)" clip-path="url(#round)"/>
+<path d="M20 30h60v9h-60z" fill="#f6d55c" clip-path="url(#tilted)"/>
+<path d="M20 44h60v5h-60z" fill="#173f5f" clip-path="url(#tilted)"/>
+<g clip-path="url(#round)" transform="translate(4 -3)">
+  <rect x="9" y="50" width="70" height="8" fill="#ed553b" clip-path="url(#tilted)"/>
+  <rect x="9" y="54" width="70" height="8" fill="url(#warm)" clip-path="url(#tilted)"/>
+</g>
+<rect x="5" y="3" width="28" height="60" fill="#5b2a86" mask="url(#shade)"/>
+<rect x="40" y="3" width="22" height="60" fill="url(#warm)" mask="url(#shade)"/>
+<rect x="68" y="3" width="24" height="60" fill="#5b2a86" mask="url(#shade)"/>
+<rect x="33" y="3" width="6" height="60" fill="#111" mask="url(#shade)"/>
+
+</svg>

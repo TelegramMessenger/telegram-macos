@@ -2289,6 +2289,9 @@ component StickerPreviewArtwork(layer, revision) {
 component ChatNavigationTarget() {
     ZStack(alignment: .topLeading) { content }
 }
+component ChatIconTarget() {
+    ZStack { content }
+}
 component ScrollToBottom(kind, count = 0) {
     ZStack(alignment: .topLeading) {
         ZStack { Icon("icon.chatNavigation." + kind) }.frame(width: 40, height: 40)
@@ -3113,18 +3116,18 @@ component StickerCategories(category, categoryOrder, selectionFill) {
         }
     }.frame(height: 30)
 }
-component StickerSearchStatus(searchLoading, search, category, columns = 5) {
+component StickerSearchStatus(searchLoading, search, category, columns = 5, side = 60) {
     if searchLoading {
         let cols = max(1, columns ?? 5)
         VStack(spacing: 4, alignment: .leading) {
             for line in range(5) key line {
                 HStack(spacing: 10) {
                     for column in range(cols) key column {
-                        Rect().frame(width: 60, height: 60).cornerRadius(10, curve: "continuous")
+                        Rect().frame(width: side, height: side).cornerRadius(10, curve: "continuous")
                             .gradient(type: "shimmer", colors: [color(.secondary, opacity: 0.08), color(.secondary, opacity: 0.2), color(.secondary, opacity: 0.08)],
-                                      band: 180, duration: 1.5, within: [cols * 70, 320], at: [column * 70, line * 64])
+                                      band: 180, duration: 1.5, within: [cols * (side + 10), 5 * (side + 4)], at: [column * (side + 10), line * (side + 4)])
                     }
-                }.justify(.start).frame(height: 60).fillWidth()
+                }.justify(.start).frame(height: side).fillWidth()
             }
         }.justify(.start).padding(leading: 5, top: 5).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
     } else {

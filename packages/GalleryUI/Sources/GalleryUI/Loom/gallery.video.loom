@@ -47,6 +47,7 @@ state data = [
 ]
 state menuOptions = ["rate": 1, "quality": nil]
 state menuAd = nil
+state lastVolume = 0.8
 
 state controlsHidden = true
 state idleTimer = nil
@@ -182,6 +183,16 @@ on caption_noSpeech() { ui.toast(l10n("Story.Editor.Captions.NoSpeech")) }
 on caption_unsupported() { ui.toast(l10n("Story.Editor.Captions.UnsupportedLanguage")) }
 on caption_failed() { ui.toast(l10n("UnknownError")) }
 
+on videoControl(action) {
+    if action == "mute" {
+        toggleVolume()
+    } else if action == "options" {
+        ui.publish(["menu", "optionsMenu", "options"])
+    } else {
+        ui.publish([action])
+    }
+}
+
 on rewindBackward() {
     if data.duration > 0 { seekTo(position() - 15) }
 }
@@ -260,6 +271,7 @@ func rewindEnabled() = data.duration > 30
 func progressFraction() = data.duration > 0 ? min(1, max(0, position() / data.duration)) : 0
 func currentTimeText() = position() == 0 && data.duration == 0 ? "--:--" : formatTime(position())
 func durationText() = data.duration == 0 ? "--:--" : formatTime(data.duration)
+func remainingText() = data.duration == 0 ? "--:--" : formatTime(data.duration - floor(position()))
 func measuredClock(label) = ["width": floor(text.measure([["text": label]], ["size": 11, "weight": "medium"])[0] ?? 33), "spans": [["text": label]]]
 func progressY() = controlsHeight() - 29
 func hasAd() = data.ad != nil
@@ -369,6 +381,11 @@ func adMenuItems() = ((data.ad.sponsorInfo ?? "") != "" ? [
     ["separator": true],
     ["id": "remove", "title": l10n("Search.Ad.RemoveAd"), "icon": "menu_clear_history"]
 ] : [])
+
+func toggleVolume() {
+    if data.volume > 0 { lastVolume = data.volume }
+    ui.publish(["setVolume", data.volume == 0 ? lastVolume : 0])
+}
 
 on sliderChange(id, value) {
     if id == "volumeSlider" || id == "pipVolumeSlider" {
@@ -523,11 +540,11 @@ ZStack(alignment: .topLeading) {
             }
         }
 
-        MediaPlayerBar {
+        VideoPlayerBar(width: panelWidth, position: progressFraction(), elapsed: currentTimeText(), remaining: remainingText(), volume: data.volume, ranges: data.bufferingRanges, playback: clock, playing: playActive(), enabled: canPlay(), pip: data.isPip, fullscreen: data.isFullscreen, compact: isCompact(), limited: data.isControlsLimited, speed: speedBadge(data.videoRate), quality: qualityBadge(data.preferredQuality)) {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1.03, animated: false)
-                        .onTap { ui.publish(["setVolume", data.volume == 0 ? 0.8 : 0]) }
+                        .onTap { toggleVolume() }
                         .accessibility(l10n(data.volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
                         .id("volumeToggle")
                     SeekBar(id: "volumeSlider", position: data.volume, kind: "volume")
@@ -668,7 +685,7 @@ ZStack(alignment: .topLeading) {
                 Spacer()
                 HStack(spacing: 5, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.galleryPipMuted" : "icon.galleryPipUnmuted", animated: false)
-                        .onTap { ui.publish(["setVolume", data.volume == 0 ? 0.8 : 0]) }
+                        .onTap { toggleVolume() }
                         .accessibility(l10n(data.volume == 0 ? "VoiceOver.Common.Unmute" : "VoiceOver.Common.Mute"), role: "button")
                         .id("pipVolumeToggle")
                     SeekBar(id: "pipVolumeSlider", position: data.volume, kind: "compactVolume")

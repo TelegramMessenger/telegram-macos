@@ -11,7 +11,6 @@ extension DocumentEditor {
     }
 
     func setLink(_ url: String) {
-        if selectionIsEntirelyInCodeLanguageRegion() { return }
         editLinks { target in
             target.storage.addAttribute(.link, value: url, range: target.range)
             target.storage.addAttribute(.foregroundColor, value: editorAppearance.linkColor.ink, range: target.range)

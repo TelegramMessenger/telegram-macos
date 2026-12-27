@@ -90,3 +90,9 @@ test "frequent contacts stay on until the question is answered" {
     handle("suggestionsOff")
     expectCall("account.setSuggestions", args: [false], count: 1)
 }
+
+test "hidden groups do not separate the sessions note from the next visible group" {
+    expect(previousSection([["hidden": true], ["header": "Privacy"]], 1) == nil)
+    expect(previousSection([["footer": "Sessions"], ["hidden": true], ["header": "Privacy"]], 2).footer == "Sessions")
+    expect(previousSection([["footer": "Sessions"], ["header": "Privacy"], ["header": "Bots"]], 2).footer == nil)
+}

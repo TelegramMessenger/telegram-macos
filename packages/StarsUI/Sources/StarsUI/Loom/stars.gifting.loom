@@ -242,7 +242,7 @@ component CatalogHeading(title, text) {
     GiftingCatalogHeading(title: title, text: text)
 }
 
-FillScreen(bottom: 10) {
+FillScreen(bottom: 10, surface: "list") {
     VStack(spacing: 0) {
         if catalog.ready && !catalog.rejectsAll {
             ZStack(alignment: .top) {
@@ -251,15 +251,15 @@ FillScreen(bottom: 10) {
             }.fillWidth().frame(height: 70).accessibility(catalog.peerName, role: "image").id("hero")
 
             if !selfGift && catalog.user && !catalog.noPremium {
-                SectionGap()
+                Spacer().frame(height: sectionGap)
                 if count(catalog.products) > 0 {
                     CatalogHeading(title: l10n("Gifting.Premium.Title"), text: intro(l10n("Gifting.Premium.Info", introPeerMarker))).aboveNatives().id("premium-heading")
-                    SectionGap()
+                    Spacer().frame(height: sectionGap)
                     GiftRow(gifts: map(reverse(catalog.products), product => displayGift(premiumCard(product), true, false)), width: width, inset: 16, catalog: true)
                 }
             }
 
-            SectionGap()
+            Spacer().frame(height: sectionGap)
             let info = filterId != "all" ? [["text": l10n("Gifting.StarGift.Info.Collectibles")]] : selfGift ? [["text": l10n("Gift.Options.GiftSelf.Text")]] : intro(l10n("Gifting.StarGift.Info", introPeerMarker))
             CatalogHeading(title: l10n(selfGift ? "Gifting.StarGift.Title.Buy" : "Gifting.StarGift.Title.Send"), text: info).aboveNatives().id("stars-heading")
             Spacer().frame(height: 10)

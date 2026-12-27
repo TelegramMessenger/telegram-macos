@@ -16,19 +16,28 @@ final class LoomScreenReadinessTests: XCTestCase {
     }
 
     func testModalPresentsInTheTurnAfterReadinessUnlessClosed() throws {
-        let window = UITestBootstrap.window(800, 600)
+        UITestBootstrap.install()
+        let previous = Platform.current
+        if Platform.isHeadless { Platform.install(Platform.headless(input: DesktopInput(host: HeadlessInputHost()))) }
+        defer { Platform.install(previous) }
+        let window = UITestBootstrap.window(800, 600), provider = LoomAsk.presentProvider
         func takes(_ point: CGPoint) -> Bool { UITestBootstrap.event(.mouseDown, in: window, at: point).loomEvent.map { window.router.pointer($0, blocksSwipe: { false }) } == true }
-        defer { window.close() }
+        var covered: [Bool] = []
+        defer { LoomAsk.presentProvider = provider; window.close() }
         for closes in [false, true] {
             let screen = try makeScreen(), modal = LoomScreenModal(screen), place = window.pointerLocation
             LoomScreens.present(modal, for: window, style: .sheet.animated(false))
             XCTAssertTrue(takes(place) && !takes(CGPoint(x: place.x + 30, y: place.y)))
+            LoomAsk.presentProvider = { _, _, _, _, _, _, _, _ in covered.append(screen.view.window != nil) }
+            if !closes { LoomAppUI.infoAbove("late", for: window) }
             screen.set("prefs", .bool(true))
             screen.loomView?.updateNow()
             XCTAssertNil(screen.view.window)
             if closes { modal.modal?.dismiss(.noneDelayed(duration: 0)) }
             RunLoop.main.run(until: Date().addingTimeInterval(0.1))
             XCTAssertTrue((screen.view.window == nil) == closes && !takes(place))
+            if !closes { LoomAppUI.infoAbove("ready", for: window); RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            XCTAssertEqual(covered, [true, true])
             modal.modal?.dismiss(.noneDelayed(duration: 0))
         }
         let waiting = LoomScreenModal(try makeScreen()), place = window.pointerLocation

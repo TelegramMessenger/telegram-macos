@@ -26,6 +26,7 @@ let package = Package(
         .package(name: "SharedCore", path: "../SharedCore"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "TelegramUtils", path: "../TelegramUtils"), .package(name: "LoomAppKit", path: "../LoomAppKit"),
     ],
     targets: [
@@ -44,6 +45,7 @@ let package = Package(
                 .product(name: "TelegramTheme", package: "TelegramTheme"),
                 .product(name: "TelegramUtils", package: "TelegramUtils"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/LockdownDialogs",
             resources: [.copy("Resources/LockdownWarning.tgs")]),
@@ -69,7 +71,7 @@ let package = Package(
 
 let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
 if portableOnly && hasEngine {
-    package.dependencies = [platformServices] + ["ChatModeTypes", "InputDataUI", "Loom", "LoomTelegramAPI", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
+    package.dependencies = [platformServices] + ["ChatModeTypes", "InputDataUI", "Loom", "LoomTelegramAPI", "SharedCore", "TelegramContext", "TelegramRust", "TelegramTheme", "TelegramUtils"].map { .package(name: $0, path: "../" + $0) }
     package.targets.removeAll { $0.name == "LockdownDialogsTests" }
     package.targets.first { $0.name == "LockdownDialogs" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
     package.targets.append(.testTarget(

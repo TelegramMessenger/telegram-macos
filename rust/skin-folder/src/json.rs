@@ -86,6 +86,25 @@ fn read(input: &str) -> Option<Value<'_>> {
     reader.0.is_empty().then_some(value)
 }
 
+#[inline]
+pub fn string_mark(bytes: &[u8], slash: bool) -> Option<usize> {
+    const ONE: u64 = 0x0101_0101_0101_0101;
+    const HIGH: u64 = ONE * 128;
+    let (words, tail) = bytes.as_chunks::<8>();
+    for (i, &word) in words.iter().enumerate() {
+        let w = u64::from_le_bytes(word);
+        let equal = |b: u8| {
+            let x = w ^ (ONE * u64::from(b));
+            x.wrapping_sub(ONE) & !x
+        };
+        let marks = (w.wrapping_sub(32 * ONE) & !w) | equal(b'"') | equal(b'\\') | if slash { equal(b'/') } else { 0 };
+        if marks & HIGH != 0 {
+            return Some(8 * i + (marks & HIGH).trailing_zeros() as usize / 8);
+        }
+    }
+    tail.iter().position(|&b| b < 32 || b == b'"' || b == b'\\' || slash && b == b'/').map(|i| words.len() * 8 + i)
+}
+
 struct Reader<'a>(&'a str);
 
 impl<'a> Reader<'a> {
@@ -164,7 +183,7 @@ impl<'a> Reader<'a> {
         }
         let mut result = String::new();
         loop {
-            let n = self.0.bytes().position(|b| b <= 31 || b == b'"' || b == b'\\')?;
+            let n = string_mark(self.0.as_bytes(), false)?;
             let part = &self.0[..n];
             self.0 = &self.0[n..];
             if self.take("\"") {

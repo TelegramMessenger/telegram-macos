@@ -7,7 +7,7 @@ import TelegramApi
 @testable import TelegramCore
 import XCTest
 
-final class NetworkProxyTests: XCTestCase {
+final class NetworkProxyTests: FolderTests {
     private final class QuietEngine: NetworkEngineFactory, NetworkEngine, NetworkEngineSession, NetworkEngineRequestService {
         let kind = NetworkEngineKind.rust, datacenterId = 2
         private(set) var context: MTContext!
@@ -48,22 +48,20 @@ final class NetworkProxyTests: XCTestCase {
         MTContext(serialization: Serialization(), encryptionProvider: PortableEncryptionProvider(), apiEnvironment: MTApiEnvironment(deviceModelName: nil), isTestingEnvironment: true, useTempAuthKeys: true)
     }
 
-    private func makeNetwork(_ engine: QuietEngine) throws -> Network {
+    private func makeNetwork() throws -> (QuietEngine, Network) {
+        let engine = QuietEngine()
         let arguments = NetworkInitializationArguments(
             apiId: 1, apiHash: "", languagesCategory: "", appVersion: "", voipMaxLayer: 0, voipVersions: [], appData: .single(nil), externalRequestVerificationStream: .single([:]),
             externalRecaptchaRequestVerification: { _, _ in .complete() }, autolockDeadine: .single(nil), encryptionProvider: PortableEncryptionProvider(), deviceModelName: nil, useBetaFeatures: false, isICloudEnabled: false,
             networkEngineFactory: engine)
-        return try XCTUnwrap(awaited(initializedNetwork(
+        return (engine, try XCTUnwrap(awaited(initializedNetwork(
             accountId: AccountRecordId(rawValue: 1), arguments: arguments, supplementary: true, datacenterId: 2, keychain: Keychain(get: { _ in nil }, set: { _, _ in }, remove: { _ in }), basePath: testLogs.path,
             testingEnvironment: true, languageCode: nil, proxySettings: nil, networkSettings: nil, phoneNumber: nil, useRequestTimeoutTimers: false, appConfiguration: .defaultValue, awaitsLaunchLead: false
-        )))
+        ))))
     }
 
     func testTheServerHearsOfADesktopAppWithTheThemesOfTheMac() throws {
-        let engine = QuietEngine()
-        let network = try makeNetwork(engine)
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("asked-" + UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (engine, network) = try makeNetwork()
         let postbox = try XCTUnwrap(testPostbox(root))
         let formerList = ItemCacheEntryId(collectionId: Namespaces.CachedItemCollection.cachedThemesConfiguration, key: ValueBoxKey(length: 0))
         _ = awaited(postbox.transaction { $0.putItemCacheEntry(id: formerList, entry: CodableEntry(CachedThemesConfiguration(hash: 5))!) })
@@ -81,8 +79,7 @@ final class NetworkProxyTests: XCTestCase {
     }
 
     func testAChosenProxyThatIsInUseAlreadyKeepsTheStatus() throws {
-        let engine = QuietEngine()
-        let network = try makeNetwork(engine)
+        let (engine, network) = try makeNetwork()
         var status: ConnectionStatus?
         let following = network.connectionStatus.start(next: { status = $0 })
         defer { following.dispose() }

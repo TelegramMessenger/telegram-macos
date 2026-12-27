@@ -57,6 +57,12 @@ pub(super) struct Kept {
     colors: [Vec<Color>; 2],
 }
 
+impl Kept {
+    pub fn forget(&mut self) {
+        self.rows = [None; 2];
+    }
+}
+
 impl<'a> Straight<'a> {
     pub fn new(brush: &PictureBrush<'a>, columns: Range<usize>) -> Option<Self> {
         let [a, b, c, d, dx, dy] = brush.back.0;

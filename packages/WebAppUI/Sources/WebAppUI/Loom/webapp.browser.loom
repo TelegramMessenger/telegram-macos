@@ -89,7 +89,7 @@ on closeButton() {
 on requestClose(id, checkConfirm) {
     let tab = tabById(id)
     if tab != nil {
-        if checkConfirm && tab.needConfirmation && !data.fullscreen {
+        if checkConfirm && tab.needConfirmation && !(data.fullscreen && count(data.tabs) == 1) {
             pendingCloseId = tab.id
             ui.confirm("confirmClose", nil, l10n("Webpage.Confirm.Close"), l10n("Webpage.Confirm.Ok"))
         } else {
@@ -264,7 +264,7 @@ component BrowserTabItem(tab) {
     }
 }
 
-BrowserFrame {
+BrowserFrame(framed: data.framed == true) {
     let current = selectedTab()
     let isBack = current != nil && current.isBackButton == true
     VStack(spacing: 0) {

@@ -1,8 +1,5 @@
 #![forbid(unsafe_code)]
 
-mod recognition;
-pub use recognition::{GrayPicture, linux_text_picture, windows_text_picture};
-
 use std::borrow::Cow;
 
 const OVERLAY_BYTE_LIMIT: usize = 64 * 1024 * 1024;
@@ -31,17 +28,45 @@ pub enum Overlay {
     Rgba(Vec<u8>),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OverlayInto {
+    Original,
+    Written(usize),
+}
+
 impl Layout {
-    fn rows(self, data: &[u8]) -> Option<&[u8]> {
-        let step = match self.format {
-            Format::Rgba8 | Format::Bgra8 => 4,
-            Format::Rgba16 => 8,
-            Format::Rgba16Float => return None,
-        };
+    fn step(self) -> Option<usize> {
+        match self.format {
+            Format::Rgba8 | Format::Bgra8 => Some(4),
+            Format::Rgba16 => Some(8),
+            Format::Rgba16Float => None,
+        }
+    }
+
+    fn checked_input_len(self) -> Option<usize> {
+        let step = self.step()?;
         if self.width == 0 || self.height == 0 || self.width.checked_mul(step)? > self.bytes_per_row {
             return None;
         }
-        data.get(self.offset..)?.get(..self.bytes_per_row.checked_mul(self.height)?)
+        self.bytes_per_row.checked_mul(self.height)
+    }
+
+    fn rows(self, data: &[u8]) -> Option<&[u8]> {
+        data.get(self.offset..)?.get(..self.checked_input_len()?)
+    }
+
+    pub fn pixels_output_len(self) -> Option<usize> {
+        self.checked_input_len()?;
+        self.width.checked_mul(self.height)?.checked_mul(4)
+    }
+
+    pub fn black_overlay_output_len(self, opacity: f64, as_mask: bool) -> Option<usize> {
+        let needed = self.pixels_output_len()?;
+        if !opacity.is_finite() || self.width * 4 > OVERLAY_BYTE_LIMIT / self.height {
+            return None;
+        }
+        let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0).round() as u8;
+        Some(if alpha == 0 && !as_mask { 0 } else { needed })
     }
 
     pub fn pixels(self, data: &[u8]) -> Option<Cow<'_, [u8]>> {
@@ -52,43 +77,97 @@ impl Layout {
         Some(Cow::Owned(self.render(rows, |pixel| pixel)))
     }
 
-    pub fn black_overlay(self, data: &[u8], opacity: f64, as_mask: bool) -> Option<Overlay> {
+    pub fn pixels_into(self, data: &[u8], output: &mut [u8]) -> Option<usize> {
         let rows = self.rows(data)?;
-        if !opacity.is_finite() || self.width * 4 > OVERLAY_BYTE_LIMIT / self.height {
+        let needed = self.width.checked_mul(self.height)?.checked_mul(4)?;
+        if output.len() != needed {
             return None;
         }
-        let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0).round() as u8;
-        if alpha == 0 && !as_mask {
+        self.render_into(rows, output, |pixel| pixel);
+        Some(needed)
+    }
+
+    pub fn wallpaper_rgb_sums(self, data: &[u8]) -> Option<[u64; 3]> {
+        if self.format != Format::Bgra8 || self.width.checked_mul(self.height)? > isize::MAX as usize / 255 {
+            return None;
+        }
+        const MAX_PIXELS_PER_SUM: usize = (u32::MAX / 255) as usize;
+        let rows = self.rows(data)?;
+        let mut sums = [0u64; 3];
+        for row in rows.chunks_exact(self.bytes_per_row) {
+            let pixels = row[..self.width * 4].as_chunks::<4>().0;
+            for part in pixels.chunks(MAX_PIXELS_PER_SUM) {
+                let (mut red, mut green, mut blue) = (0u32, 0u32, 0u32);
+                for &[b, g, r, _] in part {
+                    red += u32::from(r);
+                    green += u32::from(g);
+                    blue += u32::from(b);
+                }
+                sums[0] += u64::from(red);
+                sums[1] += u64::from(green);
+                sums[2] += u64::from(blue);
+            }
+        }
+        Some(sums)
+    }
+
+    pub fn black_overlay(self, data: &[u8], opacity: f64, as_mask: bool) -> Option<Overlay> {
+        let needed = self.black_overlay_output_len(opacity, as_mask)?;
+        let rows = self.rows(data)?;
+        if needed == 0 {
             return Some(Overlay::Original);
         }
-        let pixels = if as_mask {
-            self.render(rows, |[_, _, _, a]| {
+        let mut output = vec![0; needed];
+        self.render_overlay(rows, opacity, as_mask, &mut output);
+        Some(Overlay::Rgba(output))
+    }
+
+    pub fn black_overlay_into(self, data: &[u8], opacity: f64, as_mask: bool, output: &mut [u8]) -> Option<OverlayInto> {
+        let needed = self.black_overlay_output_len(opacity, as_mask)?;
+        let rows = self.rows(data)?;
+        if needed == 0 {
+            return Some(OverlayInto::Original);
+        }
+        if output.len() != needed {
+            return None;
+        }
+        self.render_overlay(rows, opacity, as_mask, output);
+        Some(OverlayInto::Written(needed))
+    }
+
+    fn render_overlay(self, rows: &[u8], opacity: f64, as_mask: bool, output: &mut [u8]) {
+        let alpha = (opacity.clamp(0.0, 1.0) as f32 * 255.0).round() as u8;
+        if as_mask {
+            self.render_into(rows, output, |[_, _, _, a]| {
                 let fill = if alpha == 255 {
                     (u16::from(a) * u16::from(a) / 255) as u8
                 } else {
                     product(a, product(a, alpha))
                 };
                 [0, 0, 0, 255 - a + fill]
-            })
+            });
         } else {
             let keep = 255 - alpha;
-            self.render(rows, |[r, g, b, a]| {
+            self.render_into(rows, output, |[r, g, b, a]| {
                 [product(r, keep), product(g, keep), product(b, keep), alpha + product(a, keep)]
-            })
-        };
-        Some(Overlay::Rgba(pixels))
+            });
+        }
     }
 
     fn render(self, rows: &[u8], apply: impl Fn([u8; 4]) -> [u8; 4]) -> Vec<u8> {
         let mut output = vec![0; self.width * self.height * 4];
+        self.render_into(rows, &mut output, apply);
+        output
+    }
+
+    fn render_into(self, rows: &[u8], output: &mut [u8], apply: impl Fn([u8; 4]) -> [u8; 4]) {
         let alpha = if self.opaque { 255 } else { 0 };
         match self.format {
-            Format::Rgba8 => self.map(rows, &mut output, |[r, g, b, a]| apply([r, g, b, a | alpha])),
-            Format::Bgra8 => self.map(rows, &mut output, |[b, g, r, a]| apply([r, g, b, a | alpha])),
-            Format::Rgba16 => self.map(rows, &mut output, |[_, r, _, g, _, b, _, a]| apply([r, g, b, a | alpha])),
+            Format::Rgba8 => self.map(rows, output, |[r, g, b, a]| apply([r, g, b, a | alpha])),
+            Format::Bgra8 => self.map(rows, output, |[b, g, r, a]| apply([r, g, b, a | alpha])),
+            Format::Rgba16 => self.map(rows, output, |[_, r, _, g, _, b, _, a]| apply([r, g, b, a | alpha])),
             Format::Rgba16Float => unreachable!(),
         }
-        output
     }
 
     fn map<const N: usize>(self, rows: &[u8], output: &mut [u8], convert: impl Fn([u8; N]) -> [u8; 4]) {
@@ -102,13 +181,4 @@ impl Layout {
 
 fn product(x: u8, y: u8) -> u8 {
     ((u16::from(x) * u16::from(y) + 127) / 255) as u8
-}
-
-pub fn mirror_frame_rows(pixels: &mut [u8], width: usize, height: usize, bytes_per_row: usize) {
-    if width <= 1 || height == 0 || width > bytes_per_row / 4 || height > pixels.len() / bytes_per_row {
-        return;
-    }
-    for row in pixels[..height * bytes_per_row].chunks_exact_mut(bytes_per_row) {
-        row[..width * 4].as_chunks_mut::<4>().0.reverse();
-    }
 }

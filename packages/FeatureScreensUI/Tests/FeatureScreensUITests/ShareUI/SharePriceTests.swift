@@ -12,7 +12,7 @@ import XCTest
 @testable import AppAnalytics
 @testable import FeatureScreensUI
 
-final class SharePriceTests: XCTestCase {
+final class SharePriceTests: OfflinePageTestCase {
     private final class Share: ShareObject, ShareDeliveryProviding {
         var submitted: [PeerId: StarsAmount]?
         override func possibilityPerformTo(_ peer: Peer) -> Bool { true }
@@ -24,19 +24,7 @@ final class SharePriceTests: XCTestCase {
         }
     }
 
-    private let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), context = FeatureTestAccountContext()
     private lazy var backend = LoomAppDataAccountBackend(engine: context.engine, hooks: LoomAppDataAccountHooks(visibility: .complete()))
-
-    override func setUp() {
-        super.setUp()
-        FeatureScreensTestTheme.install()
-    }
-
-    override func tearDown() {
-        AccountManager<TelegramAccountManagerTypes>.sharedQueue.sync {}
-        Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
-        super.tearDown()
-    }
 
     func testTheShareListShowsThePriceThatSendingTakesAndTheOrderOfTopics() throws {
         let cases: [(name: String, peer: Peer, personPrice: Int64?, price: Int64)] = [
@@ -52,7 +40,7 @@ final class SharePriceTests: XCTestCase {
             ("person who also asks for Premium", testUser(25, flags: [.requirePremium]), 100, 100),
         ]
         let forum = String(cases[0].peer.id.toInt64()), direct = String(cases[4].peer.id.toInt64())
-        context.offline = try OfflineAccount.open(at: root.path) { transaction in
+        try open { transaction in
             transaction.updatePeersInternal([testUser(1)] + cases.map(\.peer), update: { _, updated in updated })
             for item in cases where item.personPrice != nil {
                 transaction.updatePeerCachedData(peerIds: [item.peer.id], update: { _, _ in CachedUserData().withUpdatedFlags((item.peer as? TelegramUser)?.flags.contains(.requirePremium) == true ? .premiumRequired : []).withUpdatedSendPaidMessageStars(StarsAmount(value: item.personPrice!, nanos: 0)) })
@@ -65,7 +53,7 @@ final class SharePriceTests: XCTestCase {
                     transaction.setMessageHistoryThreadInfo(peerId: chat, threadId: thread, info: CodableEntry(data).map { StoredMessageHistoryThreadInfo(data: $0, summary: .init(totalUnreadCount: 0, isMarkedUnread: false, mutedUntil: nil, maxOutgoingReadId: 0)) })
                 }
             }
-        }.account
+        }
         let ready = expectation(description: "stored")
         _ = combineLatest(cases.map { context.engine.peers.addRecentlySearchedPeer(peerId: $0.peer.id) }).start(completed: { ready.fulfill() })
         waitForExpectations(timeout: 15)
@@ -97,7 +85,7 @@ final class SharePriceTests: XCTestCase {
     }
 
     func testAnotherSourceLanguageTranslatesAgain() throws {
-        context.offline = try OfflineAccount.open(at: root.path).account
+        try open()
         let host = try XCTUnwrap(TranslateHost(.init(account: context, state: ["text": "text", "toLang": "en"])))
         var sources: [String?] = [], results: [Value] = []
         host.translateBlock = { _, _, source, _, _ in
@@ -111,11 +99,5 @@ final class SharePriceTests: XCTestCase {
         }
         XCTAssertEqual(sources, [nil, "ru"])
         XCTAssertEqual(results, ["from auto", "from ru", "from auto", "from auto"])
-    }
-
-    private func wait(line: UInt = #line, until isDone: () -> Bool) throws {
-        let end = Date().addingTimeInterval(15)
-        while !isDone(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
-        try XCTUnwrap(isDone() ? true : nil, "nothing happened", line: line)
     }
 }

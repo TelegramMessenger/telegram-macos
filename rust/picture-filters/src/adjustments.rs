@@ -1,8 +1,131 @@
-use crate::parts::share;
+use crate::power::Power;
 use crate::{
-    BYTE_TO_F32, Ink, Rect, ink_to_rgba, limited_channel, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32,
-    swift_min_f64, thread_count, valid_rgba_layout,
+    BYTE_TO_F32, Ink, Rect, byte, ink_to_rgba, limited_channel, rgba_to_ink, swift_max_f32, swift_max_f64,
+    swift_min_f32, swift_min_f64, thread_count, valid_rgba_layout,
 };
+
+const LANES: usize = 8;
+const UNSURE: f32 = 0.004;
+const KNOWN_COLORS: usize = 1 << 15;
+
+struct Powers {
+    dark: Option<Power>,
+    bright: Option<Power>,
+    exposed: Option<Power>,
+}
+
+impl Powers {
+    fn new(filter: &AdjustmentFilter) -> Self {
+        Self {
+            dark: filter.has_tone.then(|| Power::new(filter.inv_shadows)),
+            bright: filter.has_tone.then(|| Power::new(filter.inv_highlights)),
+            exposed: (filter.exposure != 0.0).then(|| Power::new(filter.exposure_exp)),
+        }
+    }
+}
+
+struct Colors<'a> {
+    filter: &'a AdjustmentFilter,
+    powers: &'a Powers,
+    places: Vec<(u32, [f32; 3])>,
+    mask: usize,
+}
+
+impl<'a> Colors<'a> {
+    fn new(filter: &'a AdjustmentFilter, powers: &'a Powers, pixels: usize) -> Self {
+        let heavy = [filter.has_tone, filter.exposure != 0.0, filter.warmth != 0.0];
+        let costly = heavy.into_iter().filter(|&used| used).count() > 1;
+        let places =
+            if costly { vec![(0, [0.0; 3]); pixels.clamp(1, KNOWN_COLORS).next_power_of_two()] } else { Vec::new() };
+        let mask = places.len().saturating_sub(1);
+        Self { filter, powers, places, mask }
+    }
+
+    #[inline(always)]
+    fn key(&self, px: &[u8]) -> (u32, usize) {
+        let key = u32::from_le_bytes([px[0], px[1], px[2], 1]);
+        (key, (key.wrapping_mul(0x9e37_79b1) >> 16) as usize & self.mask)
+    }
+
+    #[inline(always)]
+    fn source(px: &[u8]) -> [f32; 3] {
+        [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]]
+    }
+
+    #[inline(always)]
+    fn color(&mut self, px: &[u8]) -> [f32; 3] {
+        if self.places.is_empty() {
+            return self.filter.apply_color(Self::source(px));
+        }
+        let (key, place) = self.key(px);
+        if let Some(known) = self.places.get(place) {
+            if known.0 == key {
+                return known.1;
+            }
+        }
+        let color = self.filter.apply_color(Self::source(px));
+        if let Some(known) = self.places.get_mut(place) {
+            *known = (key, color);
+        }
+        color
+    }
+
+    #[inline(always)]
+    fn block(&mut self, block: &[u8]) -> [[f32; 3]; LANES] {
+        let mut colors = [[0.0_f32; 3]; LANES];
+        if self.places.is_empty() {
+            for (color, px) in colors.iter_mut().zip(block.chunks_exact(4)) {
+                *color = self.filter.apply_color(Self::source(px));
+            }
+            return colors;
+        }
+        let mut missed = 0;
+        let (mut lanes, mut keys) = ([0; LANES], [(0, 0); LANES]);
+        let mut asked = [[0.0_f32; 3]; LANES];
+        for (lane, px) in block.chunks_exact(4).enumerate().take(LANES) {
+            let (key, place) = self.key(px);
+            match self.places.get(place) {
+                Some(known) if known.0 == key => colors[lane] = known.1,
+                _ => {
+                    lanes[missed] = lane;
+                    keys[missed] = (key, place);
+                    asked[missed] = Self::source(px);
+                    missed += 1;
+                }
+            }
+        }
+        if missed > 0 {
+            self.filter.apply_colors(self.powers, &mut asked);
+            for ((lane, (key, place)), color) in lanes.into_iter().zip(keys).zip(asked).take(missed) {
+                colors[lane] = color;
+                if let Some(known) = self.places.get_mut(place) {
+                    *known = (key, color);
+                }
+            }
+        }
+        colors
+    }
+}
+
+#[inline(always)]
+fn power_near(value: f32, exponent: f32) -> f32 {
+    const ROOT_HALF: u32 = 0x3f35_04f3;
+    let bits = value.to_bits().wrapping_sub(ROOT_HALF);
+    let whole = (bits as i32) >> 23;
+    let middle = f32::from_bits((bits & 0x007f_ffff) + ROOT_HALF);
+    let s = (middle - 1.0) / (middle + 1.0);
+    let s2 = s * s;
+    let series = s * (2.885_39 + s2 * (0.961_796_7 + s2 * (0.577_078 + s2 * (0.412_198_6 + s2 * 0.320_598_9))));
+    let asked = exponent * (whole as f32 + series);
+    let above = if asked > -125.0 { asked } else { -125.0 };
+    let low = if above < 125.0 { above } else { 125.0 };
+    let shifted = low + 12_582_912.0;
+    let nearest = shifted.to_bits().wrapping_sub(12_582_912.0_f32.to_bits()) as i32;
+    let r = (low - (shifted - 12_582_912.0)) * std::f32::consts::LN_2;
+    let tail = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
+    let found = tail * f32::from_bits(((nearest + 127) as u32) << 23);
+    if value >= f32::MIN_POSITIVE { found } else { 0.0 }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PictureAdjustments {
@@ -162,10 +285,12 @@ impl AdjustmentFilter {
     }
 
     #[inline(always)]
-    fn toned(&self, color: [f32; 3]) -> [f32; 3] {
-        let light = ((color[0] + color[1]) + color[2]) * 0.3;
-        let dark = light.powf(self.inv_shadows);
-        let bright = (1.0 - light).powf(self.inv_highlights);
+    fn light(color: [f32; 3]) -> f32 {
+        ((color[0] + color[1]) + color[2]) * 0.3
+    }
+
+    #[inline(always)]
+    fn toned(&self, color: [f32; 3], light: f32, dark: f32, bright: f32) -> [f32; 3] {
         let shadow = swift_min_f32(1.0, swift_max_f32(0.0, (dark - (0.76 * dark) * dark) - light));
         let highlight = swift_min_f32(0.0, swift_max_f32(-1.0, ((1.0 - bright) + (0.8 * bright) * bright) - light));
         let shifted = if light > 0.00001 {
@@ -203,8 +328,52 @@ impl AdjustmentFilter {
     #[inline(always)]
     fn apply_color(&self, mut color: [f32; 3]) -> [f32; 3] {
         if self.has_tone {
-            color = self.toned(color);
+            let light = Self::light(color);
+            let dark = light.powf(self.inv_shadows);
+            let bright = (1.0 - light).powf(self.inv_highlights);
+            color = self.toned(color, light, dark, bright);
         }
+        color = self.graded(color);
+        if self.exposure != 0.0 {
+            let p = Self::power3([1.0 - color[0], 1.0 - color[1], 1.0 - color[2]], self.exposure_exp);
+            color = [1.0 - p[0], 1.0 - p[1], 1.0 - p[2]];
+        }
+        if self.warmth != 0.0 {
+            color = self.warmed(color);
+        }
+        color
+    }
+
+    fn apply_colors(&self, powers: &Powers, colors: &mut [[f32; 3]; LANES]) {
+        if let (Some(dark), Some(bright)) = (&powers.dark, &powers.bright) {
+            let lights: [f32; LANES] = std::array::from_fn(|lane| Self::light(colors[lane]));
+            let darks = dark.raise(&lights);
+            let brights = bright.raise(&lights.map(|light| 1.0 - light));
+            for lane in 0..LANES {
+                colors[lane] = self.toned(colors[lane], lights[lane], darks[lane], brights[lane]);
+            }
+        }
+        for color in colors.iter_mut() {
+            *color = self.graded(*color);
+        }
+        if let Some(exposed) = &powers.exposed {
+            for channel in 0..3 {
+                let rest: [f32; LANES] = std::array::from_fn(|lane| swift_max_f32(0.0, 1.0 - colors[lane][channel]));
+                let raised = exposed.raise(&rest);
+                for lane in 0..LANES {
+                    colors[lane][channel] = 1.0 - raised[lane];
+                }
+            }
+        }
+        if self.warmth != 0.0 {
+            for color in colors.iter_mut() {
+                *color = self.warmed(*color);
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn graded(&self, mut color: [f32; 3]) -> [f32; 3] {
         if self.contrast != 1.0 {
             color = Self::limited3([
                 (color[0] - 0.5) * self.contrast + 0.5,
@@ -247,13 +416,6 @@ impl AdjustmentFilter {
                         * self.highlights_tint,
             ]);
         }
-        if self.exposure != 0.0 {
-            let p = Self::power3([1.0 - color[0], 1.0 - color[1], 1.0 - color[2]], self.exposure_exp);
-            color = [1.0 - p[0], 1.0 - p[1], 1.0 - p[2]];
-        }
-        if self.warmth != 0.0 {
-            color = self.warmed(color);
-        }
         color
     }
 
@@ -270,6 +432,52 @@ impl AdjustmentFilter {
         let p = Self::power3(color, 1.0 / (1.0 - amount));
         let scale = 1.0 - amount * amount;
         [p[0] * scale, p[1] * scale, p[2] * scale]
+    }
+
+    #[inline(always)]
+    fn opaque_bytes(color: [f32; 3]) -> [u8; 3] {
+        color.map(|c| byte(swift_min_f32(255.0, swift_max_f32(0.0, c * 255.0))))
+    }
+
+    fn vignette_block(&self, colors: &[[f32; 3]; LANES], u_sq: &[f32], v_sq: f32, block: &mut [u8]) {
+        let u_sq: [f32; LANES] = std::array::from_fn(|lane| u_sq[lane]);
+        let exponent = 1.0_f32 / (1.0_f32 - 0.62_f32);
+        let (mut powers, mut scales) = ([0.0_f32; LANES], [0.0_f32; LANES]);
+        for lane in 0..LANES {
+            let distance = ((u_sq[lane] + v_sq) * 2.0).sqrt() * 0.7;
+            let outer = distance > 0.5;
+            let base = if outer { 2.0 - 2.0 * distance } else { 2.0 * distance };
+            let half = power_near(base, exponent) * 0.5;
+            let amount = if outer { 1.0 - half } else { half } * self.vignette;
+            powers[lane] = 1.0 / (1.0 - amount);
+            scales[lane] = 1.0 - amount * amount;
+        }
+        let lanes: [[f32; LANES]; 3] = std::array::from_fn(|channel| std::array::from_fn(|lane| colors[lane][channel]));
+        let mut bytes = [[0_i32; LANES]; 3];
+        let mut unsure = [0_u32; LANES];
+        for channel in 0..3 {
+            for lane in 0..LANES {
+                let c = lanes[channel][lane];
+                let found = power_near(if c > 0.0 { c } else { 0.0 }, powers[lane]) * scales[lane] * 255.0;
+                let above = if found > 0.0 { found } else { 0.0 };
+                let held = if above < 255.0 { above } else { 255.0 };
+                let raised = held + 0.5;
+                let whole = raised as i32;
+                let part = raised - whole as f32;
+                bytes[channel][lane] = whole;
+                unsure[lane] |=
+                    u32::from(part < UNSURE) | u32::from(part > 1.0 - UNSURE) | u32::from(!(c.abs() <= 16.0));
+            }
+        }
+        for (lane, px) in block.chunks_exact_mut(4).enumerate() {
+            if unsure[lane] == 0 {
+                px[0] = bytes[0][lane] as u8;
+                px[1] = bytes[1][lane] as u8;
+                px[2] = bytes[2][lane] as u8;
+            } else {
+                px[..3].copy_from_slice(&Self::opaque_bytes(self.apply_vignette_sq(colors[lane], u_sq[lane], v_sq)));
+            }
+        }
     }
 
     #[inline(always)]
@@ -333,6 +541,32 @@ impl AdjustmentFilter {
         }
     }
 
+    #[inline(always)]
+    fn apply_byte(&self, colors: &mut Colors, px: &mut [u8], place: Option<(f32, f32)>) {
+        let a = px[3];
+        if a == 255 {
+            let mut color = colors.color(px);
+            if let Some((u_sq, v_sq)) = place {
+                color = self.apply_vignette_sq(color, u_sq, v_sq);
+            }
+            px[..3].copy_from_slice(&Self::opaque_bytes(color));
+        } else if a == 0 {
+            px[..3].fill(0);
+        } else {
+            let ink = rgba_to_ink(px[0], px[1], px[2], a);
+            let w = ink[3];
+            let mut color = Self::limited3([ink[0] / w, ink[1] / w, ink[2] / w]);
+            color = self.apply_color(color);
+            if let Some((u_sq, v_sq)) = place {
+                color = self.apply_vignette_sq(color, u_sq, v_sq);
+            }
+            if w < 1.0 {
+                color = Self::limited3(color);
+            }
+            px.copy_from_slice(&ink_to_rgba([color[0] * w, color[1] * w, color[2] * w, w]));
+        }
+    }
+
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
         if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
             return false;
@@ -351,9 +585,12 @@ impl AdjustmentFilter {
             Vec::new()
         };
         let u_sq_ref = &u_sq;
+        let powers = Powers::new(self);
+        let powers_ref = &powers;
         let threads = thread_count(width * height, height);
         let rows = &mut pixels[..height * row_bytes];
         let process_chunk = |start_row: usize, chunk: &mut [u8]| {
+            let mut colors = Colors::new(self, powers_ref, chunk.len() / 4);
             for (offset, row_slice) in chunk.chunks_exact_mut(row_bytes).enumerate() {
                 let row = start_row + offset;
                 let v_sq = if has_vig {
@@ -364,58 +601,39 @@ impl AdjustmentFilter {
                     0.0
                 };
                 let active = &mut row_slice[..width * 4];
-                if has_vig {
-                    for (col, px) in active.chunks_exact_mut(4).enumerate() {
-                        let a = px[3];
-                        if a == 255 {
-                            let mut color =
-                                [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]];
-                            color = self.apply_color(color);
-                            color = self.apply_vignette_sq(color, u_sq_ref[col], v_sq);
-                            px[0] = swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)).round() as u8;
-                            px[1] = swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)).round() as u8;
-                            px[2] = swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)).round() as u8;
-                        } else if a == 0 {
-                            px[0] = 0;
-                            px[1] = 0;
-                            px[2] = 0;
-                        } else {
-                            let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                            let w = ink[3];
-                            let mut color = Self::limited3([ink[0] / w, ink[1] / w, ink[2] / w]);
-                            color = self.apply_color(color);
-                            color = self.apply_vignette_sq(color, u_sq_ref[col], v_sq);
-                            if w < 1.0 {
-                                color = Self::limited3(color);
-                            }
-                            px.copy_from_slice(&ink_to_rgba([color[0] * w, color[1] * w, color[2] * w, w]));
-                        }
-                    }
-                } else {
+                if !has_vig && colors.places.is_empty() {
                     for px in active.chunks_exact_mut(4) {
-                        let a = px[3];
-                        if a == 255 {
-                            let mut color =
-                                [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]];
-                            color = self.apply_color(color);
-                            px[0] = swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)).round() as u8;
-                            px[1] = swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)).round() as u8;
-                            px[2] = swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)).round() as u8;
-                        } else if a == 0 {
-                            px[0] = 0;
-                            px[1] = 0;
-                            px[2] = 0;
+                        if px[3] == 255 {
+                            let color = self.apply_color(Colors::source(px));
+                            px[0] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[0] * 255.0)));
+                            px[1] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[1] * 255.0)));
+                            px[2] = byte(swift_min_f32(255.0, swift_max_f32(0.0, color[2] * 255.0)));
                         } else {
-                            let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                            let w = ink[3];
-                            let mut color = Self::limited3([ink[0] / w, ink[1] / w, ink[2] / w]);
-                            color = self.apply_color(color);
-                            if w < 1.0 {
-                                color = Self::limited3(color);
-                            }
-                            px.copy_from_slice(&ink_to_rgba([color[0] * w, color[1] * w, color[2] * w, w]));
+                            self.apply_byte(&mut colors, px, None);
                         }
                     }
+                    continue;
+                }
+                let mut start = 0;
+                for block in active.chunks_exact_mut(LANES * 4) {
+                    let opaque = block.chunks_exact(4).fold(true, |opaque, px| opaque & (px[3] == 255));
+                    if !opaque {
+                        for (lane, px) in block.chunks_exact_mut(4).enumerate() {
+                            self.apply_byte(&mut colors, px, has_vig.then(|| (u_sq_ref[start + lane], v_sq)));
+                        }
+                    } else if has_vig {
+                        let found = colors.block(block);
+                        self.vignette_block(&found, &u_sq_ref[start..start + LANES], v_sq, block);
+                    } else {
+                        let found = colors.block(block);
+                        for (color, px) in found.into_iter().zip(block.chunks_exact_mut(4)) {
+                            px[..3].copy_from_slice(&Self::opaque_bytes(color));
+                        }
+                    }
+                    start += LANES;
+                }
+                for (col, px) in active.chunks_exact_mut(4).enumerate().skip(start) {
+                    self.apply_byte(&mut colors, px, has_vig.then(|| (u_sq_ref[col], v_sq)));
                 }
             }
         };
@@ -424,7 +642,12 @@ impl AdjustmentFilter {
         } else {
             let chunk_rows = height.div_ceil(threads);
             let chunk_bytes = chunk_rows * row_bytes;
-            share(rows.chunks_mut(chunk_bytes).enumerate(), |(index, chunk)| process_chunk(index * chunk_rows, chunk));
+            std::thread::scope(|scope| {
+                for (index, chunk) in rows.chunks_mut(chunk_bytes).enumerate() {
+                    let start_row = index * chunk_rows;
+                    scope.spawn(move || process_chunk(start_row, chunk));
+                }
+            });
         }
         true
     }

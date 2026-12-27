@@ -96,12 +96,12 @@ on queryChanged(text) {
     }
 }
 
-on key(name) {
+on key(name, modifiers) {
     let digit = findIndex(digits(), d => d == name)
     if name == "return" {
         emit("activate", current())
     } else if name == "down" || name == "tab" {
-        emit("move", 1)
+        emit("move", name == "tab" && contains(modifiers ?? [], "shift") ? -1 : 1)
     } else if name == "up" {
         emit("move", -1)
     } else if name == "escape" && inForum() {

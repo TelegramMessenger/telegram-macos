@@ -40,15 +40,16 @@ public protocol PlatformWebEmbedPage: AnyObject {
 }
 
 public struct PlatformWebEmbed {
-    public let url: String?
-    public let html: String?
+    public let url: String?, html: String?, referrer: String?
     public let scrolls: Bool
     public let restrict: (PlatformWebViewConfiguration) -> Void
     public let decide: (PlatformWebNavigation, @escaping (Bool) -> Void) -> Void
     public let receive: (_ event: String, _ data: String) -> Void
 
-    public init(url: String?, html: String?, scrolls: Bool, restrict: @escaping (PlatformWebViewConfiguration) -> Void,
+    public init(url: String?, html: String?, site: String, scrolls: Bool, restrict: @escaping (PlatformWebViewConfiguration) -> Void,
                 decide: @escaping (PlatformWebNavigation, @escaping (Bool) -> Void) -> Void, receive: @escaping (String, String) -> Void) {
+        let site = URL(string: site), scheme = site?.scheme?.lowercased() ?? ""
+        referrer = ["http", "https"].contains(scheme) ? site?.host.map { "\(scheme)://\($0)" } : nil
         (self.url, self.html, self.scrolls, self.restrict, self.decide, self.receive) = (url, html, scrolls, restrict, decide, receive)
     }
 }

@@ -1,11 +1,7 @@
 #![forbid(unsafe_code)]
 
-mod parts;
-
 const TILE: usize = 32;
 const MICRO: usize = 8;
-const THREAD_PIXELS: usize = 1 << 20;
-const MOST_THREADS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turn {
@@ -39,8 +35,12 @@ pub struct Rect {
 impl Rect {
     pub const ZERO: Self = Self { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
     pub const NULL: Self = Self { x: f64::INFINITY, y: f64::INFINITY, width: 0.0, height: 0.0 };
-    pub const INFINITE: Self =
-        Self { x: f64::NEG_INFINITY, y: f64::NEG_INFINITY, width: f64::INFINITY, height: f64::INFINITY };
+    pub const INFINITE: Self = Self {
+        x: f64::NEG_INFINITY,
+        y: f64::NEG_INFINITY,
+        width: f64::INFINITY,
+        height: f64::INFINITY,
+    };
 
     pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self { x, y, width, height }
@@ -123,7 +123,13 @@ fn exact_i64(value: f64) -> Option<i64> {
 }
 
 impl PhotoCut {
-    pub fn new(width: i64, height: i64, turn: Option<Turn>, is_mirrored: bool, crop: Option<Rect>) -> Option<Self> {
+    pub fn new(
+        width: i64,
+        height: i64,
+        turn: Option<Turn>,
+        is_mirrored: bool,
+        crop: Option<Rect>,
+    ) -> Option<Self> {
         if width <= 0 || height <= 0 {
             return None;
         }
@@ -188,39 +194,31 @@ impl PhotoCut {
     }
 
     pub fn pixels(&self, source: &[u8]) -> Option<Vec<u8>> {
-        self.pixels_on(source, 0)
+        let cols = usize::try_from(self.columns).ok()?;
+        let rows = usize::try_from(self.rows).ok()?;
+        let out_len = cols.checked_mul(rows)?.checked_mul(4)?;
+        let mut out = vec![0_u8; out_len];
+        self.write_pixels(source, &mut out)?;
+        Some(out)
     }
 
-    pub fn pixels_on(&self, source: &[u8], threads: usize) -> Option<Vec<u8>> {
+    pub fn write_pixels(&self, source: &[u8], out: &mut [u8]) -> Option<()> {
         let w = usize::try_from(self.width).ok()?;
         let h = usize::try_from(self.height).ok()?;
         let expected = w.checked_mul(h)?.checked_mul(4)?;
         if source.len() != expected {
             return None;
         }
+        let x = self.x as usize;
+        let y = self.y as usize;
         let cols = self.columns as usize;
         let rows = self.rows as usize;
-        let mut out = vec![0_u8; cols * rows * 4];
+        let out_len = cols.checked_mul(rows)?.checked_mul(4)?;
+        if out.len() != out_len {
+            return None;
+        }
         let src_px = source.as_chunks::<4>().0;
-        let threads = match threads {
-            0 if cols * rows >= 2 * THREAD_PIXELS => std::thread::available_parallelism()
-                .map_or(1, usize::from)
-                .min(cols * rows / THREAD_PIXELS)
-                .min(MOST_THREADS),
-            0 => 1,
-            count => count,
-        };
-        let band = rows.div_ceil(threads).next_multiple_of(if threads > 1 { MICRO } else { 1 });
-        let bands = out.as_chunks_mut::<4>().0.chunks_mut(band * cols).enumerate();
-        parts::share(bands, |(index, dst_px)| self.fill(src_px, dst_px, w, h, index * band));
-        Some(out)
-    }
-
-    fn fill(&self, src_px: &[[u8; 4]], dst_px: &mut [[u8; 4]], w: usize, h: usize, first: usize) {
-        let x = self.x as usize;
-        let y = self.y as usize + first;
-        let cols = self.columns as usize;
-        let rows = dst_px.len() / cols;
+        let dst_px = out.as_chunks_mut::<4>().0;
         match (self.turn, self.is_mirrored) {
             (None, false) => {
                 for r in 0..rows {
@@ -269,6 +267,7 @@ impl PhotoCut {
                 transpose_tiled::<false, false>(src_px, dst_px, w, h, x, y, cols, rows);
             }
         }
+        Some(())
     }
 
     pub fn size(size: Size, turn: Option<Turn>) -> Size {

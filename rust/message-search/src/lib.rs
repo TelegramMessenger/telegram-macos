@@ -1,12 +1,17 @@
 #![forbid(unsafe_code)]
 
 mod analytics;
+mod letters;
+mod marks;
 mod search;
 mod text;
+mod thread;
 
 pub use analytics::{Analytics, MEDIA, Sender};
+pub use letters::words;
 pub use search::{Hit, Page, Search};
-pub use text::{lower, words};
+pub use text::lower;
+pub use thread::{Answer, Node, Thread, thread};
 
 use std::ops::Range;
 

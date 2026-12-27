@@ -74,14 +74,38 @@ fn separate(entities: &[Entity], length: i64) -> Vec<Mark> {
     result
 }
 
-fn newline(unit: u16) -> bool {
-    matches!(unit, 10..=13 | 0x85 | 0x2028 | 0x2029)
+struct Piece {
+    input: Range<usize>,
+    output: usize,
+}
+
+#[derive(Clone, Copy)]
+struct Boundary {
+    lower: usize,
+    upper: usize,
+}
+
+fn mapped(pieces: &[Piece], range: Range<usize>) -> Option<Range<usize>> {
+    let pieces = &pieces[pieces.partition_point(|p| p.input.end <= range.start)..];
+    let first = pieces.first()?;
+    if first.input.start >= range.end {
+        return None;
+    }
+    let last = if range.end <= first.input.end {
+        first
+    } else {
+        pieces[..pieces.partition_point(|p| p.input.start < range.end)].last()?
+    };
+    let lower = first.output + range.start.saturating_sub(first.input.start);
+    let upper = last.output + (range.end.min(last.input.end) - last.input.start);
+    Some(lower..upper)
 }
 
 pub fn paragraphs(text: &str, entities: &[Entity], syntax: &[Range<i64>], separate_lines: bool) -> Paragraphs {
-    let units: Vec<_> = text.encode_utf16().collect();
-    let length = units.len() as i64;
-    let marks = separate(entities, length);
+    let ascii = text.is_ascii();
+    let units: Vec<_> = if ascii { Vec::new() } else { text.encode_utf16().collect() };
+    let length = if ascii { text.len() } else { units.len() };
+    let marks = separate(entities, length as i64);
     let colors = syntax.iter().enumerate().map(|(i, r)| Mark { range: r.clone(), source: Some(i) }).collect();
     let mut result = Paragraphs { text: String::new(), marks, colors };
     let mut blocks = Vec::new();
@@ -95,26 +119,54 @@ pub fn paragraphs(text: &str, entities: &[Entity], syntax: &[Range<i64>], separa
             }
         }
     }
-    if blocks.is_empty() {
-        result.text = text.to_owned();
-        return result;
-    }
+    let changed = if blocks.is_empty() {
+        None
+    } else if ascii {
+        place(text.as_bytes(), blocks, &mut result)
+            .map(|bytes| String::from_utf8(bytes).expect("ASCII with line breaks"))
+    } else {
+        place(&units, blocks, &mut result).map(|output| String::from_utf16_lossy(&output))
+    };
+    result.text = changed.unwrap_or_else(|| text.to_owned());
+    result
+}
+
+fn place<T: Copy + From<u8> + Into<u16>>(
+    units: &[T],
+    mut blocks: Vec<(Range<usize>, Kind)>,
+    result: &mut Paragraphs,
+) -> Option<Vec<T>> {
+    let newline = |unit: T| matches!(unit.into(), 10..=13 | 0x85 | 0x2028 | 0x2029);
+    let length = units.len();
     blocks.sort_unstable_by_key(|(r, _)| r.start);
-    let mut output = Vec::with_capacity(units.len());
-    let mut positions = vec![None; units.len()];
+    const UNITS_PER_MARK: usize = 12;
+    let dense = result.marks.len() + result.colors.len() > length / UNITS_PER_MARK;
+    let mut offsets = if dense { Vec::with_capacity(length + 1) } else { Vec::new() };
+    let mut pieces = if dense { Vec::new() } else { Vec::with_capacity(blocks.len() * 2 + 1) };
+    let mut output = Vec::with_capacity(length + 2 * blocks.len());
     let mut after_block = false;
+    let mut inserted = false;
     let mut append = |range: Range<usize>, block: bool| {
         if range.is_empty() {
             return;
         }
+        let mut upper = output.len();
         if (block || after_block) && output.last().is_some_and(|&u| !newline(u)) && !newline(units[range.start]) {
-            output.push(10);
-        }
-        for i in range {
-            positions[i] = Some(output.len() as i64);
-            output.push(units[i]);
+            output.push(T::from(10));
+            inserted = true;
         }
         after_block = block;
+        if dense {
+            offsets.resize(range.start, Boundary { lower: output.len(), upper });
+            for &unit in &units[range] {
+                offsets.push(Boundary { lower: output.len(), upper });
+                output.push(unit);
+                upper = output.len();
+            }
+        } else {
+            pieces.push(Piece { input: range.clone(), output: output.len() });
+            output.extend_from_slice(&units[range]);
+        }
     };
     let mut cursor = 0;
     let mut blocks = blocks.into_iter().peekable();
@@ -134,28 +186,27 @@ pub fn paragraphs(text: &str, entities: &[Entity], syntax: &[Range<i64>], separa
         }
         append(range, true);
     }
-    append(cursor..units.len(), false);
-    if units.len() == output.len() && positions.iter().all(Option::is_some) {
-        result.text = text.to_owned();
-        return result;
+    append(cursor..length, false);
+    if !inserted && output.len() == length {
+        return None;
     }
-    result.text = String::from_utf16_lossy(&output);
-    let mut next = output.len() as i64;
-    let mut ends = vec![0; units.len() + 1];
-    let mut starts = vec![next; units.len() + 1];
-    for i in (0..units.len()).rev() {
-        next = positions[i].unwrap_or(next);
-        starts[i] = next;
-    }
-    for (i, p) in positions.into_iter().enumerate() {
-        ends[i + 1] = p.map_or(ends[i], |v| v + 1);
+    if dense {
+        offsets.resize(length + 1, Boundary { lower: output.len(), upper: output.len() });
     }
     let map = |mark: &mut Mark| {
-        let r = clip(&mark.range, length);
-        mark.range = starts[r.start as usize]..ends[r.end as usize];
+        let r = clip(&mark.range, length as i64);
+        let range = r.start as usize..r.end as usize;
+        let shifted = if dense {
+            offsets[range.start].lower..offsets[range.end].upper
+        } else if let Some(span) = mapped(&pieces, range) {
+            span
+        } else {
+            return false;
+        };
+        mark.range = shifted.start as i64..shifted.end as i64;
         !mark.range.is_empty()
     };
     result.marks.retain_mut(map);
     result.colors.retain_mut(map);
-    result
+    Some(output)
 }

@@ -40,6 +40,7 @@ state embedHeights = [:]
 state pendingAnchor = ""
 state initialized = false
 state completedReported = false
+state resumed = false
 state audio = nil from articles.audio()
 state mediaStatus = [:] from articles.mediaStatus()
 state slidePages = [:]
@@ -279,11 +280,7 @@ on change(slot) {
                 completedReported = true
                 loaded = 1
             }
-            if doc.anchor != "" {
-                emit("openAnchor", doc.anchor)
-            } else if doc.read != nil {
-                scroll.to("block_\(doc.read.block)", "top", false, doc.read.offset)
-            }
+            if doc.anchor != "" { emit("openAnchor", doc.anchor) }
         } else if doc.isComplete && !completedReported {
             completedReported = true
             loaded = 1
@@ -292,6 +289,10 @@ on change(slot) {
                 pendingAnchor = ""
                 emit("scrollToAnchor", target, true)
             }
+        }
+        if !resumed && doc.anchor == "" && doc.read != nil && any(doc.blocks, b => b.id == "block_\(doc.read.block)") {
+            resumed = true
+            scroll.to("block_\(doc.read.block)", "top", false, doc.read.offset)
         }
     }
 }
@@ -302,6 +303,7 @@ on willAppear() {
 
 on willDisappear() {
     visible = false
+    ui.publish(["leave", expanded])
 }
 
 on link(target) {

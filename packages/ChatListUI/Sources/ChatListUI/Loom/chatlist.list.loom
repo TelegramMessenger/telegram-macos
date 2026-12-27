@@ -445,13 +445,13 @@ component ChatCompact(chat, active, lit, selectedRow = false, lottie = "", ring 
     }.pixelCenter("floor").margin(leading: chat.hidden ? 3 : 0, top: 3).fillWidth()
 }
 
-component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", ring = rowFields.storyRing(chat), badge = chat.badge) {
+component ChatCompactDense(chat, active, lit, selectedRow = false, lottie = "", ring = rowFields.storyRing(chat), badge = chat.badge, press = true, marking = false) {
     let rail = chat.hidden && tokens.forumRailWidth != nil
     let rowHeight = rail ? (tokens.chatTopicRowHeight ?? 70) : tokens.chatRowHeight
     let side = rail ? min(tokens.forumRailWidth - 12, round(rowHeight * 0.75)) : denseAvatar(rowHeight)
     let plate = active || lit || menuHighlighted(chat) ? rowPlateFill(active, lit) : "card"
     ZStack(alignment: .topLeading) {
-        ChatListRowPlate(fill: plate).fillWidth().fillHeight()
+        ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if marking { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
         HStack(spacing: 0) {
             if rail { Spacer().frame(width: floor((tokens.forumRailWidth - side) / 2)) } else { Spacer() }
             ZStack(alignment: .topLeading) {
@@ -563,7 +563,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
                 let textTop = topicRow ? titleTop + 23 : tagged ? rowHeight - 42 : denseTextTop(rowHeight)
                 let textLeading = topicRow ? tokens.chatTopicTextLeading ?? side + 19 : denseTextLeading(side)
                 let denseTopics = chat.topics && chat.typing == ""
-                ChatListRowPlate(fill: plate).fillWidth().fillHeight()
+                ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress(press).onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }.id("row-plate-" + chat.id)
                 HStack(spacing: textLeading - side - 10, alignment: .top) {
                     ZStack(alignment: .topLeading) {
                         if chat.topicIcon != "" { TopicIcon(chat: chat, active: active, size: side) }
@@ -644,7 +644,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
             slot detailed {
                 if chat.card { ChatListCard(fill: "card@0.4", stroke: "separator") { Spacer() }.frame(height: 66).fillWidth().margin(leading: 5, top: 2, trailing: 5).accessibility(role: "none") }
                 if !shown {
-                    if railRow(chat) || tokens.chatRowHeight != nil { ChatCompactDense(chat: chat, active: active, lit: lit, selectedRow: selectedRow) }
+                    if railRow(chat) || tokens.chatRowHeight != nil { ChatCompactDense(chat: chat, active: active, lit: lit, selectedRow: selectedRow, press: press, marking: selecting) }
                     else { ChatCompact(chat: chat, active: active, lit: lit, selectedRow: selectedRow) }
                 }
                 else if !full { if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)).margin(leading: 3, top: 3) } }
@@ -738,7 +738,7 @@ component ChatRow(chat, selectedRow, highlighted = false, edge = false, press = 
         .onTap { if selecting { emit("markChat", chat) } else { emit("open", chat.id) } }
         .onMenu { if !selecting { emit("menu", chat.id) } }.id(chat.id).transition("|fade/0.1/easeOut")
         .dropKinds("files,image").onDropHover { emit("dropHover", chat.id, hovering && chat.canDrop) }.onDrop { emit("drop", chat.id, files, pasteboard) }
-        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat), selected: selecting ? checked : nil)
+        .accessibility(chatLabel(chat), role: "button", value: chatSpoken(chat), selected: selecting ? checked : active)
         .accessibilityAction(selecting ? [] : namedActions) {
             if action == 0 && topicAction != "" { emit("topic", chat.id) }
             else { emit("community", chat.id) }
@@ -1256,7 +1256,7 @@ component ArchiveDense(row, title, badge, lottie, ring, highlighted, height, fad
     let plate = highlighted || menuHighlighted(row) ? rowPlateFill(false, highlighted) : "card"
     let side = denseAvatar(height)
     let titleTop = denseTitleTop(height)
-    ChatListRowPlate(fill: plate).fillWidth().fillHeight()
+    ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress().onTap { emit("open", row.id) }.id("row-plate-" + row.id)
     HStack(spacing: denseTextLeading(side) - side - 10, alignment: .top) {
         ZStack(alignment: .topLeading) {
             if ring != "" {

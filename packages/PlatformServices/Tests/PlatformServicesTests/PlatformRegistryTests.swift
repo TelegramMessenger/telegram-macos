@@ -75,9 +75,12 @@ final class PlatformRegistryTests: XCTestCase {
     }
 
     func testAPlatformWithoutAWebViewHostsNoEmbedAndRunsNoneOfIt() {
-        let embed = PlatformWebEmbed(url: "https://example.com", html: "<p></p>", scrolls: true, restrict: { _ in XCTFail() },
-                                     decide: { _, _ in XCTFail() }, receive: { _, _ in XCTFail() })
-        XCTAssertNil(HeadlessPlatform().webEmbed(embed))
+        for (site, referrer) in [("https://a.test/b?c", "https://a.test"), ("HTTP://a.test", "http://a.test"), ("", nil), ("file:///a", nil), ("tg://resolve?domain=a", nil)] {
+            let embed = PlatformWebEmbed(url: "https://example.com", html: "<p></p>", site: site, scrolls: true, restrict: { _ in XCTFail() },
+                                         decide: { _, _ in XCTFail() }, receive: { _, _ in XCTFail() })
+            XCTAssertNil(HeadlessPlatform().webEmbed(embed))
+            XCTAssertEqual(embed.referrer, referrer)
+        }
     }
 
     func testImagesKeepPixelsScaleAndRejectWrongSizes() throws {

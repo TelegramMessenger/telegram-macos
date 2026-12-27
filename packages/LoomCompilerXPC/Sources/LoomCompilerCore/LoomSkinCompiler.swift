@@ -147,7 +147,7 @@ private struct SkinSource: Decodable {
     }
 
     static func checkStyle(_ style: [String: Any]) throws {
-        try checkKeys(style, allowed: ["tokens", "day", "night", "palette", "glass", "sidebar", "folders", "foldersWidth", "sidebarWidth", "bubbles", "bubbleTail", "settingsOrder", "titlebar", "fontFamily", "presentations", "motion",
+        try checkKeys(style, allowed: ["tokens", "day", "night", "palette", "accents", "glass", "sidebar", "folders", "foldersWidth", "sidebarWidth", "bubbles", "bubbleTail", "settingsOrder", "titlebar", "fontFamily", "presentations", "motion",
                                        "chatHeader", "composer", "menu", "scrollbar", "wallpaper", "tabBar", "chatListButtons", "modal", "toast"])
         try checkKeys(style["chatHeader"] as? [String: Any] ?? [:], allowed: ["layout", "avatar", "panels"])
         try checkKeys(style["composer"] as? [String: Any] ?? [:], allowed: ["layout", "panels"])
@@ -159,7 +159,7 @@ private struct SkinSource: Decodable {
         }
         try checkKeys(style["motion"] as? [String: Any] ?? [:], allowed: Set(LoomSkinPackage.motionRanges.keys).union(["curve"]))
         try checkKeys(style["toast"] as? [String: Any] ?? [:], allowed: Set(LoomSkinPackage.toastRanges.keys))
-        try checkKeys(style["palette"] as? [String: Any] ?? [:], allowed: ["day", "night"])
+        for key in ["palette", "accents"] { try checkKeys(style[key] as? [String: Any] ?? [:], allowed: ["day", "night"]) }
         try checkKeys(style["titlebar"] as? [String: Any] ?? [:], allowed: ["style", "color", "text", "unread"])
         for case let presentation as [String: Any] in (style["presentations"] as? [String: Any] ?? [:]).values {
             try checkKeys(presentation, allowed: LoomSkinStyle.Presentation.keys)
@@ -300,15 +300,12 @@ private extension SkinSource {
             guard let files = try? JSONDecoder().decode([String: String].self, from: data) else {
                 throw LoomCompileRefusal("Supply the skin folder files by relative path.")
             }
-            return try bounded(LoomSkinFolder.data(LoomSkinFolder.package(files)))
+            return try bounded(LoomSkinFolder.packed(files))
         }
         if fields["export"] == "folder" {
-            guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw LoomCompileRefusal("Supply a source-only .tgskin object.")
-            }
             let encoder = PropertyListEncoder()
             encoder.outputFormat = .binary
-            return try bounded(encoder.encode(LoomSkinFolder.files(object)))
+            return try bounded(encoder.encode(LoomSkinFolder.files(data)))
         }
         var root: [String: Any]
         if data.isEmpty, let id = fields["skin"], fields["brief"] != nil || fields["template"] != nil {

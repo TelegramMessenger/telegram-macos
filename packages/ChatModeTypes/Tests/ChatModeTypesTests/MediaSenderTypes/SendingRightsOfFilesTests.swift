@@ -13,7 +13,7 @@ final class SendingRightsOfFilesTests: XCTestCase {
 
     func testAFileCanGoAsWhatItIsOrAsAFile() {
         for (name, rights) in [
-            ("a.jpg", [.banSendPhotos, .banSendFiles]), ("a.png", [.banSendPhotos, .banSendFiles]), ("a.gif", [.banSendGifs, .banSendFiles]), ("a.webp", [.banSendStickers, .banSendFiles]),
+            ("a.jpg", [.banSendPhotos, .banSendFiles]), ("a.png", [.banSendPhotos, .banSendFiles]), ("a.gif", [.banSendGifs, .banSendFiles]), ("a.webp", [.banSendPhotos, .banSendFiles]),
             ("a.mp4", [.banSendVideos, .banSendGifs, .banSendFiles]), ("a.mov", [.banSendVideos, .banSendGifs, .banSendFiles]), ("a.mp3", [.banSendMusic]), ("a.pdf", [.banSendFiles]), ("a", [.banSendFiles]),
         ] as [(String, [TelegramChatBannedRightsFlags])] {
             XCTAssertEqual(possibleSendingRights(forFile: "/tmp/" + name).map(\.rawValue), rights.map(\.rawValue), name)

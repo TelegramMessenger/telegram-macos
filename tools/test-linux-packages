@@ -16,10 +16,20 @@ RULE = "Packages on the list keep building whole on Linux and Windows: fix the p
 
 
 def recorded(base):
-    if subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--verify", "--quiet", base + "^{commit}"], stdout=subprocess.DEVNULL).returncode:
+    git = ["git", "-C", str(ROOT)]
+    resolved = subprocess.run([*git, "rev-parse", "--verify", "--quiet", "--end-of-options", base + "^{commit}"], stdout=subprocess.PIPE, text=True)
+    if resolved.returncode:
         raise SystemExit(f"error: {base} is not a commit in this checkout")
-    shown = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{LIST}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    return [] if shown.returncode else whole(json.loads(shown.stdout))
+    commit = resolved.stdout.strip()
+    tree = subprocess.run([*git, "ls-tree", "--full-tree", commit, "--", LIST], stdout=subprocess.PIPE)
+    if tree.returncode:
+        raise SystemExit(f"error: cannot read the tree at {base} to check {LIST}")
+    if not tree.stdout:
+        return []
+    shown = subprocess.run([*git, "show", f"{commit}:{LIST}"], stdout=subprocess.PIPE)
+    if shown.returncode:
+        raise SystemExit(f"error: cannot read {LIST} at {base}")
+    return whole(json.loads(shown.stdout))
 
 
 def whole(listed):
@@ -77,7 +87,7 @@ def build(name, prefix, *, refresh_manifest):
     if refresh_manifest:
         command.extend(["--manifest-cache", "none", "--disable-build-manifest-caching"])
     env = None
-    if PLATFORM == "windows" and name == "WidgetRenderXPC":
+    if PLATFORM == "windows" and name in ("TelegramXPC", "WidgetRenderXPC"):
         env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
     code = subprocess.run(command, env=env).returncode
     if code < 0 or code > 128:
@@ -119,7 +129,7 @@ def main(argv=None):
     if skips:
         lines += ["", "SKIPPED, neither built nor tested:", "", *[f"- {name}: {reason}" for name, reason in skips.items()]]
     lines += ["", f"{len({*names} - {*failed, *skips})} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
-    lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items()]
+    lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items() if name not in names or name in failed]
     if foreign:
         lines += ["", f"Not made for {PLATFORM.capitalize()}, not built:", "", f"- {', '.join(foreign)}"]
     if not engine:

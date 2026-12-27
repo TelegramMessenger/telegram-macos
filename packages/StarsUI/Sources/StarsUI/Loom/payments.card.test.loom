@@ -32,3 +32,24 @@ test "token titles and provider errors are decided in the document" {
     expect(tokenError(["message": "CVC 123 is wrong"], "4242424242424242", "123") == tokenError("failed", "", ""))
     expect(tokenError("failed", "4242424242424242", "123") == tokenError("failed", "", ""))
 }
+
+test "a typed card counts as unsaved until it is empty again or taken" {
+    expect(!hasDraft())
+    handle("input", args: ["number", "4242"])
+    expect(hasDraft())
+    expectCall("ui.unsaved", args: [true])
+    set(pending: true)
+    expect(!hasDraft())
+    set(pending: false, finished: true)
+    expect(!hasDraft())
+    set(finished: false)
+    handle("input", args: ["number", ""])
+    expect(!hasDraft())
+}
+
+test "Done with no country chosen shakes the country row" {
+    set(form: ["countries": [], "month": 5, "year": 2026], number: "4242 4242 4242 4242", expiry: "05/30", cvc: "123", hasCountry: true)
+    handle("primary")
+    expectCall("payments.tokenize", count: 0)
+    expectCall("ui.shake", args: ["country"], count: 1)
+}

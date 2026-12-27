@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 package struct ExportThemeColors {
     package let background: String
@@ -71,38 +72,19 @@ enum ExportHTMLAssets {
 
     static func write(to directory: URL, colors: ExportThemeColors?) throws {
         try ExportHTMLTemplate.validate()
-        let css = try style(colors)
-        let script = try scripts.get()
-        try write(css, to: directory.appendingPathComponent("css/style.css"))
+        let style = try ExportText {
+            guard let colors else { return }
+            for color in [colors.background, colors.text, colors.secondaryText, colors.accent, colors.link, colors.surface, colors.border] {
+                $0.put(color)
+            }
+        }.answer(telegram_export_style)
+        let script = try ExportText().answer(telegram_export_script)
+        try write(style, to: directory.appendingPathComponent("css/style.css"))
         try write(script, to: directory.appendingPathComponent("js/script.js"))
     }
 
-    private static func write(_ text: String, to url: URL) throws {
+    private static func write(_ text: [UInt8], to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data(text.utf8).write(to: url)
-    }
-
-    private static let baseStyle = Result {
-        try ExportHTMLTemplate.load("base", "css") + "\n" + ExportHTMLTemplate.load("overrides", "css")
-    }
-
-    private static let scripts = Result {
-        try ExportHTMLTemplate.load("script", "js") + "\n" + ExportHTMLTemplate.load("lightbox", "js")
-    }
-
-    private static func style(_ colors: ExportThemeColors?) throws -> String {
-        var css = try baseStyle.get()
-        if let colors {
-            css += try "\n" + ExportHTMLTemplate.themeStyle.render([
-                "background": colors.background,
-                "text": colors.text,
-                "secondaryText": colors.secondaryText,
-                "accent": colors.accent,
-                "link": colors.link,
-                "surface": colors.surface,
-                "border": colors.border,
-            ])
-        }
-        return try css + "\n" + ExportHTMLTemplate.modernStyle.render(["accent": colors?.accent ?? "#4098f0"])
+        try Data(text).write(to: url)
     }
 }

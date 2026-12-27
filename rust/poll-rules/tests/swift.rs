@@ -1,0 +1,28 @@
+mod line;
+
+#[test]
+fn every_recorded_answer_of_swift() {
+    let recorded = include_str!("swift.txt");
+    for case in recorded.lines() {
+        let (request, expected) = case.split_once('\t').unwrap_or((case, ""));
+        assert_eq!(line::answer(request, 0), expected, "{request}");
+    }
+    assert!(recorded.lines().count() > 100);
+}
+
+#[test]
+fn the_first_voter_and_pending_picks_survive_hidden_results() {
+    for count in [3, 10, 11, 32] {
+        let voters = format!("a:2:0:1,b:6:1:0{}", ",a:5:1:0".repeat(count - 2));
+        let picked = vec!["c"; count].join(",");
+        let card = |flags| line::answer(&format!("{flags} 7 8 - 0 a,b,c {voters} {picked} c 10"), 0);
+        assert_eq!(
+            card("10001001000"),
+            "a:-:-:0:0:-:0:-:-,b:-:-:0:1:-:0:chosen:-,c:-:-:0:0:-:1:-:- 1 1 1 1 0 - 0 1 r- w"
+        );
+        assert_eq!(
+            card("10101001000"),
+            "a:25:1051372203:2:0:1:0:correct:0,b:75:1065353216:6:1:0:0:incorrect:1,c:0:0:0:0:-:1:-:- 1 0 1 1 0 - 0 1 r- n"
+        );
+    }
+}

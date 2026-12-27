@@ -1,5 +1,5 @@
 import Foundation
-import PathRaster
+import TelegramRust
 
 enum FormulaOutlineElement {
     case move(CGPoint)
@@ -25,259 +25,135 @@ final class OpenTypeFormulaFonts: PlatformFormulaFonts {
 }
 
 final class OpenTypeFormulaFont: PlatformFormulaFont {
+    private static let maximumSteps = 1 << 20
     let unitsPerEm: Int
-    private let glyphs: [String: UInt16]
-    private let characters: [UInt32: UInt16]
-    private let advances: [Int]
-    private let boxes: [CGRect]
-    private let outlines: GlyphOutlines
+    private let handle: UInt64
     private let lock = NSLock()
     private var drawn: [UInt16: (path: [FormulaOutlineElement], steps: Int)] = [:]
 
     init?(_ bytes: [UInt8]) {
-        let file = FontBytes(bytes)
-        guard let tables = Self.tables(file), let head = tables["head"], let hhea = tables["hhea"], let hmtx = tables["hmtx"],
-              let maxp = tables["maxp"], let cmap = tables["cmap"], let cff = tables["CFF "],
-              let units = file.uint(head + 18, 2), units > 0, let count = file.uint(maxp + 4, 2), count > 0,
-              let metrics = file.uint(hhea + 34, 2), metrics > 0, let characters = Self.characters(file, at: cmap, glyphs: count),
-              let outlines = GlyphOutlines(file, at: cff, glyphs: count) else { return nil }
-        advances = (0..<count).compactMap { file.uint(hmtx + min($0, metrics - 1) * 4, 2) }
-        var steps = 0
-        boxes = outlines.charstrings.compactMap { outlines.box($0, steps: &steps) }
-        guard advances.count == count, boxes.count == count else { return nil }
-        unitsPerEm = units
-        glyphs = Dictionary(zip(outlines.names, 0..<UInt16(count)), uniquingKeysWith: { first, _ in first })
-        self.characters = characters
-        self.outlines = outlines
+        let answer = telegram_open_type_formula_create(0, bytes, bytes.count)
+        guard answer.state == TELEGRAM_RUST_DONE, answer.length > 0 else { return nil }
+        handle = answer.id
+        unitsPerEm = answer.length
     }
 
-    private static func tables(_ file: FontBytes) -> [String: Int]? {
-        guard let count = file.uint(4, 2) else { return nil }
-        var tables: [String: Int] = [:]
-        for record in 0..<count {
-            let at = 12 + record * 16
-            guard let offset = file.uint(at + 8, 4) else { return nil }
-            tables[file.text(at..<at + 4)] = offset
-        }
-        return tables
+    deinit {
+        _ = loom_bridge_free(handle)
     }
 
-    static func characters(_ file: FontBytes, at start: Int, glyphs: Int) -> [UInt32: UInt16]? {
-        guard let tables = file.uint(start + 2, 2),
-              let table = (0..<tables).lazy.compactMap({ file.uint(start + 8 + $0 * 8, 4) }).first(where: { file.uint(start + $0, 2) == 12 }),
-              let groups = file.uint(start + table + 12, 4) else { return nil }
-        var characters: [UInt32: UInt16] = [:], next = 0
-        for group in 0..<groups {
-            let at = start + table + 16 + group * 12
-            guard let first = file.uint(at, 4), let last = file.uint(at + 4, 4), let glyph = file.uint(at + 8, 4),
-                  next <= first, first <= last, last <= 0x10FFFF, glyph + last - first < glyphs else { return nil }
-            for character in first...last { characters[UInt32(character)] = UInt16(glyph + character - first) }
-            next = last + 1
-        }
-        return characters
+    func glyph(named name: String) -> UInt16 {
+        let input = Array(name.utf8)
+        var out = [UInt8](repeating: 0, count: 2)
+        guard telegram_open_type_formula_glyph_named(handle, input, input.count, &out, 2) == TELEGRAM_RUST_DONE else { return 0 }
+        return OpenTypeCodec.readU16(out, 0)
     }
 
-    func glyph(named name: String) -> UInt16 { glyphs[name] ?? 0 }
+    func name(of glyph: UInt16) -> String {
+        let input = OpenTypeCodec.u16(glyph)
+        guard let raw = telegram_open_type_formula_name(handle, input, 2).bytes else { return "" }
+        return String(decoding: raw, as: UTF8.self)
+    }
 
-    func name(of glyph: UInt16) -> String { Int(glyph) < outlines.names.count ? outlines.names[Int(glyph)] : "" }
-
-    func glyphIndex(for scalar: Unicode.Scalar) -> UInt16 { characters[scalar.value] ?? 0 }
+    func glyphIndex(for scalar: Unicode.Scalar) -> UInt16 {
+        let input = OpenTypeCodec.u32(scalar.value)
+        var out = [UInt8](repeating: 0, count: 2)
+        guard telegram_open_type_formula_glyph_index(handle, input, 4, &out, 2) == TELEGRAM_RUST_DONE else { return 0 }
+        return OpenTypeCodec.readU16(out, 0)
+    }
 
     func glyph(for character: Character) -> UInt16 {
-        let glyphs = character.unicodeScalars.map(glyphIndex(for:))
-        return glyphs.contains(0) ? 0 : glyphs[0]
+        let input = Array(String(character).utf8)
+        var out = [UInt8](repeating: 0, count: 2)
+        guard telegram_open_type_formula_glyph_char(handle, input, input.count, &out, 2) == TELEGRAM_RUST_DONE else { return 0 }
+        return OpenTypeCodec.readU16(out, 0)
     }
 
-    func advance(of glyph: UInt16) -> Int? { advances.indices.contains(Int(glyph)) ? advances[Int(glyph)] : nil }
+    func advance(of glyph: UInt16) -> Int? {
+        let input = OpenTypeCodec.u16(glyph)
+        var out = [UInt8](repeating: 0, count: 4)
+        guard telegram_open_type_formula_advance(handle, input, 2, &out, 4) == TELEGRAM_RUST_DONE else { return nil }
+        return Int(OpenTypeCodec.readU32(out, 0))
+    }
 
     func outline(of glyph: UInt16, steps: inout Int) -> [FormulaOutlineElement]? {
-        let known = lock.withLock { drawn[glyph] }
-        var used = known?.steps ?? 0
-        guard let path = known?.path ?? outlines.outline(of: glyph, steps: &used), steps + used <= GlyphOutlines.maximumSteps else { return nil }
-        if known == nil { lock.withLock { drawn[glyph] = (path, used) } }
+        guard steps >= 0 else { return nil }
+        if let known = lock.withLock({ drawn[glyph] }) {
+            guard steps + known.steps <= Self.maximumSteps else { return nil }
+            steps += known.steps
+            return known.path
+        }
+        let input = OpenTypeCodec.u16(glyph) + OpenTypeCodec.u32(0)
+        guard let raw = telegram_open_type_formula_outline(handle, input, 6).bytes, raw.count >= 4 else { return nil }
+        let used = Int(OpenTypeCodec.readU32(raw, 0))
+        guard steps + used <= Self.maximumSteps else { return nil }
+        var path: [FormulaOutlineElement] = []
+        var at = 4
+        while at < raw.count {
+            let tag = raw[at]
+            at += 1
+            if tag == 0 || tag == 1 {
+                guard at + 16 <= raw.count else { return nil }
+                let point = NSMakePoint(CGFloat(OpenTypeCodec.readF64(raw, at)), CGFloat(OpenTypeCodec.readF64(raw, at + 8)))
+                at += 16
+                path.append(tag == 0 ? .move(point) : .line(point))
+            } else if tag == 2 {
+                guard at + 48 <= raw.count else { return nil }
+                let a = NSMakePoint(CGFloat(OpenTypeCodec.readF64(raw, at)), CGFloat(OpenTypeCodec.readF64(raw, at + 8)))
+                let b = NSMakePoint(CGFloat(OpenTypeCodec.readF64(raw, at + 16)), CGFloat(OpenTypeCodec.readF64(raw, at + 24)))
+                let p = NSMakePoint(CGFloat(OpenTypeCodec.readF64(raw, at + 32)), CGFloat(OpenTypeCodec.readF64(raw, at + 40)))
+                at += 48
+                path.append(.curve(a, b, p))
+            } else {
+                return nil
+            }
+        }
+        lock.withLock { drawn[glyph] = (path, used) }
         steps += used
         return path
     }
 
     func metrics(of glyph: UInt16, size: CGFloat) -> PlatformGlyphMetrics {
-        metrics(of: Int(glyph) < advances.count ? [glyph] : [], size: size)
+        let bits = Double(size).bitPattern
+        let input: [UInt8] = [
+            0,
+            UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8),
+            UInt8(truncatingIfNeeded: bits >> 16), UInt8(truncatingIfNeeded: bits >> 24),
+            UInt8(truncatingIfNeeded: bits >> 32), UInt8(truncatingIfNeeded: bits >> 40),
+            UInt8(truncatingIfNeeded: bits >> 48), UInt8(truncatingIfNeeded: bits >> 56),
+            UInt8(truncatingIfNeeded: glyph), UInt8(truncatingIfNeeded: glyph >> 8),
+        ]
+        return readMetrics(input)
     }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {
-        metrics(of: text.unicodeScalars.map(glyphIndex(for:)), size: size)
+        let bits = Double(size).bitPattern
+        var input: [UInt8] = [
+            1,
+            UInt8(truncatingIfNeeded: bits), UInt8(truncatingIfNeeded: bits >> 8),
+            UInt8(truncatingIfNeeded: bits >> 16), UInt8(truncatingIfNeeded: bits >> 24),
+            UInt8(truncatingIfNeeded: bits >> 32), UInt8(truncatingIfNeeded: bits >> 40),
+            UInt8(truncatingIfNeeded: bits >> 48), UInt8(truncatingIfNeeded: bits >> 56),
+        ]
+        input.append(contentsOf: text.utf8)
+        return readMetrics(input)
     }
 
-    private func metrics(of glyphs: [UInt16], size: CGFloat) -> PlatformGlyphMetrics {
-        let unit = size / CGFloat(unitsPerEm)
-        var advance = 0, box = CGRect.missing
-        for glyph in glyphs.map(Int.init) {
-            box = box.combined(with: NSOffsetRect(boxes[glyph], CGFloat(advance), 0))
-            advance += advances[glyph]
+    private func readMetrics(_ input: [UInt8]) -> PlatformGlyphMetrics {
+        var out: [UInt8] = [
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]
+        guard telegram_open_type_formula_metrics(handle, input, input.count, &out, 40) == TELEGRAM_RUST_DONE else {
+            return PlatformGlyphMetrics(advance: 0, bounds: CGRect())
         }
-        let bounds = box.isMissing ? CGRect() : NSMakeRect(box.origin.x * unit, box.origin.y * unit, box.size.width * unit, box.size.height * unit)
-        return PlatformGlyphMetrics(advance: CGFloat(advance) * unit, bounds: bounds)
-    }
-}
-
-extension FontBytes {
-    func text(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
-
-    func index(at start: Int) -> (items: [Range<Int>], end: Int)? {
-        cffIndex(at: start) { $0.upperBound <= count ? $0 : nil }
-    }
-
-    func dictionary(_ range: Range<Int>) -> [Int: [Int]]? {
-        cffDictionary(range) { cffInteger($0, at: &$1) }
-    }
-}
-
-private struct GlyphOutlines {
-    static let maximumSteps = 1 << 20
-    private let file: FontBytes
-    private let subroutines: [Range<Int>]
-    let charstrings: [Range<Int>]
-    let names: [String]
-
-    init?(_ file: FontBytes, at start: Int, glyphs: Int) {
-        guard let header = file.uint(start + 2, 1), let fontNames = file.index(at: start + header), let tops = file.index(at: fontNames.end),
-              let strings = file.index(at: tops.end), let top = tops.items.first.flatMap(file.dictionary),
-              let charstrings = top[17]?.last.flatMap({ file.index(at: start + $0) })?.items, charstrings.count == glyphs,
-              let names = top[15]?.last.flatMap({ Self.names(file, at: start + $0, strings: strings.items, count: glyphs) }),
-              let area = top[18], area.count == 2, area[0] >= 0, area[1] >= 0, start + area[1] + area[0] <= file.bytes.count,
-              let local = file.dictionary(start + area[1]..<start + area[1] + area[0]),
-              let subroutines = local[19]?.last.flatMap({ file.index(at: start + area[1] + $0) })?.items else { return nil }
-        self.file = file
-        self.subroutines = subroutines
-        self.charstrings = charstrings
-        self.names = names
-    }
-
-    private static func names(_ file: FontBytes, at start: Int, strings: [Range<Int>], count: Int) -> [String]? {
-        guard file.uint(start, 1) == 2 else { return nil }
-        let ids = file.cffCharset(at: start, glyphs: count)
-        let standardNames = FontBytes.cffStandardNames
-        guard ids.count == count, ids.allSatisfy({ $0 < standardNames.count + strings.count }) else { return nil }
-        return ids.map { $0 < standardNames.count ? standardNames[$0] : file.text(strings[$0 - standardNames.count]) }
-    }
-
-    func box(_ charstring: Range<Int>, steps: inout Int) -> CGRect? {
-        var pen = OutlinePen()
-        return run(charstring, pen: &pen, depth: 0, steps: &steps) ? pen.box : nil
-    }
-
-    func outline(of glyph: UInt16, steps: inout Int) -> [FormulaOutlineElement]? {
-        let index = Int(glyph)
-        guard charstrings.indices.contains(index) else { return nil }
-        var pen = OutlinePen(elements: [])
-        guard run(charstrings[index], pen: &pen, depth: 0, steps: &steps), let elements = pen.elements else { return nil }
-        let isEmpty = elements.allSatisfy {
-            if case .move = $0 { return true }
-            return false
-        }
-        return isEmpty ? [] : elements
-    }
-
-    private func run(_ range: Range<Int>, pen: inout OutlinePen, depth: Int, steps: inout Int) -> Bool {
-        guard depth <= 10, steps >= 0 else { return false }
-        var at = range.lowerBound
-        while at < range.upperBound {
-            guard steps < Self.maximumSteps else { return false }
-            steps += 1
-            let command = Int(file.bytes[at])
-            at += 1
-            switch command {
-            case 32...246 where pen.stack.count < 48: pen.stack.append(command - 139)
-            case 28, 247...254:
-                guard pen.stack.count < 48, let value = file.cffInteger(command, at: &at) else { return false }
-                pen.stack.append(value)
-            case 10:
-                let bias = Type2CharString.bias(subroutines.count)
-                guard let number = pen.stack.popLast(), subroutines.indices.contains(number + bias),
-                      run(subroutines[number + bias], pen: &pen, depth: depth + 1, steps: &steps) else { return false }
-            case 11, 14: return true
-            default:
-                guard pen.draw(command) else { return false }
-            }
-        }
-        return false
-    }
-}
-
-private struct OutlinePen {
-    var stack: [Int]
-    private(set) var box = CGRect.missing
-    private(set) var elements: [FormulaOutlineElement]?
-    private var x = 0
-    private var y = 0
-
-    init(elements: [FormulaOutlineElement]? = nil) {
-        self.elements = elements
-        stack = []
-        stack.reserveCapacity(48)
-    }
-
-    mutating func draw(_ command: Int) -> Bool {
-        defer { stack.removeAll(keepingCapacity: true) }
-        let count = stack.count
-        switch command {
-        case 4 where count >= 1: move(0, stack[count - 1])
-        case 21 where count >= 2: move(stack[count - 2], stack[count - 1])
-        case 22 where count >= 1: move(stack[count - 1], 0)
-        case 5 where count % 2 == 0, 6, 7:
-            Type2CharString.lines(command, stack) { line($0, $1) }
-        case 8 where count % 6 == 0:
-            for i in stride(from: 0, to: count, by: 6) { curve(stack[i], stack[i + 1], stack[i + 2], stack[i + 3], stack[i + 4], stack[i + 5]) }
-        case 30 where count % 4 < 2, 31 where count % 4 < 2:
-            Type2CharString.alternatingCurves(command, stack) { curve($0, $1, $2, $3, $4, $5) }
-        default: return false
-        }
-        return true
-    }
-
-    private static func point(_ x: Int, _ y: Int) -> CGPoint { NSMakePoint(CGFloat(x), CGFloat(y)) }
-
-    private mutating func move(_ dx: Int, _ dy: Int) {
-        (x, y) = (x + dx, y + dy)
-        elements?.append(.move(Self.point(x, y)))
-    }
-
-    private mutating func line(_ dx: Int, _ dy: Int) {
-        if elements == nil {
-            box = box.combined(with: NSMakeRect(Double(x) + Double(min(0, dx)), Double(y) + Double(min(0, dy)), Double(abs(dx)), Double(abs(dy))))
-        } else {
-            elements?.append(.line(Self.point(x + dx, y + dy)))
-        }
-        (x, y) = (x + dx, y + dy)
-    }
-
-    private mutating func curve(_ dx1: Int, _ dy1: Int, _ dx2: Int, _ dy2: Int, _ dx3: Int, _ dy3: Int) {
-        let x1 = x + dx1, y1 = y + dy1, x2 = x1 + dx2, y2 = y1 + dy2
-        let x3 = x2 + dx3, y3 = y2 + dy3
-        if elements == nil {
-            let xs = Self.span(x, dx1, dx2, dx3), ys = Self.span(y, dy1, dy2, dy3)
-            box = box.combined(with: NSMakeRect(xs.low, ys.low, xs.high - xs.low, ys.high - ys.low))
-        } else {
-            elements?.append(.curve(Self.point(x1, y1), Self.point(x2, y2), Self.point(x3, y3)))
-        }
-        (x, y) = (x3, y3)
-    }
-
-    private static func span(_ start: Int, _ first: Int, _ second: Int, _ third: Int) -> (low: Double, high: Double) {
-        let a = Double(first - 2 * second + third), b = Double(first - second), c = Double(first), root = (b * b - a * c).squareRoot()
-        let end = Double(first + second + third)
-        var low = min(0, end), high = max(0, end)
-        func turn(_ t: Double) {
-            guard t > 0, t < 1 else { return }
-            let offset = t * (3 * c + t * (a * t - 3 * b))
-            low = min(low, offset)
-            high = max(high, offset)
-        }
-        if a == 0 {
-            turn(c / (2 * b))
-        } else {
-            turn((b + root) / a)
-            turn((b - root) / a)
-        }
-        return (Double(start) + low, Double(start) + high)
+        let advance = CGFloat(OpenTypeCodec.readF64(out, 0))
+        let bounds = NSMakeRect(
+            CGFloat(OpenTypeCodec.readF64(out, 8)),
+            CGFloat(OpenTypeCodec.readF64(out, 16)),
+            CGFloat(OpenTypeCodec.readF64(out, 24)),
+            CGFloat(OpenTypeCodec.readF64(out, 32))
+        )
+        return PlatformGlyphMetrics(advance: advance, bounds: bounds)
     }
 }

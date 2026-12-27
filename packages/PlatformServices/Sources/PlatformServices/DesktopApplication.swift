@@ -17,7 +17,6 @@ public protocol DesktopApplicationHost: AnyObject {
     func windowState(_ window: AnyObject) -> PlatformWindowState
     func windowHit(at point: CGPoint) -> PlatformWindowHit?
     func observeWindow(_ window: AnyObject, events: [PlatformWindowEvent], handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation
-    func competingWindow(excluding window: AnyObject?) -> PlatformWindow?
     func relaunchAfterExit() throws
     var deviceModelName: String { get }
     func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance) -> PlatformColor
@@ -197,7 +196,7 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     public var effectiveAppearance: PlatformAppearance { host.effectiveAppearance }
     public var accentColor: PlatformDeviceRGBA? { host.accentColor }
     public func observeAppearance(_ handler: @escaping () -> Void) -> PlatformObservation { host.observeAppearance(handler) }
-    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { host.competingWindow(excluding: window) }
+    public func competingWindow(excluding window: AnyObject?) -> PlatformWindow? { (window as? PlatformWindow).flatMap { appWindows.above($0).first { $0.canBecomeKey && $0.isFullScreen } } }
     public final var restartArguments: [String] = []
     open func relaunchAfterExit() throws { try host.relaunchAfterExit() }
     public var deviceModelName: String { host.deviceModelName }

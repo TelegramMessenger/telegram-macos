@@ -31,15 +31,13 @@ public struct WebAppPermissionsState: Codable {
 }
 
 public func webAppPermissionsState(engine: TelegramEngine, peerId: EnginePeer.Id) -> Signal<WebAppPermissionsState?, NoError> {
-    let key = EngineDataBuffer(length: 8)
-    key.setInt64(0, value: peerId.id._internalGetInt64Value())
+    let key = ItemCacheEntryId.key(peerId.id._internalGetInt64Value())
     return engine.data.subscribe(TelegramEngine.EngineData.Item.ItemCache.Item(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, id: key))
     |> map { $0?.get(WebAppPermissionsState.self) }
 }
 
 public func updateWebAppPermissionsStateInteractively(postbox: Postbox, peerId: EnginePeer.Id, _ f: @escaping (WebAppPermissionsState?) -> WebAppPermissionsState?) -> Signal<Never, NoError> {
-    let key = ValueBoxKey(length: 8)
-    key.setInt64(0, value: peerId.id._internalGetInt64Value())
+    let key = ItemCacheEntryId.key(peerId.id._internalGetInt64Value())
     let entryId = ItemCacheEntryId(collectionId: ApplicationSpecificItemCacheCollectionId.webAppPermissionsState, key: key)
 
     return Signal { subscriber in

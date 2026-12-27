@@ -1,5 +1,13 @@
 #![forbid(unsafe_code)]
 
+mod panel;
+
+pub use panel::{
+    CATEGORIES, MAXIMUM_EXCLUDED, MAXIMUM_PER_CATEGORY, MAXIMUM_SCALARS, MAXIMUM_TOTAL,
+    OrderingError, category, fingerprint, is_emoji_sequence, is_panel_candidate, key, panel, split,
+    validate,
+};
+
 const JOIN: char = '\u{200d}';
 const SELECTOR: char = '\u{fe0f}';
 
@@ -14,7 +22,6 @@ pub fn sequences(names: &[&str], skip_skin_tones: bool) -> Sequences {
     let mut ends = Vec::with_capacity(names.len());
     let mut scalars = Vec::new();
     for name in names {
-        scalars.clear();
         let start = text.len();
         if append(name, skip_skin_tones, &mut scalars, &mut text).is_none() {
             text.truncate(start);
@@ -24,25 +31,42 @@ pub fn sequences(names: &[&str], skip_skin_tones: bool) -> Sequences {
     Sequences { text, ends }
 }
 
-fn append(name: &str, skip: bool, scalars: &mut Vec<char>, text: &mut String) -> Option<()> {
-    let mut fields = name.split('.');
-    for part in fields.next()?.split('_') {
-        let digits = part.strip_prefix('u')?;
-        if !(4..=6).contains(&digits.len()) || digits.starts_with('+') {
-            return None;
-        }
-        scalars.push(char::from_u32(u32::from_str_radix(digits, 16).ok()?)?);
+const HEX: [u8; 256] = {
+    let mut digits = [u8::MAX; 256];
+    let mut i = 0;
+    while i < 16 {
+        digits[b"0123456789abcdef"[i] as usize] = i as u8;
+        digits[b"0123456789ABCDEF"[i] as usize] = i as u8;
+        i += 1;
     }
-    let (&first, rest) = scalars.split_first()?;
-    if rest.is_empty()
-        && matches!(first as u32, 0..=127 | 0x20e3 | 0x1f1e6..=0x1f1ff | 0x1f3fb..=0x1f3ff | 0xe0020..=0xe007f | 0x1f9b0..=0x1f9b3)
-    {
+    digits
+};
+
+fn scalar(part: &[u8]) -> Option<char> {
+    let digits = part.strip_prefix(b"u")?;
+    if !(4..=6).contains(&digits.len()) {
         return None;
     }
-    let mut fields = fields.peekable();
-    let tones = match fields.peek().map(|s| s.as_bytes()) {
+    let mut scalar = 0;
+    for &byte in digits {
+        let digit = HEX[byte as usize];
+        if digit == u8::MAX {
+            return None;
+        }
+        scalar = (scalar << 4) | u32::from(digit);
+    }
+    char::from_u32(scalar)
+}
+
+fn append(name: &str, skip: bool, scratch: &mut Vec<char>, text: &mut String) -> Option<()> {
+    if !name.starts_with('u') {
+        return None;
+    }
+    let mut fields = name.as_bytes().split(|&b| b == b'.');
+    let head = fields.next()?;
+    let tones = match fields.clone().next() {
         Some([a @ b'0'..=b'5']) => Some((*a - b'0', 0)),
-        Some([a @ b'0'..=b'6', b @ b'0'..=b'6']) if !rest.is_empty() => {
+        Some([a @ b'0'..=b'6', b @ b'0'..=b'6']) if head.contains(&b'_') => {
             Some(((*a - b'0') % 6, (*b - b'0') % 6))
         }
         _ => None,
@@ -54,10 +78,28 @@ fn append(name: &str, skip: bool, scalars: &mut Vec<char>, text: &mut String) ->
     if skip && tones != (0, 0) {
         return None;
     }
-    let flag = scalars
-        .iter()
-        .all(|&c| matches!(c as u32, 0x1f1e6..=0x1f1ff))
-        || (!rest.is_empty() && rest.iter().all(|&c| matches!(c as u32, 0xe0020..=0xe007f)));
+    let single;
+    let scalars = if head.len() <= 7 {
+        single = [scalar(head)?];
+        single.as_slice()
+    } else {
+        scratch.clear();
+        for part in head.split(|&b| b == b'_') {
+            scratch.push(scalar(part)?);
+        }
+        scratch.as_slice()
+    };
+    let (&first, rest) = scalars.split_first()?;
+    if rest.is_empty()
+        && matches!(first as u32, 0..=127 | 0x20e3 | 0x1f1e6..=0x1f1ff | 0x1f3fb..=0x1f3ff | 0xe0020..=0xe007f | 0x1f9b0..=0x1f9b3)
+    {
+        return None;
+    }
+    let flag = !rest.is_empty()
+        && (scalars
+            .iter()
+            .all(|&c| matches!(c as u32, 0x1f1e6..=0x1f1ff))
+            || rest.iter().all(|&c| matches!(c as u32, 0xe0020..=0xe007f)));
     let keycap = rest == ['\u{20e3}'];
     if flag {
         text.extend(scalars.iter());
@@ -85,9 +127,9 @@ fn append(name: &str, skip: bool, scalars: &mut Vec<char>, text: &mut String) ->
     }
     for field in fields {
         let suffix = match field {
-            "M" => '♂',
-            "W" => '♀',
-            "u27A1" => '➡',
+            b"M" => '♂',
+            b"W" => '♀',
+            b"u27A1" => '➡',
             _ => return None,
         };
         if !flag && !keycap {

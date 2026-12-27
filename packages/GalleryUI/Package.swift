@@ -70,10 +70,10 @@ let deps: [(String, String)] = [
     ("InstantPageRendering", "../InstantPageRendering"),
 ]
 
-let macPackages: [Package.Dependency] = portableOnly ? [] : ["LoomAppKit", "PlatformMac"].map { .package(name: $0, path: "../" + $0) }
+let macPackages: [Package.Dependency] = portableOnly ? [] : ["ImageDecodeXPC", "LoomAppKit", "PlatformMac"].map { .package(name: $0, path: "../" + $0) }
 let named: [Package.Dependency] = deps.map { .package(name: $0.0, path: $0.1) }
 let shared: [Target.Dependency] = deps.map { .product(name: $0.0, package: $0.0) }
-let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "LoomAppKit", package: "LoomAppKit")]
+let macTests: [Target.Dependency] = portableOnly ? [] : [.product(name: "ImageDecodeServer", package: "ImageDecodeXPC"), .product(name: "LoomAppKit", package: "LoomAppKit")]
 let screens: [Target] = [
     galleryRules,
     galleryRulesTests,
@@ -103,6 +103,7 @@ let screens: [Target] = [
             "GalleryUI", .product(name: "AccountTestSupport", package: "TelegramContext"), .product(name: "FeatureNavigation", package: "FeatureNavigation"), .product(name: "TelegramContext", package: "TelegramContext"),
             .product(name: "SharedCore", package: "SharedCore"),
             .product(name: "UITestSupport", package: "TelegramUtils"),
+            .product(name: "AppAnalytics", package: "AppAnalytics"), .product(name: "LockdownMode", package: "LockdownMode"),
             .product(name: "ChatModeTypes", package: "ChatModeTypes"),
             .product(name: "MediaPlayerCore", package: "MediaPlayerCore"),
             .product(name: "InputDataUI", package: "InputDataUI"),

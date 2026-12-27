@@ -24,6 +24,7 @@ state pendingTop = false
 state pendingCenter = ""
 state width = 0
 state cell = -1
+state canSchedule = true
 state region = nil
 state field = [0, 0, 0, 0]
 state placing = ["height": nil, "inset": nil, "above": true]
@@ -193,7 +194,8 @@ on change(name) {
     }
 }
 
-on update(newRows, newKind, selectIndex, resetToTop, inputText) {
+on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable) {
+    canSchedule = schedulable != false
     var nextSelected = ""
     var nextHighlighted = ""
     var nextCenter = ""
@@ -535,9 +537,8 @@ component ShortcutSuggestion(row, on) {
 }
 
 func stickerMenuItems(item) = (item.hasSet ? [["title": l10n("Context.ViewStickerSet"), "id": "set", "icon": "menu_view_sticker_set"]] : []) + [
-    ["title": l10n("Chat.Send.WithoutSound"), "id": "silent", "icon": "menu_mute"],
-    ["title": l10n("Chat.Send.ScheduledMessage"), "id": "schedule", "icon": "menu_schedule_message"]
-]
+    ["title": l10n("Chat.Send.WithoutSound"), "id": "silent", "icon": "menu_mute"]
+] + (canSchedule ? [["title": l10n("Chat.Send.ScheduledMessage"), "id": "schedule", "icon": "menu_schedule_message"]] : [])
 
 component StickerSuggestion(row, on) {
     let spacing = floor(((row.gridWidth - (row.cells[0].width - 4) * row.columns) / (row.columns + 1)) * row.gridScale) / row.gridScale

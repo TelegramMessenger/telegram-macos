@@ -74,7 +74,7 @@ final class WindowsBitmapTests: XCTestCase {
             return XCTFail("CGContext failed \(name)", line: line)
         }
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        let reference = stride(from: 0, to: buffer.count, by: 4).map { [buffer[$0 + 2], buffer[$0 + 1], buffer[$0], buffer[$0 + 3]] }
+        let reference = stride(from: 0, to: buffer.count, by: 4).map { (at: Int) -> [UInt8] in [buffer[at + 2], buffer[at + 1], buffer[at], buffer[at + 3]] }
         XCTAssertEqual(decoded.pixels.count, reference.count, name, line: line)
         for (index, (got, expected)) in zip(decoded.pixels, reference).enumerated() {
             XCTAssertTrue(zip(got, expected).allSatisfy { abs(Int($0) - Int($1)) <= tolerance },

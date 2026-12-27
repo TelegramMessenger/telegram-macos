@@ -1,4 +1,5 @@
 component GalleryControlsBar(author, tools, hover = "") {
+    let stacked = (tools.stripWidth ?? 0) > 0 && tools.width < tools.stripWidth + 2 * (14 + 320)
     ZStack(alignment: .bottomLeading) {
         Spacer().fillWidth().fillHeight().onTap { emit("galleryDismiss") }.accessibility("", role: "none").id("background")
         Spacer().frame(width: 0, height: 0).onTap { emit("galleryClose") }
@@ -22,8 +23,8 @@ component GalleryControlsBar(author, tools, hover = "") {
                 .onHover { emit("galleryHover", "date", hovering) }
                 .onTap { emit("galleryDate") }
                 .accessibility(author.date, role: "button").id("date")
-        }.frame(height: 17).margin(leading: 14, bottom: 9)
-        ZStack { content }.alignSelf(.bottom)
+        }.frame(maxWidth: stacked ? max(0, tools.width - 6 * 46 - 28) : ((tools.stripWidth ?? 0) > 0 ? 320 : nil), height: 17).margin(leading: 14, bottom: 9)
+        ZStack { content }.alignSelf(.bottom).margin(bottom: stacked ? 54 : 0)
         HStack(spacing: 0) {
             Spacer()
             if tools.zoom {

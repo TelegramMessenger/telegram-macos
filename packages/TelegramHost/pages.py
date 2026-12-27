@@ -358,7 +358,10 @@ def shows(page):
 
 
 def differs(day, night):
-    return day["end"] == night["end"] == "opened" and any(day.get(key) != night.get(key) for key in ("kinds", "count", "missing", "silent", "actions"))
+    if day["end"] != "opened" or night["end"] != "opened":
+        return False
+    fields = ("kinds", "count", "missing", "silent", "actions")
+    return any(day.get(key) != night.get(key) for key in fields) or shows(day) != shows(night)
 
 
 def diagnostics(page):
@@ -462,13 +465,15 @@ def table(pages, sources, runs, facts, code):
     return "\n".join(head + ["| Page | Opened | Shows | Not available | Its caller gives | Asked for in vain | Errors in the log |", "|---|---|---|---|---|---|---|"] + lines) + "\n"
 
 
-def answer(result):
+def answer(result, *, discovery=False):
     if result["end"] != "opened":
         return result["end"]
     if result["actions"]:
         return "unanswered " + ", ".join(sorted(result["actions"]))
     if result["log"].error:
         return "error " + result["log"].error
+    if discovery and result.get("controls"):
+        return None
     response = result.get("answer", "incomplete")
     return result["effect"] if "effect" in result and response in ("nothing", "already selected", "already focused", "changed", "focus changed") else response
 
@@ -488,8 +493,9 @@ def clicks(program, pages, jobs, limit):
                     key = (page["id"], *path)
                     result = run.results[key]
                     controls = result.get("controls", [])
-                    if path or not controls or result["end"] != "opened":
-                        answers[key][run.theme] = answer(result)
+                    response = answer(result, discovery=not path)
+                    if response is not None:
+                        answers[key][run.theme] = response
                     if controls and len(path) < 2:
                         wanted[run.theme].extend(page | {"click": path + [name]} for name in controls)
 
@@ -510,10 +516,14 @@ def default_program():
     program = folder / "debug/Telegram.exe"
     if program.is_file():
         return program
-    machine = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}.get(platform.machine().lower())
-    candidates = [file for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
-    if len(candidates) == 1 and candidates[0].parents[1].name.split("-")[0] == machine:
-        return candidates[0]
+    architectures = {"amd64": "x86_64", "x86_64": "x86_64", "arm64": "aarch64", "aarch64": "aarch64"}
+    machine = architectures.get(platform.machine().lower())
+    candidates = [(file, file.parents[1].name.split("-")[0])
+                  for file in folder.glob("*-windows-msvc/debug/Telegram.exe") if file.is_file()]
+    candidates += [(file, file.parent.name.removeprefix("Debug-windows-"))
+                   for file in folder.glob("out/Products/Debug-windows-*/Telegram.exe") if file.is_file()]
+    if len(candidates) == 1 and machine and architectures.get(candidates[0][1].lower()) == machine:
+        return candidates[0][0]
     sys.exit(f"No unique Debug Telegram.exe for this Windows architecture in {folder}. Pass --program with the path printed by build.py.")
 
 

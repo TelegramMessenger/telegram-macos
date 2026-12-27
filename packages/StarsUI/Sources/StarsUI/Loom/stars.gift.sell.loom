@@ -157,6 +157,8 @@ on save(amount, saleCurrency) {
             button = buttonFor(sale.prices != nil)
             if err != "failed" && err != "cancelled" && err.tooEarly != nil {
                 ui.toast(l10n("Gift.Resale.Unavailable.Text", app.fullDate(err.tooEarly)))
+            } else if err != "cancelled" {
+                ui.info(l10n("UnknownError"))
             }
         }
     }

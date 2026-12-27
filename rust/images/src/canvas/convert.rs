@@ -1,11 +1,15 @@
 use super::Planes;
 
+const RUN: usize = 16;
+
 pub struct Conversion {
     level: [i32; 256],
-    red_from_red: [i32; 256],
-    green_from_blue: [i32; 256],
-    green_from_red: [i32; 256],
-    blue_from_blue: [i32; 256],
+    luma_scale: i32,
+    black: i32,
+    red_from_red: i32,
+    green_from_blue: i32,
+    green_from_red: i32,
+    blue_from_blue: i32,
     is_identity: bool,
 }
 
@@ -34,14 +38,15 @@ impl Conversion {
         let fixed = |value: f64| (value * 65536.0).round() as i32;
         let luma_scale = fixed(if is_full_range { 1.0 } else { 255.0 / 219.0 });
         let black = if is_full_range { 0 } else { 16 };
-        let around = |factor: i32| std::array::from_fn(|level| factor * (level as i32 - 128));
         Self {
             is_identity: matrix == 0,
+            luma_scale,
+            black,
             level: std::array::from_fn(|level| (level as i32 - black) * luma_scale + 32768),
-            red_from_red: around(fixed(2.0 * (1.0 - red) * chroma)),
-            green_from_blue: around(fixed(2.0 * blue * (1.0 - blue) / green * chroma)),
-            green_from_red: around(fixed(2.0 * red * (1.0 - red) / green * chroma)),
-            blue_from_blue: around(fixed(2.0 * (1.0 - blue) * chroma)),
+            red_from_red: fixed(2.0 * (1.0 - red) * chroma),
+            green_from_blue: fixed(2.0 * blue * (1.0 - blue) / green * chroma),
+            green_from_red: fixed(2.0 * red * (1.0 - red) / green * chroma),
+            blue_from_blue: fixed(2.0 * (1.0 - blue) * chroma),
         }
     }
 
@@ -63,21 +68,39 @@ impl Conversion {
             return;
         }
         chroma.fill(tile, y);
-        let samples = chroma.blue[from..][..count].iter().zip(&chroma.red[from..][..count]);
-        for ((pixel, &luma), (&blue, &red)) in output.iter_mut().zip(luma).zip(samples) {
-            *pixel = if self.is_identity {
-                [blue, luma, red, 255]
-            } else {
-                let level = self.level[usize::from(luma)];
-                let (blue, red) = (usize::from(blue), usize::from(red));
-                [
-                    byte(level + self.blue_from_blue[blue]),
-                    byte(level - self.green_from_blue[blue] - self.green_from_red[red]),
-                    byte(level + self.red_from_red[red]),
-                    255,
-                ]
-            };
+        let blue = &chroma.blue[from..][..count];
+        let red = &chroma.red[from..][..count];
+        if self.is_identity {
+            for ((pixel, &luma), (&blue, &red)) in output.iter_mut().zip(luma).zip(blue.iter().zip(red)) {
+                *pixel = [blue, luma, red, 255];
+            }
+            return;
         }
+        let (pixels, pixels_after) = output.as_chunks_mut::<RUN>();
+        let (lumas, lumas_after) = luma.as_chunks::<RUN>();
+        let (blues, blues_after) = blue.as_chunks::<RUN>();
+        let (reds, reds_after) = red.as_chunks::<RUN>();
+        for (((pixels, luma), blue), red) in pixels.iter_mut().zip(lumas).zip(blues).zip(reds) {
+            for index in 0..RUN {
+                pixels[index] = self.pixel(luma[index], blue[index], red[index]);
+            }
+        }
+        for (((pixel, &luma), &blue), &red) in pixels_after.iter_mut().zip(lumas_after).zip(blues_after).zip(reds_after)
+        {
+            *pixel = self.pixel(luma, blue, red);
+        }
+    }
+
+    #[inline(always)]
+    fn pixel(&self, luma: u8, blue: u8, red: u8) -> [u8; 4] {
+        let level = (i32::from(luma) - self.black) * self.luma_scale + 32768;
+        let (blue, red) = (i32::from(blue) - 128, i32::from(red) - 128);
+        [
+            byte(level + self.blue_from_blue * blue),
+            byte(level - self.green_from_blue * blue - self.green_from_red * red),
+            byte(level + self.red_from_red * red),
+            255,
+        ]
     }
 }
 

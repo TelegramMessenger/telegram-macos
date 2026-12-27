@@ -50,6 +50,7 @@ public class DocumentEditor {
 
     var anchor = 0
     var head = 0
+    var verticalGoal: CGFloat?
     typealias EditSnapshot = (blocks: [CanvasModelBlock], anchor: Int, head: Int)
     var markedTextState: (
         range: NSRange,
@@ -355,6 +356,7 @@ public class DocumentEditor {
     var documentHeight: CGFloat { root.currentHeight }
 
     func notifySelectionChanged(caretMoved: Bool = true) {
+        verticalGoal = nil
         if !isUpdatingTextInput {
             unmark()
         }

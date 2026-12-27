@@ -247,6 +247,7 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(rows[1]["size"], .null)
         XCTAssertEqual(Array(source.embeds.keys), ["embed_1"])
         XCTAssertEqual(source.embeds["embed_1"]?.html, "<b></b>")
+        XCTAssertEqual(source.embeds["embed_1"]?.site, "https://example.com/article")
         XCTAssertEqual(source.embeds["embed_1"]?.enableScrolling, true)
     }
 

@@ -289,6 +289,7 @@ impl<'a> Painter<'_, 'a> {
                         outer.mask.as_ref(),
                         &mut self.file.budget,
                     );
+                    self.canvas.reuse(layer, &frame);
                 } else {
                     self.run(data, own);
                 }
