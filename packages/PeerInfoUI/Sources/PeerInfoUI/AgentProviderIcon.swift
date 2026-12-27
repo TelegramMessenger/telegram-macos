@@ -34,12 +34,7 @@ final class AgentIconDelivery: LoomBoundLibrary {
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.pending = false
-            guard let screen = self.screen else { return }
-            let icons = Value.record(LoomRecord(self.loaded))
-            screen.set("agentIcons", icons)
-            if let page = (screen.pageHost as? LoomScreenModal)?.currentPage, page !== screen {
-                page.set("agentIcons", icons)
-            }
+            self.screen?.set("agentIcons", .record(LoomRecord(self.loaded)))
         }
     }
 

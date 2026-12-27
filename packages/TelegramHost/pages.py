@@ -13,7 +13,7 @@ import time
 from collections import Counter, defaultdict, deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from functools import cache
+from functools import cache, cached_property
 from itertools import chain
 from pathlib import Path
 
@@ -72,6 +72,10 @@ class Code:
                 return answer, file.relative_to(PACKAGES).parts[0] if answer != "mac" else file.name
         return "nowhere", ""
 
+    @cached_property
+    def host_sources(self):
+        return [text for text in self.linked.values() if "LoomScreenArguments" in text]
+
     def natives(self, header, source):
         names = [self.bindings.get(name, name) for name in header.get("libraries", [])] + re.findall(r'^\s*meta host = "([^"]+)"', source, re.M)
         sample = request({"id": ""} | header, source)
@@ -80,7 +84,7 @@ class Code:
         for name in names:
             declaration = "class " + name.split(".")[-1]
             pattern = re.compile(r"^(?:\w+ )*" + re.escape(declaration) + r"\b", re.M)
-            for text in self.linked.values():
+            for text in self.host_sources:
                 start = declaration in text and pattern.search(text)
                 if not start:
                     continue

@@ -12,6 +12,7 @@ let hasUI = !portableOnly || Context.environment["TELEGRAM_ENGINE"]?.isEmpty == 
 let deps: [(String, String)] = [
     ("SharedCore", "../SharedCore"),
     ("InputDataUI", "../InputDataUI"),
+    ("LoomTelegramAPI", "../LoomTelegramAPI"),
     ("TelegramTheme", "../TelegramTheme"),
 ]
 

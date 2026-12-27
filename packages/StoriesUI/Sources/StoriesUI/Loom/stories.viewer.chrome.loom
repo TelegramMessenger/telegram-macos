@@ -100,7 +100,7 @@ func storyHeader(raw, w, animated, images) {
     let name = storyText([dateRun(f.authorName ?? "")], 11, 100, nil, "end")
     let bylineW = f.authorName == nil ? 0 : 15 + name.w
     let limit = storyWidth(w, f.canMute, more, privacy != "", repostW, bylineW)
-    let title = storyText(storyHeading(f), 14, limit, 1, "middle")
+    let title = storyText(storyHeading(f), 14, storyWidth(w, f.canMute, more, privacy != "", 0, 0), 1, "middle")
     let date = storyText(storyDate(f), 11, limit, 1, "end")
     return ["visible": true, "animated": animated, "avatar": f.avatar, "ring": f.isLive ? f.ringColor : "", "width": w,
         "author": ["label": join(map(title.spans, s => s.text), ""), "value": join(map(date.spans, s => s.text), ""),

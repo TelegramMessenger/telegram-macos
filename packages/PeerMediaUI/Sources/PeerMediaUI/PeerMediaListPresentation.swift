@@ -156,15 +156,15 @@ final class PeerMediaListPresentation {
         return value
     }
 
-    func copyProtected(_ message: Message, interface: ChatInteraction) -> Bool {
-        message.isCopyProtected(cachedData: interface.presentation.cachedData)
+    static func copyProtected(_ message: Message, cachedData: CachedPeerData?) -> Bool {
+        message.containsSecretMedia || message.isCopyProtected(cachedData: cachedData)
     }
 
     private func row(_ message: Message, id: String, status: MediaResourceStatus?, complete: Bool, hasVideo: Bool, interface: ChatInteraction, theme: TelegramPresentationTheme, profile: ProfileColors?) -> [String: Value] {
         let file = message.anyMedia as? TelegramMediaFile
         var fields: [String: Value] = [
             "id": .string(id),
-            "fileProtected": file.map { _ in .bool(copyProtected(message, interface: interface)) } ?? .null,
+            "fileProtected": file.map { _ in .bool(Self.copyProtected(message, cachedData: interface.presentation.cachedData)) } ?? .null,
             "complete": .bool(complete),
             "canForward": .bool(canForwardMessage(message, chatInteraction: interface)),
             "canDelete": .bool(canDeleteMessage(message, account: context.account, chatLocation: interface.chatLocation, mode: .history) && !isRichSharedMediaItem(message)),
@@ -216,7 +216,7 @@ final class PeerMediaListPresentation {
                 fields["thumb"] = .string(store(id, Self.staticImageItem(placeholder)))
             }
         case .voice, .link:
-            if file.isInstantVideo, let representation = file.previewRepresentations.first {
+            if file.isInstantVideo, !message.containsSecretMedia, let representation = file.previewRepresentations.first {
                 let image = TelegramMediaImage(imageId: file.fileId, representations: file.previewRepresentations, immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
                 let reference = ImageMediaReference.message(message: MessageReference(message), media: image)
                 fields["thumb"] = .string(store(id, .init(media: image, dimensions: representation.dimensions.size, signal: { [account = context.account] scale in

@@ -41,16 +41,14 @@ public extension AccountContextProtocol {
 }
 
 public func createGroup<Context: AccountContextProtocol>(with context: Context, selectedPeers:Set<PeerId> = Set()) {
-    let selectedPromise: Promise<[PeerId]> = Promise()
-    guard let selectController = LoomScreens.controller("create.group.members", context: context,
+    weak var navigation: LoomNavigationHost?
+    guard let members = LoomScreens.controller("create.group.members", context: context,
         state: ["initialPeers": .list(selectedPeers.map { .string(String($0.toInt64())) })],
         native: ["title": L.compose.selectUsers, "okTitle": L.compose.next], onResult: { value in
-            if let ids = value.asList { selectedPromise.set(.single(ids.compactMap { Int64($0.text).map(PeerId.init) })) }
+            guard let ids = value.asList else { return }
+            startGroupCreation(with: context, selectedPeers: ids.compactMap { Int64($0.text).map(PeerId.init) }, requires: [], reportErrors: true, navigation: navigation, onCreate: { _ in })
         }) as? LoomScreenController else { return }
-    let navigation = showCompose(selectController, skinPresentation: "group.create", context: context)
-    _ = completion(of: selectedPromise, until: selectController).start(next: { [weak navigation] peerIds in
-        startGroupCreation(with: context, selectedPeers: peerIds, requires: [], reportErrors: true, navigation: navigation, onCreate: { _ in })
-    })
+    navigation = showCompose(members, skinPresentation: "group.create", context: context)
 }
 
 private func showCompose(_ controller: LoomScreenHost, skinPresentation id: String, context: any AccountContextProtocol) -> LoomNavigationHost {
@@ -107,109 +105,35 @@ public func createSupergroup<Context: AccountContextProtocol>(with context: Cont
 }
 
 public func createChannel<Context: AccountContextProtocol>(with context: Context) {
-    
-    let introNext: Promise<Void> = Promise()
-    let intro = FastSettings.needShowChannelIntro ? LoomScreens.controller("compose.channel_intro", context: context) as? LoomScreenController : nil
-    intro?.onEvent = { name, _ in
-        if name == "next" { introNext.set(.single(())) }
-    }
     weak var navigation: LoomNavigationHost?
     let show: (LoomScreenHost) -> Void = { controller in
         if let navigation { navigation.push(controller) } else { navigation = showCompose(controller, skinPresentation: "channel.create", context: context) }
     }
-    if let intro {
-        show(intro)
-    }
-    
-    let introCompletion: Signal<Void, NoError> = intro.map { completion(of: introNext, until: $0) } ?? Signal<Void, NoError>.single(Void())
-    
-    let promise: Promise<PeerId?> = Promise()
-    let closedBeforeCreate = DisposableSet()
-    var channelCreated = false
-    
-    let create = introCompletion |> mapToSignal { () -> Signal<PeerId?, NoError> in
-        let onComplete: (PeerId) -> Void = { peerId in
-            channelCreated = true
-            FastSettings.markChannelIntroHasSeen()
-            let root = context.bindings.rootNavigation()
-            let flow = presentedModally(navigation, context: context) ?? root
-            root.removeAll()
-            
-            var chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController
-            guard chat != nil, let channelVisibility = LoomScreens.controller("channel.visibility", context: context,
-                state: ["peerId": .string(String(peerId.toInt64())), "isChannel": true, "isNew": true], onResult: { _ in promise.set(.single(peerId)) }) as? LoomScreenHost else {
-                closedBeforeCreate.dispose()
-                return
-            }
-            var visibility: LoomScreenHost? = channelVisibility
-
-            chat!.navigationController = root
-            visibility!.navigationController = flow
-            
-            chat!.loadViewIfNeeded(root.bounds)
-            visibility!.loadViewIfNeeded(flow.bounds)
-            
-            
-            
-            let chatSignal = chat!.ready.get() |> filter { $0 } |> take(1) |> ignoreValues
-            let visibilitySignal = visibility!.ready.get() |> filter { $0 } |> take(1) |> ignoreValues
-
-            _ = combineLatest(queue: .mainQueue(), chatSignal, visibilitySignal).start(completed: {
-                root.push(chat!)
-                flow.push(visibility!)
-
-                chat = nil
-                visibility = nil
-            })
-        }
-        guard let create = LoomScreens.controller("channel.create", context: context, native: ["onComplete": onComplete]) as? LoomScreenHost else { return .complete() }
-        let createDeinit = create.onDeinit
-        create.onDeinit = {
-            createDeinit?()
-            DispatchQueue.main.async {
-                if !channelCreated {
-                    closedBeforeCreate.dispose()
-                }
-            }
-        }
-        show(create)
-        let result = promise.get() |> take(1)
-        return Signal { subscriber in
-            let disposable = result.start(next: { peerId in
-                subscriber.putNext(peerId)
-            }, completed: {
-                subscriber.putCompletion()
-            })
-            closedBeforeCreate.add(ActionDisposable {
-                disposable.dispose()
-                subscriber.putCompletion()
-            })
-            return disposable
-        }
-    }
-    
-    _ = create.start(next: { peerId in
-        let modal = presentedModally(navigation, context: context)
-        modal?.modal?.close()
-        if let peerId = peerId {
-            context.openChat(.peer(peerId))
-        } else if modal == nil {
-            context.bindings.rootNavigation().close()
-        }
-    })
-}
-
-
-private func completion<T>(of promise: Promise<T>, until controller: LoomScreenHost) -> Signal<T, NoError> {
-    let signal = promise.get()
-    return Signal { [weak controller] subscriber in
-        let disposable = signal.start(next: { value in
-            subscriber.putNext(value)
+    let onComplete: (PeerId) -> Void = { peerId in
+        FastSettings.markChannelIntroHasSeen()
+        let root = context.bindings.rootNavigation(), flow = presentedModally(navigation, context: context) ?? root
+        root.removeAll()
+        guard let chat = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(peerId.toInt64()))]) as? LoomScreenController,
+              let visibility = LoomScreens.controller("channel.visibility", context: context, state: ["peerId": .string(String(peerId.toInt64())), "isChannel": true, "isNew": true], onResult: { _ in
+                  presentedModally(navigation, context: context)?.modal?.close()
+                  context.openChat(.peer(peerId))
+              }) as? LoomScreenHost else { return }
+        chat.navigationController = root
+        visibility.navigationController = flow
+        chat.loadViewIfNeeded(root.bounds)
+        visibility.loadViewIfNeeded(flow.bounds)
+        let ready = [chat.ready.get(), visibility.ready.get()].map { $0 |> filter { $0 } |> take(1) |> ignoreValues }
+        _ = combineLatest(queue: .mainQueue(), ready).start(completed: {
+            root.push(chat)
+            flow.push(visibility)
         })
-        controller?.onDeinit = {
-            disposable.dispose()
-            subscriber.putCompletion()
-        }
-        return disposable
     }
+    let create = {
+        if let page = LoomScreens.controller("channel.create", context: context, native: ["onComplete": onComplete]) as? LoomScreenHost { show(page) }
+    }
+    guard FastSettings.needShowChannelIntro, let intro = LoomScreens.controller("compose.channel_intro", context: context) as? LoomScreenController else { return create() }
+    intro.onEvent = { name, _ in
+        if name == "next" { create() }
+    }
+    show(intro)
 }

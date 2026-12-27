@@ -30,7 +30,20 @@ test "missing owner" {
 test "a group's name loses the spaces around it" {
     set(name: " Friends ", requiresUsername: false)
     handle("done")
-    expectCall("peers.createGroup", args: ["Friends", peerIds, autoremove, "", requiresForum, supergroup || requiresForum], count: 1)
+    expectCall("peers.createGroup", args: ["Friends", peerIds, timeout(), "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
+test "a new group gets the auto-delete time that the page shows" {
+    set(name: "Friends", requiresUsername: false, privacy: ["available": true, "timeout": 86400])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Friends", peerIds, 86400, "", requiresForum, supergroup || requiresForum], count: 1)
+}
+
+test "a new group without auto-delete says so" {
+    set(name: "Friends", requiresUsername: false, privacy: ["available": true, "timeout": 86400])
+    handle("timerPicked", args: [0])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Friends", peerIds, 0, "", requiresForum, supergroup || requiresForum], count: 1)
 }
 
 test "no members" {

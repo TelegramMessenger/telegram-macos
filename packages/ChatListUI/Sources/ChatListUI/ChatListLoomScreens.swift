@@ -20,8 +20,8 @@ final class DialogAvatars: LoomBoundLibrary {
 }
 
 final class CreationPhoto: LoomBoundLibrary {
-    private let context: any AccountContextProtocol, media: LoomMediaImages
-    private let complete: ((PeerId) -> Void)?, publish: ((Value) -> Void)?
+    let context: any AccountContextProtocol
+    private let media: LoomMediaImages, complete: ((PeerId) -> Void)?, publish: ((Value) -> Void)?
     private let loading = MetaDisposable()
     private var selection: (key: String, data: Data)?
     private var picking = false

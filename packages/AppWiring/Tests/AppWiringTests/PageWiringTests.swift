@@ -22,6 +22,7 @@ import LoomNavigation
 import LoomTelegramAPI
 import LoomUI
 import LottiePlayer
+import NetworkPrimitives
 import PlatformServices
 import PollResultsUI
 import Postbox
@@ -90,6 +91,29 @@ final class PageWiringTests: WiringTestCase {
             transaction.updatePeersInternal([TelegramChannel(id: id, accessHash: .genericPublic(1), title: "Channel", username: nil, photo: [], creationDate: 0, version: 0, participationStatus: .member, info: .broadcast(.init(flags: [])), flags: [.isCreator], restrictionInfo: nil, adminRights: nil, bannedRights: nil, defaultBannedRights: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, emojiStatus: nil, approximateBoostLevel: nil, subscriptionUntilDate: nil, verificationIconFileId: nil, sendPaidMessageStars: nil, linkedMonoforumId: nil)]) { $1 }
         }
         return WiredAccount(offline, window: window, environment: environment, navigation: navigation)
+    }
+
+    func testThePagesThatCreateAChatSayWhyTheServerRefused() throws {
+        AppHooks.install { nil }
+        let server = PendingPageServer("create"), context = try channelAccount(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server: server)
+        defer { context.cleanup() }
+        let sam = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77)), accessHash: .genericPublic(1), firstName: "Sam", lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([sam]) { $1 } }.start()
+        for (name, write, args, refusal, reason) in [
+            ("channel.create", LoomAppDataWrite.createChannel, ["News", "", ""], "CHANNELS_TOO_MUCH", "limit"), ("group.create", .createGroup, ["Plans", [], .null, "", false, true], "CHANNELS_TOO_MUCH", "limit"),
+            ("group.create", .createGroup, ["Team", ["77"], .null, "", false, false], "USERS_TOO_FEW", "privacy"), ("compose.createbot", .createBot, ["77", "Help", "HelpBot", false], "USERNAME_OCCUPIED", "taken"),
+            ("peerinfo.agentpicker", .configureAgent, ["p", "model", "m"], "", "invalidProvider"), ("peerinfo.agentprovider.key", .connectAgent, ["p", "key"], "", "failed"),
+        ] as [(String, LoomAppDataWrite, [Value], String, Value)] {
+            let page = try XCTUnwrap(LoomScreens.configuration(name, account: context, state: [:])?.hosts.first as? any LoomPageBackend, name)
+            var failure: Value?
+            let token = LoomCallToken { if case let .failure(error) = $0 { failure = error.value } }
+            XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args), name), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
+            if !refusal.isEmpty {
+                waitUntil("\(name) asks the server") { server.requestCount == 1 }
+                server.pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: refusal), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+            }
+            waitUntil("\(name) says \(reason.text)") { failure == reason }
+        }
     }
 
     func testChannelReactionsShowsTheRequiredBoostLevel() throws {
