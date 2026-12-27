@@ -555,6 +555,17 @@ Text(title).onTap { emit("Separator()") }''')
             errors_non_mac = verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"})
         self.assertTrue(errors_non_mac)
         self.assertEqual(path.read_text(), original)
+        missing_path = verify.golden_path("missing")
+        with patch.dict(os.environ, {}, clear=False), patch.object(platform, "mac_ver", return_value=("", (), "")):
+            os.environ.pop("LOOM_DESKTOP_BIN", None)
+            self.assertTrue(verify.compare("missing", True, None, [], {}, {"plain/day.png": "def"}))
+        self.assertFalse(missing_path.exists())
+        corrupt = "{not json"
+        path.write_text(corrupt)
+        with patch.dict(os.environ, {}, clear=False), patch.object(platform, "mac_ver", return_value=("", (), "")):
+            os.environ.pop("LOOM_DESKTOP_BIN", None)
+            self.assertTrue(verify.compare("builtin", True, None, [], {}, {"plain/day.png": "def"}))
+        self.assertEqual(path.read_text(), corrupt)
 
 
 if __name__ == "__main__":
