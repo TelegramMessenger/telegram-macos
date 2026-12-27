@@ -50,7 +50,7 @@ pub(crate) fn cut(text: &str, limit: usize, budget: usize, emoji: &[Range<usize>
         }
         let Some(mut stop) = walk.end() else { break };
         let before = removed.len();
-        let (mut base, mut visible, mut kept) = (false, false, 0);
+        let (mut base, mut visible, mut kept, mut most) = (false, false, 0, MARKS_KEPT);
         let (mut from, mut place, mut gap) = (end, None, None);
         while let Some(letter) = walk.letter(walk.at) {
             let unit = walk.unit;
@@ -59,9 +59,12 @@ pub(crate) fn cut(text: &str, limit: usize, budget: usize, emoji: &[Range<usize>
                 (stop, from, place) = (next, unit, None);
             }
             let mark = letter.bits & COMBINING != 0;
-            base |= letter.bits & (HIDDEN | COMBINING) == 0 && (unit == from || from > end && letter.bits & MARK == 0);
+            if letter.bits & (HIDDEN | COMBINING | MARK) == 0 {
+                (base, most) = (true, kept + MARKS_KEPT);
+            }
+            base |= unit == from && letter.bits & (HIDDEN | COMBINING) == 0;
             if mark
-                && (!base || kept >= MARKS_KEPT)
+                && (!base || kept >= most)
                 && !place.get_or_insert_with(|| places.around(from)).is_some_and(|range| range.contains(&unit))
             {
                 gap.get_or_insert(unit);

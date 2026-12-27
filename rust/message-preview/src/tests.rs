@@ -4,8 +4,8 @@ use crate::walk::Walk;
 use crate::{Shortened, shorten, sorted_marks};
 use std::ops::Range;
 
-const LETTERS: u64 = 0x8105_642B_0FEF_62F6;
-const TEXTS: u64 = 0x13F1_8103_B339_DB2E;
+const LETTERS: u64 = 0xCEE2_40CE_03B0_E8D1;
+const TEXTS: u64 = 0x1E21_4373_9D00_0A98;
 const SIGNS: [u32; 70] = [
     0x61, 0x7A, 0x31, 0x20, 0x0A, 0x00, 0xAD, 0xA9, 0xE9, 0x431, 0x300, 0x315, 0x31B, 0x334, 0x345, 0x34F, 0x5B7,
     0x639, 0x64E, 0x651, 0x600, 0x6DD, 0x903, 0x915, 0x93C, 0x93F, 0x94D, 0x9CD, 0xD4E, 0xE01, 0xE33, 0x102B, 0x1039,
@@ -157,6 +157,18 @@ fn a_mark_after_a_joiner_stays() {
         assert_eq!(removed(word, &[]), [], "{word}");
     }
     assert_eq!(removed(" \u{200D}\u{301}\u{200C}\u{301}a", &[]), [(2, 3), (4, 5)]);
+}
+
+#[test]
+fn each_written_letter_of_a_joined_one_keeps_four_marks() {
+    for word in
+        ["कॉन्फ़्रेंस", "इन्फ़्रेंट्री", "कार्त्स्न्य॑म्", "वृष्ट्रृँ॒॑", "ကင်္ဘျို့", "লক্ষ্ম্যাঁ", "ശാസ്ത്രീയ", "ශ්\u{200D}ර්\u{200D}ය", "ស្ត្រ៊ីំ", "རྒྱུད", "לַ֖יִם"]
+    {
+        assert_eq!(removed(word, &[]), [], "{word}");
+    }
+    assert_eq!(removed(&"क्".repeat(200), &[]), []);
+    let heap = "क".to_owned() + &"\u{301}".repeat(9) + "्र" + &"\u{323}".repeat(9) + "\u{200D}" + &"\u{301}".repeat(9);
+    assert_eq!(removed(&heap, &[]), [(5, 11), (16, 21), (22, 31)]);
 }
 
 #[test]
