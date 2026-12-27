@@ -47,9 +47,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19243 | Legend | 258 | 141 | 4877 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19319 | Legend | 260 | 141 | 4877 |
 | 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19180 | Legend | 868 | 140 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10506 | Legend | 163 | 84 | 2382 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10591 | Legend | 165 | 85 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
@@ -112,7 +112,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 63 | [@apolovenckov](https://github.com/apolovenckov) | 708 | Legend | 34 | 1 | – |
 | 64 | [@govbss-spec](https://github.com/govbss-spec) | 705 | Legend | 18 | 7 | 6 |
 | 65 | [@RealMidnightman](https://github.com/RealMidnightman) | 666 | Legend | 15 | 8 | – |
-| 66 | [@ivan-magda](https://github.com/ivan-magda) | 655 | Legend | 22 | 2 | – |
+| 66 | [@ivan-magda](https://github.com/ivan-magda) | 665 | Legend | 23 | 2 | – |
 | 67 | [@vanulkins](https://github.com/vanulkins) | 650 | Legend | 39 | 1 | – |
 | 68 | [@niikmynick](https://github.com/niikmynick) | 628 | Legend | 18 | 5 | – |
 | 69 | [@zetgame123](https://github.com/zetgame123) | 626 | Legend | 33 | 2 | 143 |
