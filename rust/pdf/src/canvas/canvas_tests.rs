@@ -123,6 +123,29 @@ fn flattened_open_and_closed_contours_charge_per_point() {
 }
 
 #[test]
+fn one_part_bends_keep_the_same_points_and_flags_as_curves() {
+    let start = [1.125, 0.5];
+    let end = [4.125, 0.5];
+    for height in [0.5, 0.53125, 0.625, 2.5] {
+        let first = [2.125, height];
+        let second = [3.125, height];
+        let bend = Bend::new(start, first, second, end, TOLERANCE);
+        let mut expected = Lines::new();
+        expected.start(start);
+        expected.curve(&bend);
+        expected.close();
+        let points = [start, first, second, end];
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let actual = lines([(&points[..], true)], Matrix::default(), TOLERANCE, &mut budget);
+        assert_eq!(actual.contours(), expected.contours());
+        let line = actual.iter().next().unwrap();
+        assert!(line.is_closed);
+        assert_eq!(line.inside_curve, expected.iter().next().unwrap().inside_curve);
+        assert_eq!(budget.left(), PAGE_WORK - (1 + bend.parts()) * 64);
+    }
+}
+
+#[test]
 fn opaque_picture_rows_match_individual_samples() {
     let pixels: Vec<_> = (0..7 * 3 * 3).map(|i| (i * 139) as u8).collect();
     let mut file = File::open(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>").unwrap();
