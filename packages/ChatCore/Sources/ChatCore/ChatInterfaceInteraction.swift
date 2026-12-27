@@ -445,13 +445,11 @@ public final class ChatInteraction {
     }
 
     public func submitRecording(_ media: Signal<[MediaSenderContainer], NoError>, analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
-        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self] media in
-            guard let self else {
-                request?.end()
-                return
-            }
-            self.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request)
+        recordingSubmissions.add((media |> deliverOnMainQueue).start(next: { [weak self, recordingSchedule] media in
+            guard let self else { request?.end(); return }
+            self.sendRecordingMediaObserved(media, analyticsContext: analyticsContext, request: request, schedule: recordingSchedule)
         }))
+        recordingSchedule = nil
     }
     
     private let _presentation: Atomic<ChatPresentationInterfaceState>
@@ -598,14 +596,15 @@ public final class ChatInteraction {
     public var focusPinnedMessageId: (MessageId) -> Void = { _ in}
     public var sendMedia:([MediaSenderContainer]) -> Void = {_ in}
     public var sendMediaWithJourney: (([MediaSenderContainer], AnalyticsMediaJourney?, AnalyticsContext?) -> Void)?
-    public var sendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?) -> Void)?
-    public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?) {
+    public var recordingSchedule: Schedule?
+    public var sendRecordingMediaWithAnalytics: (([MediaSenderContainer], AnalyticsContext, AnalyticsRecordingRequest?, Schedule?) -> Void)?
+    public func sendRecordingMediaObserved(_ media: [MediaSenderContainer], analyticsContext: AnalyticsContext, request: AnalyticsRecordingRequest?, schedule: Schedule? = nil) {
         let origin = captureAnalyticsContext(inherited: analyticsContext)
         request?.restrict(to: origin)
         let presentation = origin.beginPresentation()
         defer { presentation.end() }
         if let sendRecordingMediaWithAnalytics {
-            sendRecordingMediaWithAnalytics(media, origin, request)
+            sendRecordingMediaWithAnalytics(media, origin, request, schedule)
         } else {
             request?.end()
             sendMediaObserved(media, journey: nil, analyticsContext: origin)
