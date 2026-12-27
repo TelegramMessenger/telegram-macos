@@ -77,7 +77,7 @@ def build(name, prefix, *, refresh_manifest):
     if refresh_manifest:
         command.extend(["--manifest-cache", "none", "--disable-build-manifest-caching"])
     env = None
-    if PLATFORM == "windows" and name == "WidgetRenderXPC":
+    if PLATFORM == "windows" and name in ("TelegramXPC", "WidgetRenderXPC"):
         env = dict(os.environ, WIDGET_SANDBOX_DEBUG_UNOPTIMIZED="1")
     code = subprocess.run(command, env=env).returncode
     if code < 0 or code > 128:
@@ -119,7 +119,7 @@ def main(argv=None):
     if skips:
         lines += ["", "SKIPPED, neither built nor tested:", "", *[f"- {name}: {reason}" for name, reason in skips.items()]]
     lines += ["", f"{len({*names} - {*failed, *skips})} of {len(names)} packages build whole.", "", "Known blockers, not built:", ""]
-    lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items()]
+    lines += [f"- {name}: {reason}" for name, reason in listed["blocked"].items() if name not in names or name in failed]
     if foreign:
         lines += ["", f"Not made for {PLATFORM.capitalize()}, not built:", "", f"- {', '.join(foreign)}"]
     if not engine:
