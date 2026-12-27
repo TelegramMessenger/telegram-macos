@@ -96,21 +96,24 @@ func timeBlock(m) = !m.assistantLayout || service(m) ? [] : [note(sentAtTitle(m)
 func todoMenu(m, t) {
     let completed = t.othersCanComplete && t.completedAt != nil
     let toggles = !m.log && !m.scheduled && (t.othersCanComplete || t.mine)
-    return present([
-        completed ? note(dates.fullDate(t.completedAt), "menu_check_selected") : nil,
-        completed ? separator() : nil,
-        toggles ? toggle(t.completed, l10n("Chat.Context.Todo.Uncheck"), "menu_uncheck", l10n("Chat.Context.Todo.Check"), "menu_check", "todoToggle") : nil,
-        entry(l10n("Context.Copy"), "menu_copy", "todoCopy"),
-        m.canEdit ? entry(l10n("Chat.Context.Todo.Edit"), "menu_edit", "todoEdit") : nil,
-        m.canEdit ? separator() : nil,
-        m.canEdit ? danger(l10n("Chat.Context.Todo.Delete"), "menu_delete", "todoDelete") : nil
+    return groups([
+        completed ? [note(dates.fullDate(t.completedAt), "menu_check_selected")] : [],
+        present([
+            toggles ? toggle(t.completed, l10n("Chat.Context.Todo.Uncheck"), "menu_uncheck", l10n("Chat.Context.Todo.Check"), "menu_check", "todoToggle") : nil,
+            m.protected ? nil : entry(l10n("Context.Copy"), "menu_copy", "todoCopy"),
+            m.canEdit ? entry(l10n("Chat.Context.Todo.Edit"), "menu_edit", "todoEdit") : nil
+        ]),
+        m.canEdit ? [danger(l10n("Chat.Context.Todo.Delete"), "menu_delete", "todoDelete")] : []
     ])
 }
 
-func zeroBlock(m) = present([
-    m.todo == nil ? nil : [...note(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more"), "items": todoMenu(m, m.todo)],
-    m.canViewAuthor ? ["custom": "author"] : nil
-])
+func zeroBlock(m) {
+    let task = m.todo == nil ? [] : todoMenu(m, m.todo)
+    return present([
+        count(task) == 0 ? nil : [...note(m.todo.text ?? l10n("Chat.Context.Todo.TaskFallback"), "menu_more"), "items": task],
+        m.canViewAuthor ? ["custom": "author"] : nil
+    ])
+}
 
 func quotes(m) = m.canReply && !m.ephemeralNoReply && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
     && !m.translating && !m.summarizing && !m.log
