@@ -12,6 +12,7 @@ use wide::{Known, Tables};
 
 const BLOCK: usize = 512;
 const LARGEST_SIDE: usize = 8192;
+const MAX_SURFACE_BYTES: usize = 128 * 1024 * 1024;
 const MOST_PIXELS: usize = 4096 * 4096;
 const PIXELS_PER_THREAD: usize = 1 << 19;
 const MOST_THREADS: usize = 4;
@@ -77,6 +78,37 @@ impl<'a> Frame<'a> {
             bytes,
             color,
         })
+    }
+
+    pub fn resized_bgra(
+        &self,
+        target: (usize, usize),
+        bytes_per_row: usize,
+        premultiplied: bool,
+        processors: usize,
+    ) -> Option<(Cow<'a, [u8]>, bool)> {
+        let (width, height) = target;
+        Self::byte_count(Format::Bgra, width, height)?;
+        if bytes_per_row < width * 4 || bytes_per_row > MAX_SURFACE_BYTES / height {
+            return None;
+        }
+        let source = self.bgra(premultiplied, processors);
+        let size = (self.width, self.height);
+        let pixels = if target == size && bytes_per_row == width * 4 {
+            source
+        } else {
+            telegram_picture_filters::averaged_strided(&source, size, self.width * 4, target, bytes_per_row, false)?
+                .into()
+        };
+        let opaque = if !bytes_per_row.is_multiple_of(4) {
+            (3..pixels.len()).step_by(4).all(|i| i % bytes_per_row >= width * 4 || pixels[i] == 255)
+        } else {
+            matches!(self.format, Format::VideoRange | Format::FullRange)
+                || pixels
+                    .chunks_exact(bytes_per_row)
+                    .all(|row| row[..width * 4].as_chunks::<4>().0.iter().all(|p| p[3] == 255))
+        };
+        Some((pixels, opaque))
     }
 
     pub fn bgra(&self, premultiplied: bool, processors: usize) -> Cow<'a, [u8]> {

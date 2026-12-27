@@ -159,3 +159,49 @@ fn formats_have_the_codes_of_the_planes() {
         [Format::Bgra, Format::VideoRange, Format::FullRange, Format::VideoRangeAlpha].map(Some);
     assert_eq!(codes, [bgra, video_range, full_range, video_range_alpha, None, None]);
 }
+
+#[test]
+fn webm_frames_are_converted_before_resizing_as_in_swift() {
+    for (format, premultiplied, expected) in [
+        (Format::VideoRangeAlpha, true, [103, 0, 105, 117, 67, 87, 78, 164]),
+        (Format::VideoRangeAlpha, false, [255, 0, 255, 117, 127, 137, 139, 164]),
+        (Format::VideoRange, true, [203, 0, 212, 255, 111, 119, 125, 255]),
+        (Format::FullRange, true, [196, 4, 210, 255, 109, 119, 125, 255]),
+        (Format::Bgra, true, [75, 106, 137, 168, 69, 100, 131, 162]),
+    ] {
+        let bytes: Vec<_> = (0..Frame::byte_count(format, 3, 2).unwrap()).map(|i| (17 + i * 31) as u8).collect();
+        let frame = Frame::new(format, 3, 2, &bytes, Color::default()).unwrap();
+        let (pixels, opaque) = frame.resized_bgra((2, 1), 12, premultiplied, 1).unwrap();
+        assert_eq!(pixels[..8], expected);
+        assert_eq!(pixels[8..], [0; 4]);
+        assert_eq!(opaque, expected[3] == 255);
+    }
+}
+
+#[test]
+fn opacity_follows_the_swift_stride_over_padded_rows() {
+    let bytes = [1, 2, 3, 255, 4, 5, 6, 255];
+    let frame = Frame::new(Format::Bgra, 1, 2, &bytes, Color::default()).unwrap();
+    let (pixels, opaque) = frame.resized_bgra((1, 2), 5, true, 1).unwrap();
+    assert!(!opaque);
+    assert!(frame.resized_bgra((1, 2), 8, true, 1).unwrap().1);
+    assert_eq!(&*pixels, &[1, 2, 3, 255, 0, 4, 5, 6, 255, 0]);
+    assert!(matches!(frame.resized_bgra((1, 2), 4, true, 1), Some((Cow::Borrowed(_), true))));
+}
+
+#[test]
+fn invalid_output_layouts_are_refused() {
+    let frame = Frame::new(Format::Bgra, 1, 1, &[0; 4], Color::default()).unwrap();
+    for (width, height, pitch) in [
+        (0, 1, 4),
+        (1, 0, 4),
+        (8193, 1, 8193 * 4),
+        (1, 8193, 4),
+        (4096, 4097, 4096 * 4),
+        (1, 1, 3),
+        (1, 2, 64 * 1024 * 1024 + 1),
+        (1, 1, usize::MAX),
+    ] {
+        assert!(frame.resized_bgra((width, height), pitch, true, 1).is_none());
+    }
+}
