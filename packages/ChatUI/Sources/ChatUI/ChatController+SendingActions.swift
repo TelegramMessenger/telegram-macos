@@ -109,6 +109,10 @@ extension ChatController {
         }
 
         let afterSentTransition: (ChatInterfaceState?) -> Void = { _afterSentTransition(true, true, $0) }
+        func clearWhenSent(_ controller: ChatController, sentOffer: Bool = false, atDate: Date?) {
+            _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, sentOffer, nil) } }
+            if atDate != nil { DispatchQueue.main.async { [weak controller] in controller?.nextTransaction.swap(nil)?() } }
+        }
 
         let editMessage:(ChatEditState, Date?)->Void = { [weak self] state, atDate in
             guard let `self` = self else {return}
@@ -822,7 +826,7 @@ extension ChatController {
                         let messages = [message.withUpdatedAttributes { $0.map { ($0 as? OutgoingScheduleInfoMessageAttribute)?.withUpdatedRepeatPeriod(repeatPeriod) ?? $0 } }]
                         _ = origin.preservingPresentation(customChatContents?.enqueueMessages(messages: messages) ?? Sender.enqueue(messages: messages, context: context, peerId: peerId)).start(next: { sendObservation?.complete(expectedCount: 1, ids: $0) })
                         controller.chatInteraction.clearInput()
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
+                        clearWhenSent(controller, atDate: atDate)
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
@@ -874,7 +878,7 @@ extension ChatController {
                         resultGroup?.end()
                         scrollAfterSend()
                     })
-                    _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
+                    clearWhenSent(controller, atDate: atDate)
                 }
                 switch strongSelf.mode {
                 case .scheduled where schedule == nil:
@@ -966,21 +970,11 @@ extension ChatController {
                                 }
                             }, completed: completed)
                         }
-                        let afterSent: () -> Void = {
-                            let presentation = resultContext.beginPresentation()
-                            defer { presentation.end() }
-                            if hasFwd, atDate == nil {
-                                DispatchQueue.main.async {
-                                    resultContext.withChatPresentation { self?.chatInteraction.sendMessage(silent, nil, self?.chatInteraction.presentation.messageEffect) }
-                                }
-                            } else {
-                                _afterSentTransition(false, false, nil)
+                        guard hasFwd, atDate == nil else { return clearWhenSent(controller, atDate: atDate) }
+                        _ = controller.nextTransaction.swap {
+                            DispatchQueue.main.async {
+                                resultContext.withChatPresentation { self?.chatInteraction.sendMessage(silent, nil, self?.chatInteraction.presentation.messageEffect) }
                             }
-                        }
-                        if atDate != nil {
-                            afterSent()
-                        } else {
-                            _ = controller.nextTransaction.swap(afterSent)
                         }
                     }
 
@@ -1074,12 +1068,12 @@ extension ChatController {
                             resultGroup?.end()
                             scrollAfterSend()
                         })
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, true, nil) } }
+                        clearWhenSent(controller, sentOffer: true, atDate: atDate)
                     }
                     switch strongSelf.mode {
                     case .history, .thread, .customChatContents:
-                        if atDate != nil { DispatchQueue.main.async { [weak strongSelf] in strongSelf?.openScheduledChat() } }
                         apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
+                        if atDate != nil { DispatchQueue.main.async { [weak strongSelf] in strongSelf?.openScheduledChat() } }
                     case .scheduled:
                         if let atDate = atDate {
                             apply(strongSelf, atDate: atDate.date, repeatPeriod: atDate.repeatPeriod)
@@ -1143,7 +1137,7 @@ extension ChatController {
                         if controller.chatInteraction.presentation.effectiveInput.inputText.hasPrefix("/") {
                             controller.chatInteraction.updateInput(with: "")
                         }
-                        _ = controller.nextTransaction.modify { $0 ?? { _afterSentTransition(false, false, nil) } }
+                        clearWhenSent(controller, atDate: atDate)
                     })
                 }
                 switch strongSelf.mode {
