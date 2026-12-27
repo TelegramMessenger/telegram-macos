@@ -34,7 +34,12 @@ impl Registry {
     pub fn languages(&self, id: &str) -> &[String] {
         self.languages
             .get(id)
-            .or_else(|| self.languages.get(id.split_once('+')?.0))
+            .or_else(|| {
+                let (index, _) = id.bytes().enumerate().find(|&(i, b)| {
+                    b == b'+' && (i + 1 == id.len() || telegram_characters::cluster_end(id, i) == i + 1)
+                })?;
+                self.languages.get(&id[..index])
+            })
             .map_or(&[], Vec::as_slice)
     }
 
