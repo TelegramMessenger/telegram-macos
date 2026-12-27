@@ -26,6 +26,7 @@ state linkPrefix = "t.me/"
 state options = ["ready": false, "requiresUsername": false, "prefix": "", "channels": []] from peers.publicChannels(requiresUsername)
 state suggestedMembers = nil from peers.names(count(initialPeers) < 5 ? initialPeers : [])
 state privacy = nil from account.privacyTimer()
+state limits = nil from account.limits()
 state members = [] from peers.get(peerIds)
 state username = ""
 state photo = ""
@@ -51,6 +52,8 @@ func hasValidation() = hasPublicNameValidation(username, validation)
 func canEditUsername() = requiresUsername && !needsSlot()
 func timeout() = autoremove != nil ? autoremove : privacy.timeout
 func timerTitle(seconds) = (seconds ?? 0) == 0 ? l10n("PrivacySettings.GlobalTimer.Never") : timer.periodTitle(seconds)
+func memberLimit() = (limits?.maxGroupMembers ?? 0) > 0 ? limits.maxGroupMembers : 200
+func remainingMembers() = max(0, memberLimit() - count(peerIds))
 func shownMembers() = filter(members, m => contains(peerIds, m.id))
 
 on appear() {
@@ -94,7 +97,9 @@ on done() {
 
 on open(id) {
     if id == "add" {
-        ui.pickPeers("added", ["kind": "users", "title": l10n("Compose.SelectUsers"), "exclude": peerIds])
+        if remainingMembers() > 0 {
+            ui.pickPeers("added", ["kind": "users", "title": l10n("Compose.SelectUsers"), "exclude": peerIds, "limit": remainingMembers()])
+        }
     } else if contains(peerIds, id) {
         emit("menu", id)
     }
@@ -116,9 +121,10 @@ on memberMenu(id) {
 }
 
 on added(ids) {
-    if count(ids) > 0 {
+    let extra = slice(filter(ids, p => !contains(peerIds, p)), 0, remainingMembers())
+    if count(extra) > 0 {
         ui.publish("add_member")
-        peerIds = peerIds + filter(ids, p => !contains(peerIds, p))
+        peerIds = peerIds + extra
     }
 }
 
@@ -219,12 +225,12 @@ SettingsPage(ready: options.ready, sections: [
             PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
         } else {
             Card {
-                if count(peerIds) < 200 {
+                if remainingMembers() > 0 {
                     Row(id: "add") { RowIcon(name: "icon.peerInfoAddMember"); RowTitle(text: l10n("PeerInfo.AddMember"), color: "accent"); Spacer() }
                 }
                 List(spacing: 0) {
                     for m, i in shownMembers() key m.id {
-                        if i > 0 || count(peerIds) < 200 { RowSeparator(inset: 46) }
+                        if i > 0 || remainingMembers() > 0 { RowSeparator(inset: 46) }
                         PeerRow(id: m.id, avatar: m.avatar, title: m.title, status: m.bot ? l10n("Presence.bot") : m.status, statusColor: m.statusColor, value: "")
                     }
                 }
