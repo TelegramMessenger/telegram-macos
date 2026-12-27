@@ -36,6 +36,9 @@ impl<'a> Bytes<'a> {
 fn compose(mut canvas: Canvas, layout: Layout, tiles: &[Planes]) -> Option<Vec<u8>> {
     let mut rest = tiles;
     let mut held: [(Option<usize>, &[Planes]); 2] = [(None, &[]), (None, &[])];
+    if let Some(threads) = std::env::var("CANVAS_THREADS").ok().and_then(|value| value.parse().ok()) {
+        canvas.limit_threads(threads);
+    }
     while let Some(bands) = canvas.next() {
         let grids = [Some(layout.colour), layout.alpha];
         for ((held, band), grid) in held.iter_mut().zip([bands.0, bands.1]).zip(grids) {
