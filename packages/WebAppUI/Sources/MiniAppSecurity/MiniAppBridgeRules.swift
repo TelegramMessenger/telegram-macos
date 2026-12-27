@@ -206,10 +206,6 @@ package enum MiniAppBridgeRules {
     }
     package static func openLink(payload: [String: Any]?) -> MiniAppOpenLink? { openLink(parsed: MiniAppPayload(dictionary: payload)) }
 
-    package static func sanitizeDownloadFileName(_ raw: String) -> String? {
-        var r = miniAppCall(6) { $0.str(raw) }; return r?.optStr()
-    }
-
     package static func downloadKind(fileName: String) -> MiniAppDownloadKind {
         var r = miniAppCall(7) { $0.str(fileName) }; return MiniAppDownloadKind(wire: r?.u8() ?? 2)
     }
@@ -302,11 +298,5 @@ package enum MiniAppBridgeRules {
     }
     package static func parseEmojiStatus(_ data: [String: Any]?, timestamp: Int32) -> Result<MiniAppEmojiStatusParameters, MiniAppEmojiStatusParameters.Failure> {
         parseEmojiStatus(parsed: MiniAppPayload(dictionary: data), timestamp: timestamp)
-    }
-
-    package static func strictBool(_ value: Any?) -> Bool? {
-        guard let value else { return nil }
-        if let n = value as? NSNumber { return miniAppIsBoolNumber(n) ? n.boolValue : nil }
-        return value as? Bool
     }
 }

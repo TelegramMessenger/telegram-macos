@@ -173,9 +173,8 @@ public enum AppLibrary {
                 return
             }
             let limit = min(max(options["limit"]?.asInt ?? 100, 1), 500)
-            BusinessChatPicker.pick(context: context, options: .init(categories: strings("categories"), selected: strings("selected"), limit: limit,
-                                                                     categoriesTitle: options["categoriesTitle"]?.text ?? "", chatsTitle: options["chatsTitle"]?.text ?? "",
-                                                                     limitText: options["limitText"]?.text ?? "")) { picked in
+            BusinessChatPicker.pick(context: context, categories: strings("categories"), selected: strings("selected"), limit: limit, categoriesTitle: options["categoriesTitle"]?.text ?? "",
+                                    chatsTitle: options["chatsTitle"]?.text ?? "", limitText: options["limitText"]?.text ?? "") { picked in
                 call.send(event, [.list(picked.map(Value.string))])
             }
         }

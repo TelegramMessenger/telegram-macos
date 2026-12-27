@@ -506,8 +506,10 @@ extension ChatController {
                         apply(strongSelf, atDate: atDate?.date, repeatPeriod: atDate?.repeatPeriod)
                     case let .customLink(contents):
                         submission?.discard()
-                        contents.saveText?(presentation.effectiveInput)
-                        strongSelf.navigationController?.back(checkHandler: false)
+                        contents.saveText?(presentation.effectiveInput) { [weak strongSelf] in
+                            guard let strongSelf, let navigation = strongSelf.navigationController, navigation.controller === strongSelf.page else { return }
+                            navigation.back(checkHandler: false)
+                        }
                     case .preview:
                         break
                     }
