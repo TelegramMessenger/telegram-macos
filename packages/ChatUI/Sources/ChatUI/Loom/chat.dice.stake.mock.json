@@ -30,6 +30,15 @@
       "libraries": {
         "account.emojiGame": {"publish": [{"value": {"parameters": [], "previousStake": 1230000000}, "delayMs": 25}]}
       }
+    },
+    "the-previous-stake-changes": {
+      "state": {"funds": {"available": true, "balance": 90000000000}, "configuredMin": 100000000, "configuredMax": 50000000000, "presets": [2000000000]},
+      "libraries": {
+        "account.emojiGame": {"publish": [
+          {"value": {"parameters": [], "previousStake": 1000000000}, "delayMs": 25},
+          {"value": {"parameters": [], "previousStake": 20000000000}, "delayMs": 500}
+        ]}
+      }
     }
   }
 }
