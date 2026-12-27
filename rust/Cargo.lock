@@ -311,6 +311,13 @@ name = "telegram-assistant-motion"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-assistant-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-broadcast-timeline"
 version = "0.1.0"
 
