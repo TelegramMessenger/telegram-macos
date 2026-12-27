@@ -378,7 +378,7 @@ where
     Some(Run { piece, name, extra, emoji })
 }
 
-fn allowed(url: &str) -> bool {
+pub(crate) fn allowed(url: &str) -> bool {
     let mut scheme = [0u8; 7];
     let mut len = 0;
     for byte in url.bytes().filter(|&b| b > 32 && b != 127) {
