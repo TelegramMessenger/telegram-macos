@@ -70,7 +70,7 @@ public final class PortableSubjectReader: DocumentSubjectReader {
             for shift in 0 ..< 4 { wanted.append(UInt8(truncatingIfNeeded: word >> (shift * 8))) }
         }
         return (width, height, width * 4, { [self] in
-            telegram_subject_cutout_cut(id, wanted, wanted.count).bytes.map(Data.init)
+            telegram_subject_cutout_cut(id, wanted, wanted.count).bytes.map { Data($0) }
         })
     }
 }
