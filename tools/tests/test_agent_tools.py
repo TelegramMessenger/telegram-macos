@@ -477,6 +477,9 @@ class TgtestTests(unittest.TestCase):
         tests = Path(self.package, "Tests", "ExampleTests")
         tests.mkdir(parents=True)
         (tests / "PanelTests.swift").write_text("final class PanelTests: XCTestCase {}")
+        bridge = mock.patch.object(tgtest.subprocess, "call", return_value=0)
+        bridge.start()
+        self.addCleanup(bridge.stop)
 
     @mock.patch.object(tgtest, "run_package")
     def test_missing_class_stops_a_partial_plan(self, run):
