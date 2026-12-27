@@ -13,16 +13,12 @@ public struct DesktopClipboardContent: Equatable {
 
 struct DesktopClipboardLinks: Equatable {
     private static let mozilla = "text/x-moz-url"
-    static let formats = ["text/uri-list", "x-special/gnome-copied-files", mozilla]
+    private static let uri = "text/uri-list", gnome = "x-special/gnome-copied-files"
+    static let formats = [uri, uri + ";charset=utf-8", gnome, mozilla]
+    var files: [URL] = [], web: [URL] = []
+}
 
-    var files: [URL] = []
-    var web: [URL] = []
-
-    init(files: [URL] = [], web: [URL] = []) {
-        self.files = files
-        self.web = web
-    }
-
+extension DesktopClipboardLinks {
     init(_ data: Data, format: String) {
         if DesktopClipboardFormat.normalized(format) == Self.mozilla {
             guard data.count.isMultiple(of: 2), let text = String(data: data, encoding: .utf16LittleEndian) else { return }
@@ -49,10 +45,9 @@ struct DesktopClipboardLinks: Equatable {
         let webURLs = files.isEmpty ? web : web.filter(Self.isWebURL)
         let uris = fileURIs + webURLs.map(\.absoluteString)
         guard !uris.isEmpty else { return [] }
-        let list = DesktopClipboardContent(format: Self.formats[0], data: Data(uris.map { $0 + "\r\n" }.joined().utf8))
-        var result = [list]
+        var result = [DesktopClipboardContent(format: Self.uri, data: Data(uris.map { $0 + "\r\n" }.joined().utf8))]
         if !fileURIs.isEmpty {
-            result.append(DesktopClipboardContent(format: Self.formats[1], data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8)))
+            result.append(DesktopClipboardContent(format: Self.gnome, data: Data((["copy"] + fileURIs).joined(separator: "\n").utf8)))
         }
         if let url = webURLs.first, Self.isWebURL(url), let data = (url.absoluteString + "\n").data(using: .utf16LittleEndian) {
             result.append(DesktopClipboardContent(format: Self.mozilla, data: data))
@@ -129,9 +124,7 @@ enum DesktopClipboardFormat {
         let key = normalized(format)
         if key == "string" { return .isoLatin1 }
         if key.hasPrefix("text/plain;") || key.hasPrefix("text/html;"),
-           let encoding = charsets.first(where: { key.hasSuffix(";charset=" + $0.0) })?.1 {
-            return encoding
-        }
+           let match = charsets.first(where: { key.hasSuffix(";charset=" + $0.0) }) { return match.1 }
         return data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) ? .utf16 : nil
     }
 
@@ -157,6 +150,13 @@ enum DesktopClipboardFormat {
     }
 
     fileprivate static func normalized(_ format: String) -> String {
-        format.lowercased().filter { !$0.isWhitespace && $0 != "\"" }
+        let key = format.lowercased().filter { !$0.isWhitespace && $0 != "\"" }
+        guard key.hasPrefix("text/"), key.contains(";") else { return key }
+        let parts = key.split(separator: ";"), base = String(parts[0])
+        guard ["text/plain", "text/html", "text/uri-list"].contains(base) else { return key }
+        let parameters = parts.dropFirst().filter { $0.hasPrefix("charset=") || $0 == "charset" }
+        guard let charset = parameters.first else { return base == "text/uri-list" ? base + ";charset=utf-8" : base }
+        guard parameters.count == 1, charset == "charset=utf8" || charset == "charset=utf-8" else { return key }
+        return base + ";charset=utf-8"
     }
 }
