@@ -1,15 +1,6 @@
 import AppWiring
-import PlatformServices
-import SwiftSignalKit
-import ChatListUI
 import FeatureScreensUI
 import ApiCredentials
-import ChatUI
-import GalleryUI
-import TelegramContext
-import InputDataUI
-
-extension PeerInfoSession: @retroactive ChatListPeerInfoController {}
 
 var crashReportSource: String {
     #if APP_STORE
