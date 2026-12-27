@@ -602,6 +602,7 @@
   "FeatureNavigation -> TelegramMediaImages": "One state and one preview of a video avatar for the profile, Settings and the avatar editor, which read the picture in the helper (#3885)",
   "GalleryUI -> CaptureExclusion": "The viewer hides protected media from captures itself instead of through two hooks (#3885)",
   "WindowsServicesTests -> PlatformTestSupport": "The import stands under #if os(Windows), where the lint does not look",
+  "TelegramMediaResourcesTests -> PlatformTestSupport": "The import stands under #if os(Linux), where the lint does not look",
   "LockdownDialogs -> LoomTelegramAPI": "Answers the requests of the confirmation slider and Lockdown settings documents itself (#3885)",
   "ModelPreviewUI -> LoomTelegramAPI": "Answers the requests of the 3D model viewer document itself (#3885)",
   "BoundedInflate -> TelegramRust": "ZIP reading, stored archive packing and CRC-32 run in the crate zip-archive in the one Rust library of the app",

@@ -1,8 +1,8 @@
+import AccountTestSupport
 import FeatureNavigation
 import Foundation
 import InputDataUI
 import PlatformServices
-import PlatformTestSupport
 import XCTest
 
 final class FilePanelsTests: XCTestCase {

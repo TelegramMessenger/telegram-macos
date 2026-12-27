@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 #if canImport(Glibc)
 import Glibc
@@ -32,7 +33,7 @@ final class PlatformCodeSigningTests: XCTestCase {
         XCTAssertTrue(Platform.installCodeSigning(installed))
         XCTAssertTrue(Platform.current.codeSigning === installed)
 
-        Platform.install(OverlayPlatform(base: Platform.current))
+        Platform.install(OverlayPlatform(Platform.current))
         XCTAssertTrue(Platform.current.codeSigning === installed)
 
         Platform.install(Platform.headless(codeSigning: own))
@@ -40,7 +41,7 @@ final class PlatformCodeSigningTests: XCTestCase {
         XCTAssertFalse(Platform.installCodeSigning(installed))
         XCTAssertTrue(Platform.current.codeSigning === own)
 
-        Platform.install(CustomCodeSigningOverlay(base: Platform.current, codeSigning: own))
+        Platform.install(CustomCodeSigningOverlay(Platform.current, codeSigning: own))
         XCTAssertTrue(Platform.current.codeSigning === own)
         XCTAssertFalse(Platform.installCodeSigning(installed))
 
@@ -51,17 +52,13 @@ final class PlatformCodeSigningTests: XCTestCase {
         XCTAssertFalse(Platform.current.codeSigning === own)
     }
 
-    private class OverlayPlatform: ForwardingPlatform {
-        let base: PlatformServicing
-        init(base: PlatformServicing) { self.base = base }
-    }
+    private final class OverlayPlatform: StandInServices, PlatformServicing {}
 
-    private final class CustomCodeSigningOverlay: ForwardingPlatform {
-        let base: PlatformServicing
+    private final class CustomCodeSigningOverlay: StandInServices, PlatformServicing {
         let codeSigning: PlatformCodeSigning
-        init(base: PlatformServicing, codeSigning: PlatformCodeSigning) {
-            self.base = base
+        init(_ base: PlatformServicing, codeSigning: PlatformCodeSigning) {
             self.codeSigning = codeSigning
+            super.init(base)
         }
     }
 

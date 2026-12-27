@@ -77,9 +77,7 @@ public enum FeatureFilePanelsHooks {
 
     private static func save(_ file: String, as name: String, host: PlatformPanelHost, for window: PlatformWindow, _ analyticsContext: AnalyticsContext?,
                              completion: @escaping (String?) -> Void) {
-        present(.systemFileSave, analyticsContext, show: { show, finish in
-            Platform.current.filePanels.save(PlatformSavePanelRequest(nameFieldStringValue: name), host: host, willPresent: show, completion: finish)
-        }) { response in
+        askWhereToSave(PlatformSavePanelRequest(nameFieldStringValue: name), host: host, analyticsContext) { response in
             guard let path = response.value?.path else { return completion(nil) }
             DispatchQueue.global(qos: .userInitiated).async {
                 let saved = file == path || (try? SaveMediaDestination(url: URL(fileURLWithPath: path)).copy(from: file)) != nil
@@ -89,6 +87,12 @@ public enum FeatureFilePanelsHooks {
                 }
             }
         }
+    }
+
+    public static func askWhereToSave(_ request: PlatformSavePanelRequest, host: PlatformPanelHost, _ analyticsContext: AnalyticsContext? = nil, completion: @escaping (PlatformPanelResult<URL>) -> Void) {
+        present(.systemFileSave, analyticsContext, show: { show, finish in
+            Platform.current.filePanels.save(request, host: host, willPresent: show, completion: finish)
+        }, completion: completion)
     }
 
     public enum PickedPicture {

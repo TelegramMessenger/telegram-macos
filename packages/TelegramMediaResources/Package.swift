@@ -44,7 +44,7 @@ let package = Package(
             name: "TelegramMediaResourcesTests",
             dependencies: [
                 "TelegramMediaResources",
-                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "PlatformTestSupport", package: "PlatformServices", condition: .when(platforms: [.linux])),
                 .product(name: "Postbox", package: portableOnly ? "TelegramEngine" : "Postbox"),
                 .product(name: "SwiftSignalKit", package: portableOnly ? "TelegramEngine" : "SSignalKit"),
                 .product(name: "TelegramCore", package: portableOnly ? "TelegramEngine" : "TelegramCore"),

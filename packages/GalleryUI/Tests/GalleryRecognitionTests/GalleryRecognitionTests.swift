@@ -26,7 +26,7 @@ import LoomSignalBridge
 final class GalleryRecognitionTests: XCTestCase {
     private let photo = Promise<GalleryRecognition.Photo>((nil, nil))
     private let magnify = ValuePromise<CGFloat>(1), isVisible = ValuePromise(true), loaded = Promise<Void>()
-    private let helpers = Helpers(), pasteboard = Pasteboard(), mouse = Mouse()
+    private let helpers = Helpers(), pasteboard = StandInPasteboard(), mouse = Mouse()
     private var toasts: [String] = [], links: [String] = [], menu: LoomMenuHost?
     private var asked: [(text: String, language: String, entities: [MessageTextEntity])] = [], checked: [String] = []
     private var translation: Signal<GalleryRecognition.Translation?, TranslationError> = .single(nil)
@@ -203,7 +203,7 @@ final class GalleryRecognitionTests: XCTestCase {
         wait("answered") { !self.toasts.isEmpty }
         XCTAssertEqual(helpers.lifted.map(\.width), [16])
         XCTAssertEqual(pasteboard.string(forType: .string), "before")
-        XCTAssertNil(pasteboard.image)
+        XCTAssertTrue(pasteboard.pictures.isEmpty)
         XCTAssertEqual(page.view.runtime.value(of: "subject"), .null)
         XCTAssertEqual(toasts.count, 1)
     }
@@ -216,9 +216,9 @@ final class GalleryRecognitionTests: XCTestCase {
         guard case let .record(subject) = page.view.runtime.value(of: "subject") else { return XCTFail() }
         XCTAssertEqual(subject["rect"], .list([.double(0.25), .double(0.5), .double(0.5), .double(0.25)]))
         XCTAssertEqual(helpers.lifted.map(\.point), [CGPoint(x: 0.25, y: 0.75)])
-        XCTAssertNil(pasteboard.image)
+        XCTAssertTrue(pasteboard.pictures.isEmpty)
         page.view.onEmit?("subjectShown", [])
-        XCTAssertEqual(pasteboard.image?.width, 8)
+        XCTAssertEqual(pasteboard.pictures.map(\.width), [8])
         XCTAssertEqual(toasts.count, 1)
     }
 
@@ -233,7 +233,7 @@ final class GalleryRecognitionTests: XCTestCase {
         let file = URL(fileURLWithPath: try XCTUnwrap(path))
         defer { try? FileManager.default.removeItem(at: file) }
         XCTAssertEqual(try Data(contentsOf: file).dropFirst(8).prefix(4), Data("WEBP".utf8))
-        XCTAssertNil(pasteboard.image)
+        XCTAssertTrue(pasteboard.pictures.isEmpty)
     }
 
     private func quote(_ range: Range<Int>) -> MessageTextEntity { MessageTextEntity(range: range, type: .BlockQuote(isCollapsed: false)) }
@@ -285,7 +285,7 @@ final class GalleryRecognitionTests: XCTestCase {
             settle()
             XCTAssertEqual(view.runtime.value(of: lifts ? "subject" : "recognition"), .null)
             XCTAssertEqual(toasts, [])
-            XCTAssertNil(pasteboard.image)
+            XCTAssertTrue(pasteboard.pictures.isEmpty)
         }
     }
 }
@@ -302,28 +302,6 @@ private final class Mouse: DesktopInputHost {
     let mouseLocation = CGPoint.zero, pressedMouseButtons = 0, keyboardLanguages: [String] = [], keyboardLanguage: String? = nil, idleTime: TimeInterval = 0
     let keyboardSelectionDidChange = Notification.Name("test.keyboard")
     func postEvent(_ event: DesktopInputEvent, atStart: Bool) {}
-}
-
-private final class Pasteboard: PlatformPasteboard {
-    private let board = MemoryPasteboard()
-    var image: PlatformImage?
-    var filePaths: [String]? { board.filePaths }
-    var pasteboardItems: [PlatformPasteboardItem] { board.pasteboardItems }
-    var canReadImage: Bool { image != nil }
-    var changeCount: Int { board.changeCount }
-    var types: [PlatformPasteboardType] { board.types }
-    var hasString: Bool { board.hasString }
-    func string(forType type: PlatformPasteboardType) -> String? { board.string(forType: type) }
-    func data(forType type: PlatformPasteboardType) -> Data? { board.data(forType: type) }
-    func availableType(from types: [PlatformPasteboardType]) -> PlatformPasteboardType? { board.availableType(from: types) }
-    func clearContents() -> Int { board.clearContents() }
-    func declareTypes(_ types: [PlatformPasteboardType]) -> Int { board.declareTypes(types) }
-    func addTypes(_ types: [PlatformPasteboardType]) -> Int { board.addTypes(types) }
-    func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool { board.setString(string, forType: type) }
-    func setData(_ data: Data?, forType type: PlatformPasteboardType) -> Bool { board.setData(data, forType: type) }
-    func writeFileURLs(_ urls: [URL]) -> Bool { board.writeFileURLs(urls) }
-    func write(fileURLs: [URL], images: [PlatformImage]) -> Bool { board.write(fileURLs: fileURLs, images: images) }
-    func copyImage(_ image: PlatformImage) -> Bool { self.image = image; return true }
 }
 
 private final class Helpers {

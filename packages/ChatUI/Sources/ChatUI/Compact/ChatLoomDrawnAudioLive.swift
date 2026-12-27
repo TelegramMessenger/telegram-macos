@@ -922,7 +922,7 @@ final class ChatLoomModelPreview: LoomHostedControl {
         preview.open(ChatModelPreviewOpenRequest(context: context, path: path, fileName: file.fileName, mimeType: file.mimeType, fileSize: file.elapsedSize, canOpenExternally: !restricted, showInFinder: restricted ? nil : {
             showInFinder(file, account: account)
         }, saveAs: restricted ? nil : {
-            saveAs(file, account: account)
+            saveAs(file, context: context, message: row.message)
         }))
     }
 }

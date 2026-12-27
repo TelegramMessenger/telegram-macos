@@ -10,30 +10,20 @@ import TelegramCore
 import XCTest
 
 final class StartNotificationsTests: XCTestCase {
-    final class LockedWorkspace: PlatformWorkspace {
-        let isScreenLocked: Bool? = true, frontmostApplication: PlatformRunningApplication? = nil
+    final class LockedWorkspace: DesktopWorkspace {
         private(set) var handlers: [PlatformWorkspaceEvent: () -> Void] = [:], opened: [URL] = []
+        override var isScreenLocked: Bool? { true }
 
-        func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
+        init() { super.init(base: Platform.headless().workspace) }
+
+        override func observe(_ event: PlatformWorkspaceEvent, _ handler: @escaping () -> Void) -> PlatformObservation {
             handlers[event] = handler
             return PlatformBlockObservation {}
         }
-        func runningApplication(processIdentifier: Int32) -> PlatformRunningApplication? { nil }
-        func open(_ url: URL) -> Bool {
-            opened.append(url)
+        override func openURI(_ uri: String) -> Bool {
+            opened += [URL(string: uri)].compactMap { $0 }
             return true
         }
-        func open(_ urls: [URL], withApplicationAt application: URL) {}
-        func openFile(_ path: String) -> Bool { false }
-        func setIcon(_ image: PlatformApplicationIcon?, forFile path: String) -> Bool { false }
-        func activateFileViewerSelecting(_ urls: [URL]) {}
-        func urlForApplication(withBundleIdentifier bundleIdentifier: String) -> URL? { nil }
-        func urlForApplication(toOpen url: URL) -> URL? { nil }
-        func iconImage(forFile path: String, pixelSize: CGSize) -> PlatformImage? { nil }
-        func iconImage(forFileExtension fileExtension: String, pixelSize: CGSize) -> PlatformImage? { nil }
-        func recycle(_ urls: [URL], completion: (([URL: URL], Error?) -> Void)?) {}
-        func markDownloaded(_ file: URL) {}
-        func launchApplication(at url: URL, activates: Bool, addsToRecentItems: Bool) {}
     }
 
     func testAScreenThatIsLockedAtTheStartHidesMessagesUntilTheUnlock() {

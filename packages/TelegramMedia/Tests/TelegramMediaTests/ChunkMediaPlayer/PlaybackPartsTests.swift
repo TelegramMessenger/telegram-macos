@@ -1,3 +1,4 @@
+import AccountTestSupport
 import MediaDecodeXPC
 import MediaPlayerCore
 import PlatformServices

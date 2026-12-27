@@ -254,6 +254,7 @@ public class MGalleryItem {
     public func request(immediately: Bool = true) {}
     public func fetch() {}
     public func releaseResources() {}
+    func export(for window: PlatformWindow) -> MediaExport? { entry.file.map { export($0, for: window) } }
     public func appear(for view: PlatformHost?) { appearSignal.set(true) }
     public func disappear(for view: PlatformHost?) { appearSignal.set(false) }
 
@@ -373,6 +374,10 @@ public class MGalleryItem {
                 return EmptyDisposable
             } |> deliverOn(graphicsThreadPool) |> map { $0.execute(arguments, $0.data)?.makeImage() }
         }
+    }
+
+    final func export(_ file: TelegramMediaFile, for window: PlatformWindow) -> MediaExport {
+        MediaExport(entry.reference(for: file), from: context.account.postbox, for: window)
     }
 
     func bindResourcePath(_ resource: TelegramMediaResource, extension pathExtension: String) {

@@ -1,9 +1,11 @@
 import InputDataUI
 import Foundation; import LoomCore; import LoomUI; import PlatformServices
+import TelegramContext
 import TelegramCore
 import Postbox
 import SwiftSignalKit
 import TelegramMedia
+import TelegramMediaResources
 import FeatureNavigation
 
 enum ChatPhotoSaveAction {
@@ -19,18 +21,8 @@ enum ChatPhotoSaveAction {
         case write
     }
 
-    private static let fileNameLock = NSLock()
-    private static let fileNameFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-        return formatter
-    }()
-
     static func fileName(timestamp: Int32, messageId: Int32) -> String {
-        fileNameLock.lock()
-        let date = fileNameFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
-        fileNameLock.unlock()
+        let date = fileNameDateFormatter("yyyy-MM-dd_HH-mm-ss").string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
         return "photo_\(date)_\(messageId).jpg"
     }
 
@@ -51,21 +43,10 @@ enum ChatPhotoSaveAction {
         }
     }
 
-    private static func path(for item: Item, account: Account) -> Signal<String, SaveError> {
-        return Signal { subscriber in
-            let disposables = DisposableSet()
-            let reference = ImageMediaReference.message(message: MessageReference(item.message), media: item.image)
-            let fetch = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: reference.userLocation, userContentType: reference.userContentType, reference: reference.resourceReference(item.representation.resource), statsCategory: .image)
-            disposables.add(fetch.start(error: { _ in subscriber.putError(.download) }))
-            let data = account.postbox.mediaBox.resourceData(item.representation.resource)
-            |> filter { $0.complete }
-            |> take(1)
-            disposables.add(data.start(next: { data in
-                subscriber.putNext(data.storagePath)
-                subscriber.putCompletion()
-            }))
-            return disposables
-        }
+    static func path(for item: Item, context: any AccountContextProtocol) -> Signal<String, SaveError> {
+        let reference = ImageMediaReference.message(message: MessageReference(item.message), media: item.image)
+        let export = MediaExport(reference.resourceReference(item.representation.resource), location: reference.userLocation, from: context.account.postbox, for: context.window)
+        return export.download() |> mapToSignal(export.unlessForbidden) |> map { $0.storagePath } |> mapError { _ in .download }
     }
 
     static func save(_ messages: [Message], chatInteraction: ChatInteraction) {
@@ -82,7 +63,7 @@ enum ChatPhotoSaveAction {
             |> castError(SaveError.self)
             |> mapToSignal { items -> Signal<[URL], SaveError> in
                 guard !items.isEmpty else { return .fail(.unavailable) }
-                return combineLatest(items.map { path(for: $0, account: context.account) })
+                return combineLatest(items.map { path(for: $0, context: context) })
                 |> take(1)
                 |> mapToSignal { paths -> Signal<[URL], SaveError> in
                     return Signal { subscriber in

@@ -52,13 +52,6 @@ final class MediaFetchPolicyTests: XCTestCase {
         defer {
             Postbox.sharedQueue.sync { try? FileManager.default.removeItem(at: root) }
         }
-        func read<T>(_ signal: Signal<T, NoError>) throws -> T {
-            var value: T?
-            let request = (signal |> take(1) |> deliverOnMainQueue).start(next: { value = $0 })
-            defer { request.dispose() }
-            XCTAssertTrue(waitUntil { value != nil })
-            return try XCTUnwrap(value)
-        }
 
         let postbox = try OfflineAccount.database(at: root.appendingPathComponent("postbox").path)
         try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, downloads.path) })

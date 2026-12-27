@@ -1,6 +1,8 @@
+import ChatPermissions
 import TelegramMediaImages
 import TelegramMediaResources
 import FeatureNavigation
+import ImageDecodeXPC
 import Foundation
 import InputDataUI
 import TelegramCore
@@ -13,191 +15,180 @@ import TelegramTheme
 import TelegramUtils
 import TelegramContext
 
-private func savedExtension(_ file: TelegramMediaFile, stored: String = "") -> String {
+private func savedExtension(_ file: TelegramMediaFile) -> String {
     if let ext = file.fileName?.pathWithSingleSlashes.pathExtension, !ext.isEmpty { return ext }
-    return fileExt(file.mimeType) ?? (stored.isEmpty ? "file" : stored)
+    return fileExt(file.mimeType) ?? "file"
 }
 
 public func saveAs(_ file: TelegramMediaFile, account: Account) {
-    let window = InputDataUIHooks.mainWindow()
-    confirmLockdownFileExport(file, for: window) { confirmed in
-        if confirmed {
-            _ = (account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> deliverOnMainQueue).start(next: { data in
-                guard data.complete, lockdownFileRule(file, scope: .extended) != .never else { return }
-                let ext = savedExtension(file, stored: data.storagePath.nsstring.pathExtension)
-                FeatureFilePanelsHooks.savePanel(file: data.storagePath, ext: ext, for: window, defaultName: file.fileName)
-            })
-        }
-    }
+    MediaExport(.standalone(media: file), from: account.postbox, for: InputDataUIHooks.mainWindow()).save()
 }
 
 public func saveAs(_ file: TelegramMediaFile, context: any AccountContextProtocol, message: Message) {
-    let save = {
-        guard lockdownFileRule(file, scope: .extended) != .never else {
-            explainLockdownFileBlock(for: context.hostWindow)
-            return
-        }
-        saveMediaAs(resource: file.resource, reference: .message(message: MessageReference(message), media: file), context: context, message: message, ext: savedExtension(file), defaultName: file.fileName, contentType: .init(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes))
-    }
-    let confirmation = context.account.postbox.mediaBox.resourceData(file.resource) |> take(1) |> mapToSignal { data -> Signal<Bool, NoError> in
-        if lockdownFileRule(file, scope: .extended) == .never {
-            return .single(false)
-        }
-        return data.complete ? .single(true) : confirmLockdownFileDownload(file, for: context.hostWindow)
-    }
-    if lockdownFileRule(file, scope: .extended) == .never {
-        explainLockdownFileBlock(for: context.hostWindow)
-    } else if lockdownFileRule(file) != .allow {
-        _ = (confirmation |> deliverOnMainQueue).startStandalone(next: { confirmed in
-            if confirmed { save() }
-        })
-    } else {
-        save()
-    }
+    MediaExport(.message(message: MessageReference(message), media: file), from: context.account.postbox, for: context.hostWindow).save()
 }
 
 public func saveImageAs(_ image: TelegramMediaImage, context: any AccountContextProtocol, message: Message) {
-    guard let resource = image.representations.last?.resource else {
-        return
-    }
-    saveMediaAs(resource: resource, reference: .message(message: MessageReference(message), media: image), context: context, message: message, ext: "jpg", contentType: .image, statsCategory: .image)
+    MediaExport(.message(message: MessageReference(message), media: image), from: context.account.postbox, for: context.hostWindow)?.save()
 }
 
-private func fetchedSaveMediaData(data: Signal<MediaResourceData, NoError>, status: Signal<MediaResourceStatus, NoError>, fetch: Signal<FetchResourceSourceType, FetchResourceError>) -> Signal<MediaResourceData, FetchResourceError> {
-    return Signal { subscriber in
-        let disposables = DisposableSet()
-        let statusDisposable = MetaDisposable()
-        disposables.add(statusDisposable)
-        var started = false
-        var fetching = false
-        var fetchCompleted = false
-        var finished = false
+public struct MediaExport {
+    private static let copying = MetaDisposable()
 
-        func finish(_ value: MediaResourceData? = nil, error: FetchResourceError? = nil) {
-            guard !finished else {
-                return
+    private let resource: MediaResourceReference
+    private let file: TelegramMediaFile?
+    private let location: MediaResourceUserLocation
+    private let postbox: Postbox
+    private let window: PlatformWindow
+
+    public init(_ file: FileMediaReference, from postbox: Postbox, for window: PlatformWindow) {
+        self.init(file.resourceReference(file.media.resource), file: file.media, location: file.userLocation, from: postbox, for: window)
+    }
+
+    public init?(_ image: ImageMediaReference, from postbox: Postbox, for window: PlatformWindow) {
+        guard let resource = image.media.representations.last?.resource else { return nil }
+        self.init(image.resourceReference(resource), location: image.userLocation, from: postbox, for: window)
+    }
+
+    public init(_ resource: MediaResourceReference, file: TelegramMediaFile? = nil, location: MediaResourceUserLocation, from postbox: Postbox, for window: PlatformWindow) {
+        self.resource = resource
+        self.file = file
+        self.location = location
+        self.postbox = postbox
+        self.window = window
+    }
+
+    private var noticeWindow: PlatformWindow {
+        Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
+    }
+
+    private var name: String? { file?.fileName.flatMap { $0.isEmpty ? nil : $0 } }
+    private var pathExtension: String { file.map { savedExtension($0) } ?? kMediaImageExt }
+    private var mediaBox: MediaBox { postbox.mediaBox }
+    private var isBlocked: Bool { file.map { lockdownFileRule($0, scope: .extended) == .never } ?? false }
+
+    @discardableResult
+    public func save() -> Disposable {
+        authorize {
+            let isVideo = file?.mimeType.hasPrefix("video/") == true
+            let ext = pathExtension
+            let request = PlatformSavePanelRequest(nameFieldStringValue: name ?? "\(savedFileDate()).\(ext)", fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
+            FeatureFilePanelsHooks.askWhereToSave(request, host: .above(window: window)) { result in
+                guard let url = result.value else { return }
+                guard !isBlocked else { return explainLockdownFileBlock(for: noticeWindow) }
+                guard let destination = try? SaveMediaDestination(url: url) else { return fail() }
+                fetch({ .single($0) }) { data in
+                    Queue.concurrentDefaultQueue().async {
+                        guard !isBlocked else { return }
+                        let success = (try? destination.copy(from: data.storagePath)) != nil
+                        Queue.mainQueue().async {
+                            guard success else { return fail() }
+                            delay(0.3, closure: { FeatureFilePanelsHooks.showSavedPathSuccess(url.path) })
+                        }
+                    }
+                }
             }
-            finished = true
-            disposables.dispose()
-            if let value = value {
-                subscriber.putNext(value)
+        }
+    }
+
+    @discardableResult
+    public func copy() -> Disposable {
+        let pasteboard = Platform.current.pasteboard
+        let change = pasteboard.changeCount
+        let copying = MetaDisposable()
+        Self.copying.set(copying)
+        return authorize(copying) {
+            fetch(with: copying, { data in
+                let isImage = file.map { $0.mimeType.hasPrefix("image/") } ?? true
+                return .single(data.storagePath) |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue)) |> map { stored -> (String?, LoomPixelImage?) in
+                    let path = temporaryCopy(of: stored)
+                    return (path, isImage ? path.flatMap { isolatedCGImage(contentsOf: URL(fileURLWithPath: $0)) } : nil)
+                }
+            }) { path, image in
+                guard pasteboard.changeCount == change else { return }
+                guard let path, pasteboard.write(fileURLs: [URL(fileURLWithPath: path)], images: image.map { [PlatformImage($0)] } ?? []) else { return fail() }
+                LoomAppUI.toast(L.context.alertCopied, for: noticeWindow)
             }
-            if let error = error {
-                subscriber.putError(error)
-            } else {
+        }
+    }
+
+    private func temporaryCopy(of path: String) -> String? {
+        let name = name ?? path.nsstring.lastPathComponent + "." + pathExtension
+        return file.map { lockdownFileTemporaryCopy($0, path: path, fileName: name) } ?? MediaBoxContent.temporaryCopy(path: path, fileName: name)
+    }
+
+    private func fail() { LoomAppUI.toast(L.unscoped.unknownError, for: noticeWindow) }
+
+    private func authorize(_ disposable: MetaDisposable = MetaDisposable(), _ action: @escaping () -> Void) -> Disposable {
+        let confirmation = mediaBox.resourceData(resource.resource) |> take(1) |> mapToSignal { data -> Signal<Bool, NoError> in
+            guard !data.complete, let file else { return .single(true) }
+            return confirmLockdownFileDownload(file, for: window)
+        }
+        disposable.set((confirmation |> filter { $0 } |> mapToSignal(unlessForbidden)).start(next: { _ in
+            isBlocked ? explainLockdownFileBlock(for: noticeWindow) : action()
+        }))
+        return disposable
+    }
+
+    /// The chat may have forbidden saving since the file was opened, so the database is asked, not the message on the screen.
+    public func unlessForbidden<Value, Failure>(_ value: Value) -> Signal<Value, Failure> {
+        guard case let .media(.message(message, _), _) = resource, let id = message.id else { return .single(value) |> deliverOnMainQueue }
+        let forbidding = postbox.transaction { transaction -> Peer? in
+            let peer = transaction.getPeer(id.peerId)
+            let isForbidden = peer?.isCopyProtected(cachedData: transaction.getPeerCachedData(peerId: id.peerId)) == true || transaction.getMessage(id)?.isCopyProtected() == true
+            return isForbidden ? peer : nil
+        }
+        return forbidding |> castError(Failure.self) |> deliverOnMainQueue |> mapToSignal { peer in
+            guard let peer else { return .single(value) }
+            showProtectedCopyAlert(peer, for: noticeWindow)
+            return .complete()
+        }
+    }
+
+    private func fetch<Value>(with disposable: MetaDisposable = MetaDisposable(), _ prepare: @escaping (MediaResourceData) -> Signal<Value, NoError>, _ ready: @escaping (Value) -> Void) {
+        let signal = mediaBox.resourceData(resource.resource) |> take(1) |> castError(FetchResourceError.self) |> deliverOnMainQueue |> mapToSignal { data -> Signal<MediaResourceData, FetchResourceError> in
+            if data.complete { return .single(data) }
+            LoomAppUI.toast(L.appUpdate.downloading, button: L.modal.cancel, for: noticeWindow) { _ in disposable.dispose() }
+            return download()
+        } |> mapToSignal(unlessForbidden) |> mapToSignal { prepare($0) |> castError(FetchResourceError.self) } |> mapToSignal(unlessForbidden)
+        disposable.set(signal.start(next: { value in
+            isBlocked ? explainLockdownFileBlock(for: noticeWindow) : ready(value)
+        }, error: { _ in fail() }))
+    }
+
+    public func download() -> Signal<MediaResourceData, FetchResourceError> {
+        let fetch = fetchedMediaResource(mediaBox: mediaBox, userLocation: location, userContentType: file.map { .init(file: $0) } ?? .image, reference: resource,
+                                         statsCategory: file.map { statsCategoryForFileWithAttributes($0.attributes) } ?? .image)
+        let data = mediaBox.resourceData(resource.resource) |> take(1) |> castError(FetchResourceError.self)
+        return Signal { subscriber in
+            let disposables = DisposableSet()
+            var isFetching = false
+            disposables.add((mediaBox.resourceStatus(resource.resource) |> deliverOnMainQueue).start(next: { status in
+                switch status {
+                case .Fetching: isFetching = true
+                case .Remote, .Paused: if isFetching { subscriber.putCompletion() }
+                case .Local: break
+                }
+            }))
+            disposables.add((fetch |> mapToSignal { _ in .complete() } |> then(data) |> deliverOnMainQueue).start(next: { data in
+                guard data.complete else { return subscriber.putError(.generic) }
+                subscriber.putNext(data)
                 subscriber.putCompletion()
-            }
-        }
-
-        statusDisposable.set((status |> deliverOnMainQueue).start(next: { value in
-            guard !finished else {
-                return
-            }
-            switch value {
-            case .Fetching:
-                fetching = true
-            case .Remote, .Paused:
-                if fetching {
-                    finish()
-                    return
-                }
-            case .Local:
-                if started {
-                    Queue.mainQueue().justDispatch {
-                        if !fetchCompleted {
-                            finish()
-                        }
-                    }
-                }
-            }
-            if !started {
-                started = true
-                disposables.add((fetch |> deliverOnMainQueue).start(error: { error in
-                    finish(error: error)
-                }, completed: {
-                    guard !finished else {
-                        return
-                    }
-                    fetchCompleted = true
-                    statusDisposable.dispose()
-                    disposables.add((data |> take(1) |> deliverOnMainQueue).start(next: { data in
-                        if data.complete {
-                            finish(data)
-                        } else {
-                            finish(error: .generic)
-                        }
-                    }, completed: {
-                        if !finished {
-                            finish(error: .generic)
-                        }
-                    }))
-                }))
-            }
-        }))
-        return ActionDisposable {
-            finished = true
-            disposables.dispose()
-        }
-    } |> runOn(.mainQueue())
+            }, error: { subscriber.putError($0) }))
+            return disposables
+        } |> runOn(.mainQueue())
+    }
 }
 
-private func saveMediaAs(resource: MediaResource, reference: AnyMediaReference, context: any AccountContextProtocol, message: Message, ext: String, defaultName: String? = nil, contentType: MediaResourceUserContentType, statsCategory: MediaResourceStatsCategory) {
-    let isVideo = (reference.media as? TelegramMediaFile)?.mimeType.hasPrefix("video/") == true
-    let request = PlatformSavePanelRequest(nameFieldStringValue: defaultName ?? "\(savedFileDate()).\(ext)",
-                                          fallbackFileExtension: isVideo && ext != "file" ? ext : nil)
-    let window = context.hostWindow
-
-    Platform.current.filePanels.save(request, host: .above(window: window)) { result in
-        guard let url = result.value else {
-            return
-        }
-        if let file = reference.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
-            explainLockdownFileBlock(for: window)
-            return
-        }
-        let destination: SaveMediaDestination
-        do {
-            destination = try SaveMediaDestination(url: url)
-        } catch {
-            LoomAppUI.toast(L.unscoped.unknownError, for: window)
-            return
-        }
-        let mediaBox = context.account.postbox.mediaBox
-        let disposable = MetaDisposable()
-        let signal = mediaBox.resourceData(resource) |> take(1) |> castError(FetchResourceError.self) |> deliverOnMainQueue |> mapToSignal { data -> Signal<MediaResourceData, FetchResourceError> in
-            if data.complete {
-                return .single(data)
-            }
-            LoomAppUI.toast(L.appUpdate.downloading, button: L.modal.cancel, for: window) { _ in
-                disposable.dispose()
-            }
-            return fetchedSaveMediaData(data: mediaBox.resourceData(resource), status: mediaBox.resourceStatus(resource), fetch: fetchedMediaResource(mediaBox: mediaBox, userLocation: .peer(message.id.peerId), userContentType: contentType, reference: reference.resourceReference(resource), statsCategory: statsCategory))
-        } |> deliverOnMainQueue
-        disposable.set(signal.start(next: { data in
-            if let file = reference.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
-                explainLockdownFileBlock(for: window)
-                return
-            }
-            let storagePath = data.storagePath
-            Queue.concurrentDefaultQueue().async {
-                if let file = reference.media as? TelegramMediaFile, lockdownFileRule(file, scope: .extended) == .never {
-                    return
-                }
-                let success = (try? destination.copy(from: storagePath)) != nil
-                Queue.mainQueue().async {
-                    if success {
-                        delay(0.3, closure: {
-                            FeatureFilePanelsHooks.showSavedPathSuccess(url.path)
-                        })
-                    } else {
-                        LoomAppUI.toast(L.unscoped.unknownError, for: window)
-                    }
-                }
-            }
-        }, error: { _ in
-            LoomAppUI.toast(L.unscoped.unknownError, for: window)
-        }))
-    }
+public func downloadToShow(_ file: TelegramMediaFile, from message: Message, context: any AccountContextProtocol, in window: @escaping () -> PlatformWindow?,
+                           _ notice: @escaping (_ window: PlatformWindow, _ isLocal: Bool, _ show: @escaping () -> Void) -> Void) {
+    let status = chatMessageFileStatus(context: context, message: message, file: file) |> take(1) |> deliverOnMainQueue
+    _ = status.startStandalone(next: { status in
+        guard let window = window() else { return }
+        guard status != .Local else { return notice(window, true) { showInFinder(file, account: context.account) } }
+        _ = messageMediaFileInteractiveFetched(context: context, messageId: message.id, messageReference: MessageReference(message), file: file, userInitiated: true).startStandalone()
+        notice(window, false) { context.mainShell?.makeDownloadSearch() }
+    })
 }
 
 public func showInFinder(_ file:TelegramMediaFile, account:Account)  {

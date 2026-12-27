@@ -1,3 +1,4 @@
+import AccountTestSupport
 import LoomCompiler
 import LoomCore
 import LoomTelegram
@@ -98,17 +99,11 @@ final class StoryCreationActionsTests: XCTestCase {
     }
 
     func testThePageHearsHowManyPhotosWereChosenAndHowManyFit() throws {
-        final class ElevenPhotos: OpenPanelPhotoPicker, PlatformPanel {
-            func cancel() {}
-            func open(_: PlatformOpenPanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<[URL]>) -> Void) -> PlatformPanel {
-                completion(.chosen((1...11).map { URL(fileURLWithPath: "/\($0).jpg") }))
-                return self
-            }
-            func save(_: PlatformSavePanelRequest, host: PlatformPanelHost, willPresent: ((PlatformPanel) -> Void)?, completion: @escaping (PlatformPanelResult<URL>) -> Void) -> PlatformPanel { self }
-        }
+        let panels = StandInPanels(), photos = (1...11).map { URL(fileURLWithPath: "/\($0).jpg") }
+        (panels.answer, panels.others) = (photos[0], Array(photos[1...]))
         Hosts.prepare(); TestTheme.once
         let usual = Platform.current
-        Platform.install(Platform.headless(filePanels: ElevenPhotos()))
+        Platform.install(Platform.headless(filePanels: panels))
         defer { Platform.install(usual) }
         let page = "state heard = []\non photosChosen(limit, count) { heard = [limit, count] }\nText(\"\")"
         let view = LoomView(document: try Document(data: LoomCompiler.compile(page).encoded()), frame: CGRect(x: 0, y: 0, width: 420, height: 700))

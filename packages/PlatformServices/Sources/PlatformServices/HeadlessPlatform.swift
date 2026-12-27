@@ -175,7 +175,7 @@ private final class HeadlessWorkspace: PlatformWorkspace, PlatformAccessibility 
     func observeAssistiveTechnology(_ handler: @escaping () -> Void) -> PlatformObservation { return PlatformBlockObservation({}) }
 }
 
-public final class MemoryPasteboard: PlatformPasteboard {
+open class MemoryPasteboard: PlatformPasteboard {
     private let lock = NSLock()
     private var items: [PlatformPasteboardType: Data] = [:]
     private var declared: [PlatformPasteboardType] = []
@@ -187,7 +187,7 @@ public final class MemoryPasteboard: PlatformPasteboard {
     public var changeCount: Int { lock.withLock { count } }
     public var types: [PlatformPasteboardType] { lock.withLock { declared } }
     public var hasString: Bool { data(forType: .string) != nil }
-    public var canReadImage: Bool {
+    open var canReadImage: Bool {
         availableType(from: [.png, .tiff, .pdf, PlatformPasteboardType("public.jpeg")]) != nil
     }
     public var filePaths: [String]? {
@@ -242,7 +242,8 @@ public final class MemoryPasteboard: PlatformPasteboard {
         return !urls.isEmpty
     }
 
-    public func write(fileURLs: [URL], images: [PlatformImage]) -> Bool { writeFileURLs(fileURLs) }
+    open func write(fileURLs: [URL], images: [PlatformImage]) -> Bool { writeFileURLs(fileURLs) }
+    open func copyImage(_ image: PlatformImage) -> Bool { false }
 }
 
 private final class HeadlessScreens: PlatformScreens {

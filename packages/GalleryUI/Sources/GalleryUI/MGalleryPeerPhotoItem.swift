@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 import TelegramCore
 import Postbox
 import SwiftSignalKit
@@ -68,6 +69,12 @@ class MGalleryPeerPhotoItem: MGalleryItem {
         }
         image.set(result |> deliverOnMainQueue)
         fetch()
+    }
+
+    override func export(for window: PlatformWindow) -> MediaExport? {
+        displayRepresentation.map { _ in
+            MediaExport(entry.peerPhotoResource(), location: entry.resourceUserLocation, from: context.account.postbox, for: window)
+        }
     }
 
     override func fetch() {
