@@ -1,0 +1,82 @@
+use telegram_models::{Assembly, Corner, Error, Limits, MeshSource, NoResources, math, read, read_with_threads};
+
+fn unbounded() -> Limits {
+    Limits {
+        max_file_size: u64::MAX,
+        max_triangles: usize::MAX / 8,
+        max_vertices: usize::MAX / 8,
+        max_payload_bytes: usize::MAX,
+        ..Limits::STANDARD
+    }
+}
+
+fn binary_header(count: u32) -> Vec<u8> {
+    let mut file = vec![0u8; 80];
+    file.extend_from_slice(&count.to_le_bytes());
+    file
+}
+
+#[test]
+fn a_header_that_promises_four_billion_triangles_reserves_nothing() {
+    let file = binary_header(u32::MAX);
+    assert_eq!(read(&file, "stl", unbounded(), &NoResources), Err(Error::Malformed));
+    assert_eq!(read(&file, "stl", Limits::STANDARD, &NoResources), Err(Error::TooComplex));
+}
+
+#[test]
+fn counts_of_elements_that_cannot_fit_in_the_file_are_refused_before_any_allocation() {
+    let text = b"ply\nformat binary_little_endian 1.0\nelement vertex 4000000000\nproperty float x\nproperty float y\nproperty float z\nend_header\n";
+    assert_eq!(read(text, "ply", unbounded(), &NoResources), Err(Error::Malformed));
+    assert_eq!(read(text, "ply", Limits::STANDARD, &NoResources), Err(Error::Malformed));
+}
+
+#[test]
+fn the_size_of_the_file_is_checked_first() {
+    let limits = Limits { max_file_size: 10, ..Limits::STANDARD };
+    assert_eq!(read(&[0u8; 11], "obj", limits, &NoResources), Err(Error::TooLarge));
+    assert_eq!(read(&[], "obj", Limits::STANDARD, &NoResources), Err(Error::EmptyModel));
+    assert_eq!(read(b"x", "gltf", Limits::STANDARD, &NoResources), Err(Error::UnsupportedFormat));
+}
+
+#[test]
+fn the_triangle_limit_counts_across_threads() {
+    let mut text = String::from("solid t\n");
+    for _ in 0..40 {
+        text.push_str("facet normal 0 0 1\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendfacet\n");
+    }
+    let limits = Limits { max_triangles: 39, ..Limits::STANDARD };
+    for threads in [1, 2, 7] {
+        assert_eq!(read_with_threads(text.as_bytes(), "stl", limits, &NoResources, threads), Err(Error::TooComplex));
+        assert!(read_with_threads(text.as_bytes(), "stl", Limits::STANDARD, &NoResources, threads).is_ok());
+    }
+}
+
+#[test]
+fn a_polygon_longer_than_the_ear_limit_is_fanned() {
+    let mut text = String::new();
+    for index in 0..200 {
+        let angle = f64::from(index) * std::f64::consts::TAU / 200.0;
+        text.push_str(&format!("v {} {} 0\n", angle.cos(), angle.sin()));
+    }
+    text.push('f');
+    for index in 1..=200 {
+        text.push_str(&format!(" {index}"));
+    }
+    text.push('\n');
+    let payload = read(text.as_bytes(), "obj", Limits::STANDARD, &NoResources).expect("a fan");
+    assert_eq!(payload.meshes[0].indices.len(), 198 * 3);
+}
+
+#[test]
+fn a_mirroring_transform_turns_the_triangles_around() {
+    let source = MeshSource { positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], ..MeshSource::default() };
+    let corners = [Corner::new(0), Corner::new(1), Corner::new(2)];
+    let mut mirror = math::IDENTITY;
+    mirror[0] = -1.0;
+    let mut assembly = Assembly::new(Limits::STANDARD, &NoResources);
+    let material = assembly.default_material().expect("material");
+    assembly.add(&source, &corners, &mirror, material).expect("added");
+    let payload = assembly.finish(None, Vec::new()).expect("payload");
+    assert_eq!(payload.meshes[0].positions, [0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0, 0.0]);
+    assert_eq!(payload.meshes[0].indices, [0, 1, 2]);
+}

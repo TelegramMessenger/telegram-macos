@@ -70,7 +70,7 @@ final class EditingSessionTextEffectTests: XCTestCase {
         defer { window.close() }
         for index in 0 ..< 6 {
             let rect = try XCTUnwrap(session.textRect(forCharacterRange: NSRange(location: index, length: 1)))
-            XCTAssertEqual(session.characterIndex(at: NSPoint(x: rect.minX + 1, y: rect.midY)), index)
+            XCTAssertEqual(session.inputView.characterIndex(at: NSPoint(x: rect.minX + 1, y: rect.midY)), index)
         }
         let visible = try XCTUnwrap(session.characterRange(intersecting: session.visibleEditorRect))
         XCTAssertEqual(visible, NSRange(location: 0, length: 6))

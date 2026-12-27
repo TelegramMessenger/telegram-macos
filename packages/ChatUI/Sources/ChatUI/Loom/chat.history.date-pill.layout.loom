@@ -5,7 +5,7 @@ func dateWidth(row, m) = max(0, dateColumn(row, m) - (row.vertical ? m.verticalD
 func dateCounterWidth(row, m) = row.count == nil || row.floating && (!row.expanded || row.count.w <= 0) ? 0 : row.count.w + m.counterGap
 func dateTextWidth(row, m) = row.floating ? min(row.text.w, dateWidth(row, m)) : row.text.w
 func datePillWidth(row, m) = dateTextWidth(row, m) + dateCounterWidth(row, m) + m.pillX * 2
-func datePillHeight(row, m) = row.text.h + m.pillY * 2
+func datePillHeight(row, m) = row.text.h + m.pillY + (m.pillBottom ?? m.pillY)
 func datePillY(row, m) = (m.pillTop ?? 0) > 0 ? m.pillTop : floor((row.h - datePillHeight(row, m)) / 2)
 func dateLayout(row, m) = !row.floating && row.text.w + dateCounterWidth(row, m) > dateWidth(row, m) ? nil : [
     "pill": dateFrame(floor((dateColumn(row, m) - datePillWidth(row, m)) / 2) + (row.vertical ? m.verticalOffset : 0),

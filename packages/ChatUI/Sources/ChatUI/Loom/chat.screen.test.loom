@@ -946,6 +946,15 @@ test "cluster activation selects current actions and refreshes only the primary 
     expectEvent("headerResult", args: [["clusterPolicy": ["effect": "search"]]], count: 1)
 }
 
+test "the header band fixes the chat menu to its trailing edge unless Done replaces it" {
+    set(doc: ["band": 54])
+    handle("headerPlan", args: [["clusterCommand": "activate", "action": "clusterMenu"]])
+    expectEvent("headerResult", args: [["clusterPolicy": ["effect": "menu", "anchorX": -6, "anchorY": 45]]], count: 1)
+    set(doc: ["band": 54, "done": true])
+    handle("headerPlan", args: [["clusterCommand": "activate", "action": "clusterMenu"]])
+    expectEvent("headerResult", args: [["clusterPolicy": ["effect": "done"]]], count: 1)
+}
+
 test "menu selection changes once in each direction and the live mode routes activation" {
     handle("headerPlan", args: [["clusterCommand": "activate", "action": "clusterMenu"]])
     expectEvent("headerResult", args: [["clusterPolicy": ["effect": "menu"]]], count: 1)
@@ -4293,4 +4302,11 @@ test "The document names the motion of the composer and the recording bar" {
     expect(dictationMotion() == ["duration": 0.22, "curve": "easeOut"])
     set(reducedMotion: true)
     expect(dictationMotion().duration == 0)
+}
+
+test "preview navigation and loading use the whole area without a composer" {
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "scrollerHidden": false]).nav[0].y == 430)
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "scrollerHidden": false, "badges": ["mentions": 1]]).nav[1].y == 380)
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": false, "loading": true]).progress.y == 235)
+    expect(floatingPlacement(["w": 400, "h": 500, "inputHeight": 52, "composer": true, "scrollerHidden": false]).nav[0].y == 378)
 }

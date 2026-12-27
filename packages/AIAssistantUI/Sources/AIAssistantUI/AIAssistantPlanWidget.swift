@@ -1,3 +1,4 @@
+import PlatformServices
 import Foundation
 import LocalAgent
 import LoomAssetClient
@@ -34,26 +35,20 @@ enum AIAssistantPlanWidget {
     private static let lock = NSLock()
     private static let queue = DispatchQueue(label: "AIAssistantUI.planCards", qos: .userInitiated)
     private static let maximumCards = 256
-    private static var cards: [String: Card] = [:]
+    private static let cards = MemoryCache<String, Card>(maximumCount: maximumCards)
     private static var rejected: Set<String> = []
     private static var parsing: Set<String> = []
 
     static func remember(_ card: Card, for text: String) {
-        lock.lock()
-        if cards.count >= maximumCards { cards.removeAll() }
-        cards[text] = card
-        lock.unlock()
+        cards.insert(card, forKey: text)
     }
 
     static func card(_ record: AIAssistantRecord, ready: (() -> Void)? = nil) -> Card? {
         guard let widget = record.widget, isPlan(widget.html), let text = widget.data else {
             return nil
         }
+        if let card = cards.value(forKey: text) { return card }
         lock.lock()
-        if let card = cards[text] {
-            lock.unlock()
-            return card
-        }
         guard !rejected.contains(text), parsing.insert(text).inserted else {
             lock.unlock()
             return nil

@@ -101,13 +101,29 @@ final class AccountQuestionsTests: XCTestCase {
         sources.callAction("app.stopMedia", [], call(second))
         XCTAssertEqual(second.runtime.value(of: "data"), ["phase": "finished"])
 
+        final class MediaHistoryPage: LoomPageBackend {
+            let name: String
+            let saved: Bool
+            let onPage: (String) -> Void
+            init(_ name: String, saved: Bool, onPage: @escaping (String) -> Void) { (self.name, self.saved, self.onPage) = (name, saved, onPage) }
+            func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+                guard read.operation == (saved ? .mediaSavedMessages : .mediaPolls) else { return nil }
+                emit(LoomAppDataUpdate(["ready": true, "name": .string(name)]))
+                return {}
+            }
+            func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+                switch (saved, action.fields) {
+                case (true, .savedPage(let direction)), (false, .pollsPage(let direction)):
+                    onPage(name + "." + direction)
+                    return true
+                default: return false
+                }
+            }
+            func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
+        }
         var requests: [String] = []
         func history(_ name: String, saved: Bool = false) throws -> LoomView {
-            let (backend, _) = context.loomAppData.mediaHistory(peerId: context.account.peerId, saved: saved, observe: { update in
-                update(["ready": true, "name": .string(name)])
-                return {}
-            }, page: { requests.append(name + "." + $0) }, vote: { _, _, _, _ in }, close: { _ in }, reveal: { _, _ in }, search: { _ in })
-            return try page(saved ? "peerMediaSavedMessages" : "peerMediaPolls", "state()", key: "mediaHistory", object: backend)
+            try page(saved ? "peerMediaSavedMessages" : "peerMediaPolls", "state()", key: "page", object: MediaHistoryPage(name, saved: saved) { requests.append($0) })
         }
         let saved = try history("saved", saved: true), polls = try history("polls"), other = try history("other")
         XCTAssertEqual(saved.runtime.value(of: "data"), ["ready": true, "name": "saved"])

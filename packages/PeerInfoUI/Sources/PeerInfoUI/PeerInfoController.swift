@@ -897,7 +897,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         self.analyticsContext = origin
         if (peer.isGroup || peer.isSupergroup), threadInfo == nil, mediaMode == nil, LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1 {
             let list = ProfileMemberList(context: context, peerId: peerId, origin: origin, editing: .single(false), colors: .single(nil))
-            if let source = list.source { surface.list.sidebarMembers = (source.key, { list.images = $0 }, list.present) }
+            surface.list.sidebarMembers = (list, { list.images = $0 }, list.present)
         }
         if mediaMode != nil { _ = ensureMediaController() }
         let pushViewController: (LoomScreenHost) -> Void = { [weak self] page in

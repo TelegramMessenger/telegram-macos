@@ -11,7 +11,7 @@ final class LiveLibrariesBuildTests: XCTestCase {
         let checkout = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let files = [
             "packages/LoomTelegram/Sources/LoomTelegram/TelegramLibraries.swift",
-            "Telegram-Mac/packages-integration/hooks/LoomUIInstall.swift",
+            "Telegram-Mac/packages-integration/hooks/LoomUIActionsInstall.swift", "packages/AppWiring/Sources/AppWiring/LiveLoom.swift",
             "Telegram-Mac/packages-integration/hooks/LoomDebugPreview.swift"
         ]
         var checked = 0

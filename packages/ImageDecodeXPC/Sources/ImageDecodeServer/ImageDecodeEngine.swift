@@ -86,7 +86,7 @@ public enum ImageDecodeEngine {
 
     typealias SourceSession = ImageDecodeSourceSession<Source, DecodeOptions>
 
-    private static let sources = ImageDecodeCache<NSData, Source>(maximumCost: 32 * 1024 * 1024, maximumCount: 16, maximumAge: 120)
+    private static let sources = MemoryCache<NSData, Source>(maximumCost: 32 * 1024 * 1024, maximumCount: 16, maximumAge: 120, waitsOnMainThread: false)
 
     typealias Output = Result<ImageDecodeReply, IsolatedFailureCode>
 

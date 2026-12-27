@@ -47,7 +47,7 @@ extension DocumentEditor {
         needsDisplay = true
     }
 
-    func setList(_ marker: ListMarker?) {
+    public func setList(_ marker: ListMarker?) {
         guard !boxes.isEmpty else { return }
         editing {
             var newBoxes: [CanvasBlock] = []

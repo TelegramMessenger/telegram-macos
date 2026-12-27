@@ -308,8 +308,8 @@ public final class UniqueGiftLoomImages: LoomLayeredImageSource {
         if case .header = backdrop.style, let onHeaderReady { ready = { DispatchQueue.main.async { onHeaderReady(name) } } }
         let cachedGlyph = backdrop.patternId.flatMap { UniqueGiftPatternGlyphs.shared.cachedGlyph(fileId: $0) }
         let plain = cachedGlyph != nil ? full : keys.plain
-        let cachedPlain = plain != full ? UniqueGiftBackgroundCache.shared.cachedImage(for: plain) : nil
-        if cachedPlain == nil, let image = UniqueGiftBackgroundCache.shared.cachedImage(for: full) {
+        let cachedPlain = plain != full ? UniqueGiftBackgroundCache.shared.value(forKey: plain) : nil
+        if cachedPlain == nil, let image = UniqueGiftBackgroundCache.shared.value(forKey: full) {
             update(image, fades)
             ready?()
             return nil

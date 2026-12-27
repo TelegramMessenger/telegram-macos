@@ -21,22 +21,48 @@ public struct ShareImage {
 }
 
 public typealias PeerFolderChoice = (title: String, included: Bool, enabled: Bool, pick: () -> Void)
-public extension AppAction where Input == Peer, Output == Signal<[PeerFolderChoice], NoError> {
-    static var featurePeerFolders: Self { .init("feature.peerFolders") }
+public extension AppAction {
+    static var featurePeerFolders: AppAction<Peer, Signal<[PeerFolderChoice], NoError>> { .init("feature.peerFolders") }
+    static var featureEmojiPicker: AppAction<(mode: String, peerId: PeerId, selected: [Int64], pick: (StickerPackItem, CGRect?) -> Void), (any EmojiPicker)?> { .init("feature.emojiPicker") }
+    static var featureShowReactionsWindow: AppAction<(peerId: PeerId, selected: [MessageReaction.Reaction], react: (StickerPackItem, CGRect?) -> Void, onClose: () -> Void, presentation: TelegramPresentationTheme, name: String, window: PlatformWindow?, source: StickerFrameSource), Void> { .init("feature.showReactionsWindow") }
+    static var featureExternalContext: AppAction<PeerId, (any AccountContextProtocol)?> { .init("feature.externalContext") }
+    static var featureShowCommunityView: AppAction<PeerId, Void> { .init("feature.showCommunityView") }
+    static var featureShowPremiumLimit: AppAction<(PremiumLimitKind, AnalyticsContext?), Void> { .init("feature.showPremiumLimit") }
+    static var featureShowInactiveChannels: AppAction<(InactiveChannelsReason, AnalyticsContext?), Void> { .init("feature.showInactiveChannels") }
+    static var featureReportContent: AppAction<(ReportContentSubject, String), Void> { .init("feature.reportContent") }
+    static var featureReportAd: AppAction<(() -> PlatformWindow?, Data, () -> Void), Signal<Never, NoError>> { .init("feature.reportAd") }
+    static var featureOpenInstantView: AppAction<(String, TelegramMediaWebpage, String?), Void> { .init("feature.openInstantView") }
+    static var settingsDictatorOpen: AppAction<Void, Void> { .init("settings.dictatorOpen") }
+    static var featureBringMiniAppsToFront: AppAction<Void, Void> { .init("feature.bringMiniAppsToFront") }
+    static var featureOpenMainMiniApp: AppAction<EnginePeer, Void> { .init("feature.openMainMiniApp") }
+    static var featureHasOpenMiniApps: AppAction<Void, Signal<Bool, NoError>> { .init("feature.hasOpenMiniApps") }
+    static var featureConfirmLockdownChatExtendedSignal: AppAction<PeerId, Signal<Bool, NoError>> { .init("feature.confirmLockdownChatExtendedSignal") }
+    static var featureOpenAttachMenuBot: AppAction<(AttachMenuBot, AnalyticsContext), Void> { .init("feature.openAttachMenuBot") }
+    static var featureOpenProfileGifts: AppAction<(PeerId, ProfileGiftsContext?), Void> { .init("feature.openProfileGifts") }
+    static var featureForumAction: AppAction<(PeerId, PeerView?, String), Disposable> { .init("feature.forumAction") }
+    static var featureShowSavedToDownloads: AppAction<(PlatformWindow, String, () -> Void), Void> { .init("feature.showSavedToDownloads") }
+    static var featureParticipantModerationMenuItems: AppAction<(TelegramChannel, Peer, ChannelParticipant?), [ContextMenuItem]> { .init("feature.participantModerationMenuItems") }
+    static var featureMakeGroupCallAvatarMenuItem: AppAction<Peer, ContextMenuItem?> { .init("feature.makeGroupCallAvatarMenuItem") }
+    static var featureFileSizeLimitExceed: AppAction<Int64, Bool> { .init("feature.fileSizeLimitExceed") }
+    static var featureShowFileLimit: AppAction<Int64?, Void> { .init("feature.showFileLimit") }
+    static var featureAccountUnreadCount: AppAction<Account, Signal<Int32, NoError>> { .init("feature.accountUnreadCount") }
+    static var featurePeerColors: AppAction<Peer?, Value> { .init("feature.peerColors") }
+    static var featureCommunityViewSnapshot: AppAction<(PeerId, Bool), Signal<CommunityViewSnapshot, NoError>> { .init("feature.communityViewSnapshot") }
+    static var featureShowMultigift: AppAction<([PeerId], (() -> PlatformHost?)?), Void> { .init("feature.showMultigift") }
+    static var featurePreloadStoryMedia: AppAction<StoryPreloadInfo, Signal<Never, NoError>> { .init("feature.preloadStoryMedia") }
+    static var featureShowStoryCreator: AppAction<(PlatformWindow, PlatformHost?, PeerId?), Void> { .init("feature.showStoryCreator") }
+    static var featurePushMyStories: AppAction<Void, Void> { .init("feature.pushMyStories") }
+    static var featurePushArchivedStories: AppAction<Void, Void> { .init("feature.pushArchivedStories") }
+    static var featureHasWallet: AppAction<Void, Bool> { .init("feature.hasWallet") }
+    static var featureOpenQrStudio: AppAction<(PeerId, (() -> LoomHost?)?, AnalyticsContext), Void> { .init("feature.openQrStudio") }
+    static var featureShowStories: AppAction<(StoryInitialIndex?, Bool, Bool, AnalyticsContext?), Void> { .init("feature.showStories") }
+    static var featureOpenProfile: AppAction<(PeerId, LoomNavigationHost?, Bool, Bool), Void> { .init("feature.openProfile") }
 }
 
 public protocol EmojiPicker: AnyObject {
     var controller: LoomScreenController { get }
     func select(_ fileIds: [Int64])
     func showTopic(_ title: String, color: Int32)
-}
-
-public extension AppAction where Input == (mode: String, peerId: PeerId, selected: [Int64], pick: (StickerPackItem, CGRect?) -> Void), Output == (any EmojiPicker)? {
-    static var featureEmojiPicker: Self { .init("feature.emojiPicker") }
-}
-
-public extension AppAction where Input == (peerId: PeerId, selected: [MessageReaction.Reaction], react: (StickerPackItem, CGRect?) -> Void, onClose: () -> Void, presentation: TelegramPresentationTheme, name: String, window: PlatformWindow?, source: StickerFrameSource), Output == Void {
-    static var featureShowReactionsWindow: Self { .init("feature.showReactionsWindow") }
 }
 
 public enum PremiumLimitKind: Equatable {
@@ -163,128 +189,6 @@ public struct CommunityViewSnapshot {
 public enum FeatureModalKind {
     case premiumBoarding
     case previewSender
-}
-
-public extension AppAction where Input == PeerId, Output == (any AccountContextProtocol)? {
-    static var featureExternalContext: Self { .init("feature.externalContext") }
-}
-
-public extension AppAction where Input == PeerId, Output == Void {
-    static var featureShowCommunityView: Self { .init("feature.showCommunityView") }
-}
-
-public extension AppAction where Input == (PremiumLimitKind, AnalyticsContext?), Output == Void {
-    static var featureShowPremiumLimit: Self { .init("feature.showPremiumLimit") }
-}
-
-public extension AppAction where Input == (InactiveChannelsReason, AnalyticsContext?), Output == Void {
-    static var featureShowInactiveChannels: Self { .init("feature.showInactiveChannels") }
-}
-
-public extension AppAction where Input == (ReportContentSubject, String), Output == Void {
-    static var featureReportContent: Self { .init("feature.reportContent") }
-}
-
-public extension AppAction where Input == (() -> PlatformWindow?, Data, () -> Void), Output == Signal<Never, NoError> {
-    static var featureReportAd: Self { .init("feature.reportAd") }
-}
-
-public extension AppAction where Input == (String, TelegramMediaWebpage, String?), Output == Void {
-    static var featureOpenInstantView: Self { .init("feature.openInstantView") }
-}
-
-public extension AppAction where Input == Void, Output == Void {
-    static var settingsDictatorOpen: Self { .init("settings.dictatorOpen") }
-    static var featureBringMiniAppsToFront: Self { .init("feature.bringMiniAppsToFront") }
-}
-
-public extension AppAction where Input == EnginePeer, Output == Void {
-    static var featureOpenMainMiniApp: Self { .init("feature.openMainMiniApp") }
-}
-
-public extension AppAction where Input == Void, Output == Signal<Bool, NoError> {
-    static var featureHasOpenMiniApps: Self { .init("feature.hasOpenMiniApps") }
-}
-
-public extension AppAction where Input == PeerId, Output == Signal<Bool, NoError> {
-    static var featureConfirmLockdownChatExtendedSignal: Self { .init("feature.confirmLockdownChatExtendedSignal") }
-}
-
-public extension AppAction where Input == (AttachMenuBot, AnalyticsContext), Output == Void {
-    static var featureOpenAttachMenuBot: Self { .init("feature.openAttachMenuBot") }
-}
-
-public extension AppAction where Input == (PeerId, ProfileGiftsContext?), Output == Void {
-    static var featureOpenProfileGifts: Self { .init("feature.openProfileGifts") }
-}
-
-public extension AppAction where Input == (PeerId, PeerView?, String), Output == Disposable {
-    static var featureForumAction: Self { .init("feature.forumAction") }
-}
-
-public extension AppAction where Input == (PlatformWindow, String, () -> Void), Output == Void {
-    static var featureShowSavedToDownloads: Self { .init("feature.showSavedToDownloads") }
-}
-
-public extension AppAction where Input == (TelegramChannel, Peer, ChannelParticipant?), Output == [ContextMenuItem] {
-    static var featureParticipantModerationMenuItems: Self { .init("feature.participantModerationMenuItems") }
-}
-
-public extension AppAction where Input == Peer, Output == ContextMenuItem? {
-    static var featureMakeGroupCallAvatarMenuItem: Self { .init("feature.makeGroupCallAvatarMenuItem") }
-}
-
-public extension AppAction where Input == Int64, Output == Bool {
-    static var featureFileSizeLimitExceed: Self { .init("feature.fileSizeLimitExceed") }
-}
-
-public extension AppAction where Input == Int64?, Output == Void {
-    static var featureShowFileLimit: Self { .init("feature.showFileLimit") }
-}
-
-public extension AppAction where Input == Account, Output == Signal<Int32, NoError> {
-    static var featureAccountUnreadCount: Self { .init("feature.accountUnreadCount") }
-}
-
-public extension AppAction where Input == Peer?, Output == Value {
-    static var featurePeerColors: Self { .init("feature.peerColors") }
-}
-
-public extension AppAction where Input == (PeerId, Bool), Output == Signal<CommunityViewSnapshot, NoError> {
-    static var featureCommunityViewSnapshot: Self { .init("feature.communityViewSnapshot") }
-}
-
-public extension AppAction where Input == ([PeerId], (() -> PlatformHost?)?), Output == Void {
-    static var featureShowMultigift: Self { .init("feature.showMultigift") }
-}
-
-public extension AppAction where Input == StoryPreloadInfo, Output == Signal<Never, NoError> {
-    static var featurePreloadStoryMedia: Self { .init("feature.preloadStoryMedia") }
-}
-
-public extension AppAction where Input == (PlatformWindow, PlatformHost?, PeerId?), Output == Void {
-    static var featureShowStoryCreator: Self { .init("feature.showStoryCreator") }
-}
-
-public extension AppAction where Input == Void, Output == Void {
-    static var featurePushMyStories: Self { .init("feature.pushMyStories") }
-    static var featurePushArchivedStories: Self { .init("feature.pushArchivedStories") }
-}
-
-public extension AppAction where Input == Void, Output == Bool {
-    static var featureHasWallet: Self { .init("feature.hasWallet") }
-}
-
-public extension AppAction where Input == (PeerId, (() -> LoomHost?)?, AnalyticsContext), Output == Void {
-    static var featureOpenQrStudio: Self { .init("feature.openQrStudio") }
-}
-
-public extension AppAction where Input == (StoryInitialIndex?, Bool, Bool, AnalyticsContext?), Output == Void {
-    static var featureShowStories: Self { .init("feature.showStories") }
-}
-
-public extension AppAction where Input == (PeerId, LoomNavigationHost?, Bool, Bool), Output == Void {
-    static var featureOpenProfile: Self { .init("feature.openProfile") }
 }
 
 public extension AccountContextProtocol {

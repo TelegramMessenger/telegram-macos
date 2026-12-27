@@ -13,7 +13,7 @@ final class LoomInputFactoryTests: XCTestCase {
     state about = "one"
     state plain = "cd"
     VStack(spacing: 0) {
-        TextField("Name", text: $title).rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20).id("title").fillWidth()
+        TextField("Name", text: $title).rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 20).limit(7).id("title").fillWidth()
         TextField("About", text: $about).rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 160).id("about").fillWidth()
         TextField("Plain", text: $plain).id("plain").fillWidth()
     }
@@ -42,6 +42,11 @@ final class LoomInputFactoryTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "title"), .string("a🙂👍b"))
         XCTAssertEqual(editor.string, "a🙂👍b")
         XCTAssertEqual(view.runtime.value(of: "about"), .string("one"))
+        input.insert(.init(string: "🙂"))
+        XCTAssertEqual(view.runtime.value(of: "title"), .string("a🙂👍b"))
+        editor.setSelectedRange(NSRange(location: 1, length: 4))
+        input.insert(.init(string: "🙂"))
+        XCTAssertEqual(view.runtime.value(of: "title"), .string("a🙂b"))
     }
 
     func testARichFieldIsAsTallAsItsText() throws {

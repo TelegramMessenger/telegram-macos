@@ -1,5 +1,6 @@
 import LiveCaptionsStreams
 import PlatformServices
+import PlatformTestSupport
 import XCTest
 @testable import LiveCaptions
 
@@ -145,7 +146,7 @@ final class LiveCaptionsClientTests: XCTestCase {
         try Data([1]).write(to: recognizer)
         XCTAssertEqual(load(client), .failure(.loadFailed("the model didn't load: not a model")))
         try Data().write(to: recognizer)
-        XCTAssertEqual(load(client), .failure(.loadFailed("the model file can't be read")))
+        XCTAssertEqual(load(client), .failure(.loadFailed("the model file can't be opened")))
         try FileManager.default.removeItem(at: recognizer)
         XCTAssertEqual(load(client), .failure(.loadFailed("the model file can't be opened")))
         XCTAssertEqual(load(LiveCaptionsClient(service: Platform.headless().isolatedService(.liveCaptions))), .failure(.loadFailed("the model file can't be opened")))
@@ -153,6 +154,10 @@ final class LiveCaptionsClientTests: XCTestCase {
         XCTAssertEqual(load(LiveCaptionsClient(service: Platform.headless().isolatedService(.liveCaptions))), .failure(.serviceMissing))
         XCTAssertNil(LiveCaptionsClient.embedded())
         XCTAssertEqual(load(client), .success(["en", "ru"]))
+    }
+
+    func testAPipeIsNotWaitedFor() {
+        XCTAssertFalse(NamedPipe.blocks(in: directory) { _ = try? CaptionModel.Files.paths(URL(fileURLWithPath: $0), URL(fileURLWithPath: $0)).open() })
     }
 
     func testOnlyRegularFilesAreSent() throws {

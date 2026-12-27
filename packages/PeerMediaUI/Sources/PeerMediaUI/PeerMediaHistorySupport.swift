@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import ChatHistoryModel
 import ChatModeTypes
@@ -6,6 +7,7 @@ import Foundation
 import InputDataUI
 import LoomCore
 import LoomTelegram
+import LoomTelegramAPI
 import LoomUI
 import Postbox
 import SwiftSignalKit
@@ -16,17 +18,7 @@ import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
-typealias PeerMediaHistoryData = (
-    peer: Signal<EnginePeer?, NoError>,
-    wallpaper: Signal<TelegramWallpaper?, NoError>,
-    refreshTags: Signal<Never, NoError>,
-    search: (String) -> Signal<[Message], NoError>,
-    vote: (MessageId, [Data]) -> Signal<TelegramMediaPoll?, RequestMessageSelectPollOptionError>,
-    message: (MessageId) -> Signal<EngineMessage?, NoError>,
-    close: (MessageId) -> Signal<Void, NoError>
-)
-
-func sharedMediaAppearance(_ appearance: Appearance, isEmbeddedInProfile: Bool, profileTheme: PeerMediaProfileColors?) -> Appearance {
+func sharedMediaAppearance(_ appearance: Appearance, isEmbeddedInProfile: Bool, profileTheme: ProfileColors?) -> Appearance {
     guard isEmbeddedInProfile else { return appearance }
     let current = appearance.presentation
     let presentation = current.bubbled ? current : current.withUpdatedChatMode(true)
@@ -47,20 +39,19 @@ struct PeerMediaScrollAnchor: Equatable {
     let offset: CGFloat
 }
 
-open class PeerMediaSearchBase: PeerMediaSearchable {
+final class PeerMediaSearch: PeerMediaSearchable {
+    var onTheTop = true
     let search = Promise<SearchState>(SearchState(state: .None, request: nil))
     private let presentation = ValuePromise<MediaSearchState>(ignoreRepeated: true)
     private var isFocused = false
 
-    public init() {}
+    var mediaSearchValue: Signal<MediaSearchState, NoError> { presentation.get() }
 
-    public var mediaSearchValue: Signal<MediaSearchState, NoError> { presentation.get() }
-
-    public func toggleSearch() {
+    func toggleSearch() {
         setSearchValue(.single(SearchState(state: isFocused ? .None : .Focus, request: nil)))
     }
 
-    public func setSearchValue(_ value: Signal<SearchState, NoError>) {
+    func setSearchValue(_ value: Signal<SearchState, NoError>) {
         search.set(value |> deliverOnMainQueue |> beforeNext { [weak self] in self?.isFocused = $0.state == .Focus })
     }
 
@@ -196,7 +187,7 @@ enum PeerMediaHistorySupport {
     }
 }
 
-final class PeerMediaChatRowsDriver {
+final class PeerMediaChatRowsDriver: LoomPageBackend {
     struct Page {
         let history: MessageHistoryView
         let initialData: ChatHistoryCombinedInitialData
@@ -220,7 +211,7 @@ final class PeerMediaChatRowsDriver {
     let context: any AccountContextProtocol
     let peerId: PeerId
     let isEmbeddedInProfile: Bool
-    let profileTheme: Signal<PeerMediaProfileColors?, NoError>
+    let profileTheme: Signal<ProfileColors?, NoError>
     let analyticsContext: AnalyticsContext
     private(set) weak var historyView: LoomView?
     let rows: any PeerMediaChatRowsHost
@@ -242,6 +233,7 @@ final class PeerMediaChatRowsDriver {
     private var update: ((Value) -> Void)?
     private var lastScrollY: CGFloat = 0
     private var restoringScroll = false
+    private var onSearch: (String) -> Void = { _ in }
 
     var canPage: () -> Bool = { true }
     var onVoted: ((MessageId, TelegramMediaPoll) -> Void)?
@@ -252,7 +244,7 @@ final class PeerMediaChatRowsDriver {
         context: Context,
         peerId: PeerId,
         isEmbeddedInProfile: Bool,
-        profileTheme: Signal<PeerMediaProfileColors?, NoError>,
+        profileTheme: Signal<ProfileColors?, NoError>,
         analyticsContext: AnalyticsContext?,
         config: Config
     ) {
@@ -275,24 +267,46 @@ final class PeerMediaChatRowsDriver {
         rows.clean()
     }
 
-    private(set) var data: PeerMediaHistoryData?
-
     func configuration(search: @escaping (String) -> Void = { _ in }) -> LoomScreenConfiguration? {
-        guard var config = rows.configuration, let appContext = context as? any LoomAppDataAccountProviding else { return nil }
-        let (backend, data) = appContext.loomAppData.mediaHistory(peerId: peerId, saved: self.config.isSavedMessages, observe: { update in
-            guard let screen = self.screen else { return {} }
-            return self.subscribe(screen, update: update)
-        }, page: { if let direction = PeerMediaHistoryDirection(rawValue: $0) { self.schedulePage(direction) } },
-        vote: vote, close: closePoll, reveal: revealMedia, search: search)
-        self.data = data
+        guard var config = rows.configuration else { return nil }
+        onSearch = search
         let attach = config.configure
         config.configure = { [self] page in
             attach?(page)
             screen = page as? LoomScreenController
-            _ = screen?.hostObject("mediaHistory") { backend }
+            _ = screen?.hostObject("page") { self }
         }
         return config
     }
+
+    func observe(_ read: LoomReadRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
+        guard read.operation == (config.isSavedMessages ? .mediaSavedMessages : .mediaPolls) else { return nil }
+        guard let screen else { return {} }
+        return subscribe(screen) { emit(LoomAppDataUpdate($0)) }
+    }
+
+    func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
+        guard action.operation.rawValue.hasPrefix(config.isSavedMessages ? "peerMediaSavedMessages." : "peerMediaPolls.") else { return false }
+        switch action.fields {
+        case .pollsPage(let direction), .savedPage(let direction):
+            if let direction = PeerMediaHistoryDirection(rawValue: direction) { schedulePage(direction) }
+        case .savedSearch(let query):
+            onSearch(query)
+        case .pollsClose(let row), .savedClose(let row):
+            closePoll(row: row)
+        case .pollsReveal(let row):
+            revealMedia(row: row)
+        case .savedReveal(let row, let message):
+            revealMedia(row: row, messageKey: message)
+        case .pollsVote(let row, let items, let submit), .savedVote(let row, let items, let submit):
+            if let options = LoomAppData.pollOptions(.list(items)) { vote(row: row, options: options, submit: submit, call: call) }
+        default:
+            return false
+        }
+        return true
+    }
+
+    func write(_ write: LoomWriteRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool { false }
 
     private weak var screen: LoomScreenController?
 
@@ -306,7 +320,6 @@ final class PeerMediaChatRowsDriver {
     }
 
     private func subscribe(_ screen: LoomScreenController, update: @escaping (Value) -> Void) -> () -> Void {
-        guard let data else { return {} }
         self.update = update
         historyView = screen.loomView
         if !config.isSavedMessages || screen.analyticsContext == nil { screen.analyticsContext = analyticsContext }
@@ -347,7 +360,7 @@ final class PeerMediaChatRowsDriver {
                 self.publish()
             }))
         }
-        disposables.add((data.peer |> deliverOnMainQueue).startStrict(next: { [weak self] peer in
+        disposables.add((context.engine.data.subscribe(EngineItem.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStrict(next: { [weak self] peer in
             self?.rows.updateMainPeer(peer?._asPeer())
         }))
         let tag = config.tag.map { HistoryViewInputTag.tag($0) }
@@ -434,7 +447,7 @@ final class PeerMediaChatRowsDriver {
     }
 
     func vote(row: Int, options: [Data], submit: Bool, call: LoomCall) {
-        guard let data, let message = entry(in: row)?.message,
+        guard let message = entry(in: row)?.message,
               let poll = message.media.first(where: { $0 is TelegramMediaPoll }) as? TelegramMediaPoll,
               options.allSatisfy({ option in poll.options.contains { $0.opaqueIdentifier == option } }),
               pollRequests[message.id] == nil else { return }
@@ -447,14 +460,15 @@ final class PeerMediaChatRowsDriver {
         untrackedCloseRequests.removeValue(forKey: id)?.dispose()
         let pending = MetaDisposable()
         pollRequests[id] = pending
-        let request = data.vote(id, options) |> deliverOnMainQueue
+        let engine = context.engine
+        let request = engine.messages.requestMessageSelectPollOption(messageId: id, opaqueIdentifiers: options) |> deliverOnMainQueue
         if options.isEmpty { call.send("pollRetraction", [.int(row), .bool(true)]) }
         let isSaved = config.isSavedMessages
         let result = request
             |> map { VoteOutcome.applied($0) }
             |> `catch` { error -> Signal<VoteOutcome, NoError> in
                 if isSaved, case .restrictedToSubscribers = error {
-                    return data.message(id) |> map { message in
+                    return engine.data.get(EngineItem.Messages.Message(id: id)) |> map { message in
                         guard let message = message?._asMessage(), let poll = message.anyMedia as? TelegramMediaPoll else { return .failed(nil) }
                         return .failed(SavedMessagesHistory.voteRestriction(poll: poll, chatPeer: message.peers[id.peerId]))
                     }
@@ -487,19 +501,19 @@ final class PeerMediaChatRowsDriver {
     }
 
     func closePoll(row: Int) {
-        guard let data, let message = entry(in: row)?.message,
+        guard let message = entry(in: row)?.message,
               !config.isSavedMessages || message.anyMedia is TelegramMediaPoll,
               pollRequests[message.id] == nil else { return }
         let id = message.id
+        let request = context.engine.messages.requestClosePoll(messageId: id)
         guard config.isSavedMessages else {
             untrackedCloseRequests.removeValue(forKey: id)?.dispose()
-            untrackedCloseRequests[id] = data.close(id).start()
+            untrackedCloseRequests[id] = request.start()
             return
         }
         let pending = MetaDisposable()
         pollRequests[id] = pending
-        let request = data.close(id) |> deliverOnMainQueue
-        pending.set(request.start(completed: { [weak self] in
+        pending.set((request |> deliverOnMainQueue).start(completed: { [weak self] in
             self?.finishVote(id)
         }))
     }

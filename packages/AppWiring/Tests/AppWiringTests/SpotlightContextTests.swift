@@ -103,6 +103,20 @@ final class SpotlightContextTests: WiringTestCase {
         withExtendedLifetime(spotlights) {}
     }
 
+    func testNothingIsFoundWhileTheAppIsLocked() throws {
+        let account = try open(1, "Ann", recent: [user(11, "Bob")])
+        var isLocked = true
+        let spotlights = SpotlightAccounts(index: index, isLocked: { isLocked })
+        spotlights.show([account], thumbnail: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertEqual(index.everShown, [])
+        for titles in [["Bob → Ann"], [], ["Bob → Ann"]] {
+            isLocked = titles.isEmpty
+            spotlights.update()
+            waitForTitles(titles)
+        }
+    }
+
     func testTheEntriesGoWithTheirOwner() throws {
         let account = try open(1, "Ann", recent: [user(11, "Bob")])
         var spotlights: SpotlightAccounts? = SpotlightAccounts(index: index)

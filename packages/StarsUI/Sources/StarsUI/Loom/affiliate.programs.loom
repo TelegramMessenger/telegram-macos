@@ -19,7 +19,6 @@ state sort = "profitability"
 state leaving = ""
 
 func sortTitle(key) = l10n(key == "date" ? "AffiliateProgram.SortSelectorDate" : key == "revenue" ? "AffiliateProgram.SortSelectorRevenue" : "AffiliateProgram.SortSelectorProfitability")
-func commission(value) = format.percent(value / 1000.0, value % 10 == 0 ? 0 : 1)
 func linkId(url) = url == nil ? "" : "connected:" + url
 func connectedURL(botId) = (first(source.connected, c => c.bot.id == botId) ?? ["url": nil]).url
 func programRow(p, url, id) = ["id": id, "peerId": p.bot.id, "title": affiliateBotTitle(p.bot), "avatar": p.bot.avatar, "commission": p.commission, "bonus": 0, "months": p.months, "linkURL": url, "participants": p.participants ?? 0]
@@ -83,7 +82,7 @@ on leaveConfirmed() {
 }
 
 component ProgramRow(program, connected, border) {
-    let fee = commission(program.commission)
+    let fee = affiliateCommission(program.commission)
     let term = affiliateDuration(program.months)
     let bonus = format.percent(program.bonus / 100.0)
     AffiliateProgramRow(title: program.title, avatar: program.avatar, fee: fee, term: term, bonus: program.bonus > 0 ? bonus : "", connected: connected, border: border)

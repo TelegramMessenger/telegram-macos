@@ -7,7 +7,7 @@ import LoomCore
 import LoomTelegramAddons
 import LoomAudioPayload
 import LoomModelPayload
-import LoomUI
+@_spi(LoomTools) import LoomUI
 import PlatformServices
 
 public struct LoomPluginSignature: Codable {
@@ -83,12 +83,6 @@ public struct LoomPluginPackage {
         return try LoomCompilerClient.shared.compilePlugin(source, sourceID: sourceID, modules: modules)
     }
 
-    public static func compileIsolatedReportingWarnings(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> (Document, [String]) {
-        guard LoomCompilerClient.isServiceBundled else { throw LoomPluginError.unavailable("Loom compiler service is missing") }
-        let result = try LoomCompilerClient.shared.compilePluginReportingWarnings(source, sourceID: sourceID, modules: modules)
-        return (result.document, result.warnings.map { "\(sourceID):\($0.line):\($0.column): \($0.message)" })
-    }
-
     public static func compileMessageIsolated(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver) throws -> Document {
         guard LoomCompilerClient.isServiceBundled else { throw LoomPluginError.unavailable("Loom compiler service is missing") }
         return try LoomCompilerClient.shared.compileWidget(source, sourceID: sourceID, modules: modules).document
@@ -102,10 +96,12 @@ public struct LoomPluginPackage {
 
     private static func compileInProcess(_ source: String, _ sourceID: String, _ modules: @escaping LoomModuleResolver,
                                          libraries: LoomLibraries, trust: LoomTrust) throws -> Document {
-        guard let prelude = addonPrelude else {
-            return try LoomCompiler.compile(source, libraries: libraries, trust: trust, modules: modules, sourceID: sourceID)
-        }
-        return try LoomCompiler.compile(source, prelude: prelude, libraries: libraries, trust: trust, modules: modules, sourceID: sourceID)
+        let checks = LoomCompilation.requestsPerformanceChecks
+        var found: [LoomCompilation.Failure] = []
+        let document = try LoomCompiler.compile(source, prelude: addonPrelude ?? LoomCompiler.PreparedPrelude(""), libraries: libraries, trust: trust, modules: modules, sourceID: sourceID,
+                                                performanceChecks: checks, warnings: checks ? { found.append($0.failure) } : nil)
+        if checks { LoomCompilation.lastWarnings = found }
+        return document
     }
 
     package static func largeStackCompiler(fallback: Error) -> Compile {

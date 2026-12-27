@@ -4,7 +4,7 @@ import TelegramTheme
 import TelegramUtils
 
 extension Message {
-    public func newReactions(with reaction: UpdateMessageReaction, isTags: Bool) -> [UpdateMessageReaction] {
+    func newReactions(with reaction: UpdateMessageReaction, isTags: Bool) -> [UpdateMessageReaction] {
         var updated:[UpdateMessageReaction] = []
         if let reactions = self.effectiveReactions(isTags: isTags) {
             updated = ChatReactionsLayout.ordered(reactions).compactMap { value in

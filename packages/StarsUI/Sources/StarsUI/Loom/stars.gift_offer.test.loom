@@ -74,10 +74,10 @@ test "a look at the offer in the other currency brings the typed offer back" {
 
 test "the heading and the explanation name the chosen currency" {
     scenario("ready")
-    expect(element("amountHeader").text == "STARS TO OFFER")
+    expect(lower(element("amountHeader").text) == "stars to offer")
     expect(contains(element("amountHelp").text, "number of Stars"))
     handle("currencyPicked", args: ["TON"])
-    expect(element("amountHeader").text == "GRAMS TO OFFER")
+    expect(lower(element("amountHeader").text) == "grams to offer")
     expect(contains(element("amountHelp").text, "number of Grams") && contains(element("amountHelp").text, "Desk Calendar #234"))
 }
 

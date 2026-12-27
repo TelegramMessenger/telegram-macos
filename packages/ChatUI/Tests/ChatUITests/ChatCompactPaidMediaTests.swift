@@ -85,7 +85,6 @@ extension ChatHistoryMediaModeTests {
 
     func testPaidMediaPreviewsAreDustedTilesWithUnlockButtonAndCaptionSupport() throws {
         applyMacEnglishStrings()
-        installChatDrawnRowsHooksIfNeeded()
         try cardContext { _, peer, interaction in
             func paidMsg(_ media: TelegramMediaPaidContent, text: String = "") -> Message {
                 makeChatTestMessage(stableId: 1, id: MessageId(peerId: peer.id, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1_800_000_000,

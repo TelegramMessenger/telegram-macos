@@ -41,8 +41,9 @@ struct NetpbmPicture {
         if kind >= 4 {
             guard cursor < header.count, Self.isSpace(header[cursor]) else { return nil }
             cursor += 1
-            guard let required = Self.binaryByteCount(kind: kind, width: width, height: height, maxval: maxval),
-                  data.count - cursor >= required else { return nil }
+            let row = kind == 4 ? ((width + 7) / 8, false) : width.multipliedReportingOverflow(by: (kind == 6 ? 3 : 1) * (maxval > 255 ? 2 : 1))
+            let required = row.0.multipliedReportingOverflow(by: height)
+            guard !row.1, !required.overflow, data.count - cursor >= required.partialValue else { return nil }
         } else {
             guard cursor < data.count else { return nil }
         }
@@ -56,15 +57,18 @@ struct NetpbmPicture {
         }
     }
 
-    private func pixels(isCancelled: () -> Bool) -> PlatformPixels? {
+    private func pixels(isCancelled: () -> Bool) -> [UInt8]? {
         let bytes = [UInt8](data)
         var rgba = [UInt8](repeating: 255, count: width * height * 4)
         var cursor = dataOffset
         let rowBytes = (width + 7) / 8
         let wide = maxval > 255
         let stride = wide ? 2 : 1
-        func readBinary(_ at: Int) -> Int {
-            wide ? (Int(bytes[at]) << 8) | Int(bytes[at + 1]) : Int(bytes[at])
+        func nextSample() -> UInt8? {
+            guard kind >= 4 else { return Self.nextSample(bytes, cursor: &cursor, maxval: maxval).map { Self.scale($0, maxval: maxval) } }
+            let raw = wide ? (Int(bytes[cursor]) << 8) | Int(bytes[cursor + 1]) : Int(bytes[cursor])
+            cursor += stride
+            return raw <= maxval ? Self.scale(raw, maxval: maxval) : nil
         }
         for y in 0 ..< height {
             if isCancelled() { return nil }
@@ -83,39 +87,18 @@ struct NetpbmPicture {
                     let gray: UInt8 = bit == 0 ? 255 : 0
                     (r, g, b) = (gray, gray, gray)
                 case 2, 5:
-                    let raw: Int
-                    if kind == 2 {
-                        guard let next = Self.nextSample(bytes, cursor: &cursor, maxval: maxval) else { return nil }
-                        raw = next
-                    } else {
-                        raw = readBinary(cursor)
-                        guard raw <= maxval else { return nil }
-                        cursor += stride
-                    }
-                    let gray = Self.scale(raw, maxval: maxval)
+                    guard let gray = nextSample() else { return nil }
                     (r, g, b) = (gray, gray, gray)
                 case 3, 6:
-                    let rv: Int, gv: Int, bv: Int
-                    if kind == 3 {
-                        guard let nr = Self.nextSample(bytes, cursor: &cursor, maxval: maxval),
-                              let ng = Self.nextSample(bytes, cursor: &cursor, maxval: maxval),
-                              let nb = Self.nextSample(bytes, cursor: &cursor, maxval: maxval) else { return nil }
-                        (rv, gv, bv) = (nr, ng, nb)
-                    } else {
-                        rv = readBinary(cursor)
-                        gv = readBinary(cursor + stride)
-                        bv = readBinary(cursor + stride * 2)
-                        guard rv <= maxval, gv <= maxval, bv <= maxval else { return nil }
-                        cursor += stride * 3
-                    }
-                    (r, g, b) = (Self.scale(rv, maxval: maxval), Self.scale(gv, maxval: maxval), Self.scale(bv, maxval: maxval))
+                    guard let red = nextSample(), let green = nextSample(), let blue = nextSample() else { return nil }
+                    (r, g, b) = (red, green, blue)
                 default:
                     return nil
                 }
                 (rgba[p], rgba[p + 1], rgba[p + 2]) = (r, g, b)
             }
         }
-        return PlatformPixels(premultipliedRGBA: Data(rgba))
+        return rgba
     }
 
     private static func isSpace(_ byte: UInt8) -> Bool {
@@ -125,26 +108,6 @@ struct NetpbmPicture {
     private static func scale(_ value: Int, maxval: Int) -> UInt8 {
         if maxval == 255 { return UInt8(value) }
         return UInt8((value * 255 + maxval / 2) / maxval)
-    }
-
-    private static func binaryByteCount(kind: Int, width: Int, height: Int, maxval: Int) -> Int? {
-        let rowBytes: Int
-        let overflow: Bool
-        switch kind {
-        case 4:
-            (rowBytes, overflow) = ((width + 7) / 8, false)
-        case 5:
-            (rowBytes, overflow) = width.multipliedReportingOverflow(by: maxval > 255 ? 2 : 1)
-        case 6:
-            let (samples, o1) = width.multipliedReportingOverflow(by: 3)
-            let (bytes, o2) = samples.multipliedReportingOverflow(by: maxval > 255 ? 2 : 1)
-            (rowBytes, overflow) = (bytes, o1 || o2)
-        default:
-            return nil
-        }
-        guard !overflow else { return nil }
-        let (total, totalOverflow) = rowBytes.multipliedReportingOverflow(by: height)
-        return totalOverflow ? nil : total
     }
 
     private static func skipASCII(_ bytes: [UInt8], cursor: inout Int) -> Bool {

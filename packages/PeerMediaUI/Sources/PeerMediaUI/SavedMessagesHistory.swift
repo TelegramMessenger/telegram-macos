@@ -1,3 +1,4 @@
+import FeatureNavigation
 import AppAnalytics
 import ChatHistoryModel
 import Foundation
@@ -8,6 +9,7 @@ import Postbox
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
+import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
 
@@ -32,7 +34,7 @@ final class SavedMessagesHistory {
         context: Context,
         peerId: PeerId,
         isEmbeddedInProfile: Bool,
-        profileTheme: Signal<PeerMediaProfileColors?, NoError>,
+        profileTheme: Signal<ProfileColors?, NoError>,
         analyticsContext: AnalyticsContext?
     ) {
         self.driver = PeerMediaChatRowsDriver(
@@ -60,9 +62,9 @@ final class SavedMessagesHistory {
             }
         }
         driver.subscribeExtra = { [weak self] disposables in
-            guard let self, let data = self.driver.data else { return }
-            disposables.add(data.refreshTags.startStrict())
-            let wallpaper = data.wallpaper |> distinctUntilChanged
+            guard let self else { return }
+            disposables.add(context.engine.stickers.refreshSavedMessageTags(subPeerId: peerId).startStrict())
+            let wallpaper = context.engine.data.subscribe(EngineItem.Peer.Wallpaper(id: peerId)) |> distinctUntilChanged
             let presentation = combineLatest(appearanceSignal, wallpaper, accountChatThemes(for: context), profileTheme) |> deliverOnMainQueue
             disposables.add(presentation.start(next: { [weak self] appearance, wallpaper, chatThemes, profile in
                 guard let self else { return }
@@ -144,8 +146,9 @@ final class SavedMessagesHistory {
         if let view = driver.historyView, let scroll = view.firstScroll() {
             view.scroll(scroll, toOffset: 0, animated: false)
         }
-        guard !query.isEmpty, let data = driver.data else { return }
-        let signal = data.search(query)
+        guard !query.isEmpty else { return }
+        let location: SearchMessagesLocation = .peer(peerId: driver.context.peerId, fromId: nil, tags: nil, reactions: nil, threadId: driver.peerId.toInt64(), minDate: nil, maxDate: nil)
+        let signal = (driver.context.engine.messages.searchMessages(location: location, query: query, state: nil) |> map { $0.0.messages })
             |> delay(0.2, queue: .concurrentBackgroundQueue())
             |> deliverOnMainQueue
         searchRequest.set(signal.start(next: { [weak self] result in

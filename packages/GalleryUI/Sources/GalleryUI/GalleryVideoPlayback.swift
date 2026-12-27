@@ -52,7 +52,9 @@ final class GalleryVideoPlayback {
     private var captions: VideoCaptionSession?
     private var previewSeq: Int = 0
     private var currentStatus: MediaPlayerStatus?
-    var viewportSize = CGSize(width: 640, height: 360)
+    var viewportSize = CGSize(width: 640, height: 360) {
+        didSet { if viewportSize != oldValue { refreshCaptions() } }
+    }
     private var lastControlsPanelRect: (rect: NSRect, viewport: NSSize)?
     private let adReport = MetaDisposable()
     private var adMenuToken: UUID?
@@ -246,9 +248,10 @@ final class GalleryVideoPlayback {
     }
 
     func setStatus(_ status: MediaPlayerStatus) {
-        let hadDuration = (currentStatus?.duration ?? 0) > 0
+        let previous = currentStatus
         currentStatus = status
-        if captionFile != nil && captions == nil && !hadDuration && status.duration > 0 { restoreCaptions() }
+        if captionFile != nil && captions == nil && (previous?.duration ?? 0) <= 0 && status.duration > 0 { restoreCaptions() }
+        if status.status != previous?.status || status.status != .playing && status.timestamp != previous?.timestamp { refreshCaptions() }
         _ = loomView?.handle("playerSample", [PlayerSample(status).loomValue, .record(optionsPatch())])
     }
 
@@ -355,6 +358,8 @@ final class GalleryVideoPlayback {
         return duration.isFinite && duration > 0 && duration < 1e9 ? duration : nil
     }
 
+    func refreshCaptions() { captions?.update() }
+
     private func stopCaptions() {
         captions = nil
         set(["captionFrame": .null, "captionDownloading": .bool(false), "captionInset": .int(0)])
@@ -369,13 +374,14 @@ final class GalleryVideoPlayback {
     private func restoreCaptions(requested: Bool = false) {
         guard #available(macOS 10.15, *), captions == nil, let file = captionFile, let duration = captionDuration,
               requested || SpeechModels.shared.videoCaptions else { return }
-        let controller = VideoCaptionsController(engine: context.engine, file: file, duration: duration, requested: requested)
+        let controller = VideoCaptionsSession(engine: context.engine, file: file, duration: duration, requested: requested)
         captions = controller
         controller.clock = { [weak self] in
             guard let self, !self.isPipMode, let status = self.currentStatus else { return nil }
             let inset = Value.double(Double(self.captionInset?() ?? 0))
             if self.snapshot["captionInset"] != inset { self.set(["captionInset": inset]) }
-            return (status, self.viewportSize.width)
+            return VideoCaptionsClock(timestamp: status.timestamp, generationTimestamp: status.generationTimestamp, rate: Double(status.baseRate),
+                                      isPlaying: status.status == .playing, width: self.viewportSize.width)
         }
         controller.display = { [weak self] cue in
             let frame: Value = cue.map {

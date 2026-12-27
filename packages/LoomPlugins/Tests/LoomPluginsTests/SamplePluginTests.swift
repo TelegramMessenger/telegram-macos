@@ -25,6 +25,20 @@ final class SamplePluginTests: PluginArchiveTestCase {
         "focus-mode", "reminders", "link-collector", "gift-stars-tracker", "read-later"
     ]
 
+    private func sample(_ slug: String, backend: TelegramReadBackend, writes: TelegramMockEngine? = nil) throws -> LoomPluginRuntime {
+        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)))
+        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
+        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
+        return LoomPluginRuntime(registry: registry, backend: { backend }, writeBackend: { writes }, isPeerVisible: { _ in true })
+    }
+
+    private func open(_ runtime: LoomPluginRuntime, _ context: LoomPluginContext, entry: String? = "panel",
+                      size: CGSize = CGSize(width: 390, height: 900)) throws -> (LoomPluginSession, LoomView) {
+        let item = try XCTUnwrap(runtime.contributions(context).first { entry == nil || $0.entryID == entry })
+        let session = try runtime.open(item, context: context)
+        return (session, try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(origin: .zero, size: size))))
+    }
+
     func testSamplesKeepLoadedDataWhenTappingTheSelectedItem() throws {
         let cases: [(slug: String, tab: String?, id: String, slot: String)] = [
             ("smart-search", nil, "filter-files", "searchPage"),
@@ -37,19 +51,12 @@ final class SamplePluginTests: PluginArchiveTestCase {
             ("link-collector", "chats", "chat-peer:2:42", "linkPage")
         ]
         for (slug, tab, id, slot) in cases {
-            let folder = pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)
-            let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-            let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-            try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-            let backend = ChatPageBackend()
-            let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+            let runtime = try sample(slug, backend: ChatPageBackend())
             let peer = LoomPluginPeer(namespace: 2, id: 42)
-            let panel = try XCTUnwrap(package.manifest.extensions.first { $0.id == "panel" })
+            let panel = try XCTUnwrap(runtime.registry.records.first?.manifest.extensions.first { $0.id == "panel" })
             let context: LoomPluginContext = panel.point == .floatingPanel ? .floatingPanel(peer) : .sidePanel(peer, message: nil)
-            let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
-            let session = try runtime.open(item, context: context)
+            let (session, view) = try open(runtime, context, size: CGSize(width: 390, height: 2000))
             defer { session.cancel() }
-            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 2000)))
             if let tab { view.publish("tab", .string(tab)) }
 
             XCTAssertTrue(waitFor {
@@ -62,19 +69,11 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testSmartSearchKeepsDeletedSavedSearchesDeleted() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("smart-search", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        let backend = TelegramReadMockBackend(mode: .populated)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let runtime = try sample("smart-search", backend: TelegramReadMockBackend(mode: .populated))
         runtime.confirmAction = { _, _, _, _, _, done in done(true) }
         runtime.confirmLocalWrite = { _, _, done in done(true) }
-        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
-        let session = try runtime.open(item, context: context)
+        let (session, view) = try open(runtime, .sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil))
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
         view.publish("tab", "saved")
         func element(_ id: String) -> Element? {
             view.updateNow()
@@ -99,20 +98,13 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testRemindersFillsTheNoteFromTheNewlyChosenMessage() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("reminders", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        let backend = MessageTextBackend()
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let runtime = try sample("reminders", backend: MessageTextBackend())
         let peer = LoomPluginPeer(namespace: 2, id: 42)
         func context(_ id: Int32) -> LoomPluginContext {
             .floatingPanel(peer, message: LoomPluginMessage(peer: peer, namespace: 0, id: id))
         }
-        let item = try XCTUnwrap(runtime.contributions(context(1)).first { $0.entryID == "panel" })
-        let session = try runtime.open(item, context: context(1))
+        let (session, view) = try open(runtime, context(1))
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
 
         XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:1") })
         session.reinvoke(context(2))
@@ -152,10 +144,8 @@ final class SamplePluginTests: PluginArchiveTestCase {
             let entry = try XCTUnwrap(optionalPkg.manifest.extensions.first { $0.id == "panel" })
             let message = LoomPluginMessage(peer: LoomPluginPeer(namespace: 2, id: 42), namespace: 0, id: 7)
             let ctx = LoomPluginContext.fixture(for: entry, message: message, linkPayload: "test", commandArguments: "status")
-            let item = try XCTUnwrap(runtime.contributions(ctx).first { $0.entryID == "panel" })
-            let session = try runtime.open(item, context: ctx)
+            let (session, view) = try open(runtime, ctx, size: CGSize(width: 390, height: 560))
             defer { session.cancel() }
-            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 560)))
             view.updateNow()
             XCTAssertTrue(session.active, slug)
             XCTAssertEqual(mock.requests.count, 0, "\(slug) leaked reads while denied")
@@ -163,19 +153,11 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testQuickRepliesKeepsTheFormUntilTheSaveIsApproved() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("quick-replies", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        let backend = TelegramReadMockBackend(mode: .populated)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let runtime = try sample("quick-replies", backend: TelegramReadMockBackend(mode: .populated))
         var decisions: [(Bool) -> Void] = []
         runtime.confirmLocalWrite = { _, _, done in decisions.append(done) }
-        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
-        let session = try runtime.open(item, context: context)
+        let (session, view) = try open(runtime, .sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil))
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
         view.publish("tab", "create")
         view.publish("newTitle", "Greeting")
         view.publish("newSlug", "hello")
@@ -201,23 +183,17 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testInboxZeroMarkAllReadReachesAReplyNewerThanTheMention() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("inbox-zero", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
         let backend = TelegramReadMockBackend(mode: .loading)
         let writes = TelegramMockEngine(preset: .standard)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, writeBackend: { writes }, isPeerVisible: { _ in true })
+        let runtime = try sample("inbox-zero", backend: backend, writes: writes)
         var readUpTo: String?
         runtime.confirmWrite = { proposal, authority, completion in
             readUpTo = proposal.fields.first { $0.label == "Up to" }?.value
             completion(proposal.approve(hostAuthority: authority))
         }
         let context = LoomPluginContext.floatingPanel(LoomPluginPeer(namespace: 2, id: 42))
-        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
-        let session = try runtime.open(item, context: context)
+        let (session, view) = try open(runtime, context)
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
         func page(_ id: Int) -> Value {
             .record(["items": .list([.record(["id": .string("message:2:42:0:\(id)"), "peerId": .string("peer:2:42"),
                 "author": .record(["title": .string("Sam")]), "text": .string("Hi"), "timestamp": .int(id)])])])
@@ -234,17 +210,10 @@ final class SamplePluginTests: PluginArchiveTestCase {
 
     func testPagedSamplesKeepEarlierRowsWhenLoadingMore() throws {
         for (slug, row) in [("link-collector", "link-"), ("smart-search", "hit-")] {
-            let folder = pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)
-            let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-            let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-            try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-            let backend = TwoPageBackend()
-            let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+            let runtime = try sample(slug, backend: TwoPageBackend())
             let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-            let item = try XCTUnwrap(runtime.contributions(context).first)
-            let session = try runtime.open(item, context: context)
+            let (session, view) = try open(runtime, context, entry: nil)
             defer { session.cancel() }
-            let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
             func shows(_ id: String) -> Bool {
                 view.updateNow()
                 return view.element(id: id) != nil
@@ -260,18 +229,11 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testSmartSearchRefreshKeepsAPinMadeWhileCountsArePending() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("smart-search", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        let backend = HeldCountBackend()
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let backend = HeldBackend(.searchCount, holds: false)
+        let runtime = try sample("smart-search", backend: backend)
         runtime.confirmLocalWrite = { _, _, done in done(true) }
-        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
-        let session = try runtime.open(item, context: context)
+        let (session, view) = try open(runtime, .sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil))
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
         view.publish("tab", "saved")
         func tap(_ id: String) throws {
             view.updateNow()
@@ -283,7 +245,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
             return nil
         }
 
-        backend.holdsCounts = true
+        backend.holds = true
         try tap("refresh-saved-counts")
         XCTAssertTrue(waitFor { !backend.held.isEmpty })
         try tap("pin-preset-links")
@@ -297,13 +259,9 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testTerminalKeepsTheOpenedChatWhenTheMenuChatJoinsTheList() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("terminal", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
         let backend = TelegramReadMockBackend(mode: .loading)
         let composer = FakeComposerBackend()
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let runtime = try sample("terminal", backend: backend)
         runtime.composerBackend = { composer }
         let (_, page, _) = try openPluginTestPage(runtime, directoryPrefix: "loom-sample-", theme: .dark,
                                                   context: .page(LoomPluginPeer(namespace: 0, id: 8)))
@@ -326,29 +284,16 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
     }
 
-    private func waitFor(_ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: 5)
-        while !condition(), Date() < deadline { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05)) }
-        return condition()
-    }
-
     func testRemindersWidgetDoneCancelsTheScheduledNotification() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("reminders", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        let backend = TelegramReadMockBackend(mode: .populated)
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
-        let id = package.manifest.id
+        let runtime = try sample("reminders", backend: TelegramReadMockBackend(mode: .populated))
+        let registry = runtime.registry, record = try XCTUnwrap(registry.records.first), id = record.manifest.id
         let notification = LoomPluginScheduledNotification(id: "rem-1", fireAt: Int(Date().timeIntervalSince1970) + 900, title: "Reply")
-        XCTAssertTrue(try registry.scheduleNotification(notification, plugin: id, digest: package.digest))
+        XCTAssertTrue(try registry.scheduleNotification(notification, plugin: id, digest: record.digest))
         var confirmations = 0
         runtime.confirmLocalWrite = { _, _, done in confirmations += 1; done(true) }
         let context = LoomPluginContext.widget(LoomPluginPeer(namespace: 2, id: 42), size: .compact)
-        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "widget" })
-        let session = try runtime.open(item, context: context)
+        let (session, view) = try open(runtime, context, entry: "widget", size: CGSize(width: 320, height: 320))
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 320, height: 320)))
 
         XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "wdone-rem-1") != nil })
         XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "wdone-rem-1"))))
@@ -358,19 +303,13 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testTranslateSummarizeDropsResultsOfThePreviousMessage() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("translate-summarize", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
-        let backend = HeldTranslationBackend()
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
+        let backend = HeldBackend(.messagesTranslate)
+        let runtime = try sample("translate-summarize", backend: backend)
         let peer = LoomPluginPeer(namespace: 2, id: 42)
         let first = LoomPluginContext.messageMenu(LoomPluginMessage(peer: peer, namespace: 0, id: 7))
         let second = LoomPluginContext.messageMenu(LoomPluginMessage(peer: peer, namespace: 0, id: 8))
-        let item = try XCTUnwrap(runtime.contributions(first).first { $0.entryID == "menu" })
-        let session = try runtime.open(item, context: first)
+        let (session, view) = try open(runtime, first, entry: "menu")
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
 
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
         XCTAssertTrue(view.handle("recheck"))
@@ -391,17 +330,10 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 
     func testChatInsightsRangesEndToday() throws {
-        let folder = pluginSamplesDirectory().appendingPathComponent("chat-insights", isDirectory: true)
-        let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(folder))
-        let registry = try LoomPluginRegistry(pluginTestRoot: pluginTestDirectory(prefix: "loom-sample-"))
-        try registry.install(registry.prepare(package), consent: Set(package.manifest.permissions.map(\.id)))
         let backend = RangeBackend()
-        let runtime = LoomPluginRuntime(registry: registry, backend: { backend }, isPeerVisible: { _ in true })
-        let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-        let item = try XCTUnwrap(runtime.contributions(context).first { $0.entryID == "panel" })
-        let session = try runtime.open(item, context: context)
+        let runtime = try sample("chat-insights", backend: backend)
+        let (session, view) = try open(runtime, .sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil))
         defer { session.cancel() }
-        let view = try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(x: 0, y: 0, width: 390, height: 900)))
         func queries(days: Int32) -> Bool {
             view.updateNow()
             let end = Int32(Date().timeIntervalSince1970) / 86400 * 86400 + 86399
@@ -418,13 +350,17 @@ final class SamplePluginTests: PluginArchiveTestCase {
     }
 }
 
-private final class HeldTranslationBackend: TelegramReadBackend {
+private final class HeldBackend: TelegramReadBackend {
     private let mock = TelegramReadMockBackend(mode: .populated)
-    private(set) var held: [() -> Void] = []
+    private let source: TelegramReadSource
+    var holds: Bool
+    var held: [() -> Void] = []
+
+    init(_ source: TelegramReadSource, holds: Bool = true) { (self.source, self.holds) = (source, holds) }
 
     func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
                emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        guard source == .messagesTranslate else {
+        guard holds, source == self.source else {
             return mock.start(source, arguments: arguments, emit: emit, complete: complete)
         }
         held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
@@ -462,21 +398,6 @@ private final class TwoPageBackend: TelegramReadBackend {
             "items": rows, "messages": rows, "totalCount": .int(2), "isComplete": .bool(!first),
             "hasEarlier": .bool(first), "hasLater": .bool(!first), "nextCursor": first ? .string("m:2:42:0:2:1795342800") : .null,
         ]))
-        return {}
-    }
-}
-
-private final class HeldCountBackend: TelegramReadBackend {
-    private let mock = TelegramReadMockBackend(mode: .populated)
-    var holdsCounts = false
-    var held: [() -> Void] = []
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        guard holdsCounts, source == .searchCount else {
-            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
-        }
-        held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
         return {}
     }
 }

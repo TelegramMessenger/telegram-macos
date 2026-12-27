@@ -7,6 +7,7 @@ import InAppSettings
 import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
+import TelegramMedia
 import Postbox
 import TelegramTheme
 import TelegramContext
@@ -86,7 +87,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private var statusEffectSeq = 0
     private var statusEffectUpdate: ((Value) -> Void)?
     private var statusFlightOverlay: LoomWindowOverlay?
-    private weak var avatarVideoLayer: (any SettingsAvatarVideoLayer)?
+    private weak var avatarVideoLayer: SettingsRootAvatarVideoLayer?
     private let peerPhotosDisposable = MetaDisposable()
     private(set) weak var screen: LoomScreenController?
     private var update: ((Value) -> Void)?
@@ -502,8 +503,8 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
     private func videoLayer(_ element: Element) -> LoomHostedLayer? {
         let key = element.style.image.split(separator: ":", maxSplits: 2)
         guard key.count == 3, key[0] == "settingsRootVideo", let video = headerVideo,
-              key[2] == video.resource.id.stringRepresentation,
-              let layer = SettingsHooks.makeAvatarVideoLayer(context, video, String(key[1])) else { return nil }
+              key[2] == video.resource.id.stringRepresentation else { return nil }
+        let layer = SettingsRootAvatarVideoLayer(context: context, video: video, visibleAncestorID: String(key[1]))
         avatarVideoLayer = layer
         return layer
     }
@@ -628,5 +629,36 @@ final class SettingsRootImages {
         guard name.hasPrefix(Self.prefix) else { return nil }
         let parts = name.split(separator: ":", maxSplits: 2)
         return parts.count == 3 ? botIcons[String(parts[2])] : nil
+    }
+}
+
+private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomLayerProvider {
+    private let player: MediaPlayer
+    private let surface = MediaPlayerSurface()
+    private weak var host: PlatformHost?
+    private var isPlaying = false
+    let playsMedia = true
+    let playbackVisibleAncestorID: String?
+    var nativeContent: LoomHostLayer { surface.layer }
+
+    init(context: any AccountContextProtocol, video: TelegramMediaImage.VideoRepresentation, visibleAncestorID: String) {
+        playbackVisibleAncestorID = visibleAncestorID
+        player = MediaPlayer(postbox: context.account.postbox, userLocation: .peer(context.peerId), userContentType: .avatar, reference: MediaResourceReference.standalone(resource: video.resource), streamable: true, video: true, preferSoftwareDecoding: false, enableSound: false, fetchAutomatically: true)
+        player.actionAtEnd = .loop(nil)
+        player.attachPlayerSurface(surface)
+        if let timestamp = video.startTimestamp { player.seek(timestamp: timestamp) }
+    }
+
+    func attached(to host: LoomHost?) { self.host = host as? PlatformHost }
+
+    func update(_ element: Element, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
+
+    func seekToStart() { player.seek(timestamp: 0) }
+
+    func setPlayable(_ playable: Bool) {
+        let shouldPlay = playable && host?.hostWindow?.isKeyWindow == true
+        guard shouldPlay != isPlaying else { return }
+        isPlaying = shouldPlay
+        if shouldPlay { player.play() } else { player.pause() }
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public struct LinuxThemeIcon: Equatable {
     public let identifier: String
@@ -187,12 +188,7 @@ enum LinuxFileIcons {
         }
 
         static func contents(_ path: String, limit: Int = 16 * 1024 * 1024) -> Data? {
-            let path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-            guard (try? FileManager.default.attributesOfItem(atPath: path))?[.type] as? FileAttributeType == .typeRegular,
-                  let file = FileHandle(forReadingAtPath: path) else { return nil }
-            defer { file.closeFile() }
-            let data = file.readData(ofLength: limit + 1)
-            return data.count <= limit ? data : nil
+            Platform.current.regularFiles.readFile(URL(fileURLWithPath: path).resolvingSymlinksInPath(), maximumBytes: limit).map { Data($0.bytes) }
         }
 
         private static func validName<S: StringProtocol>(_ name: S) -> Bool {

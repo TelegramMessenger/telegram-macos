@@ -98,8 +98,8 @@ SettingsPage(sections: [
         ["kind": "archived", "id": "archived"],
         ["kind": "customEmoji", "id": "customEmoji", "hidden": emojiPacks != nil && count(emojiPacks) == 0],
         ["kind": "quick", "id": "quickReaction", "hidden": quick != nil && quickMedia() == ""]]],
-    ["table": true, "footer": l10n("InstalledStickers.DynamicPackOrderInfo"), "rows": [["kind": "dynamicOrder", "id": "dynamicPackOrder"]]],
-    ["id": "packs", "gap": 16, "table": true, "header": l10n("InstalledStickers.PacksTitle"), "footer": l10n("InstalledStickers.Descrpiption")]
+    ["footer": l10n("InstalledStickers.DynamicPackOrderInfo"), "rows": [["kind": "dynamicOrder", "id": "dynamicPackOrder"]]],
+    ["id": "packs", "header": l10n("InstalledStickers.PacksTitle"), "footer": l10n("InstalledStickers.Descrpiption")]
 ]) {
     slot row(r) {
         if r.kind == "suggest" {

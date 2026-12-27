@@ -8,7 +8,6 @@ import Postbox
 import TelegramCore
 import TelegramTheme
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 final class ChatLoomDrawnRichTextTests: ChatUITestCase {

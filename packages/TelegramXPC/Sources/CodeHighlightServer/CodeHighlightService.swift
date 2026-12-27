@@ -77,14 +77,7 @@ public enum CodeHighlightService {
     }
 
     static func loadGrammarData(from url: URL, maximumBytes: Int = maximumGrammarBytes) -> Data? {
-        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]),
-              values.isRegularFile == true,
-              values.isSymbolicLink != true,
-              let size = values.fileSize,
-              size > 0,
-              size <= maximumBytes,
-              let data = try? Data(contentsOf: url), data.count <= maximumBytes else { return nil }
-        return data
+        Platform.current.regularFiles.readFile(url, maximumBytes: maximumBytes).map { Data($0.bytes) }
     }
 
     static func loadTokenizer(from candidates: [URL], maximumBytes: Int = maximumGrammarBytes) -> CodeHighlightTokenizer? {

@@ -12,12 +12,12 @@ func qrStudioTintKey(_ color: PlatformColor?) -> String {
 }
 
 private let qrStudioPhasedFrames = NSMapTable<NSString, QrStudioExportSticker>.strongToWeakObjects()
-private let qrStudioPhasedEpoch = ProcessInfo.processInfo.systemUptime
+private let qrStudioPhasedEpoch = LoomHostClock.now
 
 private extension QrStudioExportSticker {
     func play(on layer: SimpleLayer, key: String, group: Int, epoch: Double, paused: Bool, first: Bool) {
         let plan = qrStudioMotion("frames", .int(frames.count), .double(period), .int(group), .int(qrStudioPhaseGroupCount),
-            .double(epoch), .double(ProcessInfo.processInfo.systemUptime), .bool(paused), .bool(first))
+            .double(epoch), .double(LoomHostClock.now), .bool(paused), .bool(first))
         LoomHostedKeyframes.sequence(plan, frames: frames, on: layer, key: key)
     }
 }
@@ -163,7 +163,7 @@ final class QrStudioPlaneLayer: SimpleLayer {
     private func apply(_ sticker: QrStudioExportSticker) {
         self.sticker = sticker
         qrStudioNoActions {
-            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: ProcessInfo.processInfo.systemUptime, paused: false, first: false)
+            sticker.play(on: self, key: Self.animationKey, group: 0, epoch: LoomHostClock.now, paused: false, first: false)
         }
     }
 }

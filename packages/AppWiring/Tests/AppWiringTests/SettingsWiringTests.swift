@@ -18,8 +18,8 @@ final class SettingsWiringTests: WiringTestCase {
         AppActions.unregister(.settingsDownloadAndApplyCloudTheme)
         AppHooks.install { nil }
         let context = try account()
-        XCTAssertNotNil(SettingsHooks.makeDrawnChatPreview(context, false))
-        XCTAssertNotNil(SettingsHooks.makeThemeChatPreview(context, true))
+        XCTAssertNotNil(AppActions.perform(.chatPreview, context, .settings))
+        XCTAssertNotNil(AppActions.perform(.chatPreview, context, .editor))
         XCTAssertTrue(AppActions.isRegistered(.settingsDownloadAndApplyCloudTheme))
     }
 
@@ -38,14 +38,14 @@ final class SettingsWiringTests: WiringTestCase {
     }
 
     func testTheStatesOfAVideoAvatarReachTheSettingsPageInOrder() {
-        let states: [VideoAvatarGeneratorState] = [.start(thumb: "/missing/thumb.jpg"), .progress(0.5), .complete(thumb: "/missing/thumb.jpg", video: "/missing/film.mp4", keyFrame: 1.5), .error]
-        var received: [SettingsAvatarVideoState] = []
+        let states: [VideoAvatarState] = [.start(thumb: "/missing/thumb.jpg"), .progress(0.5), .complete(thumb: "/missing/thumb.jpg", video: "/missing/film.mp4", keyFrame: 1.5), .error]
+        var received: [VideoAvatarState] = []
         let done = expectation(description: "all states")
-        let subscription = (settingsAvatarVideoImages(Signal<VideoAvatarGeneratorState, NoError> { subscriber in
+        let subscription = (prepareAvatarVideoImages(Signal<VideoAvatarState, NoError> { subscriber in
             states.forEach(subscriber.putNext)
             subscriber.putCompletion()
             return EmptyDisposable
-        })).start(next: { received.append($0.0) }, completed: { done.fulfill() })
+        }, includeCompleted: true)).start(next: { received.append($0.0) }, completed: { done.fulfill() })
         wait(for: [done], timeout: 30)
         subscription.dispose()
         XCTAssertEqual(received, [.start(thumb: "/missing/thumb.jpg"), .progress(0.5), .complete(thumb: "/missing/thumb.jpg", video: "/missing/film.mp4", keyFrame: 1.5), .error])

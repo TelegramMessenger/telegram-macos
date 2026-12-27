@@ -39,7 +39,7 @@ static int lumaOf(CallEngineID video, const CallEngineFrameInfo &info) {
     if (!info.isNative) {
         std::vector<uint8_t> bytes(static_cast<size_t>(info.strideY) * static_cast<size_t>(info.height));
         call_engine_copy_plane(video, 0, bytes.data(), bytes.size());
-        return bytes[bytes.size() / 2 + 8];
+        return 16 + bytes[bytes.size() / 2 + 8] * 219 / 255;
     }
     CVPixelBufferRef pixels = call_engine_pixels(video);
     CVPixelBufferLockBaseAddress(pixels, kCVPixelBufferLock_ReadOnly);

@@ -34,6 +34,7 @@ private func cloneMediaFileSnapshot(_ file: FileHandle, _ path: String) -> Bool 
 
 public final class IsolatedMediaFileInput: MediaDecodeInputSource {
     public static let maximumRead = 512 * 1024
+    private static let identities = MemoryCache<String, (size: Int64, identity: String)>(maximumCount: 64)
     private let queue = DispatchQueue(label: "org.telegram.media.file-input", qos: .userInitiated)
     private let reader: MediaBoxFileReader
     public let size: Int64
@@ -42,7 +43,8 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
     public init?(path: String, cancellation: MediaDecodeOpenCancellation? = nil) {
         guard cancellation?.isCancelled != true, let key = isolatedMediaFile(path)?.identity,
               let reader = MediaBoxContent.reader(path: path), reader.contentSize > 0 else { return nil }
-        guard let identity = IsolatedMediaIdentityCache.shared.identity(key, size: reader.contentSize) ?? Self.contentIdentity(reader: reader, path: path, key: key, cancellation: cancellation) else { return nil }
+        let known = Self.identities.value(forKey: key).flatMap { $0.size == reader.contentSize ? $0.identity : nil }
+        guard let identity = known ?? Self.contentIdentity(reader: reader, path: path, key: key, cancellation: cancellation) else { return nil }
         self.reader = reader
         self.size = reader.contentSize
         self.identity = identity
@@ -62,7 +64,7 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
         }
         let identity = "content:" + SHA256Digest.hexadecimal(hash.finalize())
         if isolatedMediaFile(path)?.identity == key {
-            IsolatedMediaIdentityCache.shared.store(key, size: reader.contentSize, identity: identity)
+            identities.insert((reader.contentSize, identity), forKey: key)
         }
         return identity
     }
@@ -77,35 +79,6 @@ public final class IsolatedMediaFileInput: MediaDecodeInputSource {
             guard read >= 0, read <= count else { reply(nil); return }
             reply(Data(bytes[0 ..< read]))
         }
-    }
-}
-
-final class IsolatedMediaIdentityCache {
-    static let shared = IsolatedMediaIdentityCache(capacity: 64)
-
-    private let lock = NSLock()
-    private let capacity: Int
-    private var values: [String: (size: Int64, identity: String)] = [:]
-    private var order: [String] = []
-
-    init(capacity: Int) {
-        self.capacity = max(1, capacity)
-    }
-
-    func identity(_ key: String, size: Int64) -> String? {
-        lock.lock(); defer { lock.unlock() }
-        guard let value = values[key], value.size == size else { return nil }
-        if let index = order.firstIndex(of: key) { order.remove(at: index) }
-        order.append(key)
-        return value.identity
-    }
-
-    func store(_ key: String, size: Int64, identity: String) {
-        lock.lock(); defer { lock.unlock() }
-        if let index = order.firstIndex(of: key) { order.remove(at: index) }
-        values[key] = (size, identity)
-        order.append(key)
-        while order.count > capacity { values.removeValue(forKey: order.removeFirst()) }
     }
 }
 

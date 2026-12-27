@@ -1,4 +1,3 @@
-@testable import ChatCompactRows
 import Colors
 import Foundation
 import FoundationUtils

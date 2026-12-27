@@ -5,7 +5,7 @@ import LoomCore
 
 enum ReactionDocument {
     private static let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/ChatCompactRows/Loom")
+        .appendingPathComponent("../ChatUI/Sources/ChatUI/Loom")
 
     static func rules() throws -> ReactionRules {
         let source = try String(contentsOf: folder.appendingPathComponent("chat.reaction.layout.loom"), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")

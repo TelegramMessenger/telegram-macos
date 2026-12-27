@@ -22,8 +22,8 @@ import InstantPageDocument; import InstantPageRendering; import InstantPageState
 public typealias ArticleBinding = (key: String, close: () -> Void, appearance: Signal<InstantViewAppearance, NoError>,
     stored: (TelegramMediaWebpage) -> Signal<InstantPageStoredState?, NoError>, actualize: (TelegramMediaWebpage) -> Signal<TelegramMediaWebpage, NoError>)
 
-public extension AppAction where Input == InstantPageArticle, Output == ArticleBinding? {
-    static var articleData: Self { .init("articles.session") }
+public extension AppAction {
+    static var articleData: AppAction<InstantPageArticle, ArticleBinding?> { .init("articles.session") }
 }
 
 public final class InstantPageArticle: LoomScreenLibrary {

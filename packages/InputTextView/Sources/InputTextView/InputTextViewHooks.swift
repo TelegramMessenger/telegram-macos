@@ -8,8 +8,8 @@ import PlatformServices
 import TelegramContext
 import TelegramTheme
 
-public extension AppAction where Input == (ChatTextInputState, Bool), Output == Range<String.Index>? {
-    static var inputTextViewContextQueryRange: Self { .init("inputTextView.contextQueryRange") }
+public extension AppAction {
+    static var inputTextViewContextQueryRange: AppAction<(ChatTextInputState, Bool), Range<String.Index>?> { .init("inputTextView.contextQueryRange") }
 }
 
 enum InputTextViewAppActions {

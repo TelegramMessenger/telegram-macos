@@ -1,4 +1,5 @@
 import Foundation
+import PlatformServices
 
 public struct UniqueGiftBackgroundRequest<Space: Hashable>: Hashable {
     public let geometry: UniqueGiftBackgroundGeometry
@@ -18,15 +19,15 @@ public struct UniqueGiftBackgroundRequest<Space: Hashable>: Hashable {
     }
 }
 
-extension UniqueGiftImageCache {
-    public func background<Space>(for key: Key, byteCost: (Image) -> Int, render: () -> Image?) -> Image? where Key == UniqueGiftBackgroundRequest<Space> {
-        if let image = cachedImage(for: key) { return image }
+extension MemoryCache {
+    public func background<Space>(for key: Key, byteCost: (Value) -> Int, render: () -> Value?) -> Value? where Key == UniqueGiftBackgroundRequest<Space> {
+        if let image = value(forKey: key) { return image }
         guard let image = render() else { return nil }
         storeBackground(image, for: key, cost: byteCost(image))
         return image
     }
 
-    public func storeBackground<Space>(_ image: Image, for key: Key, cost: Int) where Key == UniqueGiftBackgroundRequest<Space> {
-        store(image, for: key, cost: cost, replacing: key.placeholder)
+    public func storeBackground<Space>(_ image: Value, for key: Key, cost: Int) where Key == UniqueGiftBackgroundRequest<Space> {
+        insert(image, forKey: key, cost: cost, replacing: key.placeholder)
     }
 }

@@ -389,7 +389,9 @@ extension DocumentEditor {
         anchor = caret; head = caret
     }
 
-    func commitText(_ text: String, original: EditSnapshot? = nil) {
+    public func commitText(_ text: String) { commitText(text, original: nil) }
+
+    func commitText(_ text: String, original: EditSnapshot?) {
         clearTableSelection()
         selectedCollageTile = nil
         let kind: UndoCoalescing = text == "\n" ? .none : .typing

@@ -115,7 +115,7 @@ struct AppleIcon {
         return PictureDecoder.picture(pixels, width: width, height: height, maximumSide: maximum)
     }
 
-    private func pixels(of picture: Picture, isCancelled: () -> Bool) -> Data? {
+    private func pixels(of picture: Picture, isCancelled: () -> Bool) -> [UInt8]? {
         let count = picture.width * picture.height
         var planes: [UInt8]
         switch picture.coding {
@@ -127,7 +127,7 @@ struct AppleIcon {
             planes = unpacked
         }
         if planes.count == count * 3 { planes = mask(picture.width) + planes }
-        var pixels = Data(count: count * 4)
+        var pixels = [UInt8](repeating: 0, count: count * 4)
         for index in 0 ..< count {
             let alpha = Int(planes[index])
             for channel in 0 ..< 3 { pixels[index * 4 + channel] = UInt8((Int(planes[count * (channel + 1) + index]) * alpha + 127) / 255) }

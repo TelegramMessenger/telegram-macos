@@ -54,6 +54,18 @@ final class DataRemovalTests: XCTestCase {
         XCTAssertEqual(try contents().filter { $0.hasPrefix("org") || $0.hasPrefix("another/Web/") }.map { $0.replacingOccurrences(of: "\\", with: "/") }.sorted(), ["another/Web/Cookies", "org.telegram.loom.desktop", "org.telegram.loom.desktop/Secrets", "org.telegram.loom.desktop/Secrets/key"])
     }
 
+    func testThePagesOfAnEarlierLinuxVersionGoAndFilesBesideThemStay() throws {
+        for file in ["telegram/web/shared/cookies", "telegram/another/file"] {
+            try FileManager.default.createDirectory(at: folder.appendingPathComponent(file).deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appendingPathComponent(file))
+        }
+        for _ in 0 ... 1 { try DataRemoval.removeEarlierPages(in: folder) }
+        XCTAssertEqual(try contents().filter { $0.hasPrefix("telegram/") || $0.hasPrefix("telegram\\") }.count, 2)
+        try FileManager.default.removeItem(at: folder.appendingPathComponent("telegram/another"))
+        try DataRemoval.removeEarlierPages(in: folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("telegram").path))
+    }
+
     func testTheAccountsGoAlsoWhenTheKeyringDoesNotAnswer() throws {
         keyring.failure = .unavailable
         try remove()

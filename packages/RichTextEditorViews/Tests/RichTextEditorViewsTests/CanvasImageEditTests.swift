@@ -77,14 +77,14 @@ final class CanvasImageEditTests: AppKitTestCase {
         XCTAssertTrue(vAboveImg.boxes[0] is MediaBlockBox && vAboveImg.head == vAboveImg.boxes[0].nodeStart)
 
         let vNav = docWithImage()
-        caret(vNav, vNav.boxes[1].textStart); vNav.moveUp(nil)
+        caret(vNav, vNav.boxes[1].textStart); XCTAssertTrue(vNav.performCommand("moveUp:"))
         XCTAssertEqual(vNav.head, vNav.boxes[0].textStart + vNav.boxes[0].textLength)
-        caret(vNav, vNav.boxes[0].textStart); vNav.moveDown(nil)
+        caret(vNav, vNav.boxes[0].textStart); XCTAssertTrue(vNav.performCommand("moveDown:"))
         XCTAssertEqual(vNav.head, vNav.boxes[1].textStart)
 
         let vLead = canvas(["Below"])
         caret(vLead, vLead.boxes[0].textStart); vLead.insertMediaBlock(kind: .image, mediaID: "k")
-        vLead.moveUp(nil)
+        XCTAssertTrue(vLead.performCommand("moveUp:"))
         XCTAssertEqual((vLead.boxes[0] as? BlockBox)?.style, .body)
         XCTAssertEqual((vLead.boxes[0] as? BlockBox)?.textLength, 0)
         XCTAssertEqual(vLead.head, vLead.boxes[0].textStart)

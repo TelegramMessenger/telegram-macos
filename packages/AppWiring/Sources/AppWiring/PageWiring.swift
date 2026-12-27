@@ -58,10 +58,6 @@ public extension AppHooks {
         }
         AppActions.register(.featureAnimatedEmojies) { context, codes in (context as? any AppAccountContext)?.diceCache.animatedEmojies(for: codes) ?? .single([:]) }
         CallsLoomScreens.register()
-        WallpaperHooks.makeChatPreview = { context in
-            let interaction = ChatInteraction(chatLocation: .peer(PeerId(0)), context: context, disableSelectAbility: true)
-            return ChatLoomAppearancePreview(interaction: interaction, layout: .wallpaper)
-        }
         installStars()
         installSelectColors()
         InactiveChannelsAppActions.install()
@@ -107,14 +103,5 @@ public extension AppHooks {
         case .previewSender:
             return AttachmentComposer.hasPreviewSenderModal(above: modal)
         }
-    }
-}
-
-extension ChatLoomAppearancePreview: @retroactive WallpaperChatPreview {
-    public func update(messages: [Message], presentation: TelegramPresentationTheme) {
-        let entries: [ChatHistoryEntry] = messages.map { message in
-            .MessageEntry(message, MessageIndex(message), true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), AutoplayMediaPreferences.defaultSettings))
-        }
-        self.update(entries: entries, presentation: presentation)
     }
 }

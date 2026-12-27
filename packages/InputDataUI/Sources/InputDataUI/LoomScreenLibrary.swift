@@ -48,7 +48,7 @@ extension LoomScreenConfiguration {
         guard header.isSatisfied(hasAccount: arguments.context != nil, state: state) else { return nil }
         self.init(environment: arguments.environment, title: arguments.native("title"), state: state, stickers: arguments.native("stickers") ?? [], libraries: arguments.native("libraries"),
                   media: arguments.native("media"), mediaMeasure: arguments.native("mediaMeasure"), layers: arguments.native("layers") ?? document.meta["layers"]?.asString.flatMap { Self.layerSources[$0] }, images: arguments.native("images"), hostTextRegistry: arguments.native("hostText"))
-        let given = arguments.native.sorted { $0.key < $1.key }.compactMap { $0.value as? LoomScreenLibrary }
+        let given = arguments.native.sorted { $0.key < $1.key }.compactMap { $0.key == "parent" ? nil : $0.value as? LoomScreenLibrary }
         var opening = LoomScreenArguments(environment: arguments.environment, account: arguments.account, state: state, native: arguments.native)
         opening.id = header.id
         for name in header.libraries.map({ LoomTelegramLibraries.binding($0) ?? $0 }) + [document.meta["host"]?.asString].compactMap({ $0 }) {

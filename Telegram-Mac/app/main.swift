@@ -45,7 +45,7 @@ if Bundle.main.bundlePath.isEmpty {
 }
 
 #if DEBUG
-LaunchTimeline.start()
+LaunchTimelineRecorder.shared.start()
 #endif
 
 UserDefaults.standard.register(defaults: ["NSViewCanUseGPUAcceleration": false])
@@ -147,7 +147,5 @@ DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 1) {
     DocumentClient.fast.prewarm()
 }
 
-#if DEBUG
 LaunchTimeline.mark("main.applicationMain")
-#endif
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

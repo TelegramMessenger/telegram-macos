@@ -1,3 +1,4 @@
+import FeatureNavigation
 import ChatCore
 import Foundation
 import PlatformServices
@@ -14,39 +15,12 @@ import ChatModeTypes
 import HostedRows
 import TelegramMedia
 
-public protocol PeerInfoMediaPhotosSearchable: PeerMediaSearchable {
-    var onTheTop: Bool { get }
-}
-
-public enum PeerInfoVideoAvatarState {
-    case start(thumb: String)
-    case progress(Float)
-    case complete(thumb: String, video: String, keyFrame: Double?)
-    case error
-}
-
-public struct PeerInfoStoryMediaColors {
-    public let textColor: PlatformColor
-    public let grayTextColor: PlatformColor
-    public let accentColor: PlatformColor
-    public let backgroundColor: PlatformColor
-    public let selectedImage: LoomPixelImage
-
-    public init(textColor: PlatformColor, grayTextColor: PlatformColor, accentColor: PlatformColor, backgroundColor: PlatformColor, selectedImage: LoomPixelImage) {
-        self.textColor = textColor
-        self.grayTextColor = grayTextColor
-        self.accentColor = accentColor
-        self.backgroundColor = backgroundColor
-        self.selectedImage = selectedImage
-    }
-}
-
 public protocol PeerInfoStoryMediaController: PeerMediaMyStoriesPage {
     var onRefreshParent: (() -> Void)? { get set }
     var onSelectionChanged: ((Bool) -> Void)? { get set }
     var parentToggleSelection: (() -> Void)? { get set }
     func selectAlbum(_ album: Int32)
-    func setPeerInfoProfileTheme(_ colors: PeerInfoStoryMediaColors?)
+    func setProfileTheme(_ colors: ProfileColors?)
 }
 
 public protocol PeerInfoGiftAlbums: AnyObject {
@@ -57,12 +31,9 @@ public protocol PeerInfoGiftAlbums: AnyObject {
 
 public enum PeerInfoUIHooks {
     public static var addBotAsMember: (any AccountContextProtocol, Peer, Peer, @escaping (PeerId) -> Void, @escaping (String) -> Void) -> Void = { _, _, _, _, _ in }
-    public static var makeMediaPhotosPage: () -> (any PeerInfoMediaPhotosSearchable)? = { nil }
 
     public static var openForum: (PeerId, Bool, any AccountContextProtocol) -> Void = { _, _, _ in }
     public static var selectReportReason: (any AccountContextProtocol) -> Signal<ReportReasonValue, NoError> = { _ in .complete() }
-    public static var showAvatarConstructor: (any AccountContextProtocol, @escaping (Signal<LoomPixelImage, NoError>) -> Void, @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void) -> Void = { _, _, _ in }
-    public static var selectVideoAvatar: (any AccountContextProtocol, String, String, @escaping (Signal<PeerInfoVideoAvatarState, NoError>) -> Void, ((Signal<URL, NoError>, @escaping () -> Void) -> Void)?) -> Void = { _, _, _, _, _ in }
     public static var makeBotProfileWidgetRow: (NSSize, AnyHashable, any AccountContextProtocol, TelegramUser, BotProfileWidget, @escaping (PeerId, Bool, MessageId?, ChatInitialAction?) -> Void) -> HostedRowItem? = { _, _, _, _, _, _ in nil }
 
     public static func install() {

@@ -309,12 +309,7 @@ public class ChatListRowItem: ChatListRow {
     
     public let isMuted:Bool
     
-    public var isOutMessage:Bool {
-        if let message = message {
-            return !message.flags.contains(.Incoming) && message.id.peerId != context.peerId
-        }
-        return false
-    }
+    public var isOutMessage: Bool { message.map { !$0.flags.contains(.Incoming) && $0.id.peerId != context.peerId } ?? false }
     public var isRead:Bool {
         switch mode {
         case let .topic(_, data):
@@ -357,12 +352,7 @@ public class ChatListRowItem: ChatListRow {
     }
     
     
-    public var isUnreadMarked: Bool {
-        if let readState = readState {
-            return readState.markedUnread
-        }
-        return false
-    }
+    public var isUnreadMarked: Bool { readState?.markedUnread == true }
     
     public var isSecret:Bool {
         if let renderedPeer = renderedPeer {
@@ -372,14 +362,10 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
-    public var isSending:Bool {
-        if let message = message {
-            return message.flags.contains(.Unsent)
-        }
-        return false
-    }
+    public var isSending: Bool { message?.flags.contains(.Unsent) == true }
     
     public let isFailed: Bool
+    static func isFailed(_ messages: [Message], inFailedChat: Bool) -> Bool { inFailedChat || messages.contains { $0.flags.contains(.Failed) } }
     public let hideContent: Bool
     public let pinnedType:ChatListPinnedType
     
@@ -530,7 +516,7 @@ public class ChatListRowItem: ChatListRow {
         self.storyState = storyState
         self.peer = renderedPeer.chatMainPeer?._asPeer()
         self.groupId = .root
-        self.isFailed = hasFailed
+        self.isFailed = Self.isFailed(messages, inFailedChat: hasFailed)
         self.filter = filter
         self.displayAsTopics = displayAsTopics
         self.hideContent = hideContent
@@ -1206,26 +1192,19 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public func previewChat() {
-        guard let peerId = peerId else {
-            return
-        }
-        if let peer = self.peer, !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) {
-            if case let .topic(threadId, _) = mode {
-                ChatListRowItem.previewTopic(peerId: peerId, threadId: threadId, context: context)
-            } else if case let .savedMessages(threadId) = mode {
-                ChatListRowItem.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
-            } else {
-                ChatListRowItem.previewChat(peerId: peerId, peer: peer, context: context)
-            }
+        guard let peerId, let peer, !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) else { return }
+        switch mode {
+        case let .topic(threadId, _): Self.previewTopic(peerId: peerId, threadId: threadId, context: context)
+        case let .savedMessages(threadId): Self.previewSavedChat(peerId: peerId, threadId: threadId, context: context)
+        case .chat: Self.previewChat(peerId: peerId, peer: peer, context: context)
         }
     }
-    
+
     public static func previewChat(peerId: PeerId, peer: Peer?, context: any AccountContextProtocol) {
         if peer?.isCommunity == true {
             AppActions.perform(.featureShowCommunityView, context, peerId)
             return
         }
-
         confirmLockdownChat(context: context, peerId: peerId) {
             showPreview(context: context, chatLocation: .peer(peerId), holder: nil)
         }

@@ -141,18 +141,17 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(delivered, [3, 5, 6]); XCTAssertEqual(lookups, 4)
 
         let m2 = ValuePipe<[Int]>(), r2 = ValuePipe<[String]>(), pending = ValuePipe<Int>()
-        var work: [Int] = [], stops = 0, out: [Int] = []
+        var work: [[Int]] = [], stops = 0, out: [Int] = []
         let req2 = startNotificationBatches(messages: m2.signal(), reactions: r2.signal()) { batches in
-            (batches |> mapToSignal { m, r -> Signal<Int, NoError> in
-                guard !m.isEmpty || !r.isEmpty else { return .complete() }
-                work += m
-                return r.first == "ready" ? .single(2) : (pending.signal() |> afterDisposed { stops += 1 })
-            }).start(next: { out.append($0) })
+            (batches |> mergeNotificationBatches { $0 |> mapToSignal { m, r -> Signal<Int, NoError> in
+                if !m.isEmpty { work.append(m) }
+                return r.first == "ready" ? .single(2) : (pending.signal() |> take(1) |> afterDisposed { stops += 1 })
+            } }).start(next: { out.append($0) })
         }
-        m2.putNext([1]); r2.putNext(["ready"]); XCTAssertEqual(out, [2]); XCTAssertEqual(stops, 0)
-        pending.putNext(1); XCTAssertEqual(out, [2, 1])
+        m2.putNext([1]); m2.putNext([2]); m2.putNext([3]); r2.putNext(["ready"]); XCTAssertTrue(work == [[1]] && out == [2] && stops == 0)
+        pending.putNext(1); XCTAssertTrue(work == [[1], [2, 3]] && out == [2, 1] && stops == 1)
         r2.putNext(["pending"]); req2.dispose(); pending.putNext(3)
-        XCTAssertTrue(stops == 2 && work == [1] && out == [2, 1])
+        XCTAssertTrue(stops == 3 && work.count == 2 && out == [2, 1])
 
         var groupHidden = GlobalNotificationSettingsSet.defaultSettings; groupHidden.groupChats.displayPreviews = false; groupHidden.groupChats.enabled = false
         var groupSilent = GlobalNotificationSettingsSet.defaultSettings; groupSilent.groupChats.displayPreviews = false; groupSilent.groupChats.sound = .none
@@ -243,13 +242,6 @@ final class NotificationPresentationTests: XCTestCase {
         XCTAssertEqual(hidden, [true])
     }
 
-    func testLockedMessagesDoNotWaitForAvatarImages() {
-        var loads = 0, deliveries = 0
-        notificationPhotos(screenLocked: .single(true)) { () -> [(Int, Signal<Int, NoError>)] in loads += 1; return [(7, .never())] }
-            .start(next: { XCTAssertTrue($1 && $0.isEmpty); deliveries += 1 }).dispose()
-        XCTAssertEqual(loads, 0); XCTAssertEqual(deliveries, 1)
-    }
-
     func testLockCancelsPendingMessagePhotosAndSuppressesLateImages() {
         let lock = ValuePipe<Bool>(), image = ValuePipe<Int>()
         var starts = 0, cancels = 0, deliveries = 0
@@ -272,15 +264,15 @@ final class NotificationPresentationTests: XCTestCase {
         }
     }
 
-    func testSilentNotificationsDoNotWaitForToneFiles() {
-        for story in [true, false] {
-            for locked in [true, false] {
-                var loads = 0, deliveries = 0
-                notificationSoundPaths([.default, .cloud(fileId: 42)], screenLocked: locked, deviceTone: locked ? .cloud(fileId: 7) : .none, story: story) { _ in loads += 1; return .never() }
-                    .start(next: { XCTAssertTrue($0.isEmpty); deliveries += 1 }).dispose()
-                XCTAssertTrue(loads == 0 && deliveries == 1)
-            }
+    func testSilentAndLockedNotificationsLoadNothing() {
+        var loads = 0, deliveries = 0
+        for locked in [true, false] {
+            notificationSoundPaths([.default, .cloud(fileId: 42)], screenLocked: locked, deviceTone: locked ? .cloud(fileId: 7) : .none) { _ in loads += 1; return .never() }
+                .start(next: { XCTAssertTrue($0.isEmpty); deliveries += 1 }).dispose()
         }
+        notificationPhotos(screenLocked: .single(true)) { () -> [(Int, Signal<Int, NoError>)] in loads += 1; return [(7, .never())] }
+            .start(next: { XCTAssertTrue($1 && $0.isEmpty); deliveries += 1 }).dispose()
+        XCTAssertTrue(loads == 0 && deliveries == 3)
     }
 
     func testLockCancelsThePendingMessageToneAndIgnoresItsLatePath() {
@@ -322,20 +314,18 @@ final class NotificationPresentationTests: XCTestCase {
         if #available(macOS 10.14, *) {
             let custom = PeerMessageSound.cloud(fileId: 42), device = PeerMessageSound.cloud(fileId: 7), disposables = DisposableSet()
             defer { disposables.dispose() }
-            for story in [true, false] {
-                for sound in [PeerMessageSound.none, .default, custom] {
-                    let received = expectation(description: "single sound")
-                    disposables.add(notificationSoundPaths([sound, sound], screenLocked: false, deviceTone: device, story: story) { req in
-                        if req == custom { return .never() }
-                        XCTAssertEqual(req, device); return .single("device")
-                    }.start(next: { XCTAssertEqual($0.map(\.0), [sound]); XCTAssertEqual($0.map(\.1), [sound == .none ? nil : "device"]); received.fulfill() }))
-                }
-                var starts: [PeerMessageSound] = [], deliveries = 0
-                notificationSoundPaths([.none, .default, custom, custom, .default], screenLocked: false, deviceTone: device, story: story) { sound in
-                    Signal { sub in starts.append(sound); sub.putNext(sound == device ? "device" : "custom"); sub.putCompletion(); return EmptyDisposable }
-                }.start(next: { XCTAssertEqual($0.map(\.0), [.none, .default, custom]); XCTAssertEqual($0.map(\.1), [nil, "device", "custom"]); deliveries += 1 }).dispose()
-                XCTAssertTrue(starts == [device, custom] && deliveries == 1)
+            for (sound, tone) in [(PeerMessageSound.none, nil), (.default, "device"), (custom, "device"), (custom, "default")] {
+                let received = expectation(description: "single sound")
+                disposables.add(notificationSoundPaths([sound, sound], screenLocked: false, deviceTone: device) { req in
+                    if req == custom || tone == "default" { return req == custom ? .never() : .complete() }
+                    XCTAssertEqual(req, device); return .single("device")
+                }.start(next: { XCTAssertEqual($0.map(\.0), [sound]); XCTAssertEqual($0.map(\.1), [tone]); received.fulfill() }))
             }
+            var starts: [PeerMessageSound] = [], deliveries = 0
+            notificationSoundPaths([.none, .default, custom, custom, .default], screenLocked: false, deviceTone: device) { sound in
+                Signal { sub in starts.append(sound); sub.putNext(sound == device ? "device" : "custom"); sub.putCompletion(); return EmptyDisposable }
+            }.start(next: { XCTAssertEqual($0.map(\.0), [.none, .default, custom]); XCTAssertEqual($0.map(\.1), [nil, "device", "custom"]); deliveries += 1 }).dispose()
+            XCTAssertTrue(starts == [device, custom] && deliveries == 1)
             waitForExpectations(timeout: 8)
         }
 

@@ -30,3 +30,8 @@ test "a limit between two steps selects the lower step" {
     advance(2000)
     expectCall("autoDownload.setSize", args: ["file", groupedDownloads ? 62914560 : 104857600], count: 1)
 }
+
+test "the size section is as far below the switches as on the other pages" {
+    scenario("files")
+    expect(element("size").frame.y - element("channels").frame.y - element("channels").frame.height > 44)
+}

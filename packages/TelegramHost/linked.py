@@ -1,12 +1,13 @@
 import json
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Lock
 
 
 class LinkedSources:
     def __init__(self, describe=None, *, bundles=None):
         self.packages = {}
+        self.locks = {}
         self.bundles = bundles
         self.describe = describe or self.ask
 
@@ -15,24 +16,12 @@ class LinkedSources:
         answer = subprocess.run(["swift", "package", "--manifest-cache", "none", "describe", "--type", "json"], cwd=folder, check=True, stdout=subprocess.PIPE, encoding="utf-8").stdout
         return json.loads(answer)
 
-    def ask_together(self, folders):
-        folders = [Path(folder).resolve() for folder in folders]
-        with ThreadPoolExecutor() as pool:
-            for folder, answer in zip(folders, pool.map(self.answer, folders)):
-                if answer:
-                    self.packages[folder] = answer
-
-    def answer(self, folder):
-        try:
-            return self.describe(folder)
-        except (OSError, ValueError, subprocess.CalledProcessError):
-            return None
-
     def package(self, folder):
         folder = Path(folder).resolve()
-        if folder not in self.packages:
-            self.packages[folder] = self.describe(folder)
-        return self.packages[folder]
+        with self.locks.setdefault(folder, Lock()):
+            if folder not in self.packages:
+                self.packages[folder] = self.describe(folder)
+            return self.packages[folder]
 
     def provider(self, folder, product):
         dependencies = self.package(folder)["dependencies"]

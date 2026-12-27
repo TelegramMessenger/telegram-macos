@@ -62,9 +62,8 @@ extension RichMessageGeometry {
     }
 
     public static func corners(of rect: CGRect, in outer: CGRect, radius: CGFloat) -> RichCorners? {
-        guard outer.insetBy(dx: -0.01, dy: -0.01).contains(rect) else { return nil }
+        guard min(rect.minX - outer.minX, rect.minY - outer.minY, outer.maxX - rect.maxX, outer.maxY - rect.maxY) >= -0.01 else { return nil }
         var result = RichCorners(0, 0, 0, 0)
-        guard radius > 0 else { return result }
         let squares: [(CGRect, CGPoint, CGPoint, WritableKeyPath<RichCorners, CGFloat>)] = [
             (CGRect(x: outer.minX, y: outer.minY, width: radius, height: radius), CGPoint(x: outer.minX, y: outer.minY), CGPoint(x: rect.minX, y: rect.minY), \.topLeading),
             (CGRect(x: outer.maxX - radius, y: outer.minY, width: radius, height: radius), CGPoint(x: outer.maxX, y: outer.minY), CGPoint(x: rect.maxX, y: rect.minY), \.topTrailing),

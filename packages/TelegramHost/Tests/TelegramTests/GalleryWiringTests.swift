@@ -260,13 +260,13 @@ final class GalleryWiringTests: XCTestCase {
         window.root.addSubview(page)
         page.addSubview(photo)
 
-        let show = try XCTUnwrap(GalleryHooks.addCaptureExclusion(context, window, photo))
+        let manager = context.captureExclusionManager, token = manager.addExclusion(for: window, view: photo)
         XCTAssertTrue(Self.wait(5) { !recorder.hidden.isEmpty })
         XCTAssertEqual(recorder.hidden.last??.size, photo.frame.size)
         page.frame.origin.x = 100
-        GalleryHooks.reapplyCaptureExclusion(context, window)
+        manager.forceReapply(for: window)
         XCTAssertTrue(Self.wait(5) { recorder.hidden.last??.minX == 140 })
-        show()
+        manager.removeExclusion(token, for: window)
         XCTAssertTrue(Self.wait(5) { recorder.hidden.last == .some(nil) })
     }
 

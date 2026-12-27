@@ -115,6 +115,8 @@ private:
         if (size != luma + 2 * chroma) return {};
         auto buffer = webrtc::WrapI420Buffer(int(answer.width), int(answer.height), y, int(answer.width), y + luma, int(stride), y + luma + chroma, int(stride), [message] {});
         result.frame = webrtc::VideoFrame::Builder().set_video_frame_buffer(buffer).set_timestamp_rtp(answer.timestamp).build();
+        using Color = webrtc::ColorSpace;
+        if (answer.isFullRange) result.frame->set_color_space(Color(Color::PrimaryID::kUnspecified, Color::TransferID::kUnspecified, Color::MatrixID::kUnspecified, Color::RangeID::kFull));
         result.qp = validQp(answer.qp);
         return result;
     }

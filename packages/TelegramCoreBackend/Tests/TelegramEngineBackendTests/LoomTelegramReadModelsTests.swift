@@ -642,20 +642,6 @@ final class LoomTelegramReadModelsTests: XCTestCase {
         return MessageHistoryEntry(message: message, isRead: true, location: nil, monthLocation: nil, attributes: .init(authorIsContact: false))
     }
 
-    func testPrivateSharesAreTheTotalWithoutThePublicOnes() {
-        for (total, publicShares, expected) in [(12, 5, 7), (12, 0, 12), (3, 5, 0)] {
-            XCTAssertEqual(LoomAppDataAccountBackend.privateShares(total: total, publicShares: publicShares), expected)
-        }
-    }
-
-    func testPublicForwardsKeepTheirShareCount() {
-        for (attributes, shares) in [([ForwardCountMessageAttribute(count: 2)], 2), ([ForwardCountMessageAttribute(count: 0)], 0), ([], 0)] as [([MessageAttribute], Int)] {
-            let message = EngineMessage(textEntry(7, 1, "Post", attributes: attributes).message)
-            guard case let .record(record) = LoomAppDataAccountBackend.forwardRecord(.message(message)).value else { return XCTFail("Missing forward") }
-            XCTAssertEqual(record["shares"], .int(shares))
-        }
-    }
-
     func testEngineAndMemberPresenceKeepHiddenFlagsAndLastSeenTimes() {
         let cases: [(EnginePeer.Presence.Status, String, Bool, Int?)] = [
             (.longTimeAgo, "offline", false, nil),

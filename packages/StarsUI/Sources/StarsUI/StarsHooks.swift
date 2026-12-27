@@ -11,37 +11,16 @@ import TelegramUtils
 import ChatModeTypes
 import LoomUI
 
-public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), Output == (title: String, icon: String, action: () -> Void)? {
-    static var starsGiftTransferBlockchainOption: Self { .init("stars.giftTransferBlockchainOption") }
-}
-
-public extension AppAction where Input == StarGift.UniqueGift, Output == Bool {
-    static var starsCanManageOnchainGift: Self { .init("stars.canManageOnchainGift") }
-    static var starsCanMakeOnchainGiftOffer: Self { .init("stars.canMakeOnchainGiftOffer") }
-}
-
-public extension AppAction where Input == PlatformWindow, Output == Void {
-    static var starsOpenMarketplaceWallet: Self { .init("stars.openMarketplaceWallet") }
-}
-
-public extension AppAction where Input == (PlatformWindow, Int64), Output == Void {
-    static var starsDepositForOnchainGiftOffer: Self { .init("stars.depositForOnchainGiftOffer") }
-}
-
-public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?), Output == Void {
-    static var starsSendOnchainGiftOffer: Self { .init("stars.sendOnchainGiftOffer") }
-}
-
-public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, StarGiftOnchainSaleAction, (@escaping () -> Void) -> Void, (StarGiftOnchainSaleError) -> Void), Output == Void {
-    static var starsPerformOnchainGiftAction: Self { .init("stars.performOnchainGiftAction") }
-}
-
-public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift, (StarGift.UniqueGift) -> Void), Output == Void {
-    static var starsBuyCraftGift: Self { .init("stars.buyCraftGift") }
-}
-
-public extension AppAction where Input == (PlatformWindow, StarGift.UniqueGift), Output == (() -> Void)? {
-    static var starsGiftMoveToGiftsAction: Self { .init("stars.giftMoveToGiftsAction") }
+public extension AppAction {
+    static var starsGiftTransferBlockchainOption: AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftReference, ProfileGiftsContext, AnalyticsContext), (title: String, icon: String, action: () -> Void)?> { .init("stars.giftTransferBlockchainOption") }
+    static var starsCanManageOnchainGift: AppAction<StarGift.UniqueGift, Bool> { .init("stars.canManageOnchainGift") }
+    static var starsCanMakeOnchainGiftOffer: AppAction<StarGift.UniqueGift, Bool> { .init("stars.canMakeOnchainGiftOffer") }
+    static var starsOpenMarketplaceWallet: AppAction<PlatformWindow, Void> { .init("stars.openMarketplaceWallet") }
+    static var starsDepositForOnchainGiftOffer: AppAction<(PlatformWindow, Int64), Void> { .init("stars.depositForOnchainGiftOffer") }
+    static var starsSendOnchainGiftOffer: AppAction<(PlatformWindow, StarGift.UniqueGift, Int64, Int32, StarGiftOnchainOfferFundingForm?), Void> { .init("stars.sendOnchainGiftOffer") }
+    static var starsPerformOnchainGiftAction: AppAction<(PlatformWindow, StarGift.UniqueGift, StarGiftOnchainSaleAction, (@escaping () -> Void) -> Void, (StarGiftOnchainSaleError) -> Void), Void> { .init("stars.performOnchainGiftAction") }
+    static var starsBuyCraftGift: AppAction<(PlatformWindow, StarGift.UniqueGift, (StarGift.UniqueGift) -> Void), Void> { .init("stars.buyCraftGift") }
+    static var starsGiftMoveToGiftsAction: AppAction<(PlatformWindow, StarGift.UniqueGift), (() -> Void)?> { .init("stars.giftMoveToGiftsAction") }
 }
 
 public enum StarsHooks {

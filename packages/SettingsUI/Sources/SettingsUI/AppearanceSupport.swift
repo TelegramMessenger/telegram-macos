@@ -153,7 +153,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary {
     private let fallback = theme.withUpdatedChatMode(true).withUpdatedBackgroundSize(NSMakeSize(350, 350))
     private var prepared: TelegramPresentationTheme?
     private var pattern: LoomPixelImage?
-    private let environment: LoomUIEnvironment?, preview: AppearanceDrawnPreview?
+    private let environment: LoomUIEnvironment?, preview: (any ChatPagePreview)?
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let cloud: TelegramTheme = arguments.native("theme") else { return nil }
@@ -162,7 +162,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary {
         self.original = arguments.native("initial")
         self.prepared = original
         self.environment = arguments.environment
-        self.preview = SettingsHooks.makeThemeChatPreview(context, original != nil)
+        self.preview = AppActions.perform(.chatPreview, context, original != nil ? .editor : .theme)
         if arguments.id == "appearance.edittheme", original == nil { return nil }
     }
 
@@ -244,7 +244,7 @@ extension AppearanceThemeDraft {
     private func bindEditor(_ screen: inout LoomScreenConfiguration) {
         guard let environment else { return }
         var shown: Int?
-        func rows(_ element: Element) -> AppearanceDrawnPreview? {
+        func rows(_ element: Element) -> (any ChatPagePreview)? {
             guard element.style.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
             if shown != revision {
                 preview.update(messages: settingsPreviewMessages(element.style.embedState), bubbled: prepared.bubbled, presentation: prepared)
@@ -321,14 +321,14 @@ extension AppearanceThemeDraft {
 final class AppearancePreviewRows {
     private let context: any AccountContextProtocol
     private let sampleAuthor: Bool
-    private let preview: AppearanceDrawnPreview?
+    private let preview: (any ChatPagePreview)?
     private var presentation: TelegramPresentationTheme?
     private var sample: Value = .null
 
     init(context: any AccountContextProtocol, sampleAuthor: Bool = false) {
         self.context = context
         self.sampleAuthor = sampleAuthor
-        self.preview = SettingsHooks.makeDrawnChatPreview(context, sampleAuthor)
+        self.preview = AppActions.perform(.chatPreview, context, sampleAuthor ? .accent : .settings)
     }
 
     func update(presentation: TelegramPresentationTheme) {

@@ -118,13 +118,10 @@ package final class VideoCaptionsSession<Speech: VideoCaptionsSpeech> {
         timing.display = { [weak self] cue in self?.display?(cue) }
         settings.set((speech.changes |> deliverOnMainQueue).start(next: { [weak self] in
             self?.refreshRoute()
+            self?.update()
         }))
         refreshWords()
-        tick()
-        guard !stopped else { return }
-        let timer = PlatformTimer.runLoop(after: 1.0 / 30, repeats: true) { [weak self] _ in self?.tick() }
-        self.timer = timer
-        RunLoop.main.add(timer, forMode: .common)
+        update()
     }
 
     private func refreshRoute() {
@@ -138,8 +135,17 @@ package final class VideoCaptionsSession<Speech: VideoCaptionsSpeech> {
         refreshWords()
     }
 
-    private func tick() {
-        guard let clock = clock?(), clock.timestamp.isFinite else { return }
+    package func update() {
+        let clock = clock?()
+        if stopped || clock?.isPlaying != true {
+            timer?.invalidate()
+            timer = nil
+        } else if timer == nil {
+            let timer = PlatformTimer.runLoop(after: 1.0 / 30, repeats: true) { [weak self] _ in self?.update() }
+            self.timer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+        guard let clock, clock.timestamp.isFinite else { return }
         var time = clock.timestamp
         if clock.isPlaying, clock.generationTimestamp > 0 {
             time += (PlatformClock.now - clock.generationTimestamp) * clock.rate
@@ -298,6 +304,6 @@ package final class VideoCaptionsSession<Speech: VideoCaptionsSpeech> {
             attempts[index, default: 0] += 1
             if attempts[index] == 3 && index == current && requested { notify?("failed") }
         }
-        schedule()
+        update()
     }
 }

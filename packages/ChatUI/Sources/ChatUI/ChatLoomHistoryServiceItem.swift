@@ -19,7 +19,7 @@ import InputTextView
 import LocalAnimations
 import Foundation; import FoundationUtils; import Colors
 
-final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, ChatHistoryServiceRow, ChatServiceCardRow, ChatReactionsRow {
+final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, ChatServiceCardRow, ChatReactionsRow, ChatHistoryServiceEntryRow {
     private static let preparationQueue = DispatchQueue(label: "chat.history.service.text", qos: .userInitiated)
 
     private struct PreparedText {

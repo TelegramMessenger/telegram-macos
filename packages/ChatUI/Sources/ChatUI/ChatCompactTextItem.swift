@@ -18,7 +18,7 @@ import Foundation; import LoomCore; import Colors; import FoundationUtils
 import InputView
 import InputDataUI
 
-final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow {
+final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, ChatFloatingAvatarRow, ChatCompactVerifiedRow, ChatReactionsRow, ChatLoomWebpageHost {
     enum Preview {
         case message
         case news
@@ -596,7 +596,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return label
     }
 
-
     override func makeSize(_ width: CGFloat = .greatestFiniteMagnitude, oldWidth: CGFloat = 0) -> Bool {
         let result = super.makeSize(width, oldWidth: oldWidth)
         guard width.isFinite, width > 0 else { return result }
@@ -909,7 +908,6 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         guard let message else { return true }
         return !message.isCopyProtected(cachedData: chatInteraction.presentation.cachedData)
     }
-
 
     var stateIcon: LoomPixelImage? {
         if let stampMarks { return stampMarks.sent ? statusLook.icon("stateIcon") : nil }
@@ -1748,9 +1746,7 @@ extension ChatCompactChrome.Header {
     }
 }
 
-extension ChatCompactTextItem: ChatLoomWebpageHost {}
-
-extension ChatCompactTextItem: ChatLoomRichRevealHost {
+extension ChatCompactTextItem {
     var isStreaming: Bool { richStreaming }
 
     var isRevealAnimationActive: Bool {
@@ -1800,7 +1796,7 @@ extension ChatCompactTextItem: ChatLoomRichRevealHost {
     }
 }
 
-extension ChatCompactTextItem: ChatDrawnRichDocumentRow, ChatDrawnRichTextRow {
+extension ChatCompactTextItem {
     var richDocumentLayout: InstantPageV2Layout { richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: []) }
     var richDocumentDownload: AutomaticMediaDownloadSettings { entry.additionalData.automaticDownload.settings }
     var richDocumentAutoplay: AutoplayMediaPreferences { entry.autoplayMedia }
@@ -1808,7 +1804,6 @@ extension ChatCompactTextItem: ChatDrawnRichDocumentRow, ChatDrawnRichTextRow {
     var richDocumentBubbled: Bool { !isList }
     var linkText: ChatDrawnSelectableText? { body ?? foldedBody?.linkText }
 }
-
 
 extension ChatCompactTextItem: HostedRowPreviewItem {
     var mountsOrdinaryPreviewDirectly: Bool { isPreview && newsMayItems == nil }

@@ -35,6 +35,14 @@ final class VoiceTrimAndFileTests: VoiceRecordingTestCase {
         }
     }
 
+    func testAFileIsNotWrittenThroughALink() throws {
+        let target = URL(fileURLWithPath: path("target")), link = path("link")
+        try Data([9]).write(to: target)
+        try XCTSkipUnless((try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: target.path)) != nil)
+        XCTAssertFalse(VoiceFile(path: link, data: Data([1, 2, 3])).store())
+        XCTAssertEqual(try Data(contentsOf: target), Data([9]))
+    }
+
     func testTrimmingKeepsTheChosenSamplesAndContinuesTheFile() throws {
         let voice = recorder("trim")
         voice.consumePCM(bytes(ramp(4800)))

@@ -1,7 +1,7 @@
 import Foundation
 import PlatformServices
-import ChatCompactRows
 import ChatHistoryModel
+import FeatureNavigation
 import InlineStickerLayer
 import InputTextView
 import InputDataUI
@@ -10,38 +10,39 @@ import Colors
 import LoomUI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramTheme
 import TelegramUtils
 import HostedRows
 
-public final class ChatLoomAppearancePreview {
-    public enum Layout {
-        case settings
-        case accent
-        case wallpaper
-        case theme
-        case editor
-    }
-
+public final class ChatLoomAppearancePreview: ChatPagePreview {
     private var scrollsPreview: Bool { layout == .accent || layout == .theme }
     private var offersSampleMenus: Bool { layout == .accent || layout == .theme || layout == .editor || layout == .wallpaper }
 
     private static let document = try? LoomScreenSource.bundled(id: "chat.settings.preview", bundle: .module).bundledDocument()
 
-    private let interaction: ChatInteraction
-    private let layout: Layout
+    let interaction: ChatInteraction
+    private let layout: ChatPreviewLayout
     private var entries: [ChatHistoryEntry] = []
     private var presentation: TelegramPresentationTheme?
     private var measuredWidth: CGFloat?
     private var measuredRows: [HostedRowItem] = []
     private var revision = 0
 
-    public init(interaction: ChatInteraction, layout: Layout) {
-        self.interaction = interaction
+    public init(context: any AccountContextProtocol, layout: ChatPreviewLayout) {
+        interaction = ChatInteraction(chatLocation: .peer(layout == .settings ? context.peerId : PeerId(0)), context: context, isLogInteraction: layout == .settings, disableSelectAbility: true)
         self.layout = layout
     }
 
-    public func update(entries: [ChatHistoryEntry], presentation: TelegramPresentationTheme) {
+    public static func entry(_ message: Message, bubbled: Bool) -> ChatHistoryEntry {
+        .MessageEntry(message, MessageIndex(message), true, bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, MessageEntryAdditionalData(), .defaultSettings))
+    }
+
+    public func update(messages: [Message], bubbled: Bool, presentation: TelegramPresentationTheme) {
+        update(entries: messages.map { Self.entry($0, bubbled: bubbled) }, presentation: presentation)
+    }
+
+    func update(entries: [ChatHistoryEntry], presentation: TelegramPresentationTheme) {
         self.entries = entries
         self.presentation = presentation
         measuredWidth = nil

@@ -14,7 +14,6 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import XCTest
-@testable import ChatCompactRows
 @testable import ChatUI
 
 private final class ModelTile: ChatModelPreviewView {

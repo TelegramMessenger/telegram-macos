@@ -27,7 +27,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
         canvas.setModelBlocks(blocks, width: 420)
         layout(canvas)
         scroll.view.needsLayout = true
-        scroll.layoutSubtreeIfNeeded()
+        scroll.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(window.makeFirstResponder(canvas.view))
         addTeardownBlock { withExtendedLifetime(scroll) { window.close() } }
         return (canvas, scroll)
@@ -137,8 +137,8 @@ final class DocumentReplayTests: DrawnEditorTestCase {
             let (canvas, scroll) = try editor((0 ..< 4).map { .core(para("l\($0)", text, list: ListMembership(marker: $0 == 3 ? .checklist : .ordered, level: $0 % 3))) },
                                          dark: dark, height: 800)
             let before = canvas.boxes.map(\.frame)
-            scroll.setFrameSize(CGSize(width: 220, height: 800))
-            scroll.layoutSubtreeIfNeeded()
+            scroll.view.setFrameSize(CGSize(width: 220, height: 800))
+            scroll.view.layoutSubtreeIfNeeded()
             layout(canvas)
             let picture = snapshot(canvas)
             for (index, box) in canvas.boxes.enumerated() {
@@ -176,20 +176,20 @@ final class DocumentReplayTests: DrawnEditorTestCase {
     func testTheCaretStaysInViewWhileTypingSelectingAndResizing() throws {
         try requireScrollActions()
         let (canvas, editor) = try editor((0 ..< 40).map { .core(para("p\($0)", "Line \($0)")) }, dark: false, height: 200)
-        let steps: [() -> Void] = [{ editor.moveCaretToEnd() }, { canvas.commitText("\nmore") }, { editor.setFrameSize(CGSize(width: 160, height: 90)) },
-                                   { editor.selectedRange = (canvas.boxes[0].textStart, canvas.boxes[0].textStart) }]
+        let steps: [() -> Void] = [{ editor.canvas.moveCaretToEnd() }, { canvas.commitText("\nmore") }, { editor.view.setFrameSize(CGSize(width: 160, height: 90)) },
+                                   { editor.canvas.selectedGlobalRange = (canvas.boxes[0].textStart, canvas.boxes[0].textStart) }]
         for step in steps {
             step()
             editor.scrollCaretToVisible()
             RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            XCTAssertTrue(editor.bounds.insetBy(dx: -4, dy: -1).contains(canvas.view.convert(canvas.currentCaretRect(), to: editor.view)))
+            XCTAssertTrue(editor.view.bounds.insetBy(dx: -4, dy: -1).contains(canvas.view.convert(canvas.currentCaretRect(), to: editor.view)))
         }
         XCTAssertEqual(try XCTUnwrap(canvas.scrolledRect).minY, 0, accuracy: 1)
     }
 
     func testTheTextIsPaintedWhereASurroundingScreenScrollsTo() throws {
         let (canvas, editor) = try editor((0 ..< 60).map { .core(para("p\($0)", "Line \($0)")) }, dark: false, height: 200), height = Double(editor.contentHeight)
-        let outer = LoomView(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
+        let outer = LoomView(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.view.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
         editor.isScrollEnabled = false
         show(outer, in: testWindow(of: editor.view))
         outer.runtime.handle("layoutViewport", [.double(420), .double(200), .double(height), .bool(true), .bool(false), .double(0)])

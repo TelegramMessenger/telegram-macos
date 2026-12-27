@@ -12,8 +12,8 @@ import InputView
 import LoomUI
 import TelegramUtils
 
-public extension AppAction where Input == Void, Output == Bool {
-    static var groupCallIsExternalChatOpen: Self { .init("groupCall.isExternalChatOpen") }
+public extension AppAction {
+    static var groupCallIsExternalChatOpen: AppAction<Void, Bool> { .init("groupCall.isExternalChatOpen") }
 }
 
 public protocol GroupCallRichInput: AnyObject {

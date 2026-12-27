@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod bounds;
+pub mod color;
 mod document;
 mod line;
 mod markup;

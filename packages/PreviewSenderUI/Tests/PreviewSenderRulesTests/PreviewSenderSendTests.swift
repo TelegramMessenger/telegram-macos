@@ -107,31 +107,15 @@ final class PreviewSenderSendTests: XCTestCase {
     }
 
     func testADeliveryRefusesAPlanThatDoesNotFit() {
-        func plan(_ size: Int, _ caption: Value, album: Bool = true, count: Int = 23) -> PreviewSenderDelivery? {
-            PreviewSenderDelivery(["album": .bool(album), "leading": false, "stride": .int(size), "captionItem": caption], count: count, isPaid: false, spoilers: [])
+        func plan(_ size: Int, album: Bool = true, count: Int = 23, isPaid: Bool = true) -> [Range<Int>]? {
+            PreviewSenderDelivery(["album": .bool(album), "leading": false, "stride": .int(size)], count: count, isPaid: isPaid)?.parts.map(\.items)
         }
-        XCTAssertEqual(plan(10, 10)?.parts.map(\.items), [0 ..< 10, 10 ..< 20, 20 ..< 23])
-        XCTAssertEqual(plan(10, 10)?.parts.map(\.takesCaption), [false, true, false])
-        XCTAssertEqual(plan(10, .null)?.parts.map(\.takesCaption), [true, true, true])
-        XCTAssertEqual(plan(7, 22)?.parts.map(\.items.count), [7, 7, 7, 2])
-        XCTAssertEqual(plan(23, .null, album: false)?.parts.map(\.items), [0 ..< 23])
-        for (size, caption, album) in [(0, 1, true), (-1, 1, true), (11, 1, true), (10, 23, true), (10, -1, true), (10, "x", true), (22, .null, false)] as [(Int, Value, Bool)] {
-            XCTAssertNil(plan(size, caption, album: album), "\(size) \(caption)")
-        }
-        XCTAssertNil(plan(10, .null, count: -1))
-        XCTAssertNil(PreviewSenderDelivery(["album": true, "leading": false, "stride": 10], count: 3, isPaid: false, spoilers: []))
-        XCTAssertNil(PreviewSenderDelivery(.null, count: 3, isPaid: false, spoilers: []))
-    }
-
-    func testSpoilersAreCountedInsideTheirPart() {
-        func hidden(_ size: Int, album: Bool, _ spoilers: [Bool]) -> [Set<Int>]? {
-            PreviewSenderDelivery(["album": .bool(album), "leading": true, "stride": .int(size), "captionItem": .null], count: 12, isPaid: false, spoilers: spoilers)?.parts.map(\.spoilers)
-        }
-        let spoilers = (0 ..< 12).map { [0, 9, 10, 11].contains($0) }
-        XCTAssertEqual(hidden(10, album: true, spoilers), [[0, 9], [0, 1]])
-        XCTAssertEqual(hidden(12, album: false, spoilers), [[0, 9, 10, 11]])
-        XCTAssertEqual(hidden(10, album: true, []), [[], []])
-        XCTAssertEqual(hidden(10, album: true, [true]), [[0], []])
+        XCTAssertEqual(plan(10), [0 ..< 10, 10 ..< 20, 20 ..< 23])
+        XCTAssertEqual(plan(7)?.map(\.count), [7, 7, 7, 2])
+        XCTAssertEqual([plan(23, isPaid: false), plan(23, album: false)], [[0 ..< 23], [0 ..< 23]])
+        XCTAssertEqual([plan(0), plan(-1), plan(11), plan(10, isPaid: false), plan(22, album: false), plan(10, count: -1)], [nil, nil, nil, nil, nil, nil])
+        XCTAssertNil(PreviewSenderDelivery(["album": true, "stride": 10], count: 3, isPaid: true))
+        XCTAssertNil(PreviewSenderDelivery(.null, count: 3, isPaid: false))
     }
 
     func testTheMenuOverridesSpoilersOnlyWhereTheyFit() {

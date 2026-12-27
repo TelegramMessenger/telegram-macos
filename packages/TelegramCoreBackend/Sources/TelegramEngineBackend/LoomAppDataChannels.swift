@@ -1,8 +1,8 @@
-import Foundation
 import LoomCore
 import LoomTelegramAPI
 import Postbox
 import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 
 extension LoomAppDataAccountBackend {
@@ -14,32 +14,23 @@ extension LoomAppDataAccountBackend {
             return LoomAppDataUpdate(.list(rows), native: shown.map { $0.peer._asPeer() })
         }
     }
-    func leaveChannels(_ requestWrite: LoomWriteRequest, _ call: LoomCall) {
-        guard case .leaveChannels(let inputIds) = requestWrite.fields else { return }
-        let peers = (inputIds).compactMap { Int64($0.text).flatMap { shownInactiveChannels[PeerId($0)] } }
+    func leaveChannels(_ ids: [Value], _ call: LoomCall) {
+        let peers = ids.compactMap { Int64($0.text).flatMap { shownInactiveChannels[PeerId($0)] } }
         guard !peers.isEmpty else { return call.fail("failed") }
         let held = hooks.analytics(call)(), engine = self.engine
         let remove = combineLatest(peers.map { engine.peers.removePeerChat(peerId: $0.id, reportChatSpam: false) }) |> ignoreValues
         complete(call, engine.peers.ensurePeersAreLocallyAvailable(peers: peers) |> then(remove) |> afterDisposed { withExtendedLifetime(held) {} })
     }
 
-    private static func permanentInvitation(_ cachedData: CachedPeerData?) -> ExportedInvitation? {
-        let raw = (cachedData as? CachedChannelData)?.exportedInvitation ?? (cachedData as? CachedGroupData)?.exportedInvitation
-        guard let raw, invitationLinkInfo(raw) != nil else { return nil }
-        return raw
+    static func discussionPeerId(_ data: CachedPeerData?) -> PeerId? {
+        guard case let .known(id)? = (data as? CachedChannelData)?.linkedDiscussionPeerId else { return nil }
+        return id
     }
 
-    private static func invitationLinkInfo(_ invitation: ExportedInvitation) -> (link: String, count: Int32?)? {
-        switch invitation {
-        case let .link(link, _, _, _, _, _, _, count, _, _, _, _, _): return (link, count)
-        case .publicJoinRequest: return nil
-        }
-    }
-
-    private static func creationDate(_ peer: Peer) -> Int {
-        if let channel = peer as? TelegramChannel { return Int(channel.creationDate) }
-        if let group = peer as? TelegramGroup { return Int(group.creationDate) }
-        return 0
+    private static func permanentInvitation(_ data: CachedPeerData?) -> (invite: ExportedInvitation, link: String, joined: Int32)? {
+        let invite = (data as? CachedChannelData)?.exportedInvitation ?? (data as? CachedGroupData)?.exportedInvitation
+        guard let invite, case let .link(link, _, _, _, _, _, _, joined, _, _, _, _, _) = invite else { return nil }
+        return (invite, link, joined ?? 0)
     }
 
     func peerVisibility(_ id: PeerId) -> AppDataSignal {
@@ -47,18 +38,18 @@ extension LoomAppDataAccountBackend {
         let admined: Signal<[Peer]?, NoError> = .single(nil) |> then(engine.peers.adminedPublicChannels() |> map { Optional($0.map { $0.peer._asPeer() }) })
         let importers: Signal<[Peer], NoError> = peerView
             |> map { Self.permanentInvitation($0.cachedData) }
-            |> distinctUntilChanged(isEqual: { $0.flatMap(Self.invitationLinkInfo)?.link == $1.flatMap(Self.invitationLinkInfo)?.link })
+            |> distinctUntilChanged(isEqual: { $0?.link == $1?.link })
             |> deliverOnMainQueue
             |> mapToSignal { [weak self] permanent -> Signal<[Peer], NoError> in
                 guard let self, let permanent else { return .single([]) }
-                let importers = self.engine.peers.peerInvitationImporters(peerId: id, subject: .invite(invite: permanent, requested: false))
+                let importers = self.engine.peers.peerInvitationImporters(peerId: id, subject: .invite(invite: permanent.invite, requested: false))
                 return importers.state |> map { [importers] state in withExtendedLifetime(importers) { state.importers.prefix(3).compactMap(\.peer.peer) } }
             }
         let meta = engine.data.subscribe(
-            TelegramEngine.EngineData.Item.Peer.Peer(id: engine.account.peerId),
-            TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: false),
-            TelegramEngine.EngineData.Item.Configuration.UserLimits(isPremium: true),
-            TelegramEngine.EngineData.Item.Configuration.App()
+            EngineItem.Peer.Peer(id: engine.account.peerId),
+            EngineItem.Configuration.UserLimits(isPremium: false),
+            EngineItem.Configuration.UserLimits(isPremium: true),
+            EngineItem.Configuration.App()
         )
         let prefix = hooks.context?.meUrlPrefix ?? "https://t.me/"
         let displayPrefix = prefix.hasPrefix("https://") ? String(prefix.dropFirst("https://".count)) : prefix
@@ -70,84 +61,59 @@ extension LoomAppDataAccountBackend {
                 return LoomAppDataUpdate(.record(["ready": .bool(peerViewMainPeer(view) != nil), "kind": .string("none"), "usernames": .list([]), "joined": .list([])]), native: nativePeers)
             }
             let channel = peer as? TelegramChannel
-            let kind: String
-            if let channel {
-                if case .broadcast = channel.info { kind = "broadcast" } else { kind = "supergroup" }
-            } else {
-                kind = "group"
+            let kind: Value = switch channel?.info {
+            case .broadcast?: "broadcast"
+            case .group?: "supergroup"
+            case nil: "group"
             }
-            var discussion = false
-            if let cachedData = view.cachedData as? CachedChannelData, case let .known(linked) = cachedData.linkedDiscussionPeerId, linked != nil {
-                discussion = true
-            }
-            let copyProtected = peer.isCopyProtectionEnabled
-            let link = Self.permanentInvitation(view.cachedData).flatMap(Self.invitationLinkInfo).map {
-                Value.record(["url": .string($0.link), "joined": .int(Int($0.count ?? 0))])
+            let link = Self.permanentInvitation(view.cachedData).map {
+                Value.record(["url": .string($0.link), "joined": .integer($0.joined)])
             } ?? .null
-            let premiumBlocked: Bool
-            if case let .dictionary(values)? = appConfig.data, case let .bool(blocked)? = values["premium_purchase_blocked"] {
-                premiumBlocked = blocked
-            } else {
-                premiumBlocked = true
-            }
-            let record: Value = .record([
+            return LoomAppDataUpdate(.record([
                 "ready": .bool(true),
-                "kind": .string(kind),
-                "addressName": peer.addressName.map(Value.string) ?? .null,
+                "kind": kind,
+                "addressName": .optionalString(peer.addressName),
                 "prefix": .string(prefix),
                 "displayPrefix": .string(displayPrefix),
                 "link": link,
-                "joined": .list(importers.map { .string(String($0.id.toInt64())) }),
+                "joined": .list(importers.map { .peerKey($0.id) }),
                 "admined": visibleAdmined.map { info in
                     .list(info.visible.map { item in
                         .record([
-                            "id": .string(String(item.id.toInt64())),
+                            "id": .peerKey(item.id),
                             "title": .string(LoomTelegramReadHooks.peerDisplayTitle(item)),
-                            "username": item.addressName.map(Value.string) ?? .null,
-                            "created": .int(Self.creationDate(item)),
+                            "username": .optionalString(item.addressName),
+                            "created": .integer((item as? TelegramChannel)?.creationDate ?? (item as? TelegramGroup)?.creationDate ?? 0),
                         ])
                     })
                 } ?? .null,
                 "adminedCount": visibleAdmined.map { .int($0.total) } ?? .null,
                 "isPremium": .bool(accountPeer?.isPremium ?? false),
-                "premiumIsBlocked": .bool(premiumBlocked),
+                "premiumIsBlocked": .bool(PremiumLimitConfig.isPurchaseBlocked(in: appConfig)),
                 "freeLimit": .int(Int(freeLimits.maxPublicLinksCount)),
                 "premiumLimit": .int(Int(premiumLimits.maxPublicLinksCount)),
-                "usernames": .list(peer.usernames.map { item in
-                    .record([
-                        "username": .string(item.username),
-                        "active": .bool(item.flags.contains(.isActive)),
-                        "editable": .bool(item.flags.contains(.isEditable)),
-                    ])
-                }),
-                "discussion": .bool(discussion),
+                "usernames": LoomAppDataRecords.usernameItems(peer.usernames),
+                "discussion": .bool(Self.discussionPeerId(view.cachedData) != nil),
                 "joinToSend": .bool(channel?.flags.contains(.joinToSend) == true),
                 "requestToJoin": .bool(channel?.flags.contains(.requestToJoin) == true),
-                "copyProtected": .bool(copyProtected),
-            ])
-            return LoomAppDataUpdate(record, native: nativePeers)
+                "copyProtected": .bool(peer.isCopyProtectionEnabled),
+            ]), native: nativePeers)
         }
     }
 
-    func setPeerVisibility(_ id: PeerId, _ value: Value, _ call: LoomCall) {
-        guard case let .record(fields) = value else { return call.fail("generic") }
-        let address = fields["address"]?.asString
-        let forwarding: Bool? = { if case let .bool(flag)? = fields["forwarding"] { return flag }; return nil }()
-        let joinToSend = fields["joinToSend"]?.asString
-        let approve: Bool? = { if case let .bool(flag)? = fields["approve"] { return flag }; return nil }()
+    func setPeerVisibility(_ id: PeerId, _ fields: LoomRecord, _ call: LoomCall) {
         var signals: [Signal<Never, NoError>] = []
-        if let forwarding {
+        if case let .bool(forwarding)? = fields["forwarding"] {
             signals.append(engine.peers.toggleMessageCopyProtection(peerId: id, enabled: !forwarding) |> ignoreValues)
         }
-        if let joinToSend {
+        if let joinToSend = fields["joinToSend"]?.asString {
             signals.append(engine.peers.toggleChannelJoinToSend(peerId: id, enabled: joinToSend == "members") |> `catch` { _ in .complete() })
         }
-        if let approve {
+        if case let .bool(approve)? = fields["approve"] {
             signals.append(engine.peers.toggleChannelJoinRequest(peerId: id, enabled: approve) |> `catch` { _ in .complete() })
         }
-        guard let address else {
-            complete(call, combineLatest(signals) |> map { _ in () })
-            return
+        guard let address = fields["address"]?.asString else {
+            return complete(call, combineLatest(signals) |> map { _ in () })
         }
         let name = address.isEmpty ? nil : address
         let target: Signal<PeerId?, ConvertGroupToSupergroupError> = id.namespace == Namespaces.Peer.CloudGroup

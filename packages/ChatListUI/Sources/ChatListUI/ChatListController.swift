@@ -426,12 +426,8 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private let loomMenuDisposable = MetaDisposable()
 
     private func dropOnLoomRow(_ key: String, files: [String], pasteboard: String) {
-        guard let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) as? ChatListRowItem else {
-            return
-        }
-        guard let peer = item.peer, peer.canSendMessage(false, threadData: item.mode.threadData), let chatLocation = item.chatLocation else {
-            return
-        }
+        guard !LoomModals.blocksContent(in: context.window), let loomRows, let makeLoomItem, let item = loomRows.item(for: key, makeItem: makeLoomItem) as? ChatListRowItem,
+              let peer = item.peer, peer.canSendMessage(false, threadData: item.mode.threadData), let chatLocation = item.chatLocation else { return }
         let context = self.context
         let board = Platform.current.pasteboard(named: pasteboard)
         if let tiff = board.data(forType: .tiff) {
@@ -522,12 +518,8 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
             guard let self, self.context.layout != .minimisize else { return false }
             return direction < 0 || self.mode.isPlain && self.mode.groupId != .archive && !self.mode.isForum
         }
-        loomRows.onOpen = { [weak self] key in
-            self?.openLoomRow(key)
-        }
-        loomRows.onMenu = { [weak self] key, event in
-            self?.showLoomRowMenu(key, event: event)
-        }
+        loomRows.onOpen = { [weak self] in self?.openLoomRow($0) }
+        loomRows.onMenu = { [weak self] in self?.showLoomRowMenu($0, event: $1) }
         loomRows.onReorder = { [weak self, weak loomRows] moved, reference, down in
             guard let self, let loomRows else { return nil }
             if case let .forum(peerId, _, _) = self.mode {
@@ -557,21 +549,11 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
                 return current
             }
         }
-        loomRows.onDrop = { [weak self] key, files, pasteboard in
-            self?.dropOnLoomRow(key, files: files, pasteboard: pasteboard)
-        }
-        loomRows.onScrollEvent = { [weak self] event in
-            return self?.processScroll(event) ?? false
-        }
-        loomRows.onScrolled = { [weak self] in
-            self?.processScroll()
-        }
-        loomRows.onScrolledAway = { [weak self] away in
-            self?.pane.scrolledAway = away
-        }
-        loomRows.onLiveScrollEnd = { [weak self] in
-            self?.storyRevealDidEndLiveScroll()
-        }
+        loomRows.onDrop = { [weak self] in self?.dropOnLoomRow($0, files: $1, pasteboard: $2) }
+        loomRows.onScrollEvent = { [weak self] in self?.processScroll($0) ?? false }
+        loomRows.onScrolled = { [weak self] in self?.processScroll() }
+        loomRows.onScrolledAway = { [weak self] in self?.pane.scrolledAway = $0 }
+        loomRows.onLiveScrollEnd = { [weak self] in self?.storyRevealDidEndLiveScroll() }
         loomRows.loadBlockedUntil = { [weak self] in
             self?.state.map { $0.filterData.requestTimestamp + 0.5 }
         }

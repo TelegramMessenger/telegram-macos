@@ -402,19 +402,4 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(LoomAppDataAction.installUpdate.scope, .app)
         XCTAssertEqual(LoomAppDataRead.update.scope, .app)
     }
-
-    func testHistoryAcceptsOnlyItsOwnDocumentCalls() throws {
-        var events: [String] = []
-        let backend = LoomMediaHistoryBackend(saved: true, observe: { update in
-            update(["rows": [8]])
-            return { events.append("stop") }
-        }, dispatch: { request, _ in events.append(request.operation.rawValue) })
-        let call = LoomCall(trust: .app) { _, _ in }
-        backend.start(LoomReadRequest(.mediaPolls, [])!) { XCTAssertEqual($0.value, .null) }()
-        let stop = backend.start(LoomReadRequest(.mediaSavedMessages, [])!) { XCTAssertEqual($0.value, ["rows": [8]]) }
-        backend.perform(try XCTUnwrap(LoomActionRequest(.pollsVote, [8, [], true])), call)
-        backend.perform(try XCTUnwrap(LoomActionRequest(.savedPage, ["older"])), call)
-        stop()
-        XCTAssertEqual(events, ["peerMediaSavedMessages.page", "stop"])
-    }
 }

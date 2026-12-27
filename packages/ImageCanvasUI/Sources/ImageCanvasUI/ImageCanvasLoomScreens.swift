@@ -27,6 +27,6 @@ public protocol EditImageCanvasStickerPicker: AnyObject {
     func close()
 }
 
-public extension AppAction where Input == Bool, Output == EditImageCanvasStickerPicker? {
-    static var imageCanvasMakeStickerPicker: Self { .init("imageCanvas.makeStickerPicker") }
+public extension AppAction {
+    static var imageCanvasMakeStickerPicker: AppAction<Bool, EditImageCanvasStickerPicker?> { .init("imageCanvas.makeStickerPicker") }
 }

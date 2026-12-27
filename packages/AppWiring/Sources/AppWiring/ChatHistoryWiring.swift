@@ -27,6 +27,5 @@ public extension AppHooks {
                 if let source = ChatReactionSlot.source(for: slot) { window.show(source) }
             }
         }
-        ChatHistoryUIHooks.messageNewReactions = { $0.newReactions(with: $1, isTags: $2) }
     }
 }

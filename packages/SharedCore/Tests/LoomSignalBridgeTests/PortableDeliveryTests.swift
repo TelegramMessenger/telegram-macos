@@ -101,6 +101,28 @@ final class PortableDeliveryTests: XCTestCase {
                                            size: view.bounds.size, moved: { _ in }, ended: { _, _ in }))
     }
 
+    private final class MenuHost: PlatformTextEditorHost {
+        var acceptsPastedImages = true
+        var offered: [PlatformTextCommand] = []
+        var files = [[URL]]()
+        func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
+            offered = commands
+            return true
+        }
+        func pasteSelection(native: () -> Void) {
+            let urls = Platform.current.pasteboard.pasteboardItems.compactMap(\.fileURL)
+            if acceptsPastedImages, !urls.isEmpty { files.append(urls) } else { native() }
+        }
+    }
+
+    private func makeEditor(_ host: MenuHost, in window: PortableWindow) -> PortableTextEditor {
+        let editor = PortableTextEditor(size: window.root.bounds.size, attributes: [:], rules: host)
+        editor.host = host
+        editor.view.frame = window.root.bounds
+        window.root.addSubview(editor.view)
+        return editor
+    }
+
     func testAPressAViewHandsOnReachesItsParentOnce() throws {
         let window = makeWindow(), parent = try makeView(in: window.root), child = try makeView(in: parent)
         var offered = 0, received: [LoomEventKind] = []
@@ -198,32 +220,15 @@ final class PortableDeliveryTests: XCTestCase {
     }
 
     func testPasteMenuAndFocusedCommandOfferFilesToTheEditor() throws {
-        final class Host: PlatformTextEditorHost {
-            var acceptsPastedImages = true
-            var paste: PlatformTextCommand?
-            var files = [[URL]]()
-            func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
-                paste = commands.first { $0.kind == .paste }
-                return true
-            }
-            func pasteSelection(native: () -> Void) {
-                let urls = Platform.current.pasteboard.pasteboardItems.compactMap(\.fileURL)
-                if acceptsPastedImages, !urls.isEmpty { files.append(urls) } else { native() }
-            }
-        }
         let services = Platform.current, board = MemoryPasteboard()
         Platform.install(Platform.headless(pasteboard: board))
         defer { Platform.install(services) }
-        let host = Host(), window = makeWindow()
+        let host = MenuHost(), window = makeWindow(), editor = makeEditor(host, in: window)
         defer { window.close() }
-        let editor = PortableTextEditor(size: window.root.bounds.size, attributes: [:], rules: host)
-        editor.host = host
-        editor.view.frame = window.root.bounds
-        window.root.addSubview(editor.view)
         func pasteCommand() -> PlatformTextCommand? {
-            host.paste = nil
+            host.offered = []
             window.sendEvent(event(.rightMouseDown, in: window))
-            return host.paste
+            return host.offered.first { $0.kind == .paste }
         }
         let files = ["a.txt", "b.txt"].map { FileManager.default.temporaryDirectory.appendingPathComponent($0) }
         XCTAssertTrue(board.writeFileURLs(files))
@@ -249,6 +254,22 @@ final class PortableDeliveryTests: XCTestCase {
         _ = input.performCommand("paste:")
         input.paste("blocked")
         XCTAssertEqual(editor.string, "pickedplain")
+    }
+
+    func testARightClickKeepsTheSelectionUnderTheMouse() {
+        let host = MenuHost(), window = makeWindow(), editor = makeEditor(host, in: window)
+        defer { window.close() }
+        editor.textInset = CGSize(width: 12, height: 6)
+        for (text, letter, part, line, selected, kept) in [("one two", 0, 0.2, 0, 0 ..< 3, 0 ..< 3), ("one two", 2, 0.8, 0, 0 ..< 3, 0 ..< 3), ("one two", 5, 0.2, 0, 0 ..< 3, 5 ..< 5), ("one two", 5, 0.8, 0, 0 ..< 3, 6 ..< 6),
+                                                           ("one two", 6, 0.8, 0, 0 ..< 7, 0 ..< 7), ("one two", 6, 3, 0, 0 ..< 7, 0 ..< 7), ("one two\n", 6, 3, 0, 0 ..< 8, 0 ..< 8),
+                                                           ("one two\n", 3, 0.5, 1, 0 ..< 8, 8 ..< 8)] as [(String, Int, CGFloat, CGFloat, Range<Int>, Range<Int>)] {
+            editor.insertText(text, replacementRange: NSRange(location: 0, length: editor.textStorage.length))
+            let frame = editor.layout.rect(of: NSRange(location: letter, length: 1)).offsetBy(dx: 12, dy: 6)
+            editor.setSelectedRange(NSRange(selected))
+            window.sendEvent(event(.rightMouseDown, at: editor.view.convert(CGPoint(x: frame.minX + frame.width * part, y: frame.midY + frame.height * line), to: nil), in: window))
+            XCTAssertEqual(editor.selectedRange(), NSRange(kept), "\(text) \(letter) \(part)")
+            XCTAssertEqual(host.offered.map(\.kind).contains(.cut), !kept.isEmpty)
+        }
     }
 
     func testCopyTakesTheSelectionThatHasTheFocus() throws {
