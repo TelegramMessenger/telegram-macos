@@ -377,6 +377,14 @@ class Checker:
         swift = [path for path in files if path.endswith(".swift")]
         clang = [path for path in files if path.endswith(CLANG_SOURCES)]
         digest = hashlib.sha256(json.dumps([CACHE_FORMAT, self.toolchain.version, self.toolchain.flags[:2], module.package, module.name, module.record, module.view, module.standards]).encode())
+        # Native module maps and include flags refer to their checkout's headers.
+        # Keep their location in the key that is also used by dependent modules.
+        if not swift and (clang or module.kind == "system"):
+            digest.update(os.fsencode(module.path) + b"\0")
+        if swift:
+            paths = [flag for flag in module.settings("swift") if flag.startswith("-I") and os.path.isabs(flag[2:])]
+            if paths:
+                digest.update(json.dumps(paths).encode())
         for label, path in module.inputs():
             digest.update(label.encode())
             with open(path, "rb") as handle:
@@ -401,12 +409,7 @@ class Checker:
         if os.path.isfile(stored):
             os.utime(output)
             with open(stored, encoding="utf-8") as handle:
-                result = json.load(handle)
-            if not swift and result["state"] == "passed" and not all(os.path.isdir(flag[2:]) for flag in result["flags"] if flag.startswith("-I")):
-                result["flags"] = self.clang_module(module, output)
-                with open(stored, "w", encoding="utf-8") as handle:
-                    json.dump(result, handle)
-            return result
+                return json.load(handle)
         shutil.rmtree(output, ignore_errors=True)
         os.makedirs(output)
         includes = [flag for need in needs for flag in self.results[need].get("flags", [])]
@@ -428,7 +431,7 @@ class Checker:
         maps = maps or glob.glob(os.path.join(glob.escape(module.folder), "Sources", glob.escape(module.name), "module.modulemap"))
         if not maps:
             return {"state": "skipped", "by": [f"the headers in {os.path.relpath(module.path, self.graph.root)}"]}
-        digest = hashlib.sha256()
+        digest = hashlib.sha256(os.fsencode(maps[0]) + b"\0")
         headers = os.path.dirname(maps[0])
         for folder, directories, files in os.walk(headers):
             directories.sort()
