@@ -258,3 +258,11 @@ test "a long decoded URL displays in full and returns the original" {
     expectCall("app.urlDetect", count: 1)
     expectCall("ui.done", args: [["text": "A long link", "url": "https://EXAMPLE.COM/Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20Long%20End"]])
 }
+
+test "fields that carry their own label have no section title" {
+    set(labeledFields: false)
+    expect(element("text").frame.y > 44 && element("url").frame.y - element("text").frame.y > 95)
+    set(labeledFields: true)
+    expect(element("text").frame.y < 44)
+    expect(element("url").frame.y - element("text").frame.y < 95)
+}
