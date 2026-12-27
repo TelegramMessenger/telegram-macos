@@ -135,7 +135,7 @@ The integer keys in `style.tokens` follow these ranges.
 | buttonFeedback | 0–1 | Provide hover and ripple defaults for buttons without custom feedback. Defaults to 0. |
 | buttonHoverFallback | 0–1 | With buttonFeedback enabled, set to 0 to keep press ripples and use only explicitly declared hover colors. Defaults to 1. |
 | buttonPressScale | 0–1 | Set to 0 to keep controls and text at their original size on press. Hover colors and ripples still work. Defaults to 1, which honors each control’s press scale. |
-| menuConsumeOutsideClick | 0–1 | Set to 1 to dismiss menus on an outside press and consume the click. Defaults to 0 for click-through. |
+| menuConsumeOutsideClick | 0–1 | Set to 1 to dismiss menus on an outside press and consume the click. On macOS defaults to 0 (click-through); elsewhere omitting the token consumes the click; set to 0 explicitly for click-through. |
 | menuRim | 0–1 | Set to 0 to hide the menu outline while keeping the panel shadow. Defaults to 1. |
 | tooltipPadH, tooltipPadV | 2–24, 0–16 | Side and top padding of an anchored tooltip around its text (`TooltipText`), 12 and 6 by default |
 | tooltipGap, tooltipEdge | 0–24, 0–40 | Space between an anchored tooltip and its anchor, and the least space between the tooltip and the window sides, 4 and 10 by default; density doesn't scale them |
