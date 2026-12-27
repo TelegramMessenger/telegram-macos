@@ -18,6 +18,40 @@ out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
 sources = crate.parents[1] / "submodules/telegram-ios/submodules/TelegramUI/Components/RichTextEditor/Sources/RichTextEditorCore"
 
+STUBS = r'''import Foundation
+
+public struct BlockID: Codable, Hashable {
+    public var value: Int
+    static var made = 1_000_000
+    public static func generate() -> BlockID {
+        made += 1
+        return BlockID(value: made)
+    }
+}
+
+public struct ParagraphBlock: Codable, Equatable {
+    public var id: BlockID
+    public var text: String = ""
+    public var list: Int? = nil
+}
+
+public struct MediaBlock: Codable, Equatable {
+    public var id: BlockID
+}
+
+public enum Block: Codable, Equatable {
+    case paragraph(ParagraphBlock)
+    case media(MediaBlock)
+}
+
+public struct RGBAColor: Codable, Equatable {
+    public var value: Int
+}
+
+public enum TextAlignment: Codable, Equatable { case left, center, right }
+public enum VerticalAlignment: Codable, Equatable { case top, middle, bottom }
+'''
+
 DRIVER = r'''
 import Foundation
 
@@ -134,9 +168,10 @@ def case(rng):
 
 
 swift = os.environ.get("SWIFTC", "swiftc")
+(out / "stubs.swift").write_text(STUBS)
 (out / "main.swift").write_text(DRIVER)
 subprocess.run([swift, "-O", "-module-cache-path", str(out / "modules"), sources / "Model/TableBlock.swift", sources / "Model/TableBlock+Editing.swift",
-                sources / "Selection/TableMap.swift", crate / "stubs.swift", out / "main.swift", "-o", out / "swift-tables"], cwd=out, check=True)
+                sources / "Selection/TableMap.swift", out / "stubs.swift", out / "main.swift", "-o", out / "swift-tables"], cwd=out, check=True)
 subprocess.run(["cargo", "build", "--release", "--example", "compare"], cwd=crate, check=True)
 target = Path(os.environ.get("CARGO_TARGET_DIR", crate.parent / "target"))
 rng = random.Random(args.seed)
