@@ -326,6 +326,36 @@ class RuntimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             package.executable(script)
 
+    def test_machine_lookup_does_not_read_the_dll_body(self):
+        check = self.assertTrue
+
+        class HeaderOnly(io.BytesIO):
+            def read(self, size=-1):
+                check(0 < size <= 64)
+                return super().read(size)
+
+        stream = HeaderOnly(windows_program(X64, [], []))
+        self.assertEqual(package.windows_header(stream)[0], "x64")
+
+    def test_selecting_the_runtime_reads_only_headers(self):
+        self.put("other/swiftCore.dll", ARM64)
+        self.put("swift/unused.dll", ARM64)
+        with patch.object(package, "executable", side_effect=AssertionError("imports read during selection")):
+            core = package.copy_swift_libraries(self.root / "output", "x64", [self.root / "other", self.root / "swift"])
+        self.assertEqual(core, self.root / "swift/swiftCore.dll")
+        self.assertFalse((self.root / "output/unused.dll").exists())
+        self.assertEqual(package.executable(self.root / "output/Foundation.dll")[1], {"swiftcore.dll", "msvcp140.dll"})
+
+    def test_machine_check_follows_the_header_offset(self):
+        library = self.root / "other/swiftCore.dll"
+        data = bytearray(windows_program(ARM64, [], []))
+        struct.pack_into("<I", data, 0x3c, 8192)
+        library.write_bytes(data[:128].ljust(8192, b"\0") + data[128:])
+        self.assertEqual(package.matching([library.parent], library.name, "arm64"), library)
+        library.write_bytes(library.read_bytes()[:8197])
+        with self.assertRaises(ValueError):
+            package.matching([library.parent], library.name, "arm64")
+
     def test_swift_and_needed_visual_cpp_libraries_are_copied(self):
         self.collect()
         self.assertEqual({path.name for path in (self.root / "output").iterdir()},
