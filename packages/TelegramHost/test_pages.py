@@ -791,7 +791,7 @@ final class Host {
 
 
 class PageSelectionTests(unittest.TestCase):
-    def survey(self, ids, click, limit=None):
+    def survey(self, ids, click, limit=None, documents=None):
         registry = {name: {"id": name} for name in ("chat.screen", "settings.appearance")}
         visited = []
         output, errors = io.StringIO(), io.StringIO()
@@ -814,7 +814,7 @@ class PageSelectionTests(unittest.TestCase):
         if ids:
             arguments += ["--only", *ids]
         with patch.object(sys, "argv", arguments), patch.object(pages, "registry", return_value=registry), \
-                patch.object(pages, "documents", return_value={}), patch.object(pages, "Code", Code), \
+                patch.object(pages, "documents", return_value=documents or {}), patch.object(pages, "Code", Code), \
                 patch.object(pages.Program, "start", start), patch.object(output, "reconfigure", create=True), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(errors):
             try:
@@ -842,6 +842,15 @@ class PageSelectionTests(unittest.TestCase):
                     self.assertEqual(status, 0)
                     self.assertEqual(visited, set(ids or ("chat.screen", "settings.appearance")))
                     self.assertEqual(errors, "")
+
+    def test_only_reads_the_selected_page_source(self):
+        selected = Mock()
+        selected.read_text.return_value = ""
+        skipped = Mock()
+        documents = {"chat.screen": selected, "settings.appearance": skipped}
+        self.assertEqual(self.survey(["chat.screen"], False, documents=documents), (0, {"chat.screen"}, ""))
+        selected.read_text.assert_called_once_with(encoding="utf-8")
+        skipped.read_text.assert_not_called()
 
     def test_only_refuses_every_unknown_request_before_launching_pages(self):
         for click in (False, True):
