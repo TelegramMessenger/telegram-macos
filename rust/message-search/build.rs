@@ -27,6 +27,29 @@ fn main() {
     }
     pairs.sort_unstable();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let mut check = [0u8; 65536 / 8];
+    let mut mark = |code: u32| {
+        if let Some(byte) = check.get_mut(code as usize / 8) {
+            *byte |= 1 << (code % 8);
+        }
+    };
+    for c in '\0'..='\u{ffff}' {
+        if telegram_characters::combining_class(c) != 0 {
+            mark(c as u32);
+        }
+    }
+    for code in 0x1161..=0x11c2 {
+        mark(code);
+    }
+    for &((_, second), _) in &pairs {
+        mark(second as u32);
+    }
+    for &(code, parts) in &decompositions::DECOMPOSITIONS {
+        if composed.get(parts).copied() != char::from_u32(code) {
+            mark(code);
+        }
+    }
+    fs::write(out.join("normalization.bin"), check).unwrap();
     fs::write(out.join("pairs.rs"), format!("&{pairs:?}")).unwrap();
 }
 

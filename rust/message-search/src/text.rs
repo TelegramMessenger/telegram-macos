@@ -38,6 +38,17 @@ pub(crate) fn normalized(text: &str) -> Cow<'_, str> {
     {
         return text.into();
     }
+    static CHECK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/normalization.bin"));
+    if text.chars().all(|c| {
+        let v = c as usize;
+        CHECK.get(v / 8).is_some_and(|byte| byte & (1 << (v % 8)) == 0)
+    }) {
+        return text.into();
+    }
+    Cow::Owned(normalize(text))
+}
+
+fn normalize(text: &str) -> String {
     let mut result = Vec::with_capacity(text.len());
     let mut starter = None;
     let mut last_class = 0;
@@ -56,7 +67,7 @@ pub(crate) fn normalized(text: &str) -> Cow<'_, str> {
         result.push(c);
         last_class = class;
     }
-    Cow::Owned(result.into_iter().collect())
+    result.into_iter().collect()
 }
 
 fn compose(left: char, right: char) -> Option<char> {
@@ -137,4 +148,19 @@ pub(crate) fn snippet(text: &str, position: usize) -> Cow<'_, str> {
     let prefix = if start == 0 { "" } else { "…" };
     let suffix = if end == rest.len() { "" } else { "…" };
     format!("{prefix}{}{suffix}", &rest[..end]).into()
+}
+
+#[test]
+fn already_composed_text() {
+    for s in ["حالت چطوره؟", "今日は雨です。", "메시지", "Καλημέρα"] {
+        assert!(matches!(normalized(s), Cow::Borrowed(_)));
+    }
+    for c in '\0'..='\u{ffff}' {
+        let text = format!("。{c}");
+        assert_eq!(normalized(&text), normalize(&text), "U+{:04X}", c as u32);
+    }
+    for s in ["か\u{3099}", "가", "각", "ا\u{654}", "কো", "ো", "q\u{307}\u{323}", "K", "Ω", "👩‍💻"]
+    {
+        assert_eq!(normalized(s), normalize(s));
+    }
 }
