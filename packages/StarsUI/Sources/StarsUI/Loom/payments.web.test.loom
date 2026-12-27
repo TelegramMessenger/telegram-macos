@@ -31,3 +31,7 @@ test "a page that is done closes the form" {
     handle("pageAnswered", args: ["done"])
     expectCall("ui.done", args: [true], count: 1)
 }
+
+test "the page starts below the header" {
+    expect(element("page").frame.y == 56 && element("page").frame.height == 440 - 56)
+}
