@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public final class LoomScreenExampleIndex {
     public struct Example: Equatable {
@@ -36,120 +37,81 @@ public final class LoomScreenExampleIndex {
         }
     }
 
-    private var examples: [String: [Example]] = [:]
-    private var others: [String: [String]] = [:]
-    private let lowered: [(lowered: String, key: String)]
+    private let handle: UInt64?
+    private let files: [LoomScreenExampleFile]
     public let screenCount: Int
+    public let isEmpty: Bool
 
     public init(_ files: [LoomScreenExampleFile]) {
+        self.files = files
         screenCount = files.reduce(0) { $0 + $1.screens.count }
+        var hasAny = false
+        var input: [UInt8] = []
+        ScreenExamplesWire.put(files.count, &input)
         for file in files {
+            ScreenExamplesWire.put(file.screens.count, &input)
+            for screen in file.screens { ScreenExamplesWire.put(screen, &input) }
+            ScreenExamplesWire.put(file.lines.count, &input)
+            for line in file.lines { ScreenExamplesWire.put(line.count, &input) }
+            ScreenExamplesWire.put(file.uses.count, &input)
             for (key, uses) in file.uses {
-                for item in uses.shown where item.count == 4 && file.screens.indices.contains(item[0]) && file.lines.indices.contains(item[2]) {
-                    examples[key, default: []].append(Example(screen: file.screens[item[0]], target: file.target, line: item[1],
-                                                             text: file.lines[item[2]], uses: item[3], key: key))
+                ScreenExamplesWire.put(key, &input)
+                let shown = uses.shown.filter { $0.count == 4 }
+                ScreenExamplesWire.put(shown.count, &input)
+                for item in shown {
+                    if file.screens.indices.contains(item[0]) && file.lines.indices.contains(item[2]) { hasAny = true }
+                    for value in item { ScreenExamplesWire.put(value, &input) }
                 }
-                for index in uses.more where file.screens.indices.contains(index) {
-                    others[key, default: []].append(file.screens[index])
+                ScreenExamplesWire.put(uses.more.count, &input)
+                for index in uses.more {
+                    if file.screens.indices.contains(index) { hasAny = true }
+                    ScreenExamplesWire.put(index, &input)
                 }
             }
         }
-        lowered = Set(examples.keys).union(others.keys).sorted().map { ($0.lowercased(), $0) }
+        isEmpty = !hasAny
+        handle = telegram_screen_examples_index_new(0, input, input.count).object
     }
 
-    public var isEmpty: Bool { lowered.isEmpty }
+    deinit { if let handle { _ = loom_bridge_free(handle) } }
+
     public static let bundled = LoomScreenExampleIndex(LoomScreenExamples.bundledFiles())
 
     public func screens(using key: String) -> [String] {
-        (examples[key] ?? []).map(\.screen) + (others[key] ?? [])
-    }
-
-    private func count(_ key: String) -> Int {
-        (examples[key]?.count ?? 0) + (others[key]?.count ?? 0)
+        guard let handle, !key.isEmpty else { return [] }
+        let input = Array(key.utf8)
+        guard let raw = telegram_screen_examples_index_screens(handle, input, input.count).bytes else { return [] }
+        var reader = ScreenExamplesWire.Reader(bytes: raw)
+        return reader.strings() ?? []
     }
 
     public func keys(for query: String) -> (keys: [String], suggestions: [String]) {
-        let (symbol, literal) = Self.parse(query)
-        guard !symbol.isEmpty else { return ([], []) }
-        var keys = [symbol]
-        if !symbol.hasPrefix("."), !symbol.hasPrefix("on ") {
-            if symbol.contains(".") {
-                if count(symbol) == 0 { keys = lowered.filter { $0.key.hasPrefix(symbol + ".") }.map(\.key) }
-            } else if symbol.first?.isUppercase != true {
-                keys = ["." + symbol, symbol.prefix(1).uppercased() + symbol.dropFirst(), "on " + symbol]
-            }
-        }
-        keys = keys.filter { count($0) > 0 }
-        if let needle = literal?.lowercased() {
-            keys = keys.flatMap { key -> [String] in
-                let prefix = key.lowercased() + ":"
-                return lowered.filter { $0.lowered.hasPrefix(prefix) && $0.lowered.dropFirst(prefix.count).contains(needle) }.map(\.key)
-            }
-        }
-        return (keys, keys.isEmpty ? suggestions(for: symbol) : [])
-    }
-
-    private func suggestions(for symbol: String) -> [String] {
-        let bare = symbol.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
-        guard bare.count >= 3 else { return [] }
-        let words = Self.words(symbol).filter { $0.count >= 3 }
-        let shape = Self.shape(symbol)
-        var scored: [(key: String, score: Int)] = []
-        for (lower, key) in lowered where !key.contains(":") {
-            var score = 0
-            if lower.contains(bare) { score += 4 }
-            for word in words where lower.contains(word) { score += 1 }
-            guard score > 0 else { continue }
-            if Self.shape(key) == shape { score += 1 }
-            scored.append((key, score * 1000 + min(999, count(key))))
-        }
-        return scored.sorted { $0.score == $1.score ? $0.key < $1.key : $0.score > $1.score }.prefix(8).map(\.key)
+        guard let handle, !query.isEmpty else { return ([], []) }
+        let input = Array(query.utf8)
+        guard let raw = telegram_screen_examples_index_keys(handle, input, input.count).bytes else { return ([], []) }
+        var reader = ScreenExamplesWire.Reader(bytes: raw)
+        return (reader.strings() ?? [], reader.strings() ?? [])
     }
 
     public func search(_ query: String, limit: Int = 12, others: Int = 40) -> Result {
-        let found = keys(for: query)
-        var seen = Set<String>()
-        let unique = found.keys.flatMap { examples[$0] ?? [] }.filter { seen.insert($0.screen).inserted }
-        let shown = Array(unique.sorted {
-            $0.text.count == $1.text.count ? $0.screen < $1.screen : $0.text.count < $1.text.count
-        }.prefix(max(0, limit)))
-        let shownScreens = Set(shown.map(\.screen))
-        var matched = Set<String>()
-        let additional = found.keys.flatMap(screens).filter { matched.insert($0).inserted && !shownScreens.contains($0) }
-        return Result(query: query, keys: found.keys, examples: shown, otherScreens: Array(additional.prefix(max(0, others))),
-                      screenCount: matched.count, suggestions: found.suggestions)
-    }
-
-    static func words(_ symbol: String) -> [String] {
-        symbol.replacingOccurrences(of: #"(?<=[^\p{Lu}])(?=\p{Lu})"#, with: " ", options: .regularExpression)
-            .split { " ._".contains($0) }.map { $0.lowercased() }
-    }
-
-    static func shape(_ key: String) -> Int {
-        if key.hasPrefix(".") { return 0 }
-        if key.hasPrefix("on ") { return 1 }
-        return key.first?.isUppercase == true ? 2 : 3
-    }
-
-    static func parse(_ raw: String) -> (symbol: String, literal: String?) {
-        var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        text = text.trimmingCharacters(in: CharacterSet(charactersIn: "`"))
-        var literal: String?
-        if let open = text.firstIndex(of: "(") {
-            let rest = text[text.index(after: open)...].trimmingCharacters(in: .whitespaces)
-            if rest.hasPrefix("\"") {
-                let body = rest.dropFirst().prefix { $0 != "\"" }
-                if !body.isEmpty { literal = String(body) }
-            }
-            text = String(text[..<open])
+        guard let handle else { return Result(query: query, keys: [], examples: [], otherScreens: [], screenCount: 0, suggestions: []) }
+        var input: [UInt8] = []
+        ScreenExamplesWire.put(max(0, limit), &input)
+        ScreenExamplesWire.put(max(0, others), &input)
+        input += query.utf8
+        guard let raw = telegram_screen_examples_index_search(handle, input, input.count).bytes else {
+            return Result(query: query, keys: [], examples: [], otherScreens: [], screenCount: 0, suggestions: [])
         }
-        text = text.trimmingCharacters(in: CharacterSet(charactersIn: " {}()"))
-        if text.hasPrefix("on ") {
-            return ("on " + text.dropFirst(3).trimmingCharacters(in: .whitespaces), literal)
+        var reader = ScreenExamplesWire.Reader(bytes: raw)
+        guard let keys = reader.strings(), let exampleCount = reader.i32() else {
+            return Result(query: query, keys: [], examples: [], otherScreens: [], screenCount: 0, suggestions: [])
         }
-        if literal != nil, !text.hasPrefix("."), !text.contains("."), let first = text.first, first.isLowercase {
-            text = "." + text
+        let examples: [Example] = (0 ..< exampleCount).compactMap { _ in
+            guard let screen = reader.string(), let file = reader.i32(), let lineIndex = reader.i32(),
+                  let line = reader.i32(), let uses = reader.i32(), let key = reader.string(),
+                  files.indices.contains(file), files[file].lines.indices.contains(lineIndex) else { return nil }
+            return Example(screen: screen, target: files[file].target, line: line, text: files[file].lines[lineIndex], uses: uses, key: key)
         }
-        return (text, literal)
+        return Result(query: query, keys: keys, examples: examples, otherScreens: reader.strings() ?? [], screenCount: reader.i32() ?? 0, suggestions: reader.strings() ?? [])
     }
 }

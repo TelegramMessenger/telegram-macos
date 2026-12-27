@@ -5,7 +5,7 @@ mod lookup;
 mod scanner;
 mod words;
 
-pub use lookup::{Example, File, Found, Index, KeyUses};
+pub use lookup::{Example, File, Found, Index, KeyUses, OwnedExample, OwnedFile, OwnedFound, OwnedIndex, OwnedKeyUses};
 
 use known::Known;
 use std::borrow::Cow;

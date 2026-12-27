@@ -1000,6 +1000,7 @@ dependencies = [
  "telegram-quote-slices",
  "telegram-reveal-plan",
  "telegram-rich-text-copy",
+ "telegram-screen-examples",
  "telegram-selection-copy",
  "telegram-skin-folder",
  "telegram-sound",

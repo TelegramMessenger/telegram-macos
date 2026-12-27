@@ -74,6 +74,7 @@ mod notification_store;
 mod png_pixels;
 mod png_writer;
 mod quote_slices;
+mod screen_examples;
 mod selection_copy;
 mod skin_folder;
 mod subject_cutout;
@@ -309,6 +310,10 @@ loom_bridge::border! {
 loom_bridge::border! {
     answer telegram_skin_folder_pack = skin_folder::packed;
     answer telegram_skin_folder_split = skin_folder::parts;
+    answer telegram_screen_examples_index_new = screen_examples::index_new;
+    answer telegram_screen_examples_index_screens = screen_examples::index_screens;
+    answer telegram_screen_examples_index_keys = screen_examples::index_keys;
+    answer telegram_screen_examples_index_search = screen_examples::index_search;
     answer telegram_images_heif_canvas_open = heif_canvas::open;
     answer telegram_images_heif_canvas_draw = heif_canvas::draw;
     answer telegram_images_heif_canvas_pixels = heif_canvas::pixels;

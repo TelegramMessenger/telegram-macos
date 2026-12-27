@@ -418,5 +418,9 @@ TELEGRAM_RUST_ANSWER(telegram_notification_store_step);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_pixels);
+TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_new);
+TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_screens);
+TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_keys);
+TELEGRAM_RUST_ANSWER(telegram_screen_examples_index_search);
 
 #endif
