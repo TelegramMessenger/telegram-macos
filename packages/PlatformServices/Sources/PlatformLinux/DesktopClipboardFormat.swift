@@ -132,7 +132,7 @@ enum DesktopClipboardFormat {
         if let encoding = charset(format, data: data) {
             if encoding == .isoLatin1 {
                 let end = data.lastIndex(where: { $0 != 0 }).map { $0 + 1 } ?? data.startIndex
-                return data[..<end].withUnsafeBytes { String(String.UnicodeScalarView($0.map { UnicodeScalar($0) })) }
+                return data[..<end].reduce(into: "") { $0.unicodeScalars.append(UnicodeScalar($1)) }
             }
             guard data.count.isMultiple(of: 2) else { return nil }
             var end = data.endIndex
