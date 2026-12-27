@@ -183,6 +183,23 @@ OtherHooks.run = run"""}
                 root = "" if end == "opened" else f"sample\t-\t{end}\n"
                 self.assertEqual(text, f"Page\tControl\tAnswer\n{root}sample\tCopy\tchanged\n")
 
+    def test_clicks_report_setup_failures_on_the_page_and_still_press_its_controls(self):
+        def start(program, requests):
+            problem = "page-action settings.load" if program.theme == "day" else "read failed"
+            events = ["page-opens sample", problem]
+            if requests[0]["click"]:
+                events += ["page-press", 'page-shown {"answer":"changed"}']
+            else:
+                events += ['page-shown {"answer":"no controls","controls":["Copy"]}']
+            return program.follow(None, Pipe(*events, "page-closed sample", "page-end"), requests)
+
+        with patch.object(pages.Program, "start", start):
+            text = pages.clicks("Telegram", [{"id": "sample"}], 2, 30)
+        self.assertEqual(text, "Page\tControl\tAnswer\n"
+                               "sample (day)\t-\tunanswered settings.load\n"
+                               "sample (night)\t-\terror read failed\n"
+                               "sample\tCopy\tchanged\n")
+
     def test_a_program_presses_only_as_much_as_its_time_allows(self):
         started = []
         for page in ({"id": "a", "click": []}, {"id": "a"}):
