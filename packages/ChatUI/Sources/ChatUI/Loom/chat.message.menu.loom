@@ -110,7 +110,7 @@ func zeroBlock(m) = present([
     m.canViewAuthor ? ["custom": "author"] : nil
 ])
 
-func quotes(m) = m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
+func quotes(m) = m.canReply && !m.ephemeralNoReply && m.textSelected && m.mode != "pinned" && m.mode != "scheduled" && !m.saved && m.customContents == nil
     && !m.translating && !m.summarizing && !m.log
 
 func scheduledActions(m) = m.scheduledCloud && m.hasPeer && !service(m)
