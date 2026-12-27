@@ -95,7 +95,6 @@ extension ChatController {
             genericView.history.notifyScrollHandlers()
         }
 
-        page?.slidesWithTrailingPane = value.monoforumState == nil
         let chrome = chromePresentation(value, previous: oldValue)
         if case let .record(sidebar)? = chrome?["sidebar"] {
             updateForumSidebar(value)
