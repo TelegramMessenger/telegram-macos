@@ -124,6 +124,10 @@ name = "telegram-frame-pixels"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-frost-mask"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-gift-background"
 version = "0.1.0"
 
