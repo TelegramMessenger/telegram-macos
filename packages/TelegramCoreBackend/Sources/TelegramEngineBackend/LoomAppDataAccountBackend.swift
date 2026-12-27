@@ -145,7 +145,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
 
     public let hub = LoomAppDataHub()
     public let engine: TelegramEngine, hooks: LoomAppDataAccountHooks
-    private lazy var archiveSettings = LoomArchivePreferences(engine: engine)
+    public let privacyChanges: LoomPrivacyChanges
     private lazy var night = hooks.accountManager.map { LoomAppDataNight($0, modeChanged: hooks.nightModeChanged) }
     private let archivedRefresh = ValuePromise<Int>(0, ignoreRepeated: true)
     private let sensitiveUpdate = MetaDisposable()
@@ -165,7 +165,7 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     var storyEditors: [String: StoryEditor] = [:]
     private var pollStats: [MessageId: PollStatsContext] = [:]
     private var shownBoosts: [MyBoostStatus.Boost] = [], shownTerms: Set<String> = []
-    public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks) = (engine, hooks) }
+    public init(engine: TelegramEngine, hooks: LoomAppDataAccountHooks) { (self.engine, self.hooks, privacyChanges) = (engine, hooks, LoomPrivacyChanges(engine: engine)) }
     public var visibility: Signal<LoomTelegramReadVisibility, NoError> { hooks.visibility }
     func register<T>(_ path: ReferenceWritableKeyPath<LoomAppDataAccountBackend, [String: T]>, _ value: T) -> (key: String, close: () -> Void) {
         let key = UUID().uuidString
@@ -707,7 +707,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 engine.localization.getCountriesList(accountManager: accountManager, langCode: language)
             } |> map { countries in LoomAppDataUpdate(.list(countries.map { LoomAppDataRecords.country($0, flag: emojiFlagForISOCountryCode($0.id)) })) }
         case .defaultTimer: return engine.data.subscribe(EngineItem.Configuration.GlobalAutoremoveTimeout()) |> map { LoomAppDataUpdate(["seconds": .int(Int($0 ?? 0))]) }
-        case .archiveSettings: return archiveSettings.updates()
+        case .archiveSettings: return privacyChanges.archiveUpdates()
+        case .privacySending: return privacyChanges.rows |> map { LoomAppDataUpdate(.list($0.sorted().map(Value.string))) }
         case .myBoosts: return myBoosts(records)
         case .termsOfService: return termsOfService()
         case .checkPublicName, .checkUsername:
@@ -1416,8 +1417,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 call.send("previewApplied", [entry.value, .bool(remove)])
             }
         case .setDefaultTimer(let inputSeconds):
-            if let seconds = Int32(Value.int(inputSeconds).text) { _ = engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds).startStandalone() }
-        case .setArchiveField(let inputKey, let inputOn): archiveSettings.set(inputKey, inputOn)
+            if let seconds = Int32(Value.int(inputSeconds).text) { privacyChanges.send(engine.privacy.updateGlobalMessageRemovalTimeout(timeout: seconds == 0 ? nil : seconds), as: "globalTimer", for: ["globalTimer"]) }
+        case .setArchiveField(let inputKey, let inputOn): if let field = LoomPrivacyChanges.archive[inputKey] { privacyChanges.edit(inputKey) { $0[keyPath: field] = inputOn } }
         case .setNewsTranslation(let inputLanguage, let inputExceptions):
             _ = engine.feed.setForYouTranslation(toLanguage: inputLanguage, doNotTranslateLanguages: inputExceptions.compactMap(\.asString)).startStandalone()
         case .setNewsInterests(let inputIds): _ = engine.feed.setInterestCategories(ids: inputIds.map(Int32.init(clamping:))).startStandalone()
@@ -1812,43 +1813,44 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
     }
 }
 
-private final class LoomArchivePreferences {
-    private let engine: TelegramEngine
-    private var edits: [WritableKeyPath<GlobalPrivacySettings, Bool>: Bool]?
-    private static let fields: [String: WritableKeyPath<GlobalPrivacySettings, Bool>] = [
+public final class LoomPrivacyChanges {
+    public typealias Edit = (inout GlobalPrivacySettings) -> Void
+    private let engine: TelegramEngine, item = EngineItem.Configuration.GlobalPrivacy()
+    private let requests = DisposableDict<String>(), sending = ValuePromise<Set<String>>([], ignoreRepeated: true)
+    private var waiting: [String: Set<String>] = [:] { didSet { sending.set(Set(waiting.values.joined())) } }
+    private var edits: [(row: String, change: Edit)]?
+    static let archive: [String: WritableKeyPath<GlobalPrivacySettings, Bool>] = [
         "keepArchivedUnmuted": \.keepArchivedUnmuted, "keepArchivedFolders": \.keepArchivedFolders,
         "automaticallyArchiveAndMuteNonContacts": \.automaticallyArchiveAndMuteNonContacts]
+    public var rows: Signal<Set<String>, NoError> { sending.get() }
     init(engine: TelegramEngine) { self.engine = engine }
-    func updates() -> AppDataSignal {
-        let item = EngineItem.Configuration.GlobalPrivacy()
+
+    public func send<T>(_ change: Signal<T, NoError>, as name: String, for rows: Set<String>) {
+        waiting[name, default: []].formUnion(rows)
+        requests.set((change |> deliverOnMainQueue).start(completed: { [weak self] in self?.waiting[name] = nil }), forKey: name)
+    }
+    public func edit(_ row: String, _ change: @escaping Edit) {
+        edits?.append((row, change))
+        _ = (engine.data.get(item) |> deliverOnMainQueue).startStandalone(next: { [self] in save((edits ?? []) + [(row, change)], on: $0) })
+    }
+    private func save(_ edits: [(row: String, change: Edit)], on settings: GlobalPrivacySettings) {
+        let merged = edits.reduce(into: settings) { $1.change(&$0) }
+        if merged != settings { send(engine.privacy.updateGlobalPrivacySettings(settings: merged), as: "global", for: Set(edits.map(\.row))) }
+    }
+    func archiveUpdates() -> AppDataSignal {
         if edits == nil {
-            edits = [:]
-            _ = (engine.privacy.updateGlobalPrivacySettings() |> map { _ -> GlobalPrivacySettings in } |> then(engine.data.get(item)) |> deliverOnMainQueue).startStandalone(next: { [self] settings in
-                let merged = applyingEdits(to: settings)
+            edits = []
+            _ = (rows |> filter(\.isEmpty) |> take(1) |> mapToSignal { [engine] _ in engine.privacy.updateGlobalPrivacySettings() |> map { _ -> GlobalPrivacySettings in } } |> then(engine.data.get(item)) |> deliverOnMainQueue).startStandalone(next: { [self] settings in
+                let made = edits ?? []
                 edits = nil
-                if merged != settings { save(merged) }
+                save(made, on: settings)
             })
         }
         return engine.data.subscribe(item) |> deliverOnMainQueue |> map { [self] settings in
-            let merged = applyingEdits(to: settings)
-            return LoomAppDataUpdate(.record(Self.fields.mapValues { .bool(merged[keyPath: $0]) }))
+            let merged = (edits ?? []).reduce(into: settings) { $1.change(&$0) }
+            return LoomAppDataUpdate(.record(Self.archive.mapValues { .bool(merged[keyPath: $0]) }))
         }
     }
-    private func applyingEdits(to settings: GlobalPrivacySettings) -> GlobalPrivacySettings {
-        var merged = settings
-        for (key, on) in edits ?? [:] { merged[keyPath: key] = on }
-        return merged
-    }
-    func set(_ key: String, _ on: Bool) {
-        guard let field = Self.fields[key] else { return }
-        edits?[field] = on
-        _ = (engine.data.get(EngineItem.Configuration.GlobalPrivacy()) |> deliverOnMainQueue).startStandalone(next: { [self] settings in
-            var changed = applyingEdits(to: settings)
-            changed[keyPath: field] = on
-            save(changed)
-        })
-    }
-    private func save(_ settings: GlobalPrivacySettings) { _ = engine.privacy.updateGlobalPrivacySettings(settings: settings).startStandalone() }
 }
 
 extension LoomAppDataAccountBackend {

@@ -3,6 +3,7 @@ import FoundationUtils
 import Foundation
 import LockdownMode
 import TelegramCore
+import TelegramEngineBackend
 import Localization
 import Postbox
 import SwiftSignalKit
@@ -173,7 +174,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
     func start() {
         _ = context.webSessions
         combineSettings()
-        requestPrivacy()
+        refreshPrivacy()
         syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
         requestTwoStep()
         startBots()
@@ -182,7 +183,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
 
     func refresh() {
         requestTwoStep()
-        requestPrivacy()
+        refreshPrivacy()
         syncLocalizations.set(context.engine.localization.synchronizedLocalizationListState().start())
     }
 
@@ -221,8 +222,9 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
         }))
     }
 
-    private func requestPrivacy() {
-        privacyRequest.set((context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { [privacy] in privacy.set($0) }))
+    public func refreshPrivacy() {
+        let settings = context.engine.privacy.requestAccountPrivacySettings(), sending = (context as? any LoomAppDataAccountProviding)?.loomAppData.privacyChanges.rows ?? .single([])
+        privacyRequest.set((sending |> mapToSignal { $0.isEmpty ? settings : .never() } |> take(1) |> deliverOnMainQueue).start(next: { [privacy] in privacy.set($0) }))
     }
 
     func combineSettings() {

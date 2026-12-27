@@ -63,7 +63,7 @@ public final class ProfileMedia: LoomBoundLibrary {
             LoomScreens.open("settings.selectcolor.parent", context: context, native: ["peer": peer], presentation: .push)
         case .birthdayPrivacy:
             guard let (_, canPresent) = presentation(call), canPresent(), let birthdayPrivacy else { return }
-            LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(birthday: birthdayPrivacy, context: context)])
+            LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": PrivacyRuleInput(kind: .birthday, current: birthdayPrivacy)])
         case .pickBirthday:
             guard let (window, canPresent) = presentation(call), canPresent() else { return }
             let current = birthday?.dateForPicker ?? Date()

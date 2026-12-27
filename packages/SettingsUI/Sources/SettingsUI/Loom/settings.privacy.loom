@@ -19,13 +19,13 @@ state defaultTimer = nil from globalAutoremove.current()
 state archiveState = nil from archive.settings()
 state archiveAvailable = false from account.config("autoarchive_setting_available")
 state premium = false from account.isPremium()
+state sending = [] from account.privacySending()
 state archiveTouched = false
 state locale = nil from app.locale()
 state focus = ""
 state busy = ""
 state secretChoice = nil
 state sensitiveChoice = nil
-state timeoutChoice = nil
 
 on appear() {
     account.refreshTwoStep()
@@ -48,10 +48,7 @@ on clearDraftsConfirmed() {
     }
 }
 on pickTimeout() { ui.menu("accountTimeoutPicked", [months(1, 2592000), months(3, 7776000), months(6, 15552000), months(12, 31536000), months(18, 47347200), months(24, 63072000)]) }
-on accountTimeoutPicked(seconds) {
-    timeoutChoice = seconds
-    account.setAccountTimeout(seconds)
-}
+on accountTimeoutPicked(seconds) { account.setAccountTimeout(seconds) }
 
 state groupedSecurity = accountInfoLayout == 1
 state advanced = false
@@ -198,15 +195,17 @@ component PrivacyRow(id, title, value, loading, shimmerWidth, height) {
             content
             FlatSettingsLabel(text: title)
             Spacer()
-            if loading { ValueShimmer(width: shimmerWidth) } else { FlatSettingsLabel(text: value, trailing: true) }
+            if loading { ValueShimmer(width: shimmerWidth) } else { RowTrailing(pending: contains(sending, id)) { FlatSettingsLabel(text: value, trailing: true) } }
         }.onTap { emit("open", id) }
     } else {
         Row(id: id, enabled: interactive(id)) {
             content
             RowTitle(text: title)
             Spacer()
-            if loading { ValueShimmer(width: shimmerWidth) } else { RowValue(text: value).lineLimit(1).padding(leading: 16) }
-            RowNext()
+            RowTrailing(pending: contains(sending, id)) {
+                if loading { ValueShimmer(width: shimmerWidth) } else { RowValue(text: value).lineLimit(1).padding(leading: 16) }
+                RowNext()
+            }
         }
     }
 }
@@ -250,6 +249,7 @@ component PrivacyPage(sections) {
                                     FlatSettingsRow(id: item.id, enabled: item.enabled ?? true) {
                                         FlatSettingsLabel(text: item.title, enabled: item.enabled ?? true)
                                         Spacer()
+                                        if item.pending == true { RowSpinner() }
                                         DesktopSwitch(on: item.on, enabled: item.enabled ?? true)
                                     }.onTap { emit("toggle", item.id) }
                                 } else if item.kind == "action" {
@@ -301,7 +301,7 @@ PrivacyPage(sections: [
     ["hidden": groupedSecurity || !showEmail(), "inset": 34, "tight": true, "footer": hasEmail() ? l10n("PrivacySettings.LoginEmailInfo") : l10n("PrivacySettings.LoginEmailSetupInfo"), "rows": [["kind": "security", "id": "loginEmail"]]],
     ["id": "rules", "header": l10n("PrivacySettings.PrivacyHeader"), "tight": true],
     ["hidden": !groupedSecurity || !showArchive(), "header": l10n("PrivacySettings.Desktop.ArchiveTitle"), "tight": true, "footer": l10n("PrivacySettings.Desktop.ArchiveAbout"), "rows": [
-        ["kind": "switch", "id": "archiveAndMute", "title": l10n("PrivacySettings.Desktop.ArchiveMute"), "on": archiveOn(), "enabled": archiveState != nil]]],
+        ["kind": "switch", "id": "archiveAndMute", "title": l10n("PrivacySettings.Desktop.ArchiveMute"), "on": archiveOn(), "enabled": archiveState != nil, "pending": contains(sending, "automaticallyArchiveAndMuteNonContacts")]]],
     ["hidden": !groupedSecurity, "header": l10n("PrivacySettings.Desktop.Bots"), "tight": true, "rows": [
         ["kind": "action", "id": "clearPayments", "title": l10n("PrivacySettings.Desktop.ClearPayments"), "color": "text"]]],
     contactsSection(!groupedSecurity),
@@ -343,7 +343,7 @@ PrivacyPage(sections: [
             }
         } else if groupedSecurity {
             let ready = data.loaded && data.privacy != nil
-            ValueRow(id: "accountTimeout", title: l10n("PrivacySettings.Desktop.Timeout"), value: ready ? accountDuration(timeoutChoice ?? data.accountTimeout ?? data.privacy.accountRemovalTimeout) : "", loading: !ready)
+            ValueRow(id: "accountTimeout", title: l10n("PrivacySettings.Desktop.Timeout"), value: ready ? accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout) : "", loading: !ready)
         } else if !data.loaded || data.privacy == nil {
             Row(id: "accountTimeout", enabled: false) {
                 RowTitle(text: l10n("PrivacySettings.DeleteAccount"))
@@ -351,7 +351,7 @@ PrivacyPage(sections: [
                 ShimmerBlock(radius: 6).frame(width: 64, height: 13)
             }
         } else {
-            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: accountDuration(timeoutChoice ?? data.accountTimeout ?? data.privacy.accountRemovalTimeout), id: "accountTimeout", arrow: false).onTap {
+            SelectorRow(title: l10n("PrivacySettings.DeleteAccount"), value: accountDuration(data.accountTimeout ?? data.privacy.accountRemovalTimeout), id: "accountTimeout", arrow: false, pending: contains(sending, "accountTimeout")).onTap {
                 emit("pickTimeout")
             }
         }

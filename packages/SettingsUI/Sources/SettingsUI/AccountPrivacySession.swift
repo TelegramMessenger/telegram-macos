@@ -24,7 +24,9 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         switch action.fields {
         case let .openPrivacy(name): open(call, name: name)
         case .refreshTwoStep: refreshTwoStep()
-        case let .setAccountTimeout(seconds): timeoutDisposable.set(backend.engine.privacy.updateAccountRemovalTimeout(timeout: Int32(seconds)).start())
+        case let .setAccountTimeout(seconds):
+            backend.privacyChanges.send(backend.engine.privacy.updateAccountRemovalTimeout(timeout: Int32(seconds)), as: "accountTimeout", for: ["accountTimeout"])
+            context.privacyStore?.updatePrivacySettings { $0.accountRemovalTimeout = Int32(seconds) }
         default: return false
         }
         return true
@@ -46,21 +48,16 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
                 LoomScreens.open("settings.autoremove", context: context, presentation: .push, navigation: navigation())
             }
         case "messages":
-            whenLoaded(Self.canPresent(screen, context)) { [weak self] info in
+            whenLoaded(Self.canPresent(screen, context)) { info in
                 guard let navigation = navigation() else { return }
-                let updated: (SelectivePrivacySettings, GlobalPrivacySettings) -> Void = { peers, settings in
-                    self?.apply { value in (value.noPaidMessages, value.globalSettings) = (peers, settings) }
-                }
-                LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings, "updated": updated], navigation: navigation)
+                LoomScreens.open("settings.privacy.messages", context: context, native: ["noPaidMessages": info.noPaidMessages, "globalSettings": info.globalSettings], navigation: navigation)
             }
         default:
             guard let kind = SelectivePrivacySettingsKind(rawValue: name) else { return }
-            whenLoaded(Self.canPresent(screen, context)) { [weak self] info in
+            whenLoaded(Self.canPresent(screen, context)) { info in
                 guard let navigation = navigation() else { return }
                 let input = PrivacyRuleInput(kind: kind, current: info[keyPath: kind.path], calls: kind.callSettings ? info.voiceCallsP2P : nil,
-                                             discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings) { changes in
-                    self?.apply { $0.apply(changes, to: kind) }
-                }
+                                             discovery: kind == .phoneNumber ? info.phoneDiscoveryEnabled : nil, global: kind == .phoneNumber ? nil : info.globalSettings)
                 LoomScreens.open("settings.privacy.selective", context: context, native: ["rule": input], navigation: navigation)
             }
         }
@@ -74,7 +71,6 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         }
     }
 
-    private let privacySettings = Promise<AccountPrivacySettings?>()
     private var twoStepCurrent: TwoStepVeriticationAccessConfiguration?
     private var passkeysCurrent: [TelegramPasskey] = []
 
@@ -84,8 +80,6 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
     private let passkeys = Promise<[TelegramPasskey]?>(nil)
     private let loginEmail = Promise<String?>(nil)
     private let currentInfoDisposable = MetaDisposable()
-    private let timeoutDisposable = MetaDisposable()
-    private let applyDisposable = MetaDisposable()
     private let twoStepDisposable = MetaDisposable()
     private let passkeysDisposable = MetaDisposable()
     private let loginEmailDisposable = MetaDisposable()
@@ -97,14 +91,12 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         self.initialSettings = initialSettings
         self.twoStepCurrent = twoStep
         self.twoStep.set(.single(twoStep))
-        self.privacySettings.set(.single(initialSettings) |> then(context.engine.privacy.requestAccountPrivacySettings() |> map(Optional.init)))
+        context.privacyStore?.refreshPrivacy()
         reloadPasskeys()
     }
 
     deinit {
         currentInfoDisposable.dispose()
-        timeoutDisposable.dispose()
-        applyDisposable.dispose()
         twoStepDisposable.dispose()
         passkeysDisposable.dispose()
         loginEmailDisposable.dispose()
@@ -134,7 +126,7 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
         let webSessions: Signal<Int, NoError> = .single(0) |> then(context.webSessions.state |> map { $0.sessions.count } |> distinctUntilChanged)
         let blocked: Signal<Int?, NoError> = .single(nil) |> then(context.blockedPeersContext.state |> map { $0.totalCount } |> distinctUntilChanged)
         let account = combineLatest(queue: .mainQueue(), context.engine.peers.recentPeers(), twoStep.get(), context.sharedContext.accountManager.accessChallengeData(), blocked, loginEmail.get(), passkeys.get())
-        return combineLatest(queue: .mainQueue(), contentConfiguration, appearanceSignal, privacySettings.get(), webSessions, account, sessions)
+        return combineLatest(queue: .mainQueue(), contentConfiguration, appearanceSignal, context.privacy, webSessions, account, sessions)
         |> map { content, _, privacy, webSessions, account, sessions -> Value in
             let (recentPeers, twoStep, passcode, blocked, loginEmail, passkeys) = account
             let hasPasscode: Bool
@@ -203,20 +195,11 @@ public final class AccountPrivacySession: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func whenLoaded(_ canPresent: @escaping () -> Bool, _ f: @escaping (AccountPrivacySettings) -> Void) {
-        let signal = privacySettings.get() |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
+        let signal = context.privacy |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
         currentInfoDisposable.set(signal.start(next: { value in
             if let value, canPresent() {
                 f(value)
             }
-        }))
-    }
-
-    private func apply(_ change: @escaping (inout AccountPrivacySettings) -> Void) {
-        let current = privacySettings.get() |> filter { $0 != nil } |> take(1) |> deliverOnMainQueue
-        applyDisposable.set(current.start(next: { [weak self] value in
-            guard var value else { return }
-            change(&value)
-            self?.privacySettings.set(.single(value))
         }))
     }
 }
