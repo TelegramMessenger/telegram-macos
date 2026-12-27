@@ -3,6 +3,13 @@
 version = 4
 
 [[package]]
+name = "loom-mini-app-rules"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "movie-file"
 version = "0.1.0"
 
