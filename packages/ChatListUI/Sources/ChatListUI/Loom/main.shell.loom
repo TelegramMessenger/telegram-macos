@@ -146,7 +146,7 @@ on overlays(inset, footer, status, bar, listBottom) {
     let tabsTop = height - inset
     connectionBottom = status ? min(tabsTop, listBottom ?? tabsTop) : nil
     update = bar
-    settingsInset = inset
+    settingsInset = status ? height - pillTop() + gap : inset
     if bar != nil {
         let baseline = listBottom ?? (tabsTop - footer)
         let bottom = compact && status ? min(baseline, pillTop()) : baseline
@@ -154,7 +154,7 @@ on overlays(inset, footer, status, bar, listBottom) {
         let left = floor((width - bar.width) / 2)
         updateRect = ["x": left, "y": top, "width": bar.width, "height": bar.height]
         if status && !compact && listBottom != nil && left < shadow + side { connectionBottom = min(connectionBottom, top) }
-        if top < height && top + bar.height > 0 { settingsInset = max(inset, height - top + gap) }
+        if top < height && top + bar.height > 0 { settingsInset = max(settingsInset, height - top + gap) }
     } else {
         updateRect = nil
     }

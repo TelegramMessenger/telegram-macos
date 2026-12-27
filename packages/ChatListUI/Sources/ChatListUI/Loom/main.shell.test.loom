@@ -32,6 +32,7 @@ test "the connection sign stands above a bar over the tabs and comes back down" 
     expect(pillTop() == 484)
     handle("overlays", args: [64, 0, true, nil, nil])
     expect(pillTop() == 484)
+    expect(state("settingsInset") == 128)
     handle("overlays", args: [64, 0, false, nil, 480])
     expect(!element("connection-slot").exists)
     expect(state("settingsInset") == 64)
