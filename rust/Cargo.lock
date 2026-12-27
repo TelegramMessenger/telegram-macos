@@ -1024,6 +1024,13 @@ name = "telegram-widget-wire"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-windows-capture-devices"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-windows-clipboard"
 version = "0.1.0"
 dependencies = [
