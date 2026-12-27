@@ -46,4 +46,5 @@ jobs:
             done
           fi
       - name: Build and test
+        shell: pwsh
         run: python tools/test-linux-parsers --shard ${{ matrix.shard }} --shards 4
