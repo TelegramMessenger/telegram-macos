@@ -295,6 +295,8 @@ test "Profile editors save only changed fields and can clear a cached descriptio
     expect(result.title == nil && result.description == nil)
     handle("managedChanges", args: [["originalTitle": "Same", "description": "Draft", "cached": true]])
     expect(result.title == nil && result.description == "Draft")
+    handle("managedChanges", args: [["title": "Same", "originalTitle": "Same", "description": "Old\n", "originalDescription": "Old", "cached": true]])
+    expect(result.description == nil && !result.changed)
 }
 
 test "Profile edit eligibility separates topic ownership, topic-admin rights, and linked topic peers" {

@@ -237,13 +237,14 @@ final class PeerInfoEditBlockTests: XCTestCase {
     }
 
     func testNaturalSaveCompletionAndFailureDoNotDispatchCancellation() {
-        enum SaveError { case failed }
         let session = PeerInfoEditSession(id: 1)
         let cancelled = expectation(description: "a terminal outcome is not a cancelled request")
         cancelled.isInverted = true
-        var completed = false; var failed = false
-        let first = session.observeCancellation(Signal<Void, SaveError>.complete(), cancelled: { cancelled.fulfill() }).start(completed: { completed = true })
-        let second = session.observeCancellation(Signal<Void, SaveError>.fail(.failed), cancelled: { cancelled.fulfill() }).start(error: { _ in failed = true })
+        var completed = false, failed = false, answer: (() -> Void)?
+        let slow = Signal<Never, UpdateError> { end in answer = end.putCompletion; return EmptyDisposable }
+        let first = session.observeCancellation(PeerInfoEditSession.saving([.complete(), .complete()]), cancelled: { cancelled.fulfill() }).start(completed: { completed = true })
+        let second = session.observeCancellation(PeerInfoEditSession.saving([.fail(.generic), slow]), cancelled: { cancelled.fulfill() }).start(error: { _ in failed = true })
+        XCTAssertTrue(completed && !failed, "a refusal waits for the other request"); answer?()
         first.dispose(); second.dispose()
         wait(for: [cancelled], timeout: 0.1)
         XCTAssertTrue(completed && failed)

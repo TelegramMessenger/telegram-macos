@@ -154,18 +154,17 @@ class PeerInfoManagedArguments<Context: AccountContextProtocol>: PeerInfoArgumen
         let draft = (state as? PeerInfoManagedState)?.editingState
         let changes = peerInfoManagedChanges(draft, view: peerView, includesBasicGroups: !isBroadcastInfo)
         guard !changes.invalid else { return false }
-        let signatures = draft?.signatureFlags, translate = draft?.autoTranslate
         guard changes.changed else { dismissEdition(); return true }
+        let engine = context.engine.peers
+        var requests: [Signal<Never, UpdateError>] = []
+        if let title = changes.title { requests.append(engine.updatePeerTitle(peerId: peerId, title: title) |> mapError { _ in .generic } |> ignoreValues) }
+        if let about = changes.description { requests.append(engine.updatePeerDescription(peerId: peerId, description: about.isEmpty ? nil : about) |> mapError { _ in .generic } |> ignoreValues) }
+        if let flags = draft?.signatureFlags {
+            requests.append(engine.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: flags.contains(.messagesShouldHaveSignatures), profilesEnabled: flags.contains(.messagesShouldHaveProfiles)) |> castError(UpdateError.self) |> ignoreValues)
+        }
+        if let enabled = draft?.autoTranslate { requests.append(engine.toggleAutoTranslation(peerId: peerId, enabled: enabled) |> castError(UpdateError.self)) }
         updateState { $0.savingData = true }
-        let title: Signal<Void, NoError> = changes.title.map {
-            context.engine.peers.updatePeerTitle(peerId: peerId, title: $0) |> `catch` { _ in .complete() }
-        } ?? .complete()
-        let description: Signal<Void, NoError> = changes.description.map {
-            context.engine.peers.updatePeerDescription(peerId: peerId, description: $0.isEmpty ? nil : $0) |> `catch` { _ in .complete() }
-        } ?? .complete()
-        let signing = signatures.map { context.engine.peers.toggleShouldChannelMessagesSignatures(peerId: peerId, signaturesEnabled: $0.contains(.messagesShouldHaveSignatures), profilesEnabled: $0.contains(.messagesShouldHaveProfiles)) } ?? .complete()
-        let translation = translate.map { context.engine.peers.toggleAutoTranslation(peerId: peerId, enabled: $0) } ?? .complete()
-        submitEdits(combineLatest(title, description, signing, translation), controller: controller)
+        submitEdits(requests, controller: controller) { [weak self] in self?.updateState { $0.savingData = false } }
         return true
     }
 }
