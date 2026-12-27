@@ -2,6 +2,10 @@ test "repeated activation keeps the same topic request" {
     handle("activate", args: ["40"])
     handle("activate", args: ["40"])
     expect(state("forumGeneration") == 1)
+    set(list: [...list, "ready": true, "query": "", "recent": [["id": "1", "peerId": "1", "title": "Ann"]]])
+    handle("change", args: ["list"])
+    handle("key", args: ["return"])
+    expectCall("navigate.pushChat", count: 0)
 }
 
 test "recent chats come first under their header, without duplicates" {
@@ -184,4 +188,16 @@ test "Tab goes down the list and Shift+Tab goes back up" {
     expect(highlighted == "3")
     handle("key", args: ["down", ["shift"]])
     expect(highlighted == "1")
+}
+
+test "Return waits for the chats of the typed text" {
+    set(query: "an", list: ["ready": true, "query": "an", "complete": true, "recent": [], "peers": [["id": "1", "peerId": "1", "title": "Anna"]]])
+    handle("change", args: ["list"])
+    handle("queryChanged", args: ["bob"])
+    handle("key", args: ["return"])
+    expectCall("navigate.pushChat", count: 0)
+    set(list: [...list, "query": "bob", "peers": [["id": "2", "peerId": "2", "title": "Bob"]]])
+    handle("change", args: ["list"])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", args: ["2", "bob"], count: 1)
 }
