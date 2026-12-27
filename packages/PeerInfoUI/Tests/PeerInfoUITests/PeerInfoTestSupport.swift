@@ -33,6 +33,13 @@ func testLightEnvironment() -> LoomUIEnvironment {
     LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
 }
 
+func testPage(_ size: CGSize = CGSize(width: 400, height: 600)) -> PeerInfoLoomPage {
+    UITestBootstrap.install()
+    let page = PeerInfoLoomPage(frame: CGRect(origin: .zero, size: size))
+    page.attach(environment: testLightEnvironment(), account: NSObject())
+    return page
+}
+
 func testUser(id: Int64 = 1, firstName: String? = "User", lastName: String? = nil, username: String? = nil,
               phone: String? = nil, botInfo: BotUserInfo? = nil, flags: UserInfoFlags = [],
               nameColor: PeerColor? = nil, profileColor: PeerNameColor? = nil) -> TelegramUser {
@@ -97,7 +104,10 @@ enum PeerInfoEditPageRuntime {
 
 class EntryTestContext: TestAccountContext {
     var clock: Int32 = 1_800_000_000
-    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil) { super.init(peerId: fixturePeerId, window: window, strict: true) }
+    private let stored: Account?
+    init(window: PlatformWindow? = nil, fixturePeerId: PeerId? = nil, account: Account? = nil) { stored = account; super.init(peerId: fixturePeerId ?? account?.peerId, window: window, strict: account == nil) }
+    override var account: Account { stored! }
+    override var engine: TelegramEngine { TelegramEngine(account: account) }
     override var timestamp: Int32 { clock }
     override var meUrlPrefix: String { "https://t.me/" }
 }

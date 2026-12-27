@@ -7,17 +7,19 @@ var products: [Product] = [
     .library(name: "ChatHistoryChanges", targets: ["ChatHistoryChanges"]),
 ]
 
-var dependencies: [Package.Dependency] = []
+var dependencies: [Package.Dependency] = [
+    .package(name: "TelegramRust", path: "../TelegramRust"),
+]
 
 var targets: [Target] = [
     .target(
         name: "ChatHistoryPosition",
-        path: "Sources/ChatHistoryPosition",
-        swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))]),
+        dependencies: [.product(name: "TelegramRust", package: "TelegramRust")],
+        path: "Sources/ChatHistoryPosition"),
     .target(
         name: "ChatHistoryChanges",
-        path: "Sources/ChatHistoryChanges",
-        swiftSettings: [.unsafeFlags(["-enforce-exclusivity=unchecked"], .when(configuration: .release))]),
+        dependencies: [.product(name: "TelegramRust", package: "TelegramRust")],
+        path: "Sources/ChatHistoryChanges"),
     .testTarget(
         name: "ChatHistoryChangesTests",
         dependencies: ["ChatHistoryChanges"],

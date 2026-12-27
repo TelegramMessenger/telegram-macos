@@ -3,6 +3,11 @@ use std::ops::Range;
 
 pub const SAMPLE_RATE: u32 = 16_000;
 const RATE: f64 = SAMPLE_RATE as f64;
+const PART: usize = 256;
+const FRAME: u32 = 1 << 23;
+const WHOLE: f64 = FRAME as f64;
+const DOUBT: u32 = 256;
+const MOST_NEAR: i64 = 1 << 31;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct AudioWindow {
@@ -157,14 +162,15 @@ impl Pcm {
             && output_limit.abs_diff(self.origin as i64) <= 1 << 28
         {
             let origin = self.origin as i64;
-            self.downsample(input, samples, end, |index| frames_at_44100(index - origin));
-        } else if inputs_per_output.fract() == 0.0 && self.origin.fract() == 0.0 {
+            self.downsample(input, samples, end, 0, |index| frames_at_44100(index - origin));
+        } else if let Some(shift) = whole_shift(inputs_per_output, self.origin) {
             let step = inputs_per_output as i64;
-            let origin = self.origin as i64;
-            self.downsample(input, samples, end, |index| (index - origin) * step);
+            self.downsample(input, samples, end, step as usize, |index| {
+                index * step - shift
+            });
         } else {
             let origin = self.origin;
-            self.downsample(input, samples, end, |index| {
+            self.downsample(input, samples, end, 0, |index| {
                 rounded_frame((index as f64 - origin) * inputs_per_output)
             });
         }
@@ -176,6 +182,7 @@ impl Pcm {
         input: &[[u8; 2]],
         samples: &mut [f32],
         end: i64,
+        step: usize,
         boundary: impl Fn(i64) -> i64,
     ) {
         let output_limit = self.first_sample + samples.len() as i64;
@@ -186,6 +193,64 @@ impl Pcm {
         let sample_count = (input.len() / channels) as i64;
         let base = self.received - sample_count;
         let mut lower = (boundary(self.output_index) - base).max(0);
+        let direct = match step * channels {
+            1 => Some(whole::<1> as fn(&[[u8; 2]], &mut [f32])),
+            2 => Some(whole::<2> as _),
+            3 => Some(whole::<3> as _),
+            _ => None,
+        };
+        if let Some(direct) = direct {
+            while self.output_index < output_limit && lower < sample_count {
+                if self.partial_count == 0 && boundary(self.output_index) - base == lower {
+                    let count = ((sample_count - lower) / step as i64).min(end - self.output_index);
+                    if count > 0 {
+                        let taken = lower as usize * channels
+                            ..(lower + count * step as i64) as usize * channels;
+                        let first = (self.output_index - self.first_sample) as usize;
+                        direct(&input[taken], &mut samples[first..first + count as usize]);
+                        self.output_index += count;
+                        lower += count * step as i64;
+                        continue;
+                    }
+                }
+                let next = self.output_index + 1;
+                lower = self.samples_one_by_one(input, samples, end, next, lower, &boundary);
+            }
+            return;
+        }
+        let whole_samples = match self.input_rate / SAMPLE_RATE {
+            1 => Self::whole_samples::<1>,
+            2 => Self::whole_samples::<2>,
+            3 => Self::whole_samples::<3>,
+            5 => Self::whole_samples::<5>,
+            6 => Self::whole_samples::<6>,
+            11 => Self::whole_samples::<11>,
+            12 => Self::whole_samples::<12>,
+            _ => {
+                self.samples_one_by_one(input, samples, end, output_limit, lower, &boundary);
+                return;
+            }
+        };
+        while self.output_index < output_limit && lower < sample_count {
+            let next = self.output_index + 1;
+            lower = self.samples_one_by_one(input, samples, end, next, lower, &boundary);
+            lower = whole_samples(self, input, samples, end, lower, &boundary);
+        }
+    }
+
+    #[inline(always)]
+    fn samples_one_by_one(
+        &mut self,
+        input: &[[u8; 2]],
+        samples: &mut [f32],
+        end: i64,
+        output_limit: i64,
+        mut lower: i64,
+        boundary: impl Fn(i64) -> i64,
+    ) -> i64 {
+        let channels = self.channels;
+        let sample_count = (input.len() / channels) as i64;
+        let base = self.received - sample_count;
         while self.output_index < output_limit && lower < sample_count {
             let upper = boundary(self.output_index + 1) - base;
             let limit = upper.min(sample_count).max(lower);
@@ -196,14 +261,152 @@ impl Pcm {
                     self.partial_sum as f32 / (self.partial_count * 32768) as f32;
             }
             if upper > sample_count {
-                break;
+                return sample_count;
             }
             self.output_index += 1;
             self.partial_sum = 0;
             self.partial_count = 0;
             lower = upper.max(0);
         }
+        lower
     }
+
+    fn whole_samples<const SIZE: usize>(
+        &mut self,
+        input: &[[u8; 2]],
+        samples: &mut [f32],
+        end: i64,
+        mut lower: i64,
+        boundary: &dyn Fn(i64) -> i64,
+    ) -> i64 {
+        let channels = self.channels;
+        let sample_count = (input.len() / channels) as i64;
+        let base = self.received - sample_count;
+        if self.received >= MOST_NEAR || sample_count - lower < 32 {
+            return lower;
+        }
+        let inputs_per_output = f64::from(self.input_rate) / RATE;
+        let step = (inputs_per_output * WHOLE).round() as u32;
+        let scale = (channels * 32768) as f32;
+        let mut frames = [0; PART + 16];
+        let mut ends = [0; PART + 1];
+        let mut totals = [0; PART];
+        while self.output_index < end && lower < sample_count {
+            let part = &input[lower as usize * channels..];
+            let length = PART.min(part.len() / channels);
+            mix_frames(part, channels, &mut frames[..length]);
+            let samples = &mut samples[(self.output_index - self.first_sample) as usize
+                ..(end - self.first_sample) as usize];
+            let next = (self.output_index + 1) as f64 - self.origin;
+            let position = next * inputs_per_output - (base + lower) as f64;
+            let place = ((position + 0.5) * WHOLE) as u32;
+            let made;
+            if step == FRAME * SIZE as u32 && place / FRAME == SIZE as u32 && !is_near_half(place) {
+                made = samples.len().min(length / SIZE);
+                ends[made] = (made * SIZE) as u32;
+                let scale = SIZE as f32 * scale;
+                for (sample, frames) in samples[..made].iter_mut().zip(frames.as_chunks::<SIZE>().0)
+                {
+                    *sample = frames.iter().sum::<i32>() as f32 / scale;
+                }
+            } else {
+                let after = length as u32 * FRAME;
+                made = samples
+                    .len()
+                    .min(after.saturating_sub(place).div_ceil(step) as usize);
+                let mut place = place;
+                let mut index = self.output_index + 1;
+                for ends in ends[1..=made].chunks_mut(32) {
+                    let first = place;
+                    let mut has_near_half = false;
+                    for end in &mut *ends {
+                        *end = place / FRAME;
+                        has_near_half |= is_near_half(place);
+                        place = place.wrapping_add(step);
+                    }
+                    if has_near_half {
+                        place = first;
+                        for (index, end) in (index..).zip(&mut *ends) {
+                            if is_near_half(place) {
+                                *end = (boundary(index) - base - lower) as u32;
+                            }
+                            place = place.wrapping_add(step);
+                        }
+                    }
+                    index += ends.len() as i64;
+                }
+                let pairs = ends[..=made].windows(2);
+                let mut is_even = true;
+                for pair in pairs.clone() {
+                    is_even &= pair[1].wrapping_sub(pair[0]).wrapping_sub(SIZE as u32) <= 1;
+                }
+                if !is_even {
+                    break;
+                }
+                for (total, pair) in totals[..made].iter_mut().zip(pairs.clone()) {
+                    let frames = &frames[pair[0] as usize % PART..][..SIZE + 1];
+                    let is_longer = (pair[1] - pair[0] - SIZE as u32) as i32;
+                    *total = frames[..SIZE].iter().sum::<i32>() + frames[SIZE] * is_longer;
+                }
+                for ((sample, total), pair) in samples[..made].iter_mut().zip(&totals).zip(pairs) {
+                    *sample = *total as f32 / ((pair[1] - pair[0]) as i32 as f32 * scale);
+                }
+            }
+            if made == 0 {
+                break;
+            }
+            self.output_index += made as i64;
+            lower += i64::from(ends[made]);
+        }
+        lower
+    }
+}
+
+fn whole_shift(step: f64, origin: f64) -> Option<i64> {
+    let shift = origin * step;
+    let settled = origin.fract() == 0.0
+        || origin.abs() <= f64::from(1 << 28) && (shift - shift.floor() - 0.5).abs() > 0.001;
+    (step.fract() == 0.0 && settled).then(|| shift.round() as i64)
+}
+
+fn whole<const VALUES: usize>(input: &[[u8; 2]], samples: &mut [f32]) {
+    for (sample, values) in samples.iter_mut().zip(input.as_chunks::<VALUES>().0) {
+        let sum: i32 = values
+            .iter()
+            .map(|&bytes| i32::from(i16::from_le_bytes(bytes)))
+            .sum();
+        *sample = sum as f32 / (VALUES * 32768) as f32;
+    }
+}
+
+fn mix_frames(input: &[[u8; 2]], channels: usize, frames: &mut [i32]) {
+    match channels {
+        1 => mix_channels::<1>(input, frames),
+        2 => mix_channels::<2>(input, frames),
+        6 => mix_channels::<6>(input, frames),
+        _ => {
+            for (frame, input) in frames.iter_mut().zip(input.chunks_exact(channels)) {
+                *frame = input
+                    .iter()
+                    .map(|&bytes| i32::from(i16::from_le_bytes(bytes)))
+                    .sum();
+            }
+        }
+    }
+}
+
+fn mix_channels<const CHANNELS: usize>(input: &[[u8; 2]], frames: &mut [i32]) {
+    for (frame, input) in frames.iter_mut().zip(input.as_chunks::<CHANNELS>().0) {
+        *frame = input
+            .iter()
+            .map(|&bytes| i32::from(i16::from_le_bytes(bytes)))
+            .sum();
+    }
+}
+
+#[inline]
+fn is_near_half(place: u32) -> bool {
+    place.wrapping_add(DOUBT) % FRAME < 2 * DOUBT
 }
 
 #[inline]
@@ -231,7 +434,90 @@ fn sum(input: &[[u8; 2]]) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{Pcm, PcmBlock, frames_at_44100, rounded_frame};
+    use super::{Pcm, PcmBlock, RATE, frames_at_44100, rounded_frame};
+
+    fn below(state: &mut u64, limit: usize) -> usize {
+        *state = state
+            .wrapping_mul(0x5851_f42d_4c95_7f2d)
+            .wrapping_add(0x1405_7b7e_f767_814f);
+        ((*state >> 33) % limit as u64) as usize
+    }
+
+    fn plain_samples(input: &[i16], rate: f64, channels: usize, origin: f64, samples: &mut [f32]) {
+        let frames = (input.len() / channels) as i64;
+        let boundary = |index: i64| ((index as f64 - origin) * rate).round() as i64;
+        let first = origin.round() as i64;
+        let end = (origin + frames as f64 / rate).round() as i64;
+        for index in first.max(0)..end.min(samples.len() as i64) {
+            let lower = boundary(index).max(0);
+            let upper = boundary(index + 1).min(frames);
+            if lower >= frames {
+                break;
+            }
+            let part = &input[lower as usize * channels..upper.max(lower) as usize * channels];
+            let sum: i64 = part.iter().map(|&sample| i64::from(sample)).sum();
+            samples[index as usize] = sum as f32 / (part.len() * 32768) as f32;
+        }
+    }
+
+    #[test]
+    fn whole_samples_are_the_plain_ones() {
+        const RATES: [u32; 16] = [
+            16000, 16001, 22050, 24000, 31999, 32000, 44100, 47999, 48000, 64000, 88200, 95999,
+            96000, 176_400, 191_999, 192_000,
+        ];
+        let mut state = 7;
+        for turn in 0..800 {
+            let rate = RATES[turn % RATES.len()];
+            let ratio = f64::from(rate) / RATE;
+            let channels = 1 + below(&mut state, 8);
+            let count = 1 + below(&mut state, 9000);
+            let input: Vec<i16> = (0..count * channels)
+                .map(|_| (below(&mut state, 65536) as u16).cast_signed())
+                .collect();
+            let bytes: Vec<u8> = input
+                .iter()
+                .flat_map(|sample| sample.to_le_bytes())
+                .collect();
+            let start = [0.0, 10.0, 3600.0, 1e6][below(&mut state, 4)];
+            let shift = match turn / RATES.len() % 5 {
+                0 => 0.0,
+                1 => (below(&mut state, 9) * 1024) as f64 / f64::from(rate),
+                2 => (below(&mut state, 400) as f64 - 200.0) / 16000.0,
+                3 => (below(&mut state, 64) as f64 + 0.5) / f64::from(rate),
+                _ => below(&mut state, 1 << 20) as f64 * 1e-8,
+            };
+            let mut samples = vec![-2.0; 1 + below(&mut state, 9000)];
+            let mut expected = samples.clone();
+            let origin = (start + shift - start) * RATE;
+            plain_samples(&input, ratio, channels, origin, &mut expected);
+            let mut pcm = Pcm::new(None);
+            let mut from = 0;
+            while from < count {
+                let length = (1 + below(&mut state, 3000)).min(count - from);
+                let block = PcmBlock {
+                    data: &bytes[from * channels * 2..][..length * channels * 2],
+                    channels,
+                    sample_count: length,
+                    sample_rate: rate,
+                    pts: start + shift + from as f64 / f64::from(rate),
+                };
+                pcm.mix(block, start, &mut samples);
+                from += length;
+            }
+            let bits = |samples: &[f32]| {
+                samples
+                    .iter()
+                    .map(|sample| sample.to_bits())
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                bits(&samples),
+                bits(&expected),
+                "{turn} {rate} {channels} {count} {shift}"
+            );
+        }
+    }
 
     #[test]
     fn rational_grid_has_the_same_half_sample_boundaries() {

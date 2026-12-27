@@ -20,6 +20,7 @@ pub struct Table {
     rows: Vec<Range<usize>>,
     cells: Vec<Placement>,
     columns: usize,
+    has_spans: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,16 +47,34 @@ pub struct Layout {
 impl Table {
     pub fn place(row_lengths: &[usize], cells: &[Cell]) -> Option<Self> {
         let bound = row_lengths.iter().copied().max().unwrap_or(0);
-        let mut covered = HashMap::new();
+        if bound > cells.len() {
+            return None;
+        }
+        let mut covered = Vec::new();
+        let mut sparse = HashMap::new();
+        let mut covered_until = 0;
         let mut rows = Vec::with_capacity(row_lengths.len());
         let mut placed = Vec::with_capacity(cells.len());
         let mut columns = 0;
         for (row, &count) in row_lengths.iter().enumerate() {
             let start = placed.len();
             let end = start.checked_add(count)?;
+            let cells = cells.get(start..end)?;
+            rows.push(start..end);
+            if row >= covered_until && cells.iter().all(|c| c.colspan <= 1 && c.rowspan <= 1) {
+                placed.extend((0..count).map(|column| Placement {
+                    rows: row..row + 1,
+                    columns: column..column + 1,
+                }));
+                columns = columns.max(count);
+                continue;
+            }
+
             let mut column = 0usize;
-            for cell in cells.get(start..end)? {
-                while let Some(&(until, next)) = covered.get(&column) {
+            let mut run_start = 0;
+            for cell in cells {
+                while let Some(&(until, next)) = covered.get(column).or_else(|| sparse.get(&column))
+                {
                     if row >= until {
                         break;
                     }
@@ -65,7 +84,21 @@ impl Table {
                 let height = (cell.rowspan.max(1) as usize).min(row_lengths.len() - row);
                 let next = column.checked_add(width)?;
                 if height > 1 {
-                    covered.insert(column, (row + height, next));
+                    let until = row + height;
+                    covered_until = covered_until.max(until);
+                    if column < bound {
+                        if covered.len() <= column {
+                            covered.resize(column + 1, (0, 0));
+                        }
+                        if covered[run_start] == (until, column) {
+                            covered[run_start].1 = next;
+                        } else {
+                            run_start = column;
+                        }
+                        covered[column] = (until, next);
+                    } else {
+                        sparse.insert(column, (until, next));
+                    }
                 }
                 placed.push(Placement {
                     rows: row..row + height,
@@ -73,13 +106,13 @@ impl Table {
                 });
                 column = next;
             }
-            rows.push(start..end);
             columns = columns.max(column);
         }
         (placed.len() == cells.len()).then_some(Self {
             rows,
             cells: placed,
             columns,
+            has_spans: covered_until > 0,
         })
     }
 
@@ -107,10 +140,13 @@ impl Table {
                 .fold(x, |x, w| x + w)
         };
         let mut frames = Vec::with_capacity(self.cells.len());
-        let mut finishing: Vec<Vec<Frame>> = (0..self.rows.len()).map(|_| Vec::new()).collect();
-        let mut row_heights = Vec::with_capacity(self.rows.len());
+        let span_rows = if self.has_spans { self.rows.len() } else { 0 };
+        let mut finishing: Vec<Vec<Frame>> = (0..span_rows).map(|_| Vec::new()).collect();
+        let mut row_heights = Vec::with_capacity(span_rows);
         let mut covered_until = 0;
         let mut y = border / 2.0;
+        let mut leading_column = 0;
+        let mut leading_x = border / 2.0;
         let mut total = 0.0;
         for (row, range) in self.rows.iter().enumerate() {
             let mut height = 0.0f64;
@@ -118,14 +154,26 @@ impl Table {
             let mut x = border / 2.0;
             let mut column = 0usize;
             let first = frames.len();
-            frames.append(&mut finishing[row]);
+            if self.has_spans {
+                frames.append(&mut finishing[row]);
+            }
             let single = frames.len();
             for cell in range.clone() {
                 let p = &self.cells[cell];
                 if heights[cell].is_some() || (mode == Mode::Reader && row < covered_until) {
                     content = true;
                 }
-                x = advance(column, p.columns.start, x);
+                if column != p.columns.start {
+                    if column == 0 && p.columns.start == leading_column {
+                        x = leading_x;
+                    } else {
+                        x = advance(column, p.columns.start, x);
+                        if column == 0 {
+                            leading_column = p.columns.start;
+                            leading_x = x;
+                        }
+                    }
+                }
                 let width = advance(p.columns.start, p.columns.end, 0.0);
                 let frame = Frame {
                     cell,
@@ -144,19 +192,25 @@ impl Table {
                 x += width;
                 column = p.columns.end;
             }
-            for frame in &mut frames[first..single] {
-                let start = self.cells[frame.cell].rows.start;
-                let measured = row_heights[start..].iter().fold(0.0, |h, v| h + v) + height;
-                if frame.height > measured {
-                    height += frame.height - measured;
-                } else {
-                    frame.height = measured;
+            let start_row = |frame: &Frame| self.cells[frame.cell].rows.start;
+            for group in frames[first..single].chunk_by_mut(|a, b| start_row(a) == start_row(b)) {
+                let start = start_row(&group[0]);
+                let earlier = row_heights[start..].iter().fold(0.0, |h, v| h + v);
+                for frame in group {
+                    let measured = earlier + height;
+                    if frame.height > measured {
+                        height += frame.height - measured;
+                    } else {
+                        frame.height = measured;
+                    }
                 }
             }
             for frame in &mut frames[single..] {
                 frame.height = height;
             }
-            row_heights.push(height);
+            if self.has_spans {
+                row_heights.push(height);
+            }
             if content || (mode == Mode::RichMessage && row < covered_until) {
                 total += height;
                 y += height;

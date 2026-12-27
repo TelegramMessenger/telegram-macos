@@ -46,7 +46,7 @@ let languages: Target = .target(
 let languagesTests: Target = .testTarget(
     name: "TranslationLanguagesTests",
     dependencies: ["TranslationLanguages", .product(name: "PlatformServices", package: "PlatformServices")])
-let routing: Target = .target(name: "SpeechRoutingCore")
+let routing: Target = .target(name: "SpeechRoutingCore", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")])
 let routingTests: Target = .testTarget(name: "SpeechRoutingCoreTests", dependencies: ["SpeechRoutingCore"])
 
 let package = Package(
@@ -64,6 +64,7 @@ let package = Package(
         .package(name: "LoomTelegramAPI", path: "../LoomTelegramAPI"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Strings", path: "../Strings"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + documentPackages + macPackages + portablePackages,
     targets: [
         languages,
@@ -83,6 +84,7 @@ let package = Package(
                 .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.windows])),
                 .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "PhoneNumbers", package: "Strings"),
                 .product(name: "TextDetection", package: "LoomTelegramAPI"),
             ] + documentProducts + macProducts + portableProducts,

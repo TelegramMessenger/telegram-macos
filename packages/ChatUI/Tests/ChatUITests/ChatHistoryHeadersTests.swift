@@ -37,7 +37,7 @@ extension ChatHistoryMediaModeTests {
         }
     }
 
-    private func headers(size: NSSize = NSSize(width: 460, height: 300)) throws -> Headers {
+    private func headers(size: NSSize = NSSize(width: 460, height: 300), photos: Bool = false) throws -> Headers {
         applyMacEnglishStrings()
         let window = UITestBootstrap.window(size: size, deferred: false)
         let group = try resizeConversation(id: 773, title: "Headers")
@@ -63,16 +63,18 @@ extension ChatHistoryMediaModeTests {
         let oldestFirst: [HostedRowItem] = try [older, topic] + (1 ... 15).map(message) + [newer] + (16 ... 40).map(message)
         host.model.merge(with: ChatHistoryTransition(deleted: [], inserted: oldestFirst.reversed().enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
         host.list.view.updateNow()
-        return Headers(window: window, host: host, overlay: overlay, dates: [older, newer], topic: topic, message: message)
+        addTeardownBlock { window.close() }
+        host.pins.photos.isEnabled = photos
+        let headers = Headers(window: window, host: host, overlay: overlay, dates: [older, newer], topic: topic, message: message)
+        try headers.scroll(to: 200)
+        return headers
     }
 
     func testHeadersFloatAboveTheHistoryAndHideOnlyTheirOwnRows() throws {
         let headers = try headers()
-        defer { headers.window.close() }
         let list = headers.host.list, scroll = try XCTUnwrap(list.scrollElement)
         XCTAssertGreaterThan(scroll.maxScrollOffset, 600)
 
-        try headers.scroll(to: 200)
         let overlay = headers.overlay
         XCTAssertEqual(list.floatingSeparators, [list.key(for: headers.dates[0]), list.key(for: headers.topic)])
         XCTAssertNotNil(overlay.element(id: "near:" + headers.key(headers.dates[0])))
@@ -90,8 +92,6 @@ extension ChatHistoryMediaModeTests {
 
     func testHeadersFollowTheViewportSizeAndTheBannerInset() throws {
         let headers = try headers()
-        defer { headers.window.close() }
-        try headers.scroll(to: 200)
         let overlay = headers.overlay
         let id = "near:" + headers.key(headers.dates[0])
         func frame() throws -> CGRect {
@@ -109,10 +109,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testSenderPhotosStayAndAppearAtOnceWhenOlderMessagesLoad() throws {
-        let headers = try headers()
-        defer { headers.window.close() }
-        headers.host.pins.photos.isEnabled = true
-        try headers.scroll(to: 200)
+        let headers = try headers(photos: true)
         let overlay = headers.overlay
         func shown() throws -> [Int: Element] {
             overlay.updateNow()
@@ -147,14 +144,18 @@ extension ChatHistoryMediaModeTests {
             try headers.scroll(to: max(0, scroll.scrollOffset.y - 60))
             try assertNothingFades()
         }
+        applyChatTokens(["historyWideWidth": 700])
+        defer { applyChatTokens(nil) }
+        for (width, senders) in [(1000, 2), (460, 1)] {
+            headers.view.setFrameSize(NSSize(width: CGFloat(width), height: 300))
+            let authors = (overlay.runtime.value(of: "senderRuns")?.asList ?? []).compactMap { if case let .record(run) = $0, case let .record(row)? = run["row"] { row["author"]?.asString } else { nil } }
+            XCTAssertEqual(Set(authors).count, senders, "chat \(width) points wide")
+        }
     }
 
     func testSenderPhotosRestAtTheirLastMessageAndStayAboveTheInput() throws {
-        let headers = try headers()
-        defer { headers.window.close() }
-        let list = headers.host.list, photos = headers.host.pins.photos
-        photos.isEnabled = true
-        try headers.scroll(to: 200)
+        let headers = try headers(photos: true)
+        let list = headers.host.list
         let overlay = headers.overlay
 
         struct Photo {

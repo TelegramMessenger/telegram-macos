@@ -98,6 +98,10 @@ impl PdfStreamScan {
         let at = self.filter_names.partition_point(|&name| name < range.start);
         self.filter_names.get(at).is_some_and(|&name| name < range.end)
     }
+
+    pub fn filter_names(&self) -> &[usize] {
+        &self.filter_names
+    }
 }
 
 fn keyword(bytes: &[u8], start: usize) -> Option<Range<usize>> {

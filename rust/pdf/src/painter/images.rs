@@ -1,8 +1,8 @@
-use super::{Painter, State, polygon};
+use super::{Painter, State, paint::Paint, polygon};
 use crate::{
     Bytes, Dict, File, Lexer, Object, PageBox, Reference, Stream,
-    budget::Budget,
-    canvas::{Brush, Canvas, PictureBrush, Sheet, Stencil},
+    budget::{Bill, Budget},
+    canvas::{Brush, Canvas, Clip, PictureBrush, Sheet, Stencil},
     color::{Color, ColorSpace},
     function::Function,
     matrix::Matrix,
@@ -10,9 +10,10 @@ use crate::{
     space,
 };
 use path_raster::{Contours, Point, light};
-use std::collections::HashMap;
+use std::{collections::HashMap, rc::Rc};
 
 const MOST_PICTURES: usize = 64 << 20;
+const MOST_SHARES: usize = 1 << 20;
 const FIELDS: [(&str, &str); 10] = [
     ("W", "Width"),
     ("H", "Height"),
@@ -49,6 +50,28 @@ impl Pictures {
             self.0.clear();
         }
         &self.0.entry(reference).insert_entry(Cached { steps, picture }).into_mut().picture
+    }
+}
+
+struct Shape {
+    shares: Rc<Veil>,
+    plate: (usize, usize),
+    bill: Bill,
+}
+
+#[derive(Default)]
+pub(crate) struct Stencils(HashMap<(Reference, Steps), Shape>);
+
+impl Stencils {
+    fn insert(&mut self, key: (Reference, Steps), shape: Shape) {
+        let size = shape.shares.values().len();
+        let kept: usize = self.0.values().map(|shape| shape.shares.values().len()).sum();
+        if self.0.len() >= 64 || size + kept > MOST_SHARES {
+            self.0.clear();
+        }
+        if size <= MOST_SHARES {
+            self.0.insert(key, shape);
+        }
     }
 }
 
@@ -176,10 +199,15 @@ fn draw(canvas: &mut Canvas, state: &State<'_>, picture: &Picture, budget: &mut 
 fn levels(pixels: &[u8], output: &mut [u8], backdrop: Option<f32>, curve: &[u8; 256]) {
     let rows = pixels.as_chunks::<4>().0;
     if let Some(backdrop) = backdrop {
-        for (&[r, g, b, a], out) in rows.iter().zip(output) {
-            let value =
-                0.3 * f32::from(r) + 0.59 * f32::from(g) + 0.11 * f32::from(b) + backdrop * (1. - f32::from(a) / 255.);
-            *out = curve[usize::from((value + 0.5).min(255.) as u8)];
+        let empty = curve[usize::from((backdrop + 0.5).min(255.) as u8)];
+        for (pixel, out) in rows.iter().zip(output) {
+            *out = if *pixel == [0; 4] {
+                empty
+            } else {
+                let [r, g, b, a] = pixel.map(f32::from);
+                let value = 0.3 * r + 0.59 * g + 0.11 * b + backdrop * (1. - a / 255.);
+                curve[usize::from((value + 0.5).min(255.) as u8)]
+            }
         }
     } else {
         for (pixel, out) in rows.iter().zip(output) {
@@ -198,7 +226,7 @@ impl<'a> Painter<'_, 'a> {
             && !self.text_only
             && let Some(plate) = Plate::read(bytes.shared_slice(start..end), &dict, resources, self.file, false)
         {
-            self.draw_plate(&plate, None, None, None, resources);
+            self.draw_plate(&plate, None, None, None, None, resources);
         }
     }
 
@@ -213,7 +241,23 @@ impl<'a> Painter<'_, 'a> {
         if let Some(picture) = reference.and_then(|key| self.pictures.get(key, steps(size, width, height))) {
             return draw(&mut self.canvas, &self.state, picture, &mut self.file.budget);
         }
-        let Some(plate) = Plate::read(self.file.plain(stream), dict, resources, self.file, false) else { return };
+        if let Some(key) = reference
+            && let Some(shape) = self.file.stencils.0.get(&(key, steps(size, width, height)))
+            && self.file.budget.repeat(&shape.bill)
+        {
+            let (shares, plate) = (shape.shares.clone(), shape.plate);
+            if let Some((paint, back)) = self.ink(resources)
+                && (0..plate.1).all(|_| self.file.budget.charge(plate.0, 2))
+            {
+                self.press(paint, &shares, back);
+            }
+            return;
+        }
+        let (plate, bill) =
+            Budget::record(self.file, |file| Plate::read(file.plain(stream), dict, resources, file, false));
+        let Some(plate) = plate else { return };
+        let bill =
+            bill.filter(|_| plate.is_bitmap() && (plate.width() as i64, plate.height() as i64) == (width, height));
         let mut veil = None;
         let mut matte = None;
         if let Some(mask) = self.file.stream(dict.get("SMask")).or_else(|| self.file.stream(dict.get("Mask")))
@@ -234,13 +278,23 @@ impl<'a> Painter<'_, 'a> {
                 matte = Some(plate.space().color(&input, &mut self.file.budget).map(|n| n * 255.));
             }
         }
-        self.draw_plate(&plate, reference, veil, matte, resources);
+        self.draw_plate(&plate, reference, bill, veil, matte, resources);
+    }
+
+    fn ink(&mut self, resources: &Dict<'a>) -> Option<(Paint<'a>, Matrix)> {
+        let back = self.state.matrix.inverse()?;
+        Some((self.paint(&self.state.fill.clone(), resources)?, back))
+    }
+
+    fn press(&mut self, paint: Paint<'a>, shares: &Veil, back: Matrix) {
+        fill(&mut self.canvas, &self.state, &Stencil::new(paint, shares, back), &mut self.file.budget);
     }
 
     fn draw_plate(
         &mut self,
         plate: &Plate<'a>,
         reference: Option<Reference>,
+        bill: Option<Bill>,
         veil: Option<Veil>,
         matte: Option<Color>,
         resources: &Dict<'a>,
@@ -248,12 +302,15 @@ impl<'a> Painter<'_, 'a> {
         let size = extent(self.state.matrix);
         let (across, down) = steps(size, plate.width() as i64, plate.height() as i64);
         if plate.is_stencil() {
-            if let Some(back) = self.state.matrix.inverse()
-                && let Some(paint) = self.paint(&self.state.fill.clone(), resources)
-                && let Some(shares) = plate.veil(across, down, &mut self.file.budget)
+            let Some((paint, back)) = self.ink(resources) else { return };
+            let Some(shares) = plate.veil(across, down, &mut self.file.budget) else { return };
+            let shares = Rc::new(shares.free());
+            self.press(paint, &shares, back);
+            if let Some(key) = reference
+                && let Some(bill) = bill
             {
-                let brush = Stencil::new(&paint, &shares, back);
-                fill(&mut self.canvas, &self.state, &brush, &mut self.file.budget);
+                let shape = Shape { shares, plate: (plate.width(), plate.height()), bill };
+                self.file.stencils.insert((key, (across, down)), shape);
             }
             return;
         }
@@ -287,6 +344,8 @@ impl<'a> Painter<'_, 'a> {
             let shape = polygon(bounds.corners().map(|p| matrix.apply(p)));
             self.state.clip = self.canvas.clip(&shape, false, &self.state.clip, &mut self.file.budget);
         }
+        let clip = &self.state.clip;
+        let frame = Clip::new(clip.left, clip.top, clip.right, clip.bottom);
         self.run(data, &own);
         let layer = self.canvas.end();
         self.state = outer;
@@ -316,8 +375,18 @@ impl<'a> Painter<'_, 'a> {
         if !self.file.budget.charge(count, 4) {
             return None;
         }
-        let mut mask = vec![0; count];
-        levels(layer.values(), &mut mask, luminosity.then_some(backdrop), &curve);
+        let backdrop = luminosity.then_some(backdrop);
+        let mut empty = [0];
+        levels(&[0; 4], &mut empty, backdrop, &curve);
+        let mut mask = vec![empty[0]; count];
+        let width = self.canvas.width;
+        if !frame.is_empty() {
+            for y in frame.top..frame.bottom {
+                let row = y * width + frame.left..y * width + frame.right;
+                levels(&layer.values()[row.start * 4..row.end * 4], &mut mask[row], backdrop, &curve);
+            }
+        }
+        self.canvas.reuse(layer, &frame);
         Some(Sheet::new(mask, hold))
     }
 }
@@ -451,5 +520,80 @@ mod tests {
         assert!(pictures.get(key(18), (1, 1)).is_some());
         assert!(file.budget.hold(MOST_HELD - 4).is_some());
         assert!(file.budget.hold(MOST_HELD - 3).is_none());
+    }
+
+    fn painter<'f, 'a>(file: &'f mut File<'a>, matrix: Matrix) -> Painter<'f, 'a> {
+        let mut canvas = Canvas::new(8, 4, &mut file.budget).expect("canvas");
+        canvas.erase(255);
+        Painter::new(file, canvas, matrix, false, &())
+    }
+
+    #[test]
+    fn a_stencil_used_again_costs_and_paints_the_same() {
+        let pdf =
+            b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Subtype/Image/ImageMask true/Width 9/Height 3\
+            /Filter/ASCIIHexDecode/Decode 3 0 R>>stream\na5805a00ff80>\nendstream endobj\n3 0 obj[1 0]endobj";
+        let mut file = File::open(pdf).expect("file");
+        let object = Object::Reference(Reference { number: 2, generation: 0 });
+        let stream = file.stream(Some(&object)).expect("stream");
+        let mut painter = painter(&mut file, Matrix([4., 0., 0., 3., 1., 0.]));
+        let mut uses = Vec::new();
+        for shared in [true, true, true, false] {
+            if !shared {
+                painter.file.stencils = Stencils::default();
+            }
+            painter.canvas.erase(255);
+            let (left, data) = (painter.file.budget.left(), painter.file.budget.data());
+            painter.image(&stream, object.reference(), &Dict::default());
+            let cost = (left - painter.file.budget.left(), data - painter.file.budget.data());
+            uses.push((cost, painter.canvas.pixels.clone()));
+        }
+        assert_eq!(painter.file.stencils.0.len(), 1);
+        assert_eq!(uses[1], uses[3]);
+        assert_eq!(uses[2], uses[3]);
+        assert_eq!(uses[0].1, uses[3].1);
+        painter.state.fill.color = [1., 0., 0., 1.];
+        painter.canvas.erase(255);
+        painter.image(&stream, object.reference(), &Dict::default());
+        assert!(painter.canvas.pixels.as_chunks::<4>().0.iter().all(|pixel| pixel[0] == 255));
+        assert!(painter.canvas.pixels.iter().any(|&value| value < 255));
+        painter.file.clear_cache();
+        assert!(painter.file.stencils.0.is_empty());
+    }
+
+    #[test]
+    fn a_fax_stencil_of_other_columns_is_not_kept() {
+        let pdf = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Subtype/Image/ImageMask true/Width 33/Height 1\
+            /Filter/CCITTFaxDecode/DecodeParms<</K 0/Columns 8/Rows 1>>>>stream\n\x35\x14\nendstream endobj";
+        let mut file = File::open(pdf).expect("file");
+        let object = Object::Reference(Reference { number: 2, generation: 0 });
+        let stream = file.stream(Some(&object)).expect("stream");
+        let mut painter = painter(&mut file, Matrix([4., 0., 0., 3., 1., 0.]));
+        painter.image(&stream, object.reference(), &Dict::default());
+        assert!(painter.canvas.pixels.iter().any(|&value| value < 255));
+        assert!(painter.file.stencils.0.is_empty());
+    }
+
+    #[test]
+    fn a_soft_mask_reads_only_its_box_and_leaves_the_next_layer_empty() {
+        let pdf = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</BBox[2 1 5 3]>>stream\n\
+            1 g 0 0 8 4 re f\nendstream endobj\n3 0 obj<</BBox[0 0 0 0]>>stream\n1 g 0 0 8 4 re f\nendstream endobj";
+        let mut file = File::open(pdf).expect("file");
+        let mut painter = painter(&mut file, Matrix::default());
+        for (mask, inside, outside) in [
+            (&b"<</S/Luminosity/G 2 0 R/BC[.5]>>"[..], 255, 128),
+            (b"<</S/Alpha/G 2 0 R>>", 255, 0),
+            (b"<</S/Luminosity/G 3 0 R>>", 0, 0),
+        ] {
+            let Some(Object::Dictionary(dict)) = Lexer::new(mask, true).next() else { panic!() };
+            let sheet = painter.soft_mask(&dict, &Dict::default()).expect("mask");
+            let expected: Vec<_> = (0..32)
+                .map(|i| if (2..5).contains(&(i % 8)) && (1..3).contains(&(i / 8)) { inside } else { outside })
+                .collect();
+            assert_eq!(sheet.values(), expected);
+            assert!(painter.canvas.begin(&mut painter.file.budget));
+            assert_eq!(painter.canvas.pixels, [0; 128]);
+            painter.canvas.end();
+        }
     }
 }

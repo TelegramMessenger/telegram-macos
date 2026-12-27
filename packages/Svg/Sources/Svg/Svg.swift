@@ -86,22 +86,11 @@ public func createPreparedSvgImage(_ data: Data, _ size: CGSize, _ backgroundCol
 }
 
 public func prepareSvgImage(_ data: Data) -> Data? {
-    guard let picture = SvgPicture(data), let width = Int32(exactly: picture.size.width.rounded(.towardZero)), let height = Int32(exactly: picture.size.height.rounded(.towardZero)) else { return nil }
-    let recorder = SvgRecorder(width: width, height: height)
-    picture.draw(on: recorder) { recorder.setInk(alpha: $0, isStroke: $1) }
-    return Data(recorder.bytes)
+    SvgPicture.prepare(data)
 }
 
 public func svgSlotsDataFromSVG(_ data: Data, _ imageSize: CGSize) -> [String: Any]? {
-    guard let picture = SvgPicture(data, needsSlots: true) else { return nil }
-    let size = picture.size, scale = max(imageSize.width / max(1, size.width), imageSize.height / max(1, size.height))
-    let x = (imageSize.width - size.width * scale) * 0.5, y = (imageSize.height - size.height * scale) * 0.5
-    let slots: [[String: Any]] = picture.slots.enumerated().map { index, slot in
-        let left = slot.origin.x * scale + x, right = (slot.origin.x + slot.size.width) * scale + x
-        let top = imageSize.height - (slot.origin.y * scale + y), bottom = imageSize.height - ((slot.origin.y + slot.size.height) * scale + y)
-        return ["i": index, "pixel": ["x": min(left, right), "y": min(top, bottom), "w": abs(right - left), "h": abs(bottom - top)].mapValues { Double($0) }]
-    }
-    return ["version": 1, "imageSize": ["w": Double(imageSize.width), "h": Double(imageSize.height)], "scale": Double(scale), "offset": ["x": Double(x), "y": Double(y)], "slots": slots, "neatSpot": picture.neatSlot]
+    SvgPicture.slotsData(data, imageSize)
 }
 
 private extension SvgCanvas {

@@ -134,7 +134,6 @@ on open(id) {
     } else if id == "everyone" {
         try { await ui.request(["step", "set_write_everyone"]) } catch _ {}
         joinToSend = "everyone"
-        approve = false
     } else if id == "members" {
         try { await ui.request(["step", "set_write_members"]) } catch _ {}
         joinToSend = "members"
@@ -169,7 +168,7 @@ on done() {
             busy = "save"
             bar = barState()
             try {
-                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": joinToSend, "approve": approve])
+                let upgraded = await peers.setVisibility(peerId, ["address": name, "forwarding": forwarding, "joinToSend": joinToSend, "approve": joinToSend == "everyone" ? false : approve])
                 let resultType = name == nil ? (current != nil && current != "" ? "public" : "private") : (name == "" ? "private" : "public")
                 try { await ui.request(["saved", upgraded ?? "", resultType]) } catch _ {}
             } catch err {

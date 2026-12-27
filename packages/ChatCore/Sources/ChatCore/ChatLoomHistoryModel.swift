@@ -340,8 +340,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func historyRowIsRealized(_ row: Int) -> Bool {
-        guard let item = optionalItem(at: row) else { return false }
-        return surface?.surfaceIsRealized(item) ?? false
+        optionalItem(at: row).flatMap { surface?.surfaceIsRealized($0) } ?? false
     }
 
     private func publishViewportChange() {
@@ -353,17 +352,13 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public var count: Int { list.count }
 
     public var isEmpty: Bool {
-        if let emptyChecker {
-            return emptyChecker(list)
-        }
-        return list.isEmpty || list.count == 1
+        emptyChecker?(list) ?? (list.count <= 1)
     }
 
     public func item(at index: Int) -> HostedRowItem { list[index] }
 
     public func optionalItem(at index: Int) -> HostedRowItem? {
-        guard index >= 0, index < list.count else { return nil }
-        return list[index]
+        list.indices.contains(index) ? list[index] : nil
     }
 
     public func item(stableId: AnyHashable) -> HostedRowItem? { listhash[stableId] }
@@ -377,13 +372,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     private func findItem(_ stableId: AnyHashable) -> HostedRowItem? {
-        if let item = item(stableId: stableId) {
-            return item
-        }
-        if let group = delegate?.findGroupStableId(for: stableId) {
-            return item(stableId: group)
-        }
-        return nil
+        item(stableId: stableId) ?? delegate?.findGroupStableId(for: stableId).flatMap { item(stableId: $0) }
     }
 
     static func rowHeight(_ item: HostedRowItem) -> CGFloat {
@@ -422,8 +411,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     public func rectOf(item: HostedRowItem) -> NSRect {
-        guard let index = index(of: item) else { return .zero }
-        return rectOf(index: index)
+        index(of: item).map { rectOf(index: $0) } ?? .zero
     }
 
     public var listHeight: CGFloat { rows.total }
@@ -496,17 +484,11 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public func rowOwnerVisibleRows() -> NSRange { visibleRows() }
 
     public func visibleItems() -> [(HostedRowItem, CGFloat, CGFloat)] {
-        var result: [(HostedRowItem, CGFloat, CGFloat)] = []
-        let visible = visibleRows()
-        let offset = documentOffset.y
-        for i in visible.min ..< visible.max {
-            let item = self.item(at: i)
-            let rect = rectOf(index: i)
-            let top = frame.height - (rect.minY - offset) - rect.height
-            let bottom = rect.minY - offset
-            result.append((item, top, bottom))
+        let visible = visibleRows(), offset = documentOffset.y
+        return (visible.min ..< visible.max).map { index in
+            let rect = rectOf(index: index), bottom = rect.minY - offset
+            return (list[index], frame.height - bottom - rect.height, bottom)
         }
-        return result
     }
 
     public var topVisibleRow: Int? {
@@ -559,20 +541,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    public func enumerateVisibleItems(reversed: Bool = false, inset: CGFloat = 0, with callback: (HostedRowItem) -> Bool) {
+    public func enumerateVisibleItems(inset: CGFloat = 0, with callback: (HostedRowItem) -> Bool) {
         let visible = visibleRows(inset)
-        guard visible.length > 0, visible.location >= 0 else { return }
-        let end = min(visible.location + visible.length, list.count)
-        guard visible.location < end else { return }
-        if reversed {
-            for index in (visible.location ..< end).reversed() {
-                guard callback(list[index]) else { break }
-            }
-        } else {
-            for index in visible.location ..< end {
-                guard callback(list[index]) else { break }
-            }
-        }
+        for item in list[visible.min ..< visible.max] where !callback(item) { break }
     }
 
     public var rowOwnerWidth: CGFloat { frame.width }
@@ -884,21 +855,12 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     func reloadRow(_ row: Int, animated: Bool = false) {
-        guard row >= 0, row < count else { return }
-        if instantRowGeometry {
-            applyReload(row, animated: animated)
-            return
-        }
-        withMotion(animated && visibleRows().contains(row), ChatLoomHistoryMotion(slides: true, resizes: true)) {
-            applyReload(row, animated: animated)
-        }
-    }
-
-    private func applyReload(_ row: Int, animated: Bool) {
         guard let item = optionalItem(at: row) else { return }
-        invalidateGeometry()
-        surface?.surfaceReload(item)
-        presentEngine(cause: .history, animated: animated && visibleRows().contains(row), locations: [item.stableId: .whole])
+        withMotion(animated && !instantRowGeometry && visibleRows().contains(row), ChatLoomHistoryMotion(slides: true, resizes: true)) {
+            invalidateGeometry()
+            surface?.surfaceReload(item)
+            presentEngine(cause: .history, animated: animated && visibleRows().contains(row), locations: [item.stableId: .whole])
+        }
     }
 
     public func reloadData() {
@@ -915,9 +877,10 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let size = frame.size
         let widthChanged = old.width != size.width && size.width > 0 && size.height > 0
         if widthChanged { remeasure(visibleRows(), oldWidth: old.width) }
+        let snapshot = widthChanged ? nil : positionBridge.snapshot()
         surface?.surfaceLayout(frame: container.frame, insets: contentInsets)
         if size.width > 0, size.height > 0, (!widthChanged || surface?.surfaceSyncsWidthLayout != true) {
-            presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow)
+            presentEngine(cause: widthChanged ? .width : .insets, animated: false, defaultLocation: .reflow, snapshot: snapshot)
         }
         if old.width != size.width, size.width > 0, !isLiveResizing { scheduleStaleRowsLayout() }
     }
@@ -1154,15 +1117,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         if intents.isEmpty, !opensHistory, opening == nil, let promptRole, let intent = bridge.promptIntent(inserted: insertedItems, role: promptRole, liftsSentPrompts: liftsSentPrompts) {
             intents.append(intent)
         }
-        let cause: TransactionCause
-        if opensHistory || (opening != nil && !remainder) {
-            cause = .opening
-        } else if remainder {
-            cause = .remainder
-        } else {
-            cause = .history
-        }
-        let historyChanges = HistoryChangeClassifier.classify(previous: previousChangeRows, next: changeCache.sync(list), viewport: changeViewport)
+        let cause: TransactionCause = remainder && !opensHistory ? .remainder : opensHistory || opening != nil ? .opening : .history
+        let historyChanges = changeCache.session.classify(previous: previousChangeRows, next: changeCache.sync(list), viewport: changeViewport)
         let arrivalsAnimate = animatesRows && !instantRowGeometry && changeViewport.following && historyChanges.hasLiveEdgeArrivals
         let engineAnimates = rowsAnimate || arrivalsAnimate
         let changes = ChatHistoryPositionBridge.RowChanges(removed: removed.map { $0.stableId }, inserted: insertedItems, updated: replacements.map { $0.1 })
@@ -1213,11 +1169,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     }
 
     private func visibleStableIds(in range: NSRange) -> Set<AnyHashable> {
-        var ids = Set<AnyHashable>()
-        for index in range.min ..< range.max where list.indices.contains(index) {
-            ids.insert(list[index].stableId)
-        }
-        return ids
+        Set(list.indices.clamped(to: range.min ..< range.max).map { list[$0].stableId })
     }
 
     private func changePlan(_ changes: HistoryChanges<AnyHashable>, viewport: HistoryChangeViewport<AnyHashable>, decision: Decision, animatesRows: Bool,
@@ -1229,7 +1181,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         let context = HistoryMotionContext<AnyHashable>(suppression: suppression, engineFollows: follows, animatesChanges: animatesChanges, composerGap: composerGap,
                                                         visibleAfter: { visibleAfter.contains($0) },
                                                         height: { id in items[id].map { Double(ChatLoomHistoryModel.rowHeight($0)) } ?? 0 })
-        return HistoryMotionPlanner.plan(changes, viewport: viewport, context: context)
+        return changeCache.session.plan(changes, viewport: viewport, context: context)
     }
 
     static func movesContent(_ decision: Decision) -> Bool {
@@ -1271,9 +1223,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    private func presentEngine(cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end) {
+    private func presentEngine(cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, snapshot: Snapshot? = nil) {
         let bridge = positionBridge
-        let decision = bridge.transact(cause: cause, animated: animated, locations: locations, defaultLocation: defaultLocation)
+        let decision = bridge.transact(cause: cause, animated: animated, locations: locations, defaultLocation: defaultLocation, snapshot: snapshot)
         if cause == .insets, animated, bridge.glide == nil, bridge.tracking == nil, decision.mode.kind != .pinned, decision.mode.navigating == nil,
            case .none = decision.navigation, let target = bridge.loomDistance(for: decision.offsetPx), let current = surface?.surfaceDistance, abs(target - current) > 0.5 {
             presentForEngine(nil, hold: nil)

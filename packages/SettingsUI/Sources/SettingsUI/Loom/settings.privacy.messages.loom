@@ -68,7 +68,7 @@ on appear() { emit("change", "initial") }
 on change(name) {
     if name == "initial" && initial != nil && selection == nil {
         selection = initial.selection
-        if groupedCharges && initial.selection.mode == "paid" { chargeDraft = initial.selection }
+        if initial.selection.mode == "paid" { chargeDraft = initial.selection }
         exceptionCount = sum(initial.exceptionCounts)
     }
 }
@@ -114,7 +114,7 @@ on manualPrice(price) {
 on priceEdited(price) {
     if selection.mode == "paid" && price >= 1 && price <= maximumPrice() && price != selection.price {
         selection = ["mode": "paid", "price": price, "nanos": 0]
-        if groupedCharges { chargeDraft = selection }
+        chargeDraft = selection
     }
 }
 

@@ -31,8 +31,13 @@ final class PDFBudget {
     private(set) var left: Int, data = 512 << 20
     private(set) var isStopped = false
     var isSpent: Bool { left <= 0 }
+    var stepMark: Int { nextLook }
 
     init(_ work: Int, isCancelled: @escaping () -> Bool) { (left, nextLook, self.isCancelled) = (work, work, isCancelled) }
+
+    func sync(left: Int, nextLook: Int, data: Int, isStopped: Bool) {
+        (self.left, self.nextLook, self.data, self.isStopped) = (left, nextLook, data, isStopped)
+    }
 
     @discardableResult
     func spend(_ amount: Int, _ times: Int = 1) -> Bool {

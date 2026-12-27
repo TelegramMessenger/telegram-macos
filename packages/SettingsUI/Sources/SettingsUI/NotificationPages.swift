@@ -321,7 +321,7 @@ final class NotificationPage: LoomAppDataHost, LoomBoundLibrary {
     }
 
     static func chooseToneFile(for window: PlatformWindow, _ done: @escaping (String?) -> Void) {
-        FeatureFilePanelsHooks.filePanel(with: ["m4a"], allowMultiple: false, canChooseDirectories: false, for: window) { done($0?.first) }
+        FeatureFilePanelsHooks.filePanel(with: ["mp3", "m4a"], allowMultiple: false, canChooseDirectories: false, for: window) { done($0?.first) }
     }
 
     func write(_ request: LoomWriteRequest, call: LoomCall) {

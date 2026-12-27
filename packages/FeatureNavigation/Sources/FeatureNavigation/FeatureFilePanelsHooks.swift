@@ -10,7 +10,7 @@ import TelegramTheme
 
 public enum FeatureFilePanelsHooks {
     public static var mediaExts: [String] { photoExts + ["mp4", "mov", "avi", "gif", "m4v"] }
-    public static var photoExts: [String] { ["png", "jpg", "jpeg", "tiff", "heic"] + ["jfif"].filter { MIMEType($0, isExt: true) == "image/jpeg" } }
+    public static var photoExts: [String] { ["png", "jpg", "jpeg", "tiff", "tif", "heic", "bmp", "webp"] + ["jfif"].filter { MIMEType($0, isExt: true) == "image/jpeg" } }
     public static let videoExts: [String] = ["mp4", "mov", "avi", "m4v"]
     public static let audioExts: [String] = ["mp3", "wav", "m4a", "ogg"]
 
@@ -42,8 +42,7 @@ public enum FeatureFilePanelsHooks {
             if case .cancelled = response { cancelled?() }
             completion.complete(response.value?.map(\.path).filter { path in
                 guard let exts, !exts.contains((path as NSString).pathExtension.lowercased()) else { return true }
-                var directory: ObjCBool = false
-                return canChooseDirectories && FileManager.default.fileExists(atPath: path, isDirectory: &directory) && directory.boolValue
+                return canChooseDirectories && path.isDirectory
             })
             announceFailure(of: response, for: window)
         }

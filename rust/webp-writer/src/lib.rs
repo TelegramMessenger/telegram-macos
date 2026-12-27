@@ -26,8 +26,7 @@ pub fn encode(
     color_space: ColorSpace,
     quality: f64,
 ) -> Option<Vec<u8>> {
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(8);
-    encode_with_workers(width, height, premultiplied_rgba, color_space, quality, workers)
+    encode_with_workers(width, height, premultiplied_rgba, color_space, quality, workers())
 }
 
 fn encode_with_workers(
@@ -52,7 +51,7 @@ fn encode_with_workers(
     let alpha = std::mem::take(&mut planes.alpha);
     let quality = f64::from(quality as f32) / 100.0;
     let small = w * h <= 1 << 18;
-    let compress = || alpha::encode(&alpha, w);
+    let compress = || alpha::encode(&alpha, w, workers);
     let encode = || Encoder::new(planes, quality, workers).picture();
     let (picture, compressed) = if !alpha.is_empty() && small {
         share::both(encode, compress, workers)
@@ -87,6 +86,25 @@ fn chunk(file: &mut Vec<u8>, tag: &[u8; 4], bytes: &[u8]) {
     if !bytes.len().is_multiple_of(2) {
         file.push(0)
     }
+}
+
+pub fn encode_alpha(alpha: &[u8], width: usize, height: usize) -> Option<Vec<u8>> {
+    if !(1..=16383).contains(&width) || !(1..=16383).contains(&height) {
+        return None;
+    }
+    if alpha.len() != width.checked_mul(height)? {
+        return None;
+    }
+    Some(alpha::encode(alpha, width, workers()))
+}
+
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from).min(8)
+}
+
+pub fn levels(rows: [[i32; 4]; 4]) -> ([i16; 16], i32, bool, u32) {
+    let levels = block::Levels::new(block::Block(rows));
+    (levels.values, levels.len() as i32 - 1, levels.used != 0, levels.details())
 }
 
 #[cfg(test)]

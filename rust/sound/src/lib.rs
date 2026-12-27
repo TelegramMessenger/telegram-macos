@@ -8,15 +8,17 @@ mod message;
 mod pages;
 mod rate;
 mod recode;
+mod story;
 
 pub use captions::Captions;
 pub use checksum::checksum;
 pub use gather::Gather;
 pub use levels::{Levels, Waveform, waveform};
 pub use message::Message;
-pub use pages::{Pages, Reader, stored_samples};
+pub use pages::{Pages, Reader, packets, stored_samples};
 pub use rate::Rate;
 pub use recode::{again, trim};
+pub use story::StoryWaveform;
 
 pub const RATE: usize = 48_000;
 pub const FRAME: usize = 960;

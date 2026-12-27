@@ -1,29 +1,48 @@
 import Foundation
+import TelegramRust
 
 final class PortableQRCodeReading: PlatformQRCodeReading {
     static let shared = PortableQRCodeReading()
 
-    private static let maximumCodes = 64
-    private static let maximumWork = 2_000_000
-
     func codes(in image: PlatformImage) -> [PlatformQRCode] {
-        let levels = QRCodePicture.levels(of: image)
-        var work = Self.maximumWork, grids: [QRCodeGrid] = [], codes: [PlatformQRCode] = []
-        for corners in QRCodeCorners.groups(of: QRCodePicture.finderPatterns(in: levels)) where work > 0 && codes.count < Self.maximumCodes {
-            let centers = [corners.first, corners.right, corners.below].map(\.center)
-            guard !grids.contains(where: { centers.contains(where: $0.contains) }) else { continue }
-            work -= 1000
-            guard let grid = QRCodeGrid(corners, in: levels) else { continue }
-            work -= grid.version.size * grid.version.size * 4
-            guard let (message, isMirrored) = grid.message() else { continue }
-            grids.append(grid)
-            guard !message.text.isEmpty else { continue }
-            func corner(_ x: Double, _ y: Double) -> CGPoint {
-                let place = isMirrored ? grid.corner(y, x) : grid.corner(x, y)
-                return CGPoint(x: min(max(0, place.x / Double(image.width)), 1), y: min(max(0, 1 - place.y / Double(image.height)), 1))
-            }
-            codes.append(PlatformQRCode(text: message.text, bytes: Data(message.bytes), topLeft: corner(0, 0), topRight: corner(1, 0), bottomLeft: corner(0, 1), bottomRight: corner(1, 1)))
-        }
+        var answer = QRCodeAnswer(Self.withPicture(of: image) { telegram_qr_codes($0, [], 0) }), codes: [PlatformQRCode] = []
+        while let code = answer.code() { codes.append(code) }
         return codes
+    }
+
+    static func withPicture(of image: PlatformImage, _ ask: (UInt64) -> TelegramRustAnswer) -> TelegramRustAnswer? {
+        guard let width = UInt32(exactly: image.width), let height = UInt32(exactly: image.height),
+              let picture = telegram_qr_open(UInt64(height) << 32 | UInt64(width), [], 0).object else { return nil }
+        defer { _ = loom_bridge_free(picture) }
+        var none: [UInt8] = []
+        image.pixels?.forEachRGBABatch { _ = telegram_qr_add(picture, $0, $0.count, &none, 0) }
+        return ask(picture)
+    }
+}
+
+struct QRCodeAnswer {
+    private var rest: ArraySlice<UInt8>
+
+    init(_ answer: TelegramRustAnswer?) { rest = (answer?.bytes ?? [])[...] }
+
+    private mutating func part(_ length: UInt64) -> ArraySlice<UInt8>? {
+        guard length <= UInt64(rest.count) else { return nil }
+        defer { rest = rest.dropFirst(Int(length)) }
+        return rest.prefix(Int(length))
+    }
+
+    mutating func number() -> UInt64? {
+        part(8)?.reversed().reduce(0) { $0 << 8 | UInt64($1) }
+    }
+
+    private mutating func corner() -> CGPoint? {
+        guard let x = number(), let y = number() else { return nil }
+        return CGPoint(x: Double(bitPattern: x), y: Double(bitPattern: y))
+    }
+
+    mutating func code() -> PlatformQRCode? {
+        guard let topLeft = corner(), let topRight = corner(), let bottomLeft = corner(), let bottomRight = corner(),
+              let text = number().flatMap({ part($0) }), let bytes = number().flatMap({ part($0) }) else { return nil }
+        return PlatformQRCode(text: String(decoding: text, as: UTF8.self), bytes: Data(bytes), topLeft: topLeft, topRight: topRight, bottomLeft: bottomLeft, bottomRight: bottomRight)
     }
 }

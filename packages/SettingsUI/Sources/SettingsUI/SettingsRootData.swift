@@ -227,7 +227,7 @@ public final class SettingsRootData<Context: AccountContextProtocol>: AccountPri
         privacyRequest.set((context.engine.privacy.requestAccountPrivacySettings() |> deliverOnMainQueue).start(next: { [privacy] in privacy.set($0) }))
     }
 
-    private func combineSettings() {
+    func combineSettings() {
         let context = self.context
         let proxySignal = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]) |> map { view in
             view.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings

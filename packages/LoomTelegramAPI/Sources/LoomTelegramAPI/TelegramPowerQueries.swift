@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import TelegramRust
 
 public enum TelegramPowerQueryRecords {
     public static func messageAnalytics(
@@ -210,6 +211,38 @@ public struct TelegramAnalyticsSample: Equatable {
     }
 }
 
+private struct MessageSearchWriter {
+    var bytes: [UInt8] = []
+    mutating func u8(_ v: UInt8) { bytes.append(v) }
+    mutating func bool(_ v: Bool) { bytes.append(v ? 1 : 0) }
+    mutating func u64(_ v: UInt64) { for s in stride(from: 0, to: 64, by: 8) { bytes.append(UInt8(truncatingIfNeeded: v >> s)) } }
+    mutating func i64(_ v: Int64) { u64(UInt64(bitPattern: v)) }
+    mutating func optI64(_ v: Int?) { if let v { u8(1); i64(Int64(v)) } else { u8(0) } }
+    mutating func str(_ s: String) { u64(UInt64(s.utf8.count)); bytes.append(contentsOf: s.utf8) }
+    mutating func optStr(_ s: String?) { if let s { u8(1); str(s) } else { u8(0) } }
+    mutating func strList(_ xs: [String]) { u64(UInt64(xs.count)); for x in xs { str(x) } }
+}
+
+private struct MessageSearchReader {
+    let bytes: [UInt8]; var at = 0
+    mutating func u8() -> UInt8? { guard at < bytes.count else { return nil }; defer { at += 1 }; return bytes[at] }
+    mutating func bool() -> Bool? { u8().flatMap { $0 == 0 ? false : ($0 == 1 ? true : nil) } }
+    mutating func u64() -> UInt64? {
+        guard bytes.count - at >= 8 else { return nil }
+        let u = UInt64(bytes[at]) | UInt64(bytes[at + 1]) << 8 | UInt64(bytes[at + 2]) << 16 | UInt64(bytes[at + 3]) << 24
+            | UInt64(bytes[at + 4]) << 32 | UInt64(bytes[at + 5]) << 40 | UInt64(bytes[at + 6]) << 48 | UInt64(bytes[at + 7]) << 56
+        at += 8; return u
+    }
+    mutating func int() -> Int? { u64().flatMap(Int.init(exactly:)) }
+    mutating func i64() -> Int? { u64().map { Int(Int64(bitPattern: $0)) } }
+    mutating func optI64() -> Int? { guard let f = u8() else { return nil }; return f == 1 ? i64() : nil }
+    mutating func f64() -> Double? { u64().map(Double.init(bitPattern:)) }
+    mutating func str() -> String? {
+        guard let n = int(), n >= 0, n <= bytes.count - at else { return nil }
+        defer { at += n }; return String(decoding: bytes[at ..< at + n], as: UTF8.self)
+    }
+}
+
 public enum TelegramMessageAnalyticsEngine {
     public static let hardMessageCap = 5_000
     public static let hardTopWordsCap = 50
@@ -222,12 +255,7 @@ public enum TelegramMessageAnalyticsEngine {
     private static let hourShape = LoomShape.builder(["count", "hour"])
     private static let senderShape = LoomShape.builder(["count", "peerId", "share", "title"])
     private static let wordShape = LoomShape.builder(["count", "word"])
-    private static let stopWords: Set<String> = [
-        "the", "and", "for", "that", "this", "with", "from", "have", "are", "was",
-        "were", "not", "but", "you", "your", "can", "will", "just", "has", "had",
-        "our", "out", "all", "its", "they", "them", "been", "into", "about", "there",
-        "what", "when", "where", "which", "who", "how", "more", "some", "also", "than"
-    ]
+    private static let mediaKeys = ["textOnly", "photo", "video", "file", "voice", "music", "link", "gif", "poll", "sticker", "other"]
 
     public static func computeAsync(
         peerId: String, samples: [TelegramAnalyticsSample], from: Int? = nil, to: Int? = nil, maxMessages: Int = 2_000,
@@ -252,119 +280,73 @@ public enum TelegramMessageAnalyticsEngine {
         topWordsLimit: Int = 20
     ) -> Value {
         let startNs = DispatchTime.now().uptimeNanoseconds
-        let cappedMax = max(1, min(hardMessageCap, maxMessages))
-        let cappedWords = max(1, min(hardTopWordsCap, topWordsLimit))
-
-        var byDay: [Int: Int] = [:]
-        var byHour = [Int](repeating: 0, count: 24)
-        var bySender: [String: (title: String, count: Int)] = [:]
-        var wordFreq: [String: Int] = [:]
-        var mediaCounts: [String: Int] = [
-            "textOnly": 0, "photo": 0, "video": 0, "file": 0, "voice": 0,
-            "music": 0, "link": 0, "gif": 0, "poll": 0, "sticker": 0, "other": 0,
-        ]
-
-        var scanned = 0
-        var truncated = false
-        var minTs: Int?
-        var maxTs: Int?
-        var totalWords = 0
-        var totalChars = 0
-
+        let textBytes = samples.reduce(0) { $0 + $1.text.utf8.count }
+        var w = MessageSearchWriter()
+        w.bytes.reserveCapacity(64 + textBytes + samples.count * 64)
+        w.optI64(from); w.optI64(to); w.i64(Int64(maxMessages)); w.i64(Int64(topWordsLimit))
+        w.u64(UInt64(textBytes))
+        for sample in samples { w.bytes.append(contentsOf: sample.text.utf8) }
+        w.u64(UInt64(samples.count))
+        var cursor = 0
         for sample in samples {
-            if let from, sample.timestamp < from { continue }
-            if let to, sample.timestamp > to { continue }
-            if scanned >= cappedMax {
-                truncated = true
-                break
-            }
-            scanned += 1
-            minTs = minTs.map { min($0, sample.timestamp) } ?? sample.timestamp
-            maxTs = maxTs.map { max($0, sample.timestamp) } ?? sample.timestamp
-
-            let seconds = sample.timestamp % 86_400
-            let day = sample.timestamp / 86_400 - (seconds < 0 ? 1 : 0)
-            byDay[day, default: 0] += 1
-
-            let hour = (seconds < 0 ? seconds + 86_400 : seconds) / 3_600
-            byHour[hour] += 1
-
-            let senderKey = sample.authorId ?? "unknown"
-            if var existing = bySender[senderKey] {
-                existing.count += 1
-                bySender[senderKey] = existing
-            } else {
-                bySender[senderKey] = (sample.authorTitle, 1)
-            }
-
-            totalChars += sample.text.count
-            forEachWord(sample.text) { token in
-                totalWords += 1
-                guard token.count >= 3, !stopWords.contains(token) else { return }
-                if wordFreq.count < 8_000 || wordFreq[token] != nil {
-                    wordFreq[token, default: 0] += 1
-                }
-            }
-
-            if sample.mediaKinds.isEmpty && !sample.hasLink {
-                mediaCounts["textOnly", default: 0] += 1
-            } else {
-                for kind in sample.mediaKinds {
-                    if mediaCounts[kind] != nil {
-                        mediaCounts[kind, default: 0] += 1
-                    } else {
-                        mediaCounts["other", default: 0] += 1
-                    }
-                }
-                if sample.hasLink {
-                    mediaCounts["link", default: 0] += 1
-                }
-            }
+            let len = sample.text.utf8.count
+            w.u64(UInt64(cursor)); w.u64(UInt64(cursor + len)); cursor += len
+            w.i64(Int64(sample.timestamp)); w.optStr(sample.authorId); w.str(sample.authorTitle)
+            w.bool(sample.hasLink); w.strList(sample.mediaKinds)
         }
-
-        var byDate: [String: Int] = [:]
-        byDate.reserveCapacity(byDay.count)
-        for (day, count) in byDay {
-            byDate[utcDateString(days: day), default: 0] += count
+        guard let bytes = telegram_message_search_analytics(0, w.bytes, w.bytes.count).bytes else {
+            return emptyAnalytics(peerId: peerId, startNs: startNs)
         }
-        let dayList: [Value] = byDate.keys.sorted().suffix(180).map { key in
-            dayShape.make([.int(byDate[key] ?? 0), .string(key)])
+        var r = MessageSearchReader(bytes: bytes)
+        guard let scanned = r.int(), let truncated = r.bool() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+        let minTs = r.optI64(), maxTs = r.optI64()
+        guard let dayCount = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+        var dayList: [Value] = []; dayList.reserveCapacity(dayCount)
+        for _ in 0 ..< dayCount {
+            guard let date = r.str(), let n = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+            dayList.append(dayShape.make([.int(n), .string(date)]))
         }
-        let hourList: [Value] = (0..<24).map { hour in
-            hourShape.make([.int(byHour[hour]), .int(hour)])
+        var hourList: [Value] = []; hourList.reserveCapacity(24)
+        for hour in 0 ..< 24 {
+            guard let n = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+            hourList.append(hourShape.make([.int(n), .int(hour)]))
         }
-        let denom = Double(max(1, scanned))
-        let senderList: [Value] = topEntries(bySender, limit: 50) { lhs, rhs in
-            if lhs.value.count != rhs.value.count { return lhs.value.count > rhs.value.count }
-            return lhs.key < rhs.key
-        }.map { key, info in
-            senderShape.make([.int(info.count), .string(key), .double(Double(info.count) / denom), .string(info.title)])
+        guard let senderCount = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+        var senderList: [Value] = []; senderList.reserveCapacity(senderCount)
+        for _ in 0 ..< senderCount {
+            guard let id = r.str(), let title = r.str(), let n = r.int(), let share = r.f64() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+            senderList.append(senderShape.make([.int(n), .string(id), .double(share), .string(title)]))
         }
-        let topWordList: [Value] = topEntries(wordFreq, limit: cappedWords) { lhs, rhs in
-            if lhs.value != rhs.value { return lhs.value > rhs.value }
-            return lhs.key < rhs.key
-        }.map { word, count in
-            wordShape.make([.int(count), .string(word)])
+        guard let wordCount = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+        var topWordList: [Value] = []; topWordList.reserveCapacity(wordCount)
+        for _ in 0 ..< wordCount {
+            guard let word = r.str(), let n = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+            topWordList.append(wordShape.make([.int(n), .string(word)]))
         }
-
-        let mediaRecord = Value.record(Dictionary(uniqueKeysWithValues: mediaCounts.map { ($0.key, Value.int($0.value)) }))
-        let avgChars = scanned > 0 ? Double(totalChars) / Double(scanned) : 0.0
+        var mediaDict: [String: Value] = [:]; mediaDict.reserveCapacity(mediaKeys.count)
+        for key in mediaKeys {
+            guard let n = r.int() else { return emptyAnalytics(peerId: peerId, startNs: startNs) }
+            mediaDict[key] = .int(n)
+        }
+        guard let totalWords = r.int(), let avgChars = r.f64(), r.at == bytes.count else {
+            return emptyAnalytics(peerId: peerId, startNs: startNs)
+        }
         let computeMs = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1_000_000.0
-
         return TelegramPowerQueryRecords.messageAnalytics(
-            peerId: peerId,
-            scannedCount: scanned,
-            truncated: truncated,
-            fromTimestamp: minTs,
-            toTimestamp: maxTs,
-            countsByDay: dayList,
-            countsByHour: hourList,
-            countsBySender: senderList,
-            topWords: topWordList,
-            mediaBreakdown: mediaRecord,
-            totalWords: totalWords,
-            avgCharsPerMessage: avgChars,
-            computeMs: computeMs
+            peerId: peerId, scannedCount: scanned, truncated: truncated, fromTimestamp: minTs, toTimestamp: maxTs,
+            countsByDay: dayList, countsByHour: hourList, countsBySender: senderList, topWords: topWordList,
+            mediaBreakdown: .record(mediaDict), totalWords: totalWords, avgCharsPerMessage: avgChars, computeMs: computeMs
+        )
+    }
+
+    private static func emptyAnalytics(peerId: String, startNs: UInt64) -> Value {
+        let hours = (0 ..< 24).map { hourShape.make([.int(0), .int($0)]) }
+        let media = Dictionary(uniqueKeysWithValues: mediaKeys.map { ($0, Value.int(0)) })
+        let ms = Double(DispatchTime.now().uptimeNanoseconds - startNs) / 1_000_000.0
+        return TelegramPowerQueryRecords.messageAnalytics(
+            peerId: peerId, scannedCount: 0, truncated: false, fromTimestamp: nil, toTimestamp: nil,
+            countsByDay: [], countsByHour: hours, countsBySender: [], topWords: [],
+            mediaBreakdown: .record(media), totalWords: 0, avgCharsPerMessage: 0.0, computeMs: ms
         )
     }
 
@@ -397,60 +379,14 @@ public enum TelegramMessageAnalyticsEngine {
         return heap
     }
 
-    private static func utcDateString(days: Int) -> String {
-        let z = days + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let doe = z - era * 146_097
-        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-        let y = yoe + era * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let d = doy - (153 * mp + 2) / 5 + 1
-        let m = mp + (mp < 10 ? 3 : -9)
-        let year = y + (m <= 2 ? 1 : 0)
-        if (1000...9999).contains(year) {
-            let month = m < 10 ? "0\(m)" : String(m)
-            let day = d < 10 ? "0\(d)" : String(d)
-            return "\(year)-\(month)-\(day)"
-        }
-        return String(format: "%04d-%02d-%02d", year, m, d)
-    }
-
     static func tokenizeWords(_ text: String) -> [String] {
-        var words: [String] = []
-        forEachWord(text) { words.append($0) }
-        return words
-    }
-
-    @discardableResult
-    fileprivate static func forEachWord(_ text: String, _ consume: (String) -> Void) -> Bool {
-        var isASCII = true
-        let alphanumerics = CharacterSet.alphanumerics
-        let scalars = text.unicodeScalars
-        var start: String.Index?
-        var index = scalars.startIndex
-        while index < scalars.endIndex {
-            let scalar = scalars[index]
-            let isWord: Bool
-            switch scalar.value {
-            case 48...57, 65...90, 97...122: isWord = true
-            case 0...127: isWord = false
-            default:
-                isASCII = false
-                isWord = alphanumerics.contains(scalar)
-            }
-            if isWord {
-                if start == nil { start = index }
-            } else if let first = start {
-                consume(String(scalars[first..<index]).lowercased())
-                start = nil
-            }
-            scalars.formIndex(after: &index)
-        }
-        if let start {
-            consume(String(scalars[start...]).lowercased())
-        }
-        return isASCII
+        let input = Array(text.utf8)
+        guard let bytes = telegram_message_search_words(0, input, input.count).bytes else { return [] }
+        var r = MessageSearchReader(bytes: bytes)
+        guard let count = r.int() else { return [] }
+        var out: [String] = []; out.reserveCapacity(count)
+        for _ in 0 ..< count { guard let w = r.str() else { return [] }; out.append(w) }
+        return r.at == bytes.count ? out : []
     }
 }
 
@@ -518,6 +454,7 @@ public struct TelegramSearchDocument {
 
 public enum TelegramRankedSearchEngine {
     public static let hardScanCap = 10_000
+    public static let maxQueryBytes = 1_024
     private static let searchQueue = DispatchQueue(
         label: "org.telegram.loom.search.ranked",
         qos: .userInitiated,
@@ -549,332 +486,54 @@ public enum TelegramRankedSearchEngine {
         query: String, documents: [TelegramSearchDocument], peerIds: Set<String>? = nil, filter: String = "all",
         minDate: Int? = nil, maxDate: Int? = nil, count: Int = 30, offset: Int = 0, referenceTimestamp: Int? = nil
     ) -> Value {
-        let plainWord = !query.isEmpty && query.utf8.allSatisfy { byte in
-            switch byte {
-            case 48...57, 65...90, 97...122: return true
-            default: return false
+        let empty = { TelegramPowerQueryRecords.rankedSearchPage(query: query, items: [], totalScanned: 0, truncated: false, nextCursor: nil) }
+        guard query.utf8.count <= maxQueryBytes else { return empty() }
+        let textBytes = documents.reduce(0) { $0 + $1.text.utf8.count }
+        var w = MessageSearchWriter()
+        w.bytes.reserveCapacity(96 + query.utf8.count + textBytes + documents.count * 88)
+        w.str(query)
+        if let peerIds { w.u8(1); w.strList(Array(peerIds)) } else { w.u8(0) }
+        w.str(filter); w.optI64(minDate); w.optI64(maxDate); w.i64(Int64(count)); w.i64(Int64(offset)); w.optI64(referenceTimestamp)
+        w.u64(UInt64(textBytes))
+        for doc in documents { w.bytes.append(contentsOf: doc.text.utf8) }
+        w.u64(UInt64(documents.count))
+        var cursor = 0
+        for doc in documents {
+            let len = doc.text.utf8.count
+            w.u64(UInt64(cursor)); w.u64(UInt64(cursor + len)); cursor += len
+            w.i64(Int64(doc.timestamp)); w.str(doc.peerId); w.str(doc.chatTitle); w.str(doc.messageId)
+            w.bool(doc.hasLink); w.strList(doc.mediaKinds)
+        }
+        guard let bytes = telegram_message_search_rank(0, w.bytes, w.bytes.count).bytes else { return empty() }
+        var r = MessageSearchReader(bytes: bytes)
+        guard let scanned = r.int(), let truncated = r.bool(), let hasNext = r.bool() else { return empty() }
+        let nextOffset = hasNext ? r.int() : nil
+        guard !hasNext || nextOffset != nil, let termCount = r.int() else { return empty() }
+        var termValues: [Value] = []; termValues.reserveCapacity(termCount)
+        for _ in 0 ..< termCount { guard let t = r.str() else { return empty() }; termValues.append(.string(t)) }
+        guard let hitCount = r.int() else { return empty() }
+        let allTerms = termValues.count == 1 ? termValues : nil
+        var items: [Value] = []; items.reserveCapacity(hitCount)
+        for _ in 0 ..< hitCount {
+            guard let index = r.int(), index < documents.count, let score = r.f64(), let matchedCount = r.int() else { return empty() }
+            var matched: [Value] = []
+            if allTerms == nil { matched.reserveCapacity(matchedCount) }
+            for _ in 0 ..< matchedCount {
+                guard let ti = r.int(), ti < termValues.count else { return empty() }
+                if allTerms == nil { matched.append(termValues[ti]) }
             }
+            guard let snippet = r.str() else { return empty() }
+            let doc = documents[index]
+            items.append(TelegramPowerQueryRecords.rankedSearchHit(
+                score: score, terms: allTerms ?? matched, snippet: snippet,
+                chatTitle: doc.chatTitle, peerId: doc.peerId, message: doc.projectMessage(tieBreaker: "")
+            ))
         }
-        let trimmed = plainWord ? query : query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let lowerQuery = trimmed.lowercased()
-        var terms = plainWord ? [lowerQuery] : TelegramMessageAnalyticsEngine.tokenizeWords(trimmed)
-        if terms.count > 1 {
-            terms.sort()
-            var unique = 1
-            for i in 1..<terms.count where terms[i] != terms[unique - 1] {
-                if unique != i { terms[unique] = terms[i] }
-                unique += 1
-            }
-            terms.removeLast(terms.count - unique)
-        }
-        guard !terms.isEmpty else {
-            return TelegramPowerQueryRecords.rankedSearchPage(query: query, items: [], totalScanned: 0, truncated: false, nextCursor: nil)
-        }
-        let asciiQuery = plainWord || lowerQuery.utf8.allSatisfy { $0 < 128 }
-        let usePatterns = asciiQuery && terms.count <= 4
-        let singleWord = terms.count == 1 && terms[0] == lowerQuery
-        lazy var phrase = ASCIIPattern(lowerQuery)
-        lazy var phraseWords = terms.map(ASCIIPattern.init)
-        let cappedCount = max(1, min(200, count))
-        let safeOffset = max(0, offset)
-
-        struct Candidate {
-            let index: Int
-            let length: Int
-            let matches: Range<Int>
-            let snippetOffset: Int32?
-            let hasPhrase: Bool
-            var score = 0.0
-            var tieBreaker = ""
-        }
-
-        var termIndices: [String: Int] = [:]
-        var matches: [(term: Int, frequency: Int)] = []
-        var frequencies: [Int] = []
-        var docFreq = [Int](repeating: 0, count: terms.count)
-        var candidates: [Candidate] = []
-        var totalLength = 0
-        var scanned = 0
-        var truncated = false
-        var newestTs = referenceTimestamp ?? 0
-
-        for (index, doc) in documents.enumerated() {
-            if let peerIds, !peerIds.contains(doc.peerId) { continue }
-            if let minDate, doc.timestamp < minDate { continue }
-            if let maxDate, doc.timestamp > maxDate { continue }
-            if !matchesFilter(doc, filter: filter) { continue }
-            if scanned >= hardScanCap {
-                truncated = true
-                break
-            }
-            scanned += 1
-            if doc.timestamp > newestTs { newestTs = doc.timestamp }
-            if doc.text.isEmpty { continue }
-            let start = matches.count
-            var length = 0
-            let hasPhrase: Bool
-            var snippetOffset: Int32?
-            if usePatterns && doc.text.utf8.count == doc.text.utf16.count {
-                if singleWord {
-                    let match = phrase.match(doc.text)
-                    guard match.frequency > 0 else { continue }
-                    length = match.length
-                    matches.append((0, match.frequency))
-                    docFreq[0] += 1
-                    hasPhrase = true
-                } else {
-                    for (term, word) in phraseWords.enumerated() {
-                        let match = word.match(doc.text)
-                        if match.frequency > 0 {
-                            length = match.length
-                            matches.append((term, match.frequency))
-                            docFreq[term] += 1
-                        }
-                    }
-                    guard matches.count > start else { continue }
-                    hasPhrase = matches.count - start == terms.count && phrase.contains(doc.text)
-                }
-            } else {
-                if singleWord {
-                    var singleFrequency = 0
-                    TelegramMessageAnalyticsEngine.forEachWord(doc.text) { token in
-                        length += 1
-                        if token == lowerQuery { singleFrequency += 1 }
-                    }
-                    let lowerText = doc.text.lowercased()
-                    let range = lowerText.range(of: lowerQuery)
-                    hasPhrase = range != nil
-                    if let range, doc.text.utf8.count > 140 {
-                        snippetOffset = Int32(exactly: lowerText.utf8.distance(from: lowerText.startIndex, to: range.lowerBound))
-                    }
-                    guard hasPhrase || singleFrequency > 0 else { continue }
-                    matches.append((0, max(1, singleFrequency)))
-                    docFreq[0] += 1
-                } else {
-                    if frequencies.isEmpty {
-                        frequencies = [Int](repeating: 0, count: terms.count)
-                        if terms.count > 1 { termIndices = Dictionary(uniqueKeysWithValues: zip(terms, terms.indices)) }
-                    }
-                    let asciiText = TelegramMessageAnalyticsEngine.forEachWord(doc.text) { token in
-                        length += 1
-                        if terms.count == 1 {
-                            if token == terms[0] { frequencies[0] += 1 }
-                        } else if let term = termIndices[token] {
-                            frequencies[term] += 1
-                        }
-                    }
-                    let lowerText = doc.text.lowercased()
-                    let options: String.CompareOptions = asciiQuery && asciiText ? .literal : []
-                    for term in terms.indices {
-                        let frequency = frequencies[term]
-                        if frequency > 0 || lowerText.range(of: terms[term], options: options) != nil {
-                            matches.append((term, max(1, frequency)))
-                            docFreq[term] += 1
-                            frequencies[term] = 0
-                        }
-                    }
-                    guard matches.count > start else { continue }
-                    hasPhrase = lowerText.range(of: lowerQuery, options: options) != nil
-                }
-            }
-            totalLength += length
-            candidates.append(Candidate(index: index, length: length, matches: start..<matches.count, snippetOffset: snippetOffset, hasPhrase: hasPhrase))
-        }
-
-        guard !candidates.isEmpty else {
-            return TelegramPowerQueryRecords.rankedSearchPage(query: query, items: [], totalScanned: scanned, truncated: truncated, nextCursor: nil)
-        }
-        let totalDocs = Double(scanned)
-        let avgLen = Double(max(1, totalLength)) / Double(candidates.count)
-        let k1 = 1.2
-        let b = 0.75
-        let weights = docFreq.map { count -> Double in
-            let df = Double(count)
-            return log((totalDocs - df + 0.5) / (df + 0.5) + 1.0)
-        }
-
-        var lastTitle: String?
-        var titleMatches = false
-        for i in candidates.indices {
-            let candidate = candidates[i]
-            let doc = documents[candidate.index]
-            let dl = Double(max(1, candidate.length))
-            var score = 0.0
-            for match in matches[candidate.matches] {
-                let tf = Double(match.frequency)
-                score += weights[match.term] * (tf * (k1 + 1.0)) / (tf + k1 * (1.0 - b + b * dl / avgLen))
-            }
-            if candidate.hasPhrase { score += 2.5 }
-            if candidate.matches.count == terms.count && terms.count > 1 { score += 1.5 }
-            let title = doc.chatTitle
-            if lastTitle != title || lastTitle?.utf8.elementsEqual(title.utf8) != true {
-                lastTitle = title
-                if asciiQuery && title.utf8.count == title.utf16.count {
-                    titleMatches = phrase.contains(title)
-                } else {
-                    titleMatches = title.lowercased().contains(lowerQuery)
-                }
-            }
-            if titleMatches { score += 0.5 }
-            let ageDays = Double(max(0, newestTs - doc.timestamp)) / 86_400.0
-            score += 0.5 / (1.0 + ageDays / 30.0)
-            candidates[i].score = (score * 1000).rounded() / 1000
-        }
-
-        candidates.sort { lhs, rhs in
-            if lhs.score != rhs.score { return lhs.score > rhs.score }
-            return documents[lhs.index].timestamp > documents[rhs.index].timestamp
-        }
-
-        let start = min(safeOffset, candidates.count)
-        let end = min(start + cappedCount, candidates.count)
-        var lower = 0
-        while lower < end {
-            var upper = lower + 1
-            while upper < candidates.count, candidates[lower].score == candidates[upper].score,
-                  documents[candidates[lower].index].timestamp == documents[candidates[upper].index].timestamp {
-                upper += 1
-            }
-            if upper > start && upper - lower > 1 {
-                for i in lower..<upper {
-                    candidates[i].tieBreaker = documents[candidates[i].index].messageId
-                }
-                candidates[lower..<upper].sort { $0.tieBreaker > $1.tieBreaker }
-            }
-            lower = upper
-        }
-        let allTerms = start < end && terms.count == 1 ? terms.map(Value.string) : nil
-        let pageItems: [Value] = candidates[start..<end].map { hit in
-            let doc = documents[hit.index]
-            let first = matches[hit.matches.lowerBound].term
-            return TelegramPowerQueryRecords.rankedSearchHit(
-                score: hit.score,
-                terms: allTerms ?? matches[hit.matches].map { .string(terms[$0.term]) },
-                snippet: buildSnippet(text: doc.text, needle: terms[first], offset: hit.snippetOffset,
-                                      pattern: usePatterns ? (singleWord ? phrase : phraseWords[first]) : nil),
-                chatTitle: doc.chatTitle,
-                peerId: doc.peerId,
-                message: doc.projectMessage(tieBreaker: hit.tieBreaker)
-            )
-        }
-        let nextCursor: String? = end < candidates.count ? "r:\(end)" : nil
-
+        guard r.at == bytes.count else { return empty() }
         return TelegramPowerQueryRecords.rankedSearchPage(
-            query: query,
-            items: pageItems,
-            totalScanned: scanned,
-            truncated: truncated,
-            nextCursor: nextCursor
+            query: query, items: items, totalScanned: scanned, truncated: truncated,
+            nextCursor: nextOffset.map { "r:\($0)" }
         )
-    }
-
-    private struct ASCIIPattern {
-        let bytes: [UInt8]
-        let prefixes: [Int]
-
-        init(_ pattern: String) {
-            let bytes = Array(pattern.utf8)
-            var prefixes = [Int](repeating: 0, count: bytes.count)
-            var matched = 0
-            for i in bytes.indices.dropFirst() {
-                while matched > 0 && bytes[matched] != bytes[i] { matched = prefixes[matched - 1] }
-                if bytes[matched] == bytes[i] { matched += 1 }
-                prefixes[i] = matched
-            }
-            self.bytes = bytes
-            self.prefixes = prefixes
-        }
-
-        func contains(_ text: String) -> Bool {
-            firstOffset(in: text) != nil
-        }
-
-        func firstOffset(in text: String) -> Int? {
-            guard text.utf8.count >= bytes.count else { return nil }
-            var matched = 0
-            var position = 0
-            for byte in text.utf8 {
-                let lower = (65...90).contains(byte) ? byte + 32 : byte
-                while matched > 0 && bytes[matched] != lower { matched = prefixes[matched - 1] }
-                if bytes[matched] == lower { matched += 1 }
-                position += 1
-                if matched == bytes.count { return position - matched }
-            }
-            return nil
-        }
-
-        func match(_ text: String) -> (length: Int, frequency: Int) {
-            var length = 0
-            var frequency = 0
-            var wordLength = 0
-            var matched = 0
-            var substring = false
-            for byte in text.utf8 {
-                let lower: UInt8
-                switch byte {
-                case 65...90: lower = byte + 32
-                case 48...57, 97...122: lower = byte
-                default:
-                    if matched == bytes.count && wordLength == bytes.count { frequency += 1 }
-                    wordLength = 0
-                    matched = 0
-                    continue
-                }
-                if wordLength == 0 { length += 1 }
-                wordLength += 1
-                while matched > 0 && (matched == bytes.count || bytes[matched] != lower) {
-                    matched = prefixes[matched - 1]
-                }
-                if bytes[matched] == lower { matched += 1 }
-                if matched == bytes.count { substring = true }
-            }
-            if matched == bytes.count && wordLength == bytes.count { frequency += 1 }
-            return (length, max(frequency, substring ? 1 : 0))
-        }
-    }
-
-    private static func matchesFilter(_ doc: TelegramSearchDocument, filter: String) -> Bool {
-        switch filter {
-        case "all": return true
-        case "photos": return doc.mediaKinds.contains("photo")
-        case "videos": return doc.mediaKinds.contains("video")
-        case "media": return doc.mediaKinds.contains("photo") || doc.mediaKinds.contains("video")
-        case "files": return doc.mediaKinds.contains("file")
-        case "music": return doc.mediaKinds.contains("music")
-        case "voice", "voiceOrVideo": return doc.mediaKinds.contains("voice")
-        case "links": return doc.hasLink || doc.text.contains("http://") || doc.text.contains("https://")
-        case "gifs": return doc.mediaKinds.contains("gif")
-        case "polls": return doc.mediaKinds.contains("poll")
-        default: return true
-        }
-    }
-
-    private static func buildSnippet(text: String, needle: String, offset: Int32?, pattern: @autoclosure () -> ASCIIPattern?) -> String {
-        guard text.utf8.count > 140,
-              let firstEnd = text.index(text.startIndex, offsetBy: 140, limitedBy: text.endIndex),
-              firstEnd < text.endIndex else { return text }
-        if let offset, offset <= 40 { return String(text[..<firstEnd]) + "…" }
-        let start: String.Index
-        if offset == nil, text.utf8.count == text.utf16.count, let pattern = pattern(),
-           let position = pattern.firstOffset(in: text) {
-            let match = text.utf8.index(text.startIndex, offsetBy: position)
-            start = text.index(match, offsetBy: -40, limitedBy: text.startIndex) ?? text.startIndex
-        } else {
-            let lower = text.lowercased()
-            let matchStart: String.Index
-            if let offset {
-                matchStart = lower.utf8.index(lower.startIndex, offsetBy: Int(offset))
-            } else if let range = lower.range(of: needle) {
-                matchStart = range.lowerBound
-            } else {
-                return String(text[..<firstEnd]) + "…"
-            }
-            let matchPos = lower.distance(from: lower.startIndex, to: matchStart)
-            start = text.index(text.startIndex, offsetBy: max(0, matchPos - 40), limitedBy: text.endIndex) ?? text.endIndex
-        }
-        guard start > text.startIndex else { return String(text[..<firstEnd]) + "…" }
-        let end = text.index(start, offsetBy: 140, limitedBy: text.endIndex) ?? text.endIndex
-        return "…" + String(text[start..<end]) + (end < text.endIndex ? "…" : "")
     }
 }
 

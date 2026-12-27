@@ -7,21 +7,11 @@ import XCTest
 final class PeerInfoManagedEditingTests: XCTestCase {
     func testGroupAndChannelEditsPublishTheSameStateAndAnalytics() {
         let peer = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(4))
-        let group = testGroupArgs(peerId: peer)
-        let channel = testChannelArgs(peerId: peer)
-        func snapshot(_ arguments: PeerInfoArguments<EntryTestContext>) -> (String?, String?, Bool) {
-            let state = arguments.state as? PeerInfoManagedState
-            return (state?.editingState?.editingName, state?.editingState?.editingDescriptionText, state?.savingData ?? false)
-        }
-        checkEditing(arguments: group, changeName: group.updateEditingName, changeDescription: group.updateEditingDescriptionText, current: { snapshot(group) }, seed: {
-            group.updateState { $0.editingState = .init(editingName: "Original", editingDescriptionText: "About") }
-        })
-        checkEditing(arguments: channel, changeName: channel.updateEditingName, changeDescription: channel.updateEditingDescriptionText, current: { snapshot(channel) }, seed: {
-            channel.updateState { $0.editingState = .init(editingName: "Original", editingDescriptionText: "About") }
-        })
+        for arguments: PeerInfoManagedArguments<EntryTestContext> in [testGroupArgs(peerId: peer), testChannelArgs(peerId: peer)] { checkEditing(arguments) }
     }
 
-    private func checkEditing(arguments: PeerInfoArguments<EntryTestContext>, changeName: (String, Bool) -> Void, changeDescription: (String, Bool) -> Void, current: () -> (String?, String?, Bool), seed: () -> Void) {
+    private func checkEditing(_ arguments: PeerInfoManagedArguments<EntryTestContext>) {
+        var state: PeerInfoManagedState? { arguments.state as? PeerInfoManagedState }
         var recorded: [String] = []
         arguments.manageStep = { step in
             switch step {
@@ -34,21 +24,21 @@ final class PeerInfoManagedEditingTests: XCTestCase {
         var states = 0
         let request = arguments.statePromise.start(next: { _ in states += 1 })
         defer { request.dispose() }
-        changeName("Ignored", true)
-        XCTAssertNil(current().0)
-        seed()
+        arguments.updateEditingName("Ignored")
+        XCTAssertNil(state?.editingState?.editingName)
+        arguments.updateState { $0.editingState = .init(editingName: "Original", editingDescriptionText: "About") }
         let beforeQuiet = states
-        changeName("New title", false)
-        XCTAssertEqual(current().0, "New title"); XCTAssertEqual(current().1, "About"); XCTAssertEqual(states, beforeQuiet)
-        changeDescription("", true)
-        XCTAssertEqual(current().0, "New title"); XCTAssertEqual(current().1, ""); XCTAssertEqual(states, beforeQuiet + 1)
+        arguments.updateEditingName("New title", refreshRows: false)
+        XCTAssertEqual(state?.editingState?.editingName, "New title"); XCTAssertEqual(state?.editingState?.editingDescriptionText, "About"); XCTAssertEqual(states, beforeQuiet)
+        arguments.updateEditingDescriptionText("")
+        XCTAssertEqual(state?.editingState?.editingName, "New title"); XCTAssertEqual(state?.editingState?.editingDescriptionText, ""); XCTAssertEqual(states, beforeQuiet + 1)
         arguments.beginLoomEditSession()
         arguments.ownedLoomEditSession?.hasPendingLoomSubmission = true
-        changeName("Blocked", true)
-        changeDescription("Blocked", true)
-        XCTAssertEqual(current().0, "New title"); XCTAssertEqual(current().1, "")
+        arguments.updateEditingName("Blocked")
+        arguments.updateEditingDescriptionText("Blocked")
+        XCTAssertEqual(state?.editingState?.editingName, "New title"); XCTAssertEqual(state?.editingState?.editingDescriptionText, "")
         XCTAssertEqual(recorded, ["title", "title", "description"])
         arguments.clearSubmittedLoomDraft(session: arguments.loomEditSession)
-        XCTAssertNil(current().0); XCTAssertNil(current().1); XCTAssertFalse(current().2)
+        XCTAssertNil(state?.editingState?.editingName); XCTAssertNil(state?.editingState?.editingDescriptionText); XCTAssertEqual(state?.savingData, false)
     }
 }

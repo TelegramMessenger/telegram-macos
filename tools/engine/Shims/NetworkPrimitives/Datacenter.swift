@@ -51,7 +51,7 @@ public final class MTDatacenterAddress: NSObject, NSCoding, NSCopying {
         guard let other = object as? MTDatacenterAddress else {
             return false
         }
-        return self.isEqual(to: other)
+        return self.ip == other.ip && self.port == other.port && self.preferForMedia == other.preferForMedia && self.restrictToTcp == other.restrictToTcp && self.cdn == other.cdn && self.preferForProxy == other.preferForProxy && self.secret == other.secret
     }
 
     public override var hash: Int {
@@ -59,10 +59,6 @@ public final class MTDatacenterAddress: NSObject, NSCoding, NSCopying {
         hasher.combine(self.ip)
         hasher.combine(self.port)
         return hasher.finalize()
-    }
-
-    public func isEqual(to other: MTDatacenterAddress) -> Bool {
-        return self.ip == other.ip && self.port == other.port && self.preferForMedia == other.preferForMedia && self.restrictToTcp == other.restrictToTcp && self.cdn == other.cdn && self.preferForProxy == other.preferForProxy && self.secret == other.secret
     }
 
     public func isIpv6() -> Bool {

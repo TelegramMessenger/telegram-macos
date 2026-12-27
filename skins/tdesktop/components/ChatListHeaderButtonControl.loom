@@ -10,6 +10,9 @@ component ChatListHeaderButtonControl(image, label, id, spinning = false, retina
                     Rect().background(.secondary).frame(width: 4, height: 4).cornerRadius(2)
                     Rect().background(.secondary).frame(width: 4, height: 4).cornerRadius(2)
                 }.accessibility(role: "none")
+            } else if image == "menu_lock" {
+                Svg("""<svg viewBox="0 0 72 72" width="24" height="24"><rect x="21" y="33" width="30" height="21" rx="5" fill="currentColor"/><path d="M43 34 V27.3 a8 8 0 0 1 16 0 V29" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>""").color("#999999|#737E87").hoverTint("#8A8A8A|#ABB3BA")
+                    .frame(width: 24, height: 24).accessibility(role: "none")
             } else if plain {
                 TemplateIcon(name: image, ink: "text")
             } else {
@@ -22,5 +25,5 @@ component ChatListHeaderButtonControl(image, label, id, spinning = false, retina
             }
         }.pixelCenter("round").frame(width: 30, height: 30)
     }.frame(width: 30, height: 30).justify(.center).cornerRadius(15)
-        .hoverColor("highlight").ripple("track").pressOpacity(1).pressScale(1).id(id).accessibility(label, role: "button")
+        .hoverColor(image == "menu_lock" ? "clear" : "highlight").ripple(image == "menu_lock" ? "clear" : "track").pressOpacity(1).pressScale(1).id(id).accessibility(label, role: "button")
 }

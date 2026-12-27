@@ -137,11 +137,23 @@ impl Bitmap {
                     out[i] = (out[i] & !mask) | (combine(out[i], src[i]) & mask);
                 }
             } else {
-                for x in x0..x1 {
-                    let position = target + x - x0;
-                    let mask = 0x80 >> (position & 7);
-                    let value = if row[x / 8] & (0x80 >> (x & 7)) != 0 { mask } else { 0 };
-                    let dst = &mut dest[position / 8];
+                let first = target / 8;
+                let last = (target + x1 - x0 - 1) / 8;
+                let skip = (target & 7) as isize;
+                for (index, dst) in dest[first..=last].iter_mut().enumerate() {
+                    let from_bit = x0 as isize - skip + 8 * index as isize;
+                    let byte = |at: isize| {
+                        u16::from(usize::try_from(at).ok().and_then(|at| row.get(at)).copied().unwrap_or(0))
+                    };
+                    let pair = byte(from_bit >> 3) << 8 | byte((from_bit >> 3) + 1);
+                    let value = ((pair << (from_bit & 7)) >> 8) as u8;
+                    let mut mask = u8::MAX;
+                    if index == 0 {
+                        mask >>= skip;
+                    }
+                    if first + index == last {
+                        mask &= u8::MAX << (7 - ((target + x1 - x0 - 1) & 7));
+                    }
                     *dst = (*dst & !mask) | (combine(*dst, value) & mask);
                 }
             }
@@ -457,5 +469,55 @@ fn decode_row(
             top <<= 1;
         }
         *out = (bits << (8 - n)) as u8;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Bitmap, Size};
+    use crate::budget::Budget;
+
+    fn filled(width: usize, height: usize, seed: usize, budget: &mut Budget<'_>) -> Bitmap {
+        let lines: Vec<u8> = (0..width.div_ceil(8) * height).map(|at| ((at * 197 + seed * 91) >> 3) as u8).collect();
+        Bitmap::packed(&lines, Size::new(width, height), budget).ok().unwrap()
+    }
+
+    #[test]
+    fn a_picture_drawn_at_any_column_changes_the_bits_of_each_pixel_alone() {
+        let never = || false;
+        let mut budget = Budget::new(usize::MAX / 2, &never);
+        for width in [1, 7, 8, 9, 16, 23, 40] {
+            for inner in [1, 2, 7, 8, 9, 15, 17, 33] {
+                let symbol = filled(inner, 3, 5, &mut budget);
+                for left in -35..=42_i64 {
+                    for rule in 0..=4 {
+                        let mut page = filled(width, 4, 11, &mut budget);
+                        let before = filled(width, 4, 11, &mut budget);
+                        page.draw(&symbol, (left, 1), rule);
+                        for y in 0..4_i64 {
+                            for x in 0..width.div_ceil(8) as i64 * 8 {
+                                let (u, v) = (x - left, y - 1);
+                                let old = before.bytes[(y as usize) * width.div_ceil(8) + x as usize / 8]
+                                    >> (7 - (x & 7))
+                                    & 1;
+                                let new =
+                                    page.bytes[(y as usize) * width.div_ceil(8) + x as usize / 8] >> (7 - (x & 7)) & 1;
+                                let inside = x < width as i64 && (0..inner as i64).contains(&u) && (0..3).contains(&v);
+                                let source = symbol.at(u, v) as u8;
+                                let expected = match (inside, rule) {
+                                    (false, _) => old,
+                                    (true, 0) => old | source,
+                                    (true, 1) => old & source,
+                                    (true, 2) => old ^ source,
+                                    (true, 3) => 1 ^ old ^ source,
+                                    (true, _) => source,
+                                };
+                                assert_eq!(new, expected, "{width} {inner} {left} {rule} at {x}, {y}");
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

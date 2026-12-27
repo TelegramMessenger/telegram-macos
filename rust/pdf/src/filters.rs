@@ -64,7 +64,12 @@ impl<'a> File<'a> {
             return None;
         }
         for (index, filter) in filters.iter().enumerate() {
-            let settings = self.dictionary(params.get(index)).unwrap_or_default();
+            let given = self.dictionary(params.get(index)).unwrap_or_default();
+            let settings = if given.pairs().iter().any(|(_, value)| matches!(value, Object::Reference(_))) {
+                Dict::new(given.pairs().iter().map(|(key, value)| (key.clone(), self.resolve(Some(value)))).collect())
+            } else {
+                given
+            };
             let name = filter.name()?;
             let limit = LARGEST.min(self.budget.data());
             bytes = match name {
@@ -78,7 +83,7 @@ impl<'a> File<'a> {
                 "LZWDecode" | "LZW" => {
                     let is_late = self.integer(settings.get("EarlyChange")) == Some(0);
                     let codes = if is_late { Codes::Late } else { Codes::Early };
-                    let data = LzwReader::new(&bytes, codes, || !self.budget.spend(1 << 16)).read_all(limit);
+                    let data = LzwReader::new(&bytes[..], codes, || !self.budget.spend(1 << 16)).read_all(limit);
                     Bytes::owned(predict(data, &settings, self, limit)?)
                 }
                 "ASCII85Decode" | "A85" => Bytes::owned(ascii85(&bytes, limit)?),

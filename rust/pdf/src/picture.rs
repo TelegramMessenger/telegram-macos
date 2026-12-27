@@ -3,12 +3,15 @@ use crate::{
     budget::{Budget, Hold, MOST_HELD, nearest, product},
     color::{Color, ColorSpace},
     filters::{ImageKind, LARGEST},
+    function::truncated,
     jbig2, jpeg,
+    work::{bands, threads},
 };
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 use telegram_picture_compression::{FaxReader, Layout, Scheme};
 
 const MOST_PIXELS: usize = 1 << 28;
+const RECENT: u32 = 12;
 
 pub struct Picture {
     width: usize,
@@ -23,7 +26,7 @@ pub struct Veil {
     width: usize,
     height: usize,
     values: Vec<f32>,
-    _hold: Hold,
+    _hold: Option<Hold>,
 }
 
 pub struct Plate<'a> {
@@ -40,8 +43,186 @@ pub struct Plate<'a> {
     smooth: bool,
 }
 
+#[derive(Clone, Copy)]
+struct Samples<'a> {
+    bytes: &'a [u8],
+    width: usize,
+    height: usize,
+    bits: usize,
+    components: usize,
+    line: usize,
+}
+
+struct Shades {
+    all: HashMap<u32, Color>,
+    recent: Vec<Option<(u32, Color)>>,
+}
+
+impl Shades {
+    fn slot(mark: u32) -> usize {
+        (mark.wrapping_mul(0x9e37_79b1) >> (32 - RECENT)) as usize
+    }
+
+    fn get(&mut self, mark: u32) -> Option<Color> {
+        let recent = &mut self.recent[Self::slot(mark)];
+        if let Some((key, color)) = *recent
+            && key == mark
+        {
+            return Some(color);
+        }
+        let color = *self.all.get(&mark)?;
+        *recent = Some((mark, color));
+        Some(color)
+    }
+
+    fn insert(&mut self, mark: u32, color: Color) {
+        if self.all.len() > 1 << 16 {
+            self.all.clear();
+            self.recent.fill(None);
+        }
+        self.all.insert(mark, color);
+        self.recent[Self::slot(mark)] = Some((mark, color));
+    }
+}
+
 fn byte(x: f32) -> u8 {
-    (x + 0.5) as u8
+    truncated(x + 0.5)
+}
+
+fn mean(sum: Color, count: f32) -> [u8; 4] {
+    let mut color = sum.map(|x| x / count);
+    let alpha = color[3];
+    if alpha > 0. && alpha < 255. {
+        for level in &mut color[..3] {
+            *level *= 255. / alpha
+        }
+    }
+    color.map(byte)
+}
+
+impl Samples<'_> {
+    fn sample(&self, row: usize, col: usize, component: usize) -> usize {
+        let index = col * self.components + component;
+        let start = row * self.line;
+        match self.bits {
+            8 => usize::from(self.bytes[start + index]),
+            16 => {
+                let at = start + index * 2;
+                usize::from(u16::from_be_bytes([self.bytes[at], self.bytes[at + 1]]))
+            }
+            bits => {
+                let bit = index * bits;
+                (usize::from(self.bytes[start + bit / 8]) >> (8 - bits - bit % 8)) & ((1 << bits) - 1)
+            }
+        }
+    }
+
+    fn mark(&self, row: usize, col: usize) -> u32 {
+        let mark = |sum: u32, sample: usize| sum << 8 | sample as u32;
+        if self.bits == 8 {
+            let start = row * self.line + col * self.components;
+            self.bytes[start..start + self.components].iter().map(|&b| usize::from(b)).fold(0, mark)
+        } else {
+            let shift = self.bits.saturating_sub(8);
+            (0..self.components).map(|i| self.sample(row, col, i) >> shift).fold(0, mark)
+        }
+    }
+
+    fn visit(&self, row: usize, mut visit: impl FnMut(usize, usize)) {
+        if self.bits == 8 && self.components == 1 {
+            for (x, &value) in self.bytes[row * self.line..][..self.width].iter().enumerate() {
+                visit(x, usize::from(value))
+            }
+        } else {
+            for x in 0..self.width {
+                visit(x, self.sample(row, x, 0))
+            }
+        }
+    }
+
+    fn lines(&self, row: usize, down: usize) -> Range<usize> {
+        row * down..self.height.min((row + 1) * down)
+    }
+
+    fn whole(&self, output: &mut [[u8; 4]], first: usize, palette: &[[u8; 4]]) {
+        for (y, output) in (first..).zip(output.chunks_exact_mut(self.width)) {
+            if palette.is_empty() {
+                let source = self.bytes[y * self.line..].as_chunks::<3>().0;
+                for (pixel, &[r, g, b]) in output.iter_mut().zip(source) {
+                    *pixel = [r, g, b, 255]
+                }
+            } else {
+                self.visit(y, |x, value| output[x] = palette[value])
+            }
+        }
+    }
+
+    fn halves(&self, output: &mut [[u8; 4]], first: usize) {
+        for (row, output) in (first..).zip(output.chunks_exact_mut(self.width / 2)) {
+            let (top, bottom) = self.bytes[row * 2 * self.line..].split_at(self.line);
+            for ((pixel, a), b) in output.iter_mut().zip(top.as_chunks::<6>().0).zip(bottom.as_chunks::<6>().0) {
+                for i in 0..3 {
+                    let sum = u16::from(a[i]) + u16::from(b[i]) + u16::from(a[i + 3]) + u16::from(b[i + 3]);
+                    pixel[i] = ((sum + 2) >> 2) as u8;
+                }
+                pixel[3] = 255
+            }
+        }
+    }
+
+    fn means(&self, output: &mut [[u8; 4]], first: usize, [across, down]: [usize; 2]) {
+        let mut sums = vec![[0u32; 3]; self.width.div_ceil(across)];
+        for (row, output) in (first..).zip(output.chunks_exact_mut(sums.len())) {
+            let lines = self.lines(row, down);
+            let tall = lines.len();
+            sums.fill([0; 3]);
+            for y in lines {
+                let line = &self.bytes[y * self.line..][..self.width * 3];
+                for (sum, part) in sums.iter_mut().zip(line.chunks(across * 3)) {
+                    for pixel in part.as_chunks::<3>().0 {
+                        for i in 0..3 {
+                            sum[i] += u32::from(pixel[i])
+                        }
+                    }
+                }
+            }
+            for (x, (pixel, sum)) in output.iter_mut().zip(&sums).enumerate() {
+                let count = (tall * (self.width - x * across).min(across)) as f32;
+                let [r, g, b] = sum.map(|level| byte(level as f32 / count));
+                *pixel = [r, g, b, 255]
+            }
+        }
+    }
+
+    fn mixes(&self, output: &mut [[u8; 4]], first: usize, [across, down]: [usize; 2], palette: &[Color]) {
+        let mut sums = vec![[0.; 4]; self.width.div_ceil(across)];
+        for (row, output) in (first..).zip(output.chunks_exact_mut(sums.len())) {
+            let lines = self.lines(row, down);
+            let tall = lines.len();
+            sums.fill([0.; 4]);
+            for y in lines {
+                self.gather(&mut sums, y, across, |sum, value| {
+                    for (sum, level) in sum.iter_mut().zip(palette[value]) {
+                        *sum += level
+                    }
+                })
+            }
+            for (x, (pixel, &sum)) in output.iter_mut().zip(&sums).enumerate() {
+                *pixel = mean(sum, (tall * (self.width - x * across).min(across)) as f32)
+            }
+        }
+    }
+
+    fn gather<Sum>(&self, sums: &mut [Sum], row: usize, across: usize, add: impl Fn(&mut Sum, usize)) {
+        let (mut x, mut left) = (0, across);
+        self.visit(row, |_, value| {
+            if left == 0 {
+                (x, left) = (x + 1, across)
+            }
+            left -= 1;
+            add(&mut sums[x], value)
+        })
+    }
 }
 
 impl Picture {
@@ -110,24 +291,33 @@ impl Picture {
             return None;
         }
         let mut pixels = vec![0; size];
-        for (y, row) in pixels.chunks_exact_mut(width * 4).enumerate() {
-            let source = y * self.height / height * self.width;
-            let veil = y * mask.height / height * mask.width;
-            for (x, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                let from = (source + x * self.width / width) * 4;
-                let share = mask.values[veil + x * mask.width / width];
-                for i in 0..3 {
-                    let mut level = f32::from(self.pixels[from + i]);
-                    if let Some(matte) = matte
-                        && share > 0.
-                    {
-                        level = matte[i] + (level - matte[i]) / share
+        let output = pixels.as_chunks_mut::<4>().0;
+        let source = self.pixels.as_chunks::<4>().0;
+        bands(
+            output,
+            width,
+            threads(width * height),
+            |rows| rows.len(),
+            |first, output| {
+                for (y, row) in (first..).zip(output.chunks_exact_mut(width)) {
+                    let source = &source[y * self.height / height * self.width..][..self.width];
+                    let veil = &mask.values[y * mask.height / height * mask.width..][..mask.width];
+                    for (x, pixel) in row.iter_mut().enumerate() {
+                        let color = if self.width == width { source[x] } else { source[x * self.width / width] };
+                        let share = if mask.width == width { veil[x] } else { veil[x * mask.width / width] };
+                        *pixel = color;
+                        if let Some(matte) = matte
+                            && share > 0.
+                        {
+                            for i in 0..3 {
+                                pixel[i] = byte(matte[i] + (f32::from(color[i]) - matte[i]) / share)
+                            }
+                        }
+                        pixel[3] = byte(f32::from(color[3]) * share);
                     }
-                    pixel[i] = byte(level)
                 }
-                pixel[3] = byte(f32::from(self.pixels[from + 3]) * share);
-            }
-        }
+            },
+        );
         Some(Self { width, height, pixels, alpha: true, smooth: self.smooth, _hold: hold })
     }
 }
@@ -142,11 +332,54 @@ impl Veil {
     pub fn values(&self) -> &[f32] {
         &self.values
     }
+    pub fn free(self) -> Self {
+        Self { _hold: None, ..self }
+    }
     pub fn turn(&mut self) {
         for value in &mut self.values {
             *value = 1. - *value
         }
     }
+}
+
+fn ones(bytes: &[u8], mut from: usize, to: usize) -> usize {
+    let mut found = 0;
+    while from < to {
+        let count = (to - from).min(56);
+        let rest = &bytes[from / 8..];
+        let word = rest.first_chunk().copied().unwrap_or_else(|| {
+            let mut last = [0; 8];
+            last[..rest.len()].copy_from_slice(rest);
+            last
+        });
+        found += (u64::from_be_bytes(word) << (from % 8) >> (64 - count)).count_ones() as usize;
+        from += count;
+    }
+    found
+}
+
+fn add_line(sums: &mut [f32], line: &[u8], width: usize, across: usize, levels: &[f32]) -> bool {
+    match *levels {
+        [none, one] if across > 1 && [none, one].iter().all(|&level| level == 0. || level == 1.) => {
+            for (x, sum) in (0..width).step_by(across).zip(sums) {
+                let count = across.min(width - x);
+                let ones = ones(line, x, x + count);
+                *sum += ones as f32 * one + (count - ones) as f32 * none;
+            }
+        }
+        _ if levels.len() == 256 && line.len() == width && across == 1 => {
+            for (sum, &sample) in sums.iter_mut().zip(line) {
+                *sum += levels[usize::from(sample)];
+            }
+        }
+        _ if levels.len() == 256 && line.len() == width => {
+            for (sum, part) in sums.iter_mut().zip(line.chunks(across)) {
+                *sum = part.iter().fold(*sum, |sum, &sample| sum + levels[usize::from(sample)]);
+            }
+        }
+        _ => return false,
+    }
+    true
 }
 
 fn fax<'a>(bytes: &[u8], dict: &Dict<'a>, file: &mut File<'a>, height: usize) -> Option<(usize, Vec<u8>)> {
@@ -190,6 +423,9 @@ impl<'a> Plate<'a> {
     }
     pub fn is_stencil(&self) -> bool {
         self.stencil
+    }
+    pub fn is_bitmap(&self) -> bool {
+        self.bits == 1
     }
     pub fn space(&self) -> &ColorSpace<'a> {
         &self.space
@@ -283,20 +519,9 @@ impl<'a> Plate<'a> {
         Some(Self { width, height, bits, components, line, bytes, space, stencil, decode, key, smooth })
     }
 
-    fn sample(&self, row: usize, col: usize, component: usize) -> usize {
-        let index = col * self.components + component;
-        let start = row * self.line;
-        match self.bits {
-            8 => usize::from(self.bytes[start + index]),
-            16 => {
-                let at = start + index * 2;
-                usize::from(u16::from_be_bytes([self.bytes[at], self.bytes[at + 1]]))
-            }
-            bits => {
-                let bit = index * bits;
-                (usize::from(self.bytes[start + bit / 8]) >> (8 - bits - bit % 8)) & ((1 << bits) - 1)
-            }
-        }
+    fn samples(&self) -> Samples<'_> {
+        let &Self { width, height, bits, components, line, ref bytes, .. } = self;
+        Samples { bytes, width, height, bits, components, line }
     }
 
     fn dimensions(&self, across: usize, down: usize) -> Option<(usize, usize)> {
@@ -318,23 +543,29 @@ impl<'a> Plate<'a> {
                 crate::function::bounded(low + step * f64::from(n), 0., 1.) as f32
             })
             .collect();
-        for y in 0..self.height {
-            if !budget.charge(self.width, 2) {
-                return None;
+        let samples = self.samples();
+        let shift = self.bits.saturating_sub(8);
+        let allowed = |rows: Range<usize>| {
+            let ready = rows.clone().flat_map(|row| samples.lines(row, down)).all(|_| budget.charge(self.width, 2));
+            if ready { rows.len() } else { 0 }
+        };
+        bands(&mut values, width, threads(self.width * self.height), allowed, |first, output| {
+            for (row, output) in (first..).zip(output.chunks_exact_mut(width)) {
+                let lines = samples.lines(row, down);
+                let tall = lines.len() as f32;
+                for y in lines {
+                    let line = &samples.bytes[y * samples.line..][..samples.line];
+                    if !(samples.components == 1 && add_line(output, line, samples.width, across, &levels)) {
+                        samples.gather(output, y, across, |sum, value| *sum += levels[value >> shift])
+                    }
+                }
+                for (x, value) in output.iter_mut().enumerate() {
+                    *value /= tall * across.min(samples.width - x * across) as f32
+                }
             }
-            let row = y / down * width;
-            for x in 0..self.width {
-                let value = self.sample(y, x, 0);
-                values[row + x / across] += levels[if self.bits == 16 { value >> 8 } else { value }];
-            }
-        }
-        for (y, row) in values.chunks_exact_mut(width).enumerate() {
-            let tall = down.min(self.height - y * down) as f32;
-            for (x, value) in row.iter_mut().enumerate() {
-                *value /= tall * across.min(self.width - x * across) as f32
-            }
-        }
-        Some(Veil { width, height, values, _hold: hold })
+        })
+        .then_some(())?;
+        Some(Veil { width, height, values, _hold: Some(hold) })
     }
 
     pub fn picture(
@@ -349,41 +580,13 @@ impl<'a> Plate<'a> {
         let (width, height) = self.dimensions(across, down)?;
         let hold = budget.hold(width * height * 4)?;
         let mut pixels = vec![255; width * height * 4];
-        let plain = matches!(self.space, ColorSpace::Rgb) && self.bits == 8 && self.decode == [0., 1., 0., 1., 0., 1.];
-        if plain
-            && self.key.is_none()
-            && across == 2
-            && down == 2
-            && self.width.is_multiple_of(2)
-            && self.height.is_multiple_of(2)
-        {
-            self.half_rgb(&mut pixels, budget)?;
-        } else {
-            self.rows(&mut pixels, across.min(self.width), down.min(self.height), plain, budget)?;
-        }
+        self.rows(&mut pixels, across.min(self.width), down.min(self.height), budget)?;
         let picture = Picture { width, height, pixels, alpha: self.key.is_some(), smooth, _hold: hold };
         if let Some(mask) = mask { picture.masked(mask, matte, budget) } else { Some(picture) }
     }
 
-    fn half_rgb(&self, pixels: &mut [u8], budget: &mut Budget<'_>) -> Option<()> {
-        for (source, dest) in self.bytes.chunks_exact(self.line * 2).zip(pixels.chunks_exact_mut(self.width * 2)) {
-            if !budget.charge(self.width, 2) || !budget.charge(self.width, 2) {
-                return None;
-            }
-            let (top, bottom) = source.split_at(self.line);
-            for ((a, b), out) in
-                top.as_chunks::<6>().0.iter().zip(bottom.as_chunks::<6>().0).zip(dest.as_chunks_mut::<4>().0)
-            {
-                for i in 0..3 {
-                    let sum = u16::from(a[i]) + u16::from(b[i]) + u16::from(a[i + 3]) + u16::from(b[i + 3]);
-                    out[i] = ((sum + 2) >> 2) as u8;
-                }
-            }
-        }
-        Some(())
-    }
-
-    fn rows(&self, pixels: &mut [u8], across: usize, down: usize, plain: bool, budget: &mut Budget<'_>) -> Option<()> {
+    fn rows(&self, pixels: &mut [u8], across: usize, down: usize, budget: &mut Budget<'_>) -> Option<()> {
+        let plain = matches!(self.space, ColorSpace::Rgb) && self.bits == 8 && self.decode == [0., 1., 0., 1., 0., 1.];
         let highest = ((1 << self.bits) - 1) as f64;
         let steps: Vec<_> =
             self.decode.as_chunks::<2>().0.iter().take(self.components).map(|[a, b]| (*a, (b - a) / highest)).collect();
@@ -394,95 +597,133 @@ impl<'a> Plate<'a> {
                 palette.push(self.space.color(&[steps[0].0 + steps[0].1 * f64::from(i)], budget).map(|x| x * 255.));
             }
         }
-        let weight = if small || plain { 2 } else { 4 + self.components * 4 };
+        let samples = self.samples();
+        if small || plain && self.key.is_none() && across * down < 1 << 16 {
+            if let Some(key) = &self.key {
+                for (color, value) in palette.iter_mut().zip(0..) {
+                    if (key[0]..=key[1]).contains(&value) {
+                        *color = [0.; 4]
+                    }
+                }
+            }
+            let ready: Vec<_> = palette.iter().map(|&color| mean(color, 1.)).collect();
+            let allowed = |rows: Range<usize>| {
+                let ready = rows.clone().flat_map(|row| samples.lines(row, down)).all(|_| budget.charge(self.width, 2));
+                if ready { rows.len() } else { 0 }
+            };
+            let output = pixels.as_chunks_mut::<4>().0;
+            let threads = threads(self.width * self.height);
+            let even = self.width.is_multiple_of(2) && self.height.is_multiple_of(2);
+            return bands(output, self.width.div_ceil(across), threads, allowed, |first, output| {
+                match [across, down] {
+                    [1, 1] => samples.whole(output, first, &ready),
+                    steps if small => samples.mixes(output, first, steps, &palette),
+                    [2, 2] if even => samples.halves(output, first),
+                    steps => samples.means(output, first, steps),
+                }
+            })
+            .then_some(());
+        }
+        let weight = if plain { 2 } else { 4 + self.components * 4 };
         let cost = self.space.cost();
-        let mut cache = HashMap::new();
-        let mut last = None;
+        let kept = self.components <= 4;
+        let mut shades = Shades { all: HashMap::new(), recent: vec![None; 1 << RECENT] };
         let mut found = 0;
         let columns = self.width.div_ceil(across);
         let mut sums = vec![[0f32; 4]; columns];
         let mut values = [0.; 32];
-        let mut raw = [0usize; 32];
         for (row, dest) in pixels.chunks_exact_mut(columns * 4).enumerate() {
             sums.fill([0.; 4]);
-            let start = row * down;
-            let end = self.height.min(start + down);
-            for y in start..end {
+            let lines = samples.lines(row, down);
+            let tall = lines.len() as f32;
+            for y in lines {
                 if !budget.charge(self.width, weight) || !budget.charge(found, cost) {
                     return None;
                 }
                 found = 0;
                 for x in 0..self.width {
-                    let mut color = if small {
-                        raw[0] = self.sample(y, x, 0);
-                        palette[raw[0]]
-                    } else if plain {
-                        let i = y * self.line + x * 3;
-                        let rgb = &self.bytes[i..i + 3];
-                        if self.key.is_some() {
-                            for j in 0..3 {
-                                raw[j] = usize::from(rgb[j])
-                            }
-                        }
-                        [f32::from(rgb[0]), f32::from(rgb[1]), f32::from(rgb[2]), 255.]
+                    let mark = samples.mark(y, x);
+                    let mut color = if plain {
+                        let [_, r, g, b] = mark.to_be_bytes();
+                        [f32::from(r), f32::from(g), f32::from(b), 255.]
+                    } else if kept && let Some(color) = shades.get(mark) {
+                        color
                     } else {
-                        let mut mark = 0u32;
-                        for (i, sample) in raw[..self.components].iter_mut().enumerate() {
-                            *sample = self.sample(y, x, i);
-                            mark = mark << 8 | if self.bits == 16 { *sample as u32 >> 8 } else { *sample as u32 };
+                        for (i, &(low, step)) in steps.iter().enumerate() {
+                            values[i] = low + step * samples.sample(y, x, i) as f64
                         }
-                        let cached = if self.components > 4 {
-                            None
-                        } else if let Some((key, previous)) = last
-                            && key == mark
-                        {
-                            Some(previous)
-                        } else {
-                            cache.get(&mark).copied()
-                        };
-                        let color = if let Some(color) = cached {
-                            color
-                        } else {
-                            for (i, &(low, step)) in steps.iter().enumerate() {
-                                values[i] = low + step * raw[i] as f64
-                            }
-                            let color = self.space.color(&values[..self.components], budget).map(|x| x * 255.);
-                            found += 1;
-                            if cache.len() > 1 << 16 {
-                                cache.clear()
-                            }
-                            if self.components <= 4 {
-                                cache.insert(mark, color);
-                            }
-                            color
-                        };
-                        last = Some((mark, color));
+                        let color = self.space.color(&values[..self.components], budget).map(|x| x * 255.);
+                        found += 1;
+                        if kept {
+                            shades.insert(mark, color)
+                        }
                         color
                     };
                     if let Some(key) = &self.key
-                        && (0..self.components).all(|i| (key[2 * i]..=key[2 * i + 1]).contains(&(raw[i] as i64)))
+                        && (0..self.components)
+                            .all(|i| (key[2 * i]..=key[2 * i + 1]).contains(&(samples.sample(y, x, i) as i64)))
                     {
                         color = [0.; 4]
                     }
-                    let sum = &mut sums[x / across];
-                    for i in 0..4 {
-                        sum[i] += color[i]
+                    for (sum, level) in sums[x / across].iter_mut().zip(color) {
+                        *sum += level
                     }
                 }
             }
-            let tall = (end - start) as f32;
-            for (x, (pixel, sum)) in dest.as_chunks_mut::<4>().0.iter_mut().zip(&sums).enumerate() {
-                let count = tall * (self.width - x * across).min(across) as f32;
-                let mut color = sum.map(|x| x / count);
-                let alpha = color[3];
-                if alpha > 0. && alpha < 255. {
-                    for level in &mut color[..3] {
-                        *level *= 255. / alpha
-                    }
-                }
-                *pixel = color.map(byte)
+            for (x, (pixel, &sum)) in dest.as_chunks_mut::<4>().0.iter_mut().zip(&sums).enumerate() {
+                *pixel = mean(sum, tall * (self.width - x * across).min(across) as f32)
             }
         }
         Some(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_veil_adds_up_whole_rows_as_single_samples() {
+        let bytes: Vec<_> = (0..4096u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 21) as u8).collect();
+        let mut budget = Budget::new(1 << 30, &|| false);
+        for bits in [1, 2, 4, 8, 16] {
+            for width in [1usize, 2, 7, 8, 9, 63, 64, 65, 130] {
+                for decode in [[0., 1.], [1., 0.], [1., 1.], [0.25, 0.75], [-1., 2.]] {
+                    let line = (width * bits).div_ceil(8);
+                    let plate = Plate {
+                        width,
+                        height: 5,
+                        bits,
+                        components: 1,
+                        line,
+                        bytes: Bytes::new(&bytes[..line * 5]),
+                        space: ColorSpace::Gray,
+                        stencil: true,
+                        decode: decode.to_vec(),
+                        key: None,
+                        smooth: false,
+                    };
+                    let samples = plate.samples();
+                    for (across, down) in [(1, 1), (2, 3), (7, 5), (57, 2), (64, 4), (200, 9)] {
+                        let veil = plate.veil(across, down, &mut budget).expect("veil");
+                        let mut sums = vec![0f32; veil.values.len()];
+                        for y in 0..5 {
+                            for x in 0..width {
+                                let sample = samples.sample(y, x, 0);
+                                let (sample, most) =
+                                    if bits == 16 { (sample / 256 * 257, 65535) } else { (sample, (1 << bits) - 1) };
+                                let level = decode[0] + (decode[1] - decode[0]) / f64::from(most) * sample as f64;
+                                sums[y / down * veil.width + x / across] += level.clamp(0., 1.) as f32;
+                            }
+                        }
+                        for (i, sum) in sums.iter_mut().enumerate() {
+                            let (x, y) = (i % veil.width * across, i / veil.width * down);
+                            *sum /= down.min(5 - y) as f32 * across.min(width - x) as f32;
+                        }
+                        assert_eq!(veil.values, sums, "{bits} {width} {decode:?} {across} {down}");
+                    }
+                }
+            }
+        }
     }
 }

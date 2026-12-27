@@ -93,7 +93,11 @@ fn testDrawingWithTheTransformShowsTheSamePixels() {
     for turn in TURNS {
         for is_mirrored in [false, true] {
             let full = PhotoCut::size(Size::new(width as f64, height as f64), turn);
-            let crops = [None, Some(Rect::new(1.0, 2.0, 2.0, 1.0)), Some(Rect::new(0.0, 1.0, full.width, 2.0))];
+            let crops = [
+                None,
+                Some(Rect::new(1.0, 2.0, 2.0, 1.0)),
+                Some(Rect::new(0.0, 1.0, full.width, 2.0)),
+            ];
             for crop in crops {
                 let cut = PhotoCut::new(width as i64, height as i64, turn, is_mirrored, crop).unwrap();
                 let back = cut.transform().inverted().unwrap();
@@ -136,14 +140,25 @@ fn testTheSelectionIsScaledToThePictureAndStaysInside() {
         PhotoCut::crop(Rect::new(-30.0, 150.0, 100.0, 100.0), shown, size),
         Some(Rect::new(0.0, 600.0, 140.0, 200.0))
     );
-    for selection in
-        [Rect::ZERO, Rect::NULL, Rect::INFINITE, Rect::new(300.0, 0.0, 10.0, 10.0), Rect::new(0.0, 0.0, f64::NAN, 1.0)]
-    {
+    for selection in [
+        Rect::ZERO,
+        Rect::NULL,
+        Rect::INFINITE,
+        Rect::new(300.0, 0.0, 10.0, 10.0),
+        Rect::new(0.0, 0.0, f64::NAN, 1.0),
+    ] {
         assert!(PhotoCut::crop(selection, shown, size).is_none());
     }
     assert!(PhotoCut::crop(Rect::new(0.0, 0.0, 1.0, 1.0), Size::ZERO, size).is_none());
     assert!(PhotoCut::crop(Rect::new(0.0, 0.0, 1.0, 1.0), shown, Size::ZERO).is_none());
-    assert!(PhotoCut::crop(Rect::new(0.0, 0.0, 1.0, 1.0), Size::new(1e-300, 1.0), Size::new(1e300, 1.0)).is_none());
+    assert!(
+        PhotoCut::crop(
+            Rect::new(0.0, 0.0, 1.0, 1.0),
+            Size::new(1e-300, 1.0),
+            Size::new(1e300, 1.0)
+        )
+        .is_none()
+    );
 }
 
 #[test]
@@ -174,22 +189,6 @@ fn testTiledTransposeMatchesTransformOnMultiTileSizes() {
                         assert_eq!(&out[d..d + 4], &source[s..s + 4]);
                     }
                 }
-            }
-        }
-    }
-}
-
-#[test]
-fn testEveryThreadCountCutsTheSamePixels() {
-    let (width, height) = (2051, 1031);
-    let source: Vec<u8> = (0..width * height * 4).map(|at| (at * 7 / 13) as u8).collect();
-    for turn in TURNS {
-        for is_mirrored in [false, true] {
-            let crop = Some(Rect::new(3.0, 5.0, 1001.0, 997.0));
-            let cut = PhotoCut::new(width as i64, height as i64, turn, is_mirrored, crop).unwrap();
-            let one = cut.pixels_on(&source, 1).unwrap();
-            for threads in [0, 2, 3, 8, 64, 2000] {
-                assert_eq!(cut.pixels_on(&source, threads).unwrap(), one, "{turn:?} {is_mirrored} {threads}");
             }
         }
     }

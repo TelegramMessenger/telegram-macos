@@ -1,5 +1,5 @@
 import Foundation
-import LoomWireBytes
+import TelegramRust
 
 private func sendBytes(_ socket: Int32, _ bytes: [UInt8]) -> Int {
     #if os(Linux) || os(Android)
@@ -18,7 +18,6 @@ enum DuckWire {
     static let maximumAdds = 32
     static let maximumName = 64
     static let maximumSlotPadding = 64 * 1024
-    private static let frameHeaderSize = MemoryLayout<UInt32>.size
 
     enum ColorSpace: UInt8 {
         case sRGB = 0
@@ -97,139 +96,186 @@ enum DuckWire {
     }
 
     static func validSize(_ width: Int, _ height: Int) -> Bool {
-        return width > 0 && height > 0 && width <= maximumSide && height <= maximumSide
+        width > 0 && height > 0 && width <= maximumSide && height <= maximumSide
     }
 
     static func encode(_ message: Message) -> Data {
-        var out = [UInt8](repeating: 0, count: frameHeaderSize)
+        var input: [UInt8] = []
+        let capacity: Int
         switch message {
-        case let .hello(hello):
-            out.append(1)
-            out.appendWord(hello.version)
-            out.appendDimensions(width: hello.width, height: hello.height)
-            out.append(UInt8(clamping: hello.slots))
-            out.append(hello.colorSpace.rawValue)
-        case let .welcome(welcome):
-            out.append(2)
-            out.appendWord(welcome.version)
-            out.appendWord(welcome.oldest)
-            out.append(welcome.status.rawValue)
-            out.append(UInt8(clamping: welcome.slots))
-            out.appendDimensions(width: welcome.width, height: welcome.height)
-            out.appendWord(UInt32(clamping: welcome.slotBytes))
-            out.append(welcome.converts ? 1 : 0)
-        case let .render(render):
-            out.append(3)
-            out.appendWord(render.sequence)
-            out.append(UInt8(clamping: render.slot))
-            out.appendDimensions(width: render.width, height: render.height)
-            out.append(render.style)
-            out.appendWord(render.sample.bitPattern)
-            out.appendWord(render.dim.bitPattern)
-            out.appendWord(render.lookX.bitPattern)
-            out.appendWord(render.lookY.bitPattern)
-            out.appendWireName(render.pose)
-            let adds = render.adds.prefix(maximumAdds)
-            out.append(UInt8(adds.count))
+        case let .hello(h):
+            input.reserveCapacity(28)
+            input.append(1)
+            input.appendLE(h.version)
+            input.appendLE(Int64(h.width))
+            input.appendLE(Int64(h.height))
+            input.appendLE(Int64(h.slots))
+            input.append(h.colorSpace.rawValue)
+            capacity = 13
+        case let .welcome(w):
+            input.reserveCapacity(39)
+            input.append(2)
+            input.appendLE(w.version)
+            input.appendLE(w.oldest)
+            input.append(w.status.rawValue)
+            input.appendLE(Int64(w.slots))
+            input.appendLE(Int64(w.width))
+            input.appendLE(Int64(w.height))
+            input.appendLE(Int64(w.slotBytes))
+            input.append(w.converts ? 1 : 0)
+            capacity = 20
+        case let .render(r):
+            let adds = r.adds.prefix(maximumAdds)
+            let poseLen = r.pose.utf8.count
+            var addNames = 0
+            var addOut = 0
             for add in adds {
-                out.appendWireName(add.name)
-                out.appendWord(add.value.bitPattern)
+                let len = add.name.utf8.count
+                addNames += len
+                addOut += 5 + min(maximumName, len)
             }
-        case let .rendered(rendered):
-            out.append(4)
-            out.appendWord(rendered.sequence)
-            out.append(UInt8(clamping: rendered.slot))
-            out.append(rendered.status.rawValue)
-            out.appendDimensions(width: rendered.width, height: rendered.height)
-            out.append((rendered.converted ? 1 : 0) | (rendered.beak != nil ? 2 : 0))
-            out.appendWord((rendered.beak?.x ?? 0).bitPattern)
-            out.appendWord((rendered.beak?.y ?? 0).bitPattern)
-            out.appendWord(rendered.micros)
+            input.reserveCapacity(58 + poseLen + adds.count * 8 + addNames)
+            input.append(3)
+            input.appendLE(r.sequence)
+            input.appendLE(Int64(r.slot))
+            input.appendLE(Int64(r.width))
+            input.appendLE(Int64(r.height))
+            input.append(r.style)
+            input.appendLE(r.sample.bitPattern)
+            input.appendLE(r.dim.bitPattern)
+            input.appendLE(r.lookX.bitPattern)
+            input.appendLE(r.lookY.bitPattern)
+            input.appendSizedUTF8(r.pose)
+            input.appendLE(UInt32(adds.count))
+            for add in adds {
+                input.appendSizedUTF8(add.name)
+                input.appendLE(add.value.bitPattern)
+            }
+            capacity = 41 + min(maximumName, poseLen) + addOut
+        case let .rendered(r):
+            input.reserveCapacity(43)
+            input.append(4)
+            input.appendLE(r.sequence)
+            input.appendLE(Int64(r.slot))
+            input.append(r.status.rawValue)
+            input.appendLE(Int64(r.width))
+            input.appendLE(Int64(r.height))
+            input.append((r.converted ? 1 : 0) | (r.beak != nil ? 2 : 0))
+            input.appendLE((r.beak?.x ?? 0).bitPattern)
+            input.appendLE((r.beak?.y ?? 0).bitPattern)
+            input.appendLE(r.micros)
+            capacity = 28
         }
-        let length = UInt32(out.count - frameHeaderSize)
-        for index in 0 ..< frameHeaderSize {
-            out[index] = UInt8(truncatingIfNeeded: length >> (index * 8))
-        }
+        var out = [UInt8](repeating: 0, count: capacity)
+        guard telegram_duck_wire_encode(0, input, input.count, &out, out.count) == TELEGRAM_RUST_DONE else { return Data() }
+        let total = 4 + Int(out.nativeWord(at: 0, as: UInt32.self))
+        if total < out.count { out.removeLast(out.count - total) }
         return Data(out)
     }
 
     static func decode(_ payload: Data) -> Message? {
-        var input = Reader(payload)
-        guard let kind = input.word(UInt8.self) else {
-            return nil
+        let raw = [UInt8](payload)
+        var out = [UInt8](repeating: 0, count: raw.count + 4)
+        guard telegram_duck_wire_decode(0, raw, raw.count, &out, out.count) == TELEGRAM_RUST_DONE else { return nil }
+        var offset = 0
+        return unpackFramed(out, at: &offset)
+    }
+
+    private static func unpackFramed(_ frames: [UInt8], at cursor: inout Int) -> Message? {
+        let payloadLen = Int(frames.nativeWord(at: cursor, as: UInt32.self))
+        var offset = cursor + 4
+        cursor = offset + payloadLen
+        func u8() -> UInt8 { defer { offset += 1 }; return frames[offset] }
+        func u16() -> UInt16 { defer { offset += 2 }; return frames.nativeWord(at: offset, as: UInt16.self) }
+        func u32() -> UInt32 { defer { offset += 4 }; return frames.nativeWord(at: offset, as: UInt32.self) }
+        func f32() -> Float { Float(bitPattern: u32()) }
+        func f64() -> Double { defer { offset += 8 }; return Double(bitPattern: frames.nativeWord(at: offset, as: UInt64.self)) }
+        func name() -> String {
+            let len = Int(u8())
+            defer { offset += len }
+            return String(decoding: frames[offset ..< offset + len], as: UTF8.self)
         }
-        let message: Message?
-        switch kind {
+        switch u8() {
         case 1:
-            guard let version = input.word(UInt16.self), let size = input.dimensions(), let slots = input.word(UInt8.self),
-                  let raw = input.word(UInt8.self), let space = ColorSpace(rawValue: raw) else {
-                return nil
-            }
-            message = .hello(Hello(version: version, width: size.width, height: size.height, slots: Int(slots), colorSpace: space))
+            let version = u16(), width = Int(u16()), height = Int(u16()), slots = Int(u8())
+            guard let space = ColorSpace(rawValue: u8()) else { return nil }
+            return .hello(Hello(version: version, width: width, height: height, slots: slots, colorSpace: space))
         case 2:
-            guard let version = input.word(UInt16.self), let oldest = input.word(UInt16.self),
-                  let raw = input.word(UInt8.self), let status = WelcomeStatus(rawValue: raw), let slots = input.word(UInt8.self),
-                  let size = input.dimensions(), let slotBytes = input.word(UInt32.self), let converts = input.word(UInt8.self) else {
-                return nil
-            }
-            message = .welcome(Welcome(version: version, oldest: oldest, status: status, slots: Int(slots), width: size.width, height: size.height, slotBytes: Int(slotBytes), converts: converts != 0))
+            let version = u16(), oldest = u16()
+            guard let status = WelcomeStatus(rawValue: u8()) else { return nil }
+            return .welcome(Welcome(version: version, oldest: oldest, status: status, slots: Int(u8()), width: Int(u16()), height: Int(u16()), slotBytes: Int(u32()), converts: u8() != 0))
         case 3:
-            guard let sequence = input.word(UInt32.self), let slot = input.word(UInt8.self), let size = input.dimensions(),
-                  let style = input.word(UInt8.self), let sample = input.f64(), let dim = input.f32(), let lookX = input.f32(),
-                  let lookY = input.f32(), let pose = input.name(), let count = input.word(UInt8.self), Int(count) <= maximumAdds else {
-                return nil
-            }
+            let sequence = u32(), slot = Int(u8()), width = Int(u16()), height = Int(u16()), style = u8()
+            let sample = f64(), dim = f32(), lookX = f32(), lookY = f32(), pose = name()
+            let count = Int(u8())
             var adds: [Add] = []
-            for _ in 0 ..< Int(count) {
-                guard let name = input.name(), let value = input.f32() else {
-                    return nil
-                }
-                adds.append(Add(name: name, value: value))
-            }
-            message = .render(Render(sequence: sequence, slot: Int(slot), width: size.width, height: size.height, style: style, pose: pose, sample: sample, dim: dim, lookX: lookX, lookY: lookY, adds: adds))
+            adds.reserveCapacity(count)
+            for _ in 0 ..< count { adds.append(Add(name: name(), value: f32())) }
+            return .render(Render(sequence: sequence, slot: slot, width: width, height: height, style: style, pose: pose, sample: sample, dim: dim, lookX: lookX, lookY: lookY, adds: adds))
         case 4:
-            guard let sequence = input.word(UInt32.self), let slot = input.word(UInt8.self),
-                  let raw = input.word(UInt8.self), let status = RenderStatus(rawValue: raw), let size = input.dimensions(),
-                  let flags = input.word(UInt8.self), let beakX = input.f32(), let beakY = input.f32(),
-                  let micros = input.word(UInt32.self) else {
-                return nil
-            }
-            message = .rendered(Rendered(sequence: sequence, slot: Int(slot), status: status, width: size.width, height: size.height, converted: flags & 1 != 0, beak: flags & 2 != 0 ? SIMD2<Float>(beakX, beakY) : nil, micros: micros))
+            let sequence = u32(), slot = Int(u8())
+            guard let status = RenderStatus(rawValue: u8()) else { return nil }
+            let width = Int(u16()), height = Int(u16()), flags = u8(), beakX = f32(), beakY = f32(), micros = u32()
+            return .rendered(Rendered(sequence: sequence, slot: slot, status: status, width: width, height: height, converted: flags & 1 != 0, beak: flags & 2 != 0 ? SIMD2<Float>(beakX, beakY) : nil, micros: micros))
         default:
             return nil
         }
-        return input.atEnd ? message : nil
     }
 
     struct Framer {
-        private var buffer = Data()
+        private final class Handle {
+            let id: UInt64
+            init?() {
+                let none: [UInt8] = []
+                guard let id = telegram_duck_wire_framer_open(0, none, 0).object else { return nil }
+                self.id = id
+            }
+            deinit { _ = loom_bridge_free(id) }
+        }
+
+        private var handle: Handle?
+        private var scratch = [UInt8](repeating: 0, count: 512)
+        private var pending: [UInt8] = []
+        private var cursor = 0
+        private var streamBroken = false
         private(set) var broken = false
 
         mutating func feed<Bytes: Sequence>(_ bytes: Bytes) where Bytes.Element == UInt8 {
-            buffer.append(contentsOf: bytes)
+            guard !broken, !streamBroken else { return }
+            let raw = Array(bytes)
+            guard !raw.isEmpty else { return }
+            if handle == nil { handle = Handle() }
+            guard let id = handle?.id else { streamBroken = true; return }
+            let ok = telegram_duck_wire_framer_feed(id, raw, raw.count, &scratch, scratch.count) == TELEGRAM_RUST_DONE
+            let written = Int(scratch.nativeWord(at: 0, as: UInt32.self))
+            if scratch.nativeWord(at: 4, as: UInt32.self) != 0 { streamBroken = true }
+            if cursor == pending.count {
+                pending.removeAll(keepingCapacity: true)
+                cursor = 0
+            }
+            if ok {
+                if written > 0 { pending.append(contentsOf: scratch[8 ..< 8 + written]) }
+            } else if written > 0 {
+                let none: [UInt8] = []
+                if let more = telegram_duck_wire_framer_drain(id, none, 0).bytes {
+                    pending.append(contentsOf: more)
+                } else {
+                    streamBroken = true
+                }
+            }
         }
 
         mutating func next() -> Message? {
-            guard !broken, buffer.count >= frameHeaderSize else {
-                return nil
+            guard !broken else { return nil }
+            if cursor < pending.count {
+                return DuckWire.unpackFramed(pending, at: &cursor)
             }
-            let length = Int(LoomWireBytes.word(buffer, at: buffer.startIndex, as: UInt32.self))
-            guard length > 0, length <= DuckWire.maximumPayload else {
-                broken = true
-                return nil
+            if !pending.isEmpty {
+                pending.removeAll(keepingCapacity: true)
+                cursor = 0
             }
-            guard buffer.count >= frameHeaderSize + length else {
-                return nil
-            }
-            let start = buffer.startIndex
-            let end = start + frameHeaderSize + length
-            let payload = buffer.subdata(in: start + frameHeaderSize ..< end)
-            buffer.removeSubrange(start ..< end)
-            guard let message = DuckWire.decode(payload) else {
-                broken = true
-                return nil
-            }
-            return message
+            if streamBroken { broken = true }
+            return nil
         }
     }
 
@@ -333,50 +379,6 @@ enum DuckWire {
     #else
     private static let receiveFlags: Int32 = 0
     #endif
-
-    private struct Reader {
-        let data: Data
-        private var index: Int
-
-        init(_ data: Data) {
-            self.data = data
-            self.index = data.startIndex
-        }
-
-        var atEnd: Bool { index == data.endIndex }
-
-        private mutating func take(_ count: Int) -> Range<Int>? {
-            guard count <= data.endIndex - index else { return nil }
-            let start = index
-            index += count
-            return start ..< index
-        }
-
-        mutating func word<Word: FixedWidthInteger & UnsignedInteger>(_ type: Word.Type) -> Word? {
-            guard let range = take(MemoryLayout<Word>.size) else { return nil }
-            return LoomWireBytes.word(data, at: range.lowerBound, as: type)
-        }
-
-        mutating func dimensions() -> (width: Int, height: Int)? {
-            guard let width = word(UInt16.self), let height = word(UInt16.self) else { return nil }
-            return (Int(width), Int(height))
-        }
-
-        mutating func f32() -> Float? {
-            word(UInt32.self).map(Float.init(bitPattern:))
-        }
-
-        mutating func f64() -> Double? {
-            word(UInt64.self).map(Double.init(bitPattern:))
-        }
-
-        mutating func name() -> String? {
-            guard let count = word(UInt8.self), Int(count) <= DuckWire.maximumName, let raw = take(Int(count)) else {
-                return nil
-            }
-            return String(data: data.subdata(in: raw), encoding: .utf8)
-        }
-    }
 }
 
 private extension Array where Element == UInt8 {
@@ -388,23 +390,16 @@ private extension Array where Element == UInt8 {
         return Word(littleEndian: result)
     }
 
-    mutating func appendWord<Word: FixedWidthInteger & UnsignedInteger>(_ value: Word) {
-        for index in 0..<MemoryLayout<Word>.size {
-            append(UInt8(truncatingIfNeeded: value >> (index * 8)))
+    mutating func appendLE<Word: FixedWidthInteger>(_ value: Word) {
+        let bits = value.littleEndian
+        for index in 0 ..< MemoryLayout<Word>.size {
+            append(UInt8(truncatingIfNeeded: bits >> (index * 8)))
         }
     }
 
-    mutating func appendDimensions(width: Int, height: Int) {
-        appendWord(UInt16(clamping: width))
-        appendWord(UInt16(clamping: height))
-    }
-
-    mutating func appendWireName(_ value: String) {
-        var utf8 = Array(value.utf8.prefix(DuckWire.maximumName))
-        while !utf8.isEmpty, String(bytes: utf8, encoding: .utf8) == nil {
-            utf8.removeLast()
-        }
-        append(UInt8(utf8.count))
+    mutating func appendSizedUTF8(_ value: String) {
+        let utf8 = value.utf8
+        appendLE(UInt32(utf8.count))
         append(contentsOf: utf8)
     }
 }

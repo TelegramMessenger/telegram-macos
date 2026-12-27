@@ -117,3 +117,18 @@ fn small_groups_among_many_unused_vertices_are_read_the_same() {
     let read = |unused| read(text(unused).as_bytes(), "obj", Limits::STANDARD, &NoResources).expect("a model").encode();
     assert_eq!(read(0), read(1000));
 }
+
+#[test]
+fn parallel_positions_stop_before_a_continued_line_and_obey_the_vertex_limit() {
+    let mut text = "v 0 0 0 # origin\r\n".repeat(8193);
+    text.push_str("v 1 0 0# right\nv 0 \\\n1 0\nf -3 -2 -1\n");
+    let load = |threads, max_vertices| {
+        let limits = Limits { max_vertices, ..Limits::STANDARD };
+        read_with_threads(text.as_bytes(), "obj", limits, &NoResources, threads).map(|model| model.encode())
+    };
+    let expected = load(1, 8195).unwrap();
+    for threads in [0, 4] {
+        assert_eq!(load(threads, 8195).unwrap(), expected);
+        assert_eq!(load(threads, 8194), Err(Error::TooComplex));
+    }
+}

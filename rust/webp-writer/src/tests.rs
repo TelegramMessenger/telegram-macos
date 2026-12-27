@@ -25,7 +25,7 @@ fn repeats_outside_the_copy_window() {
     values[..64].copy_from_slice(&pattern);
     let end = values.len();
     values[end - 64..].copy_from_slice(&pattern);
-    let encoded = alpha::encode(&values, width);
+    let encoded = alpha::encode(&values, width, 2);
     assert!(encoded.len() < 1000);
     assert_eq!(digest(&encoded), 0x201f_55a1_5915_92e2);
 }
@@ -99,7 +99,7 @@ fn narrow_and_repeating_alpha() {
                 let n = next();
                 values.push(if i < period || n.is_multiple_of(97) { (n >> 24) as u8 } else { values[i - period] });
             }
-            assert_eq!(digest(&alpha::encode(&values, w)), hash, "{w}x{h}, period {period}");
+            assert_eq!(digest(&alpha::encode(&values, w, 1)), hash, "{w}x{h}, period {period}");
         }
     }
 }
@@ -115,7 +115,9 @@ fn runs_of_every_length() {
                 let v = if next().is_multiple_of(3) { next() as u8 } else { (next() % 2) as u8 * 255 };
                 values.extend(std::iter::repeat_n(v, 1 + (next() % longest) as usize));
             }
-            written.extend(alpha::encode(&values[..width * 97], width));
+            let alone = alpha::encode(&values[..width * 97], width, 1);
+            assert_eq!(alpha::encode(&values[..width * 97], width, 2), alone);
+            written.extend(alone);
         }
     }
     assert_eq!(digest(&written), 0x1426_3482_3ad6_dead);

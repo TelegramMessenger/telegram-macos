@@ -250,3 +250,8 @@ test "a pasted link or name is checked as the name in it" {
     type("username", "@abcdefghijklmnopqrstuvwxyz_12345")
     expect(username == "abcdefghijklmnopqrstuvwxyz_12345")
 }
+
+test "the group name clears the photo by the gap of the creation box" {
+    expect((element("photo").frame.x == 34 && element("photo").frame.width == 52) || (element("photo").frame.x == 24 && element("photo").frame.width == 72))
+    expect(element("name").frame.x == element("photo").frame.x + (element("photo").frame.x == 34 ? 62 : 99))
+}

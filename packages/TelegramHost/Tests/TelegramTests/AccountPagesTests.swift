@@ -117,9 +117,14 @@ final class AccountPagesTests: AccountPageTestCase {
     }
     private func texts(_ list: String, _ key: String, in page: LoomScreenController) -> [String] { (field(list, value("data", in: page))?.asList ?? []).map { field(key, $0)?.text ?? "" } }
 
-    private func message(_ id: Int32, in chat: PeerId, thread: PeerId? = nil, _ text: String, at timestamp: Int32, media: [Media] = []) -> StoreMessage {
-        StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: [], tags: [], globalTags: [],
+    private func message(_ id: Int32, in chat: PeerId, thread: PeerId? = nil, _ text: String, at timestamp: Int32, flags: StoreMessageFlags = [], media: [Media] = []) -> StoreMessage {
+        StoreMessage(id: MessageId(peerId: chat, namespace: Namespaces.Message.Cloud, id: id), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: thread?.toInt64(), timestamp: timestamp, flags: flags, tags: [], globalTags: [],
                      localTags: [], forwardInfo: nil, authorId: thread ?? chat, text: text, attributes: [], media: media)
+    }
+
+    private func file(_ id: Int64, _ name: String) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id, size: 4), previewRepresentations: [], videoThumbnails: [],
+                          immediateThumbnailData: nil, mimeType: "text/plain", size: 4, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
     }
 
     private func link(_ name: String) -> ExportedChatFolderLink { ExportedChatFolderLink(title: name, link: "https://t.me/addlist/" + name, peerIds: [Self.group], isRevoked: false) }
@@ -133,10 +138,7 @@ final class AccountPagesTests: AccountPageTestCase {
 
     func testTheDownloadsPageListsTheFilesFindsOneRemovesItAndClearsTheList() throws {
         let postbox = try context.account.postbox, names = ["Travel plan.txt", "Lab notes.txt"], query = ValuePromise("", ignoreRepeated: true)
-        let files = names.enumerated().map { index, name in
-            TelegramMediaFile(fileId: MediaId(namespace: Namespaces.Media.LocalFile, id: 9_301 + Int64(index)), partialReference: nil, resource: LocalFileMediaResource(fileId: 9_301 + Int64(index), size: 4), previewRepresentations: [],
-                              videoThumbnails: [], immediateThumbnailData: nil, mimeType: "text/plain", size: 4, attributes: [.FileName(fileName: name)], alternativeRepresentations: [])
-        }
+        let files = names.enumerated().map { file(9_301 + Int64($0), $1) }
         for file in files { postbox.mediaBox.storeResourceData(file.resource.id, data: Data("text".utf8), synchronous: true) }
         let messages = files.enumerated().map { message(901 + Int32($0), in: Self.bob, "", at: 1_700_000_000 + Int32($0), media: [$1]) }
         try edit { _ = $0.addMessages(messages, location: .UpperHistoryBlock) }
@@ -168,6 +170,22 @@ final class AccountPagesTests: AccountPageTestCase {
         try press("recentHeader", in: page)
         XCTAssertTrue(Self.wait { texts("recent", "id", in: page).isEmpty })
         XCTAssertNotNil(postbox.mediaBox.completedResourcePath(files[0].resource))
+    }
+
+    func testClearingTheCacheKeepsAFileThatWasNotSentYet() throws {
+        let box = try context.account.postbox.mediaBox, cached = file(9_311, "Old.txt").resource, unsent = file(9_312, "New.txt")
+        try edit { [self] in _ = $0.addMessages([message(903, in: Self.group, "", at: 1_700_000_003, flags: [.Failed], media: [unsent])], location: .UpperHistoryBlock) }
+        for native in [[:], ["peerId": Self.group]] as [[String: Any]] {
+            for id in [cached.id, unsent.resource.id] {
+                box.storeResourceData(id, data: Data("text".utf8), synchronous: true)
+                box.storageBox.batchAdd(items: [(.init(peerId: Self.group.toInt64(), messageNamespace: 0, messageId: 903), Data(id.stringRepresentation.utf8), MediaResourceUserContentType.file.rawValue, 4)])
+            }
+            let page = try page("storage.usage", native: native)
+            XCTAssertTrue(Self.wait { field("categories", value("data", in: page)) == [["id": "files", "bytes": 4]] })
+            for step in ["clearAll", "clearAllConfirmed"] { XCTAssertTrue(page.handle(step)) }
+            XCTAssertTrue(Self.wait { box.completedResourcePath(cached) == nil })
+            XCTAssertNotNil(box.completedResourcePath(unsent.resource))
+        }
     }
 
     func testThePageOfSavedMessagesShowsItsChatsWithoutTheHiddenOnes() throws {

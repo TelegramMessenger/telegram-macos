@@ -84,7 +84,13 @@ pub fn line_phrases(
     }
 
     let ranges = merge_short(ranges, max_width, width, gap);
-    let mut choices = Vec::new();
+    let mut choices = Choices {
+        ordered: offsets
+            .windows(2)
+            .all(|pair| pair[0] <= pair[1] && pair[1].is_finite()),
+        ends: Vec::new(),
+        best: Vec::new(),
+    };
     let mut lines = Vec::new();
     for range in ranges {
         balanced_lines(
@@ -157,13 +163,19 @@ struct Choice {
     from: usize,
 }
 
+struct Choices {
+    ordered: bool,
+    ends: Vec<Range<usize>>,
+    best: Vec<Option<Choice>>,
+}
+
 fn balanced_lines(
     range: Range<usize>,
     max_width: f64,
     width: impl Fn(Range<usize>) -> f64,
     marks: &[Mark],
     gap: impl Fn(usize) -> f64,
-    best: &mut Vec<Option<Choice>>,
+    choices: &mut Choices,
     output: &mut Vec<Range<usize>>,
 ) {
     let total = width(range.clone());
@@ -172,26 +184,44 @@ fn balanced_lines(
         return;
     }
     let count = range.len();
-    let mut line_count = 1;
+    let bounds = &mut choices.ends;
+    bounds.clear();
     let mut line_start = range.start;
     for index in range.clone() {
         if index > line_start && width(line_start..index + 1) > max_width {
-            line_count += 1;
+            bounds.push(0..index - range.start + 1);
             line_start = index;
         }
     }
-    if line_count == 1 {
+    if bounds.is_empty() {
         output.push(range);
         return;
     }
+    bounds.push(0..count + 1);
+    let line_count = bounds.len();
+    let mut first = count;
+    for (index, bound) in bounds.iter_mut().enumerate().rev() {
+        if choices.ordered {
+            bound.start = first.max(index + 1);
+            let end = range.start + first;
+            first = first.saturating_sub(1);
+            while first > 0 && width(range.start + first - 1..end) <= max_width {
+                first -= 1;
+            }
+        } else {
+            *bound = index + 1..count + 1;
+        }
+    }
     let target = total / line_count as f64;
     let columns = count + 1;
+    let best = &mut choices.best;
     best.resize((line_count + 1) * columns, None);
     best.fill(None);
     best[0] = Some(Choice { cost: 0.0, from: 0 });
 
-    for line in 1..=line_count {
-        for end in line..=count {
+    for (index, bound) in bounds.iter().enumerate() {
+        let line = index + 1;
+        for end in bound.clone() {
             let past = range.start + end;
             let mut winner: Option<Choice> = None;
             for from in (line - 1..end).rev() {
@@ -236,7 +266,31 @@ fn balanced_lines(
 
 #[cfg(test)]
 mod tests {
-    use super::{Mark, last_mark};
+    use super::{CaptionWord, Mark, last_mark, line_phrases};
+
+    #[test]
+    fn tied_breaks_overwide_words_and_decreasing_offsets() {
+        let word = CaptionWord {
+            text: "a",
+            start: 0.0,
+            end: 0.125,
+        };
+        let breaks = |widths: &[f64]| {
+            line_phrases(&vec![word; widths.len()], widths, 1.0, 21.0)
+                .into_iter()
+                .map(|line| line.words)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(breaks(&[10.0; 5]), [0..2, 2..4, 4..5]);
+        assert_eq!(
+            breaks(&[10.0, 10.0, 32.0, 10.0, 10.0, 10.0, 10.0]),
+            [0..2, 2..3, 3..5, 5..7]
+        );
+        assert_eq!(
+            breaks(&[11.0, -2.0, 10.0, 16.0, 3.0, 5.0]),
+            [0..3, 3..4, 4..6]
+        );
+    }
 
     #[test]
     fn only_standalone_swift_punctuation_ends_a_line_group() {

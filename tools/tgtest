@@ -68,6 +68,7 @@ def locate(names):
 def run_swift_test(package, arguments, log_path):
     command = ["swift", "test", "--package-path", package] + arguments
     started = time.time()
+    subprocess.check_call([os.path.join(ROOT, "rust", "app", "build.sh")])
     with open(log_path, "w", encoding="utf-8") as log:
         code = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT)
     return code, time.time() - started

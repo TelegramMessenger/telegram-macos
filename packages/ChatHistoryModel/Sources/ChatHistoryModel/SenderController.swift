@@ -60,13 +60,10 @@ public enum Sender {
     }
 
     private static func preparedText(_ state: ChatTextInputState) -> ChatTextInputState {
-        let input = state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
-        guard FastSettings.isPossibleReplaceEmojies else { return input }
-        let replacements = input.inputText.emojiShortcutReplacements(skipping: input.literalRanges)
-        guard !replacements.isEmpty else { return input }
-        var replaced = replacements.reversed().reduce(input.textInputState()) { $0.replacingCharacters(in: $1.range.location ..< NSMaxRange($1.range), with: $1.emoji) }
-        replaced.selectionRange = 0 ..< replaced.length
-        return replaced.textInputState()
+        guard FastSettings.isPossibleReplaceEmojies else {
+            return state.attributes.isEmpty ? ChatTextInputState(inputText: state.inputText.trimmed) : state
+        }
+        return state.expandingEmojiShortcuts(handle: emojiShortcutsHandle)
     }
 
     public static func textMessageCount(_ state: ChatTextInputState) -> Int {
@@ -241,7 +238,7 @@ public enum Sender {
 
             func fileMedia(isMedia: Bool) -> TelegramMediaFile {
                 let mimeType = resolvedMIMEType(for: container)
-                let attributes = fileAttributes(for: mimeType, path: path, isMedia: isMedia)
+                let attributes = fileAttributes(for: mimeType, path: path, isMedia: isMedia, inCollage: isCollage)
                 let resource: TelegramMediaResource
                 if path.isDirectory {
                     resource = LocalFileArchiveMediaResource(randomId: randomId, path: path)
@@ -281,9 +278,6 @@ public enum Sender {
                     ])
                     let attribute = TelegramMediaFileAttribute.Video(duration: Double(video.duration), size: PixelDimensions(video.size), flags: [.instantRoundVideo], preloadSize: nil, coverTime: nil, videoCodec: nil, displayMetadata: metadata)
                     media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: [attribute])
-                } else if mimeType.hasPrefix("image/webp") {
-                    let resource = LocalFileReferenceMediaResource(localFilePath: source, randomId: randomId, isUniquelyReferencedTemporaryFile: false, size: fileSize(source))
-                    media = file(mimeType: mimeType, resource: resource, previews: previews(path), attributes: fileAttributes(for: mimeType, path: path, isMedia: true))
                 } else if mimeType.hasPrefix("image/"), !mimeType.hasSuffix("gif"), let imageData = try? Data(contentsOf: URL(fileURLWithPath: path)) {
                     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent("tg_image_\(UUID().uuidString).jpeg")
                     if let image = PreparedImage(imageData, limit: photoLimit), !image.asFile, FileManager.default.createFile(atPath: temporary.path, contents: image.data) {
@@ -362,23 +356,13 @@ public enum Sender {
             }
             attrs.append(videoFileName())
 
-        } else if mime.hasPrefix("image"), !mime.hasPrefix("image/webp"),
+        } else if mime.hasPrefix("image"),
                   let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)),
                   let decoded = ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(probeOnly: true)) {
             let size = decoded.orientation >= 5 ? NSSize(width: decoded.originalSize.height, height: decoded.originalSize.width) : decoded.originalSize
             attrs.append(TelegramMediaFileAttribute.ImageSize(size: size.pixel))
             attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent))
-            
-        } else if mime.hasPrefix("image/webp") {
-            var size: NSSize = NSMakeSize(512, 512)
-            if let data = isolatedImageData(contentsOf: URL(fileURLWithPath: path)) {
-                size = ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(probeOnly: true, format: .webP))?.originalSize ?? size
-            }
-            
-            attrs.append(TelegramMediaFileAttribute.ImageSize(size: size.pixel))
-            attrs.append(TelegramMediaFileAttribute.FileName(fileName: path.nsstring.lastPathComponent))
-            attrs.append(.Sticker(displayText: "", packReference: nil, maskData: nil))
-
+            if mime == "image/webp", !isMedia, !inCollage, data.count < 2 * 1024 * 1024, size.width * size.height <= 2560 * 2560 { attrs.append(.Sticker(displayText: "", packReference: nil, maskData: nil)) }
         } else {
             let fileName = path.nsstring.lastPathComponent
             var displayName = fileName.contains("tg_temp_archive_") ? "Telegram Archive" : fileName

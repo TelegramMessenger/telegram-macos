@@ -1,45 +1,27 @@
 import Foundation
+import TelegramRust
 
 public struct PastedTextAttachment: Equatable {
     public let data: Data
     public let filename: String
-
-    public init(data: Data, filename: String) {
-        self.data = data
-        self.filename = filename
-    }
+    public init(data: Data, filename: String) { (self.data, self.filename) = (data, filename) }
 }
 
 public struct PastedTextRun: Equatable {
     public let text: String
-    public let isBold: Bool
-    public let isItalic: Bool
-    public let isMonospaced: Bool
+    public let isBold, isItalic, isMonospaced: Bool
     public let link: String?
-    public let underline: Int?
-    public let strikethrough: Int?
+    public let underline, strikethrough: Int?
     public let attachment: PastedTextAttachment?
 
     public init(text: String, isBold: Bool = false, isItalic: Bool = false, isMonospaced: Bool = false, link: String? = nil, underline: Int? = nil, strikethrough: Int? = nil, attachment: PastedTextAttachment? = nil) {
-        self.text = text
-        self.isBold = isBold
-        self.isItalic = isItalic
-        self.isMonospaced = isMonospaced
-        self.link = link
-        self.underline = underline
-        self.strikethrough = strikethrough
-        self.attachment = attachment
+        (self.text, self.isBold, self.isItalic, self.isMonospaced, self.link, self.underline, self.strikethrough, self.attachment) = (text, isBold, isItalic, isMonospaced, link, underline, strikethrough, attachment)
     }
 }
 
 public struct PastedText: Equatable {
     public enum Style: Equatable {
-        case bold(Range<Int>)
-        case italic(Range<Int>)
-        case code(Range<Int>)
-        case strikethrough(Range<Int>)
-        case underline(Range<Int>)
-        case url(Range<Int>, String)
+        case bold(Range<Int>), italic(Range<Int>), code(Range<Int>), strikethrough(Range<Int>), underline(Range<Int>), url(Range<Int>, String)
     }
 
     public let text: String
@@ -47,62 +29,62 @@ public struct PastedText: Equatable {
     public let attachments: [PastedTextAttachment]
 
     public init(runs: [PastedTextRun]) {
-        let units = runs.flatMap { Array($0.text.utf16) }
-        let lower = units.firstIndex { !Self.isNewline($0) } ?? units.count
-        let upper = units.lastIndex { !Self.isNewline($0) }.map { $0 + 1 } ?? lower
-        var styles: [Style] = []
-        var attachments: [PastedTextAttachment] = []
-        var links: [(range: Range<Int>, url: String)] = []
-        var start = 0
-        for run in runs {
-            let end = start + run.text.utf16.count
-            defer { start = end }
-            guard max(start, lower) < min(end, upper) else { continue }
-            let range = max(start, lower) - lower ..< min(end, upper) - lower
-            if let attachment = run.attachment {
-                attachments.append(attachment)
-            }
-            if let url = run.link {
-                if let last = links.last, last.url.utf8.elementsEqual(url.utf8), last.range.upperBound == range.lowerBound {
-                    links[links.count - 1].range = last.range.lowerBound ..< range.upperBound
-                } else {
-                    links.append((range, url))
-                }
-                continue
-            }
-            if run.isMonospaced {
-                styles.append(.code(range))
-            } else {
-                if run.isBold { styles.append(.bold(range)) }
-                if run.isItalic { styles.append(.italic(range)) }
-            }
-            if let style = run.strikethrough, style != 0 { styles.append(.strikethrough(range)) }
-            if let style = run.underline, style != 0 { styles.append(.underline(range)) }
+        var input: [UInt8] = []
+        input.reserveCapacity(8 + runs.count * 24)
+        Self.put(UInt64(runs.count), &input)
+        for (index, run) in runs.enumerated() {
+            input.append((run.isBold ? 1 : 0) | (run.isItalic ? 2 : 0) | (run.isMonospaced ? 4 : 0) | ((run.underline ?? 0) != 0 ? 8 : 0) | ((run.strikethrough ?? 0) != 0 ? 16 : 0) | (run.link != nil ? 32 : 0) | (run.attachment != nil ? 64 : 0))
+            Self.put(run.text, &input)
+            if let link = run.link { Self.put(link, &input) }
+            if run.attachment != nil { Self.put(UInt64(index), &input) }
         }
-        let kept = units[lower ..< upper]
-        for link in links {
-            let label = String(decoding: kept[lower + link.range.lowerBound ..< lower + link.range.upperBound], as: UTF16.self)
-            if !Self.isSelfReferential(label: label, url: link.url) {
-                styles.append(.url(link.range, link.url))
-            }
-        }
-        self.text = String(decoding: kept, as: UTF16.self)
-        self.styles = styles
-        self.attachments = attachments
+        (text, styles, attachments) = telegram_text_paste(0, input, input.count).bytes.flatMap { Self.decode($0, runs: runs) } ?? ("", [], [])
     }
 
     public static func isSelfReferential(label: String, url: String) -> Bool {
-        let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !label.isEmpty, !url.isEmpty else { return false }
-        let prefix = "mailto:"
-        let target = url.lowercased().hasPrefix(prefix) ? String(url.dropFirst(prefix.count)) : url
-        let prefixes = label.contains("://") ? [""] : ["", "http://", "https://"]
-        let forms = prefixes.flatMap { [$0 + label, $0 + label + "/"] }
-        func matches(_ value: String) -> Bool { forms.contains { $0.utf8.elementsEqual(value.utf8) } }
-        return matches(target) || target.removingPercentEncoding.map(matches) == true
+        var input: [UInt8] = [], out: [UInt8] = [0]
+        put(label, &input); put(url, &input)
+        return telegram_text_paste_self_ref(0, input, input.count, &out, 1) == TELEGRAM_RUST_DONE && out[0] != 0
     }
 
-    private static func isNewline(_ unit: UInt16) -> Bool {
-        Unicode.Scalar(unit).map(CharacterSet.newlines.contains) == true
+    private static func put(_ value: UInt64, _ out: inout [UInt8]) { for shift in stride(from: 0, to: 64, by: 8) { out.append(UInt8(truncatingIfNeeded: value >> shift)) } }
+    private static func put(_ value: String, _ out: inout [UInt8]) { put(UInt64(value.utf8.count), &out); out.append(contentsOf: value.utf8) }
+
+    private static func decode(_ bytes: [UInt8], runs: [PastedTextRun]) -> (String, [Style], [PastedTextAttachment])? {
+        var cursor = 0
+        func nextInt() -> Int? {
+            guard bytes.count - cursor >= 8 else { return nil }
+            let value = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[cursor + $1]) << ($1 * 8) }
+            cursor += 8; return Int(exactly: value)
+        }
+        func nextString() -> String? {
+            guard let count = nextInt(), count >= 0, count <= bytes.count - cursor else { return nil }
+            defer { cursor += count }; return String(decoding: bytes[cursor ..< cursor + count], as: UTF8.self)
+        }
+        guard let text = nextString(), let styleCount = nextInt() else { return nil }
+        var styles: [Style] = [], attachments: [PastedTextAttachment] = []
+        styles.reserveCapacity(styleCount)
+        for _ in 0 ..< styleCount {
+            guard cursor < bytes.count else { return nil }
+            let kind = bytes[cursor]; cursor += 1
+            guard let lower = nextInt(), let upper = nextInt(), lower <= upper else { return nil }
+            let range = lower ..< upper
+            switch kind {
+            case 0: styles.append(.bold(range))
+            case 1: styles.append(.italic(range))
+            case 2: styles.append(.code(range))
+            case 3: styles.append(.strikethrough(range))
+            case 4: styles.append(.underline(range))
+            case 5: guard let url = nextString() else { return nil }; styles.append(.url(range, url))
+            default: return nil
+            }
+        }
+        guard let count = nextInt() else { return nil }
+        attachments.reserveCapacity(count)
+        for _ in 0 ..< count {
+            guard let idx = nextInt(), idx < runs.count, let item = runs[idx].attachment else { return nil }
+            attachments.append(item)
+        }
+        return cursor == bytes.count ? (text, styles, attachments) : nil
     }
 }
