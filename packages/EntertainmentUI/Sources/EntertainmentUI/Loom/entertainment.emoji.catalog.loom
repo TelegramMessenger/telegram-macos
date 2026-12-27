@@ -141,8 +141,8 @@ func unicodeCells(section, start, end) {
     return section.segmentId == nil ? items : map(items, (emoji, index) =>
         unicodeItem(emoji, section.offset + start + index, section.segmentId, section.dyes))
 }
-func unicodeSegment(segment, entries, dyes, titled) {
-    let blockSize = 64
+func unicodeSegment(segment, entries, dyes, titled, columns) {
+    let blockSize = columns * 8
     let rows = map(chunk(entries, blockSize), (block, index) => [
         "id": "seg_block_" + str(segment) + "_" + str(index), "kind": "unicodeBlock", "isRecent": segment == 0,
         "segmentId": segment, "offset": index * blockSize, "items": block, "dyes": dyes
@@ -150,10 +150,10 @@ func unicodeSegment(segment, entries, dyes, titled) {
     let header = ["id": "seg_" + str(segment), "kind": "stickyHeader", "clearable": false, "segmentId": segment]
     return count(entries) > 0 && titled ? [header] + rows : rows
 }
-func unicodeSections(segments, recent, skins, titledRecents) {
+func unicodeSections(segments, recent, skins, titledRecents, columns) {
     let dyes = groupBy(skins ?? [], "base")
-    return reduce(sortBy(segments, "id"), unicodeSegment(0, recent ?? [], dyes, titledRecents), (rows, segment) =>
-        rows + unicodeSegment(segment.id, segment.glyphs, dyes, true))
+    return reduce(sortBy(segments, "id"), unicodeSegment(0, recent ?? [], dyes, titledRecents, columns), (rows, segment) =>
+        rows + unicodeSegment(segment.id, segment.glyphs, dyes, true, columns))
 }
 
 func reactionSections(plan) =

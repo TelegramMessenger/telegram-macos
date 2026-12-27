@@ -87,7 +87,7 @@ test "grid packs valid GIFs into 3-column rows matching inline grid geometry" {
     expect(element("1_4").frame.x == 3 && element("1_4").frame.width == 114 && element("1_4").frame.y > element("1_1").frame.y)
 }
 
-test "full rows drop cell gaps when panel width fits without slack" {
+test "full rows keep cell gaps and stay inside the panel at any width" {
     set(
         width: 340,
         saved: [
@@ -100,10 +100,14 @@ test "full rows drop cell gaps when panel width fits without slack" {
             "limit": 200
         ]
     )
-    expect(element("1_1").frame.x == 0 && element("1_1").frame.width == 116 && element("1_1").frame.height == 100)
-    expect(element("1_2").frame.x == 116 && element("1_2").frame.width == 116)
-    expect(element("1_3").frame.x == 232 && element("1_3").frame.width == 116)
-    expect(element("1_4").frame.x == 3 && element("1_4").frame.width == 114 && element("1_4").frame.height == 98)
+    expect(element("1_1").frame.x == 3 && element("1_1").frame.width == 110 && element("1_1").frame.height == 98)
+    expect(element("1_2").frame.x == 115 && element("1_2").frame.width == 110)
+    expect(element("1_3").frame.x == 227 && element("1_3").frame.width == 110)
+    expect(element("1_4").frame.x == 3 && element("1_4").frame.width == 110 && element("1_4").frame.height == 98)
+    set(width: 341)
+    expect(element("1_1").frame.x == 3 && element("1_1").frame.width == 111)
+    set(width: 342)
+    expect(element("1_1").frame.x == 3 && element("1_1").frame.width == 111)
 }
 
 test "isGridEntry fixtures 1" {
@@ -267,4 +271,21 @@ test "more is offered at the free limit of an account that can buy Premium" {
     expect(!offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], nil, "savedGifs", 200))
     expect(!offersMore(["premium": true, "free": ["savedGifs": 200, "favedStickers": 5]], false, "savedGifs", 400))
     expect(!offersMore(nil, false, "savedGifs", 200))
+}
+
+test "GIF search offers the categories of the account in any language" {
+    set(groups: [
+        ["id": "5001", "title": "Love", "premium": false, "identifiers": ["❤️", "😍"]],
+        ["id": "5002", "title": "Смех", "premium": false, "identifiers": ["😂"]],
+        ["id": "5003", "title": "Empty", "premium": false, "identifiers": []],
+        ["id": "5004", "title": "Premium", "premium": true, "identifiers": ["⭐️"]]
+    ])
+    expect(count(categories()) == 2)
+    expect(categoryArtwork(categories()[0]).icon == "theme:msg_emoji_heart:grayIcon")
+    expect(categoryArtwork(categories()[1]).icon == nil)
+    handle("selectCategory", args: ["5001"])
+    expect(category.id == "5001")
+    expectCall("gifs.search", args: ["loaded", "search", "❤️ 😍", "", 1, 0.2])
+    handle("closeSearch")
+    expect(category == nil && query == "")
 }

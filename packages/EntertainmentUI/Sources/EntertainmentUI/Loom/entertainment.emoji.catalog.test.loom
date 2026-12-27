@@ -83,18 +83,18 @@ test "forum topics keep the default icon first and suggested icons after recents
 }
 
 test "Unicode catalog sorts groups and keeps one stable key per glyph" {
-    expect(count(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)) == 6)
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[0].id == "seg_0")
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[1].id == "seg_block_0_0")
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[2].id == "seg_1")
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[3].id == "seg_block_1_0")
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[4].id == "seg_6")
-    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[5].id == "seg_block_6_0")
-    expect(unicodeCells(unicodeSections([], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true)[1], 0, 8)[0] == ["id": "s0_0_👍🏻", "emoji": "👍🏻", "unmodified": "👍", "source": "👍🏻"])
-    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👍"]]], [], [["base": "👍", "modifier": "🏾"]], true)[1], 0, 8)[0] == ["id": "s1_0_👍🏾", "emoji": "👍🏾", "unmodified": "👍", "source": "👍"])
-    expect(count(unicodeSections([], ["👍🏻"], nil, false)) == 1)
-    expect(unicodeSections([], ["👍🏻"], nil, false)[0].kind == "unicodeBlock")
-    expect(unicodeSections([], [], nil, true) == [])
+    expect(count(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)) == 6)
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[0].id == "seg_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[1].id == "seg_block_0_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[2].id == "seg_1")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[3].id == "seg_block_1_0")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[4].id == "seg_6")
+    expect(unicodeSections([["id": 6, "glyphs": ["🎈"]], ["id": 1, "glyphs": ["👍"]], ["id": 4, "glyphs": []]], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[5].id == "seg_block_6_0")
+    expect(unicodeCells(unicodeSections([], ["👍🏻"], [["base": "👍", "modifier": "🏾"]], true, 8)[1], 0, 8)[0] == ["id": "s0_0_👍🏻", "emoji": "👍🏻", "unmodified": "👍", "source": "👍🏻"])
+    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👍"]]], [], [["base": "👍", "modifier": "🏾"]], true, 8)[1], 0, 8)[0] == ["id": "s1_0_👍🏾", "emoji": "👍🏾", "unmodified": "👍", "source": "👍"])
+    expect(count(unicodeSections([], ["👍🏻"], nil, false, 8)) == 1)
+    expect(unicodeSections([], ["👍🏻"], nil, false, 8)[0].kind == "unicodeBlock")
+    expect(unicodeSections([], [], nil, true, 8) == [])
 }
 
 test "the tabs of the emoji groups stand in the order of the rows" {
@@ -105,7 +105,7 @@ test "the tabs of the emoji groups stand in the order of the rows" {
 }
 
 test "Unicode cell IDs keep the segment index across blocks and partial rows" {
-    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": split(padStart("👍", 2 * 72 + 1, "😀 "), " ")]], [], nil, false)[2], 8, 16) == [
+    expect(unicodeCells(unicodeSections([["id": 1, "glyphs": split(padStart("👍", 2 * 72 + 1, "😀 "), " ")]], [], nil, false, 8)[2], 8, 16) == [
         ["id": "s1_72_👍", "emoji": "👍", "unmodified": "👍", "source": "👍"]
     ])
 }
@@ -114,7 +114,7 @@ test "Unicode dyes use the first stored modifier for a base, including an empty 
     expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👍", "🧑‍💻", "✌", "❤"]]], [], [
         ["base": "👍", "modifier": "🏿"], ["base": "🧑‍💻", "modifier": ""], ["base": "👍", "modifier": "🏻"],
         ["base": "🧑‍💻", "modifier": "🏽"], ["base": "❤", "modifier": "🏿"]
-    ], false)[1], 0, 8) == [
+    ], false, 8)[1], 0, 8) == [
         ["id": "s1_0_👍🏿", "emoji": "👍🏿", "unmodified": "👍", "source": "👍"],
         ["id": "s1_1_🧑‍💻", "emoji": "🧑‍💻", "unmodified": "🧑‍💻", "source": "🧑‍💻"],
         ["id": "s1_2_✌️", "emoji": "✌️", "unmodified": "✌", "source": "✌"],
@@ -126,7 +126,7 @@ test "both people of a couple and people who face right show the chosen tone" {
     expect(unicodeCells(unicodeSections([["id": 1, "glyphs": ["👩‍❤️‍👨", "👩‍❤️‍💋‍👨", "🧑‍🤝‍🧑", "🏃‍♀️‍➡️", "👨‍👩‍👧"]]], [], [
         ["base": "👩‍❤‍👨", "modifier": "🏽"], ["base": "👩‍❤‍💋‍👨", "modifier": "🏽"], ["base": "🧑‍🤝‍🧑", "modifier": "🏽"],
         ["base": "🏃‍♀‍➡", "modifier": "🏽"], ["base": "👨‍👩‍👧", "modifier": "🏽"]
-    ], false)[1], 0, 8) == [
+    ], false, 8)[1], 0, 8) == [
         ["id": "s1_0_👩🏽‍❤️‍👨🏽", "emoji": "👩🏽‍❤️‍👨🏽", "unmodified": "👩‍❤‍👨", "source": "👩‍❤️‍👨"],
         ["id": "s1_1_👩🏽‍❤️‍💋‍👨🏽", "emoji": "👩🏽‍❤️‍💋‍👨🏽", "unmodified": "👩‍❤‍💋‍👨", "source": "👩‍❤️‍💋‍👨"],
         ["id": "s1_2_🧑🏽‍🤝‍🧑🏽", "emoji": "🧑🏽‍🤝‍🧑🏽", "unmodified": "🧑‍🤝‍🧑", "source": "🧑‍🤝‍🧑"],
@@ -240,4 +240,9 @@ test "status, recent and gift sections carry their own facts" {
     expect(giftSections([["id": "1_1"]])[1].id == "collectibles")
     expect(giftSections([["id": "1_1"]])[2].id == "collectibles_gap_bottom")
     expect(giftSections([]) == [])
+}
+
+test "every block but the last holds whole rows at any number of columns" {
+    expect(count(unicodeSections([["id": 1, "glyphs": split(padStart("x", 299, "y "), " ")]], [], nil, false, 7)[1].items) == 56)
+    expect(count(unicodeSections([["id": 1, "glyphs": split(padStart("x", 299, "y "), " ")]], [], nil, false, 9)[1].items) == 72)
 }
