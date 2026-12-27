@@ -52,6 +52,65 @@ pub enum Part<'a> {
     Image(Option<&'a str>),
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Format {
+    bold: bool,
+    italic: bool,
+    underline: bool,
+    strike: bool,
+    mono: bool,
+    marked: bool,
+    spoiler: bool,
+    card: bool,
+    script: i64,
+    instant: bool,
+    contact: bool,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Attributes<'a> {
+    format: Format,
+    link: Option<&'a str>,
+}
+
+impl Attributes<'_> {
+    fn joins(self, other: Self) -> bool {
+        self.format == other.format
+            && match (self.link, other.link) {
+                (Some(a), Some(b)) => is_same(a, b),
+                (a, b) => a == b,
+            }
+    }
+
+    fn fields(self, text: &str) -> Fields {
+        let mut run = Fields::new();
+        run.insert("text", string(text));
+        for (key, set) in [
+            ("bold", self.format.bold),
+            ("italic", self.format.italic),
+            ("underline", self.format.underline),
+            ("strike", self.format.strike),
+            ("mono", self.format.mono),
+            ("marked", self.format.marked),
+            ("spoiler", self.format.spoiler),
+            ("card", self.format.card),
+            ("instant", self.format.instant),
+            ("contact", self.format.contact),
+        ] {
+            if set {
+                run.insert(key, Bool(true));
+            }
+        }
+        if self.format.script != 0 {
+            run.insert("script", Int(self.format.script));
+        }
+        if let Some(link) = self.link {
+            run.insert("link", string(link));
+        }
+        run
+    }
+}
+
 #[derive(Default)]
 pub struct Runs<'a> {
     pub values: Vec<Value>,
@@ -62,61 +121,59 @@ pub struct Runs<'a> {
 }
 
 impl<'a> Runs<'a> {
-    fn append(&mut self, text: &str, style: &Fields) {
+    fn append(&mut self, text: &str, style: Attributes<'a>, last: &mut Option<Attributes<'a>>) {
         if text.is_empty() {
             return;
         }
-        if let Some(Record(last)) = self.values.last_mut()
-            && last.len() == style.len() + 1
-            && !last.contains_key("emoji")
-            && style.iter().all(|(key, value)| match (last.get(key), value) {
-                (Some(Value::String(a)), Value::String(b)) => is_same(a, b),
-                (old, value) => old == Some(value),
-            })
-            && let Some(Value::String(previous)) = last.get_mut("text")
+        if let Some(old) = last
+            && old.joins(style)
+            && let Some(Record(run)) = self.values.last_mut()
+            && let Some(Value::String(previous)) = run.get_mut("text")
         {
             previous.push_str(text);
-            if let Some(link) = style.get("link") {
-                last.insert("link", link.clone());
+            if style.link != old.link
+                && let Some(link) = style.link
+            {
+                run.insert("link", string(link));
             }
-            return;
+        } else {
+            self.values.push(Record(style.fields(text)));
         }
-        let mut run = style.clone();
-        run.insert("text", string(text));
-        self.values.push(Record(run));
+        *last = Some(style);
     }
 
-    fn walk(&mut self, parts: &[Part<'a>], style: &Fields, depth: usize) -> Result<(), Refusal> {
+    fn walk(
+        &mut self,
+        parts: &[Part<'a>],
+        style: Attributes<'a>,
+        last: &mut Option<Attributes<'a>>,
+        depth: usize,
+    ) -> Result<(), Refusal> {
         check_depth(depth)?;
         for part in parts {
             match part {
-                Part::Text(text) => self.append(text, style),
+                Part::Text(text) => self.append(text, style, last),
                 Part::Styled(kind, children) => {
-                    let mut next = style.clone();
-                    let key = match kind {
-                        Style::Bold => "bold",
-                        Style::Italic => "italic",
-                        Style::Underline => "underline",
-                        Style::Strike => "strike",
-                        Style::Fixed => "mono",
-                        Style::Marked => "marked",
-                        Style::Spoiler => "spoiler",
-                        Style::Card => "card",
-                        Style::Script => "script",
-                    };
-                    let value = match kind {
-                        Style::Script => Int(if let Some(Int(n)) = style.get(key) { n + 1 } else { 1 }),
-                        _ => Bool(true),
-                    };
-                    next.insert(key, value);
-                    self.walk(children, &next, depth + 1)?;
+                    let mut next = style;
+                    match kind {
+                        Style::Bold => next.format.bold = true,
+                        Style::Italic => next.format.italic = true,
+                        Style::Underline => next.format.underline = true,
+                        Style::Strike => next.format.strike = true,
+                        Style::Fixed => next.format.mono = true,
+                        Style::Marked => next.format.marked = true,
+                        Style::Spoiler => next.format.spoiler = true,
+                        Style::Card => next.format.card = true,
+                        Style::Script => next.format.script += 1,
+                    }
+                    self.walk(children, next, last, depth + 1)?;
                 }
                 Part::Link(link, children) => {
-                    let mut next = style.clone();
+                    let mut next = style;
                     let target = match link {
                         Link::Url { target, webpage, site, labels } => {
                             if let Some(page) = webpage {
-                                next.insert("instant", Bool(true));
+                                next.format.instant = true;
                                 self.links.entry(canonical(target).into_owned()).or_insert((target, page)).1 = page;
                             }
                             if labels.iter().any(|label| match (label, site) {
@@ -128,7 +185,7 @@ impl<'a> Runs<'a> {
                             target
                         }
                         Link::Contact(target) => {
-                            next.insert("contact", Bool(true));
+                            next.format.contact = true;
                             target
                         }
                         Link::Ton(target) => {
@@ -137,30 +194,30 @@ impl<'a> Runs<'a> {
                         }
                         Link::Target(target) => target,
                     };
-                    next.insert("link", string(target));
-                    self.walk(children, &next, depth + 1)?;
+                    next.link = Some(target);
+                    self.walk(children, next, last, depth + 1)?;
                 }
                 Part::Anchor { name, empty, parts } => {
                     self.anchors.push((name, *empty));
-                    self.walk(parts, style, depth + 1)?;
+                    self.walk(parts, style, last, depth + 1)?;
                 }
                 Part::Button(children) => {
                     self.partial = true;
-                    self.walk(children, style, depth + 1)?;
+                    self.walk(children, style, last, depth + 1)?;
                 }
                 Part::Emoji(file, alt) => {
-                    let mut run = style.clone();
-                    run.insert("text", string(if alt.is_empty() { " " } else { alt }));
+                    *last = None;
+                    let mut run = style.fields(if alt.is_empty() { " " } else { alt });
                     run.insert("emoji", string(file));
                     self.values.push(Record(run));
                 }
                 Part::Formula(latex) => {
                     self.partial = true;
-                    self.append(latex, style);
+                    self.append(latex, style, last);
                 }
                 Part::Image(latex) => {
                     self.partial = true;
-                    self.append(latex.unwrap_or(""), style);
+                    self.append(latex.unwrap_or(""), style, last);
                 }
             }
         }
@@ -172,8 +229,8 @@ pub fn runs<'a>(text: &Text<'a>) -> Result<Runs<'a>, Refusal> {
     let mut result = Runs::default();
     match text {
         Text::Empty => (),
-        Text::Plain(s) => result.append(s, &Fields::new()),
-        Text::Rich { parts, .. } => result.walk(parts, &Fields::new(), 0)?,
+        Text::Plain(s) => result.append(s, Attributes::default(), &mut None),
+        Text::Rich { parts, .. } => result.walk(parts, Attributes::default(), &mut None, 0)?,
     }
     Ok(result)
 }
