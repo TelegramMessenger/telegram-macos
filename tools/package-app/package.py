@@ -961,17 +961,24 @@ class App:
         products = Path(run(*command, "--show-bin-path", cwd=self.tree, env=environment, capture_output=True, encoding="utf-8").stdout.strip())
         return products, window / library
 
-    def copy_helper_files(self, output):
+    def helper_files(self):
+        script = load(self.script)
+        if hasattr(script, "helper_files"):
+            yield from script.helper_files()
+            return
         with tempfile.TemporaryDirectory() as staged:
             jobs = self.jobs if self.jobs is not None else os.cpu_count() or 1
-            load(self.script).build_helpers(Path(staged), jobs)
-            for path in Path(staged).iterdir():
-                if path.name in self.programs or path.suffix.lower() == ".dll":
-                    continue
-                if path.is_dir():
-                    shutil.copytree(path, output / path.name, dirs_exist_ok=True)
-                else:
-                    shutil.copy2(path, output / path.name)
+            script.build_helpers(Path(staged), jobs)
+            yield from Path(staged).iterdir()
+
+    def copy_helper_files(self, output):
+        for path in self.helper_files():
+            if path.name in self.programs or path.suffix.lower() == ".dll":
+                continue
+            if path.is_dir():
+                shutil.copytree(path, output / path.name, dirs_exist_ok=True)
+            else:
+                shutil.copy2(path, output / path.name)
 
     def collect(self, output, products, window):
         symbols = output.with_name(f"{output.name}-symbols")
