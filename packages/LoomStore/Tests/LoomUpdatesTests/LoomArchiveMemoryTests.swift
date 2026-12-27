@@ -41,13 +41,13 @@ final class LoomArchiveMemoryTests: XCTestCase {
 
     func testSharedManifestListDownloadAndArchiveChecks() throws {
         let sha = String(repeating: "A", count: 64)
-        let entry: [String: Any] = ["id": "chat.row", "sha256": sha, "size": 12, "added": true]
-        let allowed = try LoomUpdateManifest.File.parseList([entry], maxSize: 12, allowAdded: true)
-        XCTAssertEqual(allowed, [LoomUpdateManifest.File(id: "chat.row", sha256: sha.lowercased(), size: 12, added: true)])
-        let ignoredAdded = try LoomUpdateManifest.File.parseList([entry], maxSize: 12, allowAdded: false, noun: "skin")
-        XCTAssertEqual(ignoredAdded.first?.added, false)
-        XCTAssertThrowsError(try LoomUpdateManifest.File.parseList([entry, entry], maxSize: 12, noun: "skin"))
-        XCTAssertThrowsError(try LoomUpdateManifest.File.parseList([entry], maxSize: 11))
+        let entry: [String: Any] = ["id": "chat.row", "sha256": sha, "size": LoomUpdateFormat.maxFile, "added": true]
+        let empty: [String: Any] = ["format": "telegram-loom-update-v1", "flavour": "beta", "appBuild": "1", "abi": "a", "revision": 1, "files": [Any]()]
+        let manifest = { (lists: [String: Any]) in try LoomUpdateManifest.parse(JSONSerialization.data(withJSONObject: empty.merging(lists) { $1 })) }
+        XCTAssertEqual(try manifest(["files": [entry]]).files, [LoomUpdateManifest.File(id: "chat.row", sha256: sha.lowercased(), size: LoomUpdateFormat.maxFile, added: true)])
+        XCTAssertEqual(try manifest(["skins": [entry]]).skins.first?.added, false)
+        XCTAssertThrowsError(try manifest(["skins": [entry, entry]]))
+        XCTAssertThrowsError(try manifest(["files": [entry.merging(["size": LoomUpdateFormat.maxFile + 1]) { $1 }]]))
         XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": true], "value"))
         XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": false], "value"))
         XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": NSNumber(value: true)], "value"))

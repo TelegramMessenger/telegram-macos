@@ -993,6 +993,7 @@ dependencies = [
  "telegram-qr-writer",
  "telegram-quote-slices",
  "telegram-rich-text-copy",
+ "telegram-screen-updates",
  "telegram-selection-copy",
  "telegram-skin-folder",
  "telegram-sound",

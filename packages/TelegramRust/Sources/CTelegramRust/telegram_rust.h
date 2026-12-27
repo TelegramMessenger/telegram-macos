@@ -390,4 +390,9 @@ TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_scroll);
 TELEGRAM_RUST_RAW_FILL(telegram_news_avatars_suspend);
 TELEGRAM_RUST_RAW_FILL(telegram_news_changes);
 
+TELEGRAM_RUST_ANSWER(telegram_screen_updates_signed);
+TELEGRAM_RUST_ANSWER(telegram_screen_updates_index);
+TELEGRAM_RUST_ANSWER(telegram_screen_updates_manifest);
+TELEGRAM_RUST_ANSWER(telegram_screen_updates_sources);
+
 #endif

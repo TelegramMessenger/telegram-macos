@@ -47,6 +47,7 @@ mod text_paste;
 
 mod draft_edits;
 mod source_diff;
+mod screen_updates;
 mod host_names;
 mod picture_compression;
 

@@ -433,6 +433,7 @@
   "MediaDecodeXPC -> ContentDigest": "Fingerprints media input bytes and cache keys with SHA-256 without CommonCrypto",
   "LoomStore -> ContentDigest": "Derives store namespace ids with SHA-256 without CommonCrypto",
   "LoomUpdates -> ContentDigest": "Checks downloaded screens against the SHA-256 in the index without CommonCrypto",
+  "LoomUpdates -> TelegramRust": "The index and the manifests of screen updates are read by the crate screen-updates in the one Rust library of the app",
   "LoomWidgets -> ContentDigest": "Keys multi-document widget packages by SHA-256 without CommonCrypto",
   "WidgetEngineXPC -> ContentDigest": "Remembers failing widget pages by the SHA-256 of their HTML without CommonCrypto",
   "TelegramHelpers -> ContentDigest": "Checks the Ed25519 signature of a downloaded emoji order without CryptoKit",
