@@ -325,6 +325,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-avatar-video"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-broadcast-timeline"
 version = "0.1.0"
 
