@@ -369,7 +369,7 @@ final class StoryListView {
         if let placement = stagePlacement(input: inputView?.kind, wide: presentation?.wideInput == true, recording: presentation?.inputRecording != nil) {
             containerBox = placement.container
             stageSurface?.view.frame = surfaceFrame
-            inputView?.stageX = containerBox.minX
+            inputView?.stage = (containerBox.minX, size.width)
             if let inputView, inputView.window != nil, placement.input.height > 0 {
                 inputView.frame = placement.input.offsetBy(dx: containerBox.minX, dy: 0)
             }
