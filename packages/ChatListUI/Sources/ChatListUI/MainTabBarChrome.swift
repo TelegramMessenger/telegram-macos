@@ -189,7 +189,7 @@ final class MainTabBarModel {
         guard let container else { return }
         switch name {
         case "selectTab", "selectTabKey":
-            if let index = index(of: args.first) { select(index) }
+            if let index = index(of: args.first) { container.selectTab(at: index) }
         case "menuPick":
             guard let id = args.first, let pick = menus?.pick else { return }
             menus?.pick = nil
@@ -222,11 +222,6 @@ final class MainTabBarModel {
         guard let container, let tab else { return nil }
         guard let key = tab.asString else { return tab.asInt }
         return (0 ..< container.count).first { MainTabBarModel.key(container.tab(at: $0)) == key }
-    }
-
-    func select(_ index: Int) {
-        container?.selectTab(at: index)
-        schedulePush()
     }
 
     func schedulePush() {
@@ -292,15 +287,10 @@ final class MainTabBarModel {
         return .record(fields)
     }
 
-    func records() -> [Value] {
-        guard let container else { return [] }
-        images.clearStills()
-        return (0 ..< container.count).map { record(container.tab(at: $0)) }
-    }
-
     func push() {
         guard let container, let screen else { return }
-        let items = records()
+        images.clearStills()
+        let items = (0 ..< container.count).map { record(container.tab(at: $0)) }
         let scale = screen.view.window?.backingScaleFactor ?? System.backingScale
         screen.handle("tabs", [
             .list(items),

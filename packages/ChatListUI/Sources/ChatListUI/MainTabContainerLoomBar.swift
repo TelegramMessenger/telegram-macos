@@ -21,26 +21,19 @@ final class MainTabContainerLoomBar {
 
     func layout(size: NSSize) {
         self.size = size
-        if let chrome {
-            layoutChrome(chrome)
-        }
+        guard let chrome, let container else { return }
+        laidOut = Layout(hidden: container.tabBarHidden, empty: container.isEmpty)
+        chrome.update(size: size)
+        chrome.screen.loomView?.updateNow()
     }
 
     func reload() {
-        guard let container else {
-            return
-        }
-        if let chrome {
-            if laidOut != Layout(hidden: container.tabBarHidden, empty: container.isEmpty) {
-                layoutChrome(chrome)
-                return
-            }
+        guard let container, let chrome else { return }
+        if laidOut == Layout(hidden: container.tabBarHidden, empty: container.isEmpty) {
             chrome.model.schedulePush()
+        } else {
+            layout(size: size)
         }
-    }
-
-    func select(index: Int, count: Int, selectedIndex: Int, currentMatches: Bool) -> Bool {
-        return chrome?.select(index: index, count: count, selectedIndex: selectedIndex, currentMatches: currentMatches) ?? false
     }
 
     func installChrome(context: any AccountContextProtocol, menus: MainTabBarMenus?) {
@@ -50,15 +43,6 @@ final class MainTabContainerLoomBar {
         }
         self.chrome = chrome
         onInstall?()
-        layoutChrome(chrome)
-    }
-
-    private func layoutChrome(_ chrome: MainTabBarChrome) {
-        guard let container else {
-            return
-        }
-        laidOut = Layout(hidden: container.tabBarHidden, empty: container.isEmpty)
-        chrome.update(size: size)
-        chrome.screen.loomView?.updateNow()
+        layout(size: size)
     }
 }
