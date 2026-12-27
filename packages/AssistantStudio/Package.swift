@@ -46,7 +46,8 @@ let assistantStudio: Target = .target(name: "AssistantStudio", dependencies: [
     "StudioCore",
     .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "LoomDeveloperBridge", package: "LoomStore"),
-    .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC")
+    .product(name: "LoomTelegramAddons", package: "LoomCompilerXPC"),
+    .product(name: "TelegramRust", package: "TelegramRust")
 ] + studioStack)
 
 let macOnlyTestDeps: [Target.Dependency] = portableOnly ? [] : [
@@ -82,7 +83,8 @@ let package = Package(
         .package(path: "../LoomCompilerXPC"),
         .package(path: "../LoomWidgets"),
         .package(path: "../LoomTelegramAPI"),
-        .package(name: "LoomTelegram", path: "../LoomTelegram")
+        .package(name: "LoomTelegram", path: "../LoomTelegram"),
+        .package(path: "../TelegramRust")
     ] + macDeps,
     targets: [
         studioCore,

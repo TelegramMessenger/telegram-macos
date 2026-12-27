@@ -27,6 +27,7 @@ mod clipboard_pictures;
 mod windows_clipboard;
 mod assistant_motion;
 mod sticker;
+mod design_review;
 mod document_records;
 mod media_checks;
 mod media_mix;
@@ -208,6 +209,7 @@ loom_bridge::border! {
     answer telegram_message_search_rank = message_search::rank;
     answer telegram_quote_slices = quote_slices::project;
     answer telegram_selection_copy = selection_copy::copy;
+    answer telegram_design_review = design_review::review;
 }
 
 loom_bridge::border! {

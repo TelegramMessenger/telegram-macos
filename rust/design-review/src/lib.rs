@@ -36,15 +36,59 @@ impl<'a> Line<'a> {
         fix: Cow<'static, str>,
         guide: &'static str,
     ) -> Finding<'a> {
-        let code = if rule != "missing-states" && self.text.chars().nth(140).is_some() {
-            let mut short: String = self.text.chars().take(139).collect();
-            short.push('…');
-            Cow::Owned(short)
+        let code = if rule != "missing-states" {
+            truncate_clusters(self.text, 140)
         } else {
             Cow::Borrowed(self.text)
         };
         Finding { rule, severity, line: self.number, code, problem, fix, guide }
     }
+}
+
+fn truncate_clusters(text: &str, max_clusters: usize) -> Cow<'_, str> {
+    if text.is_ascii() {
+        if text.len() > max_clusters {
+            let mut short = String::with_capacity(max_clusters + 3);
+            short.push_str(&text[..max_clusters - 1]);
+            short.push('…');
+            return Cow::Owned(short);
+        }
+        return Cow::Borrowed(text);
+    }
+    let mut index = 0;
+    let mut count = 0;
+    let mut cut = 0;
+    while index < text.len() {
+        let next = telegram_characters::cluster_end(text, index);
+        count += 1;
+        if count == max_clusters - 1 {
+            cut = next;
+        }
+        if count > max_clusters {
+            let mut short = String::with_capacity(cut + 3);
+            short.push_str(&text[..cut]);
+            short.push('…');
+            return Cow::Owned(short);
+        }
+        index = next;
+    }
+    Cow::Borrowed(text)
+}
+
+fn has_more_than_clusters(text: &str, threshold: usize) -> bool {
+    if text.is_ascii() {
+        return text.len() > threshold;
+    }
+    let mut index = 0;
+    let mut count = 0;
+    while index < text.len() {
+        index = telegram_characters::cluster_end(text, index);
+        count += 1;
+        if count > threshold {
+            return true;
+        }
+    }
+    false
 }
 
 #[derive(Default)]
@@ -108,18 +152,15 @@ fn color(text: &str) -> Option<&str> {
         .find_map(|(key, label)| text.contains(key).then_some(label))
 }
 
-fn bounce(text: &str) -> Option<bool> {
+fn bounce(text: &str) -> bool {
     let Some((values, _)) =
         text.split_once("keyframes(scale:").and_then(|(_, s)| s.split_once('[')).and_then(|(_, s)| s.split_once(']'))
     else {
-        return Some(false);
+        return false;
     };
-    if values.contains("0x") || values.contains("0X") {
-        return None;
-    }
     let mut values = values.split(',').filter_map(|s| s.trim_matches(space).parse::<f64>().ok());
     if values.next() != Some(1.0) {
-        return Some(false);
+        return false;
     }
     let mut high = false;
     let mut last = 0.0;
@@ -127,7 +168,7 @@ fn bounce(text: &str) -> Option<bool> {
         high |= value > 1.0;
         last = value;
     }
-    Some(high && last == 1.0)
+    high && last == 1.0
 }
 
 fn token(text: &str) -> Option<(&'static str, &'static str, &'static str)> {
@@ -178,12 +219,34 @@ fn duration(text: &str) -> Option<&str> {
 
 fn literal(text: &str) -> Option<&str> {
     let body = text.split_once("Text(\"")?.1.split('"').next()?;
-    (body.contains(' ') && !body.contains("\\(") && body.chars().nth(3).is_some()).then_some(body)
+    (body.contains(' ') && !body.contains("\\(") && has_more_than_clusters(body, 3)).then_some(body)
 }
 
-pub fn findings<'a>(source: &'a str, limit: usize) -> Option<Vec<Finding<'a>>> {
-    if source.len() > 2 * 1024 * 1024 || limit > 256 || source.contains("\r\n") || source.contains(['\0', '\u{200b}']) {
-        return None;
+fn swift_lines(source: &str) -> impl Iterator<Item = &str> {
+    let bytes = source.as_bytes();
+    let mut start = 0;
+    let mut done = false;
+    std::iter::from_fn(move || {
+        if done {
+            return None;
+        }
+        let mut cursor = start;
+        while cursor < bytes.len() {
+            if bytes[cursor] == b'\n' && (cursor == 0 || bytes[cursor - 1] != b'\r') {
+                let line = &source[start..cursor];
+                start = cursor + 1;
+                return Some(line);
+            }
+            cursor += 1;
+        }
+        done = true;
+        Some(&source[start..])
+    })
+}
+
+pub fn findings<'a>(source: &'a str, limit: usize) -> Vec<Finding<'a>> {
+    if limit == 0 {
+        return Vec::new();
     }
     let mut scope = Scope::default();
     let mut out = Vec::new();
@@ -191,16 +254,7 @@ pub fn findings<'a>(source: &'a str, limit: usize) -> Option<Vec<Finding<'a>>> {
     let mut fed = false;
     let mut first_loop = None;
     let mut handled = false;
-    for (index, raw) in source.split('\n').enumerate() {
-        if !raw.is_ascii() {
-            for (at, c) in raw.char_indices() {
-                if telegram_characters::cluster_end(raw, at) != at + c.len_utf8()
-                    || (!c.is_ascii() && (c.is_numeric() || matches!(c, 'Ａ'..='Ｆ' | 'ａ'..='ｆ')))
-                {
-                    return None;
-                }
-            }
-        }
+    for (index, raw) in swift_lines(source).enumerate() {
         let text = raw.trim_matches(space);
         let line = Line { number: index + 1, text };
         let (in_loop, nested) = scope.enter(text);
@@ -242,7 +296,7 @@ pub fn findings<'a>(source: &'a str, limit: usize) -> Option<Vec<Finding<'a>>> {
         if let Some(c) = color(text) {
             add(line.ad_hoc_color(c));
         }
-        if bounce(text)? {
+        if bounce(text) {
             add(line.bounce());
         }
         if let Some((a, b, c)) = token(text) {
@@ -257,12 +311,10 @@ pub fn findings<'a>(source: &'a str, limit: usize) -> Option<Vec<Finding<'a>>> {
         if let Some(s) = duration(text) {
             add(line.slow_motion(s));
         }
-        if let Some(body) = literal(text) {
-            if body.bytes().any(|c| c.is_ascii_alphabetic()) {
-                add(line.literal_text(body));
-            } else if !body.is_ascii() {
-                return None;
-            }
+        if let Some(body) = literal(text)
+            && body.chars().any(char::is_alphabetic)
+        {
+            add(line.literal_text(body));
         }
     }
     if fed
@@ -273,5 +325,5 @@ pub fn findings<'a>(source: &'a str, limit: usize) -> Option<Vec<Finding<'a>>> {
     }
     out.sort_by_key(|f| (f.severity, f.line));
     out.truncate(limit);
-    Some(out)
+    out
 }
