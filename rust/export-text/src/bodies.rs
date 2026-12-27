@@ -74,6 +74,8 @@ enum Kind<'a> {
 struct Mark<'a> {
     range: Range<i32>,
     kind: Kind<'a>,
+    place: Range<usize>,
+    units: usize,
 }
 
 impl<'a> Input<'a> {
@@ -103,7 +105,7 @@ impl<'a> Input<'a> {
             18 => Plain,
             _ => return None,
         };
-        Some(Mark { range: start..end, kind })
+        Some(Mark { range: start..end, kind, place: 0..0, units: 0 })
     }
 }
 
@@ -134,6 +136,47 @@ struct Text<'a> {
     units: Vec<u16>,
 }
 
+fn width(byte: u8) -> usize {
+    usize::from((byte as i8) >= -64) + usize::from(byte >= 0xf0)
+}
+
+fn units(bytes: &[u8]) -> usize {
+    bytes.iter().map(|&byte| width(byte)).sum()
+}
+
+#[derive(Default)]
+struct Cursor {
+    byte: usize,
+    unit: usize,
+}
+
+impl Cursor {
+    fn seek(&mut self, text: &str, unit: usize) -> Option<usize> {
+        let bytes = text.as_bytes();
+        while let Some(block) = bytes.get(self.byte..self.byte + 32) {
+            let next = self.unit + units(block);
+            if next > unit {
+                break;
+            }
+            self.byte += 32;
+            self.unit = next;
+        }
+        while self.unit < unit {
+            self.unit += width(*bytes.get(self.byte)?);
+            self.byte += 1;
+        }
+        while !text.is_char_boundary(self.byte) {
+            self.byte += 1;
+        }
+        (self.unit == unit).then_some(self.byte)
+    }
+}
+
+fn places(text: &str, edges: &[(usize, bool, usize)]) -> Option<Vec<usize>> {
+    let mut cursor = Cursor::default();
+    edges.iter().map(|&(unit, ..)| cursor.seek(text, unit)).collect()
+}
+
 impl<'a> Text<'a> {
     fn len(&self) -> usize {
         if self.units.is_empty() { self.text.len() } else { self.units.len() }
@@ -154,7 +197,9 @@ fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Wr
     }
     let mut input = Input(record);
     let text = input.text()?;
-    let source = Text { text, units: if text.is_ascii() { Vec::new() } else { text.encode_utf16().collect() } };
+    let mut source = Text { text, units: Vec::new() };
+    let ascii = text.is_ascii();
+    let length = if ascii { text.len() } else { units(text.as_bytes()) };
     let mut marks = Vec::new();
     let mut edges = Vec::new();
     while !input.0.is_empty() {
@@ -162,23 +207,38 @@ fn message(record: &[u8], format: BodyFormat, out: &mut Vec<u8>, writer: &mut Wr
             return None;
         }
         let mut mark = input.mark()?;
-        let from = (mark.range.start.max(0) as usize).min(source.len());
-        let to = (mark.range.end.max(0) as usize).min(source.len());
+        let from = (mark.range.start.max(0) as usize).min(length);
+        let to = (mark.range.end.max(0) as usize).min(length);
         if from < to {
-            if format != BodyFormat::Html
-                && [from, to].iter().any(|&i| source.units.get(i).is_some_and(|u| (0xdc00..=0xdfff).contains(u)))
-            {
-                return None;
-            }
-            if let Kind::Hashtag(cash) = &mut mark.kind {
-                *cash = if source.units.is_empty() { text.as_bytes()[from] == b'$' } else { source.units[from] == 36 };
-            }
+            mark.units = to - from;
             edges.push((from, true, marks.len()));
             edges.push((to, false, marks.len()));
         }
         marks.push(mark);
     }
     edges.sort_unstable();
+    if !ascii {
+        match places(text, &edges) {
+            Some(places) => {
+                for (edge, place) in edges.iter_mut().zip(places) {
+                    edge.0 = place;
+                }
+            }
+            None if format == BodyFormat::Html => source.units = text.encode_utf16().collect(),
+            None => return None,
+        }
+    }
+    for &(at, open, index) in &edges {
+        let mark = &mut marks[index];
+        if !open {
+            mark.place.end = at;
+            continue;
+        }
+        mark.place.start = at;
+        if let Kind::Hashtag(cash) = &mut mark.kind {
+            *cash = if source.units.is_empty() { text.as_bytes()[at] == b'$' } else { source.units[at] == 36 };
+        }
+    }
     edges.push((source.len(), false, marks.len()));
     let start = out.len();
     let mut position = 0;
@@ -373,10 +433,8 @@ where
     let mut code = false;
     for mark in marks {
         let whole = |budget: &mut usize| {
-            let from = mark.range.start.max(0) as usize;
-            let to = (mark.range.end as usize).min(source.len());
-            *budget = budget.checked_sub(to - from)?;
-            Some(source.piece(from..to))
+            *budget = budget.checked_sub(mark.units)?;
+            Some(source.piece(mark.place.clone()))
         };
         let (open, close): (&[u8], &[u8]) = match mark.kind {
             Bold => (b"<strong>", b"</strong>"),
