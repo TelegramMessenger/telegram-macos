@@ -997,6 +997,10 @@ name = "telegram-webp-writer"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-widget-wire"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-windows-clipboard"
 version = "0.1.0"
 dependencies = [
