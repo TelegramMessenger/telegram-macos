@@ -236,7 +236,7 @@ public final class GalleryPageController: PageStripSource {
 
         var dragged: CGPoint?
         window.set(.mouseUp, with: self, priority: .low) { [weak self] event in
-            guard let self, !LoomModals.has(in: self.window) else { return .rejected }
+            guard let self, !self.isFullScreen, !LoomModals.has(in: self.window) else { return .rejected }
             if self.awaitingPress { return .invoked }
             if self.finishLivePhotoHold() { dragged = nil; return .invoked }
             guard let view = self.selectedMagnifyView else { return .rejected }
@@ -331,7 +331,7 @@ public final class GalleryPageController: PageStripSource {
         }
 
         window.set(.rightMouseDown, with: self, priority: .low) { [weak self] event in
-            guard let page = self?.selectedMagnifyView, page.opensMenu(at: event.locationInWindow) else { return .invokeNext }
+            guard let self, !self.isFullScreen, let page = self.selectedMagnifyView, page.opensMenu(at: event.locationInWindow) else { return .invokeNext }
             interactions.showContextMenu(event, page.view)
             return .invoked
         }
@@ -386,7 +386,7 @@ public final class GalleryPageController: PageStripSource {
     }
 
     public var isFullScreen: Bool {
-        selectedMagnifyView?.contentView.hostWindow.map { $0 !== window } ?? false
+        (selectedItem as? MGalleryVideoItem)?.isFullscreen == true
     }
 
     public func toggleFullScreen() { selectedItem?.toggleFullScreen() }
