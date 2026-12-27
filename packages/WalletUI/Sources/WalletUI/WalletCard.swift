@@ -253,13 +253,14 @@ final class WalletCardSession {
         }
         view.onWindowChange = { [weak self, weak view] change in
             guard let self, let view, self.view === view else { return }
-            self.updateScale()
+            self.updateScale(in: view)
+            view.updateNow()
             if case .attachment = change, view.window != nil { self.attached?() }
         }
         view.runtime.set("stickerBase", .double(WalletContext.CardSticker.widthFraction))
         view.runtime.set("stickerLimits", .list([.double(WalletContext.CardSticker.minimumScale), .double(WalletContext.CardSticker.maximumScale)]))
         view.runtime.set("interacting", .bool(isInteracting))
-        updateScale()
+        updateScale(in: view)
         if let details { view.runtime.handle(details.handler, details.arguments) }
         view.runtime.handle("setStickerMode", [.string(stickerMode.rawValue)])
         view.runtime.set("stage", stage)
@@ -268,10 +269,8 @@ final class WalletCardSession {
         view.updateNow()
     }
 
-    private func updateScale() {
-        guard let view else { return }
+    private func updateScale(in view: LoomView) {
         view.runtime.set("scale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
-        view.updateNow()
     }
 
     private func send(_ handler: String, _ arguments: [Value] = []) {
