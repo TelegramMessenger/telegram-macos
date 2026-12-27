@@ -1,4 +1,5 @@
 import Foundation
+import FoundationUtils
 import ChatCore
 import InputTextView
 import ChatPermissions
@@ -76,22 +77,26 @@ public enum InputPasteboardParser {
         let items = pasteboard.pasteboardItems
         if let first = items.first, !first.types.contains(PlatformPasteboardType("com.microsoft.appbundleid")) {
             var files = items.compactMap(\.fileURL)
-            var imageData: Data?
-            var imageType: String?
-            if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
+            let editing = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true
+            var image: Signal<String?, NoError>?
+            if files.isEmpty, first.types == [.png], let convert = pasteboard.deferredPNG() {
+                let action = chatInteraction.captureDocumentPasteAction()
+                image = deferred {
+                    convert().map { importImage(imageData: $0, compress: editing, typeIdentifier: PlatformPasteboardType.png.rawValue) } ?? .single(nil)
+                } |> runOn(resourcesQueue) |> deliverOnMainQueue |> filter { _ in action.takeIfCurrent() }
+            } else if files.isEmpty, let content = isolatedImagePasteboardData(pasteboard) {
                 if content.type == .pdf {
                     let url = URL(fileURLWithPath: NSTemporaryDirectory() + "ios_scan_\(UInt32.random(in: .min ... .max)).pdf")
                     try? content.data.write(to: url)
                     files.append(url)
                 } else {
-                    imageData = content.data
-                    imageType = content.type.rawValue
+                    image = importImage(imageData: content.data, compress: editing, typeIdentifier: content.type.rawValue)
                 }
             }
             let previous = files.count
             var rejectedForSize = false
-            let isMediaReplacement = chatInteraction.presentation.interfaceState.editState?.canEditMedia == true && (files.count == 1 || imageData != nil)
-            let journey = previous > 0 || imageData != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
+            let isMediaReplacement = editing && (files.count == 1 || image != nil)
+            let journey = previous > 0 || image != nil ? chatInteraction.makeMediaAnalyticsJourney(context: analyticsContext, entry: .clipboard, mode: .media) : nil
             files = acceptedFiles(files, context: chatInteraction.interactionContext) { rejectedForSize = true }
             if files.isEmpty && previous > 0 {
                 if isMediaReplacement {
@@ -102,7 +107,7 @@ public enum InputPasteboardParser {
                 return false
             }
             if files.count < previous { journey?.blocked(rejectedForSize ? .sizeLimit : .fileUnavailable) }
-            let rights = imageData == nil ? files.flatMap { possibleSendingRights(forFile: $0.path) } : [.banSendPhotos, .banSendFiles]
+            let rights = image == nil ? files.flatMap { possibleSendingRights(forFile: $0.path) } : [.banSendPhotos, .banSendFiles]
             if let permissionText = chatInteraction.presentation.restrictionText(ifAllBanned: rights) {
                 if isMediaReplacement {
                     chatInteraction.rejectMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext, reason: .permission)
@@ -111,9 +116,9 @@ public enum InputPasteboardParser {
                 LoomAppUI.info(permissionText, for: window)
                 return false
             }
-            if files.count == 1 || imageData != nil, chatInteraction.presentation.interfaceState.editState?.canEditMedia == true {
+            if editing && (files.count == 1 || image != nil) {
                 let replacement = chatInteraction.beginMediaReplacement(entry: .clipboard, mode: .media, context: analyticsContext)
-                let source: Signal<String?, NoError> = imageData.map { importImage(imageData: $0, typeIdentifier: imageType) } ?? .single(files.first?.path)
+                let source = image ?? .single(files.first?.path)
                 _ = analyticsContext.preservingPresentation(source |> mapToSignal { path -> Signal<(Media, String), NoError> in
                     guard let path else {
                         chatInteraction.failMediaReplacement(replacement, reason: .preparation)
@@ -129,9 +134,9 @@ public enum InputPasteboardParser {
             if !files.isEmpty {
                 chatInteraction.showPreviewSender(files, true, nil, analyticsContext: analyticsContext, journey: journey)
                 return false
-            } else if let imageData = imageData {
+            } else if let image {
                 journey?.preparing()
-                _ = importImage(imageData: imageData, compress: false, typeIdentifier: imageType).start(next: { [weak chatInteraction] path in
+                _ = image.start(next: { [weak chatInteraction] path in
                     guard let path else {
                         journey?.fail(.preparation)
                         LoomAppUI.info(L.unscoped.unknownError, for: window)

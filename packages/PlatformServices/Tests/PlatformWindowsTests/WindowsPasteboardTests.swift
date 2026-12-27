@@ -523,6 +523,9 @@ final class WindowsPasteboardTests: XCTestCase {
         let png24 = try XCTUnwrap(pasteboard.data(forType: .png))
         XCTAssertTrue(png24.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))
 
+        transport.duringRead = { board, _ in board.setExternal([]) }
+        let first = try XCTUnwrap(pasteboard.deferredPNG())
+        transport.duringRead = nil
         var dib32BGRX = makeDIBHeader(size: 40, width: 2, height: -1, bitCount: 32, compression: 0)
         dib32BGRX.append(contentsOf: [10, 20, 30, 0, 40, 50, 60, 0])
         let pngBGRX = try XCTUnwrap(WindowsClipboardCodec.decodeDIBToPNG(dib32BGRX))
@@ -538,6 +541,8 @@ final class WindowsPasteboardTests: XCTestCase {
         writeUInt32LE(0xFF00_0000, at: 52, in: &dibV5)
         dibV5.append(contentsOf: [200, 100, 50, 255])
         transport.setExternal([WindowsClipboardEntry(format: .dibV5, data: dibV5)])
+        XCTAssertEqual(first(), png24)
+        XCTAssertEqual(try XCTUnwrap(pasteboard.deferredPNG())(), pasteboard.data(forType: .png))
         XCTAssertEqual(
             pasteboard.data(forType: .png),
             PlatformPNG.encode(width: 1, height: 1, premultipliedRGBA: [200, 100, 50, 255])
