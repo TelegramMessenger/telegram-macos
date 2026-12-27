@@ -50,18 +50,18 @@ final class MacPasskeys: NSObject, PlatformPasskeys, ASAuthorizationControllerDe
         completion?(assertion)
     }
 
-    @available(macOS 12.0, *)
+    @available(macOS 10.15, *)
     func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
         guard #available(macOS 13.0, *), let credential = authorization.credential as? ASAuthorizationPlatformPublicKeyCredentialAssertion else { return }
         finish(PlatformPasskeyAssertion(credentialID: credential.credentialID, clientDataJSON: credential.rawClientDataJSON, authenticatorData: credential.rawAuthenticatorData, signature: credential.signature, userID: credential.userID))
     }
 
-    @available(macOS 12.0, *)
+    @available(macOS 10.15, *)
     func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
         finish(nil)
     }
 
-    @available(macOS 12.0, *)
+    @available(macOS 10.15, *)
     func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
         pending!.anchor
     }
