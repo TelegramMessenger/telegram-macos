@@ -84,7 +84,7 @@ fn what_cannot_be_drawn_yet_is_told() {
     let bodies = [
         "<text x='9' y='30'>text</text>",
         "<mask id='a'><text x='9' y='30'>text</text></mask><g mask='url(#a)'><circle r='50'/></g>",
-        "<filter id='a'><feGaussianBlur stdDeviation='3'/></filter><circle r='50' filter='url(#a)'/>",
+        "<filter id='a'><feDisplacementMap in='SourceGraphic' in2='SourceGraphic' scale='5'/></filter><circle cx='50' cy='50' r='32' filter='url(#a)'/>",
         &format!("{pattern}<circle r='50' fill='url(#a)'/>"),
         "<marker id='a' markerWidth='9' markerHeight='9'><text x='1' y='6'>Point</text></marker><path d='M9 9h50' marker-end='url(#a)'/>",
     ];

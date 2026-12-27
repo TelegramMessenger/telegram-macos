@@ -104,7 +104,11 @@ fn read(level: Levels) -> Color {
 
 pub(super) fn level(color: Color) -> Levels {
     let highest = if color[3] >= 0.0 { color[3].min(1.0) } else { 0.0 };
-    color.map(|value| ((value.max(0.0).min(highest) * 65535.0 + 8_388_608.0).to_bits()) as u16)
+    color.map(|value| rounded_level(value.max(0.0).min(highest) * 65535.0))
+}
+
+pub(super) fn rounded_level(value: f32) -> u16 {
+    (value + 8_388_608.0).to_bits() as u16
 }
 
 pub(super) fn allows_pixels(budget: &mut Budget, pixels: usize) -> bool {

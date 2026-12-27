@@ -132,7 +132,8 @@ impl<'a> Painter<'a> {
                 low: view.low.map(|value| (value + 0.001).floor()),
                 high: view.high.map(|value| (value - 0.001).ceil()),
             });
-            let mut space = Space { scale, origin, room: PixelBox { low: [-100_000_000; 2], high: [100_000_000; 2] } };
+            let mut space =
+                Space { scale, origin, room: PixelBox { low: [-100_000_000; 2], high: [100_000_000; 2] }, most_blur };
             let Some(draft) = self.filter_recipes(specs, spot, space)? else {
                 return Some(Filter::Empty);
             };

@@ -6,7 +6,7 @@ use super::tint::{self, Tint};
 use super::tree::Tree;
 use super::words::{Blend, Kind, Name};
 use crate::number::{number, starts_number};
-use crate::scan::byte;
+use crate::scan::{byte, is_space, trimmed, words};
 use path_raster::Point;
 use std::collections::HashMap;
 
@@ -15,6 +15,7 @@ pub(super) struct Space {
     pub scale: Point,
     pub origin: Point,
     pub room: PixelBox,
+    pub most_blur: f64,
 }
 
 impl Space {
@@ -74,6 +75,31 @@ impl<'a> Recipe<'a> {
         self.rects.push(rect.unwrap_or(Rect::EMPTY));
     }
 
+    fn blur(&mut self, source: usize, size: Point, rect: Option<Rect>, linear: bool) {
+        self.add(Operation::Blur { size: size[0].min(self.space.most_blur), axis: 0 }, vec![source], rect, linear);
+        self.add(
+            Operation::Blur { size: size[1].min(self.space.most_blur), axis: 1 },
+            vec![self.source(None)],
+            rect,
+            linear,
+        );
+    }
+
+    fn shadow(&mut self, source: usize, size: Point, offset: Point, tint: Tint, rect: Option<Rect>, linear: bool) {
+        let size = [0, 1].map(|i| size[i] * self.space.scale[i].abs());
+        let offset = [0, 1].map(|i| offset[i] * self.space.scale[i]);
+        self.blur(source, size, self.rect, linear);
+        self.add(Operation::Move(offset), vec![self.source(None)], self.rect, linear);
+        self.add(Operation::Tint(tint), vec![self.source(None)], self.rect, linear);
+        self.add(Operation::Merge, vec![self.source(None), source], rect, linear);
+    }
+
+    fn remember(&mut self, result: Option<&'a [u8]>) {
+        if let Some(result) = result {
+            self.names.insert(result, self.steps.len() + FIRST_STEP - 1);
+        }
+    }
+
     pub fn element(&mut self, tree: &'a Tree, index: usize, look: &Look) -> bool {
         let attribute = |name| tree.attribute(index, name);
         let raw = |name| attribute(name).unwrap_or_default();
@@ -83,16 +109,34 @@ impl<'a> Recipe<'a> {
         let linear = look.is_linear_filter;
         let size = if self.units.is_box { self.units.bounds.size() } else { [1.0; 2] };
         let scale = [0, 1].map(|i| size[i] * self.space.scale[i]);
-        let op = match tree.elements()[index].kind {
+        let mut flood = look.own.flood_color.tint(look.color).unwrap_or(tint::CLEAR);
+        flood[3] *= look.own.flood_opacity;
+        let kind = tree.elements()[index].kind;
+        if matches!(kind, Kind::GaussianBlur | Kind::DropShadow) {
+            let rect = self.area(&sources, attribute);
+            let blur = attribute(Name::StdDeviation).map(pair);
+            if kind == Kind::GaussianBlur {
+                let blur = blur.unwrap_or([0.0; 2]);
+                let sizes = [0, 1].map(|i| blur[i].max(0.0) * scale[i].abs());
+                self.blur(source, sizes, rect, linear);
+            } else {
+                let blur = blur.unwrap_or([2.0; 2]);
+                let offset = [Name::Dx, Name::Dy].map(|name| attribute(name).map_or(2.0, number));
+                let blur = [0, 1].map(|i| blur[i].max(0.0) * size[i]);
+                let offset = [0, 1].map(|i| offset[i] * size[i]);
+                self.shadow(source, blur, offset, flood, rect, linear);
+            }
+            self.remember(attribute(Name::Result));
+            return true;
+        }
+        let op = match kind {
             Kind::Offset => {
                 let offset = [number(raw(Name::Dx)) * scale[0], number(raw(Name::Dy)) * scale[1]];
                 Operation::Move(offset)
             }
             Kind::Flood => {
                 sources.clear();
-                let mut tint = look.own.flood_color.tint(look.color).unwrap_or(tint::CLEAR);
-                tint[3] *= look.own.flood_opacity;
-                Operation::Flood(tint)
+                Operation::Flood(flood)
             }
             Kind::Merge => {
                 sources = tree
@@ -141,9 +185,7 @@ impl<'a> Recipe<'a> {
                     child.map_or(Transfer::Identity, |child| transfer(tree, child))
                 })))
             }
-            Kind::GaussianBlur
-            | Kind::Morphology
-            | Kind::DropShadow
+            Kind::Morphology
             | Kind::Turbulence
             | Kind::EffectImage
             | Kind::DisplacementMap
@@ -154,9 +196,7 @@ impl<'a> Recipe<'a> {
         };
         let area = self.area(if matches!(op, Operation::Tile(_)) { &[] } else { &sources }, attribute);
         self.add(op, sources, area, linear);
-        if let Some(result) = attribute(Name::Result) {
-            self.names.insert(result, self.steps.len() + FIRST_STEP - 1);
-        }
+        self.remember(attribute(Name::Result));
         true
     }
 
@@ -167,7 +207,20 @@ impl<'a> Recipe<'a> {
         Some(self.units.rect(standard, attribute))
     }
 
-    pub fn function(&mut self, name: &[u8], values: &[u8], _color: Tint) -> bool {
+    pub fn function(&mut self, name: &[u8], values: &[u8], color: Tint) -> bool {
+        let source = self.source(None);
+        if name == b"blur" {
+            let size = self.units.length(values, 0).unwrap_or_default();
+            if words(values).count() > 1 || size != 0.0 && (size < 0.0 || values.last().is_some_and(u8::is_ascii_digit))
+            {
+                return false;
+            }
+            self.blur(source, self.space.scale.map(|side| side.abs() * size), self.rect, false);
+            return true;
+        }
+        if name == b"drop-shadow" {
+            return self.function_shadow(source, values, color);
+        }
         let mut amount = 1.0;
         if starts_number(byte(values, 0)) {
             amount = number(values).max(0.0) as f32;
@@ -225,9 +278,61 @@ impl<'a> Recipe<'a> {
             }
             _ => return false,
         };
-        self.add(operation, vec![self.source(None)], self.rect, false);
+        self.add(operation, vec![source], self.rect, false);
         true
     }
+
+    fn function_shadow(&mut self, source: usize, mut values: &[u8], color: Tint) -> bool {
+        let mut lengths = Vec::new();
+        let mut tint = None;
+        for _ in 0..4 {
+            if values.is_empty() {
+                break;
+            }
+            let mut depth = 0;
+            let end = values
+                .iter()
+                .position(|&byte| {
+                    if byte == b'(' {
+                        depth += 1;
+                    }
+                    if byte == b')' {
+                        depth -= 1;
+                    }
+                    is_space(byte) && depth == 0
+                })
+                .unwrap_or(values.len());
+            let word = &values[..end];
+            let next = if word.eq_ignore_ascii_case(b"currentcolor") { Some(color) } else { tint::parse(word) };
+            if let Some(next) = next {
+                if tint.is_some() {
+                    return false;
+                }
+                tint = Some((lengths.len(), next));
+            } else if let Some(length) = self.units.length(word, 0) {
+                lengths.push(length);
+            } else {
+                return false;
+            }
+            values = trimmed(&values[end..]).1;
+        }
+        if !values.is_empty()
+            || !matches!(lengths.len(), 2 | 3)
+            || tint.is_some_and(|(index, _)| index != 0 && index != lengths.len())
+        {
+            return false;
+        }
+        let blur = lengths.get(2).copied().unwrap_or_default().max(0.0);
+        let tint = tint.map_or(color, |(_, tint)| tint);
+        self.shadow(source, [blur; 2], [lengths[0], lengths[1]], tint, self.rect, false);
+        true
+    }
+}
+
+fn pair(text: &[u8]) -> Point {
+    let mut items = numbers(text);
+    let first = items.next().unwrap_or_default();
+    [first, items.next().unwrap_or(first)]
 }
 
 fn numbers(text: &[u8]) -> impl Iterator<Item = f64> + '_ {

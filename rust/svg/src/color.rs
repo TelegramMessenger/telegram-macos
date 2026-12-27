@@ -19,6 +19,7 @@ mod recipe;
 mod region;
 mod shade;
 mod sheet;
+mod sweep;
 mod texture;
 mod tint;
 mod tree;

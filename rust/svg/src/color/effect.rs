@@ -68,6 +68,8 @@ pub(super) enum Operation {
     Tile(PixelBox),
     Move(Point),
     Flood(Tint),
+    Tint(Tint),
+    Blur { size: f64, axis: usize },
     Join(Joint),
     Sum(Color),
     Blend(Blend),
@@ -87,6 +89,11 @@ impl Effect {
         match self.operation {
             Operation::Tile(_) => None,
             Operation::Move(offset) => Some(offset.map(|side| side.abs() + 1.0)),
+            Operation::Blur { size, axis } => {
+                let mut reach = [0.0; 2];
+                reach[axis] = size * 3.0 + 2.0;
+                Some(reach)
+            }
             _ => Some([0.0; 2]),
         }
     }
@@ -153,6 +160,11 @@ impl Effect {
             }
             Operation::Tile(tile) => inputs[0].tiled(*tile, area, budget),
             Operation::Move(offset) => inputs[0].moved(*offset, area, budget),
+            Operation::Blur { size, axis } => inputs[0].blurred(*size, area.axis(*axis), budget),
+            Operation::Tint(tint) => {
+                let color = self.light(*tint);
+                inputs[0].mapped(area, self.linear, budget, 2, |light| color.map(|value| value * light[3]))
+            }
             Operation::Flood(tint) => {
                 let area = if tint[3] > 0.0 { area } else { PixelBox::EMPTY };
                 let pixel = level(self.light(*tint));
