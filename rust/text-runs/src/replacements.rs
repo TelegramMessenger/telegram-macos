@@ -40,7 +40,7 @@ pub fn embed(text: &str, entities: &[Entity<'_>], syntax: &[Range<i64>]) -> Mess
     replace(text, entities, syntax, true)
 }
 
-fn utf16_len(text: &str) -> i64 {
+pub(crate) fn utf16_len(text: &str) -> i64 {
     if text.is_ascii() {
         return text.len() as i64;
     }
