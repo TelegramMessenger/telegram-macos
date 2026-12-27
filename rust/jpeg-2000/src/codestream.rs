@@ -1,7 +1,9 @@
 use crate::packets::Order;
 
-const MOST_COMPONENTS: usize = 40;
+pub(crate) const MOST_COMPONENTS: usize = 40;
+const MOST_CHANGES: usize = 256;
 const MOST_LEVELS: usize = 32;
+const MOST_BANDS: usize = 3 * MOST_LEVELS + 1;
 const LARGEST: u32 = 1 << 30;
 
 #[derive(Clone, Copy)]
@@ -164,6 +166,9 @@ impl Settings {
                     self.own_changes = true;
                 }
                 while input.0.len() >= 7 {
+                    if self.changes.len() == MOST_CHANGES {
+                        return None;
+                    }
                     let (level, component) = (input.byte()?, input.byte()?);
                     let layers = input.word()?;
                     let (last_level, last_component, order) = (input.byte()?, input.byte()?, input.byte()?);
@@ -212,8 +217,8 @@ fn steps(input: &mut Input<'_>) -> Option<Steps> {
     let first = input.byte()?;
     let kind = first & 31;
     let sizes = match kind {
-        0 => input.0.iter().map(|&b| b.into()).collect(),
-        1 | 2 => input.0.as_chunks().0.iter().map(|&b| u16::from_be_bytes(b)).collect(),
+        0 => input.0.iter().take(MOST_BANDS).map(|&b| b.into()).collect(),
+        1 | 2 => input.0.as_chunks().0.iter().take(MOST_BANDS).map(|&b| u16::from_be_bytes(b)).collect(),
         _ => return None,
     };
     Some(Steps { kind, guard: u32::from(first >> 5), sizes })

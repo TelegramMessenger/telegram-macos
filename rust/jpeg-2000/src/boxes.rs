@@ -1,4 +1,4 @@
-use crate::codestream::Input;
+use crate::codestream::{Input, MOST_COMPONENTS};
 
 const START: [u8; 4] = [0xff, 0x4f, 0xff, 0x51];
 
@@ -59,6 +59,7 @@ impl<'a> Container<'a> {
                         .as_chunks::<4>()
                         .0
                         .iter()
+                        .take(MOST_COMPONENTS)
                         .map(|&[high, low, mapped, column]| {
                             (usize::from(u16::from_be_bytes([high, low])), (mapped == 1).then_some(column.into()))
                         })
@@ -124,6 +125,7 @@ fn uses(body: &[u8]) -> Vec<(usize, Use)> {
         .as_chunks::<6>()
         .0
         .iter()
+        .take(MOST_COMPONENTS)
         .map(words)
         .map(|[channel, kind, target]| {
             let used = match (kind, target) {

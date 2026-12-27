@@ -116,7 +116,7 @@ fn a_scan_that_is_too_large_for_the_memory_is_drawn_smaller() {
     let draw = |fields, memory| limited((8, 8), (8, 8), &[(fields, &GRAY)], PAGE_WORK, memory);
     let empty = paint((8, 8), (8, 8), &[(SCAN, &[])], PAGE_WORK).unwrap();
     let whole = draw(SCAN, MOST_HELD).unwrap();
-    let mut kinds: Vec<_> = (0..4_000).step_by(20).filter_map(|memory| draw(SCAN, memory)).collect();
+    let mut kinds: Vec<_> = (0..20_000).step_by(20).filter_map(|memory| draw(SCAN, memory)).collect();
     kinds.dedup();
     assert_eq!((kinds.len(), &kinds[0], &kinds[3]), (4, &empty, &whole));
     assert!(kinds[2].iter().zip(&whole).all(|(a, b)| a.abs_diff(*b) <= 40));

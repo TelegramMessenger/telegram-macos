@@ -10,6 +10,8 @@ use crate::{
 };
 
 const MOST_PRECINCTS: usize = 1 << 20;
+const PRECINCT_SIZE: usize = 96;
+const LEVEL_WORK: usize = 64;
 const GROUP: usize = 96;
 const PART: usize = 64;
 
@@ -66,6 +68,9 @@ fn tile(
     if tile.parts.is_empty() || area.count() == 0 {
         return Ok(());
     }
+    if !limits.spend(stream.settings.changes.len()) {
+        return Err(Stopped);
+    }
     let mut settings = stream.settings.clone();
     if tile.markers.iter().any(|&(marker, body)| settings.read(marker, body, true).is_none()) {
         return Ok(());
@@ -75,6 +80,9 @@ fn tile(
     let mut left = MOST_PRECINCTS;
     for (index, part) in settings.parts.iter().enumerate() {
         let Part { style: Some((_, style)), steps: Some((_, steps)), shift } = part else { return Ok(()) };
+        if !limits.spend((style.levels + 1) * LEVEL_WORK) {
+            return Err(Stopped);
+        }
         let place = stream.component_area(index, area, 0);
         let Some(built) = build(&stream.components[index], place, style, steps, &mut left) else { return Ok(()) };
         if style.levels < halvings {
@@ -93,7 +101,7 @@ fn tile(
     let packed = [headers.as_slice(), &tile.packed].into_iter().find(|bytes| !bytes.is_empty());
     let modes: Vec<_> = styles.iter().map(|(style, _)| style.modes).collect();
     let kept: Vec<_> = styles.iter().map(|(style, _)| style.levels + 1 - halvings).collect();
-    let mut packets = Packets::new(&data, packed, area, held, limits);
+    let mut packets = Packets::new(&data, packed, area, held + (MOST_PRECINCTS - left) * PRECINCT_SIZE, limits);
     let whole =
         Change { order: settings.order, layers: settings.layers, levels: (0, usize::MAX), components: (0, usize::MAX) };
     let changes = if settings.changes.is_empty() { &[whole][..] } else { &settings.changes };
@@ -106,8 +114,8 @@ fn tile(
     if packets.stopped {
         return Err(Stopped);
     }
+    let mut used = packets.held;
     let mut values = Vec::new();
-    let mut used = held;
     for ((levels, &(style, shift)), &kept) in levels.iter_mut().zip(&styles).zip(&kept) {
         levels.truncate(kept);
         let count = levels[kept - 1].area.count();

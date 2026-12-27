@@ -5,11 +5,12 @@ use crate::{
     codestream::{Area, Change},
 };
 
-const MOST_BLOCKS: usize = 1 << 20;
 const MOST_PASSES: u32 = 120;
 const MOST_PLANES: usize = 100;
-const BLOCK_SIZE: usize = 80;
-const PIECE_SIZE: usize = 24;
+const GRID_SIZE: usize = 480;
+const BLOCK_SIZE: usize = 256;
+const PIECE_SIZE: usize = 32;
+const ROW_SIZE: usize = 16;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Order {
@@ -231,14 +232,12 @@ pub(crate) struct Packets<'a, L> {
     pub held: usize,
     at: usize,
     head: usize,
-    blocks: usize,
-    pieces: usize,
     pub stopped: bool,
 }
 
 impl<'a, L: Limits> Packets<'a, L> {
     pub fn new(data: &'a [u8], packed: Option<&'a [u8]>, tile: Area, held: usize, limits: &'a mut L) -> Self {
-        Self { data, packed, tile, limits, held, at: 0, head: 0, blocks: 0, pieces: 0, stopped: false }
+        Self { data, packed, tile, limits, held, at: 0, head: 0, stopped: false }
     }
 
     pub fn read(&mut self, planes: &mut [Vec<Level>], modes: &[u8], kept: &[usize], change: Change) -> Option<()> {
@@ -247,8 +246,8 @@ impl<'a, L: Limits> Packets<'a, L> {
         let levels = levels.0..levels.1.min(most);
         let components = components.0..components.1.min(planes.len());
         let mut row = |packets: &mut Self, component: usize, level: usize, layer: usize| {
-            packets.spend(1)?;
-            let Some(place) = planes[component].get_mut(level) else { return Some(()) };
+            let Some(place) = planes[component].get_mut(level) else { return packets.spend(1) };
+            packets.spend(place.precincts.len() + 1)?;
             (0..place.precincts.len())
                 .try_for_each(|index| packets.packet(place, index, layer, modes[component], level < kept[component]))
         };
@@ -268,6 +267,9 @@ impl<'a, L: Limits> Packets<'a, L> {
                 }
             }
             _ => {
+                let chosen = planes.iter().take(components.end).skip(components.start);
+                let chosen = chosen.flat_map(|place| place.iter().take(levels.end).skip(levels.start));
+                self.spend(1 + chosen.map(|level| level.precincts.len() * 16).sum::<usize>())?;
                 for (_, component, level, index) in route(planes, order, levels, components, self.tile) {
                     let place = &mut planes[component][level];
                     for layer in 0..layers {
@@ -301,8 +303,7 @@ impl<'a, L: Limits> Packets<'a, L> {
         let size = if bits.bit()? == 1 { self.header(level, index, layer, modes, &mut bits, &mut added)? } else { 0 };
         *(if self.packed.is_some() { &mut self.head } else { &mut self.at }) = bits.end();
         if kept {
-            self.pieces += added.len();
-            self.hold()?;
+            self.hold(added.len() * PIECE_SIZE)?;
             for (grid, block, mut piece) in added {
                 piece.at = piece.at.saturating_add(self.at).min(self.data.len());
                 piece.size = piece.size.min((self.data.len() - piece.at) as u32);
@@ -313,8 +314,9 @@ impl<'a, L: Limits> Packets<'a, L> {
         self.packed.map_or(self.at < self.data.len(), |packed| self.head < packed.len()).then_some(())
     }
 
-    fn hold(&mut self) -> Option<()> {
-        self.stopped |= !self.limits.hold(self.held + self.blocks * BLOCK_SIZE + self.pieces * PIECE_SIZE);
+    fn hold(&mut self, bytes: usize) -> Option<()> {
+        self.held += bytes;
+        self.stopped |= !self.limits.hold(self.held);
         (!self.stopped).then_some(())
     }
 
@@ -328,11 +330,13 @@ impl<'a, L: Limits> Packets<'a, L> {
         added: &mut Vec<(usize, usize, Piece)>,
     ) -> Option<usize> {
         if level.precincts[index].grids.is_empty() {
-            self.blocks += level.areas(index).map(|area| places(area, level.block).count()).sum::<usize>();
-            if self.blocks > MOST_BLOCKS {
-                return None;
-            }
-            self.hold()?;
+            let sizes = level.areas(index).map(|area| {
+                let places = places(area, level.block);
+                GRID_SIZE + places.count() * BLOCK_SIZE + places.width() * area.height() * ROW_SIZE
+            });
+            let size = sizes.sum();
+            self.spend(size / 8)?;
+            self.hold(size)?;
             level.precincts[index].grids = level.areas(index).map(|area| Grid::new(area, level.block)).collect();
         }
         let mut body = 0usize;
