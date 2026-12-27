@@ -47,8 +47,8 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19556 | Legend | 266 | 142 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19440 | Legend | 877 | 140 | 3574 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19594 | Legend | 267 | 142 | 4877 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19478 | Legend | 878 | 140 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10832 | Legend | 170 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -66,7 +66,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 17 | [@vezmenov](https://github.com/vezmenov) | 3282 | Legend | 98 | 15 | 154 |
 | 18 | [@null00x](https://github.com/null00x) | 3240 | Legend | 59 | 26 | 651 |
 | 19 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
-| 20 | [@Zebatuq](https://github.com/Zebatuq) | 2854 | Legend | 73 | 16 | 30 |
+| 20 | [@Zebatuq](https://github.com/Zebatuq) | 2869 | Legend | 74 | 16 | 30 |
 | 21 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 22 | [@korolevpavel](https://github.com/korolevpavel) | 2479 | Legend | 125 | 6 | 214 |
 | 23 | [@Ampermetorka](https://github.com/Ampermetorka) | 2363 | Legend | 53 | 22 | 76 |
@@ -167,11 +167,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 118 | [@maximlafe](https://github.com/maximlafe) | 210 | Regular | 8 | 0 | 3 |
 | 119 | [@07MAXQ](https://github.com/07MAXQ) | 207 | Regular | 14 | 0 | – |
 | 120 | [@MrJackcall](https://github.com/MrJackcall) | 201 | Regular | 32 | 1 | 18 |
-| 121 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
-| 122 | [@quatr3ll](https://github.com/quatr3ll) | 169 | Regular | 16 | 0 | – |
-| 123 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
-| 124 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
-| 125 | [@Danechka17](https://github.com/Danechka17) | 164 | Regular | 15 | 0 | 3 |
+| 121 | [@Danechka17](https://github.com/Danechka17) | 179 | Regular | 16 | 0 | 3 |
+| 122 | [@abubakrmmarufov-tech](https://github.com/abubakrmmarufov-tech) | 175 | Regular | 10 | 1 | 3 |
+| 123 | [@quatr3ll](https://github.com/quatr3ll) | 169 | Regular | 16 | 0 | – |
+| 124 | [@mrzavhorodnii](https://github.com/mrzavhorodnii) | 166 | Regular | 7 | 2 | – |
+| 125 | [@divefoojewi](https://github.com/divefoojewi) | 164 | Regular | 10 | 0 | 55 |
 | 126 | [@MrMeddox](https://github.com/MrMeddox) | 161 | Regular | 11 | 0 | – |
 | 127 | [@Plausha2267](https://github.com/Plausha2267) | 160 | Regular | 5 | 2 | – |
 | 128 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 157 | Regular | 19 | 0 | 6 |
