@@ -19,3 +19,22 @@ test "too many resets are named with and without a date" {
     expectCall("ui.toast", count: 3)
     expectCall("ui.toast", args: ["Attempts exceeded, please try again later."], count: 1)
 }
+
+test "a reset that has to wait does not show the password as removed" {
+    handle("resetDone", args: [["result": "waiting", "at": 1765803600]])
+    expectCall("ui.publish", args: [["settings.twostep", ["mode": "access"], true, true]])
+    expectCall("ui.publish", count: 1)
+}
+
+test "a finished reset shows the password as removed" {
+    handle("resetDone", args: [["result": "done", "at": 0]])
+    expectCall("ui.publish", args: [["settings.twostep", ["mode": "access", "config": notSet()], true, true]])
+    expectCall("ui.publish", count: 1)
+}
+
+test "a declined or refused reset leaves the page as it is" {
+    handle("resetDone", args: [["result": "declined", "at": 0]])
+    handle("resetDone", args: [["result": "limit", "at": 1765803600]])
+    handle("resetDone", args: [["result": "error", "at": 0]])
+    expectCall("ui.publish", count: 0)
+}
