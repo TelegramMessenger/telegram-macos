@@ -54,7 +54,7 @@ impl SignedFile {
             Some(Self {
                 message: i32::try_from(message).ok().filter(|message| *message > 0)?,
                 size: usize::try_from(size).ok().filter(|size| (1..=MAX_ARCHIVE).contains(size))?,
-                sha256: has_digest_length(&sha256).then(|| lowercase(&sha256))?,
+                sha256: has_digest_length(&sha256).then(|| lowercase(sha256))?,
                 signature: decode_signature(&signature)?,
             })
         };
