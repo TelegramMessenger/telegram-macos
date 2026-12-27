@@ -1,5 +1,24 @@
 use crate::{MAXIMUM_DURATION, STEP, smaller};
 
+const SAMPLE_STEP: f64 = STEP / 4.0;
+const SAMPLE_COUNT: usize = {
+    let (mut t, mut count) = (0.0, 0);
+    while t <= MAXIMUM_DURATION {
+        count += 1;
+        t += SAMPLE_STEP;
+    }
+    count
+};
+static SAMPLE_TIMES: [f64; SAMPLE_COUNT] = {
+    let mut times = [0.0; SAMPLE_COUNT];
+    let mut i = 1;
+    while i < SAMPLE_COUNT {
+        times[i] = times[i - 1] + SAMPLE_STEP;
+        i += 1;
+    }
+    times
+};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spring {
     pub omega: f64,
@@ -43,14 +62,26 @@ impl Spring {
         if x0 == 0.0 && v0 == 0.0 {
             return 0.0;
         }
-        let step = STEP / 4.0;
-        let (mut last_outside, mut t) = (0.0, 0.0);
-        while t <= MAXIMUM_DURATION {
-            if self.solve(t, x0, v0).0.abs() > tolerance {
-                last_outside = t;
+        let mut times = &SAMPLE_TIMES[..];
+        let (w, z) = (self.omega, self.damping);
+        if w > 0.0 && z > 0.0 && z <= 1.0 + 1e-6 && tolerance > 0.0 {
+            let (decay, amplitude) = if z < 1.0 - 1e-6 {
+                let wd = w * (1.0 - z * z).sqrt();
+                let b = (v0 + z * w * x0) / wd;
+                (z * w, x0.abs() + b.abs())
+            } else {
+                (w, x0.abs() + (v0 + w * x0).abs() * MAXIMUM_DURATION)
+            };
+            if amplitude.is_finite() {
+                let end = times.partition_point(|&t| amplitude * (-decay * t).exp() >= tolerance);
+                times = &times[..end];
             }
-            t += step;
         }
-        if last_outside == 0.0 && x0.abs() <= tolerance { 0.0 } else { smaller(MAXIMUM_DURATION, last_outside + step) }
+        for &t in times.iter().rev() {
+            if self.solve(t, x0, v0).0.abs() > tolerance {
+                return smaller(MAXIMUM_DURATION, t + SAMPLE_STEP);
+            }
+        }
+        if x0.abs() <= tolerance { 0.0 } else { SAMPLE_STEP }
     }
 }
