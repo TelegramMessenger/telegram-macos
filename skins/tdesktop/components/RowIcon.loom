@@ -57,6 +57,13 @@ component RowIcon(name, tile = "") {
     ZStack {
         if tile == "deviceAction" {
             Image("td_audio_panel_close").tint("grayIcon").hoverTint("rowText").frame(width: 24, height: 24).accessibility(role: "none")
+        } else if name == "icon.chatFilterAdd" {
+            ZStack {
+                ZStack {
+                    ZStack {}.frame(width: 10, height: 2).background("white").cornerRadius(1)
+                    ZStack {}.frame(width: 2, height: 10).background("white").cornerRadius(1)
+                }.frame(width: 20, height: 20).background("accent").cornerRadius(10)
+            }.frame(width: 24, height: 24).offset(x: -4).margin(trailing: 14).accessibility(role: "none")
         } else if startsWith(name, "icon.device.") {
             let size = tile == "deviceRow" ? 42 : 70
             let device = split(name, ".")[2]

@@ -371,7 +371,7 @@ component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, row
         if canAdd {
             ZStack(alignment: .bottom) {
                 Row(id: addId, height: 41) {
-                    ThumbIcon(name: "icon.chatFilterAdd", textInset: 46, thumbInset: 4, height: 41, id: addId + ".icon")
+                    ThumbIcon(name: "icon.chatFilterAdd", textInset: leadingFolderIcon() ? 38 : 46, thumbInset: leadingFolderIcon() ? 0 : 4, height: 41, id: addId + ".icon")
                     RowTitle(text: addTitle, color: "accent")
                     Spacer()
                 }.onTap { if kind == "include" { folderEditor.addInclude() } else { folderEditor.addExclude() } }
