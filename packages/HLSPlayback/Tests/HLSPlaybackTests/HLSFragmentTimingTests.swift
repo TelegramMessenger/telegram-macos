@@ -302,15 +302,15 @@ final class HLSFragmentTimingTests: XCTestCase {
         uniformOverflow.defaultDuration = 1000
         XCTAssertNil(HLSFragmentTiming.parse(self.part([uniformOverflow])))
 
-        var lateNegDefault = self.video()
-        lateNegDefault.compositionOffsets = [2000, 3000, 1000, UInt32(bitPattern: -1)]
-        XCTAssertNil(HLSFragmentTiming.parse(self.part([lateNegDefault, self.audio()])))
-
-        var lateNegVariable = self.video()
-        lateNegVariable.durations = [1000, 1000, 1000, 1000]
-        lateNegVariable.compositionOffsets = [2000, 3000, 1000, UInt32(bitPattern: -1)]
-        XCTAssertNil(HLSFragmentTiming.parse(self.part([lateNegVariable, self.audio()])))
-
+        for durations: [UInt32]? in [nil, [1000, 1000, 1000, 1000]] {
+            var video = self.video()
+            video.durations = durations
+            for index in [0, 3] {
+                video.compositionOffsets = [2000, 3000, 1000, 0]
+                video.compositionOffsets?[index] = UInt32(bitPattern: -1)
+                XCTAssertNil(HLSFragmentTiming.parse(self.part([video, self.audio()])))
+            }
+        }
         let subt = TrackSpec(trackId: 3, handler: "subt", sampleEntry: "tx3g", timescale: 1000, edits: [], defaultDuration: 500, baseDecodeTime: 0, durations: nil, compositionOffsets: nil, sampleCount: 4)
         let threeTracks = try XCTUnwrap(HLSFragmentTiming.parse(self.part([self.video(), self.audio(), subt])))
         XCTAssertEqual(threeTracks.video?.duration ?? 0.0, 4000.0 / 25000.0, accuracy: 1e-9)
