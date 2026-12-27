@@ -1363,9 +1363,9 @@ public final class PeerInfoSession<Context: AccountContextProtocol> {
         session.focusOriginAfterRelease = PeerInfoEditFocusOrigin(window)
     }
 
-
     public func escapeKeyAction() -> KeyHandlerResult {
         if state == .Edit {
+            guard page?.asksBeforeLeaving(then: { [weak self] in _ = self?.escapeKeyAction() }) != true else { return .invoked }
             updateArguments { $0.dismissEdition() }
             manageFlow?.finish(.cancelled)
             state = .Normal

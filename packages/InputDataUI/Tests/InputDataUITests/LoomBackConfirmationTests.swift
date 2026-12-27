@@ -185,6 +185,22 @@ final class LoomBackConfirmationTests: XCTestCase {
         pages.push(edited, false); XCTAssertTrue(pages.controller === above && replies.count == 1)
         replies.removeFirst()(.null); XCTAssertTrue(pages.controller === edited)
     }
+    func testAPageAsksForTheTextOfThePageInsideIt() throws {
+        let window = UITestBootstrap.window(800, 600), present = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = present; window.close() }
+        var replies: [(Value) -> Void] = []
+        LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in replies.append(reply) }
+        let outer = try LoomScreenController(source, environment: environment), inner = try LoomScreenController(source, environment: environment)
+        outer.sizingSection = inner
+        let pages = LoomNavigationHost(try LoomScreenController(source, environment: environment), window) { _ in false }
+        pages._frameRect = NSRect(x: 0, y: 0, width: 400, height: 300); window.contentView?.addSubview(pages.view)
+        pages.push(outer, false); XCTAssertFalse(pages.asksWhenReplaced)
+        inner.hasUnsavedInput = true; XCTAssertTrue(outer.hasUnsavedInput && pages.asksWhenReplaced)
+        pages.back(animated: false); XCTAssertTrue(pages.controller === outer && replies.count == 1)
+        replies.removeFirst()(.null); pages.back(animated: false)
+        XCTAssertTrue(pages.controller === outer && replies.count == 1); replies.removeFirst()(.record(["button": .string("ok")]))
+        XCTAssertFalse(pages.controller === outer)
+    }
     func testEveryWindowWithAFieldSaysWhatHappensToUnsavedText() throws {
         let silent = [
             "one short line": "ai.name ai.shortcut.input alerts.modal appearance.edittheme avatar.constructor business.linkname business.quickreplyname calls.groupsettings channel.addbot channel.admin channel.groupemojipack channel.groupstickerset channel.participant channel.visibility chat.rich_editor.code_language chat.rich_editor.formula chat.rich_editor.inline_button chat.savedtagname community.create input.number input.urlformatter media.story_link sessions.renamedevice settings.editAccountName settings.newtheme settings.privacy.messages.price settings.username stars.auctionbid stars.fragment_price stars.onchain_offer stickers.packtitle stories.media.albumname",

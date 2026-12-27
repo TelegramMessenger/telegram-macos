@@ -1248,6 +1248,25 @@ test "editing uses the draft once per session including cleared names and note f
     expect(note == "" && noteEntities == [])
 }
 
+test "a changed name or description is unsaved until it is put back, saved or given up" {
+    handle("updateEdit", args: [["session": 1, "cards": [["session": 1, "cards": [["fields": [["id": "title", "text": "Lab"], ["id": "about", "text": "Info"]]]]]]]])
+    expect(!hasEdits())
+    set(about: "Info and more")
+    expect(hasEdits())
+    handle("updateEdit", args: [["session": 1, "cards": [["session": 1, "cards": [["fields": [["id": "title", "text": "Lab"], ["id": "about", "text": "Info"]]]]]]]])
+    expect(hasEdits())
+    set(about: "Info")
+    expect(!hasEdits())
+    set(title: "")
+    expect(hasEdits())
+    handle("updateEdit", args: [["session": 1, "saving": true, "cards": [["session": 1, "cards": [["fields": [["id": "title", "text": "Lab"], ["id": "about", "text": "Info"]]]]]]]])
+    expect(!hasEdits())
+    handle("updateEdit", args: [nil])
+    expect(!hasEdits())
+    handle("updateEdit", args: [["session": 2, "cards": [["session": 2, "cards": [["fields": [["id": "title", "text": "Lab"], ["id": "about", "text": "Info"]]]]]]]])
+    expect(title == "Lab" && !hasEdits())
+}
+
 test "only a missing draft title defaults to the peer display name" {
     expect(editSeedField(["id": "title", "text": "Group"], ["title": nil]).text == "Group")
     expect(editSeedField(["id": "title", "text": "Group"], ["title": ""]).text == "")

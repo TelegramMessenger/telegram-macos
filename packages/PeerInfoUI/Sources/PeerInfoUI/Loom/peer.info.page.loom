@@ -123,6 +123,10 @@ state namesSession = nil
 state noteSession = nil
 state titleSession = nil
 state aboutSession = nil
+state seeded = [:]
+state unsaved = false from ui.unsaved(hasEdits())
+func typedFields() = ["names": [firstName, lastName], "note": note, "title": title, "about": about]
+func hasEdits() = !editSaving && editGradientSession != nil && any(keys(seeded), id => seeded[id] != typedFields()[id])
 
 func editSeedField(field, draft) {
     if draft == nil { return field }
@@ -390,22 +394,26 @@ on updateEdit(edit) {
             note = ""
             noteEntities = []
             namesSession = seed.session
+            seeded = [...seeded, "names": [firstName, lastName]]
         }
         let notes = fields.note[0]
         if notes != nil && seed.session != noteSession {
             note = notes.text ?? ""
             noteEntities = notes.entities ?? []
             noteSession = seed.session
+            seeded = [...seeded, "note": note]
         }
         let titleField = fields.title[0]
         if titleField != nil && seed.session != titleSession {
             title = titleField.text ?? titleField.peerTitle
             titleSession = seed.session
+            seeded = [...seeded, "title": title]
         }
         let aboutField = fields.about[0]
         if aboutField != nil && seed.session != aboutSession {
             about = aboutField.text
             aboutSession = seed.session
+            seeded = [...seeded, "about": about]
         }
     }
 }
