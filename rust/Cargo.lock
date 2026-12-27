@@ -37,6 +37,14 @@ name = "telegram-album-grid"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-animation-catalog"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+ "telegram-screen-updates",
+]
+
+[[package]]
 name = "telegram-assistant-motion"
 version = "0.1.0"
 
