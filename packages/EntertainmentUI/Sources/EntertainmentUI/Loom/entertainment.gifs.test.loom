@@ -286,6 +286,15 @@ test "GIF search offers the categories of the account in any language" {
     handle("selectCategory", args: ["5001"])
     expect(category.id == "5001")
     expectCall("gifs.search", args: ["loaded", "search", "❤️ 😍", "", 1, 0.2])
-    handle("closeSearch")
-    expect(category == nil && query == "")
+    handle("key", args: ["escape"])
+    expect(category == nil && query == "" && search == nil)
+}
+
+test "escape clears the typed search first and then leaves the key to the panel" {
+    set(query: "cat")
+    handle("key", args: ["escape"])
+    expect(query == "")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
 }
