@@ -13,6 +13,15 @@ test "a viewer search waits for the server before it says nothing was found" {
     expect(contains(element("emptySearch").text, "No Results Found") && contains(element("emptySearch").text, "\"harbour\""))
 }
 
+test "the viewer list loads before it says that nobody is in it" {
+    set(story: [...story, "channel": false, "timestamp": 86400, "expiresAt": 86401, "views": ["seen": 12]], page: ["rows": [], "loaded": 0, "total": 12, "pending": true])
+    expect(element("loading").exists && !element("empty").exists)
+    set(page: ["rows": [], "loaded": 0, "total": 0, "pending": false])
+    expect(!element("loading").exists && contains(element("empty").text, "Nobody has viewed"))
+    set(story: [...story, "expiresAt": 0])
+    expect(contains(element("empty").text, "becomes unavailable"))
+}
+
 test "a Premium change updates the expired viewer list" {
     set(story: [...story, "timestamp": 86401, "expiresAt": 0], isPremium: false)
     expect(expired())
