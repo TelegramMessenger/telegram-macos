@@ -14,15 +14,10 @@ import TelegramMedia
 import ThemeTestSupport
 import XCTest
 
-final class RunningCallTests: AccountPageTestCase, LoomWindowPresenter {
+final class RunningCallTests: AccountPageTestCase {
     private static var start: TelegramStart?
-    private var shown: [LoomPresentedWindow] = []
-
-    func present(_ window: LoomPresentedWindow) { if window !== Self.start?.window, !shown.contains(where: { $0 === window }) { shown.append(window) } }
-    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
-    func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-    func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-    func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
+    private let screens = GalleryWiringTests.Screens()
+    private var shown: [LoomPresentedWindow] { screens.shown.filter { $0 !== Self.start?.window } }
 
     private func settles(_ isReady: () -> Bool) -> Bool { Self.wait(until: isReady) }
 
@@ -60,7 +55,7 @@ final class RunningCallTests: AccountPageTestCase, LoomWindowPresenter {
         start.start(sample: folder.path)
         XCTAssertTrue(settles { StartContext.current != nil })
         let context = try XCTUnwrap(StartContext.current), shared = context.sharedContext, first = context.account.id
-        LoomPresentedWindow.presenter = self
+        LoomPresentedWindow.presenter = screens
 
         let starting = ChatNavigationHooks.startPhoneCall(context, AccountMediaTests.friend, false)
         defer { starting.dispose() }
