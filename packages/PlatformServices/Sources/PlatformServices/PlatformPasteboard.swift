@@ -64,6 +64,7 @@ public extension PlatformPasteboardReading {
 }
 
 public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
+    func deferredPNG() -> (() -> Data?)?
     var pasteboardItems: [PlatformPasteboardItem] { get }
     var canReadImage: Bool { get }
     var changeCount: Int { get }
@@ -80,6 +81,7 @@ public protocol PlatformPasteboard: AnyObject, PlatformPasteboardReading {
 }
 
 public extension PlatformPasteboard {
+    func deferredPNG() -> (() -> Data?)? { nil }
     @discardableResult func clearContents() -> Int { declareTypes([]) }
 
     @discardableResult func setString(_ string: String, forType type: PlatformPasteboardType) -> Bool {
