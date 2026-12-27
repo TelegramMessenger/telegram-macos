@@ -198,7 +198,12 @@ def tracked(path, resource=False, required=frozenset()):
     return found
 
 
-def fingerprint(sources, version, name):
+def helper_environment(package):
+    # These standalone service packages don't link the combined window library.
+    return {"TELEGRAM_RUST_STANDALONE": "1"} if package in {"DocumentXPC", "TelegramXPC"} else {}
+
+
+def fingerprint(sources, version, package, name):
     try:
         manifests, folders, resources = sources.result()
         asked = {key for manifest in manifests for key in re.findall(r'environment\["(\w+)"\]', manifest.read_text(encoding="utf-8"))}
@@ -207,7 +212,8 @@ def fingerprint(sources, version, name):
         def read(path):
             return tracked(path, path in resources, folders.get(path, frozenset()))
 
-        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: os.environ.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
+        environment = os.environ | helper_environment(package)
+        return stamp.digest(paths, version, SYSTEM, platform.machine(), HELPER_FLAGS, {key: environment.get(key) for key in sorted(asked)}, native_stamps(manifests, asked), read=read)
     except (KeyError, LookupError, OSError, ValueError, subprocess.CalledProcessError) as reason:
         print(f"{name} is built in any case: {reason}", flush=True)
         return ""
@@ -219,7 +225,7 @@ def fingerprints(sources=None):
     sources, version = sources or LinkedSources(), run("swift", "--version", output=subprocess.PIPE)
     with ThreadPoolExecutor(max_workers=len(HELPERS)) as pool:
         pending = {(package, name): pool.submit(sources.of, ROOT / "packages" / package, name) for package, names in HELPERS.items() for name in names}
-        return {key: fingerprint(result, version, key[1]) for key, result in pending.items()}
+        return {key: fingerprint(result, version, *key) for key, result in pending.items()}
 
 
 def is_ready(folder, name, known):
@@ -236,11 +242,12 @@ def helpers_can_run(ready, output):
 
 def build_helper(package, name, ready, jobs):
     folder, shared = ROOT / "packages" / package, ready.parent.with_name("helpers-build")
-    built = products("release", "--scratch-path", shared, cwd=folder)
+    environment = helper_environment(package)
+    built = products("release", "--scratch-path", shared, cwd=folder, **environment)
     program = built / PROGRAM(name)
     forget_older(program)
     with short_folder(shared) as short:
-        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder)
+        run("swift", "build", "--product", name, *short, *HELPER_FLAGS, "--jobs", jobs, cwd=folder, **environment)
     check_executable(program)
     if ready.exists():
         shutil.rmtree(ready)
