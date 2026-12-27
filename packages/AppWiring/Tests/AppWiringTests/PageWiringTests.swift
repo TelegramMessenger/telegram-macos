@@ -723,7 +723,7 @@ final class PageWiringTests: WiringTestCase {
     }
 }
 
-private final class PendingPageServer: OfflineServer {
+final class PendingPageServer: OfflineServer {
     let methods: [String]
     let pending = Atomic<[NetworkEngineRequest]>(value: [])
     init(_ methods: String...) { self.methods = methods }

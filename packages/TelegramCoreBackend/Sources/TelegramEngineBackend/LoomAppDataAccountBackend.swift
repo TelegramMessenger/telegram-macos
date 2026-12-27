@@ -65,7 +65,6 @@ public struct LoomAppDataAccountHooks {
     }
     public var recommendation: (EnginePeer, Int32?) -> Value = { _, _ in .null }
     public var openMiniApp: (EnginePeer) -> Bool = { _ in false }
-    public var pickAutoremoveChats: (Int32, @escaping ([PeerId]) -> Signal<Never, NoError>) -> Void = { _, _ in }
     public package(set) var present: ([Peer], LoomCall) -> Void = { _, _ in }
 
     public static func balance(_ context: StarsContext?, force: Bool = false) -> Signal<StarsContext.State?, NoError> {
@@ -940,13 +939,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         default: return nil
         }
     }
-    static func applyToExisting(timeout: Int32, present: (Int32, @escaping ([EnginePeer.Id]) -> Signal<Never, NoError>) -> Void, setTimeouts: @escaping ([EnginePeer.Id], Int32) -> Void, applied: @escaping () -> Void) {
-        present(timeout) { peerIds in
-            setTimeouts(peerIds, timeout)
-            DispatchQueue.main.async(execute: applied)
-            return .complete()
-        }
-    }
     private func installedPackIds(_ namespace: ItemCollectionId.Namespace) -> Signal<Set<Int64>, NoError> {
         engine.data.subscribe(EngineItem.ItemCollections.InstalledPackIds(namespace: namespace)) |> map { Set($0.map(\.id)) } |> distinctUntilChanged
     }
@@ -1491,12 +1483,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
             let signal = write == .addMember ? manager?.addMember(peerId: id, memberId: member) : manager?.updateMemberBannedRights(peerId: id, memberId: member, bannedRights: rights)
             call.waiveTimeout()
             whenVisible(id, otherwise: { call.fail("failed") }) { [weak self] in self?.complete(call, signal ?? .complete()) }
-        case .applyTimer(let inputSeconds):
-            guard let seconds = Int32(Value.int(inputSeconds).text) else { return call.reply(false) }
-            call.waiveTimeout()
-            Self.applyToExisting(timeout: seconds, present: hooks.pickAutoremoveChats, setTimeouts: { [engine] ids, timeout in
-                _ = engine.peers.setChatMessageAutoremoveTimeouts(peerIds: ids, timeout: timeout).startStandalone()
-            }, applied: { call.reply(true) })
         case .importContact(let inputFirstName, let inputLastName, let inputPhone, let note, let inputNoteEntities):
             complete(call, engine.contacts.importContact(firstName: inputFirstName, lastName: inputLastName, phoneNumber: inputPhone,
                                                          noteText: note, noteEntities: hooks.textEntities(note, Value.list(inputNoteEntities))) |> take(1),
@@ -1593,18 +1579,6 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
                 guard key.isEmpty || info?.kind == "stickers" else { return call.fail("invalid") }
                 self.complete(call, self.engine.peers.updateGroupSpecificStickerset(peerId: peerId, info: info))
             }
-        case .verifyAge:
-            let bot = engine.data.get(EngineItem.Configuration.App()) |> castError(String.self) |> mapToSignal { [engine] config -> Signal<EnginePeer, String> in
-                guard let name = config.data?["verify_age_bot_username"] as? String, !name.isEmpty else { return .fail("failed") }
-                return engine.peers.resolvePeerByName(name: name, referrer: nil) |> castError(String.self) |> mapToSignal { result -> Signal<EnginePeer, String> in
-                    switch result {
-                    case .progress: return .complete()
-                    case let .result(peer): return peer.map { .single($0) } ?? .fail("failed")
-                    }
-                }
-            } |> take(1) |> deliverOnMainQueue
-            let open = hooks.openMiniApp
-            call.onCancel(bot.start(next: { peer in if open(peer) { call.reply() } else { call.fail("failed") } }, error: { call.fail(.string($0)) }).dispose)
         case .sendGiftOffer(let inputPeerId, let inputSlug, let inputCurrency, let inputAmount, let inputDuration, let inputFee):
             guard let id = Int64(inputPeerId).map(PeerId.init), let duration = Int32(exactly: inputDuration) else { return call.fail("invalid") }
             let currency: CurrencyAmount.Currency = inputCurrency == "TON" ? .ton : .stars

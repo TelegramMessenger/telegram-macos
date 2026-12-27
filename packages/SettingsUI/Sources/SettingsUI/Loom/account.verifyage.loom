@@ -1,4 +1,5 @@
 meta presentation = "modal"
+meta host = "SettingsUI.PrivacyFollowUpPage"
 meta button = "AgeVerification.Verify"
 meta buttonState = "button"
 meta returnKey = "primary"
