@@ -204,7 +204,7 @@ component ForumSidebarRow(chat, active, edge = false) {
             let side = directory ? 51 : (tokens.chatRowAvatar ?? 46)
             let plate = active ? "listSelection" : menuLit ? "chatListHover" : "card"
             let titleTop = directory ? 12 : (tokens.chatRowTitleTop ?? 10)
-            ChatListRowPlate(fill: plate).fillWidth().fillHeight()
+            ChatListRowPlate(fill: plate).fillWidth().fillHeight().pressOpacity(1).focusable(false).tapOnPress().onTap { emit("open", chat.id) }.id("row-plate-" + chat.id)
             HStack(spacing: (directory ? 75 : (tokens.chatRowTextLeading ?? 68)) - side - 10, alignment: .top) {
                 ZStack(alignment: .topLeading) {
                     if chat.topicIcon != "" { ZStack { ForumTopicIcon(chat: chat, active: active) }.frame(width: side, height: side) }

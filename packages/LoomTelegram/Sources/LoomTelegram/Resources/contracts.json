@@ -1991,11 +1991,18 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
+    "ChatIconTarget": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "Hit area of a header or composer icon button. The skin can draw its press feedback under the icon.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ScrollToBottom": {
       "family": "chat", "version": 2, "protected": false,
       "summary": "The round glass button over the chat history that scrolls down or jumps to the next mention, reaction or poll vote, with its icon and unread badge.",
       "parameters": ["kind", "count = 0"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"tap": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"scroller\", count: 3"
     },
     "VoiceMessage": {
@@ -8314,7 +8321,7 @@
       "family": "chatList", "version": 1, "protected": false,
       "summary": "The round glass scroll-to-top button over the chat list",
       "parameters": [],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "events": {"activate": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
     "SearchFieldOutline": {

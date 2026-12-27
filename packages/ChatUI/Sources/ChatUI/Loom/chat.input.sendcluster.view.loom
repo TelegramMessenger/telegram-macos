@@ -108,7 +108,9 @@ component ChatInputSendClusterSend(key, c, s, flight, capsule, shown, on, idp) {
                         ChatInputSendClusterBubble(c: c, idp: idp)
                     }
                     if on {
-                        ChatInputSendPressFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
+                        ChatIconTarget() {
+                            ChatInputSendPressFace(c: c, s: s, flight: flight, capsule: capsule, idp: idp)
+                        }
                             .pressScale(c.se ? 1.03 : 1)
                             .pressOpacity(1)
                             .accessibility(sendClusterSendLabel(c.editing, c.dictating), role: "button")
@@ -182,8 +184,11 @@ component ChatInputSendClusterPart(key, st) {
         if vo.built {
             ChatInputSendClusterSlot(c: c, p: vo, name: idp + "voice") {
                 if vo.on {
-                    ZStack(alignment: .topLeading) {
-                        ChatInputSendClusterVoiceGlyph(vo: vo, idp: idp)
+                    ChatIconTarget() {
+                        ZStack(alignment: .topLeading) {
+                            ChatInputSendClusterVoiceGlyph(vo: vo, idp: idp)
+                        }
+                            .frame(width: vo.w, height: vo.h)
                     }
                         .frame(width: vo.w, height: vo.h)
                         .pressOpacity(1)

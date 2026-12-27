@@ -1372,7 +1372,12 @@ func flatCluster(p, metrics) = p.saved && (headerTokens(metrics).peerSidebarWidt
 component FlatBar() {
     if doc.back.shown {
         ZStack(alignment: .topLeading) {
-            HeaderBack(p: back.icons == nil ? back : doc.back.close ? back.icons.close : back.icons.back, ns: "back|", close: back.icons != nil && doc.back.close)
+            ChatIconTarget() {
+                HeaderBack(p: back.icons == nil ? back : doc.back.close ? back.icons.close : back.icons.back, ns: "back|", close: back.icons != nil && doc.back.close)
+            }.frame(width: 40, height: 40)
+                .pressOpacity(1)
+                .accessibility(role: "none")
+                .onTap { emit("goBack", "bar|") }
                 .margin(leading: 7, top: (doc.back.h - 40) / 2)
         }.frame(width: doc.back.w, height: doc.back.h)
             .opacity(headerIconOpacity(stripMetrics))

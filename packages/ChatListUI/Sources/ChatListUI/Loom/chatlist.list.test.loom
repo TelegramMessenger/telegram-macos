@@ -324,6 +324,20 @@ test "compact skin rows show the forward arrow and the small pictures before the
     expect(element("forwarded-group").frame.x > element("forwarded-both").frame.x && element("media-group").frame.x == element("forwarded-group").frame.x + 18)
 }
 
+test "the plate of a dense skin row takes the press, so that the ripple of the skin shows on it" {
+    set(tokens: ["chatRowHeight": 62])
+    set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
+        ["id": "anna", "peerId": "1", "kind": "chat", "typing": "", "badge": "", "title": "Anna", "text": [["text": "See you"]]],
+        ["id": "boris", "peerId": "2", "kind": "chat", "typing": "", "badge": "", "title": "Boris", "text": [["text": "A photo"]]]
+    ]])
+    tap("row-plate-anna")
+    expectCall("app.activateRow", args: ["anna", "open"])
+    handle("rowMenuPick", args: [["selectChats", "anna", true]])
+    tap("row-plate-boris")
+    expect(element("marked-boris").exists)
+    expectCall("app.activateRow", args: ["boris", "open"], count: 0)
+}
+
 test "story rings use raw counters and keep forum and close-friends suffixes" {
     expect(storyRing(["story": ["total": 5, "unseen": 2, "closeFriends": true, "forum": true, "live": true]]) == "chatlist-ring:5:2:1fl")
     expect(storyRing(["story": ["total": 1, "unseen": 0]]) == "chatlist-ring:1:0:0")
