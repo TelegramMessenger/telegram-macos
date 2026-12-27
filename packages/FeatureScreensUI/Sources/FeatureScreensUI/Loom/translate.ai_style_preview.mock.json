@@ -1,8 +1,37 @@
 {
   "state": {"slug": "pirate", "styleTitle": "Pirate", "description": "Talk like a pirate.", "emojiFileIds": ["5"], "exampleCount": 3, "customSlugs": []},
   "scenarios": {
+    "emptyReply": {
+      "libraries": {
+        "aiStyles.example": {"sequence": [
+          {"value": {"before": "Hi", "after": "Ahoy"}},
+          {"value": null, "delayMs": 500},
+          {"value": {"before": "Stop", "after": "Avast"}, "delayMs": 500},
+          {"value": {"before": "Bye", "after": "Farewell"}}
+        ]}
+      }
+    },
+    "errorReply": {
+      "state": {"exampleCount": 2},
+      "libraries": {
+        "aiStyles.example": {"sequence": [
+          {"value": {"before": "Hi", "after": "Ahoy"}},
+          {"error": "failed", "delayMs": 500},
+          {"value": {"before": "Stop", "after": "Avast"}}
+        ]}
+      }
+    },
+    "firstFailed": {
+      "state": {"exampleCount": 1},
+      "libraries": {
+        "aiStyles.example": {"sequence": [
+          {"value": null, "delayMs": 500},
+          {"value": {"before": "Hi", "after": "Ahoy"}}
+        ]}
+      }
+    },
     "example": {"state": {"slug": "pirate", "styleTitle": "Pirate", "description": "", "emojiFileIds": [], "author": "@captain", "exampleCount": 1, "customSlugs": ["pirate"], "example": {"before": "Hello, how are you?", "after": "Ahoy, matey! How be ye?"}}},
     "refresh": {"state": {"slug": "pirate", "styleTitle": null, "description": "Talk like a pirate.", "emojiFileIds": ["5"], "exampleCount": 3, "customSlugs": [], "response": {"index": 0, "example": {"before": "Hi", "after": "Ahoy"}}, "example": {"before": "Hi", "after": "Ahoy"}}},
-    "refreshing": {"state": {"slug": "pirate", "styleTitle": "Pirate", "emojiFileIds": [], "author": "captain", "refreshing": true, "exampleIndex": 1, "exampleCount": 3, "customSlugs": [], "example": {"before": "Hi", "after": "Ahoy"}}}
+    "refreshing": {"state": {"slug": "pirate", "styleTitle": "Pirate", "emojiFileIds": [], "author": "captain", "refreshing": true, "requested": 1, "exampleCount": 3, "customSlugs": [], "example": {"before": "Hi", "after": "Ahoy"}}}
   }
 }
