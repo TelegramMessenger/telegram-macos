@@ -6,6 +6,7 @@ use crate::source::{ABSENT, Corner, MeshSource, Resources};
 use crate::table::Table;
 use crate::validate::validate;
 use std::collections::HashMap;
+use std::ops::Deref;
 
 pub struct Assembly<'a> {
     limits: Limits,
@@ -85,7 +86,7 @@ impl<'a> Assembly<'a> {
         })
     }
 
-    pub fn texture(&mut self, key: &str, data: impl FnOnce() -> Option<Vec<u8>>) -> i32 {
+    pub fn texture<D: Deref<Target = [u8]>>(&mut self, key: &str, data: impl FnOnce() -> Option<D>) -> i32 {
         if let Some(index) = self.texture_indices.get(key) {
             return *index;
         }
