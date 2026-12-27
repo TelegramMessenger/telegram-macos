@@ -90,8 +90,8 @@ func moved(files, original, destination) = original < destination
     ? slice(files, 0, original) + slice(files, original + 1, destination + 1) + [files[original]] + slice(files, destination + 1, count(files))
     : slice(files, 0, destination) + [files[original]] + slice(files, destination, original) + slice(files, original + 1, count(files))
 func addTitle(pack, remaining) = upper(count(packs) == 1
-    ? (emoji ? l10n("EmojiPack.Add_other", count(pack.files)) : l10n("StickerPack.Add1_other", count(pack.files)))
-    : (emoji ? l10n("EmojiPack.Sets.Add_other", remaining) : l10n("StickerPack.Sets.Add1_other", remaining)))
+    ? (emoji ? l10nPlural("EmojiPack.Add", count(pack.files)) : l10nPlural("StickerPack.Add1", count(pack.files)))
+    : (emoji ? l10nPlural("EmojiPack.Sets.Add", remaining) : l10nPlural("StickerPack.Sets.Add1", remaining)))
 func primaryTitle(pack, remaining) = mode != "install" ? l10n(groupTitle())
     : ownPack(pack) && installed(pack) ? editing ? upper(l10n("Modal.Done")) : l10n("StickerPack.PreviewModalController.EditStickers")
     : remaining > 0 ? addTitle(pack, remaining) : ""
