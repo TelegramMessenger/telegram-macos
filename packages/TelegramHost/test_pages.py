@@ -34,8 +34,8 @@ class Code:
         return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
 
 
-def shown(name, count=2, silent=(), missing=(), text="A"):
-    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+def shown(name, count=2, silent=(), missing=(), text="A", answered=()):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": list(answered), "missing": list(missing)})
 
 
 class PagesTests(unittest.TestCase):
@@ -442,6 +442,29 @@ final class Host {
                     patch.object(pages, "documents", return_value={}), patch.object(pages.Program, "start", start):
                 pages.main()
             return output.read_text(encoding="utf-8")
+
+    def test_retry_checks_what_the_page_shows_even_when_counts_match(self):
+        batches = {"day": [], "night": []}
+
+        def start(program, batch):
+            visits = batches[program.theme]
+            visits.append([page["id"] for page in batch])
+            day = program.theme == "day"
+            events = {
+                "a": shown("a", 1, text="Loading…" if day and len(visits) == 1 else "Ready"),
+                "b": shown("b", 0, answered=[] if day else ["app.rows"]),
+                "c": shown("c", 2, text=program.theme),
+                "d": shown("d", 0, answered=["theme.current"] if day else []),
+            }
+            lines = [line for name in visits[-1] for line in ("page-opens " + name, events[name], "page-closed " + name)]
+            return program.follow(None, Pipe(*lines, "page-end"), batch)
+
+        report = self.page_report("abcd", start)
+        for visits in batches.values():
+            self.assertEqual(visits, [["a", "b", "c", "d"], ["a", "b"], ["b"]])
+        self.assertIn("| `a` | yes | one text: “Ready” |", report)
+        self.assertIn("| `b` (day) | yes | empty without its caller |", report)
+        self.assertIn("| `b` (night) | yes | **empty**, though `app.rows` answered |", report)
 
     def test_retry_keeps_findings_by_theme_but_compares_only_the_latest_attempt(self):
         attempts = {"day": 0, "night": 0}
