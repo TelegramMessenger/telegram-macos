@@ -134,7 +134,15 @@
    ]
   }
  },
+ "libraries": {
+  "notifications.uploadTone": {"value": "cloud.9", "delayMs": 500}
+ },
  "scenarios": {
+  "cancelUpload": {"libraries": {"notifications.uploadTone": {"value": "", "delayMs": 500}}},
+  "retryUpload": {"libraries": {"notifications.uploadTone": {"sequence": [
+   {"error": "failed", "delayMs": 500},
+   {"value": "cloud.9", "delayMs": 500}
+  ]}}},
   "tall": {
    "height": 1800
   },
@@ -461,6 +469,6 @@
    }
   },
   "remove-pending": {"state": {"busy": "cloud.8"}},
-  "upload-pending": {"theme": "dark", "state": {"busy": "upload"}}
+  "upload-pending": {"theme": "dark", "state": {"busy": "upload", "canSave": false}}
  }
 }
