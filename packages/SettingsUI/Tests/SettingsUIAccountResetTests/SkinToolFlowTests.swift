@@ -191,6 +191,28 @@ final class SkinToolFlowTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(skins.folder).path).filter { $0.hasSuffix(".tgskin") }, ["kept.tgskin"])
     }
 
+    func testOfficialSkinsAreListedWhileTheCompilerIsBusy() throws {
+        let preview = try skins.compileLayers(Data(contentsOf: root.appendingPathComponent("Official/OfficialSkins/tdesktop.tgskin")), official: true, folder: root).package.preview
+        let gate = DispatchSemaphore(value: 0)
+        defer { gate.signal() }
+        let refuse = { () -> Result<Data, IsolatedFailureCode> in gate.wait(); gate.signal(); return .failure(.cancelled) }
+        let service = HeadlessIsolatedHelpers.service(.loomCompile) { _, _ in refuse() }
+        for choosing in [false, true] {
+            let skins = TelegramSkins(), listed = expectation(description: "choosing: \(choosing)")
+            listed.assertForOverFulfill = false
+            skins.compiler = LoomCompilerClient { service }
+            skins.install(LoomScreenResolver(directory: root.appendingPathComponent("Loom", isDirectory: true), prelude: LoomPrelude.telegram))
+            if choosing { skins.load("tdesktop") }
+            let stop = skins.observeCatalog { catalog in
+                guard case let .record(state) = catalog, state["busy"] == .bool(choosing), case let .record(item)? = state["items"]?.asList?.first else { return }
+                XCTAssertEqual([item["id"], item["preview"]], [.string("tdesktop"), preview])
+                listed.fulfill()
+            }
+            defer { stop() }
+            wait(for: [listed], timeout: 10)
+        }
+    }
+
     func testLocalProjectAcceptsLiveEditsAndFallsBackToBuiltInOnDelete() throws {
         XCTAssertNil(loaded("builtin", action: "create", name: "Paper"))
         let skin = try XCTUnwrap(skins.selected), folder = try XCTUnwrap(skins.folder)

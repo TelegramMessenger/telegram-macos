@@ -508,11 +508,9 @@ public final class MediaPlayerAudioRenderer {
         
         AudioListener.retainOutputListener()
 
-        outputObservers = [AudioNotification.audioOutputDeviceDidChange, .mixStereo].map { change in
-            NotificationCenter.default.addObserver(forName: change.notificationName, object: nil, queue: nil) { [weak self] _ in
-                audioPlayerRendererQueue.queue.async { self?.context?.outputChanged() }
-            }
-        }
+        outputObservers = [NotificationCenter.default.addObserver(forName: AudioNotification.audioOutputDeviceDidChange.notificationName, object: nil, queue: nil) { [weak self] _ in
+            audioPlayerRendererQueue.queue.async { self?.context?.outputChanged() }
+        }]
     }
 
     deinit {

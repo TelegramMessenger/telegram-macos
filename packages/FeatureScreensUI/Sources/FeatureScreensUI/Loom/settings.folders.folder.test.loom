@@ -11,6 +11,19 @@ test "done with an empty name shakes the name field" {
     expectCall("ui.shake", args: ["name"], count: 1)
 }
 
+test "a new folder offers Create and a stored one Done or Save" {
+    expect(doneBar.title == (leadingFolderIcon() ? "Modal.Save" : "Navigation.Done"))
+    set(data: [...data, "isNew": true])
+    handle("syncData")
+    expect(doneBar.title == "ChatList.Filter.Done")
+}
+
+test "Create checks the name from the footer" {
+    scenario("new")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+}
+
 test "a folder that only leaves chats out asks for chats instead of being saved" {
     scenario("new")
     set(title: "Work", data: [...data, "excludePeerIds": ["201"], "categoryPeers": ["excludeMuted": ["id": "1", "categoryName": "excludeMuted"]]])

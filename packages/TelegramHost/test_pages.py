@@ -34,8 +34,8 @@ class Code:
         return ["AHooks"], ["BHooks"], ["openA"], {"a.set", "a.unset"}
 
 
-def shown(name, count=2, silent=(), missing=()):
-    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": ["A"] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
+def shown(name, count=2, silent=(), missing=(), text="A"):
+    return "page-shown " + json.dumps({"id": name, "count": count, "kinds": {"text": count} if count else {"vstack": 1}, "texts": [text] * count, "silent": list(silent), "answered": [], "missing": list(missing)})
 
 
 class PagesTests(unittest.TestCase):
@@ -44,6 +44,31 @@ class PagesTests(unittest.TestCase):
         code.linked = {"Actions.swift": 'static var open: Self { .init("old.open") }\nstatic var get: AppAction<(Bool) -> Void, Signal<Int64?, NoError>> { .init("new.get") }'}
         code.mac = {}
         self.assertEqual(code.unset()[3], {"old.open", "new.get"})
+
+    def test_account_hook_summary_keeps_only_unassigned_defaults(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            "Account.swift": 'var open = { Self.unset("open", $0) }\nvar share = { Self.unset("share", $0) }',
+            "Wiring.swift": "account.open = show",
+        }
+        code.mac = {}
+        self.assertEqual(code.unset()[2], ["share"])
+
+    def test_hook_summary_keeps_mac_only_members_of_partially_wired_types(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {
+            "Hooks.swift": "enum ChatHooks {}\nenum GalleryHooks {}\nenum PluginHooks {}",
+            "Wiring.swift": "ChatHooks.call = shared\nGalleryHooks.install()\nif ChatHooks.wallet == nil {}",
+        }
+        code.mac = {"Mac.swift": """ChatHooks.call = native
+ChatHooks.wallet = allowed
+ChatHooks.wallet = other
+GalleryHooks.preview = open
+PluginHooks.start = start
+PluginHooks.stop = stop
+OtherHooks.run = run"""}
+        report = pages.table({}, {}, {"day": {}}, {}, code)
+        self.assertIn("| `ChatHooks.wallet`, `GalleryHooks.preview`, `PluginHooks` |", report)
 
     def test_clicks_on_the_same_page_are_separate_and_ignore_errors_before_the_press(self):
         requests = [{"id": "a", "click": path} for path in (["More"], ["More", "Copy"])]
@@ -285,6 +310,23 @@ final class Other {
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Empty"', code)[0], "no: its library refuses the sample account")
         self.assertEqual(pages.row(page, {}, 'meta host = "Media.Other"', code)[0], "no: needs `other` from its caller")
 
+    def test_refused_page_distinguishes_native_inputs_from_peer_ids_in_state(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let id = args.native("peerId", as: PeerId.self),
+              let peer: Peer = args.native("peer"),
+              let user = args.peer("userId") else { return nil }
+    }
+}
+"""}
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        source = 'meta host = "Media.Host"'
+        self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peer`, `peerId`, `userId` from its caller")
+        source += "\nstate peer = nil\nstate userId = 0"
+        self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peerId` from its caller")
+
     def test_only_unexplained_refusals_search_host_sources(self):
         code = Code()
         with patch.object(code, "natives", wraps=code.natives) as natives:
@@ -344,6 +386,26 @@ final class Other {
         self.assertEqual(attempts, {"day": 2, "night": 2})
         self.assertIn("| `a` (day) | yes | one text: “A” |  |  | `ui.missing` | error failed to refresh |", report)
         self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
+
+    def test_retry_keeps_missing_functions_and_mac_text_without_reopening_matching_pages(self):
+        def start(program, batch):
+            attempts[program.theme] += 1
+            first = program.theme == "day" and attempts["day"] == 1
+            if first:
+                event = shown("a", 1, missing=["app.row", "gift.open"], text="Open Finder")
+            else:
+                event = shown("a", 0 if attempts[program.theme] < total and program.theme == "day" else 1)
+            return program.follow(None, Pipe("page-opens a", event, "page-closed a", "page-end"), batch)
+
+        for system, total in (("linux", 2), ("win32", 3)):
+            with self.subTest(system=system), patch.object(sys, "platform", system):
+                attempts = {"day": 0, "night": 0}
+                report = self.page_report("a", start)
+                self.assertEqual(attempts, {"day": total, "night": total})
+                self.assertIn("| `gift.open` | only in the Mac app: `Install.swift` | 1: `a` |", report)
+                self.assertIn("| Open Finder | 1: `a` |", report)
+                self.assertIn("| `a` (day) | yes | one text: “A” | `gift.open` | `app.row` |  |  |", report)
+                self.assertIn("| `a` (night) | yes | one text: “A” |  |  |  |  |", report)
 
     def test_three_attempts_keep_unique_actions_and_the_first_four_sorted_errors(self):
         attempts = iter(("b", "c", "a"))

@@ -134,7 +134,7 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
             let size = media.map { ChatLayoutUtils.contentSize(for: $0, with: available) } ?? emoji?.layoutSize ?? .zero
             measureAuthor(isBubbled ? size.width : available)
             if let bubbleForwardSource {
-                let forwardWidth = min(width - size.width - 85 - (entry.additionalData.monoforumState == .vertical ? 80 : 0), 250)
+                let forwardWidth = min(width - size.width - 85 - (entry.additionalData.monoforumState == .vertical ? 2 * ChatHistoryMetrics.current.serviceVerticalTopicOffset : 0), 250)
                 if forwardWidth != bubbleForwardWidth {
                     bubbleForwardWidth = forwardWidth
                     bubbleForward = forwardWidth > 0 ? ChatCompactForward.measure(bubbleForwardSource, blockWidth: forwardWidth) : nil

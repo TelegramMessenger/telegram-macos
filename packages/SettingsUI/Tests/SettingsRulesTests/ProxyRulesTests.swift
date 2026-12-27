@@ -40,8 +40,8 @@ final class ProxyRulesTests: XCTestCase {
             XCTAssertEqual(ProxyForm(nil, prefill: saved).state["savedKind"], .null)
         }
         XCTAssertEqual(ProxyForm(office).state["host"], "relay.example.com/My/office_2")
-        let empty: [String: Value] = ["savedKind": .null, "kind": "socks5", "host": "", "port": "", "username": .null, "hasPassword": false]
-        XCTAssertEqual(ProxyForm(nil).state, empty)
+        XCTAssertEqual(ProxyForm(nil).state, ["savedKind": .null, "kind": "socks5", "host": "", "port": "", "username": .null, "hasPassword": false, "secretLength": 0])
+        XCTAssertEqual([socks, plain, mtproxy, fakeTLS, relay].map { ProxyForm($0).state["secretLength"] }, [9, 0, 34, 43, 32])
     }
 
     func testLinksKeepReservedCharactersInCredentials() {

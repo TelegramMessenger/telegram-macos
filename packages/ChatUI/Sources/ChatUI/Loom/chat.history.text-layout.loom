@@ -6,10 +6,10 @@ func textColumn(f) {
     let m = f.m
     let side = f.list ? ["leading": f.incoming, "left": m.historyInset + (f.avatarColumn ? 46 : 0)]
         : bubbleSide(m, f.width, f.incoming, f.avatar, f.wideAvatar)
-    let left = side.left + (f.vertical && (side.leading || f.list) ? 89 : 0)
+    let left = side.left + (f.vertical && (side.leading || f.list) ? (m.serviceTopicInset ?? 89) : 0)
     let inner = bubbleInner(f.padding ?? m.bubblePadding)
     let space = f.width - left - inner - 56 - 35 * f.buttons
-    let trailing = f.vertical && !side.leading ? 80 : 0
+    let trailing = f.vertical && !side.leading ? 2 * (m.serviceVerticalTopicOffset ?? 40) : 0
     let full = f.list ? min(800, f.width) - left - (f.date ?? f.right) - 44 - f.forward - f.after
         : min(space - f.forward, m.bubbleMaxWidth) - trailing - f.after
     let page = !f.list && f.webpage ? min(min(space, m.bubbleMaxWidth) - trailing, 340) : nil

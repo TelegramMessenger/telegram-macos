@@ -9,7 +9,7 @@ component PickerTabStrip(tabs, selected, position, floating = true, backing = "#
                         .color(active ? "accent" : .secondary)
                         .lineLimit(1)
                         .colorAnimation(duration: 0.15, curve: "easeOut")
-                        .margin(bottom: 15)
+                        .margin(bottom: floating ? 15 : 20)
                     if active {
                         Text(tabs[i].title)
                             .font(size: 13, weight: .semibold)
@@ -26,7 +26,7 @@ component PickerTabStrip(tabs, selected, position, floating = true, backing = "#
                             .id("bar")
                     }
                 }
-                    .fillWidth().frame(height: 43).clip()
+                    .fillWidth().frame(height: floating ? 43 : 54).clip()
                     .hoverColor(active ? "buttonHover" : "chatListHover")
                     .ripple(active ? "buttonRipple" : "track")
                     .accessibility(tabs[i].title, role: "tab", value: active ? "1" : "0")
@@ -36,7 +36,7 @@ component PickerTabStrip(tabs, selected, position, floating = true, backing = "#
                     }
                     .id("tab." + tabs[i].id)
             }
-        }.fillWidth().frame(height: 43).id("tabs")
+        }.fillWidth().frame(height: floating ? 43 : 54).id("tabs")
         Rect().frame(height: 1).fillWidth().background("shadowLine").hitThrough().accessibility(role: "none").id("edge")
-    }.fillWidth().frame(height: 43).background(.card).accessibility(label, role: "tabGroup").aboveNatives().blocksPaging().id("strip")
+    }.fillWidth().frame(height: floating ? 43 : 54).background(.card).accessibility(label, role: "tabGroup").aboveNatives().blocksPaging().id("strip")
 }

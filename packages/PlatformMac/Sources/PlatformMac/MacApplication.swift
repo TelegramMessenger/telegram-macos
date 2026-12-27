@@ -179,13 +179,13 @@ public extension PlatformApplication {
 }
 
 final class MacApplication: PlatformApplication, PlatformInput {
-    fileprivate var application: NSApplication? {
-        return NSApp
-    }
+    private let portableWindows: Bool
 
-    func restrictImageFormats(to types: [String]) -> Bool {
-        MacRaster.restrictImageFormats(to: types)
-    }
+    init(portableWindows: Bool = false) { self.portableWindows = portableWindows }
+
+    fileprivate var application: NSApplication? { NSApp }
+
+    func restrictImageFormats(to types: [String]) -> Bool { MacRaster.restrictImageFormats(to: types) }
 
     var readableImageTypes: [String] { MacRaster.readableImageTypes }
 
@@ -224,13 +224,9 @@ final class MacApplication: PlatformApplication, PlatformInput {
         }
     }
 
-    func abortModal() {
-        application?.abortModal()
-    }
+    func abortModal() { application?.abortModal() }
 
-    func sendAction(named name: String, from sender: AnyObject?) -> Bool {
-        application?.sendAction(NSSelectorFromString(name), to: nil, from: sender) ?? false
-    }
+    func sendAction(named name: String, from sender: AnyObject?) -> Bool { application?.sendAction(NSSelectorFromString(name), to: nil, from: sender) ?? false }
 
     var isVisible: Bool { application?.occlusionState.contains(.visible) == true }
     var isRunning: Bool { application?.isRunning == true }
@@ -363,6 +359,12 @@ final class MacApplication: PlatformApplication, PlatformInput {
     }
 
     func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
+        notification(event, portable: portableWindows)
+    }
+
+    private func notification(_ event: PlatformApplicationEvent, portable: Bool) -> Notification.Name {
+        let name = String(describing: event)
+        if portable, name.hasPrefix("window") { return Notification.Name("MacPlatform.Portable.\(name)") }
         switch event {
         case .didBecomeActive: return NSApplication.didBecomeActiveNotification
         case .didResignActive: return NSApplication.didResignActiveNotification
@@ -416,32 +418,28 @@ final class MacApplication: PlatformApplication, PlatformInput {
     }
 
     func observeWindow(_ window: AnyObject, _ events: [PlatformWindowEvent], _ handler: @escaping (PlatformWindowEvent) -> Void) -> PlatformObservation {
-        let center = NotificationCenter.default
+        let center = NotificationCenter.default, portable = portableWindows && !(window is NSWindow)
         let tokens = events.flatMap { event in
-            MacApplication.windowNotifications(event).map { name in
-                center.addObserver(forName: name, object: window, queue: .main) { _ in handler(event) }
+            MacApplication.windowEvents(event).map { name in
+                center.addObserver(forName: notification(name, portable: portable), object: window, queue: .main) { _ in handler(event) }
             }
         }
         return PlatformBlockObservation { tokens.forEach(center.removeObserver) }
     }
 
-    static func windowNotifications(_ event: PlatformWindowEvent) -> [Notification.Name] {
+    static func windowEvents(_ event: PlatformWindowEvent) -> [PlatformApplicationEvent] {
         switch event {
-        case .focus: return [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification]
-        case .occlusion: return [NSWindow.didChangeOcclusionStateNotification]
-        case .minimization: return [NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification]
-        case .scale: return [NSWindow.didChangeBackingPropertiesNotification]
-        case .close: return [NSWindow.willCloseNotification]
+        case .focus: return [.windowDidBecomeKey, .windowDidResignKey]
+        case .occlusion: return [.windowDidChangeOcclusion]
+        case .minimization: return [.windowDidMiniaturize, .windowDidDeminiaturize]
+        case .scale: return [.windowDidChangeBacking]
+        case .close: return [.windowWillClose]
         }
     }
 
-    var mouseLocation: CGPoint {
-        return NSEvent.mouseLocation
-    }
+    var mouseLocation: CGPoint { NSEvent.mouseLocation }
 
-    var pressedMouseButtons: Int {
-        return NSEvent.pressedMouseButtons
-    }
+    var pressedMouseButtons: Int { NSEvent.pressedMouseButtons }
 }
 
 final class AppearanceObservation: NSObject, PlatformObservation {

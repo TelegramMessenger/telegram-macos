@@ -105,9 +105,7 @@ public final class SVideoController {
         return _videoFramePreview
     }
 
-    public func setMode(_ mode: PictureInPictureControlMode) {
-        view.setMode(mode)
-    }
+    func setPipMode(_ isPipMode: Bool) { view.setPipMode(isPipMode) }
 
     public init(context: any AccountContextProtocol, reference: FileMediaReference, message: Message?, isProtected: Bool = false, isControlsLimited: Bool = false) {
         self.reference = reference
@@ -242,10 +240,6 @@ public final class SVideoController {
         isPaused = false
         frameStepTimestamp = nil
         play(nil)
-    }
-
-    public func didExit() {
-        if pictureInPicture { deactivateMediaControls() }
     }
 
     public func isPlaying() -> Bool { !isPaused }

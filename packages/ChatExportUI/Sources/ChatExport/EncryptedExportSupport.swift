@@ -7,13 +7,6 @@ package func makeExportPassword() -> String? {
     return try? ExportPassword.generate()
 }
 
-package enum EncryptedExportResult {
-    case exported(URL)
-    case cancelled
-    case exportFailed
-    case failed(ExportFailure)
-}
-
 extension ExportFailure {
     package init(archive error: ExportArchiveError) {
         switch error {
@@ -36,26 +29,6 @@ extension ExportFailure {
     }
 }
 
-package func runEncryptedExport(stagingRoot: URL, destinationPath: String, folderName: String, password: String, cancelled: Atomic<Bool>, produce: (URL) -> Bool, progress: @escaping (Float) -> Void) -> EncryptedExportResult {
-    let outcome = EncryptedExportJob.run(stagingRoot: stagingRoot, destinationDirectory: URL(fileURLWithPath: destinationPath, isDirectory: true), folderName: folderName, password: password, isCancelled: {
-        return cancelled.with { $0 }
-    }, produce: produce, progress: { fraction in
-        progress(Float(fraction))
-    })
-    switch outcome {
-    case let .exported(url):
-        return .exported(url)
-    case .cancelled:
-        return .cancelled
-    case .exportFailed:
-        return .exportFailed
-    case let .stagingFailed(error):
-        return .failed(ExportFailure(staging: error))
-    case let .failed(error):
-        return .failed(ExportFailure(archive: error))
-    }
-}
-
 package func exportUpdates(on queue: String, encrypted: Bool, password: String?, stagingRoot: URL, destinationPath: String, folderName: @escaping () -> String,
                            run: @escaping (_ outputURL: URL?, _ cancelled: Atomic<Bool>, _ emit: @escaping (ExportUpdate) -> Void) -> Void) -> Signal<ExportUpdate, NoError> {
     return Signal { subscriber in
@@ -65,17 +38,21 @@ package func exportUpdates(on queue: String, encrypted: Bool, password: String?,
             guard encrypted else { return run(nil, cancelled, subscriber.putNext) }
             guard let password, !password.isEmpty else { return subscriber.putNext(.failed(ExportFailure(.password))) }
             var failedChats: [ExportFailedChat]?
-            let result = runEncryptedExport(stagingRoot: stagingRoot, destinationPath: destinationPath, folderName: folderName(), password: password, cancelled: cancelled, produce: { folder in
+            let destination = URL(fileURLWithPath: destinationPath, isDirectory: true)
+            let outcome = EncryptedExportJob.run(stagingRoot: stagingRoot, destinationDirectory: destination, folderName: folderName(), password: password, isCancelled: { cancelled.with { $0 } }, produce: { folder in
                 run(folder, cancelled) { update in
                     if case let .completed(_, failures, _) = update { failedChats = failures } else { subscriber.putNext(update) }
                 }
                 return failedChats != nil
-            }, progress: { subscriber.putNext(.encrypting($0)) })
-            switch result {
-            case let .exported(url): subscriber.putNext(.completed(url, failedChats: failedChats ?? [], encrypted: true))
-            case let .failed(reason): if !cancelled.with({ $0 }) { subscriber.putNext(.failed(reason)) }
-            case .cancelled, .exportFailed: break
+            }, progress: { subscriber.putNext(.encrypting(Float($0))) })
+            let failure: ExportFailure
+            switch outcome {
+            case let .exported(url): return subscriber.putNext(.completed(url, failedChats: failedChats ?? [], encrypted: true))
+            case let .stagingFailed(error): failure = ExportFailure(staging: error)
+            case let .failed(error): failure = ExportFailure(archive: error)
+            case .cancelled, .exportFailed: return
             }
+            if !cancelled.with({ $0 }) { subscriber.putNext(.failed(failure)) }
         }
         return ActionDisposable { _ = cancelled.swap(true) }
     }

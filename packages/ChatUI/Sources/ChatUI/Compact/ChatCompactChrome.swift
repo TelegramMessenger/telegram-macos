@@ -424,6 +424,8 @@ extension ChatCompactChrome {
         if chat != .channel, showsAuthor, fillsName(itemType), let header = guestChatHeader(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) {
             return Layout(chat: chat, peer: peer, header: header, avatarInset: chat == .group && isIncoming ? avatarInset : 0)
         }
+        let via = fillsName(itemType) ? viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) : nil
+        let viaHeader = via.flatMap { line($0, interactions: LinkHooks.globalLinkExecutor()) }.map { Header(author: $0, badge: nil, badgeBox: nil) }
         if chat == .channel {
             let profiles = hasProfiles(message)
             let channel = channel(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming, overlay: overlay, interactiveMedia: interactiveMedia, profiles: profiles)
@@ -432,42 +434,19 @@ extension ChatCompactChrome {
                 let header = showsAuthor && fillsName(itemType) ? authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType) : nil
                 return Layout(chat: chat, peer: author, header: header, avatarInset: avatarInset, channel: channel)
             }
-            if fillsName(itemType), let via = viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) {
-                guard let text = line(via, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
-                return Layout(chat: chat, peer: peer, header: Header(author: text, badge: nil, badgeBox: nil), avatarInset: 0, channel: channel)
-            }
-            return Layout(chat: chat, peer: peer, header: nil, avatarInset: 0, channel: channel)
+            let name = showsAuthor && namesPosts(message) ? peer.flatMap { authorHeader($0, interaction: interaction, presentation: presentation, isIncoming: isIncoming, via: via, opensChat: false) } : nil
+            return Layout(chat: chat, peer: peer, header: name ?? viaHeader, avatarInset: 0, channel: channel)
         }
         if chat == .user, authorChat(message.id.peerId, accountPeerId: context.peerId) {
             return savedLayout(message, itemType: itemType, interaction: interaction, presentation: presentation, isIncoming: isIncoming, showsAuthor: showsAuthor)
         }
-        let (rank, rankType, header, _) = itemType.compactHeader
-        let fillName = header == .normal
-        let via = fillName ? viaBot(message, interaction: interaction, presentation: presentation, isIncoming: isIncoming) : nil
-        guard chat == .group, isIncoming, let author = peer else {
-            guard let via else { return Layout(chat: chat, peer: peer, header: nil, avatarInset: 0) }
-            guard let text = line(via, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
-            return Layout(chat: chat, peer: peer, header: Header(author: text, badge: nil, badgeBox: nil), avatarInset: 0)
-        }
-        guard fillName, showsAuthor else {
-            guard fillName, let via, let text = line(via, interactions: LinkHooks.globalLinkExecutor()) else { return Layout(chat: chat, peer: peer, header: nil, avatarInset: avatarInset) }
-            return Layout(chat: chat, peer: peer, header: Header(author: text, badge: nil, badgeBox: nil), avatarInset: avatarInset)
-        }
+        guard chat == .group, isIncoming, let author = peer else { return Layout(chat: chat, peer: peer, header: viaHeader, avatarInset: 0) }
+        guard fillsName(itemType), showsAuthor else { return Layout(chat: chat, peer: peer, header: viaHeader, avatarInset: avatarInset) }
         let nameColor = authorColor(author, interaction: interaction, presentation: presentation, incoming: isIncoming)
-        let name = ChatTextSpans.Segment(author.displayTitle, color: nameColor,
-                                         link: inAppLink.peerInfo(link: "", peerId: author.id, action: nil, openChat: false, postId: nil, callback: interaction.openInfo))
-        guard let authorText = line([name] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? []), color: nameColor,
-                                    interactions: LinkHooks.globalLinkExecutor()) else { return nil }
-        var badge: ChatHostSelectableText?
-        var badgeBox: PlatformColor?
-        if let rank {
-            let color = rankColor(rankType, presentation: presentation, fallback: presentation.chat.bubble(isIncoming, true).grayText)
-            badge = rankBadge(rank, color: color)
-            badgeBox = badge != nil && rankType != .none ? color : nil
-        }
         let verification = ChatAuthorVerification.peer(author: author, chatId: message.id.peerId, displaysAuthor: true)
-        guard let boost = boostBadge(message, color: nameColor) else { return nil }
-        return Layout(chat: chat, peer: peer, header: Header(author: authorText, badge: badge, badgeBox: badgeBox, verification: verification,
+        guard let named = authorHeader(author, interaction: interaction, presentation: presentation, isIncoming: isIncoming, itemType: itemType, via: via, opensChat: false),
+              let boost = boostBadge(message, color: nameColor) else { return nil }
+        return Layout(chat: chat, peer: peer, header: Header(author: named.author, badge: named.badge, badgeBox: named.badgeBox, verification: verification,
                                                              status: authorStatus(author, message: message, color: nameColor), boost: boost), avatarInset: avatarInset)
     }
 
@@ -530,11 +509,11 @@ extension ChatCompactChrome {
         return interaction.interactionContext.peerNameColors.get(name).main
     }
 
-    static func authorHeader(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, itemType: ChatItemType? = nil) -> Header? {
+    static func authorHeader(_ peer: Peer, interaction: ChatInteraction, presentation: TelegramPresentationTheme, isIncoming: Bool, itemType: ChatItemType? = nil, via: [ChatTextSpans.Segment]? = nil, opensChat: Bool = true) -> Header? {
         let nameColor = authorColor(peer, interaction: interaction, presentation: presentation, incoming: isIncoming)
         let link = peer.id.id._internalGetInt64Value() == 0 ? nil
-            : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: interaction.openInfo)
-        guard let authorText = line([.init(peer.displayTitle, link: link)], color: nameColor, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
+            : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: opensChat && peer.isChannel, postId: nil, callback: interaction.openInfo)
+        guard let authorText = line(nameLine(.init(peer.displayTitle, link: link), via: via), color: nameColor, interactions: LinkHooks.globalLinkExecutor()) else { return nil }
         guard case let (value?, rankType, _, _)? = itemType?.compactHeader else { return Header(author: authorText, badge: nil, badgeBox: nil) }
         let color = rankColor(rankType, presentation: presentation, fallback: presentation.chat.bubble(isIncoming, true).grayText)
         guard let badge = rankBadge(value, color: color) else { return Header(author: authorText, badge: nil, badgeBox: nil) }
@@ -604,6 +583,10 @@ extension ChatCompactChrome {
             .init("@" + address, color: presentation.chat.bubble(isIncoming, !isList).link, font: ChatBubbleFonts.current.nameFont,
                   link: inAppLink.callback("@" + address, { [weak interaction] parameter in interaction?.updateInput(with: parameter + " ") }))
         ]
+    }
+
+    private static func nameLine(_ name: ChatTextSpans.Segment, via: [ChatTextSpans.Segment]?) -> [ChatTextSpans.Segment] {
+        [name] + (via.map { [.init(" ", font: .normal(.text))] + $0 } ?? [])
     }
 
     static func line(_ source: ChatTextSpans, interactions: TextViewInteractions) -> ChatHostSelectableText? {
@@ -683,7 +666,7 @@ extension ChatCompactChrome {
                          outline: rects.outline, radius: rects.radius)
     }
 
-    private typealias HeaderInkFrames = (name: CGRect?, verification: CGRect?, status: CGRect?, boostLabel: CGRect?,
+    typealias HeaderInkFrames = (name: CGRect?, verification: CGRect?, status: CGRect?, boostLabel: CGRect?,
                                         boostIcon: CGRect?, badge: CGRect?, outline: CGRect?, radius: CGFloat?)
 
     private static func headerInkFrames(_ input: LoomRecord, list: Bool, verification: CGSize?, status: CGSize?,
@@ -717,23 +700,10 @@ extension ChatCompactChrome {
         return (frames[0], frames[1], frames[2], frames[3], frames[4], frames[5], frames[6], ink["radius"]?.asFiniteDouble.map { CGFloat($0) })
     }
 
-    struct ListHeaderInk {
-        let name: CGRect?
-        let verification: CGRect?
-        let status: CGRect?
-        let boostLabel: CGRect?
-        let boostIcon: CGRect?
-        let badge: CGRect?
-        let outline: CGRect?
-        let radius: CGFloat?
-    }
-
     static func listHeaderInk(author: CGRect, forwardInset: CGFloat = 0, verification: CGSize? = nil, status: CGSize?,
-                                     badge: CGSize?, badgeBackground: Bool, boost: Boost? = nil) -> ListHeaderInk? {
-        guard let rects = headerInkFrames(["author": ChatLoomDrawnRecord.rect(author), "forwardInset": .double(forwardInset)], list: true,
-                                          verification: verification, status: status, badge: badge, badgeBackground: badgeBackground, boost: boost) else { return nil }
-        return ListHeaderInk(name: rects.name, verification: rects.verification, status: rects.status, boostLabel: rects.boostLabel,
-                             boostIcon: rects.boostIcon, badge: rects.badge, outline: rects.outline, radius: rects.radius)
+                                     badge: CGSize?, badgeBackground: Bool, boost: Boost? = nil) -> HeaderInkFrames? {
+        headerInkFrames(["author": ChatLoomDrawnRecord.rect(author), "forwardInset": .double(forwardInset)], list: true,
+                        verification: verification, status: status, badge: badge, badgeBackground: badgeBackground, boost: boost)
     }
 
     static func addHeader(_ original: Header, message: Message?, verificationColor: PlatformColor, topOffset: CGFloat = ChatCompactRowGeometry.topOffset, to chrome: inout ChatLoomDrawnChrome) -> Bool {
@@ -767,8 +737,7 @@ extension ChatCompactChrome {
         let author: ChatHostSelectableText
         if hidden || via != nil {
             let link = hidden ? nil : inAppLink.peerInfo(link: "", peerId: peer.id, action: nil, openChat: peer.isChannel, postId: nil, callback: interaction.openInfo)
-            let name = [ChatTextSpans.Segment(peer.displayTitle, link: link)] + (via.map { [ChatTextSpans.Segment(" ", font: .normal(.text))] + $0 } ?? [])
-            guard let text = line(name, color: nameColor, font: .medium(.text), interactions: LinkHooks.globalLinkExecutor()) else { return nil }
+            guard let text = line(nameLine(.init(peer.displayTitle, link: link), via: via), color: nameColor, font: .medium(.text), interactions: LinkHooks.globalLinkExecutor()) else { return nil }
             author = text
         } else {
             guard let authorLine = cache.line(.init(peerId: peer.id, text: peer.displayTitle, color: nameColor, font: .medium(.text), openChat: peer.isChannel), make: {

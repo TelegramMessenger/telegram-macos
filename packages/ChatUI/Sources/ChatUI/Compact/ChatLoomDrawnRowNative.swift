@@ -462,6 +462,11 @@ final class ChatLoomDrawnRowNative {
     private var linkTapNonce = 0
 
     static let selectionDidChange = Notification.Name("SelectManagerDidChange")
+    #if os(Android)
+    static var tapOpensMenu = true
+    #else
+    static var tapOpensMenu = false
+    #endif
 
     init() {
         clearObserver = NotificationCenter.default.addObserver(forName: Self.selectionDidChange, object: nil, queue: nil, using: { [weak self] _ in
@@ -847,14 +852,8 @@ final class ChatLoomDrawnRowNative {
             let point = current.inner(local)
             let layout = current.layout
             if current.selectable, target.isSelectable(current) {
-                if event.clickCount == 3 {
-                    layout.selectAll(at: point)
-                    layout.selectedRange.anchor = layout.selectedRange.range.min
-                    registerSelection(layout, target: target, root: root)
-                    return
-                }
-                if event.clickCount == 2 {
-                    layout.selectWord(at: point)
+                if event.clickCount == 2 || event.clickCount == 3 {
+                    if event.clickCount == 3 { layout.selectAll(at: point) } else { layout.selectWord(at: point) }
                     layout.selectedRange.anchor = layout.selectedRange.range.min
                     registerSelection(layout, target: target, root: root)
                     return
@@ -887,6 +886,8 @@ final class ChatLoomDrawnRowNative {
         if let pressedVisual = press.visual, let visual = host.drawnVisualRegion(key: target.key, local: local),
            pressedVisual.hasSameTarget(as: visual), let owner = host.drawnOwner {
             _ = ChatLoomDrawnRowActions.visual(visual, item: item, owner: owner)
+        } else if Self.tapOpensMenu {
+            showRowMenu(target, local: local, event: event, root: root)
         }
     }
 
@@ -959,10 +960,6 @@ final class ChatLoomDrawnRowNative {
             result = target.region(at: local) == .reactions ? false : target.actions.react()
         }
         if result { focus(key: target.key, text: nil) }
-    }
-
-    private static func showMenu(_ items: [ContextMenuItem], event: PlatformInputEvent, root: LoomView) {
-        LoomMenuHost.present(items, event: event, for: root)
     }
 
     private func rightMouseDown(_ event: PlatformInputEvent) -> Bool {

@@ -195,13 +195,8 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
         let context = self.context
         let mode = self.mode
         return ChatListRowActions(context: context, openFilterSettings: { filter in
-            if case .filter = filter, !ChatListAgentsFolder.isAgents(filter) {
-                if let controller = LoomScreens.controller("settings.folders.folder", context: context, native: ["environment": context, "filter": filter]) as? LoomScreenHost {
-                    context.bindings.rootNavigation().push(controller)
-                }
-            } else if let controller = LoomScreens.controller("settings.folders", context: context, native: ["environment": context]) as? LoomScreenHost {
-                context.bindings.rootNavigation().push(controller)
-            }
+            let editable = if case .filter = filter { !ChatListAgentsFolder.isAgents(filter) } else { false }
+            LoomScreens.open(editable ? "settings.folders.folder" : "settings.folders", context: context, native: editable ? ["environment": context, "filter": filter] : ["environment": context])
         }, createTopic: {
             if case let .forum(peerId, _, _) = mode { context.openCreateForumTopic(peerId) }
         }, applySharedFolderUpdates: { [weak self] updates in

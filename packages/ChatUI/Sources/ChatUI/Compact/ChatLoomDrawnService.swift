@@ -133,7 +133,7 @@ struct ChatLoomDrawnService {
             "iconSize": .double(metrics.topicIconSize), "iconOffset": .double(metrics.topicIconOffset),
             "titleGap": .double(metrics.topicTitleGap), "chevronGap": .double(metrics.topicChevronGap), "chevronRise": .double(metrics.topicChevronRise),
             "lineHeight": .double(metrics.topicLineHeight), "verticalOffset": .double(metrics.serviceVerticalTopicOffset)
-        ].merging(ChatLoomDrawnSeparatorLayout.column) { current, _ in current }
+        ]
     }
 
     static func interactiveText(_ item: any ChatHistoryMessageRow) -> Bool {

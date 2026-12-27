@@ -38,12 +38,12 @@ component HeaderButton(kind, r, alpha, menu = false, minimised = false, appear =
     let p = ["kind": kind, "connecting": facts.connecting, "enabled": facts.proxy, "minimised": minimised]
     if menu {
         ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
-                             spinning: headerSpinning(p), retina: facts.retina, plain: kind != "proxy")
+                             spinning: headerSpinning(p), retina: facts.retina)
             .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move)).transition(appear + "|fade")
             .onTap { emit("menu", kind) }.onMenu { emit("menu", kind) }.onLongPress { emit("menu", kind) }
     } else {
         ChatListHeaderButton(image: headerButtonImage(p), label: headerButtonLabel(p), id: "header-" + kind,
-                             spinning: headerSpinning(p), retina: facts.retina, plain: kind != "proxy")
+                             spinning: headerSpinning(p), retina: facts.retina)
             .margin(leading: r[0], top: r[1]).opacity(alpha).animation(duration: moveSeconds(move), curve: moveCurve(move))
             .transition(kind == "apps" ? "none" : kind == "proxy" ? "fade" : appear + "|fade")
             .onTap { emit("activate", kind) }

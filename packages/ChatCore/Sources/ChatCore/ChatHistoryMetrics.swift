@@ -6,15 +6,11 @@ import SwiftSignalKit
 import TelegramTheme
 
 public struct ChatHistoryMetrics: Equatable {
-    public let historyInset, rowTopOffset: CGFloat
-    public let rowTightTop: CGFloat
-    public let bubblePadding: CGFloat
-    public let bubbleMaxWidth: CGFloat
+    public let historyInset, rowTopOffset, rowTightTop: CGFloat
+    public let bubblePadding, bubbleMaxWidth: CGFloat
     public let avatarColumn: CGFloat
-    public let historyWideWidth: CGFloat
-    public let historyColumn: CGFloat
-    let adminBadgeInset: CGFloat
-    let adminBadgeTrailingInset: CGFloat
+    public let historyWideWidth, historyColumn: CGFloat
+    let adminBadgeInset, adminBadgeTrailingInset: CGFloat
     public let plainAdminBadgeGap: CGFloat
     public let plainAdminBadgeStatusOverlap: CGFloat
     public let centeredThreadTailInset: CGFloat
@@ -28,11 +24,9 @@ public struct ChatHistoryMetrics: Equatable {
     let timestampIncomingVideoTrailingInset: CGFloat
     public let forwardHeaderAccent: CGFloat
     public let reactionFileTint: CGFloat
-    public let bubbleGap: CGFloat
-    public let bubbleGroupGap: CGFloat
+    public let bubbleGap, bubbleGroupGap: CGFloat
     public let avatarSize: CGFloat
-    public let avatarLeft: CGFloat
-    public let avatarLift: CGFloat
+    public let avatarLeft, avatarLift: CGFloat
     public let fileButton: CGFloat
     public let fileButtonGap: CGFloat
     public let wideAvatars: CGFloat
@@ -54,11 +48,10 @@ public struct ChatHistoryMetrics: Equatable {
     public let groupWindow: CGFloat
     public let groupRoundVideos: CGFloat
     public let selectionCheckBottom, selectionCheckOffset: CGFloat
-    public let serviceVerticalTopicOffset: CGFloat
+    public let serviceTopicInset, serviceVerticalTopicOffset: CGFloat
     public let datePillMaximumWidthInset, datePillVerticalTopicWidthInset: CGFloat
     public let servicePillHorizontalInset, servicePillVerticalInset: CGFloat
-    public let dateCounterGap: CGFloat
-    public let dateRowHeight, datePillTop, datePillBottomInset: CGFloat
+    public let dateCounterGap, dateRowHeight, datePillTop, datePillBottomInset: CGFloat
     public let datePillFullWidth, datePillFullDate: Bool
     public let topicTitleWidthInset: CGFloat
     public let forumTopicPillHeight: CGFloat
@@ -80,6 +73,7 @@ public struct ChatHistoryMetrics: Equatable {
     public let emptyPeerCardRadius: CGFloat
     public let emptyPeerObstructionGap: CGFloat
     public let nameFontWeight: CGFloat?
+    public let channelPostName: Bool
     public let replyLayout: Value
     public let replyLeadingInset: CGFloat
     public let replyTrailingInset: CGFloat
@@ -95,8 +89,12 @@ public struct ChatHistoryMetrics: Equatable {
     private struct InvalidMetric: Error, CustomStringConvertible { let name: String; var description: String { name } }
 
     private init(meta: LoomRecord, status builtInStatus: LoomRecord, tokens: Value) throws {
-        let overrides: LoomRecord
-        if case let .record(record) = tokens { overrides = record } else { overrides = LoomRecord() }
+        var overrides = LoomRecord()
+        if case let .record(record) = tokens { overrides = record }
+        if let width = overrides["topicColumnWidth"]?.asFiniteDouble {
+            overrides["serviceTopicInset"] = overrides["serviceTopicInset"] ?? .double(width)
+            overrides["serviceVerticalTopicOffset"] = overrides["serviceVerticalTopicOffset"] ?? .double(width / 2)
+        }
         var status = LoomRecord()
         for (name, value) in builtInStatus {
             guard let number = (overrides[name] ?? value).asDouble, number.isFinite else { throw InvalidMetric(name: name) }
@@ -113,7 +111,7 @@ public struct ChatHistoryMetrics: Equatable {
         }
 
         var text = LoomRecord()
-        for key in ["historyInset", "historyWideWidth", "avatarColumn", "selectionCheckOffset", "bubblePadding", "bubbleMaxWidth", "mediaDateGap", "rowTightTop",
+        for key in ["serviceTopicInset", "serviceVerticalTopicOffset", "historyInset", "historyWideWidth", "avatarColumn", "selectionCheckOffset", "bubblePadding", "bubbleMaxWidth", "mediaDateGap", "rowTightTop",
                     "rowTopOffset", "timestampBottomInset", "centeredThreadTailInset"] {
             text[key] = .double(try measure(key))
         }
@@ -182,6 +180,7 @@ public struct ChatHistoryMetrics: Equatable {
         groupRoundVideos = try measure("groupRoundVideos")
         selectionCheckBottom = try measure("selectionCheckBottom")
         selectionCheckOffset = try measure("selectionCheckOffset")
+        serviceTopicInset = try measure("serviceTopicInset")
         serviceVerticalTopicOffset = try measure("serviceVerticalTopicOffset")
         datePillMaximumWidthInset = try measure("datePillMaximumWidthInset")
         datePillVerticalTopicWidthInset = try measure("datePillVerticalTopicWidthInset")
@@ -212,6 +211,7 @@ public struct ChatHistoryMetrics: Equatable {
         emptyPeerCardPadding = try measure("emptyPeerCardPadding")
         emptyPeerCardRadius = try measure("emptyPeerCardRadius")
         emptyPeerObstructionGap = try measure("emptyPeerObstructionGap")
+        channelPostName = overrides["channelPostName"]?.asDouble == 1
         nameFontWeight = overrides["nameFontWeight"]?.asDouble.flatMap { $0.isFinite ? CGFloat($0) : nil }
         var reply = LoomRecord()
         for (key, _) in row where key.hasPrefix("reply") { reply[key] = .double(try measure(key)) }

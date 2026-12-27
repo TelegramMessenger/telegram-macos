@@ -498,7 +498,7 @@ public extension ModalPresentable {
             if arguments.first?.asString == "close" { leaveStack { modal.dismiss() }; return nil }
             let header = modalHeader
             guard let button = arguments.first?.asString == "left" ? header?.left : header?.right else { return nil }
-            if let handler = button.handler { handler() }
+            if let handler = button.handler { modal.rootView.loomView.performHeaderAction(arguments.first?.text ?? "right", handler) }
             else if let navigation = self as? LoomNavigationHost {
                 if button.isCloseButton { leaveStack { modal.dismiss() } } else { navigation.back() }
             }
@@ -514,7 +514,7 @@ public extension ModalPresentable {
         }
         return nil
     }
-    private func leaveStack(_ close: @escaping () -> Void) {
+    internal func leaveStack(_ close: @escaping () -> Void) {
         let edited = (self as? LoomNavigationHost)?.stack.last { ($0 as? LoomScreenController)?.hasUnsavedInput == true } as? LoomScreenController
         if edited?.asksBeforeLeaving(then: close) != true { close() }
     }

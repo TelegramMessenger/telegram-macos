@@ -458,13 +458,28 @@ def collect_libraries(output, programs, own):
     return shipped
 
 
+def windows_header(file):
+    start = file.read(64)
+    if len(start) == 64 and start[:2] == b"MZ":
+        offset = struct.unpack_from("<I", start, 0x3C)[0]
+        file.seek(offset)
+        header = file.read(24)
+        if len(header) == 24 and header[:4] == b"PE\0\0":
+            machine, count, _, _, _, size = struct.unpack_from("<HHIIIH", header, 4)
+            return MACHINES.get(machine, hex(machine)), count, size, offset + 24
+    raise ValueError(f"{file.name} is not a Windows program or library")
+
+
+def architecture_of(path):
+    with path.open("rb") as file:
+        return windows_header(file)[0]
+
+
 def executable(path):
-    data = path.read_bytes()
-    header = struct.unpack_from("<I", data, 0x3C)[0] if data[:2] == b"MZ" and len(data) > 0x40 else len(data)
-    if data[header:header + 4] != b"PE\0\0":
-        raise ValueError(f"{path} is not a Windows program or library")
-    machine, count, _, _, _, size = struct.unpack_from("<HHIIIH", data, header + 4)
-    optional = header + 24
+    with path.open("rb") as file:
+        architecture, count, size, optional = windows_header(file)
+        file.seek(0)
+        data = file.read()
     directories = optional + (112 if struct.unpack_from("<H", data, optional)[0] == 0x20B else 96)
     entries = struct.unpack_from("<I", data, directories - 4)[0]
     sections = [struct.unpack_from("<IIII", data, optional + size + 40 * index + 8) for index in range(count)]
@@ -479,13 +494,13 @@ def executable(path):
             start = offset(name)
             imports.add(data[start:data.index(b"\0", start)].decode("ascii").lower())
             table += stride
-    return MACHINES.get(machine, hex(machine)), imports
+    return architecture, imports
 
 
 def matching(folders, name, architecture):
     for folder in folders:
         path = Path(folder, name)
-        if path.is_file() and executable(path)[0] == architecture:
+        if path.is_file() and architecture_of(path) == architecture:
             return path
     return None
 
@@ -625,7 +640,7 @@ def copy_swift_libraries(output, architecture, swift_folders):
     if core is None:
         sys.exit(f"swiftCore.dll for {architecture} is in none of these folders: {', '.join(map(str, swift_folders)) or 'PATH is empty'}. Install the {architecture} Swift toolchain with its runtime and open a new terminal")
     for library in core.parent.glob("*.dll"):
-        if executable(library)[0] == architecture:
+        if architecture_of(library) == architecture:
             shutil.copy2(library, output)
     return core
 

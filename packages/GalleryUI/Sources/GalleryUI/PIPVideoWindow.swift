@@ -5,11 +5,6 @@ import MediaPlayerCore
 import Postbox
 import TelegramCore
 
-public enum PictureInPictureControlMode {
-    case normal
-    case pip
-}
-
 private final class PictureInPictureSession {
     private let panel: PlatformAuxiliaryWindow
     private let events: HandlerWindow
@@ -96,7 +91,7 @@ private final class PictureInPictureSession {
             self?.updateQuarterTurn(orientation?.isQuarterTurn == true)
         }))
 
-        self.control.setMode(.pip)
+        self.control.setPipMode(true)
     }
 
     private func isFilm(at point: CGPoint) -> Bool {
@@ -132,7 +127,7 @@ private final class PictureInPictureSession {
         if window === self { window = nil }
         if control.isPictureInPicture {
             control.pause()
-            control.didExit()
+            control.deactivateMediaControls()
         }
     }
 
@@ -148,7 +143,7 @@ private final class PictureInPictureSession {
         if control.isPictureInPicture {
             control.pause()
         }
-        self.control.setMode(.normal)
+        self.control.setPipMode(false)
     }
 
     private func findAndMoveToCorner() {

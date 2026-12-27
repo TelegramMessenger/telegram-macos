@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 from threading import Lock
@@ -36,8 +37,9 @@ class LinkedSources:
 
     def of(self, folder, product):
         folder = Path(folder).resolve()
-        targets = next((made["targets"] for made in self.package(folder)["products"] if made["name"] == product), [product])
-        wanted, seen = [(folder, name) for name in targets], set()
+        roots = next((made["targets"] for made in self.package(folder)["products"] if made["name"] == product), [product])
+        wanted, seen = [(folder, name) for name in roots], set()
+        targets = []
         while wanted:
             place = wanted.pop()
             if place in seen:
@@ -47,18 +49,21 @@ class LinkedSources:
             target = next((target for target in self.package(here)["targets"] if target["name"] == name), None)
             if target is None:
                 raise LookupError(f"{here} has no target {name}")
+            targets.append((here, target))
             wanted += [(here, other) for other in target.get("target_dependencies", [])]
             for other in target.get("product_dependencies", []):
                 where, names = self.provider(here, other)
                 wanted += [(where, name) for name in names]
         manifests = {here / "Package.swift" for here, _ in seen}
-        targets = [(here, next(target for target in self.package(here)["targets"] if target["name"] == name)) for here, name in seen]
         if self.bundles is not None:
             plugins = {target["name"] for _, target in targets if target.get("type") == "plugin"}
             plugins.update(product["name"] for here in {here for here, _ in targets} for product in self.package(here)["products"] if "plugin" in product.get("type", {}))
             for here, target in targets:
                 if target.get("resources") or plugins.intersection([*target.get("target_dependencies", []), *target.get("product_dependencies", [])]):
                     self.bundles.add(self.package(here)["name"] + "_" + target["name"])
-        folders = {here / target["path"] for here, target in targets}
+        folders = {}
+        for here, target in targets:
+            sources = folders.setdefault(here / target["path"], set())
+            sources.update(name.replace(os.sep, "/") for name in target.get("sources", []))
         resources = {here / resource["path"] for here, target in targets for resource in target.get("resources", [])}
-        return sorted(manifests), sorted(folders), resources
+        return sorted(manifests), {path: frozenset(names) for path, names in folders.items()}, resources

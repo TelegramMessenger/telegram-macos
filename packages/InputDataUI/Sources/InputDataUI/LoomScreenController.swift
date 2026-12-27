@@ -534,7 +534,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
     }
     public var screenSource: LoomScreenSource { source }
     private var observers: [(slot: String, last: Value?, handler: (Value) -> Void)] = []
-    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, nil, handler)) }
+    public func observe(_ slot: String, _ handler: @escaping (Value) -> Void) { observers.append((slot, loomView?.runtime.value(of: slot), handler)) }
     private func notifyObservers() {
         guard let view = loomView else { return }
         for i in observers.indices {

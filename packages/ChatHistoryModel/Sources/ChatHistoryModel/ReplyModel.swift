@@ -171,7 +171,7 @@ public class ReplyModel: ChatAccessoryModel {
             make(with: nil)
             let signal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.Message(id: replyMessageId)) |> deliverOnMainQueue
             nodeReady.set(signal |> map { [weak self] message -> Bool in
-                self?.make(with: message?._asMessage(), isLoading: false)
+                self?.make(with: message?._asMessage(), isLoading: message == nil && forceClassic)
                 if message == nil { dismissReply?() }
                 return message != nil
             })

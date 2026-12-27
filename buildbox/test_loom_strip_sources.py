@@ -2,6 +2,7 @@ import contextlib
 import importlib.util
 import io
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
@@ -56,6 +57,21 @@ class StripTests(unittest.TestCase):
             "Contents/Resources/Loom/stray.loom",
         ]))
         self.assertIn("1 compiled screens and no Loom sources", self.run_strip("--check"))
+
+    def test_the_bundles_of_other_systems_have_no_contents_folder(self):
+        for file in (*self.app.glob("Contents/Resources/*.bundle/Contents/Resources/*"), *self.app.glob("Contents/Resources/Loom")):
+            target = self.app / file.relative_to(self.app / "Contents/Resources").as_posix().replace("Contents/Resources/", "")
+            target.parent.mkdir(exist_ok=True)
+            file.rename(target)
+        shutil.rmtree(self.app / "Contents")
+        self.assertIn("removed 4 Loom source file(s)", self.run_strip())
+        self.assertEqual(self.remaining(), sorted([
+            "ChatUI_ChatUI.bundle/Loom/chat.info.loomb",
+            "Loom_LoomTelegram.bundle/prelude.loom",
+            "Loom_LoomCompiler.bundle/Docs/modules/vec3.loom",
+            "LoomTelegramAPI_LoomTelegramAPI.bundle/Pages/telegram.page.loom",
+            "Loom/stray.loom",
+        ]))
 
     def test_an_app_without_compiled_screens_is_not_stripped(self):
         (self.app / "Contents/Resources/ChatUI_ChatUI.bundle/Contents/Resources/Loom/chat.info.loomb").unlink()

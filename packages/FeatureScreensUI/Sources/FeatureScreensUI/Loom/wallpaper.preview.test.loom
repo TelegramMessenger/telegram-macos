@@ -73,3 +73,25 @@ test "a single-color pattern hides the rotate control and ignores rotate" {
     handle("rotate")
     expectCall("wallpaperPreview.rotate", args: [90], count: 1)
 }
+
+test "a short window leaves the samples out when the panel needs their room" {
+    scenario("short")
+    expect(element("chat-preview").exists && element("dismiss").visible)
+    handle("toggleColor")
+    expect(!element("chat-preview").exists && element("toggle-color").frame.y > element("dismiss").frame.y + element("dismiss").frame.height)
+    handle("toggleColor")
+    expect(element("chat-preview").exists)
+}
+
+test "a window too low for the controls gets a taller preview" {
+    handle("measureModal", args: [340, 640, 400, 1040, 1580, 0, 0])
+    expect(modalSize == [247, 376])
+    handle("measureModal", args: [480, 960, 540, 1040, 1580, 0, 0])
+    expect(modalSize == [256, 390])
+}
+
+test "applying for both people has its own row, so the name can be read" {
+    set(data: [...data, "chatPeerIsUser": true, "chatPeerName": "Alexandra Konstantinopolskaya"])
+    expect(element("toggle-for-both").frame.y > element("toggle-color").frame.y + element("toggle-color").frame.height)
+    expect(element("toggle-for-both").frame.width > 250)
+}

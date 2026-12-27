@@ -215,7 +215,7 @@ class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, Ch
         var chrome: ChatCompactChrome.Layout?
         if bubbled {
             guard var layout = ChatCompactChrome.layout(parent, itemType: type, interaction: interaction, presentation: presentation,
-                                                        isIncoming: incoming, showsAuthor: false, overlay: overlay, interactiveMedia: true) else { return nil }
+                                                        isIncoming: incoming, showsAuthor: ChatCompactChrome.namesPosts(parent), overlay: overlay, interactiveMedia: true) else { return nil }
             layout.forward = ChatCompactForward.source(parent, entry: first, interaction: interaction, presentation: presentation, incoming: incoming)
                 guard parent.forwardInfo == nil || layout.forward != nil else { return nil }
             layout.forwardShare = ChatCompactForward.canShare(parent, incoming: incoming, interaction: interaction)
