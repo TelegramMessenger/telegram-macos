@@ -345,10 +345,11 @@ export func buildActiveRows(raw, revealed, excludedAds, excludeAllAds) {
 
     let inMsgs = raw.messages ?? []
     let rawMsgs = target == "forum" ? filter(inMsgs, m => m.hasThreadInfo ?? false) : inMsgs
+    let msgSource = target == "common" ? (raw.messagesSource ?? "allChats") : ""
     let msgSection = count(rawMsgs) == 0 ? [] : [
         (publicPosts || myMessages)
             ? makeSeparatorRow("messages", 20000, "showAsMessages", "")
-            : makeSeparatorRow("messages", 20000, "", raw.messagesSource ?? "allChats")
+            : makeSeparatorRow("messages", 20000, "", msgSource)
     ] + map(rawMsgs, m => makeMessageRow(m, query, raw.appearance))
 
     let body = concatLists(concatLists(concatLists(concatLists(storyRows, localSection), globalSection), hashtagSection), msgSection)

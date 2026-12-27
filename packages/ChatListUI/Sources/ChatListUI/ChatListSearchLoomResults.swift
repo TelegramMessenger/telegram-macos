@@ -223,15 +223,6 @@ enum ChatListSearchRaw {
         case .community: return "community"
         }
     }
-
-    static func listTypeName(_ listType: SearchTags.ListType?) -> String {
-        switch listType {
-        case .channels: return "channels"
-        case .bots: return "bots"
-        case .globalPosts: return "globalPosts"
-        case nil: return ""
-        }
-    }
 }
 
 final class ChatListSearchLoomResults: LoomScreenLibrary {
