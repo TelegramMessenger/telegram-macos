@@ -139,6 +139,29 @@ pub enum Category {
     Other,
 }
 
+fn clean_title(text: &str, category: &impl Fn(char) -> Category) -> String {
+    const MAX_UNITS: usize = 256;
+    if text.len() <= MAX_UNITS && text.bytes().all(|b| (b' '..=b'~').contains(&b)) {
+        return text.to_owned();
+    }
+    let mut title = String::new();
+    let mut units = 0;
+    for c in text.chars() {
+        if c.is_control() || (!c.is_ascii() && category(c) != Category::Other) {
+            continue;
+        }
+        units += c.len_utf16();
+        if units > MAX_UNITS {
+            break;
+        }
+        if title.is_empty() {
+            title.reserve(text.len().min(MAX_UNITS));
+        }
+        title.push(c);
+    }
+    title
+}
+
 impl Menu {
     pub fn bounded(
         items: &[Item<&str>],
@@ -147,7 +170,7 @@ impl Menu {
         height: f64,
         category: impl Fn(char) -> Category,
     ) -> Option<Self> {
-        if !(1..=256).contains(&items.len()) || !rect.finite() || !(width > 0.0 && height > 0.0) {
+        if !((1..=256).contains(&items.len()) && rect.finite() && width > 0.0 && height > 0.0) {
             return None;
         }
         let clip = |v: f64, bound: f64| if v > 0.0 { v.min(bound) } else { 0.0 };
@@ -156,20 +179,11 @@ impl Menu {
         let rect = Rect { x, y, width: clip(rect.width, width - x), height: clip(rect.height, height - y) };
         let items = items
             .iter()
-            .map(|item| {
-                let mut title = String::new();
-                let mut units = 0;
-                for c in item.title.chars() {
-                    if c.is_control() || (!c.is_ascii() && category(c) != Category::Other) {
-                        continue;
-                    }
-                    units += c.len_utf16();
-                    if units > 256 {
-                        break;
-                    }
-                    title.push(c);
-                }
-                Item { kind: item.kind, title, enabled: item.enabled, selected: item.selected }
+            .map(|item| Item {
+                kind: item.kind,
+                title: clean_title(item.title, &category),
+                enabled: item.enabled,
+                selected: item.selected,
             })
             .collect();
         Some(Self { items, rect })
