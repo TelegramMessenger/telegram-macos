@@ -4,6 +4,8 @@ mod paint;
 mod paths;
 mod text;
 
+pub(crate) use images::Stencils;
+
 use crate::{
     Bytes, Dict, File, Lexer, Object, Page, PageBox, Reference, Stream,
     canvas::{Canvas, Clip, Contour, Sheet},
@@ -156,7 +158,11 @@ impl<'f, 'a> Painter<'f, 'a> {
             file,
             canvas,
             source,
-            systems: Fonts::new(source),
+            systems: {
+                let mut systems = Fonts::new(source);
+                systems.text_only = text_only;
+                systems
+            },
             fonts: Rc::default(),
             pictures: images::Pictures::default(),
             text_only,

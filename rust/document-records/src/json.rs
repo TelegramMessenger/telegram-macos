@@ -138,6 +138,27 @@ impl<'a> Json<'a> {
         }
     }
 
+    pub(crate) fn base64(&mut self, decode: impl FnOnce(&[u8]) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
+        self.expect(b'"')?;
+        let rest = &self.bytes[self.at..];
+        let end = rest.iter().position(|&b| b == b'"')?;
+        self.at += end + 1;
+        let data = &rest[..end];
+        if !data.contains(&b'\\') {
+            return decode(data);
+        }
+        let mut bytes = Vec::with_capacity(data.len());
+        let mut parts = data.split(|&v| v == b'\\');
+        bytes.extend_from_slice(parts.next()?);
+        for part in parts {
+            if part.first() != Some(&b'/') {
+                return None;
+            }
+            bytes.extend_from_slice(part);
+        }
+        decode(&bytes)
+    }
+
     fn digits(&mut self) -> &'a [u8] {
         let start = self.at;
         while matches!(self.peek(), Some(b'0'..=b'9' | b'.' | b'+' | b'-' | b'e' | b'E')) {

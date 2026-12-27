@@ -107,7 +107,11 @@ fn replay(data: &[u8]) -> Vec<u8> {
                 let turn = decode_turn(r.u8());
                 let mirrored = r.bool();
                 let has_crop = r.bool();
-                let crop = if has_crop { Some(Rect::new(r.f64(), r.f64(), r.f64(), r.f64())) } else { None };
+                let crop = if has_crop {
+                    Some(Rect::new(r.f64(), r.f64(), r.f64(), r.f64()))
+                } else {
+                    None
+                };
                 let pixel_len = r.u32() as usize;
                 let source = r.slice(pixel_len);
                 if let Some(cut) = PhotoCut::new(width, height, turn, mirrored, crop) {

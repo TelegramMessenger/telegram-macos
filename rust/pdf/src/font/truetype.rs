@@ -5,6 +5,7 @@ use crate::{
 };
 use path_raster::{CharacterMap, Contours, Outlines, uint};
 use std::{borrow::Cow, collections::HashMap};
+use telegram_characters::{cluster_end, is_number};
 
 struct Directory<'b, 'a> {
     file: &'b Bytes<'a>,
@@ -247,7 +248,10 @@ impl<'a> TrueType<'a> {
         if let Some(&glyph) = self.names.as_ref().and_then(|names| names.indices.get(name)) {
             return Some(glyph);
         }
-        let digits = name.trim_start_matches(|c: char| !c.is_numeric());
+        let mut digits = name;
+        while digits.starts_with(|c| !is_number(c)) {
+            digits = &digits[cluster_end(digits, 0)..];
+        }
         if let Ok(glyph) = digits.parse::<i64>() {
             return usize::try_from(glyph).ok();
         }
@@ -440,6 +444,24 @@ mod tests {
         drop(cmap);
         drop(bytes);
         assert_eq!(map.glyph(65), Some(1));
+    }
+
+    #[test]
+    fn numeric_ideographs_in_glyph_names_leave_the_character_map_in_charge() {
+        let bytes = Bytes::owned(sample(Vec::new()));
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let mut font = TrueType::new(bytes, &mut budget).unwrap();
+        assert_eq!(font.glyph(65, Some("glyph一42"), true, false, &mut budget), Some(1));
+        assert_eq!(font.glyph(65, Some("glyph42"), true, false, &mut budget), Some(42));
+    }
+
+    #[test]
+    fn glyph_numbers_start_at_a_character_boundary() {
+        let bytes = Bytes::owned(sample(Vec::new()));
+        let mut budget = Budget::new(PAGE_WORK, &|| false);
+        let mut font = TrueType::new(bytes, &mut budget).unwrap();
+        assert_eq!(font.named("glyph\u{600}42", &mut budget), Some(2));
+        assert_eq!(font.named("glyph1️⃣42", &mut budget), None);
     }
 
     #[test]

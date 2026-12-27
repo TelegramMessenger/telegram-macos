@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <filter id="matrix" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+        <feColorMatrix values=".8 .12 0 0 .05  .04 .75 .09 0 .07  .08 0 .75 0 .06  0 0 0 .85 0"/>
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#e9ddc2"/>
+    <g filter="blur(.75px) opacity(92%)">
+      <rect x="23" y="47" width="75" height="157" rx="11" fill="#9c667a"/>
+      <circle cx="58" cy="120" r="23" fill="#dfad80"/>
+    </g>
+    <g filter="sepia(40%) hue-rotate(30deg) invert(14%)">
+      <rect x="110" y="47" width="75" height="157" rx="11" fill="#657498"/>
+      <path d="M121 153L145 99L171 153Z" fill="#89b29d"/>
+    </g>
+    <g filter="brightness(115%) contrast(.9)">
+      <rect x="197" y="47" width="75" height="157" rx="11" fill="#749478"/>
+      <path d="M232 95L257 121L234 154L211 121Z" fill="#d29075"/>
+    </g>
+    <g filter="url(#matrix)">
+      <rect x="284" y="47" width="75" height="157" rx="11" fill="#d49c64"/>
+      <path d="M306 105H339V144H306Z" fill="#70598c"/>
+    </g>
+</svg>

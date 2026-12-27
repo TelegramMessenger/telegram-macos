@@ -2991,7 +2991,7 @@
     },
     "GalleryControlsBar": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\"), tools says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
+      "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\"), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
       "parameters": ["author", "tools", "hover = \"\""],
       "events": {"galleryDismiss": [0], "galleryClose": [0], "galleryAuthor": [0], "galleryDate": [0], "galleryHover": [2], "galleryTool": [1]}, "ids": ["background", "close", "photo", "name", "date", "zoomOut", "zoomIn", "rotate", "fastSave", "share", "more"], "roles": ["button"], "sizes": {},
       "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\"], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
@@ -7389,9 +7389,16 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "height: 41, topRadius: 26, bottomRadius: 0, clipped: true, press: \"highlight\""
     },
+    "CreatePhotoNameFrame": {
+      "family": "settings", "version": 1, "protected": false,
+      "summary": "The photo and name in New Group and New Channel. The caller supplies the photo picker at the requested size, the name field and its counter.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
+    },
     "ChannelPhotoPlaceholder": {
       "family": "settings", "version": 1, "protected": false, "base": "EmptyState", "variant": "photoPlaceholder",
-      "summary": "The empty channel photo picker: a 52 point outlined circle with the camera icon. The caller supplies the tap target, accessibility and the chosen photo.",
+      "summary": "The empty channel photo picker: a circle with the camera icon. The caller supplies the tap target, accessibility and the chosen photo.",
       "parameters": [],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
@@ -9475,8 +9482,8 @@
     },
     "NewsFeedClip": {
       "family": "news", "version": 1, "protected": false,
-      "summary": "Clips the News feed pages under the header to rounded top corners: 20 points with the modern window chrome, 8 otherwise. The caller sizes it.",
-      "parameters": ["modern = false"],
+      "summary": "Clips the News feed pages under the header to rounded top corners: 20 points with the modern window chrome, 8 otherwise, none when square. The caller sizes it.",
+      "parameters": ["modern = false", "square = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "modern: true"
     },
@@ -10436,6 +10443,13 @@
       "parameters": ["width", "caption", "single"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 100, caption: \"Balance\", single: true"
+    },
+    "MarketplaceGround": {
+      "family": "stars", "version": 1, "protected": false,
+      "summary": "The ground behind the gifts on sale; the gift tiles stand on it.",
+      "parameters": [],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": ""
     },
     "MarketplaceHeaderEdge": {
       "family": "stars", "version": 1, "protected": true,

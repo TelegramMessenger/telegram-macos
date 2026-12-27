@@ -144,6 +144,10 @@ final class MiniAppBridgeRulesTests: XCTestCase {
         XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .device, operation: .save, payload: ["req_id": "r3", "key": "k", "value": NSNull()], hasBot: true), .save(requestId: "r3", key: "k", value: nil))
         XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .device, operation: .save, payload: ["req_id": "r4", "key": "k", "value": 99], hasBot: true), .fail(requestId: "r4", error: .value))
         XCTAssertEqual(MiniAppBridgeRules.storageRequest(kind: .secure, operation: .restore, payload: ["req_id": "r5", "key": "tok"], hasBot: true), .restore(requestId: "r5", key: "tok"))
+        for value in [String(repeating: "v", count: 5 << 20), String(repeating: "\u{1}", count: 5 << 20)] {
+            let saved = MiniAppPayload(rawJSON: #"{"req_id":"r6","key":"k","value":"# + WebAppBridgeSecurity.javaScriptString(value) + "}")
+            XCTAssertTrue(MiniAppBridgeRules.storageRequest(kind: .device, operation: .save, parsed: saved, hasBot: true) == .save(requestId: "r6", key: "k", value: value))
+        }
 
         XCTAssertEqual(MiniAppBridgeRules.parseEmojiStatus(["custom_emoji_id": "12345", "duration": NSNull()], timestamp: 1000), .success(MiniAppEmojiStatusParameters(fileId: 12345, duration: nil)))
         for bad: Any in [Double.nan, Double.infinity, 1.5, Int32.max] {

@@ -45,8 +45,8 @@ impl Charset {
             Self::Koi8R => narrow(KOI8_R, bytes),
             Self::Koi8U => narrow(KOI8_U, bytes),
             Self::MacRoman => page(10000, bytes),
-            Self::ShiftJis => wide(bytes, next_in_shift_jis).map(with_turned_controls),
-            Self::EucJp => wide(&shift_jis(bytes)?, next_in_shift_jis).map(with_turned_controls),
+            Self::ShiftJis => wide(bytes, next_in_shift_jis),
+            Self::EucJp => wide(&shift_jis(bytes)?, next_in_shift_jis),
             Self::Gb18030 => wide(bytes, next_in_gb_18030),
             Self::Big5 => wide(bytes, next_in_big5),
             Self::EucKr => wide(bytes, next_in_euc_kr),
@@ -117,19 +117,6 @@ fn next_in_euc_kr(bytes: &[u8]) -> Option<(char, usize)> {
         [lead @ 0xA1..=0xFE, trail @ 0xA1..=0xFE, ..] => Some((CodePage::new(949).pair(lead, trail)?, 2)),
         _ => None,
     }
-}
-
-fn with_turned_controls(text: String) -> String {
-    if text.is_ascii() || !text.contains(['\x1A', '\x1C', '\x7F']) {
-        return text;
-    }
-    let turned = |character| match character {
-        '\x1A' => '\x1C',
-        '\x1C' => '\x7F',
-        '\x7F' => '\x1A',
-        other => other,
-    };
-    text.chars().map(turned).collect()
 }
 
 fn newer(character: char) -> Option<char> {

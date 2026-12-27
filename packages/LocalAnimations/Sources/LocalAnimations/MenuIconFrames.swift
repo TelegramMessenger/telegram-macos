@@ -3,6 +3,7 @@ import LoomCore
 import LoomUI; import PlatformServices; import TelegramTheme
 import LottiePlayer
 import SwiftSignalKit
+import TelegramRust
 
 public let menuIconSize = CGSize(width: 18, height: 18)
 
@@ -191,42 +192,28 @@ struct MenuIconFrame<Space> {
     let pixels: Pixels
 
     static func capture(_ data: Data, width: Int, height: Int, bytesPerRow: Int, space: Space) -> (plane: [UInt8], frame: Self)? {
-        guard width > 0, height > 0, bytesPerRow >= width * 4, data.count >= height * bytesPerRow else { return nil }
-        var bytes = [UInt8](repeating: 0, count: height * bytesPerRow)
-        var plane = [UInt8](repeating: 0, count: width * height)
-        var full: [UInt8]?
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                let base = y * bytesPerRow + x * 4
-                for channel in 0 ..< 4 {
-                    bytes[base + channel] = data[data.startIndex + base + channel]
-                }
-                let alpha = bytes[base + 3]
-                plane[y * width + x] = alpha
-                if alpha == 255, full == nil {
-                    full = Array(bytes[base ..< base + 4])
-                }
-            }
-        }
+        guard width > 0, height > 0, width < (1 << 20), height < (1 << 20), bytesPerRow >= width * 4, bytesPerRow < (1 << 24) else { return nil }
+        let (bytesCount, overflow) = height.multipliedReportingOverflow(by: bytesPerRow)
+        guard !overflow, data.count >= bytesCount else { return nil }
+        let planeCount = width * height
+        let input = Array(data.prefix(bytesCount))
+        var out = [UInt8](repeating: 0, count: 5 + planeCount + bytesCount)
+        let key = UInt64(width) | (UInt64(height) << 20) | (UInt64(bytesPerRow) << 40)
+        guard telegram_menu_icons_capture(key, input, input.count, &out, out.count) == TELEGRAM_RUST_DONE else { return nil }
+        let plane = Array(out[5 ..< 5 + planeCount])
         let layout = Layout(width: width, height: height, bytesPerRow: bytesPerRow, colorSpace: space)
-        if let full, expand(full, plane: plane, layout: layout) == bytes {
-            return (plane, Self(layout: layout, pixels: .mask(full)))
+        if out[0] == 0 {
+            return (plane, Self(layout: layout, pixels: .mask(Array(out[1 ..< 5]))))
         }
-        return (plane, Self(layout: layout, pixels: .bytes(bytes)))
+        return (plane, Self(layout: layout, pixels: .bytes(Array(out[5 + planeCount ..< out.count]))))
     }
 
     private static func expand(_ channels: [UInt8], plane: [UInt8], layout: Layout) -> [UInt8] {
         var bytes = [UInt8](repeating: 0, count: layout.height * layout.bytesPerRow)
-        for y in 0 ..< layout.height {
-            for x in 0 ..< layout.width {
-                let alpha = UInt32(plane[y * layout.width + x])
-                guard alpha > 0 else { continue }
-                let base = y * layout.bytesPerRow + x * 4
-                for channel in 0 ..< 4 {
-                    bytes[base + channel] = channel == 3 ? UInt8(alpha) : UInt8((UInt32(channels[channel]) * alpha + 127) / 255)
-                }
-            }
-        }
+        guard channels.count >= 3, layout.width < (1 << 20), layout.height < (1 << 20) else { return bytes }
+        let key = UInt64(channels[0]) | (UInt64(channels[1]) << 8) | (UInt64(channels[2]) << 16)
+            | (UInt64(layout.width) << 24) | (UInt64(layout.height) << 44)
+        _ = telegram_menu_icons_expand(key, plane, plane.count, &bytes, bytes.count)
         return bytes
     }
 

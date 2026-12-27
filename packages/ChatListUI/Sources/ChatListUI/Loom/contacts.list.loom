@@ -20,7 +20,7 @@ import people from "telegram:people"
 state visible = false
 state openOnPress = false
 state byName = false
-state directory = nil from contacts.directory(visible)
+state directory = nil from contacts.directory(visible || !data.ready)
 state colors = [] from theme.components(["grayText", "accent"])
 state data = ["ready": false, "items": []]
 state minute = 0 from time.tick(60000, 0, data.now, visible && data.ready)

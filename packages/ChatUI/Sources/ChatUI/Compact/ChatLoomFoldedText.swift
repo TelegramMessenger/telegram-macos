@@ -24,11 +24,11 @@ struct ChatLoomFoldedText {
     init(spans: ChatTextSpans, revealed: Set<Int>, interactions: TextViewInteractions, strokeLinks: Bool,
                 spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, width: CGFloat,
                 identifiesBlocks: Bool = true, thinking: Bool = false) {
-        let ranges = spans.quoteSplitRanges
-        let paragraphs = ranges.enumerated().map { index, range in
-            Paragraph(spans.slice(range), index: index, width: width, revealed: revealed.contains(index))
+        let slices = spans.quoteSlices
+        let paragraphs = slices.enumerated().map { index, item in
+            Paragraph(item.spans, index: index, width: width, revealed: revealed.contains(index))
         }
-        self.init(paragraphs: paragraphs, ranges: ranges, interactions: interactions, strokeLinks: strokeLinks, spoilerColor: spoilerColor,
+        self.init(paragraphs: paragraphs, ranges: slices.map(\.range), interactions: interactions, strokeLinks: strokeLinks, spoilerColor: spoilerColor,
                   mayItems: mayItems, selectText: selectText, identifiesBlocks: identifiesBlocks, thinking: thinking)
     }
 

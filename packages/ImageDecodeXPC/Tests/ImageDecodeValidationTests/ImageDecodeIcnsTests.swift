@@ -3,17 +3,13 @@ import ImageDecodeValidation
 import XCTest
 
 final class ImageDecodeIcnsTests: XCTestCase {
-    private func word(_ value: Int) -> [UInt8] {
-        [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
-    }
-
     private func element(_ type: String, _ body: String, length: Int? = nil) -> [UInt8] {
-        Array(type.utf8) + word(length ?? body.utf8.count + 8) + Array(body.utf8)
+        Array(type.utf8) + validationBigEndianBytes(length ?? body.utf8.count + 8) + Array(body.utf8)
     }
 
     private func container(_ elements: [[UInt8]], magic: String = "icns") -> Data {
         let body = elements.flatMap { $0 }
-        return Data(Array(magic.utf8) + word(body.count + 8) + body)
+        return Data(Array(magic.utf8) + validationBigEndianBytes(body.count + 8) + body)
     }
 
     private func picture(_ data: Data, _ pixels: Int) -> String? {

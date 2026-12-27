@@ -1,58 +1,64 @@
 import Foundation
-
-private let checksums: [UInt32] = (0 ..< 256).map { index in
-    (0 ..< 8).reduce(UInt32(index) << 24) { value, _ in value & 0x8000_0000 == 0 ? value << 1 : value << 1 ^ 0x04c1_1db7 }
-}
-
-private func checksum(_ bytes: [UInt8]) -> UInt32 {
-    bytes.reduce(0) { $0 << 8 ^ checksums[Int(UInt8(truncatingIfNeeded: $0 >> 24) ^ $1)] }
-}
+import TelegramRust
 
 func littleEndian<T: FixedWidthInteger>(_ value: T) -> [UInt8] {
     (0 ..< T.bitWidth / 8).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
 }
 
-struct OggPageWriter {
-    private struct Segment {
-        let size: UInt8
-        let position: Int64
-        let startsPacket: Bool
+func readLE64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
+    (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + $1]) << ($1 * 8) }
+}
+
+final class SoundHandle {
+    let id: UInt64
+    private let clone: (UInt64) -> UInt64
+
+    init?(_ id: UInt64?, clone: @escaping (UInt64) -> UInt64) {
+        guard let id else { return nil }
+        (self.id, self.clone) = (id, clone)
     }
 
-    private let serial: UInt32
-    private var number: UInt32 = 0
+    deinit { _ = loom_bridge_free(id) }
+
+    func copy() -> SoundHandle { SoundHandle(clone(id), clone: clone)! }
+}
+
+struct OggPageWriter {
+    private var handle: SoundHandle
     private(set) var position: Int64 = 0
-    private var segments: [Segment] = []
-    private var body: [UInt8] = []
-    private var isEnded = false
+    private(set) var isEmpty = true
+    private(set) var isPageFull = false
+    private var scratch: [UInt8] = []
 
-    init(serial: UInt32) { self.serial = serial }
+    init(serial: UInt32) {
+        self.handle = SoundHandle(telegram_sound_pages_open(0, littleEndian(serial), 4).object ?? 0) { telegram_sound_pages_open($0, [], 0).object ?? 0 }!
+    }
 
-    var isEmpty: Bool { segments.isEmpty }
-    var isPageFull: Bool { segments.count >= 255 }
+    private mutating func uniqueId() -> UInt64 {
+        if !isKnownUniquelyReferenced(&handle) { handle = handle.copy() }
+        return handle.id
+    }
 
     mutating func add(_ packet: [UInt8], position: Int64, isLast: Bool = false) {
-        let full = packet.count / 255
-        for index in 0 ... full {
-            segments.append(Segment(size: index < full ? 255 : UInt8(packet.count % 255), position: position, startsPacket: index == 0))
+        let id = uniqueId()
+        scratch.removeAll(keepingCapacity: true)
+        scratch.reserveCapacity(9 + packet.count)
+        let bits = UInt64(bitPattern: position)
+        for shift in stride(from: 0, to: 64, by: 8) { scratch.append(UInt8(truncatingIfNeeded: bits >> shift)) }
+        scratch.append(isLast ? 1 : 0)
+        scratch.append(contentsOf: packet)
+        var state = [Int64](repeating: 0, count: 3)
+        if telegram_sound_pages_add(id, scratch, scratch.count, &state, 24) == TELEGRAM_RUST_DONE {
+            (self.position, isEmpty, isPageFull) = (state[0], state[1] != 0, state[2] != 0)
         }
-        body += packet
-        isEnded = isEnded || isLast
     }
 
     mutating func nextPage() -> [UInt8] {
-        guard !segments.isEmpty else { return [] }
-        let taken = Array(segments.prefix(255))
-        segments.removeFirst(taken.count)
-        let size = taken.reduce(0) { $0 + Int($1.size) }
-        position = taken.last { $0.size < 255 }?.position ?? -1
-        let flags: UInt8 = (taken[0].startsPacket ? 0 : 1) | (number == 0 ? 2 : 0) | (isEnded && segments.isEmpty ? 4 : 0)
-        var page = Array("OggS".utf8) + [0, flags] + littleEndian(position) + littleEndian(serial) + littleEndian(number)
-        page += [0, 0, 0, 0, UInt8(taken.count)] + taken.map(\.size) + body.prefix(size)
-        page.replaceSubrange(22 ..< 26, with: littleEndian(checksum(page)))
-        body.removeFirst(size)
-        number &+= 1
-        return page
+        guard var raw = telegram_sound_pages_next(uniqueId(), [], 0).bytes, raw.count >= 9 else { return [] }
+        let tail = raw.count - 9
+        (position, isEmpty, isPageFull) = (Int64(bitPattern: readLE64(raw, at: tail)), raw[tail + 8] & 1 != 0, raw[tail + 8] & 2 != 0)
+        raw.removeLast(9)
+        return raw
     }
 }
 
@@ -61,49 +67,25 @@ struct OggPackets {
     private(set) var end: Int64 = 0
 
     init?(_ bytes: [UInt8]) {
-        var (offset, partial, serial, number) = (0, [UInt8](), ArraySlice<UInt8>(), UInt32(0))
-        while offset < bytes.count {
-            guard bytes.count - offset >= 27, bytes[offset ..< offset + 5].elementsEqual(Array("OggS".utf8) + [0]) else { return nil }
-            let table = offset + 27, count = Int(bytes[offset + 26])
-            guard bytes.count - table >= count else { return nil }
-            let sizes = bytes[table ..< table + count]
-            var start = table + count
-            let next = start + sizes.reduce(0) { $0 + Int($1) }
-            guard next <= bytes.count else { return nil }
-            var page = Array(bytes[offset ..< next])
-            page.replaceSubrange(22 ..< 26, with: [0, 0, 0, 0])
-            guard bytes[offset + 22 ..< offset + 26].elementsEqual(littleEndian(checksum(page))) else { return nil }
-            if offset == 0 { serial = bytes[14 ..< 18] }
-            guard bytes[offset + 14 ..< offset + 18].elementsEqual(serial), bytes[offset + 18 ..< offset + 22].elementsEqual(littleEndian(number)),
-                (bytes[offset + 5] & 1 != 0) == !partial.isEmpty else { return nil }
-            for size in sizes {
-                partial += bytes[start ..< start + Int(size)]
-                start += Int(size)
-                if size < 255 {
-                    packets.append(partial)
-                    partial = []
-                }
-            }
-            let position = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + 6 + $1]) << ($1 * 8) }
-            if position != .max { end = Int64(bitPattern: position) }
-            number &+= 1
-            offset = next
+        guard let raw = telegram_sound_packets(0, bytes, bytes.count).bytes, raw.count >= 16 else { return nil }
+        (end, packets) = (Int64(bitPattern: readLE64(raw, at: 0)), [])
+        let count = Int(readLE64(raw, at: 8))
+        packets.reserveCapacity(count)
+        var cursor = 16
+        for _ in 0 ..< count {
+            guard cursor + 8 <= raw.count else { return nil }
+            let size = Int(readLE64(raw, at: cursor))
+            cursor += 8
+            guard cursor + size <= raw.count else { return nil }
+            packets.append(Array(raw[cursor ..< cursor + size]))
+            cursor += size
         }
-        guard partial.isEmpty else { return nil }
+        guard cursor == raw.count else { return nil }
     }
 }
 
 func oggOpusSamples(inWholePagesOf bytes: [UInt8]) -> Int64 {
-    guard bytes.count > 47, bytes[28 ..< 36].elementsEqual("OpusHead".utf8) else { return 0 }
-    var (offset, end) = (0, Int64(0))
-    while bytes.count - offset >= 27 {
-        let table = offset + 27, count = Int(bytes[offset + 26])
-        guard bytes.count - table >= count else { break }
-        let next = bytes[table ..< table + count].reduce(table + count) { $0 + Int($1) }
-        guard next <= bytes.count else { break }
-        let position = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + 6 + $1]) << ($1 * 8) }
-        if position != .max { end = Int64(bitPattern: position) }
-        offset = next
-    }
-    return max(0, end - (Int64(bytes[38]) | Int64(bytes[39]) << 8))
+    var result: Int64 = 0
+    _ = telegram_sound_stored_samples(0, bytes, bytes.count, &result, 8)
+    return result
 }

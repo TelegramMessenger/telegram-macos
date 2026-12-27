@@ -1,55 +1,97 @@
 import Foundation
+import TelegramRust
 #if os(Windows)
 import WinSDK
 #endif
-#if !os(Windows)
-private let readBytes: (Int32, UnsafeMutableRawPointer?, Int) -> Int = read
-private let writeBytes: (Int32, UnsafeRawPointer?, Int) -> Int = write
-private let closeFile: (Int32) -> Int32 = close
-#endif
-
-struct ExportFileInfo {
-    enum Kind {
-        case file, directory, other
-    }
-
-    let kind: Kind
-    let size: UInt64
-    let modified: Date
-    let isOwned: Bool
-}
 
 package enum ExportFiles {}
 
-final class ExportFile {
-    fileprivate var handle: ExportHandle
+final class ExportLock {
+    private let lock = NSLock()
+    private var handle: UInt64
 
-    fileprivate init(_ handle: ExportHandle) {
+    init(_ path: String, creates: Bool) throws {
+        let input = Array(path.utf8)
+        guard let id = telegram_export_lock_open(creates ? 1 : 0, input, input.count).object else {
+            throw ExportArchiveError.io(operation: "create", path: path, code: EIO)
+        }
+        guard let status = telegram_export_lock_status(id, [], 0).bytes else {
+            _ = loom_bridge_free(id)
+            throw ExportArchiveError.io(operation: "create", path: path, code: EIO)
+        }
+        if status.first != 0 {
+            _ = loom_bridge_free(id)
+            var offset = 0
+            throw ExportWire.decodeError(status, at: &offset)
+        }
+        self.handle = id
+    }
+
+    deinit {
+        release()
+    }
+
+    static func isFree(_ path: String) -> Bool {
+        let input = Array(path.utf8)
+        var out: [UInt8] = [0]
+        guard telegram_export_lock_is_free(0, input, input.count, &out, 1) == TELEGRAM_RUST_DONE else {
+            return false
+        }
+        return out[0] != 0
+    }
+
+    func discard(_ directory: URL) {
+        lock.lock()
+        let id = handle
+        handle = 0
+        lock.unlock()
+        guard id != 0 else { return }
+        let input = Array(directory.path.utf8)
+        var out: [UInt8] = [0]
+        _ = telegram_export_lock_discard(id, input, input.count, &out, 1)
+        _ = loom_bridge_free(id)
+    }
+
+    private func release() {
+        lock.lock()
+        let id = handle
+        handle = 0
+        lock.unlock()
+        if id != 0 {
+            _ = loom_bridge_free(id)
+        }
+    }
+}
+
+#if os(Windows)
+final class ExportFile {
+    fileprivate var handle: HANDLE?
+
+    convenience init(reading path: String) throws {
+        let flags = DWORD(FILE_ATTRIBUTE_NORMAL) | DWORD(FILE_FLAG_OPEN_REPARSE_POINT)
+        let sharing = DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        guard let handle = CreateFileW(ExportFiles.extendedPath(path), GENERIC_READ, sharing, nil, DWORD(OPEN_EXISTING), flags, nil), handle != INVALID_HANDLE_VALUE else {
+            throw ExportArchiveError.io(operation: "open", path: path, code: ExportFiles.code(GetLastError()))
+        }
+        self.init(handle)
+    }
+
+    private init(_ handle: HANDLE?) {
         self.handle = handle
     }
 
     deinit {
         _ = close()
     }
-}
 
-final class ExportLock {
-    fileprivate var handle: ExportHandle
-
-    fileprivate init(_ handle: ExportHandle) {
-        self.handle = handle
-    }
-
-    deinit {
-        release()
+    func close() -> Int32 {
+        guard let open = handle else { return 0 }
+        handle = nil
+        return CloseHandle(open) ? 0 : ExportFiles.code(GetLastError())
     }
 }
-
-#if os(Windows)
-private typealias ExportHandle = HANDLE?
 
 extension ExportFiles {
-    static let diskFullCodes = [ENOSPC]
     private static let publishRetries = 20
     private static let publishRetryDelay: TimeInterval = 0.1
 
@@ -142,38 +184,8 @@ extension ExportFiles {
         try handle.write(contentsOf: Data(string.utf8))
     }
 
-    static func info(_ path: String, operation: String = "stat", followsLinks: Bool = false) throws -> ExportFileInfo {
-        let native = extendedPath(path)
-        var data = WIN32_FILE_ATTRIBUTE_DATA()
-        guard GetFileAttributesExW(native, GetFileExInfoStandard, &data) else {
-            throw ExportArchiveError.io(operation: operation, path: path, code: code(GetLastError()))
-        }
-        let kind: ExportFileInfo.Kind
-        if !followsLinks, data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0, isLink(native) {
-            kind = .other
-        } else {
-            kind = data.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 ? .directory : .file
-        }
-        let ticks = UInt64(data.ftLastWriteTime.dwHighDateTime) << 32 | UInt64(data.ftLastWriteTime.dwLowDateTime)
-        return ExportFileInfo(kind: kind, size: UInt64(data.nFileSizeHigh) << 32 | UInt64(data.nFileSizeLow),
-                              modified: Date(timeIntervalSince1970: Double(ticks) / 10_000_000 - 11_644_473_600), isOwned: true)
-    }
-
-    private static func isLink(_ path: [UInt16]) -> Bool {
-        var found = WIN32_FIND_DATAW()
-        guard let search = FindFirstFileW(path, &found), search != INVALID_HANDLE_VALUE else { return true }
-        FindClose(search)
-        return found.dwReserved0 & 0x2000_0000 != 0
-    }
-
     static func makeDirectory(_ path: String, isPrivate: Bool) -> Int32 {
         CreateDirectoryW(extendedPath(path), nil) ? 0 : code(GetLastError())
-    }
-
-    static func restrictToOwner(_ path: String) -> Int32 { 0 }
-
-    static func remove(_ path: String) -> Int32 {
-        DeleteFileW(extendedPath(path)) ? 0 : code(GetLastError())
     }
 
     static func exclusiveRename(_ source: String, _ destination: String) -> Int32 {
@@ -197,126 +209,14 @@ extension ExportFiles {
 
     static func publishFallback(from _: String, to _: String, code: Int32) -> Int32 { code }
 
-    @discardableResult
-    static func removeFolder(_ url: URL) -> Bool {
-        var removed = false
-        retryingBusy {
-            do {
-                try FileManager.default.removeItem(at: url)
-                removed = true
-                return true
-            } catch {
-                return code(error) != EBUSY
-            }
-        }
-        return removed
-    }
-
     static func availableCapacity(_ url: URL) -> Int64? {
         var available = ULARGE_INTEGER()
         guard GetDiskFreeSpaceExW(extendedPath(url.path), &available, nil, nil) else { return nil }
         return Int64(clamping: available.QuadPart)
     }
 }
-
-extension ExportFile {
-    convenience init(reading path: String) throws {
-        self.init(try Self.open(path, operation: "open", access: GENERIC_READ, sharing: DWORD(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE), disposition: DWORD(OPEN_EXISTING)))
-    }
-
-    convenience init(creating path: String) throws {
-        self.init(try Self.open(path, operation: "create", access: DWORD(GENERIC_WRITE), sharing: 0, disposition: DWORD(CREATE_NEW)))
-    }
-
-    fileprivate static func open(_ path: String, operation: String, access: DWORD, sharing: DWORD, disposition: DWORD) throws -> HANDLE {
-        let flags = DWORD(FILE_ATTRIBUTE_NORMAL) | DWORD(FILE_FLAG_OPEN_REPARSE_POINT)
-        guard let handle = CreateFileW(ExportFiles.extendedPath(path), access, sharing, nil, disposition, flags, nil), handle != INVALID_HANDLE_VALUE else {
-            throw ExportArchiveError.io(operation: operation, path: path, code: ExportFiles.code(GetLastError()))
-        }
-        return handle
-    }
-
-    func regularSize(_ path: String) throws -> UInt64 {
-        var info = BY_HANDLE_FILE_INFORMATION()
-        guard GetFileInformationByHandle(handle, &info) else {
-            throw ExportArchiveError.io(operation: "stat", path: path, code: ExportFiles.code(GetLastError()))
-        }
-        guard info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT) == 0 else {
-            throw ExportArchiveError.invalidName(path)
-        }
-        return UInt64(info.nFileSizeHigh) << 32 | UInt64(info.nFileSizeLow)
-    }
-
-    func read(into buffer: inout [UInt8], count: Int) -> (count: Int, code: Int32) {
-        var received: DWORD = 0
-        guard ReadFile(handle, &buffer, DWORD(clamping: min(count, buffer.count)), &received, nil) else {
-            return (0, ExportFiles.code(GetLastError()))
-        }
-        return (Int(received), 0)
-    }
-
-    func write(_ bytes: [UInt8]) -> (count: Int, code: Int32) {
-        var written: DWORD = 0
-        guard WriteFile(handle, bytes, DWORD(clamping: bytes.count), &written, nil) else {
-            return (0, ExportFiles.code(GetLastError()))
-        }
-        return (Int(written), 0)
-    }
-
-    func sync() -> Int32 {
-        FlushFileBuffers(handle) ? 0 : ExportFiles.code(GetLastError())
-    }
-
-    func close() -> Int32 {
-        guard let open = handle else { return 0 }
-        handle = nil
-        return CloseHandle(open) ? 0 : ExportFiles.code(GetLastError())
-    }
-}
-
-extension ExportLock {
-    convenience init(_ path: String, creates: Bool) throws {
-        self.init(try ExportFile.open(path, operation: "create", access: GENERIC_READ | DWORD(DELETE), sharing: 0, disposition: DWORD(creates ? CREATE_NEW : OPEN_EXISTING)))
-    }
-
-    static func isFree(_ path: String) -> Bool {
-        (try? ExportLock(path, creates: false)) != nil
-    }
-
-    func removeFile(_ path: String) -> Int32 {
-        var disposition = FILE_DISPOSITION_INFO(DeleteFileA: 1)
-        guard SetFileInformationByHandle(handle, FileDispositionInfo, &disposition, DWORD(MemoryLayout<FILE_DISPOSITION_INFO>.size)) else {
-            return ExportFiles.code(GetLastError())
-        }
-        release()
-        return 0
-    }
-
-    func discard(_ directory: URL) {
-        release()
-        ExportFiles.removeFolder(directory)
-    }
-
-    fileprivate func release() {
-        guard let open = handle else { return }
-        handle = nil
-        CloseHandle(open)
-    }
-}
 #else
-private typealias ExportHandle = Int32
-
 extension ExportFiles {
-    static let diskFullCodes = [ENOSPC, EDQUOT]
-
-    static func code(_ error: Error) -> Int32 {
-        let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError
-        return Int32(truncatingIfNeeded: underlying?.code ?? Int(EIO))
-    }
-
-    static func isAbsolute(_ path: String) -> Bool { path.hasPrefix("/") }
-    static func isValidName(_ name: String) -> Bool { !name.contains("/") }
-
     package static func openForWriting(to url: URL) throws -> FileHandle {
         try FileHandle(forWritingTo: url)
     }
@@ -324,36 +224,22 @@ extension ExportFiles {
     package static func writeUTF8(_ string: String, to handle: FileHandle) throws {
         var pending = Array(string.utf8)
         while !pending.isEmpty {
-            let result = ExportFile.retryEINTR { writeBytes(handle.fileDescriptor, pending, pending.count) }
-            guard result.code == 0, result.count > 0 else {
-                throw NSError(domain: NSPOSIXErrorDomain, code: Int(result.code == 0 ? EIO : result.code))
+            var written = 0
+            while true {
+                let result = Foundation.write(handle.fileDescriptor, pending, pending.count)
+                if result >= 0 {
+                    written = result
+                    break
+                }
+                if errno != EINTR {
+                    throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+                }
             }
-            pending.removeFirst(result.count)
+            guard written > 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(EIO))
+            }
+            pending.removeFirst(written)
         }
-    }
-
-    static func info(_ path: String, operation: String = "stat", followsLinks: Bool = false) throws -> ExportFileInfo {
-        var info = stat()
-        guard (followsLinks ? stat(path, &info) : lstat(path, &info)) == 0 else {
-            throw ExportArchiveError.io(operation: operation, path: path, code: errno)
-        }
-        let type = info.st_mode & S_IFMT
-        return ExportFileInfo(kind: type == S_IFDIR ? .directory : (type == S_IFREG ? .file : .other), size: UInt64(max(0, info.st_size)),
-                              modified: Date(timeIntervalSince1970: TimeInterval(modifiedTime(info))), isOwned: info.st_uid == getuid())
-    }
-
-    static func makeDirectory(_ path: String, isPrivate: Bool) -> Int32 {
-        mkdir(path, isPrivate ? 0o700 : 0o755) == 0 ? 0 : errno
-    }
-
-    static func restrictToOwner(_ path: String) -> Int32 {
-        var info = stat()
-        guard lstat(path, &info) == 0 else { return errno }
-        return info.st_mode & 0o777 == 0o700 || chmod(path, 0o700) == 0 ? 0 : errno
-    }
-
-    static func remove(_ path: String) -> Int32 {
-        unlink(path) == 0 ? 0 : errno
     }
 
     static func publishFallback(from source: String, to destination: String, code: Int32) -> Int32 {
@@ -367,14 +253,7 @@ extension ExportFiles {
         return 0
     }
 
-    @discardableResult
-    static func removeFolder(_ url: URL) -> Bool {
-        (try? FileManager.default.removeItem(at: url)) != nil
-    }
-
     #if os(Linux) || os(Android)
-    private static func modifiedTime(_ info: stat) -> Int { info.st_mtim.tv_sec }
-
     static func exclusiveRename(_ source: String, _ destination: String) -> Int32 { ENOTSUP }
 
     static func availableCapacity(_ url: URL) -> Int64? {
@@ -384,19 +263,7 @@ extension ExportFiles {
         guard !overflow else { return Int64.max }
         return bytes > UInt64(Int64.max) ? Int64.max : Int64(bytes)
     }
-
-    fileprivate static func openLockedFile(_ path: String, flags: Int32, mode: mode_t) -> Int32 {
-        let descriptor = open(path, flags | O_CLOEXEC, mode)
-        guard descriptor >= 0 else { return -1 }
-        if flock(descriptor, LOCK_EX) == 0 { return descriptor }
-        let code = errno
-        _ = close(descriptor)
-        errno = code
-        return -1
-    }
     #else
-    private static func modifiedTime(_ info: stat) -> Int { info.st_mtimespec.tv_sec }
-
     static func exclusiveRename(_ source: String, _ destination: String) -> Int32 {
         renamex_np(source, destination, UInt32(RENAME_EXCL)) == 0 ? 0 : errno
     }
@@ -411,103 +278,6 @@ extension ExportFiles {
         }
         return nil
     }
-
-    fileprivate static func openLockedFile(_ path: String, flags: Int32, mode: mode_t) -> Int32 {
-        let descriptor = open(path, flags | O_EXLOCK | O_CLOEXEC, mode)
-        if descriptor >= 0 { return descriptor }
-        let code = errno
-        guard code == ENOTSUP || code == EOPNOTSUPP else {
-            errno = code
-            return -1
-        }
-        return open(path, flags | O_CLOEXEC, mode)
-    }
     #endif
-}
-
-extension ExportFile {
-    convenience init(reading path: String) throws {
-        self.init(try Self.openFile(path, operation: "open", flags: O_RDONLY | O_NOFOLLOW | O_CLOEXEC))
-    }
-
-    convenience init(creating path: String) throws {
-        self.init(try Self.openFile(path, operation: "create", flags: O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode: 0o644))
-    }
-
-    private static func openFile(_ path: String, operation: String, flags: Int32, mode: mode_t = 0) throws -> Int32 {
-        let descriptor = open(path, flags, mode)
-        guard descriptor >= 0 else {
-            throw ExportArchiveError.io(operation: operation, path: path, code: errno)
-        }
-        return descriptor
-    }
-
-    fileprivate static func retryEINTR(_ body: () -> Int) -> (count: Int, code: Int32) {
-        while true {
-            let result = body()
-            if result >= 0 { return (result, 0) }
-            if errno != EINTR { return (0, errno) }
-        }
-    }
-
-    func regularSize(_ path: String) throws -> UInt64 {
-        var info = stat()
-        guard fstat(handle, &info) == 0 else {
-            throw ExportArchiveError.io(operation: "stat", path: path, code: errno)
-        }
-        guard (info.st_mode & S_IFMT) == S_IFREG else {
-            throw ExportArchiveError.invalidName(path)
-        }
-        return UInt64(max(0, info.st_size))
-    }
-
-    func read(into buffer: inout [UInt8], count: Int) -> (count: Int, code: Int32) {
-        Self.retryEINTR { readBytes(handle, &buffer, count) }
-    }
-
-    func write(_ bytes: [UInt8]) -> (count: Int, code: Int32) {
-        Self.retryEINTR { writeBytes(handle, bytes, bytes.count) }
-    }
-
-    func sync() -> Int32 { fsync(handle) == 0 ? 0 : errno }
-
-    func close() -> Int32 {
-        guard handle >= 0 else { return 0 }
-        let open = handle
-        handle = -1
-        return closeFile(open) == 0 ? 0 : errno
-    }
-}
-
-extension ExportLock {
-    convenience init(_ path: String, creates: Bool) throws {
-        let descriptor = ExportFiles.openLockedFile(path, flags: creates ? O_RDWR | O_CREAT | O_EXCL : O_RDONLY, mode: 0o600)
-        guard descriptor >= 0 else {
-            throw ExportArchiveError.io(operation: "create", path: path, code: errno)
-        }
-        self.init(descriptor)
-    }
-
-    static func isFree(_ path: String) -> Bool {
-        let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { return false }
-        defer { _ = close(descriptor) }
-        return flock(descriptor, LOCK_EX | LOCK_NB) == 0
-    }
-
-    func removeFile(_ path: String) -> Int32 {
-        unlink(path) == 0 ? 0 : errno
-    }
-
-    func discard(_ directory: URL) {
-        ExportFiles.removeFolder(directory)
-        release()
-    }
-
-    fileprivate func release() {
-        guard handle >= 0 else { return }
-        _ = close(handle)
-        handle = -1
-    }
 }
 #endif

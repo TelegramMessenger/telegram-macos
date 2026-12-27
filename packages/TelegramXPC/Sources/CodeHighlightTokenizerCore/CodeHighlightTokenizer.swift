@@ -1,32 +1,27 @@
 import CodeHighlightCore
 import Foundation
+import TelegramRust
 
 public final class CodeHighlightTokenizer {
-    private static let maximumGrammarBytes = 16 * 1024 * 1024
-
-    private var tokenizer: HighlightTokenizer
-    private let lock = NSLock()
+    private let handle: UInt64
 
     public init?(grammarData: Data) {
-        guard !grammarData.isEmpty, grammarData.count <= Self.maximumGrammarBytes else { return nil }
-        let kinds = Dictionary(uniqueKeysWithValues: CodeHighlightTokenKind.allCases.map { ($0.themeKey, $0.rawValue) })
-        guard let grammars = try? HighlightGrammars(Array(grammarData), kind: { kinds[$0] ?? 0 }) else { return nil }
-        tokenizer = HighlightTokenizer(grammars)
+        let bytes = [UInt8](grammarData)
+        guard let handle = telegram_code_highlight_open(0, bytes, bytes.count).object else { return nil }
+        self.handle = handle
+    }
+
+    deinit {
+        _ = loom_bridge_free(handle)
     }
 
     public func tokenize(language: String, code: String) -> Data? {
-        guard CodeHighlightLimits.validInput(code: code, language: language), let language = CodeHighlightLimits.normalizedLanguage(language) else { return nil }
-        if code.isEmpty { return Data() }
-        let bytes = Array(code.utf8)
-        lock.lock()
-        let result = try? tokenizer.tokenize(bytes, language: language)
-        lock.unlock()
-        guard let result, let spans = HighlightSpans(result.tokens, result.list, bytes), CodeHighlightLimits.validate(words: spans.words, count: spans.words.count / 3, code: code) else { return nil }
-        var reply: [UInt8] = []
-        reply.reserveCapacity(spans.words.count * 4)
-        for word in spans.words {
-            for shift: UInt32 in [0, 8, 16, 24] { reply.append(UInt8(truncatingIfNeeded: word >> shift)) }
-        }
+        guard language.utf8.prefix(65).count <= 64 else { return nil }
+        var input: [UInt8] = [UInt8(language.utf8.count)]
+        input.reserveCapacity(1 + language.utf8.count + code.utf8.count)
+        input.append(contentsOf: language.utf8)
+        input.append(contentsOf: code.utf8)
+        guard let reply = telegram_code_highlight_tokenize(handle, input, input.count).bytes else { return nil }
         return Data(reply)
     }
 }

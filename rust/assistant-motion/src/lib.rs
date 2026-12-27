@@ -3,7 +3,9 @@
 mod bubble;
 mod floating;
 
-pub use bubble::{AIDuckBubblePhysics, Avatar, Layout, MAX_DEFORMATION, MAX_SUBSTEPS, NODE_COUNT, SUBSTEP};
+pub use bubble::{
+    AIDuckBubblePhysics, Avatar, Layout, MAX_DEFORMATION, MAX_SUBSTEPS, NODE_COUNT, SUBSTEP,
+};
 pub use floating::{AIFloatingPhysics, Deformation};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

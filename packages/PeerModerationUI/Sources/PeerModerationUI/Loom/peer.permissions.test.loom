@@ -251,3 +251,18 @@ test "slow mode interval boundaries and deferred media sub-rights stay intact" {
     expect(element("perm.4").text == "Send Media 9/10")
     expectCall("peers.setDefaultRights", count: 0)
 }
+
+test "the price and the boosts are still there after their switches went off and on" {
+    set(deferChanges: false, seeded: false)
+    set(data: ["ready": true, "kind": "channel", "isForum": false, "isPublic": false, "defaultFlags": 524288, "maxStars": 10000, "commissionPermille": 850, "gigagroup": false, "paidMessagesAvailable": true, "kickedCount": 0, "exceptions": [], "price": 1200, "boosters": 3])
+    handle("change", args: ["data"])
+    expect(price == 1200 && boosters == 3)
+    tap("chargeStars")
+    expect(price == nil)
+    tap("chargeStars")
+    expectCall("peers.setPaidMessagePrice", args: ["42", 1200], count: 1)
+    tap("restrictBoosters")
+    expect(boosters == nil)
+    tap("restrictBoosters")
+    expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
+}

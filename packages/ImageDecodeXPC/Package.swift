@@ -28,9 +28,10 @@ let package = Package(
         .package(name: "Svg", path: "../Svg"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "Strings", path: "../Strings"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
-        .target(name: "ImageDecodeValidation"),
+        .target(name: "ImageDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "ImageDecodeTransportNative"),
         .target(name: "ImageDecodeTransport", dependencies: [
             "ImageDecodeValidation",
@@ -106,7 +107,7 @@ let portableOnly = true
 if portableOnly {
     let services: Target.Dependency = .product(name: "PlatformServices", package: "PlatformServices"), memory: Target.Dependency = .product(name: "BoundedMemory", package: "BoundedInflate")
     package.products = [.library(name: "ImageDecodeXPC", targets: ["ImageDecodeXPC"])]
-    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings")]
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "BoundedInflate", path: "../BoundedInflate"), .package(name: "Loom", path: "../Loom"), .package(name: "Strings", path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")]
     #if os(macOS)
     package.dependencies.append(.package(name: "PlatformMac", path: "../PlatformMac"))
     let native = [["IsolatedBulk", "MacPixels"], ["MacPixels", "PlatformRasterMac"]].map { $0.map { Target.Dependency.product(name: $0, package: "PlatformMac", condition: mac) } }, transport: [Target.Dependency] = [.target(name: "ImageDecodeTransportNative", condition: mac)]
@@ -118,10 +119,10 @@ if portableOnly {
     let transportParts: [Target.Dependency] = ["ImageDecodeValidation", memory, services] + native[0]
     let clientParts: [Target.Dependency] = ["ImageDecodeTransport", memory, services, .product(name: "Colors", package: "Strings"), .product(name: "LoomCore", package: "Loom")] + transport + native[1]
     let portableTargets: [Target] = [
-        .target(name: "ImageDecodeValidation"),
+        .target(name: "ImageDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "ImageDecodeTIFF", dependencies: ["ImageDecodeValidation", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PictureCompression", package: "BoundedInflate")]),
         .testTarget(name: "ImageDecodeTIFFTests", dependencies: ["ImageDecodeTIFF"]),
-        .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeTIFF", "ImageDecodeValidation"]),
+        .target(name: "ImageDecodeHEIF", dependencies: ["ImageDecodeTIFF", "ImageDecodeValidation", .product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "ImageDecodeHEIFTests", dependencies: ["ImageDecodeHEIF"], exclude: ["Samples"]),
         .target(name: "ImageDecodeTransport", dependencies: transportParts),
         .target(name: "ImageDecodeXPC", dependencies: clientParts),
@@ -154,7 +155,7 @@ if portableOnly {
         package.targets += [
             .target(name: "LoomMediaNative", cSettings: [.unsafeFlags(["-I" + root.appendingPathComponent("packages/Loom/Devkit/media/include").path])],
                     linkerSettings: [.unsafeFlags(["-L" + media]), .linkedLibrary("loom_media")] + ["ntdll", "userenv", "ws2_32", "dbghelp"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
-            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.windows])), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC")]),
+            .executableTarget(name: "ImageDecodeService", dependencies: ["ImageDecodeCore", "ImageDecodeTIFF", "ImageDecodeTransport", "ImageDecodeValidation", "LoomMediaNative", process, services, "Svg", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "BoundedInflate", package: "BoundedInflate", condition: .when(platforms: [.windows])), .product(name: "BoundedInflateNative", package: "BoundedInflate"), .product(name: "DocumentIcons", package: "DocumentXPC")]),
             .testTarget(name: "ImageDecodeProcessTests", dependencies: ["ImageDecodeService", "ImageDecodeXPC", process, services, .product(name: "IsolatedServiceChecks", package: "PlatformIsolation")]),
         ]
         for (name, more) in [("ImageDecodeService", ["ImageDecodeHEIF"] + tiles), ("ImageDecodeProcessTests", tiles)] { package.targets.first { $0.name == name }?.dependencies += more }

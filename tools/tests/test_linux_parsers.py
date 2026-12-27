@@ -3,6 +3,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -201,6 +202,12 @@ class SuiteTests(unittest.TestCase):
 
 
 class SubmoduleTests(unittest.TestCase):
+    def test_suites_using_strings_request_loom_when_run_alone(self):
+        for suite in ("ColorPaletteTests", "SettingsUIAccountResetTests", "BrowserShortcutTests"):
+            with self.subTest(suite=suite):
+                command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "--submodules", suite]
+                self.assertIn("packages/Loom", subprocess.check_output(command, text=True).splitlines())
+
     def test_missing_submodule_is_named_before_anything_runs(self):
         with tempfile.TemporaryDirectory() as folder:
             (Path(folder) / "packages/Loom").mkdir(parents=True)

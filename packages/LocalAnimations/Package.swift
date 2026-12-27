@@ -18,6 +18,7 @@ let package = Package(
         .package(name: "TelegramUtils", path: "../TelegramUtils"),
         .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "TelegramTheme", path: "../TelegramTheme"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(
@@ -40,6 +41,7 @@ let package = Package(
                 .product(name: "TelegramUtils", package: "TelegramUtils", condition: nil),
                 .product(name: "TelegramContext", package: "TelegramContext", condition: nil),
                 .product(name: "TelegramTheme", package: "TelegramTheme", condition: nil),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/LocalAnimations",
             resources: [.copy("Resources/remote_animations.json")]),

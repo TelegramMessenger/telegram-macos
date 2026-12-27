@@ -42,7 +42,7 @@ struct SavedDraft: Equatable {
 
 extension SavedDraft {
     init(_ state: ChatInterfaceState) {
-        self.init(input: state.inputState, reply: state.replyMessageId, post: state.suggestPost.flatMap { $0.mode == .new ? $0 : nil })
+        self.init(input: state.inputState, reply: state.replyMessageId, post: state.draftOffer)
     }
 }
 
@@ -1594,7 +1594,7 @@ public final class ChatInteraction {
             guard let self, self.storesDraft, self.chatLocation.threadId == threadId, isFree(), !self.isPreparingForwardSend else { return }
             let state = self.presentation.interfaceState, field = SavedDraft(state), input = stored?.synchronizeableInputState
             if input == nil, !self.drafts.isTaken, !self.savedInterfaceState.inputState.inputText.isEmpty { return self.saveState(scrollState: scrollState) }
-            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
+            guard self.richTextDraft == nil, state.editState == nil, state.forwardMessageIds.isEmpty, state.suggestPost == nil || state.synchronizeableInputState != nil, self.drafts.canTake(over: field, isCleared: input == nil && !field.input.inputText.isEmpty) else { return }
             let taken = state.withUpdatedSynchronizeableInputState(input)
             let own = stored?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) }
             guard SavedDraft(taken) != field else { return }

@@ -109,10 +109,12 @@ on open(id) {
         draft["schedule"] = "outside"
     } else if id == "schedule_custom" {
         if draft.schedule != "custom" {
-            let current = floor(app.now())
             draft["schedule"] = "custom"
-            draft["start"] = current
-            draft["end"] = current + 604800
+            if draft.start == nil || draft.end == nil {
+                let current = floor(app.now())
+                draft["start"] = current
+                draft["end"] = current + 604800
+            }
         }
     } else if id == "start_time" {
         ui.pickDate("startPicked", draft.start, l10n("Business.ScheduleStart"), l10n("Modal.Done"))

@@ -302,7 +302,7 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
         }
     }
     if source.normals.is_empty() {
-        source.normals = crease::generate(&source.positions, &mut corners, assembly.threads());
+        source.normals = crease::generate(&source.positions, &mut corners, false, assembly.threads());
         source.normals_unique = true;
     }
     let material = assembly.default_material()?;

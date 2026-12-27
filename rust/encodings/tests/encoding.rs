@@ -188,13 +188,12 @@ fn single_bytes_outside_the_pairs_follow_the_system() {
 }
 
 #[test]
-fn controls_of_page_932_turn_beside_a_letter() {
-    let turned = if cfg!(windows) { "\x1a\x1c\x7f" } else { "\x1c\x7f\x1a" };
+fn controls_stay_beside_a_letter() {
     let cases: [(i64, &[u8], &str); 7] = [
         (932, b"\x1a\x1c\x7f", "\x1a\x1c\x7f"),
-        (932, b"\x1a\x1c\x7f\xb1", &format!("{turned}ｱ")),
-        (932, b"\x8a\xbf\x1a\x1c\x7f", &format!("漢{turned}")),
-        (932, b"\xb1\x1a\x1c\x7f\x85\xf0", "ｱ\x1a\x1c\x7f\u{fffd}"),
+        (932, b"\x1a\x1c\x7f\xb1", "\x1a\x1c\x7fｱ"),
+        (932, b"\x8a\xbf\x1a\x1c\x7f", "漢\x1a\x1c\x7f"),
+        (932, b"\xb1\x1a\x1c\x7f\x85\x91", "ｱ\x1a\x1c\x7f\u{fffd}"),
         (936, b"\x1a\x1c\x7f\xba\xba", "\x1a\x1c\x7f汉"),
         (949, b"\x1a\x1c\x7f\xc7\xd1", "\x1a\x1c\x7f한"),
         (950, b"\x1a\x1c\x7f\xba\x7e", "\x1a\x1c\x7f漢"),

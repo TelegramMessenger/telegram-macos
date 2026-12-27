@@ -138,7 +138,7 @@ def build(out, root):
     library = out / "libtelegram_message_search.rlib"
     subprocess.run([*flags, "--crate-name", "telegram_characters", "--crate-type=lib",
                     root / "rust/characters/src/lib.rs", "-o", chars], cwd=out, check=True)
-    subprocess.run([*flags, crate / "build.rs", "-o", generator], cwd=out, check=True)
+    subprocess.run([*flags, crate / "build.rs", "--extern", f"telegram_characters={chars}", "-o", generator], cwd=out, check=True)
     env = dict(os.environ, OUT_DIR=str(out))
     subprocess.run([generator], cwd=crate, env=env, check=True)
     subprocess.run([*flags, "--crate-name", "telegram_message_search", "--crate-type=lib", crate / "src/lib.rs",

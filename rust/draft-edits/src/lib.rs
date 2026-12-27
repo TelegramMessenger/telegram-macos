@@ -4,7 +4,7 @@ use telegram_draft_marks as marks;
 mod shortcuts;
 
 pub use marks::{Kind, Mark};
-pub use shortcuts::{Shortcuts, expand_shortcuts, typing_in_code};
+pub use shortcuts::{Shortcuts, expand_shortcuts, literal_ranges, typing_in_code};
 use std::ops::Range;
 use telegram_characters::cluster_end;
 

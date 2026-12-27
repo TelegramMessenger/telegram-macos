@@ -1,6 +1,5 @@
-PlatformWebP.swift, VP8BitWriter.swift, VP8Block.swift, VP8Coefficients.swift, VP8Encoder.swift, VP8Prediction.swift, WebPAlphaCoder.swift,
-WebPPlanes.swift and WebPTables.swift are an altered version of the encoder of libwebp
-(https://chromium.googlesource.com/webm/libwebp), rewritten in Swift. The notice of libwebp:
+The crate rust/webp-writer, which PlatformWebP.swift calls, is an altered version of the encoder of libwebp
+(https://chromium.googlesource.com/webm/libwebp), rewritten in Rust. The notice of libwebp:
 
 Copyright (c) 2010, Google Inc. All rights reserved.
 

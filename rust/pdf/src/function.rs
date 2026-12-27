@@ -35,6 +35,14 @@ struct Samples<'a> {
     decode: Box<[f64]>,
 }
 
+pub(crate) fn truncated(value: f32) -> u8 {
+    const WHOLE: f32 = 8_388_608.;
+    let value = if value > 0. { value } else { 0. };
+    let value = if value < 255. { value } else { 255. };
+    let nearest = value + WHOLE;
+    (nearest.to_bits() - u32::from(nearest - WHOLE > value)) as u8
+}
+
 pub(crate) fn bounded(value: f64, low: f64, high: f64) -> f64 {
     let upper = if value < high { value } else { high };
     if low <= upper { upper } else { low }

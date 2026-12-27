@@ -7,6 +7,9 @@ use crate::{
     Bytes, Dict, Lexer, Object, Reference, Stream, Unpack,
     budget::Budget,
     cipher::Cipher,
+    lexer::beyond_free,
+    painter::Stencils,
+    shading::Gradients,
     tables::{Entry, Index},
 };
 
@@ -124,6 +127,8 @@ pub struct File<'a> {
     pub(crate) base: usize,
     pub(crate) entries: Index<Entry>,
     known: Index<Object<'a>>,
+    pub(crate) stencils: Stencils,
+    pub(crate) gradients: Gradients<'a>,
     opening: Vec<usize>,
     pub(crate) packs: HashMap<usize, Index<Object<'a>>>,
     pub(crate) repaired: bool,
@@ -164,6 +169,8 @@ impl<'a> File<'a> {
             base,
             entries: Index::default(),
             known: Index::default(),
+            stencils: Stencils::default(),
+            gradients: Gradients::default(),
             opening: Vec::new(),
             packs: HashMap::new(),
             repaired: false,
@@ -189,8 +196,32 @@ impl<'a> File<'a> {
         self.pages.get(index).map(Page::size)
     }
 
+    pub fn is_encrypted(&self) -> bool {
+        self.cipher.is_some()
+    }
+
+    pub fn keeps_metadata(&self) -> bool {
+        self.cipher.as_ref().is_some_and(|cipher| cipher.keeps_metadata)
+    }
+
+    pub fn decrypt_stream(&mut self, offset: usize, len: usize, reference: Reference) -> Option<Vec<u8>> {
+        let end = offset.checked_add(len)?;
+        let slice = self.bytes.get(offset..end)?;
+        let Some(cipher) = self.cipher.as_ref() else {
+            return Some(slice.to_vec());
+        };
+        if self.budget.charge(slice.len(), 4) {
+            Some(cipher.decrypt(slice, reference, false))
+        } else {
+            Some(Vec::new())
+        }
+    }
+
     pub(crate) fn clear_cache(&mut self) {
         self.known = Index::default();
+        self.stencils = Stencils::default();
+        self.gradients = Gradients::default();
+        self.budget.void();
         self.packs.clear();
         self.items = 0;
     }
@@ -361,6 +392,7 @@ impl<'a> File<'a> {
         if self.opening.len() >= DEEPEST || self.budget.left() == 0 || self.opening.contains(&number) {
             return Object::Null;
         }
+        self.budget.pause();
         self.opening.push(number);
         let value = match entry {
             Entry::Free => None,
@@ -379,6 +411,7 @@ impl<'a> File<'a> {
         }
         .unwrap_or_default();
         self.opening.pop();
+        self.budget.resume();
         if self.budget.left() != 0 {
             if self.known.len() >= MOST_KEPT || self.items > MOST_ITEMS {
                 self.clear_cache()
@@ -411,21 +444,23 @@ impl<'a> File<'a> {
             lexer.skip_space();
             if lexer.starts(b"stream") {
                 let start = lexer.at + 6;
-                let raw = self.stream_body(dict, start);
+                let (offset, raw) = self.stream_body(dict, start);
                 self.decrypt(&mut object, reference);
                 let Object::Dictionary(dictionary) = object else { return None };
-                return Some(Object::Stream(Rc::new(Stream { dictionary, bytes: Bytes::new(raw), reference })));
+                return Some(Object::Stream(Rc::new(Stream { dictionary, bytes: Bytes::new(raw), offset, reference })));
             }
         }
         self.decrypt(&mut object, reference);
         Some(object)
     }
 
-    fn stream_body(&mut self, dict: &Dict<'a>, mut start: usize) -> &'a [u8] {
+    fn stream_body(&mut self, dict: &Dict<'a>, mut start: usize) -> (usize, &'a [u8]) {
         let bytes = self.bytes;
+        let first = start;
         while bytes.get(start) == Some(&32) {
             start += 1
         }
+        self.budget.spend(beyond_free(start - first));
         start += usize::from(bytes.get(start) == Some(&13));
         start += usize::from(bytes.get(start) == Some(&10));
         let data = &bytes[start..];
@@ -434,8 +469,9 @@ impl<'a> File<'a> {
         {
             let mut check = Lexer::at(data, length, false);
             check.skip_space();
+            self.budget.spend(beyond_free(check.at - length));
             if check.starts(b"endstream") || check.starts(b"endobj") {
-                return &data[..length];
+                return (start, &data[..length]);
             }
         }
         let mark = find(data, b"endstream");
@@ -447,12 +483,12 @@ impl<'a> File<'a> {
         if end > 0 && data[end - 1] == 13 {
             end -= 1
         }
-        &data[..end]
+        (start, &data[..end])
     }
 
     pub(crate) fn count(&mut self, lexer: &Lexer<'_>, from: usize) {
         self.items += lexer.made;
-        self.budget.spend(lexer.at - from + 64);
+        self.budget.spend(lexer.at - from + lexer.looked + 64);
         self.budget.charge(lexer.made, 24);
     }
 

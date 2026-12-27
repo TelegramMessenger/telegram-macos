@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="256" viewBox="0 0 384 256">
+<defs>
+      <clipPath id="opening"><rect x="61" y="45" width="262" height="167" rx="24"/></clipPath>
+      <filter id="paper" filterUnits="userSpaceOnUse" x="40" y="31" width="304" height="194" color-interpolation-filters="linearRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="1.8 .9" result="diffuse"/>
+        <feColorMatrix in="diffuse" type="luminanceToAlpha" result="tone"/>
+        <feComposite in="SourceGraphic" in2="tone" operator="arithmetic" k1=".2" k2=".7" k3=".09" k4=".015" />
+      </filter>
+    </defs>
+    <rect width="384" height="256" fill="#ebdfd7"/>
+    <g transform="translate(10 6) rotate(12 192 128)" filter="url(#paper)" clip-path="url(#opening)">
+      <rect x="50" y="37" width="279" height="178" fill="#738ca7"/>
+      <path d="M52 161L126 45L225 212H63Z" fill="#9fcaae" opacity=".82"/>
+      <path d="M119 44L281 43L222 209Z" fill="#da8f82" opacity=".86" filter="contrast(105%) grayscale(8%)"/>
+      <path d="M279 43L328 212H221Z" fill="#f0c88a" opacity=".86"/>
+      <path d="M52 161L126 45L222 209L281 43M62 209H330" stroke="#3c3a59" stroke-width="5" fill="none"/>
+    </g>
+</svg>

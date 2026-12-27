@@ -88,6 +88,14 @@ impl FileHeader {
         }
     }
 
+    pub fn exif_blocks(&self) -> &[usize] {
+        &self.exif_blocks
+    }
+
+    pub fn profile_blocks(&self) -> &[usize] {
+        &self.profile_blocks
+    }
+
     fn jpeg(mut bytes: Bytes) -> Option<Self> {
         let mut header = Self::new(Kind::Jpeg);
         if !bytes.skip(2) {

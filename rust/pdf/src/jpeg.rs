@@ -1,8 +1,13 @@
 mod bits;
 mod transform;
 
-use crate::budget::{Budget, Hold};
+use crate::{
+    budget::{Budget, Hold},
+    work::{each, threads},
+};
 use bits::{Codes, Reader};
+use std::{mem::swap, ops::Range};
+use transform::Drawing;
 
 pub struct Jpeg {
     pub width: usize,
@@ -34,7 +39,6 @@ struct Plane {
     id: u8,
     factor: Grid,
     quantizer: usize,
-    blocks: Vec<Block>,
     prediction: i32,
 }
 
@@ -43,6 +47,7 @@ struct Frame {
     max: Grid,
     units: Grid,
     planes: Vec<Plane>,
+    blocks: Vec<Vec<Block>>,
     progressive: bool,
     scanned: bool,
     block_count: usize,
@@ -123,14 +128,16 @@ pub fn decode(bytes: &[u8], transform: Option<i64>, budget: &mut Budget<'_>) -> 
             0xdd if body.len() >= 2 => tables.interval = word(body),
             0xee if body.len() >= 12 && body.starts_with(b"Adobe") => adobe = Some(body[11] != 0),
             0xda => {
-                let Some(next) = frame.as_mut()?.scan(bytes, body, at, &tables, budget) else { break };
+                let frame = frame.as_mut()?;
+                let mixed = frame.mixed(adobe, transform);
+                let Some(next) = frame.scan(bytes, body, at, &tables, mixed, budget) else { break };
                 at = next;
             }
             _ => {}
         }
     }
     let mut frame = frame?;
-    let count = frame.planes.len();
+    let count = frame.image.components;
     if !frame.scanned
         || !budget.take(frame.image.width * frame.image.height * count)
         || !budget.charge(frame.block_count, 256)
@@ -138,12 +145,7 @@ pub fn decode(bytes: &[u8], transform: Option<i64>, budget: &mut Budget<'_>) -> 
         return None;
     }
     if frame.image.samples.is_empty() {
-        frame.draw(&tables);
-    }
-    let rgb = frame.planes.iter().map(|p| p.id).eq(*b"RGB");
-    let mixed = adobe.unwrap_or(!rgb && transform.map_or(count == 3, |v| v != 0));
-    if count >= 3 && mixed {
-        frame.image.mix();
+        frame.draw(&tables, frame.mixed(adobe, transform));
     }
     Some(frame.image)
 }
@@ -176,7 +178,7 @@ impl Frame {
             }
             max.x = max.x.max(factor.x);
             max.y = max.y.max(factor.y);
-            planes.push(Plane { id: item[0], factor, quantizer: item[2] as usize, blocks: Vec::new(), prediction: 0 });
+            planes.push(Plane { id: item[0], factor, quantizer: item[2] as usize, prediction: 0 });
         }
         let units = Grid { x: width.div_ceil(8 * max.x), y: height.div_ceil(8 * max.y) };
         let block_count = units.count() * planes.iter().map(|p| p.factor.count()).sum::<usize>();
@@ -185,19 +187,42 @@ impl Frame {
             return None;
         }
         let image = Jpeg { width, height, components: count, samples: Vec::new() };
-        Some(Self { image, max, units, planes, progressive, scanned: false, block_count, _hold: hold })
+        Some(Self {
+            image,
+            max,
+            units,
+            planes,
+            blocks: Vec::new(),
+            progressive,
+            scanned: false,
+            block_count,
+            _hold: hold,
+        })
     }
 
-    fn draw(&mut self, tables: &Tables) {
-        self.image.samples.resize(self.image.width * self.image.height * self.planes.len(), 128);
-        for (channel, plane) in self.planes.iter_mut().enumerate() {
-            let columns = self.units.x * plane.factor.x;
-            for (index, block) in plane.blocks.iter().enumerate() {
-                let pos = Grid { x: index % columns, y: index / columns };
-                self.image.put(channel, self.max, plane.factor, pos, block, &tables.scale[plane.quantizer]);
-            }
-            plane.blocks = Vec::new();
-        }
+    fn mixed(&self, adobe: Option<bool>, transform: Option<i64>) -> bool {
+        let count = self.planes.len();
+        let rgb = self.planes.iter().map(|p| p.id).eq(*b"RGB");
+        count >= 3 && adobe.unwrap_or(!rgb && transform.map_or(count == 3, |v| v != 0))
+    }
+
+    fn blocks(&self, rows: usize) -> Vec<Vec<Block>> {
+        self.planes.iter().map(|plane| vec![[0; 64]; rows * self.units.x * plane.factor.count()]).collect()
+    }
+
+    fn drawing<'a>(&self, tables: &'a Tables, mixed: bool) -> Drawing<'a> {
+        let planes = self.planes.iter().map(|plane| (plane.factor, &tables.scale[plane.quantizer])).collect();
+        Drawing { width: self.image.width, columns: self.units.x, max: self.max, planes, mixed }
+    }
+
+    fn draw(&mut self, tables: &Tables, mixed: bool) {
+        let drawing = self.drawing(tables, mixed);
+        let line = self.image.width * self.image.components;
+        self.image.samples = vec![0; line * self.image.height];
+        let strips = self.image.samples.chunks_mut(line * 8 * self.max.y);
+        let strips = drawing.rows(&mut self.blocks).into_iter().zip(strips);
+        each(strips, threads(line * self.image.height), || {}, |(blocks, output)| drawing.strip(blocks, output));
+        self.blocks = Vec::new();
     }
 
     fn scan(
@@ -206,6 +231,7 @@ impl Frame {
         header: &[u8],
         start: usize,
         tables: &Tables,
+        mixed: bool,
         budget: &mut Budget<'_>,
     ) -> Option<usize> {
         let count = *header.first()? as usize;
@@ -241,75 +267,110 @@ impl Frame {
             && count == self.planes.len()
             && budget.left() > self.image.width * self.image.height * count + self.block_count * (32 + 256)
             && last_scan(&bytes[start..]);
-        if stream {
-            self.image.samples.resize(self.image.width * self.image.height * count, 128);
-        } else if !self.scanned {
-            for plane in &mut self.planes {
-                plane.blocks.resize(self.units.count() * plane.factor.count(), [0; 64]);
-            }
+        if !stream && !self.scanned {
+            self.blocks = self.blocks(self.units.y);
         }
         self.scanned = true;
-        let mut reader = Reader::new(bytes, start);
-        let mut run = 0;
-        let mut left = tables.interval;
-        for row in 0..size.y {
-            if !budget.charge(row_blocks, 32) {
+        let mut pass = Pass {
+            scan,
+            reader: Reader::new(bytes, start),
+            tables,
+            selectors,
+            single,
+            size,
+            row_blocks,
+            columns: self.units.x,
+            left: tables.interval,
+            run: 0,
+        };
+        if !stream {
+            return pass.rows(0..size.y, &mut self.planes, &mut self.blocks, budget).map(|_| pass.reader.at);
+        }
+        let line = self.image.width * count;
+        let threads = threads(line * self.image.height);
+        let window = if threads > 1 { (threads * 4).min(size.y.div_ceil(2)) } else { 1 };
+        let drawing = self.drawing(tables, mixed);
+        let (mut ready, mut next) = (self.blocks(window), self.blocks(window));
+        let mut last = pass.rows(0..window.min(size.y), &mut self.planes, &mut next, budget);
+        self.image.samples = vec![0; line * self.image.height];
+        let mut strips = self.image.samples.chunks_mut(line * 8 * self.max.y);
+        for row in (window..size.y + window).step_by(window) {
+            swap(&mut ready, &mut next);
+            let read = || {
+                if last == Some(true) && row < size.y {
+                    last = pass.rows(row..size.y.min(row + window), &mut self.planes, &mut next, budget);
+                }
+            };
+            let part: Vec<_> = drawing.rows(&mut ready).into_iter().zip(strips.by_ref()).collect();
+            each(part.into_iter(), threads, read, |(blocks, output)| drawing.strip(blocks, output));
+        }
+        last.map(|_| pass.reader.at)
+    }
+}
+
+struct Pass<'a> {
+    scan: Scan,
+    reader: Reader<'a>,
+    tables: &'a Tables,
+    selectors: &'a [(usize, usize, usize)],
+    single: bool,
+    size: Grid,
+    row_blocks: usize,
+    columns: usize,
+    left: usize,
+    run: usize,
+}
+
+impl Pass<'_> {
+    fn rows(
+        &mut self,
+        rows: Range<usize>,
+        planes: &mut [Plane],
+        blocks: &mut [Vec<Block>],
+        budget: &mut Budget<'_>,
+    ) -> Option<bool> {
+        let tables = self.tables;
+        for row in 0..rows.len() {
+            if !budget.charge(self.row_blocks, 32) {
                 return None;
             }
-            for column in 0..size.x {
+            for column in 0..self.size.x {
                 if tables.interval > 0 {
-                    if left == 0 {
-                        if !reader.restart() {
-                            return Some(reader.at);
+                    if self.left == 0 {
+                        if !self.reader.restart() {
+                            return Some(false);
                         }
-                        for plane in &mut self.planes {
+                        for plane in planes.iter_mut() {
                             plane.prediction = 0;
                         }
-                        run = 0;
-                        left = tables.interval;
+                        self.run = 0;
+                        self.left = tables.interval;
                     }
-                    left -= 1;
+                    self.left -= 1;
                 }
-                for &(channel, dc, ac) in selectors {
-                    let plane = &mut self.planes[channel];
-                    let span = if single { Grid { x: 1, y: 1 } } else { plane.factor };
+                for &(channel, dc, ac) in self.selectors {
+                    let plane = &mut planes[channel];
+                    let span = if self.single { Grid { x: 1, y: 1 } } else { plane.factor };
                     for y in 0..span.y {
                         for x in 0..span.x {
-                            let pos = Grid { x: column * span.x + x, y: row * span.y + y };
-                            let mut temp = [0; 64];
-                            let block = if stream {
-                                &mut temp
-                            } else {
-                                plane.blocks.get_mut(pos.y * self.units.x * plane.factor.x + pos.x)?
-                            };
-                            let ok = scan.read(
-                                &mut reader,
-                                block,
+                            let line = (row * span.y + y) * self.columns * plane.factor.x;
+                            self.scan.read(
+                                &mut self.reader,
+                                blocks[channel].get_mut(line + column * span.x + x)?,
                                 &mut plane.prediction,
-                                &mut run,
+                                &mut self.run,
                                 tables.dc[dc].as_ref(),
                                 tables.ac[ac].as_ref(),
-                            );
-                            if stream {
-                                self.image.put(
-                                    channel,
-                                    self.max,
-                                    plane.factor,
-                                    pos,
-                                    block,
-                                    &tables.scale[plane.quantizer],
-                                );
-                            }
-                            ok?;
+                            )?;
                         }
                     }
                 }
             }
-            if reader.finished() {
-                break;
+            if self.reader.finished() {
+                return Some(false);
             }
         }
-        Some(reader.at)
+        Some(true)
     }
 }
 
@@ -374,6 +435,12 @@ impl Scan {
             *run -= 1;
         } else {
             while place <= self.last {
+                if let Some(pair) = reader.pair(codes, self.last - place) {
+                    place += usize::from(pair.skip);
+                    block[ORDER[place]] = pair.level << self.shift;
+                    place += 1;
+                    continue;
+                }
                 let symbol = reader.symbol(codes);
                 let size = symbol & 15;
                 let skip = symbol >> 4;

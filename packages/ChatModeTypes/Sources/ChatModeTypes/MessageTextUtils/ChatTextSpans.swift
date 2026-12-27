@@ -8,6 +8,7 @@ import PlatformTextMac
 #endif
 import Postbox
 import TelegramCore
+import TelegramRust
 
 public struct ChatTextSpans {
     public internal(set) var spans: LoomParsedSpans
@@ -390,11 +391,11 @@ public struct ChatTextSpans {
         func stripped(_ position: Int) -> Int {
             position - markers.reduce(0) { $0 + max(0, min($1.length, position - $1.location)) }
         }
-        var styled: [(range: Range<Int>, apply: (inout Style) -> Void)] = []
+        var styled = StyleMarks()
         for pair in stride(from: 0, to: markers.count - 1, by: 2) {
             let lower = stripped(markers[pair].upperBound)
             let upper = stripped(markers[pair + 1].location)
-            if lower < upper { styled.append((lower ..< upper, { $0.bold = true; $0.face = .bold })) }
+            if lower < upper { styled.add(lower ..< upper, flags: 65) }
         }
         var links: [Link] = []
         for target in targets {
@@ -402,27 +403,62 @@ public struct ChatTextSpans {
             let upper = stripped(target.range.upperBound)
             guard lower < upper else { continue }
             if let value = link?(target.target) { links.append(Link(range: NSRange(location: lower, length: upper - lower), value: value)) }
-            styled.append((lower ..< upper, { $0.ink = "link" }))
+            styled.add(lower ..< upper, ink: "link")
         }
         let plain = markers.reversed().reduce(into: NSMutableString(string: string)) { $0.replaceExactly(in: $1, with: "") } as String
-        let runs = Self.runs(styled)
+        let runs = styled.runs()
         let faces = LoomCoreTextBackend.NativeFaces(bold: bold, italic: .italic(font.pointSize), boldItalic: bold, mono: .code(font.pointSize),
                                                     inks: linkColor.map { ["link": $0.cgColor] } ?? [:])
         self.init(runs.isEmpty ? LoomParsedSpans(plain: plain) : LoomParsedSpans(LoomRichText(string: plain, runs: runs)), color: color, font: font, faces: faces)
         self.links = links
     }
 
-    struct Style: Equatable {
-        enum Face { case bold, italic, mono }
-        var bold = false
-        var italic = false
-        var strike = false
-        var underline = false
-        var spoiler = false
-        var emoji: Int?
-        var face: Face?
-        var ink: String?
-        var quote: LoomQuote?
+    struct StyleMarks {
+        var raw: [Int32] = [], inks: [String] = [], quotes: [LoomQuote] = []
+        private var inkMap: [String: Int32] = [:], quoteMap: [LoomQuote: Int32] = [:]
+
+        private static func index<T: Hashable>(_ value: T, in items: inout [T], map: inout [T: Int32]) -> Int32 {
+            if items.count < 8 {
+                if let i = items.firstIndex(of: value) { return Int32(i) }
+                let idx = Int32(items.count); items.append(value)
+                if items.count == 8 { for (k, v) in items.enumerated() { map[v] = Int32(k) } }
+                return idx
+            }
+            if let idx = map[value] { return idx }
+            let idx = Int32(items.count); items.append(value); map[value] = idx; return idx
+        }
+
+        mutating func add(_ range: Range<Int>, flags: Int32 = 0, emoji: Int32 = -1, ink: String? = nil, quote: LoomQuote? = nil) {
+            let inkIndex = ink.map { Self.index($0, in: &inks, map: &inkMap) } ?? -1
+            let quoteIndex = quote.map { Self.index($0, in: &quotes, map: &quoteMap) } ?? -1
+            raw.append(Int32(clamping: range.lowerBound)); raw.append(Int32(clamping: range.upperBound))
+            raw.append(flags); raw.append(emoji); raw.append(inkIndex); raw.append(quoteIndex)
+        }
+
+        func runs() -> [LoomRun] {
+            let count = raw.count / 6
+            guard count > 0 else { return [] }
+            var output = [Int32](repeating: 0, count: 1 + count * 12)
+            guard telegram_text_runs(0, raw, raw.count * 4, &output, output.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+            let n = Int(output[0])
+            guard n > 0, 1 + n * 6 <= output.count else { return [] }
+            var result: [LoomRun] = []; result.reserveCapacity(n)
+            for i in 0 ..< n {
+                let b = 1 + i * 6, f = output[b + 2]
+                var run = LoomRun(location: Int(output[b]), length: Int(output[b + 1]))
+                if (f & 1) != 0 { run.weight = "bold" }
+                if (f & 2) != 0 { run.italic = true }
+                if (f & 4) != 0 { run.mono = true }
+                if (f & 8) != 0 { run.strike = true }
+                if (f & 16) != 0 { run.underline = true }
+                if (f & 32) != 0 { run.spoiler = true }
+                let e = output[b + 3]; if e >= 0 { run.emoji = "\(e)" }
+                let k = Int(output[b + 4]); if k >= 0, k < inks.count { run.color = .token(inks[k]) }
+                let q = Int(output[b + 5]); if q >= 0, q < quotes.count { run.quote = quotes[q] }
+                result.append(run)
+            }
+            return result
+        }
     }
 
     static func styleRuns(_ entities: [MessageTextEntity], string: String,
@@ -432,7 +468,7 @@ public struct ChatTextSpans {
                           dates: ((MessageTextEntityType.DateTimeFormat?, Int32) -> TextViewFormattedDateData)? = nil, underlineLinks: Bool = false) -> (runs: [LoomRun], links: [Link], marks: [(range: NSRange, mark: Mark)])? {
         let source = string as NSString
         let length = source.length
-        var styled: [(range: Range<Int>, apply: (inout Style) -> Void)] = []
+        var styled = StyleMarks()
         var links: [Link] = []
         var marks: [(range: NSRange, mark: Mark)] = []
         for entity in entities {
@@ -442,47 +478,35 @@ public struct ChatTextSpans {
             let upper = min(entity.range.upperBound, length)
             guard lower < upper else { continue }
             marks.append((NSRange(location: lower, length: upper - lower), .spoiler))
-            styled.append((lower ..< upper, { $0.spoiler = true }))
+            styled.add(lower ..< upper, flags: 16)
         }
         for (index, range) in emojis.enumerated() {
-            styled.append((range.location ..< NSMaxRange(range), { $0.emoji = index }))
+            styled.add(range.location ..< NSMaxRange(range), emoji: Int32(index))
         }
         for entity in concatMessageAttributes(entities).sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
             let lower = min(max(0, entity.range.lowerBound), length)
             let upper = min(entity.range.upperBound, length)
             guard lower < upper else { continue }
             let range = NSRange(location: lower, length: upper - lower)
-            let apply: (inout Style) -> Void
             switch entity.type {
-            case .Bold:
-                marks.append((range, .bold))
-                apply = { $0.bold = true; $0.face = .bold }
-            case .Italic:
-                marks.append((range, .italic))
-                apply = { $0.italic = true; $0.face = .italic }
-            case .Strikethrough:
-                marks.append((range, .strikethrough))
-                apply = { $0.strike = true }
-            case .Underline:
-                marks.append((range, .underline))
-                apply = { $0.underline = true }
+            case .Bold: marks.append((range, .bold)); styled.add(lower ..< upper, flags: 65)
+            case .Italic: marks.append((range, .italic)); styled.add(lower ..< upper, flags: 130)
+            case .Strikethrough: marks.append((range, .strikethrough)); styled.add(lower ..< upper, flags: 4)
+            case .Underline: marks.append((range, .underline)); styled.add(lower ..< upper, flags: 8)
             case .Unknown, .Spoiler: continue
-            case Self.preFace:
-                apply = { $0.face = .mono; $0.ink = "pre" }
+            case Self.preFace: styled.add(lower ..< upper, flags: 192, ink: "pre")
             case let .FormattedDate(format, date):
                 guard let dates else { return nil }
                 marks.append((range, .formattedDate(dates(format, date))))
-                apply = { $0.ink = "link" }
+                styled.add(lower ..< upper, ink: "link")
             case let .BlockQuote(collapsable):
                 guard let blocks else { return nil }
                 marks.append((range, .quote(collapsable: collapsable)))
-                let quote = blocks.quote(index: marks.count, collapsable: collapsable)
-                apply = { $0.quote = quote }
+                styled.add(lower ..< upper, quote: blocks.quote(index: marks.count, collapsable: collapsable))
             case let .Pre(language):
                 guard let blocks else { return nil }
                 marks.append((range, .pre(language: language)))
-                let quote = blocks.pre(index: marks.count, language: language)
-                apply = { $0.quote = quote; $0.face = .mono; $0.ink = "pre" }
+                styled.add(lower ..< upper, flags: 192, ink: "pre", quote: blocks.pre(index: marks.count, language: language))
             case .Url, .Email, .TextUrl, .Mention, .TextMention, .BotCommand, .Hashtag, .BankCard, .PhoneNumber, .TonAddress, .Code, .Custom:
                 guard let resolve else { return nil }
                 let value = resolve(entity.type, source.substring(with: range))
@@ -490,87 +514,25 @@ public struct ChatTextSpans {
                     links.append(Link(range: range, value: value))
                     if underlineLinks {
                         switch entity.type {
-                        case .Url, .Email, .Mention, .Hashtag, .TextUrl, .TextMention:
-                            styled.append((lower ..< upper, { $0.underline = true }))
+                        case .Url, .Email, .Mention, .Hashtag, .TextUrl, .TextMention: styled.add(lower ..< upper, flags: 8)
                         default: break
                         }
                     }
                 }
                 switch entity.type {
-                case .Code:
-                    marks.append((range, .monospace))
-                    apply = { $0.face = .mono; $0.ink = "code" }
-                case let .TextUrl(url):
-                    marks.append((range, .textUrl(url)))
-                    apply = { $0.ink = "link" }
-                case let .TextMention(peerId):
-                    marks.append((range, .textMention(peerId)))
-                    apply = { $0.ink = "link" }
-                case .TonAddress:
-                    apply = { $0.ink = "link" }
-                default:
-                    guard value != nil else { continue }
-                    apply = { $0.ink = "link" }
+                case .Code: marks.append((range, .monospace)); styled.add(lower ..< upper, flags: 192, ink: "code")
+                case let .TextUrl(url): marks.append((range, .textUrl(url))); styled.add(lower ..< upper, ink: "link")
+                case let .TextMention(peerId): marks.append((range, .textMention(peerId))); styled.add(lower ..< upper, ink: "link")
+                case .TonAddress: styled.add(lower ..< upper, ink: "link")
+                default: guard value != nil else { continue }; styled.add(lower ..< upper, ink: "link")
                 }
             default: return nil
             }
-            styled.append((lower ..< upper, apply))
         }
         for (index, item) in syntax.enumerated() where item.range.length > 0 && NSMaxRange(item.range) <= length {
-            let ink = Blocks.syntaxInk(index)
-            styled.append((item.range.location ..< NSMaxRange(item.range), { $0.ink = ink }))
+            styled.add(item.range.location ..< NSMaxRange(item.range), ink: Blocks.syntaxInk(index))
         }
-        return (runs(styled), links, marks)
-    }
-
-    static func runs(_ styled: [(range: Range<Int>, apply: (inout Style) -> Void)]) -> [LoomRun] {
-        var bounds = Set<Int>()
-        for item in styled {
-            bounds.insert(item.range.lowerBound)
-            bounds.insert(item.range.upperBound)
-        }
-        let points = bounds.sorted()
-        var runs: [LoomRun] = []
-        var previous: (style: Style, upper: Int)?
-        for (lower, upper) in zip(points, points.dropFirst()) {
-            var style = Style()
-            for item in styled where item.range.lowerBound <= lower && upper <= item.range.upperBound { item.apply(&style) }
-            guard style != Style() else {
-                previous = nil
-                continue
-            }
-            if let last = previous, last.style == style, last.upper == lower, var run = runs.popLast() {
-                run = LoomRun(location: run.location, length: upper - run.location)
-                Self.apply(style, to: &run)
-                runs.append(run)
-            } else {
-                var run = LoomRun(location: lower, length: upper - lower)
-                Self.apply(style, to: &run)
-                runs.append(run)
-            }
-            previous = (style, upper)
-        }
-        return runs
-    }
-
-    private static func apply(_ style: Style, to run: inout LoomRun) {
-        if style.bold && style.italic {
-            run.weight = "bold"
-            run.italic = true
-        } else {
-            switch style.face {
-            case .bold?: run.weight = "bold"
-            case .italic?: run.italic = true
-            case .mono?: run.mono = true
-            case nil: break
-            }
-        }
-        run.strike = style.strike
-        run.underline = style.underline
-        run.spoiler = style.spoiler
-        if let emoji = style.emoji { run.emoji = "\(emoji)" }
-        if let ink = style.ink { run.color = .token(ink) }
-        if let quote = style.quote { run.quote = quote }
+        return (styled.runs(), links, marks)
     }
 
     public var singleLine: LoomCoreTextLayout? {

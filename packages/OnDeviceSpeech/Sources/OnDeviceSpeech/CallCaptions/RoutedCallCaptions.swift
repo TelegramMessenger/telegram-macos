@@ -1,6 +1,7 @@
 import Foundation
 import LiveCaptions
 import OnDeviceSpeech
+import TelegramRust
 
 enum RoutedCaptionStreamUpdate {
     case decoded([CaptionEvent], maySplit: Bool)
@@ -171,8 +172,9 @@ final class RoutedCallCaptions {
         guard let speaker = speakers[key] ?? startSpeaker(key, at: time) else { return }
         speaker.lastInput = time
         speaker.nextSilence = time + 0.12
-        let rms = sqrt(pcm.reduce(Float.zero) { $0 + $1 * $1 } / Float(pcm.count))
-        feed(pcm, speaking: rms >= 400.0 / 32768.0, to: speaker, key: key, time: time)
+        var speaking: UInt8 = 0
+        _ = telegram_speech_is_speaking(0, pcm, pcm.count * 4, &speaking, 1)
+        feed(pcm, speaking: speaking != 0, to: speaker, key: key, time: time)
     }
 
     func tick() {

@@ -483,3 +483,26 @@ fn testLimitsAndOverflowInputsNeverPanic() {
     assert!(!core.reserve(1, 2, i64::MAX, || 0).0);
     assert!(!core.reserve_allocation(1, i64::MAX, || 0));
 }
+
+#[test]
+fn surface_and_stream_budgets_never_overflow_past_i64_max() {
+    let half = i64::MAX / 2;
+    let mut budget = SurfaceBudgetCore::new(i64::MAX, i64::MAX, 64, i64::MAX, 0);
+    assert!(budget.reserve_working(1, half + 1, half, || 0));
+    assert_eq!(budget.reserved_bytes(), i64::MAX);
+    assert!(budget.reserve_allocation(1, 100, || 0));
+    assert_eq!(budget.reserved_bytes(), i64::MAX);
+    assert!(budget.reserve(1, 1, 100, || 0).0);
+    assert_eq!(budget.reserved_bytes(), i64::MAX);
+    assert!(budget.resize_working(1, half + 101, Some(half - 100), || 0).0);
+    assert_eq!(budget.reserved_bytes(), i64::MAX);
+    assert!(!budget.reserve_allocation(2, 1, || 0));
+    assert!(!budget.reserve(2, 1, 1, || 0).0);
+    assert!(budget.release_owner(1));
+    assert!(budget.release_working(1));
+    assert_eq!(budget.reserved_bytes(), 0);
+
+    let mut streams = telegram_media_checks::StreamBudgetCore::new(i64::MAX, 0);
+    assert!(streams.reserve(true));
+    streams.release(true);
+}

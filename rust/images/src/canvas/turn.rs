@@ -1,6 +1,7 @@
 use super::parts;
 
 const BLOCK: usize = 16;
+const TILE: usize = 32;
 
 pub struct Turner {
     width: usize,
@@ -54,14 +55,28 @@ impl Turner {
             let targets = self.output.chunks_mut(each * height * 4).enumerate();
             parts::share(targets, |(part, output)| {
                 let output = output.as_chunks_mut::<4>().0;
-                for block in (0..rows).step_by(BLOCK) {
-                    for (place, out) in output.chunks_exact_mut(height).enumerate() {
-                        let across = part * each + place;
-                        let column = if mirrors_x { width - 1 - across } else { across };
-                        for row in block..rows.min(block + BLOCK) {
-                            let line = first + row;
-                            let down = if mirrors_y { height - 1 - line } else { line };
-                            out[down] = held[row * width + column];
+                for (tile, outputs) in output.chunks_mut(TILE * height).enumerate() {
+                    let start = part * each + tile * TILE;
+                    for block in (0..rows).step_by(BLOCK) {
+                        let count = BLOCK.min(rows - block);
+                        let lines: [&[[u8; 4]]; BLOCK] = std::array::from_fn(|at| {
+                            let at = at.min(count - 1);
+                            let row = block + if mirrors_y { count - 1 - at } else { at };
+                            &held[row * width..][..width]
+                        });
+                        let low = first + block;
+                        let low = if mirrors_y { height - low - count } else { low };
+                        for (place, out) in outputs.chunks_exact_mut(height).enumerate() {
+                            let across = start + place;
+                            let column = if mirrors_x { width - 1 - across } else { across };
+                            let out = &mut out[low..low + count];
+                            if let Ok(out) = <&mut [[u8; 4]; BLOCK]>::try_from(&mut *out) {
+                                *out = std::array::from_fn(|row| lines[row][column]);
+                            } else {
+                                for (out, line) in out.iter_mut().zip(&lines) {
+                                    *out = line[column];
+                                }
+                            }
                         }
                     }
                 }

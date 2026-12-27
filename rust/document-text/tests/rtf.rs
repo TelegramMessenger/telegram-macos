@@ -142,6 +142,17 @@ fn rich_text_matches_swift() {
 }
 
 #[test]
+fn skipped_groups_stop_at_controls() {
+    for size in [16, 17, 18, 80, 81, 82, 144, 145] {
+        let data = "a".repeat(size);
+        for tail in [r"}", r"{inner}}", r"\}still hidden}", r"\bin2 }{}"] {
+            let input = document(&format!(r"before{{\*\unknown {data}{tail}after"));
+            assert_eq!(rtf::read(&input, false, |_| false).unwrap().text, "beforeafter");
+        }
+    }
+}
+
+#[test]
 fn limits_match_swift() {
     let mut cases = Vec::new();
     for offset in [-1, 0, 1] {
@@ -159,4 +170,69 @@ fn limits_match_swift() {
             .push(("rtf:1".into(), document(&format!("{{\\pict {}}}x", "a".repeat((2097152 + offset - 17) as usize)))));
     }
     compare("rtf-limits", &cases, |mode, input| answer(rtf::read(input, mode == "rtf:1", |_| false)))
+}
+
+#[test]
+fn plain_text_stops_at_controls_and_groups() {
+    let data = document(r"start {\b bold \{braces\}}\u233? more\\end");
+    let result = rtf::read(&data, true, |_| false).unwrap();
+    assert_eq!(result.text, "start bold {braces}é more\\end");
+    let bold = &result.runs[1];
+    assert!(bold.bold);
+    assert_eq!((bold.location, bold.length), (6, 13));
+}
+
+#[test]
+fn a_long_stretch_reads_as_letter_by_letter() {
+    let head = r"\ansicpg1251{\fonttbl\f0\fcharset204 A;\f1\fcharset128 B;\f2\fcharset161 C-Bold;}";
+    let letters =
+        ["a", " ", "~", "\u{7f}", ";", r"\'e0", r"\'FF", r"\'98", r"\'41", r"\'82", r"\'00", r"\'5c", r"\'3b"];
+    let others = [
+        r"\f0 ",
+        r"\f1 ",
+        r"\f2 ",
+        r"\b ",
+        r"\b0 ",
+        r"\par ",
+        r"\tab ",
+        r"\u1087?",
+        r"\uc2 ",
+        r"\uc0 ",
+        r"\'g0",
+        r"\-",
+        r"\{",
+        "{",
+        "}",
+        r"{\pict a\'e0b}",
+    ];
+    let mut random = Random::new(0x5eed_1234);
+    for _ in 0..20_000 {
+        let mut parts = vec![head];
+        for _ in 0..random.below(12) {
+            parts.push(random.pick(&others));
+            let many = if random.below(30) == 0 { 600 } else { 9 };
+            parts.extend((0..random.below(many)).map(|_| random.pick(&letters)));
+        }
+        let (whole, single) = (document(&parts.concat()), document(&parts.join("\n")));
+        for sanitized in [false, true] {
+            let read = |data: &[u8]| answer(rtf::read(data, sanitized, |_| false));
+            assert_eq!(read(&whole), read(&single), "{}", parts.concat());
+        }
+    }
+}
+
+#[test]
+fn a_long_stretch_ends_at_the_longest_text() {
+    for (sanitized, limit) in [(true, 400_000), (false, 1 << 20)] {
+        for letter in ["x", r"\'e0"] {
+            for start in ["", "x", r"\'e0\'e0", "xyz\\b "] {
+                let before = start.matches(['x', 'y', 'z', 'e']).count();
+                let text = |count: usize| document(&format!("{start}{}", letter.repeat(count - before)));
+                let read = |count| rtf::read(&text(count), sanitized, |_| false).map(|text| text.text.chars().count());
+                assert_eq!(read(limit - 1), Some(limit - 1));
+                assert_eq!(read(limit), Some(limit));
+                assert_eq!(read(limit + 1), None);
+            }
+        }
+    }
 }

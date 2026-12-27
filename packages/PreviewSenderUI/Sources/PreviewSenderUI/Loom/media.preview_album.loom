@@ -156,6 +156,7 @@ ZStack(alignment: .topLeading) {
             }
         }.frame(width: rect.w, height: rect.h).margin(leading: rect.x, top: rect.y).zIndex(dragging ? 1 : 0)
             .id("tile." + tile.key).onHover { hovered = hovering && dragIndex == nil ? i : nil }
+            .onTap { if tile.facts.image || tile.facts.video { emit("edit", tile.key) } }
             .accessibility(attachmentLabel(tile.facts), role: "image", value: l10n("VoiceOver.Common.ItemOf", i + 1, len(frames)))
             .accessibilityAction(map(actions, a => a.title)) { emit("tileAction", i, actions[action].id) }
     }

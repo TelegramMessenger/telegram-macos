@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 
 public enum WindowsClipboardFormat: Hashable {
     case unicodeText
@@ -100,12 +101,11 @@ public enum WindowsClipboardFormat: Hashable {
 
 public enum WindowsClipboardCodec {
     public static let maxPayloadBytes = 64 << 20
-    static let maxPastedBitmapBytes = 2 * maxPayloadBytes
     public static let maxTextBytes = 16 << 20
     public static let maxFiles = 4_096
     public static let maxImageDimension = 32_768
     public static let maxImagePixels = 16 << 20
-    private static let dibHeaderBytes = 40
+    public static let maxPastedBitmapBytes = 2 * maxPayloadBytes
 
     private static let htmlPrefix = Array("<html><body>\r\n<!--StartFragment-->".utf8)
     private static let htmlSuffix = Array("<!--EndFragment-->\r\n</body></html>".utf8)
@@ -366,176 +366,34 @@ public enum WindowsClipboardCodec {
     }
 
     static func dibPixelByteCount(width: Int, height: Int) -> Int? {
-        guard width > 0, height > 0, width <= maxImageDimension, height <= maxImageDimension else { return nil }
-        let pixels = width * height
-        guard pixels <= maxImagePixels, pixels <= (maxPayloadBytes - dibHeaderBytes) / 4 else { return nil }
-        return pixels * 4
+        guard width > 0, height > 0, width <= Int(UInt32.max), height <= Int(UInt32.max) else { return nil }
+        let dims = UInt64(width) | (UInt64(height) << 32)
+        var output = [UInt8](repeating: 0, count: 8)
+        guard telegram_clipboard_bitmap_bytes(dims, [], 0, &output, output.count) == TELEGRAM_RUST_DONE else { return nil }
+        var total: UInt64 = 0
+        for index in 0 ..< 8 { total |= UInt64(output[index]) << (index * 8) }
+        return Int(total)
     }
 
     public static func encodeDIB(width: Int, height: Int, premultipliedRGBA: Data) -> Data? {
         guard let byteCount = dibPixelByteCount(width: width, height: height), premultipliedRGBA.count == byteCount else { return nil }
-        var bytes: [UInt8] = []
-        bytes.reserveCapacity(dibHeaderBytes)
-        appendUInt32LE(UInt32(dibHeaderBytes), to: &bytes)
-        appendUInt32LE(UInt32(width), to: &bytes)
-        appendUInt32LE(UInt32(height), to: &bytes)
-        appendUInt16LE(1, to: &bytes)
-        appendUInt16LE(32, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(UInt32(byteCount), to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        appendUInt32LE(0, to: &bytes)
-        let rowBytes = width * 4
-        let pixelsPerBatch = 16_384
-        let rowsPerBatch = min(height, max(1, pixelsPerBatch / width))
-        var block = [UInt8](repeating: 0, count: rowsPerBatch * rowBytes)
-        var dib = Data(capacity: bytes.count + byteCount)
-        dib.append(contentsOf: bytes)
-        for end in stride(from: height, to: 0, by: -rowsPerBatch) {
-            let first = max(0, end - rowsPerBatch)
-            let start = premultipliedRGBA.startIndex + first * rowBytes
-            let source = Array(premultipliedRGBA[start ..< start + (end - first) * rowBytes])
-            var output = 0
-            for row in stride(from: source.count - rowBytes, through: 0, by: -rowBytes) {
-                for offset in stride(from: row, to: row + rowBytes, by: 4) {
-                    let alpha = Int(source[offset + 3])
-                    block[output] = unpremultiply(Int(source[offset + 2]), alpha: alpha)
-                    block[output + 1] = unpremultiply(Int(source[offset + 1]), alpha: alpha)
-                    block[output + 2] = unpremultiply(Int(source[offset]), alpha: alpha)
-                    block[output + 3] = UInt8(alpha)
-                    output += 4
-                }
-            }
-            dib.append(contentsOf: block.prefix(output))
-        }
-        return dib
+        let dims = UInt64(width) | (UInt64(height) << 32)
+        let input = Array(premultipliedRGBA)
+        return telegram_clipboard_write_bitmap(dims, input, input.count).bytes.map(Data.init)
     }
 
     public static func decodeDIBToPNG(_ data: Data, maximumPixels: Int = maxImagePixels) -> Data? {
-        guard data.count >= 40, data.count <= maxPastedBitmapBytes else { return nil }
+        guard data.count >= 40, data.count <= maxPastedBitmapBytes, maximumPixels > 0 else { return nil }
         let bytes = Array(data)
-        let headerSize = Int(readUInt32LE(bytes, at: 0))
-        guard [40, 52, 56, 108, 124].contains(headerSize), headerSize <= bytes.count else { return nil }
-        let rawWidth = readInt32LE(bytes, at: 4)
-        let rawHeight = readInt32LE(bytes, at: 8)
-        guard rawWidth > 0, rawHeight != 0, rawHeight != Int32.min else { return nil }
-        let width = Int(rawWidth)
-        let topDown = rawHeight < 0
-        let height = topDown ? -Int(rawHeight) : Int(rawHeight)
-        guard width <= maxImageDimension, height <= maxImageDimension else { return nil }
-        let planes = readUInt16LE(bytes, at: 12)
-        let bitCount = readUInt16LE(bytes, at: 14)
-        let compression = readUInt32LE(bytes, at: 16)
-        let colorsUsed = readUInt32LE(bytes, at: 32)
-        guard planes == 1, bitCount == 24 || bitCount == 32 else { return nil }
-        let alphaBitfields = compression == 6 && headerSize == 40
-        guard compression == 0 || ((compression == 3 || alphaBitfields) && bitCount == 32) else { return nil }
-
-        var pixelOffset = headerSize
-        var redMask: UInt32 = 0x00FF_0000
-        var greenMask: UInt32 = 0x0000_FF00
-        var blueMask: UInt32 = 0x0000_00FF
-        var alphaMask: UInt32 = 0
-        if compression != 0 {
-            if headerSize == 40 {
-                pixelOffset += alphaBitfields ? 16 : 12
-                guard pixelOffset <= bytes.count else { return nil }
-            }
-            redMask = readUInt32LE(bytes, at: 40)
-            greenMask = readUInt32LE(bytes, at: 44)
-            blueMask = readUInt32LE(bytes, at: 48)
-            if pixelOffset >= 56 {
-                alphaMask = readUInt32LE(bytes, at: 52)
-                if alphaBitfields && alphaMask == 0 { return nil }
-            }
-            guard redMask != 0, greenMask != 0, blueMask != 0,
-                  (redMask & greenMask) == 0, (redMask & blueMask) == 0, (greenMask & blueMask) == 0,
-                  (alphaMask & (redMask | greenMask | blueMask)) == 0 else { return nil }
-            if alphaMask != 0, ChannelMask(mask: alphaMask) == nil {
-                return nil
-            }
-        } else if headerSize >= 56 && bitCount == 32 {
-            let candidate = readUInt32LE(bytes, at: 52)
-            if candidate != 0, (candidate & 0x00FF_FFFF) == 0, ChannelMask(mask: candidate) != nil {
-                alphaMask = candidate
-            }
-        }
-        if colorsUsed > 0 {
-            guard colorsUsed <= 256 else { return nil }
-            pixelOffset += Int(colorsUsed) * 4
-        }
-
-        let strideBytes = (width * Int(bitCount) + 31) / 32 * 4
-        let end = pixelOffset + strideBytes * height
-        guard end <= bytes.count else { return nil }
-
-        guard let redChannel = ChannelMask(mask: redMask),
-              let greenChannel = ChannelMask(mask: greenMask),
-              let blueChannel = ChannelMask(mask: blueMask) else { return nil }
-        let alphaChannel = alphaMask != 0 ? ChannelMask(mask: alphaMask) : nil
-        let hasNonZeroAlpha = bitCount == 32 && compression == 0 && alphaChannel == nil
-            && stride(from: pixelOffset + 3, to: end, by: 4).contains { bytes[$0] != 0 }
-
-        var halvings = 0
-        while (width >> halvings) * (height >> halvings) > maximumPixels, min(width, height) >> halvings > 1 { halvings += 1 }
-        let rows = 1 << halvings, size = (width: width >> halvings, height: height >> halvings)
-        var rgba = [UInt8](repeating: 0, count: width * rows * 4), picture: [UInt8] = []
-        picture.reserveCapacity(size.width * size.height * 4)
-        for dstRow in 0..<height {
-            let srcRow = topDown ? dstRow : (height - 1 - dstRow)
-            let srcRowStart = pixelOffset + srcRow * strideBytes
-            let dstRowStart = dstRow % rows * width * 4
-            if bitCount == 24 {
-                for column in 0..<width {
-                    let src = srcRowStart + column * 3
-                    let dst = dstRowStart + column * 4
-                    rgba[dst] = bytes[src + 2]
-                    rgba[dst + 1] = bytes[src + 1]
-                    rgba[dst + 2] = bytes[src]
-                    rgba[dst + 3] = 255
-                }
-            } else if compression == 0 && alphaChannel == nil {
-                for column in 0..<width {
-                    let src = srcRowStart + column * 4
-                    let dst = dstRowStart + column * 4
-                    let alpha = hasNonZeroAlpha ? bytes[src + 3] : 255
-                    rgba[dst] = premultiply(bytes[src + 2], alpha: alpha)
-                    rgba[dst + 1] = premultiply(bytes[src + 1], alpha: alpha)
-                    rgba[dst + 2] = premultiply(bytes[src], alpha: alpha)
-                    rgba[dst + 3] = alpha
-                }
-            } else {
-                for column in 0..<width {
-                    let word = readUInt32LE(bytes, at: srcRowStart + column * 4)
-                    let dst = dstRowStart + column * 4
-                    let alpha = alphaChannel?.extract(from: word) ?? 255
-                    rgba[dst] = premultiply(redChannel.extract(from: word), alpha: alpha)
-                    rgba[dst + 1] = premultiply(greenChannel.extract(from: word), alpha: alpha)
-                    rgba[dst + 2] = premultiply(blueChannel.extract(from: word), alpha: alpha)
-                    rgba[dst + 3] = alpha
-                }
-            }
-            if dstRow % rows == rows - 1 { picture += (0..<halvings).reduce(rgba) { halved($0, width: width >> $1, height: rows >> $1) } }
-        }
-        return PlatformPNG.encode(width: size.width, height: size.height, premultipliedRGBA: picture)
-    }
-
-    private static func halved(_ rgba: [UInt8], width: Int, height: Int) -> [UInt8] {
-        let below = width * 4
-        var result: [UInt8] = []
-        result.reserveCapacity(rgba.count / 4)
-        for row in 0 ..< height / 2 {
-            for column in 0 ..< width / 2 {
-                let corner = row * 2 * below + column * 8
-                for index in corner ..< corner + 4 {
-                    let sum = Int(rgba[index]) + Int(rgba[index + 4]) + Int(rgba[index + below]) + Int(rgba[index + below + 4])
-                    result.append(UInt8((sum + 2) / 4))
-                }
-            }
-        }
-        return result
+        let limit = UInt64(min(maximumPixels, maxImagePixels))
+        var dims = [UInt8](repeating: 0, count: 8)
+        guard telegram_clipboard_probe_bitmap(limit, bytes, bytes.count, &dims, dims.count) == TELEGRAM_RUST_DONE else { return nil }
+        let width = Int(readUInt32LE(dims, at: 0))
+        let height = Int(readUInt32LE(dims, at: 4))
+        guard width > 0, height > 0, width <= maxImagePixels / height else { return nil }
+        var rgba = [UInt8](repeating: 0, count: width * height * 4)
+        guard telegram_clipboard_decode_bitmap(limit, bytes, bytes.count, &rgba, rgba.count) == TELEGRAM_RUST_DONE else { return nil }
+        return PlatformPNG.encode(width: width, height: height, premultipliedRGBA: rgba)
     }
 
     static func isAllowedClipboardFilePath(_ path: String) -> Bool {
@@ -545,30 +403,6 @@ public enum WindowsClipboardCodec {
     static func fileURL(from path: String) -> URL? {
         guard isAllowedClipboardFilePath(path) else { return nil }
         return WindowsFilePath.fileURL(from: path, isDirectory: false)
-    }
-
-    private struct ChannelMask {
-        let mask: UInt32
-        let shift: Int
-        let maxValue: UInt32
-
-        init?(mask: UInt32) {
-            guard mask != 0 else { return nil }
-            let trailing = mask.trailingZeroBitCount
-            let shifted = mask >> trailing
-            guard shifted != 0, (shifted & (shifted + 1)) == 0 else { return nil }
-            self.mask = mask
-            self.shift = trailing
-            self.maxValue = shifted
-        }
-
-        func extract(from word: UInt32) -> UInt8 {
-            let value = (word & mask) >> shift
-            if maxValue == 255 {
-                return UInt8(value)
-            }
-            return UInt8((UInt64(value) * 255 + UInt64(maxValue) / 2) / UInt64(maxValue))
-        }
     }
 
     private static func appendValidatedPath(_ raw: String, to paths: inout [String], seen: inout Set<[UInt16]>) {
@@ -609,23 +443,6 @@ public enum WindowsClipboardCodec {
         return String(repeating: "0", count: 10 - raw.count) + raw
     }
 
-    private static func premultiply(_ channel: UInt8, alpha: UInt8) -> UInt8 {
-        if alpha == 255 { return channel }
-        if alpha == 0 { return 0 }
-        return UInt8((Int(channel) * Int(alpha) + 127) / 255)
-    }
-
-    private static func unpremultiply(_ channel: Int, alpha: Int) -> UInt8 {
-        if alpha == 0 { return 0 }
-        if alpha == 255 { return UInt8(channel) }
-        return UInt8(min(255, (channel * 255 + alpha / 2) / alpha))
-    }
-
-    private static func appendUInt16LE(_ value: UInt16, to bytes: inout [UInt8]) {
-        bytes.append(UInt8(value & 0xFF))
-        bytes.append(UInt8(value >> 8))
-    }
-
     private static func appendUInt32LE(_ value: UInt32, to bytes: inout [UInt8]) {
         bytes.append(UInt8(value & 0xFF))
         bytes.append(UInt8((value >> 8) & 0xFF))
@@ -633,18 +450,10 @@ public enum WindowsClipboardCodec {
         bytes.append(UInt8((value >> 24) & 0xFF))
     }
 
-    private static func readUInt16LE(_ bytes: [UInt8], at offset: Int) -> UInt16 {
-        UInt16(bytes[offset]) | (UInt16(bytes[offset + 1]) << 8)
-    }
-
     private static func readUInt32LE(_ bytes: [UInt8], at offset: Int) -> UInt32 {
         UInt32(bytes[offset])
             | (UInt32(bytes[offset + 1]) << 8)
             | (UInt32(bytes[offset + 2]) << 16)
             | (UInt32(bytes[offset + 3]) << 24)
-    }
-
-    private static func readInt32LE(_ bytes: [UInt8], at offset: Int) -> Int32 {
-        Int32(bitPattern: readUInt32LE(bytes, at: offset))
     }
 }

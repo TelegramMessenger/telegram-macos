@@ -1,4 +1,4 @@
-use crate::{CodePage, Refused, address::is_safe};
+use crate::{CodePage, Refused, address::is_safe, scan};
 use std::collections::HashMap;
 use telegram_characters::is_same;
 mod flat;
@@ -125,6 +125,7 @@ struct Reader<'a, F> {
 }
 
 const MOST_RUNS: usize = 16384;
+const MOST_LETTERS: usize = 256;
 const OPAQUE: [f64; 4] = [0., 0., 0., 1.];
 
 pub fn read(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> Option<RichText> {
@@ -201,10 +202,26 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 }
                 b'\\' => self.control()?,
                 _ if self.state.dest == Destination::Skip => {
-                    let n = rest.iter().position(|b| matches!(b, b'{' | b'}' | b'\\')).unwrap_or(rest.len());
+                    let control = |b| matches!(b, b'{' | b'}' | b'\\');
+                    let head = rest.len().min(16);
+                    let n = scan::find(&rest[..head], 0, control)
+                        .or_else(|| scan::find_in_chunks(rest, head, control))
+                        .unwrap_or(rest.len());
                     self.rest = &rest[n..];
                 }
                 0 | 10 | 13 => {}
+                32..=126 if self.state.dest == Destination::Text && self.skip == 0 && !self.pair => {
+                    self.append(b.into())?;
+                    let n = rest
+                        .iter()
+                        .take_while(|&&c| (32..=126).contains(&c) && !matches!(c, b'{' | b'}' | b'\\'))
+                        .count();
+                    if self.text.len() + n > self.text_limit() {
+                        return Err(Refused);
+                    }
+                    self.text.extend(rest[..n].iter().map(|&c| u16::from(c)));
+                    self.rest = &rest[n..];
+                }
                 _ => self.character(b)?,
             }
         }
@@ -252,7 +269,8 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.pair = !self.pair && page.opens_pair(b);
             self.pending.push(b);
             if !page.is_wide() {
-                self.flush()?
+                self.more_letters();
+                self.decode(page)?
             }
             Ok(())
         } else {
@@ -265,9 +283,26 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         if self.pending.is_empty() {
             return Ok(());
         }
+        self.decode(self.page())
+    }
+
+    fn more_letters(&mut self) {
+        while self.state.dest == Destination::Text && self.pending.len() < MOST_LETTERS {
+            let (letter, rest) = match self.rest {
+                [b'\\', b'\'', a, b, rest @ ..] => (hex_byte(*a, *b), rest),
+                [letter, rest @ ..] => (Some(*letter), rest),
+                [] => return,
+            };
+            let Some(letter @ 128..) = letter else { return };
+            self.pending.push(letter);
+            self.rest = rest;
+        }
+    }
+
+    fn decode(&mut self, page: CodePage) -> Result<(), Refused> {
         let mut decoded = std::mem::take(&mut self.decoded);
         decoded.clear();
-        self.page().decode(&self.pending, &mut decoded);
+        page.decode(&self.pending, &mut decoded);
         self.pending.clear();
         for unit in std::str::from_utf8(&decoded).map_err(|_| Refused)?.encode_utf16() {
             self.unit(unit)?
@@ -281,6 +316,10 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.flush()?
         }
         self.unit(u)
+    }
+
+    fn text_limit(&self) -> usize {
+        if self.sanitized { 400_000 } else { 1 << 20 }
     }
 
     fn unit(&mut self, u: u16) -> Result<(), Refused> {
@@ -318,7 +357,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 if u == 0 || self.sanitized && u == 0xfffc {
                     return Ok(());
                 }
-                if self.text.len() >= if self.sanitized { 400_000 } else { 1 << 20 } {
+                if self.text.len() >= self.text_limit() {
                     return Err(Refused);
                 }
                 if self.starts_run {
@@ -387,10 +426,10 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             self.rest = rest;
             if b == b'\'' {
                 if let [a, b, tail @ ..] = rest
-                    && let (Some(a), Some(b)) = ((*a as char).to_digit(16), (*b as char).to_digit(16))
+                    && let Some(letter) = hex_byte(*a, *b)
                 {
                     self.rest = tail;
-                    self.character((a * 16 + b) as u8)?;
+                    self.character(letter)?;
                 }
             } else if self.skip > 0 {
                 self.skip -= 1
@@ -661,6 +700,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             .collect();
         RichText { text: String::from_utf16_lossy(&self.text), runs, links: self.links, font_names: self.names }
     }
+}
+
+fn hex_byte(a: u8, b: u8) -> Option<u8> {
+    let digit = |b: u8| char::from(b).to_digit(16);
+    Some((digit(a)? * 16 + digit(b)?) as u8)
 }
 
 fn field_part(rest: &mut &[u16]) -> Option<(String, bool)> {

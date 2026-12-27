@@ -19,6 +19,7 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
         var events: [String] = []
         var waiting: Int?
         var completion: (() -> Void)?
+        var confirm: ((Bool) -> Void)?
         lazy var state = PeerInfoHeaderActionState(perform: { [unowned self] call, body in
             self.events.append("perform")
             body()
@@ -29,6 +30,11 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
         }, cancel: { [unowned self] in self.events.append("cancel") }, opened: { [unowned self] in self.events.append("opened") }, selected: { [unowned self] in self.events.append($0) })
         func set(_ buttons: [LoomRecord], _ effects: [String: PeerInfoHeaderEffect], folders: ((@escaping ([PeerInfoHeaderFolder]) -> Void) -> Void)? = nil, sharing: ((String, Bool?) -> Void)? = nil, profile: AnyHashable = "profile") {
             _ = state.record(PeerInfoHeaderActionSet(buttons: buttons, effects: effects, tileHeight: nil, accent: "accent", folders: folders, sharing: sharing), layout: [:], profile: profile)
+        }
+        @discardableResult func ask(_ answer: Bool? = nil, run: @escaping (LoomCall) -> Void) -> Reply {
+            let pending = PeerInfoHeaderPendingAction(confirm: { [unowned self] in if let answer { $0(answer) } else { confirm = $0 } }, run: run)
+            set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: pending)])
+            return request("confirmAction", [.int(0)])
         }
         @discardableResult func request(_ name: String, _ args: [Value] = []) -> Reply {
             let reply = Reply()
@@ -137,12 +143,9 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
 
     func testConfirmationDefersReplyAndRunsExactlyOnce() {
         let host = Host()
-        var confirm: ((Bool) -> Void)?
-        let pending = PeerInfoHeaderPendingAction(confirm: { confirm = $0 }, run: { call in host.events.append("run"); call.reply(.string("done")) })
-        host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: pending)])
-        let reply = host.request("confirmAction", [.int(0)])
+        let reply = host.ask { call in host.events.append("run"); call.reply(.string("done")) }
         XCTAssertEqual(reply.values, [])
-        confirm?(true)
+        host.confirm?(true)
         XCTAssertEqual(reply.values, [.bool(true)])
         XCTAssertEqual(host.request("runAction", [.int(0)]).values, [.string("done")])
         XCTAssertEqual(host.request("runAction", [.int(0)]).errors, [.string("failed")])
@@ -151,36 +154,29 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
 
     func testDeclinedConfirmationCannotRun() {
         let host = Host()
-        let pending = PeerInfoHeaderPendingAction(confirm: { $0(false) }, run: { _ in XCTFail("declined") })
-        host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: pending)])
-        XCTAssertEqual(host.request("confirmAction", [.int(0)]).values, [.bool(false)])
+        XCTAssertEqual(host.ask(false) { _ in XCTFail("declined") }.values, [.bool(false)])
         XCTAssertEqual(host.request("runAction", [.int(0)]).errors, [.string("failed")])
     }
 
     func testMismatchedRunIndexDoesNotConsumeConfirmedAction() {
         let host = Host()
-        host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: PeerInfoHeaderPendingAction(confirm: { $0(true) }, run: { $0.reply(.null) }))])
-        _ = host.request("confirmAction", [.int(0)])
+        host.ask(true) { $0.reply(.null) }
         for args: [Value] in [[], [.int(1)], [.int(-1)], [.string("invalid")], [.null], [.bool(true)]] { XCTAssertEqual(host.request("runAction", args).errors, [.string("failed")]) }
         XCTAssertEqual(host.request("runAction", [.int(0)]).values, [.null])
     }
 
     func testInvalidConfirmationPreservesPreviouslyConfirmedAction() {
         let host = Host()
-        host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: PeerInfoHeaderPendingAction(confirm: { $0(true) }, run: { $0.reply(.null) }))])
-        _ = host.request("confirmAction", [.int(0)])
+        host.ask(true) { $0.reply(.null) }
         XCTAssertEqual(host.request("confirmAction", [.int(-1)]).values, [.bool(false)])
         XCTAssertEqual(host.request("runAction", [.int(0)]).values, [.null])
     }
 
     func testDeferredConfirmationSurvivesSameProfileRecord() {
         let host = Host()
-        var confirm: ((Bool) -> Void)?
-        let pending = PeerInfoHeaderPendingAction(confirm: { confirm = $0 }, run: { $0.reply(.string("original")) })
-        host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: pending)])
-        let reply = host.request("confirmAction", [.int(0)])
+        let reply = host.ask { $0.reply(.string("original")) }
         host.set([], [:])
-        confirm?(true)
+        host.confirm?(true)
         XCTAssertEqual(reply.values, [.bool(true)])
         host.set([], [:])
         XCTAssertEqual(host.request("runAction", [.int(0)]).values, [.string("original")])
@@ -190,13 +186,10 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
         for boundary in boundaries {
             for accepted in [false, true] {
                 let host = Host()
-                var confirm: ((Bool) -> Void)?
-                let pending = PeerInfoHeaderPendingAction(confirm: { confirm = $0 }, run: { _ in XCTFail("stale confirmation") })
-                host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: pending)])
-                let reply = host.request("confirmAction", [.int(0)])
-                if accepted { confirm?(true) }
+                let reply = host.ask { _ in XCTFail("stale confirmation") }
+                if accepted { host.confirm?(true) }
                 boundary(host)
-                confirm?(true)
+                host.confirm?(true)
                 XCTAssertEqual(reply.values, [.bool(accepted)])
                 XCTAssertEqual(host.request("runAction", [.int(0)]).errors, [.string("failed")])
             }
@@ -248,11 +241,9 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
     func testDeclinedOrCancelledCallCannotBecomeConfirmed() {
         for cancelled in [false, true] {
             let host = Host()
-            var confirm: ((Bool) -> Void)?
-            host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: PeerInfoHeaderPendingAction(confirm: { confirm = $0 }, run: { _ in XCTFail("not confirmed") }))])
-            let reply = host.request("confirmAction", [.int(0)])
-            if cancelled { reply.token.cancel() } else { confirm?(false) }
-            confirm?(true)
+            let reply = host.ask { _ in XCTFail("not confirmed") }
+            if cancelled { reply.token.cancel() } else { host.confirm?(false) }
+            host.confirm?(true)
             XCTAssertEqual(reply.values, cancelled ? [] : [.bool(false)])
             XCTAssertEqual(host.request("runAction", [.int(0)]).errors, [.string("failed")])
         }
@@ -275,8 +266,7 @@ final class PeerInfoHeaderActionsTests: XCTestCase {
     func testRunFailureAlsoConsumesConfirmedAction() {
         let host = Host()
         var runs = 0
-        host.set([["action": .string("a")]], ["a": PeerInfoHeaderEffect(run: {}, pending: PeerInfoHeaderPendingAction(confirm: { $0(true) }, run: { runs += 1; $0.fail(.string("adapter-error")) }))])
-        _ = host.request("confirmAction", [.int(0)])
+        host.ask(true) { runs += 1; $0.fail(.string("adapter-error")) }
         XCTAssertEqual(host.request("runAction", [.int(0)]).errors, [.string("adapter-error")])
         XCTAssertEqual(host.request("runAction", [.int(0)]).errors, [.string("failed")])
         XCTAssertEqual(runs, 1)

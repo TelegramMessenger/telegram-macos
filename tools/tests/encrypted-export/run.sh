@@ -4,19 +4,22 @@ ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 PACKAGE="$ROOT/packages/ChatExportUI"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/encrypted-export.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+"$ROOT/rust/app/build.sh"
 mkdir -p "$WORK/Sources" "$WORK/Tests"
-ln -s "$ROOT/packages/BoundedInflate" "$WORK/BoundedInflate"
 ln -s "$PACKAGE/Sources/ExportArchive" "$WORK/Sources/ExportArchive"
 ln -s "$PACKAGE/Tests/ExportArchiveTests" "$WORK/Tests/ExportArchiveTests"
-cat > "$WORK/Package.swift" <<'MANIFEST'
-// swift-tools-version:5.5
+cat > "$WORK/Package.swift" <<MANIFEST
+// swift-tools-version:5.9
 import PackageDescription
 let package = Package(
     name: "EncryptedExportTests",
     platforms: [.macOS(.v10_13)],
-    dependencies: [.package(name: "BoundedInflate", path: "BoundedInflate")],
+    dependencies: [
+        .package(name: "BoundedInflate", path: "$ROOT/packages/BoundedInflate"),
+        .package(name: "TelegramRust", path: "$ROOT/packages/TelegramRust"),
+    ],
     targets: [
-        .target(name: "ExportArchive", dependencies: [.product(name: "ContentDigest", package: "BoundedInflate")], path: "Sources/ExportArchive"),
+        .target(name: "ExportArchive", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/ExportArchive"),
         .testTarget(name: "ExportArchiveTests", dependencies: ["ExportArchive", .product(name: "ContentDigest", package: "BoundedInflate")], path: "Tests/ExportArchiveTests"),
     ]
 )

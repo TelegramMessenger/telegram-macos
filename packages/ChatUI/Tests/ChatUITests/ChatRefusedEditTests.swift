@@ -295,6 +295,46 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(chat.edited)
     }
 
+    private func openLink() throws -> (OpenChat, EditRequests) {
+        let (chat, requests) = try openEditing(), page = TelegramMediaWebpage(webpageId: MediaId(namespace: Namespaces.Media.CloudWebpage, id: 5), content: .Pending(0, "https://example.org/rig"))
+        chat.add([StoreMessage(id: MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: 1_790_004_000, flags: [], tags: [], globalTags: [], localTags: [], forwardInfo: nil,
+                               authorId: chat.context.peerId, text: "https://example.org/rig", attributes: [WebpagePreviewMessageAttribute(leadingPreview: true, forceLargeMedia: nil, isManuallyAdded: false, isSafe: true)], media: [page])])
+        chat.begin(61)
+        return (chat, requests)
+    }
+
+    func testTheLookOfALinkPreviewIsOnlyForItsMessage() throws {
+        let (chat, _) = try openLink(), interaction = chat.chat.chatInteraction
+        interaction.cancelEditing(true)
+        XCTAssertTrue(chat.state.interfaceState.linkBelowMessage)
+        interaction.update { $0.updatedInterfaceState { $0.withUpdatedLinkBelowMessage(false).withUpdatedLargeMedia(true) } }
+        chat.begin(60)
+        interaction.cancelEditing(true)
+        for (text, isAbove, isLarge) in [("first", true, true), ("second", false, nil)] as [(String, Bool, Bool?)] {
+            chat.write(text)
+            interaction.sendMessage(false, nil, nil)
+            XCTAssertTrue(chat.reach { chat.field.isEmpty && chat.sent.contains { $0.text == text } })
+            let look = chat.sent.first { $0.text == text }?.webpagePreviewAttribute
+            XCTAssertEqual(look?.leadingPreview, isAbove, text)
+            XCTAssertEqual(look?.forceLargeMedia, isLarge, text)
+        }
+    }
+
+    func testAnEditKeepsItsLinkPreviewAboveInAnotherChatAndAfterARestart() throws {
+        let (chat, requests) = try openLink(), account = chat.context.peerId, edits = RefusedEdits()
+        for peer in [boris, anna] {
+            chat.close()
+            chat.open(peer)
+        }
+        XCTAssertTrue(chat.reach { chat.state.urlPreview != nil })
+        chat.write("read https://example.org/rig")
+        chat.chat.chatInteraction.sendMessage(false, nil, nil)
+        XCTAssertTrue(chat.reach { requests.held.with { $0.first?.payload[6] } == 1 })
+        edits.restore(account, from: chat.context.account.postbox)
+        XCTAssertTrue(chat.reach { edits.next(in: chat.chat.refusedEditPlace, over: .init()) != nil })
+        XCTAssertEqual(edits.take(MessageId(peerId: anna.id, namespace: Namespaces.Message.Cloud, id: 61), account: account)?.reopened(in: .init()).effectiveLinkBelowMessage, false)
+    }
+
     func testThePlaceOfACustomChatDoesNotKeepItsContents() {
         func place(_ kind: ChatCustomContentsKind) -> (SubmittedEdit.Place, () -> AssistantContents?) {
             let contents = AssistantContents(kind)

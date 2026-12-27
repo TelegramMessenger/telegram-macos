@@ -94,6 +94,7 @@ def built_from_this_tree(build):
 
 WALLET_BINDINGS = "packages/WalletEngine/Sources/WalletEngineFFI/WalletEngineFFI.swift"
 WALLET_MODULEMAP = "packages/WalletEngine/wallet_engineFFI.xcframework/macos-arm64_x86_64/Headers/module.modulemap"
+RUST_MODULEMAPS = ("packages/Loom/rust/bridge/include/module.modulemap", "packages/TelegramRust/Sources/CTelegramRust/module.modulemap")
 
 
 def wallet_engine_missing():
@@ -113,6 +114,7 @@ def module_names(build):
         names.update(name[:-10] for name in os.listdir(maps) if name.endswith(".modulemap"))
         if os.path.isfile(os.path.join(ROOT, WALLET_MODULEMAP)):
             names.add("wallet_engineFFI")
+        names.update(("CLoomBridge", "CTelegramRust"))
         return names
     except OSError:
         return set()
@@ -286,9 +288,9 @@ def module_map_flags(build):
                 headers.add(match.group(1))
     for header in sorted(headers):
         flags += ["-Xcc", "-I" + header]
-    wallet_map = os.path.join(ROOT, WALLET_MODULEMAP)
-    if os.path.isfile(wallet_map):
-        flags += ["-Xcc", "-I" + os.path.dirname(wallet_map), "-Xcc", "-fmodule-map-file=" + wallet_map]
+    for module_map in (os.path.join(ROOT, name) for name in (WALLET_MODULEMAP, *RUST_MODULEMAPS)):
+        if os.path.isfile(module_map):
+            flags += ["-Xcc", "-I" + os.path.dirname(module_map), "-Xcc", "-fmodule-map-file=" + module_map]
     return flags
 
 
