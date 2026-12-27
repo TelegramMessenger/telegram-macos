@@ -72,7 +72,7 @@ final class SessionsPage: LoomAppDataHost, LoomBoundLibrary {
                 return "error"
             })
         case .terminateOthers: call.complete(sessions.removeOther() |> mapError(refusal), error: Value.string)
-        case let .terminateSession(key): change(key, call) { sessions.remove(hash: $0.hash) |> mapError(refusal) }
+        case let .terminateSession(key): change(key, call) { $0.isCurrent ? .fail("error") : sessions.remove(hash: $0.hash) |> mapError(refusal) }
         case let .setAcceptance(key, setting, accepts):
             change(key, call) { session in
                 (setting == "secret" ? sessions.updateSessionAcceptsSecretChats(session, accepts: accepts) : sessions.updateSessionAcceptsIncomingCalls(session, accepts: accepts)) |> mapError { _ in "error" }
@@ -85,7 +85,7 @@ final class SessionsPage: LoomAppDataHost, LoomBoundLibrary {
 
     private func change(_ key: String, _ call: LoomCall, _ change: @escaping (RecentAccountSession) -> Signal<Never, String>) {
         call.complete(context.activeSessionsContext.state |> take(1) |> castError(String.self) |> mapToSignal { state in
-            state.sessions.first { $0.hash == Int64(key) && !$0.isCurrent }.map(change) ?? .fail("error")
+            state.sessions.first { $0.hash == Int64(key) }.map(change) ?? .fail("error")
         }, error: Value.string)
     }
 
