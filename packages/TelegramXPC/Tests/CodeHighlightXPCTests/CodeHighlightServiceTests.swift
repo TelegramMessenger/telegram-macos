@@ -7,12 +7,6 @@ import XCTest
 @testable import CodeHighlightServer
 
 final class CodeHighlightServiceTests: XCTestCase {
-    private func bundledGrammarsURL() -> URL {
-        var root = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 5 { root.deleteLastPathComponent() }
-        return root.appendingPathComponent("submodules/libprisma/libprisma/grammars.dat")
-    }
-
     func testTheHelperAnswersWithTheSpansOfTheTokenizerOrAFailure() throws {
         let grammars = try Data(contentsOf: bundledGrammarsURL())
         let tokenizer = try XCTUnwrap(CodeHighlightTokenizer(grammarData: grammars)), code = "let 🐻 = \"e\u{301} Ж\"\nlet value = 42"
