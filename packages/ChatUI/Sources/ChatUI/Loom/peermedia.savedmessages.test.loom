@@ -1,3 +1,10 @@
+test "a saved messages search with no result doesn't say there are no saved messages" {
+    set(data: ["ready": true, "query": "", "hasHistory": true, "hasSearchResult": false, "rows": []])
+    expect(element("saved_empty").text == "No Saved Messages")
+    set(data: ["ready": true, "query": "harbour", "hasHistory": true, "hasSearchResult": true, "rows": []])
+    expect(element("saved_empty").text == "No Results")
+}
+
 test "Retracting a poll tracks each pending row independently" {
     handle("pollRetraction", args: [17, true])
     handle("pollRetraction", args: [22, true])
