@@ -21,7 +21,7 @@ final class BlockedPeople: LoomAppDataHost, LoomBoundLibrary {
         combineLatest(queue: .mainQueue(), context.blockedPeersContext.state, HiddenChatsContext.context(for: context.account).visibility).start(next: { [account = context.account] state, visibility in
             let peers = state.peers.compactMap { visibility.isVisible($0.peerId) ? $0.peer : nil }
             LoomPeerAvatars.source(call, account: account)?.update(peers)
-            update(["loading": .bool(state.isLoadingMore), "canLoadMore": .bool(state.canLoadMore), "ids": .list(peers.map { .string(String($0.id.toInt64())) }),
+            update(["loading": .bool(state.isLoadingMore), "canLoadMore": .bool(state.canLoadMore), "total": state.totalCount.map { .int($0 - state.peers.count + peers.count) } ?? .null, "ids": .list(peers.map { .string(String($0.id.toInt64())) }),
                 "peers": .list(peers.map { LoomAppDataInviteRecords.peerName(EnginePeer($0), id: $0.id.toInt64(), avatar: LoomPeerAvatars.name($0.id)) })])
         }).dispose
     }
