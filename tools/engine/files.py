@@ -183,6 +183,7 @@ def hunks(section):
 
 
 def position(text, wanted, expected, first, last):
+    expected = min(max(expected, first), last)
     for distance in range(len(text) + 1):
         for place in (expected + distance, expected - distance):
             if first <= place <= last and text[place:place + len(wanted)] == wanted:

@@ -318,6 +318,14 @@ class PatchTests(FolderTests):
                 section = files.difference(self.root, name, old, new)
                 self.assertEqual(files.applied(old, files.sections(section)[name]), new)
 
+    def test_patch_finds_context_after_source_prefix_shrinks(self):
+        prefix = b"unrelated\n" * 20
+        before = b"one\ntwo\nthree\nfour\nfive\nsix\nseven\n"
+        after = before.replace(b"four\n", b"changed\n")
+        self.put("base/one.swift", prefix + before)
+        section = files.difference(self.root, "one.swift", prefix + before, prefix + after)
+        self.assertEqual(files.applied(before, section), after)
+
     def test_binary_changes_are_refused(self):
         with self.assertRaises(ValueError):
             files.difference(self.root, "a.png", b"\0", b"\0\1")
