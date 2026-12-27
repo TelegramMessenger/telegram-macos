@@ -38,9 +38,9 @@ struct InstantPageWebEmbed {
         (webView.policy, webView.navigationDelegate, webView.enableScrolling) = (policy, policy, embed.scrolls)
         if let html = embed.html {
             webView.loadHTMLString(html, baseURL: nil)
-        } else if let url = embed.url.flatMap(URL.init(string:)) {
+        } else if let url = embed.url.flatMap(URL.init(string:)), let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" {
             var request = URLRequest(url: url)
-            if let scheme = url.scheme, let host = url.host { request.setValue("\(scheme)://\(host)", forHTTPHeaderField: "Referer") }
+            if let host = url.host { request.setValue("\(scheme)://\(host)", forHTTPHeaderField: "Referer") }
             webView.load(request)
         }
     }
