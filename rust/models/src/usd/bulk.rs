@@ -111,7 +111,7 @@ pub(super) fn array_end(bytes: &[u8], from: usize, closing: u8) -> Option<usize>
     if !bytes.get(inside).is_some_and(|&byte| byte == b'-' || byte.is_ascii_digit()) {
         return None;
     }
-    find(&bytes[from..], closing).map(|length| from + length)
+    Some(find(&bytes[from..], closing).map_or(bytes.len(), |length| from + length))
 }
 
 fn find(bytes: &[u8], wanted: u8) -> Option<usize> {
@@ -264,6 +264,13 @@ mod tests {
             _ => run(bytes, 0, b']', &mut numbers, budget),
         };
         (done.at, done.remaining, done.count, done.width, numbers.numbers)
+    }
+
+    #[test]
+    fn an_array_without_its_end_is_searched_once() {
+        assert_eq!(array_end(b"1, 2]", 0, b']'), Some(4));
+        assert_eq!(array_end(b"1, 2", 0, b']'), Some(4));
+        assert_eq!(array_end(b"x, 2]", 0, b']'), None);
     }
 
     #[test]
