@@ -62,3 +62,18 @@ test "Delete All includes chats with only a message preview override" {
     handle("deleteAll")
     expectCall("notifications.removeExceptions", args: ["privateChats", ["1"]])
 }
+
+test "Desktop Sound restores the selected group tone after switching off and on" {
+    set(category: "groupChats", settings: [...settings, "enabled": true, "tone": "modern.2"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "none"], count: separateSound() ? 1 : 0)
+    set(settings: [...settings, "tone": "none"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.2"], count: separateSound() ? 1 : 0)
+}
+
+test "Desktop Sound starts with Default when the category was silent on entry" {
+    set(category: "groupChats", settings: [...settings, "enabled": true, "tone": "none"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "default"], count: separateSound() ? 1 : 0)
+}
