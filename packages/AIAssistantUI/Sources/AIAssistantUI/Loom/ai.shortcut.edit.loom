@@ -19,6 +19,7 @@ state pickedIcon = nil
 state script = ""
 state describe = ""
 state generating = false
+state asked = nil
 state error = ""
 state showInChat = nil
 state canDelete = false
@@ -52,6 +53,7 @@ on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
 on write() {
     if canWrite() {
         generating = true
+        asked = ["describe": describe, "script": script]
         error = ""
         ai.writeShortcut("written", describe, script)
     }
@@ -59,10 +61,10 @@ on write() {
 on written(problem, shortcut) {
     generating = false
     let message = clientErrorText(problem)
-    if message != "" { error = message } else {
+    if message != "" { error = message } else if script == asked.script {
         let wasEmpty = script == ""
         script = shortcut.script
-        describe = ""
+        if describe == asked.describe { describe = "" }
         if name == "" || shortcut.title != "" && wasEmpty { name = shortcut.title }
         if icon == "" { icon = shortcut.icon; pickedIcon = "" }
         error = scriptProblemText(shortcut.problem)
