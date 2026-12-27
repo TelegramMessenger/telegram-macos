@@ -324,6 +324,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             let peer = peerViewMainPeer(view)
             self.peer = peer
             self.updateTabStripFacts()
+            self.interactions.update { $0.updatingHeader { $0.cachedData = view.cachedData } }
             if let peer { self.updateCaptureExclusion(peer.id.isSecretChat || peer.isCopyProtected(cachedData: view.cachedData)) }
             if self.isProfileIntended {
                 self.updateProfilePeerStatus(view)

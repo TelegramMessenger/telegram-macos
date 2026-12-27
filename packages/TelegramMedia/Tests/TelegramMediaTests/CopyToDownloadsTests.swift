@@ -77,20 +77,25 @@ final class CopyToDownloadsTests: XCTestCase {
         }
     }
 
-    func testAFinishedDownloadIsSavedOnceAndAFilmIsNot() throws {
-        try withPostbox { postbox, root in
+    func testAFinishedDownloadIsSavedOnceAndAFilmOrAProtectedFileIsNot() throws {
+        let chats = try PrivateChats()
+        defer { chats.close() }
+        try withPostbox(chats.engine.account.postbox) { postbox, root in
             let folder = root.appendingPathComponent("Files")
             try manager.createDirectory(at: folder, withIntermediateDirectories: false)
             try read(updateMediaDownloadSettingsInteractively(postbox: postbox) { $0.with(\.downloadFolder, folder.path) })
             let film = makeTestFile(id: 1, attributes: [.FileName(fileName: "film.mp4"), .Video(duration: 1, size: PixelDimensions(width: 1, height: 1), flags: [], preloadSize: nil, coverTime: nil, videoCodec: nil)])
-            let file = makeTestFile(id: 2, attributes: [.FileName(fileName: "report.pdf")])
+            let file = makeTestFile(id: 2, attributes: [.FileName(fileName: "report.pdf")]), secret = makeTestFile(id: 3, attributes: [.FileName(fileName: "secret.pdf")])
             let store = DownloadedMediaStoreManagerImpl(postbox: postbox)
-            for media in [film, file] { postbox.mediaBox.storeResourceData(media.resource.id, data: Data([1]), synchronous: true) }
+            store.store(.message(message: MessageReference(chats.locked), media: secret))
+            for media in [film, file, secret] { postbox.mediaBox.storeResourceData(media.resource.id, data: Data([1]), synchronous: true) }
             for media in [film, file, file] { store.store(.standalone(media: media)) }
             let saved = folder.appendingPathComponent("report.pdf").path
             XCTAssertTrue(waitUntil { manager.fileExists(atPath: saved) })
             XCTAssertEqual(try read(copyToDownloads(file, postbox: postbox, automatic: true)), saved)
             XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["report.pdf"])
+            store.store(.message(message: MessageReference(chats.open), media: secret))
+            XCTAssertTrue(waitUntil { manager.fileExists(atPath: folder.appendingPathComponent("secret.pdf").path) })
         }
     }
 
@@ -185,12 +190,12 @@ final class CopyToDownloadsTests: XCTestCase {
         try withPostbox { postbox, _ in try checkDownloads(in: parents, postbox: postbox) }
     }
 
-    private func withPostbox(_ body: (Postbox, URL) throws -> Void) throws {
+    private func withPostbox(_ opened: Postbox? = nil, _ body: (Postbox, URL) throws -> Void) throws {
         ensureTestTempBox()
         let root = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try manager.createDirectory(at: root, withIntermediateDirectories: false)
         defer { Postbox.sharedQueue.sync { try? manager.removeItem(at: root) } }
-        let postbox = try OfflineAccount.database(at: root.appendingPathComponent("postbox").path)
+        let postbox = try opened ?? OfflineAccount.database(at: root.appendingPathComponent("postbox").path)
         try withLockdownRule(nil) { try body(postbox, root) }
     }
 
