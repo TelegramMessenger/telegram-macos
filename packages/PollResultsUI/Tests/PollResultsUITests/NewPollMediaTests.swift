@@ -19,9 +19,11 @@ final class NewPollMediaTests: XCTestCase {
 
     func testNewTasksOfAChecklistGetIdsThatNobodyUses() {
         let tasks: [Value] = [["text": "Pack", "taskId": 3], ["text": "Tickets"], ["text": "Water", "taskId": 9]]
-        XCTAssertEqual(ChecklistScreen.items(tasks, used: [], appends: false).map(\.id), [1, 2, 3])
-        XCTAssertEqual(ChecklistScreen.items(tasks, used: [3, 5], appends: false).map(\.id), [3, 6, 7])
-        XCTAssertEqual(ChecklistScreen.items(tasks, used: [3, 5], appends: true).map(\.id), [6, 7, 8])
-        XCTAssertEqual(ChecklistScreen.items([["text": "Pack"]], used: [.max], appends: true).map(\.id), [1])
+        func ids(_ tasks: [Value], _ current: [Int32], appends: Bool = false) -> [Int32] { ChecklistScreen.items(tasks, opened: [3, 5, 9], current: current.map { .init(text: "", entities: [], id: $0) }, appends: appends).map(\.id) }
+        XCTAssertEqual(ids(tasks, []), [1, 2, 3])
+        XCTAssertEqual(ids(tasks, [3, 5]), [3, 6, 7])
+        XCTAssertEqual(ids(tasks, [3, 5], appends: true), [6, 7, 8])
+        XCTAssertEqual(ids([["text": "Pack"]], [.max], appends: true), [1])
+        XCTAssertEqual(ids(tasks, [3, 5, 9, 10]), [3, 11, 9, 10], "a task that somebody added while the list was being edited stays")
     }
 }
