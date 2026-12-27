@@ -7,6 +7,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from collections import deque
 from fnmatch import fnmatchcase
 from pathlib import Path
 
@@ -161,15 +162,15 @@ def sections(patch):
 
 
 def hunks(section):
-    body = lines(section)[2:]
+    body = deque(lines(section)[2:])
     while body:
-        header = HUNK.match(body.pop(0))
+        header = HUNK.match(body.popleft())
         if header is None:
             raise ValueError("a hunk header is missing")
         start, before, after = int(header[1]), int(header[2] or 1), int(header[4] or 1)
         changes = []
         while before > 0 or after > 0 or body and body[0].startswith(b"\\"):
-            line = body.pop(0) if body else b""
+            line = body.popleft() if body else b""
             kind, text = (b" ", line) if line == b"\n" else (line[:1], line[1:])
             if kind == b"\\":
                 changes[-1] = (changes[-1][0], changes[-1][1].removesuffix(b"\n"))
