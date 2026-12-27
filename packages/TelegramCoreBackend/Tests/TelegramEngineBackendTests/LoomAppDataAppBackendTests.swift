@@ -102,7 +102,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
                                                                    languages: [LoomAppSpeechLanguage(language: "uz", bytes: 1024, state: .downloading(0.25), modelDownloading: true, downloadGivenUp: false, variants: ["uz-Latn", "uz-Cyrl"])],
                                                                    hasDownloads: true), ignoreRepeated: true)
     private var speechCommands: [LoomAppSpeechCommand] = []
-    private var lockdownCommands: [[String]] = []
 
     static let documentedKeys = [
         "app.calls_tab", "app.contacts_tab", "app.copy_formatting", "app.empty_tips", "app.folder_tabs", "app.force_touch", "app.in_app_sounds", "app.interface_scale", "app.menu_bar_icon", "app.preview_chats",
@@ -129,7 +128,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         super.tearDown()
     }
 
-    private func backend(systemProxy: SystemProxyFollower? = nil) -> LoomAppDataAppBackend {
+    private func backend(systemProxy: SystemProxyFollower? = nil, hostObject: @escaping (String, LoomCall) -> AnyObject? = { _, _ in nil }) -> LoomAppDataAppBackend {
         let manager = OfflineAccount.manager(at: root.path)
         let opened = expectation(description: "Account manager opened")
         let request = combineLatest(manager.transaction { _ in () }, manager.mediaBox.storageBox.all(), manager.mediaBox.cacheStorageBox.all()).start(completed: { opened.fulfill() })
@@ -142,10 +141,8 @@ final class LoomAppDataAppBackendTests: XCTestCase {
             liteModeChanged: { [unowned self] in liteModeChanges += 1 },
             update: update.get(), updateAction: { [unowned self] in updateActions.append($0) }, features: features.get(),
             sendKeyChanged: { [unowned self] in sendKeys.append($0) }, shortcuts: shortcuts, systemProxy: systemProxy,
-            speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) },
-            lockdown: (.single((true, [("links", ["allow", "never"], "never", "allow")])), { [unowned self] in lockdownCommands.append(["enable"]) },
-                       { [unowned self] in lockdownCommands.append(["disable", $1, $2, $3]) }, { [unowned self] in lockdownCommands.append(["rule", $0, $1]) })
-        ), hostObject: { _, _ in nil })
+            speech: speech.get(), speechCommand: { [unowned self] in speechCommands.append($0) }
+        ), hostObject: hostObject)
     }
 
     private func observe(_ setting: LoomAppSetting, until predicate: (Value) -> Bool) -> (values: () -> [Value], stop: () -> Void) {
@@ -181,16 +178,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         #endif
         XCTAssertEqual(values, [["assistantTab": false, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac],
                                 ["assistantTab": true, "plugins": true, "loomDeveloper": true, "forceTouch": isMac, "grammarCheck": isMac]])
-    }
-
-    func testLockdownReadsAndCommandsReachTheApp() throws {
-        let backend = backend()
-        let rules: Value = [["id": "links", "supported": ["allow", "never"], "rule": "never", "defaultRule": "allow"]]
-        XCTAssertEqual(read(backend, .lockdown), [["enabled": true, "rules": rules]])
-        for (action, arguments) in [(.enableLockdown, []), (.disableLockdown, [["title": "Title", "text": "Text", "ok": "Off"]]), (.setLockdownRule, ["links", "ask"])] as [(LoomAppDataAction, [Value])] {
-            backend.perform(try XCTUnwrap(LoomActionRequest(action, arguments)), LoomCall(trust: .app) { _, _ in })
-        }
-        XCTAssertEqual(lockdownCommands, [["enable"], ["disable", "Title", "Text", "Off"], ["rule", "links", "ask"]])
     }
 
     private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
