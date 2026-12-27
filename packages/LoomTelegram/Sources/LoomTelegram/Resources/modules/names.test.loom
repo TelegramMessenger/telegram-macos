@@ -72,6 +72,7 @@ test "search finds both spellings of accents across words" {
     expect(fits("Café Müller", typed("MÜLLER CAFÉ")))
     expect(fits("Cafe Muller", typed("müller café")))
     expect(fits("Nguyễn", typed("nguyen")))
+    expect(fits("Lê Thị Huyền", typed("le thi huyen")))
     expect(!fits("Café Müller", typed("muller oslo")))
 }
 

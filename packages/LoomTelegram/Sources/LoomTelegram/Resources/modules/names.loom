@@ -29,7 +29,8 @@ func plainAccent(letter) {
 
 func plainClusters(text) {
     let letters = regexFindAll(text, "[à-ɏḁ-ỹё][̀-ͯ]*|[a-zе][̀-ͯ]+|й", 4096) ?? []
-    return reduce(unique(letters), text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
+    let longestFirst = sortBy(unique(letters), letter => -count(codepoints(letter)))
+    return reduce(longestFirst, text, (plain, letter) => replace(plain, letter, plainAccent(letter)))
 }
 
 func plain(text, accents) {
