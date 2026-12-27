@@ -93,3 +93,4 @@ telegram-currency-format = { path = "../currency-format" }
 telegram-album-grid = { path = "../album-grid" }
 telegram-notification-store = { path = "../notification-store" }
 telegram-chart-columns = { path = "../chart-columns" }
+telegram-language-model = { path = "../language-model" }
