@@ -213,24 +213,73 @@ fn predict<'a>(mut bytes: Vec<u8>, dict: &Dict<'a>, file: &mut File<'a>, limit: 
         return Some(bytes);
     }
     let mut output = vec![0u8; count];
+    let zeros = vec![0u8; line.min(bytes.len())];
     for (y, source) in bytes.chunks(line + 1).enumerate() {
         let (above, rows) = output.split_at_mut(y * line);
         let up = &above[above.len().saturating_sub(line)..];
-        let row = &mut rows[..line];
-        for (i, &byte) in source[1..].iter().enumerate() {
-            let left = if i >= size { row[i - size] } else { 0 };
-            let top = up.get(i).copied().unwrap_or_default();
-            let guess = match source[0] {
-                1 => left,
-                2 => top,
-                3 => ((u16::from(left) + u16::from(top)) / 2) as u8,
-                4 => paeth(left, top, if i >= size && !up.is_empty() { up[i - size] } else { 0 }),
-                _ => 0,
-            };
-            row[i] = byte.wrapping_add(guess);
+        let up = if up.is_empty() { &zeros[..] } else { up };
+        let (filter, source) = (source[0], &source[1..]);
+        let row = &mut rows[..source.len()];
+        let up = &up[..source.len()];
+        match size {
+            _ if line < 4 => unfilter_from(filter, row, source, up, size),
+            1 => unfilter::<1>(filter, row, source, up),
+            2 => unfilter::<2>(filter, row, source, up),
+            3 => unfilter::<3>(filter, row, source, up),
+            4 => unfilter::<4>(filter, row, source, up),
+            6 => unfilter::<6>(filter, row, source, up),
+            8 => unfilter::<8>(filter, row, source, up),
+            _ => unfilter_from(filter, row, source, up, size),
         }
     }
     Some(output)
+}
+
+fn unfilter<const SIZE: usize>(filter: u8, row: &mut [u8], source: &[u8], up: &[u8]) {
+    match filter {
+        1 => walk::<SIZE>(row, source, up, |left, _, _| left),
+        2 => {
+            for ((byte, &source), &top) in row.iter_mut().zip(source).zip(up) {
+                *byte = source.wrapping_add(top);
+            }
+        }
+        3 => walk::<SIZE>(row, source, up, |left, top, _| ((u16::from(left) + u16::from(top)) / 2) as u8),
+        4 => walk::<SIZE>(row, source, up, paeth),
+        _ => row.copy_from_slice(source),
+    }
+}
+
+#[inline(always)]
+fn walk<const SIZE: usize>(row: &mut [u8], source: &[u8], up: &[u8], guess: impl Fn(u8, u8, u8) -> u8) {
+    let (pixels, rest) = row.as_chunks_mut::<SIZE>();
+    let mut left = [0u8; SIZE];
+    let mut corner = [0u8; SIZE];
+    for ((pixel, source), top) in pixels.iter_mut().zip(source.as_chunks::<SIZE>().0).zip(up.as_chunks::<SIZE>().0) {
+        for i in 0..SIZE {
+            left[i] = source[i].wrapping_add(guess(left[i], top[i], corner[i]));
+        }
+        corner = *top;
+        *pixel = left;
+    }
+    let done = pixels.len() * SIZE;
+    for (i, (byte, &source)) in rest.iter_mut().zip(&source[done..]).enumerate() {
+        *byte = source.wrapping_add(guess(left[i], up[done + i], corner[i]));
+    }
+}
+
+fn unfilter_from(filter: u8, row: &mut [u8], source: &[u8], up: &[u8], size: usize) {
+    for i in 0..source.len() {
+        let left = if i >= size { row[i - size] } else { 0 };
+        let top = up[i];
+        let guess = match filter {
+            1 => left,
+            2 => top,
+            3 => ((u16::from(left) + u16::from(top)) / 2) as u8,
+            4 => paeth(left, top, if i >= size { up[i - size] } else { 0 }),
+            _ => 0,
+        };
+        row[i] = source[i].wrapping_add(guess);
+    }
 }
 
 fn paeth(left: u8, up: u8, corner: u8) -> u8 {
@@ -272,6 +321,34 @@ fn tiff(row: &mut [u8], colors: usize, bits: usize) {
                     color = (color + 1) % colors;
                 }
                 *byte = result;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{unfilter, unfilter_from};
+
+    #[test]
+    fn rows_of_whole_pixels_give_the_bytes_of_the_walk_byte_by_byte() {
+        let bytes = |seed: usize| move |at: usize| ((at * 197 + seed * 91 + at * at) >> 2) as u8;
+        for filter in 0..=6 {
+            for length in 0..50 {
+                let source: Vec<u8> = (0..length).map(bytes(filter as usize)).collect();
+                let up: Vec<u8> = (0..length).map(bytes(7)).collect();
+                let check = |size: usize, run: fn(u8, &mut [u8], &[u8], &[u8])| {
+                    let (mut row, mut expected) = (vec![9; length], vec![9; length]);
+                    run(filter, &mut row, &source, &up);
+                    unfilter_from(filter, &mut expected, &source, &up, size);
+                    assert_eq!(row, expected, "filter {filter}, size {size}, length {length}");
+                };
+                check(1, unfilter::<1>);
+                check(2, unfilter::<2>);
+                check(3, unfilter::<3>);
+                check(4, unfilter::<4>);
+                check(6, unfilter::<6>);
+                check(8, unfilter::<8>);
             }
         }
     }
