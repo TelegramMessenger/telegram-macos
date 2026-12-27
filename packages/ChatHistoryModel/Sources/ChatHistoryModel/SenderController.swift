@@ -255,7 +255,7 @@ public enum Sender {
 
             func recordingResource(_ id: Int64?) -> TelegramMediaResource {
                 if let id, let data = try? Data(contentsOf: URL(fileURLWithPath: path)) {
-                    let resource = LocalFileMediaResource(fileId: id, size: fileSize(path), isSecretRelated: isSecretRelated)
+                    let resource = LocalFileMediaResource(fileId: container.isOneTime ? randomId : id, size: fileSize(path), isSecretRelated: isSecretRelated)
                     account.postbox.mediaBox.storeResourceData(resource.id, data: data)
                     return resource
                 }

@@ -251,6 +251,34 @@ sys.exit(int(status))
         self.assertEqual(process.returncode, 1 if status else 0, process.stdout + process.stderr)
         return process
 
+    def test_build_folder_is_relative_to_the_caller(self):
+        caller = self.script.parent
+        folder = "warm folder"
+        (caller / folder).mkdir()
+        (self.root / folder).mkdir()
+        driver = self.root / "packages/TelegramHost/build.py"
+        driver.write_text("""import sys
+from pathlib import Path
+flag = "--engine" if "--engine" in sys.argv else "-derivedDataPath"
+print(Path(sys.argv[sys.argv.index(flag) + 1]).resolve())
+""", encoding="utf-8")
+        flag = "--dd" if sys.platform == "darwin" else "--engine"
+        options = [[flag, folder]]
+        if flag == "--engine":
+            options.append([])
+        if os.name == "posix":
+            (caller / "link").symlink_to(self.root / folder)
+            through_link = Path("link") / ".." / folder
+            options.extend([[flag, str(through_link)], [flag, str(caller / through_link)]])
+        for args in options:
+            with self.subTest(args=args):
+                env = dict(os.environ, TELEGRAM_ENGINE=str(self.root) if args else folder)
+                subprocess.run([sys.executable, "-B", str(self.script), "noop", *args, "--out", str(self.out)],
+                               cwd=caller, env=env, capture_output=True, check=True)
+                log = Path(self.rows()[-1]["log"])
+                expected = caller / (args[-1] if args else folder)
+                self.assertEqual(Path(log.read_text().strip()), expected.resolve())
+
     def test_default_logs_do_not_change_the_inputs_of_the_next_host_build(self):
         scratch = self.root / "packages/TelegramHost/.build"
         scratch.mkdir()

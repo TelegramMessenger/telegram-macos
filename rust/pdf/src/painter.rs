@@ -98,7 +98,7 @@ pub(crate) struct Painter<'f, 'a> {
     pub(crate) canvas: Canvas,
     source: &'a dyn FontSource,
     systems: Fonts<'a>,
-    fonts: HashMap<Reference, Face<'a>>,
+    fonts: Rc<HashMap<Reference, Face<'a>>>,
     pictures: images::Pictures,
     text_only: bool,
     state: State<'a>,
@@ -115,7 +115,7 @@ pub(crate) struct Painter<'f, 'a> {
     depth: usize,
     inked: bool,
     hidden: usize,
-    marks: Vec<bool>,
+    marks: Rc<Vec<bool>>,
     open_forms: HashSet<Reference>,
     hidden_groups: Option<HashSet<Reference>>,
     pub(crate) string: String,
@@ -157,7 +157,7 @@ impl<'f, 'a> Painter<'f, 'a> {
             canvas,
             source,
             systems: Fonts::new(source),
-            fonts: HashMap::new(),
+            fonts: Rc::default(),
             pictures: images::Pictures::default(),
             text_only,
             state,
@@ -174,7 +174,7 @@ impl<'f, 'a> Painter<'f, 'a> {
             depth: 0,
             inked: false,
             hidden: 0,
-            marks: Vec::new(),
+            marks: Rc::default(),
             open_forms: HashSet::new(),
             hidden_groups: None,
             string: String::new(),
@@ -407,11 +407,11 @@ impl<'f, 'a> Painter<'f, 'a> {
                 } else {
                     false
                 };
-                self.marks.push(off);
+                Rc::make_mut(&mut self.marks).push(off);
                 self.hidden += usize::from(off);
             }
             "EMC" => {
-                if self.marks.pop() == Some(true) {
+                if !self.marks.is_empty() && Rc::make_mut(&mut self.marks).pop() == Some(true) {
                     self.hidden -= 1;
                 }
             }

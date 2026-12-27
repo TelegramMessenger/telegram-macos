@@ -100,7 +100,6 @@ impl Number {
     }
 }
 
-/// Apple counts the digits of the mantissa, without sign, point and a leading `0.`.
 fn has_more_digits(token: &str) -> Option<bool> {
     let mantissa = token.split(['e', 'E']).next()?.trim_start_matches('-');
     let mantissa = mantissa.strip_prefix('0').filter(|rest| rest.starts_with('.')).unwrap_or(mantissa);

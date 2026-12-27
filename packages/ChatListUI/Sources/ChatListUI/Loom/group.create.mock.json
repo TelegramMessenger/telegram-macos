@@ -16,6 +16,7 @@
   "scenarios": {
     "pending": {"state": {"creating": true, "bar": {"loading": true}}},
     "error": {"state": {"creating": false, "bar": {"loading": false}}},
+    "refused": {"state": {"name": "Weekend trip"}, "libraries": {"peers.createGroup": {"error": "privacy"}}},
     "done": {"state": {"creating": true, "bar": {"loading": true}}},
     "forum": {"state": {"requiresForum": true}},
     "noTimer": {"libraries": {"account.privacyTimer": {"value": null}}},

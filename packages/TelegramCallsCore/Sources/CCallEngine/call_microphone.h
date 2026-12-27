@@ -12,6 +12,16 @@ public:
         *available = false;
         return 0;
     }
+
+    int32_t InitRecording() override { return 0; }
+
+    int32_t StartRecording() override {
+        if (Recording()) {
+            return 0;
+        }
+        const auto opened = DefaultWrappedAudioDeviceModule::InitRecording();
+        return opened == 0 ? DefaultWrappedAudioDeviceModule::StartRecording() : opened;
+    }
 };
 
 }

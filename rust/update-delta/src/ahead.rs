@@ -5,6 +5,7 @@ use std::thread;
 const MAGIC: u64 = 0x3141_5926_5359;
 const WORTH_THREADS: usize = 16 << 20;
 const MOST_THREADS: usize = 4;
+const MOST_STARTS: usize = 1 << 16;
 
 pub(crate) fn threads(output: usize) -> usize {
     if output < WORTH_THREADS {
@@ -100,13 +101,32 @@ impl<'a> Ahead<'a> {
             };
             state.jobs[index] = Job::Running;
             drop(state);
-            let block = decoder.block_at(self.starts[index]);
+            let mut running = Running {
+                ahead: self,
+                index,
+                block: None,
+            };
+            running.block = decoder.block_at(self.starts[index]);
+            drop(running);
             state = self.lock();
-            if matches!(state.jobs[index], Job::Running) {
-                state.jobs[index] = Job::Done(block);
-            }
-            self.changed.notify_all();
         }
+    }
+}
+
+struct Running<'a, 'b> {
+    ahead: &'a Ahead<'b>,
+    index: usize,
+    block: Option<Block>,
+}
+
+impl Drop for Running<'_, '_> {
+    fn drop(&mut self) {
+        let mut state = self.ahead.lock();
+        if matches!(state.jobs[self.index], Job::Running) {
+            state.jobs[self.index] = Job::Done(self.block.take());
+        }
+        drop(state);
+        self.ahead.changed.notify_all();
     }
 }
 
@@ -160,6 +180,9 @@ fn starts(bytes: &[u8]) -> Vec<usize> {
             word[..length].copy_from_slice(&rest[..length]);
             if (u64::from_be_bytes(word) << shift) >> 16 == MAGIC {
                 starts.push(place * 8 + shift as usize);
+                if starts.len() == MOST_STARTS {
+                    return starts;
+                }
             }
         }
     }
@@ -215,6 +238,34 @@ mod tests {
             Some(found[2])
         );
         assert!(decoder.block_at(found[2] + 1).is_none());
+    }
+
+    #[test]
+    fn a_helper_that_panics_leaves_its_block_to_the_reader() {
+        let bytes = blocks();
+        let ahead = Ahead::new(&bytes, 4).unwrap();
+        ahead.lock().jobs[0] = Job::Running;
+        thread::scope(|scope| {
+            let helper = scope.spawn(|| {
+                let _running = Running {
+                    ahead: &ahead,
+                    index: 0,
+                    block: None,
+                };
+                panic!("helper");
+            });
+            assert!(ahead.take(ahead.starts[0]).is_none());
+            assert!(helper.join().is_err());
+        });
+    }
+
+    #[test]
+    fn only_so_many_starts_are_kept() {
+        let bytes = [0x31, 0x41, 0x59, 0x26, 0x53, 0x59].repeat(MOST_STARTS + 9);
+        assert_eq!(starts(&bytes).len(), MOST_STARTS);
+        let mut many = b"BZh9".to_vec();
+        many.extend(bytes);
+        assert_eq!(read(&many, 3, 1000), read(&many, 0, 1000));
     }
 
     #[test]

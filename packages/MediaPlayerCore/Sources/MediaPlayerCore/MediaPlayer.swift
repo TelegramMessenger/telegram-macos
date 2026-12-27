@@ -797,8 +797,8 @@ public struct MediaPlayerStatus: Equatable {
     }
 }
 
-
 public extension MediaPlayerStatus {
+    var isPlayRequested: Bool { [.playing, .buffering(initial: true, whilePlaying: true), .buffering(initial: false, whilePlaying: true)].contains(status) }
     func withUpdatedVolume(_ volume: Float) -> MediaPlayerStatus {
         return MediaPlayerStatus(generationTimestamp: self.generationTimestamp, duration: self.duration, dimensions: self.dimensions, timestamp: self.timestamp, baseRate: self.baseRate, volume: volume, seekId: self.seekId, status: self.status, isFailed: self.isFailed)
     }
@@ -811,7 +811,6 @@ public extension MediaPlayerStatus {
 }
 
 public final class MediaPlayer {
-
     private let queue = Queue()
     private var contextRef: QueueLocalObject<MediaPlayerContext>
     

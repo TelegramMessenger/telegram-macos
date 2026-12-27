@@ -32,6 +32,7 @@ pub fn read_with_threads(
         return usd::payload(data, limits, resources);
     }
     let mut assembly = Assembly::new(limits, resources);
+    assembly.set_threads(threads);
     match format {
         "obj" => obj::read(data, &mut assembly)?,
         "ply" => ply::read(data, &mut assembly)?,

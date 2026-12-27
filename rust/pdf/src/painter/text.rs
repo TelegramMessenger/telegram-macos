@@ -26,7 +26,7 @@ impl<'a> Painter<'_, 'a> {
         let values = self.file.dictionary(Some(object))?;
         let face = Rc::new(RefCell::new(Font::read(&values, self.file, &mut self.systems)?));
         if let Some(id) = id {
-            self.fonts.insert(id, face.clone());
+            Rc::make_mut(&mut self.fonts).insert(id, face.clone());
         }
         Some(face)
     }

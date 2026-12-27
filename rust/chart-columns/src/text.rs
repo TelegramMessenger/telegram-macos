@@ -71,7 +71,6 @@ fn rounded(mantissa: u64, scale: i64) -> f64 {
     whole as f64 * 2f64.powi(half as i32) * 2f64.powi((unit - half) as i32)
 }
 
-/// `mantissa` without its lowest `dropped` bits, half to even.
 fn nearest(mantissa: u64, dropped: i64) -> u64 {
     if dropped == 0 {
         return mantissa;

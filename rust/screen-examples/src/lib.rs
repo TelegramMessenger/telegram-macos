@@ -118,7 +118,10 @@ impl Collector {
             for (index, raw) in source.split('\n').enumerate() {
                 let number = (index + 1) as u32;
                 let trimmed = raw.trim_matches([' ', '\t']);
-                if trimmed.is_empty() || trimmed.starts_with("//") {
+                let comment = trimmed
+                    .strip_prefix("//")
+                    .is_some_and(|rest| rest.bytes().next().is_none_or(|byte| byte.is_ascii()));
+                if trimmed.is_empty() || comment {
                     offset += raw.len() + 1;
                     continue;
                 }

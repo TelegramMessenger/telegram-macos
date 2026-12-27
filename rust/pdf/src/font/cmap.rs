@@ -4,6 +4,7 @@ use std::{collections::HashMap, rc::Rc};
 const MOST_ENTRIES: usize = 1 << 18;
 const MOST_TOKENS: usize = 1 << 20;
 const SHIFT_JIS: u32 = 8;
+pub(super) const LONG_TEXT: usize = 1024;
 
 struct Part {
     size: usize,
@@ -239,11 +240,14 @@ impl CharacterMap {
         decode(self.encoding?, &bytes[usize::from(code <= 255)..]).map(Rc::from)
     }
 
-    pub fn text(&self, code: i64) -> Option<Rc<str>> {
+    pub fn text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
         if let Some(text) = self.texts.get(&code) {
             return Some(text.clone());
         }
         let part = self.text_parts.iter().find(|p| p.low <= code && code <= p.high)?;
+        if part.units.len() * 3 > LONG_TEXT && !budget.spend(self.text_parts.len() + part.units.len()) {
+            return None;
+        }
         let (&last, prefix) = part.units.split_last()?;
         let last = last.wrapping_add((code - part.low) as u16);
         let scalars = char::decode_utf16(prefix.iter().copied().chain([last]));
@@ -261,6 +265,10 @@ mod tests {
         let mut map = CharacterMap::default();
         map.parse(Bytes::new(bytes), &mut Budget::new(PAGE_WORK, &|| false));
         map
+    }
+
+    fn text(map: &CharacterMap, code: i64) -> Option<Rc<str>> {
+        map.text(code, &mut Budget::new(PAGE_WORK, &|| false))
     }
 
     #[test]
@@ -313,15 +321,15 @@ mod tests {
             b"1 4 <0041FFFF> 1 4 <0020> 5 7 [<0042ff> /u1F600 <d800>] endbfrange
             3 /Omega 4 <41> 8 <> endbfchar",
         );
-        assert_eq!(map.text(1).as_deref(), Some("A\u{ffff}"));
-        assert_eq!(map.text(2).as_deref(), Some("A\0"));
-        assert_eq!(map.text(3).as_deref(), Some("Ω"));
-        assert_eq!(map.text(4).as_deref(), Some("A"));
-        assert_eq!(map.text(5).as_deref(), Some("B"));
-        assert_eq!(map.text(6).as_deref(), Some("😀"));
-        assert_eq!(map.text(7).as_deref(), Some("�"));
-        assert_eq!(map.text(8).as_deref(), Some(""));
-        assert_eq!(map.text(9), None);
+        assert_eq!(text(&map, 1).as_deref(), Some("A\u{ffff}"));
+        assert_eq!(text(&map, 2).as_deref(), Some("A\0"));
+        assert_eq!(text(&map, 3).as_deref(), Some("Ω"));
+        assert_eq!(text(&map, 4).as_deref(), Some("A"));
+        assert_eq!(text(&map, 5).as_deref(), Some("B"));
+        assert_eq!(text(&map, 6).as_deref(), Some("😀"));
+        assert_eq!(text(&map, 7).as_deref(), Some("�"));
+        assert_eq!(text(&map, 8).as_deref(), Some(""));
+        assert_eq!(text(&map, 9), None);
         assert_eq!(map.memory(), 68 + 66 + 6 * 64 + 11);
     }
 
@@ -347,11 +355,11 @@ mod tests {
         let mut room = 5;
         map.text_range(1, 100, &values, &mut room);
         assert_eq!(room, 2);
-        assert_eq!(map.text(2).as_deref(), Some("B"));
-        assert_eq!(map.text(3), None);
+        assert_eq!(text(&map, 2).as_deref(), Some("B"));
+        assert_eq!(text(&map, 3), None);
         map.text_range(4, 100, &values, &mut room);
         assert_eq!(room, 0);
-        assert_eq!(map.text(4), None);
+        assert_eq!(text(&map, 4), None);
     }
 
     #[test]

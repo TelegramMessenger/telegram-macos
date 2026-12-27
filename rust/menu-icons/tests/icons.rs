@@ -32,8 +32,8 @@ fn every_alpha_uses_the_opaque_color_even_when_it_comes_last() {
     assert_eq!(plane, (0..=255).collect::<Vec<u8>>());
     assert_eq!(&*layout.bytes(&pixels, &plane).unwrap(), source.as_slice());
     let template = layout.bytes(&BLACK_TEMPLATE, &plane).unwrap();
-    for (i, p) in template.chunks_exact(4).enumerate() {
-        assert_eq!(p, [0, 0, 0, i as u8]);
+    for (i, p) in template.as_chunks::<4>().0.iter().enumerate() {
+        assert_eq!(*p, [0, 0, 0, i as u8]);
     }
 }
 

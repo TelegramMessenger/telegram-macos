@@ -1,0 +1,17 @@
+#[path = "support/painted.rs"]
+mod painted;
+
+const CASES: &[(&str, &[u8])] = &[
+    ("mask-alpha", include_bytes!("masks/mask-alpha.svg")),
+    ("mask-clip-and-opacity", include_bytes!("masks/mask-clip-and-opacity.svg")),
+    ("mask-collage", include_bytes!("masks/mask-collage.svg")),
+    ("mask-css-and-use", include_bytes!("masks/mask-css-and-use.svg")),
+    ("mask-luminance", include_bytes!("masks/mask-luminance.svg")),
+    ("mask-nested", include_bytes!("masks/mask-nested.svg")),
+    ("mask-object-content", include_bytes!("masks/mask-object-content.svg")),
+];
+
+#[test]
+fn masked_illustrations_match_swift() {
+    painted::compare(CASES, include_str!("masks/answers.txt"));
+}

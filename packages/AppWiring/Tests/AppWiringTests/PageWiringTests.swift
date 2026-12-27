@@ -1,6 +1,7 @@
 import AccountTestSupport
 import AppWiring
 import ChatCore
+import ChatListUI
 import ChatModeTypes
 import ColorPalette
 import Colors
@@ -37,6 +38,7 @@ import TelegramEngineBackend
 import TelegramHelpers
 import TelegramMedia
 import TelegramMediaResources
+import TelegramScreenBackend
 import TelegramTheme
 import TelegramUtils
 import ThemeSettings
@@ -117,12 +119,13 @@ final class PageWiringTests: WiringTestCase {
         stops.forEach { $0() }
     }
 
+    private let sam = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77)), accessHash: .genericPublic(1), firstName: "Sam", lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+
     func testThePagesThatCreateAChatSayWhyTheServerRefused() throws {
         AppHooks.install { nil }
         let server = PendingPageServer("create"), context = try channelAccount(PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server: server)
         defer { context.cleanup() }
-        let sam = TelegramUser(id: PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77)), accessHash: .genericPublic(1), firstName: "Sam", lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
-        _ = context.account.postbox.transaction { $0.updatePeersInternal([sam]) { $1 } }.start()
+        _ = context.account.postbox.transaction { [sam] in $0.updatePeersInternal([sam]) { $1 } }.start()
         for (name, write, args, refusal, reason) in [
             ("channel.create", LoomAppDataWrite.createChannel, ["News", "", ""], "CHANNELS_TOO_MUCH", "limit"), ("group.create", .createGroup, ["Plans", [], .null, "", false, true], "CHANNELS_TOO_MUCH", "limit"),
             ("group.create", .createGroup, ["Team", ["77"], .null, "", false, false], "USERS_TOO_FEW", "privacy"), ("compose.createbot", .createBot, ["77", "Help", "HelpBot", false], "USERNAME_OCCUPIED", "taken"),
@@ -134,10 +137,60 @@ final class PageWiringTests: WiringTestCase {
             XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(write, args), name), LoomCall(trust: .app, token: token) { _, _ in }, context.loomAppData), name)
             if !refusal.isEmpty {
                 waitUntil("\(name) asks the server") { server.requestCount == 1 }
-                server.pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: refusal), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+                server.refuse(refusal)
             }
             waitUntil("\(name) says \(reason.text)") { failure == reason }
         }
+    }
+
+    func testANewGroupNamesThePeopleTheServerLeftOut() throws {
+        AppHooks.install { nil }
+        AppData.install(libraries, backend: AppData.backend { nil })
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        watch("invite.privacyLimited", asModal: true)
+        let server = PendingPageServer("create", "getParticipant", "inviteToChannel"), channel = PeerId(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), context = try channelAccount(channel, server: server)
+        let group = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Team", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        var openedBeforeTheChat: [Int] = []
+        AppActions.register(.chatOpen) { _, _ in openedBeforeTheChat.append(OpenedScreen.opened.count) }
+        defer { AppActions.unregister(.chatOpen); context.cleanup() }
+        _ = context.account.postbox.transaction { [sam] in $0.updatePeersInternal([sam, group]) { $1 } }.start()
+        func made(_ peer: Api.Peer) -> Api.Updates { .updateShort(.init(update: .updateNewMessage(.init(message: .messageEmpty(.init(flags: 1, id: 1, peerId: peer)), pts: 0, ptsCount: 0)), date: 0)) }
+        func create(_ requires: CreateGroupRequires) throws {
+            let last = navigation.controller
+            createGroupDirectly(with: context, selectedPeers: [sam.id], requires: requires)
+            waitUntil("The page opens") { navigation.controller !== last }
+            let page = try XCTUnwrap(navigation.controller as? LoomScreenController)
+            page.libraries = page.libraries.map(libraries.merged) ?? libraries
+            page.set("name", "Team")
+            waitUntil("The page can create the group") { page.handle("done") && server.requestCount == 1 }
+        }
+        for missing in [[], [Api.MissingInvitee.missingInvitee(.init(flags: 1, userId: 77))]] {
+            try create([])
+            try server.reply { Api.messages.InvitedUsers.invitedUsers(.init(updates: made(.peerChat(.init(chatId: 5))), missingInvitees: missing)).serialize($0, true) }
+            waitUntil("The group opens") { openedBeforeTheChat.count == missing.count + 1 }
+        }
+        try create(.forum)
+        try server.reply { made(.peerChannel(.init(channelId: 2))).serialize($0, true) }
+        for refusal in ["USER_NOT_PARTICIPANT", "USER_PRIVACY_RESTRICTED"] {
+            waitUntil("The supergroup adds its member") { server.requestCount == 1 }
+            server.refuse(refusal)
+        }
+        waitUntil("The supergroup names the person") { OpenedScreen.opened.count == 2 }
+        XCTAssertEqual(openedBeforeTheChat, [0, 0, 1])
+        XCTAssertEqual(OpenedScreen.opened.map { [$0.state["peerId"], $0.state["ids"]] }, [group.id, channel].map { [.int(Int($0.toInt64())), [77]] })
+        XCTAssertEqual(OpenedScreen.opened.map { $0.native("forbidden") }, [[TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)], []])
+    }
+
+    func testOnlyPeopleWhoCouldNotBeAddedAreOfferedTheLink() throws {
+        let context = try account(), group = PeerId(5), limited = TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)
+        watch("invite.privacyLimited", asModal: true)
+        let bot: (PeerId, AddChannelMemberError) = (PeerId(1), .bot(PeerId(11))), ignored: (PeerId, AddChannelMemberError) = (PeerId(2), .botDoesntSupportGroups)
+        for silent in [[], [ignored, (PeerId(4), .tooMuchBots)]] { XCTAssertNil(context.openPrivacyLimited(group, silent)) }
+        XCTAssertEqual(context.openPrivacyLimited(group, [ignored, bot, (PeerId(3), .bot(PeerId(12)))]), PeerId(11))
+        XCTAssertEqual(OpenedScreen.opened.count, 0)
+        XCTAssertNil(context.openPrivacyLimited(group, [bot, (PeerId(4), .restricted(nil)), ignored, (PeerId(5), .limitExceeded), (PeerId(6), .restricted(limited)), (PeerId(7), .notMutualContact), (PeerId(8), .tooMuchJoined), (PeerId(9), .generic), (PeerId(10), .kicked)]))
+        XCTAssertEqual(OpenedScreen.opened.map { $0.state["ids"] }, [.list((4 ... 10).map(Value.int))])
+        XCTAssertEqual(OpenedScreen.opened.first?.native("forbidden"), [limited])
     }
 
     func testChannelReactionsShowsTheRequiredBoostLevel() throws {
@@ -166,13 +219,9 @@ final class PageWiringTests: WiringTestCase {
         waitUntil("A second page has its own request") { server.requestCount == 2 }
         closing.didRemovedFromStack()
         waitUntil("Closing one page cancels only its request") { server.cancellations.with { $0 } == 1 }
-        let request = try XCTUnwrap(server.pending.with { $0.first })
-        let reply = Api.premium.BoostsStatus.boostsStatus(.init(flags: 0, level: 1, currentLevelBoosts: 0, boosts: 1,
-            giftBoosts: nil, nextLevelBoosts: nil, premiumAudience: nil, boostUrl: "", prepaidGiveaways: nil, myBoostSlots: nil))
-        let data = TelegramApi.Buffer()
-        reply.serialize(data, true)
-        let parsed = try XCTUnwrap(request.parse(data.makeData()))
-        request.completed(.success(.init(result: parsed, info: .init(timestamp: 0, networkType: 0, duration: 0))))
+        try server.reply {
+            Api.premium.BoostsStatus.boostsStatus(.init(flags: 0, level: 1, currentLevelBoosts: 0, boosts: 1, giftBoosts: nil, nextLevelBoosts: nil, premiumAudience: nil, boostUrl: "", prepaidGiveaways: nil, myBoostSlots: nil)).serialize($0, true)
+        }
         waitUntil("The reaction field receives the channel's boost level") {
             guard case let .record(fields)? = page.loomView?.element(id: "emojies")?.style.rich else { return false }
             return fields["level"] == .int(1)
@@ -551,15 +600,23 @@ final class PageWiringTests: WiringTestCase {
 }
 
 private final class PendingPageServer: OfflineServer {
-    let method: String
+    let methods: [String]
     let pending = Atomic<[NetworkEngineRequest]>(value: [])
-    init(_ method: String) { self.method = method }
+    init(_ methods: String...) { self.methods = methods }
     let cancellations = Atomic(value: 0)
     var requestCount: Int { pending.with(\.count) }
     override func add(_ request: NetworkEngineRequest) -> Disposable {
-        guard request.shortMetadata.description.contains(method) else { return EmptyDisposable }
+        guard methods.contains(where: request.shortMetadata.description.contains) else { return EmptyDisposable }
         _ = pending.modify { $0 + [request] }
         return ActionDisposable { [cancellations] in _ = cancellations.modify { $0 + 1 } }
+    }
+    func refuse(_ reason: String) {
+        pending.swap([]).first?.completed(.failure(.init(error: MTRpcError(errorCode: 400, errorDescription: reason), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+    }
+    func reply(_ write: (TelegramApi.Buffer) -> Void) throws {
+        let data = TelegramApi.Buffer(), request = try XCTUnwrap(pending.swap([]).first)
+        write(data)
+        request.completed(.success(.init(result: try XCTUnwrap(request.parse(data.makeData())), info: .init(timestamp: 0, networkType: 0, duration: 0))))
     }
 }
 

@@ -31,13 +31,13 @@ final class LoomAppMenuInputTests: XCTestCase {
         window.set(.Tab, nil, with: owner, priority: .high) { _ in received.append("tab"); return .invoked }
         window.set(.Tab, .control, with: owner, priority: .supreme) { _ in received.append("control-tab"); return .invoked }
         window.set(.DownArrow, .command, with: owner) { _ in received.append("command-down"); return .invoked }
-        for (key, result) in [(KeyboardKey.J, KeyHandlerResult.rejected), (.Slash, .invoked)] { window.set(key, .command, with: owner) { _ in result } }
+        for (key, result) in [(KeyboardKey.J, KeyHandlerResult.rejected), (.Slash, .invoked), (.R, .invoked)] { window.set(key, .command, with: owner) { _ in if key == .R { received.append("window-r") }; return result } }
         window.set(shortcut: "quick_search", with: owner) { _ in .invoked }
         let openingEvent = UITestBootstrap.event(.rightMouseDown, in: window, at: CGPoint(x: 100, y: 180))
         for mode in [LoomMenuPresenter.AppearMode.click, .hover] {
             var pickCount = 0
             let menu = LoomMenuHost()
-            menu.items.append(ContextMenuItem("Reply", handler: { pickCount += 1 }))
+            menu.items.append(ContextMenuItem("Reply", handler: { pickCount += 1 }, keyEquivalent: .cmdr))
             LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
             XCTAssertTrue(menu.isShown)
             UITestBootstrap.press(.Delete, "\u{7f}", in: window)
@@ -57,7 +57,13 @@ final class LoomAppMenuInputTests: XCTestCase {
                 leave()
                 XCTAssertFalse(menu.isShown)
             }
-            XCTAssertEqual(pickCount, 1)
+            LoomAppMenu(menu: menu, appearMode: mode).show(event: openingEvent, view: anchor)
+            UITestBootstrap.press(.R, "r", .command, in: window)
+            RunLoop.main.run(until: Date() + 0.2)
+            XCTAssertEqual(pickCount, 2)
+            LoomAppMenu(menu: LoomMenuHost.menu([ContextMenuItem("Pin", handler: {})]), appearMode: mode).show(event: openingEvent, view: anchor)
+            UITestBootstrap.press(.R, "r", .command, in: window)
+            XCTAssertEqual(received.popLast(), "window-r")
             UITestBootstrap.press(.Delete, "\u{7f}", .option, in: window)
             UITestBootstrap.press(.Tab, "\t", in: window)
             XCTAssertEqual(received, ["control-tab", "command-down", "delete", "tab"])

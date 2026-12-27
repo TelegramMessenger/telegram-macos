@@ -52,3 +52,13 @@ test "the sections are as far apart as on the other pages" {
     expect(element("spellWhileTyping").frame.y - element("liteMode").frame.y - element("liteMode").frame.height > 44)
     expect(element("emojiReplacements").frame.y - element("smartQuotes").frame.y - element("smartQuotes").frame.height > 44)
 }
+
+test "the switches for the tabs follow the visibility of the tab bar" {
+    set(tabsHidden: true)
+    expect(!element("contactsTab").exists)
+    expect(!element("callsTab").exists)
+    expect(element("statusBar").exists)
+    set(tabsHidden: false)
+    expect(element("contactsTab").exists)
+    expect(element("callsTab").exists)
+}

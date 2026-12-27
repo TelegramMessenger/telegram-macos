@@ -10,6 +10,7 @@ import TelegramMediaResources
 package struct InstantPageRuns {
     private(set) var runs: [[String: Value]] = []
     private(set) var links: [String: Value] = [:]
+    private(set) var misnamedLinks: Set<String> = []
     private(set) var anchors: [(name: String, empty: Bool)] = []
     private(set) var partial = false
     private let media: [MediaId: Media]
@@ -20,6 +21,11 @@ package struct InstantPageRuns {
     package init(_ text: RichText, media: [MediaId: Media]) {
         self.media = media
         walk(text, [:])
+    }
+
+    private static func site(_ link: String) -> String? {
+        let host = URLComponents(string: link.contains("://") ? link : "http://" + link)?.host?.lowercased()
+        return host?.hasPrefix("www.") == true ? host.map { String($0.dropFirst(4)) } : host
     }
 
     private mutating func append(_ text: String, _ style: [String: Value]) {
@@ -55,6 +61,7 @@ package struct InstantPageRuns {
             switch link {
             case let .url(url, webpageId):
                 if let webpageId { links[url] = .string(ArticleIdentifiers.encodeMediaId(webpageId)) }
+                if detectedTextLinks(in: inner.plainText).contains(where: { Self.site($0.text) != Self.site(url) }) { misnamedLinks.insert(url) }
                 walk(inner, with("link", .string(url)).merging(webpageId == nil ? [:] : ["instant": .bool(true)]) { $1 })
             case .email, .phone:
                 walk(inner, with("link", .string(link.target ?? "")).merging(["contact": .bool(true)]) { $1 })
@@ -102,6 +109,7 @@ package struct InstantPageSource {
     package private(set) var blocks: [Value] = []
     package private(set) var lists: [Value] = []
     package private(set) var links: [String: Value] = [:]
+    package private(set) var misnamedLinks: Set<String> = []
     package private(set) var anchors: [String: Value] = [:]
     package private(set) var tables: [String: (rows: [InstantPageTableRow], bordered: Bool, striped: Bool)] = [:]
     package private(set) var embeds: [String: InstantPageHostedEmbed] = [:]
@@ -184,6 +192,7 @@ package struct InstantPageSource {
     private mutating func runs(_ text: RichText, _ id: String) -> Value {
         let result = InstantPageRuns(text, media: media)
         links.merge(result.links) { first, _ in first }
+        misnamedLinks.formUnion(result.misnamedLinks)
         partial = partial || result.partial
         for anchor in result.anchors { register(anchor.name, id, empty: anchor.empty) }
         return result.value

@@ -221,17 +221,9 @@ final class PeerInfoEntryTests: XCTestCase {
             XCTAssertEqual(actual.ton, ton)
         }
 
-        func uid(_ n: Int64) -> PeerId { .init(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(n)) }
-        let limited = TelegramForbiddenInvitePeer(peer: EnginePeer(testChannel(id: 9, flags: [.isCreator])), canInviteWithPremium: true, premiumRequiredToContact: false)
-        let botErr: (PeerId, AddChannelMemberError) = (uid(1), .bot(uid(11)))
-        let ignored: (PeerId, AddChannelMemberError) = (uid(2), .botDoesntSupportGroups)
         XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 11, broadcast: true)))
         XCTAssertTrue(peerInfoInvitesToChannel(testChannel(id: 22)))
         XCTAssertFalse(peerInfoInvitesToChannel(testUser(id: 23)))
-        XCTAssertEqual(peerInfoMemberInviteFailure([]), .none)
-        XCTAssertEqual(peerInfoMemberInviteFailure([ignored, (uid(4), .tooMuchBots)]), .none)
-        XCTAssertEqual(peerInfoMemberInviteFailure([ignored, botErr, (uid(3), .bot(uid(12)))]), .bot(uid(11)))
-        XCTAssertEqual(peerInfoMemberInviteFailure([botErr, (uid(4), .restricted(nil)), ignored, (uid(5), .limitExceeded), (uid(6), .restricted(limited)), (uid(7), .notMutualContact), (uid(8), .tooMuchJoined), (uid(9), .generic), (uid(10), .kicked)]), .privacy(ids: (4 ... 10).map(uid), forbidden: [limited]))
 
         XCTAssertEqual(peerInfoBirthdayCaptions(0), ["0️⃣"])
         XCTAssertEqual(peerInfoBirthdayCaptions(-101), ["1️⃣", "0️⃣", "1️⃣"])

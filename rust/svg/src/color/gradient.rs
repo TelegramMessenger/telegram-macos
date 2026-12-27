@@ -1,7 +1,7 @@
 use super::affine::Affine;
 use super::look::Look;
-use super::paint::Paint;
-use super::painter::{DEPTH, Painter, Spot};
+use super::marker::Source;
+use super::painter::{DEPTH, Painter};
 use super::shade::{Form, Ramp, Shade, Spread, Stop};
 use super::tint::{self, fraction};
 use super::tree::Tree;
@@ -17,7 +17,8 @@ fn is_gradient(tree: &Tree, index: usize) -> bool {
 }
 
 impl<'a> Painter<'a> {
-    pub(super) fn shade(&mut self, paint: &Paint, opacity: f32, spot: &Spot<'a>) -> Option<Shade> {
+    pub(super) fn shade(&mut self, source: &Source<'a, '_>, opacity: f32) -> Option<Shade> {
+        let Source { paint, spot, .. } = source;
         let tree = self.tree;
         let length = paint.server.map_or(0, |server| server.length);
         if !self.canvas.budget.allows(length / 4) {
@@ -47,7 +48,7 @@ impl<'a> Painter<'a> {
         let view = if is_box { [1.0; 2] } else { spot.view };
         let mut matrix = value(Name::GradientTransform).map_or(Affine::IDENTITY, |text| Matrix::parse(text).into());
         if is_box {
-            let bounds = self.bounds_of_outline().unwrap_or_default();
+            let bounds = source.bounds(self).unwrap_or_default();
             if !(bounds.right > bounds.left && bounds.bottom > bounds.top) {
                 return plain;
             }

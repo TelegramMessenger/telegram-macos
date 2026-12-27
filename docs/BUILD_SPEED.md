@@ -31,7 +31,7 @@ On Linux and Windows, omit `--out` to keep logs and `results.jsonl` in `packages
 
 Run a no-op build until it compiles nothing before the first measurement. After a change to compiler flags, the SDK or the project files, Xcode rebuilds the precompiled Clang modules and the C files that use them over several builds (157, 56, 32, 6, then 0 modules in one run); measurements taken during that ripple are wrong.
 
-To measure a package without building the app, `--xcode-package NAME` runs the Debug scheme `NAME` in `packages/NAME`. Use a probe in its dependency graph and a separate DerivedData folder. For example, to compare two edits to the same file in `LoomCore`:
+To measure a package without building the app, `--xcode-package NAME` runs the Debug scheme `NAME` in the package directory. Use a probe in its dependency graph and a separate DerivedData folder. For example, to compare two edits to the same file in `LoomCore`:
 
 ```sh
 measure() {
@@ -192,6 +192,9 @@ Baseline numbers and the result of each change, newest last.
 | 2026-12-27 | 0de63653 → d3d00ccc | Windows 11 x64, package.py executable on Telegram Desktop (269 MB) | 104.69 → 0.33 ms | 0 | 0 | 0 | Same 38 imports. Peak traced Python allocations 538 MB → 16 kB. Median of nine warm pairs per row, packaging steps only. |
 | 2026-12-27 | 0de63653 → d3d00ccc | Ubuntu 24.04 x64, check_versions and library_folders on libLLVM.so.20.1 (144 MB) | 112.87 → 0.44 ms | 0 | 0 | 0 | Same version diagnostics and search path. Peak traced Python allocations 144 MB → 14 kB. |
 | 2026-12-27 | 998a2257 → 4d6cefc9 | Ubuntu 24.04 x64, package.py relocate, 128 MiB test program and one library | 181.56 → 0.28 ms | 0 | 0 | 0 | Nine warm pairs, 174.95–217.83 → 0.25–0.48 ms. Bytes written 134,248,816 → 44. Small control (31,064 bytes) 0.21 → 0.15 ms. Identical output, both packages launched after moving. |
+| 2026-12-27 | dd25969f9 | macOS, full TelegramHost GPUI Debug, regenerate both missing `.tgskin` archives | 49.47 s (41.59–51.98) → 50.21 s (46.83–51.33) | | | | [Three warm series before, then three after](https://github.com/TelegramMessenger/telegram-macos/issues/4163#issuecomment-8114307077). Before each series, moved both archives from `skins/OfficialSkins` outside the checkout. All three rows show medians and ranges for the same command with `--jobs 6`. Apple M4, 10 cores, 24 GB, macOS 27.2.1, Loom 8b1e41424, normal macOS and Codex background activity. File, module and link counts were not measured. |
+| 2026-12-27 | dd25969f9 | f, first unchanged run immediately after regenerating the archives | 43.60 s (41.52–54.62) → 2.04 s (1.58–2.23) | | | | Only this run got faster. Before the fix all three runs entered SwiftPM. After the fix all three reused the last build. Packing the archives no longer changes the input fingerprint through the modification time of `OfficialSkins`. |
+| 2026-12-27 | dd25969f9 | f, second unchanged run in the same series | 1.39 s (1.29–2.01) → 1.59 s (1.36–2.12) | | | | Both versions reused the last build. |
 
 ## 5. Next ideas
 

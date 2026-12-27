@@ -125,6 +125,15 @@ fn fallback_retains_original_utf8_lines_and_crlf_screens() {
 }
 
 #[test]
+fn slashes_joined_to_a_combining_mark_are_not_a_comment() {
+    let input = "//\u{301}Button()\n// \u{301}Button()\n//";
+    let out = make(&[input]);
+    assert!(out.uses.is_empty());
+    assert_eq!(out.fallback.len(), 1);
+    assert_eq!(out.fallback[0].number, 1);
+}
+
+#[test]
 fn literal_keys_keep_their_own_names_and_first_lines_across_screens() {
     let long = r#".transition("gentle")"#;
     let short = r#".mask("x")"#;

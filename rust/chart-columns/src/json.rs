@@ -30,7 +30,6 @@ impl Json {
     }
 }
 
-/// `apple` picks the answers of Foundation on Apple systems where they differ from the others.
 pub fn parse(bytes: &[u8], apple: bool) -> Option<Json> {
     let text = decoded(bytes)?;
     let mut parser = Parser { text: &text, at: 0, apple };
@@ -196,7 +195,6 @@ impl Parser<'_> {
         }
     }
 
-    /// A string as a value or a key; Apple drops a byte order mark at its start.
     fn marked_string(&mut self) -> Option<String> {
         let text = self.string()?;
         match text.strip_prefix('\u{feff}') {
@@ -274,7 +272,6 @@ fn has_long_exponent(token: &str) -> bool {
     token.split(['e', 'E']).nth(1).is_some_and(|suffix| suffix.len() > 4)
 }
 
-/// Foundation on Apple refuses a long number whose digits don't fit its `Decimal`.
 fn foundation_number(raw: &str) -> Option<()> {
     let literal = raw.strip_prefix('-').unwrap_or(raw);
     let end = literal.find(['e', 'E']).unwrap_or(literal.len());

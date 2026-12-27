@@ -192,7 +192,7 @@ public struct LoomAppDataAccountHooks {
     package var secretText: (String, LoomCall) -> String = { _, _ in "" }
     package var pendingUpgrade: (Signal<PeerId?, ConvertGroupToSupergroupError>) -> Signal<PeerId?, ConvertGroupToSupergroupError> = { $0 }
     public var pending: (Signal<Value?, NoError>, LoomCall) -> Signal<Value?, NoError> = { signal, _ in signal }
-    package var openPrivacyLimited: (PeerId, [PeerId], [TelegramForbiddenInvitePeer]) -> Void = { _, _, _ in Self.unset("openPrivacyLimited", nil) }
+    package var openPrivacyLimited: (PeerId, [(PeerId, AddChannelMemberError)]) -> PeerId? = { _, _ in Self.unset("openPrivacyLimited", nil); return nil }
     public var requestPassword: (String, String, LoomCall, @escaping (String) -> Signal<Never, LoomPasswordCheckError>) -> Void = { _, _, call, _ in Self.unset("requestPassword", call) }
     public init(visibility: Signal<LoomTelegramReadVisibility, NoError>) { self.visibility = visibility }
     var ton: Signal<StarsContext.State?, NoError> { Self.balance(context?.tonContext) }
@@ -2301,24 +2301,8 @@ public final class LoomAppDataAccountBackend: LoomAppDataBackend {
         case .addMembers(_, let inputIds):
             let memberIds = (inputIds).compactMap(peerId)
             guard !memberIds.isEmpty else { return call.fail("invalid") }
-            let openLimited = hooks.openPrivacyLimited
-            let request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: memberIds) ?? .single([])) |> deliverOnMainQueue |> map { failures -> String? in
-                var forbidden: [TelegramForbiddenInvitePeer] = [], privacyLimited: [PeerId] = [], botId: PeerId?
-                for (memberId, error) in failures {
-                    switch error {
-                    case let .restricted(peer): if let peer { forbidden.append(peer) }; privacyLimited.append(memberId)
-                    case .notMutualContact, .limitExceeded, .tooMuchJoined, .generic, .kicked: privacyLimited.append(memberId)
-                    case let .bot(b): if botId == nil { botId = b }
-                    default: break
-                    }
-                }
-                if !privacyLimited.isEmpty {
-                    openLimited(id, privacyLimited, forbidden)
-                    return nil
-                }
-                return botId.map { String($0.toInt64()) }
-            }
-            complete(call, request, value: { $0.map(Value.string) ?? .null })
+            let request = (hooks.context?.peerChannelMemberCategoriesContextsManager.addMembersAllowPartial(peerId: id, memberIds: memberIds) ?? .single([])) |> deliverOnMainQueue |> map { [hooks] in hooks.openPrivacyLimited(id, $0) }
+            complete(call, request, value: { $0.map { Value.string(String($0.toInt64())) } ?? .null })
         default: call.fail("invalid")
         }
     }

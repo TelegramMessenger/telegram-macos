@@ -426,12 +426,12 @@ impl<'a> Font<'a> {
         })
     }
 
-    fn translated(&self, code: i64) -> Option<Rc<str>> {
-        self.unicode.as_ref().and_then(|map| map.text(code))
+    fn translated(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
+        self.unicode.as_ref().and_then(|map| map.text(code, budget))
     }
 
-    fn text(&self, code: i64) -> Option<Rc<str>> {
-        self.translated(code).or_else(|| self.encoding.letter(code, |id, bytes| self.source.decode(id, bytes)))
+    fn text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
+        self.translated(code, budget).or_else(|| self.encoding.letter(code, |id, bytes| self.source.decode(id, bytes)))
     }
 
     fn cost(&self) -> usize {
@@ -451,18 +451,18 @@ impl<'a> Font<'a> {
         if let Some(letter) = self.letters.get(key) {
             let mut letter = letter.clone();
             if !self.deferred.is_empty() && self.deferred.contains(&key) {
-                letter.text = self.translated(code);
+                letter.text = self.translated(code, budget);
             }
             return Some(letter);
         }
         budget.spend(self.cost());
         let letter = if self.keyed {
-            self.keyed_letter(code, size)
+            self.keyed_letter(code, size, budget)
         } else {
             let advance =
                 self.metrics.widths.get(&code).copied().unwrap_or_else(|| self.advance(code as usize, budget));
             let text = self
-                .translated(code)
+                .translated(code, budget)
                 .or_else(|| self.names.scalar(code as usize).map(|c| Rc::from(c.encode_utf8(&mut [0; 4]) as &str)));
             Letter { code, is_space: code == 32, advance, origin: [0.; 2], text }
         };
@@ -473,7 +473,7 @@ impl<'a> Font<'a> {
         }
         self.letter_count += 1;
         let mut cached = letter.clone();
-        if cached.text.as_ref().is_some_and(|s| s.len() > 1024) && self.unicode.is_some() {
+        if cached.text.as_ref().is_some_and(|s| s.len() > cmap::LONG_TEXT) && self.unicode.is_some() {
             self.deferred.insert(key);
             cached.text = None;
         }
@@ -481,7 +481,7 @@ impl<'a> Font<'a> {
         Some(letter)
     }
 
-    fn keyed_letter(&self, code: i64, size: usize) -> Letter {
+    fn keyed_letter(&self, code: i64, size: usize, budget: &mut Budget<'_>) -> Letter {
         let map = &self.encoding;
         let character = map.character(code, size);
         let width = if map.is_mixed && character == 0 {
@@ -496,7 +496,7 @@ impl<'a> Font<'a> {
         } else {
             (width, [0.; 2])
         };
-        Letter { code: key, is_space: size == 1 && code == 32, advance, origin, text: self.text(code) }
+        Letter { code: key, is_space: size == 1 && code == 32, advance, origin, text: self.text(code, budget) }
     }
 
     fn advance(&mut self, code: usize, budget: &mut Budget<'_>) -> f64 {
@@ -555,7 +555,7 @@ impl<'a> Font<'a> {
             Program::Compact(font) => Some(font.outline(glyph.or_else(|| font.keyed(id))?, budget)),
             Program::Type1(_) => None,
             Program::System(fonts) => {
-                let ch = match self.text(code) {
+                let ch = match self.text(code, budget) {
                     Some(text) => text.chars().next()?,
                     None if self.encoding.is_identity => GLYPHS.placed(id)?,
                     None => return None,

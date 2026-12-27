@@ -218,9 +218,7 @@ final class InstantPageSession {
 
     func subscribeDocument(_ update: @escaping (Value) -> Void) -> () -> Void {
         startSubscriptionsIfNeeded()
-        if source == nil {
-            rebuildSource()
-        }
+        if source == nil { rebuildSource() }
         let disposable = documentPromise.get().start(next: update)
         return { [weak self] in
             disposable.dispose()
@@ -232,41 +230,28 @@ final class InstantPageSession {
         guard subscriptions == nil else { return }
         let account = context.account, subscriptions = DisposableSet()
         self.subscriptions = subscriptions
-
-        let highlightObserver = NotificationCenter.default.addObserver(
-            forName: instantPageCodeHighlightDidUpdate,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
+        let observer = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] notification in
             guard let keys = notification.object as? Set<InstantPageCodeHighlightKey> else { return }
             self?.refreshCodeHighlights(keys: keys)
         }
-        subscriptions.add(ActionDisposable { NotificationCenter.default.removeObserver(highlightObserver) })
-
+        subscriptions.add(ActionDisposable { NotificationCenter.default.removeObserver(observer) })
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] app in
-            guard let self else { return }
-            if self.currentTheme !== app.presentation {
-                self.currentTheme = app.presentation
-                self.publishDocument()
-            }
+            guard let self, self.currentTheme !== app.presentation else { return }
+            self.currentTheme = app.presentation
+            self.publishDocument()
         }))
-
         subscriptions.add((ivAppearance(postbox: account.postbox) |> deliverOnMainQueue).start(next: { [weak self] appearance in
             guard let self else { return }
             self.reading.open(at: self.webPage.id.flatMap { appearance.state[$0] }.map { (Int($0.blockId), Double($0.blockOffset)) })
             self.appearance = appearance
             self.publishDocument()
         }))
-
         subscriptions.add((context.engine.storedArticleState(webPage.webpageId.id) |> deliverOnMainQueue).start(next: { [weak self] state in
             guard let self else { return }
             self.reading.restore(state?.details.map { (Int(clamping: $0.index), $0.expanded) } ?? [])
             self.publishDocument()
         }))
-
-        subscriptions.add((actualizedWebpage(account: account, webpage: webPage) |> deliverOnMainQueue).start(next: { [weak self] webpage in
-            self?.updateWebPage(webpage)
-        }))
+        subscriptions.add((actualizedWebpage(account: account, webpage: webPage) |> deliverOnMainQueue).start(next: { [weak self] in self?.updateWebPage($0) }))
     }
 
     private func stopSubscriptions() {
@@ -298,9 +283,7 @@ final class InstantPageSession {
 
     func openUrl(url: String, webpageId: MediaId?, progress: @escaping (CGFloat) -> Void) {
         loadWebpageDisposable.set(nil)
-        AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, progress, { [weak self] disposable in
-            self?.loadWebpageDisposable.set(disposable)
-        }))
+        AppActions.perform(.instantPageOpenUrl, context, (url, webpageId, source?.misnamedLinks.contains(url) == true, screen?.window, progress, { [weak self] in self?.loadWebpageDisposable.set($0) }))
     }
 
     func openMedia(_ index: Int) {
