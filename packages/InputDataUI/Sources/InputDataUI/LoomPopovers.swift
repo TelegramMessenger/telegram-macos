@@ -17,7 +17,7 @@ public enum LoomPopovers {
 
     public static func closeAll(in window: PlatformWindow) {
         (window as? HandlerWindow)?.hideSheets()
-        open.filter { $0.window === window }.forEach { $0.close() }
+        open.filter { $0.window === window }.forEach { $0.close(givingBack: false) }
     }
 
     @discardableResult
@@ -73,6 +73,7 @@ public final class LoomPopoverHandle {
     fileprivate let ready = MetaDisposable()
     fileprivate var place: () -> Void = {}
     private let anchor: () -> InteractionContentAnchor.Region?
+    private weak var previous: LoomFocusTarget?
     private var observations: [PlatformObservation] = []
     private var exitCheck: DispatchWorkItem?, hoverOptions: LoomRecord?
     private var themeBinding: LoomChromeTheme?
@@ -135,7 +136,7 @@ public final class LoomPopoverHandle {
             if let controller { surface?.tint(controller.popoverBackgroundColor) }
         }
         control?.setAccessibilitySelected(true)
-        isShown = true
+        (isShown, previous) = (true, window.focusTarget)
         installHandlers(window, isStatic: isStatic)
         let responder = controller.becomeFirstResponder()
         let finish = { [weak self, weak controller, weak window] (_: Bool) in
@@ -198,8 +199,9 @@ public final class LoomPopoverHandle {
         }
     }
 
-    public func close(animated: Bool = true) {
+    public func close(animated: Bool = true, givingBack: Bool = true) {
         guard let controller else { return }
+        let holds = givingBack && window?.hasFocus(in: controller.view) == true
         self.controller = nil
         let fade = animated && isShown && !Platform.current.accessibility.reduceMotion
         isShown = false
@@ -212,6 +214,7 @@ public final class LoomPopoverHandle {
         control?.setAccessibilitySelected(false)
         controller.dismissPopover = nil
         controller.viewWillDisappear(fade)
+        if holds, let window, !(window.makeFirstResponder(previous) && window.contentHost.map(window.hasFocus) == true) { window.refocus() }
         if fade, let surface { surface.fade { [weak self] in self?.finishClose() } } else { finishClose(animated: false) }
     }
 
