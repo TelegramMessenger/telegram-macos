@@ -7,7 +7,7 @@ final class PushedPageTitleTests: XCTestCase {
         let folders = try FileManager.default.contentsOfDirectory(at: packages, includingPropertiesForKeys: nil).map { $0.appendingPathComponent("Sources") }
         return (folders + [packages.deletingLastPathComponent().appendingPathComponent("Telegram-Mac")]).flatMap { folder in
             FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)?.compactMap { $0 as? URL } ?? []
-        }.filter { ["loom", "swift"].contains($0.pathExtension) && !$0.lastPathComponent.hasSuffix(".test.loom") }
+        }.filter { ["loom", "swift"].contains($0.pathExtension) && !$0.lastPathComponent.hasSuffix(".test.loom") && FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private func matches(_ pattern: String, _ text: String) throws -> [String] {
