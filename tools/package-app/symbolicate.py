@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import mmap
 import re
 import shutil
 import struct
@@ -60,9 +61,9 @@ def identity(path):
             magic = file.read(4)
             if magic != b"\x7fELF" and magic[:2] != b"MZ":
                 return None
-        data = path.read_bytes()
-        return elf_identity(data) or windows_identity(data)
-    except (OSError, struct.error):
+            with mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as data:
+                return elf_identity(data) or windows_identity(data)
+    except (OSError, ValueError, struct.error):
         return None
 
 

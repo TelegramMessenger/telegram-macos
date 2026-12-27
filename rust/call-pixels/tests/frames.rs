@@ -114,3 +114,23 @@ fn turns_and_mirrors_move_the_corners() {
     assert_eq!(greens(PI / 2.0, true, false), (size(2, 3), [60, 30, 50, 20, 40, 10]));
     assert_eq!(greens(PI / 2.0, false, true), (size(2, 3), [10, 40, 20, 50, 30, 60]));
 }
+
+#[test]
+fn a_large_turned_frame_keeps_the_short_band_and_the_chroma_phase() {
+    let whole = size(1921, 1123);
+    let bytes: Vec<_> = (0..whole.width * whole.height).map(|i| (i ^ (i >> 7)) as u8).collect();
+    let [y, u, v] = [1921, 961, 961].map(|stride| Plane { bytes: &bytes, stride });
+    let frame = Frame::new(whole, y, u, v).unwrap();
+    let render = |angle, horizontal| {
+        let mut pixels = vec![0; whole.bytes()];
+        assert!(frame.paint(whole, Turn::new(angle, horizontal, false).unwrap(), Order::Rgba, &mut pixels));
+        pixels
+    };
+    let upright = render(0.0, false);
+    let turned = render(PI / 2.0, true);
+    for (i, &pixel) in upright.as_chunks::<4>().0.iter().enumerate() {
+        let x = whole.height - 1 - i / whole.width;
+        let y = whole.width - 1 - i % whole.width;
+        assert_eq!(turned.as_chunks::<4>().0[y * whole.height + x], pixel);
+    }
+}

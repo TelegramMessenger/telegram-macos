@@ -37,8 +37,19 @@ name = "telegram-call-pixels"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-canvas-strokes"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-characters"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-chart-columns"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-chat-changes"
@@ -169,6 +180,10 @@ version = "0.1.0"
 
 [[package]]
 name = "telegram-media-mix"
+version = "0.1.0"
+
+[[package]]
+name = "telegram-menu-icons"
 version = "0.1.0"
 
 [[package]]

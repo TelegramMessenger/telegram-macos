@@ -15,16 +15,16 @@ import TelegramCore
 import TelegramUtils
 import XCTest
 
-final class StartChatWindowsTests: XCTestCase {
-    private final class Presenter: LoomWindowPresenter {
-        var shown: [ObjectIdentifier] = []
-        func present(_ window: LoomPresentedWindow) { if !shown.contains(ObjectIdentifier(window)) { shown.append(ObjectIdentifier(window)) } }
-        func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 == ObjectIdentifier(window) } }
-        func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
-        func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-        func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
-    }
+final class ShownWindows: LoomWindowPresenter {
+    private(set) var shown: [LoomPresentedWindow] = []
+    func present(_ window: LoomPresentedWindow) { if !shown.contains(where: { $0 === window }) { shown.append(window) } }
+    func withdraw(_ window: LoomPresentedWindow) { shown.removeAll { $0 === window } }
+    func place(_: LoomPresentedWindow, _: CGRect) {}
+    func setFullScreen(_: LoomPresentedWindow, _: Bool) {}
+    func setTitle(_: LoomPresentedWindow, _: String) {}
+}
 
+final class StartChatWindowsTests: XCTestCase {
     private static let friend = PeerId(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_770_002))
     private static var started: TelegramStart?
 
@@ -45,13 +45,13 @@ final class StartChatWindowsTests: XCTestCase {
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
         XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
 
-        let presenter = Presenter()
+        let presenter = ShownWindows()
         LoomPresentedWindow.presenter = presenter
         AppActions.perform(.chatListOpenPeerInNewWindow, main, Self.friend)
         let own = try XCTUnwrap(app.chats.context(peerId: Self.friend, accountId: id)), window = try XCTUnwrap(own.hostWindow as? PortableWindow)
         XCTAssertFalse(window === start.window)
         XCTAssertTrue(StartContext.current === main)
-        XCTAssertTrue(wait { presenter.shown == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
+        XCTAssertTrue(wait { presenter.shown.map(ObjectIdentifier.init) == [ObjectIdentifier(window)] && window.title.contains(" @ ") && !window.title.hasPrefix(appName) }, window.title)
         XCTAssertEqual(ChatController<StartContext>.binding(own.bindings.rootNavigation().controller)?.chatLocation.peerId, Self.friend)
         XCTAssertEqual(own.bindings.rootNavigation().view.frame.size, CGSize(width: 500, height: 600))
         XCTAssertTrue(own.bindings.mainController() === main.bindings.mainController())
@@ -59,7 +59,7 @@ final class StartChatWindowsTests: XCTestCase {
         try checkTheLock(of: main.sharedContext, over: [start.window, window], titled: window)
 
         window.close()
-        XCTAssertFalse(presenter.shown.contains(ObjectIdentifier(window)))
+        XCTAssertFalse(presenter.shown.contains { $0 === window })
         XCTAssertNil(app.chats.context(peerId: Self.friend, accountId: id))
     }
 

@@ -1,3 +1,4 @@
+use crate::parts::share;
 use crate::{
     BYTE_TO_F32, Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
     thread_count, thread_count_with, valid_rgba_layout,
@@ -172,11 +173,8 @@ impl Gaussian {
                 run_h(0, &mut output);
             } else {
                 let chunk_rows = self.height.div_ceil(threads);
-                std::thread::scope(|scope| {
-                    for (idx, chunk) in output.chunks_mut(chunk_rows * self.width).enumerate() {
-                        let start_y = idx * chunk_rows;
-                        scope.spawn(move || run_h(start_y, chunk));
-                    }
+                share(output.chunks_mut(chunk_rows * self.width).enumerate(), |(idx, chunk)| {
+                    run_h(idx * chunk_rows, chunk)
                 });
             }
         } else {
@@ -196,11 +194,7 @@ impl Gaussian {
                 run_h(&mut output);
             } else {
                 let chunk_rows = self.height.div_ceil(threads);
-                std::thread::scope(|scope| {
-                    for chunk in output.chunks_mut(chunk_rows * self.width) {
-                        scope.spawn(move || run_h(chunk));
-                    }
-                });
+                share(output.chunks_mut(chunk_rows * self.width), run_h);
             }
         }
         self.vertical_pass(&mut output);
@@ -298,11 +292,7 @@ impl Gaussian {
             run_h(&mut grid);
         } else {
             let chunk_rows = self.height.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for chunk in grid.chunks_mut(chunk_rows * self.width) {
-                    scope.spawn(move || run_h(chunk));
-                }
-            });
+            share(grid.chunks_mut(chunk_rows * self.width), run_h);
         }
         self.vertical_pass(&mut grid);
 
@@ -344,11 +334,8 @@ impl Gaussian {
             upsample_chunk(0, out_rows);
         } else {
             let chunk_rows = height.div_ceil(up_threads);
-            std::thread::scope(|scope| {
-                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * row_bytes).enumerate() {
-                    let start_row = idx * chunk_rows;
-                    scope.spawn(move || upsample_chunk(start_row, chunk));
-                }
+            share(out_rows.chunks_mut(chunk_rows * row_bytes).enumerate(), |(idx, chunk)| {
+                upsample_chunk(idx * chunk_rows, chunk)
             });
         }
         true
@@ -632,11 +619,8 @@ impl Gaussian {
             run_band(0, out_rows);
         } else {
             let chunk_rows = height.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * row_bytes).enumerate() {
-                    let start_row = idx * chunk_rows;
-                    scope.spawn(move || run_band(start_row, chunk));
-                }
+            share(out_rows.chunks_mut(chunk_rows * row_bytes).enumerate(), |(idx, chunk)| {
+                run_band(idx * chunk_rows, chunk)
             });
         }
         true
@@ -816,16 +800,9 @@ impl Gaussian {
             let (top_start, ref top_halo, ref bot_halo) = halos[0];
             run_band(0, active_rows, top_start, top_halo, bot_halo);
         } else {
-            std::thread::scope(|scope| {
-                for (idx, (chunk, (top_start, top_halo, bot_halo))) in
-                    active_rows.chunks_mut(chunk_rows * row_bytes).zip(halos.iter()).enumerate()
-                {
-                    let start_row = idx * chunk_rows;
-                    let ts = *top_start;
-                    let th = top_halo.as_slice();
-                    let bh = bot_halo.as_slice();
-                    scope.spawn(move || run_band(start_row, chunk, ts, th, bh));
-                }
+            let parts = active_rows.chunks_mut(chunk_rows * row_bytes).zip(halos.iter());
+            share(parts.enumerate(), |(idx, (chunk, (top_start, top_halo, bot_halo)))| {
+                run_band(idx * chunk_rows, chunk, *top_start, top_halo, bot_halo)
             });
         }
         true
@@ -912,16 +889,9 @@ impl Gaussian {
             let (top_start, ref top_halo, ref bot_halo) = halos[0];
             run_band(0, active_rows, top_start, top_halo, bot_halo);
         } else {
-            std::thread::scope(|scope| {
-                for (idx, (chunk, (top_start, top_halo, bot_halo))) in
-                    active_rows.chunks_mut(chunk_rows * row_bytes).zip(halos.iter()).enumerate()
-                {
-                    let start_row = idx * chunk_rows;
-                    let ts = *top_start;
-                    let th = top_halo.as_slice();
-                    let bh = bot_halo.as_slice();
-                    scope.spawn(move || run_band(start_row, chunk, ts, th, bh));
-                }
+            let parts = active_rows.chunks_mut(chunk_rows * row_bytes).zip(halos.iter());
+            share(parts.enumerate(), |(idx, (chunk, (top_start, top_halo, bot_halo)))| {
+                run_band(idx * chunk_rows, chunk, *top_start, top_halo, bot_halo)
             });
         }
         true
@@ -988,11 +958,8 @@ impl Gaussian {
             run_band(0, out_rows);
         } else {
             let chunk_rows = height.div_ceil(threads);
-            std::thread::scope(|scope| {
-                for (idx, chunk) in out_rows.chunks_mut(chunk_rows * row_bytes).enumerate() {
-                    let start_row = idx * chunk_rows;
-                    scope.spawn(move || run_band(start_row, chunk));
-                }
+            share(out_rows.chunks_mut(chunk_rows * row_bytes).enumerate(), |(idx, chunk)| {
+                run_band(idx * chunk_rows, chunk)
             });
         }
         true
@@ -1252,11 +1219,7 @@ impl ColorCube {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            std::thread::scope(|scope| {
-                for chunk in rows.chunks_mut(chunk_bytes) {
-                    scope.spawn(move || run(chunk));
-                }
-            });
+            share(rows.chunks_mut(chunk_bytes), run);
         }
         true
     }
@@ -1323,11 +1286,7 @@ impl Curve {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            std::thread::scope(|scope| {
-                for chunk in rows.chunks_mut(chunk_bytes) {
-                    scope.spawn(move || run(chunk));
-                }
-            });
+            share(rows.chunks_mut(chunk_bytes), run);
         }
         true
     }
@@ -1478,11 +1437,7 @@ impl HighlightsAndShadows {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            std::thread::scope(|scope| {
-                for chunk in rows.chunks_mut(chunk_bytes) {
-                    scope.spawn(move || run(chunk));
-                }
-            });
+            share(rows.chunks_mut(chunk_bytes), run);
         }
         true
     }
@@ -1591,11 +1546,7 @@ impl WhiteBalance {
             run(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            std::thread::scope(|scope| {
-                for chunk in rows.chunks_mut(chunk_bytes) {
-                    scope.spawn(move || run(chunk));
-                }
-            });
+            share(rows.chunks_mut(chunk_bytes), run);
         }
         true
     }

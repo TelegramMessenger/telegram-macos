@@ -32,14 +32,21 @@ fn reconstruct<const N: usize>(kind: u8, row: &mut [u8], previous: &[u8]) {
             left = *pixel;
         }
     } else {
-        let mut corner = [0u8; N];
-        for (pixel, up) in pixels.iter_mut().zip(previous.as_chunks::<N>().0) {
-            for i in 0..N {
-                let predictor = if kind == 3 { left[i].midpoint(up[i]) } else { paeth(left[i], up[i], corner[i]) };
-                pixel[i] = pixel[i].wrapping_add(predictor);
+        let rows = pixels.iter_mut().zip(previous.as_chunks::<N>().0);
+        if kind == 3 {
+            for (pixel, up) in rows {
+                for i in 0..N {
+                    pixel[i] = pixel[i].wrapping_add(left[i].midpoint(up[i]));
+                }
+                left = *pixel;
             }
-            left = *pixel;
-            corner = *up;
+        } else {
+            let mut corner = [0u8; N];
+            for (pixel, &up) in rows {
+                *pixel = std::array::from_fn(|i| pixel[i].wrapping_add(paeth(left[i], up[i], corner[i])));
+                left = *pixel;
+                corner = up;
+            }
         }
     }
 }
@@ -47,12 +54,7 @@ fn reconstruct<const N: usize>(kind: u8, row: &mut [u8], previous: &[u8]) {
 fn paeth(left: u8, up: u8, corner: u8) -> u8 {
     let x = i16::from(up) - i16::from(corner);
     let y = i16::from(left) - i16::from(corner);
-    let z = (x + y).abs();
-    if x.abs() <= y.abs() && x.abs() <= z {
-        left
-    } else if y.abs() <= z {
-        up
-    } else {
-        corner
-    }
+    let (to_left, to_up, to_corner) = (x.abs(), y.abs(), (x + y).abs());
+    let (near, distance) = if to_up < to_left { (up, to_up) } else { (left, to_left) };
+    if to_corner < distance { corner } else { near }
 }

@@ -344,6 +344,47 @@ final class Host {
         source += "\nstate peer = nil\nstate userId = 0"
         self.assertEqual(pages.row(page, {"id": "example"}, source, code)[0], "no: needs `peerId` from its caller")
 
+    def test_refused_page_names_missing_state_guarded_by_its_host(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let text = args.state["text"]?.asString, let language = args.state["toLang"]?.asString else { return nil }
+        guard let peer = args.state["peerId"].flatMap(PeerId.init(loomArgument:)),
+              let id = args.state["messageId"]?.asInt.flatMap(Int32.init(exactly:)) else { return nil }
+    }
+}
+"""}
+        source = 'meta host = "Media.Host"\nstate peerId = ""\nstate messageId = 0'
+        page = {"end": "refused", "log": pages.PageLog(), "actions": set()}
+        self.assertEqual(pages.row(page, {"id": "sample"}, source, code)[0], "no: needs `messageId`, `text`, `toLang` from its caller")
+
+    def test_refusal_ignores_optional_state_and_defaults(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ arguments: LoomScreenArguments) {
+        guard let title = arguments.state["title"]?.asString ?? fallback else { return nil }
+        let caption = arguments.state["caption"]?.asString
+        guard let id = arguments.state["communityId"].flatMap(PeerId.init(loomArgument:)) else { return nil }
+    }
+}
+"""}
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["communityId"])
+
+    def test_alternative_state_lookups_do_not_make_either_key_required(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let a = args.state["a"]?.asString ?? args.state["b"]?.asString,
+              let id = args.state["id"],
+              let title = args.state["title"]?.asString.flatMap { lookup($0, id) } ?? fallback else { return nil }
+    }
+}
+"""}
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["id"])
+
     def test_refusals_scan_linked_sources_once_for_different_hosts(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = Mock(wraps={"Other.swift": "class Other {}", "Host.swift": """

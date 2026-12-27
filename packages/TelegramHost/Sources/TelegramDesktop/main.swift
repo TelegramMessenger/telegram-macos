@@ -139,7 +139,7 @@ do {
         start.start()
     }
     start.share(sharedFiles)
-    start.whenSharing { registerShare(in: folder) }
+    registerShare(in: folder)
     let finished = try program.run(start.window, title: "Telegram", buttons: windowButtons)
     start.finish(restart: restart)
     exit(finished && start.unopened == nil ? 0 : 1)

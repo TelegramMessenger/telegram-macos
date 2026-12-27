@@ -1,3 +1,4 @@
+use crate::threads::start;
 use std::ops::Range;
 
 use crate::Size;
@@ -1018,7 +1019,7 @@ impl NeuralMosaic {
             let worker_fields = &mut self.worker_fields[..threads - 1];
             std::thread::scope(|scope| {
                 for local_fields in worker_fields.iter_mut() {
-                    scope.spawn(move || {
+                    let helper = move || {
                         loop {
                             let next = work_ref.lock().ok().and_then(|mut g| g.next());
                             let Some((strip_idx, strip_out)) = next else { break };
@@ -1026,7 +1027,10 @@ impl NeuralMosaic {
                             let y1 = (y0 + MOSAIC_STRIP).min(height);
                             render_mosaic_band(ctx_ref, local_fields, y0, y1, strip_out);
                         }
-                    });
+                    };
+                    if start(scope, helper).is_err() {
+                        break;
+                    }
                 }
                 loop {
                     let next = work_ref.lock().ok().and_then(|mut g| g.next());

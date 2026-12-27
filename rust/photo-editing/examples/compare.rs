@@ -95,7 +95,7 @@ fn decode_turn(b: u8) -> Option<Turn> {
     }
 }
 
-fn run_cases(data: &[u8]) -> Vec<u8> {
+fn run_cases(data: &[u8], threads: usize) -> Vec<u8> {
     let mut r = Reader::new(data);
     let mut w = Writer::with_capacity(data.len() * 2);
     let count = r.u32();
@@ -132,7 +132,7 @@ fn run_cases(data: &[u8]) -> Vec<u8> {
                     w.f64_bits(fr.y);
                     w.f64_bits(fr.width);
                     w.f64_bits(fr.height);
-                    if let Some(out) = cut.pixels(source) {
+                    if let Some(out) = cut.pixels_on(source, threads) {
                         w.u8(1);
                         w.u32(out.len() as u32);
                         w.raw(&out);
@@ -204,15 +204,16 @@ fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     match words[..] {
-        ["cases", input, output] => {
+        ["cases", input, output, threads] => {
+            let threads = threads.parse()?;
             let data = read(input)?;
-            let out = run_cases(&data);
+            let out = run_cases(&data, threads);
             write(output, out)?;
         }
         ["bench", kind, rounds] => {
             bench(kind, rounds.parse()?);
         }
-        _ => return Err("usage: cases IN OUT | bench KIND ROUNDS".into()),
+        _ => return Err("usage: cases IN OUT THREADS | bench KIND ROUNDS".into()),
     }
     Ok(())
 }

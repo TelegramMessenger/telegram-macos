@@ -11,6 +11,43 @@ const TILE: usize = SIDE * BLOCKS;
 type Tile<const COUNT: usize> = [[[Block; COUNT]; SIDE]; COUNT];
 
 pub fn paint_frame(frame: &Frame, size: Size, turn: Turn, order: Order, picture: &mut [u8]) {
+    let turned = turn.turned(size);
+    let most = (picture.len() / (4 << 20)).min(4).min(turned.height.div_ceil(TILE));
+    if size != frame.size || most < 2 {
+        return paint_part(frame, size, turn, order, picture);
+    }
+    let threads = std::thread::available_parallelism().map_or(1, usize::from).min(most);
+    let rows = turned.height.div_ceil(threads).next_multiple_of(TILE);
+    let mut rest = picture;
+    let bands = std::sync::Mutex::new((0..turned.height).step_by(rows).map(|first| {
+        let count = rows.min(turned.height - first);
+        let len = count * turned.width * 4;
+        let pixels = std::mem::take(&mut rest);
+        let (head, tail) = pixels.split_at_mut(if turn.mirrors_rows { pixels.len() - len } else { len });
+        let (band, remaining) = if turn.mirrors_rows { (tail, head) } else { (head, tail) };
+        rest = remaining;
+        (first, count, band)
+    }));
+    let work = || loop {
+        let Some((first, count, band)) = bands.lock().unwrap_or_else(|e| e.into_inner()).next() else { break };
+        let part = if turn.quarter { Size { width: count, ..size } } else { Size { height: count, ..size } };
+        let input = Frame {
+            size: part,
+            y: frame.y.offset(first, turn.quarter),
+            u: frame.u.offset(first / 2, turn.quarter),
+            v: frame.v.offset(first / 2, turn.quarter),
+        };
+        paint_part(&input, part, turn, order, band);
+    };
+    std::thread::scope(|scope| {
+        for _ in 1..threads {
+            let _ = std::thread::Builder::new().spawn_scoped(scope, work);
+        }
+        work();
+    });
+}
+
+fn paint_part(frame: &Frame, size: Size, turn: Turn, order: Order, picture: &mut [u8]) {
     let y = Shown::new(frame.y, frame.size, size);
     let u = Shown::new(frame.u, frame.size.halved(), size.halved());
     let v = Shown::new(frame.v, frame.size.halved(), size.halved());

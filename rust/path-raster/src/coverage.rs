@@ -57,7 +57,7 @@ impl<const LINES: usize> Rows<'_, LINES> {
         let Coverage { chains, tracks, sheet } = &mut *self.coverage;
         loop {
             let row = tracks.next_row(chains)?;
-            if sheet.fill(tracks) {
+            if sheet.fill(tracks, chains, row) {
                 return Some(sheet.row(row));
             }
         }
@@ -85,5 +85,53 @@ mod tests {
             [coverage.chains.kept(), coverage.tracks.kept()]
         });
         assert_eq!(sizes[0], sizes[1]);
+    }
+
+    #[test]
+    fn a_dense_band_keeps_no_column_per_diamond() {
+        let mut shape = Contours::new();
+        for i in 0..4096 {
+            let x = f64::from(i) / 32.0;
+            shape.push([[x, 0.5], [x + 1.0 / 64.0, 0.0], [x + 1.0 / 32.0, 0.5], [x + 1.0 / 64.0, 1.0]]);
+        }
+        let mut raster = Coverage::<16>::new(128, 1);
+        for rule in [Rule::EvenOdd, Rule::NonZero] {
+            assert_eq!(raster.take(&shape, rule), 16384);
+            let mut rows = raster.rows();
+            let row = rows.next_row().unwrap();
+            assert_eq!(row.columns(), 0..128);
+            assert_eq!(row.covers[..128], [0.5; 128]);
+            assert!(rows.next_row().is_none());
+            assert_eq!(raster.tracks.kept(), raster.tracks.tracks.capacity());
+        }
+    }
+
+    #[test]
+    fn streamed_crossings_match_cached_crossings_across_turns_and_rows() {
+        let mut shape = Contours::new();
+        shape.push([[1.5, 0.0], [2.0, 4.0], [3.0, 1.5]]);
+        for i in 0..2304 {
+            let x = 8.0 + f64::from(i) / 32.0;
+            let y = 1.0 + f64::from(i % 4) / 8.0;
+            let mut piece = [[x, y], [x + 1.0, y + 0.25], [x + 0.5, y + 0.5], [x, y + 1.5], [x - 0.5, y + 0.75]];
+            if i % 2 == 0 {
+                piece.reverse();
+            }
+            shape.push(piece);
+        }
+        let mut dense = Coverage::<16>::new(128, 4);
+        let mut sparse = Coverage::<16>::new(2048, 4);
+        for rule in [Rule::NonZero, Rule::EvenOdd] {
+            assert_eq!(dense.take(&shape, rule), sparse.take(&shape, rule));
+            let mut left = dense.rows();
+            let mut right = sparse.rows();
+            while let Some(a) = left.next_row() {
+                let b = right.next_row().unwrap();
+                assert_eq!((a.row, a.columns()), (b.row, b.columns()));
+                assert!(a.parts().eq(b.parts()));
+            }
+            assert!(right.next_row().is_none());
+            assert!(dense.tracks.kept() < sparse.tracks.kept());
+        }
     }
 }

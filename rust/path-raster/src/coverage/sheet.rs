@@ -1,7 +1,8 @@
 use super::Rule;
+use super::chains::{Chains, Edge};
 use super::row::{Row, Stretch};
 use super::sorter::{Placed, Sorter, is_many};
-use super::tracks::{STEP, Track, Tracks};
+use super::tracks::{Columns, STEP, Track, Tracks};
 use super::wave::{Wave, cells, floors, parts};
 
 const SHORT: usize = 8;
@@ -40,8 +41,9 @@ impl Cell {
 #[derive(Clone, Copy, Debug)]
 struct Place {
     x: f64,
-    column: u32,
-    winding: i32,
+    index: u32,
+    winding: i8,
+    to: u8,
 }
 
 impl Placed for Place {
@@ -99,8 +101,10 @@ impl<const LINES: usize> Sheet<LINES> {
         Row { row, start: self.left, end: self.right, stretches: &self.stretches, covers: &self.covers }
     }
 
-    pub fn fill(&mut self, tracks: &Tracks<LINES>) -> bool {
-        let mut rest = tracks.tracks.as_slice();
+    pub fn fill(&mut self, tracks: &mut Tracks<LINES>, chains: &Chains<LINES>, row: usize) -> bool {
+        let dense = tracks.is_dense();
+        let mut rest = tracks.tracks.as_mut_slice();
+        let columns = &mut tracks.columns;
         self.at = rest.first().map_or(0, |track| track.rest as usize);
         (self.state, self.states, self.level) = (0, None, 0);
         (self.open, self.left, self.right) = (self.at, usize::MAX, 0);
@@ -112,11 +116,16 @@ impl<const LINES: usize> Sheet<LINES> {
                 high = high.max(track.high);
                 count += 1;
             }
-            let (cluster, after) = rest.split_at(count);
+            let (cluster, after) = rest.split_at_mut(count);
             rest = after;
             self.skip(low);
+            if dense && count <= GROUP {
+                let heights = Tracks::<LINES>::heights(row);
+                let start = (row * LINES) as u32;
+                columns.trace(cluster, &chains.edges, width as f64, start, &heights);
+            }
             match cluster {
-                [track] if self.states.is_none() => self.single(track, tracks),
+                [track] if self.states.is_none() => self.single(track, columns),
                 [first, second]
                     if self.state == 0
                         && self.states.is_none()
@@ -125,13 +134,14 @@ impl<const LINES: usize> Sheet<LINES> {
                         && first.chain.winding != second.chain.winding =>
                 {
                     if low == high as usize {
-                        self.single_column_pair(first, second, tracks, low);
+                        self.single_column_pair(first, second, columns, low);
                         continue;
                     }
-                    self.pair(first, second, tracks);
+                    self.pair(first, second, columns);
                 }
-                _ if cluster.len() <= GROUP => self.group(cluster, tracks),
-                _ => self.crowd(cluster, tracks),
+                _ if cluster.len() <= GROUP => self.group(cluster, columns),
+                _ if dense => self.crowd::<true>(cluster, columns, &chains.edges, row),
+                _ => self.crowd::<false>(cluster, columns, &chains.edges, row),
             }
             self.sweep(low, high as usize + 1);
         }
@@ -183,10 +193,10 @@ impl<const LINES: usize> Sheet<LINES> {
         (self.level, self.right, self.at) = (level, right, end);
     }
 
-    fn single_column_pair(&mut self, first: &Track, second: &Track, tracks: &Tracks<LINES>, column: usize) {
+    fn single_column_pair(&mut self, first: &Track, second: &Track, columns: &Columns<LINES>, column: usize) {
         let lines = usize::from(first.from)..usize::from(first.to);
-        let left = &tracks.column(first)[lines.clone()];
-        let right = &tracks.column(second)[lines];
+        let left = &columns.column(first)[lines.clone()];
+        let right = &columns.column(second)[lines];
         let mut cell = Cell::default();
         for (&a, &b) in left.iter().zip(right) {
             cell.hold((a - b).abs());
@@ -199,10 +209,10 @@ impl<const LINES: usize> Sheet<LINES> {
         }
     }
 
-    fn pair(&mut self, first: &Track, second: &Track, tracks: &Tracks<LINES>) {
+    fn pair(&mut self, first: &Track, second: &Track, columns: &Columns<LINES>) {
         let lines = usize::from(first.from)..usize::from(first.to);
-        let left = &tracks.column(first)[lines.clone()];
-        let right = &tracks.column(second)[lines];
+        let left = &columns.column(first)[lines.clone()];
+        let right = &columns.column(second)[lines];
         for (&a, &b) in left.iter().zip(right) {
             let (from, to) = if a <= b { (a, b) } else { (b, a) };
             let (start, end) = (from as usize, to as usize);
@@ -215,7 +225,7 @@ impl<const LINES: usize> Sheet<LINES> {
         }
     }
 
-    fn single(&mut self, track: &Track, tracks: &Tracks<LINES>) {
+    fn single(&mut self, track: &Track, columns: &Columns<LINES>) {
         let before = self.state;
         let after = (before + track.chain.winding) & self.mask;
         let lines = usize::from(track.from)..usize::from(track.to);
@@ -227,7 +237,7 @@ impl<const LINES: usize> Sheet<LINES> {
             self.states = Some(states);
         }
         let step = if before != 0 { LEAVE } else { 0 } + if after != 0 { ENTER } else { 0 };
-        let column = tracks.column(track);
+        let column = columns.column(track);
         let is_steep = track.low == track.high;
         let mut steep = self.cells[track.low as usize].part;
         for line in lines.clone().step_by(STEP) {
@@ -257,7 +267,7 @@ impl<const LINES: usize> Sheet<LINES> {
         }
     }
 
-    fn group(&mut self, cluster: &[Track], tracks: &Tracks<LINES>) {
+    fn group(&mut self, cluster: &[Track], columns: &Columns<LINES>) {
         let mut starts = [0u16; LINES];
         let mut events = [false; LINES];
         let (mut start, mut end) = (LINES, 0);
@@ -269,7 +279,7 @@ impl<const LINES: usize> Sheet<LINES> {
                 *event = true;
             }
             (start, end) = (start.min(wave.from), end.max(wave.to));
-            if let Some(x) = tracks.column(track).first_chunk() {
+            if let Some(x) = columns.column(track).first_chunk() {
                 if wave.to - wave.from <= LINES / 2 {
                     wave.fill_short(x);
                 } else {
@@ -329,7 +339,7 @@ impl<const LINES: usize> Sheet<LINES> {
         self.settle(states);
     }
 
-    fn crowd(&mut self, cluster: &[Track], tracks: &Tracks<LINES>) {
+    fn crowd<const STREAM: bool>(&mut self, cluster: &[Track], columns: &Columns<LINES>, edges: &[Edge], row: usize) {
         let events = events::<LINES>(cluster);
         let mut states = self.states.unwrap_or([self.state; LINES]);
         let mut is_wild = false;
@@ -338,16 +348,29 @@ impl<const LINES: usize> Sheet<LINES> {
             let places = &mut self.places;
             let mut added = 0;
             if events[line] {
-                places.retain(|place| tracks.crossing(place.column, line) >= 0.0);
+                places.retain(|place| usize::from(place.to) > line);
                 let kept = places.len();
                 for track in cluster.iter().filter(|track| usize::from(track.from) == line) {
-                    places.push(Place { x: 0.0, column: track.column, winding: track.chain.winding });
+                    let index = if STREAM { track.chain.edge } else { track.column };
+                    places.push(Place { x: 0.0, index, winding: track.chain.winding as i8, to: track.to });
                 }
                 added = places.len() - kept;
             }
             let (mut last, mut is_mixed) = (0.0, false);
+            let y = row as f64 + (line as f64 + 0.5) / LINES as f64;
+            let sample = (row * LINES + line) as u32;
+            let width = (self.cells.len() - 1) as f64;
             for place in &mut *places {
-                place.x = tracks.crossing(place.column, line);
+                place.x = if STREAM {
+                    let mut edge = &edges[place.index as usize];
+                    if edge.last <= sample {
+                        place.index += 1;
+                        edge = &edges[place.index as usize];
+                    }
+                    edge.crossing(y, width)
+                } else {
+                    columns.crossing(place.index, line)
+                };
                 is_mixed |= place.x < last;
                 last = place.x;
             }
@@ -380,7 +403,7 @@ fn events<const LINES: usize>(cluster: &[Track]) -> [bool; LINES] {
 fn walk(places: &[Place], cells: &mut [Cell], mut state: i32, mask: i32) -> i32 {
     let mut places = places.iter().map(|place| {
         let cell = place.x as i32;
-        (cell as usize, place.x - f64::from(cell), place.winding)
+        (cell as usize, place.x - f64::from(cell), i32::from(place.winding))
     });
     let Some((mut at, mut part, winding)) = places.next() else { return state };
     let mut cell = cells[at];

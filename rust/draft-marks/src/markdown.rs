@@ -58,8 +58,25 @@ struct Scanner<'a> {
     cursor: usize,
 }
 
+fn scanner(text: &[u16]) -> Scanner<'_> {
+    Scanner { text, inline: [0; 5], fences: None, cursor: 0 }
+}
+
 pub fn scan(text: &[u16]) -> impl Iterator<Item = Match> + '_ {
-    Scanner { text, inline: [0; 5], fences: None, cursor: if text.len() <= LIMIT { 0 } else { text.len() } }
+    scanner(if text.len() <= LIMIT { text } else { &[] })
+}
+
+pub fn ends_in_code(mut text: Vec<u16>) -> bool {
+    let len = text.len();
+    let Some(last) = len.checked_sub(1) else { return false };
+    for closing in [&[TICK][..], &[10, TICK, TICK, TICK]] {
+        text.truncate(len);
+        text.extend_from_slice(closing);
+        if scanner(&text).any(|m| matches!(m.kind, Kind::Code | Kind::Pre) && m.body.contains(&last)) {
+            return true;
+        }
+    }
+    false
 }
 
 impl Iterator for Scanner<'_> {

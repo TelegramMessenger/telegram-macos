@@ -28,6 +28,7 @@ state pendingLogoutAccount = nil
 state bioJob = nil
 state savingBio = false
 state profile = nil from account.profile()
+state features = nil from app.features()
 state data = nil
 state canAdd = false from account.canAdd()
 state focus = ""
@@ -380,9 +381,10 @@ if layout == 1 {
                         Spacer()
                         if a.unread > 0 { Counter(text: formatCompactNumber(a.unread)) }
                     }.onTap { emit("open", "account:" + a.id) }.onMenu {
-                        ui.menu("accountChoice", [
+                        ui.menu("accountChoice", (features.accountWindows == true ? [
                             ["id": ["action": "window", "id": a.id], "title": l10n("Account.OpenInWindow"), "icon": "menu_open_profile"],
-                            ["separator": true],
+                            ["separator": true]
+                        ] : []) + [
                             ["id": ["action": "logout", "id": a.id], "title": l10n("AccountSettings.DeleteAccount"), "destructive": true, "icon": "menu_delete"]
                         ])
                     }.accessibility(title, role: "button").id("account:" + a.id)

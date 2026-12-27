@@ -153,6 +153,12 @@ impl<'a> Png<'a> {
 
     fn row(&self, bytes: &[u8], output: &mut [[u8; 4]], step: usize) -> Option<()> {
         let depth = self.depth;
+        if (self.color, depth) == (2, 8) && self.transparency.is_empty() {
+            for (pixel, &[r, g, b]) in output.iter_mut().step_by(step).zip(bytes.as_chunks::<3>().0) {
+                *pixel = [r, g, b, 255];
+            }
+            return Some(());
+        }
         if (self.color, depth) == (6, 8) {
             for (pixel, &[r, g, b, a]) in output.iter_mut().step_by(step).zip(bytes.as_chunks::<4>().0) {
                 *pixel = rgba(r, g, b, a);

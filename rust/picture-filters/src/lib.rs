@@ -3,6 +3,7 @@
 mod adjustments;
 mod enhancement;
 mod filters;
+mod parts;
 mod pixel_average;
 mod reduction;
 mod vignette_grain;

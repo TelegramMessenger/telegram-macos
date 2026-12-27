@@ -183,7 +183,8 @@ def build(directory):
         "-p", "telegram-particles", "--example", "compare", cwd=HERE)
     (directory / "main.swift").write_text(DRIVER, encoding="utf-8")
     (directory / "StandIns.swift").write_text(STAND_INS, encoding="utf-8")
-    (directory / "LoomGeometry.swift").write_text("import Foundation\n", encoding="utf-8")
+    exports = "@_exported import Foundation\n#if canImport(CoreGraphics)\n@_exported import CoreGraphics\n#endif\n"
+    (directory / "LoomGeometry.swift").write_text(exports, encoding="utf-8")
     run("swiftc", "-parse-as-library", "-emit-module", "-module-name", "LoomGeometry", "LoomGeometry.swift", cwd=directory)
     return target / "release" / "examples" / ("compare" + EXE)
 

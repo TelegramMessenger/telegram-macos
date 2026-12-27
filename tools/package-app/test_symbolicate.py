@@ -1,17 +1,19 @@
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import DEFAULT, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import package
 import symbolicate
+import test_package
 
 CRASH = r"""#define _GNU_SOURCE
 #include <dlfcn.h>
@@ -204,6 +206,35 @@ class StrangersReportTests(Folder):
     def test_names_from_the_report_cannot_steer_the_terminal(self):
         read = self.read('{"usedImages":[{"name":"\\u001b[2Jx\\n"}],"threads":[{"frames":[{"imageIndex":0,"imageOffset":1}]}]}')
         self.assertEqual(read, "Thread 0:\n    0 ?[2Jx? +0x1 (no symbols)\n")
+
+    def linux_image(self, build):
+        note = struct.pack("<III4s", 4, len(build), symbolicate.NT_GNU_BUILD_ID, b"GNU\0") + build
+        elf = bytearray(test_package.linux_program(""))
+        struct.pack_into("<I4xQ16xQ", elf, 64, symbolicate.PT_NOTE, len(elf), len(note))
+        linux = self.root / "Telegram.debug"
+        linux.write_bytes(elf + note)
+        return linux
+
+    def test_index_continues_when_a_file_empties_before_mapping(self):
+        (self.root / "First").write_bytes(b"MZ")
+        build = bytes(range(20))
+        linux = self.linux_image(build)
+        with patch.object(symbolicate.mmap, "mmap", wraps=symbolicate.mmap.mmap, side_effect=[ValueError("empty file"), DEFAULT]):
+            self.assertEqual(symbolicate.index_symbols([self.root]), {build.hex(): linux})
+
+    def test_index_reads_image_ids_without_copying_the_whole_file(self):
+        build = bytes(range(20))
+        linux = self.linux_image(build)
+
+        identifier = uuid.UUID("0123abcd-0000-1111-2222-0123456789ab")
+        pe = bytearray(test_package.windows_program(test_package.X64))
+        struct.pack_into("<II", pe, 0x80 + 24 + 112 + 6 * 8, test_package.START, 28)
+        struct.pack_into("<12xI8xI", pe, test_package.SECTION, symbolicate.CODEVIEW, len(pe))
+        windows = self.root / "Telegram.exe"
+        windows.write_bytes(pe + b"RSDS" + identifier.bytes_le + struct.pack("<I", 2))
+
+        with patch.object(Path, "read_bytes", side_effect=AssertionError("whole file read")):
+            self.assertEqual(symbolicate.index_symbols([self.root]), {build.hex(): linux, f"{identifier} 2": windows})
 
     def test_files_that_are_no_programs_are_passed_over(self):
         for name, content in (("text", b"hello"), ("short", b"\x7fELF"), ("broken", b"MZ" + bytes(70)), ("elf32", b"\x7fELF\x01" + bytes(80))):

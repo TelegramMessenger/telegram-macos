@@ -20,11 +20,19 @@ enum Storage<'a> {
     File(&'a [u8]),
     Short([u8; SHORT], u8),
     Shared(Rc<Vec<u8>>),
+    View(Rc<Vec<u8>>, Range<u32>),
 }
 
 impl<'a> Bytes<'a> {
     pub fn new(data: &'a [u8]) -> Self {
         Self(Storage::File(data))
+    }
+
+    pub(crate) fn borrowed(&self) -> Option<&'a [u8]> {
+        match &self.0 {
+            Storage::File(data) => Some(data),
+            Storage::Short(..) | Storage::Shared(..) | Storage::View(..) => None,
+        }
     }
 
     pub(crate) fn owned(data: Vec<u8>) -> Self {
@@ -36,6 +44,17 @@ impl<'a> Bytes<'a> {
             Storage::File(data) => Self::new(&data[range]),
             _ => Self::copy(&self[range]),
         }
+    }
+
+    pub(crate) fn shared_slice(&self, range: Range<usize>) -> Self {
+        let (data, offset) = match &self.0 {
+            Storage::Shared(data) => (data, 0),
+            Storage::View(data, span) => (data, span.start as usize),
+            _ => return self.slice(range),
+        };
+        let part = &self[range.clone()];
+        let Ok(end) = u32::try_from(offset + range.end) else { return Self::copy(part) };
+        Self(Storage::View(data.clone(), (offset + range.start) as u32..end))
     }
 
     fn copy(data: &[u8]) -> Self {
@@ -68,6 +87,7 @@ impl Deref for Bytes<'_> {
             Storage::File(data) => data,
             Storage::Short(data, count) => &data[..usize::from(*count)],
             Storage::Shared(data) => data,
+            Storage::View(data, span) => &data[span.start as usize..span.end as usize],
         }
     }
 }
@@ -162,6 +182,23 @@ impl Object<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn views_share_the_decoded_buffer_while_ordinary_objects_still_copy() {
+        let bytes = Bytes::owned((0..100).collect());
+        let table = bytes.shared_slice(10..80);
+        let part = table.shared_slice(2..36);
+        assert_eq!(part.as_ptr(), bytes[12..].as_ptr());
+        assert_eq!(&*part, &bytes[12..46]);
+        assert!(part.borrowed().is_none());
+        let word = part.slice(1..5);
+        assert!(matches!(word.0, Storage::Short(..)));
+        assert_eq!(&*word.shared_slice(1..3), &[14, 15]);
+        let copy = part.slice(1..32);
+        assert_ne!(copy.as_ptr(), part[1..].as_ptr());
+        assert_eq!(&*copy, &bytes[13..44]);
+        assert_eq!(size_of::<Bytes<'_>>(), 24);
+    }
 
     #[test]
     fn a_part_of_decoded_data_does_not_keep_all_of_it() {
