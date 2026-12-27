@@ -53,6 +53,18 @@ pub fn order(parts: &[Part]) -> Option<Vec<usize>> {
     Some(order)
 }
 
+#[inline(never)]
+fn skip_expired_blocks(mut parts: &[Part], timestamp: f64) -> &[Part] {
+    while let Some((group, rest)) = parts.split_first_chunk::<16>() {
+        if group.iter().fold(false, |any, part| any | (timestamp < part.end + GAP)) {
+            break;
+        }
+        parts = rest;
+    }
+    parts
+}
+
+#[inline]
 pub fn playback_parts(parts: &[Part], timestamp: f64, is_playing: bool, previous: Option<&Selection>) -> Selection {
     if let Some(previous) = previous
         && previous.is_playing == is_playing
@@ -61,11 +73,19 @@ pub fn playback_parts(parts: &[Part], timestamp: f64, is_playing: bool, previous
     {
         return previous.clone();
     }
+    if parts.len() < 32 {
+        return select_parts(parts, timestamp, is_playing, 0);
+    }
+    let pending = skip_expired_blocks(parts, timestamp);
+    select_parts(pending, timestamp, is_playing, parts.len() - pending.len())
+}
+
+fn select_parts(parts: &[Part], timestamp: f64, is_playing: bool, skipped: usize) -> Selection {
     let mut selected: Vec<Selected> = Vec::new();
     let mut valid_until = f64::INFINITY;
     let mut end: Option<f64> = None;
     let mut earliest_start = 0.0;
-    for (index, part) in parts.iter().enumerate() {
+    for (offset, part) in parts.iter().enumerate() {
         let start = larger(earliest_start, part.start);
         if !(start < part.end && timestamp < part.end + GAP) {
             continue;
@@ -82,7 +102,7 @@ pub fn playback_parts(parts: &[Part], timestamp: f64, is_playing: bool, previous
         let clipped = (start != part.start).then_some(start);
         // Swift keeps the part itself when the two are equal, so its own zero keeps its sign.
         let clipped_start = if clipped == part.clipped_start { part.clipped_start } else { clipped };
-        selected.push(Selected { index, clipped_start });
+        selected.push(Selected { index: skipped + offset, clipped_start });
         end = Some(part.end);
         if is_ahead {
             break;
@@ -102,7 +122,15 @@ pub fn for_seek(selection: Selection, target: f64, duration: f64) -> Selection {
     }
 }
 
+#[inline]
 pub fn playable_buffer(parts: &[Part], timestamp: f64) -> Buffer {
+    if parts.len() < 32 {
+        return measure_buffer(parts, timestamp);
+    }
+    measure_buffer(skip_expired_blocks(parts, timestamp), timestamp)
+}
+
+fn measure_buffer(parts: &[Part], timestamp: f64) -> Buffer {
     let mut duration = 0.0;
     let mut end: Option<f64> = None;
     for part in parts {
