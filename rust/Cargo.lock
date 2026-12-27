@@ -566,6 +566,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-instant-page-theme"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-isolated-frame"
 version = "0.1.0"
 
