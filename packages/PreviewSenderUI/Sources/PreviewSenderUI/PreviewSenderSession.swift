@@ -1136,8 +1136,9 @@ private final class PreviewSenderSession {
         let current = capturePendingAction()
         FeatureFilePanelsHooks.filePanel(allowMultiple: key == nil, for: context.window, analyticsContext: analyticsContext) { [weak self] paths in
             guard let self, let paths, !paths.isEmpty, current(), self.canAcceptAdditionalMedia() else { return }
-            guard let key else { return self.insertAdditionUrls(paths.map { URL(fileURLWithPath: $0) }, route: .addPicker) }
-            let url = URL(fileURLWithPath: paths[0])
+            let urls = self.attachableFiles(paths)
+            guard let url = urls.first else { return }
+            guard let key else { return self.insertAdditionUrls(urls, route: .addPicker) }
             guard !self.renderWait.isRendering, let old = self._urls.first(where: { self.attachmentEdits.key($0) == key }), !self._urls.contains(url) else { return }
             if self.editedVideos.removeValue(forKey: old) != nil { PendingVideoRenders.shared.cancel(path: old.path) }
             self.updateAttachments { $0.replace(old, with: url, keepsPreview: false) }
@@ -1148,7 +1149,16 @@ private final class PreviewSenderSession {
         let dropAction = heldDrop
         heldDrop = nil
         guard !pendingActions.isClosed, !sent, canAcceptAdditionalMedia(), !paths.isEmpty, dropAction?.takeIfCurrent() == true else { return }
-        insertAdditionUrls(paths.map { URL(fileURLWithPath: $0) }, route: .addDrop)
+        let urls = attachableFiles(paths)
+        if !urls.isEmpty { insertAdditionUrls(urls, route: .addDrop) }
+    }
+
+    private func attachableFiles(_ paths: [String]) -> [URL] {
+        var rejectedSize: Int64?
+        let readable = readableFiles(paths.map { URL(fileURLWithPath: $0) }) { [context] in LoomAppUI.infoAbove($0, for: context.window) }
+        let urls = sendableFiles(readable, context: context) { rejectedSize = $0 }
+        if let rejectedSize { AppActions.perform(.featureShowFileLimit, context, rejectedSize) }
+        return urls
     }
 
     private func capturePendingAction() -> () -> Bool {

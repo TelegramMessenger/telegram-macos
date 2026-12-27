@@ -4,6 +4,7 @@ import ChatHistoryModel
 import FeatureNavigation
 import Foundation
 import ImageCanvasUI
+import LoomCore
 import InputDataUI
 import LoomUI
 import Postbox
@@ -71,6 +72,35 @@ final class SendWindowWiringTests: WiringTestCase {
             (modal.screen.host() as AttachmentComposer?)?.close()
             XCTAssertEqual(try copies(), [])
         }
+    }
+
+    func testAFileAddedInTheSendWindowIsCheckedAsOneAttachedToTheChat() throws {
+        let context = try start(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context), directory = try folder()
+        let note = directory.appendingPathComponent("note.txt"), large = directory.appendingPathComponent("large.bin")
+        let second = directory.appendingPathComponent("second.txt"), gone = directory.appendingPathComponent("gone.txt")
+        try Data([1]).write(to: note)
+        try Data(count: 11).write(to: large)
+        try Data([2]).write(to: second)
+        var refused: Int64?
+        AppActions.register(.featureFileSizeLimitExceed) { _, size in size <= 10 }
+        AppActions.register(.featureShowFileLimit) { _, size in refused = size }
+        defer {
+            AppActions.unregister(.featureFileSizeLimitExceed)
+            AppActions.unregister(.featureShowFileLimit)
+        }
+        LoomInterfaceActions.install(libraries, host: LoomInterfaceHost(window: { [window] _ in window }, account: { _ in nil }, menu: { [environment] _ in (environment.context, nil) }))
+        AppData.install(libraries, backend: AppData.backend { nil })
+        let modal = try XCTUnwrap(LoomScreens.modal("media.preview_sender", context: context, state: ["asMedia": false], native: ["interaction": chat, "urls": [note]]))
+        modal.screen.libraries = modal.screen.libraries.map(libraries.merged)
+        LoomScreens.present(modal, for: window)
+        func count() -> Value? { if case let .record(session) = modal.screen.loomView?.runtime.value(of: "session") { session["mediaCount"] } else { nil } }
+        waitUntil("the window has its file") { count() == .int(1) }
+        let view = try XCTUnwrap(modal.screen.loomView)
+        waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
+        view.handle("dropped", [.list([.string(large.path), .string(gone.path), .string(second.path)])])
+        waitUntil("the dropped files arrive") { count() != .int(1) }
+        XCTAssertEqual(count(), .int(2))
+        XCTAssertEqual(refused, 11)
     }
 
     func testTheSendWindowKeepsTheFilesTheChatNoLongerTakes() throws {
