@@ -109,10 +109,16 @@ component GalleryControlsBar(author, tools, hover = "") {
                         .accessibility("", role: "none").id("name")
                 }.frame(height: row / 2 - 2)
                 ZStack(alignment: .topLeading) {
-                    Label(text: author.date, role: "list", tone: hover == "date" ? "onColor" : "onColorDim").lineLimit(1)
-                        .onHover { emit("galleryHover", "date", hovering) }
-                        .onTap { emit("galleryDate") }
-                        .accessibility(author.date, role: "button").id("date")
+                    if author.dateLink == false {
+                        ZStack {
+                            Label(text: author.date, role: "list", tone: "onColorDim").lineLimit(1).id("date")
+                        }.cursor("arrow").onTap {}.accessibility(role: "none")
+                    } else {
+                        Label(text: author.date, role: "list", tone: hover == "date" ? "onColor" : "onColorDim").lineLimit(1)
+                            .onHover { emit("galleryHover", "date", hovering) }
+                            .onTap { emit("galleryDate") }
+                            .accessibility(author.date, role: "button").id("date")
+                    }
                 }.frame(height: row / 2 - 2)
             }.frame(maxWidth: textWidth).margin(leading: textLeft, top: top)
         } else {

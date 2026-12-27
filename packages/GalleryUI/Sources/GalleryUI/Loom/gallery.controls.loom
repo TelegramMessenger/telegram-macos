@@ -130,11 +130,14 @@ func mediaTitle(entry, index, total) {
 
 func authorPeer() = data.author.id != nil && person.id == data.author.id ? person : nil
 func authorTitle() = authorPeer().title ?? ""
-func author() = [
-    "heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3,
-    "name": shortName(authorTitle()), "title": authorTitle(), "avatar": authorPeer().avatar ?? "",
-    "date": authorPeer() == nil ? "" : authorDate(data.author)
-]
+func author() {
+    let date = authorPeer() == nil ? "" : authorDate(data.author)
+    return [
+        "heading": mediaTitle(data.entry, strip.index, strip.total), "headingWidth": viewWidth / 3,
+        "name": shortName(authorTitle()), "title": authorTitle(), "avatar": authorPeer().avatar ?? "",
+        "date": date, "dateLink": date != "" && data.entry.kind != "photo"
+    ]
+}
 func stripWidth() = count(strip.items) > 1 ? min(400, count(strip.items) * 44 + (strip.selectedKey == nil ? 0 : 40)) : 0
 func tools() = ["width": viewWidth, "stripWidth": stripWidth(),
     "zoom": shown.zoom, "zoomIn": canZoomIn(), "zoomOut": canZoomOut(), "rotate": shown.rotate, "save": shown.fastSave, "share": canShare(), "more": !ad()]
@@ -185,7 +188,7 @@ on galleryClose() { ui.publish("close") }
 on galleryAuthor() {
     if authorPeer() != nil { ui.publish("openInfo") }
 }
-on galleryDate() { ui.publish("openMessage") }
+on galleryDate() { if author().dateLink { ui.publish("openMessage") } }
 on galleryHover(part, hovering) { hover = hovering ? part : (hover == part ? "" : hover) }
 on galleryTool(id) {
     if id == "zoomOut" {
