@@ -35,3 +35,33 @@ test "nothing shows before the participant loads" {
     expect(!element("tag_input").exists)
     expect(!element("tag_info").exists)
 }
+
+test "restoring the old member tag during a save needs a second write" {
+    scenario("slowSave")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    handle("input", args: ["tag_input", "Designer"])
+    handle("primary")
+    expectCall("peers.setMemberRank", count: 1)
+    expectCall("peers.setMemberRank", args: ["10", "20", "Lead"])
+    advance(500)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+    expect(tagInput == "Designer" && !button.loading && button.enabled)
+    handle("primary")
+    expectCall("peers.setMemberRank", args: ["10", "20", "Designer"])
+    expectCall("ui.done", count: 1)
+}
+
+test "closing during a save ignores a late member tag reply" {
+    scenario("slowSave")
+    handle("input", args: ["tag_input", "Lead"])
+    handle("primary")
+    expect(button.loading)
+    expectCall("peers.setMemberRank", args: ["10", "20", "Lead"], count: 1)
+    handle("willDisappear")
+    advance(500)
+    expect(initialTag == "Designer")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+}
