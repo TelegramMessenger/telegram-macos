@@ -57,7 +57,7 @@ public final class MainTabContainerHost {
     public private(set) var tabBarHidden = false
     public var didChangedIndex: (Int) -> Void = { _ in }
     public var didReorderTabs: () -> Void = {}
-    public var presentSeparately: ((LoomScreenHost) -> Bool)?
+    var requestSelection: (LoomScreenHost, @escaping () -> Void) -> Void = { _, select in select() }
     public var didChangeTabs: () -> Void = {}
     public var identifyTab: (LoomScreenHost) -> String? = { _ in nil }
     public var allowsTabReordering = false {
@@ -157,15 +157,9 @@ public final class MainTabContainerHost {
     }
 
     public func select(index: Int) {
-        let valid = tabs.indices.contains(index)
-        let currentMatches = valid && current === tabs[index].controller
-        if surface.select(index: index, count: tabs.count, selectedIndex: selectedTabIndex, currentMatches: currentMatches) {
-            return
-        }
-        guard valid else {
-            return
-        }
-        if index != selectedTabIndex || !currentMatches {
+        let currentMatches = tabs.indices.contains(index) && current === tabs[index].controller
+        if surface.chrome?.select(index: index, count: tabs.count, selectedIndex: selectedTabIndex, currentMatches: currentMatches) != true,
+           index != selectedTabIndex || !currentMatches {
             selectTab(at: index)
         }
     }
@@ -174,10 +168,14 @@ public final class MainTabContainerHost {
         guard tabs.indices.contains(index) else {
             return
         }
-        if presentSeparately?(tabs[index].controller) == true { surface.reload(); return }
-        stack.select(index)
-        surface.reload()
-        show(tabs[index], index: index)
+        let target = tabs[index].controller
+        requestSelection(target) { [weak self, weak previous = current, weak target] in
+            guard let self, self.current === previous, let target, let index = self.index(of: target) else { return }
+            self.stack.select(index)
+            self.surface.reload()
+            self.show(self.tabs[index], index: index)
+        }
+        if current !== target { surface.reload() }
     }
 
     public func repeatTab() {

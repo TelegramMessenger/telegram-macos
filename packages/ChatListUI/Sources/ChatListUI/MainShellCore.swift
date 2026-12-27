@@ -65,7 +65,9 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         settings = LoomScreens.controller("settings.root", context: context) as? LoomScreenHost ?? LoomScreenHost()
         phoneCalls = LoomScreens.controller("calls.recent", context: context) as? LoomScreenHost ?? LoomScreenHost()
         navigation = LoomNavigationHost(chatPage, context.window)
-        tabController.presentSeparately = { [weak self] controller in self?.presentSeparately(controller) ?? false }
+        tabController.requestSelection = { [weak self] tab, select in
+            if let self, !self.presentSeparately(tab) { leavingSettings(for: tab, select) }
+        }
     }
 
     deinit {
@@ -154,8 +156,10 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
         case "returnSidebar": returnSidebar()
         case "closeRoot": context.bindings.rootNavigation().close()
         case "focusTab":
-            if tabController.current === settings { tabController.select(index: chatIndex) }
-            (tabController.current === navigation ? navigation.controller : tabController.current)?.focusSearch(animated: args.first?.isTruthy == true, text: args.last?.asString)
+            leavingSettings(for: navigation) { [self] in
+                if tabController.current === settings { showChatList() }
+                (tabController.current === navigation ? navigation.controller : tabController.current)?.focusSearch(animated: args.first?.isTruthy == true, text: args.last?.asString)
+            }
         case "openChat":
             if let index = args.first?.asInt { activeList?.openChat(index, force: args.last?.isTruthy == true) }
         case "downloadSearch": activeList?.makeDownloadSearch()
@@ -236,13 +240,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
             self.resize()
         }))
 
-        tabController.didChangedIndex = { [weak self] index in
-            guard let self else { return }
-            self.updateTabNavigation(index)
-            self.updateTabBarVisibility()
-            self.updateChatListBottomOverlays()
-            self.tabWasUsed(self.tabController.current)
-        }
+        tabController.didChangedIndex = { [weak self] in self?.updateTabNavigation($0) }
     }
 
     private func observeTabs() {
@@ -350,35 +348,43 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     }
 
     private func returnSidebar() {
-        let sidebar = settingsReturnTab
+        let index = settingsReturnTab.flatMap(tabController.index(of:)) ?? chatIndex
         forgetSidebar()
-        let index = (0 ..< tabController.count).first(where: { tabController.tab(at: $0).controller === sidebar }) ?? chatIndex
         previousTab = tabController.tab(at: index).controller
         tabController.select(index: index)
+    }
+
+    private func returnsToChat(_ tab: LoomScreenHost) -> Bool {
+        tab === settings ? context.layout == .single : previousTab === settings
+    }
+
+    private func leavingSettings(for tab: LoomScreenHost, _ leave: @escaping () -> Void) {
+        let pages = context.bindings.rootNavigation()
+        guard tab !== tabController.current, returnsToChat(tab), let index = pages.stack.lastIndex(where: isChatPane) else { return leave() }
+        pages.replacing(keeping: index + 1, leave)
     }
 
     private func updateTabNavigation(_ index: Int) {
         let entered = tabController.tab(at: index).controller, previous = previousTab
         tabWillEnter(entered, from: previous)
-        if previous === settings || entered === settings { updateSettingsPane(entering: entered === settings, from: previous) }
+        let pages = context.bindings.rootNavigation()
+        if returnsToChat(entered) {
+            forgetSidebar()
+            if let index = pages.stack.lastIndex(where: isChatPane) { pages.to(index: index) }
+        } else if entered === settings {
+            settingsReturnController = pages.stack.last { !$0.removeAfterDisapper && $0.stake.keepLeft == 0 }
+            settingsReturnTab = previous ?? navigation
+            if let entry = LoomScreens.controller("settings.general", context: context) as? LoomScreenHost {
+                settingsEntry = entry
+                pages.push(entry, false)
+            }
+        }
         tabDidEnter(entered, from: previous)
         previousTab = entered
         layoutChanged()
-    }
-
-    private func updateSettingsPane(entering: Bool, from previous: LoomScreenHost?) {
-        let navigation = context.bindings.rootNavigation()
-        guard entering, context.layout != .single else {
-            forgetSidebar()
-            if let index = navigation.stack.lastIndex(where: isChatPane) { navigation.to(index: index) }
-            return
-        }
-        settingsReturnController = navigation.stack.last { !$0.removeAfterDisapper && $0.stake.keepLeft == 0 }
-        settingsReturnTab = previous ?? self.navigation
-        if let entry = LoomScreens.controller("settings.general", context: context) as? LoomScreenHost {
-            settingsEntry = entry
-            navigation.push(entry, false)
-        }
+        updateTabBarVisibility()
+        updateChatListBottomOverlays()
+        tabWasUsed(tabController.current)
     }
 
     private var activeList: ChatListSession<Context>? {
@@ -423,10 +429,12 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     public func showComposeMenu() { chatList.pane.showComposeMenu() }
 
     public func selectChatFilter(_ id: Int32?) {
-        chatList.updateFilter { $0.withUpdatedFilterId(id) }
-        showChatList()
-        navigation.close(animated: true)
-        if context.layout == .single { context.bindings.rootNavigation().close(animated: true) }
+        leavingSettings(for: navigation) { [self] in
+            chatList.updateFilter { $0.withUpdatedFilterId(id) }
+            showChatList()
+            navigation.close(animated: true)
+            if context.layout == .single { context.bindings.rootNavigation().close(animated: true) }
+        }
     }
 
     public func isCanMinimisize() -> Bool { tabController.current === settings || keepsTab(tabController.current) }
