@@ -50,7 +50,8 @@ final class QrStudioGiftPatternView: QrStudioBackgroundContent {
     private var isVisible = true
 
     private static func places(_ numbers: [Double]) -> [Double]? {
-        telegram_particles_gifts(0, numbers, numbers.count * 8).bytes?.withUnsafeBytes { Array($0.bindMemory(to: Double.self)) }
+        guard let bytes = telegram_particles_gifts(0, numbers, numbers.count * 8).bytes.map(Array.init) else { return nil }
+        return stride(from: 0, to: bytes.count - bytes.count % 8, by: 8).map { at in Double(bitPattern: (0 ..< 8).reduce(0) { $0 | UInt64(bytes[at + $1]) << UInt64($1 * 8) }) }
     }
 
     static func canonicalExportItems(size: CGSize) -> [QrStudioExportPatternItem] {
