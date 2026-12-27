@@ -82,7 +82,7 @@ impl CharacterMap {
         if depth >= 4 {
             return None;
         }
-        let bytes = file.data(stream)?;
+        let bytes = file.kept_data(stream)?;
         let base = stream.dictionary.get("UseCMap");
         let mut map = file
             .stream(base)
