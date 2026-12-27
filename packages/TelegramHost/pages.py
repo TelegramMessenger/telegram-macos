@@ -104,8 +104,8 @@ class Code:
                     binding = r'let \w+(?:: [^=]+?)? = ' + body[1] + r'\.'
                     inputs = re.findall(binding + r'(native|peer)\("(\w+)"[^)]*\)(?!\s*\?\?)', guards)
                     needed.update(key for lookup, key in inputs if key not in supplied[lookup])
-                    slots = re.findall(binding + r'state\["(\w+)"\]([^,]*)', guards)
-                    needed.update(key for key, suffix in slots if key not in sample["state"] and "??" not in suffix)
+                    direct_state = binding + r'state\["(\w+)"\](?:\??\.\w+)*(?:\([\w.():]+\))?\s*(?=,|$)'
+                    needed.update(key for key in re.findall(direct_state, guards) if key not in sample["state"])
         return sorted(needed)
 
     def unset(self):

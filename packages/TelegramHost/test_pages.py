@@ -355,6 +355,19 @@ final class Host {
 """}
         self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["communityId"])
 
+    def test_alternative_state_lookups_do_not_make_either_key_required(self):
+        code = pages.Code.__new__(pages.Code)
+        code.linked = {"Host.swift": """
+final class Host {
+    init?(_ args: LoomScreenArguments) {
+        guard let a = args.state["a"]?.asString ?? args.state["b"]?.asString,
+              let id = args.state["id"],
+              let title = args.state["title"]?.asString.flatMap { lookup($0, id) } ?? fallback else { return nil }
+    }
+}
+"""}
+        self.assertEqual(code.natives({}, 'meta host = "Media.Host"'), ["id"])
+
     def test_refusals_scan_linked_sources_once_for_different_hosts(self):
         code = pages.Code.__new__(pages.Code)
         code.linked = Mock(wraps={"Other.swift": "class Other {}", "Host.swift": """
