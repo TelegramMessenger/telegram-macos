@@ -114,6 +114,20 @@ final class PageWiringTests: WiringTestCase {
             }
             waitUntil("\(name) says \(reason.text)") { failure == reason }
         }
+
+        watch("invite.privacyLimited", asModal: true)
+        let team = TelegramGroup(id: PeerId(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(5)), title: "Team", photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0)
+        _ = context.account.postbox.transaction { $0.updatePeersInternal([team]) { $1 } }.start()
+        let page = try XCTUnwrap(LoomScreens.configuration("group.create", account: context, state: [:])?.hosts.first as? any LoomPageBackend)
+        XCTAssertTrue(page.write(try XCTUnwrap(LoomWriteRequest(.createGroup, ["Team", ["77"], .null, "", false, false])), LoomCall(trust: .app) { _, _ in }, context.loomAppData))
+        waitUntil("The group is asked for") { server.requestCount == 1 }
+        let first = Api.Message.messageService(.init(flags: 0, id: 1, fromId: nil, peerId: .peerChat(.init(chatId: 5)), savedPeerId: nil, replyTo: nil, date: 0, action: .messageActionChatCreate(.init(title: "Team", users: [])), reactions: nil, ttlPeriod: nil))
+        let updates = Api.Updates.updates(.init(updates: [.updateNewMessage(.init(message: first, pts: 1, ptsCount: 1))], users: [], chats: [], date: 0, seq: 0))
+        let answer = Api.messages.InvitedUsers.invitedUsers(.init(updates: updates, missingInvitees: [.missingInvitee(.init(flags: 1, userId: 77))]))
+        server.pending.swap([]).first?.completed(.success(.init(result: BoxedMessage(answer), info: .init(timestamp: 0, networkType: 0, duration: 0))))
+        waitUntil("The window opens") { !OpenedScreen.opened.isEmpty }
+        XCTAssertEqual(OpenedScreen.opened.map { [$0.state["peerId"], $0.state["ids"]] }, [[.int(Int(team.id.toInt64())), [.int(77)]]])
+        XCTAssertEqual(OpenedScreen.opened.first?.native("forbidden"), [TelegramForbiddenInvitePeer(peer: EnginePeer(sam), canInviteWithPremium: true, premiumRequiredToContact: false)])
     }
 
     func testChannelReactionsShowsTheRequiredBoostLevel() throws {

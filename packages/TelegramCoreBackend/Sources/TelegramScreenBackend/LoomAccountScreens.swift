@@ -20,6 +20,13 @@ public extension LoomAppDataAppBackend {
     }
 }
 
+extension MemberInviteFailure {
+    public func show(for peerId: PeerId, context: any AccountContextProtocol) {
+        guard case let .privacy(ids, forbidden) = self else { return }
+        LoomScreens.open("invite.privacyLimited", context: context, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids.map { .int(Int($0.toInt64())) })], native: ["forbidden": forbidden], presentation: .modal)
+    }
+}
+
 extension LoomPeerAvatars {
     public static func source(_ call: LoomCall, account: Account) -> (any LoomPeerAvatarSource)? {
         guard let screen = call.ownerScreen else { return nil }
@@ -49,7 +56,7 @@ extension LoomAppDataAccountHooks {
         secretText = { ($1.origin as? LoomView)?.secretField($0).text ?? "" }
         pendingUpgrade = { [weak context] signal in context.map { pendingToast(signal, for: $0.hostWindow) } ?? signal }
         pending = { [weak context] signal, call in (call.hostWindow ?? context?.hostWindow).map { pendingToast(signal, for: $0, shouldPresent: { !call.isCancelled }) } ?? signal }
-        openPrivacyLimited = { [weak context] id, ids, forbidden in if let context { LoomScreens.open("invite.privacyLimited", context: context, state: ["peerId": .int(Int(id.toInt64())), "ids": .list(ids.map { .int(Int($0.toInt64())) })], native: ["forbidden": forbidden], presentation: .modal) } }
+        showInviteFailure = { [weak context] in if let context { $0.show(for: $1, context: context) } }
         requestPassword = { [weak context] title, desc, call, check in
             guard let context else { return }
             LoomScreens.present("input.password", context: context, state: ["promptTitle": .record(["text": .string(title)]), "description": .string(desc)], native: ["check": { check($0) |> mapError { switch $0 { case .wrong: "wrong" case .generic: "" case let .custom(m): m } } } as (String) -> Signal<Never, String>], window: call.hostWindow ?? context.hostWindow)

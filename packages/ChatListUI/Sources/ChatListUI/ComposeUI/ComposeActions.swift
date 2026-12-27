@@ -46,7 +46,7 @@ public func createGroup<Context: AccountContextProtocol>(with context: Context, 
         state: ["initialPeers": .list(selectedPeers.map { .string(String($0.toInt64())) })],
         native: ["title": L.compose.selectUsers, "okTitle": L.compose.next], onResult: { value in
             guard let ids = value.asList else { return }
-            startGroupCreation(with: context, selectedPeers: ids.compactMap { Int64($0.text).map(PeerId.init) }, requires: [], reportErrors: true, navigation: navigation, onCreate: { _ in })
+            createGroupDirectly(with: context, selectedPeers: ids.compactMap { Int64($0.text).map(PeerId.init) }, navigation: navigation)
         }) as? LoomScreenController else { return }
     navigation = showCompose(members, skinPresentation: "group.create", context: context)
 }
@@ -65,11 +65,11 @@ private func presentedModally(_ navigation: LoomNavigationHost?, context: any Ac
     return navigation
 }
 
-private func pushGroupCreation(context: any AccountContextProtocol, navigation: LoomNavigationHost? = nil, members: [PeerId], name: String = "", requires: CreateGroupRequires = [], supergroup: Bool = false, reportErrors: Bool = false, created: @escaping (PeerId?) -> Void) -> Bool {
+private func pushGroupCreation(context: any AccountContextProtocol, navigation: LoomNavigationHost? = nil, members: [PeerId], name: String = "", requires: CreateGroupRequires = [], supergroup: Bool = false, created: @escaping (PeerId?) -> Void) -> Bool {
     let flow = AnalyticsFlow<AnalyticsFlows.CreateGroup>(engine: context.engine)
     let ids = Value.list(members.map { .string(String($0.toInt64())) })
     guard let page = LoomScreens.controller("group.create", context: context, state: [
-        "name": .string(name), "reportErrors": .bool(reportErrors), "peerIds": ids, "initialPeers": ids,
+        "name": .string(name), "peerIds": ids, "initialPeers": ids,
         "requiresUsername": .bool(requires.contains(.username)), "requiresForum": .bool(requires.contains(.forum)),
         "supergroup": .bool(supergroup)
     ], native: ["publish": { (result: Value) in
@@ -85,12 +85,8 @@ private func pushGroupCreation(context: any AccountContextProtocol, navigation: 
     return true
 }
 
-public func createGroupDirectly<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId] = [], requires: CreateGroupRequires = [], onCreate: @escaping (PeerId) -> Void = { _ in }) {
-    startGroupCreation(with: context, selectedPeers: selectedPeers, requires: requires, reportErrors: false, onCreate: onCreate)
-}
-
-private func startGroupCreation<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId], requires: CreateGroupRequires, reportErrors: Bool, navigation: LoomNavigationHost? = nil, onCreate: @escaping (PeerId) -> Void) {
-    _ = pushGroupCreation(context: context, navigation: navigation, members: selectedPeers, requires: requires, reportErrors: reportErrors, created: { [weak navigation] peerId in
+public func createGroupDirectly<Context: AccountContextProtocol>(with context: Context, selectedPeers: [PeerId] = [], requires: CreateGroupRequires = [], navigation: LoomNavigationHost? = nil, onCreate: @escaping (PeerId) -> Void = { _ in }) {
+    _ = pushGroupCreation(context: context, navigation: navigation, members: selectedPeers, requires: requires, created: { [weak navigation] peerId in
         guard let peerId else { return }
         presentedModally(navigation, context: context)?.modal?.close()
         context.openChat(.peer(peerId))

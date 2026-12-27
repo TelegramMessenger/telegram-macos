@@ -46,6 +46,17 @@ test "a new group without auto-delete says so" {
     expectCall("peers.createGroup", args: ["Friends", peerIds, 0, "", requiresForum, supergroup || requiresForum], count: 1)
 }
 
+test "a refused group says why and can be tried again" {
+    scenario("error")
+    set(name: "Weekend trip")
+    handle("done")
+    advance(25)
+    expectCall("peers.createGroup", count: 1)
+    expectCall("ui.publish", args: [nil], count: 1)
+    expectCall("ui.info", args: ["Sorry, you can't create a group with these users due to their privacy settings."], count: 1)
+    expect(!creating && !bar.loading)
+}
+
 test "no members" {
     set(suggestedMembers: [["user": ["firstName": "Me"]]])
     handle("change", args: ["suggestedMembers"])
