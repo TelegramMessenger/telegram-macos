@@ -119,6 +119,7 @@
   "PhotoEditing -> TelegramRust": "Photo cropping, rotation and pixel transposition run on the crate photo-editing in the one Rust library of the app",
   "ChatHistoryPosition -> small package": "Thin Swift border over the Rust chat-position and chat-changes crates, shared by ChatCore and ChatUI",
   "InstantPageDocument -> MessageTypes": "Reads what each kind of rich text means by the one rule of messages",
+  "InstantPageRendering -> ChatModeTypes": "Linux and Windows take the metrics and spans of an article line from the portable text line kept there",
   "InstantPageRendering -> MessageTypes": "Reads what each kind of rich text means by the one rule of messages",
   "ChatCore -> LockdownDialogs": "Asks before a chat is deleted itself instead of through a closure of ChatUI",
   "BusinessUI -> HiddenChats": "Leaves hidden chats out of the recipients of a greeting or away message.",
