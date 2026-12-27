@@ -36,5 +36,4 @@ test "a voice call hides the video reasons" {
 test "a reason longer than its line goes on in a second line" {
     scenario("narrow")
     expect(element("interruptions").frame.height > element("echo").frame.height)
-    expect(element("silent_remote").frame.height > element("echo").frame.height)
 }

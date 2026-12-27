@@ -6,6 +6,6 @@
     "video": {"state": {"video": true, "picked": ["pixelated_video", "echo"], "comment": "The picture froze twice"}},
     "nologs": {"state": {"picked": ["dropped"], "logs": false}},
     "dark": {"theme": "dark", "state": {"video": true, "picked": ["noise"]}},
-    "narrow": {"width": 300}
+    "narrow": {"width": 260}
   }
 }
