@@ -20,8 +20,11 @@ pub fn lower(text: &str) -> String {
     if text.is_ascii() {
         return text.to_ascii_lowercase();
     }
+    let prefix = text.bytes().take_while(u8::is_ascii).count();
     let mut result = String::with_capacity(text.len());
-    result.extend(text.chars().flat_map(char::to_lowercase));
+    result.push_str(&text[..prefix]);
+    result.make_ascii_lowercase();
+    result.extend(text[prefix..].chars().flat_map(char::to_lowercase));
     result
 }
 
@@ -30,7 +33,9 @@ fn simple(text: &str) -> bool {
 }
 
 pub(crate) fn normalized(text: &str) -> Cow<'_, str> {
-    if simple(text) {
+    if simple(text)
+        || text.chars().all(|c| matches!(c as u32, 0..=127 | 0x200d | 0x4e00..=0x9fff | 0xfe0f | 0x1f000..=0x1faff))
+    {
         return text.into();
     }
     let mut result = Vec::with_capacity(text.len());
