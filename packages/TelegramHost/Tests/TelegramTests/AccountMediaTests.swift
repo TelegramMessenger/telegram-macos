@@ -1284,7 +1284,7 @@ final class AccountMediaTests: XCTestCase {
         try installPlugin()
         let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
         LoomPresentedWindow.presenter = presenter
-        defer { LoomPresentedWindow.presenter = former }
+        defer { LoomPresentedWindow.presenter = former; try? runtime.registry.remove("test.clock") }
         XCTAssertTrue(Self.wait { !runtime.contributions(LoomPluginPoint.floatingPanel).isEmpty })
         let item = try XCTUnwrap(runtime.contributions(LoomPluginPoint.floatingPanel).first), parent = PortableWindow(size: CGSize(width: 800, height: 600))
         let panels = LoomPluginPanels(parent: parent, persistence: Self.folder.appendingPathComponent("panels.json"), theme: { .light }, dock: { _, _ in false })
