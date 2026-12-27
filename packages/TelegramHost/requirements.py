@@ -113,7 +113,15 @@ def linux_problems(tools, libraries):
         packages.append(TOOL_PACKAGES["pkg-config"])
     else:
         missing = []
-        for name in libraries:
+        to_check = libraries
+        if len(libraries) > 1:
+            try:
+                result = subprocess.run(["pkg-config", "--exists", *libraries], capture_output=True)
+                if result.returncode == 0:
+                    to_check = ()
+            except OSError:
+                pass
+        for name in to_check:
             try:
                 result = subprocess.run(["pkg-config", "--exists", name], capture_output=True)
                 if result.returncode == 1:

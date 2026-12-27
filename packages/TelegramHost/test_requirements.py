@@ -11,6 +11,21 @@ import requirements
 
 @unittest.skipUnless(sys.platform == "linux" and shutil.which("pkg-config"), "requires Linux and pkg-config")
 class LinuxRequirementsTests(unittest.TestCase):
+    def test_pkg_config_checks_available_libraries_together(self):
+        libraries = {"a": ("liba", "a"), "b": ("libb", "b")}
+        with patch.object(requirements.shutil, "which", return_value="/bin/tool"), \
+                patch.object(requirements.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.assertEqual(requirements.linux_problems([], libraries), [])
+        run.assert_called_once_with(["pkg-config", "--exists", "a", "b"], capture_output=True)
+
+    def test_pkg_config_batch_failure_keeps_individual_diagnostics(self):
+        libraries = {"a": ("liba", "a"), "b": ("libb", "b")}
+        results = [subprocess.CompletedProcess([], code) for code in (1, 0, 1)]
+        with patch.object(requirements.shutil, "which", return_value="/bin/tool"), \
+                patch.object(requirements, "distribution", return_value={}), \
+                patch.object(requirements.subprocess, "run", side_effect=results):
+            self.assertIn("missing development files: b", requirements.linux_problems([], libraries))
+
     def test_pkg_config_launch_failure_does_not_recommend_libraries(self) -> None:
         import resource
 
