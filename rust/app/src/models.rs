@@ -12,6 +12,10 @@ const IDLE_POOL_LIMIT: usize = 4;
 const FORMAT_OBJ: u64 = 0;
 const FORMAT_STL: u64 = 1;
 const FORMAT_PLY: u64 = 2;
+const FORMAT_USDZ: u64 = 3;
+const FORMAT_USD: u64 = 4;
+const FORMAT_USDA: u64 = 5;
+const FORMAT_USDC: u64 = 6;
 
 const TAG_ERROR: u8 = 0;
 const TAG_DONE: u8 = 1;
@@ -24,6 +28,10 @@ fn format_name(code: u64) -> Option<&'static str> {
         FORMAT_OBJ => Some("obj"),
         FORMAT_STL => Some("stl"),
         FORMAT_PLY => Some("ply"),
+        FORMAT_USDZ => Some("usdz"),
+        FORMAT_USD => Some("usd"),
+        FORMAT_USDA => Some("usda"),
+        FORMAT_USDC => Some("usdc"),
         _ => None,
     }
 }
@@ -86,7 +94,8 @@ fn encode_result(result: Result<Payload, Error>) -> Vec<u8> {
 }
 
 fn may_need_resources(format: &str, data: &[u8]) -> bool {
-    format == "obj" && (data.windows(6).any(|window| window == b"mtllib") || data.contains(&b'\\'))
+    format.starts_with("usd")
+        || format == "obj" && (data.windows(6).any(|window| window == b"mtllib") || data.contains(&b'\\'))
 }
 
 pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -442,10 +451,37 @@ mod tests {
 
     #[test]
     fn refuses_short_and_bad_format_and_reads_triangle_obj() {
-        assert!(!is_done(read_sync(3, &packed_limits())));
+        assert!(!is_done(read_sync(7, &packed_limits())));
         assert!(!is_done(read_sync(0, &[0u8; 4])));
         let mut input = packed_limits();
         input.extend_from_slice(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
         assert!(is_done(read_sync(FORMAT_OBJ, &input)));
+    }
+
+    fn session_answer(format_code: u64, data: &[u8]) -> Vec<u8> {
+        let (format, limits, _) = parse_input(format_code, &packed_limits()).expect("format");
+        let channel = Arc::new(Channel::new());
+        assert!(dispatch_job(Job { format, limits, data: data.to_vec(), channel: Arc::clone(&channel) }));
+        let mut guard = channel.state.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            match guard.request.take() {
+                Some(Request::Finished(out)) => return out,
+                Some(_) => guard.reply = Some(Reply::Cancel),
+                None => guard = channel.signal.wait(guard).unwrap_or_else(PoisonError::into_inner),
+            }
+            channel.signal.notify_all();
+        }
+    }
+
+    #[test]
+    fn a_usda_triangle_is_read_and_the_deepest_one_is_refused_on_a_worker() {
+        let triangle = "def Mesh \"m\" {\npoint3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n\
+            int[] faceVertexCounts = [3]\nint[] faceVertexIndices = [0, 1, 2]\n}\n";
+        let file = format!("#usda 1.0\n{triangle}");
+        for code in [FORMAT_USDZ, FORMAT_USD, FORMAT_USDA, FORMAT_USDC] {
+            assert_eq!(session_answer(code, file.as_bytes())[0], TAG_DONE);
+        }
+        let deep = format!("#usda 1.0\n{}{triangle}{}", "def \"p\" {\n".repeat(5_000), "}\n".repeat(5_000));
+        assert_eq!(session_answer(FORMAT_USDA, deep.as_bytes()), vec![TAG_ERROR, error_code(Error::TooComplex)]);
     }
 }

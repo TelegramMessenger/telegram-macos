@@ -70,8 +70,8 @@ Every decode rejects:
 ## Extraction (`ModelPreviewImport`)
 
 `ModelPreviewReaders` is a portable target that reads static and animated models inside `ModelPreviewService` and has its tests on Linux:
-- **USD (`.usdz`, `.usd`, `.usda`, `.usdc`):** `USDZArchive` opens the stored archive, `USDAParser` and `USDCReader` read text and crate layers, and `USDStage` composes sublayers, inherits, variants, references and payloads from the archive or the folder of the model. `USDScene` walks the prims and reads meshes, basic shapes, `UsdPreviewSurface` materials, `Skeleton` prims, skin weights with `geomBindTransform` (the top 4 weights per vertex, normalized) and `SkelAnimation` translations, rotations and scales as per-joint TRS tracks.
-- **OBJ, STL and PLY:** `OBJReader` with MTL colors and textures, `STLReader` and `PLYReader` for text and binary files.
+- **USD (`.usdz`, `.usd`, `.usda`, `.usdc`):** `rust/models` opens the stored archive, reads text and crate layers, and composes sublayers, inherits, variants, references and payloads from the archive or the folder of the model. It walks the prims and reads meshes, basic shapes, `UsdPreviewSurface` materials, `Skeleton` prims, skin weights with `geomBindTransform` (the top 4 weights per vertex, normalized) and `SkelAnimation` translations, rotations and scales as per-joint TRS tracks.
+- **OBJ, STL and PLY:** `rust/models` reads them too, OBJ with MTL colors and textures, STL and PLY as text and binary files. `ModelReader` hands every format to it through `rust/app` and answers its requests for files and textures.
 - **Limits:** every reader counts vertices, triangles, meshes, joints, keyframes and nesting against `ModelPreviewLimits` while it reads, and ends in a `ModelReaderError`. `ModelPreviewImporter` gives them the files next to the model and a texture decoder (ImageIO).
 - **Texture downscaling:** textures exceeding `limits.maxTextureDimension` are downscaled to bounded RGBA8 bitmaps inside the XPC process before encoding.
 

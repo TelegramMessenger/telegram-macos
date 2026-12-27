@@ -1,4 +1,16 @@
 import Foundation
+import LoomModelPayload
+
+public struct ModelReaderResources {
+    public var file: (_ relativePath: String, _ maximumBytes: Int) -> Data?
+    public var texture: (_ data: Data, _ maximumDimension: Int) -> ModelPreviewPayload.Texture?
+
+    public init(file: @escaping (_ relativePath: String, _ maximumBytes: Int) -> Data? = { _, _ in nil },
+                texture: @escaping (_ data: Data, _ maximumDimension: Int) -> ModelPreviewPayload.Texture? = { _, _ in nil }) {
+        self.file = file
+        self.texture = texture
+    }
+}
 
 public extension ModelReaderResources {
     static func files(in directory: URL) -> (String, Int) -> Data? {

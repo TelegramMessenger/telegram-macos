@@ -217,47 +217,6 @@ final class ModelReaderTests: XCTestCase {
         }
     }
 
-    func testNumbersAreReadLikeSwiftReadsThem() {
-        var words = ["0", "-0", "-0.0", "7", "+1.5", ".5", "5.", "1e5", "1E+05", "2.5e-07", "1e-45", "1e+100", "16777217", "9007199254740993", "1.0000000596046448",
-                     "1.00000017881393432617", "3.4028236e+38", "00012.50", "0x1p3", "nan", "inf", "1_0", "abc", "-", "1.2.3", "1e", "1e+5x"]
-        for index in 1 ..< 400 {
-            let value = 1 / Float(index) - 0.3
-            words += ["\(value)", String(format: "%.6f", Double(value)), String(format: "%.9e", Double(value) * 1e-9), String(format: "%.17g", Double(value))]
-        }
-        for word in words {
-            let bytes = Array(" \(word) x".utf8)
-            var floats = ByteCursor(bytes), doubles = floats
-            XCTAssertEqual(floats.float(in: bytes.count)?.bitPattern, Float(word)?.bitPattern, word)
-            XCTAssertEqual(doubles.double(in: bytes.count)?.bitPattern, Double(word)?.bitPattern, word)
-            XCTAssertEqual(floats.offset, word.utf8.count + 1, word)
-            XCTAssertEqual(doubles.offset, word.utf8.count + 1, word)
-        }
-        for word in ["0", "12", "-7", "+3", "-", "", "1/2", "999999999999999999", "9223372036854775807", "9223372036854775808"] {
-            XCTAssertEqual(ByteCursor(Array(word.utf8)).integer(0 ..< word.utf8.count), Int(word), word)
-        }
-    }
-
-    func testNumbersOfTextUSDAreReadLikeSwiftReadsThem() throws {
-        let words = ["0", "-0", "1.5", "-2.25e-3", "1E+05", "0.1", ".5", "5.", "+7", "1e400", "nan", "-inf", "0x1p3", "00012.50", "9007199254740993", "123456789012345678901", "1e-45"]
-        func values(_ text: String) throws -> USDValue? {
-            try USDAParser.layer(Array("#usda 1.0\ndef \"A\" {\nfloat3[] x = \(text)\n}\n".utf8)).prims[1].properties["x"]?.value
-        }
-        func check(_ value: USDValue?, _ expected: [String], width: Int, line: UInt = #line) {
-            guard case let .numbers(numbers, found)? = value else { return XCTFail("no numbers", line: line) }
-            XCTAssertEqual(numbers.map(\.bitPattern), expected.compactMap { Double($0)?.bitPattern }, line: line)
-            XCTAssertEqual(found, width, line: line)
-        }
-        check(try values("[" + words.joined(separator: ", ") + "]"), words, width: 1)
-        check(try values("[" + words.map { "(1, \($0) ,-3)" }.joined(separator: ",\n") + ",]"), words.flatMap { ["1", $0, "-3"] }, width: 3)
-        check(try values("[(1,2,3,), # one\n(4 /* two */, 5, true)]"), ["1", "2", "3", "4", "5", "1"], width: 3)
-        check(try values("(1, 2)"), ["1", "2"], width: 2)
-        check(try values("((1, 2), (3, 4))"), ["1", "2", "3", "4"], width: 2)
-        check(try values("[(), ()]"), [], width: 1)
-        check(try values("[(1, 2), (3, \"a\")]"), ["1", "2"], width: 2)
-        XCTAssertEqual(try values("[1, (2, 3), \"a\"]")?.names, ["a"])
-        for broken in ["[1, 1:2]", "[(1, 2)", "[(1 2)]", "[(1, 2)) ]"] { XCTAssertThrowsError(try values(broken), broken) }
-    }
-
     func testLinesOfAnyKindAreReadTheSame() throws {
         let plain = try read("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n", "obj")
         for text in ["v 0 0 0\r\nv 1 0 0\r\nv 1 1 0\r\nv 0 1 0\r\nvn 0 0 1\r\nf 1//1 2//1 3//1 4//1",
@@ -441,30 +400,6 @@ final class ModelReaderTests: XCTestCase {
         XCTAssertEqual(payload.animations.count, 1)
         XCTAssertEqual(payload.animations[0].duration, 0.4, accuracy: 1e-4)
         XCTAssertEqual(payload.animations[0].tracks.map(\.jointIndex), [1])
-    }
-
-    func testClipNamesStripPathsAndReserveSpaceForCollisionSuffixes() throws {
-        var used = Set<String>()
-        XCTAssertEqual(try ModelNames.unique("/private/models/longname_2", used: &used, maxBytes: 10), "longname_2")
-        XCTAssertEqual(try ModelNames.unique("private\\longname_2", used: &used, maxBytes: 10), "longname_3")
-        XCTAssertEqual(try ModelNames.unique("WALK", used: &used, maxBytes: 10), "WALK")
-    }
-
-    func testSkinInfluencesDropTheWeakestAndNormalize() {
-        let (indices, weights) = ModelSkinWeights.normalize([(0, 0.1), (1, 0.5), (2, 0.2), (3, 0.4), (4, 0.3), (1, 0.1)])
-        XCTAssertEqual(indices, [1, 3, 4, 2])
-        XCTAssertEqual(weights.reduce(0, +), 1, accuracy: 1e-5)
-        XCTAssertEqual(weights[0], 0.6 / 1.5, accuracy: 1e-5)
-    }
-
-    func testHalfFloats() {
-        XCTAssertEqual(USDCReader.half(0x3c00), 1)
-        XCTAssertEqual(USDCReader.half(0xc000), -2)
-        XCTAssertEqual(USDCReader.half(0x7bff), 65504)
-        XCTAssertEqual(USDCReader.half(0x0001), 5.9604645e-8, accuracy: 1e-12)
-        XCTAssertEqual(USDCReader.half(0x0000), 0)
-        XCTAssertEqual(USDCReader.half(0x7c00), .infinity)
-        XCTAssertTrue(USDCReader.half(0x7e00).isNaN)
     }
 
     func testLimitsAreEnforced() {
