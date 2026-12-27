@@ -14,7 +14,6 @@ import TelegramUtils
 import HostedRows
 import Foundation; import FoundationUtils; import Colors
 import InputView
-import Foundation
 
 class ChatCompactMediaItem: ChatCompactBubbleItem, ChatCompactMediaHostedRow, ChatReactionsRow, ChatDrawnMediaGroup {
     let media: Media
