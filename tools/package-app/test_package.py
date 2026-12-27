@@ -881,6 +881,18 @@ class LinuxPackageTests(unittest.TestCase):
                                           "libasound.so.2 => /usr/lib/libasound.so.2", "/lib64/ld-linux-x86-64.so.2")
             package.check_package(self.output, ["App"])
 
+    def test_direct_library_paths_must_stay_in_the_package(self):
+        external = "/opt/Builder SDK/libexample.so"
+        for line in (external, f"{external} => {external}"):
+            with self.subTest(line=line):
+                self.assertIn(f"App would load {external} from {external}", self.refused(line))
+        with patch.object(package, "run") as run, patch("shutil.copy2") as copy:
+            run.return_value.stdout = ldd(f"{external} => {external}", "/lib64/ld-linux-x86-64.so.2")
+            self.assertEqual(package.collect_libraries(self.output, ["App"], []), {})
+            copy.assert_not_called()
+            run.return_value.stdout = ldd(str(self.output / "lib/libexample.so"), "/lib64/ld-linux-x86-64.so.2")
+            package.check_package(self.output, ["App"])
+
     def test_links_and_paths_outside_the_package_are_found(self):
         self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
         self.assertIn("App would load libwindow.so from /src/target/libwindow.so", self.refused("libwindow.so => /src/target/libwindow.so"))
