@@ -262,6 +262,13 @@ test "a saved GIF at the limit offers no Premium where it can't be bought" {
     expectCall("gifs.setSaved", args: ["1_1", true])
 }
 
+test "a GIF is scheduled only where the chat takes scheduled messages" {
+    set(restriction: ["ban": nil, "canSchedule": true])
+    expect(count(gifMenu("1_1")) == 5 && count(where(gifMenu("1_1"), "id", "schedule")) == 1)
+    set(restriction: ["ban": nil, "canSchedule": false])
+    expect(count(gifMenu("1_1")) == 4 && count(where(gifMenu("1_1"), "id", "schedule")) == 0)
+}
+
 test "more is offered at the free limit of an account that can buy Premium" {
     expect(offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], false, "savedGifs", 200))
     expect(offersMore(["premium": false, "free": ["savedGifs": 200, "favedStickers": 5]], false, "favedStickers", 5))

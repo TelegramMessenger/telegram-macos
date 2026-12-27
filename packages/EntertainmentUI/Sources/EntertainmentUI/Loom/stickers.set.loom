@@ -109,7 +109,7 @@ func packMenu(pack) = [["id": "share", "title": l10n("Modal.Share"), "icon": "me
              ["separator": true],
              ["id": "bot", "title": l10n("StickerPack.PreviewModalController.StickersBotHint")]]
         : mode == "install" && count(packs) == 1 && installed(pack) ? [removeItem("remove")] : [])
-func canSchedule() = chat.hasChat && chat.paidMessageStars == nil
+func canSchedule() = chat.hasChat && chat.canSchedule == true
 func canSendSticker(file, scheduled) = chat.hasChat && !file.mask && (!file.premium || isPremium) && (!scheduled || canSchedule())
 func canInsertEmoji() = chat.hasChat && isPremium && chat.normalState == true
 func stickerMenu(pack, file) = file.premium && !isPremium ? []

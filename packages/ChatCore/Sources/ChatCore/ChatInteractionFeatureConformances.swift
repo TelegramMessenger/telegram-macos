@@ -18,9 +18,7 @@ extension ChatInteraction: ChatInteractionProtocol {
     public var presentationSlowMode: SlowMode? {
         return self.presentation.slowMode
     }
-    public var presentationSendPaidMessageStars: StarsAmount? {
-        return self.presentation.sendPaidMessageStars
-    }
+    public var presentationCanSchedule: Bool { peerId.toInt64() != 0 && presentation.canSchedule }
     public var presentationIsNormalState: Bool {
         return self.presentation.state == .normal
     }
@@ -29,7 +27,7 @@ extension ChatInteraction: ChatInteractionProtocol {
             let state = update.value
             let restriction = state.peer.flatMap { permissionText(from: $0, for: .banSendStickers, cachedData: state.cachedData) }
             return ChatStickerPresentation(restriction: restriction,
-                                           canSchedule: state.sendPaidMessageStars == nil)
+                                           canSchedule: state.canSchedule)
         }
     }
     public func sendFile(_ file: TelegramMediaFile, silent: Bool, query: String?, scheduled: Bool, collectionId: ItemCollectionId?) {
