@@ -133,7 +133,7 @@ test "pre-send rewrite state machine handles replacement, second tap cancel and 
     expectCall("messages.sendPoll", count: 0)
     handle("rewriteFinished", args: [["question": "Favorite color?", "options": ["Blue"]]])
     expectCall("messages.sendPoll", count: 1)
-    expectCall("ui.done", count: 1)
+    expectCall("ui.done", count: 0)
 
     handle("primary")
     expectCall("messages.rewritePoll", count: 2)

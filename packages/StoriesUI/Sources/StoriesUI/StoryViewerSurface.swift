@@ -1862,7 +1862,7 @@ public enum StoryViewerLoomLibrary {
                 guard let origin = resolveOrigin() else { return }
                 enqueue(origin)
             }
-            guard let payStars = chatSession.presentation.sendPaidMessageStars, let peer = chatSession.peer, let starsState = chatSession.presentation.starsState else {
+            guard let payStars = chatSession.presentation.sendPaidMessageStars, let peer = chatSession.peer else {
                 invoke()
                 return
             }
@@ -1876,7 +1876,7 @@ public enum StoryViewerLoomLibrary {
                     guard let origin = resolveOrigin() else { return }
                     let presentation = origin.beginPresentation()
                     defer { presentation.end() }
-                    if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+                    if (context.starsContext.currentState?.balance.value ?? chatSession.presentation.starsState?.balance.value ?? .max) >= starsPrice {
                         chatSession.update { $0.withUpdatedAlwaysPaidMessage(result == .thrid) }
                         if result == .thrid { FastSettings.toggleCofirmPaid(peer.id, price: starsPrice) }
                         enqueue(origin)
@@ -1889,7 +1889,7 @@ public enum StoryViewerLoomLibrary {
                     defer { presentation.end() }
                     onCancelConfirmation()
                 }, dismissed: onDismissConfirmation)
-            } else if (context.starsContext.currentState?.balance.value ?? starsState.balance.value) >= starsPrice {
+            } else if (context.starsContext.currentState?.balance.value ?? chatSession.presentation.starsState?.balance.value ?? .max) >= starsPrice {
                 invoke()
             } else if let origin = resolveOrigin() {
                 purchase(starsPrice, origin)

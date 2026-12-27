@@ -242,9 +242,13 @@ on rewriteFinished(replacement) {
 }
 
 on saveDraft(replacement) {
-    saving = true
     let todo = savedTodo(replacement)
-    ui.done(todo)
+    if data.mode == "create" {
+        ui.publish([...todo, "send": true])
+    } else {
+        saving = true
+        ui.done(todo)
+    }
 }
 
 on close() {
