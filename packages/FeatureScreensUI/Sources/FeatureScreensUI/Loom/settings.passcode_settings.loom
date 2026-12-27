@@ -5,10 +5,14 @@ meta commandBackKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
 requires account
 
+import app
+import "./feature.shared.loom"
 import passcodeSettings
 import ui
 import timer from "telegram:timer"
 
+let usesLockIcon = accountInfoLayout == 1
+state shortcuts = ["overrides": []] from app.shortcuts()
 state data = ["ready": false, "hasPasscode": false, "timeout": nil, "biometric": false, "useTouchId": false, "walletAvailable": false, "walletProtection": nil, "walletBiometricsAvailable": false] from passcodeSettings.state()
 state installsForWallet = false
 
@@ -23,7 +27,7 @@ func autoLockMenu() = [
 func passcode(mode, enabled) {
     ui.open("settings.passcode", ["mode": mode, "enabled": enabled, "installsForWallet": installsForWallet], "push")
 }
-func info() = accountInfoLayout == 1 ? l10n("PrivacySettings.Desktop.PasscodeInfo") : keyLabel(l10n("PasscodeController.Text"))
+func info() = passcodeInfo(shortcuts.overrides, usesLockIcon)
 func walletEditable() = data.walletProtection != nil
 func walletProtected() = data.walletProtection.enabled == true
 func walletBiometricsEnabled() = data.walletProtection.biometricsEnabled == true
