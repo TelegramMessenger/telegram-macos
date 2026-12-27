@@ -178,3 +178,19 @@ fn testTiledTransposeMatchesTransformOnMultiTileSizes() {
         }
     }
 }
+
+#[test]
+fn testEveryThreadCountCutsTheSamePixels() {
+    let (width, height) = (2051, 1031);
+    let source: Vec<u8> = (0..width * height * 4).map(|at| (at * 7 / 13) as u8).collect();
+    for turn in TURNS {
+        for is_mirrored in [false, true] {
+            let crop = Some(Rect::new(3.0, 5.0, 1001.0, 997.0));
+            let cut = PhotoCut::new(width as i64, height as i64, turn, is_mirrored, crop).unwrap();
+            let one = cut.pixels_on(&source, 1).unwrap();
+            for threads in [0, 2, 3, 8, 64, 2000] {
+                assert_eq!(cut.pixels_on(&source, threads).unwrap(), one, "{turn:?} {is_mirrored} {threads}");
+            }
+        }
+    }
+}
