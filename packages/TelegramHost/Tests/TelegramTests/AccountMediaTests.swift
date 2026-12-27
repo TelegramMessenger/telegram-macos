@@ -1292,6 +1292,7 @@ final class AccountMediaTests: XCTestCase {
     }
 
     func testTheHeaderOfAPluginPanelCarriesItsWindow() throws {
+        try needs("LoomCompileService")
         try installPlugin()
         let presenter = ShownWindows(), former = LoomPresentedWindow.presenter, runtime = try plugins(pluginContext().context).runtime
         LoomPresentedWindow.presenter = presenter
