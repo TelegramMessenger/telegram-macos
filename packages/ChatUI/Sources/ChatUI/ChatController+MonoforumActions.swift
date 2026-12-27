@@ -10,7 +10,7 @@ import TelegramContext
 import TelegramEngineBackend
 
 private struct TopicMenu: LoomEncodableRecord {
-    let hasForum, managed, item, topic, user, owner, admin, unread: Bool
+    let hasForum, managed, item, topic, user, owner, manageTopics, deleteMessages, general, unread: Bool
     let paid, feeRemoved, current, pinned, canPin, muted, closed: Bool
 }
 
@@ -84,9 +84,9 @@ extension ChatController {
             let facts = TopicMenu(
                 hasForum: flags?.contains(.hasForum) == true, managed: flags?.contains(.forumManagedByUser) == true,
                 item: item != nil, topic: thread != nil, user: user != nil, owner: thread?.isOwnedByMe == true,
-                admin: peer.isAdmin, unread: item?.readCounters?.isUnread == true, paid: chargedPrice(peer.sendPaidMessageStars) != nil,
+                manageTopics: (peer as? TelegramChannel)?.hasPermission(.manageTopics) == true, deleteMessages: (peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true, general: item.map(ChatHeaderState.MonoforumData.threadId) == 1, unread: item?.readCounters?.isUnread == true, paid: chargedPrice(peer.sendPaidMessageStars) != nil,
                 feeRemoved: chatInteraction.presentation.removePaidMessageFeeData != nil, current: user?.id.toInt64() == chatInteraction.chatLocation.threadId,
-                pinned: item?.chatListIndex.pinningIndex != nil, canPin: (peer as? TelegramChannel)?.hasPermission(.pinMessages) ?? peer.isBot,
+                pinned: item?.chatListIndex.pinningIndex != nil, canPin: (peer as? TelegramChannel)?.hasPermission(.manageTopics) ?? peer.isBot,
                 muted: item?.isMuted == true, closed: thread?.isClosed == true
             )
             return LoomMenuHost.items("chat.actions.menu", bundle: .module, data: facts.loomValue, handler: "topicMenu") { [weak chatInteraction] action in

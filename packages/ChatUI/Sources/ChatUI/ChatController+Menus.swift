@@ -105,7 +105,7 @@ extension ChatController {
         case .history:
             facts["mode"] = .string("history")
             if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
-                facts["forumTab"] = .bool(true)
+                facts["forumTab"] = .record(["createTopics": .bool((peer as? TelegramChannel)?.hasPermission(.createTopics) == true)])
                 actions["newTopic"] = {
                     context.openCreateForumTopic(peer.id)
                 }
@@ -135,7 +135,7 @@ extension ChatController {
             facts["mode"] = .string("thread")
             if let threadId = chatLocation.threadId, let threadData = chatInteraction.presentation.threadInfo, let peer = chatInteraction.peer {
                 facts["thread"] = .record([
-                    "manages": .bool(threadData.isOwnedByMe || peer.isAdmin),
+                    "owned": .bool(threadData.isOwnedByMe), "manageTopics": .bool((peer as? TelegramChannel)?.hasPermission(.manageTopics) == true), "deleteMessages": .bool((peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true),
                     "savedThread": .bool(mode.isSavedMessagesThread),
                     "closed": .bool(threadData.isClosed),
                     "general": .bool(threadId == 1),
