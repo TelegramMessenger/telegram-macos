@@ -9,6 +9,20 @@ test "a pasted emoji pack link becomes the pack short name" {
     expect(state("shortName") == "Animated_Cats_by_stickers_bot")
 }
 
+test "a sticker pack is not found by the group emoji pack and never opens a preview" {
+    handle("input", args: ["packLink", "labstickers"])
+    set(resolution: ["shortName": "labstickers", "status": "result", "pack": ["id": "72", "kind": "stickers", "title": "Lab Stickers", "shortName": "labstickers", "count": 7, "stored": 7, "thumbnail": ""]])
+    expect(element("linkNotFound").exists && !element("currentPack").exists)
+    handle("open", args: ["currentPack"])
+    handle("open", args: ["72"])
+    expectCall("stickers.previewEmojiPack", count: 0)
+    handle("input", args: ["packLink", "labemoji"])
+    set(resolution: ["shortName": "labemoji", "status": "result", "pack": ["id": "71", "kind": "emoji", "title": "Lab Emoji", "shortName": "labemoji", "count": 7, "stored": 7, "thumbnail": ""]])
+    expect(element("currentPack").exists && !element("linkNotFound").exists)
+    handle("open", args: ["currentPack"])
+    expectCall("stickers.previewEmojiPack", args: ["71", false], count: 1)
+}
+
 test "a pack search says nothing was found only once the answer is there" {
     set(searching: true, query: "harbour", results: ["query": "har", "packs": []])
     expect(!element("searchEmpty").exists)

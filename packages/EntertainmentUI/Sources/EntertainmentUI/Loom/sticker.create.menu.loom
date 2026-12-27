@@ -1,7 +1,7 @@
 state items = []
 
 func destinationMenu(hasChat, sets) {
-    let packs = filter(sets, pack => pack.cloudStickers && !pack.emoji)
+    let packs = filter(sets, pack => pack.kind == "stickers")
     let newTitle = l10n("StickerPack.Editing.NewSet")
     let submenu = [["id": ["action": "newPack", "title": newTitle], "title": newTitle, "icon": "menu_plus"]]
         + (count(packs) > 0 ? [["separator": true]] : [])

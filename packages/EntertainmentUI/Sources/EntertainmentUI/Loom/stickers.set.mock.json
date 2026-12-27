@@ -4,6 +4,7 @@
     "packs": [
       {
         "id": "1",
+        "kind": "stickers",
         "title": "Loom Builders",
         "name": "loombuilders",
         "installed": true,
@@ -116,6 +117,7 @@
         "packs": [
           {
             "id": "2",
+            "kind": "emoji",
             "title": "Loom Faces",
             "name": "loomfaces",
             "installed": true,
