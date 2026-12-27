@@ -15,6 +15,10 @@ state query = ""
 state done = false
 
 func searchable() = count(values) > 10
+func found() {
+    let typed = names.typed(query)
+    return filter(map(values, (v, index) => ["index": index, "title": v.title]), v => names.fits(v.title, typed))
+}
 
 on search(id, text) { query = text }
 
@@ -25,6 +29,11 @@ on pick(index) {
     }
 }
 
+on key(name) {
+    let value = name == "return" && trim(query) != "" ? found()[0] : nil
+    if value != nil { emit("pick", value.index) } else { ui.pass() }
+}
+
 on primary() {
     if !done {
         done = true
@@ -33,8 +42,7 @@ on primary() {
 }
 
 PageColumn(role: "card") {
-    let typed = names.typed(query)
-    let shown = filter(map(values, (v, index) => ["index": index, "title": v.title]), v => names.fits(v.title, typed))
+    let shown = found()
     ScrollView {
         VStack(spacing: 0) {
             if searchable() {
