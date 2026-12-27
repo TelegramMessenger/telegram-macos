@@ -72,7 +72,7 @@ final class StartApp {
         shared = StartAccounts.open(folder, encryption: encryption, usesTestServers: usesTestServers)
         incomingCalls = IncomingCalls(shared)
         PasscodeCredentialHooks.install(.database(rootPath: { folder.url.path }, encryption: { folder.key }))
-        StartTheme.install()
+        StartTheme.install(isDark: isDark)
         LottieRemoteHooks.install(log: warn)
         StartStore.install()
         AppHooks.installPeerBadges(beside: .init(claims: LocalAnimationLayers.claims, make: { [shared] element, _ in
@@ -116,6 +116,7 @@ final class StartApp {
         navigation.loadViewIfNeeded(window.root.bounds)
         navigation.viewWillAppear(false)
         window.root.addSubview(navigation.view)
+        followAppearance(isDark, scale)
         window.makeKeyAndOrderFront(nil)
         navigation.viewDidAppear(false)
         shared.showUpgrade = { [window] progress, running in
@@ -125,7 +126,6 @@ final class StartApp {
         subscriptions.add(ActionDisposable { termination.cancel() })
         shared.observeSettings(); shared.followSkin()
         subscriptions.add(language.follow(shared.accountManager))
-        followAppearance(isDark, scale)
     }
 
     func open(_ arrival: StartArrival, receivedWhileLocked: Bool) {
@@ -162,11 +162,11 @@ final class StartApp {
     }
 
     private func followAppearance(_ fixed: Bool?, _ scale: Signal<CGFloat, NoError>) {
-        let application = Platform.current.application, changes = ValuePromise(true)
+        let application = Platform.current.application, changes = ValuePromise(true), systemIsDark = { fixed ?? (application.effectiveAppearance == .unknown ? nil : application.effectiveAppearance == .dark) }
         let observation = application.observeAppearance { changes.set(true) }
         subscriptions.add(ActionDisposable { observation.cancel() })
-        subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: { fixed ?? (application.effectiveAppearance == .dark) }))
-        subscriptions.add(AppTheme.follow(shared.accountManager, scale: scale) { [window] in $0(window) })
+        subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: systemIsDark))
+        subscriptions.add(AppTheme.follow(shared.accountManager, launch: .read(shared.accountManager, systemIsDark: systemIsDark()), scale: scale) { [window] in $0(window) })
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
             window.root.backgroundColor = $0.presentation.colors.background.cgColor
             navigation.applyAppearance($0.presentation)

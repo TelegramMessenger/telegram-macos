@@ -643,12 +643,23 @@ public final class LaunchThemeSettings {
         self.settings = entry?.get(ThemePaletteSettings.self) ?? .defaultTheme
     }
 
+    public static func read(_ accountManager: AccountManager<TelegramAccountManagerTypes>, systemIsDark: Bool?) -> LaunchThemeSettings {
+        let ready = DispatchSemaphore(value: 0)
+        var launch: LaunchThemeSettings!
+        _ = accountManager.transaction { transaction in
+            let night = transaction.getSharedData(ApplicationSharedPreferencesKeys.autoNight)?.get(AutoNightThemePreferences.self) ?? .defaultSettings
+            if let isDark = night.isDark(at: Date(), systemIsDark: systemIsDark) {
+                transaction.updateSharedData(ApplicationSharedPreferencesKeys.themeSettings) { PreferencesEntry(($0?.get(ThemePaletteSettings.self) ?? .defaultTheme).applyingNight(isDark, night.theme)) }
+            }
+            return LaunchThemeSettings(transaction.getSharedData(ApplicationSharedPreferencesKeys.themeSettings))
+        }.start(next: { launch = $0; ready.signal() })
+        ready.wait()
+        return launch
+    }
+
     public static func resolve(_ entry: PreferencesEntry?, initial: inout LaunchThemeSettings?) -> ThemePaletteSettings {
         defer { initial = nil }
-        if let initial, initial.entry == entry {
-            return initial.settings
-        }
-        return entry?.get(ThemePaletteSettings.self) ?? .defaultTheme
+        return initial.flatMap { $0.entry == entry ? $0.settings : nil } ?? entry?.get(ThemePaletteSettings.self) ?? .defaultTheme
     }
 }
 
