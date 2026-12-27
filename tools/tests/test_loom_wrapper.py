@@ -21,6 +21,10 @@ class WrapperToolsTests(unittest.TestCase):
         (root / "tools/loom").mkdir(parents=True)
         shutil.copy(LOOM / "loom", root / "tools/loom/loom")
         write_script(root / "tools/loom/require-engine.sh", "exit 0\n")
+        (root / "rust/app").mkdir(parents=True)
+        (root / "rust/app/.gitignore").write_text("build/\n", encoding="utf-8")
+        write_script(root / "rust/app/build.sh",
+                     'mkdir -p "$(dirname "$0")/build"\n: > "$(dirname "$0")/build/libloom_bridge.so"\n')
         for repository in (root, root / "packages/Loom"):
             repository.mkdir(parents=True, exist_ok=True)
             subprocess.run(["git", "init", "-q", str(repository)], check=True)
