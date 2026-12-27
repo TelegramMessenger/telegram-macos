@@ -58,4 +58,17 @@ final class PluginHeaderTests: XCTestCase {
         try tapComposer(try XCTUnwrap(interface.modal?.surface.floatingChrome?.buttons["close"]), "button")
         XCTAssertNil(interface.modal)
     }
+
+    func testPluginChromeInsetsExposeBottomTabBarObstruction() throws {
+        let runtime = try pluginTestRuntime(directoryPrefix: "loom-plugin-tab-header-", files: files(entries: [
+            ["id": "tab", "point": "tab", "document": "main", "title": "Own Tab Header", "header": "plugin"]
+        ]), consent: ["ui.page"])
+        let (interface, window) = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-tab-header-", theme: .dark)
+        let item = try XCTUnwrap(runtime.contributions(.tab).first)
+        let page = try XCTUnwrap(interface.makeTabPage(item, size: CGSize(width: 700, height: 500), leadingInset: 0))
+        showPluginTestContent(page.view, in: window)
+        page.view.layoutSubtreeIfNeeded()
+        let insets = page.surface.session.chromeInsets
+        XCTAssertEqual(insets.bottom, LoomPluginChromeInsets.tabBarBottom)
+    }
 }

@@ -348,6 +348,9 @@ public final class LoomPluginInterface {
               let session = try? runtime.open(item, context: item.point == .tab ? .tab : .emptyChat),
               let surface = buildSurface(item, session: session, record: record, size: size,
                                          chromeInset: leadingInset, leading: []) else { return nil }
+        if item.point == .tab && item.ownsHeader {
+            surface.chromeBottomInset = LoomPluginChromeInsets.tabBarBottom
+        }
         return trackPage(item, surface: surface, record: record)
     }
 

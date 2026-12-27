@@ -8,6 +8,11 @@ test "tab reserves precisely the visible bar and window controls" {
     set(height: 10, tabInset: 64)
     expect(paneHeight() == 0)
 }
+test "a plugin-header tab keeps the bar behind its content" {
+    scenario("tab")
+    set(fullHeightTab: true, height: 100, tabInset: 64)
+    expect(paneHeight() == 100)
+}
 test "empty pane mounts on demand and falls back when the plugin exits" {
     scenario("emptyChat")
     expect(!element("hosted-pane").exists)
