@@ -499,10 +499,7 @@ final class LoomDeveloperBridgeLibraryTests: XCTestCase {
         return result
     }
 
-    private var socketExists: Bool {
-        var info = stat()
-        return lstat(endpoint.path, &info) == 0
-    }
+    private var socketExists: Bool { (try? FileManager.default.attributesOfItem(atPath: endpoint.path)) != nil }
 
     func testOpeningTheEditorWithARememberedSkinToolDoesNotStartAListenerWhenDisabled() throws {
         _ = try pair("Designer")
