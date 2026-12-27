@@ -63,3 +63,18 @@ fn thick_arrow_on_a_large_photo() {
         assert!(((p[0] - tip[0]).hypot(p[1]) - 960.0).abs() < 1e-10);
     }
 }
+
+#[test]
+fn arrow_keeps_the_segment_crossing_into_the_tip() {
+    let points = [[12.0, 0.0], [0.0, 4.9], [0.0, 4.9], [0.0, 0.0]];
+    let [left, tip, right] = arrow_head(&points, 1.0, 100.0, 100.0).unwrap();
+    assert_eq!(tip, [0.0, 0.0]);
+    assert!(left[1] > 0.0 && right[1] > 0.0);
+}
+
+#[test]
+fn arrow_checks_rounded_samples_at_large_coordinates() {
+    let t = (1_u64 << 53) as f64;
+    let points = [[t - 4.0, t - 2.0], [t + 4.0, t + 2.0], [t, t + 4.0], [t, t]];
+    assert!(arrow_head(&points, 1.0, 100.0, 100.0).is_some());
+}

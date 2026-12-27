@@ -76,7 +76,7 @@ pub fn dense_points(points: &[Point]) -> Vec<Point> {
     let mut result = Vec::with_capacity(points.len() * 8);
     result.push(points[0]);
     for i in 1..points.len() - 1 {
-        result.extend(segment(points, i));
+        result.extend(segment(&|j| points[j], i));
     }
     result.extend(points.last());
     result
