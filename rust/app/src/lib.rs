@@ -195,6 +195,7 @@ loom_bridge::border! {
 
     answer telegram_draft_shortcuts = draft_edits::shortcuts;
     answer telegram_draft_expand = draft_edits::expand;
+    answer telegram_message_parts = draft_edits::message_parts;
     answer telegram_draft_fence = draft_edits::fence;
     answer telegram_draft_literals = draft_edits::literals;
     answer telegram_draft_find_shortcuts = draft_edits::find_shortcuts;

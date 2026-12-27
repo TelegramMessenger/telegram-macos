@@ -59,6 +59,7 @@ telegram-export-archive = { path = "../export-archive" }
 
 telegram-text-paste = { path = "../text-paste" }
 
+telegram-message-parts = { path = "../message-parts" }
 telegram-draft-edits = { path = "../draft-edits" }
 telegram-source-diff = { path = "../source-diff" }
 telegram-host-names = { path = "../host-names" }

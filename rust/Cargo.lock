@@ -977,6 +977,7 @@ dependencies = [
  "telegram-media-checks",
  "telegram-media-mix",
  "telegram-menu-icons",
+ "telegram-message-parts",
  "telegram-message-search",
  "telegram-model-wireframe",
  "telegram-models",
