@@ -15,7 +15,7 @@ public func isRiskyFileExtension(_ ext: String) -> Bool {
     return previewWarningExtensions.contains(ext) || PlatformDownloadName.isRiskyForSystem(ext)
 }
 
-func downloadName(_ file: TelegramMediaFile, nameless: String = "") -> PlatformDownloadName? {
+public func downloadName(_ file: TelegramMediaFile, nameless: String = "") -> PlatformDownloadName? {
     return PlatformDownloadName(file.fileName ?? nameless, fallbackExtension: fileExt(file.mimeType))
 }
 

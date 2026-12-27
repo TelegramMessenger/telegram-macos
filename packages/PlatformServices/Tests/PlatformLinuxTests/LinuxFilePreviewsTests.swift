@@ -108,10 +108,13 @@ final class LinuxFilePreviewsTests: XCTestCase {
         XCTAssertEqual(closed, ["a", "missing", "b"])
     }
 
-    func testWithoutAPreviewerTheFileIsShownInItsFolder() {
+    func testWithoutAPreviewerTheFileIsShownInItsFolderUnlessItMayNotBe() {
+        previews.show { [files] in PlatformFilePreview(file: files[0], title: "a", refused: { self.closed.append("refused") }) }
+        bus.replies[0](false)
+        XCTAssertEqual(closed.removeLast(), "refused")
         show(files[1], "b")
-        bus.replies[0](false)
-        bus.replies[0](false)
+        bus.replies[1](false)
+        bus.replies[1](false)
         workspace.fileViewer.sync {}
         XCTAssertEqual(bus.revealed, [[files[1].absoluteString]])
         XCTAssertEqual(closed, [])

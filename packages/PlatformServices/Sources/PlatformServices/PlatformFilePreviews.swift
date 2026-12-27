@@ -7,12 +7,15 @@ public struct PlatformFilePreview {
     public let sourceFrame: () -> CGRect
     public let sourceImage: () -> PlatformImage?
     public let closed: () -> Void
+    private let refused: (() -> Void)?
 
     public init(file: URL, original: URL? = nil, title: String, sourceFrame: @escaping () -> CGRect = { CGRect() }, sourceImage: @escaping () -> PlatformImage? = { nil },
-                closed: @escaping () -> Void = {}) {
+                closed: @escaping () -> Void = {}, refused: (() -> Void)? = nil) {
         (self.file, self.original, self.title) = (file, original ?? file, title)
-        (self.sourceFrame, self.sourceImage, self.closed) = (sourceFrame, sourceImage, closed)
+        (self.sourceFrame, self.sourceImage, self.closed, self.refused) = (sourceFrame, sourceImage, closed, refused)
     }
+
+    public func showInFolder(_ workspace: PlatformWorkspace) { refused?() ?? workspace.activateFileViewerSelecting([original]) }
 }
 
 public protocol PlatformFilePreviews: AnyObject {
@@ -60,7 +63,7 @@ public final class DesktopFilePreviews: PlatformFilePreviews {
         let place = location(preview.file)
         guard case let .previewer(path) = place else {
             finish(hideWindow: true)
-            return place == nil ? preview.closed() : workspace.activateFileViewerSelecting([preview.original])
+            return place == nil ? preview.closed() : preview.showInFolder(workspace)
         }
         finish()
         shown = preview
@@ -75,7 +78,7 @@ public final class DesktopFilePreviews: PlatformFilePreviews {
         request += 1
         if !accepted {
             self.shown = nil
-            workspace.activateFileViewerSelecting([shown.original])
+            shown.showInFolder(workspace)
         }
     }
 

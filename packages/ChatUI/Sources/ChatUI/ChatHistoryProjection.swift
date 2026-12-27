@@ -15,7 +15,7 @@ struct ChatHistoryPeer: Equatable {
     var main: EnginePeer?
     var discussionGroupId = CachedChannelData.LinkedDiscussionPeerId.unknown
     var wallpaper: MessageEntryAdditionalData.CachedDataProjection?
-    var isNotAccessible = false
+    var isNotAccessible = false, isCopyProtected = false
     var invitedOn: Int32?
 
     init(_ view: PeerView) {
@@ -25,6 +25,7 @@ struct ChatHistoryPeer: Equatable {
         discussionGroupId = linkedDiscussionGroupId(peer: main, cachedData: view.cachedData)
         wallpaper = MessageEntryAdditionalData.CachedDataProjection(from: view.cachedData).flatMap { $0.wallpaper == nil ? nil : $0 }
         isNotAccessible = channel?.isNotAccessible == true
+        isCopyProtected = view.peers[view.peerId]?.isCopyProtected(cachedData: view.cachedData) == true
         invitedOn = channel?.invitedOn
     }
 }
@@ -202,8 +203,11 @@ final class ChatHistoryProjector {
         }
         let isAssistant = contents?.kind.isAIAssistant == true
         let groupId = mode == .scheduled || interaction.isLogInteraction ? nil : inputs.peer?.discussionGroupId ?? .unknown
+        let messages = inputs.peer?.isCopyProtected != true ? slice.entries : slice.entries.map {
+            MessageHistoryEntry(message: $0.message.withUpdatedFlags($0.message.flags.union(.CopyProtected)), isRead: $0.isRead, location: $0.location, monthLocation: $0.monthLocation, attributes: $0.attributes)
+        }
         return messageEntries(
-            slice.entries, location: location, maxReadIndex: readIndex(view, frame), dayGrouping: contents == nil,
+            messages, location: location, maxReadIndex: readIndex(view, frame), dayGrouping: contents == nil,
             renderType: style.presentation.bubbled && !plainContent ? .bubble : .list, includeBottom: slice.atEnd, timeDifference: frame.timeDifference,
             ranks: ranks(of: view), pollAnswersLoading: overlay.pollAnswers, threadLoading: overlay.threadLoading, groupingPhotos: true,
             autoplayMedia: initialData.autoplayMedia, searchState: inputs.search,

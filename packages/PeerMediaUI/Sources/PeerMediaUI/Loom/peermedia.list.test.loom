@@ -199,6 +199,14 @@ test "a link opens its URL or selects its message" {
     expectCall("ui.publish", args: [["action": "openLink", "id": "site", "url": "https://example.org"]], count: 1)
 }
 
+test "a protected link offers the menu of its row, not its address" {
+    set(data: ["selecting": false, "rows": [["id": "site", "kind": "link", "thumb": "", "title": "Site", "copyProtected": true, "links": [["id": 1, "url": "https://example.org"]]]]])
+    menu("link_site_1")
+    expectCall("ui.menu", args: ["rowMenu", menuItems(data.rows[0])], count: 1)
+    expect(count(menuItems(data.rows[0])) == 2)
+    expectCall("ui.menu", count: 1)
+}
+
 test "link previews preserve UTF-16 ranges and keep the heading separate" {
     set(data: ["title": "Site", "subtitle": "🐈 example.org!", "entities": [["type": "textUrl", "offset": 3, "length": 11, "url": "https://example.org"]]])
     expect(previewSpans(data, "link")[0].weight == "medium" && previewSpans(data, "link")[1].text == "\n")
