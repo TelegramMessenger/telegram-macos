@@ -167,3 +167,9 @@ test "one username too many says to hide one first" {
     expect(count(where(items, "active", true)) == 2)
     expectCall("ui.info", args: ["Too many usernames are shown already; hide one first."], count: 1)
 }
+
+test "revoking the invite link of a channel speaks of the channel" {
+    set(peerId: "10", busy: "", isChannel: true)
+    handle("linkAction", args: ["revoke"])
+    expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
+}
