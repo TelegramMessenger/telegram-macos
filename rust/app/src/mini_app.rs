@@ -532,19 +532,6 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                 }
                 out.push(u8::from(media::is_allowed(url)));
             }
-            20 => {
-                let host = r.str()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                match media::parse_canonical_ipv4(host) {
-                    Some(b) => {
-                        out.push(1);
-                        out.extend_from_slice(&b);
-                    }
-                    None => out.push(0),
-                }
-            }
             21 => {
                 let host = r.str()?;
                 if !r.rest.is_empty() {
@@ -557,20 +544,6 @@ pub fn call(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                     }
                     None => out.push(0),
                 }
-            }
-            22 => {
-                let b: [u8; 4] = r.take(4)?.try_into().ok()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                out.push(u8::from(media::is_public_ipv4(b)));
-            }
-            23 => {
-                let b: [u8; 16] = r.take(16)?.try_into().ok()?;
-                if !r.rest.is_empty() {
-                    return None;
-                }
-                out.push(u8::from(media::is_public_ipv6(b)));
             }
             24 => {
                 let event = r.str()?;
