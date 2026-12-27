@@ -381,30 +381,29 @@ public final class StickerSetMedia: LoomBoundLibrary, LoomAppDataHost {
             if !operations.isEmpty { _ = tracking(combineLatest(operations)).start() }
             return
         }
-        let key: String
+        let key: String, event: String?
         switch request.fields {
-        case .moveSticker(let id, _, _), .deleteSet(let id), .deleteSticker(_, let id, _), .renameSet(_, let id, _), .editSticker(_, let id, _, _): key = id
+        case .moveSticker(let answer, let id, _, _), .deleteSet(let answer, let id), .deleteSticker(let answer, let id, _): (key, event) = (id, answer)
+        case .renameSet(_, let id, _), .editSticker(_, let id, _, _): (key, event) = (id, nil)
         default: return
         }
-        guard let pack = sets[key], pack.owned else {
-            if case .deleteSticker(let event, _, _) = request.fields { call.send(event, [false]) }
-            return
-        }
+        func finish(_ isDone: Bool) { if let event { call.send(event, [.bool(isDone)]) } }
+        guard let pack = sets[key], pack.owned else { return finish(false) }
         let reference = pack.reference
+        func report<T, E>(_ signal: Signal<T, E>, done: @escaping () -> Void = {}) {
+            _ = (tracking(signal) |> deliverOnMainQueue).start(error: { _ in finish(false) }, completed: { done(); finish(true) })
+        }
         switch request.fields {
-        case .deleteSet:
-            _ = tracking(stickers.deleteStickerSet(packReference: reference)).start()
-        case .moveSticker(_, let inputFile, let index):
-            guard let file = pack.files[inputFile], pack.items.indices.contains(index) else { return }
-            _ = tracking(stickers.reorderSticker(sticker: .standalone(media: file), position: index)).start()
-        case .deleteSticker(let inputEvent, _, let inputFile):
-            guard let file = pack.files[inputFile] else { return call.send(inputEvent, [false]) }
-            _ = (tracking(stickers.deleteStickerFromStickerSet(sticker: .stickerPack(stickerPack: reference, media: file))) |> deliverOnMainQueue).start(
-                error: { _ in call.send(inputEvent, [false]) }, completed: { [weak self] in
-                    self?.sets[key]?.items.removeAll { $0.file.fileId == file.fileId }
-                    self?.sets[key]?.files[inputFile] = nil
-                    call.send(inputEvent, [true])
-                })
+        case .deleteSet: report(stickers.deleteStickerSet(packReference: reference))
+        case .moveSticker(_, _, let inputFile, let index):
+            guard let file = pack.files[inputFile], pack.items.indices.contains(index) else { return finish(false) }
+            report(stickers.reorderSticker(sticker: .standalone(media: file), position: index))
+        case .deleteSticker(_, _, let inputFile):
+            guard let file = pack.files[inputFile] else { return finish(false) }
+            report(stickers.deleteStickerFromStickerSet(sticker: .stickerPack(stickerPack: reference, media: file))) { [weak self] in
+                self?.sets[key]?.items.removeAll { $0.file.fileId == file.fileId }
+                self?.sets[key]?.files[inputFile] = nil
+            }
         case .renameSet(let inputEvent, _, let inputTitle):
             rename(call, inputTitle) { title in
                 call.send(inputEvent, [.string(title)])
