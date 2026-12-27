@@ -41,12 +41,11 @@ public struct PreviewSenderSendingState: Equatable {
 }
 
 public enum PreviewSenderAttachmentKind {
-    case media, music, alone, sticker
+    case media, music, alone
 
     public static func canCollage<Kinds: Sequence>(_ kinds: Kinds) -> Bool where Kinds.Element == Self {
         var count = 0, music = 0, hasAlone = false
         for kind in kinds {
-            if kind == .sticker { return false }
             count += 1
             if kind == .music { music += 1 }
             if kind == .alone { hasAlone = true }

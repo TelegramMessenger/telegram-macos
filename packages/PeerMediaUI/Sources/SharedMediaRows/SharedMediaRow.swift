@@ -3,6 +3,7 @@ import LoomCore
 import MessageTypes
 import Postbox
 import TelegramCore
+import TelegramRust
 
 public enum SharedMediaRow: String {
     case file, link, music, voice
@@ -23,15 +24,29 @@ public enum SharedMediaRow: String {
     }
 
     public static func links(_ message: Message) -> [Link] {
-        let shown = message.shownText, text = shown.text as NSString
-        return shown.entities.compactMap { mark in
-            let range = mark.range, isInside = range.lowerBound >= 0 && range.upperBound <= text.length && !range.isEmpty
-            let label = isInside ? text.substring(with: NSRange(location: range.lowerBound, length: range.count)) : nil
+        let shown = message.shownText, utf8 = shown.text.utf8
+        var input: [UInt8] = [], kept: [MessageTextEntity] = []
+        input.reserveCapacity(shown.entities.count * 8 + utf8.count)
+        for mark in shown.entities {
             switch mark.type {
-            case let .TextUrl(url): return Link(url: url, label: label ?? url, isEmail: false)
-            case .Url, .Email: return label.map { Link(url: $0, label: $0, isEmail: mark.type == .Email) }
-            default: return nil
+            case .Url, .Email, .TextUrl:
+                kept.append(mark)
+                let lo = UInt32(bitPattern: Int32(clamping: mark.range.lowerBound)), hi = UInt32(bitPattern: Int32(clamping: mark.range.upperBound))
+                input.append(UInt8(truncatingIfNeeded: lo)); input.append(UInt8(truncatingIfNeeded: lo >> 8)); input.append(UInt8(truncatingIfNeeded: lo >> 16)); input.append(UInt8(truncatingIfNeeded: lo >> 24))
+                input.append(UInt8(truncatingIfNeeded: hi)); input.append(UInt8(truncatingIfNeeded: hi >> 8)); input.append(UInt8(truncatingIfNeeded: hi >> 16)); input.append(UInt8(truncatingIfNeeded: hi >> 24))
+            default: break
             }
+        }
+        guard !kept.isEmpty else { return [] }
+        input.append(contentsOf: utf8)
+        var out = [Int32](repeating: 0, count: kept.count * 2)
+        guard telegram_shared_links_ranges(UInt64(kept.count), input, input.count, &out, out.count * 4) == TELEGRAM_RUST_DONE else { return [] }
+        return kept.enumerated().compactMap { i, mark in
+            let lo = Int(out[i * 2]), hi = Int(out[i * 2 + 1])
+            let label: String? = lo >= 0 ? String(shown.text[utf8.index(utf8.startIndex, offsetBy: lo) ..< utf8.index(utf8.startIndex, offsetBy: hi)])
+                : (lo == -2 ? (shown.text as NSString).substring(with: NSRange(location: mark.range.lowerBound, length: mark.range.count)) : nil)
+            if case let .TextUrl(url) = mark.type { return Link(url: url, label: label ?? url, isEmail: false) }
+            return label.map { Link(url: $0, label: $0, isEmail: mark.type == .Email) }
         }
     }
 

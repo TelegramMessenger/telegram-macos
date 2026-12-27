@@ -117,6 +117,17 @@ Ld /Derived\ Data/My\ App normal (in target 'My App')
         self.assertEqual(counted["compiled_per_target"], {"ChatUI": 1, "SettingsUI": 1})
         self.assertEqual(counted["relinked"], ["My App"])
 
+    def test_xcode_counts_each_source_once_per_target_across_architectures(self):
+        log = r"""SwiftCompile normal arm64 /My\ App/Shared.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/Shared.swift (in target 'ChatUI')
+SwiftCompile normal x86_64 /My\ App/Shared.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/Chat.swift (in target 'ChatUI')
+SwiftCompile normal arm64 /My\ App/Shared.swift (in target 'SettingsUI')
+"""
+        counted = measure.count_xcode(log)
+        self.assertEqual(counted["swift_files"], 2)
+        self.assertEqual(counted["compiled_per_target"], {"ChatUI": 2, "SettingsUI": 1})
+
     def test_the_steps_of_swiftpm_are_counted(self):
         counted = measure.count_swiftpm(LOG)
         self.assertEqual((counted["swift_files"], counted["modules_rebuilt"], counted["relinked"]), (4, 1, ["Telegram"]))

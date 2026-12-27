@@ -325,6 +325,7 @@ extension LocalAnimatedSticker {
         case .tab_contacts: .iconTabContacts
         case .tab_calls: .iconTabRecentCalls
         case .tab_chats: .iconTabChatList
+        case .tab_news: .iconTabNews
         case .tab_settings: .iconTabSettings
         default: nil
         }
@@ -353,8 +354,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
     override func arrange(_ element: Element, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let next = theme.color(element.style.foreground, default: "text")
         guard next != color || size != self.size || scale.animationScale != self.scale else { return }
-        color = next
-        (self.size, self.scale) = (size, scale.animationScale)
+        (color, self.size, self.scale) = (next, size, scale.animationScale)
         let playing = pendingPlay
         pendingPlay = false
         start(playing: playing && !Platform.current.accessibility.reduceMotion)
@@ -374,8 +374,7 @@ final class MainTabLottieLayer: LoomHostedArtwork {
         attempt += 1
         if isStill { showStill(color) }
         Queue.mainQueue().after(Self.patience) { [weak self, attempt] in
-            guard let self, self.attempt == attempt, self.drawnColor != color else { return }
-            self.showStill(color)
+            if let self, self.attempt == attempt, self.drawnColor != color { self.showStill(color) }
         }
         guard let data = sticker.data else { return }
         let policy: LottiePlayPolicy = playing ? .toEnd(from: 0) : .toEnd(from: .max)

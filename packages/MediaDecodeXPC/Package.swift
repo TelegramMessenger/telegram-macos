@@ -28,9 +28,9 @@ let server = Target.target(name: "MediaDecodeServer", dependencies: ["MediaDecod
 package = Package(
     name: "MediaDecodeXPC",
     products: [.library(name: "MediaDecodeXPC", targets: ["MediaDecodeXPC"])],
-    dependencies: ["BoundedInflate", "PlatformServices"].map { .package(name: $0, path: "../" + $0) } + macPackages,
+    dependencies: ["BoundedInflate", "PlatformServices", "TelegramRust"].map { .package(name: $0, path: "../" + $0) } + macPackages,
     targets: [
-        .target(name: "MediaDecodeValidation"),
+        .target(name: "MediaDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform] + macFrames),
         server,
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
@@ -80,10 +80,11 @@ package = Package(
         .package(path: "../HLSPlayback"),
         .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
-        .package(name: "PlatformServices", path: "../PlatformServices")
+        .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust")
     ],
     targets: [
-        .target(name: "MediaDecodeValidation"),
+        .target(name: "MediaDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "MediaDecodeTransport", linkerSettings: [.linkedFramework("CoreFoundation"), .linkedFramework("Foundation")]),
         .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),

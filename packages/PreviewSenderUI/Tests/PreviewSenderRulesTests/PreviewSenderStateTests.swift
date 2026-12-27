@@ -39,8 +39,8 @@ final class PreviewSenderStateTests: XCTestCase {
     }
 
     func testOnlyFilesOfOneSortMakeAnAlbum() {
-        let albums: [([PreviewSenderAttachmentKind], Bool)] = [([], false), ([.media], true), ([.media, .media], true), ([.media, .sticker], false), ([.music, .music], true),
-                                                               ([.music, .media], false), ([.media, .alone], false), ([.music, .alone], false), ([.alone], false), ([.sticker], false)]
+        let albums: [([PreviewSenderAttachmentKind], Bool)] = [([], false), ([.media], true), ([.media, .media], true), ([.music, .music], true),
+                                                               ([.music, .media], false), ([.media, .alone], false), ([.music, .alone], false), ([.alone], false)]
         for (kinds, expected) in albums { XCTAssertEqual(PreviewSenderAttachmentKind.canCollage(kinds), expected, "\(kinds)") }
     }
 

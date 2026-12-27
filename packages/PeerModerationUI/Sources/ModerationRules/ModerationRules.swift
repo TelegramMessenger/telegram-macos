@@ -2,6 +2,14 @@ public enum ModerationParticipantRole {
     case creator
     case member
     case administrator(canEdit: Bool, promotedByAccount: Bool)
+
+    package func allowsModeration(accountIsCreator: Bool) -> Bool {
+        switch self {
+        case .creator: false
+        case .member: true
+        case let .administrator(canEdit, promotedByAccount): accountIsCreator || canEdit || promotedByAccount
+        }
+    }
 }
 
 public struct ModerationEligibility {
@@ -22,15 +30,7 @@ public struct ModerationEligibility {
     }
 
     public func mayModerate(_ role: ModerationParticipantRole, accountIsCreator: Bool) -> Bool {
-        guard mayOffer else { return false }
-        switch role {
-        case .creator:
-            return false
-        case .member:
-            return true
-        case let .administrator(canEdit, promotedByAccount):
-            return accountIsCreator || canEdit || promotedByAccount
-        }
+        mayOffer && role.allowsModeration(accountIsCreator: accountIsCreator)
     }
 }
 

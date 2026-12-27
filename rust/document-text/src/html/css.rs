@@ -1,13 +1,13 @@
 use std::ops::Range;
 
-use telegram_characters::joins_the_last;
+use telegram_characters::{is_number, joins_the_last};
 
 use super::{
     element::Look,
     is_name_byte, is_space,
     style::{BOLD, ITALIC, PREFORMATTED, STRIKETHROUGH, UNDERLINE},
 };
-use crate::letters::{contains, is_alone, is_number, letter_at};
+use crate::letters::{contains, is_alone, letter_at};
 
 const HEAVY: i64 = 600;
 const UNKNOWN: u8 = 0x7f;

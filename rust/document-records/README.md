@@ -20,4 +20,4 @@ Sizes that a caller needs are in `limits`. Three of them are stricter than in Sw
 
 `cargo test --release` compares 56,500 examples with the answers of Swift recorded in `tests/swift.hashes`. Many of them are cut or damaged. `tests/limits.rs` checks every limit from both sides, `tests/damage.rs` cuts records at every byte and changes every byte to every value.
 
-`python3 compare.py OUT` builds the Swift records of this repository and the crate into the folder `OUT` and compares them on other examples. `--seed` and `--share` choose them, `--time` measures both, `--revision` takes the Swift records from an older commit.
+`python3 compare.py OUT` builds the Swift records of this repository and the crate into the folder `OUT` and compares them on other examples. `--seed` and `--share` choose them, `--time` measures both, `--revision` takes the Swift records from an older commit. Outside a Mac a few cards in Shift JIS differ, see the [encodings](../encodings/README.md).

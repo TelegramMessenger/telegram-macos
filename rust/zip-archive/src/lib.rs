@@ -7,7 +7,7 @@ mod store;
 mod writer;
 
 pub use checksum::crc32;
-pub use reader::{Entry, Limits, directory, payload, read};
+pub use reader::{Entry, Limits, directory, payload, payload_range_from_header, read};
 pub use store::store;
 pub use writer::Writer;
 

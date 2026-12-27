@@ -1,5 +1,6 @@
 use crate::format::Media;
 use crate::track::Track;
+use std::borrow::Borrow;
 
 const IDENTITY_MATRIX: [u32; 9] = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000];
 
@@ -60,9 +61,9 @@ fn stsc_count(track: &Track) -> usize {
     count
 }
 
-fn exact_movie_size(tracks: &[Track]) -> usize {
+fn exact_movie_size(tracks: &[impl Borrow<Track>]) -> usize {
     let mut total = 8 + 108;
-    for track in tracks {
+    for track in tracks.iter().map(Borrow::borrow) {
         if track.is_empty() {
             continue;
         }
@@ -100,13 +101,13 @@ fn exact_movie_size(tracks: &[Track]) -> usize {
     total
 }
 
-pub fn movie(tracks: &[Track]) -> Vec<u8> {
+pub fn movie(tracks: &[impl Borrow<Track>]) -> Vec<u8> {
     let mut out = Vec::with_capacity(exact_movie_size(tracks));
     movie_into(tracks, &mut out);
     out
 }
 
-pub fn movie_into(tracks: &[Track], out: &mut Vec<u8>) {
+pub fn movie_into(tracks: &[impl Borrow<Track>], out: &mut Vec<u8>) {
     out.clear();
     let needed = exact_movie_size(tracks);
     if out.capacity() < needed {
@@ -114,8 +115,8 @@ pub fn movie_into(tracks: &[Track], out: &mut Vec<u8>) {
     }
     let mut writer = Writer { bytes: std::mem::take(out) };
     writer.box_with(b"moov", |w| {
-        let duration = tracks.iter().map(Track::end_milliseconds).max().unwrap_or(0);
-        let next_id = tracks.iter().rposition(|t| !t.is_empty()).unwrap_or(0) + 2;
+        let duration = tracks.iter().map(|track| track.borrow().end_milliseconds()).max().unwrap_or(0);
+        let next_id = tracks.iter().rposition(|t| !t.borrow().is_empty()).unwrap_or(0) + 2;
         w.full_box(b"mvhd", 0, 0, |w| {
             w.zeros(8);
             w.u32(1000);
@@ -127,7 +128,7 @@ pub fn movie_into(tracks: &[Track], out: &mut Vec<u8>) {
             w.zeros(24);
             w.u32(next_id as u32);
         });
-        for (index, track) in tracks.iter().enumerate() {
+        for (index, track) in tracks.iter().map(Borrow::borrow).enumerate() {
             if !track.is_empty() {
                 w.track(track, (index + 1) as i64);
             }

@@ -57,8 +57,7 @@ final class LoomEngineHooksTests: XCTestCase {
         var answers: [String] = []
         _ = hooks.activeAccounts.start(next: { answers.append("accounts \($0.count)") })
         _ = hooks.pending(.single("kept"), call).start(next: { answers.append("pending \($0?.asString ?? "")") })
-        _ = hooks.pendingUpgrade(.single(id)).start(next: { answers.append("upgrade \($0 == PeerId(5))") })
-        XCTAssertEqual(answers, ["accounts 0", "pending kept", "upgrade true"])
+        XCTAssertEqual(answers, ["accounts 0", "pending kept"])
     }
 
     func testNamesComeFromTheHostOnceItIsThere() {

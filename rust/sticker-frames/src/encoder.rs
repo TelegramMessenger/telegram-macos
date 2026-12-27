@@ -9,6 +9,17 @@ const SLOTS: usize = 4096;
 const BLOCK: usize = 16;
 
 pub fn encode(pixels: &[Pixel]) -> Option<Vec<u8>> {
+    encode_with_limit(pixels, true)
+}
+
+pub fn encode_all(pixels: &[Pixel]) -> Vec<u8> {
+    if pixels.is_empty() {
+        return Vec::new();
+    }
+    encode_with_limit(pixels, false).unwrap_or_default()
+}
+
+fn encode_with_limit(pixels: &[Pixel], bounded: bool) -> Option<Vec<u8>> {
     let (total, first) = (pixels.len(), word(pixels, 0));
     let mut recent: Box<[u64; SLOTS]> = vec![0; SLOTS].try_into().ok()?;
     let mut out = Writer::new(first, total);
@@ -44,7 +55,7 @@ pub fn encode(pixels: &[Pixel]) -> Option<Vec<u8>> {
         at += length;
         start = at;
         out.seen = at;
-        if out.bytes.len() + PADDING > total * 4 {
+        if bounded && out.bytes.len() + PADDING > total * 4 {
             return None;
         }
     }
@@ -53,7 +64,7 @@ pub fn encode(pixels: &[Pixel]) -> Option<Vec<u8>> {
     }
     out.bytes.extend_from_slice(&[0; PADDING]);
     out.bytes.shrink_to_fit();
-    (out.bytes.len() < total * 4).then_some(out.bytes)
+    (!bounded || out.bytes.len() < total * 4).then_some(out.bytes)
 }
 
 struct Match {

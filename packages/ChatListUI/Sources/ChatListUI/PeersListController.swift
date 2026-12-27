@@ -216,7 +216,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
         contactsList = list
         list.isEmbeddedPage = true
         list.navigationController = navigationController
-        list.set("visible", .bool(true))
         list.loadViewIfNeeded()
         if let loomView = list.loomView {
             ChatListDropTarget.register(loomView) { [weak list] point in
@@ -368,9 +367,8 @@ public class PeerListSession<Context: AccountContextProtocol> {
     }
 
     private func bindStateSignals(context: any AccountContextProtocol, mode: PeerListMode, isContacts: Bool, updateState: @escaping ((PeerListState) -> PeerListState) -> Void) {
-        let proxy = context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings])
-            |> map { $0.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings }
-            |> mapToSignal { ps in context.account.network.connectionStatus |> map { (ps, $0) } }
+        let proxy = combineLatest(context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]), context.sharedContext.accountManager.accessChallengeData())
+            |> mapToSignal { shared, access in context.account.network.connectionStatus |> map { (shared.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, $0, access.data != .none) } }
         let peer = context.engine.chatListAccountPeer(context.peerId)
         let inputActivities: Signal<PeerListState.InputActivities, NoError> = isContacts ? .single(.init(activities: [:])) : context.engine.chatListActivities()
         let isFull: Bool = if case let .forum(_, value, _) = mode { value } else { true }
@@ -381,8 +379,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
         actionsDisposable.add(combineLatest(queue: .mainQueue(), proxy, context.layoutValue, peer, self.forumPeerData.get(), inputActivities, storyState, appearMode.get(), appearanceSignal, hasOpenMiniApps, hasDownloads).start(next: { pref, layout, peer, forumPeer, inputActivities, storyState, appearMode, appearance, hasOpenMiniApps, hasDownloads in
             updateState { value in
                 var current = value
-                current.proxySettings = pref.0
-                current.connectionStatus = pref.1
+                (current.proxySettings, current.connectionStatus, current.hasPasscode) = pref
                 current.splitState = layout
                 current.controllerAppear = isFull ? .normal : .short
                 current.peer = peer

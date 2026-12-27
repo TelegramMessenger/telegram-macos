@@ -1,4 +1,5 @@
 use crate::error::Error;
+use crate::export::SyncFile;
 use crate::queue::Queue;
 use crate::seal::{EXPORT_ID, FILE_ID, HEADER, Keys, NONCE, TAG, hexadecimal};
 use crate::sha256::{self, BLOCK, LANES, State};
@@ -35,7 +36,7 @@ pub struct Chunk {
 pub struct Shared<'a> {
     pub keys: &'a Keys,
     pub export_id: [u8; EXPORT_ID],
-    pub sync: fn(&File) -> io::Result<()>,
+    pub sync: SyncFile,
     pub chunks: Queue<Chunk>,
     pub is_stopped: AtomicBool,
 }

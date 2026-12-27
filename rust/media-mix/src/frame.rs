@@ -58,11 +58,12 @@ impl Transform {
 }
 
 const ONE: i32 = 1 << 14;
+const LANES: usize = 16;
 
 struct Axis {
-    width: usize,
+    pairs: usize,
     first: Vec<usize>,
-    weights: Vec<i32>,
+    weights: Vec<[i16; 2]>,
 }
 
 impl Axis {
@@ -99,44 +100,57 @@ impl Axis {
             }
             weights[peak] += remaining;
         }
-        Some(Self { width, first, weights })
+        let pair = |pair: &[i32]| [pair[0] as i16, pair.get(1).map_or(0, |&weight| weight as i16)];
+        let weights = weights.chunks_exact(width).flat_map(|row| row.chunks(2).map(pair)).collect();
+        Some(Self { pairs: width.div_ceil(2), first, weights })
     }
 
-    fn squeeze(&self, row: &[u8], line: &mut [i32]) {
-        fn dot(pixels: &[u8], weights: &[i32]) -> i32 {
-            pixels.iter().zip(weights).fold(ONE / 2, |acc, (&p, &w)| acc + i32::from(p) * w) >> 14
-        }
-        for ((target, &first), weights) in line.iter_mut().zip(&self.first).zip(self.weights.chunks_exact(self.width)) {
-            let pixels = &row[first..first + self.width];
-            *target = match self.width {
-                3 => dot(&pixels[..3], &weights[..3]),
-                5 => dot(&pixels[..5], &weights[..5]),
-                7 => dot(&pixels[..7], &weights[..7]),
-                9 => dot(&pixels[..9], &weights[..9]),
-                _ => dot(pixels, weights),
-            };
-        }
+    fn rows(&self) -> impl Iterator<Item = (usize, &[[i16; 2]])> {
+        self.first.iter().copied().zip(self.weights.chunks_exact(self.pairs))
+    }
+
+    fn shift(&self) -> Option<usize> {
+        let mut places = self.rows().map(|(first, weights)| Some(first + only(weights)?));
+        let shift = places.next()??;
+        places.zip(shift + 1..).all(|(place, next)| place == Some(next)).then_some(shift)
     }
 }
 
+fn only(weights: &[[i16; 2]]) -> Option<usize> {
+    weights.as_flattened().iter().position(|&weight| i32::from(weight) == ONE)
+}
+
 pub fn place(planes: &[u8], size: Size, target: Size, transform: Transform) -> Option<Vec<u8>> {
-    if planes.len() != size.bytes()? {
-        return None;
+    let mut result = vec![0; target.bytes()?];
+    place_into(planes, size, target, transform, &mut result).then_some(result)
+}
+
+pub fn place_into(planes: &[u8], size: Size, target: Size, transform: Transform, result: &mut [u8]) -> bool {
+    let (Some(src_bytes), Some(dst_bytes)) = (size.bytes(), target.bytes()) else {
+        return false;
+    };
+    if planes.len() != src_bytes || result.len() != dst_bytes {
+        return false;
     }
-    let back = transform.inverse()?;
+    let Some(back) = transform.inverse() else {
+        return false;
+    };
     let [a, b, c, d] = back.matrix;
     let upright = b == 0.0 && c == 0.0;
     if !upright && (a != 0.0 || d != 0.0) {
-        return None;
+        return false;
     }
-    let mut result = vec![0; target.bytes()?];
-    let (mut input, mut output) = (planes, result.as_mut_slice());
+    let (mut input, mut output) = (planes, result);
     for part in [1, 2] {
         let src = size.plane(part);
         let dst = target.plane(part);
         let (cols, rows, sx, sy) = if upright { (dst.width, dst.height, a, d) } else { (dst.height, dst.width, c, b) };
-        let across = Axis::new(cols, src.width, sx, back.translation[0] / part as f64)?;
-        let down = Axis::new(rows, src.height, sy, back.translation[1] / part as f64)?;
+        let Some(across) = Axis::new(cols, src.width, sx, back.translation[0] / part as f64) else {
+            return false;
+        };
+        let Some(down) = Axis::new(rows, src.height, sy, back.translation[1] / part as f64) else {
+            return false;
+        };
         for _ in 0..part {
             let (plane, rest) = input.split_at(src.width * src.height);
             let (to, next) = output.split_at_mut(cols * rows);
@@ -145,40 +159,147 @@ pub fn place(planes: &[u8], size: Size, target: Size, transform: Transform) -> O
             output = next;
         }
     }
-    Some(result)
+    true
 }
 
 fn resample(plane: &[u8], stride: usize, across: &Axis, down: &Axis, out: &mut [u8], upright: bool) {
     let count = across.first.len();
-    let mut held = vec![usize::MAX; down.width];
-    let mut lines = vec![0; count * down.width];
-    let mut sums = vec![0; count];
-    for (y, (&first, weights)) in down.first.iter().zip(down.weights.chunks_exact(down.width)).enumerate() {
-        sums.fill(ONE / 2);
-        for (tap, &weight) in weights.iter().enumerate() {
-            if weight == 0 {
-                continue;
-            }
-            let row = first + tap;
-            let slot = row % down.width;
-            let line = &mut lines[slot * count..(slot + 1) * count];
-            if held[slot] != row {
-                across.squeeze(&plane[row * stride..(row + 1) * stride], line);
-                held[slot] = row;
-            }
-            for (s, &v) in sums.iter_mut().zip(line.iter()) {
-                *s += v * weight;
-            }
-        }
-        let pixel = |s: i32| (s >> 14).clamp(0, 255) as u8;
-        if upright {
-            for (p, &s) in out[y * count..(y + 1) * count].iter_mut().zip(&sums) {
-                *p = pixel(s);
-            }
+    let span = count.next_multiple_of(LANES);
+    let shift = across.shift();
+    let mut lines = Lines::new(plane, stride, across, 2 * down.pairs);
+    let mut starts = vec![0; 2 * down.pairs];
+    let mut row = vec![0; span];
+    let mut block = vec![0; LANES * span];
+    let mut spare = block.clone();
+    for (y, (first, weights)) in down.rows().enumerate() {
+        let lane = y % LANES;
+        let to = if upright { &mut out[y * count..][..count] } else { &mut block[lane * span..][..count] };
+        if let Some(shift) = shift
+            && let Some(tap) = only(weights)
+        {
+            to.copy_from_slice(&plane[(first + tap) * stride + shift..][..count]);
         } else {
-            for (p, &s) in out[y..].iter_mut().step_by(down.first.len()).zip(&sums) {
-                *p = pixel(s);
+            for (tap, (start, &weight)) in starts.iter_mut().zip(weights.as_flattened()).enumerate() {
+                if weight != 0 {
+                    *start = lines.start(first + tap);
+                }
+            }
+            blend(&lines.data, &starts, weights, &mut row);
+            to.copy_from_slice(&row[..count]);
+        }
+        if !upright && (lane + 1 == LANES || y + 1 == down.first.len()) {
+            turn(&mut block, &mut spare);
+            for (to, from) in out.chunks_exact_mut(down.first.len()).zip(block.as_chunks::<LANES>().0) {
+                to[y - lane..=y].copy_from_slice(&from[..=lane]);
             }
         }
+    }
+}
+
+struct Lines<'a> {
+    plane: &'a [u8],
+    stride: usize,
+    across: &'a Axis,
+    span: usize,
+    held: Vec<usize>,
+    data: Vec<i16>,
+    columns: [Vec<u8>; 2],
+    wide: Vec<[i16; LANES]>,
+}
+
+impl<'a> Lines<'a> {
+    fn new(plane: &'a [u8], stride: usize, across: &'a Axis, taps: usize) -> Self {
+        let span = across.first.len().next_multiple_of(LANES);
+        let groups = taps / LANES + 2;
+        Self {
+            plane,
+            stride,
+            across,
+            span,
+            held: vec![usize::MAX; groups],
+            data: vec![0; groups * LANES * span],
+            columns: [vec![0; LANES * (stride + 1)], vec![0; LANES * (stride + 1)]],
+            wide: vec![[0; LANES]; stride + 1],
+        }
+    }
+
+    fn start(&mut self, row: usize) -> usize {
+        let group = row / LANES;
+        let slot = group % self.held.len();
+        if self.held[slot] != group {
+            self.held[slot] = group;
+            self.fill(group, slot);
+        }
+        (slot * LANES + row % LANES) * self.span
+    }
+
+    fn fill(&mut self, group: usize, slot: usize) {
+        let rows = self.plane[group * LANES * self.stride..].chunks_exact(self.stride);
+        let [columns, spare] = &mut self.columns;
+        for (to, from) in columns.chunks_exact_mut(self.stride + 1).zip(rows) {
+            to[..self.stride].copy_from_slice(from);
+        }
+        turn(columns, spare);
+        for (to, &from) in self.wide.as_flattened_mut().iter_mut().zip(&*columns) {
+            *to = from.into();
+        }
+        let data = &mut self.data[slot * LANES * self.span..][..LANES * self.span];
+        let mut rows = self.across.rows();
+        for x in (0..self.span).step_by(LANES) {
+            let mut block = [[0; LANES]; LANES];
+            for (to, (first, weights)) in block.iter_mut().zip(&mut rows) {
+                squeeze(&self.wide[first..], weights, to);
+            }
+            turn(block.as_flattened_mut(), [[0; LANES]; LANES].as_flattened_mut());
+            for (line, lane) in data.chunks_exact_mut(self.span).zip(&block) {
+                line[x..][..LANES].copy_from_slice(lane);
+            }
+        }
+    }
+}
+
+#[inline(never)]
+fn squeeze(columns: &[[i16; LANES]], weights: &[[i16; 2]], to: &mut [i16; LANES]) {
+    let mut sums = [ONE / 2; LANES];
+    for ([a, b], weights) in columns.as_chunks::<2>().0.iter().zip(weights) {
+        add(&mut sums, a, b, *weights);
+    }
+    for (to, sum) in to.iter_mut().zip(sums) {
+        *to = (sum >> 14).clamp(i16::MIN.into(), i16::MAX.into()) as i16;
+    }
+}
+
+#[inline(never)]
+fn blend(lines: &[i16], starts: &[usize], weights: &[[i16; 2]], row: &mut [u8]) {
+    for (x, to) in row.as_chunks_mut::<LANES>().0.iter_mut().enumerate() {
+        let mut sums = [ONE / 2; LANES];
+        for (starts, weights) in starts.as_chunks::<2>().0.iter().zip(weights) {
+            let [a, b] = starts.map(|start| lines[start + x * LANES..].first_chunk().unwrap());
+            add(&mut sums, a, b, *weights);
+        }
+        for (to, sum) in to.iter_mut().zip(sums) {
+            *to = (sum >> 14).clamp(0, 255) as u8;
+        }
+    }
+}
+
+#[inline(always)]
+fn add(sums: &mut [i32; LANES], a: &[i16; LANES], b: &[i16; LANES], weights: [i16; 2]) {
+    for i in 0..LANES {
+        sums[i] += i32::from(a[i]) * i32::from(weights[0]) + i32::from(b[i]) * i32::from(weights[1]);
+    }
+}
+
+fn turn<T: Copy>(rows: &mut [T], spare: &mut [T]) {
+    for _ in 0..LANES.ilog2() / 2 {
+        join(rows, spare);
+        join(spare, rows);
+    }
+}
+
+fn join<T: Copy>(from: &[T], to: &mut [T]) {
+    let (a, b) = from.split_at(from.len() / 2);
+    for ((to, a), b) in to.as_chunks_mut::<2>().0.iter_mut().zip(a).zip(b) {
+        *to = [*a, *b];
     }
 }

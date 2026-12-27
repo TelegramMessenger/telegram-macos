@@ -108,6 +108,13 @@
       ],
       "skips": "its media helper and the helper's tests need our FFmpeg: python3 -B core-xprojects/calls/calls.py core-xprojects/ffmpeg/build --ffmpeg"
     },
+    "TelegramXPC": {
+      "targets": [
+        "WidgetEngineXPC",
+        "WidgetEngineXPCTests"
+      ],
+      "skips": "the widget engine client and its tests need the third-party/widget-sandbox submodule"
+    },
     "WidgetRenderXPC": {
       "targets": [
         "WidgetRenderXPC",
@@ -128,7 +135,7 @@
     "LoomCompilerXPC": "needs Loom and Python for the generated app data bindings",
     "LoomPlugins": "needs Loom and Python for the generated app data bindings",
     "TelegramHost": "links the Rust libraries of tools/engine and of the window in Loom, which the CI job does not build; packages/TelegramHost/build.py --test builds and tests it",
-    "TelegramXPC": "needs the submodules Loom, regex, libprisma and tlottie and a Rust build of tlottie",
+    "TelegramXPC": "needs the submodules Loom, libprisma, tlottie and widget-sandbox and a Rust build of tlottie",
     "WalletEngine": "needs the Rust library of core-xprojects/wallet-engine, which the CI job does not build"
   }
 }

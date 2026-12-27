@@ -238,20 +238,25 @@ impl<const LINES: usize> Sheet<LINES> {
         }
         let step = if before != 0 { LEAVE } else { 0 } + if after != 0 { ENTER } else { 0 };
         let column = columns.column(track);
-        let is_steep = track.low == track.high;
-        let mut steep = self.cells[track.low as usize].part;
+        if track.low == track.high {
+            let cell = &mut self.cells[track.low as usize];
+            let floor = f64::from(track.low);
+            for &x in &column[lines.clone()] {
+                if before != 0 {
+                    cell.part += (x - floor) as f32;
+                }
+                if after != 0 {
+                    cell.part += (floor + 1.0 - x) as f32;
+                }
+            }
+            cell.steps += step * lines.len() as u32;
+            return;
+        }
         for line in lines.clone().step_by(STEP) {
             let Some(x) = column[line..].first_chunk::<STEP>() else { break };
             let count = (lines.end - line).min(STEP);
-            let floors = if is_steep { [f64::from(track.low); STEP] } else { floors(x) };
+            let floors = floors(x);
             let (leaves, enters) = (parts(&floors, x), parts(x, &floors.map(|floor| floor + 1.0)));
-            if is_steep {
-                for lane in 0..count {
-                    steep += if before != 0 { leaves[lane] } else { 0.0 };
-                    steep += if after != 0 { enters[lane] } else { 0.0 };
-                }
-                continue;
-            }
             let numbers = cells(&floors);
             for lane in 0..count {
                 let cell = &mut self.cells[numbers[lane] as usize];
@@ -259,11 +264,6 @@ impl<const LINES: usize> Sheet<LINES> {
                 cell.part += if after != 0 { enters[lane] } else { 0.0 };
                 cell.steps += step;
             }
-        }
-        if is_steep {
-            let cell = &mut self.cells[track.low as usize];
-            cell.part = steep;
-            cell.steps += step * lines.len() as u32;
         }
     }
 

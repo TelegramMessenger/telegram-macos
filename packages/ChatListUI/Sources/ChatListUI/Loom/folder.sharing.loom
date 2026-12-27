@@ -205,7 +205,7 @@ component FolderHeading(badge) {
             }
             FolderSideLabel(title: l10n("SharedFolder.Title.Personal"), leading: false).margin(trailing: -132)
         }.pixelCenter("round")
-    }.justify(.center).pixelCenter("round").frame(width: 340, height: 36).clip()
+    }.justify(.center).pixelCenter("round").fillWidth().frame(height: 36).clip()
 }
 
 component FolderPeerCard(peers) {

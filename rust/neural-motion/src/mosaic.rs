@@ -7,12 +7,23 @@ use crate::math::{
     canvas_dim, ceil_i64, covered_square, dist2, dot2, floor_i64, len2, quantize_clamped, segment_row_range, smoothstep, swift_max_f32,
     swift_min_f32,
 };
+use crate::near::{Exact, Exponent, LANES, Near, near_pixel, near_power};
 
 const MOSAIC_STRIP: usize = 16;
 const PIXELS_PER_THREAD: usize = 131_072;
 const MOST_THREADS: usize = 6;
 const MAX_GRID_TILES: usize = 16_777_216;
 const MAX_HOMES_SPAN: f32 = 4096.0;
+const NEAR_CHUNK: usize = 16;
+const NARROW_BOX: usize = 32;
+const FIELDS: usize = 9;
+const MOST_NEAR_WEIGHT: f32 = 100.0;
+const MOST_NEAR_ITEMS: usize = 512;
+const MOST_NEAR_PIXELS: usize = 100_000;
+const TERM_ERROR: f32 = 5e-6;
+const SUM_ERROR: f32 = f32::EPSILON;
+const LIGHT_SLOPE: f32 = 1100.0;
+const PIXEL_MARGIN: f32 = 5e-4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NeuralPixels {
@@ -97,29 +108,62 @@ struct ActivePiece {
 }
 
 #[derive(Default)]
-struct StripFields {
-    bolts: Vec<f32>,
-    body: Vec<f32>,
-    fly_rgb: Vec<[f32; 3]>,
-    glow: Vec<[f32; 4]>,
+struct RowFields {
+    light: Vec<f32>,
+    cover: Vec<f32>,
+    spans: Vec<TileSpan>,
 }
 
-impl StripFields {
-    fn prepare_bolts(&mut self, count: usize) {
-        if self.bolts.len() < count {
-            self.bolts.resize(count, 0.0);
-        }
-        self.bolts[..count].fill(0.0);
+struct Light<'a> {
+    columns: Range<usize>,
+    bolts: &'a mut [f32],
+    shine: &'a mut [f32],
+    glow: [&'a mut [f32]; 3],
+    body: &'a mut [f32],
+    fly: [&'a mut [f32]; 3],
+}
+
+#[derive(Clone, Copy)]
+struct Pixel {
+    bolt: f32,
+    shine: f32,
+    glow: [f32; 3],
+    body: f32,
+    fly: [f32; 3],
+}
+
+impl<'a> Light<'a> {
+    #[inline(always)]
+    fn new(columns: Range<usize>, values: &'a mut [f32]) -> Self {
+        let count = values.len() / FIELDS;
+        let (bolts, values) = values.split_at_mut(count);
+        let (shine, values) = values.split_at_mut(count);
+        let (body, values) = values.split_at_mut(count);
+        let (red, values) = values.split_at_mut(count);
+        let (green, values) = values.split_at_mut(count);
+        let (blue, values) = values.split_at_mut(count);
+        let (fly_red, values) = values.split_at_mut(count);
+        let (fly_green, fly_blue) = values.split_at_mut(count);
+        Self { columns, bolts, shine, glow: [red, green, blue], body, fly: [fly_red, fly_green, fly_blue] }
     }
 
-    fn prepare_pieces(&mut self, count: usize) {
-        if self.body.len() < count {
-            self.body.resize(count, 0.0);
-            self.fly_rgb.resize(count, [0.0; 3]);
-            self.glow.resize(count, [0.0; 4]);
+    #[inline(always)]
+    fn local<E: Exponent>(&self, range: Range<usize>) -> Range<usize> {
+        let start = range.start.clamp(self.columns.start, self.columns.end) - self.columns.start;
+        let end = range.end.clamp(self.columns.start, self.columns.end) - self.columns.start;
+        let count = end.saturating_sub(start);
+        start..start + if E::IS_NEAR { count.next_multiple_of(LANES) } else { count }
+    }
+
+    #[inline(always)]
+    fn at(&self, index: usize) -> Pixel {
+        Pixel {
+            bolt: self.bolts[index],
+            shine: self.shine[index],
+            glow: self.glow.each_ref().map(|channel| channel[index]),
+            body: self.body[index],
+            fly: self.fly.each_ref().map(|channel| channel[index]),
         }
-        self.body[..count].fill(0.0);
-        self.glow[..count].fill([0.0; 4]);
     }
 }
 
@@ -166,316 +210,382 @@ struct MosaicContext<'a> {
     vacancy: &'a [f32],
     active_bolts: &'a [ActiveBolt],
     active_pieces: &'a [ActivePiece],
+    runs: [&'a [TileRun]; 2],
+    places: &'a [f32],
     width: usize,
     s: f32,
     px: f32,
     px_aa: f32,
-    strip_rows: usize,
+    near: bool,
 }
 
-fn render_mosaic_band(ctx: &MosaicContext<'_>, fields: &mut StripFields, band_y0: usize, band_y1: usize, band_out: &mut [u8]) {
-    let width = ctx.width;
-    let s = ctx.s;
-    let px = ctx.px;
-    let px_aa = ctx.px_aa;
-    let grid = ctx.grid;
-    let center_x = grid.center[0];
-    let center_y = grid.center[1];
-    let grid_cell = grid.cell;
-    let row_min = grid.row_min;
-    let column_min = grid.column_min;
-    let grid_rows = grid.rows;
-    let grid_columns = grid.columns;
-    let tiles = &grid.tiles;
-    let vacancy = ctx.vacancy;
+#[derive(Clone, Copy)]
+struct TileRun {
+    end: usize,
+    column: Option<usize>,
+}
 
-    let mut strip_y0 = band_y0;
-    while strip_y0 < band_y1 {
-        let strip_y1 = (strip_y0 + ctx.strip_rows).min(band_y1);
-        let strip_h = strip_y1 - strip_y0;
-        let strip_count = strip_h * width;
+impl MosaicContext<'_> {
+    fn draw_row(&self, y: usize, fields: &mut RowFields, out: &mut [[u8; 4]]) {
+        let py = self.places[y];
+        self.fill_spans(py, &mut fields.spans);
+        let mut light = Light::new(0..self.width, &mut fields.light);
+        let error = if self.near { self.light_row::<Near>(py, y, &mut light) } else { self.light_row::<Exact>(py, y, &mut light) };
+        let Some(error) = error else {
+            self.draw_tiles(&fields.spans, out);
+            return;
+        };
+        if self.near {
+            self.draw_near(py, y, fields, error, out);
+            return;
+        }
+        let mut x = 0;
+        for span in &fields.spans {
+            for (index, dst) in (x..span.run_end).zip(&mut out[x..span.run_end]) {
+                if let Some(pixel) = self.pixel(span, index, light.at(index)) {
+                    *dst = pixel;
+                }
+            }
+            x = span.run_end;
+        }
+    }
 
-        let mut strip_has_bolts = false;
-        let mut bolts_min_y = strip_y1;
-        let mut bolts_max_y = strip_y0;
-        for b in ctx.active_bolts {
-            let y0 = b.y_start.max(strip_y0);
-            let y1 = b.y_end.min(strip_y1);
-            if y0 >= y1 {
+    fn light_row<E: Exponent>(&self, py: f32, y: usize, light: &mut Light<'_>) -> Option<f32> {
+        let places = &self.places[light.columns.start..][..light.shine.len()];
+        let mut count = 0;
+        light.bolts.fill(0.0);
+        for &bolt in self.active_bolts {
+            if y < bolt.y_start || y >= bolt.y_end {
                 continue;
             }
-            if !strip_has_bolts {
-                fields.prepare_bolts(strip_count);
-                strip_has_bolts = true;
+            count += 1;
+            let dy = py - bolt.sy;
+            let columns =
+                segment_row_range(dy, bolt.ax, bolt.ay, bolt.seg_len, bolt.reach, bolt.limit, bolt.sx, self.s, bolt.x_start, bolt.x_end);
+            let columns = light.local::<E>(columns);
+            let along = dy * bolt.ay;
+            let rate = -bolt.inverse * E::UNIT;
+            for (slot, &place) in light.bolts[columns.clone()].iter_mut().zip(&places[columns]) {
+                let pxv = place - bolt.sx;
+                let t = swift_min_f32(1.0, swift_max_f32(0.0, (pxv * bolt.ax + along) * bolt.length_inverse));
+                let dx = pxv - bolt.ax * t;
+                let dy = dy - bolt.ay * t;
+                let d2 = dx * dx + dy * dy;
+                let cover = covered_square(d2, bolt.low, bolt.high, bolt.low_sq, bolt.high_sq);
+                let energy = bolt.val_x * (cover * 1.6 + E::power(d2 * rate) * 0.55);
+                *slot += if d2 <= bolt.limit { energy } else { 0.0 };
             }
-            bolts_min_y = bolts_min_y.min(y0);
-            bolts_max_y = bolts_max_y.max(y1);
-            for y in y0..y1 {
-                let py = (y as f32 + 0.5) * px - b.sy;
-                let x_range = segment_row_range(py, b.ax, b.ay, b.seg_len, b.reach, b.limit, b.sx, s, b.x_start, b.x_end);
-                if x_range.is_empty() {
-                    continue;
-                }
-                let row_slice = &mut fields.bolts[(y - strip_y0) * width..][..width];
-                let py_ay = py * b.ay;
-                for (x, dst) in (x_range.start..x_range.end).zip(&mut row_slice[x_range.start..x_range.end]) {
-                    let pxv = (x as f32 + 0.5) * px - b.sx;
-                    let t = swift_min_f32(1.0, swift_max_f32(0.0, (pxv * b.ax + py_ay) * b.length_inverse));
-                    let dx = pxv - b.ax * t;
-                    let dy = py - b.ay * t;
-                    let d2 = dx * dx + dy * dy;
-                    if d2 <= b.limit {
-                        *dst += b.val_x * (covered_square(d2, b.low, b.high, b.low_sq, b.high_sq) * 1.6 + (-d2 * b.inverse).exp() * 0.55);
+        }
+        light.shine.fill(0.0);
+        light.body.fill(0.0);
+        for channel in &mut light.glow {
+            channel.fill(0.0);
+        }
+        for &piece in self.active_pieces {
+            if y < piece.y_start || y >= piece.y_end {
+                continue;
+            }
+            count += 1;
+            let dy = py - piece.py;
+            let dy2 = dy * dy;
+            let columns = if self.near && (!E::IS_NEAR || piece.x_end - piece.x_start <= NARROW_BOX) {
+                piece.x_start..piece.x_end
+            } else {
+                NeuralMosaic::trimmed_circle_range(piece.px, dy2, piece.limit, self.s, self.px, piece.x_start, piece.x_end)
+            };
+            let columns = light.local::<E>(columns);
+            let places = &places[columns.clone()];
+            let is_inside = |place: f32| (place - piece.px) * (place - piece.px) + dy2 <= piece.limit;
+            if places.is_empty() || !E::IS_NEAR && self.near && !is_inside(places[0]) {
+                continue;
+            }
+            let rate = -piece.inverse * E::UNIT;
+            let [red, green, blue] = &mut light.glow;
+            let red = &mut red[columns.clone()];
+            let green = &mut green[columns.clone()];
+            let blue = &mut blue[columns.clone()];
+            for ((((shine, red), green), blue), &place) in light.shine[columns.clone()].iter_mut().zip(red).zip(green).zip(blue).zip(places)
+            {
+                let dx = place - piece.px;
+                let d2 = dx * dx + dy2;
+                let energy = E::power(d2 * rate) * piece.strength;
+                let is_lit = !E::IS_NEAR || is_inside(place);
+                *shine += if is_lit { energy } else { 0.0 };
+                *red += if is_lit { piece.cr * energy } else { 0.0 };
+                *green += if is_lit { piece.cg * energy } else { 0.0 };
+                *blue += if is_lit { piece.cb * energy } else { 0.0 };
+            }
+            if dy2 >= piece.high_sq {
+                continue;
+            }
+            let columns = if self.near && columns.len() > NARROW_BOX {
+                let reach = NeuralMosaic::range(piece.px - piece.high, piece.px + piece.high, self.s, self.width);
+                light.local::<E>(reach.start.max(piece.x_start)..reach.end.min(piece.x_end))
+            } else {
+                columns
+            };
+            let places = &self.places[light.columns.start..][columns.clone()];
+            let [red, green, blue] = &mut light.fly;
+            let red = &mut red[columns.clone()];
+            let green = &mut green[columns.clone()];
+            let blue = &mut blue[columns.clone()];
+            for ((((body, red), green), blue), &place) in light.body[columns].iter_mut().zip(red).zip(green).zip(blue).zip(places) {
+                let dx = place - piece.px;
+                let d2 = dx * dx + dy2;
+                let edge = 1.0 - smoothstep(piece.low, piece.high, d2.sqrt());
+                let cover = if d2 <= piece.low_sq { 1.0 } else { edge } * piece.rise;
+                let is_over = (d2 < piece.high_sq) & (cover > *body);
+                *body = if is_over { cover } else { *body };
+                *red = if is_over { piece.cr } else { *red };
+                *green = if is_over { piece.cg } else { *green };
+                *blue = if is_over { piece.cb } else { *blue };
+            }
+        }
+        (count > 0).then_some(TERM_ERROR + count as f32 * SUM_ERROR)
+    }
+
+    fn draw_tiles(&self, spans: &[TileSpan], out: &mut [[u8; 4]]) {
+        let mut x = 0;
+        for span in spans {
+            let columns = x..span.run_end;
+            x = span.run_end;
+            if !span.active {
+                continue;
+            }
+            let rad = (span.high_sq - span.dy2).sqrt();
+            let lo_f = (span.pos_x - rad) * self.s;
+            let hi_f = (span.pos_x + rad) * self.s;
+            let (x_lo, x_hi) = if lo_f.is_finite() && hi_f.is_finite() {
+                (
+                    floor_i64(lo_f).saturating_sub(1).clamp(columns.start as i64, columns.end as i64) as usize,
+                    ceil_i64(hi_f).saturating_add(1).clamp(columns.start as i64, columns.end as i64) as usize,
+                )
+            } else {
+                (columns.start, columns.end)
+            };
+            if x_lo < x_hi {
+                for (index, dst) in (x_lo..x_hi).zip(&mut out[x_lo..x_hi]) {
+                    if let Some(pixel) = self.tile_pixel(span, index) {
+                        *dst = pixel;
                     }
                 }
             }
         }
+    }
 
-        let mut strip_has_pieces = false;
-        let mut pieces_min_y = strip_y1;
-        let mut pieces_max_y = strip_y0;
-        for pc in ctx.active_pieces {
-            let y0 = pc.y_start.max(strip_y0);
-            let y1 = pc.y_end.min(strip_y1);
-            if y0 >= y1 {
+    #[inline(always)]
+    fn tile_pixel(&self, span: &TileSpan, x: usize) -> Option<[u8; 4]> {
+        let dx = self.places[x] - span.pos_x;
+        let d2 = dx * dx + span.dy2;
+        if !(d2 < span.high_sq) {
+            return None;
+        }
+        if d2 <= span.low_sq {
+            return Some(span.solid);
+        }
+        let flat = (1.0 - smoothstep(span.low, span.high, d2.sqrt())) * span.inside;
+        let alpha = swift_min_f32(1.0, swift_max_f32(0.0, flat));
+        Some([
+            quantize_clamped(swift_min_f32(span.tint_b * flat, alpha)),
+            quantize_clamped(swift_min_f32(span.tint_g * flat, alpha)),
+            quantize_clamped(swift_min_f32(span.tint_r * flat, alpha)),
+            quantize_clamped(alpha),
+        ])
+    }
+
+    #[inline(always)]
+    fn flat(&self, span: &TileSpan, x: usize) -> f32 {
+        let dx = self.places[x] - span.pos_x;
+        let d2 = dx * dx + span.dy2;
+        if !(d2 < span.high_sq) {
+            return 0.0;
+        }
+        let cover = if d2 <= span.low_sq { 1.0 } else { 1.0 - smoothstep(span.low, span.high, d2.sqrt()) };
+        cover * span.inside
+    }
+
+    #[inline(always)]
+    fn pixel(&self, span: &TileSpan, x: usize, light: Pixel) -> Option<[u8; 4]> {
+        let Pixel { bolt, shine, glow, body, fly } = light;
+        if bolt == 0.0 && body == 0.0 && shine == 0.0 {
+            return self.tile_pixel(span, x);
+        }
+        let fly = if body > 0.0 { fly } else { [0.0; 3] };
+        Some(NeuralMosaic::mosaic_bgra(
+            self.flat(span, x),
+            span.tint_r,
+            span.tint_g,
+            span.tint_b,
+            bolt,
+            body,
+            shine,
+            fly[0],
+            fly[1],
+            fly[2],
+            glow[0],
+            glow[1],
+            glow[2],
+        ))
+    }
+
+    #[inline(always)]
+    fn exact_light(&self, py: f32, y: usize, x: usize) -> Pixel {
+        let mut values = [0.0; FIELDS];
+        let mut light = Light::new(x..x + 1, &mut values);
+        self.light_row::<Exact>(py, y, &mut light);
+        light.at(0)
+    }
+
+    fn draw_near(&self, py: f32, y: usize, fields: &mut RowFields, error: f32, out: &mut [[u8; 4]]) {
+        let light = Light::new(0..self.width, &mut fields.light);
+        let count = fields.cover.len() / 4;
+        let (flats, tints) = fields.cover.split_at_mut(count);
+        let (reds, tints) = tints.split_at_mut(count);
+        let (greens, blues) = tints.split_at_mut(count);
+        flats.fill(0.0);
+        let mut x = 0;
+        for span in &fields.spans {
+            let columns = x..span.run_end;
+            x = span.run_end;
+            if span.active {
+                for (index, flat) in columns.clone().zip(&mut flats[columns.clone()]) {
+                    *flat = self.flat(span, index);
+                }
+                reds[columns.clone()].fill(span.tint_r);
+                greens[columns.clone()].fill(span.tint_g);
+                blues[columns].fill(span.tint_b);
+            }
+        }
+        let tiles = [&*flats, &*reds, &*greens, &*blues];
+        for (index, part) in out.chunks_mut(NEAR_CHUNK).enumerate() {
+            let (pixels, doubts, is_doubtful) = Self::near_chunk(&light, index, tiles, error);
+            for (dst, pixel) in part.iter_mut().zip(pixels) {
+                *dst = pixel.to_le_bytes();
+            }
+            if !is_doubtful {
                 continue;
             }
-            if !strip_has_pieces {
-                fields.prepare_pieces(strip_count);
-                strip_has_pieces = true;
-            }
-            pieces_min_y = pieces_min_y.min(y0);
-            pieces_max_y = pieces_max_y.max(y1);
-            let neg_inv = -pc.inverse;
-            for y in y0..y1 {
-                let dy = (y as f32 + 0.5) * px - pc.py;
-                let dy2 = dy * dy;
-                let x_range = NeuralMosaic::trimmed_circle_range(pc.px, dy2, pc.limit, s, px, pc.x_start, pc.x_end);
-                if x_range.is_empty() {
-                    continue;
-                }
-                let row_off = (y - strip_y0) * width;
-                if dy2 >= pc.high_sq {
-                    let glow = &mut fields.glow[row_off + x_range.start..row_off + x_range.end];
-                    for (x, g) in (x_range.start..x_range.end).zip(glow) {
-                        let dx = (x as f32 + 0.5) * px - pc.px;
-                        let h = ((dx * dx + dy2) * neg_inv).exp() * pc.strength;
-                        g[0] += h;
-                        g[1] += pc.cr * h;
-                        g[2] += pc.cg * h;
-                        g[3] += pc.cb * h;
-                    }
-                } else {
-                    let body = &mut fields.body[row_off + x_range.start..row_off + x_range.end];
-                    let fly_rgb = &mut fields.fly_rgb[row_off + x_range.start..row_off + x_range.end];
-                    let glow = &mut fields.glow[row_off + x_range.start..row_off + x_range.end];
-                    for (i, x) in (x_range.start..x_range.end).enumerate() {
-                        let dx = (x as f32 + 0.5) * px - pc.px;
-                        let d2 = dx * dx + dy2;
-                        if d2 < pc.high_sq {
-                            let b = if d2 <= pc.low_sq { 1.0 } else { 1.0 - smoothstep(pc.low, pc.high, d2.sqrt()) } * pc.rise;
-                            if b > body[i] {
-                                body[i] = b;
-                                fly_rgb[i] = [pc.cr, pc.cg, pc.cb];
-                            }
-                        }
-                        let h = (-d2 * pc.inverse).exp() * pc.strength;
-                        let g = &mut glow[i];
-                        g[0] += h;
-                        g[1] += pc.cr * h;
-                        g[2] += pc.cg * h;
-                        g[3] += pc.cb * h;
-                    }
+            let start = index * NEAR_CHUNK;
+            for ((x, dst), doubt) in (start..).zip(part).zip(doubts) {
+                if doubt != 0 {
+                    let span = &fields.spans[fields.spans.partition_point(|span| span.run_end <= x)];
+                    *dst = self.pixel(span, x, self.exact_light(py, y, x)).unwrap_or([0; 4]);
                 }
             }
         }
+    }
 
-        let bolts = &fields.bolts;
-        let body = &fields.body;
-        let fly_rgb = &fields.fly_rgb;
-        let glow = &fields.glow;
-
-        for y in strip_y0..strip_y1 {
-            let row_has_bolts = strip_has_bolts && y >= bolts_min_y && y < bolts_max_y;
-            let row_has_pieces = strip_has_pieces && y >= pieces_min_y && y < pieces_max_y;
-            let py = (y as f32 + 0.5) * px;
-            let row_f = ((py - center_y) / grid_cell).floor();
-            let r_opt = if row_f.is_finite() { (row_f as i64).checked_sub(row_min) } else { None };
-            let row_valid = r_opt.is_some_and(|r| r >= 0 && r < grid_rows as i64);
-            if !row_valid && !row_has_bolts && !row_has_pieces {
-                continue;
-            }
-            let shift = if row_valid { (row_f.abs() % 2.0) * 0.5 } else { 0.0 };
-            let row_tile_base = if row_valid { r_opt.unwrap_or(0) as usize * grid_columns } else { 0 };
-            let local_row = (y - strip_y0) * width;
-            let band_row_byte = (y - band_y0) * width * 4;
-            let (dst_row, _) = band_out[band_row_byte..band_row_byte + width * 4].as_chunks_mut::<4>();
-            let mut x = 0usize;
-            while x < width {
-                let span = NeuralMosaic::next_tile_span(
-                    x,
-                    width,
-                    row_valid,
-                    row_tile_base,
-                    py,
-                    s,
-                    px,
-                    px_aa,
-                    center_x,
-                    grid_cell,
-                    shift,
-                    column_min,
-                    grid_columns,
-                    tiles,
-                    vacancy,
-                );
-                if !row_has_bolts && !row_has_pieces {
-                    if span.active {
-                        let rad = (span.high_sq - span.dy2).sqrt();
-                        let lo_f = (span.pos_x - rad) * s;
-                        let hi_f = (span.pos_x + rad) * s;
-                        let (x_lo, x_hi) = if lo_f.is_finite() && hi_f.is_finite() {
-                            (
-                                floor_i64(lo_f).saturating_sub(1).clamp(x as i64, span.run_end as i64) as usize,
-                                ceil_i64(hi_f).saturating_add(1).clamp(x as i64, span.run_end as i64) as usize,
-                            )
-                        } else {
-                            (x, span.run_end)
-                        };
-                        if x_lo < x_hi {
-                            for (xi, dst) in (x_lo..x_hi).zip(&mut dst_row[x_lo..x_hi]) {
-                                let dx = (xi as f32 + 0.5) * px - span.pos_x;
-                                let d2 = dx * dx + span.dy2;
-                                if !(d2 < span.high_sq) {
-                                    continue;
-                                }
-                                if d2 <= span.low_sq {
-                                    *dst = span.solid;
-                                } else {
-                                    let flat = (1.0 - smoothstep(span.low, span.high, d2.sqrt())) * span.inside;
-                                    let alpha = swift_min_f32(1.0, swift_max_f32(0.0, flat));
-                                    *dst = [
-                                        quantize_clamped(swift_min_f32(span.tint_b * flat, alpha)),
-                                        quantize_clamped(swift_min_f32(span.tint_g * flat, alpha)),
-                                        quantize_clamped(swift_min_f32(span.tint_r * flat, alpha)),
-                                        quantize_clamped(alpha),
-                                    ];
-                                }
-                            }
-                        }
-                    }
-                    x = span.run_end;
-                    continue;
-                }
-                if !span.active {
-                    let mut xi = x;
-                    while xi + 4 <= span.run_end {
-                        let b = local_row + xi;
-                        let any_b = row_has_bolts && (bolts[b] != 0.0 || bolts[b + 1] != 0.0 || bolts[b + 2] != 0.0 || bolts[b + 3] != 0.0);
-                        let any_p = row_has_pieces
-                            && (body[b] != 0.0
-                                || body[b + 1] != 0.0
-                                || body[b + 2] != 0.0
-                                || body[b + 3] != 0.0
-                                || glow[b][0] != 0.0
-                                || glow[b + 1][0] != 0.0
-                                || glow[b + 2][0] != 0.0
-                                || glow[b + 3][0] != 0.0);
-                        if any_b || any_p {
-                            for k in 0..4 {
-                                let idx = b + k;
-                                let bolt = if row_has_bolts { bolts[idx] } else { 0.0 };
-                                let fly = if row_has_pieces { body[idx] } else { 0.0 };
-                                let g = if row_has_pieces { glow[idx] } else { [0.0; 4] };
-                                let shine = g[0];
-                                if bolt == 0.0 && fly == 0.0 && shine == 0.0 {
-                                    continue;
-                                }
-                                let f = if fly > 0.0 { fly_rgb[idx] } else { [0.0; 3] };
-                                dst_row[xi + k] =
-                                    NeuralMosaic::mosaic_bgra(0.0, 0.0, 0.0, 0.0, bolt, fly, shine, f[0], f[1], f[2], g[1], g[2], g[3]);
-                            }
-                        }
-                        xi += 4;
-                    }
-                    while xi < span.run_end {
-                        let idx = local_row + xi;
-                        let bolt = if row_has_bolts { bolts[idx] } else { 0.0 };
-                        let fly = if row_has_pieces { body[idx] } else { 0.0 };
-                        let g = if row_has_pieces { glow[idx] } else { [0.0; 4] };
-                        let shine = g[0];
-                        if bolt != 0.0 || fly != 0.0 || shine != 0.0 {
-                            let f = if fly > 0.0 { fly_rgb[idx] } else { [0.0; 3] };
-                            dst_row[xi] =
-                                NeuralMosaic::mosaic_bgra(0.0, 0.0, 0.0, 0.0, bolt, fly, shine, f[0], f[1], f[2], g[1], g[2], g[3]);
-                        }
-                        xi += 1;
-                    }
-                    x = span.run_end;
-                    continue;
-                }
-                for xi in x..span.run_end {
-                    let idx = local_row + xi;
-                    let bolt = if row_has_bolts { bolts[idx] } else { 0.0 };
-                    let fly = if row_has_pieces { body[idx] } else { 0.0 };
-                    let g = if row_has_pieces { glow[idx] } else { [0.0; 4] };
-                    let shine = g[0];
-                    let dx = (xi as f32 + 0.5) * px - span.pos_x;
-                    let d2 = dx * dx + span.dy2;
-                    if bolt == 0.0 && fly == 0.0 && shine == 0.0 {
-                        if !(d2 < span.high_sq) {
-                            continue;
-                        }
-                        if d2 <= span.low_sq {
-                            dst_row[xi] = span.solid;
-                        } else {
-                            let flat = (1.0 - smoothstep(span.low, span.high, d2.sqrt())) * span.inside;
-                            let alpha = swift_min_f32(1.0, swift_max_f32(0.0, flat));
-                            dst_row[xi] = [
-                                quantize_clamped(swift_min_f32(span.tint_b * flat, alpha)),
-                                quantize_clamped(swift_min_f32(span.tint_g * flat, alpha)),
-                                quantize_clamped(swift_min_f32(span.tint_r * flat, alpha)),
-                                quantize_clamped(alpha),
-                            ];
-                        }
-                        continue;
-                    }
-                    let mut flat = 0.0;
-                    if d2 < span.high_sq {
-                        flat = if d2 <= span.low_sq { 1.0 } else { 1.0 - smoothstep(span.low, span.high, d2.sqrt()) } * span.inside;
-                    }
-                    let f = if fly > 0.0 { fly_rgb[idx] } else { [0.0; 3] };
-                    dst_row[xi] = NeuralMosaic::mosaic_bgra(
-                        flat,
-                        span.tint_r,
-                        span.tint_g,
-                        span.tint_b,
-                        bolt,
-                        fly,
-                        shine,
-                        f[0],
-                        f[1],
-                        f[2],
-                        g[1],
-                        g[2],
-                        g[3],
-                    );
-                }
-                x = span.run_end;
-            }
+    #[inline(always)]
+    fn near_chunk(light: &Light<'_>, index: usize, tiles: [&[f32]; 4], error: f32) -> ([u32; NEAR_CHUNK], [u32; NEAR_CHUNK], bool) {
+        let chunk = |values: &[f32]| values.as_chunks::<NEAR_CHUNK>().0[index];
+        let (flats, reds, greens, blues) = (chunk(tiles[0]), chunk(tiles[1]), chunk(tiles[2]), chunk(tiles[3]));
+        let (bolts, shines, bodies) = (chunk(light.bolts), chunk(light.shine), chunk(light.body));
+        let (glow_red, glow_green, glow_blue) = (chunk(light.glow[0]), chunk(light.glow[1]), chunk(light.glow[2]));
+        let (fly_red, fly_green, fly_blue) = (chunk(light.fly[0]), chunk(light.fly[1]), chunk(light.fly[2]));
+        let mut pixels = [0; NEAR_CHUNK];
+        let mut doubts = [0; NEAR_CHUNK];
+        let mut any = 0;
+        if (0..NEAR_CHUNK).fold(0, |any, i| any | (flats[i] + bolts[i] + shines[i] + bodies[i]).to_bits()) == 0 {
+            return (pixels, doubts, false);
         }
-        strip_y0 = strip_y1;
+        for i in 0..NEAR_CHUNK {
+            let spark = (1.0 - near_power(bolts[i] * (-1.4 * Near::UNIT))) * 0.55;
+            let speck = swift_max_f32(flats[i], bodies[i]);
+            let rest = 1.0 - speck;
+            let flat = flats[i] * (1.0 - bodies[i]);
+            let shine = swift_min_f32(shines[i], 1.0);
+            let glow = shine * rest;
+            let share = 1.3 / if shines[i] > 0.0 { shines[i] } else { 1.0 };
+            let mix = |tint: f32, fly: f32, light: f32| {
+                let fly = if bodies[i] > 0.0 { swift_min_f32(1.0, fly * 1.25 + 0.1) * bodies[i] } else { 0.0 };
+                tint * flat + spark * rest + fly + swift_min_f32(1.0, light * share) * glow
+            };
+            let red = mix(reds[i], fly_red[i], glow_red[i]);
+            let green = mix(greens[i], fly_green[i], glow_green[i]);
+            let blue = mix(blues[i], fly_blue[i], glow_blue[i]);
+            let alpha = swift_min_f32(1.0, swift_max_f32(speck, swift_max_f32(shine, spark)));
+            let margin = PIXEL_MARGIN + (shine + spark) * error * LIGHT_SLOPE;
+            let (pixel, doubt) =
+                near_pixel(swift_min_f32(red, alpha), swift_min_f32(green, alpha), swift_min_f32(blue, alpha), alpha, margin);
+            pixels[i] = pixel;
+            doubts[i] = doubt;
+            any |= doubt;
+        }
+        (pixels, doubts, any != 0)
+    }
+
+    fn fill_spans(&self, py: f32, spans: &mut Vec<TileSpan>) {
+        spans.clear();
+        let grid = self.grid;
+        let row_f = ((py - grid.center[1]) / grid.cell).floor();
+        let row = if row_f.is_finite() { (row_f as i64).checked_sub(grid.row_min) } else { None };
+        let Some(row) = row.filter(|&row| row >= 0 && row < grid.rows as i64) else {
+            spans.push(TileSpan::inactive(self.width));
+            return;
+        };
+        let first = row as usize * grid.columns;
+        let runs = self.runs[usize::from(row_f.abs() % 2.0 != 0.0)];
+        spans.extend(runs.iter().map(|run| self.tile_span(run, first, py)));
+    }
+
+    #[inline(always)]
+    fn tile_span(&self, run: &TileRun, first: usize, py: f32) -> TileSpan {
+        let Some(column) = run.column else {
+            return TileSpan::inactive(run.end);
+        };
+        let index = first + column;
+        let item = &self.grid.tiles[index];
+        if !(item.inside > 0.0) {
+            return TileSpan::inactive(run.end);
+        }
+        let radius = item.radius * (1.0 - self.vacancy[index]);
+        let dy = py - item.position[1];
+        let dy2 = dy * dy;
+        let low = radius - self.px_aa;
+        let high = radius + self.px_aa;
+        let high_sq = if high > 0.0 { high * high } else { 0.0 };
+        if !(dy2 < high_sq) {
+            return TileSpan::inactive(run.end);
+        }
+        TileSpan {
+            run_end: run.end,
+            active: true,
+            pos_x: item.position[0],
+            dy2,
+            low,
+            high,
+            low_sq: if low > 0.0 { low * low } else { -1.0 },
+            high_sq,
+            inside: item.inside,
+            tint_r: item.tint[0],
+            tint_g: item.tint[1],
+            tint_b: item.tint[2],
+            solid: item.solid,
+        }
+    }
+}
+
+fn render_mosaic_band(ctx: &MosaicContext<'_>, fields: &mut RowFields, band_y0: usize, band_y1: usize, band_out: &mut [u8]) {
+    let count = ctx.width.next_multiple_of(NEAR_CHUNK) + LANES;
+    fields.light.resize(count * FIELDS, 0.0);
+    fields.cover.resize(count * 4, 0.0);
+    let (pixels, _) = band_out.as_chunks_mut::<4>();
+    for (y, row) in (band_y0..band_y1).zip(pixels.chunks_mut(ctx.width)) {
+        ctx.draw_row(y, fields, row);
     }
 }
 
 pub struct NeuralMosaic {
     source: Option<NeuralPixels>,
     grid: Option<Grid>,
-    fields: StripFields,
-    worker_fields: Vec<StripFields>,
+    fields: RowFields,
+    worker_fields: Vec<RowFields>,
     vacancy: Vec<f32>,
     active_bolts: Vec<ActiveBolt>,
     active_pieces: Vec<ActivePiece>,
+    runs: [Vec<TileRun>; 2],
+    places: Vec<f32>,
+    always_exact: bool,
 }
 
 impl Default for NeuralMosaic {
@@ -491,11 +601,14 @@ impl NeuralMosaic {
         Self {
             source: None,
             grid: None,
-            fields: StripFields::default(),
+            fields: RowFields::default(),
             worker_fields: Vec::new(),
             vacancy: Vec::new(),
             active_bolts: Vec::new(),
             active_pieces: Vec::new(),
+            runs: [Vec::new(), Vec::new()],
+            places: Vec::new(),
+            always_exact: false,
         }
     }
 
@@ -711,84 +824,48 @@ impl NeuralMosaic {
         floor_i64((pxv - center_x) / cell - shift)
     }
 
-    #[inline(always)]
-    fn next_tile_span(
-        x: usize,
-        width: usize,
-        row_valid: bool,
-        row_tile_base: usize,
-        py: f32,
-        s: f32,
-        px: f32,
-        px_aa: f32,
-        center_x: f32,
-        cell: f32,
-        shift: f32,
-        column_min: i64,
-        columns: usize,
-        tiles: &[Tile],
-        vacancy: &[f32],
-    ) -> TileSpan {
-        if !row_valid {
-            return TileSpan::inactive(width);
-        }
-        let col_f = ((x as f32 + 0.5) * px - center_x) / cell - shift;
-        if !col_f.is_finite() {
-            return TileSpan::inactive(width);
-        }
-        let col = floor_i64(col_f);
-        let approx_f = (((col.saturating_add(1)) as f32 + shift) * cell + center_x) * s - 0.5;
-        let approx_end = if approx_f.is_finite() { ceil_i64(approx_f).clamp(0, width as i64) as usize } else { width };
-        let mut end = (x + 1).max(approx_end).min(width);
-        if s > 0.0 {
-            while end < width && Self::tile_column(end, px, center_x, cell, shift) == col {
-                end += 1;
+    fn fill_runs(runs: &mut Vec<TileRun>, shift: f32, width: usize, s: f32, px: f32, grid: &Grid) {
+        runs.clear();
+        let center_x = grid.center[0];
+        let cell = grid.cell;
+        let mut x = 0;
+        while x < width {
+            let col_f = ((x as f32 + 0.5) * px - center_x) / cell - shift;
+            if !col_f.is_finite() {
+                runs.push(TileRun { end: width, column: None });
+                return;
             }
-            while end > x + 1 && Self::tile_column(end - 1, px, center_x, cell, shift) != col {
-                end -= 1;
+            let col = floor_i64(col_f);
+            let approx_f = (((col.saturating_add(1)) as f32 + shift) * cell + center_x) * s - 0.5;
+            let approx_end = if approx_f.is_finite() { ceil_i64(approx_f).clamp(0, width as i64) as usize } else { width };
+            let mut end = (x + 1).max(approx_end).min(width);
+            if s > 0.0 {
+                while end < width && Self::tile_column(end, px, center_x, cell, shift) == col {
+                    end += 1;
+                }
+                while end > x + 1 && Self::tile_column(end - 1, px, center_x, cell, shift) != col {
+                    end -= 1;
+                }
+            } else {
+                end = x + 1;
             }
-        } else {
-            end = x + 1;
+            let column = col.checked_sub(grid.column_min).filter(|&column| column >= 0 && column < grid.columns as i64);
+            runs.push(TileRun { end, column: column.map(|column| column as usize) });
+            x = end;
         }
-        let Some(c_i) = col.checked_sub(column_min) else {
-            return TileSpan::inactive(end);
-        };
-        if c_i < 0 || c_i >= columns as i64 {
-            return TileSpan::inactive(end);
-        }
-        let tile_idx = row_tile_base + c_i as usize;
-        let item = tiles[tile_idx];
-        if !(item.inside > 0.0) {
-            return TileSpan::inactive(end);
-        }
-        let radius = item.radius * (1.0 - vacancy[tile_idx]);
-        let dy = py - item.position[1];
-        let dy2 = dy * dy;
-        let low = radius - px_aa;
-        let high = radius + px_aa;
-        let high_sq = if high > 0.0 { high * high } else { 0.0 };
-        if !(dy2 < high_sq) {
-            return TileSpan::inactive(end);
-        }
-        let ins = item.inside;
-        let tr = item.tint[0];
-        let tg = item.tint[1];
-        let tb = item.tint[2];
-        TileSpan {
-            run_end: end,
-            active: true,
-            pos_x: item.position[0],
-            dy2,
-            low,
-            high,
-            low_sq: if low > 0.0 { low * low } else { -1.0 },
-            high_sq,
-            inside: ins,
-            tint_r: tr,
-            tint_g: tg,
-            tint_b: tb,
-            solid: item.solid,
-        }
+    }
+
+    fn is_near(&self, scale: f32, width: usize, height: usize) -> bool {
+        let farthest = MOST_NEAR_PIXELS as f32 / scale;
+        let is_weight = |weight: f32| (0.0..=MOST_NEAR_WEIGHT).contains(&weight);
+        let is_place = |x: f32, y: f32, square: f32| x.abs() <= farthest && y.abs() <= farthest && square <= farthest * farthest;
+        width.max(height) <= MOST_NEAR_PIXELS
+            && self.active_bolts.len() + self.active_pieces.len() <= MOST_NEAR_ITEMS
+            && self
+                .active_bolts
+                .iter()
+                .all(|bolt| is_weight(bolt.val_x) && is_place(bolt.sx, bolt.sy, bolt.limit) && is_place(bolt.ax, bolt.ay, 0.0))
+            && self.active_pieces.iter().all(|piece| is_weight(piece.strength) && is_place(piece.px, piece.py, piece.limit))
     }
 
     #[inline(always)]
@@ -993,6 +1070,11 @@ impl NeuralMosaic {
         out.clear();
         out.resize(byte_count, 0);
 
+        self.places.clear();
+        self.places.extend((0..width.max(height).next_multiple_of(NEAR_CHUNK) + LANES).map(|index| (index as f32 + 0.5) * px));
+        let [even, odd] = &mut self.runs;
+        Self::fill_runs(even, 0.0, width, s, px, grid);
+        Self::fill_runs(odd, 0.5, width, s, px, grid);
         let ctx = MosaicContext {
             grid,
             vacancy: &self.vacancy,
@@ -1002,7 +1084,9 @@ impl NeuralMosaic {
             s,
             px,
             px_aa: px * 0.7,
-            strip_rows: MOSAIC_STRIP,
+            runs: [&self.runs[0], &self.runs[1]],
+            places: &self.places,
+            near: !self.always_exact && self.is_near(s, width, height),
         };
         let threads = Self::thread_count(width, height);
         if threads <= 1 {
@@ -1014,7 +1098,7 @@ impl NeuralMosaic {
             let work_ref = &work;
             let main_fields = &mut self.fields;
             if self.worker_fields.len() < threads - 1 {
-                self.worker_fields.resize_with(threads - 1, StripFields::default);
+                self.worker_fields.resize_with(threads - 1, RowFields::default);
             }
             let worker_fields = &mut self.worker_fields[..threads - 1];
             std::thread::scope(|scope| {
@@ -1042,5 +1126,89 @@ impl NeuralMosaic {
             });
         }
         Some((width, height))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cloud::ChatNeuralCloud;
+
+    const ODD: [f32; 10] = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.0, 1e-30, 1e30, -1e30, -1.0, 3e7, 101.0];
+
+    struct Random(u64);
+
+    impl Random {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
+        }
+
+        fn below(&mut self, count: usize) -> usize {
+            (self.next() >> 33) as usize % count
+        }
+
+        fn between(&mut self, low: f32, high: f32) -> f32 {
+            low + (high - low) * ((self.next() >> 40) as f32 / 16_777_216.0)
+        }
+    }
+
+    fn damage(frame: &mut ChatNeuralFrame, random: &mut Random) {
+        let value = if random.below(2) == 0 { ODD[random.below(ODD.len())] } else { f32::from_bits(random.next() as u32) };
+        let list = match random.below(3) {
+            0 => &mut frame.particles,
+            1 => &mut frame.segments,
+            _ => &mut frame.segment_info,
+        };
+        if !list.is_empty() {
+            let index = random.below(list.len());
+            list[index][random.below(4)] = value;
+        }
+    }
+
+    #[test]
+    fn near_mosaics_are_the_exact_ones() {
+        let mut random = Random(0x8f3a_61c5_72d9_be17);
+        let mut near = NeuralMosaic::new();
+        let mut exact = NeuralMosaic { always_exact: true, ..NeuralMosaic::new() };
+        let mut pictures = [Vec::new(), Vec::new()];
+        let mut lit = 0;
+        for turn in 0..32 {
+            let side = if turn % 16 == 0 { random.between(150.0, 250.0) } else { random.between(12.0, 70.0) }.floor();
+            let size = Size::new(f64::from(side), f64::from(side));
+            let scale = [1.0, 2.0, 3.0, 1.25][random.below(4)];
+            let bytes = (0..24 * 24 * 4).map(|_| random.next() as u8).collect();
+            let source = NeuralPixels::new(bytes, 24, 24);
+            near.set_source(source.clone());
+            exact.set_source(source);
+            let center = [side / 2.0; 2];
+            let radius = side * random.between(0.3, 0.5);
+            let cell = radius / random.between(4.0, 14.0);
+            let homes = NeuralMosaic::homes(size, radius, cell);
+            let mut cloud = ChatNeuralCloud::new(random.next());
+            let mut time = f64::from(random.between(0.0, 3.0));
+            for shot in 0..8 {
+                for _ in 0..random.below(24) + 1 {
+                    cloud.step(time, size);
+                    time += 1.0 / 60.0;
+                }
+                let mut frame = cloud.frame(time, size);
+                if shot % 4 == 3 {
+                    damage(&mut frame, &mut random);
+                }
+                let settling = if shot % 3 == 0 { random.between(0.0, 1.0) } else { 1.0 };
+                let [near_out, exact_out] = &mut pictures;
+                let near_dims = near.render_into(&frame, &homes, time as f32, settling, center, radius, cell, size, scale, near_out);
+                let exact_dims = exact.render_into(&frame, &homes, time as f32, settling, center, radius, cell, size, scale, exact_out);
+                assert_eq!(near_dims, exact_dims);
+                for (index, (near, exact)) in near_out.chunks(4).zip(exact_out.chunks(4)).enumerate() {
+                    assert_eq!(near, exact, "pixel {index} of {near_dims:?} at {scale}");
+                    lit += usize::from(exact[3] != 0);
+                }
+            }
+        }
+        assert!(lit > 500_000);
     }
 }

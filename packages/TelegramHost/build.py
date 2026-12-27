@@ -22,6 +22,7 @@ import mac
 
 ROOT = PACKAGE.parents[1]
 WINDOW = ROOT / "packages/Loom/Devkit/gpui"
+WINDOW_WITH_APP = ROOT / "rust/window/Cargo.toml"
 LIBRARY = WINDOW / "target/release"
 CALLS = ROOT / "core-xprojects/calls/calls.py"
 CALL_ENGINE = ROOT / "core-xprojects/calls/build"
@@ -36,7 +37,7 @@ import requirements
 import unchanged
 VISUAL_STUDIO = ["-Xcxx", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if SYSTEM == "Windows" else []
 HELPER_FLAGS = ["--configuration", "release", "--manifest-cache", "none", *(["--disable-build-manifest-caching"] if SYSTEM == "Linux" else []), *VISUAL_STUDIO]
-HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower())]
+HELPER_LIBRARIES = [("loom-media/build.sh", "loom_media", "packages/Loom/Devkit/media", ""), ("tlottie/build.sh", "tlottie", "submodules/tlottie", ""), ("tinyasr/build.sh", "tinyasr", "submodules/tinyasr", SYSTEM.lower()), ("../rust/app/build.sh", "loom_bridge", "rust packages/Loom/rust", "")]
 HELPERS = {"CallsMediaIsolation": ["CallAudioService", "CallPartsService", "CallVideoService"], "DocumentXPC": ["DocumentService", "DocumentFastService"] + (["DocumentRecognitionService"] if SYSTEM != "Windows" else []), "ImageDecodeXPC": ["ImageDecodeService"], "LiveCaptions": ["LiveCaptionsService"], "LoomApps": ["loom-app-host"], "LoomCompilerXPC": ["LoomAssetService", "LoomCompileService"], "MediaDecodeXPC": ["MediaDecodeService", "MediaDecodeStandbyService"], "ModelPreviewUI": ["ModelPreviewService"], "TelegramXPC": ["LottieRenderService", "CodeHighlightService"]}
 OFFICIAL_SKINS = ROOT / "skins/OfficialSkins"
 UNRECORDED = set()
@@ -100,9 +101,9 @@ def bash(script, *arguments):
 
 
 def rust_library(script, name, sources, *arguments, inside="", build=True):
-    folder = ROOT / "core-xprojects" / script.split("/")[0] / "build" / inside
+    folder = (ROOT / "core-xprojects" / script).parent.resolve() / "build" / inside
     library = folder / (f"{name}.lib" if SYSTEM == "Windows" else f"lib{name}.a")
-    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, ROOT / sources], SYSTEM, platform.machine())
+    built = stamp.digest([ROOT / "core-xprojects" / script, ROOT / "core-xprojects/keep-c-functions.sh", *RUST, *(ROOT / source for source in sources.split())], SYSTEM, platform.machine())
     if built and stamp.saved(folder) == [built] and library.is_file() and library.stat().st_mtime <= (folder / stamp.NAME).stat().st_mtime:
         return True
     if not build:
@@ -111,6 +112,13 @@ def rust_library(script, name, sources, *arguments, inside="", build=True):
     bash(script, *arguments)
     stamp.finish(folder, built)
     return True
+
+
+def window_library(jobs):
+    """The window of Loom with the Rust crates of the app in the same library: a program must have only one library in Rust. The lock file is Loom's own, cargo adds the crates of this repository."""
+    shutil.copyfile(WINDOW / "Cargo.lock", WINDOW_WITH_APP.with_name("Cargo.lock"))
+    run("cargo", "metadata", "--format-version", "1", "--manifest-path", WINDOW_WITH_APP, cwd=WINDOW, output=subprocess.DEVNULL)
+    run("cargo", "rustc", "--locked", "--release", "--lib", "--jobs", jobs, "--manifest-path", WINDOW_WITH_APP, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
 
 
 def forget_older(program):
@@ -147,7 +155,7 @@ def native_stamps(manifests, asked=()):
     if "CLIENT_CALLS_LIBRARY" in asked:
         names.add("calls")
     for name in sorted(names):
-        folder = ROOT / "core-xprojects" / name / "build"
+        folder = ROOT / ("rust" if name == "app" else "core-xprojects") / name / "build"
         active = folder / architecture()
         if active.is_dir():
             stamps = sorted(active.glob(stamp.NAME))
@@ -452,7 +460,7 @@ def native_builds(engine):
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
-    return unchanged.inputs(sources, [scratch, *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
+    return unchanged.inputs(sources, [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
                             str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS])
 
 
@@ -493,7 +501,7 @@ def main():
     if SYSTEM == "Darwin":
         os.environ |= {"MACOSX_DEPLOYMENT_TARGET": mac.DEPLOYMENT, "LOOM_PORTABLE": "1", "CARGO_PROFILE_RELEASE_STRIP": "false"}
     run("cargo", "build", "--release", "--jobs", options.jobs, "--target-dir", engine / "native/target", cwd=engine / "native")
-    run("cargo", "rustc", "--locked", "--release", "--lib", "--crate-type", "cdylib", "--features", "capture", "--jobs", options.jobs, "--target-dir", LIBRARY.parent, *(mac.WINDOW_FLAGS if SYSTEM == "Darwin" else []), cwd=WINDOW)
+    window_library(options.jobs)
     if SYSTEM != "Darwin":
         call_engine(options.jobs)
         rust_library("speech-native/speech-native/build.sh", "telegram_speech", "third-party/speech-native", ROOT / "third-party/speech-native", ROOT / "core-xprojects/speech-native/build")

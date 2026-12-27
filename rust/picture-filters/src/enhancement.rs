@@ -1,4 +1,3 @@
-use crate::parts::share;
 use crate::{
     BYTE_TO_F32, Ink, colored, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_min_f32, thread_count, valid_rgba_layout,
 };
@@ -203,7 +202,11 @@ impl Enhancement {
             process_chunk(rows);
         } else {
             let chunk_bytes = height.div_ceil(threads) * row_bytes;
-            share(rows.chunks_mut(chunk_bytes), process_chunk);
+            std::thread::scope(|scope| {
+                for chunk in rows.chunks_mut(chunk_bytes) {
+                    scope.spawn(move || process_chunk(chunk));
+                }
+            });
         }
         true
     }

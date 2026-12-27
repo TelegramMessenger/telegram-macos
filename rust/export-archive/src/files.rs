@@ -108,6 +108,11 @@ impl Lock {
         Ok(Self(Some(locked)))
     }
 
+    pub fn open(path: &Path) -> Result<Self, Error> {
+        let locked = system::open_locked(&system::native(path)).map_err(|error| Error::io("create", path, &error))?;
+        Ok(Self(Some(locked)))
+    }
+
     pub fn is_free(path: &Path) -> bool {
         system::is_unlocked(&system::native(path))
     }
@@ -220,6 +225,14 @@ mod system {
         }
     }
 
+    pub fn open_locked(path: &Path) -> io::Result<File> {
+        let file = OpenOptions::new().read(true).open(path)?;
+        match file.lock() {
+            Err(error) if error.kind() != io::ErrorKind::Unsupported => Err(error),
+            _ => Ok(file),
+        }
+    }
+
     pub fn is_unlocked(path: &Path) -> bool {
         let mut options = OpenOptions::new();
         keep_links(options.read(true));
@@ -326,6 +339,12 @@ mod system {
 
     pub fn create_locked(path: &Path) -> io::Result<File> {
         OpenOptions::new().read(true).write(true).create_new(true).share_mode(SHARE_DELETE).open(path)
+    }
+
+    pub fn open_locked(path: &Path) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        keep_links(options.access_mode(READ_AND_DELETE).share_mode(0));
+        options.open(path)
     }
 
     pub fn is_unlocked(path: &Path) -> bool {

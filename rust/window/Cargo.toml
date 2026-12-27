@@ -1,0 +1,18 @@
+[package]
+name = "telegram-window"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "loom_gpui"
+crate-type = ["cdylib"]
+
+[dependencies]
+telegram-rust = { path = "../app" }
+window = { package = "loom-gpui", path = "../../packages/Loom/Devkit/gpui", features = ["capture"] }
+
+[workspace]
+
+[profile.release.package.gpui_renderer_cpu]
+codegen-units = 1

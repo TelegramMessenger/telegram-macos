@@ -292,7 +292,7 @@ final class LoomBackConfirmationTests: XCTestCase {
         let document = try LoomScreenBuild.binary(at: LoomTestFixtures.packages.appendingPathComponent("FeatureScreensUI/Sources/FeatureScreensUI/Loom/create.group.members.loomb"), profile: .telegram)
         let page = try LoomScreenController(.binary(document), environment: environment); page.readyOnce()
         XCTAssertTrue(LoomSkinHost.present("group.create", controller: page, in: window))
-        XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 430, height: 540), count: 2))
+        XCTAssertEqual([page.view.frame.size, page.navigationController?.view.frame.size], [CGSize](repeating: CGSize(width: 364, height: 540), count: 2))
         let folder = try compiledPage("settings.folders.folder", "title \"Folder\"\nmeta done = \"Done\"\nmeta button = \"Save\"\nmeta buttonState = \"bar\"\nmeta cancelButton = \"Cancel\"\nstate bar = [:]\nText(\"Folder\")")
         XCTAssertTrue(LoomSkinHost.present("settings.folders.folder", controller: folder, in: window)); XCTAssertEqual(LoomModals.controllers(in: window).count, 2)
         let box = try XCTUnwrap(folder.navigationController), footer = try XCTUnwrap(box.modalInteractions), height = footer.height

@@ -243,3 +243,26 @@ fn testPagingRetriesReducedMotionAndCoalescing() {
     let tops_b: Vec<f64> = b.result.sample(79).unwrap().rows.iter().map(|r| r.presented_top_pt).collect();
     assert_eq!(tops_a, tops_b);
 }
+
+#[test]
+fn testAViewThatGetsHigherAndLowerAgainKeepsThePlaceAtTheStartOfTheChatAndItsRows() {
+    let events = [
+        (ScenarioEvent::Viewport(950.0), 0.0),
+        (ScenarioEvent::Incoming { height_pt: 90.0 }, 0.0),
+        (ScenarioEvent::Input(SimInput::Wheel(0)), 0.0),
+        (ScenarioEvent::Scale(1), 0.0),
+        (ScenarioEvent::Insert { count: 1, height_pt: 100.0, at: InsertSpec::Before(RowRef::R(0)) }, -260.0),
+    ];
+    for (event, moved) in events {
+        let run = run_checked(
+            Scenario::new("start", ScenarioStart::Reading(0, 40.0), 80)
+                .at(20, ScenarioEvent::Viewport(1100.0))
+                .at(40, event)
+                .at(60, ScenarioEvent::Viewport(800.0)),
+            PositionConfiguration::new(),
+            None,
+            &[InvariantId::Presence],
+        );
+        assert_approx(run.result.displacement(key(2), 19, 79).unwrap(), moved, 0.5, "start");
+    }
+}

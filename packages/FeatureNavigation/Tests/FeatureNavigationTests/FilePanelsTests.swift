@@ -67,7 +67,7 @@ final class FilePanelsTests: XCTestCase {
     }
 
     func testAJFIFPictureIsOfferedWhereItGoesOutAsAPhoto() {
-        let window = HeadlessWindow(), known = ["png", "jpg", "jpeg", "tiff", "heic"], films = ["mp4", "mov", "avi", "gif", "m4v"]
+        let window = HeadlessWindow(), known = ["png", "jpg", "jpeg", "tiff", "tif", "heic", "bmp", "webp"], films = ["mp4", "mov", "avi", "gif", "m4v"]
         panels.answer = folder.appendingPathComponent("photo.JFIF")
         for (types, chosen) in [([:], []), (["jfif": "image/jpeg"], [folder.appendingPathComponent("photo.JFIF").path])] {
             panels.types = types

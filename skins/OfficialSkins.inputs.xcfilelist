@@ -57,6 +57,7 @@ $(SRCROOT)/skins/tdesktop/components/AppearanceThumbnail.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveGuide.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveRowPortrait.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveSummary.loom
+$(SRCROOT)/skins/tdesktop/components/AudioDurationPill.loom
 $(SRCROOT)/skins/tdesktop/components/AudioTrackCover.loom
 $(SRCROOT)/skins/tdesktop/components/AuthButton.loom
 $(SRCROOT)/skins/tdesktop/components/AuthHeader.loom
@@ -142,6 +143,7 @@ $(SRCROOT)/skins/tdesktop/components/ContentCard.loom
 $(SRCROOT)/skins/tdesktop/components/ContentPill.loom
 $(SRCROOT)/skins/tdesktop/components/ContentTile.loom
 $(SRCROOT)/skins/tdesktop/components/Counter.loom
+$(SRCROOT)/skins/tdesktop/components/CreatePhotoNameFrame.loom
 $(SRCROOT)/skins/tdesktop/components/CustomColorSwatch.loom
 $(SRCROOT)/skins/tdesktop/components/DateBand.loom
 $(SRCROOT)/skins/tdesktop/components/DatePill.loom
@@ -218,8 +220,10 @@ $(SRCROOT)/skins/tdesktop/components/ListSectionGap.loom
 $(SRCROOT)/skins/tdesktop/components/ListSectionHeader.loom
 $(SRCROOT)/skins/tdesktop/components/MainWindowBackdrop.loom
 $(SRCROOT)/skins/tdesktop/components/MarketBalancePill.loom
+$(SRCROOT)/skins/tdesktop/components/MarketFilterLabel.loom
 $(SRCROOT)/skins/tdesktop/components/MarketPurchaseFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MarketRecentsPanel.loom
+$(SRCROOT)/skins/tdesktop/components/MarketplaceGround.loom
 $(SRCROOT)/skins/tdesktop/components/MarketplaceHeaderEdge.loom
 $(SRCROOT)/skins/tdesktop/components/MediaBlur.loom
 $(SRCROOT)/skins/tdesktop/components/MediaMeter.loom
@@ -231,9 +235,10 @@ $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuRowFrame.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/MenuSpeedRow.loom
+$(SRCROOT)/skins/tdesktop/components/MessageMetaText.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSelectionCheck.loom
-$(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/MessageShareButton.loom
+$(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
 $(SRCROOT)/skins/tdesktop/components/MessageVisibilityBadge.loom
 $(SRCROOT)/skins/tdesktop/components/MiniAppPill.loom
 $(SRCROOT)/skins/tdesktop/components/ModalChromeBadge.loom

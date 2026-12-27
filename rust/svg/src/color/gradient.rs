@@ -1,4 +1,5 @@
 use super::affine::Affine;
+use super::budget::Mode;
 use super::look::Look;
 use super::marker::Source;
 use super::painter::{DEPTH, Painter};
@@ -9,8 +10,15 @@ use super::words::{Kind, Name};
 use crate::matrix::Matrix;
 use crate::number::{Reach, larger, pixels, starts_number};
 use crate::scan::byte;
+use std::rc::Rc;
 
 const WORK_OF_A_STOP: usize = 16;
+
+pub(super) struct KeptStops {
+    stops: Rc<[Stop]>,
+    mode: Mode,
+    spent: [u128; 3],
+}
 
 fn is_gradient(tree: &Tree, index: usize) -> bool {
     matches!(tree.elements()[index].kind, Kind::LinearGradient | Kind::RadialGradient)
@@ -99,15 +107,32 @@ impl<'a> Painter<'a> {
         Ramp::new(form, stops, spread, opacity, &matrix).map(Shade::Ramp)
     }
 
-    fn stops(&mut self, chain: &[usize]) -> Vec<Stop> {
+    fn stops(&mut self, chain: &[usize]) -> Rc<[Stop]> {
         let tree = self.tree;
         let is_stop = |&child: &usize| tree.elements()[child].kind == Kind::Stop;
         if !self.canvas.budget.allows(chain.iter().map(|&index| tree.children(index).count()).sum()) {
-            return Vec::new();
+            return Rc::default();
         }
         let Some(&owner) = chain.iter().find(|&&index| tree.children(index).any(|child| is_stop(&child))) else {
-            return Vec::new();
+            return Rc::default();
         };
+        let mode = self.canvas.budget.mode();
+        if let Some(kept) = self.stops.get(&owner).filter(|kept| kept.mode == mode)
+            && self.canvas.budget.spend_again(kept.spent)
+        {
+            return Rc::clone(&kept.stops);
+        }
+        let before = self.canvas.budget.state();
+        let stops: Rc<[Stop]> = self.read_stops(owner).into();
+        if let Some(spent) = self.canvas.budget.spent_since(before) {
+            self.stops.insert(owner, KeptStops { stops: Rc::clone(&stops), mode, spent });
+        }
+        stops
+    }
+
+    fn read_stops(&mut self, owner: usize) -> Vec<Stop> {
+        let tree = self.tree;
+        let is_stop = |&child: &usize| tree.elements()[child].kind == Kind::Stop;
         let mut base = self.inherited(owner);
         self.read(owner, &mut base);
         let mut stops = Vec::new();

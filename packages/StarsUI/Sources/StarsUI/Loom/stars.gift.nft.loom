@@ -95,6 +95,7 @@ state button = ["title": "Modal.OK", "enabled": false, "destructive": false]
 state working = ""
 state canClose = true
 state previewTick = 0 from time.tick(2500, 0, data.header.assets.revision ?? 0, cyclesPreview(data))
+state priceAge = 0 from time.tick(1000, 0, data.upgradePricing.now ?? 0, count(data.upgradePricing.next ?? []) > 1)
 
 func cyclesPreview(d) = d.ready && !d.converted && d.mode != "previewWear" && d.header.assets != nil
 
@@ -113,8 +114,9 @@ func previewArt(assets, tick) {
 
 
 func upgradePrice(pricing) {
-    let next = first(filter(pricing.next ?? [], price => price.date > pricing.now))
-    return next != nil ? next.stars : pricing.last ?? pricing.stars
+    let prices = pricing.next ?? []
+    let price = last(filter(prices, price => price.date <= pricing.now + priceAge)) ?? first(prices)
+    return price != nil ? price.stars : pricing.last ?? pricing.stars
 }
 
 func marketOffer(d) = d.mode == "quickLook" && d.menu.market && !d.acceptsOnchainGift && !d.canManageOwner

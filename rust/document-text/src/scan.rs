@@ -16,12 +16,16 @@ pub(crate) fn has_any(bytes: &[u8], marks: [u8; 2]) -> bool {
 }
 
 pub(crate) fn find_byte(bytes: &[u8], start: usize, mark: u8) -> Option<usize> {
+    find_in_chunks(bytes, start, |byte| byte == mark)
+}
+
+pub(crate) fn find_in_chunks(bytes: &[u8], start: usize, accept: impl Fn(u8) -> bool) -> Option<usize> {
     let mut index = start;
     while let Some(part) = bytes[index..].first_chunk::<LANES>() {
-        if count(part, |byte| byte == mark) > 0 {
+        if count(part, &accept) > 0 {
             break;
         }
         index += LANES;
     }
-    find(bytes, index, |byte| byte == mark)
+    find(bytes, index, accept)
 }

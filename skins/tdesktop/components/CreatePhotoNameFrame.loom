@@ -1,0 +1,9 @@
+component CreatePhotoNameFrame() {
+    ZStack(alignment: .topLeading) {
+        HStack(spacing: 27, alignment: .top) {
+            slot photoPicker(72) {}
+            VStack(spacing: 0) { slot nameField() {} }.padding(top: 5).fillWidth()
+        }.fillWidth()
+        slot counter() {}
+    }.padding(h: 24, top: 4, bottom: 9).fillWidth()
+}

@@ -6,6 +6,7 @@ import PlatformServices
 import XCTest
 #if canImport(AppKit)
 import LoomAppKit
+extension LoomDocumentTextInput { func performCommand(_ name: String) -> Bool { performCommand(Selector(name), sender: nil) } }
 #endif
 
 extension TestWindow {
