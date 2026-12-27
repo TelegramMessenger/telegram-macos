@@ -95,6 +95,7 @@ on toggleConfirmed() {
             await peers.setUsernameActive(me.id, u.username, change.active)
         } catch err {
             pending[u.username] = nil
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }
@@ -102,10 +103,14 @@ on toggleConfirmed() {
 on reordered(from, to) {
     let lead = activeCount(usernames.items)
     if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
-        usernames["items"] = moved(usernames.items, from, to)
+        let previous = usernames.items
+        let attempted = moved(previous, from, to)
+        usernames["items"] = attempted
         try {
-            await peers.reorderUsernames(me.id, map(usernames.items, "username"))
+            await peers.reorderUsernames(me.id, map(attempted, "username"))
         } catch err {
+            if usernames.items == attempted { usernames["items"] = previous }
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }

@@ -41,6 +41,7 @@ on toggleConfirmed() {
             await peers.setUsernameActive(peerId, change.name, change.active)
         } catch err {
             if items == attempted { items = previous }
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }
@@ -54,6 +55,7 @@ on reordered(from, to) {
             await peers.reorderUsernames(peerId, map(attempted, "username"))
         } catch err {
             if items == attempted { items = previous }
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }
