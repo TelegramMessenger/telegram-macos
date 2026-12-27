@@ -10,6 +10,7 @@ import LoomAppKit
 import TelegramCore
 import TelegramTheme
 import Postbox
+import InputTextView
 import RichTextEditorCore
 @testable import RichTextEditorViews
 @testable import ChatUI
@@ -107,9 +108,8 @@ extension ChatHistoryMediaModeTests {
 
         let interaction = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
         let mediaPreview = try XCTUnwrap(ChatRichDraftEditorMount())
-        mediaPreview.maxContentHeight = 700
-        let mediaCanvas = try XCTUnwrap(mediaPreview.editorResponder as? LoomView)
-        let mediaRoot = mediaPreview.screen.view
+        mediaPreview.maxContentHeight = { 700 }
+        let mediaCanvas = try XCTUnwrap(mediaPreview.editorResponder as? LoomView), mediaRoot = mediaPreview.screen.view
         let window = UITestBootstrap.window(size: CGSize(width: 420, height: 700), deferred: false)
         defer { window.close() }
         window.mount(mediaRoot)
@@ -166,6 +166,18 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(deletesBackward(in: w))
             layout(280); XCTAssertNil(last.superview); XCTAssertEqual(editableTiles(in: ev).count, 1)
         }
+    }
+
+    func testTheFieldOfAnArticleGrowsWhenItsRoomIsKnownLater() throws {
+        UITestBootstrap.install()
+        installChatInputPanelHooksIfNeeded()
+        let context = try makeLoomContext(), field = TextView_Interactions(), chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context, mode: .history)
+        let composer = try XCTUnwrap(ChatInputDocumentComposer(frame: CGRect(x: 0, y: 0, width: 400, height: 50), chatInteraction: chat, textInteractions: field))
+        composer.setRichDraft(editableMediaPage(), theme: theme)
+        let draft = try XCTUnwrap(composer.richDraftPreview)
+        XCTAssertEqual(draft.relayout(width: 320), 40)
+        field.max_height = 500
+        XCTAssertGreaterThan(draft.relayout(width: 320), 200)
     }
 
     private func editableMediaPage() -> InstantPage {

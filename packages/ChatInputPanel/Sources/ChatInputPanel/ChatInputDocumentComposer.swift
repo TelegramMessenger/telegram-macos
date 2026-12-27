@@ -198,21 +198,17 @@ final class ChatInputDocumentComposer {
     func setRichDraft(_ instantPage: InstantPage?, theme presentationTheme: TelegramPresentationTheme) -> Bool {
         let previousHeight = richDraftPreviewHeight
         if let instantPage {
-            let current: any ChatInputRichDraftPreview
-            var isNew = false
-            if let view = richDraftPreview {
-                current = view
-            } else if let created = ChatInputPanelHooks.makeRichDraftPreview() {
-                current = created
+            let isNew = richDraftPreview == nil
+            guard let current = richDraftPreview ?? ChatInputPanelHooks.makeRichDraftPreview() else { return false }
+            if isNew {
+                current.maxContentHeight = { [textView] in max(textView.max_height, textView.min_height) }
                 current.onSend = { [weak self] in self?.sendRichDraft?() }
                 current.onEditorContentChange = { [weak self] in self?.richDraftContentChanged?() }
                 current.onEditorHeightChange = { [weak self] in
                     guard let self, let preview = self.richDraftPreview else { return }
                     if let blocks = preview.currentOutgoing(), !richTextOutgoingHasContent(blocks) {
-                        self.chatInteraction.setRichTextDraft(nil)
-                        return
+                        return self.chatInteraction.setRichTextDraft(nil)
                     }
-                    preview.maxContentHeight = max(CGFloat(self.textView.max_height), CGFloat(self.textView.min_height))
                     let h = preview.relayout(width: self.draftWidth)
                     if h != self.richDraftPreviewHeight {
                         self.richDraftPreviewHeight = h
@@ -222,12 +218,8 @@ final class ChatInputDocumentComposer {
                 }
                 richDraftPreview = current
                 document?.fieldView.addSubview(current.screen.view)
-                isNew = true
-            } else {
-                return false
             }
             let width = draftWidth
-            current.maxContentHeight = max(CGFloat(textView.max_height), CGFloat(textView.min_height))
             richDraftPreviewHeight = current.update(instantPage: instantPage, width: width, chatInteraction: chatInteraction, theme: presentationTheme)
             if isNew {
                 let draft = ChatInputRootPlanner.shared.resolve("initialDraft", [.record(facts(width: size.width)), loomD(width)], document: document, cache: false)
