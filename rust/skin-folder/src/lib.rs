@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod components;
 mod json;
 mod write;
 
