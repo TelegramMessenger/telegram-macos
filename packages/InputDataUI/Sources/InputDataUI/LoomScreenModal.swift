@@ -9,6 +9,7 @@ open class LoomScreenModal: ModalPresentable {
     public var modal: LoomDocumentModal?
     public var analyticsContext: AnalyticsContext?
     public var onDeinit: (() -> Void)?
+    var keptPages: [AnyObject] = []
     public var analyticsScreen: AnalyticsScreen?
     public var agentScreen: LoomScreenReport { currentPage.agentScreen }
     public var modalFrame: NSRect
