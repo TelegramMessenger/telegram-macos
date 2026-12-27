@@ -48,7 +48,6 @@ private final class CallStage: LoomWindowPresenter {
     func activate(_ window: LoomPresentedWindow) { raised = window }
     func place(_ window: LoomPresentedWindow, _ frame: CGRect) {}
     func setFullScreen(_ window: LoomPresentedWindow, _ full: Bool) {}
-    func setTitle(_ window: LoomPresentedWindow, _ title: String) {}
 }
 
 private final class SharedPhone: PlatformCaptureInput {
