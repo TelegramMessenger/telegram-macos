@@ -47,9 +47,9 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
-| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19508 | Legend | 264 | 142 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19357 | Legend | 873 | 140 | 3574 |
-| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10682 | Legend | 169 | 85 | 2382 |
+| 1 🥇 | [@lexeler](https://github.com/lexeler) | 19556 | Legend | 266 | 142 | 4877 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 19425 | Legend | 876 | 140 | 3574 |
+| 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10832 | Legend | 170 | 86 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
 | 6 | [@vedma1337](https://github.com/vedma1337) | 7532 | Legend | 190 | 46 | 1923 |
