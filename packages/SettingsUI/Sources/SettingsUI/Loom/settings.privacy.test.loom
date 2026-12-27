@@ -96,3 +96,12 @@ test "hidden groups do not separate the sessions note from the next visible grou
     expect(previousSection([["footer": "Sessions"], ["hidden": true], ["header": "Privacy"]], 2).footer == "Sessions")
     expect(previousSection([["footer": "Sessions"], ["header": "Privacy"], ["header": "Bots"]], 2).footer == nil)
 }
+
+test "a new time away can be chosen once the server has the last one" {
+    set(data: ["loaded": true, "privacy": ["accountRemovalTimeout": 2592000]], sending: ["accountTimeout"])
+    tap("accountTimeout")
+    expectCall("ui.menu", count: 0)
+    set(sending: [])
+    tap("accountTimeout")
+    expectCall("ui.menu", count: 1)
+}

@@ -15,18 +15,18 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
     private let observe: (@escaping (Value) -> Void) -> () -> Void
     private let select: (String) -> Void
     private let exceptions: (LoomCall, String, String) -> Void
-    private let save: (LoomRecord) -> Void
+    private let save: (LoomRecord, LoomPrivacyChanges) -> Void
 
     public func observe(_ read: LoomReadRequest, _: LoomCall, _: LoomAppDataAccountBackend, _ emit: @escaping (LoomAppDataUpdate) -> Void) -> (() -> Void)? {
         guard read.operation == .privacyRule else { return nil }
         return observe { emit(LoomAppDataUpdate($0)) }
     }
 
-    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _: LoomAppDataAccountBackend) -> Bool {
+    public func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case let .selectPrivacyMode(mode): select(mode)
         case let .privacyExceptions(list, title): exceptions(call, list, title)
-        case let .savePrivacyRule(selection): save(selection)
+        case let .savePrivacyRule(selection): save(selection, backend.privacyChanges)
         default: return false
         }
         return true
@@ -160,10 +160,14 @@ public final class PrivacyRuleDraft: LoomBoundLibrary, LoomPageBackend {
                 publish()
             }.open(context, from: call)
         }
-        save = { selection in
+        save = { selection, sending in
             _ = store.edit.changes(selection, in: context.engine.data).startStandalone(next: { changes in
-                changes.send(kind, to: context.engine.privacy)
-                input.updated?(changes)
+                let privacy = context.engine.privacy, row = kind.rawValue
+                if let discovery = changes.discovery { sending.send(privacy.updatePhoneNumberDiscovery(value: discovery), as: "discovery", for: [row]) }
+                if let settings = changes.settings { sending.send(privacy.updateSelectiveAccountPrivacySettings(type: kind.update, settings: settings), as: row, for: [row]) }
+                if let calls = changes.calls { sending.send(privacy.updateSelectiveAccountPrivacySettings(type: .voiceCallsP2P, settings: calls), as: "voiceCallsP2P", for: [row]) }
+                if changes.global != nil { sending.edit(row) { [edit = store.edit] in $0 = edit.changes(selection, now: $0).global ?? $0 } }
+                context.privacyStore?.updatePrivacySettings { $0.apply(changes, to: kind) }
                 if changes.settings != nil, let mode = selection["setting"].flatMap({ PrivacyRule.Mode(rawValue: $0.text) }), let change = Self.analyticsSettingChange(kind: kind, mode: mode) {
                     Analytics.shared.send(AnalyticsEvents.settingsChange(change))
                 }
