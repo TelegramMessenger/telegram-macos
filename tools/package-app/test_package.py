@@ -928,6 +928,79 @@ class LinuxPackageTests(unittest.TestCase):
             package.check_package(self.output, ["App"])
         return str(stopped.exception)
 
+    def native(self, name, text, *arguments):
+        source = self.put(f"{name}.c", text)
+        binary = self.output / name
+        binary.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["cc", str(source), *map(str, arguments), "-o", str(binary)], check=True)
+        return binary
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_the_package_refuses_a_library_missing_a_required_symbol(self):
+        library = self.native("lib/libfixture.so.1", "int fixture(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
+        program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
+        subprocess.run([str(program)], check=True)
+        package.check_package(self.output, ["App"])
+        self.native("lib/libfixture.so.1", "int unrelated(void) { return 1; }", "-shared", "-fPIC", "-Wl,-soname,libfixture.so.1")
+        self.assertNotEqual(subprocess.run([str(program)], capture_output=True).returncode, 0)
+        self.assertEqual(subprocess.run(["ldd", str(program)], capture_output=True).returncode, 0)
+        with self.assertRaisesRegex(SystemExit, "undefined symbol: fixture"):
+            package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_the_package_refuses_a_library_missing_a_required_version(self):
+        source = "int fixture(void) { return 1; }"
+        newer = self.put("new.map", "FIXTURE_2 { global: fixture; };\n")
+        older = self.put("old.map", "FIXTURE_1 { global: fixture; };\n")
+        flags = ["-shared", "-fPIC", "-Wl,-soname,libfixture.so.1"]
+        library = self.native("lib/libfixture.so.1", source, *flags, f"-Wl,--version-script={newer}")
+        program = self.native("App", "int fixture(void); int main(void) { return fixture() != 1; }", library, "-Wl,-rpath,$ORIGIN/lib")
+        subprocess.run([str(program)], check=True)
+        package.check_package(self.output, ["App"])
+        self.native("lib/libfixture.so.1", source, *flags, f"-Wl,--version-script={older}")
+        self.assertNotEqual(subprocess.run([str(program)], capture_output=True).returncode, 0)
+        self.assertEqual(subprocess.run(["ldd", str(program)], capture_output=True).returncode, 0)
+        with self.assertRaisesRegex(SystemExit, r"version [`']FIXTURE_2' not found"):
+            package.check_package(self.output, ["App"])
+
+    @unittest.skipUnless(sys.platform == "linux" and shutil.which("cc") and shutil.which("ldd"), "needs Linux and a C compiler")
+    def test_optional_weak_symbols_and_plugins_are_not_rejected(self):
+        plugin = self.native("lib/plugin.so", "int host(void); int answer(void) { return host(); }", "-shared", "-fPIC")
+        program = self.native("App", """
+#include <dlfcn.h>
+int host(void) { return 1; }
+extern void optional(void) __attribute__((weak));
+int main(int argc, char **argv) {
+    if (optional) optional();
+    void *plugin = dlopen(argv[1], RTLD_NOW);
+    if (!plugin) return 1;
+    int (*answer)(void) = (int (*)(void)) dlsym(plugin, "answer");
+    return !answer || answer() != 1;
+}
+""", "-Wl,--export-dynamic", "-ldl", "-Wl,-rpath,$ORIGIN/lib")
+        subprocess.run([str(program), str(plugin)], check=True)
+        package.check_package(self.output, ["App"])
+
+    def test_loader_errors_from_either_stream_are_refused_even_with_status_zero(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        messages = ("undefined symbol: fixture\t(App)", f"{self.output / 'App'}: libfixture.so.1: version `FIXTURE_2' not found (required by App)")
+        for message in messages:
+            for stream in ("stdout", "stderr"):
+                with self.subTest(message=message, stream=stream), patch.object(package, "run") as run:
+                    text = ldd("libc.so.6 => /usr/lib/libc.so.6")
+                    run.return_value = subprocess.CompletedProcess([], 0, text + (message if stream == "stdout" else ""), message if stream == "stderr" else "")
+                    with self.assertRaisesRegex(SystemExit, re.escape(message)):
+                        package.check_package(self.output, ["App"])
+                    self.assertEqual(run.call_args.args[:2], ("ldd", "-r"))
+                    self.assertEqual(run.call_args.kwargs["env"]["LC_ALL"], "C")
+
+    def test_a_nonfatal_loader_version_warning_is_not_a_relocation_error(self):
+        self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib"))
+        with patch.object(package, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, ldd("libc.so.6 => /usr/lib/libc.so.6"),
+                                                           "App: libfixture.so.1: no version information available (required by App)")
+            package.check_package(self.output, ["App"])
+
     def test_a_package_that_needs_nothing_outside_passes(self):
         self.put("output/App", linux_program("$ORIGIN:$ORIGIN/lib", package.DT_RPATH))
         with patch.object(package, "run") as run:

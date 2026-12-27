@@ -302,8 +302,15 @@ def check_package(output, programs):
             if not internal_library_folder(output, path, folder):
                 sys.exit(f"{name} looks for libraries in {folder}, which is outside the package")
     environment = {name: value for name, value in os.environ.items() if name != "LD_LIBRARY_PATH"}
+    environment["LC_ALL"] = "C"
     for program in programs:
-        for line in run("ldd", output / program, capture_output=True, text=True, env=environment).stdout.splitlines():
+        checked = run("ldd", "-r", output / program, capture_output=True, text=True, env=environment)
+        lines = checked.stdout.splitlines()
+        # GNU ldd may exit successfully even when a required relocation fails.
+        for line in (*lines, *checked.stderr.splitlines()):
+            if re.fullmatch(r"(?:undefined symbol: .+\s+\(.+\)|.+: version [`'][^']+' not found \(required by .+\))", line.strip()):
+                sys.exit(f"{program} has unresolved library symbols: {line.strip()}")
+        for line in lines:
             name, _, found = line.strip().partition(" => ")
             found = re.sub(r"\s+\(0x[0-9a-fA-F]+\)$", "", found)
             if found == "not found" or found.startswith("/") and not found.startswith(f"{output}/") and not system_library(name):
