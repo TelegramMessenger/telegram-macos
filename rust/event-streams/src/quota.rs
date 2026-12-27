@@ -1,4 +1,4 @@
-use std::cmp::Ordering;
+use std::collections::VecDeque;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Limits {
@@ -93,13 +93,13 @@ pub enum Decision {
 pub struct Quota<R> {
     limits: Limits,
     rate: R,
-    minute: Vec<f64>,
+    minute: VecDeque<f64>,
     pub active_streams: usize,
 }
 
 impl<R: Rate> Quota<R> {
     pub fn new(limits: Limits, now: f64) -> Quota<R> {
-        Quota { rate: R::new(&limits, now), limits, minute: Vec::new(), active_streams: 0 }
+        Quota { rate: R::new(&limits, now), limits, minute: VecDeque::new(), active_streams: 0 }
     }
 
     pub fn is_full(&self) -> bool {
@@ -107,14 +107,21 @@ impl<R: Rate> Quota<R> {
     }
 
     pub fn consume(&mut self, now: f64) -> Decision {
-        self.minute.retain(|time| (now - time).partial_cmp(&60.0).is_none_or(Ordering::is_lt));
+        while self.minute.front().is_some_and(|time| now - time >= 60.0) {
+            self.minute.pop_front();
+        }
         if self.minute.len() >= self.limits.max_events_per_minute {
             return Decision::MinuteIsFull;
         }
         if let Some(delay) = self.rate.delay(now) {
             return Decision::RetryAfter(delay);
         }
-        self.minute.push(now);
+        if now.is_nan() || self.minute.back().is_none_or(|&last| last <= now) {
+            self.minute.push_back(now);
+        } else {
+            let at = self.minute.partition_point(|&time| time <= now);
+            self.minute.insert(at, now);
+        }
         Decision::Allowed
     }
 }
