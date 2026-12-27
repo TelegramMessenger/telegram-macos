@@ -517,6 +517,7 @@ public final class ChatInteraction {
             invalidateDeferredSendActions(includingDocumentPastes: !chatHasSameDeferredSendState(oldValue, unchangedInput))
         }
         let changesChat = oldValue.chatLocation != presentation.chatLocation || oldValue.chatMode != presentation.chatMode
+        if savesComposer, storesDraft, changesChat ? presentation.interfaceState.editState != nil : oldValue.interfaceState.editState != presentation.interfaceState.editState { ChatUnfinishedEdits.keep(presentation.interfaceState.editState, context, peerId: peerId, threadId: chatLocation.threadId) }
         if changesChat || oldValue.selectionState?.selectedIds != presentation.selectionState?.selectedIds
             || (oldValue.reportMode != nil) != (presentation.reportMode != nil) {
             forwardSelection.reset()
@@ -1610,8 +1611,7 @@ public final class ChatInteraction {
         let draft = SavedDraft(interfaceState)
         
         let store: (SynchronizeableChatInputState?) -> Signal<Never, NoError> = { input in
-            let updatedOpaqueData = try? EngineEncoder.encode(interfaceState)
-            return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: updatedOpaqueData, historyScrollMessageIndex: interfaceState.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: input))
+            return context.engine.peers.setOpaqueChatInterfaceState(peerId: peerId, threadId: threadId, state: .init(opaqueData: try? EngineEncoder.encode(interfaceState), historyScrollMessageIndex: interfaceState.historyScrollMessageIndex, mediaDraftState: nil, synchronizeableInputState: input))
         }
         var s:Signal<Never, NoError> = deferred { [weak self] in
             if let self, self.chatLocation.threadId == threadId {
@@ -1636,10 +1636,7 @@ public final class ChatInteraction {
         modifyDisposable.set(nil)
         let semaphore = DispatchSemaphore(value: 0)
         
-        let disposable = s.start(completed: {
-            ChatUnfinishedEdits.keep(interfaceState.editState, context, peerId: peerId, threadId: threadId)
-            semaphore.signal()
-        })
+        let disposable = s.start(completed: { semaphore.signal() })
         modifyDisposable.set(detached ? nil : disposable)
 
         if let deadline { _ = semaphore.wait(timeout: deadline) }

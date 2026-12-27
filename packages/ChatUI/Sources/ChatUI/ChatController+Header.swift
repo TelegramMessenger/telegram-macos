@@ -141,7 +141,7 @@ extension ChatController {
         guard let stored = data.initialData else { return }
         let context = self.context, mode = self.mode
         let state = chatInteraction.hiddenChatsFloor == nil ? stored.storedInterfaceState.flatMap(_internal_decodeStoredChatInterfaceState) : nil
-        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, peerId: chatLocation.peerId, threadId: chatLocation.threadId, context: context)
+        let interface = mode.customChatContents is ChatCustomComposer ? nil : ChatInterfaceState.parse(state, peerId: chatLocation.peerId, threadId: chatLocation.threadId, context: context, keepsEdit: chatInteraction.hiddenChatsFloor == nil)
         chatInteraction.update(animated: false) { current in
             let present = current.updatedInterfaceState { interface ?? $0 }.withUpdatedContentSettings(context.contentSettings)
             switch mode {

@@ -297,12 +297,10 @@ public struct ChatInterfaceState: Codable, ValueEquatable {
             && messageEffect == rhs.messageEffect && suggestPost == rhs.suggestPost
     }
 
-    public static func parse(_ state: OpaqueChatInterfaceState?, peerId: PeerId?, threadId: Int64?, context: (any AccountContextProtocol)?) -> ChatInterfaceState? {
-        guard let state else { return nil }
-        let decoded = state.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()
-        return decoded
-            .withUpdatedSynchronizeableInputState(state.synchronizeableInputState)
-            .updatedEditState { _ in ChatUnfinishedEdits.state(context, peerId: peerId, threadId: threadId) }
+    public static func parse(_ state: OpaqueChatInterfaceState?, peerId: PeerId?, threadId: Int64?, context: (any AccountContextProtocol)?, keepsEdit: Bool = false) -> ChatInterfaceState? {
+        let edit = ChatUnfinishedEdits.state(context, peerId: peerId, threadId: threadId)
+        guard state != nil || keepsEdit && edit != nil else { return nil }
+        return (state?.opaqueData.flatMap { try? EngineDecoder.decode(ChatInterfaceState.self, from: $0) } ?? ChatInterfaceState()).withUpdatedSynchronizeableInputState(state?.synchronizeableInputState).updatedEditState { _ in edit }
     }
 
     public init() {}
