@@ -148,15 +148,11 @@ extension ChatListLoomRows {
             let side = max(1, size.width - inset)
             let canvas = size
             let photo: PeerPhoto = .peer(peer, peer.smallProfileImage, peer.namePeerColor, peerDisplayLetters(peer), nil, nil)
-            let disposable = MetaDisposable()
-            let drawing = themed.keep { [account] in
-                let signal = peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated -> (LoomPixelImage?, Bool) in
-                    guard let image else { return (nil, animated) }
-                    return (RowImages.place(image, side: side, canvas: canvas, scale: scale), animated)
-                } |> deliverOnMainQueue
-                disposable.set(signal.start(next: { image, animated in update(image, animated) }))
-            }
-            return LoomImageRequest { drawing.cancel(); disposable.dispose() }
+            return themed.keep({ [account] in
+                peerAvatarImage(account: account, photo: photo, displayDimensions: NSMakeSize(side, side), scale: scale, font: .avatar(side / 3 + 3), genCap: true, synchronousLoad: false) |> map { image, animated in
+                    (image.flatMap { RowImages.place($0, side: side, canvas: canvas, scale: scale) }, animated)
+                }
+            }, update: update)
         }
 
         static func place(_ image: LoomPixelImage, side: CGFloat, canvas: CGSize, scale: CGFloat) -> LoomPixelImage? {

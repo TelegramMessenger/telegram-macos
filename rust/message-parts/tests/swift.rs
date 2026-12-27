@@ -209,3 +209,20 @@ fn plain_parts_between_formatted_parts() {
         "boldplain * _ | ~code"
     );
 }
+
+#[test]
+fn a_leading_code_block_keeps_the_indentation_of_its_first_line() {
+    for (draft, sent) in [
+        ("```\n    a\n  b\n```", "    a\n  b\n"),
+        ("```swift\n\tlet a\n```", "\tlet a\n"),
+        ("```\n\n  a\n```", "  a\n"),
+        ("  plain  ", "plain"),
+    ] {
+        let messages = split(draft, &[], &[], 4096);
+        assert_eq!(
+            String::from_utf16_lossy(&messages.text),
+            sent.trim_end(),
+            "{draft:?}"
+        );
+    }
+}

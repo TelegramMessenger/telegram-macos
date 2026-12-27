@@ -194,7 +194,35 @@ test "deleting the only sticker of an own pack asks before the whole pack is del
     expectCall("ui.confirm", count: 1)
     expectCall("stickers.deletePack", count: 0)
     handle("deletePackConfirmed")
-    expectCall("stickers.deletePack", args: ["7"], count: 1)
+    expectCall("stickers.deletePack", args: ["deletedPack", "7"], count: 1)
+}
+
+test "an own pack closes only when Telegram has deleted it" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"], ["id": "2"]]]])
+    handle("deletePackConfirmed")
+    handle("deletePackConfirmed")
+    expectCall("stickers.deletePack", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(state("button").loading)
+    handle("deletedPack", args: [false])
+    expect(!state("button").loading)
+    expectCall("ui.alert", args: [l10n("UnknownError")], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("deletePackConfirmed")
+    handle("deletedPack", args: [true])
+    expectCall("ui.done", count: 1)
+}
+
+test "a refused order is read again and the error is shown" {
+    set(editing: true, packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"], ["id": "2"]]]])
+    handle("dragSticker", args: [["id": "7"], ["id": "1"], 70, 0, true])
+    expectCall("stickers.moveFile", args: ["movedFile", "7", "1", 1], count: 1)
+    handle("movedFile", args: [true])
+    expect(state("revision") == 0)
+    expectCall("ui.alert", count: 0)
+    handle("movedFile", args: [false])
+    expect(state("revision") == 1)
+    expectCall("ui.alert", args: [l10n("UnknownError")], count: 1)
 }
 
 test "stickers send only into a chat, never masks or locked premium, and schedule only without paid messages" {

@@ -1082,22 +1082,12 @@ public final class ChatInteraction {
             }
             return engine.messages.requestStartBot(botPeerId: botPeerId, payload: payload)
         }
-        if presentation.isBlocked == true {
-            let request = context.blockedPeersContext.remove(peerId: self.peerId)
-            |> then(start |> ignoreValues |> castError(BlockedPeersContextRemoveError.self))
-            |> deliverOnMainQueue
-            startBotDisposable.set(request.start(error: { [weak self] _ in
-                self?.isStartingBot = false
-            }, completed: { [weak self] in
-                self?.isStartingBot = false
-                self?.update({$0.updatedInitialAction(nil)})
-            }))
-        } else {
-            startBotDisposable.set((start |> deliverOnMainQueue).start(completed: { [weak self] in
-                self?.isStartingBot = false
-                self?.update({$0.updatedInitialAction(nil)})
-            }))
-        }
+        let allowed: Signal<Bool, NoError> = presentation.isBlocked == true ? context.setBlocked(peerId, false) : .single(true)
+        let request = allowed |> mapToSignal { allowed in allowed ? start |> map { _ in true } |> then(.single(true)) : .single(false) }
+        startBotDisposable.set((request |> take(1) |> deliverOnMainQueue).start(next: { [weak self] started in
+            self?.isStartingBot = false
+            if started { self?.update({$0.updatedInitialAction(nil)}) }
+        }))
     }
     
     public func clearInput() {

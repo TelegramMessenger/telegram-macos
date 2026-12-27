@@ -447,8 +447,7 @@ private func parseWebMultiSegment(_ parts: [String], params: [String: String], f
         let privateName = "\(privateTelegramPeerPrefix)\(username)"
         if let comment = params["comment"]?.linkIntValue, let post { return .comments(link: urlString, username: privateName, threadId: post, commentId: comment) }
         if let thread = params["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: privateName, threadId: thread, commentId: post) }
-        if let topic = params["topic"]?.linkIntValue { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
-        if parts.count == 4, let threadId = Int32(parts[2]) { return .topic(link: urlString, username: privateName, threadId: threadId, commentId: post) }
+        if let topic = params["topic"]?.linkIntValue ?? (parts.count == 4 ? Int32(parts[2]) : nil), schemeMediaAction(post: post, vars: params) == nil { return .topic(link: urlString, username: privateName, threadId: topic, commentId: post) }
         if flags.contains("boost") { return .boost(link: urlString, username: privateName) }
         let action: ParsedChatLinkAction? = parsePollOption(params["option"]).map(ParsedChatLinkAction.pollOption) ?? params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
         return .followResolvedName(link: urlString, username: privateName, postId: post, forceProfile: false, action: action)
@@ -458,13 +457,11 @@ private func parseWebMultiSegment(_ parts: [String], params: [String: String], f
     if name == "addtheme" { return options.hasContext ? .theme(link: urlString, name: parts[1]) : nil }
     guard options.hasContext else { return nil }
 
-    let postText = parts[parts.count - 1]
-    let post = postText.isEmpty ? nil : Int32(postText)
+    let post = Int32(parts[parts.count - 1])
 
     var action: ParsedChatLinkAction? = params["t"].flatMap(parseDuration).map(ParsedChatLinkAction.openMedia)
-    if params["t"] == nil, (parts.count == 2 && post == nil) || (parts.count == 3 && params["startapp"] != nil) {
-        let appname = parts[1]
-        if !appname.isEmpty { action = .makeWebview(appname: appname, command: params["startapp"]) }
+    if params["t"] == nil, !parts[1].isEmpty, (parts.count == 2 && post == nil) || (parts.count == 3 && params["startapp"] != nil) {
+        action = .makeWebview(appname: parts[1], command: params["startapp"])
     }
     if let optionData = parsePollOption(params["option"]) { action = .pollOption(optionData) }
     if action == nil, let messageId = options.messageId { action = .source(messageId, nil) }
@@ -476,8 +473,7 @@ private func parseWebMultiSegment(_ parts: [String], params: [String: String], f
     }
     if let comment = params["comment"]?.linkIntValue, let post { return .comments(link: urlString, username: name, threadId: post, commentId: comment) }
     if let thread = params["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: name, threadId: thread, commentId: post) }
-    if let topic = params["topic"]?.linkIntValue { return .topic(link: urlString, username: name, threadId: topic, commentId: post) }
-    if parts.count == 3, let threadId = Int32(parts[1]) { return .topic(link: urlString, username: name, threadId: threadId, commentId: post) }
+    if let topic = params["topic"]?.linkIntValue ?? (parts.count == 3 ? Int32(parts[1]) : nil), schemeMediaAction(post: post, vars: params) == nil { return .topic(link: urlString, username: name, threadId: topic, commentId: post) }
     return .followResolvedName(link: urlString, username: name, postId: post, forceProfile: parts.dropFirst().contains("profile"), action: action)
 }
 
@@ -546,10 +542,9 @@ private func parseSchemeResolve(_ vars: [String: String], emptyVars: Set<String>
     if let comment, let post { return .comments(link: urlString, username: username, threadId: post, commentId: comment) }
     if let thread = vars["thread"]?.linkIntValue, let post { return .comments(link: urlString, username: username, threadId: thread, commentId: post) }
     if let topic = vars["topic"]?.linkIntValue, let comment { return .comments(link: urlString, username: username, threadId: topic, commentId: comment) }
-    if let topic = vars["topic"]?.linkIntValue { return .topic(link: urlString, username: username, threadId: topic, commentId: post) }
+    if let topic = vars["topic"]?.linkIntValue, schemeMediaAction(post: post, vars: vars) == nil { return .topic(link: urlString, username: username, threadId: topic, commentId: post) }
     if let story = vars["story"]?.linkIntValue { return .story(link: urlString, username: username, storyId: story, messageId: options.messageId) }
-    if action == nil { action = schemeMediaAction(post: post, vars: vars) }
-    return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: emptyVars.contains("profile"), action: action)
+    return .followResolvedName(link: urlString, username: username, postId: post, forceProfile: emptyVars.contains("profile"), action: action ?? schemeMediaAction(post: post, vars: vars))
 }
 
 private struct SchemeLink {
@@ -668,7 +663,7 @@ private struct SchemeLink {
         let post = vars["post"]?.linkIntValue
         if let comment = vars["comment"]?.linkIntValue, let post { return .comments(link: url, username: name, threadId: post, commentId: comment) }
         if let thread = vars["thread"]?.linkIntValue, let post { return .comments(link: url, username: name, threadId: thread, commentId: post) }
-        if let topic = vars["topic"]?.linkIntValue { return .topic(link: url, username: name, threadId: topic, commentId: post) }
+        if let topic = vars["topic"]?.linkIntValue, schemeMediaAction(post: post, vars: vars) == nil { return .topic(link: url, username: name, threadId: topic, commentId: post) }
         return .followResolvedName(link: url, username: name, postId: post, forceProfile: flags.contains("profile"), action: schemeMediaAction(post: post, vars: vars))
     }
 }

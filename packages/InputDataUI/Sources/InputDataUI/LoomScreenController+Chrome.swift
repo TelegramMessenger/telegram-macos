@@ -33,7 +33,6 @@ final class LoomSearchBand {
     init?(environment: LoomUIEnvironment) {
         guard let document = try? LoomScreenSource.bundled(id: Self.editorID, bundle: .module).bundledDocument() else { return nil }
         field = LoomSearchField(frame: .zero, style: .init(presentation.search), editorOnly: true)
-        field.clearAccessibilityLabel = localizedString("VoiceOver.Search.Clear")
         editor = field.makeLoomPresentation(document: document)
         let slot = LoomHostedControl(editor, opacity: true, motion: true)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "ui.search-band", bundle: .module), environment: environment, account: nil, frame: .zero, media: { element, _ in element.style.image == "search.field" ? slot : nil }) else { return nil }
@@ -221,7 +220,7 @@ extension LoomScreenController {
     }
     func installKeyHandlers() {
         guard let window else { return }
-        if let previous = keyHandlerWindow, previous !== window { removeKeyHandlers(from: previous) }
+        if keyHandlerWindow !== window { removeKeyHandlers() }
         keyHandlerWindow = window
         if !takesKeys, document.hasKeyFields {
             for key in Self.keyFieldKeys {
@@ -229,21 +228,18 @@ extension LoomScreenController {
             }
         }
         guard takesKeys else { return }
-        window.set(.Delete, nil, with: self, priority: .medium) { [weak self] _ in self?.runKey("delete") == true ? .invoked : .rejected }
-        window.set(shortcut: "search_in_chat", with: self, priority: .medium) { [weak self] _ in self?.runKey("search") == true ? .invoked : .rejected }
+        window.set(.Delete, nil, with: self, priority: .medium, LoomModals.pageKey(in: window, of: self) { [weak self] _ in self?.runKey("delete") == true ? .invoked : .rejected })
+        window.set(shortcut: "search_in_chat", with: self, priority: .medium, handler: LoomModals.pageKey(in: window, of: self) { [weak self] _ in self?.runKey("search") == true ? .invoked : .rejected })
         for (key, name) in Self.navigationKeys {
-            window.set(key, nil, with: self, priority: .modal) { [weak self] _ in guard let self else { return .rejected }; return self.runKey(name) ? .invoked : self.passToKeyField(key) }
+            window.set(key, nil, with: self, priority: .modal, LoomModals.pageKey(in: window, of: self) { [weak self] _ in guard let self else { return .rejected }; return self.runKey(name) ? .invoked : self.passToKeyField(key) })
         }
         for (key, name) in Self.commandKeys {
-            window.set(key, [.command], with: self, priority: .modal) { [weak self] _ in self?.runKey(name) == true ? .invoked : .rejected }
+            window.set(key, [.command], with: self, priority: .modal, LoomModals.pageKey(in: window, of: self) { [weak self] _ in self?.runKey(name) == true ? .invoked : .rejected })
         }
     }
     func removeKeyHandlers() {
         guard let window = keyHandlerWindow ?? window else { return }
         keyHandlerWindow = nil
-        removeKeyHandlers(from: window)
-    }
-    private func removeKeyHandlers(from window: HandlerWindow) {
         if !takesKeys, document.hasKeyFields {
             for key in Self.keyFieldKeys { window.remove(key, nil, of: self) }
         }

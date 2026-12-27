@@ -14,7 +14,7 @@ extension ChatController {
         let context = self.context
         let chatInteraction = self.chatInteraction
         let peerId: PeerId = self.chatInteraction.peerId
-        let safety = ChatPeerSafety(context.engine, blocked: context.blockedPeersContext)
+        let safety = ChatPeerSafety(context.engine) { context.setBlocked($0) }
         chatInteraction.addContact = { [weak self] in
             if let peerId = self?.chatInteraction.presentation.mainPeer?.id {
                 LoomScreens.open("chat.newcontact", context: context, state: ["peerId": .string(String(peerId.toInt64()))], presentation: .modal)
@@ -28,8 +28,8 @@ extension ChatController {
                     if peer.isBot, chatInteraction.presentation.peerStatus?.peerStatusSettings?.botInviterId != nil {
                         self?.run(.report, (chatAsk(L.blockContact.title(peer.compactDisplayTitle), title: L.chat.controllerBlockBot, ok: L.chat.controllerBlockBot, cancel: L.modal.cancel, in: context)
                         |> filter { $0.ok }
-                        |> mapToSignal { _ -> Signal<Never, NoError> in
-                            return withLoomSpinner(safety.block(peer.id), progress: progress, window: nil)
+                        |> mapToSignal { _ in
+                            return withLoomSpinner(context.setBlocked(peer.id), progress: progress, window: nil)
                         }).start())
                         return
                     }
@@ -39,7 +39,7 @@ extension ChatController {
                         let report = result[0] == .bool(true), deleteChat = result[1] == .bool(true)
                         let perform = {
                             let signal = safety.block(peer.id, in: chatInteraction.peerId, report: report, deleteChat: deleteChat)
-                            _ = withLoomSpinner(signal, progress: progress, window: context.window).start(completed: {
+                            _ = withLoomSpinner(signal, progress: progress, window: context.window).start(next: {
                                 if deleteChat { context.bindings.rootNavigation().back() }
                             })
                         }
@@ -81,7 +81,7 @@ extension ChatController {
             if let strongSelf = self {
                 let presentation = strongSelf.chatInteraction.presentation
                 if let peer = presentation.mainPeer {
-                    strongSelf.run(.unblock, withLoomSpinner(context.blockedPeersContext.remove(peerId: peer.id), progress: LoomSpinnerBinding.current, window: nil).start())
+                    strongSelf.run(.unblock, withLoomSpinner(context.setBlocked(peer.id, false), progress: LoomSpinnerBinding.current, window: nil).start())
                 }
             }
         }

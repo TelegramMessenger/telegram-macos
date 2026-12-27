@@ -251,8 +251,8 @@ final class WindowsFileDialogTests: XCTestCase {
         XCTAssertEqual(chosenFolder?[0].absoluteString, "file:///C:/Users/Alice/Docs/")
 
         XCTAssertEqual(WindowsFileDialogResponse.chosen(["C:\\out.txt"]).file(for: save).value?.absoluteString, "file:///C:/out.txt")
-        XCTAssertEqual([outcome(WindowsFileDialogResponse.cancelled.files(for: one)), outcome(WindowsFileDialogResponse.cancelled.file(for: save))], ["cancelled", "cancelled"])
-        XCTAssertEqual([outcome(WindowsFileDialogResponse.failed.files(for: one)), outcome(WindowsFileDialogResponse.failed.file(for: save))], ["failed", "failed"])
+        XCTAssertEqual([describe(WindowsFileDialogResponse.cancelled.files(for: one)), describe(WindowsFileDialogResponse.cancelled.file(for: save))], ["cancelled", "cancelled"])
+        XCTAssertEqual([describe(WindowsFileDialogResponse.failed.files(for: one)), describe(WindowsFileDialogResponse.failed.file(for: save))], ["failed", "failed"])
     }
 
     func testInvalidResponsesFailClosed() {
@@ -273,20 +273,12 @@ final class WindowsFileDialogTests: XCTestCase {
             "https://example.org/a",
         ]
         for path in invalid {
-            XCTAssertEqual(outcome(WindowsFileDialogResponse.chosen([path]).files(for: one)), "failed", path)
-            XCTAssertEqual(outcome(WindowsFileDialogResponse.chosen(["C:\\ok.txt", path]).files(for: many)), "failed", path)
+            XCTAssertEqual(describe(WindowsFileDialogResponse.chosen([path]).files(for: one)), "failed", path)
+            XCTAssertEqual(describe(WindowsFileDialogResponse.chosen(["C:\\ok.txt", path]).files(for: many)), "failed", path)
         }
-        XCTAssertEqual(outcome(WindowsFileDialogResponse.chosen([]).files(for: many)), "failed")
-        XCTAssertEqual(outcome(WindowsFileDialogResponse.chosen(["C:\\a.txt", "C:\\b.txt"]).files(for: one)), "failed")
-        XCTAssertEqual(outcome(WindowsFileDialogResponse.chosen(["C:\\a.txt", "C:\\b.txt"]).file(for: save)), "failed")
-    }
-
-    private func outcome<Value>(_ result: PlatformPanelResult<Value>) -> String {
-        switch result {
-        case .chosen: return "chosen"
-        case .cancelled: return "cancelled"
-        case .failed: return "failed"
-        }
+        XCTAssertEqual(describe(WindowsFileDialogResponse.chosen([]).files(for: many)), "failed")
+        XCTAssertEqual(describe(WindowsFileDialogResponse.chosen(["C:\\a.txt", "C:\\b.txt"]).files(for: one)), "failed")
+        XCTAssertEqual(describe(WindowsFileDialogResponse.chosen(["C:\\a.txt", "C:\\b.txt"]).file(for: save)), "failed")
     }
 }
 

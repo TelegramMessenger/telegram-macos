@@ -149,16 +149,16 @@ final class StoryViewerImages: LoomAppDataHost, LoomScreenLibrary {
             guard let id = Int64(peer).map(PeerId.init), peers.contains(id) else { return }
             lookup.set((context.account.postbox.peerView(id: id) |> take(1) |> deliverOnMainQueue).start(next: { [weak self] view in
                 guard let self, peers.contains(id), let peer = view.peers[id], let cached = view.cachedData as? CachedUserData else { return }
-                let blocked = context.blockedPeersContext, stories = (context as? any LoomAppDataAccountProviding)?.storiesBlockedPeersContext
+                let stories = (context as? any LoomAppDataAccountProviding)?.storiesBlockedPeersContext, window = call.window(in: context), request: Signal<Bool, NoError>
                 switch action {
-                case "show" where cached.flags.contains(.isBlockedFromStories): _ = stories?.remove(peerId: id).start()
-                case "hide" where !cached.flags.contains(.isBlockedFromStories): _ = stories?.add(peerId: id).start()
-                case "delete" where view.peerIsContact: _ = context.engine.contacts.deleteContactPeerInteractively(peerId: id).start()
-                case "unblock" where !view.peerIsContact && cached.isBlocked: _ = blocked.remove(peerId: id).start()
-                case "block" where !view.peerIsContact && !cached.isBlocked: _ = blocked.add(peerId: id).start()
+                case "show" where cached.flags.contains(.isBlockedFromStories): request = context.setBlocked(id, false, in: stories, window: window)
+                case "hide" where !cached.flags.contains(.isBlockedFromStories): request = context.setBlocked(id, in: stories, window: window)
+                case "delete" where view.peerIsContact: request = context.engine.contacts.deleteContactPeerInteractively(peerId: id) |> map { _ -> Bool in } |> then(.single(true))
+                case "unblock" where !view.peerIsContact && cached.isBlocked: request = context.setBlocked(id, false, window: window)
+                case "block" where !view.peerIsContact && !cached.isBlocked: request = context.setBlocked(id, window: window)
                 default: return
                 }
-                call.send("viewerUpdated", [.string(action), .string(peer.compactDisplayTitle)])
+                _ = pendingToast(request |> deliverOnMainQueue, for: window).start(next: { if $0 { call.send("viewerUpdated", [.string(action), .string(peer.compactDisplayTitle)]) } })
             }))
         default: break
         }

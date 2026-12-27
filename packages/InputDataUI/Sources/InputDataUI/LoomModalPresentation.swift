@@ -4,7 +4,7 @@ import Foundation
 import LoomCore
 import LoomUI
 import PlatformServices; import Colors; import FoundationUtils; import TelegramTheme
-import TelegramContext
+import TelegramContext; import TelegramCore; import Postbox; import Localization
 
 public struct LoomModalStyle: Equatable {
     public var motion: ModalAnimationType
@@ -37,7 +37,17 @@ public protocol LoomPresentable: AnyObject {
     var onDeinit: (() -> Void)? { get set }
 }
 extension LoomScreenHost: LoomPresentable {}
-public extension AccountContextProtocol { var window: HandlerWindow { hostWindow as! HandlerWindow } }
+public extension AccountContextProtocol {
+    var window: HandlerWindow { hostWindow as! HandlerWindow }
+    func setBlocked(_ peerId: PeerId, _ blocks: Bool = true, in list: BlockedPeersContext? = nil, window: PlatformWindow? = nil) -> Signal<Bool, NoError> {
+        let list = list ?? blockedPeersContext
+        let request: Signal<Never, Void> = blocks ? list.add(peerId: peerId) |> mapError { _ in } : list.remove(peerId: peerId) |> mapError { _ in }
+        return request |> map { _ -> Bool in } |> then(.single(true)) |> deliverOnMainQueue |> `catch` { _ in
+            LoomAppUI.info(translate(key: "UnknownError", []), for: window ?? self.window)
+            return .single(false)
+        }
+    }
+}
 public extension LoomCall { func window(in context: any AccountContextProtocol) -> PlatformWindow { (hostWindow as? HandlerWindow).flatMap { Platform.current.application.windowState($0).isClosed ? nil : $0 } ?? context.window } }
 private extension PlatformWindowState { var isClosed: Bool { !isOrderedIn && !isMinimized } }
 public func bestWindow(_ context: any AccountContextProtocol, _ controller: LoomScreenHost?) -> HandlerWindow { controller?.window ?? context.window }
@@ -156,7 +166,7 @@ public enum LoomModals {
     public static func has(in window: PlatformWindow? = nil) -> Bool { !presented(in: window).isEmpty }
     public static func blocksContent(in window: PlatformWindow, of page: LoomScreenHost? = nil) -> Bool {
         guard let window = window as? HandlerWindow, let top = LoomDocumentModal.presented.last(where: { $0.blocksContentInteraction && $0.isPresented(in: window.native()) }) else { return false }
-        return page.map { page in top.content.map { !page.view.isDescendant(of: $0.view) } ?? true } ?? true
+        return page.map { page in page.popover == nil && top.content.map { !page.view.isDescendant(of: $0.view) } ?? true } ?? true
     }
     public static func pageKey<Event>(in window: HandlerWindow, of page: LoomScreenHost? = nil, _ action: @escaping (Event) -> KeyHandlerResult) -> (Event) -> KeyHandlerResult {
         { [weak window, weak page] event in window.map { blocksContent(in: $0, of: page) } == false ? action(event) : .rejected }

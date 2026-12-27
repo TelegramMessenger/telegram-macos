@@ -11,7 +11,7 @@ import TelegramLinks
 
 typealias PeerMediaTabAvailability = PeerMediaTabEntry<PeerMediaCollectionMode>
 
-func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
+func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
     let engine = context.engine, peerView = engine.loomProfileView(peerId: peerId)
     let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
     let plan = owner.queryPlan(hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsPage, opensWithoutHistory: opensWithoutHistory)
@@ -51,7 +51,7 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: PeerId,
         commonGroups = absent(.commonGroups)
     }
 
-    let stories = plan.needsStories ? watchStories(.stories, storyListContext) : absent(.stories)
+    let stories = plan.needsStories ? watchStories(.stories, storyListContext()) : absent(.stories)
     let archive = archiveStoryListContext.map { watchStories(.archiveStories, $0) } ?? absent(.archiveStories)
     let similarChannels = plan.needsSimilarChannels ? watch(.similarChannels, engine.peers.recommendedChannels(peerId: peerId)) { $0?.channels.isEmpty == false } : absent(.similarChannels)
     let similarBots = plan.needsSimilarBots ? watch(.similarBots, engine.peers.recommendedBots(peerId: peerId)) { ($0?.bots.count ?? 0) > 0 } : absent(.similarBots)

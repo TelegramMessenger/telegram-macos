@@ -46,7 +46,9 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     private let starGiftsProfile: ProfileGiftsContext?
     private var origin: AnalyticsContext
     let interactions: ChatInteraction
-    private let storyListContext: StoryListContext
+    private lazy var storyListContext: StoryListContext = isBot
+        ? BotPreviewStoryListContext(account: context.account, engine: context.engine, peerId: peerId, language: nil, assumeEmpty: false)
+        : PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)
     private let archiveStoryListContext: StoryListContext?
     private var snapshot: LoomRecord = [
         "tabCandidates": .list([]), "openingTab": .null, "requestedTab": .null,
@@ -142,10 +144,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         self.origin = Analytics.shared.captureContext(engine: context.engine, peerId: peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
         self.interactions = ChatInteraction(chatLocation: .peer(peerId), context: context)
         self.interactions.inheritedAnalyticsContext = origin
-        let defaultStories: StoryListContext = isBot
-            ? BotPreviewStoryListContext(account: context.account, engine: context.engine, peerId: peerId, language: nil, assumeEmpty: false)
-            : PeerStoryListContext(account: context.account, peerId: peerId, isArchived: false, folderId: nil)
-        self.storyListContext = directory?.profile?.storyListContext ?? defaultStories
         self.archiveStoryListContext = directory?.profile?.archiveStoryListContext ?? (owner.hasArchive
             ? PeerStoryListContext(account: context.account, peerId: peerId, isArchived: true, folderId: nil) : nil)
         self.directory = directory.map { entry in
@@ -154,6 +152,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             let tabs = taggedMediaCounts(context.engine, peerId, nil, true) |> map { PeerMediaTabsData(collections: [mode], loaded: true, counts: $0) }
             return (entry.id, tabs |> deliverOnMainQueue)
         }
+        if let profile = directory?.profile, profile.owner.queryPlan().needsStories { self.storyListContext = profile.storyListContext }
         snapshot["profile"] = .bool(isProfileIntended)
         snapshot["own"] = .bool(peerId == context.peerId)
         snapshot["myStoriesOnly"] = .bool(false)

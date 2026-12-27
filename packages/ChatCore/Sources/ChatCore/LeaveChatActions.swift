@@ -119,7 +119,7 @@ private func scheduleChatRemoval(context: any AccountContextProtocol, peer: Peer
     let text = pendingChatRemovalText(peer: peer, peerId: peerId, deleteGloballyIfPossible: deleteGloballyIfPossible)
     PendingChatRemovals.get(context).schedule(peerId: peerId, text: text, commit: {
         if blockBot {
-            _ = context.blockedPeersContext.add(peerId: peerId).start()
+            _ = context.setBlocked(peerId).start()
         }
         return context.engine.peers.removePeerChat(peerId: peerId, reportChatSpam: false, deleteGloballyIfPossible: deleteGloballyIfPossible) |> ignoreValues
     })

@@ -450,7 +450,7 @@ private extension LinkResolver {
             _ = origin.preserving(pending(context.engine.messages.loadChatMessage(messageId))).start(next: { message in
                 guard let thread = message?.threadId else { return }
                 let focus = thread == Int64(messageId.id) ? nil : messageId
-                let ready = ForumUI.openTopic(thread, peerId: peer.id, context: context, messageId: focus, animated: true, addition: true, analyticsContext: origin.context)
+                let ready = ForumUI.openTopic(thread, peerId: peer.id, context: context, messageId: focus, animated: true, addition: true, initialAction: action, analyticsContext: origin.context)
                 _ = origin.preserving(ready |> take(1)).start(next: { opened in
                     if !opened { ForumUI.open(peer.id, addition: true, context: context, analyticsContext: origin.context) }
                 })

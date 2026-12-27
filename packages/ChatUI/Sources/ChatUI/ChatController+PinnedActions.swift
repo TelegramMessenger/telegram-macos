@@ -19,32 +19,18 @@ extension ChatController {
         }
 
         chatInteraction.updatePinned = { [weak self] pinnedId, dismiss, silent, forThisPeerOnlyIfPossible in
-            if let `self` = self {
-                let pinnedUpdate: PinnedMessageUpdate = dismiss ? .clear(id: pinnedId) : .pin(id: pinnedId, silent: silent, forThisPeerOnlyIfPossible: forThisPeerOnlyIfPossible)
-                let peerId = self.chatInteraction.peerId
-                let update = context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate) |> `catch` { _ in Signal<Void, NoError>.complete() }
-                guard let request = self.chatInteraction.messageWait(update, on: pinnedId) else { return }
-                if let peer = self.chatInteraction.peer as? TelegramChannel {
-                    if peer.hasPermission(.pinMessages) || (peer.isChannel && peer.hasPermission(.editAllMessages)) {
-                        
-                        let verify = dismiss ? chatAsk(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, in: context) |> map { $0.ok } |> filter { $0 } : .single(true)
-                        
-                        self.run(.pin(pinnedId), (verify |> mapToSignal { _ in request }).start())
-                    } else {
-                        self.chatInteraction.update({$0.updatedInterfaceState({$0.withAddedDismissedPinnedIds([pinnedId])})})
-                    }
-                } else if self.chatInteraction.peerId.namespace == Namespaces.Peer.CloudUser
-                            || (self.chatInteraction.peer as? TelegramGroup)?.canPinMessage == true {
-                    if dismiss {
-                        LoomAppUI.ask(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, for: context.window) { [weak self] answer in
-                            guard answer.ok else { return }
-                            self?.run(.pin(pinnedId), request.start())
-                        }
-                    } else {
-                        self.run(.pin(pinnedId), request.start())
-                    }
-                }
+            guard let interaction = self?.chatInteraction else { return }
+            let groupOrChannel = interaction.peer is TelegramGroup || interaction.peer is TelegramChannel
+            guard peerId.namespace == Namespaces.Peer.CloudUser || (groupOrChannel && interaction.presentation.canPinMessageInPeer) else {
+                guard dismiss, groupOrChannel else { return }
+                interaction.update { $0.updatedInterfaceState { $0.withAddedDismissedPinnedIds([pinnedId]) } }
+                return
             }
+            let pinnedUpdate: PinnedMessageUpdate = dismiss ? .clear(id: pinnedId) : .pin(id: pinnedId, silent: silent, forThisPeerOnlyIfPossible: forThisPeerOnlyIfPossible)
+            let update = context.engine.messages.requestUpdatePinnedMessage(peerId: peerId, update: pinnedUpdate) |> `catch` { _ in Signal<Void, NoError>.complete() }
+            guard let request = interaction.messageWait(update, on: pinnedId) else { return }
+            let verify = dismiss ? chatAsk(L.chat.confirmUnpin, title: L.chat.confirmUnpinHeader, ok: L.chat.confirmUnpinOK, in: context) |> map { $0.ok } |> filter { $0 } : .single(true)
+            self?.run(.pin(pinnedId), (verify |> mapToSignal { _ in request }).start())
         }
 
         chatInteraction.openPinnedMessages = { [weak self, unowned context] messageId in

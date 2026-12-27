@@ -3,34 +3,26 @@ import SwiftSignalKit
 import TelegramCore
 
 package struct ChatPeerSafety {
-    let blocks: (PeerId) -> Signal<Never, NoError>
+    let blocks: (PeerId) -> Signal<Bool, NoError>
     let reports: (PeerId) -> Signal<Void, NoError>
     let removes: (_ chat: PeerId, _ reportsSpam: Bool) -> Signal<Void, NoError>
 
-    package func block(_ person: PeerId) -> Signal<Never, NoError> { blocks(person) }
-
-    package func block(_ person: PeerId, in chat: PeerId, report: Bool, deleteChat: Bool) -> Signal<Never, NoError> {
-        var signals = [blocks(person)]
-        if deleteChat {
-            signals.append(removes(chat, report) |> ignoreValues)
-        } else if report {
-            signals.append(reports(person) |> ignoreValues)
+    package func block(_ person: PeerId, in chat: PeerId, report: Bool, deleteChat: Bool) -> Signal<Void, NoError> {
+        blocks(person) |> filter { $0 } |> mapToSignal { _ in
+            (deleteChat ? removes(chat, report) : report ? reports(person) : .single(Void())) |> deliverOnMainQueue
         }
-        return combineLatest(signals) |> ignoreValues
     }
 
     package func reportSpam(_ chat: PeerId) -> Signal<Void, NoError> {
         reports(chat) |> deliverOnMainQueue |> mapToSignal { _ -> Signal<Void, NoError> in
-            let removal = removes(chat, true) |> deliverOnMainQueue
-            guard chat.namespace == Namespaces.Peer.CloudUser else { return removal }
-            return removal |> mapToSignal { _ in blocks(chat) |> map { _ -> Void in } }
+            chat.namespace == Namespaces.Peer.CloudUser ? block(chat, in: chat, report: true, deleteChat: true) : removes(chat, true) |> deliverOnMainQueue
         } |> deliverOnMainQueue
     }
 }
 
 extension ChatPeerSafety {
-    package init(_ engine: TelegramEngine, blocked: @autoclosure @escaping () -> BlockedPeersContext) {
-        self.init(blocks: { blocked().add(peerId: $0) |> `catch` { _ in .complete() } }, reports: { engine.peers.reportPeer(peerId: $0) },
+    package init(_ engine: TelegramEngine, blocks: @escaping (PeerId) -> Signal<Bool, NoError>) {
+        self.init(blocks: blocks, reports: { engine.peers.reportPeer(peerId: $0) },
                   removes: { engine.peers.removePeerChat(peerId: $0, reportChatSpam: $1) })
     }
 }
