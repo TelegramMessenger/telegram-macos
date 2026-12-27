@@ -229,7 +229,7 @@ on linkMenu() {
 on linkAction(action) {
     if action == "copy" { emit("copyLink", data.link.url) }
     if action == "revoke" && busy == "" {
-        let answer = await ui.ask(removals.inviteLink(false))
+        let answer = await ui.ask(removals.inviteLink(false, isChannel))
         if answer.ok { emit("revokeLink") }
     }
 }
