@@ -48,7 +48,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | # | Contributor | Points | Title | Merged PRs | Hard or expert | Arena |
 |---:|---|---:|---|---:|---:|---:|
 | 1 🥇 | [@lexeler](https://github.com/lexeler) | 18789 | Legend | 248 | 137 | 4877 |
-| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18507 | Legend | 849 | 138 | 3574 |
+| 2 🥈 | [@kremnyi](https://github.com/kremnyi) | 18582 | Legend | 850 | 139 | 3574 |
 | 3 🥉 | [@lincoln-study](https://github.com/lincoln-study) | 10285 | Legend | 156 | 83 | 2382 |
 | 4 | [@PeterTokmakov](https://github.com/PeterTokmakov) | 7916 | Legend | 376 | 89 | 1309 |
 | 5 | [@akamevsworld](https://github.com/akamevsworld) | 7694 | Legend | 356 | 62 | 3431 |
@@ -63,7 +63,7 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 14 | [@adirov](https://github.com/adirov) | 3718 | Legend | 59 | 33 | 413 |
 | 15 | [@scarexx](https://github.com/scarexx) | 3483 | Legend | 107 | 34 | 154 |
 | 16 | [@Jevga22](https://github.com/Jevga22) | 3355 | Legend | 86 | 26 | 57 |
-| 17 | [@vezmenov](https://github.com/vezmenov) | 3146 | Legend | 92 | 15 | 154 |
+| 17 | [@vezmenov](https://github.com/vezmenov) | 3184 | Legend | 93 | 15 | 154 |
 | 18 | [@fizicore](https://github.com/fizicore) | 2899 | Legend | 54 | 32 | 126 |
 | 19 | [@MYRSGRAL](https://github.com/MYRSGRAL) | 2815 | Legend | 169 | 41 | 452 |
 | 20 | [@null00x](https://github.com/null00x) | 2724 | Legend | 48 | 23 | 651 |
@@ -176,11 +176,11 @@ Titles: Newcomer, Contributor (50), Regular (150), Core (300), Legend (600).
 | 127 | [@EgoroffSoft](https://github.com/EgoroffSoft) | 157 | Regular | 19 | 0 | 6 |
 | 128 | [@H6Whub](https://github.com/H6Whub) | 156 | Regular | 8 | 0 | 12 |
 | 129 | [@elbekayibov-web](https://github.com/elbekayibov-web) | 150 | Regular | 4 | 2 | – |
-| 130 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
-| 131 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
-| 132 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
-| 133 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
-| 134 | [@quatr3ll](https://github.com/quatr3ll) | 134 | Contributor | 13 | 0 | – |
+| 130 | [@quatr3ll](https://github.com/quatr3ll) | 149 | Contributor | 14 | 0 | – |
+| 131 | [@almostpriyansh](https://github.com/almostpriyansh) | 146 | Contributor | 6 | 0 | – |
+| 132 | [@Vantorrr](https://github.com/Vantorrr) | 139 | Contributor | 15 | 1 | – |
+| 133 | [@escloseeysss](https://github.com/escloseeysss) | 139 | Contributor | 7 | 1 | 24 |
+| 134 | [@qobulovasror](https://github.com/qobulovasror) | 138 | Contributor | 4 | 1 | – |
 | 135 | [@elaylama](https://github.com/elaylama) | 131 | Contributor | 10 | 1 | 3 |
 | 136 | [@sozidatel](https://github.com/sozidatel) | 128 | Contributor | 9 | 0 | 25 |
 | 137 | [@Aerennel](https://github.com/Aerennel) | 123 | Contributor | 11 | 0 | – |
