@@ -5,6 +5,7 @@ mod cut;
 mod flow;
 mod grid;
 mod matte;
+mod number;
 mod patches;
 mod picture;
 mod regions;

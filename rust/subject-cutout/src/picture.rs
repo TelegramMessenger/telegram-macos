@@ -1,4 +1,5 @@
 use crate::grid::{Grid, Regions, STEPS};
+use crate::number::cube_root;
 use crate::work;
 
 const LONGEST_SIDE: f64 = 320.0;
@@ -133,19 +134,6 @@ fn lab(color: [f32; 3], linear: &[f32]) -> [f32; 3] {
     let y = root(0.2126729 * red + 0.7151522 * green + 0.072175 * blue);
     let z = root((0.0193339 * red + 0.119192 * green + 0.9503041 * blue) / 1.08883);
     [116.0 * y - 16.0, 500.0 * (x - y), 200.0 * (y - z)]
-}
-
-fn cube_root(value: f32) -> f32 {
-    const ROOT: f64 = 1.259_921_049_894_873_2;
-    const SQUARE: f64 = 1.587_401_051_968_199_4;
-    const FACTORS: [f64; 5] = [1.0 / SQUARE, 1.0 / ROOT, 1.0, ROOT, SQUARE];
-    let bits = value.to_bits();
-    let power = (bits >> 23) as i32 - 126;
-    let part = f64::from(f32::from_bits(bits & 0x7f_ffff | 126 << 23));
-    let guess = (0.492_659_620_528_969_55 + (0.697_570_460_207_922_8 - 0.191_502_161_678_719_07 * part) * part) as f32;
-    let cube = f64::from(guess * guess * guess);
-    let root = f64::from(guess) * (cube + 2.0 * part) / (2.0 * cube + part) * FACTORS[(2 + power % 3) as usize];
-    root as f32 * f32::from_bits(((127 + power / 3) as u32) << 23)
 }
 
 #[inline(always)]

@@ -1,6 +1,7 @@
 use crate::colors::Colors;
 use crate::flow::Flow;
 use crate::grid::STEPS;
+use crate::number::{exp, ln};
 use crate::picture::{Picture, dot, step};
 use crate::saliency::threshold;
 use crate::{Stop, work};
@@ -18,7 +19,7 @@ pub fn mask(picture: &Picture, hint: &[f32], stop: Stop) -> Option<Vec<bool>> {
         .map(|&value| {
             let above = 0.5 + (value - threshold) / (1.0 - threshold) / 2.0;
             let part = if value <= threshold { value / threshold / 2.0 } else { above }.clamp(0.02, 0.98);
-            TRUST * (part / (1.0 - part)).ln()
+            TRUST * ln(part / (1.0 - part))
         })
         .collect();
     let mut mask: Vec<bool> = hint.iter().map(|&value| value > threshold).collect();
@@ -69,7 +70,7 @@ fn links(picture: &Picture) -> Vec<f32> {
     work::each(links.chunks_mut(PIECE * 8).zip(picture.open.chunks(PIECE)), |(links, open)| {
         for (links, open) in links.as_chunks_mut::<8>().0.iter_mut().zip(open) {
             for direction in (0..4).filter(|direction| open >> direction & 1 == 1) {
-                links[direction] = (SMOOTHNESS * (-links[direction] * sharpness).exp() + 0.5) / STEPS[direction].2;
+                links[direction] = (SMOOTHNESS * exp(-links[direction] * sharpness) + 0.5) / STEPS[direction].2;
             }
         }
     });

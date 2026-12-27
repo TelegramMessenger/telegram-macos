@@ -1,3 +1,4 @@
+use crate::number::{exp, ln};
 use crate::picture::dot;
 
 const PARTS: usize = 5;
@@ -51,7 +52,7 @@ impl Colors {
             let [xx, xy, xz, yy, yz, zz] = spreads[part].map(|sum| sum / count);
             let (inverse, size) = inverted([[xx + 4.0, xy, xz], [xy, yy + 4.0, yz], [xz, yz, zz + 4.0]]);
             (colors.centers[part], colors.rows[part]) = (centers[part], inverse);
-            colors.offsets[part] = (count / samples.len() as f32).ln() - size.ln() / 2.0;
+            colors.offsets[part] = ln(count / samples.len() as f32) - ln(size) / 2.0;
         }
         Some(colors)
     }
@@ -70,11 +71,11 @@ impl Colors {
                 for ((sum, score), best) in sums.iter_mut().zip(scores).zip(&best).take(samples.len()) {
                     let step = score - best;
                     if step > -104.0 {
-                        *sum += if step == 0.0 { 1.0 } else { step.exp() };
+                        *sum += if step == 0.0 { 1.0 } else { exp(step) };
                     }
                 }
             }
-            costs.extend(best.iter().zip(&sums).take(samples.len()).map(|(best, sum)| -(best + sum.ln())));
+            costs.extend(best.iter().zip(&sums).take(samples.len()).map(|(best, sum)| -(best + ln(*sum))));
         }
         costs
     }

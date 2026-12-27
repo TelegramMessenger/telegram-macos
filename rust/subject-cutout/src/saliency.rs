@@ -1,5 +1,6 @@
 use crate::Stop;
 use crate::grid::Grid;
+use crate::number::exp;
 use crate::patches::Patches;
 use crate::picture::distance;
 use crate::work;
@@ -66,7 +67,7 @@ impl Saliency {
             None => ([width, height].map(|value| value as f32 / (2 * side) as f32), MIDDLE),
         };
         for (contrast, center) in contrast.iter_mut().zip(&self.patches.centers) {
-            *contrast *= 1.0 - share + share * (-square(*center, middle) / (2.0 * reach * reach)).exp();
+            *contrast *= 1.0 - share + share * exp(-square(*center, middle) / (2.0 * reach * reach));
         }
         spread_out(&mut contrast);
         let threshold = threshold(&contrast);
@@ -132,7 +133,7 @@ impl Saliency {
 }
 
 fn falloff(distance: f32, spread: f32) -> f32 {
-    (-distance * distance / (2.0 * spread * spread)).exp()
+    exp(-distance * distance / (2.0 * spread * spread))
 }
 
 fn square(first: [f32; 2], second: [f32; 2]) -> f32 {
@@ -258,7 +259,7 @@ fn background(patches: &Patches, distances: &[f32], spread: f32, is_hidden: &[bo
                 return 1.0;
             }
             let contact = border[patch] / area[patch].sqrt();
-            1.0 - (-contact * contact / 2.0).exp()
+            1.0 - exp(-contact * contact / 2.0)
         })
         .collect()
 }
@@ -269,7 +270,7 @@ fn contrast(patches: &Patches, colors: &[f32], background: &[f32]) -> Vec<f32> {
     for (other, &background) in background.iter().enumerate() {
         let (center, colors) = (patches.centers[other], &colors[other * count..][..count]);
         for ((contrast, own), color) in contrast.iter_mut().zip(&patches.centers).zip(colors) {
-            *contrast += color * (-square(*own, center) / (2.0 * REACH * REACH)).exp() * background;
+            *contrast += color * exp(-square(*own, center) / (2.0 * REACH * REACH)) * background;
         }
     }
     contrast
