@@ -1,7 +1,7 @@
 import Foundation
 
 public enum PreviewSenderPlaceholder {
-    public static func isPhoto(mime: String) -> Bool { mime.hasPrefix("image/") && !mime.hasPrefix("image/webp") && !mime.hasSuffix("gif") }
+    public static func isPhoto(mime: String) -> Bool { mime.hasPrefix("image/") && !mime.hasSuffix("gif") }
 
     public static func isPhoto(_ size: CGSize) -> Bool { size.width / 10 < size.height - 2 && size.height >= 42 }
 

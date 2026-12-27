@@ -94,7 +94,7 @@ final class DataWiringTests: WiringTestCase {
         panels.answer = tone
         NotificationPage.chooseToneFile(for: context.window) { chosen.append($0) }
         waitUntil("The chosen file is handed over") { chosen == [nil, tone.path] }
-        XCTAssertEqual(panels.opened.map(\.allowedFileExtensions), [["m4a"], ["m4a"]])
+        XCTAssertEqual(panels.opened.map(\.allowedFileExtensions), [["mp3", "m4a"], ["mp3", "m4a"]])
         XCTAssertEqual(panels.opened.map(\.allowsMultipleSelection), [false, false])
         XCTAssertEqual(panels.opened.map(\.canChooseDirectories), [false, false])
     }

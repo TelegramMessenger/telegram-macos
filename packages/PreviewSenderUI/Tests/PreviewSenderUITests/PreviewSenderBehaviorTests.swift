@@ -58,7 +58,7 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         }
         let photoA = URL(fileURLWithPath: "/tmp/a.jpg")
         let photoB = URL(fileURLWithPath: "/tmp/b.png")
-        let webp = URL(fileURLWithPath: "/tmp/sticker.webp")
+        let webp = URL(fileURLWithPath: "/tmp/c.webp")
         let songA = URL(fileURLWithPath: "/tmp/a.mp3")
         let songB = URL(fileURLWithPath: "/tmp/b.mp3")
         let voice = URL(fileURLWithPath: "/tmp/voice.ogg")
@@ -67,7 +67,7 @@ final class PreviewSenderBehaviorTests: XCTestCase {
         XCTAssertFalse(canCollagesFromUrl([], fileAttributes: attrs))
         XCTAssertTrue(canCollagesFromUrl([photoA], fileAttributes: attrs))
         XCTAssertTrue(canCollagesFromUrl([photoA, photoB], fileAttributes: attrs))
-        XCTAssertFalse(canCollagesFromUrl([photoA, webp], fileAttributes: attrs))
+        XCTAssertTrue(canCollagesFromUrl([photoA, webp], fileAttributes: attrs))
         XCTAssertTrue(canCollagesFromUrl([songA, songB], fileAttributes: attrs))
         XCTAssertFalse(canCollagesFromUrl([songA, photoA], fileAttributes: attrs))
         XCTAssertFalse(canCollagesFromUrl([photoA, voice], fileAttributes: attrs))
