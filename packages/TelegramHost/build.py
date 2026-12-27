@@ -477,14 +477,14 @@ def copy_plane(output):
 
 
 def native_builds(engine):
-    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", *ROOT.glob("core-xprojects/*/build")]
+    return [LIBRARY.parent, WINDOW.with_name("webkit") / "target", engine / "native/target", ROOT / "rust/app/build", ROOT / "rust/target", *ROOT.glob("core-xprojects/*/build")]
 
 
 def inputs(options, engine, scratch):
     sources = [ROOT, engine, *([options.services.resolve()] if options.services else []), SYSTEM_HEADERS]
     compilers = [run(tool, "--version", output=subprocess.PIPE) for tool in ("swift", "rustc")]
     return unchanged.inputs(sources, [scratch, WINDOW_WITH_APP.with_name("Cargo.lock"), *native_builds(engine), *OFFICIAL_SKINS.glob("*.tgskin*")],
-                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS])
+                            str(scratch), options.configuration, options.sample_account, compilers, generated_in=[OFFICIAL_SKINS, ROOT / "rust", ROOT / "rust/app"])
 
 
 def main():
