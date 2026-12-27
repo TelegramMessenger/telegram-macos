@@ -100,17 +100,14 @@ public final class NotificationListener {
                         var result: [String: NotificationPresentation] = [:]
                         for source in sources {
                             for message in source.messages {
+                                guard case .messages = source else { result[source.key(for: message)] = reactionNotificationPresentation(settings: globalSettings.reactionSettings); continue }
                                 let peerSettings = messageNotificationSettings(message, topic: source.threadData?.notificationSettings) {
                                     transaction.getPeerNotificationSettings(id: $0) as? TelegramPeerNotificationSettings
                                 }
-                                switch source {
-                                case .reaction: result[source.key(for: message)] = reactionNotificationPresentation(settings: globalSettings.reactionSettings)
-                                case .messages:
-                                    result[source.key(for: message)] = messageNotificationPresentation(
-                                        peer: message.peers[message.id.peerId], globalSettings: globalSettings, peerSettings: peerSettings,
-                                        serverNow: PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
-                                    )
-                                }
+                                result[source.key(for: message)] = messageNotificationPresentation(
+                                    peer: message.peers[message.id.peerId], globalSettings: globalSettings, peerSettings: peerSettings,
+                                    serverNow: PeerMuteRules.serverNow(timeDifference: account.network.globalTimeDifference)
+                                )
                             }
                         }
                         return result

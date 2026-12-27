@@ -102,7 +102,7 @@ public struct NotificationComposer {
         let reply = message.attributes.first { $0 is ReplyMessageAttribute } as? ReplyMessageAttribute, general = MessageId(peerId: message.id.peerId, namespace: message.id.namespace, id: 1)
         if let threadId = reply?.threadMessageId ?? (message.threadId == 1 ? general : nil) { setNotificationMessageId(threadId, for: "thread", in: &info) }
         if let threadData = source.threadData, let data = CodableEntry(threadData)?.data { info["thread_data"] = data }
-        if source.isUnseenReaction { info["reaction"] = source.key(for: message) }
+        if source.isUnseenReaction { info["reaction"] = UUID().uuidString }
         setNotificationMessageId(message.id, for: "reply", in: &info)
         return info
     }

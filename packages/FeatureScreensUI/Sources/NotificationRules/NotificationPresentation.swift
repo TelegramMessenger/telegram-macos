@@ -74,16 +74,13 @@ func splitMessageNotificationText(_ text: String) -> (text: String, subtitle: St
 }
 
 public struct NotificationHistory {
-    private var keys: Set<String> = [], order: [String] = [], oldest = 0
+    private var keys: Set<String> = [], order: [String] = []
     public init() {}
     public func contains(_ key: String) -> Bool { keys.contains(key) }
 
     public mutating func record(_ key: String) {
         guard keys.insert(key).inserted else { return }
-        if order.count < 1000 { return order.append(key) }
-        keys.remove(order[oldest])
-        order[oldest] = key
-        oldest += 1
-        if oldest == order.count { oldest = 0 }
+        order.append(key)
+        if order.count > 1000 { keys.remove(order.removeFirst()) }
     }
 }

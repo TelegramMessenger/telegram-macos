@@ -351,28 +351,22 @@ final class AppNotificationsTests: XCTestCase {
         wait("removed") { center.removed == ["reaction"] }
     }
 
-    func testAReactionSeenOnAnotherDeviceTakesItsNotificationAwayAndLeavesTheOthers() {
-        for (index, chat) in [ann, bob, guide].enumerated() { react(to: Int32(index + 1), in: chat, isUnseen: chat !== guide) }
+    func testASeenReactionTakesOnlyItsNotificationAwayAndSoDoesTheNextOne() {
+        let messages = [ann, bob, guide].enumerated().map { react(to: Int32($0 + 1), in: $1, isUnseen: $1 !== guide) }
         server.send("Hello", from: ann.id, id: 4)
-        let shown = shown(4)
-        XCTAssertEqual(shown.map(\.title).sorted(), ["Ann", "Ann", "Bob", "Guide"])
+        let seen = NotificationKey.deliveredMessage(messages[0], accountId: offline.account.id)
+        XCTAssertEqual(shown(4).map(\.title).sorted(), ["Ann", "Ann", "Bob", "Guide"])
         server.readContents([1])
         wait("removed") { !center.removed.isEmpty }
         change { _ in }
-        XCTAssertEqual(center.removed, Set(shown.filter { $0.userInfo["reply.message.id"] as? Int32 == 1 }.map(\.identifier)))
-    }
-
-    func testTheNextReactionIsShownAndGoesAwayWhenItIsSeenInTheOpenChat() {
-        let message = react(to: 1, in: ann), first = shown()[0]
-        server.readContents([1])
-        wait("removed") { center.removed == [first.identifier] }
+        XCTAssertEqual(center.removed, [seen])
         center.removed = []
-        server.react("🔥", to: message)
-        XCTAssertEqual(shown(2).map(\.identifier), [first.identifier, first.identifier])
+        server.react("🔥", to: messages[0])
+        XCTAssertEqual(shown(5).last?.identifier, seen)
         change { _ in }
         XCTAssertEqual(center.removed, [])
-        offline.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: [message])
-        wait("removed again") { center.removed == [first.identifier] }
+        offline.account.viewTracker.updateMarkReactionsAndVotesSeenForMessageIds(messageIds: [messages[0]])
+        wait("removed again") { center.removed == [seen] }
     }
 
     func testAReactionThatComesWhileTheSeenOneIsTakenAwayStays() {
