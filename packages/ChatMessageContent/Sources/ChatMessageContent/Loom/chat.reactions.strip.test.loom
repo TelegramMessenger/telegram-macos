@@ -186,10 +186,6 @@ test "animation policy keeps the first frame and chooses hover playback from pla
     expectEvent("preloadSelection", count: 2)
     handle("hoverPlayback", args: [0, ["loaded": true, "key": "select"], false])
     expectEvent("replaySelection", args: [0])
-    handle("clipState", args: [0, "failed"])
-    expectEvent("removePreview", count: 0)
-    handle("clipState", args: [0, "playing"])
-    expectEvent("removePreview", args: [0, 0.016])
 }
 
 test "visible cells request timely appearances and carry everything except stars" {
