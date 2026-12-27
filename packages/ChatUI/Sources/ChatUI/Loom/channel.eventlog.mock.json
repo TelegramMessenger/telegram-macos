@@ -3,6 +3,11 @@
   "state": {"chat": {"group": true, "title": "Design studio"}, "accountId": "99"},
   "libraries": {"recentActions.openFilters": {"value": null}, "time.now": {"value": 1796000010}},
   "scenarios": {
+    "filterRetry": {
+      "state": {"selection": {"full": false, "selectedEvents": ["invites"], "selectedAdmins": ["10"]}, "flags": 32768, "admins": ["10"]},
+      "libraries": {"recentActions.openFilters": {"sequence": [{"delayMs": 300, "error": "timeout"}, {"value": null}]}}
+    },
+    "filterCancelled": {"libraries": {"recentActions.openFilters": {"error": "cancelled"}}},
     "pending": {
       "state": {"loadingFilters": true},
       "libraries": {

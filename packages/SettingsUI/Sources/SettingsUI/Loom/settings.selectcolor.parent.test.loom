@@ -61,3 +61,122 @@ test "a failed save gives Done back with the error toast" {
     expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "a failed gift form gives Apply back and the next press offers the gift once" {
+    scenario("offerRetry")
+    handle("done")
+    advance(25)
+    handle("done")
+    expect(bar.loading && saving)
+    expectCall("selectColor.prepareBuy", count: 1)
+    advance(350)
+    expect(!bar.loading && !saving)
+    expectCall("ui.toast", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("done")
+    advance(50)
+    expectCall("selectColor.prepareBuy", count: 2)
+    expectCall("ui.ask", count: 1)
+    expectCall("selectColor.pay", count: 0)
+    expectCall("ui.toast", count: 1)
+}
+
+test "leaving during a gift load lets a new offer open without the old error" {
+    scenario("offerRetry")
+    handle("done")
+    advance(25)
+    handle("willDisappear")
+    expect(!bar.loading && !saving)
+    handle("done")
+    advance(400)
+    expectCall("selectColor.prepareBuy", count: 2)
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "only a failed form reports an error, not an absent offer or cancellation" {
+    scenario("noOffer")
+    handle("done")
+    advance(25)
+    handle("done")
+    advance(25)
+    expect(!saving && !bar.loading)
+    expectCall("ui.toast", count: 0)
+    handle("done")
+    advance(25)
+    expectCall("selectColor.prepareBuy", count: 3)
+    expectCall("ui.toast", count: 1)
+    expectCall("ui.ask", count: 0)
+    expectCall("selectColor.pay", count: 0)
+}
+
+test "a second Apply cannot replace a gift confirmation awaiting a decision" {
+    scenario("asking")
+    handle("done")
+    advance(25)
+    handle("done")
+    advance(350)
+    expectCall("selectColor.apply", count: 1)
+    expectCall("ui.ask", count: 1)
+    expectCall("selectColor.confirmBuy", count: 0)
+    expectCall("ui.toast", count: 0)
+    expect(offer == nil && !saving && !bar.loading)
+}
+
+test "leaving before Apply replies cannot report an old error after a new save" {
+    scenario("lateApply")
+    handle("done")
+    advance(25)
+    handle("willDisappear")
+    handle("done")
+    advance(350)
+    expectCall("selectColor.apply", count: 2)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "leaving during a payment that fails still shows the failure" {
+    scenario("latePayment")
+    handle("done")
+    advance(25)
+    handle("willDisappear")
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", count: 0)
+    expect(saving && bar.loading)
+    advance(350)
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["Payment failed. Your card has not been billed."], count: 1)
+    expect(!saving && !bar.loading)
+}
+
+test "leaving during a payment that succeeds still shows the receipt" {
+    scenario("latePaid")
+    handle("done")
+    advance(25)
+    handle("willDisappear")
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", count: 0)
+    expect(saving && bar.loading)
+    advance(350)
+    expectCall("selectColor.pay", count: 1)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe** for **500 Stars**"], count: 1)
+    expect(!saving && !bar.loading)
+}
+
+test "Back and Close wait for the submitted payment" {
+    scenario("latePaid")
+    handle("done")
+    advance(25)
+    expectCall("selectColor.pay", count: 1)
+    expect(!canClose)
+    handle("back")
+    handle("close")
+    expectCall("navigate.back", count: 0)
+    expectCall("ui.done", count: 0)
+    advance(350)
+    expect(canClose)
+    handle("back")
+    expectCall("navigate.back", count: 1)
+}
