@@ -62,30 +62,9 @@ extension ChatController {
                 return current.updatedSearchMode(.init(inSearch: true, peer: .init(peer), query: nil, tag: nil))
             })
         }
-        chatInteraction.movePeerToInput = { [weak self] (peer) in
-            if let strongSelf = self {
-                let textInputState = strongSelf.chatInteraction.presentation.effectiveInput
-                if let (range, _, _) = textInputStateContextQueryRangeAndType(textInputState, includeContext: false) {
-                    let inputText = textInputState.inputText
-                    
-                    let name:String = peer.addressName ?? peer.compactDisplayTitle
-                    
-                    let distance = inputText.utf16.distance(from: range.lowerBound, to: range.upperBound)
-                    let replacementText = name + " "
-                    
-                    let atLength = peer.addressName != nil ? 0 : 1
-                    
-                    let range = strongSelf.chatInteraction.appendText(replacementText, selectedRange: textInputState.selectionRange.lowerBound - distance - atLength ..< textInputState.selectionRange.upperBound)
-                    
-                    if peer.addressName == nil, range.upperBound > range.lowerBound {
-                        let state = strongSelf.chatInteraction.presentation.effectiveInput
-                        var attributes = state.attributes
-                        attributes.append(.uid(range.lowerBound ..< range.upperBound - 1, peer.id.id._internalGetInt64Value()))
-                        let updatedState = ChatTextInputState(inputText: state.inputText, selectionRange: state.selectionRange, attributes: attributes)
-                        strongSelf.chatInteraction.update({$0.withUpdatedEffectiveInputState(updatedState)})
-                    }
-                }
-            }
+        chatInteraction.movePeerToInput = { [weak self] peer in
+            guard let self, case let chat = self.chatInteraction.presentation, chat.state == .normal || chat.state == .editing, let input = chat.effectiveInput.replacingMention(with: peer) else { return }
+            self.chatInteraction.update { $0.withUpdatedEffectiveInputState(input) }
         }
 
         chatInteraction.updateSearchRequest = { [weak self] state in
